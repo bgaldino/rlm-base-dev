@@ -11,7 +11,7 @@ sf CLI transport of `scripts/expression_sets/_client.py`, and holds no org ids.
 | `scaffold --spec <spec.json> [--out <ids.json>]` | Creates a classification, picklist attributes, products, selling model option, price book entries, an Expression Set with its version and the constraint rows, from a spec | Yes, with `--confirm` |
 
 Mutating commands print a preview unless `--confirm` is given. `scaffold` prints the ids it
-created; without `--out`, a failure part-way prints none.
+created, including `groups`, `components` and `ports` for spec `components`; without `--out`, a failure part-way prints none.
 
 ```bash
 python scripts/constraint_models/cml_tool.py size --target-org <sf_alias_or_username>
@@ -23,7 +23,7 @@ python scripts/constraint_models/cml_tool.py scaffold --spec scripts/constraint_
 
 `example-spec.json` shows the shape: a `prefix` (names, codes and the model ApiName
 `CM_<prefix>` derive from it, so reruns in one org need a new prefix), `attrs` (each with
-a developer name and picklist `values`) and `products` (a name and a tag). Product
+a developer name and picklist `values`) and `products` (a name and a tag, plus optional `components`: `{"child": "<other product name>", "relation": "<relation in the CML>"}`, each of which creates a `ProductComponentGroup` (one per parent), a `ProductRelatedComponent` and its `Port` row). Only a single component under one parent was verified live; multiple relations under one parent and nested bundles are unmeasured, and the tool allows one child per relation (more than one is unmeasured). The tool refuses a spec it cannot build before it creates or reads anything (a preview checks too). Rules: unknown keys are refused at every level (spec, attr, product, override, component); `prefix`, product names, attr `label` and attr `values` are non-empty with no leading or trailing whitespace and no control characters (Unicode control characters and line or paragraph separators), because they become record names and values; a product `tag` and a component `relation` are ASCII CML identifiers (letters, digits and `_`, no leading digit, not the reserved word `total` in any case, a precaution: only lowercase was measured), stricter than the Help text's unicode letters; product tags may repeat on purpose (shipped data shares a Type tag across products); the names of products that are a parent or child of a component cannot contain `.`; product names, attr `dev` values, each attr's `values` and the relations under one parent are unique ignoring case; `price` is a number from 0 up to (not including) 1e15, `context` (a lookup key) a non-empty string, and an attr or override `default` is one of that attr's `values`. The tool checks the length (limits unmeasured) of no name, code or value it writes, whether derived from the prefix or passed through from the spec (picklist values and attr labels), so keep the prefix, names and values short. Product
 `Code`, the attribute `Name`, `DeveloperName` and `Code`, and picklist value codes are
 unique per org, which is why they carry the prefix (attribute `<prefix>_<dev>`, product
 `<prefix>_<name>`; in `DeveloperName` and the ApiName, characters other than letters and
@@ -92,3 +92,14 @@ Run against a full 264 build `[Measured: 2026-11-26, 264 (USA796), ent-sb0 harne
 Expression Set with its association; and `push` of a one-product model with `type LineItem;`
 declared, cycled once from inactive and once from active, with the read-back identical and
 the version active.
+
+### Port rows, verified on a 264 org
+
+`scaffold` with a `components` entry creates, in order, the `ProductComponentGroup` (a group is mandatory for a
+configurable parent: "Group is mandatory for configurable parent product."), the `ProductRelatedComponent`
+(`Name` is not writable) and the `ExpressionSetConstraintObj` `Port` row. Read back with
+`SELECT ConstraintModelTagType, ConstraintModelTag, ReferenceObjectId FROM ExpressionSetConstraintObj WHERE ExpressionSetId = '<id>'`:
+two `Type` rows (the product tags) and one `Port` row tagged with the relation name whose `ReferenceObjectId` equals
+the `ProductRelatedComponent` id. `push` of a model declaring that relation then activated. The same model on a scaffold
+without `components` failed to activate with `Missing association for product(s) [...] of relation parts and parent type ...`
+`[Measured: 2026-12-24, 264.15.6, harness-built scratch org]`.
