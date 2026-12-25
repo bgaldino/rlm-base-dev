@@ -17,6 +17,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."
 import sfdmu_export  # noqa: E402  (after the path bootstrap above)
 import sfdmu_conditional_steps  # noqa: E402
 import sfdmu_id_lookups  # noqa: E402
+from sf_errors import sf_error_detail  # noqa: E402
 
 # ANSI escape code pattern for stripping color codes from subprocess output.
 # SFDMU and other CLI tools emit color codes; stripping them improves log readability.
@@ -25,7 +26,6 @@ ANSI_ESCAPE_PATTERN = re.compile(r'\x1b\[[0-9;]*m')
 # Import before CumulusCI: cumulusci's project_config does sys.modules.setdefault("tasks", <synthetic>) and then
 # sets tasks.__path__ = [], which empties the repo package's path, so a later `tasks.soql_utils` import fails.
 from tasks.soql_utils import option_flag, project_api_version, require_identifier, soql_quote
-from scripts.sf_errors import sf_error_detail
 
 # Note: If CumulusCI is not installed, you'll need to install it or mock these imports for development.
 try:

@@ -24,6 +24,7 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO))
+sys.path.insert(0, str(REPO / "scripts"))
 
 from _harness import Harness  # noqa: E402  (tests/ is on sys.path when run directly)
 
@@ -240,7 +241,7 @@ check("and sends no Apex and reads no journal",
       f"apex_runs={fake.apex_runs} sleeps={fake.sleeps} journals={fake.journals}\n{out}")
 
 print("the check itself: scripts/usage_tools_check.py")
-from scripts import usage_tools_check as needs  # noqa: E402
+import usage_tools_check as needs  # noqa: E402
 
 # The queries a skill's `references/org-needs.md` lists for the `usage-tools` need, built by the
 # generator from the registry, so the check and the file cannot drift apart unnoticed.
