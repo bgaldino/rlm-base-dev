@@ -170,12 +170,14 @@ def test_cml_tool():
         else:
             raise AssertionError("missing relationship type accepted")
     assert np_.calls == [], np_.calls
+    guard = Numbered()
     try:
-        cml_tool._build(Numbered(), spec, {"attrs": {}, "products": {}, "esc": {}}, "PB", "CTX", "PSM")
+        cml_tool._build(guard, spec, {"attrs": {}, "products": {}, "esc": {}}, "PB", "CTX", "PSM")
     except cml_tool.ExpressionSetClientError:
         pass
     else:
         raise AssertionError("_build accepted components without rel")
+    assert guard.calls == [], guard.calls
     plain = Recording()
     cml_tool._build(plain, {"prefix": "P", "attrs": [{"dev": "A", "values": ["S"]}],
                             "products": [{"name": "K", "tag": "K"}]},
@@ -199,6 +201,9 @@ def test_cml_tool():
                 {"prefix": "p", "attrs": [{"dev": "A", "values": ["v"]}], "products": [{"name": ["n"], "tag": "t"}]},
                 {"prefix": "p", "attrs": [{"dev": "A", "values": ["v"]}], "products": [{"name": 5, "tag": "t"}]},
                 {"prefix": "p", "attrs": [{"dev": "A", "values": ["v"]}], "products": [{"name": "n", "tag": "t"}, {"name": "n", "tag": "u"}]},
+                {"prefix": "p", "attrs": [{"dev": "A", "values": ["v"]}], "products": ["x"]},
+                {"prefix": "p", "attrs": ["a"], "products": [{"name": "n", "tag": "t"}]},
+                {"prefix": "p", "attrs": [{"dev": "A", "values": ["v"]}, {"dev": "A", "values": ["w"]}], "products": [{"name": "n", "tag": "t"}]},
                 {}):
         try:
             cml_tool.validate_spec(bad)

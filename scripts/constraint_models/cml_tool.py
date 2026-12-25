@@ -166,9 +166,13 @@ def validate_spec(spec):
     for key in ("prefix", "attrs", "products"):
         if not spec.get(key):
             raise ExpressionSetClientError(f"spec needs a non-empty '{key}'")
+    if not all(isinstance(x, dict) for x in spec["attrs"]) or not all(isinstance(x, dict) for x in spec["products"]):
+        raise ExpressionSetClientError("'attrs' and 'products' entries must be objects")
     for a in spec["attrs"]:
         if not a.get("dev") or not a.get("values"):
             raise ExpressionSetClientError("each attr needs 'dev' and 'values'")
+    if len({str(a["dev"]) for a in spec["attrs"]}) != len(spec["attrs"]):
+        raise ExpressionSetClientError("attr 'dev' values must be unique")
     for p in spec["products"]:
         if not isinstance(p.get("name"), str) or not p["name"] or not p.get("tag"):
             raise ExpressionSetClientError("each product needs a string 'name' and a 'tag'")
@@ -200,7 +204,7 @@ def _validate_components(spec):
             if c["relation"] in seen:
                 raise ExpressionSetClientError(
                     f"'{p['name']}' has two components under relation '{c['relation']}'; "
-                    "one child per relation is supported (multiple relations under one parent are unmeasured, so this is refused)")
+                    "a second child under one relation is refused; one child per relation")
             seen.add(c["relation"])
             graph.setdefault(p["name"], set()).add(c["child"])
 
