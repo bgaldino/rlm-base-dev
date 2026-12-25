@@ -30,7 +30,9 @@ period dates can be edited.
 ## How `orchestrate` decides it is done
 
 The command polls the rating jobs itself, so exit `0` already covers them; treat exit
-`1` as "check again", not as a failed run, unless it comes with an `ApexRunError` traceback: then a count of the journals or the jobs, or an Apex run, failed. (A read that only describes what the org shows prints "could not read", and the exit code stays what it was.) Contract is stated at the top of
+`1` as "check again", not as a failed run, unless it comes with a traceback, usually naming
+`ApexRunError`: then a count of the journals or the jobs, or an Apex run, failed. (A read that only
+describes what the org shows prints "could not read" and does not change the exit code.) Contract is stated at the top of
 `scripts/qb_usage.py`. Before its first pass it reads the org for the Apex class it calls
 (`RLM_UsageOrchestrationController`, deployed with the optional tools in `unpackaged/post_utils`,
 so an org built with `utils` off lacks it) and for the flow `RLM_OrchestrateUsageManagement`. If a
@@ -57,8 +59,8 @@ running, with the position of the subscriber that resumes them (`EventBusSubscri
 `BatchJobStatusChangedEvent`). Such runs were seen on two Enterprise orgs; the cause is not known, and a
 closed period stays possible [Measured: 2026-12-25, 264, scratch, two orgs]. A paused run is
 normal while its job runs, and the subscriber has no row when nothing is paused. Nothing in this
-repo describes the fields read on `FlowInterview` and `EventBusSubscriber`; the list rests on live
-reads [Measured: 2026-12-25, 264, three scratch orgs, Enterprise and Developer shape].
+repo describes the fields read on `FlowInterview` and `EventBusSubscriber`; live reads showed which
+ones to use [Measured: 2026-12-25, 264, three scratch orgs, Enterprise and Developer shape].
 
 The `BatchJob` query keys on **status, not job name** — deliberately, and so does the script. The
 `_v3` names these jobs carried through 262 are *absent* on 264, not merely renamed, so a

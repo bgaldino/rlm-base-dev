@@ -54,7 +54,7 @@ A failed Apex run, or a failed count of the journals or the jobs, raises ApexRun
 rather than being reported as success. Python then exits 1 too, with a traceback and no
 "not ready" line: read the error before you run the command again. A read that only
 describes what the org shows (the lists of jobs and paused runs, the subscriber) does not
-end the command: it prints "could not read ..." and the exit code stays what it was.
+end the command: it prints "could not read ..." and does not change the exit code.
 """
 import argparse
 import datetime
