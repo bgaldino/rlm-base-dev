@@ -119,13 +119,18 @@ def test_what_passes():
             TOOL: READS.replace(LINES, "").replace("from kit.core import run\nfrom toy_errors import ToyError\n", "import requests\n")}),
         ("a module beside the script that the script imports", {
             "skills/toy/scripts/beside.py": "x = 1\n", TOOL: changed("from kit.core", "import beside\nfrom kit.core")}),
-        ("other words in an option that hold token or org", {TOOL: changed('"toy"', '"--tokens", "--org-id", "--tokenizer"')}),
+        ("other words in an option that hold token or org", {TOOL: changed('"toy"', '"--tokens", "--my-org", "--tokenizer"')}),
         ("an access line without a full stop", {TOOL: changed("access: deletes.", "access: deletes")}),
         ("an indented access line with a space at its end", {TOOL: changed("Org access: deletes.", "  Org access: deletes. ")}),
         ("more to say on the line after the access line", {
             TOOL: changed("access: deletes.", "access: writes.\nReads back what it wrote.")}),
         ("a script named under a smaller heading in the DO NOT section", {
             "skills/toy/SKILL.md": changed("## DO NOT\n", "## DO NOT\n\n### Purge\n", SKILL)}),
+        ("a dest that names nothing the rules refuse", {TOOL: changed('"toy"', '"--toy", dest="target_org"')}),
+        ("the exit codes in a list right below the line", {
+            TOOL: changed("Exit 0 when done, 1 when a toy stays,\n2 for", "Exit codes:\n  0  done\n  2  for")}),
+        ("an __init__.py that nothing imports", {"skills/toy/scripts/__init__.py": ""}),
+        ("a script that only reads, in a skill whose metadata cannot be read", {TOOL: READS, "skills/toy/SKILL.md": "# Toy\n"}),
         ("a docstring that says Exits", {TOOL: changed("Exit 0", "Exits 0")}),
         ("a __main__ test inside a function, in a module", {KIT: 'def run():\n    if __name__ == "__main__":\n        pass\n'}),
         ("copies in _shared/, hidden files and files that are not Python", {
@@ -143,6 +148,14 @@ def test_what_is_found():
     for label, rule, files in [
         ("an --org option", "org-option", {TOOL: changed('"-t", "--target-org"', '"--org", "--target-org"')}),
         ("an --org option in a module", "org-option", {KIT: ORG}),
+        # argparse takes `--org x` as short for each of these three, so the old name would go on working.
+        *((f"an {name} option", "org-option", {TOOL: changed('"toy"', f'"{name}"')}) for name in (
+            "--organization", "--orgname", "--org-alias")),
+        ("-o with the dest org", "org-option", {TOOL: changed('"toy"', '"-o", dest="org"')}),
+        ("a dest that begins with org", "org-option", {TOOL: changed('"toy"', '"-o", dest="org_alias"')}),
+        ("a dest that names a token", "token-option", {TOOL: changed('"toy"', '"--key", dest="access_token"')}),
+        ("a dest in a variable", "option-names", {TOOL: changed('"toy"', '"--toy", dest=NAME')}),
+        ("a dest that stands for --target-org", "org-access", {TOOL: changed('"--target-org"', '"-o", dest="target_org"', READS)}),
         ("an --access-token option", "token-option", {TOOL: changed('"toy"', '"--access-token"')}),
         ("a --token option", "token-option", {TOOL: changed('"toy"', '"--token"')}),
         ("a --session-id option", "token-option", {TOOL: changed('"toy"', '"--session-id"')}),
@@ -163,6 +176,8 @@ def test_what_is_found():
         ("path lines after an import in a function", "path-lines", {
             TOOL: changed(LINES, "def early():\n    import toy_errors\n\n\n" + LINES)}),
         ("a file that is neither a script nor imported", "main", {TOOL: changed('if __name__ == "__main__":\n    main()', "main()")}),
+        ("a file that only imports itself", "main", {"skills/toy/scripts/beside.py": LINES + "import beside\n"}),
+        *((f"{name} in scripts/", "main", {f"skills/toy/scripts/{name}": ""}) for name in ("conftest.py", "test_tool.py")),
         ("no docstring in --help", "help", {TOOL: changed("description=__doc__", "description='Purge toys'")}),
         ("only a part of the docstring in --help", "help", {TOOL: changed("__doc__", "__doc__.split()[0]")}),
         ("no parser", "help", {TOOL: changed("argparse.ArgumentParser(description=__doc__)", "make(description=__doc__)")}),
@@ -171,6 +186,15 @@ def test_what_is_found():
         ("exit codes without 0", "exit-codes", {TOOL: changed("Exit 0 when done, 1", "Exit 1")}),
         ("exit codes without 2", "exit-codes", {TOOL: changed("2 for bad", "for bad")}),
         ("a 2 only in another paragraph", "exit-codes", {TOOL: changed("2 for bad input", "\nTakes 2 toys")}),
+        ("a blank line between the Exit line and the codes", "exit-codes", {TOOL: changed("Exit 0", "Exit codes:\n\n0")}),
+        ("a first Exit line without the codes", "exit-codes", {TOOL: changed("Exit 0", "Exit early if you can.\n\nExit 0")}),
+        ("Exit in the middle of a line", "exit-codes", {TOOL: changed("Exit 0", "It does Exit 0")}),
+        ("exit in small letters", "exit-codes", {TOOL: changed("Exit 0", "exit 0")}),
+        ("an access line in the docstring of a function", "org-access", {
+            TOOL: changed("Org access: deletes.", "").replace("def main():\n", 'def main():\n    """Org access: deletes."""\n')}),
+        ("no access line, and an option with org in its name", "org-access", {
+            TOOL: changed("Org access: deletes.", "").replace("--target-org", "--my-org").replace("--execute", "--now"),
+            meta: "---\nname: toy\n---\n"}),
         ("no access line", "org-access", {TOOL: changed("Org access: deletes.", "")}),
         *((f"the access line {line!r}", "org-access", {TOOL: changed("access: deletes.", f"access: {line}")}) for line in (
             "reads and writes.", "reads; deletes toys with --yes.", "reads/writes.", "reads, mostly.", "some.",
@@ -209,6 +233,8 @@ def test_what_is_found():
         with toy({f"skills/toy/scripts/kit/{name}": text}) as root:
             check(f"{name} in a package folder has to meet the rules for scripts", run(root)[1] == {
                 (f"skills/toy/scripts/kit/{name}", rule) for rule in ("help", "exit-codes", "org-access")})
+    with toy({"skills/toy/scripts/test_tool.py": ""}) as root:
+        check("the finding for a test file says where a skill's tests go", "tests/ folder" in run(root)[2], run(root)[2])
     unsafe = changed("Org access: deletes.", "").replace('"--execute"', '"--now"')
     with toy({TOOL: unsafe, meta: "---\nname: toy\n---\n"}) as root:
         _, _, out = run(root)
@@ -240,6 +266,11 @@ def test_exceptions():
     check("this repository has no exception for --org", not any(rule == "org-option" for _, rule in lint.EXCEPTIONS))
 
 
+def test_the_count():
+    with toy({"skills/toy/scripts/kit/more.py": "", "skills/other/scripts/__init__.py": ""}) as root:
+        check("the files of all skills are counted", "check_script_contract: 4 file(s), 0" in run(root)[2], run(root)[2])
+
+
 def test_cannot_run():
     for label, files, words in [
         ("a script that does not parse", {TOOL: "def (:\n"}, "tool.py"),
@@ -260,6 +291,6 @@ def test_cannot_run():
 
 
 if __name__ == "__main__":
-    harness = Harness("script contract", expected=101)
+    harness = Harness("script contract", expected=124)
     check = harness.check
     sys.exit(harness.run_groups(globals()))

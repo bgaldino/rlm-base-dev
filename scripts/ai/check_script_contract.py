@@ -8,15 +8,17 @@ reads the source of every `.py` file under each skill's `scripts/` folder and ru
 in `_shared/` and hidden files are left out.
 
 Every file:
-  org-option     has no `--org` option; the org option is `--target-org`. No exception is allowed
+  org-option     has no option that begins with `--org`; the org option is `--target-org`. `--organization` is
+                 refused too, because argparse would take `--org` as short for it. No exception is allowed
   token-option   has no option whose last word is token, session, session id or sid
-  option-names   calls `add_argument` directly, with the option's name as plain text, so that the two rules
-                 above can read it
+  option-names   calls `add_argument` directly, with the option's names and its `dest` as plain text, so that
+                 the two rules above can read them. They read a `dest` as if it were an option's name
 
 A file directly in `scripts/`:
   path-lines     has the two path lines before it imports a helper, and also when a script imports a module of
                  its own skill, because that module may import a helper
-  main           has an `if __name__ == "__main__":` block, or is imported by another file of its skill
+  main           has an `if __name__ == "__main__":` block, or is imported by another file of its skill. An
+                 `__init__.py` needs neither
 
 A script, which is a file with an `if __name__ == "__main__":` block or an `ArgumentParser`, or a `__main__.py`:
   help           prints its docstring: `ArgumentParser(description=__doc__, ...)`, or `epilog=__doc__`
@@ -25,7 +27,8 @@ A script, which is a file with an `if __name__ == "__main__":` block or an `Argu
                  lines too, and then a script with `--target-org` has to meet the two rules for one that deletes.
                  The word agrees with the `--target-org` option, and the last two with `writes_org` in the
                  skill's metadata
-  exit-codes     has a paragraph in its docstring that starts with "Exit" and names at least codes 0 and 2
+  exit-codes     has a line in its docstring that starts with "Exit" or "Exits". The first such line and the
+                 lines below it, up to the first blank line, name at least 0 and 2, as numbers
   preview        has `--dry-run`, `--preview`, `--confirm` or `--execute`, if it writes or deletes
   destructive    if it deletes: the skill has `destructive: "true"`, and its DO NOT section names the script
 
@@ -37,18 +40,19 @@ What this does not check, and a reviewer has to:
 - The lint checks that the access word is present and consistent with the options and the metadata, not that it
   is true; whether a script that says "reads" really only reads is the reviewer's to find out.
 - Whether a script reads a file outside its skill, and where it writes its files. The reviewer checks both by
-  the run that the contract requires in every PR that moves a script: from an install without a clone, from an
-  empty folder, and the PR says where every file landed.
+  the run that the contract requires in every PR that moves a script: from the skill's folder copied out
+  alone, started from an empty folder, and the PR says where every file landed.
 - An option defined by anything but a direct `add_argument` call: one that a helper adds,
-  `getattr(p, "add_argument")("--org")`, `add_option("--org")` of `optparse`, or `--org` read from `sys.argv`
-  by hand.
+  `getattr(p, "add_argument")("--org")`, `add_option("--org")` of `optparse`, a `dest` inside `**settings`, or
+  `--org` read from `sys.argv` by hand.
 - Whether a package that `python -m` starts finds its helpers; scripts that are not Python.
 
 What a script may import is the job of `sync_skill_copies.py`, and `scripts.<helper>` that of
 `check_helper_imports.py`.
 
-Exit 0 when clean, 1 on any finding, 2 when it cannot run: a script that does not parse, a symbolic link, or
-a SKILL.md whose metadata cannot be read.
+Exit 0 when clean, 1 on any finding, 2 when it cannot run: a script that does not parse, a symbolic link, or,
+for a script that writes, deletes or may delete, a SKILL.md whose metadata cannot be read. A script may delete
+when it has `--target-org` and no valid access line.
 """
 from __future__ import annotations
 
@@ -115,7 +119,8 @@ def script_findings(path, tree, options, skill_md):
         yield "help", "--help does not print the docstring; use ArgumentParser(description=__doc__, ...)"
     codes = re.search(r"^[ \t]*Exits?\b.*?(?=\n[ \t]*\n|\Z)", doc, re.M | re.S)
     if not codes or not {"0", "2"} <= set(re.findall(r"\b\d+\b", codes[0])):
-        yield "exit-codes", 'the docstring has no paragraph that starts with "Exit" and lists the exit codes, 0 and 2 included'
+        yield "exit-codes", ('the docstring needs a line that starts with "Exit" and lists the exit codes, 0 and 2 included, '
+                             "on that line or right below it, with no blank line between; only the first such line is read")
     access = ACCESS.findall(doc)
     if not access or doc.count("Org access:") != 1:
         yield "org-access", ("the docstring needs exactly one of these, on a line of its own, the strongest that is true: "
@@ -151,22 +156,27 @@ def script_findings(path, tree, options, skill_md):
 def file_findings(path, tree, skill, own, helpers, imports):
     """(rule, message) for each rule the file breaks."""
     calls = [n for n in ast.walk(tree) if isinstance(n, ast.Call)]
-    names = [arg for n in calls if called(n) == "add_argument" for arg in n.args]
-    options = [text(arg) for arg in names]
-    if "--org" in options:
-        yield "org-option", "it has an --org option; use --target-org and change every caller"
-    if any(TOKEN_OPTION.fullmatch(o or "") for o in options):
+    defined = [n for n in calls if called(n) == "add_argument"]
+    options = [text(arg) for n in defined for arg in n.args]
+    dests = [text(k.value) for n in defined for k in n.keywords if k.arg == "dest"]
+    names = options + [dest and "--" + dest for dest in dests]
+    if any((name or "").startswith("--org") for name in names):
+        yield "org-option", ("it has an option or a dest that begins with org; the org option is --target-org. "
+                             "Rename it and change every caller")
+    if any(TOKEN_OPTION.fullmatch(name or "") for name in names):
         yield "token-option", "it takes an access token or session id; use --target-org"
     direct = {id(n.func) for n in calls}
-    if None in options or any(getattr(n, "attr", "") == "add_argument" and id(n) not in direct for n in ast.walk(tree)):
-        yield "option-names", "add_argument is not called directly with a name in plain text, so the option cannot be checked"
+    if None in names or any(getattr(n, "attr", "") == "add_argument" and id(n) not in direct for n in ast.walk(tree)):
+        yield "option-names", "add_argument is not called directly with its names and dest in plain text, so the option cannot be checked"
     main = any(isinstance(n, ast.If) and "__main__" in ast.unparse(n.test) for n in tree.body)
     if path.parent == skill / "scripts":
         modules = {p.relative_to(path.parent).parts[0].removesuffix(".py") for p in own}
         if not has_path_lines_first(tree, helpers | modules):
             yield "path-lines", "it imports a helper or a module of its skill without the two path lines before it"
-        if not main and not any(path.stem in names for names in imports.values()):
-            yield "main", 'it has no `if __name__ == "__main__":` block, and no other file of its skill imports it'
+        if not main and path.name != "__init__.py" and not any(
+                path.stem in modules for file, modules in imports.items() if file != path):
+            yield "main", ('it has no `if __name__ == "__main__":` block, and no other file of its skill imports it; '
+                           "a skill's tests go in its tests/ folder")
     if main or path.name == "__main__.py" or any(called(n).endswith("ArgumentParser") for n in calls):
         yield from script_findings(path, tree, options, skill / "SKILL.md")
 

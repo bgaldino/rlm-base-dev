@@ -122,11 +122,11 @@ stays under the top-level `scripts/`. Private modules of a larger tool go in a p
 
 | Rule | How it is checked |
 |---|---|
-| takes `--target-org <alias or username>` if it touches an org; has no `--org` and no option for an access token or session id | Lint. No exception is allowed for `--org` |
-| says once in its docstring `Org access: none.`, `Org access: reads.`, `Org access: writes.` or `Org access: deletes.`, on a line of its own: one word, the strongest that is true. `deletes` includes overwriting data that cannot be restored | Lint: it is there in one of these forms and agrees with the options and `writes_org`; without it, a script that touches an org has to meet the rules for one that deletes. Reviewer: it is true |
-| previews by default, or has a dry run, if it writes or deletes | Lint: it has `--dry-run`, `--preview`, `--confirm` or `--execute`. Reviewer: the preview sends no write |
+| takes `--target-org <alias or username>` if it touches an org; has no option that begins with `--org`, and none for an access token or session id. argparse takes `--org` as short for `--organization`, so the old name would still work | Lint. It reads a `dest` as if it were an option's name. No exception is allowed for an option that begins with `--org` |
+| says once in its docstring `Org access: none.`, `Org access: reads.`, `Org access: writes.` or `Org access: deletes.`, on a line of its own: one word, the strongest that is true. `deletes` includes overwriting data that cannot be restored | Lint: it is there in one of these forms and agrees with the options and `writes_org`; without it, a script with `--target-org` has to meet the rules for one that deletes. Reviewer: it is true |
+| has `--dry-run`, `--preview`, `--confirm` or `--execute` if it writes or deletes. The last two are for a script that previews by default. An option with another name for this (`--apply`, `--yes`) is renamed when the script moves | Lint: it has one of the four. Reviewer: the preview sends no write |
 | if it deletes: the skill has `destructive: "true"` in its metadata, and its DO NOT section names the script | Lint |
-| exits 0 when done, 1 for a failed check or failed work, 2 for bad input, a missing tool or no sign-in; its docstring lists the codes in a paragraph that starts with "Exit", and `--help` prints it | Lint: 0 and 2 are listed, `--help` prints the docstring. Reviewer: the codes are right |
+| exits 0 when done, 1 for a failed check or failed work, 2 for bad input, a missing tool or no sign-in; its docstring lists the codes, and `--help` prints it | Lint: `--help` prints the docstring, and the docstring has a line that starts with "Exit" or "Exits". The first such line and the lines below it, up to the first blank line, name 0 and 2 as numbers, so put no blank line between `Exit codes:` and the list. Reviewer: the codes are right |
 | prints the org it acted on | Reviewer |
 | reads back what it wrote, names the read-back in its help, or writes an expected-state file for `verify_org_state.py` | Reviewer |
 | writes files under `skill_output_root` (`scripts/_output_root.py`), or to a path the caller gave | Checked by the reviewer, not by the lint: the run without a clone, below, shows where every file landed and that nothing was written outside the output folder |
@@ -134,13 +134,15 @@ stays under the top-level `scripts/`. Private modules of a larger tool go in a p
 | imports only the standard library, the skill's own modules, helpers from `scripts/` and listed packages; the skill names each package, and the script says so when one is missing | `sync_skill_copies.py`. Reviewer: the last part |
 | imports a helper by its plain name (`from sf_errors import ...`), never as `scripts.<helper>` | `check_helper_imports.py` |
 | if it is directly in `scripts/`: has the two lines below before it imports a helper, and also when a script imports a module of its own skill, because that module may import a helper | Lint |
+| if it is directly in `scripts/`: has an `if __name__ == "__main__":` block, or another file of its skill imports it. An `__init__.py` needs neither. A skill's tests go in its `tests/` folder | Lint |
 | calls no model | Reviewer |
 
-**Required evidence in every PR that moves a script into a skill: the run without a clone.** Run the script
-from an install that has no clone (a plugin install, or the skill's folder alone), started from an empty
-folder. The PR names the commands that were run, says where every file landed, and says that nothing was
-written outside the output folder, except to a path given on the command line. The reviewer checks this, and
-the PR does not merge without it. A script that says it needs a clone is run in one instead, started from an
+**Required evidence in every PR that moves a script into a skill: the run without a clone.** Copy the skill's
+folder out alone, and run the script from there, started from an empty folder. A plugin install does not do:
+it is a copy of the whole repository, so a file that is missing from the skill is found there. The PR names
+the commands that were run, says where every file landed, and says that nothing was written outside the output
+folder, except to a path given on the command line. The reviewer checks this, and the PR does not merge
+without it. A script that says it needs a clone is run in one instead, started from an
 empty folder outside it.
 
 The two path lines:
