@@ -24,7 +24,8 @@ time zone of its own. The stored `Z` does not mean UTC: a schedule-triggered flo
 [Help: [schedule-triggered flow considerations](https://help.salesforce.com/s/articleView?id=platform.flow_considerations_trigger_schedule.htm&type=5), live page read 2026-12-25, not in the snapshot].
 On three builds set to Los Angeles, the job's own time zone was `America/Los_Angeles` and its next run 08:00 UTC
 [Measured: 2026-12-25, 264, three scratch orgs, Enterprise and Developer shape]. On a fourth it fired at 08:00:08 UTC and ran its jobs
-to the end; that org held no usage, so it does not show what the run closes [Measured: 2026-12-25, 264, one Developer shape scratch org]. To read it on an org:
+to the end; that org held no usage, so it does not show what the run closes [Measured: 2026-12-25, 264, one Developer shape scratch org].
+It also fired on two of the three, where its run paused at the same step as the ones started by hand [Measured: 2026-12-25, 264, two Enterprise scratch orgs]. To read it on an org:
 `SELECT CronJobDetail.Name, TimeZoneSidKey, PreviousFireTime, NextFireTime FROM CronTrigger WHERE CronJobDetail.Name LIKE 'RLM_OrchestrateUsageManagement%'`. Not established: how raw usage is aggregated into the summary, and whether the
 period dates can be edited.
 

@@ -222,7 +222,7 @@ makes the command look at the jobs:
 - **A job is running:** it waits, and starts no more orchestration. The limit is `--max-wait`
   seconds from the first orchestration call, 900 (15 minutes) by default; the last look can add one
   quiet window. It is first checked after the third pass, so a limit shorter than three passes runs over. At the limit it exits
-  `1` and names the jobs still running, if any. Check them, and run the command again when none is running.
+  `1` and names the jobs still running, if any. Check them. When none is running, run the command again if journals are still `Pending`.
 - **No job is running, and none started across `--quiet-window`:** it exits `2`. For journals behind a
   closed period that took about 10 and a half minutes, because the run's own jobs have to finish first
   [Measured: 2026-12-25, 264, two runs on one Developer shape scratch org].
@@ -235,9 +235,14 @@ large load. The limit does not cover the rating jobs that follow; `--passes` and
 
 On an org as slow as that third one, the defaults are only just enough. The run's jobs took 14 minutes 54 seconds
 from the first call, and the default run exited `0` on its last pass, after 16 minutes 26 seconds
-[Measured: 2026-12-25, 264, one Developer shape scratch org]. So if a run there exits `1`, add `--passes 12`. A real
-stall could also reach the 15 minute limit and exit `1` instead of `2`: if that happens twice and no job
-is left running, run it with `--max-wait 1800`.
+[Measured: 2026-12-25, 264, one Developer shape scratch org]. On such an org, start with `--passes 12`. If a run has
+already exited `1`, read its last lines before you run it again, because every run starts the jobs over:
+
+- **"rating still in flight":** the journals are done. Do not run it again. Wait until the `BatchJob` query above
+  returns no rows on two looks a minute apart, then go to step 4.
+- **"gave up waiting" or "still ... pending after ... passes":** wait until no job is running. If journals are still
+  `Pending`, run it again with `--passes 12 --max-wait 1800`. If the jobs are a little slower than on that third org, a real
+  stall passes the 15 minute limit and exits `1`; the longer limit lets it exit `2`.
 
 ### When orchestrate reports a stall
 
