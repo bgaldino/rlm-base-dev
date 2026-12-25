@@ -106,6 +106,7 @@ The Sales Transactions APIs are the primary interface for creating and managing 
 - **Request Body Fields:**
   - `salesTransactionId` (String, Required): The sales transaction ID (order ID or quote ID) for the promotion evaluation.
   - `lineItemIds` (String[], Required): List of line item IDs to evaluate for promotions; the object type is auto-determined from the sales transaction ID.
+- **Org setup it needs:** an org default promotions rule library on the sales transaction context. With none, or with one on a cart context (the one `prepare_promotions` creates), it returned 500 [Measured: 2026-12-24, 264, one fresh Enterprise scratch build]. Steps: [promotions skill](../../skills/promotions/references/promotion-execution-and-side-panel.md#get-eligible-promotions-the-default-library).
 
 *Grounded against: `connect-resources-get-eligible-promotions.md`, `connect-requests-get-eligible-promotions-input.md`*
 

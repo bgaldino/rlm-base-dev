@@ -154,7 +154,10 @@ promotion; the name lives in the per-line row. [Measured: 2026-09-08, 264, demo 
   path from the recommendation engine. Refresh uses the pricing procedure's promotion evaluation, not
   that API. [Measured: 2026-09-08, 264, demo org, not a fresh build] It also needs a saved quote or order:
   `salesTransactionId` and `lineItemIds` are both required. [Dev guide: Get Eligible Promotions (POST)]
-  It returned 500 for six different inputs, cause unknown. [Measured: 2026-12-24, 264, fresh Enterprise build]
+  It also needs an org default promotions rule library on the sales transaction context, which
+  `prepare_promotions` does not set up; without it the call returned 500 for all six inputs tried:
+  [the default library](promotion-execution-and-side-panel.md#get-eligible-promotions-the-default-library).
+  [Measured: 2026-12-24, 264, one fresh Enterprise scratch build]
   To see promotions on lines that are not saved, price them with `runSalesforceHeadlessPricing` and a procedure
   that has a Promotion Execution step: product and category promotions applied with `persistContext` false.
   [Measured: 2026-12-14, 264.15.3, ent-r1 harness build] [Open: a promotion with a quantity threshold on
