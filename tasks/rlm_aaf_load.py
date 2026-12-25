@@ -1,11 +1,12 @@
 """Load the mfg-aaf plan (Advanced Account Forecasting) and read the facts back.
 
-The plan's forecast facts hang off five parents this plan only reads: Account, Period, Product2,
-ProductCategory and AdvAccountForecastSet. SFDMU loads a child whose parent it cannot find with a
+The plan's forecast facts hang off an account the plan creates and four parents it only reads: Period,
+Product2, ProductCategory and AdvAccountForecastSet. SFDMU loads a child whose parent it cannot find with a
 blank lookup, so a parent missing from the org would leave orphaned facts, and add them again on
-the next load, because their key would not match. `AAF_LOOKUPS` resolves every parent on the target
+the next load, because their key would not match. `AAF_LOOKUPS` resolves those four on the target
 org before anything is loaded, through the shared step in `scripts/sfdmu_id_lookups.py`. A plan that
-ships its own `parent_id_lookups.json` uses that instead.
+ships its own `parent_id_lookups.json` uses that instead. The load also stops first when the org has
+two accounts with a name the plan sends: SFDMU would pick one of them.
 
 The plan's delete is not scoped: it removes every AdvAcctForecastSetPartner and AdvAccountForecastFact
 in the org, whichever account or forecast set they belong to.
@@ -36,7 +37,6 @@ def _lookup(parent, key_field, *children):
 
 
 AAF_LOOKUPS = {"lookups": [
-    _lookup("Account", "Name", (PARTNER, "AccountId", "Account.Name"), (FACT, "AccountId", "Account.Name")),
     _lookup("AdvAccountForecastSet", "DeveloperName",
             (PARTNER, "AdvAccountForecastSetId", "AdvAccountForecastSet.DeveloperName")),
     _lookup("Period", "FullyQualifiedLabel", (FACT, "PeriodId", "Period.FullyQualifiedLabel")),
@@ -64,6 +64,17 @@ class LoadAAFData(LoadSFDMUData):
             super()._apply_parent_id_lookups()
         except sfdmu_id_lookups.IdLookupError as exc:
             raise CommandException(f"{exc}\nNothing was loaded.") from exc
+        self._refuse_shared_account_names()
+
+    def _refuse_shared_account_names(self) -> None:
+        _, rows = sfdmu_id_lookups._read_csv(os.path.join(self.pathtoexportjson, "Account.csv"))
+        names = ", ".join(soql_quote(name) for name in sorted({row["Name"] for row in rows}))
+        records = sf_query_records(sfdmu_cli_org(self.org_config, self.options.get("targetusername")),
+                                   f"SELECT Name FROM Account WHERE Name IN ({names})")
+        shared = sorted(name for name, n in Counter(record["Name"] for record in records).items() if n > 1)
+        if shared:
+            raise CommandException(f"More than one account on the org is named {', '.join(shared)}, and the plan "
+                                   "matches accounts by name. Rename or merge the extra ones.\nNothing was loaded.")
 
     def _run_task(self) -> None:
         super()._run_task()

@@ -68,13 +68,13 @@ def nested(row, columns):
 
 
 FACTS = read(PLAN / f"{FACT}.csv")
-PARENT_KEYS = {"Account": "Name", "AdvAccountForecastSet": "DeveloperName", "Period": "FullyQualifiedLabel",
+PARENT_KEYS = {"AdvAccountForecastSet": "DeveloperName", "Period": "FullyQualifiedLabel",
                "Product2": "StockKeepingUnit", "ProductCategory": "Code"}
 
 
 def full_org():
-    """{object: records} holding every parent the plan names, and the facts a good load leaves."""
-    org = {}
+    """{object: records} holding every parent the plan reads, and the facts a good load leaves."""
+    org = {"Account": []}
     for prefix, (name, key) in enumerate(PARENT_KEYS.items()):
         org[name] = [{"Id": f"{prefix:03d}{i:012d}AAA", key: row[key]}
                      for i, row in enumerate(read(PLAN / f"{name}.csv"))]
@@ -185,8 +185,6 @@ def test_load_resolves_parents():
             (FACT, "PeriodId", "Period", "Period.FullyQualifiedLabel"),
             (FACT, "ProductId", "Product2", "Product.StockKeepingUnit"),
             (FACT, "Category__c", "ProductCategory", "Category__r.Code"),
-            (FACT, "AccountId", "Account", "Account.Name"),
-            (PARTNER, "AccountId", "Account", "Account.Name"),
             (PARTNER, "AdvAccountForecastSetId", "AdvAccountForecastSet", "AdvAccountForecastSet.DeveloperName")):
         check(f"{child}.{column} holds the target org's Id", [r[column] for r in loaded[child]],
               [ids[parent][r[key]] for r in loaded[child]])
@@ -199,7 +197,7 @@ def test_load_resolves_parents():
 
 
 def test_a_parent_gap_stops_before_sfdmu():
-    used = {"Account": "Acme", "AdvAccountForecastSet": "CategoryForecastSet", "Period": "FQ1 FY 2025",
+    used = {"AdvAccountForecastSet": "CategoryForecastSet", "Period": "FQ1 FY 2025",
             "Product2": "ACET-50-200L", "ProductCategory": "Base Chemicals"}
     for name, value in used.items():
         key = PARENT_KEYS[name]
@@ -217,6 +215,25 @@ def test_a_parent_gap_stops_before_sfdmu():
     check("two categories with one Code: SFDMU never runs", run.shell.loads, [])
     run = Load(query_exit=1)
     check("a failed query stops the load", ("query refused" in str(run.error), run.shell.loads), (True, []))
+
+
+def test_the_account_is_the_plans_own():
+    accounts = read(PLAN / "Account.csv")
+    check("the plan sends one account, with only a name", accounts, [{"Name": "Acme"}])
+    check("the partner and every fact use it", {r["Account.Name"] for r in FACTS + read(PLAN / f"{PARTNER}.csv")}, {"Acme"})
+    declared = next(o for o in json.loads((PLAN / "export.json").read_text())["objectSets"][0]["objects"]
+                    if o["query"].split(" FROM ")[1].startswith("Account "))
+    check("it is matched by name, and no other field is sent", (declared["operation"], declared["externalId"],
+          declared["query"].split(" FROM ")[0]), ("Upsert", "Name", "SELECT Id, Name"))
+    check("an org without it loads", Load().error, None)
+    org = full_org()
+    org["Account"] = [{"Name": "Acme"}]
+    check("an org that has it loads", Load(org).error, None)
+    org["Account"] *= 2
+    run = Load(org)
+    check("two accounts with the name: refused, naming it", (type(run.error).__name__, "named Acme" in str(run.error)),
+          ("CommandException", True))
+    check("two accounts with the name: SFDMU never runs", (run.shell.loads, run.temp_removed), ([], True))
 
 
 def test_a_wrong_plan_path_is_named():
@@ -279,7 +296,7 @@ def test_the_plans_own_lookups_win():
         (plan / "parent_id_lookups.json").write_text(json.dumps(spec))
     run = Load(edit=ship)
     check("only the plan's own lookups are resolved",
-          [soql for _, soql in run.shell.queries if FACT not in soql and " FROM Period" not in soql], [])
+          [soql for _, soql in run.shell.queries if not re.search(rf" FROM ({FACT}|Period|Account)\b", soql)], [])
 
 
 HEADER = ("Name", "Category__r.Code", "Status")

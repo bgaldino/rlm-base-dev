@@ -10,7 +10,7 @@
 
 | # | Object | Pass | Operation | External ID | Records |
 |---|--------|------|-----------|-------------|---------|
-| 1 | Account | 1 | Readonly | Name | — |
+| 1 | Account | 1 | Upsert | Name | 1 |
 | 2 | Product2 | 1 | Readonly | StockKeepingUnit | — |
 | 3 | ProductCategory | 1 | Readonly | Code | — |
 | 4 | Period | 1 | Readonly | FullyQualifiedLabel | — |
@@ -26,6 +26,7 @@
      load. -->
 
 ```
+Account.csv                              # 1 record
 AdvAcctForecastSetPartner.csv            # 1 record
 AdvAccountForecastFact.csv               # 80 records
 ```

@@ -6,7 +6,7 @@
       "objects": [
         {
           "query": "SELECT Id, Name FROM Account ORDER BY Name",
-          "operation": "Readonly",
+          "operation": "Upsert",
           "externalId": "Name",
           "excluded": false
         },
