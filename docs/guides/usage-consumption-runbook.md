@@ -177,8 +177,8 @@ re-running it every interval would keep the chain busy and never let it settle.
 > | Exit | Meaning |
 > |------|---------|
 > | `0` | Journals aggregated **and** the rating jobs have settled — safe to go to step 4 |
-> | `1` | **Not ready.** Either journals are still pending, or aggregation finished while rating jobs are still running |
-> | `2` | Stalled with journals pending — usually stranded behind a period that closed before the usage was recorded (see the ⛔ below) |
+> | `1` | **Not ready.** Journals are still pending after the last pass, a job was still running at the `--max-wait` limit with no journal moved, or aggregation finished while rating jobs are still running |
+> | `2` | **Stalled:** journals pending, none moving, and no job running. Usually they are stranded behind a period that closed before the usage was recorded (see the ⛔ below). The output says if it found orchestration runs paused or a failed job instead ([what to do](#when-orchestrate-reports-a-stall)) |
 > | `3` | Nothing was started: a read of the org did not find the `RLM_UsageOrchestrationController` class (it comes with the optional tools in `unpackaged/post_utils`, so a build with `utils` off lacks it) or the `RLM_OrchestrateUsageManagement` flow. The command reads the org for both before it sends any Apex and names the one it did not find, which is either not there or not visible to the running user |
 >
 > So do not wait "just in case" after an exit `0`, and do not treat an exit `1` as a
@@ -209,6 +209,33 @@ re-running it every interval would keep the chain busy and never let it settle.
 >
 > Validating too early shows summaries at `New`/`InProgress` and reads a healthy run as a
 > failure.
+
+### How long it waits
+
+The journals stay `Pending` until the summary job (`Create_Usage_Summary_v4`) is nearly done, so
+"no journal moved" is not a stall by itself. From the third pass on, a pass that moves no journal
+makes the command look at the jobs:
+
+- **A job is running:** it waits, and starts no more orchestration. The limit is `--max-wait`
+  seconds from the first orchestration call, 900 (15 minutes) by default. At the limit it exits
+  `1` and names the job. Check that job, and run the command again when it has finished.
+- **No job is running, and none started across `--quiet-window`:** it exits `2`.
+
+The summary job took 4 minutes 2 seconds on one org and at most 5 minutes 32 seconds to 6 minutes
+9 seconds in four runs on another, with 2 to 11 journals [Measured: 2026-12-24 and 2026-12-25, 264,
+two scratch orgs]. How the time grows with more usage is not measured, so raise `--max-wait` for a
+large load. The limit does not cover the rating jobs that follow; `--passes` and `--interval` do.
+
+### When orchestrate reports a stall
+
+| The output says | What it means |
+|---|---|
+| Orchestration runs are paused | Each run of the flow pauses while a job works, and an event resumes it. Here no job is running and the runs did not resume, so nothing has looked at the journals. Seen on one org, where they had not resumed an hour and a half later; the cause is not known [Measured: 2026-12-25, 264, one scratch org]. The journals are not shown to be stranded, so do not reset the account for this alone |
+| A job did not complete | Read that job's error in **Setup → Data Processing Engine** first |
+| Neither | The journals' period closed before the usage was recorded (see the ⛔ below) |
+
+"Could not read" and "visible to this user" mean what they say: the running user may not be able to
+see these rows. The reads were run as an administrator only.
 
 > ⛔ **Do not run this before step 2 for the period you care about.** The first
 > orchestration pass on an account closes every past period **empty**, and a closed
@@ -304,9 +331,11 @@ sf apex run --file scripts/apex/clearUsageData.apex --target-org <alias>
 > are stranded exactly as if you had orchestrated before recording them —
 >
 > ```
-> no progress for a full pass and 2 journal(s) still pending — either rating is
-> complete for every open period, or these journals are stranded behind a period
-> that already closed
+> stalled: 2 journal(s) still pending, no job running, and none started in the last look.
+> no paused orchestration run is visible to this user.
+> Either rating is complete for every open period, or these journals are stranded behind
+> a period that already closed (unrecoverable: record usage BEFORE orchestrating that
+> period).
 > ```
 >
 > and the graph reads `UsageSummary 0 / UsageRatableSummary 0 / UsageBillingPeriodItem 0`

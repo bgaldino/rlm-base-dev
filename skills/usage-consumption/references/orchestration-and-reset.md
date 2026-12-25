@@ -2,7 +2,7 @@
 
 Read this when a period will not settle or closed empty, when `qb_usage.py orchestrate` exits `1`, `2` or `3` or a wait of
 your own ends too early, when a commitment rate or an overage amount looks wrong, when a
-usage clear did not let you re-test a period, or before changing either reset. Moved from [SKILL.md](../SKILL.md) unchanged, except the text on exit `3`.
+usage clear did not let you re-test a period, or before changing either reset. Moved from [SKILL.md](../SKILL.md) unchanged, except the text on exits `2` and `3` and the wait.
 
 ## When a period closes
 
@@ -38,6 +38,17 @@ orchestration and only poll: each run restarts the chain, so re-running it every
 the chain busy and the command exited `1` on a healthy org. A step that starts later than that window after the
 previous one is the case the exit code cannot cover, so confirm before verifying
 (the `BatchJob` query in [SKILL.md](../SKILL.md#3-orchestrate)).
+
+**Before it calls a stall** (exit `2`) it asks whether a job is running. Journals stay `Pending`
+until the summary job is nearly done, and that job can outlast three passes: 4 to 6 minutes on two
+orgs [Measured: 2026-12-24 and 2026-12-25, 264, scratch]. While any job runs it waits, starting no
+more orchestration, up to `--max-wait` seconds from the first call (default 900), then exits `1` and
+names the job. With no job running, and none started across `--quiet-window`, it exits `2` and prints
+what the org shows: jobs that failed, and orchestration runs that are **paused** although no job is
+running, with the position of the subscriber that resumes them (`EventBusSubscriber`, topic
+`BatchJobStatusChangedEvent`). Paused runs were seen on one org; the cause is not known, and they do
+not show that the journals are stranded [Measured: 2026-12-25, 264, scratch, one org]. A paused run is
+normal while its job runs, and the subscriber has no row when nothing is paused.
 
 That query keys on **status, not job name** — deliberately, and so does the script. The
 `_v3` names these jobs carried through 262 are *absent* on 264, not merely renamed, so a

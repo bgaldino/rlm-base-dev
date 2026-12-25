@@ -33,12 +33,17 @@ Exit codes (orchestrate):
     0  journals aggregated AND the rating jobs have settled -- no Data Processing
        Engine job running at two looks --quiet-window seconds apart, and none created
        between them -- safe to validate
-    1  journals still pending, or aggregation finished while Data Processing Engine
+    1  not ready, look again: journals still pending after the last pass, or a job still
+       running --max-wait seconds (default 900) after the first orchestration call with
+       no journal moved, or aggregation finished while Data Processing Engine
        rating jobs are still running. Once no journal is pending, later passes only
        poll those jobs: re-running orchestration would restart the rating chain. Zero pending journals is NOT "rated"; validating
        on that signal reads a healthy run as a failure.
-    2  orchestration stalled with journals still pending -- usually stranded
-       behind a period that closed before the usage was recorded
+    2  stalled: journals still pending, none moved, no job running and none started
+       across --quiet-window. The output says what the org shows: orchestration runs
+       paused although no job is running (when they started, and where the subscriber
+       that resumes them stands), jobs that failed, or neither -- then the journals are
+       usually stranded behind a period that closed before the usage was recorded
     3  a read of the org did not find what orchestration calls (the Apex class
        RLM_UsageOrchestrationController, or the RLM_OrchestrateUsageManagement
        flow: not there, or not visible to the running user); nothing was
@@ -87,8 +92,8 @@ def soql_str(value):
     return soql_quote(value)
 
 
-def sf_query(org, soql):
-    """Run SOQL and return records, or [] with a message on failure."""
+def sf_rows(org, soql):
+    """Run SOQL and return (records, None), or ([], why) when the read failed."""
     proc = subprocess.run(
         ["sf", "data", "query", "-q", soql, "--target-org", org, "--json"],
         capture_output=True, text=True,
@@ -97,12 +102,18 @@ def sf_query(org, soql):
     try:
         data = json.loads(proc.stdout)
     except json.JSONDecodeError:
-        print(f"  query failed: {soql[:70]}\n    {sf_error_detail(proc, limit=200)}")
-        return []
+        return [], sf_error_detail(proc, limit=200)
     if "result" not in data:
-        print(f"  query failed: {soql[:70]}\n    {str(data.get('message'))[:200]}")
-        return []
-    return data["result"]["records"]
+        return [], str(data.get("message"))[:200]
+    return data["result"]["records"], None
+
+
+def sf_query(org, soql):
+    """Run SOQL and return records, or [] with a message on failure."""
+    rows, error = sf_rows(org, soql)
+    if error is not None:
+        print(f"  query failed: {soql[:70]}\n    {error}")
+    return rows
 
 
 class ApexRunError(RuntimeError):
@@ -480,6 +491,92 @@ String status = RLM_UsageOrchestrationController.startOrchestration('RLM_Orchest
 System.debug('ORCH: ' + status);
 """
 
+# The jobs orchestrate looks at. Yesterday is included because TODAY starts over at the
+# running user's midnight: a run that crosses it would lose sight of a job still running.
+RECENT_JOBS = "FROM BatchJob WHERE CreatedDate = LAST_N_DAYS:1"
+NOT_TERMINAL = "Status NOT IN ('Completed','Failed','Canceled','CompletedWithFailures')"
+# How RLM_OrchestrateUsageManagement labels its runs (its interviewLabel, before the time).
+ORCH_RUN_LABEL = "RLM Orchestrate Usage Management"
+
+
+def minutes(seconds):
+    return f"{int(seconds) // 60}m{int(seconds) % 60:02d}s"
+
+
+def print_jobs(org, condition, heading):
+    """Print the recent BatchJob rows that match; True when there was at least one."""
+    rows, error = sf_rows(org, "SELECT BatchJobDefinitionName, Status, CreatedDate "
+                               f"{RECENT_JOBS} AND {condition} ORDER BY CreatedDate")
+    if error is not None:
+        print(f"  could not read the job list: {error}")
+    elif rows:
+        print(f"  {heading}")
+        for row in rows:
+            print(f"    {row['BatchJobDefinitionName']} ({row['Status']}, "
+                  f"created {row['CreatedDate'][11:19]}Z)")
+    return bool(rows)
+
+
+def print_stall(org, count):
+    """Say what the org shows when journals are Pending and no job is running.
+
+    Two causes look the same from the journals alone. Their period may have closed before the
+    usage was recorded, which nothing undoes. Or the orchestration runs are paused, waiting to
+    be told that a job finished, and the journals were never looked at (seen on one 264 org on
+    2026-12-25). So read the paused runs, and the subscriber that resumes them, before naming
+    a cause. A read that fails or finds nothing says only that: these rows may be hidden from
+    the running user.
+    """
+    print(f"  stalled: {count} journal(s) still pending, no job running, and none started "
+          "in the last look.")
+    failed = print_jobs(org, "Status IN ('Failed','Canceled','CompletedWithFailures')",
+                        "job(s) that did not complete since yesterday, a possible cause:")
+    paused, error = sf_rows(
+        org, "SELECT InterviewLabel, CurrentElement, CreatedDate FROM FlowInterview "
+             f"WHERE InterviewStatus = 'Paused' AND InterviewLabel LIKE '{ORCH_RUN_LABEL}%' "
+             "ORDER BY CreatedDate")
+    if error is not None:
+        print(f"  could not read the paused orchestration runs: {error}")
+    elif paused:
+        print(f"  {len(paused)} orchestration run(s) paused, though no job is running for them "
+              "to wait for:")
+        for row in paused:
+            started = row["CreatedDate"][:19].replace("T", " ")
+            print(f"    paused at {row['CurrentElement']}, started {started}Z")
+        print_resume_subscriber(org)
+        print("  The journals may only be waiting on those runs. Nothing here shows that they "
+              "are\n  stranded, so do not reset the account on this alone.")
+        return
+    else:
+        print("  no paused orchestration run is visible to this user.")
+    if failed or error is not None:
+        print("  The journals may also be stranded behind a period that already closed: usage "
+              "recorded\n  after its period was orchestrated never rates.")
+    else:
+        print("  Either rating is complete for every open period, or these journals are "
+              "stranded behind\n  a period that already closed (unrecoverable: record usage "
+              "BEFORE orchestrating that\n  period).")
+
+
+def print_resume_subscriber(org):
+    """Where the subscriber that resumes paused runs stands on the job-status event."""
+    rows, error = sf_rows(org, "SELECT Name, Status, Position, Tip, LastError "
+                               "FROM EventBusSubscriber "
+                               "WHERE Topic = 'BatchJobStatusChangedEvent'")
+    if error is not None:
+        print(f"  could not read the subscriber that resumes them: {error}")
+    elif not rows:
+        print("  no subscriber to BatchJobStatusChangedEvent, which resumes them, is visible "
+              "to this user.")
+    for row in rows:
+        position, tip = row["Position"], row["Tip"]
+        print(f"  {row['Name']}: {row['Status']}, at event {position}, newest event {tip}")
+        if None not in (position, tip) and position < tip:
+            print("    it has not reached the newest event, so the message that a job finished "
+                  "may not have\n    been delivered.")
+        if row["LastError"]:
+            print(f"    last error: {row['LastError']}")
+
 
 def cmd_orchestrate(args):
     org = args.org
@@ -516,14 +613,14 @@ def cmd_orchestrate(args):
         return rows[0].get("c")
 
     def batch_job_count(running_only):
-        """BatchJob rows created today: the non-terminal ones, or all of them.
+        """BatchJob rows created since yesterday: the non-terminal ones, or all of them.
 
         Zero pending journals means AGGREGATED, not RATED -- rating finishes in DPE
         jobs (Create_Liable_Summary_v4, Create Ratable Summary For ...). Returning 0
         while those run tells automation the pipeline is settled when it is not, and
         anything that validates on that signal reads a half-rated org as a failure.
 
-        Deliberately broad -- any BatchJob from today, not a name match.
+        Deliberately broad -- any BatchJob in that window, not a name match.
         Over-matching costs an extra wait; under-matching would restore the lie.
 
         Excludes the TERMINAL states rather than listing the running ones, so a status
@@ -531,10 +628,9 @@ def cmd_orchestrate(args):
         Note 'Canceled' is spelled with ONE l in the picklist, and
         'CompletedWithFailures' is terminal -- verified against the org, not assumed.
         """
-        soql = "SELECT COUNT(Id) c FROM BatchJob WHERE CreatedDate = TODAY"
+        soql = f"SELECT COUNT(Id) c {RECENT_JOBS}"
         if running_only:
-            soql += (" AND Status NOT IN ('Completed','Failed','Canceled',"
-                     "'CompletedWithFailures')")
+            soql += f" AND {NOT_TERMINAL}"
         rows = sf_query(org, soql)
         # Same rule as pending(): an aggregate COUNT always returns one row, so an
         # empty result is a failed query. Reading it as 0 jobs reported "settled".
@@ -582,9 +678,39 @@ def cmd_orchestrate(args):
             return False, 0
         return True, 0
 
+    def wait_for_jobs():
+        """Journals have not moved: wait while a job runs. Returns (pending, gave_up).
+
+        The summary job moves the journals only near its end, and it can outlast three
+        passes: 4 to 6 minutes on the runs measured, against about 4.5 for three passes.
+        Reporting a stall while it ran sent people to reset a healthy org (2026-10-27 and
+        2026-12-24).
+
+        Any running job counts, whoever started it: a job left by an earlier run of this
+        command is the one that will move the journals. rating_settled() makes the call that
+        nothing is running, because it also covers the gap between two steps. Journals are
+        read AFTER it, so what a job did just before it finished is seen.
+        """
+        print(f"  no journal moved in the last pass; waiting while a job runs (at most "
+              f"{minutes(args.max_wait)} from the start)")
+        named = False
+        while True:
+            settled, running = rating_settled()
+            left = pending()
+            if settled or not left:
+                return left, False
+            waited = time.monotonic() - started
+            if waited >= args.max_wait:
+                return left, True
+            if running and not named:
+                named = print_jobs(org, NOT_TERMINAL, "running now:")
+            print(f"  {minutes(waited)}: {left} journal(s) pending, {running} job(s) running")
+            time.sleep(min(args.interval, args.max_wait - waited))
+
     try:
         print(f"driving orchestration on {org} "
               f"(up to {args.passes} passes, {args.interval}s apart)")
+        started = time.monotonic()
         # One pass is never enough: pass 1 seeds the empty summaries and only a later
         # pass aggregates the journals into them and rates the result.
         #
@@ -607,17 +733,26 @@ def cmd_orchestrate(args):
                 after = pending()
                 print(f"  pass {p}: pending journals {before} -> {after}")
                 if after != 0:
-                    if after == before and p >= 3:
+                    if after != before or p < 3:
+                        continue
+                    left, gave_up = wait_for_jobs()
+                    if gave_up:
+                        # Exit 1, NOT 2: a job that is still running may yet move them.
+                        print(f"  gave up waiting after {minutes(args.max_wait)}: {left} "
+                              "journal(s) still pending.")
+                        print_jobs(org, NOT_TERMINAL, "still running:")
+                        print("  Check those jobs (Setup, Data Processing Engine) and run "
+                              "orchestrate again when they\n  finish. Do not reset anything "
+                              "while they run. --max-wait sets the limit.")
+                        return 1
+                    if left == after:
                         # Exit 2, NOT 0. Journals still Pending means the run did not do
                         # what this command promises; reporting success would let
                         # automation treat a stranded orchestration as a good build.
-                        print(f"  no progress for a full pass and {after} journal(s) still "
-                              "pending — either rating is\n  complete for every open "
-                              "period, or these journals are stranded behind a period "
-                              "that\n  already closed (unrecoverable: record usage BEFORE "
-                              "orchestrating that period).")
+                        print_stall(org, left)
                         return 2
-                    continue
+                    if left:
+                        continue
                 aggregated = True
             settled, jobs = rating_settled()
             if settled:
@@ -674,6 +809,10 @@ def main():
                    help="seconds the rating jobs must stay quiet (none running, none "
                         "started) before orchestrate reports them settled; must exceed "
                         "the gap between two DPE steps")
+    o.add_argument("--max-wait", type=int, default=900,
+                   help="seconds from the first orchestration call to wait for a running job "
+                        "when no journal moves (default 900, 15 minutes); then exit 1. The "
+                        "rating jobs that follow are not covered: --passes limits those")
     o.set_defaults(func=cmd_orchestrate)
 
     args = ap.parse_args()
