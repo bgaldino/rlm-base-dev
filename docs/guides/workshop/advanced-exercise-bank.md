@@ -875,7 +875,7 @@ Proof:   cite the files, tag each claim, mark anything inferred.
   own.
 - **A strong answer includes:** zero with no error means an ordering problem; the order is
   build the asset, record usage into a PAST period against the anchor asset, then
-  orchestrate, once per period, possibly several times; rating batch jobs are the `_v4`
+  orchestrate, once per period, and wait for its jobs; rating batch jobs are the `_v4`
   versions in 264 `[Repo: docs/guides/usage-consumption-runbook.md]`.
 - **Go further:** usage records will not delete in any order (circular graph). Say how
   that shapes how you test.

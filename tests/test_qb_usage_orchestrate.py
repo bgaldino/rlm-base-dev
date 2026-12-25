@@ -310,7 +310,7 @@ code, out, _ = run(fake, passes=8)
 check("a 6 minute summary job ends in exit 0", code == 0, f"code={code}\n{out}")
 check("and the output never calls the journals stranded",
       "stranded" not in out and "unrecoverable" not in out, out)
-check("it names the job it waits for", f"{SUMMARY} (InProgress, created 02:00:17Z)" in out, out)
+check("it names the job it waits for", f"{SUMMARY} (InProgress, created 2026-12-25 02:00:17Z)" in out, out)
 check("once, not at every look", out.count("running now:") == 1, out)
 check("and starts no more orchestration while it waits", fake.apex_runs == 3,
       f"apex_runs={fake.apex_runs}\n{out}")
@@ -332,7 +332,7 @@ check("at 900s after the first orchestration call", fake.clock() == 900, str(fak
 last = out[out.rfind("  gave up waiting"):]
 check("it says how long it waited, how many journals are pending and which job is running",
       "15m00s" in last and "2 journal(s)" in last
-      and f"{SUMMARY} (InProgress, created 02:00:17Z)" in last, out)
+      and f"{SUMMARY} (InProgress, created 2026-12-25 02:00:17Z)" in last, out)
 check("and to reset nothing, without calling the journals stranded",
       "Do not reset" in last and "stranded" not in out and "unrecoverable" not in out, out)
 
@@ -487,7 +487,7 @@ print("a job that failed is named")
 fake = TimedOrg(journals=[(0, 2)], jobs=[(SUMMARY, 17, 200, "Failed")])
 code, out, _ = run(fake, passes=8)
 check("a failed summary job exits 2 and is named as a possible cause",
-      code == 2 and f"{SUMMARY} (Failed, created 02:00:17Z)" in out, f"code={code}\n{out}")
+      code == 2 and f"{SUMMARY} (Failed, created 2026-12-25 02:00:17Z)" in out, f"code={code}\n{out}")
 check("and the journals are not called unrecoverable", "unrecoverable" not in out, out)
 
 print("the job reads do not lose sight of a job at midnight")

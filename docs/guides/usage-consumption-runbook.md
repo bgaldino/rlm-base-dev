@@ -165,7 +165,7 @@ python scripts/qb_usage.py orchestrate --org <alias>
 ```
 
 Rating is asynchronous and multi-stage, so this loops until no journal is pending and
-the rating jobs have settled. A single pass is not enough. Once a pass leaves no journal pending, the later passes only poll the
+the rating jobs have settled. One pass returns long before its jobs finish. Once a pass leaves no journal pending, the later passes only poll the
 rating jobs: each orchestration run starts the Data Processing Engine chain over, so
 re-running it every interval would keep the chain busy and never let it settle.
 
@@ -204,7 +204,7 @@ re-running it every interval would keep the chain busy and never let it settle.
 > nothing to confirm before validating — **Setup → Data Processing Engine → job runs**, or:
 >
 > ```bash
-> sf data query -q "SELECT BatchJobDefinitionName, Status FROM BatchJob WHERE CreatedDate = LAST_N_DAYS:1 AND Status != 'Completed'" --target-org <alias>
+> sf data query -q "SELECT BatchJobDefinitionName, Status FROM BatchJob WHERE CreatedDate = LAST_N_DAYS:1 AND Status NOT IN ('Completed','Failed','Canceled','CompletedWithFailures')" --target-org <alias>
 > ```
 >
 > Validating too early shows summaries at `New`/`InProgress` and reads a healthy run as a
@@ -219,11 +219,11 @@ makes the command look at the jobs:
 - **A job is running:** it waits, and starts no more orchestration. The limit is `--max-wait`
   seconds from the first orchestration call, 900 (15 minutes) by default; the last look can add one
   quiet window. At the limit it exits
-  `1` and names the jobs still running. Check them, and run the command again when none is running.
+  `1` and names the jobs still running, if any. Check them, and run the command again when none is running.
 - **No job is running, and none started across `--quiet-window`:** it exits `2`.
 
-The summary job took 4 minutes 2 seconds on one org and at most 5 minutes 32 seconds to 6 minutes
-9 seconds in four runs on another, with 2 to 11 journals [Measured: 2026-12-24 and 2026-12-25, 264,
+The summary job took 3 minutes 59 seconds to 4 minutes 28 seconds in three runs on one org, and at
+most 5 minutes 32 seconds to 6 minutes 9 seconds in four runs on another, with 2 to 11 journals [Measured: 2026-12-24 and 2026-12-25, 264,
 two scratch orgs]. How the time grows with more usage is not measured, so raise `--max-wait` for a
 large load. The limit does not cover the rating jobs that follow; `--passes` and `--interval` do.
 
@@ -364,7 +364,7 @@ teardown is expected on a large graph and is real progress, not a failure.
 |---------|-------------------|
 | Rated usage is **zero**, no error | Ordering. Usage recorded after orchestrating that period, or booked into the current (still open) period |
 | Zero on a brand-new account | The first orchestration pass closed all past periods empty |
-| Journals stuck at `Pending` | Uploaded to the commitment asset instead of the anchor |
+| Journals stuck at `Pending` | Uploaded to the commitment asset instead of the anchor, or one of the causes under [When orchestrate reports a stall](#when-orchestrate-reports-a-stall) |
 | Commitment discount not applied | Missing `UsageCmtAssetRelatedObj` link between commitment and anchor — **or** a stale `Commitment_based_Rate_Adjustment`: check its `LastSyncDate` is later than the newest `AssetRateAdjustment.SystemModstamp` for that commitment (**not** `LastModifiedDate` — an internal process advances only the former, so a `LastModifiedDate` comparison can read fresh while the table is stale) (only bites on orgs built before 2026-07-26, when it joined the `CreateAssetOrderEvent` refresh chain) |
 | Discount applied where you expected full price (or vice versa) past the commitment | `Lowest Commitment Rate` vs `Bounded Object Rate` on the commitment policy — design-time only, not visible in runtime data |
 | `OverageQuantity` non-zero, commitment not exhausted | Expected. It means "beyond the included allowance", not "beyond the commitment" |

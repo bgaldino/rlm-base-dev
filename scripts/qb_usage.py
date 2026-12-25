@@ -515,7 +515,7 @@ def print_jobs(org, condition, heading):
         print(f"  {heading}")
         for row in rows:
             print(f"    {row['BatchJobDefinitionName']} ({row['Status']}, "
-                  f"created {row['CreatedDate'][11:19]}Z)")
+                  f"created {row['CreatedDate'][:19].replace('T', ' ')}Z)")
     return bool(rows)
 
 
@@ -722,7 +722,7 @@ def cmd_orchestrate(args):
               f"(up to {args.passes} passes, {args.interval}s apart)")
         started = time.monotonic()
         # One pass is not enough: it returns long before the jobs it starts are done. (On
-        # the six runs measured on 2026-12-24 and 25, pass 1's own chain aggregated the
+        # the seven runs measured on 2026-12-24 and 25, pass 1's own chain aggregated the
         # journals; the later passes only repeated Create Empty Summaries. So a chain that
         # ends with no journal moved is a stall. One more pass would start a whole chain
         # again, and a real stall would reach --max-wait and exit 1.)

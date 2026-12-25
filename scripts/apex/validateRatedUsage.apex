@@ -120,8 +120,10 @@ for (TransactionJournal j : journals) {
 if (!stranded.isEmpty()) {
     problems.add('TransactionJournal rows never aggregated (' + stranded.size() + '): '
         + String.join(stranded, ', ')
-        + ' -- their period almost certainly closed before the usage was recorded. A summary'
-        + ' at RatableSummaryComplete never reopens; consume BEFORE orchestrating that period.');
+        + ' -- run qb_usage.py orchestrate and read what it says: a job may still be running, or'
+        + ' the orchestration runs may be paused. If neither, their period usually closed before'
+        + ' the usage was recorded. A summary at RatableSummaryComplete never reopens; consume'
+        + ' BEFORE orchestrating that period.');
 } else {
     passed.add('all ' + journals.size() + ' QuantumBit transaction journals were aggregated');
 }

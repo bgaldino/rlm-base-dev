@@ -19,12 +19,12 @@ The most common usage failure — and it is **silent**. Three causes, all orderi
 3. **Usage was booked into the CURRENT period.** It stays `InProgress` with buckets
    untouched — which looks like "full discount, no drawdown".
 
-**Fix:** record usage into a **PAST** period *before* orchestrating it, then run
-orchestration **several times** (one pass does not settle it).
+**Fix:** record usage into a **PAST** period *before* orchestrating it, then
+orchestrate and **wait for its jobs to finish** (several minutes; the command below waits).
 
 ```bash
 python scripts/qb_usage.py audit --org <sf_alias_or_username>          # what config/entitlements exist
-python scripts/qb_usage.py orchestrate --org <sf_alias_or_username>    # drive a pass
+python scripts/qb_usage.py orchestrate --org <sf_alias_or_username>    # start it and wait for its jobs
 python scripts/qb_usage.py report --org <sf_alias_or_username>         # what actually rated
 ```
 

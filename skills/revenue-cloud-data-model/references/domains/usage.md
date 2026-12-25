@@ -261,8 +261,8 @@ error** — the rated summary simply reads zero:
    drawdown" and is not a real result.
    → *Book into a PAST, completed period.*
 
-A fourth, less severe: orchestration needs **several passes** to settle; one run is
-not enough, and stopping early looks like zero.
+A fourth, less severe: orchestration returns **before its jobs finish**, and they take
+several minutes. Verifying before they end looks like zero.
 
 The corresponding *rules* (stated positively, with worked arithmetic) are in
 `docs/guides/qb-consumption-demo-scenarios.md`.
