@@ -440,6 +440,16 @@ CHECKS = [
         deps=[], gating=True,
     ),
     dict(
+        name="skill_copies",
+        cmd=["python", "scripts/ai/sync_skill_copies.py", "--check"],
+        # A skill's scripts import copies in their own _shared/ folder, written from the modules under
+        # scripts/. A source, a copy or a skill script's imports can put them out of step.
+        # Triggers are prefixes, so scripts/ also selects it for files below that it does not read.
+        triggers=["scripts/", "skills/"],
+        # sys.stdlib_module_names needs 3.10.
+        deps=[], min_python=(3, 10), gating=True,
+    ),
+    dict(
         name="post_ux_generated",
         cmd=["python", "scripts/ai/check_do_not_rules.py", "--post-ux"],
         # AGENTS.md DO NOT item 1 (todo 532): unpackaged/post_ux/ must equal a fresh assembly of
@@ -1425,6 +1435,7 @@ STDLIB_SUITES = [
     "tests/test_snapshot_dev_guide.py",
     "tests/test_snapshot_help.py",
     "tests/test_snapshot_site_guide.py",
+    "tests/test_sync_skill_copies.py",
     "tests/test_toolchain_audit.py",
     "tests/test_ui_check.py",
     "tests/test_update_toolchain_cci.py",

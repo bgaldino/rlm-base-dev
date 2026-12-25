@@ -306,6 +306,10 @@ check("a Dockerfile change selects the Node-line check and nothing expensive",
 for _forced in (".env.example", ".harness/README.md", "logs/probe.txt"):
     check(f"a change that only force-adds {_forced} selects the dockerignore check",
           "dockerignore" in selected_names([_forced]), selected_names([_forced]))
+# The generated copies inside skills drift when a source, a copy or a skill script's imports change.
+for _source in ("scripts/sf_errors.py", "skills/x/scripts/_shared/sf_errors.py", "skills/x/scripts/y.py"):
+    check(f"a change to {_source} selects the check of the skill copies", "skill_copies" in selected_names([_source]),
+          selected_names([_source]))
 # A suffix selector, for the check that walks every .md in the repo. Prefix triggers left
 # the root README and seven datasets/**/README.md build-step citations unable to select the
 # suite that audits them.
@@ -6467,7 +6471,7 @@ if ("exactly one job runs the gate", False) in harness.results:
 # fourth wave in a row to correct a hand-maintained figure. Pinned, so raising EXPECTED without
 # updating the sentence that quotes it is a failure rather than a reader's problem.
 README_COUNT = re.compile(r"Verified by `tests/test_pr_gate\.py` \((\d+) checks")
-EXPECTED = 989
+EXPECTED = 995
 _readme_text = pathlib.Path(os.path.join(REPO, "scripts/ai/README.md")).read_text()
 cited = README_COUNT.search(_readme_text)
 check("the check count quoted in scripts/ai/README.md matches EXPECTED, so the prose cannot drift "

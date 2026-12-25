@@ -704,6 +704,9 @@ It does not see `import scripts` followed by `scripts.<name>.x`, `from scripts i
 at run time (an f-string or a concatenation), `importlib.import_module(".<name>", "scripts")`, or code
 inside a string (`python -c`). No file did any of these when the check was added.
 
+A script inside a skill uses the same plain name, with its copies in `_shared/` on `sys.path` and not
+`scripts/` (`sync_skill_copies.py`, below).
+
 ```bash
 python scripts/ai/check_helper_imports.py
 ```
@@ -711,6 +714,45 @@ python scripts/ai/check_helper_imports.py
 Output is `path:line: what to import instead` (no line for a file it cannot read); exit 0 clean,
 1 findings, 2 tool error. It is the `helper_imports` pr_gate check, which always runs. Tests:
 `tests/test_check_helper_imports.py`.
+
+### `sync_skill_copies.py`
+
+A skill can be installed without the rest of the repository, so a script in `skills/<skill>/scripts/`
+imports generated copies from `skills/<skill>/scripts/_shared/` and not the modules under `scripts/`.
+This writes those copies. It reads the imports of each skill's scripts, follows a helper that needs
+another helper, and copies exactly those. `PACKAGES` in the script lists the installed packages that a
+skill's scripts may import.
+
+Never edit a copy. Change the source, run the script and commit both:
+
+```bash
+python scripts/ai/sync_skill_copies.py            # write
+python scripts/ai/sync_skill_copies.py --check    # compare only; exit 1 on a difference
+```
+
+Each copy that is missing, differs or is no longer needed is one line of output. Exit 0 when the copies
+match or were written, 1 when `--check` finds a difference or a file is left for you to remove, 2 when it
+cannot run, as on a Python older than 3.10. The script's docstring says which imports it does not see,
+such as relative ones, and has the full list of what stops the run.
+
+Those you are most likely to meet, each with exit code 2 and a message that names the file. They fail the
+gate too:
+
+- An import that a skill installed alone would not have.
+- An import of a helper that has the name of a standard library module.
+- A file in `_shared/` without the generated line, where a copy belongs.
+- A symbolic link directly in `skills/` or anywhere under a skill's `scripts/` folder. An untracked one in
+  your working checkout counts too, such as those in a virtual environment.
+
+A copy that still has the generated line at its top is replaced or deleted even if somebody edited it. To
+take one over as the skill's own module:
+
+1. Save your version in the skill's `scripts/` under a new name, without the generated line.
+2. Import it by that name.
+3. Run the script. It deletes the copy if nothing imports it any more.
+
+It is the `skill_copies` pr_gate check, selected by `scripts/` and `skills/`. Tests:
+`tests/test_sync_skill_copies.py`.
 
 ### `check_mirror_safety.py`
 
@@ -1074,7 +1116,7 @@ tracked text file, line breaks joined) about 16 seconds (measured 2026-12-19),
 `docs_entry_paths` about one (measured 2026-12-19), and `helper_imports` (it parses every
 `.py` file) about three (measured 2026-12-24).
 
-Verified by `tests/test_pr_gate.py` (989 checks, throwaway repos, no network; it passes in a
+Verified by `tests/test_pr_gate.py` (995 checks, throwaway repos, no network; it passes in a
 detached worktree too, because `skill_manifest` resolves this repo to the checkout it runs in),
 which drives the verdict rather than the helpers. Every mutation below is confirmed to fail the
 suite: a prefix trigger loosened to a substring match, a two-dot diff, a runtime failure
