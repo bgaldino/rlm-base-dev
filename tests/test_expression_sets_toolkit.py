@@ -3200,12 +3200,18 @@ def test_headless_response_failures():
         hp.response_problems([{"isSuccess": True, "outputValues": {
             "pricingResult": line, "pricingProcessErrors": '["bad line"]'}}])))
     check("an empty response is a problem", bool(hp.response_problems([])))
-    failed = json.dumps({"success": False, "lineItemId": "HEADLESS_LINE_1",
+    # Entry shape as read from a live response: one entry per line, with the line's
+    # dataPath, isSuccess true and no errors on the entry, and a JSON `value`.
+    failed = json.dumps({"success": False, "lineItemId": "HEADLESS_LINE_1", "id": "HEADLESS_LINE_1",
                          "error": {"errorCode": "END_DATE_MISSING", "message": "Specify an end date."}})
-    ok_wf = json.dumps({"success": True, "lineItemId": "HEADLESS_LINE_2"})
+    ok_wf = json.dumps({"success": True, "lineItemId": "HEADLESS_LINE_2", "id": "HEADLESS_LINE_2"})
     wf_resp = [{"isSuccess": True, "errors": None, "outputValues": {
         "pricingProcessErrors": "[]",
-        "pricingResult": dict(line, PriceWaterFall=[{"value": failed}, {"value": ok_wf}])}}]
+        "pricingResult": dict(line, PriceWaterFall=[
+            {"dataPath": ["CTX_Quote_1", "CTX_QuoteLineItem_1"], "isSuccess": True,
+             "errors": [], "value": failed},
+            {"dataPath": ["CTX_Quote_1", "CTX_QuoteLineItem_2"], "isSuccess": True,
+             "errors": [], "value": ok_wf}])}}]
     wf_problems = hp.response_problems(wf_resp)
     check("a line failed in the price waterfall is a problem although isSuccess is true",
           len(wf_problems) == 1 and "END_DATE_MISSING" in wf_problems[0]
@@ -3213,6 +3219,13 @@ def test_headless_response_failures():
     check("a waterfall with only successful lines is clean", hp.response_problems(
         [{"isSuccess": True, "outputValues": {"pricingResult": dict(
             line, PriceWaterFall=[{"value": ok_wf}])}}]) == [])
+    def one(entries):
+        return hp.response_problems([{"isSuccess": True, "outputValues": {
+            "pricingResult": dict(line, PriceWaterFall=entries)}}])
+    check("one entry as a single object (not a list) is read", bool(one({"value": failed})))
+    check("an entry whose value is not JSON is skipped, not a crash", one([{"value": "not json"}]) == [])
+    check("a value with no success key counts as clean", one([{"value": json.dumps({"id": "x"})}]) == [])
+    check("the same failure repeated is reported once", len(one([{"value": failed}, {"value": failed}])) == 1)
     check("a pricingResult passed as a JSON string is read too", bool(hp.response_problems(
         [{"isSuccess": True, "outputValues": {"pricingResult": json.dumps(
             dict(line, PriceWaterFall=[{"value": failed}]))}}])))
@@ -3235,6 +3248,12 @@ def test_headless_response_failures():
                     rc = hp.main(["--target-org", "x", "--procedure", "P",
                                   "--request", str(req)] + extra)
                 check(f"a failed action exits 1 {extra}", rc == 1, rc)
+            RESPONSE[0] = wf_resp
+            for extra in ([], ["--json"]):
+                with contextlib.redirect_stdout(io.StringIO()):
+                    rc = hp.main(["--target-org", "x", "--procedure", "P",
+                                  "--request", str(req)] + extra)
+                check(f"a line failed in the price waterfall exits 1 {extra}", rc == 1, rc)
             RESPONSE[0] = resp()
             with contextlib.redirect_stdout(io.StringIO()):
                 rc = hp.main(["--target-org", "x", "--procedure", "P",

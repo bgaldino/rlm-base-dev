@@ -186,7 +186,8 @@ def waterfall_failures(response: Any) -> List[str]:
     trace is a ``PriceWaterFall`` entry whose JSON ``value`` has ``success`` false and
     an ``error`` with a code and message (``END_DATE_MISSING`` on a Term Defined line
     with no end date and no term). The line's result tags are still there, so a
-    price built from them looks priced.
+    price built from them looks priced. The line is named by the request's
+    ``SalesTransactionItemSource`` (``HEADLESS_LINE_<n>`` unless the request sets it).
     """
     item = response[0] if isinstance(response, list) and response else {}
     out = item.get("outputValues") if isinstance(item, dict) else None
@@ -199,8 +200,10 @@ def waterfall_failures(response: Any) -> List[str]:
             continue
         err = value.get("error") if isinstance(value.get("error"), dict) else {}
         line = value.get("lineItemId") or value.get("id") or "?"
-        messages.append(f"line {line}: {err.get('errorCode') or 'failed'}"
-                        + (f": {err['message']}" if err.get("message") else ""))
+        message = (f"line {line}: {err.get('errorCode') or 'failed'}"
+                   + (f": {err['message']}" if err.get("message") else ""))
+        if message not in messages:
+            messages.append(message)
     return messages
 
 
