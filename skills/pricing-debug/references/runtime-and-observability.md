@@ -388,13 +388,14 @@ fills these in, runs one request (nothing saved) and prints each line's `ListPri
 It looks up the context definition `RLM_SalesTransactionContext` and its quote mapping; where an org names
 them otherwise, pass `--context-definition-id` and `--context-mapping-id`.
 
-**A line can fail inside the waterfall while the action succeeds.** A Term Defined line, quantity 2 at 15,000, with no end date and no term
-prices to `NetTotalPrice=30000.0` and an empty `PricingTermCount`; the action reports `isSuccess` true, no `errors` and an empty
-`pricingProcessErrors`, and `END_DATE_MISSING` appears only in the line's `PriceWaterFall` value. The sign is
-`outputValues.pricingResult.PriceWaterFall[].value.success` false for that line [Measured: 2026-12-24, 264, Enterprise scratch build]. The script
-exits 1 on such an entry, naming the line by its `SalesTransactionItemSource` and the error code, with or without `--json`; a clean line returned
-`success` true and exit 0 [Repo: `scripts/expression_sets/run_headless_pricing.py`; Measured: 2026-12-24, 264, Enterprise scratch build].
-Any other reader of the response needs the same check; on a Term Defined line an empty or `None` `PricingTermCount` is the visible sign.
+**A line can fail inside the waterfall while the action succeeds.** A Term Defined line, quantity 1 at 15,000, with no end date and no term
+prices to `NetTotalPrice=15000.0` and an empty `PricingTermCount`; the action reports `isSuccess` true, no `errors` and an empty
+`pricingProcessErrors`, and `END_DATE_MISSING` appears only in the line's `PriceWaterFall` value [Measured: 2026-12-24, 264, Enterprise scratch build].
+Parse `outputValues.pricingResult` and each `PriceWaterFall[].value` (both come back as JSON strings): `success` is false for that line. The script
+exits 1 on such an entry, naming the line by its `SalesTransactionItemSource` and the error code, with or without `--json`; the same line with a
+2-year term returned `success` true and exit 0 [Repo: `scripts/expression_sets/run_headless_pricing.py`; Measured: 2026-12-24, 264, Enterprise scratch build].
+The check reads the waterfall the action returns even though the request sends `isSkipWaterfall: true`; a response without it passes the check, so
+an empty `PricingTermCount` on a Term Defined line stays the sign to look for.
 
 Run live against the shipped default procedure (a 2-year Term Annual line, list 15,000, headless):
 `ListPrice` 15,000, `NetTotalPrice` 30,000, `PricingTermCount` 2. Without the pricebook:

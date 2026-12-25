@@ -3208,9 +3208,9 @@ def test_headless_response_failures():
     wf_resp = [{"isSuccess": True, "errors": None, "outputValues": {
         "pricingProcessErrors": "[]",
         "pricingResult": dict(line, PriceWaterFall=[
-            {"dataPath": ["CTX_Quote_1", "CTX_QuoteLineItem_1"], "isSuccess": True,
-             "errors": [], "value": failed},
             {"dataPath": ["CTX_Quote_1", "CTX_QuoteLineItem_2"], "isSuccess": True,
+             "errors": [], "value": failed},
+            {"dataPath": ["CTX_Quote_1", "CTX_QuoteLineItem_3"], "isSuccess": True,
              "errors": [], "value": ok_wf}])}}]
     wf_problems = hp.response_problems(wf_resp)
     check("a line failed in the price waterfall is a problem although isSuccess is true",
@@ -3223,6 +3223,11 @@ def test_headless_response_failures():
         return hp.response_problems([{"isSuccess": True, "outputValues": {
             "pricingResult": dict(line, PriceWaterFall=entries)}}])
     check("one entry as a single object (not a list) is read", bool(one({"value": failed})))
+    check("the problem line carries the price waterfall prefix",
+          one([{"value": failed}])[0].startswith("price waterfall: line HEADLESS_LINE_1: END_DATE_MISSING"))
+    check("a value already parsed to an object is read", bool(one([{"value": json.loads(failed)}])))
+    check("a failed entry with no error or id still fails, named plainly",
+          one([{"value": json.dumps({"success": False})}]) == ["price waterfall: line ?: failed"])
     check("an entry whose value is not JSON is skipped, not a crash", one([{"value": "not json"}]) == [])
     check("a value with no success key counts as clean", one([{"value": json.dumps({"id": "x"})}]) == [])
     check("the same failure repeated is reported once", len(one([{"value": failed}, {"value": failed}])) == 1)
