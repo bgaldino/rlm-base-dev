@@ -723,9 +723,9 @@ def cmd_orchestrate(args):
         started = time.monotonic()
         # One pass is not enough: it returns long before the jobs it starts are done. (On
         # the seven runs measured on 2026-12-24 and 25, pass 1's own chain aggregated the
-        # journals; the later passes only repeated Create Empty Summaries. So a chain that
-        # ends with no journal moved is a stall. One more pass would start a whole chain
-        # again, and a real stall would reach --max-wait and exit 1.)
+        # journals; the later passes only repeated Create Empty Summaries. That is two orgs
+        # and 2 to 11 journals, not proof that a later pass is never needed. By the time a
+        # stall is reported three passes have run and their jobs have ended.)
         #
         # Once a pass has left no journal pending, STOP re-running orchestration
         # and only poll the rating jobs. Each startOrchestration call starts the DPE

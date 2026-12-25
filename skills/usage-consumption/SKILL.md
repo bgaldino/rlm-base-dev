@@ -43,8 +43,8 @@ End-user runbook: `docs/guides/usage-consumption-runbook.md`.
    daily run (00:00 UTC); otherwise that run closes them empty `[inferred]`. [Evidence and open points](references/orchestration-and-reset.md#when-a-period-closes).
 3. **Record usage against the ANCHOR asset,** never the commitment. A commitment is
    a rate modifier, not a consumption target.
-4. **Wait for the jobs orchestration starts;** the call returns first.
-   `python scripts/qb_usage.py orchestrate` waits for you.
+4. **Orchestrate several times.** One pass does not settle the pipeline —
+   `python scripts/qb_usage.py orchestrate` loops for you.
 5. **A commitment sale is three steps** — anchor, then commitment, then a
    `UsageCmtAssetRelatedObj` link. Without the link the commitment is inert.
 6. **A commitment PURP may carry ONLY `UsageCommitmentPolicyId`** — platform-enforced
@@ -113,7 +113,7 @@ build asset (with entitlements, backdated)
         ↓
 record usage        → TransactionJournal (Pending)
         ↓
-orchestrate, wait   → UsageSummary → UsageRatableSummary
+orchestrate (xN)    → UsageSummary → UsageRatableSummary
         ↓             drawdown against UsageEntitlementBucket
 verify              → amount = qty × rate, commitment before grant
 ```

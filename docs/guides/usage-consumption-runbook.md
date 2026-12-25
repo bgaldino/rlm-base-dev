@@ -165,7 +165,7 @@ python scripts/qb_usage.py orchestrate --org <alias>
 ```
 
 Rating is asynchronous and multi-stage, so this loops until no journal is pending and
-the rating jobs have settled. One pass returns long before its jobs finish. Once a pass leaves no journal pending, the later passes only poll the
+the rating jobs have settled. A single pass is not enough. Once a pass leaves no journal pending, the later passes only poll the
 rating jobs: each orchestration run starts the Data Processing Engine chain over, so
 re-running it every interval would keep the chain busy and never let it settle.
 
@@ -224,7 +224,7 @@ makes the command look at the jobs:
 
 The summary job took 3 minutes 59 seconds to 4 minutes 28 seconds in three runs on one org, and at
 most 5 minutes 32 seconds to 6 minutes 9 seconds in four runs on another, with 2 to 11 journals [Measured: 2026-12-24 and 2026-12-25, 264,
-two scratch orgs]. How the time grows with more usage is not measured, so raise `--max-wait` for a
+seven runs on two scratch orgs, Enterprise and Developer shape]. How the time grows with more usage is not measured, so raise `--max-wait` for a
 large load. The limit does not cover the rating jobs that follow; `--passes` and `--interval` do.
 
 ### When orchestrate reports a stall
