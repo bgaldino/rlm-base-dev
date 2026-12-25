@@ -23,7 +23,7 @@ python scripts/constraint_models/cml_tool.py scaffold --spec scripts/constraint_
 
 `example-spec.json` shows the shape: a `prefix` (names, codes and the model ApiName
 `CM_<prefix>` derive from it, so reruns in one org need a new prefix), `attrs` (each with
-a developer name and picklist `values`) and `products` (a name and a tag, plus optional `components`: `{"child": "<other product name>", "relation": "<relation in the CML>"}`, each of which creates a `ProductComponentGroup` (one per parent), a `ProductRelatedComponent` and its `Port` row). Product
+a developer name and picklist `values`) and `products` (a name and a tag, plus optional `components`: `{"child": "<other product name>", "relation": "<relation in the CML>"}`, each of which creates a `ProductComponentGroup` (one per parent), a `ProductRelatedComponent` and its `Port` row). A parent takes one child per relation (the only shape verified live), and names and relations cannot contain `.`. Product
 `Code`, the attribute `Name`, `DeveloperName` and `Code`, and picklist value codes are
 unique per org, which is why they carry the prefix (attribute `<prefix>_<dev>`, product
 `<prefix>_<name>`; in `DeveloperName` and the ApiName, characters other than letters and

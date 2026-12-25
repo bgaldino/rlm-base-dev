@@ -182,24 +182,44 @@ def _validate_components(spec):
         comps = p.get("components", [])
         if not isinstance(comps, list):
             raise ExpressionSetClientError(f"'components' of '{p['name']}' must be a list")
+        if comps and "." in p["name"]:
+            raise ExpressionSetClientError(f"'{p['name']}' has components, so its name cannot contain '.'")
         seen = set()
         for c in comps:
-            if not isinstance(c, dict) or not c.get("relation") or c.get("child") not in names:
+            if not isinstance(c, dict) or not isinstance(c.get("relation"), str) or not c["relation"] \
+                    or not isinstance(c.get("child"), str) or c["child"] not in names:
                 raise ExpressionSetClientError(
-                    f"component of '{p['name']}' needs a 'relation' and a 'child' naming a product in the spec")
+                    f"component of '{p['name']}' needs a string 'relation' and a 'child' naming a product in the spec")
+            if "." in c["relation"] or "." in c["child"]:
+                raise ExpressionSetClientError(
+                    f"component of '{p['name']}': relation and child names cannot contain '.' (ids are keyed parent.relation.child)")
             if c["child"] == p["name"]:
                 raise ExpressionSetClientError(f"'{p['name']}' cannot be its own component")
-            if (c["child"], c["relation"]) in seen:
+            if c["relation"] in seen:
                 raise ExpressionSetClientError(
-                    f"'{p['name']}' lists child '{c['child']}' twice under relation '{c['relation']}'")
-            seen.add((c["child"], c["relation"]))
+                    f"'{p['name']}' has two components under relation '{c['relation']}'; "
+                    "one child per relation is supported (only that shape is verified)")
+            seen.add(c["relation"])
             graph.setdefault(p["name"], set()).add(c["child"])
 
-    def reaches(src, dst, path=()):
-        return any(n == dst or (n not in path and reaches(n, dst, path + (n,))) for n in graph.get(src, ()))
-    for name in graph:
-        if reaches(name, name):
-            raise ExpressionSetClientError(f"components of '{name}' form a cycle")
+    colour = {}  # absent = white, 1 = grey (on the stack), 2 = black (done)
+    for root in graph:
+        if root in colour:
+            continue
+        colour[root] = 1
+        stack = [(root, iter(graph.get(root, ())))]
+        while stack:
+            node, it = stack[-1]
+            for nxt in it:
+                if colour.get(nxt) == 1:
+                    raise ExpressionSetClientError(f"components of '{nxt}' form a cycle")
+                if nxt not in colour:
+                    colour[nxt] = 1
+                    stack.append((nxt, iter(graph.get(nxt, ()))))
+                    break
+            else:
+                colour[node] = 2
+                stack.pop()
 
 
 def _one(t, soql, what):
@@ -232,9 +252,13 @@ def cmd_scaffold(t, args):
     psm = psm_rows[0]["Id"] if psm_rows else _create(
         t, "ProductSellingModel",
         {"Name": f"{pre} One Time", "SellingModelType": "OneTime", "Status": "Active"})
+    rel = None  # a bundle relation needs this type; look it up before anything is created
+    if any(p.get("components") for p in spec["products"]):
+        rel = _one(t, "SELECT Id FROM ProductRelationshipType WHERE Name = "
+                      "'Bundle to Bundle Component Relationship'", "bundle component relationship type")
     ids = {"attrs": {}, "products": {}, "esc": {}, "ports": {}, "groups": {}, "components": {}}
     try:
-        _build(t, spec, ids, pb, ctx, psm)
+        _build(t, spec, ids, pb, ctx, psm, rel)
     finally:  # top-level ids created so far; picklists, attribute rows, selling models and price book entries are not listed
         if args.out:
             Path(args.out).write_text(json.dumps(ids, indent=1))
@@ -242,7 +266,7 @@ def cmd_scaffold(t, args):
     return 0
 
 
-def _build(t, spec, ids, pb, ctx, psm):
+def _build(t, spec, ids, pb, ctx, psm, rel=None):
     pre = spec["prefix"]
     safe = re.sub(r"[^A-Za-z0-9]+", "_", pre).strip("_")  # for API and developer names
     cls = ids["classification"] = _create(t, "ProductClassification", {
@@ -292,10 +316,6 @@ def _build(t, spec, ids, pb, ctx, psm):
             "ConstraintModelTag": p["tag"], "ConstraintModelTagType": "Type"})
     # A bundle relation needs a Port row on its ProductRelatedComponent, tagged with the
     # relation name written in the CML, or the model refuses to activate.
-    rel = None
-    if any(p.get("components") for p in spec["products"]):  # look up before creating anything
-        rel = _one(t, "SELECT Id FROM ProductRelationshipType WHERE Name = "
-                      "'Bundle to Bundle Component Relationship'", "bundle component relationship type")
     for p in spec["products"]:
         grp = None  # a configurable parent needs a component group on each component
         for c in p.get("components", []):

@@ -122,10 +122,10 @@ def test_cml_tool():
     rec = Numbered()
     spec = {"prefix": "P", "attrs": [{"dev": "Size", "values": ["S"]}],
             "products": [{"name": "Kit", "tag": "Kit", "components": [
-                {"child": "Part", "relation": "parts"}, {"child": "Spare", "relation": "parts"}]},
+                {"child": "Part", "relation": "parts"}, {"child": "Spare", "relation": "spares"}]},
                          {"name": "Part", "tag": "Part"}, {"name": "Spare", "tag": "Spare"}]}
     ids = {"attrs": {}, "products": {}, "esc": {}, "ports": {}, "groups": {}, "components": {}}
-    cml_tool._build(rec, spec, ids, "PB", "CTX", "PSM")
+    cml_tool._build(rec, spec, ids, "PB", "CTX", "PSM", "REL")
     order = [o for o, b in rec.calls if o in ("ProductComponentGroup", "ProductRelatedComponent")]
     assert order == ["ProductComponentGroup", "ProductRelatedComponent", "ProductRelatedComponent"], order
     esc = [b for o, b in rec.calls if o == "ExpressionSetConstraintObj"]
@@ -133,22 +133,28 @@ def test_cml_tool():
     prc = [b for o, b in rec.calls if o == "ProductRelatedComponent"]
     assert "Name" not in prc[0] and prc[0]["ProductComponentGroupId"] == ids["groups"]["Kit"], prc[0]
     assert prc[0]["ParentProductId"] == ids["products"]["Kit"], prc[0]
-    # Two children under one relation keep two Port rows, each pointing at its own PRC.
-    assert sorted(ids["ports"]) == ["Kit.parts.Part", "Kit.parts.Spare"], ids["ports"]
-    assert [b["ReferenceObjectId"] for b in esc[3:]] == [ids["components"]["Kit.parts.Part"], ids["components"]["Kit.parts.Spare"]]
+    # Each relation keeps its own Port row, pointing at its own PRC.
+    assert sorted(ids["ports"]) == ["Kit.parts.Part", "Kit.spares.Spare"], ids["ports"]
+    assert [b["ReferenceObjectId"] for b in esc[3:]] == [ids["components"]["Kit.parts.Part"], ids["components"]["Kit.spares.Spare"]]
     assert len(set(ids["components"].values())) == 2 and all(v.startswith("ProductRelatedComponent#") for v in ids["components"].values())
-    # A missing relationship type leaves nothing behind (the lookup runs first).
+    # A missing relationship type fails before any create call.
     class NoType(Numbered):
         def soql(self, query):
             return [] if "ProductRelationshipType" in query else [{"Id": "Y"}]
     nt = NoType()
-    try:
-        cml_tool._build(nt, spec, {"attrs": {}, "products": {}, "esc": {}, "ports": {}, "groups": {}, "components": {}}, "PB", "CTX", "PSM")
-    except cml_tool.ExpressionSetClientError:
-        pass
-    else:
-        raise AssertionError("missing relationship type accepted")
-    assert not [o for o, b in nt.calls if o in ("ProductComponentGroup", "ProductRelatedComponent")]
+    import argparse
+    import json as _json
+    import tempfile
+    with tempfile.TemporaryDirectory() as td:
+        sp = Path(td) / "spec.json"
+        sp.write_text(_json.dumps(spec))
+        try:
+            cml_tool.cmd_scaffold(nt, argparse.Namespace(spec=str(sp), confirm=True, out=None))
+        except cml_tool.ExpressionSetClientError:
+            pass
+        else:
+            raise AssertionError("missing relationship type accepted")
+    assert nt.calls == [], nt.calls
     plain = Recording()
     cml_tool._build(plain, {"prefix": "P", "attrs": [{"dev": "A", "values": ["S"]}],
                             "products": [{"name": "K", "tag": "K"}]},
@@ -159,6 +165,12 @@ def test_cml_tool():
                 {"prefix": "p", "attrs": [{"dev": "A", "values": ["v"]}], "products": [{"name": "n", "tag": "t", "components": [{"child": "n", "relation": "r"}]}]},
                 {"prefix": "p", "attrs": [{"dev": "A", "values": ["v"]}], "products": [{"name": "n", "tag": "t", "components": [{"child": "m"}]}, {"name": "m", "tag": "u"}]},
                 {"prefix": "p", "attrs": [{"dev": "A", "values": ["v"]}], "products": [{"name": "n", "tag": "t", "components": [{"child": "m", "relation": "r"}, {"child": "m", "relation": "r"}]}, {"name": "m", "tag": "u"}]},
+                {"prefix": "p", "attrs": [{"dev": "A", "values": ["v"]}], "products": [{"name": "n", "tag": "t", "components": [{"child": "m", "relation": "r"}, {"child": "k", "relation": "r"}]}, {"name": "m", "tag": "u"}, {"name": "k", "tag": "v"}]},
+                {"prefix": "p", "attrs": [{"dev": "A", "values": ["v"]}], "products": [{"name": "n", "tag": "t", "components": [{"child": ["m"], "relation": "r"}]}, {"name": "m", "tag": "u"}]},
+                {"prefix": "p", "attrs": [{"dev": "A", "values": ["v"]}], "products": [{"name": "n", "tag": "t", "components": [{"child": {"a": 1}, "relation": "r"}]}, {"name": "m", "tag": "u"}]},
+                {"prefix": "p", "attrs": [{"dev": "A", "values": ["v"]}], "products": [{"name": "n", "tag": "t", "components": [{"child": "m", "relation": "r.x"}]}, {"name": "m", "tag": "u"}]},
+                {"prefix": "p", "attrs": [{"dev": "A", "values": ["v"]}], "products": [{"name": "n.y", "tag": "t", "components": [{"child": "m", "relation": "r"}]}, {"name": "m", "tag": "u"}]},
+                {"prefix": "p", "attrs": [{"dev": "A", "values": ["v"]}], "products": [{"name": "n", "tag": "t", "components": [{"child": "m.z", "relation": "r"}]}, {"name": "m.z", "tag": "u"}]},
                 {"prefix": "p", "attrs": [{"dev": "A", "values": ["v"]}], "products": [{"name": "n", "tag": "t", "components": [{"child": "m", "relation": "r"}]}, {"name": "m", "tag": "u", "components": [{"child": "n", "relation": "q"}]}]},
                 {"prefix": "p", "attrs": [{"dev": "A", "values": ["v"]}], "products": [{"name": "n", "tag": "t", "components": [{"child": "m", "relation": "r"}]}, {"name": "m", "tag": "u", "components": [{"child": "k", "relation": "q"}]}, {"name": "k", "tag": "v", "components": [{"child": "n", "relation": "q"}]}]},
                 {"prefix": "p", "attrs": [{"dev": "A", "values": ["v"]}], "products": [{"name": "n", "tag": "t", "components": None}]},
@@ -169,6 +181,31 @@ def test_cml_tool():
         except cml_tool.ExpressionSetClientError:
             continue
         raise AssertionError(f"spec accepted: {bad}")
+
+    # Cycle check: stacked diamonds finish fast and are accepted; a cycle behind them is refused.
+    import time
+    t0 = time.time()
+    cml_tool.validate_spec(_diamonds(25))
+    assert time.time() - t0 < 2, "cycle check too slow"
+    try:
+        cml_tool.validate_spec(_diamonds(25, cycle=True))
+    except cml_tool.ExpressionSetClientError:
+        pass
+    else:
+        raise AssertionError("cycle behind diamonds accepted")
+
+
+def _diamonds(n, cycle=False):
+    """Top -> (A1, B1); every Ai and Bi -> (A{i+1}, B{i+1}): 2**n paths to the bottom."""
+    def prod(name, kids):
+        return {"name": name, "tag": name, "components": [{"child": k, "relation": f"r{j}"} for j, k in enumerate(kids)]}
+    prods = [prod("Top", ["A1", "B1"])]
+    for i in range(1, n):
+        for c in "AB":
+            prods.append(prod(f"{c}{i}", [f"A{i+1}", f"B{i+1}"]))
+    for c in "AB":
+        prods.append(prod(f"{c}{n}", ["Top"] if cycle and c == "A" else []))
+    return {"prefix": "p", "attrs": [{"dev": "A", "values": ["v"]}], "products": prods}
 
 
 from _harness import Harness  # noqa: E402  (tests/ is on sys.path when run directly)
