@@ -2834,10 +2834,11 @@ tasks:
       subscriptions credit 2200, recurring services 2210 and other services 4200 instead of 4100. Run it
       after every insert_billing_data: the plan loads these rules Inactive, and until this runs their lines
       post to 4100. It adds only missing rows, deletes nothing, and sets three superseded rules Inactive
-      where lines would post twice or to the wrong account, naming each. A rule that is missing, or has another priority or
+      where lines would post twice or to the wrong account, naming each. After writing it reads the rules back
+      and fails if the org does not hold what it intended. A rule that is missing, or has another priority or
       other filter rows, is reported and left alone, and the run still succeeds. Safe to run again. Changes
-      nothing when RLM_Ledger_Class__c is not in the org: it fails, or with param1 check only warns. Pass -o param1 check to report and write nothing, or -o param1 check,strict to also fail when a
-      rule is not ready.
+      nothing when RLM_Ledger_Class__c is not in the org: it fails, or with param1 check only warns. Pass
+      -o param1 check to report and write nothing, or -o param1 check,strict to also fail when a rule is not ready.
     class_path: tasks.rlm_ledger_rules.ActivateLedgerRuleFilters
     options:
       path: scripts/apex/activateLedgerRuleFilters.apex
@@ -4632,11 +4633,12 @@ flows:
         when: project_config.project__custom__billing and project_config.project__custom__billing_ui
       16:
         # Step 2 loads the filtered ledger rules Inactive, because SFDMU can't load their filter rows
-        # without repeating them. The class field they read deploys in step 1.
+        # without repeating them. The class field they read deploys in step 1. It runs on a refresh too:
+        # the rules are there after the first load.
         task: activate_ledger_rule_filters
-        when: project_config.project__custom__billing
+        when: project_config.project__custom__billing and project_config.project__custom__qb
       # prepare_billing_portal is step 20, after the sample accounts (step 19) its sample portal
-      # user needs (todo 256).
+      # user needs.
       17:
         # After every billing setting is deployed (step 1 turns on dispute management), so the
         # RLM_RCB aggregate includes the fields those settings add (todo 292).
@@ -4946,7 +4948,7 @@ flows:
     description: >
       Post-spin readiness, read-only: every decision table's freshness verdict (a table
       whose last full sync predates the org reads Stale: never built here), whether the
-      search index was built in this org, and with billing on whether the filtered ledger
+      search index was built in this org, and with billing and qb on whether the filtered ledger
       rules are Active with their filter rows. Run it on a Trialforce-spun org after
       refresh_all_decision_tables and rebuild_search_index, allowing a few minutes for
       the index build. In Release 264 a refresh within a day of the template's full
@@ -4966,7 +4968,7 @@ flows:
         task: check_search_index_readiness
       3:
         task: activate_ledger_rule_filters
-        when: project_config.project__custom__billing
+        when: project_config.project__custom__billing and project_config.project__custom__qb
         options:
           param1: check
 

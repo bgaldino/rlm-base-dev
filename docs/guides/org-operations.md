@@ -224,7 +224,7 @@ cci flow run check_org_readiness --org <cci-alias>
 ```
 
 `check_org_readiness` is read-only. It reports each decision table's freshness, whether the
-Product Catalog search index was built in this org and, with `billing` on, whether the filtered ledger
+Product Catalog search index was built in this org and, with `billing` and `qb` on, whether the filtered ledger
 rules are Active with their filter rows (if not, run `activate_ledger_rule_filters`); add `-o check_decision_table_freshness__param1 strict
 -o check_search_index_readiness__strict true -o activate_ledger_rule_filters__param1 check,strict` to make a not-ready result fail the command.
 A table that reads Stale because its last full sync predates the org (the check prints "A full

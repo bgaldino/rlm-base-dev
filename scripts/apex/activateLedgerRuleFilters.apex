@@ -9,6 +9,9 @@
 // in the org. Apex can't make that check: its describe leaves out a field the running user has no access to.
 //
 // param1 (optional): "check" reports and writes nothing; "check,strict" also fails when a rule is not ready.
+//
+// A run that writes ends with an INTENDED line: each rule Id, and the class it should post or Inactive. The
+// task reads those rules back afterwards and fails when the org holds something else.
 
 public class LedgerRuleFilterException extends Exception {}
 
@@ -37,7 +40,7 @@ final Map<String, String> CLASS_BY_RULE = new Map<String, String>{
     'USD CML Charges - Services' => 'Service'
 };
 // Rule an earlier build may have left Active -> the general rule that posts its lines now. None of the three
-// had filter rows, so with both Active the same line posts twice.
+// had filter rows, so with both Active the same line posts twice, or to the wrong account.
 final Map<String, String> REPLACED_BY = new Map<String, String>{
     'USD Revenue Rule - Equipment' => 'USD Revenue Rule',
     'USD Invoice Line Hardware' => 'USD Revenue Rule',
@@ -79,6 +82,7 @@ Integer blocked = 0;
 List<BillingBatchFilterCriteria> newRows = new List<BillingBatchFilterCriteria>();
 List<GeneralLedgerAcctAsgntRule> toDeactivate = new List<GeneralLedgerAcctAsgntRule>();
 List<GeneralLedgerAcctAsgntRule> toActivate = new List<GeneralLedgerAcctAsgntRule>();
+Map<Id, String> intended = new Map<Id, String>();
 
 for (String name : CLASS_BY_RULE.keySet()) {
     List<GeneralLedgerAcctAsgntRule> found = rulesByName.get(name);
@@ -108,6 +112,7 @@ for (String name : CLASS_BY_RULE.keySet()) {
                 + 'priority to 0, then run this again.');
         } else if (rowIsRight && rule.Status == 'Active') {
             ready++;
+            intended.put(rule.Id, CLASS_BY_RULE.get(name));
             report.add('READY     ' + name);
         } else {
             pending++;
@@ -130,6 +135,7 @@ for (String name : CLASS_BY_RULE.keySet()) {
                 ));
             }
             toActivate.add(new GeneralLedgerAcctAsgntRule(Id = rule.Id, Status = 'Active'));
+            intended.put(rule.Id, CLASS_BY_RULE.get(name));
         }
     }
 }
@@ -156,6 +162,7 @@ for (String oldName : REPLACED_BY.keySet()) {
                 + newName + ' on the same legal entity, so lines would post twice or to the wrong account. To keep it, '
                 + 'give it a filter row and a priority that no other rule matching those lines has, then activate it.');
             toDeactivate.add(new GeneralLedgerAcctAsgntRule(Id = rule.Id, Status = 'Inactive'));
+            intended.put(rule.Id, 'Inactive');
         }
     }
 }
@@ -168,6 +175,9 @@ if (!checkOnly) {
 System.debug(LoggingLevel.ERROR, '=== Filtered ledger rules' + (checkOnly ? ' (check only, nothing written)' : '')
     + ': ' + ready + ' ready, ' + pending + (checkOnly ? ' to fix' : ' changed (' + newRows.size() + ' filter rows added)')
     + ', ' + blocked + ' need attention.\n' + String.join(report, '\n'));
+if (!checkOnly) {
+    System.debug(LoggingLevel.ERROR, 'INTENDED ' + JSON.serialize(intended));
+}
 if (checkOnly && pending + blocked > 0) {
     String advice = 'Lines of a rule that is not ready post to the general account. '
         + 'Run activate_ledger_rule_filters after every load of the billing plan.';

@@ -257,9 +257,11 @@ Three rules split invoice line charges on the US entity by what the line sells, 
 | `Product` | Everything else: the same three cases, any other family or no product | Debit 1100, credit 4100 | Debit 4100, credit 1100 | the general rule, priority 1, no filter |
 
 The names start with `USD Revenue Rule` for invoice lines and `USD CML Charges` for credit memo lines. A line has a period when its end date is after its start date. It is
-billed in arrears when its product's billing policy has `Arrears` in its name, whatever treatment the line uses. A service family is `Services` or `Service`.
+billed in arrears when its product's billing policy has `Arrears` in its name, whatever treatment the line uses;
+any other policy, the milestone one included, counts as in advance [Repo: unpackaged/post_billing/objects]. A service family is `Services` or `Service`.
 **A line counts as billed in advance only when its product has a billing policy.** With a one-year period and no policy, a service
-credited 4200, and a product of another family and a line with no product credited 4100 [Measured: 2026-12-24, 264, scratch]. So give a recurring product a billing policy, even where the org's default treatment bills it in advance.
+credited 4200, and a product of another family and a line with no product credited 4100 [Measured: 2026-12-24, 264, scratch].
+So give a recurring product a billing policy, even where the org's default treatment bills it in advance.
 
 Each of the four classes got exactly one debit and one credit per line, with these accounts, on a posted invoice, on a 10% credit and on a void [Measured: 2026-12-24, 264, scratch].
 
@@ -268,6 +270,9 @@ What it does and does not show:
 - **It is not revenue recognition.** It shows how billing posts to the ledger. Nothing here moves an amount out of 2200 or 2210 over time. 4300 is a possible account to
   release to.
 - **A credit or a void reverses its whole amount on 2200 or 2210**, even where the customer's accounting system has already released part of it.
+- **A credit memo line posts by its own product and dates, not by the invoice it answers.** A credit made from an invoice line and a void carry both, so they reverse the invoice's
+  accounts. On a standalone credit memo without dates, a subscription debited 4100 and a maintenance product 4200; with a start and end date they debited 2200 and 2210
+  [Measured: 2026-12-24, 264, scratch]. So give a standalone credit line the product and the period of what it credits.
 - **Billed in arrears counts as earned when billed.** Strictly it was earned during the period, before the invoice; the example does not model unbilled revenue. In the
   sample data that is mostly the products named on usage charges, such as `QB-DATA-STORAGE-BLNG`; they credit 4100. The products that sell usage, such as `QB-DB`, are billed in advance.
 - **A one-time service credits 4200 on the assumption that the work is done when it is billed.** That holds for a milestone billed on completion, not for a prepaid service.
@@ -287,7 +292,8 @@ What it does and does not show:
   shows no sign of it [Measured: 2026-12-24, 264, scratch]. The task below checks for the field first.
 
 **After every load of the billing plan, run the step again.** The plan loads the six rules Inactive, because SFDMU cannot load their filter rows. Until
-`cci task run activate_ledger_rule_filters --org <cci_alias>` has run, their lines post to 4100. `prepare_billing` runs it as step 16. A second run changes nothing. With
+`cci task run activate_ledger_rule_filters --org <cci_alias>` has run, their lines post to 4100. `prepare_billing` runs it as step 16, with `billing` and `qb` on.
+A second run changes nothing. After it writes, it reads the rules and their filter rows back and fails if the org holds anything else. With
 `-o param1 check` it only reports, and `check_org_readiness` includes that report. **Read its output:** a rule that is missing, or has another priority or other filter rows, is
 reported as needing attention and left alone, and the run still succeeds. `-o param1 check,strict` fails on it.
 

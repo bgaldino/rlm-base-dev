@@ -54,7 +54,7 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 | `procedureplans` | `True` | 6 flow step(s) |
 | `procedureplans_active` | `False` | 1 flow step(s) |
 | `q3` | `False` | 11 flow step(s) |
-| `qb` | `True` | 48 flow step(s) |
+| `qb` | `True` | 50 flow step(s) |
 | `qbrix` | `False` | — |
 | `quantumbit` | `True` | 9 flow step(s) |
 | `quote_est_tax` | `False` | — |
@@ -407,6 +407,7 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 - `prepare_billing` step 2 → `insert_billing_data`
 - `prepare_billing` step 3 → `insert_q3_billing_data`
 - `prepare_billing` step 4 → `create_sequence_policies`
+- `prepare_billing` step 16 → `activate_ledger_rule_filters`
 - `prepare_billing` step 19 → `seed_billing_arrangement_sample`
 - `prepare_prm` step 8 → `insert_quantumbit_prm_data`
 - `prepare_prm_pricing` step 4 → `insert_quantumbit_prm_pricing_data`
@@ -421,6 +422,7 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 - `prepare_rating` step 4 → `insert_q3_rating_entitlements_data`
 - `prepare_rating` step 5 → `insert_qb_rates_data`
 - `prepare_rating` step 6 → `insert_q3_rates_data`
+- `check_org_readiness` step 3 → `activate_ledger_rule_filters`
 - `prepare_constraints` step 6 → `validate_cml`
 - `prepare_constraints` step 7 → `import_cml`
 - `prepare_constraints` step 8 → `import_cml`
