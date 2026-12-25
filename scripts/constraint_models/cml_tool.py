@@ -162,22 +162,43 @@ def cmd_push(t, args):
     return 0
 
 
+_DEVNAME = re.compile(r"^[A-Za-z][A-Za-z0-9]*(_[A-Za-z0-9]+)*$")
+
+
 def validate_spec(spec):
     for key in ("prefix", "attrs", "products"):
         if not spec.get(key):
             raise ExpressionSetClientError(f"spec needs a non-empty '{key}'")
     if not all(isinstance(x, dict) for x in spec["attrs"]) or not all(isinstance(x, dict) for x in spec["products"]):
         raise ExpressionSetClientError("'attrs' and 'products' entries must be objects")
+    if not isinstance(spec["prefix"], str):
+        raise ExpressionSetClientError("'prefix' must be a string")
+    safe = re.sub(r"[^A-Za-z0-9]+", "_", spec["prefix"]).strip("_")
     for a in spec["attrs"]:
-        if not a.get("dev") or not a.get("values"):
-            raise ExpressionSetClientError("each attr needs 'dev' and 'values'")
-    if len({str(a["dev"]) for a in spec["attrs"]}) != len(spec["attrs"]):
+        if not isinstance(a.get("dev"), str) or not a["dev"]:
+            raise ExpressionSetClientError("each attr needs a string 'dev'")
+        if not isinstance(a.get("values"), list) or not a["values"] \
+                or not all(isinstance(v, str) and v for v in a["values"]):
+            raise ExpressionSetClientError(f"attr '{a['dev']}' needs 'values': a non-empty list of non-empty strings")
+        if not _DEVNAME.match(f"{safe}_{a['dev']}" if safe else "") or not _DEVNAME.match(f"CM_{safe}"):
+            raise ExpressionSetClientError(
+                f"prefix '{spec['prefix']}' and attr '{a['dev']}' do not make a valid developer name "
+                "(letters, digits and single '_'; start with a letter; no trailing '_'); "
+                "the prefix must also contain a letter or digit")
+    if len({a["dev"] for a in spec["attrs"]}) != len(spec["attrs"]):
         raise ExpressionSetClientError("attr 'dev' values must be unique")
     for p in spec["products"]:
         if not isinstance(p.get("name"), str) or not p["name"] or not p.get("tag"):
             raise ExpressionSetClientError("each product needs a string 'name' and a 'tag'")
     if len({p["name"] for p in spec["products"]}) != len(spec["products"]):
         raise ExpressionSetClientError("product names must be unique")
+    devs = {a["dev"] for a in spec["attrs"]}
+    for p in spec["products"]:
+        ov = p.get("overrides", {})
+        if not isinstance(ov, dict) or not all(isinstance(v, dict) for v in ov.values()):
+            raise ExpressionSetClientError(f"'overrides' of '{p['name']}' must be an object of objects")
+        if set(ov) - devs:
+            raise ExpressionSetClientError(f"'overrides' of '{p['name']}' name unknown attrs: {sorted(set(ov) - devs)}")
     _validate_components(spec)
 
 
@@ -204,7 +225,7 @@ def _validate_components(spec):
             if c["relation"] in seen:
                 raise ExpressionSetClientError(
                     f"'{p['name']}' has two components under relation '{c['relation']}'; "
-                    "a second child under one relation is refused; one child per relation")
+                    "the tool allows one child per relation (more than one is unmeasured)")
             seen.add(c["relation"])
             graph.setdefault(p["name"], set()).add(c["child"])
 

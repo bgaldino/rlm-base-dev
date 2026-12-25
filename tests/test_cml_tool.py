@@ -204,6 +204,20 @@ def test_cml_tool():
                 {"prefix": "p", "attrs": [{"dev": "A", "values": ["v"]}], "products": ["x"]},
                 {"prefix": "p", "attrs": ["a"], "products": [{"name": "n", "tag": "t"}]},
                 {"prefix": "p", "attrs": [{"dev": "A", "values": ["v"]}, {"dev": "A", "values": ["w"]}], "products": [{"name": "n", "tag": "t"}]},
+                {"prefix": "593", "attrs": [{"dev": "A", "values": ["v"]}], "products": [{"name": "n", "tag": "t"}]},
+                {"prefix": "!!", "attrs": [{"dev": "A", "values": ["v"]}], "products": [{"name": "n", "tag": "t"}]},
+                {"prefix": 5, "attrs": [{"dev": "A", "values": ["v"]}], "products": [{"name": "n", "tag": "t"}]},
+                {"prefix": "p", "attrs": [{"dev": "Color Name", "values": ["v"]}], "products": [{"name": "n", "tag": "t"}]},
+                {"prefix": "p", "attrs": [{"dev": "Size_", "values": ["v"]}], "products": [{"name": "n", "tag": "t"}]},
+                {"prefix": "p", "attrs": [{"dev": "A__B", "values": ["v"]}], "products": [{"name": "n", "tag": "t"}]},
+                {"prefix": "p", "attrs": [{"dev": ["A"], "values": ["v"]}], "products": [{"name": "n", "tag": "t"}]},
+                {"prefix": "p", "attrs": [{"dev": "A", "values": []}], "products": [{"name": "n", "tag": "t"}]},
+                {"prefix": "p", "attrs": [{"dev": "A", "values": "abc"}], "products": [{"name": "n", "tag": "t"}]},
+                {"prefix": "p", "attrs": [{"dev": "A", "values": [""]}], "products": [{"name": "n", "tag": "t"}]},
+                {"prefix": "p", "attrs": [{"dev": "A", "values": [1]}], "products": [{"name": "n", "tag": "t"}]},
+                {"prefix": "p", "attrs": [{"dev": "A", "values": ["v"]}], "products": [{"name": "n", "tag": "t", "overrides": ["A"]}]},
+                {"prefix": "p", "attrs": [{"dev": "A", "values": ["v"]}], "products": [{"name": "n", "tag": "t", "overrides": {"A": 1}}]},
+                {"prefix": "p", "attrs": [{"dev": "A", "values": ["v"]}], "products": [{"name": "n", "tag": "t", "overrides": {"Z": {}}}]},
                 {}):
         try:
             cml_tool.validate_spec(bad)
