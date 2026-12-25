@@ -320,7 +320,7 @@ class Wiring(unittest.TestCase):
         self.assertEqual([o["index_and_search"] for t, o in ran if t == "configure_product_discovery_settings"],
                          ["$project_config.project__custom__index_and_search"])
 
-    def test_the_manufacturing_templates_deploy_last_and_only_on_their_flag(self):
+    def test_the_manufacturing_templates_deploy_in_order_and_only_on_their_flag(self):
         folder = "unpackaged/post_manufacturing_docgen"
         own = [("deploy_post_manufacturing_docgen", folder),
                ("fix_document_template_binaries", f"{folder}/documentTemplates"),

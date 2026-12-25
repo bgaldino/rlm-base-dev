@@ -34,7 +34,7 @@ After a load in 2027 or later, check the earliest quarters: the second query und
 
 ## An org that already has the set with another range
 
-The platform refuses to change or delete a set while it is Active. Deploying the same set again passes and changes nothing (measured 2026-12-25). On an org that has the set with another range, the build stops in `prepare_manufacturing` step 13 (`deploy_post_manufacturing_aaf_forecast_set`) with "Can't update the Adv Account Forecast Set as it's status is Active", and the data does not load. **The build does not fix this by itself: someone has to do the steps below.**
+The platform refuses to change or delete a set while it is Active. Deploying the same set again passes and changes nothing (measured 2026-12-25). On an org that has the set with another range, the build stops in `prepare_manufacturing` step 16 (`deploy_post_manufacturing_aaf_forecast_set`) with "Can't update the Adv Account Forecast Set as it's status is Active", and the data does not load. **The build does not fix this by itself: someone has to do the steps below.**
 
 All five were run in this order on a scratch org whose set had 8 periods (264, 2026-12-25). Through step 3 its 120 facts kept their Ids and values. Step 4 added 80. Step 5 saved the 30 facts that held 0, and then all 200 held the average.
 

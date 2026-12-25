@@ -157,8 +157,6 @@ project:
     q3: false                 # Q3 data, loaded on top of the qb data. Its steps run only with qb on, and check_flag_rules stops a build with qb off
     mfg: false                # Manufacturing data (datasets/sfdmu/mfg): catalog, pricing, tax, billing, fulfillment, product images, the two constraint models (with constraints_data), and the manufacturing context mappings (with mfg_core). Alone or beside qb. With dro on it needs mfg_core, whose flows two of its fulfillment steps name
     mfg_docgen: false         # Manufacturing document templates (post_manufacturing_docgen): a sales proposal for a quote and a price contract, both with the Badger logo. Needs docgen: both use its template library, and the proposal its data mappers. The names print from the records, so it does not need mfg
-    mfg_aaf: false            # Manufacturing account forecasting (post_manufacturing_aaf, and mfg-aaf in datasets/sfdmu/mfg): the forecast set CategoryForecastSet by product category and product, three forecast fields, the MFG_AAF permission set for the build user, and 80 sample forecast facts for the account Acme. Needs mfg and mfg_core
-    mfg_aaf: false            # Manufacturing account forecasting (post_manufacturing_aaf, and mfg-aaf in datasets/sfdmu/mfg): the forecast set CategoryForecastSet by product category and product, three forecast fields, the MFG_AAF permission set for the build user, and 120 sample forecast facts for the account Acme. Needs mfg and mfg_core
     mfg_aaf: false            # Manufacturing account forecasting (post_manufacturing_aaf, and mfg-aaf in datasets/sfdmu/mfg): the forecast set CategoryForecastSet by product category and product, three forecast fields, the MFG_AAF permission set for the build user, and 200 sample forecast facts for the account Acme. Needs mfg and mfg_core
     quantumbit: true          # QuantumBit brand: theme, logos, page layouts
     badger: false             # Badger brand (post_badger): theme, logos, app header color. Turn quantumbit off with it: an org can have only one brand, and check_flag_rules stops a build with both on
@@ -4687,9 +4685,6 @@ flows:
       11:
         task: activate_mfg_docgen_templates
         when: project_config.project__custom__mfg_docgen
-      # Account forecasting. The forecast objects are writable only with the group from step 4. Each
-      # deploy names what the one before it created.
-      12:
       # Account forecasting. The forecast objects are writable only with the group from step 4. The
       # permission set and the forecast set name the fields; the forecast set also names the dimension.
       12:

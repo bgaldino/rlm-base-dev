@@ -2349,18 +2349,18 @@ def deletes(root, plan_dirs):
     for path in (plan / "export.json" for plan in plan_dirs):
         for number, one in enumerate(V.sfdmu_export.normalize_object_sets(json.loads(path.read_text())), 1):
             for decl in one["objects"]:
-                pair = (path.relative_to(root).as_posix(), V.sfdmu_export.extract_object_name(decl["query"]))
+                pair = (path.relative_to(root).as_posix(), V.sfdmu_export.extract_object_name(decl.get("query")))
                 if V.sfdmu_export.is_js_truthy(decl.get("deleteOldData")) and pair not in APPROVED_DELETES:
                     found.append(f"{pair[0]} pass {number}: {pair[1]}")
     return found
 
 
-def deletes_in(*passes):
-    """`deletes()` on a throwaway plan with one Upsert of Account per given `deleteOldData` value."""
+def deletes_in(*passes, query="SELECT Id, Name FROM Account"):
+    """`deletes()` on a throwaway plan with one Upsert per given `deleteOldData` value, excluded if it has no query."""
     with tempfile.TemporaryDirectory() as folder:
         plan = pathlib.Path(folder)
         (plan / "export.json").write_text(json.dumps({"objectSets": [{"objects": [
-            {"query": "SELECT Id, Name FROM Account", "operation": "Upsert", "externalId": "Name",
+            {**({"query": query} if query else {"excluded": True}), "operation": "Upsert", "externalId": "Name",
              "deleteOldData": value}]} for value in passes]}))
         return deletes(plan, [plan])
 
@@ -2372,6 +2372,7 @@ NO_PLAN_DELETES = [
     ("...and that read the shipped plans, mfg-aaf among them", True, [p.name for p in _SHIPPED if p.name == "mfg-aaf"]),
     ("a delete on an Upsert in a later pass is found", True, deletes_in(False, True)),
     ("deleteOldData false is not a delete", False, deletes_in(False, False)),
+    ("an excluded declaration without a query is read, not a crash", False, deletes_in(False, query=None)),
 ]
 
 
