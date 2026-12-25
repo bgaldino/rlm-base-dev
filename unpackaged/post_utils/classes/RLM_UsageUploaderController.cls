@@ -649,6 +649,9 @@ public with sharing class RLM_UsageUploaderController {
     /**
      * Retrieves rate card entries for an Asset, including tier-based pricing.
      * Returns both base rates and tiered rate adjustments grouped by usage resource.
+     * An asset's own rates are AssetRateCardEntry rows. The rates of an asset bound to an account,
+     * contract or custom object are BindingObjectRateCardEntry rows on that target, with the asset
+     * as their source: the rates this asset brought, not those of other assets on the target.
      *
      * Note: Queries are intentionally unbounded. An Asset typically has <50 rate entries
      * and <500 total tier adjustments. If cardinality grows significantly, implement pagination.
@@ -665,6 +668,10 @@ public with sharing class RLM_UsageUploaderController {
     }
 
     private static List<RateInfoWrapper> loadRatesForAsset(Id assetId) {
+        // SourceAssetId is optional, so a null asset would match every row that has none.
+        if (assetId == null) {
+            return new List<RateInfoWrapper>();
+        }
         List<AssetRateCardEntry> arces = [
             SELECT Id,
                    AssetId,
@@ -684,8 +691,24 @@ public with sharing class RLM_UsageUploaderController {
             WITH USER_MODE
             ORDER BY UsageResourceId, RateCard.Name ASC
         ];
+        List<BindingObjectRateCardEntry> bindingEntries = [
+            SELECT Id,
+                   UsageResourceId,
+                   NegotiatedRate,
+                   RateCardEntryId,
+                   RateCardEntry.Rate,
+                   RateCardEntry.RateUnitOfMeasureName,
+                   RateCardEntry.RateCardType,
+                   RateCard.Name,
+                   EffectiveFrom,
+                   EffectiveTo
+            FROM BindingObjectRateCardEntry
+            WHERE SourceAssetId = :assetId
+            WITH USER_MODE
+            ORDER BY UsageResourceId, RateCard.Name ASC
+        ];
 
-        if (arces.isEmpty()) {
+        if (arces.isEmpty() && bindingEntries.isEmpty()) {
             return new List<RateInfoWrapper>();
         }
 
@@ -695,6 +718,10 @@ public with sharing class RLM_UsageUploaderController {
         for (AssetRateCardEntry arce : arces) {
             rceIds.add(arce.RateCardEntryId);
             usageResourceIds.add(arce.UsageResourceId);
+        }
+        for (BindingObjectRateCardEntry entry : bindingEntries) {
+            rceIds.add(entry.RateCardEntryId);
+            usageResourceIds.add(entry.UsageResourceId);
         }
 
         // Query tier adjustments for these rate card entries
@@ -721,52 +748,69 @@ public with sharing class RLM_UsageUploaderController {
             resourceNames.put(ur.Id, ur.Name);
         }
 
-        return buildRateInfoWrappers(arces, tiersByRce, resourceNames);
+        return buildRateInfoWrappers(arces, bindingEntries, tiersByRce, resourceNames);
     }
 
-    // Split out from getRatesForAsset so the transform can be unit-tested against
-    // in-memory (uninserted) AssetRateCardEntry rows — the object is platform-derived
-    // (createable = false) and only ever populated by the real order-to-asset
-    // assetization pipeline, so a unit test cannot insert one to exercise this logic.
+    // Shows the rows of both objects. A rate card entry that both hold is shown once, from the
+    // asset's own row.
     @TestVisible
     private static List<RateInfoWrapper> buildRateInfoWrappers(
         List<AssetRateCardEntry> arces,
+        List<BindingObjectRateCardEntry> bindingEntries,
         Map<Id, List<RateAdjustmentByTier>> tiersByRce,
         Map<Id, String> resourceNames
     ) {
         List<RateInfoWrapper> wrappers = new List<RateInfoWrapper>();
+        Set<Id> ownEntryIds = new Set<Id>();
         for (AssetRateCardEntry arce : arces) {
-            RateInfoWrapper w = new RateInfoWrapper();
-            w.rateCardEntryId = arce.RateCardEntryId;
+            ownEntryIds.add(arce.RateCardEntryId);
+            RateInfoWrapper w = newRateInfo(arce.RateCardEntryId, arce.RateCardEntry,
+                tiersByRce.get(arce.RateCardEntryId));
             w.rateCardName = arce.RateCard?.Name;
-            w.rateCardType = arce.RateCardEntry?.RateCardType;
             w.usageResourceId = arce.UsageResourceId;
             w.usageResourceName = resourceNames.get(arce.UsageResourceId);
-            w.baseRate = arce.RateCardEntry?.Rate;
             w.negotiatedRate = arce.NegotiatedRate;
-            w.rateUomName = arce.RateCardEntry?.RateUnitOfMeasureName;
             w.startDate = arce.StartDate;
             w.endDate = arce.EndDate;
-
-            // Add tier info if available
-            List<RateAdjustmentByTier> tiers = tiersByRce.get(arce.RateCardEntryId);
-            if (tiers != null && !tiers.isEmpty()) {
-                w.tiers = new List<TierInfo>();
-                for (RateAdjustmentByTier rat : tiers) {
-                    TierInfo ti = new TierInfo();
-                    ti.lowerBound = rat.LowerBound;
-                    ti.upperBound = rat.UpperBound;
-                    ti.adjustmentType = rat.AdjustmentType;
-                    ti.adjustmentValue = rat.AdjustmentValue;
-                    ti.rateUomName = rat.RateUnitOfMeasureName;
-                    w.tiers.add(ti);
-                }
-            }
-
             wrappers.add(w);
         }
-
+        for (BindingObjectRateCardEntry entry : bindingEntries) {
+            if (ownEntryIds.contains(entry.RateCardEntryId)) {
+                continue;
+            }
+            RateInfoWrapper w = newRateInfo(entry.RateCardEntryId, entry.RateCardEntry,
+                tiersByRce.get(entry.RateCardEntryId));
+            w.rateCardName = entry.RateCard?.Name;
+            w.usageResourceId = entry.UsageResourceId;
+            w.usageResourceName = resourceNames.get(entry.UsageResourceId);
+            w.negotiatedRate = entry.NegotiatedRate;
+            w.startDate = entry.EffectiveFrom;
+            w.endDate = entry.EffectiveTo;
+            wrappers.add(w);
+        }
         return wrappers;
+    }
+
+    // What comes from the rate card entry itself, the same whichever row points at it.
+    private static RateInfoWrapper newRateInfo(Id rateCardEntryId, RateCardEntry cardEntry, List<RateAdjustmentByTier> tiers) {
+        RateInfoWrapper w = new RateInfoWrapper();
+        w.rateCardEntryId = rateCardEntryId;
+        w.rateCardType = cardEntry?.RateCardType;
+        w.baseRate = cardEntry?.Rate;
+        w.rateUomName = cardEntry?.RateUnitOfMeasureName;
+        if (tiers != null && !tiers.isEmpty()) {
+            w.tiers = new List<TierInfo>();
+            for (RateAdjustmentByTier rat : tiers) {
+                TierInfo ti = new TierInfo();
+                ti.lowerBound = rat.LowerBound;
+                ti.upperBound = rat.UpperBound;
+                ti.adjustmentType = rat.AdjustmentType;
+                ti.adjustmentValue = rat.AdjustmentValue;
+                ti.rateUomName = rat.RateUnitOfMeasureName;
+                w.tiers.add(ti);
+            }
+        }
+        return w;
     }
 
     /**

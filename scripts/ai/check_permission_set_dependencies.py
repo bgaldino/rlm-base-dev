@@ -17,9 +17,9 @@ Account read, those pairs were not each proven with a failing deploy.
 
 The platform lists more pairs than it enforces. Left out are those that exist only through a
 required lookup with several possible parents (BillingBatchScheduler to PaymentBatchRunCriteria,
-UsageEntitlementAccount to Contract): permission sets here deploy without them. Leave out any
-further pair of that kind. An object that no set granted on that date is not checked, so add its
-pairs when a set first grants it.
+UsageEntitlementAccount and BindingObjectRateCardEntry to Contract): permission sets here deploy
+without them. Leave out any further pair of that kind. An object that no set granted on that date
+is not checked, so add its pairs when a set first grants it.
 
 Scope: every tracked or untracked-not-ignored `*.permissionset-meta.xml` (the gate selects on a
 new, unstaged one), except the generated `unpackaged/post_ux/`.
@@ -60,6 +60,7 @@ REQUIRES = {
     "BillingMilestonePlan": ("BillingTreatment",),
     "BillingMilestonePlanItem": ("BillingMilestonePlan",),
     "BillingScheduleGroup": ("Account",),
+    "BindingObjectRateCardEntry": ("RateCardEntry",),
     "BundleBasedAdjustment": ("PriceAdjustmentSchedule",),
     "CalcMatrixColumnRange": ("CalculationMatrixColumn",),
     "CalcProcStepRelationship": ("CalculationProcedureStep",),

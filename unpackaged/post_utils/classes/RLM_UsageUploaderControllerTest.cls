@@ -622,20 +622,8 @@ private with sharing class RLM_UsageUploaderControllerTest {
         System.assertEquals(0, rates.size(), 'Asset without rate card entries should return empty list');
     }
 
-    // testGetRatesForAsset_WithRateCard (the non-empty branch) was removed rather than
-    // fixed: AssetRateCardEntry is platform-derived (createable = false, confirmed via
-    // `sf sobject describe`) and is only populated by the real order-to-asset
-    // assetization pipeline (RLM_Submit_Order_on_Activation reacting to a plain
-    // Order.Status Draft->Activated DML transition — see scripts/build_quote_to_asset.py,
-    // whose docstring and verify_usage_buckets() are the live-verified reference), which
-    // itself depends on an external REST callout (Place Sales Transaction) that cannot
-    // run inside a rolled-back @IsTest transaction. There is no DML path that creates a
-    // real AssetRateCardEntry row in isolation, so this branch of getRatesForAsset is not
-    // unit-testable end-to-end; testGetRatesForAsset_NoRates above covers the only branch
-    // a unit test can construct via the real query. The transform below it
-    // (buildRateInfoWrappers) is still fully covered by feeding it in-memory,
-    // uninserted AssetRateCardEntry rows.
-
+    // The transform on uninserted rows. boundAssetReturnsTheRatesItBroughtToItsTarget and
+    // unboundAssetStillReturnsItsOwnRates below cover the queries and the derived values on real rows.
     @IsTest
     static void testBuildRateInfoWrappers_MapsFieldsAndTiers() {
         // RateCardType and RateUnitOfMeasureName (on RateCardEntry and
@@ -676,7 +664,8 @@ private with sharing class RLM_UsageUploaderControllerTest {
 
         List<RLM_UsageUploaderController.RateInfoWrapper> wrappers =
             RLM_UsageUploaderController.buildRateInfoWrappers(
-                new List<AssetRateCardEntry>{ withTier, noTier }, tiersByRce, resourceNames);
+                new List<AssetRateCardEntry>{ withTier, noTier }, new List<BindingObjectRateCardEntry>(),
+                tiersByRce, resourceNames);
 
         System.assertEquals(2, wrappers.size());
 
@@ -690,6 +679,171 @@ private with sharing class RLM_UsageUploaderControllerTest {
         RLM_UsageUploaderController.RateInfoWrapper w1 = wrappers[1];
         System.assertEquals(0.05, w1.baseRate);
         System.assertEquals(null, w1.tiers);
+    }
+
+    // Real rate card entries: a base rate of 0.05 and a tier card with two ranges, both active.
+    private static List<RateCardEntry> insertRateCardEntries() {
+        // A rate's unit must be of a Token or Currency class (platform validation, 264).
+        UnitOfMeasureClass currencyClass = new UnitOfMeasureClass(Name = 'Uploader Test Currency',
+            Code = 'RLM_UU_TEST_CUR', Type = 'Currency', Status = 'Draft');
+        insert currencyClass;
+        currencyClass.Status = 'Active';
+        update currencyClass;
+        UnitOfMeasure currencyUnit = new UnitOfMeasure(Name = 'Uploader Test Unit', UnitCode = 'RLMUUCU',
+            Type = 'Currency', UnitOfMeasureClassId = currencyClass.Id, Status = 'Draft');
+        insert currencyUnit;
+        currencyUnit.Status = 'Active';
+        update currencyUnit;
+
+        Datetime start = Datetime.now().addDays(-10);
+        List<RateCard> cards = new List<RateCard>{
+            new RateCard(Name = 'Uploader Test Base', Type = 'Base', EffectiveFrom = start),
+            new RateCard(Name = 'Uploader Test Tier', Type = 'Tier', EffectiveFrom = start)
+        };
+        insert cards;
+        UsageResource ur = getTestUsageResource();
+        List<RateCardEntry> entries = new List<RateCardEntry>{
+            new RateCardEntry(RateCardId = cards[0].Id, UsageResourceId = ur.Id,
+                RateUnitOfMeasureId = currencyUnit.Id, EffectiveFrom = start, Rate = 0.05),
+            new RateCardEntry(RateCardId = cards[1].Id, UsageResourceId = ur.Id,
+                RateUnitOfMeasureId = currencyUnit.Id, EffectiveFrom = start)
+        };
+        insert entries;
+        insert new List<RateAdjustmentByTier>{
+            new RateAdjustmentByTier(RateCardEntryId = entries[1].Id, LowerBound = 10, UpperBound = 100,
+                AdjustmentType = 'Override', AdjustmentValue = 0.03),
+            new RateAdjustmentByTier(RateCardEntryId = entries[1].Id, LowerBound = 1, UpperBound = 10,
+                AdjustmentType = 'Override', AdjustmentValue = 0.04)
+        };
+        // An asset or binding rate needs an active entry, which is created as Draft. Status alone:
+        // RateCardId can't be updated.
+        update new List<RateCardEntry>{
+            new RateCardEntry(Id = entries[0].Id, Status = 'Active'),
+            new RateCardEntry(Id = entries[1].Id, Status = 'Active')
+        };
+        return entries;
+    }
+
+    private static Map<String, RLM_UsageUploaderController.RateInfoWrapper> ratesByCard(Id assetId) {
+        Map<String, RLM_UsageUploaderController.RateInfoWrapper> byCard =
+            new Map<String, RLM_UsageUploaderController.RateInfoWrapper>();
+        for (RLM_UsageUploaderController.RateInfoWrapper w : RLM_UsageUploaderController.getRatesForAsset(assetId)) {
+            Assert.isFalse(byCard.containsKey(w.rateCardName), 'One rate per card, got two for ' + w.rateCardName);
+            byCard.put(w.rateCardName, w);
+        }
+        return byCard;
+    }
+
+    // An asset bound to an account, contract or custom object has no AssetRateCardEntry: its rates are
+    // BindingObjectRateCardEntry rows on the target that name the asset as their source.
+    @IsTest
+    static void boundAssetReturnsTheRatesItBroughtToItsTarget() {
+        Asset ast = getTestAsset();
+        Id accountId = [SELECT AccountId FROM Asset WHERE Id = :ast.Id].AccountId;
+        Asset other = new Asset(Name = 'Other Bound Asset', AccountId = accountId, Product2Id = ast.Product2Id);
+        insert other;
+        List<RateCardEntry> entries = insertRateCardEntries();
+        Datetime start = Datetime.now().addDays(-5);
+        Datetime finish = Datetime.now().addDays(5);
+        insert new List<BindingObjectRateCardEntry>{
+            new BindingObjectRateCardEntry(BindingObjectId = accountId, SourceAssetId = ast.Id,
+                RateCardEntryId = entries[0].Id, NegotiatedRate = 0.02, EffectiveFrom = start, EffectiveTo = finish),
+            new BindingObjectRateCardEntry(BindingObjectId = accountId, SourceAssetId = ast.Id,
+                RateCardEntryId = entries[1].Id, EffectiveFrom = start, EffectiveTo = finish),
+            new BindingObjectRateCardEntry(BindingObjectId = accountId, SourceAssetId = other.Id,
+                RateCardEntryId = entries[0].Id, NegotiatedRate = 0.01, EffectiveFrom = start, EffectiveTo = finish)
+        };
+
+        Test.startTest();
+        Map<String, RLM_UsageUploaderController.RateInfoWrapper> rates = ratesByCard(ast.Id);
+        Test.stopTest();
+
+        Assert.areEqual(new Set<String>{ 'Uploader Test Base', 'Uploader Test Tier' }, rates.keySet(),
+            'Both cards of this asset, and nothing of the other asset on the same target');
+        RLM_UsageUploaderController.RateInfoWrapper base = rates.get('Uploader Test Base');
+        Assert.areEqual(entries[0].Id, base.rateCardEntryId);
+        Assert.areEqual('Base', base.rateCardType);
+        Assert.areEqual(getTestUsageResource().Id, base.usageResourceId);
+        Assert.areEqual('Data Storage', base.usageResourceName);
+        Assert.areEqual(0.05, base.baseRate);
+        Assert.areEqual(0.02, base.negotiatedRate, 'The rate this asset negotiated, not the other asset\'s');
+        Assert.isNotNull(base.rateUomName, 'The rate has a unit');
+        Assert.areEqual(start.getTime() / 1000, base.startDate.getTime() / 1000);
+        Assert.areEqual(finish.getTime() / 1000, base.endDate.getTime() / 1000);
+        Assert.isNull(base.tiers, 'A base rate has no tiers');
+        RLM_UsageUploaderController.RateInfoWrapper tier = rates.get('Uploader Test Tier');
+        Assert.areEqual('Tier', tier.rateCardType);
+        Assert.areEqual(2, tier.tiers.size());
+        Assert.areEqual(0.04, tier.tiers[0].adjustmentValue, 'Tiers come lowest range first');
+        Assert.areEqual(0.03, tier.tiers[1].adjustmentValue);
+    }
+
+    @IsTest
+    static void unboundAssetStillReturnsItsOwnRates() {
+        Asset ast = getTestAsset();
+        List<RateCardEntry> entries = insertRateCardEntries();
+        Datetime start = Datetime.now().addDays(-5);
+        Datetime finish = Datetime.now().addDays(5);
+        insert new AssetRateCardEntry(AssetId = ast.Id, RateCardEntryId = entries[0].Id,
+            NegotiatedRate = 0.02, StartDate = start, EndDate = finish);
+
+        Test.startTest();
+        Map<String, RLM_UsageUploaderController.RateInfoWrapper> rates = ratesByCard(ast.Id);
+        Test.stopTest();
+
+        Assert.areEqual(new Set<String>{ 'Uploader Test Base' }, rates.keySet());
+        RLM_UsageUploaderController.RateInfoWrapper base = rates.get('Uploader Test Base');
+        Assert.areEqual(entries[0].Id, base.rateCardEntryId);
+        Assert.areEqual('Base', base.rateCardType);
+        Assert.areEqual(getTestUsageResource().Id, base.usageResourceId);
+        Assert.areEqual('Data Storage', base.usageResourceName);
+        Assert.areEqual(0.05, base.baseRate);
+        Assert.areEqual(0.02, base.negotiatedRate);
+        Assert.isNotNull(base.rateUomName, 'The rate has a unit');
+        Assert.areEqual(start.getTime() / 1000, base.startDate.getTime() / 1000);
+        Assert.areEqual(finish.getTime() / 1000, base.endDate.getTime() / 1000);
+    }
+
+    // Rows on both objects: all are shown, except that a rate card entry both hold is shown once,
+    // from the asset's own row.
+    @IsTest
+    static void assetWithRowsOnBothObjectsReturnsEachRateCardEntryOnce() {
+        Asset ast = getTestAsset();
+        Id accountId = [SELECT AccountId FROM Asset WHERE Id = :ast.Id].AccountId;
+        List<RateCardEntry> entries = insertRateCardEntries();
+        Datetime start = Datetime.now().addDays(-5);
+        insert new AssetRateCardEntry(AssetId = ast.Id, RateCardEntryId = entries[0].Id,
+            NegotiatedRate = 0.02, StartDate = start);
+        insert new List<BindingObjectRateCardEntry>{
+            new BindingObjectRateCardEntry(BindingObjectId = accountId, SourceAssetId = ast.Id,
+                RateCardEntryId = entries[0].Id, NegotiatedRate = 0.01, EffectiveFrom = start),
+            new BindingObjectRateCardEntry(BindingObjectId = accountId, SourceAssetId = ast.Id,
+                RateCardEntryId = entries[1].Id, EffectiveFrom = start)
+        };
+
+        Test.startTest();
+        Map<String, RLM_UsageUploaderController.RateInfoWrapper> rates = ratesByCard(ast.Id);
+        Test.stopTest();
+
+        Assert.areEqual(new Set<String>{ 'Uploader Test Base', 'Uploader Test Tier' }, rates.keySet());
+        Assert.areEqual(0.02, rates.get('Uploader Test Base').negotiatedRate, 'The asset\'s own row');
+        Assert.areEqual(2, rates.get('Uploader Test Tier').tiers.size(), 'The row only the target has');
+    }
+
+    // SourceAssetId is optional, so without a guard a null asset would match every row that has none.
+    @IsTest
+    static void nullAssetReturnsNoRates() {
+        Asset ast = getTestAsset();
+        Id accountId = [SELECT AccountId FROM Asset WHERE Id = :ast.Id].AccountId;
+        List<RateCardEntry> entries = insertRateCardEntries();
+        insert new BindingObjectRateCardEntry(BindingObjectId = accountId, RateCardEntryId = entries[0].Id,
+            EffectiveFrom = Datetime.now().addDays(-5));
+
+        Test.startTest();
+        List<RLM_UsageUploaderController.RateInfoWrapper> rates = RLM_UsageUploaderController.getRatesForAsset(null);
+        Test.stopTest();
+
+        Assert.areEqual(0, rates.size());
     }
 
     // ─── getGrantsForAsset Tests ──────────────────────────────────────
