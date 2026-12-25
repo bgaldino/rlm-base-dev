@@ -2372,7 +2372,7 @@ NO_PLAN_DELETES = [
     ("...and that read the shipped plans, mfg-aaf among them", True, [p.name for p in _SHIPPED if p.name == "mfg-aaf"]),
     ("a delete on an Upsert in a later pass is found", True, deletes_in(False, True)),
     ("deleteOldData false is not a delete", False, deletes_in(False, False)),
-    ("an excluded declaration without a query is read, not a crash", False, deletes_in(False, query=None)),
+    ("a delete on an excluded declaration without a query is found, not a crash", True, deletes_in(True, query=None)),
 ]
 
 
