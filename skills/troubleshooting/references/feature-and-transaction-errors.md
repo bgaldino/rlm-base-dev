@@ -1,6 +1,6 @@
 # DocGen, UX, PRM, Constraints, DRO and Quote/Order Errors
 
-Failures in the feature bundles and in place, quote-to-order and order API calls (steps 10, 22, 24, 30). Quick Rules, the step table and the diagnostic commands stay in [SKILL.md](../SKILL.md).
+Failures in the feature bundles and in place, quote-to-order and order API calls (steps 10, 22, 24, 31). Quick Rules, the step table and the diagnostic commands stay in [SKILL.md](../SKILL.md).
 
 ## DocGen Errors
 

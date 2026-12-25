@@ -92,6 +92,36 @@ rules:
       The q3 data loads on top of the qb data, and no q3 step runs without it.
       Turn qb on, or turn q3 off.
 
+  - id: billing-ui-needs-billing
+    severity: error
+    when: {billing_ui: true}
+    needs: {billing: true}
+    fails_at: prepare_billing/deploy_post_billing_ui
+    basis: measured
+    message: >-
+      The billing components use the Dispute object, which an org built without billing did not have.
+      Turn billing on, or turn billing_ui off.
+
+  - id: badger-without-quantumbit
+    severity: error
+    when: {badger: true}
+    needs: {quantumbit: false}
+    fails_at: prepare_quantumbit/deploy_post_badger
+    basis: decided
+    message: >-
+      An org can have one brand: both ship the same two logo names, and the first one deployed stays.
+      quantumbit is on by default. Turn quantumbit off to build with badger, or turn badger off.
+
+  - id: mfg-core-needs-constraints
+    severity: error
+    when: {mfg_core: true}
+    needs: {constraints: true}
+    fails_at: prepare_manufacturing/deploy_post_manufacturing_core
+    basis: derived
+    message: >-
+      The manufacturing permission set grants two configurator fields, on quote and order lines, that
+      ship with constraints. Turn constraints on, or turn mfg_core off.
+
   # ── Warnings: printed, and the build goes on ───────────────────────────────
   - id: portal-needs-billing
     severity: warning

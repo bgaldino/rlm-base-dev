@@ -68,7 +68,7 @@ The CLI harness profiles `prepare_rlm_org` by running scenarios from `scripts/bu
 
 Current scenario matrix, built by a `run` with no `--scenario`: `dev-default`, `ent-default`, `dev-lightweight`, `ent-lightweight`.
 
-Profiles (`in_matrix: false`), built only when named: `ent-no-brand`, `ent-baseline`, `cdo-template` (shape `tfid-cdo`),
+Profiles (`in_matrix: false`), built only when named: `ent-no-brand`, `ent-baseline`, `cdo-template`, `ent-badger`,
 `pde` (on 264 stops at step 3) and `pde-dev-r1` (built with a script: see `pde-org-build`). `harness.py profiles` lists shape, flags and last tested build; `profiles --show <id>` prints the flags for `project.custom`.
 
 `flag_overrides` are merged with `project.custom` defaults from `cumulusci.yml`.

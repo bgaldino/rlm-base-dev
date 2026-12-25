@@ -531,12 +531,29 @@ class UxAssembler:
     # Applications assembly
     # ------------------------------------------------------------------
 
-    def _apply_app_action_overrides_patch(self, app_dest: Path, patch_file: Path) -> None:
-        """Merge <actionOverrides> elements from a patch file into the assembled app XML.
+    def _apply_app_brand_patch(self, app_root: ET.Element, patch_root: ET.Element, patch_file: Path) -> bool:
+        """Set the values under a patch's ``<brand>`` on the app's own ``<brand>``.
 
-        The patch file contains bare <actionOverrides> elements (no root wrapper beyond
-        the XML declaration and an optional comment). After merging, all actionOverrides
-        in the output file are re-sorted alphabetically by pageOrSobjectType then
+        Each element replaces the text of the one the app already has; the app's other brand values
+        stay. An element the app does not have is an error, so a typo cannot pass unseen. True when
+        a value changed.
+        """
+        changed = False
+        for value in patch_root.findall(f"{SF_NS_TAG}brand/*"):
+            target = app_root.find(f"{SF_NS_TAG}brand/{value.tag}")
+            if target is None:
+                raise UxError(f"{patch_file}: the app has no <brand> value <{local_tag(value)}> to set.")
+            if target.text != value.text:
+                target.text = value.text
+                changed = True
+        return changed
+
+    def _apply_app_action_overrides_patch(self, app_dest: Path, patch_file: Path) -> None:
+        """Merge a patch file's <actionOverrides>, and any <brand> values, into the assembled app XML.
+
+        The patch file contains bare elements (no root wrapper beyond the XML declaration and
+        an optional comment); any element of another kind is an error. After merging, all
+        actionOverrides in the output file are re-sorted alphabetically by pageOrSobjectType then
         formFactor (Large before Small) to satisfy Salesforce metadata ordering.
         """
         # Parse the assembled app
@@ -550,6 +567,10 @@ class UxAssembler:
         raw_stripped = re.sub(r"<!--[^-]*-->", "", raw_stripped).strip()
         wrapped = f"<root xmlns=\"{SF_NS}\">{raw_stripped}</root>"
         patch_root = ET.fromstring(wrapped)
+        for elem in patch_root:
+            if local_tag(elem) not in ("actionOverrides", "brand"):
+                raise UxError(f"{patch_file}: <{local_tag(elem)}> is not an action override or a brand; only those are merged.")
+        branded = self._apply_app_brand_patch(app_root, patch_root, patch_file)
 
         # Collect existing actionOverrides keys to avoid duplicates
         existing_keys = set()
@@ -568,7 +589,7 @@ class UxAssembler:
                 existing_keys.add((sobjtype, ff))
                 added += 1
 
-        if added == 0:
+        if added == 0 and not branded:
             return
 
         # Re-sort all actionOverrides by (pageOrSobjectType, formFactor)
@@ -600,7 +621,7 @@ class UxAssembler:
 
         ET.indent(app_tree, space="    ")
         app_tree.write(app_dest, encoding="utf-8", xml_declaration=True, default_namespace=SF_NS)
-        self.logger.debug(f"  [app patch] {patch_file.name}: +{added} actionOverride(s)")
+        self.logger.debug(f"  [app patch] {patch_file.name}: +{added} actionOverride(s){', brand' if branded else ''}")
 
     def _apply_app_nav_patch(self, app_dest: Path, patch_file: Path) -> List[str]:
         """Add the ``<tabs>`` and console ``<mappings>`` of a patch file to an assembled app.
@@ -666,7 +687,7 @@ class UxAssembler:
         Assemble application metadata from versioned templates.
 
         RLM_Revenue_Cloud selection priority (highest wins):
-          tso > quantumbit > base
+          tso > quantumbit > base (the badger brand is a patch on base)
 
         Conditional standalone apps:
           standard__BillingConsole  — billing_ui=true wins over billing=true (priority: billing_ui > billing)
@@ -696,9 +717,9 @@ class UxAssembler:
                 shutil.copy2(str(src_file), str(dest))
                 tier = "tso" if features.get("tso") else ("quantumbit" if features.get("quantumbit") else "base")
 
-                # Apply feature-conditional actionOverride patches.
+                # Apply feature-conditional patches (APP_PATCH_ORDER).
                 # Patch files live in templates/applications/patches/{feature}/RLM_Revenue_Cloud.patch.xml
-                # and contain bare <actionOverrides> elements (no root wrapper).
+                # and contain bare <actionOverrides> and <brand> elements (no root wrapper).
                 # TSO template already contains all overrides; patches only run for non-TSO builds.
                 patches_applied = []
                 if not features.get("tso"):
@@ -728,7 +749,8 @@ class UxAssembler:
         conditional_apps = []
         if features.get("billing") or features.get("billing_ui"):
             # billing_ui=true wins over billing=true — provides the Billing Account Record Page override.
-            # Guard covers either flag so billing_ui can be enabled independently of billing.
+            # Guard covers either flag, for an assembly on its own: check_flag_rules stops a build
+            # that has billing_ui on and billing off.
             billing_subdir = "billing_ui" if features.get("billing_ui") else "billing"
             conditional_apps.append(
                 (app_base / "conditional" / billing_subdir / "standard__BillingConsole.app-meta.xml", billing_subdir)
