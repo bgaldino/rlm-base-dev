@@ -37,10 +37,10 @@ End-user runbook: `docs/guides/usage-consumption-runbook.md`.
 2. **Book usage into a PAST period.** Drawdown and final rating settle only when a
    period *completes*. Run the orchestration once the period has started and its end is less than one day after the run time; run
    earlier, it creates nothing, so a demo cannot settle the current period early
-   [Platform behaviour, traced in part]. This repo's `RLM_OrchestrateUsageManagement` is deployed Active with a
-   Daily schedule, so a scheduled run can close an eligible period on its own. A backdated asset's
+   [Platform behaviour, traced in part]. This repo's `RLM_OrchestrateUsageManagement` is Active on a
+   Daily schedule, which can close an eligible period on its own. A backdated asset's
    past periods are eligible as soon as it exists, so record their usage before the next
-   daily run (00:00 UTC); otherwise that run closes them empty `[inferred]`. [Evidence and open points](references/orchestration-and-reset.md#when-a-period-closes).
+   daily run (midnight in the org's time zone); otherwise that run closes them empty `[inferred]`. [Evidence and open points](references/orchestration-and-reset.md#when-a-period-closes).
 3. **Record usage against the ANCHOR asset,** never the commitment. A commitment is
    a rate modifier, not a consumption target.
 4. **Orchestrate several times.** One pass does not settle the pipeline —

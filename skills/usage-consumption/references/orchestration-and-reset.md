@@ -17,8 +17,12 @@ This repo's `RLM_OrchestrateUsageManagement` is different: it is deployed Active
 Daily schedule `[Repo: force-app/main/default/flows/RLM_OrchestrateUsageManagement.flow-meta.xml]`,
 so a scheduled run can close an eligible period on its own. A backdated asset's
 past periods are eligible as soon as it exists, so record their usage before the next
-daily run (00:00 UTC); otherwise that run closes them empty, as a first manual pass
-would (Example 1, step 3, in [SKILL.md](../SKILL.md#examples)) `[inferred]`. Not established: how raw usage is aggregated into the summary, and whether the
+daily run; otherwise that run closes them empty, as a first manual pass
+would (Example 1, step 3, in [SKILL.md](../SKILL.md#examples)) `[inferred]`. The daily run is at midnight in the
+org's time zone, not UTC: on three builds whose org time zone is Los Angeles the next run was at 08:00 UTC
+[Measured: 2026-12-25, 264, three scratch orgs, Enterprise and Developer shape]. The users' time zone was the same
+there, so which of the two sets it is not known. To read it:
+`SELECT CronJobDetail.Name, TimeZoneSidKey, NextFireTime FROM CronTrigger WHERE CronJobDetail.Name LIKE 'RLM_OrchestrateUsageManagement%'`. Not established: how raw usage is aggregated into the summary, and whether the
 period dates can be edited.
 
 ## How `orchestrate` decides it is done
