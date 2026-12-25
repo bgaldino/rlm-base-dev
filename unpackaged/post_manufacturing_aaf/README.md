@@ -5,7 +5,7 @@ A forecast by product category and product for Manufacturing accounts, with two 
 The flow deploys the four folders one at a time, in this order:
 
 1. `fields` (`deploy_post_manufacturing_aaf_fields`): three custom fields on `AdvAccountForecastFact` (`Category__c` and the account manager's quantity and revenue), and the label "Advanced Forecast" for `AdvAcctForecastSetPartner`.
-2. `permissions` (`deploy_post_manufacturing_aaf_permissions`): `MFG_AAF`, which grants those fields, and read, create and edit on the object. It grants no delete, because the plan deletes nothing; `RLM_MFG_scratch` does grant it. The flow then assigns it to the running user.
+2. `permissions` (`deploy_post_manufacturing_aaf_permissions`): `MFG_AAF`, which grants those fields, and read, create and edit on the object. It grants no delete, because the plan deletes nothing. A user with `RLM_MFG_scratch` can delete facts all the same: on a scratch org, `ObjectPermissions` showed delete on the object for that group (264, 2026-12-25). It comes from the platform's sets in the group, not from a file here. The flow then assigns it to the running user.
 3. `dim_source` (`deploy_post_manufacturing_aaf_dim_source`): the `Category` dimension, read from `ProductCategory`.
 4. `forecast_set` (`deploy_post_manufacturing_aaf_forecast_set`): `CategoryForecastSet`, an active quarterly set that uses the dimension and the custom fields. It also names the platform's `DefaultForecastPeriodGroup` and `DefaultForecastDimensionSource`.
 
@@ -18,16 +18,28 @@ The set's two formulas run from `startPeriod` 1 to `endPeriod` 19. Counted from 
 Measured that day on a scratch org (264):
 
 - Facts up to the end of the range got the average, and the quarter after it got 0: `FQ2 FY 2027` with 8, `FQ1 FY 2030` with 19.
-- The start did not cut anything off: `FQ1 FY 2025`, one quarter before period 1, got the average too.
+- One loaded quarter lay before period 1, `FQ1 FY 2025`, and it got the average too. Whether a quarter further back does is not known.
 
-That the range moves on with the current quarter is inferred, not measured. If it does, it soon ends after the plan's last fact.
+**The range moves with the date** (inferred from the period group, not measured), one quarter at a time. At its end there was no quarter to spare on 2026-12-25, and there is one more each quarter after that. At its start, more loaded quarters fall before period 1. With a fiscal year that is the calendar year:
+
+| Facts saved in | Period 1 | Period 19 | Loaded quarters before period 1 |
+|---|---|---|---|
+| October to December 2026 | `FQ2 FY 2025` | `FQ4 FY 2029` | 1 (measured: calculated) |
+| January to March 2027 | `FQ3 FY 2025` | `FQ1 FY 2030` | 2 |
+| April to June 2027 | `FQ4 FY 2025` | `FQ2 FY 2030` | 3 |
+| July to September 2027 | `FQ1 FY 2026` | `FQ3 FY 2030` | 4 |
+| October to December 2027 | `FQ2 FY 2026` | `FQ4 FY 2030` | 5 |
+
+After a load in 2027 or later, check the earliest quarters: the second query under [Reading it back](#reading-it-back) must return 0.
 
 ## An org that already has the set with another range
 
-The platform refuses to change or delete a set while it is Active. Deploying the same set again passes and changes nothing (measured 2026-12-25). On an org that has the set with another range, the build stops in `prepare_manufacturing` step 13 (`deploy_post_manufacturing_aaf_forecast_set`) with "Can't update the Adv Account Forecast Set as it's status is Active", and the data does not load. By hand (measured 2026-12-25; the facts kept their Ids and values through steps 1 to 3):
+The platform refuses to change or delete a set while it is Active. Deploying the same set again passes and changes nothing (measured 2026-12-25). On an org that has the set with another range, the build stops in `prepare_manufacturing` step 13 (`deploy_post_manufacturing_aaf_forecast_set`) with "Can't update the Adv Account Forecast Set as it's status is Active", and the data does not load. **The build does not fix this by itself: someone has to do the steps below.**
+
+All five were run in this order on a scratch org whose set had 8 periods (264, 2026-12-25). Through step 3 its 120 facts kept their Ids and values. Step 4 added 80. Step 5 saved the 30 facts that held 0, and then all 200 held the average.
 
 1. Copy the folder `forecast_set` to a place outside the repository. In the copy, change the set's `<status>Active</status>` to `Inactive`.
-2. Deploy the copy, which sets the new range and makes the set Inactive:
+2. Deploy the copy, which sets the new range and makes the set Inactive. With a mistyped path the task still passes and deploys nothing: its log then says "not found" and "Deployment package is empty; skipping deployment." instead of "[Success]: Succeeded".
 
    ```bash
    cci task run deploy_post_manufacturing_aaf_forecast_set --org <org> -o path <copy of forecast_set>
@@ -39,13 +51,29 @@ The platform refuses to change or delete a set while it is Active. Deploying the
    cci task run deploy_post_manufacturing_aaf_forecast_set --org <org>
    ```
 
-4. Load the data: `cci task run insert_mfg_aaf_data --org <org>`.
-5. Facts saved under the old range still hold 0. Save them once, unchanged, and the org calculates them:
+4. Load the data: `cci task run insert_mfg_aaf_data --org <org>`. The task reads the facts back and fails if one is missing.
+5. Facts saved under the old range still hold 0. Save them once, unchanged, and the org calculates them. The filter covers only the shipped forecast, `Acme Forecast`; for a forecast of your own, put its name there:
 
    ```bash
    sf data query --target-org <sf alias> --result-format csv -q "SELECT Id, Status FROM AdvAccountForecastFact WHERE AdvAcctForecastSetPartner.Name = 'Acme Forecast' AND ForecastedRevenue = 0" > facts.csv
    sf data update bulk --target-org <sf alias> --sobject AdvAccountForecastFact --file facts.csv --wait 10
    ```
+
+### Reading it back
+
+After step 3, the set must be Active:
+
+```bash
+sf data query --target-org <sf alias> -q "SELECT Status FROM AdvAccountForecastSet WHERE DeveloperName = 'CategoryForecastSet'"
+```
+
+After step 5, no fact may hold 0. Before it, this counts the facts to save:
+
+```bash
+sf data query --target-org <sf alias> -q "SELECT COUNT(Id) FROM AdvAccountForecastFact WHERE AdvAcctForecastSetPartner.Name = 'Acme Forecast' AND (ForecastedRevenue = 0 OR ForecastedQuantity = 0)"
+```
+
+Without the part from `AND` on, the same query counts all the facts: 200 after step 4.
 
 ## Seeing a forecast
 

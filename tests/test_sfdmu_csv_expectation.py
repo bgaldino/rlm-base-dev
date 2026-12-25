@@ -2332,6 +2332,43 @@ BASELINE = [
 ]
 
 
+# {(plan, object)} allowed to delete before it loads. Empty: an entry needs the repository owner's
+# approval, and a reason why matching the records cannot work (AGENTS.md, SFDMU v5 rules).
+APPROVED_DELETES = set()
+
+
+def deletes(plan_dirs):
+    """Each declaration, in any pass and under any operation, that sets `deleteOldData` and is not approved."""
+    found = []
+    for plan in plan_dirs:
+        for number, one in enumerate(V.sfdmu_export.normalize_object_sets(json.loads((plan / "export.json").read_text())), 1):
+            for decl in one["objects"]:
+                name = V.sfdmu_export.extract_object_name(decl["query"])
+                if V.sfdmu_export.is_js_truthy(decl.get("deleteOldData")) and (plan.name, name) not in APPROVED_DELETES:
+                    found.append(f"{plan.name} pass {number}: {name}")
+    return found
+
+
+def deletes_in(*passes):
+    """`deletes()` on a throwaway plan with one Upsert of Account per given `deleteOldData` value."""
+    with tempfile.TemporaryDirectory() as folder:
+        plan = pathlib.Path(folder)
+        (plan / "export.json").write_text(json.dumps({"objectSets": [{"objects": [
+            {"query": "SELECT Id, Name FROM Account", "operation": "Upsert", "externalId": "Name",
+             "deleteOldData": value}]} for value in passes]}))
+        return deletes([plan])
+
+
+_SHIPPED = V.SFDMUValidator(base_dir=str(REPO), verbose=False).find_sfdmu_datasets()
+NO_PLAN_DELETES = [
+    # The validator only notes a delete, so without this one could come back unseen.
+    ("no shipped plan deletes before it loads", False, deletes(_SHIPPED)),
+    ("...and that read the shipped plans, mfg-aaf among them", True, [p.name for p in _SHIPPED if p.name == "mfg-aaf"]),
+    ("a delete on an Upsert in a later pass is found", True, deletes_in(False, True)),
+    ("deleteOldData false is not a delete", False, deletes_in(False, False)),
+]
+
+
 def own_case_count_is_quoted_correctly(total):
     """`scripts/ai/README.md` quotes this suite's size; pin it where the size is known.
 
@@ -2411,6 +2448,7 @@ def main() -> int:
                   UNREFERENCED_ROOT_CSV),
                  ("local extract/reconcile output is skipped; shipped plans are not",
                   SKIPPED_LOCAL_OUTPUT),
+                 ("no shipped plan deletes before it loads", NO_PLAN_DELETES),
                  ("the documented live baseline still holds", BASELINE)]
     # +1 for the self-count check appended below, which needs the total it asserts against.
     total = sum(len(c) for _, c in all_cases) + 1

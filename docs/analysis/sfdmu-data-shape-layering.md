@@ -259,7 +259,7 @@ alignment doesn't drop the extra key part.
 |---|---|---|
 | `delete_quantumbit_pricing_data`, `delete_q3_pricing_data` | manual full teardown only; no flow runs them | deletes every record of the plan's pricing types, org-wide, whichever shape loaded it. With `q3` or `mfg` on, reload every shape afterwards |
 | `delete_qb_rates_data`, `delete_q3_rates_data`, `delete_qb_rating_data`, `delete_q3_rating_data` | manual full teardown only; no flow runs them | Apex that deactivates Active records first, then deletes in dependency order. Also org-wide: with `q3` on, reload both shapes afterwards |
-| mfg plans | 1 `Insert` declaration, in mfg-configflow; no `deleteOldData` | converted with the mfg series. mfg-aaf's two and mfg-pricing's seven `Insert` declarations moved to `Upsert`, mfg-aaf's without their unscoped deletes, and mfg-dro dropped its unscoped `FulfillmentWorkspaceItem` delete (todo 111), as qb-dro had (todo 326) |
+| mfg plans | 1 `Insert` declaration, in mfg-configflow; no `deleteOldData` | converted with the mfg series. mfg-aaf's two and mfg-pricing's seven `Insert` declarations moved to `Upsert`, mfg-aaf's without their unscoped deletes, and mfg-dro dropped its unscoped `FulfillmentWorkspaceItem` delete, as qb-dro had |
 | qb/ja qb-pricing | 7 `Insert` declarations, 6 of them live (one is `excluded`) | brought up to the en-US plan in the qb/ja refresh (todo 212) |
 
 The rules for anything that stays destructive:

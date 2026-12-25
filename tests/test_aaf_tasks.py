@@ -10,6 +10,7 @@ Needs CumulusCI (the task modules import it):
 from __future__ import annotations
 
 import csv
+import hashlib
 import json
 import pathlib
 import re
@@ -212,11 +213,34 @@ def test_the_added_years_follow_the_rule():
               {"#N/A"})
 
 
-def test_the_forecast_set_reaches_the_last_fact():
+def test_the_first_two_years_are_the_sources():
+    """The later years are computed from these 80 rows. Change them on purpose only, with those years and this checksum."""
+    rows = sorted(sorted(row.items()) for row in FACTS if row["Period.FullyQualifiedLabel"][-4:] in ("2025", "2026"))
+    check("the 80 facts of fiscal 2025 and 2026 are unchanged",
+          (len(rows), hashlib.sha256(json.dumps(rows).encode()).hexdigest()),
+          (80, "2e0d4b802da4e227092dd9f7f6811e0fd42e81493a4cd72726fbb442aadf7787"))
+
+
+def test_the_plan_deletes_nothing_and_exports_no_ids():
+    plan = json.loads((PLAN / "export.json").read_text())
+    check("no object is deleted before the load, whatever its operation",
+          [o["query"] for one in plan["objectSets"] for o in one["objects"] if "deleteOldData" in o or "deleteQuery" in o], [])
+    check("extracted files carry no Ids of the org they came from", plan["excludeIdsFromCSVFiles"], "true")
+    check("the partner and every fact are Active", {r["Status"] for r in FACTS + read(PLAN / f"{PARTNER}.csv")}, {"Active"})
+
+
+def test_the_forecast_set_averages_up_to_the_last_fact():
     """Period 1 was FQ2 FY 2025 when the plan was written. A fact beyond the range gets a forecast of 0."""
     path = REPO / ("unpackaged/post_manufacturing_aaf/forecast_set/AdvAccountForecastSet/"
                    "CategoryForecastSet.advAccountForecastSet-meta.xml")
-    ends = [int(node.text) for node in ET.parse(path).iter() if node.tag.endswith("}endPeriod")]
+    root = ET.parse(path).getroot()
+    texts = lambda name: [" ".join(node.text.split()) for node in root.iter() if node.tag.endswith("}" + name)]
+    ends = [int(end) for end in texts("endPeriod")]
+    check("both formulas start at period 1", texts("startPeriod"), ["1", "1"])
+    check("the set is Active", texts("status"), ["Active"])
+    check("each forecast is the average of the three figures", dict(zip(texts("formulaType"), texts("formulaExpression"))),
+          {what.upper(): f"(Account_Manager_Forecasted_{what}__c + Opportunity{what} + SalesAgreement{what})/3"
+           for what in ("Revenue", "Quantity")})
     quarters = sorted({r["Period.FullyQualifiedLabel"] for r in FACTS}, key=lambda q: (q[-4:], q[:3]))
     check("both formulas end at the plan's last quarter", ends, [len(quarters[quarters.index("FQ2 FY 2025"):])] * 2)
 

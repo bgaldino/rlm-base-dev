@@ -44,7 +44,9 @@ the twenty quarters `FQ1 FY 2025` to `FQ4 FY 2029`.
 sales agreement are that value plus 5%, rounded half up to a whole number. The previous year's orders are that year's orders,
 so they are filled for 2027 and empty after it. Orders are empty from 2027 on.
 
-**The dates are fixed.** The facts run out at the end of fiscal 2029.
+**The dates are fixed.** The facts run out at the end of fiscal 2029, and the plan may stop loading on new orgs before that. It
+needs every one of its periods, from fiscal 2025 on. If a new org's periods start two years before the year it is created, one
+created in 2028 has none for fiscal 2025, and the task refuses the whole plan. That is inferred from one org, not measured.
 
 **The periods come with the org,** as its standard fiscal years; nothing in the build creates them. The one org checked had
 fiscal 2024 to 2030. `Period.csv` lists fiscal 2021 to 2030, from the org the plan was extracted from. It is not loaded: the
@@ -52,8 +54,8 @@ task looks the periods up on the target org.
 
 **The account.** This plan creates `Acme`, with only a name, when the org has none, and uses the org's own when it has one.
 A load changes no other field of it. If two accounts are named `Acme`, the task stops before it loads anything.
-The [workshop quotes](../../../../df_workshop/workshop_quotes.json) also bring an account named `Acme`. On an org that has
-them, the forecast attaches to that account.
+The [workshop quotes](../../../../df_workshop/workshop_quotes.json) and the plan [`mfg-rebates`](../mfg-rebates/README.md), which
+no task loads, also bring an account named `Acme`. On an org that has it, the forecast attaches to that account.
 
 **Missing parents.** The task also stops before loading when the org lacks a product, category, period or the forecast set
 that the plan names. SFDMU alone would load those facts with a blank lookup.
@@ -72,7 +74,8 @@ The plan does not send `ForecastedRevenue` or `ForecastedQuantity`, because the 
   with Show All Periods, scrolling sideways.
 
 A fact that holds 0 keeps it until it is saved again. Reloading the plan does not do that: the load finds nothing to update, so
-it does not save the fact.
+it does not save the fact. How to find such facts and save them:
+[steps 5 and Reading it back](../../../../../unpackaged/post_manufacturing_aaf/README.md#an-org-that-already-has-the-set-with-another-range).
 
 ## Reloading
 
