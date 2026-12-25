@@ -111,7 +111,30 @@ def test_cml_tool():
     assert (ad["Name"], ad["DeveloperName"], ad["Code"]) == ("P 1_Size", "P_1_Size", "P 1_Size"), ad
     assert body["Product2"]["ProductCode"] == "P 1_Kit", body["Product2"]
 
-    for bad in ({},{"prefix": "p", "attrs": [{"dev": "A"}], "products": [{"name": "n", "tag": "t"}]}):
+    # A component relation also gets a ProductRelatedComponent and a Port row tagged with the relation name.
+    rec = Recording()
+    spec = {"prefix": "P", "attrs": [{"dev": "Size", "values": ["S"]}],
+            "products": [{"name": "Kit", "tag": "Kit", "components": [{"child": "Part", "relation": "parts"}]},
+                         {"name": "Part", "tag": "Part"}]}
+    ids = {"attrs": {}, "products": {}, "esc": {}, "ports": {}}
+    cml_tool._build(rec, spec, ids, "PB", "CTX", "PSM")
+    esc = [b for o, b in rec.calls if o == "ExpressionSetConstraintObj"]
+    assert [b["ConstraintModelTagType"] for b in esc] == ["Type", "Type", "Port"], esc
+    assert esc[2]["ConstraintModelTag"] == "parts" and esc[2]["ReferenceObjectId"] == "X", esc[2]
+    prc = [b for o, b in rec.calls if o == "ProductRelatedComponent"]
+    assert len(prc) == 1 and prc[0]["ParentProductId"] == "X", prc
+    assert list(ids["ports"]) == ["Kit.parts"], ids["ports"]
+    plain = Recording()
+    cml_tool._build(plain, {"prefix": "P", "attrs": [{"dev": "A", "values": ["S"]}],
+                            "products": [{"name": "K", "tag": "K"}]},
+                    {"attrs": {}, "products": {}, "esc": {}, "ports": {}}, "PB", "CTX", "PSM")
+    assert not [o for o, b in plain.calls if o == "ProductRelatedComponent"]
+
+    for bad in ({"prefix": "p", "attrs": [{"dev": "A", "values": ["v"]}],
+                 "products": [{"name": "n", "tag": "t", "components": [{"child": "zz", "relation": "r"}]}]},
+                {"prefix": "p", "attrs": [{"dev": "A", "values": ["v"]}],
+                 "products": [{"name": "n", "tag": "t", "components": [{"child": "n", "relation": "r"}]}]},
+                {},{"prefix": "p", "attrs": [{"dev": "A"}], "products": [{"name": "n", "tag": "t"}]}):
         try:
             cml_tool.validate_spec(bad)
         except cml_tool.ExpressionSetClientError:

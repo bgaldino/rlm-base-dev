@@ -167,7 +167,7 @@ def _key(value, what):
 
 
 def sec_org(org):
-    row = query(org, "SELECT Name, IsSandbox, CreatedDate FROM Organization")[0]
+    row = query(org, "SELECT Id, Name, IsSandbox, CreatedDate FROM Organization")[0]
     try:
         row["latestApiVersion"] = latest_api_version(org)
     except RuntimeError as exc:

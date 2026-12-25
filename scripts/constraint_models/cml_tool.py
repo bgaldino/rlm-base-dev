@@ -16,7 +16,7 @@ plus constraint model for an experiment. Skill: ``skills/constraint-models``.
         --api-name <ExpressionSetApiName> --file model.cml --confirm
 
     # create classification, attributes, products, price book entries, the
-    # constraint ExpressionSet and its Type associations from a JSON spec
+    # constraint ExpressionSet and its Type and Port associations from a JSON spec
     python scripts/constraint_models/cml_tool.py scaffold --target-org <sf_alias> \
         --spec scripts/constraint_models/example-spec.json --out ids.json --confirm
 """
@@ -172,6 +172,14 @@ def validate_spec(spec):
     for p in spec["products"]:
         if not p.get("name") or not p.get("tag"):
             raise ExpressionSetClientError("each product needs 'name' and 'tag'")
+    names = {p["name"] for p in spec["products"]}
+    for p in spec["products"]:
+        for c in p.get("components", []):
+            if c.get("child") not in names or not c.get("relation"):
+                raise ExpressionSetClientError(
+                    f"component of '{p['name']}' needs a 'relation' and a 'child' naming another product in the spec")
+            if c["child"] == p["name"]:
+                raise ExpressionSetClientError(f"'{p['name']}' cannot be its own component")
 
 
 def _one(t, soql, what):
@@ -204,7 +212,7 @@ def cmd_scaffold(t, args):
     psm = psm_rows[0]["Id"] if psm_rows else _create(
         t, "ProductSellingModel",
         {"Name": f"{pre} One Time", "SellingModelType": "OneTime", "Status": "Active"})
-    ids = {"attrs": {}, "products": {}, "esc": {}}
+    ids = {"attrs": {}, "products": {}, "esc": {}, "ports": {}}
     try:
         _build(t, spec, ids, pb, ctx, psm)
     finally:  # top-level ids created so far; picklists, attribute rows, selling models and price book entries are not listed
@@ -262,6 +270,21 @@ def _build(t, spec, ids, pb, ctx, psm):
         ids["esc"][p["name"]] = _create(t, "ExpressionSetConstraintObj", {
             "ExpressionSetId": es, "ReferenceObjectId": ids["products"][p["name"]],
             "ConstraintModelTag": p["tag"], "ConstraintModelTagType": "Type"})
+    # A bundle relation needs a Port row on its ProductRelatedComponent, tagged with the
+    # relation name written in the CML, or the model refuses to activate.
+    rel = None
+    for p in spec["products"]:
+        for c in p.get("components", []):
+            rel = rel or _one(t, "SELECT Id FROM ProductRelationshipType WHERE Name = "
+                                 "'Bundle to Bundle Component Relationship'", "bundle component relationship type")
+            prc = _create(t, "ProductRelatedComponent", {
+                "Name": c["relation"], "ParentProductId": ids["products"][p["name"]],
+                "ChildProductId": ids["products"][c["child"]], "ProductRelationshipTypeId": rel,
+                "Quantity": 1, "IsComponentRequired": False, "IsDefaultComponent": False,
+                "IsQuantityEditable": True, "DoesBundlePriceIncludeChild": False})
+            ids["ports"][f"{p['name']}.{c['relation']}"] = _create(t, "ExpressionSetConstraintObj", {
+                "ExpressionSetId": es, "ReferenceObjectId": prc,
+                "ConstraintModelTag": c["relation"], "ConstraintModelTagType": "Port"})
 
 
 def main(argv=None):
