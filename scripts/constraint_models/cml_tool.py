@@ -177,12 +177,13 @@ def _no_unknown(obj, allowed, what):
 def _plain_text(value, what):
     """A prefix, product name, attr label, attr value or context: a non-empty string with no leading or
     trailing whitespace and no control (Unicode Cc), format (Cf: zero-width space, soft hyphen) or line
-    or paragraph separator (Zl, Zp) characters, any of which can make a name look blank or unchanged."""
+    or paragraph separator (Zl, Zp) characters. Other look-alikes pass (a no-break space, unnormalized
+    accents, a blank-looking letter such as U+3164)."""
     if not isinstance(value, str) or not value or value != value.strip() \
             or any(unicodedata.category(ch) in ("Cc", "Cf", "Zl", "Zp") for ch in value):
         raise ExpressionSetClientError(
             f"{what} must be a non-empty string with no leading or trailing whitespace and no control, "
-            f"format or separator characters")
+            f"format, line separator or paragraph separator characters")
 
 
 def _default_in(value, values, what):
