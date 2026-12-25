@@ -23,6 +23,23 @@
     </actionCalls>
     <apiVersion>68.0</apiVersion>
     <areMetricsLoggedToDataCloud>false</areMetricsLoggedToDataCloud>
+    <assignments>
+        <description>Only collects the product, so the number of queries does not grow with the number of contract items.</description>
+        <name>Collect_Product</name>
+        <label>Collect Product</label>
+        <locationX>0</locationX>
+        <locationY>0</locationY>
+        <assignmentItems>
+            <assignToReference>ContractProductIds</assignToReference>
+            <operator>Add</operator>
+            <value>
+                <elementReference>each_Contract_Item.ItemId</elementReference>
+            </value>
+        </assignmentItems>
+        <connector>
+            <targetReference>each_Contract_Item</targetReference>
+        </connector>
+    </assignments>
     <customProperties>
         <name>ScreenProgressIndicator</name>
         <value>
@@ -30,29 +47,29 @@
         </value>
     </customProperties>
     <decisions>
-        <description>A subflow element cannot have a fault connector, so the subflow reports a failed line through its isSuccess output. False covers a fault and a line that the action refuses without one. A line that fails later in the background is not seen here.</description>
-        <name>Was_Line_Added</name>
-        <label>Was Line Added</label>
+        <description>A subflow element cannot have a fault connector, so the subflow reports failed lines through its isSuccess output. False covers a fault and lines that the action refuses without one. A line that fails later in the background is not seen here.</description>
+        <name>Were_Lines_Added</name>
+        <label>Were Lines Added</label>
         <locationX>0</locationX>
         <locationY>0</locationY>
         <defaultConnector>
             <targetReference>Roll_Back_Quote</targetReference>
         </defaultConnector>
-        <defaultConnectorLabel>Line Not Added</defaultConnectorLabel>
+        <defaultConnectorLabel>Lines Not Added</defaultConnectorLabel>
         <rules>
-            <name>Line_Added</name>
+            <name>Lines_Added</name>
             <conditionLogic>and</conditionLogic>
             <conditions>
-                <leftValueReference>add_QL_Item.isSuccess</leftValueReference>
+                <leftValueReference>add_QL_Items.isSuccess</leftValueReference>
                 <operator>EqualTo</operator>
                 <rightValue>
                     <booleanValue>true</booleanValue>
                 </rightValue>
             </conditions>
             <connector>
-                <targetReference>each_Contract_Item</targetReference>
+                <targetReference>Pricing</targetReference>
             </connector>
-            <label>Line Added</label>
+            <label>Lines Added</label>
         </rules>
     </decisions>
     <decisions>
@@ -76,9 +93,35 @@
                 </rightValue>
             </conditions>
             <connector>
-                <targetReference>add_QL_Item</targetReference>
+                <targetReference>Collect_Product</targetReference>
             </connector>
             <label>Product</label>
+        </rules>
+    </decisions>
+    <decisions>
+        <description>A contract with no product prices gives a quote with no lines.</description>
+        <name>Has_Products</name>
+        <label>Has Products?</label>
+        <locationX>0</locationX>
+        <locationY>0</locationY>
+        <defaultConnector>
+            <targetReference>Pricing</targetReference>
+        </defaultConnector>
+        <defaultConnectorLabel>No Products</defaultConnectorLabel>
+        <rules>
+            <name>Contract_Has_Products</name>
+            <conditionLogic>and</conditionLogic>
+            <conditions>
+                <leftValueReference>ContractProductIds</leftValueReference>
+                <operator>IsEmpty</operator>
+                <rightValue>
+                    <booleanValue>false</booleanValue>
+                </rightValue>
+            </conditions>
+            <connector>
+                <targetReference>add_QL_Items</targetReference>
+            </connector>
+            <label>Contract Has Products</label>
         </rules>
     </decisions>
     <description>Create Quote Lines from Contract - includes sales agreement id v2</description>
@@ -111,7 +154,7 @@
             <targetReference>Is_Item_a_Product</targetReference>
         </nextValueConnector>
         <noMoreValuesConnector>
-            <targetReference>Pricing</targetReference>
+            <targetReference>Has_Products</targetReference>
         </noMoreValuesConnector>
     </loops>
     <processMetadataValues>
@@ -190,6 +233,12 @@
             <field>ContractId</field>
             <value>
                 <elementReference>recordId</elementReference>
+            </value>
+        </inputAssignments>
+        <inputAssignments>
+            <field>CurrencyIsoCode</field>
+            <value>
+                <elementReference>get_Contract_Details.CurrencyIsoCode</elementReference>
             </value>
         </inputAssignments>
         <inputAssignments>
@@ -516,7 +565,7 @@
         <showHeader>true</showHeader>
     </screens>
     <screens>
-        <description>Shows why a contract item could not be added to the new quote.</description>
+        <description>Shows why the contract items could not be added to the new quote.</description>
         <name>Quote_Line_Error</name>
         <label>Quote Line Error</label>
         <locationX>0</locationX>
@@ -526,7 +575,7 @@
         <allowPause>false</allowPause>
         <fields>
             <name>Quote_Line_Error_Message</name>
-            <fieldText>&lt;p&gt;&lt;strong&gt;The quote was not created, because one of the contract items could not be added to it.&lt;/strong&gt;&lt;/p&gt;&lt;p&gt;{!add_QL_Item.errorMessage}&lt;/p&gt;&lt;p&gt;Nothing was saved, so you can try again once the problem is fixed.&lt;/p&gt;</fieldText>
+            <fieldText>&lt;p&gt;&lt;strong&gt;The quote was not created, because the contract items could not be added to it.&lt;/strong&gt;&lt;/p&gt;&lt;p&gt;{!add_QL_Items.errorMessage}&lt;/p&gt;&lt;p&gt;Nothing was saved, so you can try again once the problem is fixed.&lt;/p&gt;</fieldText>
             <fieldType>DisplayText</fieldType>
         </fields>
         <showFooter>true</showFooter>
@@ -558,18 +607,18 @@
     </start>
     <status>Active</status>
     <subflows>
-        <name>add_QL_Item</name>
-        <label>add QL Item</label>
+        <name>add_QL_Items</name>
+        <label>add QL Items</label>
         <locationX>0</locationX>
         <locationY>0</locationY>
         <connector>
-            <targetReference>Was_Line_Added</targetReference>
+            <targetReference>Were_Lines_Added</targetReference>
         </connector>
         <flowName>RLM_MFG_Add_QuoteLineItem_to_Quote</flowName>
         <inputAssignments>
-            <name>ProductId</name>
+            <name>ProductIds</name>
             <value>
-                <elementReference>each_Contract_Item.ItemId</elementReference>
+                <elementReference>ContractProductIds</elementReference>
             </value>
         </inputAssignments>
         <inputAssignments>
@@ -592,6 +641,14 @@
         </inputAssignments>
         <storeOutputAutomatically>true</storeOutputAutomatically>
     </subflows>
+    <variables>
+        <description>The products that the contract holds a price for.</description>
+        <name>ContractProductIds</name>
+        <dataType>String</dataType>
+        <isCollection>true</isCollection>
+        <isInput>false</isInput>
+        <isOutput>false</isOutput>
+    </variables>
     <variables>
         <name>recordId</name>
         <dataType>String</dataType>

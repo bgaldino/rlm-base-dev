@@ -48,11 +48,7 @@ FAULT_ROUTES = {
     "Activate_Sales_Agreement.Activate_Sales_Agreement": "Activation_Error",
     "Activate_Sales_Agreement.refresh_SA_Page": "Refresh_Page_Error",
     "Add_QuoteLineItem_to_Quote.Get_Quote_Details": "Populate_Error_Message [isSuccess = false]",
-    "Add_QuoteLineItem_to_Quote.Get_Standard_PricebookId": "Populate_Error_Message [isSuccess = false]",
-    "Add_QuoteLineItem_to_Quote.GetProduct": "Populate_Error_Message [isSuccess = false]",
-    "Add_QuoteLineItem_to_Quote.Get_Records_5": "Populate_Error_Message [isSuccess = false]",
-    "Add_QuoteLineItem_to_Quote.Get_Product_Selling_Model": "Populate_Error_Message [isSuccess = false]",
-    "Add_QuoteLineItem_to_Quote.Get_Price_Book_Entry": "Populate_Error_Message [isSuccess = false]",
+    "Add_QuoteLineItem_to_Quote.Build_Quote_Line_Graph": "Populate_Error_Message [isSuccess = false]",
     "Add_QuoteLineItem_to_Quote.Get_Quote_Lines_After": "Populate_Error_Message [isSuccess = false]",
     "Add_QuoteLineItem_to_Quote.PlaceSalesTransactionIA": "Populate_Error_Message [isSuccess = false]",
     # After a contract is saved: each fault goes on to the next element, so the contract is kept.
@@ -113,13 +109,13 @@ AFTER_ROUTES = {
     "Add_QuoteLineItem_to_Quote.PlaceSalesTransactionIA": "Get_Quote_Lines_After",
     "Add_QuoteLineItem_to_Quote.Get_Quote_Lines_After":
         "Count_Quote_Lines_After > Was_Quote_Line_Saved "
-        "(QuoteLinesAfter GreaterThan Get_Quote_Details.LineItemCount: Populate_Output_Message [isSuccess = true]; "
+        "(QuoteLinesAfter GreaterThanOrEqualTo ExpectedLineCount: Populate_Output_Message [isSuccess = true]; "
         "else: Populate_Refused_Message [isSuccess = false])",
     "RC_Create_Contract_From_Quote.CreateContract":
         "SetOutputVariables [isSuccess = true] > Check_if_SalesAgreement_Exists "
         "(salesAgreementId IsBlank false: Update_Contract_SalesAgreementId_Field; else: end)",
-    "RCA_Create_Quote_From_Contract.add_QL_Item":
-        "Was_Line_Added (add_QL_Item.isSuccess EqualTo true: each_Contract_Item; "
+    "RCA_Create_Quote_From_Contract.add_QL_Items":
+        "Were_Lines_Added (add_QL_Items.isSuccess EqualTo true: Pricing > open_Quote; "
         "else: Roll_Back_Quote > Quote_Line_Error)",
     "Create_Sales_Agreement_From_Quote.Create_Contract_w_agreement":
         "Was_Contract_Created (Create_Contract_w_agreement.isSuccess EqualTo true: Update_Contract_Id_on_Agreement; "
