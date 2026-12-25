@@ -120,7 +120,7 @@ foundations:
 
     - id: revenue-cloud-data-model
       path: skills/revenue-cloud-data-model/SKILL.md
-      version: "2.1.1"
+      version: "2.2.0"
       min_door: "knowledge"
       full_doors: "workstation"
       purpose: "Revenue Cloud object/field schema reference; backed by erd-data.json"
@@ -146,6 +146,8 @@ foundations:
         - quote-negotiation-rounds
         - salesforce-contracts
         - sfdmu-data-plans
+        - troubleshooting
+        - usage-consumption
       provenance: hand-curated + erd-data.json
       caveats: []  # 213-vs-263 discrepancy resolved (refresh in feat/262-erd-refresh-and-schema-diff-tooling — both report 263); v67.0 baseline aligned
 

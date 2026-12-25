@@ -2,7 +2,8 @@
 
 The 23 objects of the Usage Management domain — entitlements, grants, metering,
 rating policies, and consumption tracking — plus `RatingFrequencyPolicy`, which the
-ERD files under Rate Management but which is configured alongside these.
+ERD files under Rate Management but which is configured alongside these, and
+`BindingObjUsageRsrcPlcy`, which it files under Transaction Management.
 
 Verify this list with `python scripts/ai/query_erd.py domain Usage`.
 
@@ -87,23 +88,46 @@ Verify this list with `python scripts/ai/query_erd.py domain Usage`.
 | `UsageOveragePolicy` | Overage handling rules | Name |
 | `UsageGrantRenewalPolicy` | Grant renewal rules | Code, IsRenewalAllowed, RenewalFrequency, RenewalFrequencyUnit |
 | `UsageGrantRolloverPolicy` | Unused grant rollover rules | Code |
-| `UsagePrdGrantBindingPolicy` | Binding policy for grants | Name, Product2Id |
+| `UsagePrdGrantBindingPolicy` | Binding policy for grants; the platform allows one row per product [Measured: 2026-12-24, 264, fresh Enterprise scratch] | Name, Product2Id, `GrantBindingType` (`Self` / `Target`), `GrantBindingTargetType` (`Product` / `Account` / `Contract` / `Custom`; empty for `Self`) |
 | `UsageResourcePolicy` | Aggregate policy binding | UsageAggregationPolicyId, UsageCommitmentPolicyId, UsageOveragePolicyId |
 
 ## Runtime Objects
 
 | Object | Purpose | Key Fields |
 |--------|---------|-----------|
-| `UsageSummary` | Aggregated usage per resource | UsageResourceId (self-ref for hierarchy), `Status` |
+| `UsageSummary` | Aggregated usage per resource | UsageResourceId (self-ref for hierarchy), AssetId, `GrantBindingTargetId`, `Status` |
 | `TransactionJournal` | Individual usage event/transaction | UsageResourceId, `Status` (`Pending` until a summary absorbs it) |
-| `UsageEntitlementBucket` | Entitlement balance tracking | BucketBalanceUomId, ParentId |
+| `UsageEntitlementBucket` | Entitlement balance tracking | BucketBalanceUomId, ParentId (→ `UsageEntitlementAccount` or another bucket; see [Entitlement bucket tree](#entitlement-bucket-tree)) |
 | `UsageEntitlementEntry` | Individual entries against buckets | ParentEntitlementBucketId, TransactionUsageEntitlementId, TransactionalBucketId |
-| `UsageEntitlementAccount` | Account-level entitlement tracking | — |
-| `TransactionUsageEntitlement` (TUE) | Entitlement context for transactions. **Transactional** — the platform writes it during order activation / assetization, and `ProductId` is `createable: false` | AssetId, ProductId, UsageResourceId, OrderItemId, EntitlementUomId, UsageGrantRefreshPolicyId, UsageGrantRolloverPolicyId, EffectiveStartDateTime / EffectiveEndDateTime, `EntitlementProcessingStatus` (**no `Status` field** — values `PENDING` / `PROCESSED`). **TUE carries no commitment or overage policy lookup** — see the note below |
-| `UsageBillingPeriodItem` | Usage billing period tracking | — |
-| `UsageRatableSummary` | Ratable usage summary | `TierQuantity`, `OverageQuantity` — see caveat below |
+| `UsageEntitlementAccount` | The wallet record of one grant binding target (one per asset when unbound); balances are on its buckets. Quantity and spend commitments get none | AccountId, `GrantBindingTargetId` |
+| `TransactionUsageEntitlement` (TUE) | Entitlement context for transactions. **Transactional** — the platform writes it during order activation / assetization, and `ProductId` is `createable: false` | AssetId, `GrantBindingTargetId`, ProductId, UsageResourceId, OrderItemId, EntitlementUomId, UsageGrantRefreshPolicyId, UsageGrantRolloverPolicyId, EffectiveStartDateTime / EffectiveEndDateTime, `EntitlementProcessingStatus` (**no `Status` field** — values `PENDING` / `PROCESSED`). **TUE carries no commitment or overage policy lookup** — see the note below |
+| `UsageBillingPeriodItem` | Usage billing period tracking | AssetId, `GrantBindingTargetId`, UsageEntitlementAccountId |
+| `UsageRatableSummary` | Ratable usage summary | `GrantBindingTargetId`, AssetId (**empty** when the asset is bound to an account, contract or custom object), `TierQuantity`, `OverageQuantity` — see caveat below |
 | `UsageCmtAssetRelatedObj` | **Commitment → anchor junction.** `AssetId` = the *commitment* asset, `RelatedObjectId` = the *anchor* asset. Without this row the commitment is inert. | AssetId, RelatedObjectId, EffectiveStartDateTime / EffectiveEndDateTime |
 | `UsageRatableSumCmtAssetRt` | Ratable summary commitment | UsageRatableSummaryId, CommitmentAssetId, NetUnitRate |
+| `BindingObjUsageRsrcPlcy` | The usage policies in force for one binding object and resource, written by the platform at order activation | BindingObjectId (the target, or the asset itself when unbound), UsageResourceId, RatingFrequencyPolicyId, UsageAggregationPolicyId, UsageOveragePolicyId, UsageCommitmentPolicyId, `DrawdownOrder`. On an Anchor product the commitment policy was empty [Measured: 2026-12-24, 264, fresh Enterprise scratch]; a commitment product was not read |
+
+### Grant binding: join on the target, not the asset
+
+A grant feeds the wallet of its **binding target**: an account, a contract, a
+`BindingObjectCustomExt` record or an asset. The sale names it in `BindingInstanceTargetId` on
+`QuoteLineItem`, and `OrderItem`, `Asset` and `AssetStatePeriod` carry the same field (empty when
+unbound). The usage objects carry the result in `GrantBindingTargetId`, which is **never empty in
+the rows measured**: it holds the target's id, or the asset's own id when the asset is unbound.
+
+| Object | `AssetId` when bound to an account, contract or custom object |
+|--------|---------------------------------------------------------------|
+| `TransactionUsageEntitlement`, `UsageSummary`, `UsageBillingPeriodItem` | Set |
+| `UsageRatableSummary` | **Empty**. The row belongs to the target; two assets on one account shared it (sharing was not run on a contract or custom object) |
+| `UsageEntitlementAccount` | No such field |
+
+So **join rated rows on `GrantBindingTargetId`**. A join on `AssetId` silently misses the
+`UsageRatableSummary` rows of an asset bound to an account, contract or custom object
+[Measured: 2026-12-24, 264, fresh Enterprise scratch]. The field is polymorphic, so collect the ids first and filter on them;
+[a semi-join on a polymorphic lookup can match nothing](../../../troubleshooting/references/usage-and-billing-errors.md#a-soql-semi-join-silently-matches-nothing).
+
+What can be a target, how a shared wallet rates and bills, and which rate rows a bound asset gets:
+[`binding-targets.md`](../../../usage-consumption/references/binding-targets.md).
 
 > ⚠ **`TransactionUsageEntitlement` has never carried `UsageCommitmentPolicyId` or
 > `UsageOveragePolicyId` — on 262 *or* 264.** This table listed both until 2026-08-14; that was
@@ -153,6 +177,13 @@ UnitOfMeasureClass ← UsageResource (UnitOfMeasureClassId)
 UsageResource ← UsageResource (TokenResourceId, self-ref)
 UsageResource ← TransactionJournal (UsageResourceId)
 UsageResource ← UsageSummary (UsageResourceId)
+Product2 ← UsagePrdGrantBindingPolicy (Product2Id)
+UsageEntitlementAccount ← UsageEntitlementBucket (ParentId, top buckets)
+UsageEntitlementBucket ← UsageEntitlementBucket (ParentId, child buckets)
+Account | Asset | Contract | BindingObjectCustomExt
+    ← TransactionUsageEntitlement, UsageEntitlementAccount, UsageSummary,
+      UsageRatableSummary, UsageBillingPeriodItem (GrantBindingTargetId)
+    ← BindingObjUsageRsrcPlcy (BindingObjectId)
 UsageResourceBillingPolicy ← ProductUsageResourcePolicy (UsageAggregationPolicyId)
     (through 262 also: UsageResourceBillingPolicy ← UsageResource
      (UsageResourceBillingPolicyId) — that field was removed in 264)
@@ -257,9 +288,11 @@ The corresponding *rules* (stated positively, with worked arithmetic) are in
 
 ### Entitlement bucket tree
 
-The bucket tree is **3 levels deep and NO bucket has a null `ParentId`** — the
-wallet's parent is a grant-binding target (`1Gve…` prefix), not a bucket. Identify
-children by **set membership**, never by `ParentId == null`.
+The bucket tree is **3 levels deep, counting the `UsageEntitlementAccount`, and NO bucket has a null
+`ParentId`**: a top bucket's `ParentId` is that account record (`1Gv` prefix), and a child bucket's is a top bucket.
+No bucket points at the binding target; the `UsageEntitlementAccount`'s `GrantBindingTargetId`
+names it [Measured: 2026-12-24, 264, fresh Enterprise scratch]. Identify children by
+**set membership**, never by `ParentId == null`.
 
 ### ⛔ The usage graph has CIRCULAR delete constraints
 
