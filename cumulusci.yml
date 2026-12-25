@@ -145,7 +145,7 @@ project:
     breconfig: false          # Business Rules Engine configuration
     utils: true               # Optional demo and admin tools (post_utils): account reset, usage upload and tables, decision table, expression set and search index tools, quick quote, renewal actions, quote-to-opportunity sync
     guidedselling: true      # Guided Selling
-    index_and_search: false   # Product search (needs qb or mfg): Index and Search and Partial Search on, Product Code and SKU searchable, before the build's index rebuild (step 27.5). Opt-in: products loaded or edited after it don't show in Product Discovery until the index is rebuilt, and the List Products API sorts only by Name and filters only with eq/in. Turning Index and Search back off in Setup may not stick.
+    index_and_search: false   # Product search (needs qb or mfg): Index and Search and Partial Search on, Product Code and SKU searchable, before the build's index rebuild (step 27.5). Opt-in: until the index is rebuilt, products loaded after it don't show in Product Discovery and edited ones are found by their old values, and the List Products API sorts only by Name and filters only with eq/in. Turning Index and Search back off in Setup may not stick.
     procedureplans: true      # Procedure Plans
     procedureplans_active: false  # Activate RLM_Quote_Pricing_Procedure_Plan after building it. Off: an active plan doubles price revision and truncates the waterfall (datasets/sfdmu/procedure-plans/README.md → Activation). PRM distributor pricing needs it on.
     asset_lifecycle_actions: false  # Asset lifecycle quick actions (post_asset_lifecycle_actions, needs quantumbit and utils; check_flag_rules stops a build with utils off, where its deploy would fail): Amend Assets on Opportunity, Add Filtered Assets on Quote, and a Renewal Quantity on Asset applied to renewal quotes. Opt-in: adds an Asset and a Quote field and an after-save Quote flow
@@ -392,7 +392,7 @@ project:
 
     dt_dro_decision_tables: &dt_dro_decision_tables
       # DRO fallout and jeopardy lookups; created by enable_dro_fallout_jeopardy, refreshed after the
-      # qb-dro / q3-dro rules load (the tables read FulfillmentFalloutRule and FulfillmentStepJeopardyRule)
+      # qb-dro / q3-dro / mfg-dro rules load (the tables read FulfillmentFalloutRule and FulfillmentStepJeopardyRule)
       - FulfillmentFalloutRules
       - Fulfillment_Step_Jeopardy_Rule_Decision_Table
 

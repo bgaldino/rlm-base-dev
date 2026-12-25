@@ -60,6 +60,9 @@ occurred` (264, 2026-12-25).
 
 ## After a load
 
+**After a load by hand, run `refresh_dt_dro`:** the fallout and jeopardy rules act through two decision tables, which hold the rules
+only once they are refreshed. A build does it (`refresh_all_decision_tables`).
+
 The decomposition rules need no further step. The plan does not load `SourceIdentifier` for these rules, as `qb-dro` does not: the
 platform fills it from the rule's source product when a rule is created or updated (264, 2026-12-24).
 

@@ -168,7 +168,7 @@ once a task loads it.
   qb/ja assumes a JPY-corporate org. Its rates are wrong on a USD-corporate org, and the other
   shapes' rates are wrong on a JPY-corporate one.
 
-**What this means for layering.** q3 on qb is the one supported pair: a build with `qb` and `q3` on
+**What this means for layering.** Two shapes load on qb: q3 and mfg. **q3 on qb:** a build with `qb` and `q3` on
 loads the qb plans, then the q3 plans on top (todo 621). q3 writes qb's own values into the records
 they share (todo 325), currency rates included (todo 328), so qb's data shouldn't change. That is
 checked offline by `check_sfdmu_layering.py`, and live with q3's plans loaded by hand: five onto a finished

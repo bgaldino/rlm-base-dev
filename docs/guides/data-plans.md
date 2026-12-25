@@ -108,12 +108,12 @@ option explicitly (for example, `-o extractions_base_dir datasets/sfdmu/extracti
 An explicit `output_dir` instead selects the complete output directory and takes
 precedence over that base. See the [extraction task](../../tasks/rlm_sfdmu.py).
 
-**Adding a new data shape (e.g. mfg):**
+**Adding a new data shape (here `acme`):**
 
-1. Create the directory tree: `datasets/sfdmu/mfg/en-US/<plan-name>/` (e.g. `mfg-pcm`).
+1. Create the directory tree: `datasets/sfdmu/acme/en-US/<plan-name>/` (e.g. `acme-pcm`).
 2. Add `export.json` and CSV files following the same patterns as QB (single-pass with flat `objects`, or multi-pass with `objectSets`; see [qb-pcm](../../datasets/sfdmu/qb/en-US/qb-pcm/README.md) or [qb-rating](../../datasets/sfdmu/qb/en-US/qb-rating/README.md) as reference).
-3. In `cumulusci.yml`, under **DATA PLAN NAMES AND PATHS**, add an anchor (e.g. `mfg_pcm_dataset: &mfg_pcm_dataset "datasets/sfdmu/mfg/en-US/mfg-pcm"`).
-4. Add load, extract, and idempotency tasks that reference that anchor (`pathtoexportjson: *mfg_pcm_dataset`). Use the same task classes (`LoadSFDMUData`, `ExtractSFDMUData`, `TestSFDMUIdempotency`) and groups (Data Management - Extract / Idempotency) so extract runs post-process by default and output goes to `datasets/sfdmu/extractions/mfg-pcm/<timestamp>/processed/` for this layout.
+3. In `cumulusci.yml`, under **DATA PLAN NAMES AND PATHS**, add an anchor (e.g. `acme_pcm_dataset: &acme_pcm_dataset "datasets/sfdmu/acme/en-US/acme-pcm"`).
+4. Add load, extract, and idempotency tasks that reference that anchor (`pathtoexportjson: *acme_pcm_dataset`). Use the same task classes (`LoadSFDMUData`, `ExtractSFDMUData`, `TestSFDMUIdempotency`) and groups (Data Management - Extract / Idempotency) so extract runs post-process by default and output goes to `datasets/sfdmu/extractions/acme-pcm/<timestamp>/processed/` for this layout.
 5. Add a README in the plan directory and, if desired, list the plan in the table below.
 
 #### QuantumBit (QB) Data Plans

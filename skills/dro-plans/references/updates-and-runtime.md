@@ -449,9 +449,8 @@ these conditions; rerun the amendment and cancel checks there.
       (`FulfillmentStepDefinition.csv` line 9) but its only fallout rule is for `Callout`
       steps (`FulfillmentFalloutRule.csv`), so with the mfg data alone the step has no
       matching rule. With both, the qb rule could match it, because it names no flow
-      [inferred; not measured]. Help says no matching rule means Fatally Failed without
-      retry, and a fresh build creates no fallout decision tables (above), so no retry is
-      expected in any of the three [inferred; not measured]. A no-retry rule for the codes is not added until
+      [inferred; not measured]. What a step without a matching rule does is measured under
+      **Fallout** below: 3 retries, then Fatally Failed. A no-retry rule for the codes is not added until
       rule matching is measured.
   - A jeopardy rule with its own flow definition matched a manual task through the step's
     `FlowDefinitionName`. The step showed the rule's threshold and a planned completion of

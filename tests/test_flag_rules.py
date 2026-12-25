@@ -214,6 +214,10 @@ class Wiring(unittest.TestCase):
         plans = {name for name, task in CCI["tasks"].items()
                  if "/mfg/" in str((task.get("options") or {}).get("pathtoexportjson"))}
         self.assertEqual(plans, set(slots))
+        for load in slots:  # insert_mfg_pcm_data loads mfg-pcm
+            options = CCI["tasks"][load]["options"]
+            self.assertEqual(Path(options["pathtoexportjson"]).name, load[7:-5].replace("_", "-"))
+        self.assertIs(CCI["tasks"]["insert_mfg_dro_data"]["options"]["dynamic_assigned_to_user"], True)
         catalog, policies, decomposition = ("configure_product_discovery_settings", "create_sequence_policies",
                                             "update_product_fulfillment_decomp_rules")
 
@@ -272,6 +276,9 @@ class Wiring(unittest.TestCase):
             return {name for task, options in ran for name in (task, Path(options.get("path") or "").name)}
         ran = build()
         self.assertLessEqual(set().union(*off.values()), names(ran))
+        # The context plan binds fields the running user must be able to see, or the binding is cleared.
+        order = [(task, options.get("access_set")) for task, options in ran]
+        self.assertLess(order.index(("assign_org_access", "mfg_core_groups")), order.index(("apply_context_mfg", None)))
         for flag, gone in off.items():
             with self.subTest(off=flag):
                 self.assertFalse(gone & names(build(**{flag: False})))
