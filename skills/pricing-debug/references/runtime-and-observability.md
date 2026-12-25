@@ -392,7 +392,7 @@ them otherwise, pass `--context-definition-id` and `--context-mapping-id`.
 prices to `NetTotalPrice=15000.0` and an empty `PricingTermCount`; the action reports `isSuccess` true, no `errors` and an empty
 `pricingProcessErrors`, and `END_DATE_MISSING` appears only in the line's `PriceWaterFall` value [Measured: 2026-12-24, 264, Enterprise scratch build].
 Parse `outputValues.pricingResult` and each `PriceWaterFall[].value` (both come back as JSON strings): `success` is false for that line. The script
-exits 1 on such an entry, naming the line by its `SalesTransactionItemSource` and the error code, with or without `--json`; the same line with a
+exits 1 on such an entry, naming the line by the waterfall's `lineItemId` (the line's `SalesTransactionItemSource`) and the error code, with or without `--json`; the same line with a
 2-year term returned `success` true and exit 0 [Repo: `scripts/expression_sets/run_headless_pricing.py`; Measured: 2026-12-24, 264, Enterprise scratch build].
 The check reads the waterfall the action returns even though the request sends `isSkipWaterfall: true`; a response without it passes the check, so
 an empty `PricingTermCount` on a Term Defined line stays the sign to look for.

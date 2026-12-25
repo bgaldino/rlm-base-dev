@@ -3231,7 +3231,7 @@ def test_headless_response_failures():
     check("an entry whose value is not JSON is skipped, not a crash", one([{"value": "not json"}]) == [])
     check("a value with no success key counts as clean", one([{"value": json.dumps({"id": "x"})}]) == [])
     check("the same failure repeated is reported once", len(one([{"value": failed}, {"value": failed}])) == 1)
-    check("a pricingResult passed as a JSON string is read too", bool(hp.response_problems(
+    check("a pricingResult passed as a JSON string is read too", any("END_DATE_MISSING" in m for m in hp.response_problems(
         [{"isSuccess": True, "outputValues": {"pricingResult": json.dumps(
             dict(line, PriceWaterFall=[{"value": failed}]))}}])))
 
