@@ -50,7 +50,7 @@ public with sharing class RLM_MFG_ServiceContractQuote {
 
         // Required bundle components for the selected service contract product
         List<ProductRelatedComponent> options = [
-            SELECT Id, Quantity, ChildProductId, ChildSellingModelId
+            SELECT Id, Quantity, ChildProductId, ChildProduct.Name, ChildSellingModelId, ChildSellingModel.Name
             FROM ProductRelatedComponent
             WHERE ParentProductId = :productId AND IsComponentRequired = TRUE
             WITH USER_MODE
@@ -65,7 +65,7 @@ public with sharing class RLM_MFG_ServiceContractQuote {
         // and read only the currency of the quote, to avoid an arbitrary row winning. The quote
         // is created in the default currency of the user, as PST does when it gets none.
         String entrySoql = 'SELECT Id, Product2Id, ProductSellingModelId FROM PricebookEntry'
-            + ' WHERE Product2Id IN :optionIds AND Pricebook2Id = :priceBookId';
+            + ' WHERE Product2Id IN :optionIds AND Pricebook2Id = :priceBookId AND IsActive = TRUE';
         Map<String, Object> entryBinds = new Map<String, Object>{
             'optionIds' => optionIds, 'priceBookId' => priceBookId
         };
@@ -79,7 +79,7 @@ public with sharing class RLM_MFG_ServiceContractQuote {
             optionPBEs.put(pbeKey(pbe.Product2Id, pbe.ProductSellingModelId), pbe.Id);
         }
 
-        Map<Id, Id> defaultModels = defaultSellingModels(options);
+        Map<Id, ProductSellingModelOption> defaultOptions = defaultSellingModels(options);
 
         // ── Quote header ──────────────────────────────────────────────────────────
         RevSalesTrxn.RecordResource quoteRecord = new RevSalesTrxn.RecordResource(Quote.getSobjectType(), 'POST');
@@ -146,16 +146,7 @@ public with sharing class RLM_MFG_ServiceContractQuote {
                 optionCounter++;
                 String childRef = 'refQuoteItem_' + assetCounter + '_' + optionCounter;
 
-                // Every required component must resolve to a PricebookEntry, or the PST
-                // graph would carry a null PricebookEntryId and fail opaquely. Fail early
-                // with a friendly, catchable error instead.
-                String componentPbeId = componentEntryId(prc, defaultModels, optionPBEs);
-                if (componentPbeId == null) {
-                    throw new RLM_MFG_ServiceContractQuoteException(
-                        'No PricebookEntry found for required component product ' + prc.ChildProductId
-                        + ' (selling model ' + (prc.ChildSellingModelId ?? defaultModels.get(prc.ChildProductId)) + ') in price book ' + priceBookId
-                        + '. Cannot build the service contract quote.');
-                }
+                String componentPbeId = componentEntryId(prc, defaultOptions, optionPBEs);
 
                 RevSalesTrxn.RecordResource optionRecord = new RevSalesTrxn.RecordResource(QuoteLineItem.getSobjectType(), 'POST');
                 Map<String, Object> optionFields = new Map<String, Object>();
@@ -166,10 +157,9 @@ public with sharing class RLM_MFG_ServiceContractQuote {
                 // Double-to-Decimal assignment and keep the existing "N.0" payload convention.
                 String componentQty = (prc.Quantity != null) ? String.valueOf(prc.Quantity) : '1.0';
                 optionFields.put('Quantity',                componentQty);
-                optionFields.put('StartDate',               startDateStr);
-                optionFields.put('EndDate',                 endDateStr);
-                optionFields.put('PeriodBoundary',          'Anniversary');
-                optionFields.put('BillingFrequency',        'Annual');
+                optionFields.putAll(componentPeriod(
+                    prc.ChildSellingModelId == null ? defaultOptions.get(prc.ChildProductId) : null,
+                    startDateStr, endDateStr));
                 optionFields.put('QuoteId',                 '@{refQuote.id}');
                 optionFields.put('RLM_MFG_Covered_Asset__c', (String) myAsset.Id);
                 optionRecord.fieldValues = optionFields;
@@ -243,40 +233,83 @@ public with sharing class RLM_MFG_ServiceContractQuote {
         return String.valueOf(productId) + ';' + String.valueOf(sellingModelId);
     }
 
-    // Default selling model of each component product whose bundle row names none.
+    // Default selling model option of each component product whose bundle row names no selling model.
     @TestVisible
-    private static Map<Id, Id> defaultSellingModels(List<ProductRelatedComponent> components) {
+    private static Map<Id, ProductSellingModelOption> defaultSellingModels(List<ProductRelatedComponent> components) {
         Set<Id> productIds = new Set<Id>();
         for (ProductRelatedComponent component : components) {
             if (component.ChildSellingModelId == null) {
                 productIds.add(component.ChildProductId);
             }
         }
-        Map<Id, Id> defaultModels = new Map<Id, Id>();
+        Map<Id, ProductSellingModelOption> defaultOptions = new Map<Id, ProductSellingModelOption>();
         if (productIds.isEmpty()) {
-            return defaultModels;
+            return defaultOptions;
         }
         for (ProductSellingModelOption option : [
-            SELECT Product2Id, ProductSellingModelId
+            SELECT Product2Id, ProductSellingModelId, ProductSellingModel.Name,
+                   ProductSellingModel.SellingModelType, ProductSellingModel.PricingTermUnit
             FROM ProductSellingModelOption
             WHERE Product2Id IN :productIds AND IsDefault = TRUE
             WITH USER_MODE
         ]) {
-            defaultModels.put(option.Product2Id, option.ProductSellingModelId);
+            defaultOptions.put(option.Product2Id, option);
         }
-        return defaultModels;
+        return defaultOptions;
     }
 
-    // Price book entry of a component: the one for the selling model that the bundle row names. When it
-    // names none, an entry without a selling model comes first, then the product's default selling model.
+    // Price book entry of a component: the one for the selling model that the bundle row names. When the
+    // row names none, an entry without a selling model comes first, then the product's default selling
+    // model. Without an entry the graph would fail with an unclear error, so this one says what is missing.
     @TestVisible
     private static String componentEntryId(
-            ProductRelatedComponent component, Map<Id, Id> defaultModels, Map<String, String> entries) {
+            ProductRelatedComponent component, Map<Id, ProductSellingModelOption> defaultOptions,
+            Map<String, String> entries) {
         String entryId = entries.get(pbeKey(component.ChildProductId, component.ChildSellingModelId));
-        if (entryId == null && component.ChildSellingModelId == null) {
-            entryId = entries.get(pbeKey(component.ChildProductId, defaultModels.get(component.ChildProductId)));
+        if (entryId != null) {
+            return entryId;
+        }
+        String productName = component.ChildProduct?.Name ?? component.ChildProductId;
+        String modelName = component.ChildSellingModel?.Name ?? component.ChildSellingModelId;
+        if (component.ChildSellingModelId == null) {
+            ProductSellingModelOption option = defaultOptions.get(component.ChildProductId);
+            if (option == null) {
+                throw new RLM_MFG_ServiceContractQuoteException(
+                    'The required component ' + productName + ' names no selling model in the bundle, and the product'
+                    + ' has no default selling model. The service contract quote was not created.');
+            }
+            entryId = entries.get(pbeKey(component.ChildProductId, option.ProductSellingModelId));
+            modelName = option.ProductSellingModel?.Name ?? option.ProductSellingModelId;
+        }
+        if (entryId == null) {
+            throw new RLM_MFG_ServiceContractQuoteException(
+                'No active price was found for the required component ' + productName + ' on the selling model '
+                + modelName + ' in the selected price book'
+                + (UserInfo.isMultiCurrencyOrganization() ? ', in ' + UserInfo.getDefaultCurrency() : '')
+                + '. The service contract quote was not created.');
         }
         return entryId;
+    }
+
+    // Dates and billing frequency of a component line. The platform refuses a billing frequency on a
+    // one-time line, and one that differs from the pricing term unit needs a billing treatment. A component
+    // whose row names its selling model (`option` is null) keeps the annual terms of the contract line.
+    @TestVisible
+    private static Map<String, Object> componentPeriod(
+            ProductSellingModelOption option, String startDate, String endDate) {
+        Map<String, Object> fields = new Map<String, Object>();
+        String type = option?.ProductSellingModel?.SellingModelType;
+        if (type == 'OneTime') {
+            return fields;
+        }
+        String unit = option?.ProductSellingModel?.PricingTermUnit ?? 'Annual';
+        fields.put('StartDate', startDate);
+        fields.put('PeriodBoundary', 'Anniversary');
+        fields.put('BillingFrequency', unit == 'Months' ? 'Monthly' : unit);
+        if (type != 'Evergreen') {
+            fields.put('EndDate', endDate);
+        }
+        return fields;
     }
 
     // Validates a String invocable input as an Id, converting a malformed value into a
