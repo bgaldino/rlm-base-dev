@@ -11,7 +11,7 @@ sf CLI transport of `scripts/expression_sets/_client.py`, and holds no org ids.
 | `scaffold --spec <spec.json> [--out <ids.json>]` | Creates a classification, picklist attributes, products, selling model option, price book entries, an Expression Set with its version and the constraint rows, from a spec | Yes, with `--confirm` |
 
 Mutating commands print a preview unless `--confirm` is given. `scaffold` prints the ids it
-created; without `--out`, a failure part-way prints none.
+created, including `groups`, `components` and `ports` for spec `components`; without `--out`, a failure part-way prints none.
 
 ```bash
 python scripts/constraint_models/cml_tool.py size --target-org <sf_alias_or_username>
@@ -102,4 +102,4 @@ configurable parent: "Group is mandatory for configurable parent product."), the
 two `Type` rows (the product tags) and one `Port` row tagged with the relation name whose `ReferenceObjectId` equals
 the `ProductRelatedComponent` id. `push` of a model declaring that relation then activated. The same model on a scaffold
 without `components` failed to activate with `Missing association for product(s) [...] of relation parts and parent type ...`
-`[Measured: 2026-12-24, 264.15.6]`.
+`[Measured: 2026-12-24, 264.15.6, harness-built scratch org]`.

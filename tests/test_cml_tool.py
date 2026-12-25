@@ -111,32 +111,59 @@ def test_cml_tool():
     assert (ad["Name"], ad["DeveloperName"], ad["Code"]) == ("P 1_Size", "P_1_Size", "P 1_Size"), ad
     assert body["Product2"]["ProductCode"] == "P 1_Kit", body["Product2"]
 
-    # A component relation also gets a ProductRelatedComponent and a Port row tagged with the relation name.
-    rec = Recording()
+    # A component relation also gets a group, a ProductRelatedComponent and a Port row tagged with the relation name.
+    class Numbered(Recording):
+        n = 0
+
+        def sobject(self, method, sobject, record_id=None, body=None, **kw):
+            Numbered.n += 1
+            self.calls.append((sobject, body))
+            return {"success": True, "id": f"{sobject}#{Numbered.n}"}
+    rec = Numbered()
     spec = {"prefix": "P", "attrs": [{"dev": "Size", "values": ["S"]}],
-            "products": [{"name": "Kit", "tag": "Kit", "components": [{"child": "Part", "relation": "parts"}]},
-                         {"name": "Part", "tag": "Part"}]}
-    ids = {"attrs": {}, "products": {}, "esc": {}, "ports": {}}
+            "products": [{"name": "Kit", "tag": "Kit", "components": [
+                {"child": "Part", "relation": "parts"}, {"child": "Spare", "relation": "parts"}]},
+                         {"name": "Part", "tag": "Part"}, {"name": "Spare", "tag": "Spare"}]}
+    ids = {"attrs": {}, "products": {}, "esc": {}, "ports": {}, "groups": {}, "components": {}}
     cml_tool._build(rec, spec, ids, "PB", "CTX", "PSM")
+    order = [o for o, b in rec.calls if o in ("ProductComponentGroup", "ProductRelatedComponent")]
+    assert order == ["ProductComponentGroup", "ProductRelatedComponent", "ProductRelatedComponent"], order
     esc = [b for o, b in rec.calls if o == "ExpressionSetConstraintObj"]
-    assert [b["ConstraintModelTagType"] for b in esc] == ["Type", "Type", "Port"], esc
-    assert esc[2]["ConstraintModelTag"] == "parts" and esc[2]["ReferenceObjectId"] == "X", esc[2]
+    assert [b["ConstraintModelTagType"] for b in esc] == ["Type", "Type", "Type", "Port", "Port"], esc
     prc = [b for o, b in rec.calls if o == "ProductRelatedComponent"]
-    assert len(prc) == 1 and prc[0]["ParentProductId"] == "X", prc
-    assert list(ids["ports"]) == ["Kit.parts"], ids["ports"]
-    assert "Name" not in prc[0] and prc[0]["ProductComponentGroupId"] == "X", prc[0]  # Name is not writable; a group is mandatory
-    assert len([o for o, b in rec.calls if o == "ProductComponentGroup"]) == 1
+    assert "Name" not in prc[0] and prc[0]["ProductComponentGroupId"] == ids["groups"]["Kit"], prc[0]
+    assert prc[0]["ParentProductId"] == ids["products"]["Kit"], prc[0]
+    # Two children under one relation keep two Port rows, each pointing at its own PRC.
+    assert sorted(ids["ports"]) == ["Kit.parts.Part", "Kit.parts.Spare"], ids["ports"]
+    assert [b["ReferenceObjectId"] for b in esc[3:]] == [ids["components"]["Kit.parts.Part"], ids["components"]["Kit.parts.Spare"]]
+    assert len(set(ids["components"].values())) == 2 and all(v.startswith("ProductRelatedComponent#") for v in ids["components"].values())
+    # A missing relationship type leaves nothing behind (the lookup runs first).
+    class NoType(Numbered):
+        def soql(self, query):
+            return [] if "ProductRelationshipType" in query else [{"Id": "Y"}]
+    nt = NoType()
+    try:
+        cml_tool._build(nt, spec, {"attrs": {}, "products": {}, "esc": {}, "ports": {}, "groups": {}, "components": {}}, "PB", "CTX", "PSM")
+    except cml_tool.ExpressionSetClientError:
+        pass
+    else:
+        raise AssertionError("missing relationship type accepted")
+    assert not [o for o, b in nt.calls if o in ("ProductComponentGroup", "ProductRelatedComponent")]
     plain = Recording()
     cml_tool._build(plain, {"prefix": "P", "attrs": [{"dev": "A", "values": ["S"]}],
                             "products": [{"name": "K", "tag": "K"}]},
-                    {"attrs": {}, "products": {}, "esc": {}, "ports": {}}, "PB", "CTX", "PSM")
+                    {"attrs": {}, "products": {}, "esc": {}, "ports": {}, "groups": {}, "components": {}}, "PB", "CTX", "PSM")
     assert not [o for o, b in plain.calls if o == "ProductRelatedComponent"]
 
-    for bad in ({"prefix": "p", "attrs": [{"dev": "A", "values": ["v"]}],
-                 "products": [{"name": "n", "tag": "t", "components": [{"child": "zz", "relation": "r"}]}]},
-                {"prefix": "p", "attrs": [{"dev": "A", "values": ["v"]}],
-                 "products": [{"name": "n", "tag": "t", "components": [{"child": "n", "relation": "r"}]}]},
-                {},{"prefix": "p", "attrs": [{"dev": "A"}], "products": [{"name": "n", "tag": "t"}]}):
+    for bad in ({"prefix": "p", "attrs": [{"dev": "A", "values": ["v"]}], "products": [{"name": "n", "tag": "t", "components": [{"child": "zz", "relation": "r"}]}]},
+                {"prefix": "p", "attrs": [{"dev": "A", "values": ["v"]}], "products": [{"name": "n", "tag": "t", "components": [{"child": "n", "relation": "r"}]}]},
+                {"prefix": "p", "attrs": [{"dev": "A", "values": ["v"]}], "products": [{"name": "n", "tag": "t", "components": [{"child": "m"}]}, {"name": "m", "tag": "u"}]},
+                {"prefix": "p", "attrs": [{"dev": "A", "values": ["v"]}], "products": [{"name": "n", "tag": "t", "components": [{"child": "m", "relation": "r"}, {"child": "m", "relation": "r"}]}, {"name": "m", "tag": "u"}]},
+                {"prefix": "p", "attrs": [{"dev": "A", "values": ["v"]}], "products": [{"name": "n", "tag": "t", "components": [{"child": "m", "relation": "r"}]}, {"name": "m", "tag": "u", "components": [{"child": "n", "relation": "q"}]}]},
+                {"prefix": "p", "attrs": [{"dev": "A", "values": ["v"]}], "products": [{"name": "n", "tag": "t", "components": [{"child": "m", "relation": "r"}]}, {"name": "m", "tag": "u", "components": [{"child": "k", "relation": "q"}]}, {"name": "k", "tag": "v", "components": [{"child": "n", "relation": "q"}]}]},
+                {"prefix": "p", "attrs": [{"dev": "A", "values": ["v"]}], "products": [{"name": "n", "tag": "t", "components": None}]},
+                {"prefix": "p", "attrs": [{"dev": "A", "values": ["v"]}], "products": [{"name": "n", "tag": "t", "components": ["m"]}]},
+                {}):
         try:
             cml_tool.validate_spec(bad)
         except cml_tool.ExpressionSetClientError:

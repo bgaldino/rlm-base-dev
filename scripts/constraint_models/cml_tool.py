@@ -172,14 +172,34 @@ def validate_spec(spec):
     for p in spec["products"]:
         if not p.get("name") or not p.get("tag"):
             raise ExpressionSetClientError("each product needs 'name' and 'tag'")
+    _validate_components(spec)
+
+
+def _validate_components(spec):
     names = {p["name"] for p in spec["products"]}
+    graph = {}
     for p in spec["products"]:
-        for c in p.get("components", []):
-            if c.get("child") not in names or not c.get("relation"):
+        comps = p.get("components", [])
+        if not isinstance(comps, list):
+            raise ExpressionSetClientError(f"'components' of '{p['name']}' must be a list")
+        seen = set()
+        for c in comps:
+            if not isinstance(c, dict) or not c.get("relation") or c.get("child") not in names:
                 raise ExpressionSetClientError(
-                    f"component of '{p['name']}' needs a 'relation' and a 'child' naming another product in the spec")
+                    f"component of '{p['name']}' needs a 'relation' and a 'child' naming a product in the spec")
             if c["child"] == p["name"]:
                 raise ExpressionSetClientError(f"'{p['name']}' cannot be its own component")
+            if (c["child"], c["relation"]) in seen:
+                raise ExpressionSetClientError(
+                    f"'{p['name']}' lists child '{c['child']}' twice under relation '{c['relation']}'")
+            seen.add((c["child"], c["relation"]))
+            graph.setdefault(p["name"], set()).add(c["child"])
+
+    def reaches(src, dst, path=()):
+        return any(n == dst or (n not in path and reaches(n, dst, path + (n,))) for n in graph.get(src, ()))
+    for name in graph:
+        if reaches(name, name):
+            raise ExpressionSetClientError(f"components of '{name}' form a cycle")
 
 
 def _one(t, soql, what):
@@ -212,7 +232,7 @@ def cmd_scaffold(t, args):
     psm = psm_rows[0]["Id"] if psm_rows else _create(
         t, "ProductSellingModel",
         {"Name": f"{pre} One Time", "SellingModelType": "OneTime", "Status": "Active"})
-    ids = {"attrs": {}, "products": {}, "esc": {}, "ports": {}}
+    ids = {"attrs": {}, "products": {}, "esc": {}, "ports": {}, "groups": {}, "components": {}}
     try:
         _build(t, spec, ids, pb, ctx, psm)
     finally:  # top-level ids created so far; picklists, attribute rows, selling models and price book entries are not listed
@@ -273,22 +293,26 @@ def _build(t, spec, ids, pb, ctx, psm):
     # A bundle relation needs a Port row on its ProductRelatedComponent, tagged with the
     # relation name written in the CML, or the model refuses to activate.
     rel = None
+    if any(p.get("components") for p in spec["products"]):  # look up before creating anything
+        rel = _one(t, "SELECT Id FROM ProductRelationshipType WHERE Name = "
+                      "'Bundle to Bundle Component Relationship'", "bundle component relationship type")
     for p in spec["products"]:
         grp = None  # a configurable parent needs a component group on each component
         for c in p.get("components", []):
-            grp = grp or _create(t, "ProductComponentGroup", {
-                "Name": f"{pre} {p['name']} Group", "Code": f"{pre}_{p['name']}_Group",
-                "ParentProductId": ids["products"][p["name"]], "Sequence": 1,
-                "MinBundleComponents": 0, "MaxBundleComponents": len(p["components"])})
-            rel = rel or _one(t, "SELECT Id FROM ProductRelationshipType WHERE Name = "
-                                 "'Bundle to Bundle Component Relationship'", "bundle component relationship type")
+            if grp is None:
+                grp = ids["groups"][p["name"]] = _create(t, "ProductComponentGroup", {
+                    "Name": f"{pre} {p['name']} Group", "Code": f"{pre}_{p['name']}_Group",
+                    "ParentProductId": ids["products"][p["name"]], "Sequence": 1,
+                    "MinBundleComponents": 0, "MaxBundleComponents": len(p["components"])})
             prc = _create(t, "ProductRelatedComponent", {
                 "ParentProductId": ids["products"][p["name"]],
                 "ChildProductId": ids["products"][c["child"]], "ProductRelationshipTypeId": rel,
                 "ProductComponentGroupId": grp,
                 "Quantity": 1, "IsComponentRequired": False, "IsDefaultComponent": False,
                 "IsQuantityEditable": True, "DoesBundlePriceIncludeChild": False})
-            ids["ports"][f"{p['name']}.{c['relation']}"] = _create(t, "ExpressionSetConstraintObj", {
+            key = f"{p['name']}.{c['relation']}.{c['child']}"
+            ids["components"][key] = prc
+            ids["ports"][key] = _create(t, "ExpressionSetConstraintObj", {
                 "ExpressionSetId": es, "ReferenceObjectId": prc,
                 "ConstraintModelTag": c["relation"], "ConstraintModelTagType": "Port"})
 
