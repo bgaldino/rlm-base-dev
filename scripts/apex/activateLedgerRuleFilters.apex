@@ -1,6 +1,6 @@
 // Give the filtered ledger rules their filter rows, then activate them.
 //
-// The billing plans load six filtered GeneralLedgerAcctAsgntRule records Inactive. Their filter rows
+// The qb billing plan loads six filtered GeneralLedgerAcctAsgntRule records Inactive. Their filter rows
 // (BillingBatchFilterCriteria) can't come from SFDMU: the object can be created but not updated or deleted
 // through the API, so SFDMU turns Upsert into Insert and adds the rows again on every load. This script adds
 // only the rows that are missing. It deletes nothing and changes no row, so it is safe to run again.
