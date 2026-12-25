@@ -359,6 +359,8 @@ def test_validate_spec_round8_refusals():
     bad = [(mod(extra=1), "unknown keys"), (mod(contxt="x"), "unknown keys"), (mod(context=5), "'context'"),
            (mod(context=""), "'context'"), (mod(prefix=" p"), N), (mod(prefix="p\n"), N),
            (mod(prefix="p\u2028"), N), (mod(prefix="p\x85"), N),
+           (mod(prefix="p\x9fq"), N), (prod(name="p\u2028q"), N), (attr(values=["a\u2029b"]), N),
+           (attr(label="a\x85b"), N),
            (mod(attrs="x"), "must be lists"), (mod(products="x"), "must be lists"), ([], "JSON object"),
            (prod(component=[]), "unknown keys"), (prod(colour=1), "unknown keys"),
            (attr(lable="x"), "unknown keys"), (attr(label=5), N), (attr(label=" x"), N),

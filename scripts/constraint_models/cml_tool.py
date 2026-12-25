@@ -175,7 +175,8 @@ def _no_unknown(obj, allowed, what):
 
 
 def _plain_text(value, what):
-    """A name or prefix: a non-empty string with no leading or trailing space and no control characters."""
+    """A prefix, product name, attr label or attr value: a non-empty string with no leading or trailing
+    whitespace and no control characters (Unicode Cc) or line or paragraph separators (Zl, Zp)."""
     if not isinstance(value, str) or not value or value != value.strip() \
             or any(unicodedata.category(ch) in ("Cc", "Zl", "Zp") for ch in value):
         raise ExpressionSetClientError(
@@ -235,7 +236,7 @@ def validate_spec(spec):
                 f"(letters, digits, '_'; no leading digit; not a reserved word {sorted(_RESERVED)})")
         if "price" in p and (isinstance(p["price"], bool) or not isinstance(p["price"], (int, float))
                              or not 0 <= p["price"] < 1e15):
-            raise ExpressionSetClientError(f"product '{p['name']}' price must be a number from 0 up to 1e15")
+            raise ExpressionSetClientError(f"product '{p['name']}' price must be a number from 0 up to, not including, 1e15")
     if len({p["name"].lower() for p in spec["products"]}) != len(spec["products"]):
         raise ExpressionSetClientError("product names must be unique (case-insensitive)")
     values = {a["dev"]: a["values"] for a in spec["attrs"]}
