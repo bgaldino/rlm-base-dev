@@ -12,6 +12,7 @@ metadata:
   writes_org: "true"
   min_door: "knowledge"
   full_doors: "build"
+  org_needs: "none"
 ---
 
 # SFDMU v5 Data Plans

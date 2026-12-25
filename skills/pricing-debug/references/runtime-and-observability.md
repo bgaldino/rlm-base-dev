@@ -385,6 +385,8 @@ in scientific notation; stored trailing zeros are returned at full precision.
 `python scripts/expression_sets/run_headless_pricing.py --target-org <sf_alias> --procedure <name> --request <file> --pricebook <id>`
 fills these in, runs one request (nothing saved) and prints each line's `ListPrice`, `NetUnitPrice`
 and `NetTotalPrice` [Repo: `scripts/expression_sets/run_headless_pricing.py`]. `--print-request` shows the body.
+It looks up the context definition `RLM_SalesTransactionContext` and its quote mapping; where an org names
+them otherwise, pass `--context-definition-id` and `--context-mapping-id`.
 Run live against the shipped default procedure (a 2-year Term Annual line, list 15,000, headless):
 `ListPrice` 15,000, `NetTotalPrice` 30,000, `PricingTermCount` 2. Without the pricebook:
 `ListPrice` empty and `NetUnitPrice` 0. With a full-year end date (start + 2 years, not minus a

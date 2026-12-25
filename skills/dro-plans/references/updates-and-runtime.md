@@ -695,7 +695,9 @@ assigned to them.
    group (`FulfillmentStepDefinition.StepDefinitionGroupId`, and `ExecuteOnConditionData`/`ExecuteOnRuleId` for a condition).
    Choose an order whose product decomposes to a product with a scenario in the step's group.
 2. Activate the order. For QB, `scripts/build_quote_to_asset.py --org <sf_alias> --accounts "<one account>" --sku <SKU> --start <today> --skip-usage-verify`
-   builds quote, order and activation headlessly (its default is two accounts and a 2026-06-01 start; add `--allow-existing-asset` on a rerun). Activation is the part
+   builds quote, order and activation headlessly (its default is two accounts and a 2026-06-01 start; add `--allow-existing-asset` on a rerun). The script assumes a build with
+   the qb and scratch sample data: left out, `--sku` is the product `QB-DB` and `--accounts` two sample accounts, so on a catalog of your own pass both; either way the product
+   needs a standard price book entry and the org an active billing treatment. Activation is the part
    that matters for this check; the script's later wait for a new `Asset` can fail if assetizing waits on the stalled
    step [inferred], which does not mean the DRO check failed. A direct
    `OrderItem` create was rejected with `ProductSellingModelId` reported as not writable [Measured: 2026-11-25, 264, scratch, one org].
