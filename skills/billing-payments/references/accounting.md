@@ -253,13 +253,13 @@ Three rules split invoice line charges on the US entity by what the line sells, 
 |---|---|---|---|---|
 | `Subscription` | Has a period, billed in advance, any other family | Debit 1100, credit 2200 | Debit 2200, credit 1100 | `... - Subscriptions`, priority 0 |
 | `Deferred Service` | Has a period, billed in advance, a service family | Debit 1100, credit 2210 | Debit 2210, credit 1100 | `... - Deferred Services`, priority 0 |
-| `Service` | One-time or billed in arrears, a service family | Debit 1100, credit 4200 | Debit 4200, credit 1100 | `... - Services`, priority 0 |
-| `Product` | Everything else: one-time or billed in arrears, any other family | Debit 1100, credit 4100 | Debit 4100, credit 1100 | the general rule, priority 1, no filter |
+| `Service` | One-time, billed in arrears or without a billing policy, a service family | Debit 1100, credit 4200 | Debit 4200, credit 1100 | `... - Services`, priority 0 |
+| `Product` | Everything else: the same three cases, any other family or no product | Debit 1100, credit 4100 | Debit 4100, credit 1100 | the general rule, priority 1, no filter |
 
 The names start with `USD Revenue Rule` for invoice lines and `USD CML Charges` for credit memo lines. A line has a period when its end date is after its start date. It is
 billed in arrears when its product's billing policy has `Arrears` in its name, whatever treatment the line uses. A service family is `Services` or `Service`.
-**A line counts as billed in advance only when its product has a billing policy.** With a one-year period, a line with no product and a line whose product has no policy both posted to
-4100 [Measured: 2026-12-24, 264, scratch]. So give a recurring product a billing policy, even where the org's default treatment bills it in advance.
+**A line counts as billed in advance only when its product has a billing policy.** With a one-year period and no policy, a service
+credited 4200, and a product of another family and a line with no product credited 4100 [Measured: 2026-12-24, 264, scratch]. So give a recurring product a billing policy, even where the org's default treatment bills it in advance.
 
 Each of the four classes got exactly one debit and one credit per line, with these accounts, on a posted invoice, on a 10% credit and on a void [Measured: 2026-12-24, 264, scratch].
 
