@@ -12,7 +12,8 @@ via pipx runpip (auto_fix_urllib3, off by default). Not pipx inject: pipx
 1.21+ refuses an inject that breaks CumulusCI's own requirements, and the
 repo's selenium 4 and SeleniumLibrary 6 do. Warns when the gate
 interpreter (scripts/ai/gate_python.py) is missing or can't run every
-pr_gate.py check.
+pr_gate.py check, and when Playwright for the browser setup scripts
+(.venv-ui) is missing; auto_fix_ui creates it (off by default), and fails when it cannot.
 
 Run without an org:
     cci task run validate_setup
@@ -21,6 +22,7 @@ Options:
     auto_fix                Auto-update SFDMU if outdated (default: true)
     auto_fix_robot          Auto-install robot deps via pipx runpip if missing (default: true)
     auto_fix_urllib3        Auto-install/upgrade urllib3 if missing or outdated (default: false)
+    auto_fix_ui             Create or repair .venv-ui, with Playwright and its browser (default: false)
     required_sfdmu_version  Minimum SFDMU version (default: 5.6.4)
     fail_on_error           Raise on required check failures (default: true)
 """
@@ -31,9 +33,11 @@ import shlex
 import shutil
 import subprocess
 import sys
+from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
 # Import repo `tasks.*` before cumulusci: its project_config empties tasks.__path__, so a later `tasks.soql_utils` import fails.
+from tasks.setup_ui_utils import PYTHON_VARIABLE, READY, check_setup_ui, how_to_set_up, install_setup_ui
 from tasks.soql_utils import option_flag
 from scripts.sf_errors import sf_error_detail
 
@@ -125,6 +129,14 @@ class ValidateSetup(BaseTask):
             ),
             "required": False,
         },
+        "auto_fix_ui": {
+            "description": (
+                "When true, create or repair .venv-ui, the environment with Playwright "
+                "and its browser that enable_document_builder_toggle uses (about 325 MB). "
+                "Default: false — without it that task runs its Robot suite."
+            ),
+            "required": False,
+        },
         "required_sfdmu_version": {
             "description": (
                 f"Minimum required SFDMU plugin version. Default: {MIN_SFDMU_DEFAULT}. "
@@ -148,6 +160,7 @@ class ValidateSetup(BaseTask):
         auto_fix = self._bool_option("auto_fix", default=True)
         auto_fix_robot = self._bool_option("auto_fix_robot", default=True)
         auto_fix_urllib3 = self._bool_option("auto_fix_urllib3", default=False)
+        auto_fix_ui = self._bool_option("auto_fix_ui", default=False)
         fail_on_error = self._bool_option("fail_on_error", default=True)
         required_sfdmu = self.options.get("required_sfdmu_version") or MIN_SFDMU_DEFAULT
 
@@ -176,6 +189,7 @@ class ValidateSetup(BaseTask):
         if version_match:
             results.append(version_match)
         results.append(self._check_urllib3(auto_fix_urllib3))
+        results.append(self._check_setup_ui(auto_fix_ui))
         results.append(self._check_gate_python())
 
         self._log_summary(results)
@@ -222,6 +236,28 @@ class ValidateSetup(BaseTask):
                 label, "; ".join(problems) + " — create it as described in scripts/ai/gate_python.py"
             )
         return self._ok(label, str(python))
+
+    def _check_setup_ui(self, auto_fix: bool = False) -> Dict[str, str]:
+        """Playwright for the browser setup scripts, in its own environment. WARN, not FAIL: the one
+        task that uses it runs its Robot suite when this is missing. FAIL only when auto_fix_ui
+        asked for it and it still does not work."""
+        label = "Playwright (.venv-ui)"
+        repo_root = Path(__file__).resolve().parents[1]
+        state, detail = check_setup_ui(repo_root)
+        if state == READY:
+            return self._ok(label, detail)
+        problem = self._fail if auto_fix else self._warn
+        if os.environ.get(PYTHON_VARIABLE):
+            return problem(label, f"{detail}\n  {how_to_set_up()}")
+        if not auto_fix:
+            return self._warn(label, f"{detail}\n  {how_to_set_up()}")
+        self.logger.info("[Playwright] Setting up .venv-ui and its browser — this may take a few minutes...")
+        try:
+            install_setup_ui(repo_root)
+        except Exception as exc:
+            return problem(label, f"could not be set up: {exc}")
+        state, detail = check_setup_ui(repo_root)
+        return self._fixed(label, detail) if state == READY else problem(label, f"set up, but {detail}")
 
     def _check_cumulusci(self) -> Dict[str, str]:
         label = "CumulusCI"

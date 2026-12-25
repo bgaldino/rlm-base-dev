@@ -122,7 +122,7 @@ Before constraint data can be imported, three Revenue Settings must be configure
 2. **Set Up Asset Context for Product Configurator** must be set (default: `RLM_AssetContext`)
 3. **Set Up Configuration Rules and Constraints with Constraints Engine** toggle must be enabled
 
-The `enable_constraints_settings` task (step 5) automates all three using Robot Framework browser automation, following the same pattern as `enable_document_builder_toggle`. It requires the same Robot Framework / SeleniumLibrary / webdriver-manager dependencies (see [Prerequisites](local-installation.md#setup-for-headless-robot-runs)).
+The `enable_constraints_settings` task (step 5) automates all three using Robot Framework browser automation, following the same pattern as `enable_timeline`. It requires the same Robot Framework / SeleniumLibrary / webdriver-manager dependencies (see [Prerequisites](local-installation.md#setup-for-headless-robot-runs)).
 
 The Asset Context field uses the same combobox-recipe LWC pattern as the Pricing and Usage Rating fields — a `div.container-combobox-recipe` inside its own `<li>` setup-assistant step. All XPath selectors are scoped to the Asset Context `<li>` element to prevent cross-section interference. The automation clears any previously set value (pill) before selecting the target, and `configure_revenue_settings` (inside `prepare_revenue_settings`, called at `prepare_rlm_org` step 26) does **not** touch this field, preventing accidental clearing of the value set during the constraints phase.
 

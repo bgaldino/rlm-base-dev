@@ -31,7 +31,8 @@ Both Quote templates above use the same Quick Action (`Quote.RLM_Create_Proposal
 ```
 1.  create_docgen_library            → Creates "Docgen Document Template Library" ContentWorkspace and
                                         gives runtime users read-only access to it (see below)
-2.  enable_document_builder_toggle   → Enables Document Builder in Revenue Settings (Robot task)
+2.  enable_document_builder_toggle   → Enables Document Builder, Design Document Templates
+                                        and Document Templates Export in the browser
 3.  deploy_docgen_seller_fields      → Pre-deploys Quote formula fields (RLM_Seller_*__c,
                                         RLM_Account_Name__c, RLM_Sales_Rep_Name__c) before ODTs
 4.  deploy_docgen_qli_fields         → Pre-deploys QuoteLineItem.RLM_ProductName__c before ODTs
@@ -462,7 +463,7 @@ python scripts/docgen/docgen_template_generate.py \
 | Library members need Access Libraries | A library member whose profile and permission sets lack the **Access Libraries** user permission (`ContentWorkspaces`), as on Minimum Access, did not read the `DefaultInvoiceTemplate` file, so its generation should fail the same way `[inferred: generation not run for such a user]`. `RLM_Billing_Admin` and `RLM_Billing_Operations` users get it from `RLM_BillingInvoiceDocuments`; see [Template Library Access](#template-library-access). |
 | Template binary guard | A Metadata API batch deploy seen in or before March 2026 [Repo: commit 4566619a7] left templates with the wrong binary (cause not isolated); a 264.15.6 four-template deploy keeps each binary. `fix_document_template_binaries` uploads a repo binary only when the latest checksum differs, and fails when no `.dt` file is found or a `.dt` cannot be matched to a template. |
 | Template versions accumulate | A deploy of a throwaway template adds a new DocumentTemplate version even when unchanged; the shipped `deploy_post_docgen` rerun added none [Open: redeploy an unchanged Active shipped-shape throwaway template and a shipped template on a scratch org to see which condition adds a version]. `activateDocgenTemplates.apex` activates the highest version. Old versions remain as Archived but do not cause issues. |
-| `enable_document_builder_toggle` | Uses Robot Framework; requires Robot deps. May fail if the Revenue Settings page is slow. Run `validate_setup` to check Robot deps. |
+| `enable_document_builder_toggle` | Runs in a browser: a Playwright script when `.venv-ui` is installed (`cci task run validate_setup -o auto_fix_ui true`, once per clone), otherwise a Robot suite, which needs the Robot deps and may fail if the Revenue Settings page is slow. `validate_setup` checks both. |
 | Template logo is static | Logo image bytes are embedded inside the DOCX binary and cannot be updated via metadata deploy. A `PatchDocumentTemplateLogos` CCI task is planned to automate this (see `tasks/rlm_docgen.py`). |
 | `SellerWebsite` blank for internal users | `$Organization.Website` is not a valid formula merge field. `RLM_Seller_Website__c` returns blank when the Quote Owner's Account has no Website set and there is no org-level fallback available. |
 | One-time blank OmniDataTransform documents | On one fresh 264 org, `RLM_QuoteProposal` and `RLM_Sales_Proposal_Document` once came out with every token empty although generation reported Success; it did not reproduce. If it happens, check the data with `POST /services/data/v68.0/omnistudio/dataraptor/<extract>` and `{"Id": "<quote Id>"}` (`RLMQuoteExtractBasic` for `RLM_QuoteProposal`, `RLMQuoteProposalExtract` for `RLM_Sales_Proposal_Document`), use `RLM_QuoteProposal_CS` meanwhile, and generate again. |

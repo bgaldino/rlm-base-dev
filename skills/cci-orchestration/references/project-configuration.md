@@ -72,7 +72,7 @@ base class each `class` statement names. It is not complete: the **Class** line 
 | Metadata deploy | `CleanupSettingsForDev` | `BaseSalesforceTask` |
 | Metadata deploy | `FixDocumentTemplateBinaries` | `BaseSalesforceApiTask` |
 | Metadata deploy (deploy-zip transforms) | `DeployWithFragments`, `DeployWithAwsAccountId` | `Deploy` |
-| Robot Framework | `RunE2ETests`, `ReorderAppLauncher`, `EnableAnalyticsReplication`, `ConfigureRevenueSettings`, `EnableDocumentBuilderToggle`, `EnableConstraintsSettings` | `BaseSalesforceTask` |
+| Robot Framework | `RunE2ETests`, `ReorderAppLauncher`, `EnableAnalyticsReplication`, `ConfigureRevenueSettings`, `EnableConstraintsSettings`, `EnableDocumentBuilderToggle` (Playwright when installed) | `BaseSalesforceTask` |
 | Local-only (no org) | `ValidateSetup` | `BaseTask` |
 | Community/PRM | `DeployNetworkMetadata` | `Deploy` |
 | Community/PRM | `DeployNetworkMetadataWithFragments` | `DeployWithFragments`, `DeployNetworkMetadata` (both) |

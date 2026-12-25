@@ -13,7 +13,9 @@ that will not decode is itself a finding) and also reads split-log ``.js`` files
 Any browser trace of a signed-in page holds the session: it records the cookies of every request,
 also when sign-in happened before tracing started. Trace archives (``.zip``) are searched member by
 member; one that cannot be read, or a member over 100 MB, is a finding. Images are searched as
-bytes only: text visible in a screenshot is not read.
+bytes only: text visible in a screenshot is not read. Known limit: a member is read up to the size
+the archive declares for it, so one forged to declare less (with a checksum to match) hides its
+tail. Browsers do not write such archives; this looks for accidents, not for a disguised leak.
 
 Usage:
     python scripts/ai/check_robot_session_urls.py [PATH ...]
@@ -21,7 +23,7 @@ Usage:
 With no PATH it scans ``robot/rlm-base/results`` and the build harness's kept Robot output that
 exists: ``.harness/runs/<run>/scenarios/<scenario>/robot_results`` (CLI ``harness.py run``) and
 ``.harness/tui-runs/<workspace>/robot_results`` (the TUI) (none existing is a pass: a clean checkout has no
-results). Run it on a live run's output directory before declaring a Robot change verified.
+results). The Playwright setup scripts (``scripts/setup_ui/``) write to the same folders. Run it on a live run's output directory before declaring a Robot or Playwright change verified.
 
 Exit 0 clean, 1 on a finding (file and kind only; the match is never printed), 2 on bad usage: a
 PATH that does not exist, or one that holds no file this reads (nothing was checked).
@@ -39,11 +41,11 @@ import zlib
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
-# Keep in step with SESSION_URL_PATTERN in robot/rlm-base/resources/SessionUrlGuard.py.
+# Keep in step with SESSION_URL_PATTERN in scripts/session_url.py (a test compares the two).
 SESSION_URL_PATTERN = re.compile(
     r"secur(?:/|%2F|%252F)frontdoor\.jsp"
-    r"|(?:[?&;]|%3F|%26|%25(?:3F|26))(?:sid|otp)(?:=|%3D|%253D)"
-    r"|(?:^|[\s\"';(,])(?:sid|otp)="
+    r"|(?:[?&;]|%3F|%26|%25(?:3F|26)|\\(?:u00|x)(?:3F|26))(?:sid|otp|cshc)(?:=|%3D|%253D)"
+    r"|(?:(?<![0-9A-Za-z_])|(?<=\\[nrt]))(?:sid|otp|cshc)="
     r"|00D[0-9A-Za-z]{12,15}(?:!|%21|%2521)[0-9A-Za-z._]{20,}",
     re.IGNORECASE,
 )
@@ -52,7 +54,7 @@ SESSION_URL_PATTERN = re.compile(
 # fragment's strings in ``window.strings<N> = [...]`` in a separate .js file.
 _CONCAT = 'window.output["strings"].concat('
 _STRINGS_ASSIGN_RE = re.compile(r"window\.strings\d+\s*=\s*")
-_SUFFIXES = {".xml", ".html", ".htm", ".txt", ".log", ".json", ".js",
+_SUFFIXES = {".xml", ".html", ".htm", ".txt", ".log", ".json", ".jsonl", ".js",
              ".zip", ".trace", ".network", ".har", ".png", ".jpg", ".jpeg"}
 UNDECODABLE = "<undecodable embedded JSON>"
 MAX_MEMBER_BYTES = 100 * 1024 * 1024
@@ -104,8 +106,8 @@ def _decoded_strings(text: str):
             yield _decode_entry(entry)
 
 
-def _member(archive: zipfile.ZipFile, name: str) -> bytes:
-    with archive.open(name) as member:
+def _member(archive: zipfile.ZipFile, info: zipfile.ZipInfo) -> bytes:
+    with archive.open(info) as member:
         data = member.read(MAX_MEMBER_BYTES + 1)  # the size an archive declares can be wrong
     if len(data) > MAX_MEMBER_BYTES:
         raise ValueError("archive member too large to read")
@@ -117,7 +119,8 @@ def _leaks(name: str, data: bytes) -> bool:
     if suffix == ".zip":
         try:
             with zipfile.ZipFile(io.BytesIO(data)) as archive:
-                return any(_leaks(member, _member(archive, member)) for member in archive.namelist())
+                # By entry, not by name: two members can share a name, and a name finds only the last.
+                return any(_leaks(info.filename, _member(archive, info)) for info in archive.infolist())
         except Exception:  # damaged, encrypted, unknown compression, too large: never assumed clean
             return True
     text = data.decode("utf-8", "replace")

@@ -1017,7 +1017,7 @@ CHECKS = [
                   "scripts/sf_errors.py", "tests/test_sf_cli.py", "scripts/qb_usage.py",
                   "scripts/build_quote_to_asset.py", "scripts/df_workshop/insert_workshop_quotes.py",
                   "scripts/df_workshop/extract_workshop_quotes.py", "scripts/mcp/mcp_org.py",
-                  "scripts/ui_check/ui_check.py",
+                  "scripts/ui_check/ui_check.py", "scripts/session_url.py",
                   "tests/test_empty_recycle_bin.py",
                   "tests/test_expression_set_schema.py",
                   "tests/test_rlm_cml_import_failure.py",
@@ -1155,7 +1155,8 @@ CHECKS = [
         # table against the installed signatures (it fails, not skips, without it under CI).
         name="robot_session_url_suite",
         cmd=["python", "tests/test_robot_session_url_logging.py"],
-        triggers=["robot/", "tasks/", "scripts/ai/check_robot_session_urls.py", "tests/test_robot_session_url_logging.py"],
+        triggers=["robot/", "tasks/", "scripts/ai/check_robot_session_urls.py", "tests/test_robot_session_url_logging.py",
+                  "scripts/session_url.py", "scripts/sf_errors.py"],  # SessionUrlGuard.py loads both
         # It also loads every setup-suite task module, one of which imports requests.
         deps=["robotframework", "robotframework-seleniumlibrary", "requests"], gating=True,
     ),
@@ -1399,6 +1400,7 @@ STDLIB_SUITES = [
     "tests/test_run_as_probe.py",
     "tests/test_script_soql_literal.py",
     "tests/test_search_index_readiness.py",
+    "tests/test_setup_ui.py",
     "tests/test_setup_workshop_pack.py",
     "tests/test_sfdmu_id_lookups.py",
     "tests/test_sfdmu_conditional_steps.py",
@@ -1485,6 +1487,8 @@ CLAIMED_SUITES = _claimed_suites()
 # "nothing runs it" and "we decided not to run it" cannot be confused, and so neither can
 # happen silently: discovery reports anything in tests/ that appears in neither.
 EXCLUDED_SUITES = {
+    "tests/test_setup_ui_browser.py": "needs Playwright and its browser (.venv-ui); "
+                                      "run by hand after a change to scripts/setup_ui/",
     "tests/test-update-toolchain-recovery.sh": "integration script — installs from PyPI under real pipx (~10 min)",
 }
 

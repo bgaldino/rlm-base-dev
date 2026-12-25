@@ -59,6 +59,7 @@ updates:
       - /scripts/build_harness/tui
       - /scripts/doc_snapshot
       - /scripts/docgen
+      - /scripts/setup_ui
     schedule:
       interval: weekly
       day: monday

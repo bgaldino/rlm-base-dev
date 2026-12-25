@@ -22,7 +22,7 @@ python scripts/ui_check/ui_check.py shot --org <sf alias or username> \
   saves a viewport screenshot and (with `--text`) prints the visible text, including
   text inside shadow roots.
 - The frontdoor URL is a live session. The helper reads it from
-  `sf org open --url-only --json`, uses it for one `driver.get`, and never prints,
+  `sf org open --url-only --json` (`scripts/session_url.py`), uses it for one `driver.get`, and never prints,
   logs or puts it in an error. Screenshots show no URL bar. Keep it that way in any
   change: no session URL, `sid` or password in a file, a log or a PR.
 - Text dumps match `h1`-`h3`, buttons, links, labels, table cells, spans, paragraphs and

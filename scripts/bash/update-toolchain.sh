@@ -34,8 +34,9 @@
 #      other packages carried over, then
 #      pr_gate.py's requirements reinstalled); a $RLM_GATE_PYTHON override is
 #      probed only. A gate interpreter left unusable fails the script after step 9
-#   8. Build-harness TUI venvs — <checkout>/.harness/tui-venv in every worktree,
-#      rebuilt the same way, so an old Python patch can be uninstalled
+#   8. Build-harness TUI venvs and browser setup venvs — <checkout>/.harness/tui-venv
+#      and <checkout>/.venv-ui in every worktree, rebuilt the same way, so an old
+#      Python patch can be uninstalled
 #   9. cci task run validate_setup
 #
 # A step that fails without stopping the run is listed again at the end, and
@@ -834,19 +835,28 @@ else
 fi
 [ -z "$GATE_FAILED" ] || warn "Gate interpreter: $GATE_FAILED — see docs/guides/dev-environment-setup.md (Troubleshooting)"
 
-# ── 8. Build-harness TUI venvs (<checkout>/.harness/tui-venv) ───────────────
+# ── 8. TUI venvs (<checkout>/.harness/tui-venv), browser setup venvs (<checkout>/.venv-ui) ──
 # ./tui-cci creates its venv once and never rebuilds it, so it stays on the
 # Python patch it was made with, and uninstalling that patch breaks it (tui-cci
 # then misreports it as "Python < 3.11"). Each checkout of this repository,
 # main or worktree, has its own, so every one gets the gate venv's treatment.
 # tui-cci reinstalls its own requirements on its next run if any are missing.
+# .venv-ui (Playwright for scripts/setup_ui) is the same kind: made once by
+# validate_setup's auto_fix_ui. Its browser is in Playwright's own cache, which a
+# rebuild leaves alone; validate_setup (step 9) names a pin that has moved on.
 TUI_SEEN=0
+UI_SEEN=0
 while IFS= read -r wt <&4; do
-  [ -d "$wt/.harness/tui-venv" ] || continue
-  TUI_SEEN=$((TUI_SEEN + 1))
-  refresh_venv "$wt/.harness/tui-venv" "TUI venv" || true  # in use: recorded, left
+  if [ -d "$wt/.harness/tui-venv" ]; then
+    TUI_SEEN=$((TUI_SEEN + 1))
+    refresh_venv "$wt/.harness/tui-venv" "TUI venv" || true  # in use: recorded, left
+  fi
+  if [ -d "$wt/.venv-ui" ]; then
+    UI_SEEN=$((UI_SEEN + 1))
+    refresh_venv "$wt/.venv-ui" "Browser setup venv" || true
+  fi
 done 4< <(git -C "$REPO_ROOT" worktree list --porcelain 2>/dev/null | sed -n 's/^worktree //p')
-log "TUI venv: $TUI_SEEN found, each on pyenv's Python $PY_TARGET unless a warning above says otherwise"
+log "TUI venv: $TUI_SEEN found, browser setup venv: $UI_SEEN found, each on pyenv's Python $PY_TARGET unless a warning above says otherwise"
 
 # Other pipx apps are the owner's, so only name the ones on a superseded patch of
 # this line: they break when that patch is uninstalled. An app kept on another

@@ -64,7 +64,9 @@ These Robot-backed steps have failed on a freshly created `ent-sb0` org and then
 
 | Step | Robot task | Symptom in `scenario.log` | Seen |
 |------|------------|---------------------------|------|
-| 10 `prepare_docgen` | `enable_document_builder_toggle` | `Keyword '_EnsureToggleByLabel' failed after retrying`, the locator for the `Document Builder` switch not found; the suite's other tests pass | twice |
+| 10 `prepare_docgen` | `enable_document_builder_toggle`, run with its Robot suite | `Keyword '_EnsureToggleByLabel' failed after retrying`, the locator for the `Document Builder` switch not found; the suite's other tests pass | twice |
 | 27 `prepare_pricing_discovery` | `configure_product_discovery_settings` | `Default Catalog "<catalog>" could not be set within 90s`, last error `page_not_ready` (combobox or its shadow elements not yet rendered) | once |
+
+`enable_document_builder_toggle` runs a Playwright script when `.venv-ui` is installed (the step's log says "(Playwright)"). A failure there isn't one of these flakes: read `result.json` in the step's `enable_document_builder_<timestamp>` folder under `robot_results/` before you resume ([how to read it](../../robot-testing/references/setup-ui-playwright.md#when-a-run-fails)). A harness workspace links the clone's `.venv-ui`, so install it once in the clone you build from.
 
 Exit 252 with `ParseError: not well-formed` after the tests passed is not a flake: two runs wrote the same `output.xml`. A setup task on current code cannot cause it. See [Run several builds at once](org-lifetime-and-parallel-runs.md#run-several-builds-at-once).
