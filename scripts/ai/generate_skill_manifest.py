@@ -106,7 +106,8 @@ When it does write, no file is left empty or half-written: every output is encod
 staged before any file is replaced, so a failure up to there leaves all of them as they
 were. A failure while the files are being replaced can leave some replaced and some not;
 the run names both and exits 1, and the next run finishes it (see write_all).
-`writes_org` is read and checked here but is not copied into the indexes or the manifest.
+`writes_org` and `destructive` are read and checked here but are not copied into the indexes or
+the manifest.
 
 A skill may also declare what an org must hold before its commands and scripts run:
 `org_needs: "usage-tools,qb-catalog"`, need ids comma-separated with no spaces, or `"none"`,
@@ -961,8 +962,8 @@ def skill_metadata(skill_md: Path) -> dict[str, str]:
     """The front-matter `metadata:` map of a SKILL.md: two-space keys, one-line values.
 
     Only the keys the indexes, the manifest's `version`, the section check
-    (`writes_org`, whose only value is "true") and the org needs file (`org_needs`) use are
-    decoded; others must
+    (`writes_org`), the script contract check (`destructive`, which like `writes_org` has
+    "true" as its only value) and the org needs file (`org_needs`) use are decoded; others must
     still be one-line `  key: value` lines. No map gives {}. Raises ValueError, naming the
     line, for anything else.
     """
@@ -993,8 +994,8 @@ def skill_metadata(skill_md: Path) -> dict[str, str]:
             raise ValueError(f"metadata key {key!r} appears twice")
         found[key] = value
     out = {}
-    for key in (*_REQUIRED_METADATA, "index_note", "version", "writes_org", "mcp_measured",
-                "org_needs"):
+    for key in (*_REQUIRED_METADATA, "index_note", "version", "writes_org", "destructive",
+                "mcp_measured", "org_needs"):
         if found.get(key):
             try:
                 out[key] = _metadata_scalar(found[key])
@@ -1009,6 +1010,10 @@ def skill_metadata(skill_md: Path) -> dict[str, str]:
     if "writes_org" in found and out.get("writes_org") != "true":
         raise ValueError('metadata writes_org: the only value is "true"; omit the key '
                          "for a skill that does not guide writes to an org")
+    if "destructive" in found and (out.get("destructive") != "true" or "writes_org" not in out):
+        raise ValueError('metadata destructive: the only value is "true", beside writes_org: '
+                         '"true"; omit the key for a skill that does not delete or overwrite '
+                         "data in an org")
     return out
 
 

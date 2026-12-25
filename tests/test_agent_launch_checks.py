@@ -818,19 +818,48 @@ class LaunchChecks(unittest.TestCase):
 
     def test_cited_path_that_exists_passes(self):
         self.write("skills/cci-orchestration/scripts/own.py", "")
+        self.write("skills/cci-orchestration/tests/own_test.py", "")
+        self.write("tests/top_test.py", "")
         self.git("add", ".")
         for text in ("Run `python scripts/ai/README.md --base main`.", "See `scripts/ai/`.", "`scripts/ai/README.md:3`",
                      "`[Repo: scripts/ai/README.md]`", "`scripts/ai/skill_manifest.py::NAME`", "`scripts/ai/README.md#x`",
                      "`scripts/ai/<name>.py`", "`scripts/{a,b}/*.py`", "`scripts/ai/check_*.py`", "`scripts/.../x.py`", "`./scripts/ai/README.md`", "`scripts/$DIR/x.py`",
                      # the skill's own folder, and a path through a tracked symlink
-                     "`scripts/own.py`", "`.agents/skills/cci-orchestration/SKILL.md`",
+                     '`python3 "<skill_dir>/scripts/own.py" --json`', "`<skill_dir>`", "`<skill_dir>/scripts/<tool>.py`",
+                     '```bash\nPYTHONPATH="<skill_dir>/scripts" python3 -m own\n```', "`tests/own_test.py`",
+                     "```bash\npython skills/cci-orchestration/scripts/own.py\npython ./scripts/ai/skill_manifest.py\n```",
+                     "`.agents/skills/cci-orchestration/SKILL.md`",
                      # not a path from the repository root
                      "`references/gone.md`", "`application/json`", "`https://example.com/scripts/gone.py`", "`gone.py`",
                      # not a code span in prose
-                     "scripts/ai/gone.py", "```\n`scripts/ai/gone.py`\n```", "<!-- `scripts/ai/gone.py` -->"):
+                     "scripts/ai/gone.py", "<!-- `scripts/ai/gone.py` -->", "<!--\n```\n<skill_dir>/gone.py\n```\n-->",
+                     # in code, other paths than a script's, and scripts/ below another folder
+                     "```\ncat docs/gone.md references/gone.md\n```", "```\npython <clone>/scripts/gone.py /x/scripts/gone.py\n```"):
             with self.subTest(text=text):
                 result = self.cited(text)
                 self.assertTrue(result.ok, result.detail)
+
+    def test_cited_script_paths_in_code_and_in_the_skill_folder(self):
+        self.write("skills/cci-orchestration/scripts/own.py", "")
+        self.git("add", ".")
+        for text in ("```bash\npython scripts/ai/gone.py --x\n```", "- item\n\n  ~~~\n  python ./scripts/ai/gone.py\n  ~~~",
+                     "Text.\n\n    python scripts/ai/gone.py", "```\nX=1 python 'scripts/ai/gone.py'\n```",
+                     "```\npython skills/cci-orchestration/scripts/gone.py\n```",
+                     '`python3 "<skill_dir>/scripts/gone.py"`', '```\npython3 "<skill_dir>/scripts/gone.py"\n```',
+                     '```\nPYTHONPATH="<skill_dir>/scripts:<skill_dir>/scripts/gone" python3 -m own\n```',
+                     "```\n<skill_dir>/references/gone.md\n```", "<skill_dir>/scripts/gone.py in plain text"):
+            with self.subTest(text=text):
+                result = self.cited(text)
+                self.assertFalse(result.ok, result.detail)
+                self.assertEqual(result.detail.count("references/notes.md: cites"), 1, result.detail)
+        for text in ("`scripts/own.py`", "```\npython scripts/own.py\n```"):
+            with self.subTest(text=text):
+                result = self.cited(text)
+                self.assertFalse(result.ok, "scripts/ means the top-level folder")
+                self.assertIn("a skill's own script is <skill_dir>/scripts/own.py", result.detail)
+        (self.root / "skills/cci-orchestration/references/notes.md").unlink()
+        result = self.cited("`<skill_dir>/scripts/own.py`", "skills/NOTES.md")
+        self.assertIn("is not in a skill's folder", result.detail)
 
     def test_cited_path_existing_only_on_disk_fails(self):
         self.write("scripts/ai/untracked.py", "")

@@ -1304,8 +1304,12 @@ def _markdown_prose(text: str) -> str:
     return _mask_inline_code(_markdown_blocks(text))
 
 
-def _markdown_blocks(text: str) -> str:
-    """Blank comments and fenced or indented code; code spans stay as written."""
+def _markdown_blocks(text: str, code: list[str] | None = None) -> str:
+    """Blank comments and fenced or indented code; code spans stay as written.
+
+    The lines of code go into `code` when it is given.
+    """
+    code = [] if code is None else code
     # Preserve separation and paragraph boundaries: deleting a comment can turn
     # `[label]<!-- note -->(target)` into a link that the source never contained.
     text = re.sub(r"<!--.*?-->", lambda m: re.sub(r"[^\n]", " ", m[0]), text, flags=re.S)
@@ -1362,6 +1366,8 @@ def _markdown_blocks(text: str) -> str:
             if (depth == container_depth and match and match[1][0] == marker[0]
                     and container_indent == fence_indent and len(match[1]) >= len(marker) and not match[2].strip()):
                 fence = None
+            else:
+                code.append(line)
             lines.append("")
             paragraph = False
         elif match and (match[1][0] != "`" or "`" not in match[2]):
@@ -1372,6 +1378,7 @@ def _markdown_blocks(text: str) -> str:
             lines.append(line)
             paragraph = bool(line.strip()) and not re.match(r"^ {0,3}(?:#{1,6}(?:\s|$)|(?:[-*_][ \t]*){3,}$)", line)
         else:
+            code.append(line)
             lines.append("")
     return "\n".join(lines)
 
@@ -1642,8 +1649,14 @@ CITED_PATH_ALLOWLIST = (
     ("templates/flexipages/patches/example", "skills/transaction-line-editor/*", "example feature name"),
     ("datasets/sfdmu/qb/en-US/qb-myfeature", "skills/repo-integration/references/new-feature-guide.md", "example feature name"),
     ("skills/pricing-waterfall-authoring", "skills/skill-authoring/SKILL.md", "example skill name"),
+    ("skills/skill-authoring/scripts", "skills/skill-authoring/*", "shows how to write <skill_dir>; the skill has no script"),
+    ("scripts/apex/deleteMyFeatureData.apex", "skills/repo-integration/references/new-feature-guide.md", "example feature name"),
 )
 
+#: A skill's own folder, as its text writes it. The words after these two patterns end at a quote or a space.
+SKILL_DIR = "<skill_dir>"
+_SKILL_DIR_PATH = re.compile(re.escape(SKILL_DIR) + r"[^\s:\"'`;,()|&\\]*")
+_SCRIPT_PATH = re.compile(r"(?<![\w./<>{}$~*-])(?:\./)?(?:skills/[\w-]+/)?scripts/[^\s\"'`;,()|&\\]+")
 _CODE_SPAN = re.compile(r"(?<![`\\])(`+)(?!`)(.+?)(?<!`)\1(?!`)", re.S)
 
 
@@ -1662,12 +1675,16 @@ def check_skill_cited_paths(root: Path) -> CheckResult:
     disk, so untracked output that happens to exist on one workstation does not pass there
     and fail in CI.
 
-    Limit: other paths are never checked, such as ``references/x.md``, ``../other/x.md`` or a
-    misspelled top-level folder. A skill's own ``scripts/`` and ``tests/`` share a name with a
-    top-level folder, so those are looked up in the skill's folder too.
+    Two more kinds are read in fenced and indented code too: a path that starts with
+    ``<skill_dir>``, which is the citing skill's folder, and one that starts with ``scripts/`` or
+    ``skills/<skill>/scripts/``. ``scripts/`` always means the top-level folder, because that is what
+    runs from a clone's root, so a skill's own script needs ``<skill_dir>/scripts/``.
 
-    Not read: fenced or indented code, comments, and the generated references, whose text comes from
-    ``cumulusci.yml``.
+    Limit: other paths are never checked, such as ``references/x.md``, ``../other/x.md`` or a
+    misspelled top-level folder, nor any other path in fenced or indented code. A skill's own
+    ``tests/`` shares a name with a top-level folder, so it is looked up in the skill's folder too.
+
+    Not read: comments, and the generated references, whose text comes from ``cumulusci.yml``.
     """
     name = "skill cited paths"
     try:
@@ -1689,30 +1706,40 @@ def check_skill_cited_paths(root: Path) -> CheckResult:
         citing = rel(path, root)
         if citing in generated:
             continue
+        code: list[str] = []
         try:
-            text = _markdown_blocks(path.read_text(encoding="utf-8"))
+            text = _markdown_blocks(path.read_text(encoding="utf-8"), code)
         except (OSError, UnicodeError) as exc:
             failures.append(f"{citing}: unreadable ({exc})")
             continue
-        bases = [root]
         owner = _owning_skill_dir(path, skills_root)
-        if owner:
-            bases.append(owner)
-        for block in re.split(r"\n[ \t]*\n", text):
-            for word in (w for span in _CODE_SPAN.finditer(block) for w in span[2].split()):
-                word = word.strip("[]()\"',;").removeprefix("./")
-                cited = re.split(r"[#:]", word)[0].rstrip("/.")
-                if "/" not in word or cited.split("/")[0] not in top_level:
+        in_code = "\n".join(code)
+        words = [word for block in re.split(r"\n[ \t]*\n", text)
+                 for span in _CODE_SPAN.finditer(block) for word in span[2].split()
+                 if SKILL_DIR not in word]
+        words += _SCRIPT_PATH.findall(in_code) + _SKILL_DIR_PATH.findall(text + "\n" + in_code)
+        for word in words:
+            word = word.strip("[]()\"',;").removeprefix("./")
+            cited = word
+            if word.startswith(SKILL_DIR):
+                if not owner:
+                    failures.append(f"{citing}: cites {word}, but is not in a skill's folder")
                     continue
-                checked += 1
-                # Keep the folders before the first glob or placeholder segment.
-                cited = re.split(r"/(?=[^/]*(?:[<>{}*?$…]|\.\.\.))", cited)[0]
-                if any(rel((base / cited).resolve(), root.resolve()) in known for base in bases):
-                    continue
-                if _cited_path_allowed(cited, citing):
-                    allowed += 1
-                    continue
-                failures.append(f"{citing}: cites {word}, which Git does not track")
+                cited = rel(owner, root) + word[len(SKILL_DIR):]
+            cited = re.split(r"[#:]", cited)[0].rstrip("/.")
+            if "/" not in cited or cited.split("/")[0] not in top_level:
+                continue
+            checked += 1
+            # Keep the folders before the first glob or placeholder segment.
+            cited = re.split(r"/(?=[^/]*(?:[<>{}*?$…]|\.\.\.))", cited)[0]
+            bases = [root, owner] if owner and cited.split("/")[0] == "tests" else [root]
+            if any(rel((base / cited).resolve(), root.resolve()) in known for base in bases):
+                continue
+            if _cited_path_allowed(cited, citing):
+                allowed += 1
+                continue
+            hint = f" (a skill's own script is {SKILL_DIR}/{cited})" if owner and (owner / cited).is_file() else ""
+            failures.append(f"{citing}: cites {word}, which Git does not track{hint}")
     return CheckResult(name, not failures,
                        "; ".join(failures) + " (fix or stage the path; if it is meant to be absent, add it to CITED_PATH_ALLOWLIST with the reason)"
                        if failures else f"{checked} repository paths cited in skill text checked; {allowed} absent ones allowed by CITED_PATH_ALLOWLIST")

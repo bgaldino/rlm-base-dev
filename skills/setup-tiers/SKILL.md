@@ -175,10 +175,10 @@ Reading the answers:
 Run it by its full path from the person's own working folder:
 
 ```sh
-python3 /path/to/setup-tiers/scripts/detect_doors.py
+python3 "<skill_dir>/scripts/detect_doors.py"
 ```
 
-Replace the path with where this skill's folder is installed. The repository files are looked for from the script's folder up, then from the current folder up (each examines that folder and up to 8 parents); a clone is looked for only from the current folder up, where builds run; a clone around the files found only gives a `cd <clone>` step, and a plugin's copy gives none: the next step is the person's own folder. It prints a table of door,
+`<skill_dir>` is the absolute path of the folder that holds this `SKILL.md`. The repository files are looked for from the script's folder up, then from the current folder up (each examines that folder and up to 8 parents); a clone is looked for only from the current folder up, where builds run; a clone around the files found only gives a `cd <clone>` step, and a plugin's copy gives none: the next step is the person's own folder. It prints a table of door,
 state (`yes`, `partly`, `no`), why and next, then a line reminding you that `mcp` is
 yours to check. For `partly` the reason has two lines, `present: ...` and `missing: ...`, naming each part (`sf`, an org, Python, the repository files), and the next step covers each once, ending with one "run this again". A missing
 Python gets its own step, and it and the missing-files step name the `setup` skill; only a missing `sf` also gets the install page straight away. An empty org list says "no unexpired org was returned, so sign-in is unconfirmed" and sends the person to run `sf org list` and the `troubleshooting` skill before the `setup` skill's sign-in; a failed `sf org list` goes to `troubleshooting` only. Only the current folder's checkout can open the build door, so neither a plugin's files nor the script's own clone hide or stand in for it. It never raises: a missing tool, a timeout or unreadable output becomes

@@ -19,11 +19,13 @@ A script directly in `scripts/` finds its helpers with these two lines before it
     HERE = Path(__file__).resolve().parent
     sys.path[:0] = [str(HERE), str(HERE / "_shared")]
 
-This tool does not check that a script has them.
+This tool does not check that a script has them; `check_script_contract.py` does.
 
 Every import in a skill's scripts, and in the helpers copied for them, must be one the skill has when it
 is installed alone: the standard library, the skill's own module, a helper, or a package named in
-PACKAGES. Anything else stops the run, such as a helper that was renamed, or `scripts.<folder>`.
+PACKAGES. Anything else stops the run, such as a helper that was renamed, or `scripts.<folder>`. A name is
+the skill's own module when the skill has a `.py` file of that name, or a folder of that name with a `.py`
+file somewhere in it.
 
 A symbolic link directly in `skills/`, in place of a skill's `scripts/`, or anywhere below that folder
 stops the run, broken or not, tracked or not. So does a `scripts` or `_shared` that is not a folder.
@@ -38,10 +40,10 @@ Not seen: an import by a name built at run time or named in a string
 
 Exit 0 when the copies match or were written, 1 when `--check` finds a difference or a file is left for a
 person to remove, 2 when it cannot run: a script that does not parse, an import, a link or a file that is
-refused above, an import that could mean both a helper and the skill's own module, or both a helper and a
-standard library module, a copy that would replace a file somebody wrote, a Python older than 3.10. A
-refusal writes nothing. If the operating system refuses a read or a write, the exit is also 2, and copies
-written before it stay.
+refused above, an import that could mean both a helper and the skill's own module, a standard library
+module or a package named in PACKAGES, a copy that would replace a file somebody wrote, a Python older than
+3.10. A refusal writes nothing. If the operating system refuses a read or a write, the exit is also 2, and
+copies written before it stay.
 """
 from __future__ import annotations
 
@@ -80,12 +82,16 @@ def is_marked(path):
     return line.startswith(MARK)
 
 
-def imported(path):
-    """The top-level names a Python file imports, relative imports left out."""
+def parsed(path):
+    """The syntax tree of a Python file."""
     try:
-        tree = ast.parse(path.read_bytes(), filename=str(path))
+        return ast.parse(path.read_bytes(), filename=str(path))
     except (SyntaxError, ValueError) as exc:
-        raise CopyError(f"cannot read the imports of {path}: {exc}") from None
+        raise CopyError(f"cannot read {path}: {exc}") from None
+
+
+def imported(tree):
+    """The top-level names imported anywhere in `tree`, relative imports left out."""
     for node in ast.walk(tree):
         if isinstance(node, ast.Import):
             yield from (alias.name.split(".")[0] for alias in node.names)
@@ -120,13 +126,13 @@ def expected(root, folders):
     helpers = {p.stem: p for p in (root / "scripts").glob("*.py")}
     want = {}
     for scripts in folders:
-        own = {p for p in files_in(scripts) if p.relative_to(scripts).parts[0] != SHARED}
+        own = {p for p in files_in(scripts) if p.suffix == ".py" and p.relative_to(scripts).parts[0] != SHARED}
         own_modules = own | {folder for p in own for folder in p.parents}
-        todo = sorted(p for p in own if p.suffix == ".py")
+        todo = sorted(own)
         needed = set()
         while todo:
             path = todo.pop()
-            for name in imported(path):
+            for name in imported(parsed(path)):
                 # A script finds modules in scripts/, and in its own folder when it is run by path.
                 places = [folder / tail for folder in (scripts, path.parent) for tail in (f"{name}.py", name)]
                 if any(place in own_modules for place in places):
@@ -134,9 +140,10 @@ def expected(root, folders):
                         raise CopyError(f"{path.relative_to(root)} imports {name}, which is both scripts/{name}.py "
                                         f"and a module of the skill {scripts.parent.name}; rename the skill's own")
                 elif name in helpers:
-                    if name in sys.stdlib_module_names:
+                    if name in sys.stdlib_module_names or name in PACKAGES:  # the copy would hide it
+                        kind = "an installed package" if name in PACKAGES else "a standard library module"
                         raise CopyError(f"{path.relative_to(root)} imports {name}, which is both scripts/{name}.py and "
-                                        "a standard library module; rename the helper")
+                                        f"{kind}; rename the helper")
                     if name not in needed:
                         needed.add(name)
                         todo.append(helpers[name])
