@@ -739,6 +739,7 @@ Those you are most likely to meet, each with exit code 2 and a message that name
 gate too:
 
 - An import that a skill installed alone would not have.
+- An import of a helper that has the name of a standard library module.
 - A file in `_shared/` without the generated line, where a copy belongs.
 - A symbolic link directly in `skills/` or anywhere under a skill's `scripts/` folder. An untracked one in
   your working checkout counts too, such as those in a virtual environment.

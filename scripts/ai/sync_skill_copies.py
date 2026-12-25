@@ -38,9 +38,10 @@ Not seen: an import by a name built at run time or named in a string
 
 Exit 0 when the copies match or were written, 1 when `--check` finds a difference or a file is left for a
 person to remove, 2 when it cannot run: a script that does not parse, an import, a link or a file that is
-refused above, an import that could mean both a helper and the skill's own module, a copy that would
-replace a file somebody wrote, a Python older than 3.10. A refusal writes nothing. If the operating system
-refuses a read or a write, the exit is also 2, and copies written before it stay.
+refused above, an import that could mean both a helper and the skill's own module, or both a helper and a
+standard library module, a copy that would replace a file somebody wrote, a Python older than 3.10. A
+refusal writes nothing. If the operating system refuses a read or a write, the exit is also 2, and copies
+written before it stay.
 """
 from __future__ import annotations
 
@@ -133,6 +134,9 @@ def expected(root, folders):
                         raise CopyError(f"{path.relative_to(root)} imports {name}, which is both scripts/{name}.py "
                                         f"and a module of the skill {scripts.parent.name}; rename the skill's own")
                 elif name in helpers:
+                    if name in sys.stdlib_module_names:
+                        raise CopyError(f"{path.relative_to(root)} imports {name}, which is both scripts/{name}.py and "
+                                        "a standard library module; rename the helper")
                     if name not in needed:
                         needed.add(name)
                         todo.append(helpers[name])

@@ -227,6 +227,9 @@ def test_cannot_run():
         ("a script that does not parse", {"skills/beta/scripts/bad.py": "def (:\n"}, "bad.py"),
         ("a skill's own module with a helper's name", {"skills/beta/scripts/toy_quote.py": "x = 1\n"},
          "beta_tool.py imports toy_quote, which is both scripts/toy_quote.py and a module of the skill beta"),
+        ("a helper with the name of a standard library module",
+         {"scripts/queue.py": "", "skills/gamma/scripts/use.py": "import queue\n"},
+         "skills/gamma/scripts/use.py imports queue, which is both scripts/queue.py and a standard library module"),
         ("a helper that imports a module in another folder", {"scripts/ai/beside.py": "", "scripts/toy_quote.py": "import beside\n"},
          "toy_quote.py imports beside"),
         ("a helper that imports a package under scripts/", {"scripts/toy_quote.py": "from scripts.ai.other import x\n"},
@@ -375,7 +378,7 @@ def test_the_copies_work():
 
 if __name__ == "__main__":
     old = sys.version_info < ssc.FLOOR
-    harness = Harness("sync skill copies", expected=2 if old else 99)
+    harness = Harness("sync skill copies", expected=2 if old else 102)
     check = harness.check
     if old:  # the generator refuses to run here, so that is all there is to check
         print("sync skill copies: needs Python {}.{}, so only the refusal is checked".format(*ssc.FLOOR))
