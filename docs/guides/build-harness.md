@@ -339,6 +339,8 @@ checkpoint and cannot be resumed. On Ctrl-C the harness waits up to
 30 seconds for the running command to clean up. If the command is still running then, the harness sends
 it an interrupt of its own, waits up to 30 seconds more, and then kills it. An interrupt sent to the
 harness process alone (`kill -INT <pid>`) therefore also lets the command clean up, 30 seconds later.
+If the harness can no longer print, because its terminal or pipe closed, it interrupts the command after
+2 seconds.
 
 Resume safety guard:
 

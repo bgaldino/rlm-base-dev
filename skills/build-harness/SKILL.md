@@ -205,8 +205,8 @@ the wrapper does not start and you need the manual launch.
 
 An SFDMU load (`tasks/rlm_sfdmu.py`) writes the target org's access token into the plan's tracked `export.json` and restores the file when the load finishes. A process killed mid-load [never restores it](references/run-artifacts-and-flakes.md#remove-a-leaked-token-from-a-file-you-edited).
 
-- Don't stop a run during an SFDMU load. Let the step finish, or stop before it starts.
-- Stop it with Ctrl-C, not `kill`: only an interrupt makes the harness wait (up to a minute) for the running command to clean up.
+- Don't stop a run during an SFDMU load. Let it finish, or stop before it starts.
+- Stop it with Ctrl-C, not `kill`: `kill` ends the harness at once; Ctrl-C waits up to a minute for the running command to clean up.
 - After any interrupted run, check the checkout the build ran from, before committing anything:
 
   ```bash

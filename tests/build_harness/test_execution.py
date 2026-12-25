@@ -84,13 +84,22 @@ def test_run_command_stream_honors_stop_event(tmp_path) -> None:
     assert result["exit_code"] != 0
 
 
+@pytest.fixture
+def sigint():
+    """Interrupts work as in a terminal, also when pytest was started with SIGINT ignored (``&`` in a script)."""
+    previous = signal.signal(signal.SIGINT, signal.default_int_handler)
+    yield
+    signal.signal(signal.SIGINT, previous)
+
+
 def _interrupt_once_ready(line: str) -> None:
     if line == "ready":
         raise KeyboardInterrupt
 
 
-def test_an_interrupt_waits_for_the_command_to_clean_up(tmp_path) -> None:
-    """Ctrl-C reaches the command too: the harness must not leave while it restores files."""
+def test_an_interrupt_waits_for_the_command_to_clean_up(tmp_path, monkeypatch, sigint) -> None:
+    """Ctrl-C reaches the command too: the harness must not leave, or signal it again, while it restores files."""
+    monkeypatch.setattr("scripts.build_harness.harness.execution.OUTPUT_ERROR_GRACE_SECONDS", 0.2)
     marker = tmp_path / "restored"
     script = f"import time; print('ready', flush=True); time.sleep(1); open({str(marker)!r}, 'w').close()"
     with pytest.raises(KeyboardInterrupt):
@@ -98,7 +107,7 @@ def test_an_interrupt_waits_for_the_command_to_clean_up(tmp_path) -> None:
     assert marker.exists()
 
 
-def test_a_second_interrupt_does_not_cut_the_wait_short(tmp_path) -> None:
+def test_a_second_interrupt_does_not_cut_the_wait_short(tmp_path, sigint) -> None:
     marker = tmp_path / "restored"
     script = f"import time; print('ready', flush=True); time.sleep(1.5); open({str(marker)!r}, 'w').close()"
     second = Timer(0.5, signal.raise_signal, [signal.SIGINT])
@@ -114,7 +123,7 @@ def test_a_second_interrupt_does_not_cut_the_wait_short(tmp_path) -> None:
     assert marker.exists()
 
 
-def test_an_output_error_stops_the_command_before_the_harness_leaves(tmp_path) -> None:
+def test_an_output_error_stops_the_command_before_the_harness_leaves(tmp_path, sigint) -> None:
     """A closed terminal fails the harness's own print, and nothing has told the command to stop."""
     marker = tmp_path / "restored"
     script = (
@@ -134,7 +143,7 @@ def test_an_output_error_stops_the_command_before_the_harness_leaves(tmp_path) -
     assert time.monotonic() - started < 15, "the command was told only after a full grace period"
 
 
-def test_a_closing_terminal_interrupts_the_command_only_once(tmp_path) -> None:
+def test_a_closing_terminal_interrupts_the_command_only_once(tmp_path, sigint) -> None:
     """The print fails first; the wrapper script's interrupt to harness and command comes just after."""
     marker = tmp_path / "restored"
     pid_file = tmp_path / "pid"
@@ -201,6 +210,28 @@ def test_an_interrupted_command_that_does_not_stop_is_killed(tmp_path, monkeypat
     with pytest.raises(KeyboardInterrupt):
         run_command_stream([sys.executable, "-c", script], cwd=tmp_path, on_line=_interrupt_once_ready)
     assert not marker.exists()
+
+
+def test_repeated_interrupts_do_not_postpone_the_kill(tmp_path, monkeypatch, sigint) -> None:
+    monkeypatch.setattr("scripts.build_harness.harness.execution.INTERRUPT_GRACE_SECONDS", 1.0)
+    script = (
+        "import signal, time\n"
+        "signal.signal(signal.SIGINT, signal.SIG_IGN)\n"
+        "print('ready', flush=True); time.sleep(20)\n"
+    )
+    repeats = [Timer(0.4 * n, signal.raise_signal, [signal.SIGINT]) for n in range(1, 4)]
+
+    def interrupt(line: str) -> None:
+        for timer in repeats:
+            timer.start()
+        raise KeyboardInterrupt
+
+    started = time.monotonic()
+    with pytest.raises(KeyboardInterrupt):
+        run_command_stream([sys.executable, "-c", script], cwd=tmp_path, on_line=interrupt)
+    elapsed = time.monotonic() - started
+    assert not any(timer.is_alive() for timer in repeats)
+    assert elapsed < 2.6, f"killed only after {elapsed:.1f}s"
 
 
 def test_the_grace_period_is_the_documented_one() -> None:
