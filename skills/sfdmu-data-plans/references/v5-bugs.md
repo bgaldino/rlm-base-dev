@@ -55,5 +55,5 @@ A CSV had 12 rows ending in CRLF, then two ending in LF. SFDMU 5.8.0 read 12 of 
 were all read [Measured: 2026-12-24, 264, scratch]. Files that start with LF and change to CRLF were not run.
 
 Git stores the repository's CSVs with LF (`.gitattributes`), so this happens to a working copy that a tool or a hand edit changed, and the working copy is what loads.
-`scripts/validate_sfdmu_v5_datasets.py` reports mixed endings as High in every plan. It reports a last line with no ending as Info: two plans ship such a file and its last row
-loaded [Measured: 2026-12-24, 264, scratch].
+`scripts/validate_sfdmu_v5_datasets.py` reports mixed endings as High in every plan. It reports a last line with no ending as Info: three plans ship such a file, and the last
+row of the two checked in an org was there [Measured: 2026-12-24, 264, scratch].

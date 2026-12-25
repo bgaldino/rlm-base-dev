@@ -2657,7 +2657,8 @@ class SFDMUValidator:
         CRLF. It exited 0 with no warning; the only traces were the source row count in its log and
         the rows missing from its `source/` copy [Measured: 2026-12-24, 264, scratch].
 
-        A last line without an ending is Info: two plans ship such a file and its last row loaded.
+        A last line without an ending is Info: SFDMU loaded the last row of the two such files that were
+        checked in an org.
 
         Reads the files on disk, tracked or not. Git stores these files with LF (`.gitattributes`), so
         a mixed file is a working copy a tool or a hand edit changed, and that copy is what loads.

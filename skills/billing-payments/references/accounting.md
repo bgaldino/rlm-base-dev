@@ -254,10 +254,11 @@ Three rules split invoice line charges on the US entity by what the line sells, 
 | `Subscription` | Has a period, billed in advance, any other family | Debit 1100, credit 2200 | Debit 2200, credit 1100 | `... - Subscriptions`, priority 0 |
 | `Deferred Service` | Has a period, billed in advance, a service family | Debit 1100, credit 2210 | Debit 2210, credit 1100 | `... - Deferred Services`, priority 0 |
 | `Service` | One-time or billed in arrears, a service family | Debit 1100, credit 4200 | Debit 4200, credit 1100 | `... - Services`, priority 0 |
-| `Product` | Everything else, and a line with no product | Debit 1100, credit 4100 | Debit 4100, credit 1100 | the general rule, priority 1, no filter |
+| `Product` | Everything else: one-time or billed in arrears, any other family | Debit 1100, credit 4100 | Debit 4100, credit 1100 | the general rule, priority 1, no filter |
 
 The names start with `USD Revenue Rule` for invoice lines and `USD CML Charges` for credit memo lines. A line has a period when its end date is after its start date. It is
-billed in arrears when its product's billing policy has `Arrears` in its name, whatever treatment the line uses. A service family is `Services` or `Service`.
+billed in arrears when its product's billing policy has `Arrears` in its name, whatever treatment the line uses. A product with no billing policy, or a line with no product, counts as billed in advance: with a period it is a
+`Subscription`, without one a `Product` [Repo: unpackaged/post_billing/objects]. A service family is `Services` or `Service`.
 
 Each of the four classes got exactly one debit and one credit per line, with these accounts, on a posted invoice, on a 10% credit and on a void [Measured: 2026-12-24, 264, scratch].
 
@@ -286,16 +287,21 @@ What it does and does not show:
 
 **After every load of the billing plan, run the step again.** The plan loads the six rules Inactive, because SFDMU cannot load their filter rows. Until
 `cci task run activate_ledger_rule_filters --org <cci_alias>` has run, their lines post to 4100. `prepare_billing` runs it as step 16. A second run changes nothing. With
-`-o param1 check` it only reports, and `check_org_readiness` includes that report.
+`-o param1 check` it only reports, and `check_org_readiness` includes that report. **Read its output:** a rule that is missing, or has another priority or other filter rows, is
+reported as needing attention and left alone, and the run still succeeds. `-o param1 check,strict` fails on it.
+
+**The step sets three older rules Inactive.** They are `USD Invoice Line Hardware`, `USD Invoice Line Journal Entry Rule - SaaS Subscription Invoice (Deferred Revenue)` and
+`USD Revenue Rule - Equipment`. It does so only where the rule is Active, has no filter rows, and `USD Revenue Rule` is Active on the same legal entity: both would post every
+line, so each line would post twice. The output names each one and says why, and `check` names them before anything changes. **To keep one**, give it a filter row of its own
+(Define Criteria, while it is Inactive) and activate it again; the step leaves a rule that has filter rows. Give it a priority no other matching rule has, or both still post.
 
 **On an org built earlier:**
 
-1. Deploy the two fields: `sf project deploy start --source-dir unpackaged/post_billing/objects/InvoiceLine --source-dir unpackaged/post_billing/objects/CreditMemoLine --target-org <sf_alias_or_username>`.
+1. Deploy the custom fields of the two line objects: `sf project deploy start --source-dir unpackaged/post_billing/objects/InvoiceLine --source-dir unpackaged/post_billing/objects/CreditMemoLine --target-org <sf_alias_or_username>`.
 2. Load the plan (`insert_billing_data`), but only where nobody has edited billing data or closed a period: the load also writes the CSV's ledger rules and accounts,
    product billing policies, retry rules and period statuses (all Open) [Repo: datasets/sfdmu/qb/en-US/qb-billing/export.json]. What it does to a closed period is not measured.
    Otherwise create the six rules by hand, as they are in the CSV.
-3. Run `activate_ledger_rule_filters`. It also sets the old rules USD Invoice Line Hardware, the SaaS deferred revenue rule and `USD Revenue Rule - Equipment` Inactive when they
-   are Active with no filter rows beside the general rule, because each would post its lines a second time.
+3. Run `activate_ledger_rule_filters` with `-o param1 check` to see which older rules it would set Inactive (above), then without it.
 4. Read back (below). Journals already posted stay as they were, so demonstrate on an invoice posted after the change.
 
 ## Read-backs
@@ -316,7 +322,7 @@ each transaction type per entity has an Active assignment rule, and no two Activ
 `BillingBatchFilterCriteria` rows matches every record of its type and entity); a posted invoice produces a
 balanced pair of journals for each rule that applies, or for each of that rule's journal entry rules when it has them; a closed period's closing balances become the next period's
 opening balances [Help: ind.billing_legal_entity_accounting_period_closure_importance]
-(the balances were not compared in the measured close). For the shipped rules, `cci task run activate_ledger_rule_filters --org <cci_alias> -o param1 check,strict` does the
-rule check and fails when one is not ready. A draft posted after its period closed lands in the next open one
+(the balances were not compared in the measured close). For the six filtered rules and the three older ones, `cci task run activate_ledger_rule_filters --org <cci_alias>
+-o param1 check,strict` fails when one is not ready; it does not check the general, tax or payment rules. A draft posted after its period closed lands in the next open one
 ([What a close checks](#what-a-close-checks)); for quote and order creation see
 [Closed periods and quotes or orders](#closed-periods-and-quotes-or-orders).

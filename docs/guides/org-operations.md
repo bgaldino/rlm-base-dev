@@ -438,6 +438,8 @@ cci task run insert_quantumbit_pcm_data
 
 ```bash
 cci task run insert_billing_data
+# The load sets the filtered ledger rules Inactive; this gives them their filter rows and activates them
+cci task run activate_ledger_rule_filters
 ```
 
 The `prepare_billing` flow deploys Billing Settings in five steps: a three-step cycle (steps 1, 9 and 10) that configures ID-based fields and triggers auto-creation of the default invoice preview and document templates, then two steps (11 and 12) that create and select the email template, which the cycle doesn't create:

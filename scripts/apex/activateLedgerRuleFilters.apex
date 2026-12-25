@@ -62,7 +62,7 @@ for (GeneralLedgerAcctAsgntRule rule : [
 }
 Map<Id, List<BillingBatchFilterCriteria>> rowsByRule = new Map<Id, List<BillingBatchFilterCriteria>>();
 for (BillingBatchFilterCriteria row : [
-    SELECT BatchCriteriaId, ObjectName, ColumnEnum, CustomCriteriaFieldName, Operation, Value, CriteriaSequence
+    SELECT BatchCriteriaId, ObjectName, ColumnEnum, CustomCriteriaFieldName, Operation, Value
     FROM BillingBatchFilterCriteria
     WHERE BatchCriteriaId IN :ruleIds
 ]) {
@@ -84,7 +84,7 @@ for (String name : CLASS_BY_RULE.keySet()) {
     List<GeneralLedgerAcctAsgntRule> found = rulesByName.get(name);
     if (found == null) {
         blocked++;
-        report.add('MISSING   ' + name + ': load the billing plan first.');
+        report.add('MISSING   ' + name + ': run insert_billing_data first.');
         continue;
     }
     for (GeneralLedgerAcctAsgntRule rule : found) {
@@ -103,7 +103,7 @@ for (String name : CLASS_BY_RULE.keySet()) {
         } else if (rule.Priority != 0) {
             blocked++;
             report.add('LEFT      ' + name + ' (' + rule.Status + '): its priority is ' + rule.Priority
-                + ', and behind the general rule it never posts. Reload the billing plan, then run this again.');
+                + ', and behind the general rule it never posts. Set it Inactive, run insert_billing_data, then run this again.');
         } else if (rowIsRight && rule.Status == 'Active') {
             ready++;
             report.add('READY     ' + name);
@@ -147,8 +147,9 @@ for (String oldName : REPLACED_BY.keySet()) {
         // A rule someone has given filter rows is their own split: leave it.
         if (rule.Status == 'Active' && coveredEntities.contains(rule.LegalEntityId) && !rowsByRule.containsKey(rule.Id)) {
             pending++;
-            report.add((checkOnly ? 'NOT READY ' : 'RETIRED   ') + oldName + ': replaced by '
-                + newName + '; both Active post the same lines twice.');
+            report.add((checkOnly ? 'TO RETIRE ' : 'RETIRED   ') + oldName + (checkOnly ? ': would be set' : ': set')
+                + ' Inactive. It has no filter rows and ' + newName + ' is Active on the same legal entity, so both '
+                + 'would post every line. To keep it, give it a filter row of its own and activate it again.');
             toDeactivate.add(new GeneralLedgerAcctAsgntRule(Id = rule.Id, Status = 'Inactive'));
         }
     }

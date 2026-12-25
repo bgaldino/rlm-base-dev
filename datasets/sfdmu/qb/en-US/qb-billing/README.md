@@ -265,7 +265,7 @@ The lowest matching priority number posts, so each line gets one debit and one c
 
 What the classes mean, what the example does not show (it is not revenue recognition) and how to put it on an org built earlier: [accounting.md](../../../../../skills/billing-payments/references/accounting.md#the-filtered-rules).
 
-`USD Invoice Line Hardware` and `USD Invoice Line Journal Entry Rule - SaaS Subscription Invoice (Deferred Revenue)` are no longer in the plan. An org that has them keeps them; the step sets them Inactive where they are Active with no filter rows beside an Active `USD Revenue Rule`, because each would post every line again.
+`USD Invoice Line Hardware` and `USD Invoice Line Journal Entry Rule - SaaS Subscription Invoice (Deferred Revenue)` are no longer in the plan. An org that has them keeps them; the step sets them Inactive where they are Active with no filter rows beside an Active `USD Revenue Rule`, because each would post every line again. The output names each rule it sets Inactive. To keep one, give it a filter row of its own: the step leaves a rule that has one.
 
 ### Sequence Policies (Connect-API task, not SFDMU)
 

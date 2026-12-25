@@ -87,6 +87,13 @@ def test_accounts_ship():
               accounts.get(code, {}).get("LegalEntity.Name"), "Default Legal Entity - US")
 
 
+# Spelled out, so that a class on the wrong branch, or an arrears test turned round, fails here. In an
+# org it fails nowhere: the line posts to the wrong account.
+SERVICE = "OR(ISPICKVAL(Product2.Family, 'Services'), ISPICKVAL(Product2.Family, 'Service'))"
+EXPECTED_FORMULA = ("IF(AND(END > START, NOT(CONTAINS(Product2.BillingPolicy.Name, 'Arrears'))), "
+                    f"IF({SERVICE}, 'Deferred Service', 'Subscription'), IF({SERVICE}, 'Service', 'Product'))")
+
+
 def test_formula():
     shapes = set()
     for obj, (start, end) in DATES.items():
@@ -97,6 +104,7 @@ def test_formula():
         check(f"{obj}: returns every filtered class and Product", values, set(ACCOUNT) | {"Product"})
         shapes.add(text.replace(end, "END").replace(start, "START"))
     check("both formulas are the same apart from the dates", len(shapes), 1)
+    check("the formula picks each class on the right branch", {re.sub(r"\s+", " ", s).strip() for s in shapes}, {EXPECTED_FORMULA})
     check("both family spellings are read", all(f"'{f}'" in formula("InvoiceLine") for f in ("Services", "Service")), True)
     policies = {r["Name"] for r in rows("BillingPolicy.csv")}
     check("the policy word marks the arrears policy and no other", {p for p in policies if "Arrears" in p},
@@ -107,6 +115,12 @@ def test_script():
     check("compares with Equals: 'Deferred Service' contains 'Service'",
           ("Operation = 'Equals'" in APEX, "'Contains'" in APEX), (True, False))
     check("deletes nothing", re.search(r"^\s*(delete|Database\.delete|undelete)\b", APEX, re.M), None)
+    check("only a rule at priority 0 is touched", "else if (rule.Priority != 0) {" in APEX, True)
+    writes = re.findall(r"^\s*(?:update|insert|upsert)\b.*;|^if \(!checkOnly\) \{$|\bDatabase\.\w+", APEX, re.M)
+    check("writes in order, and never in check mode", [w.strip() for w in writes],
+          ["if (!checkOnly) {", "update toDeactivate;", "insert newRows;", "update toActivate;"])
+    check("names each rule it sets Inactive, and how to keep it",
+          ("'RETIRED   ') + oldName" in APEX, "give it a filter row of its own" in APEX), (True, True))
     check("field name", f"FIELD_NAME = '{FIELD}'" in APEX, True)
     check("the same field in the task", (task_module.LEDGER_FIELD, set(task_module.LEDGER_OBJECTS)), (FIELD, set(GENERAL)))
 

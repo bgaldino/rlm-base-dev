@@ -216,7 +216,7 @@ final status, is a failure to investigate. Exceptions and unmeasured cases per i
   `SELECT Id, Debit, Credit, DebitGeneralLedgerAccountId, CreditGeneralLedgerAccountId, GeneralLedgerAcctAsgntRuleId, GenlLdgrJournalEntryRuleId FROM TransactionJournal WHERE ReferenceTransactionRecordId IN ('<source record ids>')`
   has one debit and one credit row for each rule that applies (for each of its journal entry rules, when it has them), no other rule's rows, the accounts you intended, and equal totals. For
   application rules, unapply once too: each account then nets to zero, over the apply's and the unapply's rows.
-  For the shipped rules first run `cci task run activate_ledger_rule_filters --org <cci_alias> -o param1 check,strict`, and wait for 2 rows per charge line (over a minute measured).
+  For the filtered rules first run `cci task run activate_ledger_rule_filters --org <cci_alias> -o param1 check,strict`, and wait for 2 rows per charge line (over a minute measured).
 - **Default saved payment method.** Wait for: none known (the call is not measured). `SELECT Id, IsDefault FROM SavedPaymentMethod WHERE Id IN ('<old>','<new>')`
   has true on the new one only.
 - **Standard value sets** (`CreditMemoReasonCode`, `PaymentRunBatch`). Save the field's values with `sf sobject describe` first. Wait for: the deploy to succeed.

@@ -75,7 +75,7 @@ Run all Q3 data idempotency tests (load twice, assert no new records). Use --org
 
 ### `run_qb_idempotency_tests`
 
-Run all QB data idempotency tests (load twice, assert no new records). Use --org to specify target org.
+Run all QB data idempotency tests (load twice, assert no new records). Use --org to specify target org. The billing test leaves the filtered ledger rules Inactive: run activate_ledger_rule_filters afterwards.
 
 **Steps:**
 

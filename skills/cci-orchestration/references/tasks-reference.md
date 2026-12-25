@@ -943,7 +943,7 @@
 
 ### `activate_ledger_rule_filters`
 
-**Description:** Give the six filtered ledger rules of the billing plan their filter rows and set them Active, so subscriptions credit 2200, recurring services 2210 and other services 4200 instead of 4100. Run it after every insert_billing_data: the plan loads these rules Inactive, and until this runs their lines post to 4100. It adds only missing rows, deletes nothing, and sets three superseded rules Inactive where they would post a line twice. Safe to run again. Refuses when RLM_Ledger_Class__c is not in the org. Pass -o param1 check to report and write nothing, or -o param1 check,strict to also fail when a rule is not ready.
+**Description:** Give the six filtered ledger rules of the billing plan their filter rows and set them Active, so subscriptions credit 2200, recurring services 2210 and other services 4200 instead of 4100. Run it after every insert_billing_data: the plan loads these rules Inactive, and until this runs their lines post to 4100. It adds only missing rows, deletes nothing, and sets three superseded rules Inactive where they would post a line twice, naming each. A rule that is missing, or has another priority or other filter rows, is reported and left alone, and the run still succeeds. Safe to run again. Refuses when RLM_Ledger_Class__c is not in the org. Pass -o param1 check to report and write nothing, or -o param1 check,strict to also fail when a rule is not ready.
 
 **Class:** `tasks.rlm_ledger_rules.ActivateLedgerRuleFilters`
 
