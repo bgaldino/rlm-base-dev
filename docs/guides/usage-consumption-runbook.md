@@ -115,7 +115,7 @@ consumption quietly drains the anchor's grant at the anchor's undiscounted rate.
 >       WHERE DeveloperName = 'Commitment_based_Rate_Adjustment'"
 > ```
 
-**A Pack product needs an anchor** it can draw against:
+**A Pack product needs a binding target.** Bind it to the anchor it adds allowance to:
 
 ```bash
 python scripts/build_quote_to_asset.py --org <alias> --accounts "Infinitech" \

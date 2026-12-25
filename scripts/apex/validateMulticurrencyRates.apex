@@ -442,6 +442,18 @@ if (!arces.isEmpty()) {
         if (!countsBySku.get(sku).containsKey(n)) countsBySku.get(sku).put(n, new List<String>());
         countsBySku.get(sku).get(n).add(ccyByAsset.get(assetId));
     }
+    Map<String, Integer> ratedAssetsBySku = new Map<String, Integer>();
+    for (String sku : skuByAsset.values()) {
+        ratedAssetsBySku.put(sku, (ratedAssetsBySku.containsKey(sku) ? ratedAssetsBySku.get(sku) : 0) + 1);
+    }
+    List<String> single = new List<String>();   // one asset: nothing to compare its shape with
+    for (String sku : ratedAssetsBySku.keySet()) {
+        if (ratedAssetsBySku.get(sku) == 1) single.add(sku);
+    }
+    if (!single.isEmpty()) {
+        notChecked.add('AssetRateCardEntry shape across assets for ' + String.join(single, ', ')
+            + ' -- one asset each, nothing to compare');
+    }
     List<String> shapeGaps = new List<String>();
     for (String sku : countsBySku.keySet()) {
         if (countsBySku.get(sku).size() > 1) {
@@ -455,10 +467,9 @@ if (!arces.isEmpty()) {
     if (!shapeGaps.isEmpty()) {
         problems.add('Same product yields a different number of AssetRateCardEntry rows '
             + 'depending on currency: ' + String.join(shapeGaps, '; '));
-    } else {
-        passed.add('every product yields a consistent AssetRateCardEntry shape across the '
-            + arceCountByAsset.size() + ' asset(s) built, in '
-            + (new Set<String>(ccyByAsset.values())).size() + ' currencies');
+    } else if (countsBySku.size() > single.size()) {
+        passed.add('each of ' + (countsBySku.size() - single.size()) + ' product(s) with several '
+            + 'assets yields the same number of AssetRateCardEntry rows on each');
     }
 }
 if (!qbAssets.isEmpty()) {
@@ -511,6 +522,18 @@ if (!qbAssets.isEmpty()) {
         }
         tueShapeBySku.get(sku).get(shape).add(tueCcyByAsset.get(assetId));
     }
+    Map<String, Integer> entitledAssetsBySku = new Map<String, Integer>();
+    for (String sku : tueSkuByAsset.values()) {
+        entitledAssetsBySku.put(sku, (entitledAssetsBySku.containsKey(sku) ? entitledAssetsBySku.get(sku) : 0) + 1);
+    }
+    List<String> singleEntitled = new List<String>();
+    for (String sku : entitledAssetsBySku.keySet()) {
+        if (entitledAssetsBySku.get(sku) == 1) singleEntitled.add(sku);
+    }
+    if (!singleEntitled.isEmpty()) {
+        notChecked.add('TransactionUsageEntitlement shape across assets for '
+            + String.join(singleEntitled, ', ') + ' -- one asset each, nothing to compare');
+    }
     List<String> tueGaps = new List<String>();
     for (String sku : tueShapeBySku.keySet()) {
         if (tueShapeBySku.get(sku).size() > 1) {
@@ -524,9 +547,9 @@ if (!qbAssets.isEmpty()) {
     if (!tueGaps.isEmpty()) {
         problems.add('Same product yields a different TransactionUsageEntitlement shape '
             + 'depending on currency: ' + String.join(tueGaps, '; '));
-    } else if (!tueByAsset.isEmpty()) {
-        passed.add('every product yields a consistent TransactionUsageEntitlement shape across '
-            + tueByAsset.size() + ' asset(s)');
+    } else if (tueShapeBySku.size() > singleEntitled.size()) {
+        passed.add('each of ' + (tueShapeBySku.size() - singleEntitled.size()) + ' product(s) with '
+            + 'several assets yields the same TransactionUsageEntitlement shape on each');
     }
 }
 

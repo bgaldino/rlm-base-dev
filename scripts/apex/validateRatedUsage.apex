@@ -249,39 +249,54 @@ if (inScope.isEmpty()) {
     // while the message itself conceded it was expected -- so the validator could
     // not pass on every documented scenario.
     //
-    // What must still be true is that the usage went SOMEWHERE: a settled summary
-    // with no overage and no bucket consumption means nothing drew down at all.
-    if (withQty.isEmpty() && !settled.isEmpty()) {
-        // Scoped to the assets behind the targets whose summaries actually settled in THIS
-        // run. Summing across every QB asset let a bucket consumed by an earlier demo -- or
-        // by a different asset entirely -- vouch for usage that never drew down. Every asset
-        // bound to the target counts: a pack's own bucket is what absorbs an anchor's usage.
-        Set<Id> settledTargetIds = new Set<Id>();
-        for (UsageRatableSummary r : settled) { settledTargetIds.add(r.GrantBindingTargetId); }
-        Set<Id> settledAssetIds = new Set<Id>();
+    // What must still be true is that the usage went SOMEWHERE: a settled summary with no
+    // overage on a binding target whose buckets drew nothing means nothing drew down at all.
+    // Checked for each such row's own target, whatever the other rows did: a total over every
+    // asset let one target's drawdown vouch for another's. Every asset bound to the target
+    // counts, because a pack's own bucket is what absorbs an anchor's usage.
+    List<UsageRatableSummary> zeroOverage = new List<UsageRatableSummary>();
+    Set<Id> zeroTargetIds = new Set<Id>();
+    for (UsageRatableSummary r : settled) {
+        if (r.OverageQuantity == null || r.OverageQuantity <= 0) {
+            zeroOverage.add(r);
+            zeroTargetIds.add(r.GrantBindingTargetId);
+        }
+    }
+    if (!zeroOverage.isEmpty()) {
+        Set<Id> zeroAssetIds = new Set<Id>();
         for (Id assetId : targetByAsset.keySet()) {
-            if (settledTargetIds.contains(targetByAsset.get(assetId))) settledAssetIds.add(assetId);
+            if (zeroTargetIds.contains(targetByAsset.get(assetId))) zeroAssetIds.add(assetId);
         }
         // Window-scoped like the drawdown buckets below (see the comment there).
-        Decimal totalConsumed = 0;
-        for (AggregateResult ar : [SELECT SUM(ConsumedEntitlement) c
+        Set<Id> drawnTargetIds = new Set<Id>();
+        for (AggregateResult ar : [SELECT TransactionUsageEntitlement.AssetId assetId,
+                                          SUM(ConsumedEntitlement) c
                                    FROM UsageEntitlementBucket
-                                   WHERE TransactionUsageEntitlement.AssetId IN :settledAssetIds
+                                   WHERE TransactionUsageEntitlement.AssetId IN :zeroAssetIds
                                      AND EffectiveStartDateTime < :windowTo
                                      AND (EffectiveEndDateTime = null
-                                          OR EffectiveEndDateTime > :windowFrom)]) {
+                                          OR EffectiveEndDateTime > :windowFrom)
+                                   GROUP BY TransactionUsageEntitlement.AssetId]) {
             Decimal c = (Decimal) ar.get('c');
-            if (c != null) totalConsumed += c;
+            if (c != null && c > 0) drawnTargetIds.add(targetByAsset.get((Id) ar.get('assetId')));
         }
-        if (totalConsumed > 0) {
-            passed.add(settled.size() + ' settled summar(ies) with zero overage -- usage was '
-                + 'fully absorbed by a grant/commitment (' + totalConsumed + ' drawn down)');
+        List<String> undrawn = new List<String>();
+        for (UsageRatableSummary r : zeroOverage) {
+            if (!drawnTargetIds.contains(r.GrantBindingTargetId)) {
+                undrawn.add(r.Account.Name + '/' + r.UsageResource.Code);
+            }
+        }
+        if (undrawn.isEmpty()) {
+            passed.add(zeroOverage.size() + ' settled summar(ies) with zero overage are on binding '
+                + 'targets that drew down a grant/commitment (checked per target, not per resource)');
         } else {
-            problems.add('Settled summaries carry no overage AND no bucket was drawn down -- '
-                + 'the usage reached a summary but nothing consumed it. Expected either an '
+            problems.add('Settled summaries carry no overage AND no bucket of their binding target '
+                + 'was drawn down (' + undrawn.size() + '): ' + String.join(undrawn, ', ')
+                + ' -- the usage reached a summary but nothing consumed it. Expected either an '
                 + 'overage amount or grant/commitment drawdown.');
         }
-    } else if (withQty.isEmpty() && unsettled.isEmpty() && failedRating.isEmpty()) {
+    }
+    if (settled.isEmpty() && unsettled.isEmpty() && failedRating.isEmpty()) {
         problems.add('No settled UsageRatableSummary exists for this run at all -- the '
             + 'orchestration has not produced rated amounts.');
     }
@@ -417,6 +432,12 @@ List<String> drawOrder = new List<String>();
 List<String> unapplied = new List<String>();
 List<String> inert = new List<String>();
 List<String> orderUnread = new List<String>();
+Integer idlePairs = 0;
+Map<Id, Integer> assetsPerTarget = new Map<Id, Integer>();
+for (Id targetId : targetByAsset.values()) {
+    assetsPerTarget.put(targetId, (assetsPerTarget.containsKey(targetId)
+        ? assetsPerTarget.get(targetId) : 0) + 1);
+}
 Integer exercisedPairs = 0;
 for (Id anchorAssetId : anchorToCommitments.keySet()) {
     Id anchorTargetId = targetByAsset.containsKey(anchorAssetId)
@@ -432,10 +453,11 @@ for (Id anchorAssetId : anchorToCommitments.keySet()) {
             ? qbAssets.get(anchorAssetId).Account.Name : String.valueOf(anchorAssetId);
         String commitSku = qbAssets.containsKey(commitAssetId)
             ? qbAssets.get(commitAssetId).Product2.StockKeepingUnit : String.valueOf(commitAssetId);
-        // The anchor's own buckets show the draw order only when it is a QuantumBit asset with
-        // its own wallet. For a link to an account, contract or custom object, or to an asset
-        // sharing a target's wallet, anchorConsumed misses what the other assets drew.
-        Boolean orderReadable = anchorTargetId == anchorAssetId && qbAssetIds.contains(anchorAssetId);
+        // The anchor's own buckets show the draw order only when it is a QuantumBit asset with a
+        // wallet to itself. For a link to an account, contract or custom object, an anchor bound
+        // to one, or an anchor with a pack bound to it, anchorConsumed misses what the others drew.
+        Boolean orderReadable = anchorTargetId == anchorAssetId && qbAssetIds.contains(anchorAssetId)
+            && assetsPerTarget.get(anchorAssetId) == 1;
         if (commitConsumed > 0 && !orderReadable) {
             orderUnread.add(acct + ': ' + commitSku);
         } else if (commitConsumed > 0) {
@@ -446,6 +468,8 @@ for (Id anchorAssetId : anchorToCommitments.keySet()) {
             // and another account's state must not fail this run (see the header).
             if (runTargetIds.contains(anchorTargetId)) {
                 inert.add(acct + ': ' + commitSku);
+            } else {
+                idlePairs++;
             }
         } else {
             Integer overageRows = 0;
@@ -459,6 +483,8 @@ for (Id anchorAssetId : anchorToCommitments.keySet()) {
                 unapplied.add(acct + ': ' + overageRows + ' settled anchor summar(ies) on '
                     + 'resources the commitment covers rated overage while linked commitment '
                     + commitSku + ' drew nothing');
+            } else {
+                idlePairs++;
             }
         }
         if (anchorConsumed > 0 && commitBalance > 0) {
@@ -486,24 +512,21 @@ if (!inert.isEmpty()) {
 }
 if (!orderUnread.isEmpty()) {
     notChecked.add('commitment draw-order for ' + orderUnread.size() + ' pair(s) whose link does not '
-        + 'name a QuantumBit asset with its own wallet: ' + String.join(orderUnread, ', '));
+        + 'name a QuantumBit asset with a wallet to itself: ' + String.join(orderUnread, ', '));
 }
-if (drawOrder.isEmpty() && unapplied.isEmpty() && inert.isEmpty()) {
-    if (exercisedPairs > 0) {
-        // Only claim this passed when a commitment was ACTUALLY drawn down. An
-        // untouched commitment proves nothing about ordering.
-        passed.add('commitment buckets drew before anchor grants across '
-            + exercisedPairs + ' exercised commitment/anchor pair(s)');
-    } else if (!orderUnread.isEmpty()) {
-        // Already reported above as not checked.
-    } else if (!anchorToCommitments.isEmpty()) {
-        notChecked.add('commitment draw-order: ' + anchorToCommitments.size()
-            + ' linked pair(s) exist, but no commitment drew and no linked anchor rated overage '
-            + 'on resources its commitment covers in '
-            + String.valueOf(USAGE_PERIOD_START) + '..' + String.valueOf(USAGE_PERIOD_END));
-    } else {
-        notChecked.add('commitment draw-order: no UsageCmtAssetRelatedObj links exist');
-    }
+if (idlePairs > 0) {
+    notChecked.add('commitment draw-order for ' + idlePairs + ' linked pair(s) whose commitment drew '
+        + 'nothing, with no overage on the resources it covers, in '
+        + String.valueOf(USAGE_PERIOD_START) + '..' + String.valueOf(USAGE_PERIOD_END));
+}
+if (anchorToCommitments.isEmpty()) {
+    notChecked.add('commitment draw-order: no UsageCmtAssetRelatedObj links exist');
+}
+if (drawOrder.isEmpty() && unapplied.isEmpty() && inert.isEmpty() && exercisedPairs > 0) {
+    // Only claim this passed when a commitment was ACTUALLY drawn down. An untouched
+    // commitment proves nothing about ordering.
+    passed.add('commitment buckets drew before anchor grants across '
+        + exercisedPairs + ' exercised commitment/anchor pair(s)');
 }
 
 // --------------------------------------------------------------------- report

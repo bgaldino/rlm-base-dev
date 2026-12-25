@@ -117,6 +117,8 @@ expect("a 15-character id is accepted",
 expect("an id with anything after it, or of another length, is refused",
        [parsed("--binding-target", v) for v in (CONTRACT + "x", CONTRACT + " ", CONTRACT[:16], CONTRACT[:14])],
        [None] * 4)
+expect("a quote or quote line id is refused",
+       [parsed("--binding-target", p + CONTRACT[3:]) for p in ("0Q0", "0QL")], [None] * 2)
 expect("with --link-commitment is refused",
        parsed("--binding-target", "account", "--link-commitment", "QB-DB"), None)
 expect("with --anchor-sku is refused",
@@ -197,17 +199,17 @@ def built_with(target, model="Anchor", owner=ACCOUNT_ID, named=(ACCOUNT_ID,)):
     seen = {}
 
     def query(org, soql):
-        if "FROM Product2" in soql:
-            return [{"UsageModelType": model}]
-        if "FROM Account WHERE Name = 'A'" in soql:
-            return [{"Id": i} for i in named]
-        if owner is None:
-            return []
-        if "FROM Contract " in soql:
-            return [{"Id": target, "AccountId": owner}]
-        if "FROM Account WHERE Id" in soql:
-            return [{"Id": target}]
-        return [{"Id": target}] if "FROM BindingObjectCustomExt " in soql else []
+        # Whole queries, so a changed filter or a dropped field fails here. Ids come back in
+        # their 18-character form, as the org returns them.
+        full = (target + "AAA")[:18]
+        return {
+            "SELECT UsageModelType FROM Product2 WHERE StockKeepingUnit = 'S'": [{"UsageModelType": model}],
+            "SELECT Id FROM Account WHERE Name = 'A'": [{"Id": i} for i in named],
+            f"SELECT Id FROM Account WHERE Id = '{target}'": [{"Id": full}] if owner else [],
+            f"SELECT Id, AccountId FROM Contract WHERE Id = '{target}'":
+                [{"Id": full, "AccountId": owner}] if owner else [],
+            f"SELECT Id FROM BindingObjectCustomExt WHERE Id = '{target}'": [{"Id": full}] if owner else [],
+        }.get(soql, [])
 
     stubs = {
         "sf_query": query,
@@ -240,6 +242,8 @@ expect("'account' becomes the quote's own account id, sold and checked", built_w
 expect("a record id is sold and checked as given", built_with(CONTRACT), (CONTRACT, CONTRACT))
 expect("an account id and a custom object id are sold and checked as given",
        [built_with(i) for i in (ACCOUNT_ID, CUSTOM_ID)], [(ACCOUNT_ID,) * 2, (CUSTOM_ID,) * 2])
+expect("15-character ids of the sale's own account and contract are sold",
+       [built_with(i[:15]) for i in (ACCOUNT_ID, CONTRACT)], [(ACCOUNT_ID[:15],) * 2, (CONTRACT[:15],) * 2])
 expect("another account's id or contract is refused before the opportunity exists",
        [built_with(OTHER_ID), built_with(CONTRACT, owner=OTHER_ID)], [None] * 2)
 expect("two accounts of that name, or none, are refused before the opportunity exists",

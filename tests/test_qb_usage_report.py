@@ -124,8 +124,9 @@ def run_rated(targets, accounts=None):
             return [{"Account": {"Name": "Kingsbridge Digital"}, "UsageResource": {"Code": "UR-DATASTORAGE"},
                      "StartDateTime": "2026-11-01T00:00:00.000+0000", "TierQuantity": 40,
                      "OverageQuantity": 40, "NetUnitRate": 15, "TotalAmount": 600,
-                     "Status": "RatingComplete", "GrantBindingTarget": {"Type": "Account"}}]
-        if "FROM Asset" in soql:
+                     "Status": "RatingComplete",
+                     "GrantBindingTarget": {"Type": "Account"} if "GrantBindingTarget.Type" in soql else None}]
+        if "FROM Asset WHERE BindingInstanceTargetId != null " in soql:
             asked.append(soql)
             return [{"BindingInstanceTargetId": t} for t in targets]
         return [{"c": 0}] if "COUNT(Id)" in soql else []
