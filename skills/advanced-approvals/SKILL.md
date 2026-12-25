@@ -133,7 +133,7 @@ approval, with or without `quantumbit` (the alert definitions also need `qb`; bo
   (payment terms other than Net 30). Level 0 with Net 30 skips approval.
 - **Approvers.** The steps assign to the `Manager`, `Director` and `VP` public groups, shipped with no members; the
   opt-in `assign_approver_group_members` adds the running user, and [inferred] named usernames. Nothing ships the reviewer persona (Run Flows, Read on
-  the approval objects) or shares the quotes with the groups; the Review button was measured with both (`matrix-modeling.md` §4).
+  the approval objects) or shares the quotes with the groups; a member with the persona approved unshared quotes (`matrix-modeling.md` §4).
 - **Status.** `RLM_AA_Reset_Quote_Status` sets `RLM_Approval_Status__c` to `Recalled` on recall and clears it to blank on
   cancel, by design.
 

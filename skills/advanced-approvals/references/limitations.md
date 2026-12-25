@@ -37,10 +37,10 @@ before telling anyone how approvals behave where the docs are unclear. Parent:
 
   [Help: `ind.approvals_personas`]. One quote walkthrough says approving needs Approval
   Admin [Help: `ind.approvals_use_advanced_approvals_in_a_quote`]; the personas table says
-  otherwise. A Standard User without Approval Admin approved their own work item from its
-  Review button once they held Run Flows, Read on Approval Submission and Approval Work Item,
-  and Read on the quote; before that they could open neither the quote nor the item
-  [Measured: 2026-11-18, 264, scratch, one org]. So approving in the UI doesn't need Approval Admin. The setup is in
+  otherwise. A Standard User without Approval Admin approved their group's work item from its
+  Review button holding Run Flows and Read on Approval Submission and Approval Work Item, with or
+  without record access to the quote
+  [Measured: 2026-12-24, 264, scratch, default Enterprise harness build]. So approving in the UI doesn't need Approval Admin. The setup is in
   [matrix-modeling.md](matrix-modeling.md) §4.
 - **Supported objects:** the docs publish no list of supported objects
   [Help: `ind.approvals_objects_considerations`]. Quotes, orders and custom objects are named

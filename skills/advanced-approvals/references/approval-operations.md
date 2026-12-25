@@ -54,10 +54,11 @@ from fresh ent-sb0 harness builds on 264; the tag on each fact says which.
   the submission [inferred]. Whether an Advanced Approval Delegation delegate is among them is open: a
   delegate with no object Read on `ApprovalWorkItem` read record access None on the item created during the
   delegation [Measured: 2026-11-29, 264, fresh ent-sb0 scratch org], which the missing object permission alone
-  may explain (see the [Delegation](#delegation) Open). Through the API, a member of the assigned
-  group does not need access to the related record (`RelatedRecordId`): one with Read on both approval objects, no View
+  may explain (see the [Delegation](#delegation) Open). A member of the assigned
+  group does not need record access to the related record (`RelatedRecordId`): one with Read on both approval objects, no View
   All and no access to the quote saw the group's item in a query and approved it through
-  `reviewApprovalWorkItem` [Measured: 2026-12-12, 264.15.3, ent-r0 harness build]. A queue probably behaves the
+  `reviewApprovalWorkItem` [Measured: 2026-12-12, 264.15.3, ent-r0 harness build], and another approved from the
+  work item page's Review button [Measured: 2026-12-24, 264, scratch, default Enterprise harness build]. A queue probably behaves the
   same [inferred]. For a rep who is not an approver, access did follow the quote
   ([actions-and-objects.md](actions-and-objects.md#preview-and-access-notes)). Object-level View All Records on `ApprovalWorkItem` bypasses sharing [inferred], so
   check profiles and permission sets for it. The release note links a knowledge article on backfilling work
@@ -65,12 +66,12 @@ from fresh ent-sb0 harness builds on 264; the tag on each fact says which.
   [Help: `release-notes.rn_adv_approvals_work_item_sharing`]; after an upgrade, check what the backfill
   granted, including any View All on `ApprovalWorkItem` [inferred]. The Help says an approver "must have
   access to the record's related object to perform actions"
-  [Help: `ind.approvals_share_records_using_triggers`]. That API review did not check access to
-  `RelatedRecordId` [Measured: same]. Two ways to narrow it, both unmeasured: a before-save record-triggered flow on
+  [Help: `ind.approvals_share_records_using_triggers`]. Neither review was stopped by missing record access to
+  `RelatedRecordId`; the Review button user held object Read on Quote, so a check at object level isn't ruled out. Two ways to narrow it, both unmeasured: a before-save record-triggered flow on
   `ApprovalWorkItem` that checks `UserRecordAccess` for the running user and `RelatedRecordId` and raises an
   error, which may block the action while leaving the work item visible [inferred]; or routing steps to
   groups whose membership matches the related record's sharing [inferred].
-  [Open: repeat with a queue, and from the Review button; measure whether a user outside the group with Read
+  [Open: repeat with a queue, and as a user without object Read on Quote; measure whether a user outside the group with Read
   on the submission only can see the work item; confirm Get Records accepts `UserRecordAccess`
   (if not, use an invocable Apex check); then, once the automation check below shows a before-save flow fires
   on an approve, add the flow, repeat as a user holding View All, and repeat through Items to Approve, email
