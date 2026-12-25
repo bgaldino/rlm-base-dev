@@ -649,6 +649,8 @@
         </filters>
         <getFirstRecordOnly>false</getFirstRecordOnly>
         <object>QuoteLineItem</object>
+        <sortField>LineNumber</sortField>
+        <sortOrder>Asc</sortOrder>
         <storeOutputAutomatically>true</storeOutputAutomatically>
     </recordLookups>
     <recordLookups>
@@ -681,6 +683,8 @@
         </filters>
         <getFirstRecordOnly>true</getFirstRecordOnly>
         <object>QuoteLineItem</object>
+        <sortField>LineNumber</sortField>
+        <sortOrder>Asc</sortOrder>
         <storeOutputAutomatically>true</storeOutputAutomatically>
     </recordLookups>
     <recordRollbacks>
