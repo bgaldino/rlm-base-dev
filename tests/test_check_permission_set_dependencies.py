@@ -155,9 +155,9 @@ class PermissionSetDependencies(unittest.TestCase):
         self.assertEqual(check(perm("BillingBatchScheduler", allowRead=True, viewAllRecords=True)), [])
         found = check(perm("UsageEntitlementAccount", allowRead=True))
         self.assertEqual([m for m in found if "Contract" in m], [])
-        found = check(perm("BindingObjectRateCardEntry", allowRead=True))
-        self.assertEqual([m for m in found if "Contract" in m], [])
-        self.assertTrue([m for m in found if "RateCardEntry" in m.split("BindingObjectRateCardEntry")[-1]])
+        # The platform wants one of Account, Contract and BindingObjectCustomExt; the tables can't say that.
+        self.assertEqual(cpd.REQUIRES["BindingObjectRateCardEntry"], ("RateCardEntry",))
+        self.assertEqual(len(check(perm("BindingObjectRateCardEntry", allowRead=True))), 1)
 
     def test_deleted_and_untracked_files_are_handled(self):
         ps = "p.permissionset-meta.xml"

@@ -652,6 +652,8 @@ public with sharing class RLM_UsageUploaderController {
      * An asset's own rates are AssetRateCardEntry rows. The rates of an asset bound to an account,
      * contract or custom object are BindingObjectRateCardEntry rows on that target, with the asset
      * as their source: the rates this asset brought, not those of other assets on the target.
+     * Tiers come from the catalog's RateAdjustmentByTier rows, not from negotiated tier rows on the
+     * asset or the target.
      *
      * Note: Queries are intentionally unbounded. An Asset typically has <50 rate entries
      * and <500 total tier adjustments. If cardinality grows significantly, implement pagination.
@@ -689,24 +691,9 @@ public with sharing class RLM_UsageUploaderController {
             FROM AssetRateCardEntry
             WHERE AssetId = :assetId
             WITH USER_MODE
-            ORDER BY UsageResourceId, RateCard.Name ASC
+            ORDER BY UsageResourceId, RateCard.Name ASC, Id
         ];
-        List<BindingObjectRateCardEntry> bindingEntries = [
-            SELECT Id,
-                   UsageResourceId,
-                   NegotiatedRate,
-                   RateCardEntryId,
-                   RateCardEntry.Rate,
-                   RateCardEntry.RateUnitOfMeasureName,
-                   RateCardEntry.RateCardType,
-                   RateCard.Name,
-                   EffectiveFrom,
-                   EffectiveTo
-            FROM BindingObjectRateCardEntry
-            WHERE SourceAssetId = :assetId
-            WITH USER_MODE
-            ORDER BY UsageResourceId, RateCard.Name ASC
-        ];
+        List<BindingObjectRateCardEntry> bindingEntries = loadBindingEntries(assetId);
 
         if (arces.isEmpty() && bindingEntries.isEmpty()) {
             return new List<RateInfoWrapper>();
@@ -749,6 +736,34 @@ public with sharing class RLM_UsageUploaderController {
         }
 
         return buildRateInfoWrappers(arces, bindingEntries, tiersByRce, resourceNames);
+    }
+
+    // The rows on the asset's target. A caller who can read rate card entries but has no object read on
+    // these rows still gets the asset's own rates: an unbound asset has no rows here, so its rates must
+    // not depend on this grant. For that caller a bound asset comes back empty, not failed, and the reason
+    // is only in the debug log. Rows hidden by record access come back missing with nothing logged.
+    private static List<BindingObjectRateCardEntry> loadBindingEntries(Id assetId) {
+        try {
+            return [
+                SELECT Id,
+                       UsageResourceId,
+                       NegotiatedRate,
+                       RateCardEntryId,
+                       RateCardEntry.Rate,
+                       RateCardEntry.RateUnitOfMeasureName,
+                       RateCardEntry.RateCardType,
+                       RateCard.Name,
+                       EffectiveFrom,
+                       EffectiveTo
+                FROM BindingObjectRateCardEntry
+                WHERE SourceAssetId = :assetId
+                WITH USER_MODE
+                ORDER BY UsageResourceId, RateCard.Name ASC, Id
+            ];
+        } catch (QueryException e) {
+            System.debug(LoggingLevel.ERROR, 'RLM_UsageUploaderController.getRatesForAsset target rates not read: ' + e.getMessage());
+            return new List<BindingObjectRateCardEntry>();
+        }
     }
 
     // Shows the rows of both objects. A rate card entry that both hold is shown once, from the

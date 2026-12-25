@@ -21,12 +21,15 @@
      Contact READ is granted alongside Account: on orgs with Person Accounts enabled, Account READ
      has an object-permission dependency on Contact READ (Person Accounts are Contact-backed), and
      the deploy fails with "Permission Read Account depends on permission(s): Read Contact" without
-     it. Live-verified on tcr_803 (Person Accounts enabled) after failing without this grant.
+     it. Verified live on an org with Person Accounts enabled, after failing without this grant.
 
-     Note: All 17 READ object grants overlap with the RLM_USG permission set group (always assigned).
-     The only incremental permissions are TransactionJournal CREATE plus field-level grants. READ
-     object grants are retained to make this set self-sufficient if assigned standalone (partial builds,
-     manual assignment, or future PSG changes). Salesforce automatically deduplicates permissions. -->
+     Not enough alone: the rating objects (RateCard, RateCardEntry, RateAdjustmentByTier,
+     BindingObjectRateCardEntry) stay unreadable, whatever object read is granted, until the user
+     also has a Rate Management system permission (run time, design time, manager or admin).
+     TransactionUsageEntitlement stayed unreadable even with the run time one. The managed
+     RatingRunTimeUser set opens all five (measured on a 264 scratch org).
+     The build's admin user has that set through the RLM_USG permission set group, which also reads every
+     object granted here. The sales rep persona has it through RLM_Sales_Representative instead. -->
 <PermissionSet xmlns="http://soap.sforce.com/2006/04/metadata">
     <classAccesses>
         <apexClass>RLM_UsageUploaderController</apexClass>

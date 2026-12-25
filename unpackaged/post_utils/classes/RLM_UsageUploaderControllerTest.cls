@@ -830,6 +830,70 @@ private with sharing class RLM_UsageUploaderControllerTest {
         Assert.areEqual(2, rates.get('Uploader Test Tier').tiers.size(), 'The row only the target has');
     }
 
+    // Read on everything the rates need except the target's rows. Only the target query is refused:
+    // the asset's own rates still come back, and a bound asset has none to show.
+    @IsTest
+    static void aCallerWithoutReadOnTheTargetRowsStillGetsTheAssetsOwnRates() {
+        Asset unbound = getTestAsset();
+        Id accountId = [SELECT AccountId FROM Asset WHERE Id = :unbound.Id].AccountId;
+        Asset bound = new Asset(Name = 'Bound Asset', AccountId = accountId, Product2Id = unbound.Product2Id);
+        insert bound;
+        List<RateCardEntry> entries = insertRateCardEntries();
+        Datetime start = Datetime.now().addDays(-5);
+        insert new AssetRateCardEntry(AssetId = unbound.Id, RateCardEntryId = entries[0].Id,
+            NegotiatedRate = 0.02, StartDate = start);
+        insert new BindingObjectRateCardEntry(BindingObjectId = accountId, SourceAssetId = bound.Id,
+            RateCardEntryId = entries[0].Id, NegotiatedRate = 0.01, EffectiveFrom = start);
+        User rep;
+        System.runAs(new User(Id = UserInfo.getUserId())) {
+            rep = buildMinimalAccessUser();
+            // The rating objects stay unreadable without a Rate Management system permission, whatever
+            // object access is granted. It comes with a license.
+            List<PermissionSetLicense> licenses = [SELECT Id FROM PermissionSetLicense WHERE DeveloperName = 'RatingRunTimePsl'];
+            Assert.areEqual(1, licenses.size(), 'PRECONDITION: license not in this org: RatingRunTimePsl');
+            Id licenseId = licenses[0].Id;
+            insert new PermissionSetLicenseAssign(AssigneeId = rep.Id, PermissionSetLicenseId = licenseId);
+            PermissionSet ps = new PermissionSet(Name = 'Usage_Own_Rates_Reader', Label = 'Usage Own Rates Reader',
+                LicenseId = licenseId);
+            ps.put('PermissionsRatingRunTimeUser', true);
+            insert ps;
+            List<ObjectPermissions> reads = new List<ObjectPermissions>();
+            for (String objectName : new List<String>{ 'Account', 'Contact', 'Asset', 'Product2', 'UnitOfMeasureClass',
+                'UnitOfMeasure', 'UsageResource', 'RateCard', 'RateCardEntry', 'RateAdjustmentByTier',
+                'AssetRateCardEntry' }) {
+                reads.add(new ObjectPermissions(ParentId = ps.Id, SobjectType = objectName, PermissionsRead = true));
+            }
+            insert reads;
+            insert new PermissionSetAssignment(AssigneeId = rep.Id, PermissionSetId = ps.Id);
+        }
+        // Owning the account opens its assets, and with them the asset's own rows, unless the org's
+        // default for Asset is Private. The precondition below then fails.
+        update new Account(Id = accountId, OwnerId = rep.Id);
+
+        Boolean targetReadRefused = false;
+        List<RLM_UsageUploaderController.RateInfoWrapper> ownRates;
+        List<RLM_UsageUploaderController.RateInfoWrapper> boundRates;
+        Test.startTest();
+        System.runAs(rep) {
+            Assert.areEqual(0.05, [SELECT RateCardEntry.Rate FROM AssetRateCardEntry WHERE AssetId = :unbound.Id WITH USER_MODE].RateCardEntry.Rate,
+                'PRECONDITION: the caller can read the asset\'s own row and its entry, so the target query is reached');
+            try {
+                List<BindingObjectRateCardEntry> unused = [SELECT Id FROM BindingObjectRateCardEntry WITH USER_MODE LIMIT 1];
+            } catch (QueryException e) {
+                targetReadRefused = true;
+            }
+            ownRates = RLM_UsageUploaderController.getRatesForAsset(unbound.Id);
+            boundRates = RLM_UsageUploaderController.getRatesForAsset(bound.Id);
+        }
+        Test.stopTest();
+
+        Assert.isTrue(targetReadRefused, 'PRECONDITION: the caller cannot read the target rows');
+        Assert.areEqual(1, ownRates.size(), 'The asset\'s own rate is still shown');
+        Assert.areEqual(entries[0].Id, ownRates[0].rateCardEntryId);
+        Assert.areEqual(0.02, ownRates[0].negotiatedRate);
+        Assert.areEqual(0, boundRates.size(), 'A bound asset shows no rates without the grant');
+    }
+
     // SourceAssetId is optional, so without a guard a null asset would match every row that has none.
     @IsTest
     static void nullAssetReturnsNoRates() {
