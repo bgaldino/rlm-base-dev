@@ -99,7 +99,7 @@ Verify this list with `python scripts/ai/query_erd.py domain Usage`.
 | `TransactionJournal` | Individual usage event/transaction | UsageResourceId, `Status` (`Pending` until a summary absorbs it) |
 | `UsageEntitlementBucket` | Entitlement balance tracking | BucketBalanceUomId, ParentId (→ `UsageEntitlementAccount` or another bucket; see [Entitlement bucket tree](#entitlement-bucket-tree)) |
 | `UsageEntitlementEntry` | Individual entries against buckets | ParentEntitlementBucketId, TransactionUsageEntitlementId, TransactionalBucketId |
-| `UsageEntitlementAccount` | The wallet record of one grant binding target; balances are on its buckets. An unbound Anchor asset has its own [Measured: 2026-12-24, 264, fresh Enterprise scratch] | AccountId, `GrantBindingTargetId` |
+| `UsageEntitlementAccount` | The entitlement account of one grant binding target; balances are on its buckets. Help's "wallet" is not this record but a top bucket under it, one for each target and usage resource [Help: ind.qocal_grant_binding, ind.um_track_usage_with_unified_dashboard]. An unbound Anchor asset has its own [Measured: 2026-12-24, 264, fresh Enterprise scratch] | AccountId, `GrantBindingTargetId` |
 | `TransactionUsageEntitlement` (TUE) | Entitlement context for transactions. **Transactional** — the platform writes it during order activation / assetization, and `ProductId` is `createable: false` | AssetId, `GrantBindingTargetId`, ProductId, UsageResourceId, OrderItemId, EntitlementUomId, UsageGrantRefreshPolicyId, UsageGrantRolloverPolicyId, EffectiveStartDateTime / EffectiveEndDateTime, `EntitlementProcessingStatus` (**no `Status` field** — values `PENDING` / `PROCESSED`). **TUE carries no commitment or overage policy lookup** — see the note below |
 | `UsageBillingPeriodItem` | Usage billing period tracking | AssetId, `GrantBindingTargetId`, UsageEntitlementAccountId |
 | `UsageRatableSummary` | Ratable usage summary | `GrantBindingTargetId`, AssetId (**empty** when the asset is bound to an account, contract or custom object), `TierQuantity`, `OverageQuantity` — see caveat below |
@@ -297,15 +297,20 @@ The corresponding *rules* (stated positively, with worked arithmetic) are in
 **NO bucket has a null `ParentId`**: the field is required
 [Dev guide: sforce-api-objects-usageentitlementbucket]. A top bucket's `ParentId` is a
 `UsageEntitlementAccount` (`1Gv` prefix), and any other bucket's is another bucket. No bucket
-points at the binding target; the `UsageEntitlementAccount`'s `GrantBindingTargetId` names it.
-Load every bucket of the wallet, not one asset's, then identify children by **set membership**, never
-by `ParentId == null`.
+points at the binding target: `ParentId` allows only those two objects [Repo: docs/erds/erd-data.json].
+The `UsageEntitlementAccount`'s `GrantBindingTargetId` names it. Load every bucket of the entitlement
+account, not one asset's, then identify children by **set membership**, never by `ParentId == null`.
 
-Activating an order created **two bucket levels**: in each wallet one top bucket per usage resource,
-and a child bucket under it for each asset's grant. A second asset on the same wallet added only child
-buckets [Measured: 2026-12-24, 264, fresh Enterprise scratch, an Anchor and a Pack].
-Don't hardcode that depth: a third level can be inserted
+Activating an order created **two bucket levels**: under each `UsageEntitlementAccount` one top bucket
+per usage resource, and a child bucket under it for each asset [Measured: 2026-12-24, 264, fresh
+Enterprise scratch, an Anchor and a Pack]. Don't hardcode that depth: a third level can be inserted
 [Repo: unpackaged/post_utils/classes/RLM_AccountUtilitiesTest.cls], so walk down until a level is empty.
+
+A second `QB-DB` asset bound to the same **account** added only child buckets, one per resource, under
+the top buckets already there [Measured: 2026-12-24, 264, fresh Enterprise scratch, and 2026-12-25, 264,
+Developer scratch]. A `QB-DAT-THPT` Pack bound to that account added one child bucket, under the top
+bucket of its one resource [Measured: 2026-12-24, 264, fresh Enterprise scratch]. Not run: two assets on
+one contract or custom object, or a second asset with a resource the first one lacks.
 
 ### ⛔ The usage graph has CIRCULAR delete constraints
 

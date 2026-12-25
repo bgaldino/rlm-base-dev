@@ -36,7 +36,8 @@ UsageResource ← RateCardEntry (UsageResourceId)
 RatingFrequencyPolicy ← ProductUsageResourcePolicy (RatingFrequencyPolicyId, Usage domain)
 Pricebook2 ← PriceBookRateCard (PriceBookId)
 RateCard ← PriceBookRateCard (RateCardId)
-BindingObjectCustomExt ← BindingObjectRateCardEntry (BindingObjectId)
+Account | Contract | BindingObjectCustomExt ← BindingObjectRateCardEntry (BindingObjectId)
+Asset ← BindingObjectRateCardEntry (SourceAssetId)
 ```
 
 ## Cross-Domain Dependencies

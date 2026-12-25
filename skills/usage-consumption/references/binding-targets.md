@@ -45,17 +45,19 @@ and `Self` refuses one.
 |---|---|---|
 | Rates | `AssetRateCardEntry`, on the asset | `BindingObjectRateCardEntry`, on the target, with `SourceAssetId` naming the asset. **No** `AssetRateCardEntry` |
 | Policies | `BindingObjUsageRsrcPlcy` on the asset | `BindingObjUsageRsrcPlcy` on the target, created once for the first asset |
-| Wallet | One `UsageEntitlementAccount` per asset | One per target. Two assets and a pack shared it on an account; sharing on a contract or custom object was not run |
+| Entitlement account | One `UsageEntitlementAccount` per asset | One per target. Two assets and a pack shared it on an account; sharing on a contract or custom object was not run |
 | Rated rows | One `UsageRatableSummary` per asset, resource and period, `AssetId` set | One per **target**, resource and period, **`AssetId` empty** |
 
-The platform writes the rate, policy and wallet rows when the order is activated. Don't seed them.
+The platform writes the rate, policy, entitlement account and bucket rows when the order is activated.
+Don't seed them.
 
 **Sharing is real, and so is the shared tier.** Two `QB-DB` assets on one account, 30 TB of storage
 each: the two 10 TB grants pool, and one row rates 40 TB at the 25 to 100 TB rate, 600.00. Rated
 separately they would be 20 TB each at the 10 to 25 TB rate, 500.00 in all. A shared wallet can
 therefore cost the customer *more* when the rate rises with volume. Check the tiers before you
-recommend it. A pack bound to the same account adds its grant to the same wallet: 150 GB of
-transfer against its 100 GB grant rated 50 GB.
+recommend it. A pack bound to the same account adds its grant to the account's data transfer
+wallet, which the first `QB-DB` had created empty: 150 GB of transfer against the pack's 100 GB grant
+rated 50 GB.
 
 **Billing splits the pooled result back by asset.** `UsageBillingPeriodItem` has one row per
 anchor asset and resource, with `AssetId` set. In the 40 TB case the rows were 10 TB for 150.00
@@ -116,7 +118,7 @@ python scripts/build_quote_to_asset.py --org <sf_alias_or_username> --accounts "
     --sku QB-DB --start <first day of a closed month> --end <day before an anniversary> --binding-target account
 ```
 
-Repeat with `--allow-existing-asset` for a second asset in the same wallet. For a contract or a
+Repeat with `--allow-existing-asset` for a second asset bound to the same account. For a contract or a
 custom object, pass its record id instead of `account`. The contract can be Draft.
 
 ## DO NOT
