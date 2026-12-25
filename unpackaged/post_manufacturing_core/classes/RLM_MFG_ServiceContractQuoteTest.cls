@@ -90,6 +90,43 @@ private class RLM_MFG_ServiceContractQuoteTest {
         Assert.areEqual(0, [SELECT COUNT() FROM Quote], 'No quote is created');
     }
 
+    @isTest
+    static void componentWithoutSellingModel_usesTheProductDefault() {
+        ProductSellingModel annual = new ProductSellingModel(
+            Name = 'SCQ Annual', SellingModelType = 'TermDefined', PricingTerm = 1, PricingTermUnit = 'Annual', Status = 'Active');
+        ProductSellingModel oneTime = new ProductSellingModel(
+            Name = 'SCQ One Time', SellingModelType = 'OneTime', Status = 'Active');
+        insert new List<ProductSellingModel>{ annual, oneTime };
+        Product2 part = new Product2(Name = 'Component', IsActive = true);
+        Product2 noModel = new Product2(Name = 'Component without a model', IsActive = true);
+        insert new List<Product2>{ part, noModel };
+        insert new List<ProductSellingModelOption>{
+            new ProductSellingModelOption(Product2Id = part.Id, ProductSellingModelId = oneTime.Id, IsDefault = false),
+            new ProductSellingModelOption(Product2Id = part.Id, ProductSellingModelId = annual.Id, IsDefault = true)
+        };
+        ProductRelatedComponent unnamed = new ProductRelatedComponent(ChildProductId = part.Id);
+        ProductRelatedComponent named = new ProductRelatedComponent(
+            ChildProductId = part.Id, ChildSellingModelId = oneTime.Id);
+        ProductRelatedComponent plain = new ProductRelatedComponent(ChildProductId = noModel.Id);
+
+        Test.startTest();
+        Map<Id, Id> defaults = RLM_MFG_ServiceContractQuote.defaultSellingModels(
+            new List<ProductRelatedComponent>{ unnamed, named, plain });
+        Test.stopTest();
+
+        Assert.areEqual(new Map<Id, Id>{ part.Id => annual.Id }, defaults, 'Only the default option counts');
+        Map<String, String> entries = new Map<String, String>{
+            RLM_MFG_ServiceContractQuote.pbeKey(part.Id, annual.Id) => 'annual entry',
+            RLM_MFG_ServiceContractQuote.pbeKey(noModel.Id, null) => 'plain entry'
+        };
+        Assert.areEqual('annual entry', RLM_MFG_ServiceContractQuote.componentEntryId(unnamed, defaults, entries),
+            'A row without a selling model takes the entry of the default one');
+        Assert.areEqual('plain entry', RLM_MFG_ServiceContractQuote.componentEntryId(plain, defaults, entries),
+            'A product without selling models takes its plain entry');
+        Assert.isNull(RLM_MFG_ServiceContractQuote.componentEntryId(named, defaults, entries),
+            'A selling model that the row names is never replaced by the default one');
+    }
+
     // One request, so this also shows that a single call passes the request-count check.
     @isTest
     static void invalidProductId_throwsFriendlyError() {

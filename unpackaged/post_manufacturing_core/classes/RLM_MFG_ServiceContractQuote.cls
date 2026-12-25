@@ -79,6 +79,8 @@ public with sharing class RLM_MFG_ServiceContractQuote {
             optionPBEs.put(pbeKey(pbe.Product2Id, pbe.ProductSellingModelId), pbe.Id);
         }
 
+        Map<Id, Id> defaultModels = defaultSellingModels(options);
+
         // ── Quote header ──────────────────────────────────────────────────────────
         RevSalesTrxn.RecordResource quoteRecord = new RevSalesTrxn.RecordResource(Quote.getSobjectType(), 'POST');
         Map<String, Object> quoteFieldValues = new Map<String, Object>();
@@ -147,11 +149,11 @@ public with sharing class RLM_MFG_ServiceContractQuote {
                 // Every required component must resolve to a PricebookEntry, or the PST
                 // graph would carry a null PricebookEntryId and fail opaquely. Fail early
                 // with a friendly, catchable error instead.
-                String componentPbeId = optionPBEs.get(pbeKey(prc.ChildProductId, prc.ChildSellingModelId));
+                String componentPbeId = componentEntryId(prc, defaultModels, optionPBEs);
                 if (componentPbeId == null) {
                     throw new RLM_MFG_ServiceContractQuoteException(
                         'No PricebookEntry found for required component product ' + prc.ChildProductId
-                        + ' (selling model ' + prc.ChildSellingModelId + ') in price book ' + priceBookId
+                        + ' (selling model ' + (prc.ChildSellingModelId ?? defaultModels.get(prc.ChildProductId)) + ') in price book ' + priceBookId
                         + '. Cannot build the service contract quote.');
                 }
 
@@ -236,8 +238,45 @@ public with sharing class RLM_MFG_ServiceContractQuote {
 
     // Composite key for the component PricebookEntry lookup: a product may have one entry
     // per selling model in the same pricebook, so both parts identify the correct entry.
+    @TestVisible
     private static String pbeKey(Id productId, Id sellingModelId) {
         return String.valueOf(productId) + ';' + String.valueOf(sellingModelId);
+    }
+
+    // Default selling model of each component product whose bundle row names none.
+    @TestVisible
+    private static Map<Id, Id> defaultSellingModels(List<ProductRelatedComponent> components) {
+        Set<Id> productIds = new Set<Id>();
+        for (ProductRelatedComponent component : components) {
+            if (component.ChildSellingModelId == null) {
+                productIds.add(component.ChildProductId);
+            }
+        }
+        Map<Id, Id> defaultModels = new Map<Id, Id>();
+        if (productIds.isEmpty()) {
+            return defaultModels;
+        }
+        for (ProductSellingModelOption option : [
+            SELECT Product2Id, ProductSellingModelId
+            FROM ProductSellingModelOption
+            WHERE Product2Id IN :productIds AND IsDefault = TRUE
+            WITH USER_MODE
+        ]) {
+            defaultModels.put(option.Product2Id, option.ProductSellingModelId);
+        }
+        return defaultModels;
+    }
+
+    // Price book entry of a component: the one for the selling model that the bundle row names. When it
+    // names none, an entry without a selling model comes first, then the product's default selling model.
+    @TestVisible
+    private static String componentEntryId(
+            ProductRelatedComponent component, Map<Id, Id> defaultModels, Map<String, String> entries) {
+        String entryId = entries.get(pbeKey(component.ChildProductId, component.ChildSellingModelId));
+        if (entryId == null && component.ChildSellingModelId == null) {
+            entryId = entries.get(pbeKey(component.ChildProductId, defaultModels.get(component.ChildProductId)));
+        }
+        return entryId;
     }
 
     // Validates a String invocable input as an Id, converting a malformed value into a
