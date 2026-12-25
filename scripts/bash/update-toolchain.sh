@@ -468,8 +468,9 @@ cci_python() {
 # rest, which are the owner's; with `source`, a line when CCI
 # itself was installed from something other than PyPI's cumulusci, or with pip
 # arguments (it prints no spec or arguments: they can hold credentials); with
-# `index`, the line `index` only when the record positively shows PyPI's
-# cumulusci with no pip arguments (nothing when the record is missing or unreadable).
+# `index`, the line `index` only when the record positively shows a plain
+# `cumulusci` spec with no pip arguments (nothing when the record is missing or
+# unreadable). An index set in pip's own configuration isn't in the record.
 # This script and the guides injected the repo's with `pipx inject` before pipx
 # 1.21. From 1.21 on, pipx pins every recorded injection at its installed version
 # while it upgrades or reinstalls CCI, and checks each against CCI's own
