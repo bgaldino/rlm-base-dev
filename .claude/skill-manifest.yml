@@ -1428,8 +1428,8 @@ foundations:
       plan_count: 6
       status: active
     - id: mfg/en-US
-      plan_count: 4
-      status: draft
+      plan_count: 11
+      status: active
 
   # Grounding artifacts (referenced by skills above; here for direct lookup)
   grounding:

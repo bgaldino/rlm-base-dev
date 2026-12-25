@@ -257,6 +257,28 @@ class Wiring(unittest.TestCase):
         self.assertFalse({"insert_mfg_tax_data", "insert_mfg_billing_data", policies} & ran, "not on a refresh")
         self.assertIn("activate_ledger_rule_filters", names(build(mfg=True, qb=False, refresh=True)))
 
+    def test_manufacturing_steps_follow_their_flags_and_take_their_own_options(self):
+        off = {"dro": {"insert_mfg_dro_data", "update_product_fulfillment_decomp_rules"},
+               "tax": {"insert_mfg_tax_data"}, "mfg_core": {"apply_context_mfg"},
+               "billing": {"insert_mfg_billing_data", "create_sequence_policies", "activate_ledger_rule_filters"},
+               "approvals": {"insert_qb_approvals_data"}, "index_and_search": {"productsearch.json"}}
+
+        def build(**flags):
+            return [(task, options) for task, when, options in steps()
+                    if runs(when, {**CUSTOM, "qb": False, "quantumbit": False, "badger": True, "mfg": True,
+                                   "mfg_core": True, "index_and_search": True, **flags})]
+
+        def names(ran):  # the task, and the file it applies: guided selling configures the index too
+            return {name for task, options in ran for name in (task, Path(options.get("path") or "").name)}
+        ran = build()
+        self.assertLessEqual(set().union(*off.values()), names(ran))
+        for flag, gone in off.items():
+            with self.subTest(off=flag):
+                self.assertFalse(gone & names(build(**{flag: False})))
+        self.assertEqual([Path(o["plan_dir"]).name for t, o in ran if t == "create_sequence_policies"], ["mfg-billing"])
+        self.assertEqual([o["index_and_search"] for t, o in ran if t == "configure_product_discovery_settings"],
+                         ["$project_config.project__custom__index_and_search"])
+
     def test_the_analytics_setting_deploys_only_with_analytics(self):
         """The platform refused it with analytics off, which failed the bundle it shipped in."""
         folders = {str(p.parent.parent.relative_to(REPO)) for root in ("unpackaged", "force-app")

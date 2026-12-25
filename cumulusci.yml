@@ -4597,6 +4597,7 @@ flows:
         task: insert_mfg_dro_data
         when: project_config.project__custom__dro and project_config.project__custom__mfg
       8:
+        # As after the qb and q3 loads (prepare_dro step 5). A first load works without it.
         task: update_product_fulfillment_decomp_rules
         when: project_config.project__custom__dro and project_config.project__custom__mfg
 

@@ -94,9 +94,11 @@ in step 5. A partial
 Product Code or SKU (for example `SUPP` or `CMT-TKN`) then finds products in
 Product Discovery. What changes once Index and Search is on:
 
-- Product Discovery lists and searches the index, so a product loaded or edited
-  after that rebuild doesn't appear until `rebuild_search_index` runs again and the
-  build finishes (a few minutes; `check_search_index_readiness` reports it).
+- Product Discovery lists and searches the index, so a product loaded after that
+  rebuild doesn't appear until `rebuild_search_index` runs again and the build
+  finishes (a few minutes; `check_search_index_readiness` reports it). A product
+  edited after it stays listed, but search finds it only by its old values
+  (a renamed product: 264, 2026-12-25).
 - The List Products API (`connect/cpq/products`) sorts only by Name and accepts
   only `eq` and `in` filters; other sort fields and `contains` return no rows,
   and an `in` filter on Product Code is ignored without an error (it returns the

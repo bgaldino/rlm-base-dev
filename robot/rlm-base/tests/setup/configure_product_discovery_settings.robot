@@ -205,7 +205,7 @@ Set Default Catalog
     ...                                    with the visible-options list)
     ...    The terminal case used to mask as a 90s timeout under the previous
     ...    Wait Until Keyword Succeeds wrapper; now it surfaces in one attempt so a
-    ...    missing catalog (e.g. QB PCM data load didn't run) or a mistyped name is
+    ...    missing catalog (e.g. its product data load didn't run) or a mistyped name is
     ...    obvious from the failure message instead of a generic timeout. Total
     ...    budget for the transient/retry path stays ~90s with 5s between attempts
     ...    to match the prior wrapper semantics.
@@ -228,7 +228,7 @@ Set Default Catalog
         ${terminal_match}=    Get Regexp Matches    ${error}    not_found:\\[[^?\\]]+\\]
         IF    ${terminal_match}
             ${sentinel}=    Set Variable    ${terminal_match}[0]
-            Fail    msg=Default Catalog "${target_value}" not present in dropdown after ${attempt} attempt(s). Visible options: ${sentinel}. Verify QB PCM data load (qb-pcm plan) completed and the catalog name matches exactly.
+            Fail    msg=Default Catalog "${target_value}" not present in dropdown after ${attempt} attempt(s). Visible options: ${sentinel}. Verify that the data holding the catalog was loaded (qb-pcm, or mfg-pcm for Badger Equipment) and the catalog name matches exactly.
         END
         ${now}=    Evaluate    time.time()    modules=time
         IF    ${now} >= ${deadline}

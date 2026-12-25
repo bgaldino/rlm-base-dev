@@ -250,7 +250,7 @@ To turn it on, set `quote_est_tax: true` together with `tax: true`. Help require
 - **It changes new contracts that have a source quote, with any brand.** The flow `RLM_MFG_Contracts_Add_Obligations` runs on every new contract that has a source quote. It gives the contract the quote's name and a 12-month term, copies the street, city, state and country of the billing and shipping addresses, and adds five sample obligations, three of which name "Badger Chemicals".
 - **Without `mfg`, the covered asset on a service contract quote is not kept.** The action **Create Service Contract Quote** relies on the `CoveredAsset__c` attribute of `RLM_SalesTransactionContext`, which only the plan in `datasets/context_plans/mfg` adds, and only a build with `mfg` on applies it. In an org test without the plan the covered asset stayed blank on the quote's lines [Measured: 2026-12-24, 264, ent-mfg scratch]; that the missing attribute is the cause has not been confirmed.
 
-<a id="manufacturing-data"></a>**Manufacturing data** (`mfg` flag, off by default) — Loads the "Badger Equipment" plans in `datasets/sfdmu/mfg`, alone (`qb` off) or beside the QuantumBit data, under any brand. It is not a step of its own. In each place where the qb and q3 data load, it loads after them and before the records are activated:
+<a id="manufacturing-data"></a>**Manufacturing data** (`mfg` flag, off by default) — Loads the "Badger Equipment" plans in `datasets/sfdmu/mfg`, alone (`qb` off) or beside the QuantumBit data, under any brand. It is not a step of its own. Products, prices, tax and billing load where qb's and q3's do, after them and before the records are activated. Fulfillment loads later, in step 30, after the flows it names:
 
 | Step | What `mfg` adds |
 |---|---|
@@ -262,7 +262,7 @@ To turn it on, set `quote_est_tax: true` together with `tax: true`. Help require
 | 27 | The Default Catalog `Badger Equipment`, when `badger` is on or `qb` is off; product search, with `index_and_search` |
 | 30 | The context mappings (`apply_context_mfg`), with `mfg_core`; fulfillment steps and decomposition rules (`insert_mfg_dro_data`), with `dro` |
 
-With `dro` on it needs `mfg_core`, because two fulfillment steps name flows that ship there; `check_flag_rules` stops a build without it. There is no usage or rating data, and billing covers the US only. See the [plans' README](../../datasets/sfdmu/mfg/README.md). The `ent-badger` profile builds it without the qb data; for both sets, set `qb: true` as well.
+With `dro` on it needs `mfg_core`, because two fulfillment steps name flows that ship there; `check_flag_rules` stops a build without it. There is no usage or rating data, and billing covers the US only. See the [plans' README](../../datasets/sfdmu/mfg/README.md). The `ent-badger` profile builds it without the qb data; for both sets, set `qb: true` as well. A new org has not been built with both yet: the same flows were run on a finished qb org.
 
 **UX assembly** (Step 31, `ux` flag) — Assembles and deploys the UX metadata (flexipages, layouts, applications, profiles, object bindings) via the UX assembler. Set `ux: false` to skip all UX assembly when testing feature deploys in isolation. See [Dynamic UX Assembly](../features/dynamic-ux-assembly.md).
 

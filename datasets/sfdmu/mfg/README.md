@@ -70,6 +70,8 @@ before `activate_billing_records`, so do the same.
 
 ## Reloading
 
+There are no extract or idempotency tasks for these plans yet: to test a reload, load twice and compare the records.
+
 Loading a plan twice is safe only where every object matches existing records and overwrites nothing that a later step set.
 `mfg-pcm`, `mfg-pricing`, `mfg-tax`, `mfg-billing` and `mfg-dro` are: loaded again, they kept the same records and Ids, and
 `mfg-billing` left activated treatments Active (264, 2026-12-24). If an earlier version of `mfg-dro` was loaded more than once into the
