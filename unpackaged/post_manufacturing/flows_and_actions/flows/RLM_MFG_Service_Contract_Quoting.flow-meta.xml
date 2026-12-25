@@ -100,6 +100,33 @@
     </processMetadataValues>
     <processType>Flow</processType>
     <recordLookups>
+        <description>The new quote takes the default currency of the user, so its price must be in that currency.</description>
+        <name>get_Running_User</name>
+        <label>get Running User</label>
+        <locationX>0</locationX>
+        <locationY>0</locationY>
+        <assignNullValuesIfNoRecordsFound>false</assignNullValuesIfNoRecordsFound>
+        <connector>
+            <targetReference>get_PB_Entry_for_Service_Contract</targetReference>
+        </connector>
+        <faultConnector>
+            <targetReference>Quote_Creation_Error</targetReference>
+        </faultConnector>
+        <filterLogic>and</filterLogic>
+        <filters>
+            <field>Id</field>
+            <operator>EqualTo</operator>
+            <value>
+                <elementReference>$User.Id</elementReference>
+            </value>
+        </filters>
+        <getFirstRecordOnly>true</getFirstRecordOnly>
+        <object>User</object>
+        <queriedFields>Id</queriedFields>
+        <queriedFields>DefaultCurrencyIsoCode</queriedFields>
+        <storeOutputAutomatically>true</storeOutputAutomatically>
+    </recordLookups>
+    <recordLookups>
         <name>get_Assets</name>
         <label>get Assets</label>
         <locationX>176</locationX>
@@ -155,6 +182,13 @@
             <operator>EqualTo</operator>
             <value>
                 <elementReference>SelectPricebook2.firstSelectedRow.Id</elementReference>
+            </value>
+        </filters>
+        <filters>
+            <field>CurrencyIsoCode</field>
+            <operator>EqualTo</operator>
+            <value>
+                <elementReference>get_Running_User.DefaultCurrencyIsoCode</elementReference>
             </value>
         </filters>
         <getFirstRecordOnly>true</getFirstRecordOnly>
@@ -432,7 +466,7 @@
         <allowFinish>true</allowFinish>
         <allowPause>true</allowPause>
         <connector>
-            <targetReference>get_PB_Entry_for_Service_Contract</targetReference>
+            <targetReference>get_Running_User</targetReference>
         </connector>
         <fields>
             <name>ServiceContracts</name>

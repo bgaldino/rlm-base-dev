@@ -25,6 +25,12 @@
             </value>
         </inputParameters>
         <inputParameters>
+            <name>currencyIsoCode</name>
+            <value>
+                <elementReference>get_Sales_Agreement_details.CurrencyIsoCode</elementReference>
+            </value>
+        </inputParameters>
+        <inputParameters>
             <name>customerAcctId</name>
             <value>
                 <elementReference>get_Sales_Agreement_details.AccountId</elementReference>

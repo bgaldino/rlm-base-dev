@@ -61,14 +61,19 @@ public with sharing class RLM_MFG_ServiceContractQuote {
         }
 
         // Map child product + selling model -> PricebookEntry Id. A product can have one
-        // entry per selling model in the same pricebook, so key by both to avoid an
-        // arbitrary row winning.
-        List<PriceBookEntry> pbes = [
-            SELECT Id, Product2Id, ProductSellingModelId
-            FROM PriceBookEntry
-            WHERE Product2Id IN :optionIds AND Pricebook2Id = :priceBookId
-            WITH USER_MODE
-        ];
+        // entry per selling model and currency in the same pricebook, so key by the first two
+        // and read only the currency of the quote, to avoid an arbitrary row winning. The quote
+        // is created in the default currency of the user, as PST does when it gets none.
+        String entrySoql = 'SELECT Id, Product2Id, ProductSellingModelId FROM PricebookEntry'
+            + ' WHERE Product2Id IN :optionIds AND Pricebook2Id = :priceBookId';
+        Map<String, Object> entryBinds = new Map<String, Object>{
+            'optionIds' => optionIds, 'priceBookId' => priceBookId
+        };
+        if (UserInfo.isMultiCurrencyOrganization()) {
+            entrySoql += ' AND CurrencyIsoCode = :currencyCode';
+            entryBinds.put('currencyCode', UserInfo.getDefaultCurrency());
+        }
+        List<PricebookEntry> pbes = Database.queryWithBinds(entrySoql, entryBinds, AccessLevel.USER_MODE);
         Map<String, String> optionPBEs = new Map<String, String>();
         for (PriceBookEntry pbe : pbes) {
             optionPBEs.put(pbeKey(pbe.Product2Id, pbe.ProductSellingModelId), pbe.Id);

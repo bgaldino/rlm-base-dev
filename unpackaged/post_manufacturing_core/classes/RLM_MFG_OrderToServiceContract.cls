@@ -35,17 +35,19 @@ public with sharing class RLM_MFG_OrderToServiceContract {
         return createFromLines(req, ord, parentQLs, childLinesByParent(ord.QuoteId, parentQLs));
     }
 
-    // The order with its account address and its quote's contact.
+    // The order with its account address and its quote's contact. CurrencyIsoCode exists only in an
+    // org with multiple currencies, so it is named only there.
     @TestVisible
     private static Order loadOrder(Id orderId) {
-        List<Order> orders = [
-            SELECT Id, AccountId, QuoteId, Pricebook2Id, Quote.ContactId,
-                   Account.BillingStreet, Account.BillingCity, Account.BillingState,
-                   Account.BillingPostalCode, Account.BillingCountry,
-                   Account.ShippingStreet, Account.ShippingCity, Account.ShippingState,
-                   Account.ShippingPostalCode, Account.ShippingCountry
-            FROM Order WHERE Id = :orderId WITH USER_MODE LIMIT 1
-        ];
+        List<Order> orders = Database.queryWithBinds(
+            'SELECT Id, AccountId, QuoteId, Pricebook2Id, Quote.ContactId,'
+                + ' Account.BillingStreet, Account.BillingCity, Account.BillingState,'
+                + ' Account.BillingPostalCode, Account.BillingCountry,'
+                + ' Account.ShippingStreet, Account.ShippingCity, Account.ShippingState,'
+                + ' Account.ShippingPostalCode, Account.ShippingCountry'
+                + (UserInfo.isMultiCurrencyOrganization() ? ', CurrencyIsoCode' : '')
+                + ' FROM Order WHERE Id = :orderId LIMIT 1',
+            new Map<String, Object>{ 'orderId' => orderId }, AccessLevel.USER_MODE);
         if (orders.isEmpty()) {
             throw new RLM_MFG_OrderToServiceContractException('Order not found: ' + orderId);
         }
@@ -118,16 +120,22 @@ public with sharing class RLM_MFG_OrderToServiceContract {
 
         // ── Pricebook entries for the parent products (for the contract line item) ─
         // A product can have multiple PricebookEntries in one pricebook, one per selling
-        // model, so key by Product2Id + ProductSellingModelId to select the entry that
-        // matches the quote line's selling model rather than letting an arbitrary row win.
+        // model and currency, so read only the currency of the order and key by Product2Id +
+        // ProductSellingModelId to select the entry that matches the quote line's selling model
+        // rather than letting an arbitrary row win.
         Map<String, Id> pbeByProductAndModel = new Map<String, Id>();
         if (ord.Pricebook2Id != null && !parentProductIds.isEmpty()) {
-            for (PricebookEntry pbe : [
-                SELECT Id, Product2Id, ProductSellingModelId
-                FROM PricebookEntry
-                WHERE Pricebook2Id = :ord.Pricebook2Id AND Product2Id IN :parentProductIds
-                WITH USER_MODE
-            ]) {
+            String entrySoql = 'SELECT Id, Product2Id, ProductSellingModelId FROM PricebookEntry'
+                + ' WHERE Pricebook2Id = :priceBookId AND Product2Id IN :productIds';
+            Map<String, Object> entryBinds = new Map<String, Object>{
+                'priceBookId' => ord.Pricebook2Id, 'productIds' => parentProductIds
+            };
+            if (UserInfo.isMultiCurrencyOrganization()) {
+                entrySoql += ' AND CurrencyIsoCode = :currencyCode';
+                entryBinds.put('currencyCode', ord.get('CurrencyIsoCode'));
+            }
+            List<PricebookEntry> entries = Database.queryWithBinds(entrySoql, entryBinds, AccessLevel.USER_MODE);
+            for (PricebookEntry pbe : entries) {
                 pbeByProductAndModel.put(pbeKey(pbe.Product2Id, pbe.ProductSellingModelId), pbe.Id);
             }
         }
@@ -145,7 +153,8 @@ public with sharing class RLM_MFG_OrderToServiceContract {
             throw new RLM_MFG_OrderToServiceContractException(
                 'Service contract quote lines without a price book entry in the order\'s price book: '
                 + String.join(linesWithoutEntry, ', ') + '. Nothing was created. The order needs a price book'
-                + ' that has an entry for each of these products with the selling model on the quote line.');
+                + ' that has an entry for each of these products, with the selling model on the quote line and'
+                + ' in the currency of the order.');
         }
 
         Boolean single = parentQLs.size() == 1;
@@ -191,6 +200,11 @@ public with sharing class RLM_MFG_OrderToServiceContract {
                 sc.ShippingState      = ord.Account.ShippingState;
                 sc.ShippingPostalCode = ord.Account.ShippingPostalCode;
                 sc.ShippingCountry    = ord.Account.ShippingCountry;
+            }
+            // Without it the contract takes the default currency of the user, and the platform
+            // refuses a contract line whose price book entry is in another one.
+            if (UserInfo.isMultiCurrencyOrganization()) {
+                sc.put('CurrencyIsoCode', ord.get('CurrencyIsoCode'));
             }
             contracts.add(sc);
         }

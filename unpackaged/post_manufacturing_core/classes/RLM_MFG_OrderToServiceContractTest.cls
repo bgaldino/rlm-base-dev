@@ -6,6 +6,13 @@ private class RLM_MFG_OrderToServiceContractTest {
     // QuoteLineItem.ParentQuoteLineItemId is not writeable from Apex: tests that need them
     // build them in memory with fakeChild().
     private static Id buildScenario(Integer parentCount) {
+        return buildScenario(parentCount, null);
+    }
+
+    // With a currency, every record that the platform or an automation of this repository keeps in
+    // step (account, opportunity, quote, order) is created in it, and the product also gets an entry
+    // in it. The entry in the default currency stays, as the one that must not be taken.
+    private static Id buildScenario(Integer parentCount, String currencyCode) {
         Account acct = new Account(
             Name = 'Test Account',
             BillingStreet = '1 Market St', BillingCity = 'San Francisco',
@@ -13,7 +20,7 @@ private class RLM_MFG_OrderToServiceContractTest {
             ShippingStreet = '1 Market St', ShippingCity = 'San Francisco',
             ShippingState = 'CA', ShippingPostalCode = '94105', ShippingCountry = 'US'
         );
-        insert acct;
+        insert inCurrency(acct, currencyCode);
 
         Contact con = new Contact(LastName = 'Tester', AccountId = acct.Id);
         insert con;
@@ -26,20 +33,25 @@ private class RLM_MFG_OrderToServiceContractTest {
         PricebookEntry scPbe = new PricebookEntry(
             Pricebook2Id = stdPbId, Product2Id = scProd.Id, UnitPrice = 100, IsActive = true);
         insert scPbe;
+        if (currencyCode != null) {
+            scPbe = new PricebookEntry(
+                Pricebook2Id = stdPbId, Product2Id = scProd.Id, UnitPrice = 90, IsActive = true);
+            insert inCurrency(scPbe, currencyCode);
+        }
 
         Opportunity opp = new Opportunity(
             Name = 'Test Opp', StageName = 'Prospecting',
             CloseDate = Date.today().addDays(30), AccountId = acct.Id, Pricebook2Id = stdPbId);
-        insert opp;
+        insert inCurrency(opp, currencyCode);
 
         Quote qt = new Quote(
             Name = 'Test Quote', OpportunityId = opp.Id, Pricebook2Id = stdPbId, ContactId = con.Id);
-        insert qt;
+        insert inCurrency(qt, currencyCode);
 
         Order ord = new Order(
             AccountId = acct.Id, QuoteId = qt.Id, Pricebook2Id = stdPbId,
             EffectiveDate = Date.today(), Status = 'Draft');
-        insert ord;
+        insert inCurrency(ord, currencyCode);
 
         if (parentCount > 0) {
             List<Asset> assets = new List<Asset>();
@@ -60,6 +72,13 @@ private class RLM_MFG_OrderToServiceContractTest {
         }
 
         return ord.Id;
+    }
+
+    private static SObject inCurrency(SObject record, String currencyCode) {
+        if (currencyCode != null) {
+            record.put('CurrencyIsoCode', currencyCode);
+        }
+        return record;
     }
 
     private static RLM_MFG_OrderToServiceContract.Request makeRequest(Id orderId) {
@@ -246,6 +265,37 @@ private class RLM_MFG_OrderToServiceContractTest {
         }
         Assert.areEqual(results[0].serviceContractIds[2], [SELECT ServiceContractId FROM Entitlement].ServiceContractId,
             'The entitlement is on the contract of its own parent line');
+    }
+
+    // The contract must be in the currency of the order, and its line on the entry in that currency.
+    // Runs only in an org with more than one active currency, as nothing else can show it.
+    @isTest
+    static void orderInAnotherCurrency_createsContractInThatCurrency() {
+        if (!UserInfo.isMultiCurrencyOrganization()) {
+            return;
+        }
+        String other;
+        for (SObject row : Database.query('SELECT IsoCode FROM CurrencyType WHERE IsActive = TRUE')) {
+            if (row.get('IsoCode') != UserInfo.getDefaultCurrency()) {
+                other = (String) row.get('IsoCode');
+            }
+        }
+        if (other == null) {
+            return;
+        }
+        Order ord = RLM_MFG_OrderToServiceContract.loadOrder(buildScenario(1, other));
+        List<QuoteLineItem> lines = pricedLines(ord.QuoteId, new List<Decimal>{ 80 });
+
+        Test.startTest();
+        RLM_MFG_OrderToServiceContract.createFromLines(
+            makeRequest(ord.Id), ord, lines, new Map<Id, List<QuoteLineItem>>());
+        Test.stopTest();
+
+        SObject contract = Database.query('SELECT CurrencyIsoCode FROM ServiceContract');
+        Assert.areEqual(other, contract.get('CurrencyIsoCode'), 'Currency of the order');
+        Assert.areEqual([SELECT PricebookEntryId FROM QuoteLineItem].PricebookEntryId,
+            [SELECT PricebookEntryId FROM ContractLineItem].PricebookEntryId,
+            'The entry of the quote line, not the one in the default currency');
     }
 
     @isTest

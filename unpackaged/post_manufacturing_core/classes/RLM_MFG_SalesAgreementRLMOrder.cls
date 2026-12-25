@@ -49,6 +49,11 @@ public with sharing class RLM_MFG_SalesAgreementRLMOrder {
         orderFields.put('SalesAgreementId', saId);
         orderFields.put('Status',          'Draft');
 
+        // Without a currency the order takes the default one of the user, and the platform then
+        // refuses the price book entries of an agreement in another currency.
+        if (String.isNotBlank(saProducts[0].currencyIsoCode)) {
+            orderFields.put('CurrencyIsoCode', saProducts[0].currencyIsoCode);
+        }
         if (ctrId != null) {
             orderFields.put('ContractId', ctrId);
         }
@@ -147,6 +152,10 @@ public with sharing class RLM_MFG_SalesAgreementRLMOrder {
 
         @InvocableVariable(required=false)
         public String contractId;
+
+        // The currency of the sales agreement. Leave it empty in an org with a single currency.
+        @InvocableVariable(required=false)
+        public String currencyIsoCode;
     }
 
     // Validates a String invocable input as an Id, converting a malformed value into a

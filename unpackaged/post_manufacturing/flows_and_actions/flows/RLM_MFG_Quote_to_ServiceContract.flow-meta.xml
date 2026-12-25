@@ -83,7 +83,7 @@
             <assignToReference>ContractLineVar.PricebookEntryId</assignToReference>
             <operator>Assign</operator>
             <value>
-                <elementReference>get_Svc_Contract_PB_Entry.Id</elementReference>
+                <elementReference>get_Svc_Contract_Parent_QL.PricebookEntryId</elementReference>
             </value>
         </assignmentItems>
         <connector>
@@ -257,6 +257,58 @@
         </rules>
     </decisions>
     <decisions>
+        <description>Nothing is saved before this check.</description>
+        <name>Is_There_a_Service_Contract_Line</name>
+        <label>Is There a Service Contract Line?</label>
+        <locationX>0</locationX>
+        <locationY>0</locationY>
+        <defaultConnector>
+            <targetReference>Is_Line_Priced</targetReference>
+        </defaultConnector>
+        <defaultConnectorLabel>Line Found</defaultConnectorLabel>
+        <rules>
+            <name>No_Service_Contract_Line</name>
+            <conditionLogic>and</conditionLogic>
+            <conditions>
+                <leftValueReference>get_Svc_Contract_Parent_QL</leftValueReference>
+                <operator>IsNull</operator>
+                <rightValue>
+                    <booleanValue>true</booleanValue>
+                </rightValue>
+            </conditions>
+            <connector>
+                <targetReference>No_Service_Contract_Line_Error</targetReference>
+            </connector>
+            <label>No Service Contract Line</label>
+        </rules>
+    </decisions>
+    <decisions>
+        <description>The contract line takes its price from the net unit price. A net unit price of zero is a price.</description>
+        <name>Is_Line_Priced</name>
+        <label>Is Line Priced?</label>
+        <locationX>0</locationX>
+        <locationY>0</locationY>
+        <defaultConnector>
+            <targetReference>get_Quote_Line_Entitlements</targetReference>
+        </defaultConnector>
+        <defaultConnectorLabel>Line Priced</defaultConnectorLabel>
+        <rules>
+            <name>Line_Not_Priced</name>
+            <conditionLogic>and</conditionLogic>
+            <conditions>
+                <leftValueReference>get_Svc_Contract_Parent_QL.NetUnitPrice</leftValueReference>
+                <operator>IsNull</operator>
+                <rightValue>
+                    <booleanValue>true</booleanValue>
+                </rightValue>
+            </conditions>
+            <connector>
+                <targetReference>Line_Not_Priced_Error</targetReference>
+            </connector>
+            <label>Line Not Priced</label>
+        </rules>
+    </decisions>
+    <decisions>
         <name>Maintenance_Loop_Decision</name>
         <label>Maintenance Loop Decision</label>
         <locationX>396</locationX>
@@ -401,6 +453,12 @@
             </value>
         </inputAssignments>
         <inputAssignments>
+            <field>CurrencyIsoCode</field>
+            <value>
+                <elementReference>get_Quote_Details.CurrencyIsoCode</elementReference>
+            </value>
+        </inputAssignments>
+        <inputAssignments>
             <field>Description</field>
             <value>
                 <elementReference>Description</elementReference>
@@ -531,7 +589,7 @@
         <locationY>242</locationY>
         <assignNullValuesIfNoRecordsFound>false</assignNullValuesIfNoRecordsFound>
         <connector>
-            <targetReference>get_Svc_Contract_PB_Entry</targetReference>
+            <targetReference>Is_There_a_Service_Contract_Line</targetReference>
         </connector>
         <faultConnector>
             <targetReference>Service_Contract_Creation_Error</targetReference>
@@ -553,44 +611,6 @@
         </filters>
         <getFirstRecordOnly>true</getFirstRecordOnly>
         <object>QuoteLineItem</object>
-        <storeOutputAutomatically>true</storeOutputAutomatically>
-    </recordLookups>
-    <recordLookups>
-        <name>get_Svc_Contract_PB_Entry</name>
-        <label>get Svc Contract PB Entry</label>
-        <locationX>176</locationX>
-        <locationY>350</locationY>
-        <assignNullValuesIfNoRecordsFound>false</assignNullValuesIfNoRecordsFound>
-        <connector>
-            <targetReference>get_Quote_Line_Entitlements</targetReference>
-        </connector>
-        <faultConnector>
-            <targetReference>Service_Contract_Creation_Error</targetReference>
-        </faultConnector>
-        <filterLogic>and</filterLogic>
-        <filters>
-            <field>Pricebook2Id</field>
-            <operator>EqualTo</operator>
-            <value>
-                <elementReference>recordId.Pricebook2Id</elementReference>
-            </value>
-        </filters>
-        <filters>
-            <field>Product2Id</field>
-            <operator>EqualTo</operator>
-            <value>
-                <elementReference>get_Svc_Contract_Parent_QL.Product2Id</elementReference>
-            </value>
-        </filters>
-        <filters>
-            <field>ProductSellingModelId</field>
-            <operator>EqualTo</operator>
-            <value>
-                <elementReference>get_Svc_Contract_Parent_QL.ProductSellingModelId</elementReference>
-            </value>
-        </filters>
-        <getFirstRecordOnly>true</getFirstRecordOnly>
-        <object>PricebookEntry</object>
         <storeOutputAutomatically>true</storeOutputAutomatically>
     </recordLookups>
     <recordRollbacks>
@@ -818,6 +838,40 @@
         <fields>
             <name>Service_Contract_Creation_Error_Message</name>
             <fieldText>&lt;p&gt;&lt;strong&gt;The service contract was not created.&lt;/strong&gt;&lt;/p&gt;&lt;p&gt;{!$Flow.FaultMessage}&lt;/p&gt;&lt;p&gt;Nothing was saved, so you can try again once the problem is fixed.&lt;/p&gt;</fieldText>
+            <fieldType>DisplayText</fieldType>
+        </fields>
+        <showFooter>true</showFooter>
+        <showHeader>true</showHeader>
+    </screens>
+    <screens>
+        <description>The quote has no line for a service contract, so there is nothing to create.</description>
+        <name>No_Service_Contract_Line_Error</name>
+        <label>No Service Contract Line Error</label>
+        <locationX>0</locationX>
+        <locationY>0</locationY>
+        <allowBack>false</allowBack>
+        <allowFinish>true</allowFinish>
+        <allowPause>false</allowPause>
+        <fields>
+            <name>No_Service_Contract_Line_Error_Message</name>
+            <fieldText>&lt;p&gt;&lt;strong&gt;The service contract was not created.&lt;/strong&gt;&lt;/p&gt;&lt;p&gt;This quote has no service contract line: no product on it has &quot;Service Contract&quot; in its name. Nothing was saved.&lt;/p&gt;</fieldText>
+            <fieldType>DisplayText</fieldType>
+        </fields>
+        <showFooter>true</showFooter>
+        <showHeader>true</showHeader>
+    </screens>
+    <screens>
+        <description>Shows that the service contract line has no price, before anything is saved.</description>
+        <name>Line_Not_Priced_Error</name>
+        <label>Line Not Priced Error</label>
+        <locationX>0</locationX>
+        <locationY>0</locationY>
+        <allowBack>false</allowBack>
+        <allowFinish>true</allowFinish>
+        <allowPause>false</allowPause>
+        <fields>
+            <name>Line_Not_Priced_Error_Message</name>
+            <fieldText>&lt;p&gt;&lt;strong&gt;The service contract was not created, because its quote line is not priced.&lt;/strong&gt;&lt;/p&gt;&lt;p&gt;The quote line {!get_Svc_Contract_Parent_QL.RLM_MFG_Product_Name_formula__c} has no net unit price. Nothing was saved. If this is a new sale, price the quote and try again. If the line renews or changes an existing asset, its price may be on the quote line details, which this flow does not read; do not reprice that quote after its order is activated.&lt;/p&gt;</fieldText>
             <fieldType>DisplayText</fieldType>
         </fields>
         <showFooter>true</showFooter>

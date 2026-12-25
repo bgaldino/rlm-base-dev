@@ -116,6 +116,13 @@
                 <elementReference>Loop_through_Quote_Products.Discount</elementReference>
             </value>
         </assignmentItems>
+        <assignmentItems>
+            <assignToReference>loopSAProduct.CurrencyIsoCode</assignToReference>
+            <operator>Assign</operator>
+            <value>
+                <elementReference>Get_Quote.CurrencyIsoCode</elementReference>
+            </value>
+        </assignmentItems>
         <connector>
             <targetReference>Dupe_check</targetReference>
         </connector>
@@ -201,6 +208,32 @@
                 <targetReference>Loop_through_Quote_Products</targetReference>
             </connector>
             <label>Dupe product ID found</label>
+        </rules>
+    </decisions>
+    <decisions>
+        <description>Nothing is saved before this check. A net unit price of zero is a price.</description>
+        <name>Is_Quote_Priced</name>
+        <label>Is Quote Priced?</label>
+        <locationX>0</locationX>
+        <locationY>0</locationY>
+        <defaultConnector>
+            <targetReference>Quote_Not_Priced_Error</targetReference>
+        </defaultConnector>
+        <defaultConnectorLabel>Unpriced Line</defaultConnectorLabel>
+        <rules>
+            <name>Every_Line_Priced</name>
+            <conditionLogic>and</conditionLogic>
+            <conditions>
+                <leftValueReference>Get_Unpriced_Quote_Line</leftValueReference>
+                <operator>IsNull</operator>
+                <rightValue>
+                    <booleanValue>true</booleanValue>
+                </rightValue>
+            </conditions>
+            <connector>
+                <targetReference>Check_if_AccountId_Is_Null</targetReference>
+            </connector>
+            <label>Every Line Priced</label>
         </rules>
     </decisions>
     <decisions>
@@ -374,6 +407,12 @@
             </value>
         </inputAssignments>
         <inputAssignments>
+            <field>CurrencyIsoCode</field>
+            <value>
+                <elementReference>Get_Quote.CurrencyIsoCode</elementReference>
+            </value>
+        </inputAssignments>
+        <inputAssignments>
             <field>Name</field>
             <value>
                 <elementReference>Sales_Agreement_name</elementReference>
@@ -463,7 +502,7 @@
         <locationY>0</locationY>
         <assignNullValuesIfNoRecordsFound>false</assignNullValuesIfNoRecordsFound>
         <connector>
-            <targetReference>Check_if_AccountId_Is_Null</targetReference>
+            <targetReference>Get_Unpriced_Quote_Line</targetReference>
         </connector>
         <faultConnector>
             <targetReference>Sales_Agreement_Creation_Error</targetReference>
@@ -501,6 +540,38 @@
             </value>
         </filters>
         <getFirstRecordOnly>false</getFirstRecordOnly>
+        <object>QuoteLineItem</object>
+        <storeOutputAutomatically>true</storeOutputAutomatically>
+    </recordLookups>
+    <recordLookups>
+        <description>A quote line without a net unit price: the quote has not been priced, so the agreement would have no price either.</description>
+        <name>Get_Unpriced_Quote_Line</name>
+        <label>Get Unpriced Quote Line</label>
+        <locationX>0</locationX>
+        <locationY>0</locationY>
+        <assignNullValuesIfNoRecordsFound>false</assignNullValuesIfNoRecordsFound>
+        <connector>
+            <targetReference>Is_Quote_Priced</targetReference>
+        </connector>
+        <faultConnector>
+            <targetReference>Sales_Agreement_Creation_Error</targetReference>
+        </faultConnector>
+        <filterLogic>and</filterLogic>
+        <filters>
+            <field>QuoteId</field>
+            <operator>EqualTo</operator>
+            <value>
+                <elementReference>recordId</elementReference>
+            </value>
+        </filters>
+        <filters>
+            <field>NetUnitPrice</field>
+            <operator>IsNull</operator>
+            <value>
+                <booleanValue>true</booleanValue>
+            </value>
+        </filters>
+        <getFirstRecordOnly>true</getFirstRecordOnly>
         <object>QuoteLineItem</object>
         <storeOutputAutomatically>true</storeOutputAutomatically>
     </recordLookups>
@@ -746,6 +817,23 @@
         <fields>
             <name>Sales_Agreement_Creation_Error_Message</name>
             <fieldText>&lt;p&gt;&lt;strong&gt;The sales agreement was not created.&lt;/strong&gt;&lt;/p&gt;&lt;p&gt;{!$Flow.FaultMessage}&lt;/p&gt;&lt;p&gt;You can try again once the problem is fixed.&lt;/p&gt;</fieldText>
+            <fieldType>DisplayText</fieldType>
+        </fields>
+        <showFooter>true</showFooter>
+        <showHeader>true</showHeader>
+    </screens>
+    <screens>
+        <description>Shows which quote line has no price, before anything is saved.</description>
+        <name>Quote_Not_Priced_Error</name>
+        <label>Quote Not Priced Error</label>
+        <locationX>0</locationX>
+        <locationY>0</locationY>
+        <allowBack>false</allowBack>
+        <allowFinish>true</allowFinish>
+        <allowPause>false</allowPause>
+        <fields>
+            <name>Quote_Not_Priced_Error_Message</name>
+            <fieldText>&lt;p&gt;&lt;strong&gt;The sales agreement was not created, because the quote is not priced.&lt;/strong&gt;&lt;/p&gt;&lt;p&gt;The quote line {!Get_Unpriced_Quote_Line.RLM_MFG_Product_Name_formula__c} has no net unit price. Nothing was saved. Price the quote, then try again.&lt;/p&gt;</fieldText>
             <fieldType>DisplayText</fieldType>
         </fields>
         <showFooter>true</showFooter>
