@@ -18,9 +18,9 @@ Comments are dropped first. These forms are read, over one line or several, F be
 - `F == "a"`, `F != "a"`, and the same with single quotes inside a `filterExpression`
 - `table(F, G, {"a", "b"}, ...)`
 
-Any other string, or name of a `define`, in a statement that names F fails the test ("cannot read"), unless it is known not to
-be a value: a message, the words of a `rule(..., "disable" or "hide", "attribute", "F")`, a `regexpreplace` whose pattern is a `define`, or
-`domainComputation`. So does an F that is not a `string`. When a model needs a new form, add it here.
+Any other string, or name of a `define` that is not of numbers, in a statement that names F fails the test ("cannot
+read"), unless it is known not to be a value: a message, the words of a `rule(..., "disable" or "hide", "attribute", "F")`,
+a `regexpreplace` whose pattern is a `define`, or `domainComputation`. So does an F that is not a `string`. When a model needs a new form, add it here.
 
 Not followed: a value F is compared with through another field, as `entranceType == controlPlacement` does.
 
@@ -28,6 +28,7 @@ Run from the repo root: python tests/test_mfg_model_values.py (no org, no depend
 """
 import csv
 import re
+import signal
 import sys
 from pathlib import Path
 
@@ -44,7 +45,8 @@ MODELS = REPO / "datasets/constraints/mfg"
 # bracket or `//` that is inside a string.
 TOKEN = re.compile(r'"((?:[^"\\]|\\.)*)"|//[^\n]*|/\*.*?\*/', re.S)
 S = r"#(\d+)#"
-ITEMS = r"\[((?:\s*#\d+#\s*,?)*)\]"
+# One way only to match each character, or a long list with no end takes for ever. Items need a comma between them.
+ITEMS = r"\[\s*((?:#\d+#\s*,\s*)*(?:#\d+#\s*)?)\]"
 DEFINE = re.compile(rf"\bdefine\s+(\w+)\s+(?:{ITEMS}|{S})")
 FIELD = re.compile(rf"((?:@\([^()]*\)\s*)*)\b(\w+(?:\(\d+\))?)\s+(\w+)\s*=(?!=)\s*([^;]*);")
 COMPARED = re.compile(rf"\b(\w+)\s*[!=]=\s*{S}")
@@ -74,7 +76,8 @@ def compare(source, picklists):
 
     text = TOKEN.sub(token, source)
     read = set()  # the numbers of the strings accounted for
-    lists, names = {}, set()  # the defines that hold a list, and all of them
+    lists = {}  # the defines read as a list
+    names = set(re.findall(r"\bdefine\s+(\w+)\b(?!\s+\[?\s*-?\d)", text))  # every define but those of numbers
 
     def value(field, number):
         read.add(number)
@@ -82,7 +85,6 @@ def compare(source, picklists):
             problems.append((field, "not in the catalog", strings[number]))
 
     for name, items, single in DEFINE.findall(text):
-        names.add(name)
         read.update(numbers(items) or [int(single or -1)])
         if not single:
             lists[name] = numbers(items)
@@ -181,6 +183,7 @@ for label, source in {
     "a message with a level": 'message(Cert == "CSA", "Cert", "Info");',
     "a message without one": 'message(Cert == "CSA", "Cert");',
     "a pattern by name": 'define DIGITS "^([0-9]+)$"\nint N = strtoint(regexpreplace(Cert, DIGITS, "$1"), 0);',
+    "a number by name": 'define MAX 5\n' + GOOD + ' constraint(Cert == "CSA" -> n < MAX);',
     "a field that is no attribute": 'string Bay = ["load"]; int Size2 = [1, 2];',
 }.items():
     check(f"accepted: {label}", compare(source, known), [])
@@ -199,6 +202,11 @@ for label, source in {
 for label, source in {"a list": 'string Cert = ["NONE"];', "a define": 'define CERTS ["NONE"]\nstring Cert = CERTS;'}.items():
     check(f"caught, an option the model lacks: {label}", compare(source, known), [("Cert", "not in the model's list", "CSA")])
 for label, source in {
+    "a list with a comma missing": 'string Cert = ["NONE" "CSA"];',
+    "a list by name with a comma missing": 'define CERTS ["NONE" "CSA"]\nstring Cert = CERTS;',
+    "a list with a comma missing, by name in a rule": 'define CERTS ["OLD" "CSA"]\nint n = 1;\nconstraint(Cert in CERTS);',
+    "a define in single quotes": "define OLD 'OLD'\nint n = 1;\nconstraint(Cert == OLD);",
+    "a define of a define": 'define OLD "OLD"\ndefine ALSO OLD\nint n = 1;\nconstraint(Cert == ALSO);',
     "a comparison the other way round": 'require("CSA" == Cert, a[A] == 1);',
     "a rule that sets a value": 'rule(x, "hide", "attribute", "Cert", "value", ["CSA"]);',
     "a rule with another action": 'rule(x, "set", "attribute", "Cert");',
@@ -216,5 +224,28 @@ for label, source in {
 }.items():
     check(f"refused, a form that is not read: {label}",
           {problem[:2] for problem in compare(source, known)}, {("Cert", "cannot read")})
+
+
+def too_slow(*_):
+    raise TimeoutError
+
+
+# Text that nearly matches a pattern with a repetition in it, many times over. Each takes well under a second.
+signal.signal(signal.SIGALRM, too_slow)
+for label, source in {
+    "a define's list with no end": 'define CERTS ["a"' + ' "a"' * 3000,
+    "a field's list with no end": 'string Cert = ["a"' + ' "a"' * 3000 + ";",
+    "a list with commas and no end": 'string Cert = [' + '"a" , ' * 3000 + ";",
+    "annotations with no field": '@(a = "b") ' * 1000,
+    "a table with no end": 'constraint(table(Fuel, Cert, ' + '{"H2", "CSA"} , ' * 3000,
+}.items():
+    signal.alarm(30)
+    try:
+        compare(source, known)
+        finished = True
+    except TimeoutError:
+        finished = False
+    signal.alarm(0)
+    check(f"read in time: {label}", finished, True)
 
 sys.exit(harness.finish())
