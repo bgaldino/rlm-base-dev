@@ -70,7 +70,7 @@ for cloning and pointing Revenue Settings at the clone):
   element; this works.
 - **The guard is needed.** One-Time lines carry `PricingTermCount` 0 (the procedure's
   `OneTimePricingTermCountConstant`), which would zero their cost. With the guard a One-Time line costs once.
-- Evergreen lines without an end date carry `PricingTermCount` 1 (the procedure's
+- Evergreen lines without a transient end date (an ordinary `EndDate` doesn't count) carry `PricingTermCount` 1 (the procedure's
   `EvergreenPricingTermCountConstant`), so their cost stays per period, like their price.
 - Each segment line of a yearly group ramp carries `PricingTermCount` 1, so each segment
   costs one year and the segments sum to the full term.
@@ -98,7 +98,7 @@ formula field.
 
 ### Other checks
 
-- **Evergreen lines** without an end date are priced for one period: the shipped procedure
+- **Evergreen lines** without a transient end date are priced for one period: the shipped procedure
   assigns them `EvergreenPricingTermCountConstant` (1) [Repo], and the Evergreen default term
   count in Salesforce Pricing Setup also reads 1 on a fresh 264 org [Measured: 2026-11-11, 264, scratch]
   ([../references/proration-and-selling-models.md](../references/proration-and-selling-models.md#default-term-counts)).
@@ -107,7 +107,7 @@ formula field.
   monthly support counted over a comparison horizon, follow [full-term-value.md](full-term-value.md);
   don't raise the Evergreen term count, in the procedure constant or in Pricing Setup: it reprices every Evergreen line
   that takes its count from there (the shipped price step multiplies by `PricingTermCount` [Repo]; the page's value reaches
-  only lines in a Proration step [Platform behaviour, traced]).
+  only lines in a Proration step [Measured: 2026-12-24, 264, second used Enterprise scratch build]).
 - **Lines without a cost entry** are skipped by the filter, so they show no margin. They
   aren't zero-margin.
 - **Table freshness:** a cost change without a refresh leaves the old cost. A quote priced
