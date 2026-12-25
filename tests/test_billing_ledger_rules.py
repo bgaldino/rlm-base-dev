@@ -19,6 +19,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from _harness import Harness  # noqa: E402
 from tasks import rlm_ledger_rules as task_module  # noqa: E402
+from tasks.rlm_apex_file import ApexException  # noqa: E402
 
 REPO = Path(__file__).resolve().parents[1]
 harness = Harness("billing ledger rules")
@@ -123,7 +124,60 @@ def squeeze(text):
 # each of these wrong still compiles, so they are pinned word for word (white space and comments aside).
 SCRIPT_LOGIC = {
     "param1 check, and only that, stops the writes": "Boolean checkOnly = modes.contains('check');",
-    "strict without check is refused": "(modes.contains('strict') && !modes.contains('check'))) { throw",
+    "reads param1 in full, and refuses an unknown word or strict alone": """
+Set<String> modes = new Set<String>();
+for (String mode : '%%%PARAM_1%%%'.toLowerCase().split(',')) {
+    modes.add(mode.trim());
+}
+modes.removeAll(new Set<String>{ '', '%%%' + 'param_1' + '%%%' });
+Set<String> unknownModes = modes.clone();
+unknownModes.removeAll(new Set<String>{ 'check', 'strict' });
+if (!unknownModes.isEmpty() || (modes.contains('strict') && !modes.contains('check'))) {
+    throw new LedgerRuleFilterException(""",
+    "looks up the six rules, the older ones and the general ones, and every filter row they have": """
+Set<String> allNames = new Set<String>(CLASS_BY_RULE.keySet());
+allNames.addAll(REPLACED_BY.keySet());
+allNames.addAll(REPLACED_BY.values());
+Map<String, List<GeneralLedgerAcctAsgntRule>> rulesByName = new Map<String, List<GeneralLedgerAcctAsgntRule>>();
+Set<Id> ruleIds = new Set<Id>();
+for (GeneralLedgerAcctAsgntRule rule : [
+    SELECT Id, Name, Status, Priority, LegalEntityId, TransactionType
+    FROM GeneralLedgerAcctAsgntRule
+    WHERE Name IN :allNames
+]) {
+    if (!rulesByName.containsKey(rule.Name)) {
+        rulesByName.put(rule.Name, new List<GeneralLedgerAcctAsgntRule>());
+    }
+    rulesByName.get(rule.Name).add(rule);
+    ruleIds.add(rule.Id);
+}
+Map<Id, List<BillingBatchFilterCriteria>> rowsByRule = new Map<Id, List<BillingBatchFilterCriteria>>();
+for (BillingBatchFilterCriteria row : [
+    SELECT BatchCriteriaId, ObjectName, ColumnEnum, CustomCriteriaFieldName, Operation, Value
+    FROM BillingBatchFilterCriteria
+    WHERE BatchCriteriaId IN :ruleIds
+]) {
+    if (!rowsByRule.containsKey(row.BatchCriteriaId)) {
+        rowsByRule.put(row.BatchCriteriaId, new List<BillingBatchFilterCriteria>());
+    }
+    rowsByRule.get(row.BatchCriteriaId).add(row);
+}""",
+    "a missing rule counts as needing attention": """
+    List<GeneralLedgerAcctAsgntRule> found = rulesByName.get(name);
+    if (found == null) {
+        blocked++;
+        report.add('MISSING   ' + name""",
+    "looks at every rule of that name, with the rows it has": """
+    for (GeneralLedgerAcctAsgntRule rule : found) {
+        List<BillingBatchFilterCriteria> rows = rowsByRule.containsKey(rule.Id)
+            ? rowsByRule.get(rule.Id) : new List<BillingBatchFilterCriteria>();""",
+    "retires only where the general rule is in the org": """
+for (String oldName : REPLACED_BY.keySet()) {
+    String newName = REPLACED_BY.get(oldName);
+    if (!rulesByName.containsKey(oldName) || !rulesByName.containsKey(newName)) {
+        continue;
+    }
+    Map<Id, Integer> priorityByEntity = new Map<Id, Integer>();""",
     "a row is right only when it is the only one and every part matches": """
         Boolean rowIsRight = rows.size() == 1
             && rows[0].ObjectName == rule.TransactionType
@@ -132,15 +186,17 @@ SCRIPT_LOGIC = {
             && rows[0].Operation == 'Equals'
             && rows[0].Value == CLASS_BY_RULE.get(name);
         if (!rows.isEmpty() && !rowIsRight) {
-            blocked++;""",
-    "a rule with another priority is left alone": "} else if (rule.Priority != 0) { blocked++;",
+            blocked++;
+            report.add('LEFT      ' + name""",
+    "a rule with another priority is left alone": "} else if (rule.Priority != 0) { blocked++; report.add('LEFT      ' + name",
     "a ready rule is skipped": """
         } else if (rowIsRight && rule.Status == 'Active') {
             ready++;
             intended.put(rule.Id, CLASS_BY_RULE.get(name));
             report.add('READY     ' + name);
         } else {
-            pending++;""",
+            pending++;
+            report.add((checkOnly ? 'NOT READY ' : 'ACTIVATED ') + name""",
     "a row is added only where there is none, with the rule set Inactive first": """
             if (rows.isEmpty()) {
                 if (rule.Status == 'Active') {
@@ -175,6 +231,7 @@ SCRIPT_LOGIC = {
             toDeactivate.add(new GeneralLedgerAcctAsgntRule(Id = rule.Id, Status = 'Inactive'));
             intended.put(rule.Id, 'Inactive');""",
     "writes in order, and never in check mode": "if (!checkOnly) { update toDeactivate; insert newRows; update toActivate; }",
+    "prints the counts and a line for each rule": "' need attention.\\n' + String.join(report, '\\n'));",
     "a run that writes prints the state it intended": "if (!checkOnly) { System.debug(LoggingLevel.ERROR, 'INTENDED ' + JSON.serialize(intended)); }",
     "strict fails on a rule to fix and on one that needs attention": """
 if (checkOnly && pending + blocked > 0) {
@@ -221,6 +278,11 @@ def test_field_check():
     check("asks by the name without __c", "DeveloperName = 'RLM_Ledger_Class'" in " ".join(run.calls[0]), True)
     check("asks the org it was given", run.calls[0][run.calls[0].index("--target-org") + 1], "me")
     check("field on one object", task_module.objects_without_field("me", run=sf(BOTH[:1])), ["CreditMemoLine"])
+    saved, task_module.subprocess.run = task_module.subprocess.run, sf(BOTH)
+    try:
+        check("calls sf when no stand-in is given", task_module.objects_without_field("me"), [])
+    finally:
+        task_module.subprocess.run = saved
     check("field on neither", task_module.objects_without_field("me", run=sf([])), ["InvoiceLine", "CreditMemoLine"])
     def no_cli(*_, **__):
         raise FileNotFoundError("sf")
@@ -260,6 +322,12 @@ def test_read_back():
     held, wrong = task_module.read_back("me", INTENT, run=run)
     check("the intended state: both rules shown, nothing wrong", (len(held), wrong), (2, []))
     check("shows what it read", held[0], f"Filtered: Active, priority 0, filter rows: {FIELD} Equals Service")
+    texts = sorted(c[c.index("-q") + 1] for c in run.calls)
+    check("reads every field it compares, by rule Id", [re.sub(r"IN \(.*\)", "IN", q) for q in texts], [
+        "SELECT BatchCriteriaId, ObjectName, ColumnEnum, CustomCriteriaFieldName, Operation, Value "
+        "FROM BillingBatchFilterCriteria WHERE BatchCriteriaId IN",
+        "SELECT Id, Name, Status, Priority, TransactionType FROM GeneralLedgerAcctAsgntRule WHERE Id IN"])
+    check("asks for the intended rules", [set(re.findall(r"1KN\w+", q)) for q in texts], [set(INTENT)] * 2)
     check("reads the org it was given", {c[c.index("--target-org") + 1] for c in run.calls}, {"me"})
     for label, change in (
             ("a rule still Inactive", {"rule": {"Status": "Inactive"}}), ("another priority", {"rule": {"Priority": 1}}),
@@ -280,19 +348,21 @@ def test_read_back():
         check(f"{label}: does not pass as nothing intended", outcome, "refused")
 
 
-def run_task(param1, missing, wrong=(), log=True):
+def run_task(param1, missing, wrong=(), log=True, fails=False):
     """What the task does: 'ran' (Apex sent), 'read back', 'warned', or 'refused'."""
     seen = []
     cls = type("Task", (task_module.ActivateLedgerRuleFilters,), {"__init__": lambda self: None})
     obj = cls()
     obj.org_config, obj.options = SimpleNamespace(username="me"), {"param1": param1}
-    obj.logger = SimpleNamespace(warning=lambda m: seen.append("warned"), info=lambda m: None, debug=lambda m: None)
+    obj.logger = SimpleNamespace(warning=lambda m: seen.append("warned"), info=lambda m: seen.append("shown") if m == "READ BACK a rule" else None, debug=lambda m: None, error=lambda m: None)
     parent = task_module.FileBasedAnonymousApexTask
     names = ("objects_without_field", "read_back")
     saved, real = parent._run_task, {n: getattr(task_module, n) for n in names}
 
     def apex(self):
         seen.append("ran")
+        if fails:
+            self._check_result({"status": 1, "data": {"compiled": True, "success": False, "exceptionMessage": "x"}})
         logs = "12:00:00.0 (1)|USER_DEBUG|[1]|ERROR|INTENDED " + json.dumps(INTENT).replace('"', "&quot;") if log else ""
         self._check_result({"status": 0, "result": {"compiled": True, "success": True, "logs": logs}})
 
@@ -311,7 +381,7 @@ def run_task(param1, missing, wrong=(), log=True):
     parent._run_task, task_module.objects_without_field, task_module.read_back = apex, answer, held
     try:
         obj._run_task()
-    except task_module.CommandException:
+    except (task_module.CommandException, ApexException):
         seen.append("refused")
     finally:
         parent._run_task = saved
@@ -322,13 +392,15 @@ def run_task(param1, missing, wrong=(), log=True):
 
 def test_task():
     gone = ["InvoiceLine"]
-    check("field there: runs the script, then reads the rules back", run_task(None, []), ["ran", "read back"])
-    check("the org holds something else: fails", run_task(None, [], wrong=["x"]), ["ran", "read back", "refused"])
+    check("field there: runs the script, then reads the rules back", run_task(None, []), ["ran", "read back", "shown"])
+    check("the org holds something else: fails", run_task(None, [], wrong=["x"]), ["ran", "read back", "shown", "refused"])
     check("the read-back can not run: fails", run_task(None, [], wrong=RuntimeError("x")), ["ran", "read back", "refused"])
     check("the script did not say what it intended: fails", run_task(None, [], log=False), ["ran", "refused"])
+    check("a script that throws fails the task", [run_task(m, [], fails=True) for m in (None, "check,strict")], [["ran", "refused"]] * 2)
     check("check mode reads nothing back", [run_task(m, []) for m in ("check", "Check, strict")], [["ran"], ["ran"]])
     check("field missing: refuses before any Apex", run_task(None, gone), ["refused"])
     check("field missing, check: reports and does not fail", run_task("check", gone), ["warned"])
+    check("an empty part of param1 changes nothing", run_task("check,", gone), ["warned"])
     check("field missing, check,strict: fails", run_task("check, strict", gone), ["refused"])
     check("field not readable: refuses, even in check", run_task("check", RuntimeError("x")), ["refused"])
 

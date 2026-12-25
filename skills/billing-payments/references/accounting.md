@@ -293,7 +293,7 @@ What it does and does not show:
 
 **After every load of the billing plan, run the step again.** The plan loads the six rules Inactive, because SFDMU cannot load their filter rows. Until
 `cci task run activate_ledger_rule_filters --org <cci_alias>` has run, their lines post to 4100. `prepare_billing` runs it as step 16, with `billing` and `qb` on.
-A second run changes nothing. After it writes, it reads the rules and their filter rows back and fails if the org holds anything else. With
+A second run changes nothing. After it writes, it reads the rules it handled and their filter rows back, and fails if one is not as intended. With
 `-o param1 check` it only reports, and `check_org_readiness` includes that report. **Read its output:** a rule that is missing, or has another priority or other filter rows, is
 reported as needing attention and left alone, and the run still succeeds. `-o param1 check,strict` fails on it.
 

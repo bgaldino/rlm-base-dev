@@ -110,7 +110,7 @@ class ActivateLedgerRuleFilters(FileBasedAnonymousApexTask):
         self._output = self._extract_script_output((result.get("result") or {}).get("logs") or "")
 
     def _run_task(self):
-        modes = {m.strip().lower() for m in (self.options.get("param1") or "").split(",")}
+        modes = {m.strip().lower() for m in (self.options.get("param1") or "").split(",")} - {""}
         org = getattr(self.org_config, "username", None)
         if org:  # without one, the parent refuses with its own message
             try:
@@ -131,7 +131,7 @@ class ActivateLedgerRuleFilters(FileBasedAnonymousApexTask):
         try:
             held, wrong = read_back(org, intended_state(self._output))
         except RuntimeError as exc:
-            raise CommandException(f"The rules were written but not read back: {exc}. Run this task again with "
+            raise CommandException(f"The run finished, but its result was not read back: {exc}. Run this task again with "
                                    "-o param1 check,strict.") from exc
         for line in held:
             self.logger.info(f"READ BACK {line}")
