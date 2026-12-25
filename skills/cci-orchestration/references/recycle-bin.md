@@ -45,8 +45,8 @@ python3 "<skill_dir>/scripts/empty_recycle_bin.py" --target-org <sf_alias_or_use
   every run, and on a scratch org step 35 of a build logs a warning. That is not a failed purge: the other
   objects are purged. Report the object and its code, so that the code can be added to the list.
 - **Without `--objects`** the script covers every object that is `queryable` and `undeletable` (the describe
-  flag for "has a Recycle Bin"): 508 on a bare 264 scratch org and 556 on a full default build, in
-  roughly 30 seconds.
+  flag for "has a Recycle Bin"): 508 on a bare scratch org and 556 on a full default build
+  [Measured: 2026-12-25, 264].
 - **Permissions.** Modify All Data purges every user's deleted records; otherwise only the running user's.
 - **Metadata** (deleted fields, objects) is not in the Recycle Bin; use `--purge-on-delete` on a destructive
   deploy instead.

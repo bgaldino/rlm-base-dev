@@ -328,7 +328,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     p.add_argument("--objects", action=Once,
                    help="Comma-separated sObjects to purge; default is every object with a Recycle Bin")
     p.add_argument("--exclude", action=Once,
-                   help="Comma-separated sObjects to leave alone; a misspelled name is ignored")
+                   help="Comma-separated sObjects whose own deleted records to keep; a misspelled name is ignored")
     p.add_argument("--api-version", action=Once, help="API version, e.g. 68.0 (default: org's latest)")
     p.add_argument("--execute", action="store_true", help="Actually purge; without it this only counts")
     args = p.parse_args(argv)

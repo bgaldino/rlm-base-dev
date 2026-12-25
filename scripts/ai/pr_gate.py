@@ -1033,7 +1033,7 @@ CHECKS = [
                   "tasks/rlm_manage_fulfillment_scope_cnfg.py",
                   "tasks/expression_set_schema.py", "tasks/rlm_community.py",
                   "scripts/expression_sets/", "skills/cci-orchestration/scripts/", "tasks/rlm_empty_recycle_bin.py",
-                  # tests/test_empty_recycle_bin.py checks the object names in this page's commands.
+                  # tests/test_empty_recycle_bin.py checks this page's object names and refusal codes.
                   "skills/cci-orchestration/references/recycle-bin.md",
                   "scripts/sf_token.py",
                   # todo 504: the shared sf --json error helper, and the scripts whose error
