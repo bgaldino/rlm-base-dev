@@ -137,15 +137,13 @@
       "in_matrix": false,
       "flag_overrides": {
         "quantumbit": false,
+        "qb": false,
         "badger": true,
-        "mfg_core": true
+        "mfg_core": true,
+        "mfg": true
       },
-      "tested": {
-        "release": "264",
-        "date": "2026-12-24",
-        "commit": "414e72397"
-      },
-      "notes": "The Badger brand and the manufacturing core (settings, fields, Apex, flows, access) on the manufacturing shape. The products are still the qb samples. No manufacturing pages or data."
+      "tested": null,
+      "notes": "The Badger brand, the manufacturing core (settings, fields, Apex, flows, access) and the manufacturing data in place of the qb samples, on the manufacturing shape. No manufacturing pages."
     }
   ]
 }

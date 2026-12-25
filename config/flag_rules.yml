@@ -22,15 +22,25 @@ rules:
       Billing Settings names the legal entity and the tax treatment that the tax data creates.
       Turn tax on, or turn billing off.
 
-  - id: billing-needs-qb
+  - id: billing-needs-data
     severity: error
-    when: {billing: true, refresh: false}
+    when: {billing: true, refresh: false, mfg: false}
     needs: {qb: true}
     fails_at: prepare_billing/deploy_billing_id_settings
     basis: derived
     message: >-
-      Billing Settings names a billing treatment that the qb billing data creates.
-      Turn qb on, or turn billing off.
+      Billing Settings names a billing treatment that the qb or the manufacturing billing data creates.
+      Turn qb or mfg on, or turn billing off.
+
+  - id: sample-data-needs-data
+    severity: error
+    when: {sample_data: true, refresh: false, mfg: false}
+    needs: {qb: true}
+    fails_at: prepare_scratch/insert_scratch_data
+    basis: measured
+    message: >-
+      The sample accounts use currencies that the qb or the manufacturing pricing data creates.
+      Turn qb or mfg on, or turn sample_data off.
 
   - id: ux-needs-billing
     severity: error
@@ -122,6 +132,16 @@ rules:
       The manufacturing permission set grants two configurator fields, on quote and order lines, that
       ship with constraints. Turn constraints on, or turn mfg_core off.
 
+  - id: mfg-needs-mfg-core
+    severity: error
+    when: {mfg: true, dro: true}
+    needs: {mfg_core: true}
+    fails_at: prepare_manufacturing/insert_mfg_dro_data
+    basis: derived
+    message: >-
+      Two steps of the manufacturing fulfillment data name flows that ship with mfg_core.
+      Turn mfg_core on, or turn mfg or dro off.
+
   # ── Warnings: printed, and the build goes on ───────────────────────────────
   - id: portal-needs-billing
     severity: warning
@@ -150,14 +170,14 @@ rules:
     message: >-
       The partner site content will not be deployed: it needs prm and tso on.
 
-  - id: search-needs-qb
+  - id: search-needs-data
     severity: warning
-    when: {index_and_search: true}
+    when: {index_and_search: true, mfg: false}
     needs: {qb: true}
     fails_at: prepare_pricing_discovery/configure_search_index
     basis: derived
     message: >-
-      Product search will not be configured: it needs qb on.
+      Product search will not be configured: it needs qb or mfg on.
 
   - id: plan-active-needs-plans
     severity: warning
