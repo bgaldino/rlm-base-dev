@@ -726,11 +726,11 @@ def cmd_orchestrate(args):
               f"(up to {args.passes} passes, {args.interval}s apart)")
         started = time.monotonic()
         # One pass is not enough: it returns long before the jobs it starts are done. (On
-        # the seven runs whose job times were compared, 2026-12-24 and 25, pass 1's own
-        # chain aggregated the journals; the later passes only repeated Create Empty
-        # Summaries. That is two orgs and 2 to 11 journals, not proof that a later pass is
-        # never needed. By the time a stall is reported three passes have run and their
-        # jobs have ended.)
+        # all eight measured runs whose journals cleared, 2026-12-24 and 25, pass 1's
+        # own chain aggregated them; the later passes only repeated Create Empty Summaries.
+        # That is three orgs and 2 to 11 journals, not proof that a later pass is never
+        # needed. By the time a stall is reported three passes have run and their jobs have
+        # ended.)
         #
         # Once a pass has left no journal pending, STOP re-running orchestration
         # and only poll the rating jobs. Each startOrchestration call starts the DPE
