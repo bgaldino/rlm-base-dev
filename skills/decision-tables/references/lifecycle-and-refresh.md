@@ -230,8 +230,8 @@ Their sources change only by admin edits: rates, qualification rules, tax setup.
    a custom object sold, `BindingObjectRateCardEntry` held 46 rows after 12 bound sales
    [Measured: 2026-12-24, 264, fresh Enterprise scratch, read after the sales]. The rows came
    with the sales; the count before the first sale was not read. That object is the source of
-   `Binding_Object_Rate_Decision_Table_V2`, the one of the three that reads `RateCardEntry`,
-   and of the two Rate Card Entry Resolution tables; their lookup contents were not read.
+   `Binding_Object_Rate_Decision_Table_V2`, the only one of the three whose own source object
+   now has rows, and of the two Rate Card Entry Resolution tables; their lookup contents were not read.
    `Binding_Object_Tier_based_Rate_Adjustment_V2`, `Binding_Object_Volume_based_Rate_Adjustment_V2`
    and `Binding_Object_Rate_Adjustment_Resolution_Entries` have `BindingObjectRateAdjustment` as
    their source, which held 0 rows after the same sales. All six read Fresh afterwards, each
