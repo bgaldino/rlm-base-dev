@@ -7,6 +7,9 @@
         <locationY>242</locationY>
         <actionName>c:OpenSObject</actionName>
         <actionType>component</actionType>
+        <faultConnector>
+            <targetReference>Refresh_Page_Error</targetReference>
+        </faultConnector>
         <flowTransactionModel>CurrentTransaction</flowTransactionModel>
         <inputParameters>
             <name>SObject</name>
@@ -56,6 +59,9 @@
         <connector>
             <targetReference>refresh_SA_Page</targetReference>
         </connector>
+        <faultConnector>
+            <targetReference>Activation_Error</targetReference>
+        </faultConnector>
         <filterLogic>and</filterLogic>
         <filters>
             <field>Id</field>
@@ -72,6 +78,40 @@
         </inputAssignments>
         <object>SalesAgreement</object>
     </recordUpdates>
+    <screens>
+        <description>Shows why the sales agreement could not be activated.</description>
+        <name>Activation_Error</name>
+        <label>Activation Error</label>
+        <locationX>0</locationX>
+        <locationY>0</locationY>
+        <allowBack>false</allowBack>
+        <allowFinish>true</allowFinish>
+        <allowPause>false</allowPause>
+        <fields>
+            <name>Activation_Error_Message</name>
+            <fieldText>&lt;p&gt;&lt;strong&gt;The sales agreement was not activated.&lt;/strong&gt;&lt;/p&gt;&lt;p&gt;{!$Flow.FaultMessage}&lt;/p&gt;&lt;p&gt;Nothing was saved, so you can try again once the problem is fixed.&lt;/p&gt;</fieldText>
+            <fieldType>DisplayText</fieldType>
+        </fields>
+        <showFooter>true</showFooter>
+        <showHeader>true</showHeader>
+    </screens>
+    <screens>
+        <description>The activation is already saved here: only the page refresh failed.</description>
+        <name>Refresh_Page_Error</name>
+        <label>Refresh Page Error</label>
+        <locationX>0</locationX>
+        <locationY>0</locationY>
+        <allowBack>false</allowBack>
+        <allowFinish>true</allowFinish>
+        <allowPause>false</allowPause>
+        <fields>
+            <name>Refresh_Page_Error_Message</name>
+            <fieldText>&lt;p&gt;&lt;strong&gt;The sales agreement was activated, but its page could not be refreshed.&lt;/strong&gt;&lt;/p&gt;&lt;p&gt;{!$Flow.FaultMessage}&lt;/p&gt;&lt;p&gt;Reload the page to see the new status.&lt;/p&gt;</fieldText>
+            <fieldType>DisplayText</fieldType>
+        </fields>
+        <showFooter>true</showFooter>
+        <showHeader>true</showHeader>
+    </screens>
     <start>
         <locationX>50</locationX>
         <locationY>0</locationY>

@@ -68,6 +68,9 @@
         <locationY>674</locationY>
         <actionName>c:OpenSObject</actionName>
         <actionType>component</actionType>
+        <faultConnector>
+            <targetReference>Open_Order_Error</targetReference>
+        </faultConnector>
         <flowTransactionModel>CurrentTransaction</flowTransactionModel>
         <inputParameters>
             <name>SObject</name>
@@ -285,6 +288,23 @@
                     <stringValue>12</stringValue>
                 </width>
             </styleProperties>
+        </fields>
+        <showFooter>true</showFooter>
+        <showHeader>true</showHeader>
+    </screens>
+    <screens>
+        <description>The order is already saved here: only opening its page failed.</description>
+        <name>Open_Order_Error</name>
+        <label>Open Order Error</label>
+        <locationX>0</locationX>
+        <locationY>0</locationY>
+        <allowBack>false</allowBack>
+        <allowFinish>true</allowFinish>
+        <allowPause>false</allowPause>
+        <fields>
+            <name>Open_Order_Error_Message</name>
+            <fieldText>&lt;p&gt;&lt;strong&gt;The order was created, but it could not be opened.&lt;/strong&gt;&lt;/p&gt;&lt;p&gt;{!$Flow.FaultMessage}&lt;/p&gt;&lt;p&gt;Open it from the Orders list.&lt;/p&gt;</fieldText>
+            <fieldType>DisplayText</fieldType>
         </fields>
         <showFooter>true</showFooter>
         <showHeader>true</showHeader>

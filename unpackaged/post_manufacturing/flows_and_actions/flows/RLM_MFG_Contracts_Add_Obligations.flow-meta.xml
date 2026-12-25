@@ -2,6 +2,20 @@
 <Flow xmlns="http://soap.sforce.com/2006/04/metadata">
     <apiVersion>68.0</apiVersion>
     <areMetricsLoggedToDataCloud>false</areMetricsLoggedToDataCloud>
+    <assignments>
+        <description>Terminal fault sink. This flow runs after save on the contract being created, so an unhandled fault would undo the contract itself because one of its default obligations or copied fields could not be saved. Every earlier element sends its fault to the next element, so one failure does not stop the others. Nothing durable is written and no user is told: to find a failure, look for a contract with a source quote and fewer than five obligations, or one without the quote&apos;s name.</description>
+        <name>Absorb_Obligation_Fault</name>
+        <label>Absorb Obligation Fault</label>
+        <locationX>0</locationX>
+        <locationY>0</locationY>
+        <assignmentItems>
+            <assignToReference>obligationFaultMessage</assignToReference>
+            <operator>Assign</operator>
+            <value>
+                <elementReference>$Flow.FaultMessage</elementReference>
+            </value>
+        </assignmentItems>
+    </assignments>
     <environments>Default</environments>
     <interviewLabel>Contracts - Add Obligations {!$Flow.CurrentDateTime}</interviewLabel>
     <label>RLM MFG - Contracts Add Obligations</label>
@@ -32,6 +46,9 @@
         <connector>
             <targetReference>Copy_2_of_Regulatory_Compliance_and_SDS_Obligation</targetReference>
         </connector>
+        <faultConnector>
+            <targetReference>Copy_2_of_Regulatory_Compliance_and_SDS_Obligation</targetReference>
+        </faultConnector>
         <inputAssignments>
             <field>AssigneeUserId</field>
             <value>
@@ -85,6 +102,9 @@
         <connector>
             <targetReference>Copy_2_of_Safety_Handling_and_Compliance</targetReference>
         </connector>
+        <faultConnector>
+            <targetReference>Copy_2_of_Safety_Handling_and_Compliance</targetReference>
+        </faultConnector>
         <inputAssignments>
             <field>AssigneeUserId</field>
             <value>
@@ -135,6 +155,9 @@
         <label>Payment and Acceptance Obligation</label>
         <locationX>0</locationX>
         <locationY>0</locationY>
+        <faultConnector>
+            <targetReference>Absorb_Obligation_Fault</targetReference>
+        </faultConnector>
         <inputAssignments>
             <field>AssigneeUserId</field>
             <value>
@@ -188,6 +211,9 @@
         <connector>
             <targetReference>Copy_1_of_Product_Conformance</targetReference>
         </connector>
+        <faultConnector>
+            <targetReference>Copy_1_of_Product_Conformance</targetReference>
+        </faultConnector>
         <inputAssignments>
             <field>AssigneeUserId</field>
             <value>
@@ -241,6 +267,9 @@
         <connector>
             <targetReference>Product_Conformance</targetReference>
         </connector>
+        <faultConnector>
+            <targetReference>Product_Conformance</targetReference>
+        </faultConnector>
         <inputAssignments>
             <field>AssigneeUserId</field>
             <value>
@@ -295,6 +324,9 @@
         <connector>
             <targetReference>Service_Availability_Commitment</targetReference>
         </connector>
+        <faultConnector>
+            <targetReference>Service_Availability_Commitment</targetReference>
+        </faultConnector>
         <inputAssignments>
             <field>BillingCity</field>
             <value>
@@ -376,4 +408,12 @@
         <triggerType>RecordAfterSave</triggerType>
     </start>
     <status>Active</status>
+    <variables>
+        <description>Holds the fault message of the last obligation, so the fault is handled and the contract is still created. Deliberately not an output and not saved anywhere.</description>
+        <name>obligationFaultMessage</name>
+        <dataType>String</dataType>
+        <isCollection>false</isCollection>
+        <isInput>false</isInput>
+        <isOutput>false</isOutput>
+    </variables>
 </Flow>

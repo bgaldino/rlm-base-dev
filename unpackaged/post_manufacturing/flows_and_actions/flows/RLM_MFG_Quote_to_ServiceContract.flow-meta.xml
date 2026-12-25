@@ -329,6 +329,9 @@
         <label>Create Contract Line Item</label>
         <locationX>176</locationX>
         <locationY>1856</locationY>
+        <faultConnector>
+            <targetReference>Roll_Back_Service_Contract</targetReference>
+        </faultConnector>
         <inputReference>ContractLineVar</inputReference>
     </recordCreates>
     <recordCreates>
@@ -339,6 +342,9 @@
         <connector>
             <targetReference>Create_Contract_Line_Item</targetReference>
         </connector>
+        <faultConnector>
+            <targetReference>Roll_Back_Service_Contract</targetReference>
+        </faultConnector>
         <inputReference>EntitlementCollection</inputReference>
     </recordCreates>
     <recordCreates>
@@ -349,6 +355,9 @@
         <connector>
             <targetReference>For_each_quote_line_entitlement</targetReference>
         </connector>
+        <faultConnector>
+            <targetReference>Roll_Back_Service_Contract</targetReference>
+        </faultConnector>
         <inputAssignments>
             <field>AccountId</field>
             <value>
@@ -572,6 +581,16 @@
         <object>PricebookEntry</object>
         <storeOutputAutomatically>true</storeOutputAutomatically>
     </recordLookups>
+    <recordRollbacks>
+        <description>Undoes everything since the Service Contract Details screen. A handled fault keeps the records already created, so without this a failed entitlement or contract line would leave an incomplete service contract.</description>
+        <name>Roll_Back_Service_Contract</name>
+        <label>Roll Back Service Contract</label>
+        <locationX>0</locationX>
+        <locationY>0</locationY>
+        <connector>
+            <targetReference>Service_Contract_Creation_Error</targetReference>
+        </connector>
+    </recordRollbacks>
     <screens>
         <name>Service_Contract_Details</name>
         <label>Service Contract Details</label>
@@ -771,6 +790,23 @@
                     <stringValue>12</stringValue>
                 </width>
             </styleProperties>
+        </fields>
+        <showFooter>true</showFooter>
+        <showHeader>true</showHeader>
+    </screens>
+    <screens>
+        <description>Shows why the service contract, its entitlements or its contract line could not be created.</description>
+        <name>Service_Contract_Creation_Error</name>
+        <label>Service Contract Creation Error</label>
+        <locationX>0</locationX>
+        <locationY>0</locationY>
+        <allowBack>false</allowBack>
+        <allowFinish>true</allowFinish>
+        <allowPause>false</allowPause>
+        <fields>
+            <name>Service_Contract_Creation_Error_Message</name>
+            <fieldText>&lt;p&gt;&lt;strong&gt;The service contract was not created.&lt;/strong&gt;&lt;/p&gt;&lt;p&gt;{!$Flow.FaultMessage}&lt;/p&gt;&lt;p&gt;Nothing was saved, so you can try again once the problem is fixed.&lt;/p&gt;</fieldText>
+            <fieldType>DisplayText</fieldType>
         </fields>
         <showFooter>true</showFooter>
         <showHeader>true</showHeader>

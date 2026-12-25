@@ -2,6 +2,34 @@
 <Flow xmlns="http://soap.sforce.com/2006/04/metadata">
     <apiVersion>68.0</apiVersion>
     <areMetricsLoggedToDataCloud>false</areMetricsLoggedToDataCloud>
+    <assignments>
+        <description>Returns the failure to Dynamic Revenue Orchestrator through the auto task output variables. Handling the fault without setting isSuccess to false would let the fulfillment step complete with no work order.</description>
+        <name>Fail_Create_Work_Order</name>
+        <label>Fail Create Work Order</label>
+        <locationX>0</locationX>
+        <locationY>0</locationY>
+        <assignmentItems>
+            <assignToReference>isSuccess</assignToReference>
+            <operator>Assign</operator>
+            <value>
+                <booleanValue>false</booleanValue>
+            </value>
+        </assignmentItems>
+        <assignmentItems>
+            <assignToReference>fulfillmentStepErrorCode</assignToReference>
+            <operator>Assign</operator>
+            <value>
+                <stringValue>RLM_MFG_WORK_ORDER_FAULT</stringValue>
+            </value>
+        </assignmentItems>
+        <assignmentItems>
+            <assignToReference>fulfillmentStepErrorMessage</assignToReference>
+            <operator>Assign</operator>
+            <value>
+                <elementReference>$Flow.FaultMessage</elementReference>
+            </value>
+        </assignmentItems>
+    </assignments>
     <description>V2</description>
     <environments>Default</environments>
     <interviewLabel>RLM - Create Work Order - DRO {!$Flow.CurrentDateTime}</interviewLabel>
@@ -30,6 +58,9 @@
         <label>Create Work Order</label>
         <locationX>176</locationX>
         <locationY>134</locationY>
+        <faultConnector>
+            <targetReference>Fail_Create_Work_Order</targetReference>
+        </faultConnector>
         <inputAssignments>
             <field>AccountId</field>
             <value>
@@ -99,5 +130,32 @@
         <isCollection>false</isCollection>
         <isInput>true</isInput>
         <isOutput>false</isOutput>
+    </variables>
+    <variables>
+        <description>Auto task output: false tells Dynamic Revenue Orchestrator that the fulfillment step failed.</description>
+        <name>isSuccess</name>
+        <dataType>Boolean</dataType>
+        <isCollection>false</isCollection>
+        <isInput>false</isInput>
+        <isOutput>true</isOutput>
+        <value>
+            <booleanValue>true</booleanValue>
+        </value>
+    </variables>
+    <variables>
+        <description>Auto task output: the error code a fallout rule can match.</description>
+        <name>fulfillmentStepErrorCode</name>
+        <dataType>String</dataType>
+        <isCollection>false</isCollection>
+        <isInput>false</isInput>
+        <isOutput>true</isOutput>
+    </variables>
+    <variables>
+        <description>The fault message of the failed work order.</description>
+        <name>fulfillmentStepErrorMessage</name>
+        <dataType>String</dataType>
+        <isCollection>false</isCollection>
+        <isInput>false</isInput>
+        <isOutput>true</isOutput>
     </variables>
 </Flow>
