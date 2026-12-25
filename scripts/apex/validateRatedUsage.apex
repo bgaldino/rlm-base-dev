@@ -271,6 +271,7 @@ if (inScope.isEmpty()) {
     // asset let one target's drawdown vouch for another's. Every asset bound to the target
     // counts, because a pack's own bucket is what absorbs an anchor's usage, and so does a
     // commitment linked to the target or to one of those assets: it is never bound itself.
+    // A commitment linked to several targets counts for each of them.
     List<UsageRatableSummary> zeroOverage = new List<UsageRatableSummary>();
     Set<Id> zeroTargetIds = new Set<Id>();
     for (UsageRatableSummary r : settled) {
@@ -351,7 +352,7 @@ if (inScope.isEmpty()) {
         problems.add('UsageRatableSummary amount != overage quantity x net unit rate: '
             + String.join(mismatched, '; '));
     } else if (checkedRows > 0) {
-        passed.add('all ' + checkedRows + ' settled rated summaries price at overage x net unit rate');
+        passed.add('all ' + checkedRows + ' settled summaries with overage price at overage x net unit rate');
     }
 }
 
@@ -460,6 +461,7 @@ for (Id anchorAssetId : anchorToCommitments.keySet()) {
         // to one, or an anchor with a pack bound to it, anchorConsumed misses what the others drew.
         Boolean orderReadable = anchorTargetId == anchorAssetId && qbAssetIds.contains(anchorAssetId)
             && assetsPerTarget.get(anchorAssetId) == 1;
+        Boolean wrongOrder = orderReadable && anchorConsumed > 0 && commitBalance > 0;
         if (commitConsumed > 0 && !orderReadable) {
             orderUnread.add(acct + ': ' + commitSku);
         } else if (commitConsumed > 0) {
@@ -485,11 +487,11 @@ for (Id anchorAssetId : anchorToCommitments.keySet()) {
                 unapplied.add(acct + ': ' + overageRows + ' settled anchor summar(ies) on '
                     + 'resources the commitment covers rated overage while linked commitment '
                     + commitSku + ' drew nothing');
-            } else {
+            } else if (!wrongOrder) {
                 idlePairs++;
             }
         }
-        if (orderReadable && anchorConsumed > 0 && commitBalance > 0) {
+        if (wrongOrder) {
             drawOrder.add(acct + ': anchor grant drew ' + anchorConsumed
                 + ' while linked commitment ' + commitSku + ' still had ' + commitBalance + ' available');
         }

@@ -299,7 +299,7 @@ write below, as `N0`.
   (`T0` is the UTC time before the run): any row is a stop and a failure to investigate
   ([verification.md](references/verification.md)), not one to wait out. Then run `validateRatedUsage.apex` with `USAGE_PERIOD_START`/`USAGE_PERIOD_END` set
   to the period you recorded. It throws on any failure, so a clean run means no journal is left `Pending`
-  and every `TotalAmount` equals `OverageQuantity x NetUnitRate`. It is scoped to the QuantumBit SKUs and
+  and every row with overage has `TotalAmount` = `OverageQuantity x NetUnitRate`. Read its `NOT CHECKED` lines too. It is scoped to the QuantumBit SKUs and
   that window; rows outside both are not checked.
 - **Reset** (`clearUsageData.apex`, `RLM_AccountUtilities`). Wait for: none, but re-run while the log shows `STOPPED EARLY` (the DML row budget was spent), at most about 5 times. Read
   the `CLEAR: remaining` debug line, or `SELECT COUNT()` on `TransactionJournal`, `UsageSummary` and

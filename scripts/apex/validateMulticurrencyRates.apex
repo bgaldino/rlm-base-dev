@@ -446,7 +446,7 @@ if (!arces.isEmpty()) {
     }
     if (!single.isEmpty()) {
         notChecked.add('AssetRateCardEntry shape across assets for ' + String.join(single, ', ')
-            + ' -- one asset each, nothing to compare');
+            + ' -- one asset each with such rows, nothing to compare');
     }
     List<String> shapeGaps = new List<String>();
     for (String sku : countsBySku.keySet()) {
