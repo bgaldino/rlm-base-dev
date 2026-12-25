@@ -263,7 +263,7 @@
     <synchronousProcessThreshold>0.0</synchronousProcessThreshold>
     <targetOutputFileName>Badger_Contract(Version 1)</targetOutputFileName>
     <type>Transform</type>
-    <uniqueName>tfContract_1</uniqueName>
+    <uniqueName>RLMMFGPriceContractTransform_1</uniqueName>
     <versionNumber>1.0</versionNumber>
     <xmlDeclarationRemoved>false</xmlDeclarationRemoved>
 </OmniDataTransform>

@@ -142,8 +142,8 @@ success line is not the check.
   Wait for: none. `sf data query --target-org <sf_alias_or_username> -q "SELECT Name, Type, IsActive FROM OmniDataTransform WHERE Name IN ('<extract>','<transform>')"`
   must return one row each with `IsActive` true, then `python scripts/docgen/docgen_odt_validate.py <odt> --org <sf_alias_or_username>`
   reports no null or duplicate items. The lint reads the org only and does not compare items with
-  the repo file: for a deploy, retrieve the ODT (*Deployment & Repo Integration* below) and diff it with the file under
-  `unpackaged/post_docgen/omniDataTransforms/`; to compare two ODTs in the same org use `docgen_odt_compare.py` (it takes one `--org`, not two).
+  the repo file: for a deploy, retrieve the ODT (*Deployment & Repo Integration* below) and diff it with the file in its
+  bundle's `omniDataTransforms/`; to compare two ODTs in the same org use `docgen_odt_compare.py` (it takes one `--org`, not two).
 - **`prepare_docgen`** (deploy, ODT seed, template activation, binary fix, context apply). Wait for:
   none. Also run `python scripts/context_service/definition/diff_context.py --target-org <sf_alias_or_username> --plan-file datasets/context_plans/DocGen/manifest.json` (no `-` rows, no unexplained `~` rows) and
   `SELECT PermissionSet.Name, Assignee.Username FROM PermissionSetAssignment WHERE PermissionSet.Name = 'RLM_DocGen'` for the build user (and the sales rep persona user once `prepare_personas` has run). Run the template and ODT checks above for each template and ODT the flow ships; the

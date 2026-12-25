@@ -352,6 +352,10 @@ class Wiring(unittest.TestCase):
         def mappers(folder):
             return {path.name.rsplit("_", 1)[0] for path in (folder / "omniDataTransforms").glob("*.rpt-meta.xml")}
         self.assertFalse(mappers(bundle) & mappers(shared), "a copy here would replace the shared mapper")
+        for path in (bundle / "omniDataTransforms").glob("*.rpt-meta.xml"):
+            text, stem = path.read_text(encoding="utf-8"), path.name.removesuffix(".rpt-meta.xml")
+            self.assertEqual(re.findall(r"<uniqueName>(.*?)<", text), [stem])
+            self.assertEqual(set(re.findall(r"<name>(.*?)<", text)), {stem.rsplit("_", 1)[0]})
         used = set(re.findall(r"<(?:extract|mapper)OmniDataTransformName>(.*?)<", "".join(metas)))
         self.assertLessEqual(used, mappers(bundle) | mappers(shared))
 
@@ -363,6 +367,10 @@ class Wiring(unittest.TestCase):
             mapper = re.search(r"<mapperOmniDataTransformName>(.*?)<", meta).group(1)
             source, = [p for root in (bundle, shared) for p in (root / "omniDataTransforms").glob(f"{mapper}_*.rpt-meta.xml")]
             given = set(re.findall(r"<outputFieldName>(.*?)<", source.read_text(encoding="utf-8")))
+            if mapper == "RLMMFGPriceContractTransform":
+                extract = (bundle / "omniDataTransforms/RLMMFGPriceContractExtract_1.rpt-meta.xml").read_text(encoding="utf-8")
+                reads = set(re.findall(r"<inputFieldName>(.*?)<", source.read_text(encoding="utf-8")))
+                self.assertEqual(reads - set(re.findall(r"<outputFieldName>(.*?)<", extract)), set())
             with zipfile.ZipFile(path) as doc:
                 parts = {name: doc.read(name).decode("utf-8") for name in doc.namelist() if name.endswith(".xml")}
             asked = set()
@@ -385,7 +393,7 @@ class Wiring(unittest.TestCase):
                 self.assertEqual({t.split(":")[0] for t in asked if t.startswith("IF_")} - given, set())
                 self.assertEqual(set(re.search(r"<tokenList>(.*?)<", meta).group(1).split(",")), asked)
                 self.assertFalse([n for n in parts if "comments" in n or n.endswith("people.xml")])
-                self.assertFalse([n for n, xml in parts.items() if re.search(r"<w:(ins|del|moveFrom|moveTo)\b", xml)])
+                self.assertFalse([n for n, xml in parts.items() if re.search(r"<w:(ins|del|moveFrom|moveTo)\b|w:author=", xml)])
                 for field in ("dc:creator", "cp:lastModifiedBy"):
                     self.assertRegex(parts["docProps/core.xml"], rf"<{field}(/>|></{field}>)")
 
