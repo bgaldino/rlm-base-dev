@@ -96,7 +96,7 @@ Overlay JSON (Connect): the same, with `advancedCondition` as an object and `pla
 | Procedure | Group (examples) | Purpose |
 |---|---|---|
 | RLM_DefaultPricingProcedure | `Calculatecostandmarginforpricedlines` | filter `ItemUnitCost__std IsNotNull`, then cost/margin formula |
-| RLM_DefaultPricingProcedure | `Applyproratedpricingtoevergreenlines` | evergreen + partial proration + end date set |
+| RLM_DefaultPricingProcedure | `Applyproratedpricingtoevergreenlines` | evergreen + partial proration + transient end date (`itemTransientEndDate`) set |
 | RLM_DefaultPricingProcedure | `Setpricingdateforlineswithcontractpricing` | `IsContracted` true and `PricingDate IsNull` |
 | RLM_DefaultPricingProcedure | `ApplyHeaderPriceOverride`, `ApplyPercentageBasedHeaderDiscount` | header discount branches |
 

@@ -33,7 +33,7 @@ cost book entries itself, only the decision table over them. [Platform behaviour
 
 Permission: Salesforce Pricing Design Time User. [Help]
 
-1. App Launcher > search **Cost Books** > New (the Price Management app has no Cost Books tab, though Help's path goes through it [Measured: 2026-12-24, 264, used Enterprise scratch build]). Name, validity date range, optionally mark as default. Save. [Help] The form requires Effective From [Measured: 2026-12-24, 264, used Enterprise scratch build].
+1. App Launcher > search **Cost Books** [inferred: the list was opened by its address, not by searching] > New. Help's path is App Launcher > Price Management > Cost Books > New [Help], but that app had no Cost Books tab [Measured: 2026-12-24, 264, used Enterprise scratch build]. Name, validity date range, optionally mark as default. Save. [Help] The form requires Effective From [Measured: 2026-12-24, 264, used Enterprise scratch build].
 2. From the cost book: Related tab > Cost Book Entry > New. Product (each cost factor is a product record), cost, cost currency, date range, optional description. Save. [Help]
 3. Optional: link the book to a price book via the Cost Book field on the price book layout ([price-books.md](./price-books.md#set-it-up)).
 4. For pricing to read it: a decision table over `CostBookEntry`, mapped to the pricing recipe, then refreshed (below).

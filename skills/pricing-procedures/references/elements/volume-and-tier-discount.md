@@ -190,7 +190,7 @@ of that export.
 |---|---|
 | Cumulative quantity across quotes or orders? | Supported only through a pricing contract with aggregation strategy Cumulative (asset-based aggregate), or Simulate input. No cross-quote sum otherwise. [Help] |
 | Two Volume rows matching one line? | Not supported: `DUPLICATE_VALUE_FOUND_IN_LOOKUP`. The Builder does not offer Output Resolution here. [Platform behaviour, traced] |
-| Choose Range vs Slab to change Tier math? | No effect on Tier or on Volume with percentage tiers; pick the element instead. Contract tiers were not measured. [Measured: 2026-12-24, 264, used Enterprise scratch build] |
+| Choose Range vs Slab to change Tier math? | No effect on Tier or on Volume with percentage tiers on one product; pick the element instead. Contract tiers were not measured. [Measured: 2026-12-24, 264, used Enterprise scratch build] |
 | Slab-style (graduated) pricing with Volume? | No: Volume prices the whole quantity at one row. Use Tier Discount. [Platform behaviour, traced] |
 | Different rate per band with Tier? | Yes, each band has its own type and value (mixing Percentage, Amount and Override across bands works). [Platform behaviour, traced] |
 | Open-ended top band? | Yes: leave Upper Bound empty on the Tier table. [Platform behaviour, traced] |

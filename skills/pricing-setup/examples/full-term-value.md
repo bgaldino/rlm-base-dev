@@ -15,7 +15,8 @@ shipped procedure assigns it a term count of 1 through `EvergreenPricingTermCoun
 (see [../references/proration-and-selling-models.md → Default term counts](../references/proration-and-selling-models.md#default-term-counts)).
 So a monthly support line counts one month in the quote total [Measured: 2026-11-11, 264, scratch]. Don't raise the
 Evergreen term count to get a full-term figure: it reprices every Evergreen line that takes its
-count from there.
+count from there (the shipped price step multiplies by `PricingTermCount` [Repo]; the page's value reaches only lines in a
+Proration step [Platform behaviour, traced]).
 Compute the full-term value in fields of its own.
 
 ## Prerequisite
