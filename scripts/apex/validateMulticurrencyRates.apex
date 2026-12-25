@@ -176,15 +176,11 @@ for (ProductUsageResourcePolicy p : [
     packWithPolicy.add(p.ProductUsageResource.Product.StockKeepingUnit);
 }
 // 3b. A COMMITMENT product's PURP may carry ONLY a UsageCommitmentPolicy. Setting
-//     either period field fails with INVALID_INPUT ("This field must be empty when
-//     the product associated with the product usage resource is one of the
-//     commitment usage model types"), and SFDMU drops the row silently -- this is
-//     the exact defect this PR was opened to fix, where 10 PURP rows failed to load
-//     on every build and nothing reported it.
+//     either period field fails with INVALID_INPUT, and SFDMU drops the row silently: 10
+//     PURP rows once failed to load on every build and nothing reported it.
 //
-//     The offline CSV invariant proves the SHIPPED DATA is shaped correctly; it
-//     cannot prove the rows actually landed. Only a live query can, which is why
-//     this check has to exist here as well.
+//     The offline CSV invariant proves the shipped data's shape; only a live query
+//     proves the rows landed.
 Set<String> COMMITMENT_MODELS = new Set<String>{
     'Commit', 'CommitmentQuantity', 'CommitmentSpend'
 };
@@ -223,11 +219,9 @@ if (!commitWithPeriods.isEmpty()) {
 // leaves that SKU present and passes, while the two uncovered resources silently
 // go undiscounted. Diff the EXPECTED set against what actually carries a policy.
 //
-// Covers ANCHOR as well as commitment products. The PURP Anchor load failure this
-// PR fixed (a missing required RatingFrequencyPolicy.Name rejected the Anchor rows)
-// is exactly this shape, and a commitment-only check cannot see the very bug it
-// shipped alongside. Pack is excluded deliberately: the platform REJECTS a PURP on a
-// Pack, so absence there is correct -- check 3 above asserts the opposite.
+// Covers ANCHOR as well as commitment products: a missing required
+// RatingFrequencyPolicy.Name once rejected the Anchor rows in exactly this shape. Pack is
+// excluded: the platform REJECTS a PURP on a Pack, as check 3 above asserts.
 Set<String> RATED_MODELS = new Set<String>(COMMITMENT_MODELS);
 RATED_MODELS.add('Anchor');
 Set<String> allPurpKeys = new Set<String>();

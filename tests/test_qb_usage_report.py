@@ -156,4 +156,11 @@ _, soql, bound = run_rated(["001A"], ["O'Brien"])
 check("an apostrophe in the account name is escaped in both queries",
       all(q.endswith("Account.Name = 'O\\'Brien'") for q in (soql, bound)), soql + bound)
 
+print("validator size")
+for name in ("validateRatedUsage", "validateMulticurrencyRates"):
+    size = len((REPO / f"scripts/apex/{name}.apex").read_text(encoding="utf-8"))
+    # The org refused a 32,7xx-character copy ("Script too large") and ran a 31,2xx one (264,
+    # 2026-12-24). The margin leaves room for the edited dates and one more account filter.
+    check(f"{name}.apex leaves room under the anonymous Apex limit", size <= 31000, f"{size} characters")
+
 sys.exit(harness.finish())

@@ -2,11 +2,12 @@
 // run scripts/apex/consumeUsageProfile.apex (or consumeUsageAllCurrencies.apex)
 // first, wait for the orchestration to finish, then run this.
 //
-// The consume scripts record usage and start the asynchronous orchestration; on
-// their own they prove only that journals were written. This script is the
-// assertion half -- it checks that the journals actually became rated amounts,
-// that the amounts are arithmetically right, and that a linked commitment drew
-// down before the anchor grant.
+// The consume scripts only record usage and start the asynchronous orchestration. This
+// is the assertion half: the journals became rated amounts, the amounts are
+// arithmetically right, and a linked commitment drew down before the anchor grant.
+//
+// Keep this file well under 32,000 characters: anonymous Apex over the limit is refused
+// ("Script too large"). tests/test_qb_usage_report.py checks it.
 //
 // SCOPING. Every query is scoped to the QuantumBit assets and to the period the
 // journals under test actually cover. An unrelated product's pending journal, or
@@ -33,11 +34,9 @@ Set<String> QB_USAGE_SKUS = new Set<String>{
 // ⚠ THE RUN UNDER TEST. Set these to the period the consume script recorded into
 // (consumeUsageProfile.apex USAGE_DATE / consumeUsageAllCurrencies.apex USAGE_DATE).
 //
-// Without an explicit window this validator picks up EVERY historical journal for
-// the QuantumBit assets: a pending journal left by an earlier demo fails a clean
-// run, and old rated summaries satisfy the arithmetic while the usage just
-// uploaded never rated at all. Deriving the window from the journals themselves
-// does not help -- it then spans all prior runs by construction.
+// Without an explicit window a pending journal left by an earlier demo fails a clean run,
+// and old rated summaries satisfy the arithmetic while the usage just uploaded never
+// rated. Deriving the window from the journals would span all prior runs.
 final Date USAGE_PERIOD_START = Date.newInstance(2026, 6, 1);
 final Date USAGE_PERIOD_END   = Date.newInstance(2026, 6, 30);
 
@@ -80,11 +79,9 @@ Set<Id> qbTargetIds = new Set<Id>(targetByAsset.values());
 // is the signature of the most common failure: its period's UsageSummary had
 // already reached RatableSummaryComplete, which NEVER reopens, so the usage is
 // stranded permanently with no error reported anywhere.
-// Bounded by the DECLARED window, not by whatever history exists. TransactionJournal
-// .StartDate is a Datetime, so the bounds are expanded to cover the whole end day.
-// GMT, not newInstance(): billing-period boundaries are stored as UTC midnights, while
-// newInstance() builds in the RUNNING USER's timezone. On a GMT-7 org that shifts the
-// window 7h and it selects the NEXT period instead of the declared one.
+// Bounded by the DECLARED window. StartDate is a Datetime, so the bounds cover the whole
+// end day, and in GMT: billing-period boundaries are UTC midnights, while newInstance()
+// uses the RUNNING USER's timezone and could select the next period.
 Datetime windowFrom = Datetime.newInstanceGmt(USAGE_PERIOD_START, Time.newInstance(0, 0, 0, 0));
 Datetime windowTo   = Datetime.newInstanceGmt(USAGE_PERIOD_END.addDays(1), Time.newInstance(0, 0, 0, 0));
 
@@ -107,14 +104,15 @@ if (journals.isEmpty()) {
 
 // Correlate the summaries to THIS run by the binding target+resource pairs the
 // journals touched, within the declared window above.
-// Keyed by the asset's binding TARGET, not its account. An account can hold more than
-// one Self-bound asset for the same SKU/resource -- reachable via --allow-existing-asset
-// in build_quote_to_asset.py -- and an account-level key lets a summary from one
-// asset mark an unrated journal on another asset as covered.
+// Keyed by the asset's binding TARGET, not its account: an account can hold several
+// Self-bound assets for one SKU (--allow-existing-asset in build_quote_to_asset.py), and an
+// account-level key lets one asset's summary cover another's unrated journal.
 Set<String> journalKeys = new Set<String>();   // targetId|usageResourceId
+Set<Id> journalTargetIds = new Set<Id>();
 List<String> stranded = new List<String>();
 for (TransactionJournal j : journals) {
     journalKeys.add(targetByAsset.get(j.ReferenceRecordId) + '|' + j.UsageResourceId);
+    journalTargetIds.add(targetByAsset.get(j.ReferenceRecordId));
     if (j.Status != 'Processed') {
         stranded.add(j.Account.Name + '/' + j.UsageResource.Code + ' ('
             + String.valueOf(j.StartDate).left(10) + ', ' + j.Status + ')');
@@ -127,6 +125,20 @@ if (!stranded.isEmpty()) {
         + ' at RatableSummaryComplete never reopens; consume BEFORE orchestrating that period.');
 } else {
     passed.add('all ' + journals.size() + ' QuantumBit transaction journals were aggregated');
+}
+
+// ------------------------------------------------------------- commitment links
+// Pairs come from the ACTUAL relationship (UsageCmtAssetRelatedObj), not the account name:
+// an account can hold an unrelated commitment and anchor at the same time.
+Map<Id, Set<Id>> anchorToCommitments = new Map<Id, Set<Id>>();
+for (UsageCmtAssetRelatedObj link : [
+        SELECT AssetId, RelatedObjectId
+        FROM UsageCmtAssetRelatedObj
+        WHERE AssetId IN :qbAssetIds OR RelatedObjectId IN :qbAssetIds]) {
+    if (!anchorToCommitments.containsKey(link.RelatedObjectId)) {
+        anchorToCommitments.put(link.RelatedObjectId, new Set<Id>());
+    }
+    anchorToCommitments.get(link.RelatedObjectId).add(link.AssetId);
 }
 
 // ------------------------------------------------------------------- summaries
@@ -145,18 +157,31 @@ List<UsageRatableSummary> rated = [
       AND StartDateTime < :windowTo
 ];
 
-// Keep only rows belonging to a target+resource this run actually produced.
+// Keep the rows of the targets this run recorded usage on. A resource with no journal still
+// counts when its row says something: token usage is journalled on the consumed resource but
+// billed on the token's own row. A completed row at zero there is an idle resource.
 List<UsageRatableSummary> inScope = new List<UsageRatableSummary>();
 for (UsageRatableSummary r : rated) {
-    if (journalKeys.contains(r.GrantBindingTargetId + '|' + r.UsageResourceId)) inScope.add(r);
+    if (!journalTargetIds.contains(r.GrantBindingTargetId)) continue;
+    Boolean journalled = journalKeys.contains(r.GrantBindingTargetId + '|' + r.UsageResourceId);
+    Boolean empty = (r.TierQuantity == null || r.TierQuantity == 0)
+        && (r.OverageQuantity == null || r.OverageQuantity == 0);
+    if (journalled || (r.Status != 'Inactive' && !(empty && r.Status == RATING_COMPLETE))) inScope.add(r);
 }
-// Per-KEY coverage, not merely "some summary exists". Checking only
-// inScope.isEmpty() means one asset/resource stream (say one of seven
-// currencies) can produce no summary at all while the others do, and the missing
-// one passes unnoticed -- which is exactly the multicurrency failure mode.
+// Per-KEY coverage, not merely "some summary exists": one stream (say one of seven
+// currencies) can produce no summary at all while the others do.
 Set<String> representedKeys = new Set<String>();
 for (UsageRatableSummary r : inScope) {
     representedKeys.add(r.GrantBindingTargetId + '|' + r.UsageResourceId);
+}
+Set<String> activeKeys = new Set<String>();
+for (UsageRatableSummary r : inScope) {
+    if (r.Status != 'Inactive') activeKeys.add(r.GrantBindingTargetId + '|' + r.UsageResourceId);
+}
+Set<String> inactiveOnly = new Set<String>(representedKeys);
+inactiveOnly.removeAll(activeKeys);
+if (!inactiveOnly.isEmpty()) {
+    notChecked.add('rating of ' + inactiveOnly.size() + ' usage stream(s) whose only summary is Inactive');
 }
 Set<String> uncoveredKeys = new Set<String>(journalKeys);
 uncoveredKeys.removeAll(representedKeys);
@@ -230,30 +255,22 @@ if (inScope.isEmpty()) {
             + ' -- orchestration has not settled. Re-run it and wait before validating.');
     }
 
-    // A rated row must price what it OVERUSED. Per the 262 dev guide:
-    //   NetUnitRate     -- rate per unit of usage entitlement OVERAGE
-    //   OverageQuantity -- quantity of entitlements that were overused
-    //   TotalAmount     -- total after calculating the OVERAGE at the net unit rate
-    //   TierQuantity    -- the quantity that *impacts the net unit rate* (tier
-    //                      selection), NOT the quantity billed
-    // On an ordinary row OverageQuantity mirrors TierQuantity, so both appear to
-    // work; they diverge exactly where a grant or commitment absorbs part of the
-    // usage -- the scenarios this script exists to cover.
+    // A rated row must price what it OVERUSED. Per the 262 dev guide TotalAmount is
+    // OverageQuantity at NetUnitRate; TierQuantity only selects the tier. The two quantities
+    // match on an ordinary row and diverge where a grant or commitment absorbs usage.
     List<UsageRatableSummary> withQty = new List<UsageRatableSummary>();
     for (UsageRatableSummary r : settled) {
         if (r.OverageQuantity != null && r.OverageQuantity > 0) withQty.add(r);
     }
-    // Zero overage is a LEGITIMATE settled result, not a failure: a grant or
-    // commitment can absorb the usage entirely (scenario 6 records 50 GB against
-    // the shipped 100 GB pack grant). Previously this was reported as a problem
-    // while the message itself conceded it was expected -- so the validator could
-    // not pass on every documented scenario.
+    // Zero overage is a LEGITIMATE settled result: a grant or commitment can absorb the
+    // usage entirely (scenario 6 records 50 GB against the shipped 100 GB pack grant).
     //
     // What must still be true is that the usage went SOMEWHERE: a settled summary with no
     // overage on a binding target whose buckets drew nothing means nothing drew down at all.
     // Checked for each such row's own target, whatever the other rows did: a total over every
     // asset let one target's drawdown vouch for another's. Every asset bound to the target
-    // counts, because a pack's own bucket is what absorbs an anchor's usage.
+    // counts, because a pack's own bucket is what absorbs an anchor's usage, and so does a
+    // commitment linked to the target or to one of those assets: it is never bound itself.
     List<UsageRatableSummary> zeroOverage = new List<UsageRatableSummary>();
     Set<Id> zeroTargetIds = new Set<Id>();
     for (UsageRatableSummary r : settled) {
@@ -263,22 +280,32 @@ if (inScope.isEmpty()) {
         }
     }
     if (!zeroOverage.isEmpty()) {
-        Set<Id> zeroAssetIds = new Set<Id>();
+        Map<Id, Set<Id>> targetsByDrawer = new Map<Id, Set<Id>>();   // asset -> targets it draws for
         for (Id assetId : targetByAsset.keySet()) {
-            if (zeroTargetIds.contains(targetByAsset.get(assetId))) zeroAssetIds.add(assetId);
+            Id targetId = targetByAsset.get(assetId);
+            if (zeroTargetIds.contains(targetId)) targetsByDrawer.put(assetId, new Set<Id>{ targetId });
         }
+        for (Id linkedId : anchorToCommitments.keySet()) {
+            Id targetId = targetByAsset.containsKey(linkedId) ? targetByAsset.get(linkedId) : linkedId;
+            if (!zeroTargetIds.contains(targetId)) continue;
+            for (Id commitId : anchorToCommitments.get(linkedId)) {
+                if (!targetsByDrawer.containsKey(commitId)) targetsByDrawer.put(commitId, new Set<Id>());
+                targetsByDrawer.get(commitId).add(targetId);
+            }
+        }
+        Set<Id> drawerIds = targetsByDrawer.keySet();
         // Window-scoped like the drawdown buckets below (see the comment there).
         Set<Id> drawnTargetIds = new Set<Id>();
         for (AggregateResult ar : [SELECT TransactionUsageEntitlement.AssetId assetId,
                                           SUM(ConsumedEntitlement) c
                                    FROM UsageEntitlementBucket
-                                   WHERE TransactionUsageEntitlement.AssetId IN :zeroAssetIds
+                                   WHERE TransactionUsageEntitlement.AssetId IN :drawerIds
                                      AND EffectiveStartDateTime < :windowTo
                                      AND (EffectiveEndDateTime = null
                                           OR EffectiveEndDateTime > :windowFrom)
                                    GROUP BY TransactionUsageEntitlement.AssetId]) {
             Decimal c = (Decimal) ar.get('c');
-            if (c != null && c > 0) drawnTargetIds.add(targetByAsset.get((Id) ar.get('assetId')));
+            if (c != null && c > 0) drawnTargetIds.addAll(targetsByDrawer.get((Id) ar.get('assetId')));
         }
         List<String> undrawn = new List<String>();
         for (UsageRatableSummary r : zeroOverage) {
@@ -291,7 +318,7 @@ if (inScope.isEmpty()) {
                 + 'targets that drew down a grant/commitment (checked per target, not per resource)');
         } else {
             problems.add('Settled summaries carry no overage AND no bucket of their binding target '
-                + 'was drawn down (' + undrawn.size() + '): ' + String.join(undrawn, ', ')
+                + 'or its commitments was drawn down (' + undrawn.size() + '): ' + String.join(undrawn, ', ')
                 + ' -- the usage reached a summary but nothing consumed it. Expected either an '
                 + 'overage amount or grant/commitment drawdown.');
         }
@@ -332,43 +359,18 @@ if (inScope.isEmpty()) {
 // Where a commitment was linked, consumption must draw the COMMITMENT before the
 // anchor grant. The reverse ordering silently bills at the undiscounted rate.
 //
-// Pairs are matched through the ACTUAL commitment->anchor relationship
-// (UsageCmtAssetRelatedObj), not by account: an account can hold an unrelated
-// commitment and anchor at the same time, and keying on account name both
-// invents violations and lets multiple buckets overwrite each other.
-Map<Id, Set<Id>> anchorToCommitments = new Map<Id, Set<Id>>();
-for (UsageCmtAssetRelatedObj link : [
-        SELECT AssetId, RelatedObjectId
-        FROM UsageCmtAssetRelatedObj
-        WHERE AssetId IN :qbAssetIds OR RelatedObjectId IN :qbAssetIds]) {
-    if (!anchorToCommitments.containsKey(link.RelatedObjectId)) {
-        anchorToCommitments.put(link.RelatedObjectId, new Set<Id>());
-    }
-    anchorToCommitments.get(link.RelatedObjectId).add(link.AssetId);
-}
-
 // Aggregate per ASSET -- an asset can have several buckets, so accumulate
 // rather than overwrite.
 //
 // Bounded by the declared window: only buckets whose effective period OVERLAPS it.
-// Measured on 264 (todo 051, 2026-10-28) with a QB-DB-TOKEN anchor + linked
-// QB-CMT-TKN-TIER commitment, usage booked into June and July before orchestrating:
-//   - per resource, three bucket shapes: a MONTHLY bucket (start 06-01T00:00Z, end
-//     06-30T23:59:59Z) that carries all consumption and balance; term-length buckets
-//     (end 2027-05-31) with null consumed and zero balance; open-ended buckets (null
-//     end) with zeros. Overlap selects the monthly bucket of the declared month only --
-//     the boundaries do not touch. It also keeps a term-length bucket that spans the
-//     window: a hedge, since none was seen carrying consumption, so a product whose
-//     consumption did land on one would not be silently dropped.
-//   - ⚠ observed: no MONTHLY bucket was ever created for July (CompletedRollovers = 0 on
-//     June's), and July's usage rated at full overage. The asset was backdated; that
-//     this is why is the likely reading, not a measured rule. Unscoped, this query let
-//     June's drawdown pass July's draw-order check -- a false pass on exactly the
-//     period it claimed to check.
-// ConsumedEntitlement, not TotalConsumedEntitlement: the term-length QB-TOKEN bucket
-// showed TotalConsumedEntitlement = June's draw (term-cumulative), which would leak one
-// period's consumption into every window it spans. Strict `>` on the end bound is safe
-// whether a shape's end is inclusive (23:59:59) or exclusive (next 00:00).
+// Measured on 264 (2026-10-28) with a QB-DB-TOKEN anchor and a linked QB-CMT-TKN-TIER
+// commitment, usage booked into June and July before orchestrating:
+//   - a MONTHLY bucket carries all consumption and balance; term-length buckets (null
+//     consumed) and open-ended ones carry zeros. Overlap selects the declared month only.
+//   - no MONTHLY bucket was created for July on that backdated asset, and July rated at
+//     full overage. Unscoped, June's drawdown passed July's draw-order check.
+// ConsumedEntitlement, not TotalConsumedEntitlement: on the term-length bucket the latter is
+// term-cumulative and would leak one period's consumption into every window it spans.
 Map<Id, Decimal> anchorConsumedByAsset = new Map<Id, Decimal>();
 Map<Id, Decimal> commitBalanceByAsset = new Map<Id, Decimal>();
 Map<Id, Decimal> commitConsumedByAsset = new Map<Id, Decimal>();
@@ -487,7 +489,7 @@ for (Id anchorAssetId : anchorToCommitments.keySet()) {
                 idlePairs++;
             }
         }
-        if (anchorConsumed > 0 && commitBalance > 0) {
+        if (orderReadable && anchorConsumed > 0 && commitBalance > 0) {
             drawOrder.add(acct + ': anchor grant drew ' + anchorConsumed
                 + ' while linked commitment ' + commitSku + ' still had ' + commitBalance + ' available');
         }
@@ -525,7 +527,7 @@ if (anchorToCommitments.isEmpty()) {
 if (drawOrder.isEmpty() && unapplied.isEmpty() && inert.isEmpty() && exercisedPairs > 0) {
     // Only claim this passed when a commitment was ACTUALLY drawn down. An untouched
     // commitment proves nothing about ordering.
-    passed.add('commitment buckets drew before anchor grants across '
+    passed.add('no anchor grant drew while its linked commitment still had balance, across '
         + exercisedPairs + ' exercised commitment/anchor pair(s)');
 }
 
