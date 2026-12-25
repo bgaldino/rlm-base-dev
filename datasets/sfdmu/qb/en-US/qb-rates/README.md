@@ -45,7 +45,7 @@ RateAdjustmentByTier
 - **Pass 1** upserts every object. RateCardEntry carries `skipExistingRecords: true`: a missing entry is inserted as `Draft` (the CSV's Status), and an existing one is never touched, so Status is never sent to an Active entry.
 - **Pass 2** updates RateCardEntry from `objectset_source/object-set-2/RateCardEntry.csv`, which has no Status column. Product2 and RateCard are declared `Readonly` so the entry's lookups resolve instead of being sent as null.
 - **Key constraint:** RateAdjustmentByTier (RABT) must be inserted while its parent RateCardEntry is `Draft`. Pass 1 inserts both before activation.
-- **Platform locks on Active rate data** (live-verified 2026-11-02): an Active entry accepts only a Status change ("Edit Restricted. Update the status field only…"), and an RABT under an Active entry can't be edited. A correction to either is rejected and fails the load; it needs a new Draft entry, or a deactivate, edit and reactivate cycle. Pass 2 therefore only corrects Draft entries, and RateCard/PriceBookRateCard corrections land at any time.
+- **Platform locks on Active rate data** (live-verified 2026-11-02): an Active entry accepts only a Status change ("Edit Restricted. Update the status field only…"), and an RABT under an Active entry can't be edited. A correction to either is rejected and fails the load; it needs a new Draft entry created in the org, with the old one retired, or the full teardown described above and a reload (blocked while `AssetRateCardEntry` records reference the entries). Deactivating first doesn't unlock the entry: an Inactive one refuses the edit too and can't return to Draft [Measured: 2026-12-14, 264.15.3, ent-r1 harness build]. Untested: whether the new entry can sit on the same rate card beside the old one, and whether a tier can be edited under an Inactive entry. Pass 2 therefore only corrects Draft entries, and RateCard/PriceBookRateCard corrections land at any time.
 
 ### Objects
 
@@ -94,8 +94,10 @@ CCI *default* org.
 Two more ordering rules for an ad-hoc reload:
 
 1. **A changed rate on an Active entry doesn't load.** The platform allows only a
-   Status change on an Active entry, so the row is rejected and the load fails.
-   Add the new rate as a new Draft entry, or deactivate, edit and reactivate.
+   Status change on an Active or Inactive entry, so the row is rejected and the load fails
+   [Measured: 2026-12-14, 264.15.3, ent-r1 harness build]. Create a new Draft entry
+   with the new rate in the org and retire the old one. This plan can't add it while
+   the old entry exists: the new entry's key matches the old one [inferred].
 2. **Activate after loading** (`cci task run activate_rates`); new entries load as
    `Draft` and a Draft entry is invisible to rating.
 

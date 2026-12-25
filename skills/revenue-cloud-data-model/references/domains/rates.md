@@ -53,6 +53,6 @@ Nothing is deleted (todo 298). RateCard, PriceBookRateCard, RateCardEntry and Ra
 - **RateCardEntry, pass 1:** `skipExistingRecords`, so a missing entry is inserted as Draft (RateAdjustmentByTier requires a Draft parent).
 - **RateCardEntry, pass 2:** `Update` without Status.
 - **Activation:** `activate_rates`.
-- **Platform locks:** an Active RateCardEntry accepts only Status changes, and a RateAdjustmentByTier under an Active entry can't be edited.
+- **Platform locks:** an Active or Inactive RateCardEntry accepts only Status changes, so deactivating doesn't unlock it [Measured: 2026-12-14, 264.15.3, ent-r1 harness build], and a RateAdjustmentByTier under an Active entry can't be edited.
 
 **Deletion order** (manual full teardown only): `delete_qb_rating_data` does not need `delete_qb_rates_data` first (`sfdmu-data-plans/references/plan-dependency-graph.md` has the measurement). Older notes cite a PUR foreign key; in the 264 schema no rate object references ProductUsageResource, and `deleteQbRatingData.apex` leaves UsageResource in place.

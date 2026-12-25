@@ -8,7 +8,7 @@ metadata:
   area: transactions
   title: "Ramped Quotes"
   router: "Build / verify a multi-year group **ramp** quote + per-segment (compound) uplift"
-  version: "2.1.0"
+  version: "2.1.1"
   writes_org: "true"
   min_door: "knowledge"
   full_doors: "workstation"

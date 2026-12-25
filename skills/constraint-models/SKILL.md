@@ -233,8 +233,8 @@ Before calling a constraint-model change done:
    **not** require the UI: POST the Product Configurator `configure` action with
    `executeConfigurationRules: true` against a quote line that uses the model. To prove a specific change, make it
    observable (for example a `message(true, "<marker>", "warning")` rule) and look for it in the response
-   `messages`. Read the response **and** `RevenueTransactionErrorLog`: a configuration the rules reject can still return
-   `success: true`, with its message only in the error log.
+   `messages`. Read the response and `RevenueTransactionErrorLog`, or for Place Quote `RunAndAllowErrors` the
+   line's `ValidationResult`: rejections can return `success: true`.
    [What each result looks like](references/import-and-deploy.md#proving-the-runtime-model);
    [full recipe](../../datasets/constraints/README.md#runtime-verification).
 

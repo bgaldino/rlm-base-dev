@@ -60,9 +60,10 @@ Settings that decide whether defaults and messages are applied on a headless sav
 - `RevenueTransactionErrorLog` links to the quote through `PrimaryRecordId`, and the
   quote's related list shows it on 264. The `RunAndAllowErrors` path writes no log row.
   `[Measured: 2026-11, 264 (USA796), ent-sb0 harness build]`
-- A configurator Error or Warning message raises the line's `ValidationResult`; quote
-  `ValidationResult` values come from product code, not from CML
-  `[Open: not measured here]`.
+- A configurator Error or Warning message raises the line's `ValidationResult`; for an Error saved by
+  Place Quote with `RunAndAllowErrors` that value (`Warning`) is the only sign on the saved quote
+  `[Measured: 2026-12-14, 264.15.3, ent-r1 harness build]`. Quote `ValidationResult` values come from
+  product code, not from CML `[Open: not measured here]`.
 
 ## Triggers and derived values
 
