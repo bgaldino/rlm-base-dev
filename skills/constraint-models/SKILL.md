@@ -227,7 +227,7 @@ Before calling a constraint-model change done:
    then diff against the expected set (`ReferenceObjectId` or product code, tag, tag type). A shipped plan
    (`datasets/constraints/`) holds a `Type` row per product and a `Port` row per bundle-member relation (cart-level types have none);
    a model from `cml_tool.py scaffold`
-   holds `Port` rows only for spec `components`, one child per relation ([tooling.md](references/tooling.md)).
+   holds `Port` rows only for spec `components`.
 7. **Exercise the configuration rules.** This is what proves the runtime model was
    rebuilt — nothing above distinguishes a deployed model from a stored one. It does
    **not** require the UI: POST the Product Configurator `configure` action with

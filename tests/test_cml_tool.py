@@ -252,6 +252,82 @@ def _diamonds(n, cycle=False):
     return {"prefix": "p", "attrs": [{"dev": "A", "values": ["v"]}], "products": prods}
 
 
+def test_validate_spec_round7_refusals():
+    def spec(products=None, attrs=None):
+        return {"prefix": "p", "attrs": attrs or [{"dev": "A", "values": ["v"]}],
+                "products": products or [{"name": "n", "tag": "t"}]}
+
+    def comp(**c):
+        return spec([{"name": "n", "tag": "t", "components": [dict({"child": "m", "relation": "r"}, **c)]},
+                     {"name": "m", "tag": "u"}])
+    bad = [comp(relation=r) for r in ("my parts", "9-x", " ", "a.b", "a\n")]
+    bad += [comp(min=1), comp(component="x"),
+            spec(attrs=[{"dev": "A\n", "values": ["v"]}]),
+            spec([{"name": "Kit", "tag": "t"}, {"name": "kit", "tag": "u"}])]
+    for b in bad:
+        try:
+            cml_tool.validate_spec(b)
+        except cml_tool.ExpressionSetClientError:
+            continue
+        raise AssertionError(f"spec accepted: {b}")
+    cml_tool.validate_spec(comp(relation="_my_parts2"))
+
+
+def test_scaffold_component_rows_and_preview():
+    import argparse
+    import json as _json
+    import tempfile
+
+    class Strict(FakeTransport):
+        n = 0
+
+        def soql(self, query):
+            if "ProductRelationshipType" in query:
+                assert "Name = 'Bundle to Bundle Component Relationship'" in query, query
+                return [{"Id": "REL_ID"}]
+            return [{"Id": "Y"}]
+
+        def sobject(self, method, sobject, record_id=None, body=None, **kw):
+            Strict.n += 1
+            self.calls.append((sobject, body))
+            return {"success": True, "id": f"{sobject}#{Strict.n}"}
+    spec = {"prefix": "P", "attrs": [{"dev": "Size", "values": ["S"]}],
+            "products": [{"name": "Kit", "tag": "Kit", "components": [{"child": "Part", "relation": "parts"}]},
+                         {"name": "Part", "tag": "Part"}]}
+    with tempfile.TemporaryDirectory() as td:
+        sp = Path(td) / "spec.json"
+        sp.write_text(_json.dumps(spec))
+        import contextlib
+        import io
+        pv = Strict()
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            cml_tool.cmd_scaffold(pv, argparse.Namespace(spec=str(sp), confirm=False, out=None))
+        assert pv.calls == []
+        assert "1 component groups, 1 related components and 1 Port rows" in err.getvalue(), err.getvalue()
+        t = Strict()
+        with contextlib.redirect_stdout(io.StringIO()):
+            cml_tool.cmd_scaffold(t, argparse.Namespace(spec=str(sp), confirm=True, out=None))
+    rows = {}
+    for o, b in t.calls:
+        rows.setdefault(o, []).append(b)
+    prod_ids = {}
+    n = Strict.n - len(t.calls)
+    for o, b in t.calls:
+        n += 1
+        if o == "Product2":
+            prod_ids[b["Name"]] = f"Product2#{n}"
+        if o == "ProductComponentGroup":
+            grp = (b, f"ProductComponentGroup#{n}")
+        if o == "ProductRelatedComponent":
+            prc = (b, f"ProductRelatedComponent#{n}")
+    assert grp[0]["ParentProductId"] == prod_ids["Kit"] and grp[0]["MaxBundleComponents"] == 1, grp
+    assert prc[0]["ChildProductId"] == prod_ids["Part"] and prc[0]["ParentProductId"] == prod_ids["Kit"], prc
+    assert prc[0]["ProductRelationshipTypeId"] == "REL_ID" and prc[0]["ProductComponentGroupId"] == grp[1], prc
+    port = [b for b in rows["ExpressionSetConstraintObj"] if b["ConstraintModelTagType"] == "Port"]
+    assert len(port) == 1 and port[0]["ConstraintModelTag"] == "parts" and port[0]["ReferenceObjectId"] == prc[1], port
+
+
 def test_validate_spec_accepts_realistic_specs():
     import json
     cml_tool.validate_spec(json.loads((Path(cml_tool.__file__).parent / "example-spec.json").read_text()))

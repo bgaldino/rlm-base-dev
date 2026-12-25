@@ -162,7 +162,8 @@ def cmd_push(t, args):
     return 0
 
 
-_DEVNAME = re.compile(r"^[A-Za-z][A-Za-z0-9]*(_[A-Za-z0-9]+)*$")
+_DEVNAME = re.compile(r"[A-Za-z][A-Za-z0-9]*(_[A-Za-z0-9]+)*")
+_RELATION = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")  # a CML identifier: letters, digits, underscore; no leading digit
 
 
 def validate_spec(spec):
@@ -180,7 +181,7 @@ def validate_spec(spec):
         if not isinstance(a.get("values"), list) or not a["values"] \
                 or not all(isinstance(v, str) and v for v in a["values"]):
             raise ExpressionSetClientError(f"attr '{a['dev']}' needs 'values': a non-empty list of non-empty strings")
-        if not _DEVNAME.match(f"{safe}_{a['dev']}" if safe else "") or not _DEVNAME.match(f"CM_{safe}"):
+        if not _DEVNAME.fullmatch(f"{safe}_{a['dev']}" if safe else "") or not _DEVNAME.fullmatch(f"CM_{safe}"):
             raise ExpressionSetClientError(
                 f"prefix '{spec['prefix']}' and attr '{a['dev']}' do not make a valid developer name "
                 "(letters, digits and single '_'; start with a letter; no trailing '_'); "
@@ -190,8 +191,8 @@ def validate_spec(spec):
     for p in spec["products"]:
         if not isinstance(p.get("name"), str) or not p["name"] or not p.get("tag"):
             raise ExpressionSetClientError("each product needs a string 'name' and a 'tag'")
-    if len({p["name"] for p in spec["products"]}) != len(spec["products"]):
-        raise ExpressionSetClientError("product names must be unique")
+    if len({p["name"].lower() for p in spec["products"]}) != len(spec["products"]):
+        raise ExpressionSetClientError("product names must be unique (case-insensitive)")
     devs = {a["dev"] for a in spec["attrs"]}
     for p in spec["products"]:
         ov = p.get("overrides", {})
@@ -217,9 +218,15 @@ def _validate_components(spec):
                     or not isinstance(c.get("child"), str) or c["child"] not in names:
                 raise ExpressionSetClientError(
                     f"component of '{p['name']}' needs a string 'relation' and a 'child' naming a product in the spec")
-            if "." in c["relation"] or "." in c["child"]:
+            if set(c) - {"child", "relation"}:
                 raise ExpressionSetClientError(
-                    f"component of '{p['name']}': relation and child names cannot contain '.' (ids are keyed parent.relation.child)")
+                    f"component of '{p['name']}' has unknown keys {sorted(set(c) - {'child', 'relation'})}; only 'child' and 'relation' are read")
+            if not _RELATION.fullmatch(c["relation"]):
+                raise ExpressionSetClientError(
+                    f"relation '{c['relation']}' of '{p['name']}' is not a CML identifier (letters, digits, '_'; no leading digit)")
+            if "." in c["child"]:
+                raise ExpressionSetClientError(
+                    f"component child '{c['child']}' of '{p['name']}' cannot contain '.' (ids are keyed parent.relation.child)")
             if c["child"] == p["name"]:
                 raise ExpressionSetClientError(f"'{p['name']}' cannot be its own component")
             if c["relation"] in seen:
@@ -267,8 +274,11 @@ def cmd_scaffold(t, args):
     spec = json.loads(Path(args.spec).read_text())
     validate_spec(spec)
     if not args.confirm:
+        comps = [c for p in spec["products"] for c in p.get("components", [])]
+        groups = sum(1 for p in spec["products"] if p.get("components"))
         eprint(f"preview: would create {len(spec['attrs'])} attributes, "
-               f"{len(spec['products'])} products and one constraint set")
+               f"{len(spec['products'])} products and one constraint set, "
+               f"{groups} component groups, {len(comps)} related components and {len(comps)} Port rows")
         return 0
     pre = spec["prefix"]
     pb = _one(t, "SELECT Id FROM Pricebook2 WHERE IsStandard = true", "standard price book")

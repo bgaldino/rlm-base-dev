@@ -17,3 +17,5 @@ prints `unreadable` with the reason, which is not "none" (a failed API-version r
 `check_decision_table_freshness` and `check_search_index_readiness` for those, and read an MCP
 row as configured, not served (`mcp-integration`; its `configure_mcp_servers -o operation list` is the fuller read-only MCP audit).
 [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build: all nine sections read; on a fresh build `ExpressionSet` has `ApiName`, not `DeveloperName`, and constraint models are the `ExpressionSet` rows with `UsageType = 'Constraint'` (see `constraint-models`).]
+
+Saved probe output (`--json` to a file) holds the org id: do not commit it.
