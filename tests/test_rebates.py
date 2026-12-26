@@ -619,7 +619,7 @@ def test_a_good_load_passes_and_says_what_it_read():
     error, org, logs = run_load()
     assert error is None, error
     assert org.loads == 1
-    assert any("Read back 1 Account, 1 RebateProgram, 12 RebateProgramPayoutPeriod, 1 RebateProgramMember, "
+    assert any("Read back 1 Account, 1 RebateProgram, 24 RebateProgramPayoutPeriod, 1 RebateProgramMember, "
                "1 ProgramRebateType, 3 ProgramRebateTypeBenefit" in line for line in logs), logs
 
 
