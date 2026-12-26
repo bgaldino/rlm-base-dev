@@ -288,7 +288,7 @@ Documented or traced; no recovery was run here.
   Extract data mapper was edited. Each time its PDF was complete after an administrator had generated one
   [Measured: 2026-11-30, 264 scratch org, Login As persona, on demand, UI button]. Its batch
   PDFs on the new build were empty too, and are taken to be the same case [inferred: batch not re-run]. The cause is not
-  known. The invoice runs, and what is inferred, are in
+  known. The tests on invoices, and what is inferred, are in
   [Billing personas and invoice documents](../../../docs/references/revenue-cloud-permissions.md#billing-personas-and-invoice-documents);
   the same symptom on quote documents is in [When the first document is empty](../../document-generation/references/quote-line-attributes-and-rep-access.md#when-the-first-document-is-empty).
   - Workaround, not a fix: after the build, and after a data mapper is saved or redeployed (a redeploy was not measured), an administrator
