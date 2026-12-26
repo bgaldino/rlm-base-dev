@@ -114,7 +114,7 @@
         </assignmentItems>
     </assignments>
     <assignments>
-        <description>Reports a failed PlaceSalesTransaction call to the calling flow instead of faulting it. An autolaunched flow cannot show an error or roll back records, so the caller must check isSuccess and undo its own work.</description>
+        <description>Reports a failed read, a failed graph or a failed PlaceSalesTransaction call to the calling flow instead of faulting it. An autolaunched flow cannot show an error or roll back records, so the caller must check isSuccess and undo its own work.</description>
         <name>Populate_Error_Message</name>
         <label>Populate Error Message</label>
         <locationX>0</locationX>

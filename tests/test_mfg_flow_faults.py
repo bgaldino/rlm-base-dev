@@ -136,6 +136,11 @@ AFTER_ROUTES = {
     "RCA_Create_Quote_From_Contract.Get_Term_Product": "New_Quote > Create_Quote",
     "RCA_Create_Quote_From_Contract.Create_Quote":
         "Were_Products_Found (ContractProductIds IsEmpty false: add_QL_Items; else: Pricing > open_Quote)",
+    "Quote_to_ServiceContract.get_Svc_Contract_Parent_QL":
+        "Is_There_a_Service_Contract_Line (get_Svc_Contract_Parent_QL IsNull true: No_Service_Contract_Line_Error; "
+        "else: Is_Line_Priced (get_Svc_Contract_Parent_QL.NetUnitPrice IsNull true: Line_Not_Priced_Error; "
+        "else: get_Quote_Line_Entitlements))",
+    "Sales_Agreement_Order_Execution.get_SA_Product_Schedules": "Start_Entry_List > each_Product_Schedule",
     "Sales_Agreement_Order_Execution.each_Product_Schedule":
         "Has_Schedules (ScheduleEntryIds IsEmpty false: Get_Term_Selling_Models; else: Select_Products > create_Order)",
     "Sales_Agreement_Order_Execution.each_Term_Selling_Model": "Get_Term_Entry",
@@ -158,6 +163,12 @@ AFTER_ROUTES = {
         "Is_Contract_Missing (Create_Pricing_Contract EqualTo true and "
         "Create_Contract_w_agreement.isSuccess EqualTo false: Contract_Not_Created_Error > Open_new_Sales_Agreement; "
         "else: Open_new_Sales_Agreement)",
+}
+# The path for each item of a loop that finds repeated products.
+EACH_ROUTES = {
+    "Create_Sales_Agreement_From_Quote.Find_Repeated_Products":
+        "Is_Product_Repeated (seenProductIds Contains Find_Repeated_Products.Product2Id: "
+        "Note_Repeated_Product > Find_Repeated_Products; else: Note_Product > Find_Repeated_Products)",
 }
 EDIT = {
     "Contract": ("ContractTerm", "SalesAgreementId"),
@@ -194,18 +205,24 @@ LOOKUPS = {
          "Pricebook2Id EqualTo SelectPricebook2.firstSelectedRow.Id",
          "Product2Id EqualTo ServiceContracts.firstSelectedRow.Id"],
 }
-# What an element sets or passes on, by field or input name.
+# What an element sets or passes on, by field, input or variable name.
 VALUES = {
     "Add_QuoteLineItem_to_Quote.Build_Quote_Line_Graph.numberOfTerms": "NumberOfTerms",
     "Add_QuoteLineItem_to_Quote.Build_Quote_Line_Graph.productIds": "ProductIds",
     "Add_QuoteLineItem_to_Quote.Build_Quote_Line_Graph.startDate": "StartDate",
     "Contracts_Add_Obligations.Update_Contract_Fields.ContractTerm": "12.0",
+    # The loop reuses one record, so the mark is taken off for each line before the first of a repeat gets it.
+    "Create_Sales_Agreement_From_Quote.Mark_for_Actuals_Calculation.IsActualsCalculationProduct": "true",
+    "Create_Sales_Agreement_From_Quote.Set_new_SA_Product.IsActualsCalculationProduct": "false",
+    "Create_Sales_Agreement_From_Quote.Set_new_SA_Product.SalesPrice": "Loop_through_Quote_Products.NetUnitPrice",
     # noContractTerm is never set, so this clears the term.
     "RC_Create_Contract_From_Quote.Update_Contract_SalesAgreementId_Field.ContractTerm": "noContractTerm",
     "RCA_Create_Quote_From_Contract.add_QL_Items.NumberOfTerms": "Number_of_Terms",
     "RCA_Create_Quote_From_Contract.add_QL_Items.ProductIds": "ContractProductIds",
     "RCA_Create_Quote_From_Contract.add_QL_Items.StartDate": "LineStartDate",
     "Sales_Agreement_Order_Execution.create_Order.numberOfTerms": "Number_of_Terms",
+    # NoEntryIds is never set, so this empties the list.
+    "Sales_Agreement_Order_Execution.Start_Entry_List.ScheduleEntryIds": "NoEntryIds",
 }
 # The decision in each flow that stops an unpriced quote, and where its outcomes go.
 PRICE_GATES = {
@@ -299,6 +316,10 @@ def test_after_routes():
         kind = "connector" if element is None or element.tag != NS + "loops" else "noMoreValuesConnector"
         check(f"after {key}, the flow takes the path that AFTER_ROUTES gives it",
               element is not None and route(root, text(element, f"{kind}/targetReference")), expected)
+    for key, expected in EACH_ROUTES.items():
+        flow, name = key.split(".")
+        check(f"for each item, {key} takes the path that EACH_ROUTES gives it",
+              route(flows[flow], text(named(flows[flow], name), "nextValueConnector/targetReference")), expected)
     reporting = {"RLM_MFG_" + flow for flow, root in flows.items() if "isSuccess" in outputs(root)}
     called = {f"{flow}.{text(e, 'name')}" for flow, root in flows.items() for e in root.findall(NS + "subflows")
               if text(e, "flowName") in reporting}
@@ -364,7 +385,8 @@ def test_lookups_and_values():
         check(f"{key} uses the filters and sort in LOOKUPS", (text(element, "filterLogic"), got), ("and", expected))
     for key, expected in VALUES.items():
         flow, name, field = key.split(".")
-        got = [value(i, "value") for i in named(flows[flow], name) if field in (text(i, "field"), text(i, "name"))]
+        got = [value(i, "value") for i in named(flows[flow], name) if field in (
+            text(i, "field"), text(i, "name"), (text(i, "assignToReference") or "").split(".")[-1])]
         check(f"{key} is set as in VALUES", got, [expected])
 
 

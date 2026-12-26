@@ -97,6 +97,23 @@
     <apiVersion>68.0</apiVersion>
     <areMetricsLoggedToDataCloud>false</areMetricsLoggedToDataCloud>
     <assignments>
+        <description>Empties the list. After Previous and another order date, the entries of the first date would still be in it.</description>
+        <name>Start_Entry_List</name>
+        <label>Start Entry List</label>
+        <locationX>0</locationX>
+        <locationY>0</locationY>
+        <assignmentItems>
+            <assignToReference>ScheduleEntryIds</assignToReference>
+            <operator>Assign</operator>
+            <value>
+                <elementReference>NoEntryIds</elementReference>
+            </value>
+        </assignmentItems>
+        <connector>
+            <targetReference>each_Product_Schedule</targetReference>
+        </connector>
+    </assignments>
+    <assignments>
         <description>Only collects the id, so the number of queries stays the same.</description>
         <name>Collect_Price_Book_Entry</name>
         <label>Collect Price Book Entry</label>
@@ -232,7 +249,7 @@
         <locationY>350</locationY>
         <assignNullValuesIfNoRecordsFound>false</assignNullValuesIfNoRecordsFound>
         <connector>
-            <targetReference>each_Product_Schedule</targetReference>
+            <targetReference>Start_Entry_List</targetReference>
         </connector>
         <faultConnector>
             <targetReference>Order_Creation_Error</targetReference>
@@ -545,6 +562,14 @@
         <name>orderId</name>
         <dataType>String</dataType>
         <isCollection>false</isCollection>
+        <isInput>false</isInput>
+        <isOutput>false</isOutput>
+    </variables>
+    <variables>
+        <description>Always empty: assigned to a list to empty it.</description>
+        <name>NoEntryIds</name>
+        <dataType>String</dataType>
+        <isCollection>true</isCollection>
         <isInput>false</isInput>
         <isOutput>false</isOutput>
     </variables>
