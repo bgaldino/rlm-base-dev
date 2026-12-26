@@ -1338,7 +1338,7 @@ class SFDMUValidator:
         and not on the object name for the same reason.
 
         Keying on the name is a live false negative, not a hypothetical one: `BillingPolicy` in
-        `qb/en-US/qb-billing` is `Upsert` in pass 1 and `Update` in pass 3, and only pass 3 has an
+        `qb/en-US/qb-billing` is `Upsert` in pass 1 and `Update` in pass 4, and only pass 4 has an
         override. Exempting the object because *an* override exists means pass 1 — which reads the
         root file — stops being checked, and deleting that file leaves the plan reporting PASS.
         Sixteen objects across seven scanned plans have this shape. Of the
