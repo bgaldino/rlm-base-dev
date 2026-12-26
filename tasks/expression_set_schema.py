@@ -1007,12 +1007,13 @@ def validate_overlay_against_definition(
 
 
 def _check_no_group_emptied(overlay: dict, version: dict, result: "ValidationResult") -> None:
-    """Reject an overlay that leaves a group without a step.
+    """Reject an overlay that takes the last step out of a group.
 
     The platform refuses the PATCH ("<group> can not be empty") and the version is
     left inactive, so catch it before any deactivation. It decides by the graph after
     the overlay: a step that ``updateSteps`` moves out by its ``parentStep`` no longer
-    counts, one that is moved in or added does.
+    counts, one that is moved in or added does. A group that the overlay itself adds
+    without a step is not checked.
     """
     def named(key):
         return [i for i in overlay.get(key, []) or [] if isinstance(i, dict) and i.get("name")]
@@ -1022,11 +1023,12 @@ def _check_no_group_emptied(overlay: dict, version: dict, result: "ValidationRes
     removed = {i["name"] for i in named("removeSteps")}
     # The order in which the overlay is applied: remove, add, update.
     after = {name: parent for name, parent in before.items() if name not in removed}
-    after.update({i["name"]: i.get("parentStep") for i in named("addSteps")})
+    for i in named("addSteps"):
+        after.setdefault(i["name"], i.get("parentStep"))  # a step already there is not added again
     after.update({i["name"]: i["parentStep"] for i in named("updateSteps")
                   if "parentStep" in i and i["name"] in after})
     for group in dict.fromkeys(p for p in before.values() if p):
-        if group in after and group not in after.values():
+        if group in after and group not in removed and group not in after.values():
             result.error(
                 "removeSteps" if removed else "updateSteps",
                 f"leaves group '{group}' without a step; the platform rejects it "

@@ -3171,6 +3171,12 @@ def test_apply_refuses_two_overlays_the_org_would_reject():
              {**both, "updateSteps": [{"name": "C", "parentStep": "Group", "sequenceNumber": 1}]}),
             ("removing one step and changing the other without moving it",
              {"removeSteps": [{"name": "A"}], "updateSteps": [{"name": "B", "sequenceNumber": 1}]}),
+            ("removing one step and adding the other again, already there and without its parent",
+             {"removeSteps": [{"name": "A"}], "addSteps": [{"name": "B", "stepType": "BusinessKnowledgeModel"}]}),
+            ("removing the group with its steps and adding a plain step under the group's name",
+             {"removeSteps": [{"name": "Group"}, *both["removeSteps"]],
+              "addSteps": [{"name": "Group", "stepType": "BusinessKnowledgeModel",
+                            "placement": {"afterStep": "PricingSetting"}}]}),
             ("the step's output with no declaration", {"addSteps": [produces]}),
             ("a declared variable no added step produces",
              {"addSteps": [produces], "addVariables": [{"name": "Rate", "type": "Constant", "dataType": "Numeric"}]})):
