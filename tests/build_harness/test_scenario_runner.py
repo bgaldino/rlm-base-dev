@@ -8,6 +8,7 @@ The orchestration function ``run_single_scenario`` is integration-level
 from __future__ import annotations
 
 import json
+import sys
 
 import pytest
 
@@ -198,6 +199,55 @@ def test_run_single_scenario_returns_deterministic_failure_for_materialize_error
     assert result["failure_phase"] == "org_materialize"
     assert result["failure_class"] == "deterministic"
     assert result["failed_target"] == "org_materialize:org_info"
+
+
+@pytest.mark.parametrize("failing_step", ["org_info", "stamp_git_commit"])
+def test_no_file_of_a_run_holds_the_org_password(tmp_path, monkeypatch, failing_step) -> None:
+    """A step that fails on the password row puts it into the signature, and the stamp's tail is kept too.
+
+    The commands really run, through the real run_command. The value is invented.
+    """
+    run_dir = tmp_path / "runs" / "run-password"
+    run_dir.mkdir(parents=True)
+    script = tmp_path / "command.py"
+    script.write_text(
+        "import sys\n"
+        "print('  \\x1b[1mpassword\\x1b[0m    Inv3nted#Value!42abc  ')\n"
+        "sys.exit(int(sys.argv[1]))\n",
+        encoding="utf-8",
+    )
+    real_run_command = scenario_runner.run_command
+
+    def _run_command(root, command, log_path, **kwargs):
+        name = "org_info" if command[:3] == ["cci", "org", "info"] else command[3]
+        kwargs["cwd"] = tmp_path
+        return real_run_command(root, [sys.executable, str(script), str(int(name == failing_step))], log_path, **kwargs)
+
+    monkeypatch.setattr(scenario_runner, "run_command", _run_command)
+    monkeypatch.setattr(scenario_runner, "prepare_scenario_project_root", lambda **_kwargs: tmp_path / "project")
+    monkeypatch.setattr(scenario_runner, "cleanup_scenario_project_root", lambda _root: None)
+
+    result = scenario_runner.run_single_scenario(
+        root=tmp_path,
+        scenario=_base_scenario(),
+        run_dir=run_dir,
+        prepare_steps=[Step(step_number=1, target_type="flow", target_name="stamp_git_commit", when=None)],
+        default_flags={"demo": True},
+        base_cci={},
+        skip_validate=True,
+        keep_orgs=True,
+        is_resume=False,
+    )
+
+    assert result["status"] == "failed"
+    assert result["failure_signature"].endswith("<redacted>")
+    files = {path.name: path.read_text(encoding="utf-8") for path in run_dir.rglob("*") if path.is_file()}
+    assert "<redacted>" in files["scenario.log"]
+    rows = [json.loads(line) for line in files["step_results.jsonl"].splitlines()]
+    assert rows[-1]["failure_signature"].endswith("<redacted>")
+    if failing_step == "stamp_git_commit":
+        assert rows[-1]["tail"][-1].endswith("<redacted>")
+    assert not [name for name, text in files.items() if "Inv3nted" in text]
 
 
 def test_run_single_scenario_uses_failed_step_retry_count_for_policy(tmp_path, monkeypatch) -> None:
