@@ -319,12 +319,17 @@ Documented or traced; no recovery was run here.
     re-encoded and the file came out larger than the real PDF.
   - Check the file: PDF magic bytes, size equal to `ContentSize`, title equal to the invoice's
     document number. These do not show that the PDF has the invoice's values.
-  - Then read the PDF's text and look for values the template prints: the document number, a line's product name and the total.
-    A PDF that is the template frame only can pass the three checks above. On four saved quote PDFs, two of them the frame
+  - Then read the PDF's text and look for values the template prints: the document number, a line's product name
+    (`InvoiceLine.Name`) and the total. Open the file or use a PDF text tool: it is compressed, so a plain search of the file finds nothing.
+    Compare the printed Total with `Invoice.Balance` as it was at generation: the repository's reference copy of the Extract data
+    mapper fills it from that field, so it is lower than the invoice's total when a payment or credit was applied before
+    [Repo: unpackaged/post_docgen/omniDataTransforms/BillingDocumentGenerationGetInvoiceDetails_1.rpt-meta.xml].
+    If the values are missing, see *A persona's first PDF can be empty*, above.
+  - Why the text: a PDF that is the template frame only can pass the three checks. On four saved quote PDFs, two of them the frame
     only, all four passed them (the title was the one the request set). The quote's own values in the text told them apart, 0 of 3
-    against 3 of 3. File size did not: one empty PDF was larger than one full PDF from another template
-    [Measured: 2026-12-26, 264, Enterprise scratch build]. [Open: run the checks on an empty invoice PDF, and read whether
-    its title is the document number.]
+    against 3 of 3. File size alone did not: each empty PDF was smaller than the full one from the same template, but one was larger than
+    the full one from the other template [Measured: 2026-12-26, 264, Enterprise scratch build]. [Open: run the checks on an empty
+    invoice PDF, and read whether its title is the document number.]
 - **Credit memo PDF.** That API takes invoices only: a credit memo id returned "CreditMemo isn't a supported record ID for
   document generation." What worked, attaching a correct PDF to the memo: a custom document template, and an after-save flow on `CreditMemo`
   (Status = Posted) that creates a `DocumentGenerationProcess` with the values Help gives for invoices
