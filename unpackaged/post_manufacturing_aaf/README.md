@@ -75,11 +75,11 @@ sf data query --target-org <sf alias> -q "SELECT COUNT(Id) FROM AdvAccountForeca
 
 Without the part from `AND` on, the same query counts all the facts: 200 after step 4.
 
-### An org that has the components under their old names
+## An org that has the components under their old names
 
-Before 2026-12-25 the components had no `RLM_MFG_` prefix: the set was `CategoryForecastSet`, the permission set `MFG_AAF`, the dimension source `Category`, and the fields `Category__c`, `Account_Manager_Forecasted_Quantity__c` and `Account_Manager_Forecasted_Revenue__c`. Those names were never on `main`. An org can have them only from an earlier branch.
+Before 2026-12-25 the components had no `RLM_MFG_` prefix: the set was `CategoryForecastSet`, the permission set `MFG_AAF`, the dimension source `Category`, and the fields `Category__c`, `Account_Manager_Forecasted_Quantity__c` and `Account_Manager_Forecasted_Revenue__c`. `main` never shipped the components, but its `mfg-aaf` plan used the names of the set and the fields. So an org can have them from an earlier branch, or because someone made them by hand to load that plan.
 
-The build adds the new components beside the old ones and removes nothing. The old forecast needs one step first, because the load finds its forecast by name: it would take the old `Acme Forecast` for its own and add the 200 facts to it a second time (inferred from the plan's keys, not run). **Before you build, rename the old forecast:**
+The build adds the new components beside the old ones and removes nothing. The old forecast needs one step first, because the load finds its forecast by name: it would take the old `Acme Forecast` for its own and add 200 new facts beside the old ones (inferred from the plan's keys, not run). **Before you build, rename the old forecast:**
 
 ```bash
 sf data update record --target-org <sf alias> -s AdvAcctForecastSetPartner -w "Name='Acme Forecast'" -v "Name='Acme Forecast (old names)'"

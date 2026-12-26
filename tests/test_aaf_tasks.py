@@ -249,9 +249,10 @@ def test_our_own_names_carry_the_prefix():
     """Object folders and the translation name platform objects; the page's words (labels, measures) have no prefix."""
     bundle = REPO / "unpackaged/post_manufacturing_aaf"
     names = [path.name.split(".")[0] for path in bundle.rglob("*-meta.xml") if "objectTranslations" not in path.parts]
-    names += [node.text for path in bundle.rglob("*.field-meta.xml") for node in ET.parse(path).iter()
-              if node.tag.endswith("}relationshipName")]
-    check("three fields, their relationship, permission set, dimension source and forecast set", len(names), 7)
+    inside = ("relationshipName", "fullName", "forecastSetName", "advAcctForecastDimSrcName")
+    names += [node.text for path in bundle.rglob("*-meta.xml") for node in ET.parse(path).iter()
+              if node.tag.rpartition("}")[2] in inside]
+    check("three fields, permission set, dimension source and forecast set, and the six names inside them", len(names), 12)
     check("each name starts with RLM_MFG_", [name for name in names if not name.startswith("RLM_MFG_")], [])
 
 
