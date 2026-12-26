@@ -10,11 +10,12 @@ public with sharing class QuoteSessionTimerSeedService {
         @AuraEnabled public Integer targetLineCount;
     }
 
-    private static final String KEY_PREFIX = 'stxQuoteTimerSeed::';
+    // Platform Cache keys are alphanumeric and at most 50 characters: prefix 3 + user Id 18 + quote Id 18.
+    private static final String KEY_PREFIX = 'stx';
     private static final Long MAX_SEED_AGE_MS = 2L * 60L * 60L * 1000L;
 
     private static String buildKey(Id quoteId) {
-        return KEY_PREFIX + UserInfo.getUserId() + '::' + String.valueOf(quoteId);
+        return KEY_PREFIX + String.valueOf(UserInfo.getUserId()) + String.valueOf(quoteId);
     }
 
     private static void putSeed(String key, String payload) {
@@ -27,7 +28,8 @@ public with sharing class QuoteSessionTimerSeedService {
         try {
             Cache.Org.put(key, payload, 1800);
         } catch (Exception e) {
-            // Never break flow/Apex business logic if cache is unavailable.
+            // Never break flow/Apex business logic if cache is unavailable; the banner just stays off.
+            System.debug(LoggingLevel.WARN, 'Timer seed not stored: ' + e.getMessage());
         }
     }
 

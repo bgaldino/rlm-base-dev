@@ -77,12 +77,6 @@ private class DemoInvocableActionTest {
     @IsTest
     static void resetRunStateClearsAnotherUsersRow() {
         String quoteIdText = '0Q0000000000002CAA';
-        insert new Add_Products_Run__c(
-            Quote_Id__c = quoteIdText,
-            Status__c = 'Failed',
-            Last_Error__c = 'old error',
-            State_JSON__c = '{"old":true}'
-        );
         List<Profile> profiles = [
             SELECT Id
             FROM Profile
@@ -106,10 +100,20 @@ private class DemoInvocableActionTest {
             TimeZoneSidKey = 'America/Los_Angeles',
             Username = 'rlm.reset.runner.' + String.valueOf(Crypto.getRandomInteger()) + '@example.com'
         );
-        insert runner;
-        insert new PermissionSetAssignment(
-            AssigneeId = runner.Id,
-            PermissionSetId = grants.Id
+        // Setup objects (User, PermissionSetAssignment) cannot share a transaction with
+        // the run row unless the setup DML runs in its own user context.
+        System.runAs(new User(Id = UserInfo.getUserId())) {
+            insert runner;
+            insert new PermissionSetAssignment(
+                AssigneeId = runner.Id,
+                PermissionSetId = grants.Id
+            );
+        }
+        insert new Add_Products_Run__c(
+            Quote_Id__c = quoteIdText,
+            Status__c = 'Failed',
+            Last_Error__c = 'old error',
+            State_JSON__c = '{"old":true}'
         );
 
         System.runAs(runner) {

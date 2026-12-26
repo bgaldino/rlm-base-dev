@@ -231,6 +231,11 @@ public with sharing class PSTCreatePayloadAndRun {
         return refQliIds;
     }
 
+    private static String isoDay(Date day) {
+        return Datetime.newInstanceGmt(day, Time.newInstance(0, 0, 0, 0))
+            .formatGmt('yyyy-MM-dd\'T\'HH:mm:ss.SSS\'Z\'');
+    }
+
     public static List<Map<String,Object>> createProductFields(Boolean isQuote, Boolean isTermed, Boolean isEvergreen, List<Map<String, Object>> products, Decimal price, Integer quantity, Boolean withRandomProducts) {
 
         List<Map<String, Object>> listProductFieldValues = new List<Map<String, Object>>();
@@ -253,14 +258,14 @@ public with sharing class PSTCreatePayloadAndRun {
                 String billingFrequency = pricingTermMap.get(pricingTermKey);
 
                 if (isTermed) {
-                    productFieldValues.put('StartDate', '2025-09-04T00:00:00.000Z');
-                    productFieldValues.put('EndDate', '2026-09-09T00:00:00.000Z');
+                    productFieldValues.put('StartDate', isoDay(Date.today()));
+                    productFieldValues.put('EndDate', isoDay(Date.today().addYears(1)));
                     productFieldValues.put('PeriodBoundary', 'Anniversary');
                     productFieldValues.put('BillingFrequency', billingFrequency);
                 }
 
                 if (isEvergreen) {
-                    productFieldValues.put('StartDate', '2025-09-04T00:00:00.000Z');
+                    productFieldValues.put('StartDate', isoDay(Date.today()));
                     productFieldValues.put('PeriodBoundary', 'Anniversary');
                     productFieldValues.put('BillingFrequency', billingFrequency);
                 }
@@ -535,7 +540,12 @@ public with sharing class PSTCreatePayloadAndRun {
         }
 
         // Finalize Query
-        soqlQuery += 'AND IsDerived = false WITH USER_MODE LIMIT 500';
+        // Entries named by id are never capped, so every validated entry is added; the
+        // sampled default set keeps its 500-row ceiling.
+        soqlQuery += 'AND IsDerived = false WITH USER_MODE';
+        if (priceBookEntryIds == null || priceBookEntryIds.isEmpty()) {
+            soqlQuery += ' LIMIT 500';
+        }
 
         // Execute Query
         for (PricebookEntry pbe : Database.query(soqlQuery)) {

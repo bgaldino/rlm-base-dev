@@ -180,10 +180,10 @@
         <viewAllRecords>false</viewAllRecords>
     </objectPermissions>
     <objectPermissions>
-        <!-- Transient state for one exact Add Products request; the Favorite run reads, writes and
-             deletes it as the running user. -->
+        <!-- Transient state for one exact Add Products request; the Favorite run reads, creates
+             and updates it as the running user. A reset updates the row, so no delete is granted. -->
         <allowCreate>true</allowCreate>
-        <allowDelete>true</allowDelete>
+        <allowDelete>false</allowDelete>
         <allowEdit>true</allowEdit>
         <allowRead>true</allowRead>
         <modifyAllRecords>false</modifyAllRecords>

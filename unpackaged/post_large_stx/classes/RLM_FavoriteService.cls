@@ -128,6 +128,8 @@ public with sharing class RLM_FavoriteService {
                 'quoteId' => quoteId,
                 'errorMessage' => e.getMessage()
             });
+        } catch (Exception e) {
+            return unexpectedFailure(quoteId, e);
         }
     }
 
@@ -154,6 +156,8 @@ public with sharing class RLM_FavoriteService {
                 'quoteId' => quoteId,
                 'errorMessage' => e.getMessage()
             });
+        } catch (Exception e) {
+            return unexpectedFailure(quoteId, e);
         }
     }
 
@@ -170,7 +174,22 @@ public with sharing class RLM_FavoriteService {
             AuraHandledException handled = new AuraHandledException(e.getMessage());
             handled.setMessage(e.getMessage());
             throw handled;
+        } catch (Exception e) {
+            System.debug(LoggingLevel.ERROR, 'Product Set check failed: ' + e.getMessage() + '\n' + e.getStackTraceString());
+            String fixed = 'The Product Set could not be checked. Ask an administrator to check the debug log.';
+            AuraHandledException handled = new AuraHandledException(fixed);
+            handled.setMessage(fixed);
+            throw handled;
         }
+    }
+
+    private static String unexpectedFailure(Id quoteId, Exception e) {
+        System.debug(LoggingLevel.ERROR, 'Favorite request failed: ' + e.getMessage() + '\n' + e.getStackTraceString());
+        return JSON.serialize(new Map<String, Object>{
+            'success' => false,
+            'quoteId' => quoteId,
+            'errorMessage' => 'The Favorite request failed. Ask an administrator to check the debug log.'
+        });
     }
 
     @TestVisible

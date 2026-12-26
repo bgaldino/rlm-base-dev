@@ -1,5 +1,4 @@
 public with sharing class DemoInvocableAction {
-    @TestVisible private static Boolean bypassQueueableExecutionForTests = false;
     private static final String ADD_PRODUCTS_FAILED_MESSAGE =
         'Add Products failed. Ask an administrator to check the debug log.';
 
@@ -30,14 +29,20 @@ public with sharing class DemoInvocableAction {
         if (inputs == null || inputs.isEmpty()) {
             return;
         }
+        if (inputs.size() > 1) {
+            throw new RLM_FavoriteService.FavoriteConfigurationException(
+                'Add Products accepts one quote per call. Run the flow once per quote.'
+            );
+        }
         Input in0 = inputs[0];
         if (String.isBlank(in0.headerId) || in0.targetCount == null || in0.targetCount <= 0) {
             return;
         }
         Id quoteId = parseQuoteId(in0.headerId);
-        if (quoteId != null) {
-            resetRunState(quoteId);
+        if (quoteId == null) {
+            throw new RLM_FavoriteService.FavoriteConfigurationException('A valid quote Id is required.');
         }
+        resetRunState(quoteId);
         runAddProductsSync(in0, true);
     }
 
@@ -59,18 +64,24 @@ public with sharing class DemoInvocableAction {
         if (quoteId == null || targetCount == null || targetCount <= 0) {
             throw handled('quoteId and targetCount are required.');
         }
+        if (targetCount > RLM_FavoriteService.MAX_COUNT) {
+            throw handled('Favorite count must be between 1 and ' + RLM_FavoriteService.MAX_COUNT + '.');
+        }
         try {
             RLM_FavoriteService.validateForQuote(quoteId, favoriteDeveloperName);
+            enqueueValidatedFavorite(
+                quoteId,
+                targetCount,
+                startLineCount,
+                showTimerBanner,
+                favoriteDeveloperName
+            );
         } catch (RLM_FavoriteService.FavoriteConfigurationException e) {
             throw handled(e.getMessage());
+        } catch (Exception e) {
+            System.debug(LoggingLevel.ERROR, 'Add Products could not start: ' + e.getMessage() + '\n' + e.getStackTraceString());
+            throw handled(ADD_PRODUCTS_FAILED_MESSAGE);
         }
-        enqueueValidatedFavorite(
-            quoteId,
-            targetCount,
-            startLineCount,
-            showTimerBanner,
-            favoriteDeveloperName
-        );
     }
 
     public static Id enqueueValidatedFavorite(
@@ -100,7 +111,6 @@ public with sharing class DemoInvocableAction {
         }
 
         public void execute(QueueableContext context) {
-            if (bypassQueueableExecutionForTests) return;
             runAddProductsSync(payload, false);
         }
     }
@@ -156,7 +166,10 @@ public with sharing class DemoInvocableAction {
                 }
             }
             if (rethrowFailure == true) {
-                throw e;
+                if (e instanceof RLM_FavoriteService.FavoriteConfigurationException) {
+                    throw e;
+                }
+                throw new RLM_FavoriteService.FavoriteConfigurationException(ADD_PRODUCTS_FAILED_MESSAGE);
             }
         }
     }
@@ -167,9 +180,12 @@ public with sharing class DemoInvocableAction {
             return;
         }
 
-        target = Math.max(1, Math.min(target, 5000));
+        target = Math.max(1, Math.min(target, RLM_FavoriteService.MAX_COUNT));
 
         Id quoteId = parseQuoteId(in0.headerId);
+        if (quoteId == null) {
+            throw new RLM_FavoriteService.FavoriteConfigurationException('A valid quote Id is required.');
+        }
 
         RLM_FavoriteService.ValidationContext favoriteContext;
         if (quoteId != null) {
