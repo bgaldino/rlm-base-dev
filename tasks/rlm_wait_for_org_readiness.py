@@ -346,7 +346,7 @@ class WaitForOrgReadiness(BaseSalesforceTask):
             self.logger.info(f"Waiting on the {len(expected)} decision tables {flow} names for these "
                              f"flags: {', '.join(expected)}")
             probe = decision_table_probe(expected)
-        # Saved by rebuild_search_index (step 27.5) in the org config, so it reaches this task in the
+        # Saved by rebuild_search_index (step 27.5), or start_first_search_index, in the org config, so it reaches this task in the
         # same flow run and in a separate `cci` command, as the build harness runs each step.
         requested_at = (getattr(self.org_config, "config", None) or {}).get(REQUESTED_AT_KEY)
         if requested_at:
@@ -443,9 +443,10 @@ class WaitForOrgReadiness(BaseSalesforceTask):
                     pending.append(f"The last check failed ({transient}), so these readings are from earlier checks.")
                 if index_only:
                     raise CumulusCIException(
-                        f"Still pending after {elapsed}s. {' '.join(pending)} Run rebuild_search_index, then "
-                        "wait_for_search_index until it passes, then resume the build. If the org refuses the "
-                        "build's own rebuild as too soon after that one (HTTP 412), resume again a few minutes later.")
+                        f"Still pending after {elapsed}s. {' '.join(pending)} Run wait_for_search_index again, and "
+                        "resume the build once it passes. Only if the index build is stuck, run rebuild_search_index "
+                        "first: it cancels a build in progress. If the org refuses the build's own rebuild as too "
+                        "soon after another (HTTP 412), resume again a few minutes later.")
                 raise CumulusCIException(
                     f"Still pending after {elapsed}s; the catalog cannot be transacted against until these "
                     f"finish. {' '.join(pending)} If an index build has shown in progress, or a completed "

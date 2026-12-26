@@ -733,8 +733,10 @@ class Polling(unittest.TestCase):
             with self.subTest(read), self.assertRaises(Exception) as caught:
                 self.wait_for_index(snapshots(logged, status=status))
             said = str(caught.exception)
-            for part in ("after 900s", read, "Run rebuild_search_index", "wait_for_search_index", "resume", "HTTP 412"):
+            for part in ("after 900s", read, "resume", "HTTP 412"):
                 self.assertIn(part, said)
+            # A rebuild cancels a build in progress, so the cure is to wait again first.
+            self.assertLess(said.index("Run wait_for_search_index again"), said.index("run rebuild_search_index"))
             self.assertNotIn("ecision table", said)
         with self.assertRaises(Exception) as caught:    # nothing could be read at all
             self.wait_for_index(_Response("busy", 503))
@@ -757,7 +759,7 @@ class Polling(unittest.TestCase):
         with self.assertRaisesRegex(Exception, "search_index_only"):
             self.run_task([DONE_TABLES], [BUILT], search_index_only="maybe")
 
-    def test_no_build_step_or_task_sets_its_own_interval_or_limit(self):
+    def test_neither_full_readiness_wait_sets_its_own_interval_or_limit(self):
         import yaml
         cci = yaml.safe_load((REPO / "cumulusci.yml").read_text())
         names = ("wait_for_org_readiness", "wait_for_snapshot_org_readiness")
@@ -767,7 +769,7 @@ class Polling(unittest.TestCase):
         self.assertEqual(len(options), 4)    # two tasks, each run by one step
         self.assertFalse({"poll_seconds", "timeout_seconds"} & {k for o in options for k in o})
 
-    def test_the_index_build_starts_once_after_every_step_that_changes_what_it_indexes(self):
+    def test_the_final_index_build_starts_once_after_every_step_that_changes_what_it_indexes(self):
         import json
         import yaml
         cci = yaml.safe_load((REPO / "cumulusci.yml").read_text())
