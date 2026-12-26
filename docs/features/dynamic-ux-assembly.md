@@ -585,18 +585,21 @@ patch. The usual causes:
   Account page's Payments sub-tab, dragged before Invoices, use
   `before_identifier: flexipage_tab5`; with a tab added between them, use
   `after_identifier` with the new tab's identifier. Do not name a component that a later
-  entry adds: it is not there yet when the page is assembled. On the Quote page with
-  `mfg_rebates` on, the Incentives tab names the Approvals tab: dragging either one, dragging
-  a tab between them, or adding one there stops the write-back
+  entry adds: it is not there yet when the page is assembled
 - a component or field was moved out of a region that a patch adds
 - something already on the page was moved into a tab or section that a patch adds
 - something with regions of its own (tabs, an accordion, a field section, a column) was
   put into such a tab or section
 
-Edit the patch file by hand then, or write back the other pages one at a time with
-`writeback --name <file> --apply`. When the log names several patches of one page, start
-with the first: the others can be a result of it. An `add_component` entry cannot hold
-a visibility rule: take the rule off in the org.
+For example, the Incentives tab of the Quote page (`mfg_rebates`) names the Approvals tab before
+it. The write-back stops when only one of the two is dragged, when another tab is put between
+them, and when the Incentives tab gets a new identifier or a visibility rule. Dragging both
+together, or giving either one a new title, is written back.
+
+When the write-back stops, edit the patch file by hand, or write back the other pages one
+at a time with `writeback --name <file> --apply`. When the log names several patches of one
+page, start with the first: the others can be a result of it. An `add_component` entry
+cannot hold a visibility rule: take the rule off in the org.
 
 It does not see everything. After each write-back, read the diff of `templates/`, and
 compare the reassembled page with the page in the org:
@@ -607,8 +610,16 @@ compare the reassembled page with the page in the org:
   be on the page of a build with the flag off, with no tab that shows it. An item added
   there under the identifier of a deleted one stops the write-back, as if it had moved.
 - An `add_component` component comes last in its tab or section when its entry names no
-  neighbor, or when that neighbor is no longer there. Its place in the org is then not
-  written back.
+  neighbor, or when that neighbor is no longer there: the org removed it, moved it to another
+  tab or section, or gave it a new identifier. The component stays on the page; only its
+  place in the org is not written back. Unless it was last in the org too, `apply-drift`
+  reports the page as drifted (exit 0 without `--fail-on-drift`). Writing back and
+  reassembling again does not clear that, and a deploy then puts the component last in the
+  org as well. To keep the org's order, name a new neighbor in the entry by hand.
+  `writeback --apply` and `assemble` alone say nothing. Two cases with
+  `mfg_rebates` on: the rebates card of the Sales Agreement page, when that happens to the
+  products list below it; and the Incentives tab, when the Approvals tab was removed or got a
+  new identifier and there is also a tab after Incentives, or Incentives was moved.
 - An `add_facet_field` field goes back to its place in the patch, without a visibility
   rule or a required or read-only setting the org gave it. The diff of `templates/` does
   not show such a setting; only the comparison with the org's page does.
