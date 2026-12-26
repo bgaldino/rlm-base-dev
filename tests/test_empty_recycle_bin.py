@@ -10,6 +10,7 @@ import contextlib
 import io
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -115,18 +116,23 @@ def test_explicit_objects_fail_when_their_count_query_fails():
                          match="NoIsDeleted")
 
 
+def tally(**counts):
+    return {"purged": 0, "already": 0, "failed": 0, **counts}
+
+
 def test_purge_chunks_at_200_and_reports_failures():
     ids = [f"001{i:012d}" for i in range(450)]
     org = FakeOrg({}, reject={ids[7]})
-    failures, already = erb.purge(org, ids)
+    done = tally()
+    assert erb.purge(org, ids, done) == [{"id": ids[7], "errors": ["INSUFFICIENT_ACCESS"]}]
     assert [len(c) for c in org.purge_calls] == [200, 200, 50]
-    assert failures == [{"id": ids[7], "errors": ["INSUFFICIENT_ACCESS"]}]
-    assert already == 0
+    assert done == tally(purged=449, failed=1)
 
 
 def test_already_purged_rows_are_not_failures():
     org = FakeOrg({"Account": ["001A", "001B"]}, gone={"001A", "001B"})
-    assert erb.purge(org, ["001A", "001B"]) == ([], 2)
+    done = tally()
+    assert erb.purge(org, ["001A", "001B"], done) == [] and done == tally(already=2)
     assert erb.run(org, ["Account"], [], execute=True, log=lambda *_: None) == 0
 
 
@@ -174,8 +180,48 @@ def test_the_numbers_of_a_purge():
 def test_a_record_with_another_error_is_not_already_purged():
     org = FakeOrg({})
     org.empty_recycle_bin = lambda ids: [{"id": "A1", "success": False, "errors": ["no recycle bin entry found", "INSUFFICIENT_ACCESS"]}]
-    failures, already = erb.purge(org, ["A1"])
-    assert already == 0 and len(failures) == 1, (failures, already)
+    done = tally()
+    assert len(erb.purge(org, ["A1"], done)) == 1 and done == tally(failed=1), done
+
+
+def test_a_record_is_purged_only_if_its_own_result_says_so():
+    good = {"id": "A1", "success": True, "errors": []}
+    for results in ([good], [good, {**good, "id": "B9"}], [good, {**good, "id": None}], [good, good],
+                    [good, {"id": "A2", "success": False, "errors": []}]):
+        org = FakeOrg({"Account": ["A1", "A2"]})
+        org.empty_recycle_bin = lambda ids: results
+        logs = []
+        assert erb.run(org, ["Account"], [], True, logs.append) == 1, results
+        assert logs[-1] == "Purged 1 record(s); 0 already purged; 1 could not be purged.", (results, logs)
+        assert any(line.startswith("  FAILED Account A2: the API gave no re") for line in logs), (results, logs)
+
+
+def test_a_failure_partway_prints_what_is_already_purged():
+    def stopping(name, at):
+        org = FakeOrg({"Account": ["A1", "A2", "A3"], "Quote": [f"Q{i}" for i in range(250)]}, reject={"A2"}, gone={"A3"})
+        whole = getattr(org, name)
+        calls = []
+
+        def call(arg):
+            calls.append(arg)
+            if len(calls) == at:
+                raise erb.RecycleBinError("HTTP 503")
+            return whole(arg)
+        setattr(org, name, call)
+        return org
+
+    for name, at, said in (("empty_recycle_bin", 1, "Stopped at Account: purged 0, already purged 0, failed 0 before the failure."),
+                           ("query_all", 2, "Stopped at Quote: purged 1, already purged 1, failed 1 before the failure."),
+                           ("empty_recycle_bin", 3, "Stopped at Quote: purged 201, already purged 1, failed 1 before the failure.")):
+        code, out, err, _ = run_main("--objects", "Account,Quote", "--execute", org=stopping(name, at))
+        assert code == 1 and out.rstrip().endswith(said) and err == "ERROR: HTTP 503\n", (name, at, out, err)
+        from tasks import rlm_empty_recycle_bin as wrapper
+        infos, warnings, task = [], [], wrapper.EmptyRecycleBin.__new__(wrapper.EmptyRecycleBin)
+        task.options = {"objects": "Account,Quote", "execute": True}
+        task.org_config, task.logger = mock.Mock(), mock.Mock(info=infos.append, warning=warnings.append)
+        with mock.patch.object(wrapper.erb, "Org", lambda *a: stopping(name, at)):
+            task._run_task()
+        assert infos[-1] == said and warnings == ["Recycle Bin purge failed (non-fatal): HTTP 503"], (infos, warnings)
 
 
 def test_parse_success_and_error_results():
@@ -184,11 +230,14 @@ def test_parse_success_and_error_results():
         "<result><id>001A</id><success>true</success></result>"
         "<result><id>001B</id><success>false</success>"
         "<errors><message>insufficient access</message><statusCode>INSUFFICIENT_ACCESS</statusCode></errors></result>"
+        "<result><id>001C</id></result><result><id>001D</id><success>1</success></result>"
         "</emptyRecycleBinResponse>"
     )
     assert erb.parse_empty_response(200, text) == [
         {"id": "001A", "success": True, "errors": []},
         {"id": "001B", "success": False, "errors": ["insufficient access"]},
+        {"id": "001C", "success": False, "errors": []},
+        {"id": "001D", "success": False, "errors": []},
     ]
 
 
@@ -228,21 +277,25 @@ def everything():
     return FakeOrg({n: [f"{n}-1"] for n in names}, sobjects=[{"name": n, "queryable": True, "undeletable": True} for n in names])
 
 
+VALUE_OPTIONS = ("--target-org", "--objects", "--exclude", "--api-version")
+
+
 def test_blank_values_are_refused_before_the_sign_in():
-    for option, message in (("--objects", "--objects names no object"), ("--exclude", "--exclude names no object"),
-                            ("--target-org", "--target-org is blank")):
-        for value in ("", " ") + (() if option == "--target-org" else (",", " , ")):
-            for execute in ((), ("--execute",)):
-                org = everything()
-                code, _, err, asked = run_main(option, value, *execute, org=org)
-                assert code == 2 and message in err, (option, value, execute, code, err)
-                assert asked == [] and org.purge_calls == [], (option, value, execute)
+    empty = {o: (",", " , ", ",Quote", "Quote,", "Account,,Quote", "Account, ,Quote") for o in ("--objects", "--exclude")}
+    for option, value, message in [(o, v, "is blank") for o in VALUE_OPTIONS for v in ("", " ", "\t\n")] + [
+            (o, v, "has an empty name") for o, values in empty.items() for v in values]:
+        message = f"{option} {message}"
+        for execute in ((), ("--execute",)):
+            org = everything()
+            code, _, err, asked = run_main(option, value, *execute, org=org)
+            assert code == 2 and message in err, (option, value, execute, code, err)
+            assert asked == [] and org.purge_calls == [], (option, value, execute)
 
 
 def test_an_option_given_twice_is_refused():
     twice = [(o, "Account", o, "Quote") for o in ("--objects", "--exclude")]
     twice += [("--target-org", "one-org", "--target-org", "another"), ("--api-version", "67.0", "--api-version", "68.0")]
-    twice += [("--objects", "", "--objects", "Account"), ("--exclude", "Account", "--excl", "Quote"), ("--target-org", "x", "--target-org", "x")]
+    twice += [("--target-org", "x", "--target-org", "x")]
     for args in twice:
         for execute in ((), ("--execute",)):
             org = everything()
@@ -253,13 +306,29 @@ def test_an_option_given_twice_is_refused():
     assert run_main("--execute", "--execute", org=org)[0] == 0 and len(org.purge_calls) == 2, "--execute twice is harmless"
 
 
+def test_a_shortened_option_is_unknown():
+    for args in (("--exe",), ("--exclude", "Account", "--excl", "Quote"), ("--obj", "Account"), ("--target", "x")):
+        org = everything()
+        code, _, err, asked = run_main(*args, org=org)
+        assert code == 2 and "unrecognized arguments: --" in err and asked == [] and org.purge_calls == [], (args, code, err)
+
+
+def test_an_object_named_twice_is_one_object():
+    for value in ("Account,account", "Account,Quote,ACCOUNT,quote"):
+        org = FakeOrg({f(n): [i] for n, i in (("Account", "A1"), ("Quote", "Q1")) for f in (str, str.lower, str.upper)})
+        code, out, _, _ = run_main("--objects", value, "--execute", org=org)
+        want = [["A1"], ["Q1"]][:len(set(value.lower().split(",")))]
+        assert code == 0 and org.purge_calls == want and f"Purged {len(want)} record(s)" in out, (value, out, org.purge_calls)
+        assert "ACCOUNT" not in out and "account:" not in out, out  # the first spelling stays
+
+
 def test_every_option_with_a_value_is_refused_twice():
     # Holds for an option added later too.
     made = {}
     with mock.patch.object(erb.argparse.ArgumentParser, "parse_args", lambda p, argv: made.update(p=p) or sys.exit(0)):
         assert run_main()[0] == 0
     options = {a.option_strings[0]: type(a) for a in made["p"]._actions if a.nargs is None}
-    assert set(options) == {"--target-org", "--objects", "--exclude", "--api-version"}, options
+    assert set(options) == set(VALUE_OPTIONS), options
     assert set(options.values()) == {erb.Once}, options
 
 
@@ -279,11 +348,11 @@ def test_a_name_that_is_no_object_name_is_refused():
 
 
 def test_white_space_and_empty_items_mean_the_same_to_script_and_task():
-    # Space around a name goes, an empty item goes, and only commas is refused. A blank value is the one
-    # difference: the script refuses it, and for the task it means "not given".
+    # Space around a name goes. A blank value and an empty item are refused: an unset variable gives them.
     refused = "refused"
     for value, want in ((" Account , Quote ", ["Account", "Quote"]), ("Account\t,\nQuote\n", ["Account", "Quote"]),
-                        ("Account,,Quote", ["Account", "Quote"]), (",Account,", ["Account"]), (" , ", refused), ("Account Quote", refused)):
+                        ("Account,,Quote", refused), (",Account", refused), ("Account,", refused), (" , ", refused),
+                        ("", refused), ("  ", refused), ("Account Quote", refused)):
         for option in ("objects", "exclude"):
             org = everything()
             code, _, _, asked = run_main(f"--{option}", value, org=org)
@@ -298,11 +367,10 @@ def test_white_space_and_empty_items_mean_the_same_to_script_and_task():
 
 def bad_names_in(node, where=""):
     """Every `objects` or `exclude` value under a use of the task in cumulusci.yml that the task would refuse."""
-    from tasks.soql_utils import requested_names
     found = []
     for option in ("objects", "exclude"):
         try:
-            erb.refuse_odd_names(requested_names((node.get("options") or {}).get(option), option), option, ValueError)
+            erb.object_names((node.get("options") or {}).get(option), option, ValueError)
         except ValueError as exc:
             found.append(f"{where}: {exc}")
     return found
@@ -322,9 +390,9 @@ def test_the_names_the_repository_passes_are_object_names():
     values = re.findall(r"(?:--|-o )(?:objects|exclude) ([^\s`]+)", "\n".join(re.findall(r"```bash\n(.*?)```", page, re.S)))
     assert values and [b for v in values for b in bad_names_in({"options": {"objects": v}}, page)] == [], values
     # And a bad one is found.
-    for good in ("Account", "Account,ns__Thing__c", ["Thing__c", "Quote"], None, ""):
+    for good in ("Account", "Account,ns__Thing__c", ["Thing__c", "Quote"], None):
         assert bad_names_in({"options": {"objects": good, "exclude": good}}) == [], good
-    for bad in ("Account Contact", ["Quote", "Account Contact"], "Account, Quote.Name"):
+    for bad in ("Account Contact", ["Quote", "Account Contact"], "Account, Quote.Name", "", ",Quote", []):
         assert len(bad_names_in({"options": {"objects": bad, "exclude": bad}})) == 2, bad
 
 
@@ -358,9 +426,10 @@ def test_unset_shell_variable_is_refused():
 
         for option in ("--objects", "--exclude"):
             for execute in ("", "--execute"):
-                p = shell(f'{option} "$UNSET" {execute}')
-                assert p.returncode == 2 and f"{option} names no object" in p.stderr, (option, execute, p.returncode, p.stderr)
-                assert not (Path(tmp) / "asked").exists(), (option, execute)
+                for value, said in (("$UNSET", "is blank"), ("$UNSET,Quote", "has an empty name"), ("Quote,$UNSET", "has an empty name")):
+                    p = shell(f'{option} "{value}" {execute}')
+                    assert p.returncode == 2 and f"{option} {said}" in p.stderr, (option, value, execute, p.returncode, p.stderr)
+                    assert not (Path(tmp) / "asked").exists(), (option, value, execute)
         assert shell("--objects Account").returncode == 2 and (Path(tmp) / "asked").exists(), "the stand-in is not reached"
         sf.chmod(0o644)
         env["PATH"] = tmp
@@ -560,6 +629,153 @@ def test_the_org_is_printed_and_the_token_is_not():
         assert "SECRET-TOKEN" not in out + err
 
 
+def http(status=200, body=None, text=""):
+    """A stand-in for a requests answer; without a body, one that is not JSON."""
+    return mock.Mock(status_code=status, text=text,
+                     json=mock.Mock(return_value=body) if body is not None else mock.Mock(side_effect=ValueError("no JSON")))
+
+
+def org_answering(*answers, api_version="68.0"):
+    """A real Org on a stand-in session that gives these answers in turn; org.sent holds the calls."""
+    session = mock.Mock(headers={})
+    session.get.side_effect = session.post.side_effect = list(answers)
+    with mock.patch.object(erb.requests, "Session", return_value=session):
+        org = erb.Org("https://x.example/", "SECRET-TOKEN", api_version)
+    org.sent = session
+    return org
+
+
+def test_http_errors_raise_and_name_the_call():
+    for status in (400, 401, 404, 500, 503):
+        raises_recycle_error(org_answering(http(status, [], "why")).describe_global, match=f"GET .*/sobjects/ -> {status}: why")
+        raises_recycle_error(org_answering(http(status, {"results": []}, "why")).composite_batch, ["u"], match=f"composite/batch -> {status}: why")
+    for call, name in ((lambda o: o.describe_global(), "sobjects"), (lambda o: o.composite_batch(["u"]), "composite/batch"),
+                       (lambda o: o.query_all("SELECT Id FROM Account"), "queryAll")):
+        raises_recycle_error(call, org_answering(http(200)), match=f"{name}.*not JSON")
+
+
+def test_an_answer_in_another_shape_is_a_failed_call():
+    odd = ({}, [], "text", 7, {"x": None}, {"x": {}}, {"x": "ab"}, {"x": [None]}, {"x": ["ab"]}, {"x": [{}, 1]})
+    for key, call, named in (("sobjects", lambda o: o.describe_global(), "global describe"),
+                             ("results", lambda o: o.composite_batch(["u"]), "composite/batch"),
+                             ("records", lambda o: o.query_all("SELECT Id FROM Account"), "queryAll")):
+        for answer in odd:
+            body = {key: answer["x"], "done": True} if isinstance(answer, dict) and "x" in answer else answer
+            raises_recycle_error(call, org_answering(http(200, body)), match=f"{named} gave an answer without the expected list")
+    for body in ({"sobjects": [{"queryable": True, "undeletable": True}]}, {"sobjects": [{"name": None}]}):
+        raises_recycle_error(org_answering(http(200, body)).describe_global, match="global describe")
+    for page in ({"records": [{"Name": "x"}], "done": True}, {"records": []}, {"records": [], "done": False},
+                 {"records": [], "done": False, "nextRecordsUrl": None}):
+        raises_recycle_error(org_answering(http(200, page)).query_all, "SELECT Id FROM Account", match="queryAll gave")
+    for versions in ({}, [], [{}], [{"version": 68}], [{"version": "x"}], "68.0"):
+        raises_recycle_error(lambda: org_answering(http(200, versions), api_version=None), match="GET /services/data/ gave")
+
+
+def test_only_an_integer_total_is_a_count():
+    odd = [{"statusCode": 200, "result": r} for r in (None, {}, [], "3", 3, {"totalSize": None}, {"totalSize": "3"},
+                                                     {"totalSize": 1.0}, {"totalSize": True}, [{"totalSize": 1}])]
+    odd += [{"statusCode": 200}, {}, {"statusCode": 204, "result": {"totalSize": 1}}, {"statusCode": 400, "result": None},
+            {"statusCode": 400, "result": ["INVALID_TYPE"]}, {"statusCode": 400, "result": [{"errorCode": ["INVALID_TYPE"]}]},
+            {"statusCode": 400, "result": {"errorCode": "INVALID_TYPE"}}]
+    for item in odd:
+        for execute in ((), ("--execute",)):
+            for named in ((), ("--objects", "Account,Quote")):
+                org = everything()
+                org.composite_batch = lambda urls: [item] * len(urls)
+                code, out, err, _ = run_main(*named, *execute, org=org)
+                assert code == 1 and "empty" not in out and org.purge_calls == [], (item, code, out, err)
+                assert ("cannot count deleted Account: HTTP" in err) if named else ("NOT COUNTED Account: HTTP" in out), (item, out, err)
+                if item.get("statusCode") == 200:
+                    assert "HTTP 200 without a count" in out + err, (item, out, err)
+
+
+def test_a_count_for_another_number_of_objects_is_a_failed_call():
+    whole = everything().composite_batch
+    for change in (lambda items: [], lambda items: items[:1], lambda items: items + items[:1]):
+        for execute in ((), ("--execute",)):
+            for named in ((), ("--objects", "Account,Quote")):
+                org = everything()
+                org.composite_batch = lambda urls: change(whole(urls))
+                code, out, err, _ = run_main(*named, *execute, org=org)
+                assert code == 1 and "result(s) for 2 objects" in err and "empty" not in out and org.purge_calls == [], (code, out, err)
+
+
+def test_what_the_client_sends():
+    org = org_answering(http(200, [{"version": "9.0"}, {"version": "68.0"}, {"version": "67.0"}]), api_version=None)
+    assert org.api_version == "68.0"  # as a number: "9.0" is the largest text
+    pages = [{"records": [{"Id": "1"}], "done": False, "nextRecordsUrl": "/next/2"},
+             {"records": [{"Id": "2"}], "done": False, "nextRecordsUrl": "/next/3"}, {"records": [{"Id": "3"}], "done": True}]
+    org = org_answering(*(http(200, p) for p in pages))
+    assert org.query_all("SELECT Id FROM Account") == [{"Id": "1"}, {"Id": "2"}, {"Id": "3"}]
+    base = "https://x.example"
+    assert [c.args[0] for c in org.sent.get.call_args_list] == [f"{base}/services/data/v68.0/queryAll/", f"{base}/next/2", f"{base}/next/3"]
+    batch = org_answering(http(200, {"results": [{"statusCode": 200}]}))
+    assert batch.composite_batch(["v68.0/a"]) == [{"statusCode": 200}]
+    [call] = batch.sent.post.call_args_list
+    assert call.kwargs["json"] == {"haltOnError": False, "batchRequests": [{"method": "GET", "url": "v68.0/a"}]}, call
+    text = soap(f"<emptyRecycleBinResponse {NS}><result><id>A1</id><success>true</success></result></emptyRecycleBinResponse>")
+    with mock.patch.object(erb.requests, "post", return_value=http(200, text=text)) as post:
+        assert org.empty_recycle_bin(["A1"]) == [{"id": "A1", "success": True, "errors": []}]
+    calls = [*org.sent.get.call_args_list, *batch.sent.post.call_args_list, post.call_args]
+    for call in calls:  # a token in a URL ends in logs and proxies
+        assert "SECRET-TOKEN" not in f"{call.args[0]} {call.kwargs.get('params')}" and call.kwargs["timeout"], call
+    assert org.sent.headers == {"Authorization": "Bearer SECRET-TOKEN"} and "SECRET-TOKEN" in post.call_args.kwargs["data"].decode()
+
+
+def test_a_failed_version_lookup_obeys_fatal_in_the_task():
+    from tasks import rlm_empty_recycle_bin as wrapper
+    for fatal in (None, True):
+        warnings, task = [], wrapper.EmptyRecycleBin.__new__(wrapper.EmptyRecycleBin)
+        task.options = {"fatal": fatal, "execute": True}
+        task.org_config = mock.Mock(instance_url="https://x.example", access_token="t")
+        task.logger = mock.Mock(warning=warnings.append)
+        session = mock.Mock(headers={}, get=mock.Mock(return_value=http(503, text="down")))
+        with mock.patch.object(wrapper.erb.requests, "Session", return_value=session):
+            try:
+                error = task._run_task()
+            except Exception as exc:
+                error = str(exc)
+        said = "failed: GET https://x.example/services/data/ -> 503: down"
+        assert (error, warnings) == ((f"Recycle Bin purge {said}", []) if fatal else
+                                     (None, [f"Recycle Bin purge {said.replace('failed', 'failed (non-fatal)', 1)}"])), (error, warnings)
+
+
+def test_the_access_line():
+    assert [line for line in erb.__doc__.splitlines() if line.startswith("Org access:")] == ["Org access: deletes."]
+
+
+def test_a_run_leaves_no_file_in_the_skill():
+    env = {k: v for k, v in os.environ.items() if k not in ("PYTHONDONTWRITEBYTECODE", "PYTHONPYCACHEPREFIX")}
+    with tempfile.TemporaryDirectory() as tmp:
+        skill = Path(tmp) / "skill"
+        shutil.copytree(SCRIPT.parent.parent, skill, ignore=shutil.ignore_patterns("__pycache__"))
+        sf = Path(tmp) / "sf"
+        sf.write_text("#!/bin/sh\nexit 1\n")
+        sf.chmod(0o755)
+        before = sorted(skill.rglob("*"))
+        script = str(skill / "scripts" / SCRIPT.name)
+        for args, code in ((["--help"], 0), (["--target-org", "an-org"], 2)):  # the second gets as far as the sign-in
+            p = subprocess.run([sys.executable, script, *args], capture_output=True, text=True, cwd=tmp,
+                               env={**env, "PATH": f"{tmp}{os.pathsep}{os.environ['PATH']}"})
+            assert p.returncode == code, (args, p.stdout, p.stderr)
+        assert sorted(skill.rglob("*")) == before, sorted(set(skill.rglob("*")) - set(before))
+
+
+def test_the_import_gives_the_bytecode_setting_back():
+    # The task imports the script inside the CumulusCI process.
+    code = ("import sys; sys.dont_write_bytecode = sys.argv[1] == 'True'; "
+            "import tasks.rlm_empty_recycle_bin; print(sys.dont_write_bytecode)")
+    for value in ("True", "False"):
+        p = subprocess.run([sys.executable, "-c", code, value], capture_output=True, text=True, cwd=REPO)
+        assert p.stdout.strip() == value, (value, p.stdout, p.stderr)
+    # And when a helper cannot be imported.
+    code = ("import sys, runpy; sys.modules['sf_token'] = None\n"
+            "try: runpy.run_path(sys.argv[1])\nexcept ImportError: print(sys.dont_write_bytecode)")
+    env = {k: v for k, v in os.environ.items() if k != "PYTHONDONTWRITEBYTECODE"}
+    p = subprocess.run([sys.executable, "-c", code, str(SCRIPT)], capture_output=True, text=True, cwd=REPO, env=env)
+    assert p.stdout.strip() == "False", (p.stdout, p.stderr)
+
+
 def test_task_imports_the_script_from_the_skill():
     # As CumulusCI loads it: by class_path, from the repository root. One process holds one copy of a
     # helper, the one imported first, so `except SfTokenError` works in every task whichever came first.
@@ -625,9 +841,11 @@ def _run_wrapper(options, run_rc=0, run_error=None, infos=None):
 def test_task_wrapper_options_blank_padded_and_lists():
     # todo 488: a list was stringified ("['A', 'B']" split into "['A'" and "'B']"), a padded
     # " true " read as false. Without execute the task previews: a purge has to be asked for.
+    # A blank objects or exclude is refused (next to the other bad options, below): only a name that is left
+    # out, or null, is the default.
     for options, expected in (
         ({}, ([], [], False)),
-        ({"objects": "", "exclude": "  ", "execute": "", "fatal": "  "}, ([], [], False)),
+        ({"execute": "", "fatal": "  "}, ([], [], False)),
         ({"objects": None, "exclude": None, "execute": None}, ([], [], False)),
         ({"objects": ["Account", "Contact"], "exclude": ["Case"]}, (["Account", "Contact"], ["Case"], False)),
         ({"execute": "  "}, ([], [], False)),
@@ -636,7 +854,7 @@ def test_task_wrapper_options_blank_padded_and_lists():
         ({"execute": True}, ([], [], True)),
         ({"execute": "true"}, ([], [], True)),
         ({"objects": "Account", "execute": True}, (["Account"], [], True)),
-        ({"objects": " Account ,, Contact ", "execute": " false "}, (["Account", "Contact"], [], False)),
+        ({"objects": " Account , Contact ", "execute": " false "}, (["Account", "Contact"], [], False)),
         ({"execute": "off"}, ([], [], False)),
         ({"execute": 0}, ([], [], False)),
         ({"execute": " TRUE "}, ([], [], True)),
@@ -710,9 +928,10 @@ def test_task_wrapper_refuses_bad_options_by_name_before_any_request():
         ({"execute": "maybe"}, "execute must be true or false"),
         ({"fatal": ["true"]}, "fatal must be a single value"),
         ({"fatal": "maybe"}, "fatal must be true or false"),
-        ({"objects": 0}, "objects must be a comma-separated string"),
-        ({"objects": ["Account", None]}, "objects items must be names"),
-        ({"exclude": [" ", ""]}, "exclude contains no names"),
+        *(({option: value, "execute": True}, f"{option} must be object names") for option in ("objects", "exclude")
+          for value in (0, True, {"Account": 1}, ["Account", None], [["Account"]])),
+        *(({option: value, "execute": True}, f"{option} has an empty name") for option in ("objects", "exclude")
+          for value in ("", "  ", ",", ",Quote", "Quote,", "Account,,Quote", [], [""], ["Quote", " "])),
         *(({option: value, "execute": True}, f"{option}: {name!r} is not an object name")
           for option in ("objects", "exclude") for name in ODD_NAMES for value in (name, ["Quote", name])),
     ):

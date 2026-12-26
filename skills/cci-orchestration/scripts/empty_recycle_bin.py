@@ -14,6 +14,10 @@ ignored, and that object IS purged: run the preview and read its list before you
 its parent, such as a contact of a deleted account, is lost when the parent is purged, and cannot be restored.
 
 It takes one org: a second --target-org is refused, and so is any other option with a value given twice.
+A blank value and an empty name in a list (",Quote") are refused: an unset shell variable gives them.
+
+The first line of the output names the org and its URL. Leave it out when you paste the output where
+others can read it.
 
 There is no "empty the whole bin" API call, so this finds the deleted Ids and passes them to the
 SOAP `emptyRecycleBin` call:
@@ -22,6 +26,9 @@ SOAP `emptyRecycleBin` call:
 2. Count the deleted rows of each with `queryAll ... WHERE IsDeleted = true`, 25 objects per request.
 3. Collect the Ids of the objects that have any.
 4. Purge them, 200 Ids per call, and count what could not be purged, naming up to five records per object.
+
+The purge takes what is in the bin at that moment, also objects that were not in the preview's list. If a
+call fails partway, what was purged before it stays purged, and the totals up to that call are printed.
 
 Purged rows keep matching that query until the platform removes them, so a count can include
 records that are already purged, and the preview cannot tell them from records still in the bin.
@@ -37,12 +44,12 @@ Exit codes:
   0  previewed, purged, or nothing to do
   1  some records could not be purged, some objects could not be counted (their records are not in the
      list, and are not purged), an object asked for by name got any answer but a count or a code named
-     under 2 (its status and code are printed), or an API or network call failed, also because of an
-     --api-version the org does not have
+     under 2 (its status and code are printed), or an API or network call failed or gave an incomplete
+     answer, also because of an --api-version the org does not have
   2  bad input (an object asked for by name that the org refuses to count with HTTP 400 and INVALID_TYPE,
      INVALID_FIELD, INVALID_TYPE_FOR_OPERATION or MALFORMED_QUERY; a name that is not a plain object name;
-     a blank --objects, --exclude or --target-org; an option with a value given twice), an sf CLI that is
-     missing or cannot be run, no sign-in to the org, or no `requests` package
+     an empty name in a list; a blank value; an option with a value given twice; an unknown or shortened
+     option), an sf CLI that is missing or cannot be run, no sign-in to the org, or no `requests` package
 """
 
 import argparse
@@ -61,7 +68,12 @@ except ImportError:  # main() says what to install
 
 HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE), str(HERE / "_shared")]
-from sf_token import SfTokenError, org_auth  # noqa: E402
+_no_bytecode = sys.dont_write_bytecode
+sys.dont_write_bytecode = True  # a run leaves no __pycache__ in the skill's folder
+try:
+    from sf_token import SfTokenError, org_auth  # noqa: E402
+finally:  # the CumulusCI task imports this module: its process keeps its own setting
+    sys.dont_write_bytecode = _no_bytecode
 
 BATCH_SIZE = 25  # composite/batch subrequest limit
 PURGE_CHUNK = 200  # emptyRecycleBin Id limit per call
@@ -91,6 +103,16 @@ def chunked(items: Sequence, size: int) -> Iterable[Sequence]:
         yield items[i:i + size]
 
 
+def rows(answer, key: Optional[str], call: str, field: Optional[str] = None) -> List[dict]:
+    """The list of objects in an API answer: under `key`, or the answer itself. Each must have `field`, a text.
+    Any other shape is a failed call, never an empty list."""
+    found = answer if key is None else answer.get(key) if isinstance(answer, dict) else None
+    if not isinstance(found, list) or not all(
+            isinstance(row, dict) and (field is None or isinstance(row.get(field), str)) for row in found):
+        raise RecycleBinError(f"{call} gave an answer without the expected list of {key or field}")
+    return found
+
+
 class Org:
     """Thin REST/SOAP client. Holds the token; never logs or prints it."""
 
@@ -102,36 +124,45 @@ class Org:
         self.api_version = api_version or self._latest_api_version()
 
     def _latest_api_version(self) -> str:
-        versions = self._get(f"{self.instance_url}/services/data/")
-        return max((v["version"] for v in versions), key=float)
+        versions = rows(self._get(f"{self.instance_url}/services/data/"), None, "GET /services/data/", "version")
+        try:
+            return max((v["version"] for v in versions), key=float)
+        except ValueError:  # an empty list, or a version that is no number
+            raise RecycleBinError("GET /services/data/ gave no usable API version") from None
 
     @property
     def data_url(self) -> str:
         return f"{self.instance_url}/services/data/v{self.api_version}"
 
-    def _get(self, url: str, params: Optional[dict] = None):
-        resp = self._session.get(url, params=params, timeout=TIMEOUT)
+    @staticmethod
+    def _json(resp, call: str):
         if resp.status_code >= 400:
-            raise RecycleBinError(f"GET {url.split('?')[0]} -> {resp.status_code}: {resp.text[:300]}")
-        return resp.json()
+            raise RecycleBinError(f"{call} -> {resp.status_code}: {resp.text[:300]}")
+        try:
+            return resp.json()
+        except ValueError:
+            raise RecycleBinError(f"{call} -> {resp.status_code}, and the answer is not JSON") from None
+
+    def _get(self, url: str, params: Optional[dict] = None):
+        return self._json(self._session.get(url, params=params, timeout=TIMEOUT), f"GET {url.split('?')[0]}")
 
     def describe_global(self) -> List[dict]:
-        return self._get(f"{self.data_url}/sobjects/")["sobjects"]
+        return rows(self._get(f"{self.data_url}/sobjects/"), "sobjects", "The global describe", "name")
 
     def composite_batch(self, urls: Sequence[str]) -> List[dict]:
         """GET each relative url (<= 25) in one request; return per-item results."""
         body = {"haltOnError": False, "batchRequests": [{"method": "GET", "url": u} for u in urls]}
         resp = self._session.post(f"{self.data_url}/composite/batch", json=body, timeout=TIMEOUT)
-        if resp.status_code >= 400:
-            raise RecycleBinError(f"composite/batch -> {resp.status_code}: {resp.text[:300]}")
-        return resp.json()["results"]
+        return rows(self._json(resp, "composite/batch"), "results", "composite/batch")
 
     def query_all(self, soql: str) -> List[dict]:
         data = self._get(f"{self.data_url}/queryAll/", {"q": soql})
-        records = list(data["records"])
-        while not data["done"]:
+        records = list(rows(data, "records", "queryAll", "Id"))
+        while data.get("done") is not True:
+            if not isinstance(data.get("nextRecordsUrl"), str):
+                raise RecycleBinError("queryAll gave a page that is not the last one and names no next page")
             data = self._get(f"{self.instance_url}{data['nextRecordsUrl']}")
-            records.extend(data["records"])
+            records.extend(rows(data, "records", "queryAll", "Id"))
         return records
 
     def empty_recycle_bin(self, ids: Sequence[str]) -> List[dict]:
@@ -197,15 +228,20 @@ def count_deleted(org: Org, objects: Sequence[str], log=print,
             + quote(f"SELECT COUNT() FROM {name} WHERE IsDeleted = true")
             for name in group
         ]
-        for name, item in zip(group, org.composite_batch(urls)):
+        items = org.composite_batch(urls)
+        if len(items) != len(group):
+            raise RecycleBinError(f"composite/batch gave {len(items)} result(s) for {len(group)} objects")
+        for name, item in zip(group, items):
             status, result = item.get("statusCode"), item.get("result")
-            if status == 200:
-                total = result.get("totalSize", 0)
+            total = result.get("totalSize") if status == 200 and isinstance(result, dict) else None
+            if type(total) is int:  # nothing else is a count, and none is not zero
                 if total:
                     counts[name] = total
                 continue
-            code = result[0].get("errorCode") if isinstance(result, list) and result else None
-            answer = f"HTTP {status} {code or '(no error code)'}"
+            error = result[0] if isinstance(result, list) and result else None
+            code = error.get("errorCode") if isinstance(error, dict) else None
+            code = code if isinstance(code, str) else None
+            answer = f"HTTP {status} {code or ('without a count' if status == 200 else '(no error code)')}"
             refused = status == 400 and code in REFUSALS
             if strict:
                 raise (ObjectNameError if refused else RecycleBinError)(f"cannot count deleted {name}: {answer}")
@@ -223,26 +259,32 @@ def count_deleted(org: Org, objects: Sequence[str], log=print,
 ALREADY_PURGED = "no recycle bin entry found"
 
 
-def purge(org: Org, ids: Sequence[str]) -> tuple:
-    """Purge Ids in 200-Id chunks; return (failures, already_purged_count)."""
+def purge(org: Org, ids: Sequence[str], tally: Dict[str, int]) -> List[dict]:
+    """Purge Ids in 200-Id chunks and return the failures. `tally` (purged, already, failed) is kept up to date
+    after each chunk, so it holds when a later one raises. An Id is purged only if its own result says so."""
     failures = []
-    already = 0
     for group in chunked(list(ids), PURGE_CHUNK):
-        for res in org.empty_recycle_bin(group):
+        results = {res["id"]: res for res in org.empty_recycle_bin(group)}
+        for i in group:
+            res = results.get(i) or {"success": False, "errors": ["the API gave no result for this record"]}
             if res["success"]:
-                continue
-            if res["errors"] and all(ALREADY_PURGED in e.lower() for e in res["errors"]):
-                already += 1
+                tally["purged"] += 1
+            elif res["errors"] and all(ALREADY_PURGED in e.lower() for e in res["errors"]):
+                tally["already"] += 1
             else:
-                failures.append({"id": res["id"], "errors": res["errors"]})
-    return failures, already
+                tally["failed"] += 1
+                failures.append({"id": i, "errors": res["errors"] or ["the API gave no reason"]})
+    return failures
 
 
 def run(org: Org, objects: Optional[Sequence[str]], exclude: Iterable[str],
         execute: bool, log=print) -> int:
     excluded = {e.lower() for e in exclude}
     if objects:
-        names = list(objects)
+        first = {}
+        for name in objects:  # Account,account is one object; the first spelling stays
+            first.setdefault(name.lower(), name)
+        names = list(first.values())
     else:
         names = candidate_objects(org.describe_global())
         log(f"Discovered {len(names)} objects with a Recycle Bin.")
@@ -269,61 +311,65 @@ def run(org: Org, objects: Optional[Sequence[str]], exclude: Iterable[str],
             else "Dry run. Re-run with --execute to permanently purge them.")
         return 1 if uncounted else 0
 
-    purged = 0
-    failed = 0
-    already_total = 0
-    for name in sorted(counts):
-        ids = [r["Id"] for r in org.query_all(f"SELECT Id FROM {name} WHERE IsDeleted = true")]
-        failures, already = purge(org, ids)
-        purged += len(ids) - len(failures) - already
-        already_total += already
-        failed += len(failures)
-        for f in failures[:5]:
-            log(f"  FAILED {name} {f['id']}: {'; '.join(f['errors'])}")
-        if len(failures) > 5:
-            log(f"  ... and {len(failures) - 5} more {name} failures")
-        log(f"  {name}: purged {len(ids) - len(failures) - already}, "
-            f"already purged {already}, failed {len(failures)}")
-    log(f"Purged {purged} record(s); {already_total} already purged; "
-        f"{failed} could not be purged."
+    done = {"purged": 0, "already": 0, "failed": 0}
+    try:
+        for name in sorted(counts):
+            before = dict(done)
+            ids = [r["Id"] for r in org.query_all(f"SELECT Id FROM {name} WHERE IsDeleted = true")]
+            failures = purge(org, ids, done)
+            for f in failures[:5]:
+                log(f"  FAILED {name} {f['id']}: {'; '.join(f['errors'])}")
+            if len(failures) > 5:
+                log(f"  ... and {len(failures) - 5} more {name} failures")
+            log(f"  {name}: purged {done['purged'] - before['purged']}, "
+                f"already purged {done['already'] - before['already']}, failed {done['failed'] - before['failed']}")
+    except Exception:
+        log(f"Stopped at {name}: purged {done['purged']}, already purged {done['already']}, "
+            f"failed {done['failed']} before the failure.")
+        raise
+    log(f"Purged {done['purged']} record(s); {done['already']} already purged; "
+        f"{done['failed']} could not be purged."
         + (f" {len(uncounted)} object(s) could not be counted." if uncounted else ""))
-    return 1 if failed or uncounted else 0
+    return 1 if done["failed"] or uncounted else 0
 
 
 class Once(argparse.Action):
-    """Take an option's value, and refuse the option a second time: argparse would keep the last one without a
-    word, and purge another org, or an object that the first --exclude named."""
+    """Take an option's value. A blank one, as an unset shell variable gives, is refused: it would purge more than
+    was asked for, or leave the org to the sf CLI. So is a second one: argparse would keep the last without a word,
+    and purge another org, or an object that the first --exclude named."""
 
     def __call__(self, parser, namespace, value, option_string=None):
+        if not value.strip():
+            parser.error(f"{self.option_strings[0]} is blank, as an unset shell variable gives; give a value, or "
+                         "leave the option out")
         if getattr(namespace, self.dest) is not None:
             parser.error(f"{self.option_strings[0]} is given more than once; give it once")
         setattr(namespace, self.dest, value)
 
 
-def refuse_odd_names(names: Iterable[str], option: str, error: type) -> None:
-    """Raise `error` for a name that is not a plain object name. With "Account Contact", SOQL takes the second
-    word for an alias: it would purge Account, and an exclusion of Account would not match."""
+def object_names(value, option: str, error: type) -> List[str]:
+    """The object names in a comma-separated text, or in a list of them; the script and the task both use this.
+    None means that the option was not given. Every other value must be complete, so `error` is raised for an
+    empty name (an unset variable in "$KEEP,Quote" would purge what it was to keep) and for one that is not a
+    plain object name (SOQL reads "Account Contact" as Account, and an exclusion of Account would not match)."""
+    if value is None:
+        return []
+    parts = list(value) if isinstance(value, (list, tuple)) else [value]
+    if not all(isinstance(part, str) for part in parts):
+        raise error(f"{option} must be object names: a comma-separated text, or a list of texts")
+    names = [name.strip() for part in parts for name in part.split(",")]
+    if not all(names) or not names:
+        raise error(f"{option} has an empty name, as an unset variable gives; name every object, or leave the "
+                    "option out")
     for name in names:
         if not re.fullmatch(r"[A-Za-z][A-Za-z0-9_]*", name):
             raise error(f"{option}: {name!r} is not an object name; separate the names with commas")
-
-
-def names_in(p: argparse.ArgumentParser, option: str, value: Optional[str], left_out: str) -> List[str]:
-    """The object names given to `option`; exits 2 on input that would purge more than the caller asked for."""
-    if value is None:
-        return []
-    names = [x.strip() for x in value.split(",") if x.strip()]
-    if not names:  # an unset shell variable gives this
-        p.error(f"{option} names no object; leave the option out to {left_out}")
-    try:
-        refuse_odd_names(names, option, ValueError)
-    except ValueError as exc:
-        p.error(str(exc))
     return names
 
 
 def main(argv: Optional[Sequence[str]] = None) -> int:
-    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter,
+                                allow_abbrev=False)  # --exe must not purge
     p.add_argument("--target-org", action=Once, required=True, help="sf CLI alias or username (not a CCI alias)")
     p.add_argument("--objects", action=Once,
                    help="Comma-separated sObjects to purge; default is every object with a Recycle Bin")
@@ -337,10 +383,11 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         print("ERROR: this script needs the Python package requests. Install it for the Python that runs "
               f"this script: {sys.executable} -m pip install requests", file=sys.stderr)
         return 2
-    objects = names_in(p, "--objects", args.objects, "cover every object")
-    exclude = names_in(p, "--exclude", args.exclude, "exclude nothing")
-    if not args.target_org.strip():  # never leave it to the sf CLI which org a blank name means
-        p.error("--target-org is blank")
+    try:
+        objects = object_names(args.objects, "--objects", ValueError)
+        exclude = object_names(args.exclude, "--exclude", ValueError)
+    except ValueError as exc:
+        p.error(str(exc))
 
     try:
         instance_url, token = org_auth(args.target_org)
