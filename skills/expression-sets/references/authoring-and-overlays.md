@@ -262,7 +262,8 @@ relabel cycle and a final `IsActive=True` readback [Measured]. A removal the ser
 (`Assignment` leaves a `SetNetUnitPriceforLastTransactionPricing` as the last step of its
 `ListContainer`, INVALID_INPUT) on a version that was inactive beforehand ends with the version
 still inactive and a loud "not reactivated" banner, never a silently stale or half-active
-version [Measured].
+version [Measured]. The overlay pre-check now refuses that removal too, before any write: it
+leaves the group with only its list filter [Repo: `scripts/expression_sets/_schema.py`].
 
 Before removing a step: check what consumes its **outputs** and whether any
 **filter/`ListGroup` selecting its target subset** is left orphaned; if so,
