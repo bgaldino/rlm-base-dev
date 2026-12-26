@@ -3,7 +3,7 @@
 > **Auto-generated** by `scripts/ai/generate_cci_reference.py` from `cumulusci.yml`.  
 > Do not edit manually — re-run the script after changing `cumulusci.yml`.
 
-**54 feature flags**, **95 configuration values**, **31 YAML anchors** under `project.custom`.
+**54 feature flags**, **95 configuration values**, **32 YAML anchors** under `project.custom`.
 
 ---
 
@@ -40,20 +40,20 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 | `docgen` | `True` | 11 flow step(s) |
 | `dro` | `True` | 15 flow step(s) |
 | `einstein` | `True` | 3 flow step(s) |
-| `guidedselling` | `True` | 5 flow step(s) |
-| `index_and_search` | `False` | 1 flow step(s) |
+| `guidedselling` | `True` | 7 flow step(s) |
+| `index_and_search` | `False` | 3 flow step(s) |
 | `large_stx` | `False` | 7 flow step(s) |
 | `mcp` | `False` | 4 flow step(s) |
 | `mcp_custom_server` | `True` | 2 flow step(s) |
-| `mfg` | `False` | 26 flow step(s) |
-| `mfg_aaf` | `False` | 6 flow step(s) |
+| `mfg` | `False` | 29 flow step(s) |
+| `mfg_aaf` | `False` | 7 flow step(s) |
 | `mfg_core` | `False` | 6 flow step(s) |
 | `mfg_docgen` | `False` | 3 flow step(s) |
 | `mfg_guidedselling` | `False` | 5 flow step(s) |
 | `mfg_rebates` | `False` | 3 flow step(s) |
 | `payments` | `True` | 6 flow step(s) |
 | `pde` | `False` | — |
-| `personas` | `True` | 14 flow step(s) |
+| `personas` | `True` | 15 flow step(s) |
 | `prm` | `True` | 25 flow step(s) |
 | `prm_exp_bundle` | `False` | 2 flow step(s) |
 | `prm_pricing` | `True` | 17 flow step(s) |
@@ -61,7 +61,7 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 | `procedureplans` | `True` | 6 flow step(s) |
 | `procedureplans_active` | `False` | 1 flow step(s) |
 | `q3` | `False` | 11 flow step(s) |
-| `qb` | `True` | 53 flow step(s) |
+| `qb` | `True` | 55 flow step(s) |
 | `qbrix` | `False` | — |
 | `quantumbit` | `True` | 8 flow step(s) |
 | `quote_est_tax` | `False` | — |
@@ -291,9 +291,13 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 - `prepare_guidedselling` step 3 → `assign_permission_sets`
 - `prepare_guidedselling` step 4 → `insert_qb_guidedselling_products_data`
 - `prepare_guidedselling` step 5 → `configure_search_index`
+- `prepare_guidedselling` step 10 → `deploy_post_guidedselling_access`
+- `prepare_personas` step 19 → `grant_guided_selling_access`
 
 ### `index_and_search` (default: `False`)
 
+- `prepare_pricing_data` step 5 → `start_first_search_index`
+- `prepare_pricing_discovery` step 0 → `wait_for_search_index`
 - `prepare_pricing_discovery` step 4 → `configure_search_index`
 
 ### `large_stx` (default: `False`)
@@ -323,6 +327,7 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 - `prepare_product_data` step 5 → `deploy_post_mfg_images`
 - `prepare_product_data` step 6 → `insert_mfg_pcm_data`
 - `prepare_pricing_data` step 4 → `insert_mfg_pricing_data`
+- `prepare_pricing_data` step 5 → `start_first_search_index`
 - `prepare_manufacturing` step 6 → `apply_context_mfg`
 - `prepare_manufacturing` step 7 → `insert_mfg_dro_data`
 - `prepare_manufacturing` step 8 → `update_product_fulfillment_decomp_rules`
@@ -339,6 +344,7 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 - `prepare_constraints` step 14 → `manage_expression_sets`
 - `prepare_constraints` step 15 → `manage_expression_sets`
 - `prepare_approvals` step 4 → `insert_qb_approvals_data`
+- `prepare_pricing_discovery` step 0 → `wait_for_search_index`
 - `prepare_pricing_discovery` step 2 → `configure_product_discovery_settings`
 - `prepare_pricing_discovery` step 3 → `configure_product_discovery_settings`
 - `prepare_pricing_discovery` step 4 → `configure_search_index`
@@ -346,6 +352,7 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 - `run_mfg_idempotency_tests` step 4 → `test_mfg_billing_idempotency`
 - `run_mfg_idempotency_tests` step 5 → `activate_ledger_rule_filters`
 - `run_mfg_idempotency_tests` step 6 → `test_mfg_dro_idempotency`
+- `run_mfg_idempotency_tests` step 9 → `test_mfg_aaf_idempotency`
 
 ### `mfg_aaf` (default: `False`)
 
@@ -355,6 +362,7 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 - `prepare_manufacturing` step 15 → `deploy_post_manufacturing_aaf_dim_source`
 - `prepare_manufacturing` step 16 → `deploy_post_manufacturing_aaf_forecast_set`
 - `prepare_manufacturing` step 17 → `insert_mfg_aaf_data`
+- `run_mfg_idempotency_tests` step 9 → `test_mfg_aaf_idempotency`
 
 ### `mfg_core` (default: `False`)
 
@@ -410,6 +418,7 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 - `prepare_personas` step 16 → `assign_permission_sets`
 - `prepare_personas` step 17 → `assign_permission_sets`
 - `prepare_personas` step 18 → `assign_permission_sets`
+- `prepare_personas` step 19 → `grant_guided_selling_access`
 
 ### `prm` (default: `True`)
 
@@ -499,6 +508,7 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 - `prepare_pricing_data` step 1 → `insert_quantumbit_pricing_data`
 - `prepare_pricing_data` step 2 → `insert_q3_pricing_data`
 - `prepare_pricing_data` step 3 → `insert_qb_price_revision_data`
+- `prepare_pricing_data` step 5 → `start_first_search_index`
 - `prepare_large_stx` step 5 → `seed_large_stx_favorites`
 - `prepare_dro` step 2 → `insert_qb_dro_data`
 - `prepare_dro` step 3 → `insert_q3_dro_data_scratch`
@@ -533,6 +543,7 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 - `prepare_partner_workshop` step 2 → `seed_workshop_practice_entry`
 - `prepare_partner_workshop` step 4 → `rebuild_search_index`
 - `prepare_guidedselling` step 4 → `insert_qb_guidedselling_products_data`
+- `prepare_pricing_discovery` step 0 → `wait_for_search_index`
 - `prepare_pricing_discovery` step 2 → `configure_product_discovery_settings`
 - `prepare_pricing_discovery` step 3 → `configure_product_discovery_settings`
 - `prepare_pricing_discovery` step 4 → `configure_search_index`
@@ -953,6 +964,13 @@ These `project.custom` entries are YAML anchors (lists or maps) reused throughou
 *1 items:*
 
 - `RLM_Guided_Selling`
+
+### `ps_guidedselling_persona`
+
+*2 items:*
+
+- `OmniStudioExecution`
+- `RLM_Guided_Selling_Seller`
 
 ### `ps_large_stx`
 

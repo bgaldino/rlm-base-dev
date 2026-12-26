@@ -530,6 +530,8 @@ class Polling(unittest.TestCase):
         def fake_get(url, headers=None, params=None, timeout=None):
             calls.append(url)
             if url.endswith("/query"):
+                if isinstance(index_results[0], _Response) and len(index_results) == 1:
+                    return index_results[0]    # an org that answers nothing
                 return _Response({"records": [{"CreatedDate": ORG_CREATED}]})
             if url.endswith("/tooling/executeAnonymous"):
                 return _reply(next(dt))
@@ -692,7 +694,73 @@ class Polling(unittest.TestCase):
         for option, default in (("poll_seconds", "10"), ("timeout_seconds", "1200")):
             self.assertIn(f"Default: {default}.", mod.WaitForOrgReadiness.task_options[option]["description"])
 
-    def test_no_build_step_or_task_sets_its_own_interval_or_limit(self):
+    def wait_for_index(self, *index_results, org_config=None):
+        """wait_for_search_index with its own options. The empty reply list fails any probe of the tables."""
+        import yaml
+        entry = yaml.safe_load((REPO / "cumulusci.yml").read_text())["tasks"]["wait_for_search_index"]
+        self.assertEqual(entry["class_path"], "tasks.rlm_wait_for_org_readiness.WaitForOrgReadiness")
+        return self.run_task([], list(index_results), org_config=org_config, poll_seconds=None, **entry["options"])
+
+    def test_the_index_only_wait_returns_at_once_on_an_active_completed_index(self):
+        result, calls = self.wait_for_index(BUILT)
+        self.assertEqual((result, self.slept), ({"elapsed_seconds": 0}, []))
+        self.assertEqual([url.rsplit("/", 1)[1] for url in calls], ["query", "snapshots"])
+        said = self.logger.info.call_args_list[-1].args[0]
+        self.assertEqual(said, "[0s] Search index: FULL index build completed 2026-10-27T22:18:30.000Z.")
+        self.assertNotIn("ecision table", str(self.logger.info.call_args_list))
+
+    def test_the_index_only_wait_polls_until_the_snapshot_is_active(self):
+        first = [snapshots(log("IN_PROGRESS", None), status="NONE"),
+                 snapshots(log("COMPLETED", "2026-10-27T22:18:30.000Z"), status="NONE"), BUILT]
+        result, _ = self.wait_for_index(*first)
+        self.assertEqual((result, self.slept), ({"elapsed_seconds": 20}, [10, 10]))
+
+    def test_the_index_only_wait_does_not_take_an_index_from_before_the_last_request(self):
+        earlier = log("COMPLETED", "2026-10-20T10:00:00.000Z")
+        org = types.SimpleNamespace(instance_url="https://x.example", access_token="t",
+                                    config={mod.REQUESTED_AT_KEY: "2026-10-28T10:00:00.000Z"})
+        result, _ = self.wait_for_index(
+            snapshots(earlier), snapshots(earlier, log("COMPLETED", "2026-10-28T10:03:00.000Z")), org_config=org)
+        self.assertEqual(result, {"elapsed_seconds": 10})
+
+    def test_the_index_only_wait_retries_a_server_error(self):
+        result, _ = self.wait_for_index(_Response("busy", 503), BUILT)
+        self.assertEqual(result, {"elapsed_seconds": 10})
+
+    def test_the_index_only_wait_stops_at_its_limit_with_what_it_read_and_the_cure(self):
+        for status, logged, read in (
+                ("NONE", log("IN_PROGRESS", None), "An index build is in progress (IN_PROGRESS)."),
+                ("NONE", log("COMPLETED", "2026-10-27T22:18:30.000Z"), "waiting for its snapshot to become active.")):
+            with self.subTest(read), self.assertRaises(Exception) as caught:
+                self.wait_for_index(snapshots(logged, status=status))
+            said = str(caught.exception)
+            for part in ("after 900s", read, "resume", "HTTP 412"):
+                self.assertIn(part, said)
+            # A rebuild cancels a build in progress, so the cure is to wait again first.
+            self.assertLess(said.index("Run wait_for_search_index again"), said.index("run rebuild_search_index"))
+            self.assertNotIn("ecision table", said)
+        with self.assertRaises(Exception) as caught:    # nothing could be read at all
+            self.wait_for_index(_Response("busy", 503))
+        self.assertIn("HTTP 503", str(caught.exception))
+        self.assertNotIn("ecision table", str(caught.exception))
+
+    def test_the_index_only_wait_fails_at_once_on_a_failed_index_and_after_the_grace_on_none(self):
+        failed = snapshots(log("FAILED", "2026-10-27T22:18:30.000Z", "out of space"), status="NONE")
+        with self.assertRaisesRegex(Exception, "Search index: .*FAILED.*out of space.*Run rebuild_search_index"):
+            self.wait_for_index(failed)
+        self.assertEqual(self.slept, [])
+        with self.assertRaisesRegex(Exception, "No index build .*Run rebuild_search_index"):
+            self.wait_for_index({"snapshots": []})
+        self.assertEqual(sum(self.slept), mod.NO_INDEX_BUILD_GRACE_SECONDS)
+
+    def test_search_index_only_blank_is_off_and_nonsense_is_refused(self):
+        for value in ("", " ", None, "false"):
+            _, calls = self.run_task([DONE_TABLES], [BUILT], search_index_only=value)
+            self.assertTrue(any(url.endswith("/executeAnonymous") for url in calls), value)
+        with self.assertRaisesRegex(Exception, "search_index_only"):
+            self.run_task([DONE_TABLES], [BUILT], search_index_only="maybe")
+
+    def test_neither_full_readiness_wait_sets_its_own_interval_or_limit(self):
         import yaml
         cci = yaml.safe_load((REPO / "cumulusci.yml").read_text())
         names = ("wait_for_org_readiness", "wait_for_snapshot_org_readiness")
@@ -702,7 +770,7 @@ class Polling(unittest.TestCase):
         self.assertEqual(len(options), 4)    # two tasks, each run by one step
         self.assertFalse({"poll_seconds", "timeout_seconds"} & {k for o in options for k in o})
 
-    def test_the_index_build_starts_once_after_every_step_that_changes_what_it_indexes(self):
+    def test_the_final_index_build_starts_once_after_every_step_that_changes_what_it_indexes(self):
         import json
         import yaml
         cci = yaml.safe_load((REPO / "cumulusci.yml").read_text())
@@ -739,6 +807,7 @@ class Polling(unittest.TestCase):
             "seed_large_stx_favorites",  # custom metadata records naming price book entries; no product change
             "set_personas_org_wide_defaults", "deploy_post_personas", "recalculate_personas_sales_rep_psg",
             "create_personas_sales_rep_user", "assign_personas_sales_rep_psg", "verify_personas_org_wide_defaults",
+            "grant_guided_selling_access",  # one user's license, sets and group; no product
             "deploy_post_manufacturing_settings", "deploy_post_manufacturing_core", "recalculate_permission_set_groups",
             "assign_org_access", "deploy_post_manufacturing_flows",
             # insert_mfg_dro_data changes only the products' decomposition fields, which the index

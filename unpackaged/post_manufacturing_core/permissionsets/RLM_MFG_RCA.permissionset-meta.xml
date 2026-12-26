@@ -260,4 +260,8 @@
         <object>ServiceContract</object>
         <viewAllRecords>false</viewAllRecords>
     </objectPermissions>
+    <tabSettings>
+        <tab>standard-SalesAgreement</tab>
+        <visibility>Visible</visibility>
+    </tabSettings>
 </PermissionSet>

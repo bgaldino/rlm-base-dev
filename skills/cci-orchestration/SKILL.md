@@ -230,7 +230,7 @@ prepare_rlm_org
 ├── 6. prepare_price_adjustment_schedules
 ├── 7. prepare_quantumbit (build support, tools [utils], approvals, brand)
 ├── 8. prepare_product_data (qb product images, PCM with their URLs, Q3, org-default configurator flow, then mfg images and PCM [mfg])
-├── 9. prepare_pricing_data (pricing reload in place, CPI price revision data, mfg pricing [mfg])
+├── 9. prepare_pricing_data (pricing reload in place, CPI price revision data, mfg pricing [mfg]; first search index [index_and_search])
 ├── 10. prepare_docgen
 ├── 11. prepare_dro
 ├── 12. prepare_tax

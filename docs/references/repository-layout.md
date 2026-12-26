@@ -29,14 +29,14 @@ rlm-base-dev/
 │   │   ├── base/               # Base flexipages, including RLM_Order_Record_Page (moved from force-app)
 │   │   ├── standalone/         # One canonical version per page, one feature dir per page
 │   │   │   ├── billing/        # Billing + usage/rating object pages (assembled when billing=true)
-│   │   │   └── ...             # billing_ui, collections, constraints, payments, prm_pricing
+│   │   │   └── ...             # billing_ui, collections, constraints, mfg_core, payments, prm_pricing
 │   │   └── patches/            # YAML semantic patch files per feature (additive component changes)
 │   ├── layouts/
 │   │   ├── base/               # Base layouts (moved from force-app)
 │   │   ├── billing/            # Billing-specific layouts
 │   │   └── constraints/        # OrderItem + QuoteLineItem overrides
 │   ├── applications/           # RLM_Revenue_Cloud variants (base, quantumbit, tso) + standalones
-│   │   └── patches/            # Feature-conditional app patches: page overrides, and the Badger header color
+│   │   └── patches/            # Feature-conditional app patches: page overrides, tabs, and the Badger header color
 │   ├── appMenus/
 │   │   └── base/               # AppSwitcher snapshot (reference only; not assembled/deployed — order applied via reorder_app_launcher)
 │   ├── objects/                # Object-level UX bindings + compact layouts + list views
@@ -65,6 +65,7 @@ rlm-base-dev/
 │   ├── post_constraints/       # Constraints metadata
 │   ├── post_docgen/            # Document Generation metadata
 │   ├── post_guidedselling/     # Guided Selling metadata
+│   ├── post_guidedselling_access/ # Guided Selling for sellers: public group, sharing rules, permission set (guidedselling flag)
 │   ├── post_integrations/      # Mock integrations: credentials, DRO integration providers
 │   ├── post_manufacturing/     # Manufacturing flows and quick actions (mfg_core flag); core_assets and tso_perms: no build step deploys them
 │   ├── post_manufacturing_aaf/ # Manufacturing account forecasting: fields, permission set, dimension, forecast set (mfg_aaf flag)

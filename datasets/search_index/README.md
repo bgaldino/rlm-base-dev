@@ -88,11 +88,19 @@ step 27, as the last step of `prepare_pricing_discovery`).
 
 ## Index and Search (`index_and_search` flag, off by default)
 
-With `index_and_search: true` (and `qb` or `mfg`), `prepare_pricing_discovery` turns on
-Index and Search and Partial Search in Setup (Robot, step 2 or 3) and applies
-`productsearch.json` (step 4), all before the rebuild
-in step 5. A partial
-Product Code or SKU (for example `SUPP` or `CMT-TKN`) then finds products in
+With `index_and_search: true` (and `qb` or `mfg`), a build indexes the catalog twice, because
+the org refuses Index and Search while it has no active index:
+
+1. `prepare_pricing_data` ends by starting a first index (`start_first_search_index`, step 5)
+   and does not wait for it.
+2. `prepare_pricing_discovery` starts by waiting until that index is active
+   (`wait_for_search_index`, step 0), normally no wait at all. It gives up after 15 minutes
+   (`timeout_seconds`), saying what it read and what to run.
+3. The same flow turns on Index and Search and Partial Search in Setup (Robot, step 2 or 3),
+   applies `productsearch.json` (step 4) and rebuilds the index (step 5), which Partial Search
+   and the new searchable fields need.
+
+A partial Product Code or SKU (for example `SUPP` or `CMT-TKN`) then finds products in
 Product Discovery. What changes once Index and Search is on:
 
 - Product Discovery lists and searches the index, so a product loaded after that
@@ -105,3 +113,11 @@ Product Discovery. What changes once Index and Search is on:
   and an `in` filter on Product Code is ignored without an error (it returns the
   whole catalog).
 - Turning Index and Search back off in Setup may not stick.
+
+A full rebuild soon after another can be refused with HTTP 412,
+"Wait at least 5 minutes between full index updates". It happened twice, almost 9 minutes after
+the request before it (2026-11-12); another time a rebuild 3 minutes after the last was accepted
+(2026-12-26). You can meet it when you rebuild by hand soon after a build, when you resume a
+build at step 27 soon after a rebuild by hand, or in a build with so few features on that steps
+10 to 26 take only a few minutes (they took about 20 or more in the builds measured). Wait a few
+minutes and run the rebuild, or resume the build, again.

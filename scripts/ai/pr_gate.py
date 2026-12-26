@@ -985,8 +985,10 @@ CHECKS = [
                   "config/org_needs.json",
                   # tests/test_large_stx_favorites.py loads the shipped Favorite file.
                   "config/large_stx_favorites.json",
-                  # tests/test_collection_plan_page_fields.py reads this page template.
-                  "templates/flexipages/standalone/collections/",
+                  # tests/test_mfg_component_names.py reads the manufacturing folders in these, and
+                  # tests/test_collection_plan_page_fields.py a page template in the first.
+                  "templates/flexipages/standalone/", "templates/layouts/", "templates/objects/",
+                  "templates/applications/conditional/",
                   # tests/test_collections_dashboard_access.py reads this app patch.
                   "templates/applications/patches/billing_ui/",
                   # tests/test_deploy_expression_sets.py reads it: what it excludes
@@ -1165,6 +1167,7 @@ CHECKS = [
              "tests/test_external_credentials.py",
              "tests/test_rlm_stamp_commit.py",
              "tests/test_access_catalog.py",
+             "tests/test_guided_selling_access.py",
              "tests/test_brand_independence.py",
              "tests/test_flag_rules.py"],  # run in sequence
         # qb-dro because test_fulfillment_scope_tolerance.py reads its Product2.csv and
@@ -1193,6 +1196,8 @@ CHECKS = [
                   "tests/test_rlm_stamp_commit.py",
                   # test_access_catalog.py checks the shipped catalog and baseline against cumulusci.yml.
                   "config/", "tests/test_access_catalog.py",
+                  # test_guided_selling_access.py also reads the three guided selling bundles (unpackaged/).
+                  "tests/test_guided_selling_access.py",
                   # test_brand_independence.py scans every deployed folder, the page templates and the
                   # qb product plan for a name only the QuantumBit bundle ships, and compares the images
                   # the manufacturing product plan names with the bundle that ships them.
@@ -1391,7 +1396,9 @@ CHECKS = [
                   "tasks/soql_utils.py",  # rlm_ux_assembly's deploy option (todo 488)
                   "tests/test_ux_tool.py", "pyproject.toml", "unpackaged/post_ux/",
                   # the suite checks templates name none of these outside patches gated on their flag
-                  "unpackaged/post_utils/", "unpackaged/post_approvals/", "unpackaged/post_docgen/"],
+                  "unpackaged/post_utils/", "unpackaged/post_approvals/", "unpackaged/post_docgen/",
+                  # and that the manufacturing permission set shows the tab the app patch adds
+                  "unpackaged/post_manufacturing_core/permissionsets/"],
         deps=["pytest", "PyYAML"], gating=True,
     ),
     dict(

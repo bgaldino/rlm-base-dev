@@ -58,7 +58,7 @@ Run all QB data extract tasks (org → CSV). Use --org to specify source org.
 
 ### `run_mfg_idempotency_tests`
 
-Run the manufacturing data idempotency tests (load twice, assert no new records): mfg-pcm, mfg-pricing, mfg-tax, mfg-billing, mfg-dro, mfg-rebates and mfg-guidedselling-products. Use --org to specify an org that holds the manufacturing data. Steps 3 to 8 run only with the flags that load their plans, so set the flags the org was built with. Step 5 sets the filtered ledger rules Active again after the billing test; if that test fails, the flow stops before it, so run activate_ledger_rule_filters by hand. mfg-aaf has no test yet.
+Run the manufacturing data idempotency tests (load twice, assert no new records): mfg-pcm, mfg-pricing, mfg-tax, mfg-billing, mfg-dro, mfg-rebates, mfg-guidedselling-products and mfg-aaf. Use --org to specify an org that holds the manufacturing data. Steps 3 to 9 run only with the flags that load their plans, so set the flags the org was built with. Step 5 sets the filtered ledger rules Active again after the billing test; if that test fails, the flow stops before it, so run activate_ledger_rule_filters by hand.
 
 **Steps:**
 
@@ -70,6 +70,7 @@ Run the manufacturing data idempotency tests (load twice, assert no new records)
 6. **task** `test_mfg_dro_idempotency`  `when: project_config.project__custom__dro and project_config.project__custom__mfg`
 7. **task** `test_mfg_rebates_idempotency`  `when: project_config.project__custom__mfg_rebates`
 8. **task** `test_mfg_guidedselling_products_idempotency`  `when: project_config.project__custom__mfg_guidedselling`
+9. **task** `test_mfg_aaf_idempotency`  `when: project_config.project__custom__mfg_aaf and project_config.project__custom__mfg`
 
 ---
 
@@ -498,6 +499,7 @@ Create Self-Service Billing Portal community and optionally deploy site content.
 8. **task** `insert_mfg_guidedselling_products_data`  `when: project_config.project__custom__mfg_guidedselling`
 9. **task** `configure_search_index`  `when: project_config.project__custom__mfg_guidedselling`
    - `path`: `datasets/search_index/mfg_guidedselling.json`
+10. **task** `deploy_post_guidedselling_access`  `when: project_config.project__custom__guidedselling`
 
 ---
 
@@ -528,7 +530,7 @@ Deploy the mock integrations (credentials and DRO integration providers) that th
 
 ### `prepare_manufacturing`
 
-Deploy the manufacturing core on the mfg_core flag: settings, then fields, Apex and access, then flows. One of the flows acts on every new contract that has a source quote. With the mfg flag on too, apply the manufacturing context mappings, and with mfg and dro load the fulfillment data, which names two of those flows. The other manufacturing data loads beside qb's. On the mfg_docgen flag, deploy and activate the manufacturing document templates. On the mfg_aaf flag, which needs mfg and mfg_core, deploy account forecasting and load its data. Last, on the mfg_rebates flag, deploy the rebate metadata and load the sample rebate program. Nothing goes on a page.
+Deploy the manufacturing core on the mfg_core flag: settings, then fields, Apex and access, then flows. One of the flows acts on every new contract that has a source quote. With the mfg flag on too, apply the manufacturing context mappings, and with mfg and dro load the fulfillment data, which names two of those flows. The other manufacturing data loads beside qb's. On the mfg_docgen flag, deploy and activate the manufacturing document templates. On the mfg_aaf flag, which needs mfg and mfg_core, deploy account forecasting and load its data. Last, on the mfg_rebates flag, deploy the rebate metadata and load the sample rebate program. The pages and the app get their manufacturing parts later, from prepare_ux.
 
 **Steps:**
 
@@ -638,6 +640,7 @@ Deploy persona metadata (profiles, permission set groups, permission sets) and a
 18. **task** `assign_permission_sets`  `when: project_config.project__custom__personas and project_config.project__custom__prm and project_config.project__custom__prm_pricing`
    - `api_names`: `['RLM_PRM_QuoteCreation']`
    - `user_alias`: `salesrep`
+19. **task** `grant_guided_selling_access`  `when: project_config.project__custom__personas and project_config.project__custom__guidedselling`
 
 ---
 
@@ -657,6 +660,7 @@ Deploy persona metadata (profiles, permission set groups, permission sets) and a
 2. **task** `insert_q3_pricing_data`  `when: project_config.project__custom__qb and project_config.project__custom__q3`
 3. **task** `insert_qb_price_revision_data`  `when: project_config.project__custom__qb`
 4. **task** `insert_mfg_pricing_data`  `when: project_config.project__custom__mfg`
+5. **task** `start_first_search_index`  `when: (project_config.project__custom__qb or project_config.project__custom__mfg) and project_config.project__custom__index_and_search`
 
 ---
 
@@ -664,6 +668,7 @@ Deploy persona metadata (profiles, permission set groups, permission sets) and a
 
 **Steps:**
 
+0. **task** `wait_for_search_index`  `when: (project_config.project__custom__qb or project_config.project__custom__mfg) and project_config.project__custom__index_and_search`
 1. **task** `reconfigure_pricing_discovery`
 2. **task** `configure_product_discovery_settings`  `when: project_config.project__custom__qb and not (project_config.project__custom__mfg and project_config.project__custom__badger)`
    - `index_and_search`: `$project_config.project__custom__index_and_search`
