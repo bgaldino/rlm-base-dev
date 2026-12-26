@@ -426,8 +426,9 @@ def _validate_sequence_numbers(
                 result.warn(
                     location,
                     f"{scope_label} sequenceNumbers are not contiguous 1..N "
-                    f"(missing {missing}, unexpected {extra}). The engine "
-                    "tolerates gaps but renumbering keeps exports stable.",
+                    f"(missing {missing}, unexpected {extra}). Renumber the "
+                    "steps: on 264 the org refused an apply that left a gap in the "
+                    "top-level numbers (\"The number N is missing from the sequence\").",
                 )
 
 
@@ -1012,10 +1013,10 @@ def validate_overlay_against_definition(
 
 
 def _check_groups_stay_valid(overlay: dict, version: dict, result: "ValidationResult") -> None:
-    """Reject an overlay that breaks a group (``ListGroup``) whose steps it changes.
+    """Reject an overlay that breaks a group whose steps it changes.
 
-    The platform refuses the PATCH for each of these, and the version is left inactive,
-    so catch it before any deactivation (its own words, measured on 264):
+    The platform refuses the PATCH for each of these ``ListGroup`` cases, and the version
+    is left inactive, so catch it before any deactivation (its own words, measured on 264):
 
     * no step left: "<group> can not be empty."
     * no list filter: "Select list filter as the first element in list group."
@@ -1025,7 +1026,8 @@ def _check_groups_stay_valid(overlay: dict, version: dict, result: "ValidationRe
     Goes by the steps after the overlay: removed, added, or moved by the ``parentStep``
     of ``updateSteps``. A group that the overlay does not touch, or adds itself, is not
     judged, and neither is the position of the filter. If the type of a step cannot be
-    read, only the first rule applies to its group.
+    read, only the first rule applies to its group. The first rule also covers a parent of
+    another type (``ListBranch``): that was not measured and is a precaution.
     """
     def named(key):
         return [i for i in overlay.get(key, []) or [] if isinstance(i, dict) and i.get("name")]
@@ -1047,22 +1049,24 @@ def _check_groups_stay_valid(overlay: dict, version: dict, result: "ValidationRe
 
     for group, (_, kind) in before.items():
         left = children(after, group)
-        if kind != "ListGroup" or group in removed or left == children(before, group):
+        if group in removed or left == children(before, group):
             continue
         filters = [k in ("AdvancedListFilter", "ListFilter") for k in left.values()]
         if not left:
             problem, words = "without a step", f"{group} can not be empty."
-        elif not all(left.values()) or (any(filters) and not all(filters)):
+        elif kind != "ListGroup" or not all(left.values()) or (any(filters) and not all(filters)):
             continue
         elif not any(filters):
             problem, words = "without a list filter", "Select list filter as the first element in list group."
         else:
             problem, words = "with only a list filter", "can't be the last or the only step element"
+        need, why = "a list filter and a step after it", f'the platform rejects it ("{words}")'
+        if kind != "ListGroup":
+            need, why = "a step", "the platform rejects an empty list group"
         result.error(
             next(key for key in ("removeSteps", "updateSteps", "addSteps") if named(key)),
-            f"leaves group '{group}' {problem}; the platform rejects it (\"{words}\") and "
-            f"leaves the version inactive. Keep or move in a list filter and a step after "
-            f"it, or remove the group '{group}' too.",
+            f"leaves group '{group}' {problem}; {why} and leaves the version inactive. "
+            f"Keep or move in {need}, or remove the group '{group}' too.",
         )
 
 

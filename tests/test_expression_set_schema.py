@@ -3142,12 +3142,19 @@ def test_group_rules_match_the_org():
 
     bare = [step("Bare", "ListGroup", number=7), step("Plain", parent="Bare")]
     untyped = [{k: v for k, v in s.items() if k != "stepType" or s["name"] != "AmountAssign"} for s in steps]
+    # Measured for a ListGroup only; for any other parent just the empty case is refused, as a precaution.
+    branch = [step("Lanes", "ListBranch", number=7), step("Lane", parent="Lanes"), step("Lane2", parent="Lanes", number=2)]
+    found = errors({"removeSteps": [{"name": "Lane"}, {"name": "Lane2"}]}, steps + branch)
+    check("group rules: a parent that is no ListGroup may not be left empty either",
+          len(found) == 1 and "leaves group 'Lanes' without a step" in found[0], found)
     for label, overlay, graph in (
             ("a group the overlay does not touch is not judged", {"removeSteps": [{"name": "Spare"}]}, steps + bare),
             ("changing a step without moving it does not touch its group",
              {"updateSteps": [{"name": "Plain", "sequenceNumber": 1}]}, steps + bare),
             ("a group that the overlay adds is not judged",
              {"addSteps": [{**bare[0], "placement": {"afterStep": "Distribution"}}, bare[1]]}, steps),
+            ("the filter rules do not apply to a parent that is no ListGroup",
+             {"removeSteps": [{"name": "Lane2"}]}, steps + branch),
             ("a ListFilter counts as a filter",
              {"removeSteps": clear, "addSteps": [{**new_filter, "stepType": "ListFilter"},
                                                  step("NewAssign", parent="Amount", number=2)]}, steps),
