@@ -81,8 +81,8 @@ overlay tooling and activation rules here do not apply to it. Shipped examples, 
   `references/metadata-vs-connect.md`.
 - **DO NOT** experiment on a shipped or production Expression Set (Quick Rule 8).
 - **DO NOT** take a `removeSteps` (or any PATCH) that reactivates as proof it is correct:
-  validation is **structural, not functional**. Removing a producer can leave its
-  consumers or filters orphaned and **silently misbehave**. See
+  validation is **structural, not functional**. Removing a producer can orphan its
+  consumers or filters, which then **silently misbehave**. See
   `references/authoring-and-overlays.md` → *Removing steps*.
 - **DO NOT** clone a set by changing only the version `apiName`: the script finds
   create-vs-replace by the **top-level `apiName`**. Change all three: top-level `apiName`,
@@ -95,7 +95,8 @@ overlay tooling and activation rules here do not apply to it. Shipped examples, 
   use create-with-content or a Metadata API deploy.
 - **DO NOT** send a `label` field to Connect, put spaces in a step `name` (`INVALID_INPUT`),
   relabel a version **before** a Connect import or overlay (it resets every `label`: relabel after,
-  unless restored), or send a Tooling `Metadata` PATCH to an **active** version (deactivate, PATCH, reactivate).
+  unless the tool restored them), or send a Tooling `Metadata` PATCH to an **active** version (deactivate,
+  PATCH, reactivate).
   See `references/metadata-vs-connect.md` → *Step names vs. labels*.
 - **DO NOT** run `delete_expression_set.py`, `import_expression_set.py` or `apply_expression_set_overlay.py`
   with `--confirm`, or the CCI task of the same name, without the user's yes for that org and set: no
@@ -254,6 +255,6 @@ tool returns. Use the SF CLI alias (`--target-org <sf_alias_or_username>`; a CCI
   overlays, dependency scopes, resetting a field before conditional assignments, step removal, UI builder notes.
 - [`metadata-vs-connect.md`](references/metadata-vs-connect.md): the two paths, mutation lifecycle,
   field rules, GET gotchas, activation by deploy, create-with-content, step labels.
-- The other three are linked in their sections above.
+- The other three are linked above.
 - [`toolkit-scripts.md`](references/toolkit-scripts.md): read before running a script that writes or changing one:
   options, safety model, known limits, the modules the CCI tasks share.
