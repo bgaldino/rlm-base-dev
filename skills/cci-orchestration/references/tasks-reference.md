@@ -482,7 +482,20 @@
 
 ## Data Management - Idempotency
 
-*29 task(s)*
+*30 task(s)*
+
+### `test_mfg_billing_idempotency`
+
+**Description:** Idempotency test for mfg-billing (needs mfg-tax loaded). Loads twice from source, asserts no new records. The loads set the filtered ledger rules Inactive, qb's included: run activate_ledger_rule_filters afterwards (run_mfg_idempotency_tests does).
+
+**Class:** `tasks.rlm_sfdmu.TestSFDMUIdempotency`
+
+**Options:**
+
+- `pathtoexportjson`: `datasets/sfdmu/mfg/en-US/mfg-billing`
+- `use_extraction_roundtrip`: `False`
+
+---
 
 ### `test_mfg_dro_idempotency`
 

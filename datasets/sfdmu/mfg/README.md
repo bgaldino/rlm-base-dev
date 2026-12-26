@@ -79,12 +79,14 @@ Payment terms load as Draft too. This deploy does not read them, but a build run
 
 ## Reloading
 
-Six plans have an idempotency test, which loads the plan twice and fails when the second load adds records: `test_mfg_pcm_idempotency`,
-`test_mfg_pricing_idempotency`, `test_mfg_tax_idempotency`, `test_mfg_dro_idempotency`, `test_mfg_rebates_idempotency` and
-`test_mfg_guidedselling_products_idempotency`. The last plan only updates products, so its test can find rejected rows but never added records.
+Seven plans have an idempotency test, which loads the plan twice and fails when the second load adds records: `test_mfg_pcm_idempotency`,
+`test_mfg_pricing_idempotency`, `test_mfg_tax_idempotency`, `test_mfg_billing_idempotency`, `test_mfg_dro_idempotency`,
+`test_mfg_rebates_idempotency` and `test_mfg_guidedselling_products_idempotency`. The last plan only updates products, so its test can find rejected rows but never added records.
 `run_mfg_idempotency_tests` runs them in that order. Run it only on an org that already holds the data, with the flags that org was built
-with: with a plan's flags off it skips the tax, fulfillment, rebates or guided selling test and still passes. The tests write to the org, as any reload
-does, and compare record counts only, not values. `mfg-billing` and `mfg-aaf` have none: load them twice and compare the records.
+with: with a plan's flags off it skips the tax, billing, fulfillment, rebates or guided selling test and still passes. The tests write to the org, as any reload
+does, and compare record counts only, not values. `mfg-aaf` has none: load it twice and compare the records.
+The billing test sets the six filtered posting rules Inactive, as every load of `mfg-billing` does. The flow then runs `activate_ledger_rule_filters`,
+which sets them Active again. If you run that test on its own, or it fails in the flow, run that task by hand.
 After the tests, run `refresh_dt_dro`, and `rebuild_search_index` if the org has a search index, as after any load of `mfg-dro` and
 `mfg-guidedselling-products` by hand.
 Only `mfg-aaf` has an extract task (`extract_mfg_aaf_data`).
