@@ -191,7 +191,7 @@ private class RLM_FavoriteServiceTest {
     @IsTest
     static void runFavoriteReturnsOperatorFacingValidationError() {
         Map<String, Object> result = (Map<String, Object>) JSON.deserializeUntyped(
-            RLM_FavoriteService.runFavorite(null, 'Gold', 5001, 0)
+            RLM_FavoriteService.runFavorite(null, 'Gold', 5001)
         );
 
         System.assertEquals(false, result.get('success'));
@@ -238,8 +238,7 @@ private class RLM_FavoriteServiceTest {
             RLM_FavoriteService.runFavorite(
                 quoteRow.Id,
                 'DirectShellTest',
-                1,
-                null
+                1
             )
         );
 
@@ -409,8 +408,7 @@ private class RLM_FavoriteServiceTest {
                 RLM_FavoriteService.runProductSet(
                     null,
                     'GoldOnlyTest',
-                    100,
-                    0
+                    100
                 )
             );
 
@@ -481,8 +479,7 @@ private class RLM_FavoriteServiceTest {
                 RLM_FavoriteService.runFavorite(
                     quoteRow.Id,
                     'StandardGuardTest',
-                    1000,
-                    null
+                    1000
                 )
             );
 
@@ -587,7 +584,7 @@ private class RLM_FavoriteServiceTest {
         );
 
         Map<String, Object> result = (Map<String, Object>) JSON.deserializeUntyped(
-            RLM_FavoriteService.runFavorite(quoteRow.Id, 'RefusedTest', 1, null)
+            RLM_FavoriteService.runFavorite(quoteRow.Id, 'RefusedTest', 1)
         );
 
         System.assertEquals(false, result.get('success'));
@@ -685,39 +682,86 @@ private class RLM_FavoriteServiceTest {
         );
     }
 
-    // Favorite rows are custom metadata, which a test cannot insert, and none ship with
-    // these classes; these two tests check the JSON parses and, once Favorites are
-    // seeded, that each option carries its keys.
+    // Favorite rows are custom metadata, which a test cannot insert, so a row stands in
+    // through activeRowOverrides.
     @IsTest
     static void getActiveFavoritesReturnsParseableOptions() {
+        Id priceBookId = Test.getStandardPricebookId();
+        PricebookEntry pbe = insertEntry(priceBookId, 'FAVORITE-LIST-GOLD');
+        RLM_FavoriteService.activeRowOverrides = new List<RLM_Favorite__mdt>{
+            new RLM_Favorite__mdt(
+                DeveloperName = 'ListGold',
+                RLM_Display_Name__c = 'List Gold',
+                RLM_Active__c = true,
+                RLM_Recipe_JSON__c = JSON.serialize(makeValidRecipe(priceBookId, pbe.Id))
+            )
+        };
+
         List<Object> favorites = (List<Object>) JSON.deserializeUntyped(
             RLM_FavoriteService.getActiveFavorites()
         );
-        for (Object option : favorites) {
-            Map<String, Object> row = (Map<String, Object>) option;
-            System.assert(String.isNotBlank((String) row.get('value')));
-            System.assert(String.isNotBlank((String) row.get('label')));
-            System.assertEquals(false, row.containsKey('memberCount'));
-        }
+
+        System.assertEquals(1, favorites.size());
+        Map<String, Object> row = (Map<String, Object>) favorites[0];
+        System.assertEquals('ListGold', row.get('value'));
+        System.assertEquals('List Gold', row.get('label'));
+        System.assertEquals(false, row.containsKey('memberCount'));
     }
 
     @IsTest
     static void getActiveProductSetsReturnsParseableOptions() {
+        Id priceBookId = Test.getStandardPricebookId();
+        Product2 setProduct = new Product2(
+            Name = 'List Set',
+            ProductCode = 'LIST-SET',
+            Type = 'Set',
+            IsActive = true
+        );
+        insert setProduct;
+        PricebookEntry pbe = insertEntry(priceBookId, 'LIST-SET-MEMBER');
+        ProductRelationshipType relationshipType = new ProductRelationshipType(
+            Name = 'List Set to Set Component Relationship',
+            MainProductRoleCat = 'Set',
+            AssociatedProductRoleCat = 'SetComponent'
+        );
+        insert relationshipType;
+        insert new ProductRelatedComponent(
+            ParentProductId = setProduct.Id,
+            ChildProductId = pbe.Product2Id,
+            ProductRelationshipTypeId = relationshipType.Id,
+            Quantity = 2,
+            Sequence = 1,
+            IsComponentRequired = false,
+            IsDefaultComponent = true,
+            IsQuantityEditable = false
+        );
+        RLM_FavoriteService.activeRowOverrides = new List<RLM_Favorite__mdt>{
+            new RLM_Favorite__mdt(
+                DeveloperName = 'ListSet',
+                RLM_Display_Name__c = 'List Set Favorite',
+                RLM_Active__c = true,
+                RLM_Recipe_JSON__c = JSON.serialize(
+                    makeProductSetRecipe(priceBookId, pbe.Id, 'LIST-SET', 'LIST-SET-MEMBER')
+                )
+            )
+        };
+
         List<Object> productSets = (List<Object>) JSON.deserializeUntyped(
             RLM_FavoriteService.getActiveProductSets()
         );
-        for (Object option : productSets) {
-            Map<String, Object> row = (Map<String, Object>) option;
-            System.assert(String.isNotBlank((String) row.get('value')));
-            System.assert(row.get('memberCount') != null);
-        }
+
+        System.assertEquals(1, productSets.size());
+        Map<String, Object> row = (Map<String, Object>) productSets[0];
+        System.assertEquals('ListSet', row.get('value'));
+        System.assertEquals('List Set Favorite', row.get('label'));
+        System.assertEquals(1, row.get('memberCount'));
     }
 
     @IsTest
     static void productSetEntryPointsReportAnUnknownSetWithoutThrowing() {
         Id quoteId = '0Q0000000000008CAA';
         Map<String, Object> run = (Map<String, Object>) JSON.deserializeUntyped(
-            RLM_FavoriteService.runProductSet(quoteId, 'NoSuchProductSet', 0, null)
+            RLM_FavoriteService.runProductSet(quoteId, 'NoSuchProductSet', 0)
         );
         System.assertEquals(false, run.get('success'));
         System.assert(String.isNotBlank(String.valueOf(run.get('errorMessage'))));
@@ -797,7 +841,7 @@ private class RLM_FavoriteServiceTest {
         // Far above the standard ceiling and still allowed.
         System.assertEquals(null, refusalFor(contextWith(14000, true), 1000));
         String refused = refusalFor(contextWith(14000, true), 1001);
-        System.assert(refused != null && refused.contains('15000-line Large Deal'), refused);
+        System.assert(refused != null && refused.contains('15,000-line Large Deal'), refused);
     }
 
     @IsTest
@@ -846,9 +890,10 @@ private class RLM_FavoriteServiceTest {
 
     @IsTest
     static void largeDealFlagOnTheQuoteIsReadFromTheLowercaseDescribeKey() {
-        if (!Schema.SObjectType.Quote.fields.getMap().containsKey('islargedeal')) {
-            return; // an org without the Large Deal field has no flag to read
-        }
+        System.assert(
+            Schema.SObjectType.Quote.fields.getMap().containsKey('islargedeal'),
+            'This test needs the Quote.IsLargeDeal field.'
+        );
         Id priceBookId = Test.getStandardPricebookId();
         PricebookEntry pbe = insertEntry(priceBookId, 'FAVORITE-LARGE-FLAG');
         Quote quoteRow = insertQuote(priceBookId, 'Favorite Large Flag Quote');
@@ -877,9 +922,7 @@ private class RLM_FavoriteServiceTest {
     @IsTest
     static void aQuoteTheUserCannotReadGetsAnAccessMessageNotACertificationMessage() {
         List<Profile> profiles = [SELECT Id FROM Profile WHERE Name = 'Minimum Access - Salesforce' LIMIT 1];
-        if (profiles.isEmpty()) {
-            return; // no profile without Quote access in this org
-        }
+        System.assert(!profiles.isEmpty(), 'This test needs the Minimum Access - Salesforce profile (a profile without Quote access).');
         Id priceBookId = Test.getStandardPricebookId();
         PricebookEntry pbe = insertEntry(priceBookId, 'FAVORITE-NO-ACCESS');
         Quote quoteRow = insertQuote(priceBookId, 'Favorite No Access Quote');
@@ -902,7 +945,7 @@ private class RLM_FavoriteServiceTest {
         String message;
         System.runAs(reader) {
             Map<String, Object> result = (Map<String, Object>) JSON.deserializeUntyped(
-                RLM_FavoriteService.runFavorite(quoteRow.Id, 'NoAccessTest', 1, null)
+                RLM_FavoriteService.runFavorite(quoteRow.Id, 'NoAccessTest', 1)
             );
             System.assertEquals(false, result.get('success'));
             message = String.valueOf(result.get('errorMessage'));

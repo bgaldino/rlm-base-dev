@@ -9,6 +9,9 @@ public with sharing class RLM_FavoriteService {
     /** Lines a quote not marked Large Deal can hold (Help: Quote Line Items up to 1,000 per quote). */
     public static final Integer STANDARD_QUOTE_LINE_LIMIT = 1000;
     public static final Integer LARGE_DEAL_QUOTE_LINE_LIMIT = 15000;
+    // The same limits as message text, with a thousands separator that does not depend on locale.
+    private static final String STANDARD_QUOTE_LINE_LIMIT_TEXT = '1,000';
+    private static final String LARGE_DEAL_QUOTE_LINE_LIMIT_TEXT = '15,000';
     private static final String REVALIDATE_MESSAGE =
         'Favorite configuration is missing or stale. Re-certify it with the seed_large_stx_favorites task before trying again.';
     // The seed task certifies Standard Price Book recipes only; it writes no Product Set recipe.
@@ -88,13 +91,18 @@ public with sharing class RLM_FavoriteService {
         if (Test.isRunningTest() && activeRowOverrides != null) {
             return activeRowOverrides;
         }
-        return [
-            SELECT DeveloperName, RLM_Display_Name__c, RLM_Recipe_JSON__c
-            FROM RLM_Favorite__mdt
-            WHERE RLM_Active__c = true
-            WITH USER_MODE
-            ORDER BY RLM_Display_Name__c
-        ];
+        try {
+            return [
+                SELECT DeveloperName, RLM_Display_Name__c, RLM_Recipe_JSON__c
+                FROM RLM_Favorite__mdt
+                WHERE RLM_Active__c = true
+                WITH USER_MODE
+                ORDER BY RLM_Display_Name__c
+            ];
+        } catch (Exception e) {
+            System.debug(LoggingLevel.ERROR, 'Unable to read the active Favorites: ' + e.getMessage());
+            throw new FavoriteConfigurationException(REVALIDATE_MESSAGE);
+        }
     }
 
     /**
@@ -212,16 +220,14 @@ public with sharing class RLM_FavoriteService {
     public static String runProductSet(
         Id quoteId,
         String productSetDeveloperName,
-        Integer targetCount,
-        Integer startLineCount
+        Integer targetCount
     ) {
         try {
             Recipe recipe = requireProductSetRecipe(productSetDeveloperName);
             return runFavorite(
                 quoteId,
                 productSetDeveloperName,
-                productSetTargetCount(recipe, targetCount),
-                startLineCount
+                productSetTargetCount(recipe, targetCount)
             );
         } catch (FavoriteConfigurationException e) {
             return JSON.serialize(new Map<String, Object>{
@@ -392,8 +398,7 @@ public with sharing class RLM_FavoriteService {
     public static String runFavorite(
         Id quoteId,
         String favoriteDeveloperName,
-        Integer targetCount,
-        Integer startLineCount
+        Integer targetCount
     ) {
         // This method returns its errors instead of throwing them, so the transaction
         // commits; the rollback keeps a refused or failed start from leaving the run
@@ -406,21 +411,13 @@ public with sharing class RLM_FavoriteService {
             ValidationContext context = validateForQuote(quoteId, favoriteName);
             assertCapacity(context, targetCount);
 
-            Integer effectiveStartLineCount =
-                startLineCount == null ? context.existingLineCount : startLineCount;
-            RLM_FavoriteInvocable.enqueueValidatedFavorite(
-                quoteId,
-                targetCount,
-                effectiveStartLineCount,
-                favoriteName
-            );
+            RLM_FavoriteInvocable.enqueueValidatedFavorite(quoteId, targetCount, favoriteName);
 
             return JSON.serialize(new Map<String, Object>{
                 'success' => true,
                 'quoteId' => quoteId,
                 'favoriteName' => favoriteName,
                 'requestedCount' => targetCount,
-                'startLineCount' => effectiveStartLineCount,
                 'largeDeal' => context.isLargeDeal
             });
         } catch (FavoriteConfigurationException e) {
@@ -448,7 +445,7 @@ public with sharing class RLM_FavoriteService {
             context.existingLineCount + targetCount > STANDARD_QUOTE_LINE_LIMIT
         ) {
             throw new FavoriteConfigurationException(
-                'Favorite would exceed the 1,000-line standard quote limit. ' +
+                'Favorite would exceed the ' + STANDARD_QUOTE_LINE_LIMIT_TEXT + '-line standard quote limit. ' +
                 'Mark the quote as Large Deal in the Set Up Quote builder, then run this Favorite again. ' +
                 'Current lines: ' + context.existingLineCount +
                 ', requested: ' + targetCount + '.'
@@ -460,7 +457,7 @@ public with sharing class RLM_FavoriteService {
         ) {
             throw new FavoriteConfigurationException(
                 'Favorite would exceed the certified ' +
-                LARGE_DEAL_QUOTE_LINE_LIMIT +
+                LARGE_DEAL_QUOTE_LINE_LIMIT_TEXT +
                 '-line Large Deal quote capacity. Current lines: ' +
                 context.existingLineCount +
                 ', requested: ' +
