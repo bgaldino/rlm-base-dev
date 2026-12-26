@@ -16,6 +16,7 @@ import sys
 import tempfile
 from pathlib import Path
 from unittest import mock
+from urllib.parse import unquote
 
 REPO = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO))
@@ -48,17 +49,24 @@ def answer(status, code=None):
     return {"statusCode": status, "result": [{"errorCode": code, "message": "why"}] if code else []}
 
 
+def listed(*names):
+    """Rows of a global describe: objects with a Recycle Bin."""
+    return [{"name": n, "queryable": True, "undeletable": True} for n in names]
+
+
 class FakeOrg:
     api_version = "68.0"
 
     def __init__(self, deleted, sobjects=None, reject=(), gone=()):
         self.deleted = deleted  # {object: [ids]}
-        self.sobjects = sobjects or []
+        self.sobjects = listed(*{"Account": 1, "Quote": 1, "NoIsDeleted": 1, **deleted}) if sobjects is None else sobjects
+        self.describes = 0
         self.reject = set(reject)  # Ids the purge refuses
         self.gone = set(gone)  # Ids already purged (still visible to queryAll)
         self.purge_calls = []
 
     def describe_global(self):
+        self.describes += 1
         return self.sobjects
 
     def composite_batch(self, urls):
@@ -67,7 +75,8 @@ class FakeOrg:
         for u in urls:
             assert "WHERE%20IsDeleted%20%3D%20true" in u, u
             assert u.startswith(f"v{self.api_version}/queryAll/?q="), u  # /query/ leaves out deleted records
-            name = u.split("FROM%20")[1].split("%20")[0]
+            name = unquote(u).split("FROM ")[1].split(" ")[0]
+            assert self.lists(name), name
             if name == "NoIsDeleted":
                 out.append(answer(400, "INVALID_FIELD"))
             else:
@@ -77,7 +86,11 @@ class FakeOrg:
     def query_all(self, soql):
         assert soql.endswith(" WHERE IsDeleted = true"), soql  # without it, live records would go to the purge
         name = soql.split("FROM ")[1].split(" ")[0]
+        assert self.lists(name), name
         return [{"Id": i} for i in self.deleted[name]]
+
+    def lists(self, name):  # in this spelling; the tests that call count_deleted() alone do no describe
+        return not self.describes or name in [s["name"] for s in self.sobjects]
 
     def empty_recycle_bin(self, ids):
         self.purge_calls.append(list(ids))
@@ -335,7 +348,7 @@ def run_main(*args, org=None, auth=None):
 
 def everything():
     names = ("Account", "Quote")
-    return FakeOrg({n: [f"{n}-1"] for n in names}, sobjects=[{"name": n, "queryable": True, "undeletable": True} for n in names])
+    return FakeOrg({n: [f"{n}-1"] for n in names}, sobjects=listed(*names))
 
 
 VALUE_OPTIONS = ("--target-org", "--objects", "--exclude", "--api-version")
@@ -374,13 +387,126 @@ def test_a_shortened_option_is_unknown():
         assert code == 2 and "unrecognized arguments: --" in err and asked == [] and org.purge_calls == [], (args, code, err)
 
 
-def test_an_object_named_twice_is_one_object():
-    for value in ("Account,account", "Account,Quote,ACCOUNT,quote"):
-        org = FakeOrg({f(n): [i] for n, i in (("Account", "A1"), ("Quote", "Q1")) for f in (str, str.lower, str.upper)})
-        code, out, _, _ = run_main("--objects", value, "--execute", org=org)
-        want = [["A1"], ["Q1"]][:len(set(value.lower().split(",")))]
-        assert code == 0 and org.purge_calls == want and f"Purged {len(want)} record(s)" in out, (value, out, org.purge_calls)
-        assert "ACCOUNT" not in out and "account:" not in out, out  # the first spelling stays
+def test_the_org_s_own_spelling_is_used_and_shown():
+    # FakeOrg takes a query only in the spelling of its describe. Two spellings are one object.
+    for value in ("account", "ACCOUNT", "account,Account", "aCCOUNT,ACCOUNT,Account", "quote,ACCOUNT,Quote,account"):
+        want = [["Account-1"], ["Quote-1"]][:len(set(value.lower().split(",")))]
+        for execute in ((), ("--execute",)):
+            org = everything()
+            org.composite_batch = mock.Mock(side_effect=org.composite_batch)
+            code, out, err, _ = run_main("--objects", value, *execute, org=org)
+            assert code == 0 and org.purge_calls == (want if execute else []), (value, execute, out, err, org.purge_calls)
+            [counted] = [c.args[0] for c in org.composite_batch.call_args_list]
+            assert len(counted) == len(want), (value, counted)  # one count for each object
+            assert out.count("  Account: 1\n") == 1 and f"Total deleted records: {len(want)}\n" in out, (value, out)
+            assert "ACCOUNT" not in out and "account:" not in out, (value, out)
+    for value in ("quote", "QUOTE,Quote"):
+        for more in ((), ("--objects", "account,qUOTE")):
+            org = everything()
+            assert run_main("--exclude", value, *more, "--execute", org=org)[0] == 0 and org.purge_calls == [["Account-1"]], (value, more)
+
+
+def test_a_name_the_org_does_not_list_is_refused():
+    # Before, an --exclude name that matched nothing was ignored, and the object it was to keep was purged.
+    for args, said in (
+        (("--exclude", "Acount"), "Acount (in exclude)"),
+        (("--exclude", "null"), "null (in exclude)"),
+        (("--exclude", "none"), "none (in exclude)"),
+        (("--exclude", "Quote,Acount"), "Acount (in exclude)"),
+        (("--objects", "Account", "--exclude", "Acount"), "Acount (in exclude)"),
+        (("--objects", "Acount"), "Acount (in objects)"),
+        (("--objects", "Account,null"), "null (in objects)"),
+        (("--exclude", "Acount,Acount,ACOUNT,Acount"), "Acount (in exclude), ACOUNT (in exclude)"),
+        (("--objects", "Acount,Acount", "--exclude", "Acount"), "Acount (in objects), Acount (in exclude)"),
+        (("--objects", "Acount,Quote,Qoute", "--exclude", "null,Account"), "Acount (in objects), Qoute (in objects), null (in exclude)"),
+    ):
+        for execute in ((), ("--execute",)):
+            org = everything()
+            org.composite_batch = mock.Mock(side_effect=AssertionError("counted"))
+            code, out, err, _ = run_main(*args, *execute, org=org)
+            assert code == 2 and err == f"ERROR: For this user and API version, the org lists no object named {said}. Nothing was purged\n", (args, execute, code, err)
+            assert out == "Org: an-org (https://x.example)\n" and org.purge_calls == [], (args, execute, out)
+
+
+def test_two_listed_names_that_differ_only_in_letter_case():
+    # --exclude keeps both. --objects takes the one listed last, in a preview and in a purge.
+    for pair in (("Foo__c", "FOO__c"), ("Kite__c", "\u212aite__c")):  # the Kelvin sign: its lower case is k
+        typed = pair[0].lower()
+        for names in (pair, pair[::-1]):
+            def org():
+                return FakeOrg({n: [f"id of {n}"] for n in (*names, "Quote")})
+            for args in (("--exclude", typed), ("--exclude", typed, "--objects", f"{typed},Quote")):
+                used = org()
+                code, out, _, _ = run_main(*args, "--execute", org=used)
+                assert code == 0 and used.purge_calls == [["id of Quote"]], (names, args, out, used.purge_calls)
+                assert not any(f"  {n}: " in out for n in pair), (names, args, out)
+            _, seen, _, _ = run_main("--objects", typed, org=org())
+            used = org()
+            code, out, _, _ = run_main("--objects", typed, "--execute", org=used)
+            assert [n for n in pair if f"  {n}: 1\n" in seen] == [names[-1]], (names, seen)
+            assert code == 0 and used.purge_calls == [[f"id of {names[-1]}"]], (names, used.purge_calls)
+
+
+def test_a_listed_object_without_a_bin_is_a_known_name():
+    rows = listed("Account", "Quote") + [{"name": "Setup", "queryable": True, "undeletable": False}, {"name": "Bare"}]
+    for name in ("Setup", "setup", "Bare"):
+        org = FakeOrg({"Account": ["A1"]}, sobjects=rows)
+        code, out, err, _ = run_main("--exclude", name, "--execute", org=org)
+        assert code == 0 and org.purge_calls == [["A1"]], (name, code, out, err)
+    org = FakeOrg({"Setup": ["S1"]}, sobjects=rows)
+    code, out, err, _ = run_main("--objects", "setup", org=org)
+    assert code == 0 and "  Setup: 1\n" in out, (code, out, err)
+
+
+GIVEN = ((), ("--objects", "Account"), ("--exclude", "Quote"), ("--objects", "Account,Quote", "--exclude", "Quote"))
+
+
+def test_the_describe_is_read_once_per_run():
+    for args in GIVEN:
+        for execute in ((), ("--execute",)):
+            org = everything()
+            assert run_main(*args, *execute, org=org)[0] == 0 and org.describes == 1, (args, execute, org.describes)
+
+
+def test_a_failed_describe_is_exit_1_with_nothing_counted():
+    # Never "no such object": the names were not checked.
+    from tasks import rlm_empty_recycle_bin as wrapper
+    for exc in (erb.RecycleBinError("GET x/sobjects/ -> 503: down"), erb.requests.Timeout("timed out"), erb.requests.ConnectionError("reset")):
+        for args in (*GIVEN, ("--exclude", "Acount"), ("--objects", "Acount")):
+            org = everything()
+            org.describe_global = mock.Mock(side_effect=exc)
+            org.composite_batch = mock.Mock(side_effect=AssertionError("counted"))
+            code, out, err, _ = run_main(*args, "--execute", org=org)
+            assert code == 1 and err == f"ERROR: {exc}\n" and org.purge_calls == [], (exc, args, code, err)
+            assert out == "Org: an-org (https://x.example)\n", (exc, args, out)
+            warnings, task = [], wrapper.EmptyRecycleBin.__new__(wrapper.EmptyRecycleBin)
+            task.options = {**{o[2:]: v for o, v in zip(args[::2], args[1::2])}, "execute": True}
+            task.org_config, task.logger = mock.Mock(), mock.Mock(warning=warnings.append)
+            with mock.patch.object(wrapper.erb, "Org", lambda *a: org):
+                task._run_task()
+            assert warnings == [f"Recycle Bin purge failed (non-fatal): {exc}"] and org.purge_calls == [], (exc, args, warnings)
+
+
+def test_the_task_refuses_a_name_the_org_does_not_list():
+    # In the default mode that is a warning, and nothing is purged. With fatal it fails.
+    from tasks import rlm_empty_recycle_bin as wrapper
+    for option, value in (("exclude", "null"), ("exclude", ["Quote", "Acount"]), ("objects", "Acount")):
+        for execute, action in ((None, "preview"), (True, "purge")):
+            for fatal in (None, True):
+                org, warnings = everything(), []
+                task = wrapper.EmptyRecycleBin.__new__(wrapper.EmptyRecycleBin)
+                task.options = {option: value, "execute": execute, "fatal": fatal}
+                task.org_config, task.logger = mock.Mock(), mock.Mock(warning=warnings.append)
+                with mock.patch.object(wrapper.erb, "Org", lambda *a: org):
+                    try:
+                        error = task._run_task()
+                    except Exception as exc:
+                        error = str(exc)
+                name = value if isinstance(value, str) else value[-1]
+                said = f"For this user and API version, the org lists no object named {name} (in {option}). Nothing was purged"
+                assert (error, warnings) == ((f"Recycle Bin {action} failed: {said}", []) if fatal else
+                                             (None, [f"Recycle Bin {action} failed (non-fatal): {said}"])), (option, value, fatal, error, warnings)
+                assert org.purge_calls == [], (option, value, execute, fatal)
 
 
 def test_every_option_with_a_value_is_refused_twice():
@@ -524,14 +650,14 @@ def test_exit_codes():
         ("a record could not be purged", 1, purge, dict(org=FakeOrg({"Account": ["001A"]}, reject={"001A"}))),
         ("the API failed", 1, purge, dict(org=broken(erb.RecycleBinError("GET x -> 500")))),
         ("the network failed", 1, purge, dict(org=broken(erb.requests.ConnectionError("no route")))),
-        ("a name the org rejects", 2, ("--objects", "Account,NoIsDeleted", "--execute"), dict(org=FakeOrg({"Account": ["001A"]}))),
+        ("a listed object refuses the count", 2, ("--objects", "Account,NoIsDeleted", "--execute"), dict(org=FakeOrg({"Account": ["001A"]}))),
         ("no sf", 2, purge, dict(auth=FileNotFoundError(2, "No such file or directory", "sf"))),
         ("no sign-in", 2, purge, dict(auth=erb.SfTokenError("no such org"))),
     ):
         code, out, err, _ = run_main(*args, **given)
         assert code == want, (label, code, out, err)
-        assert ("ERROR: " in err) == (label in ("the API failed", "the network failed", "a name the org rejects", "no sf", "no sign-in")), (label, err)
-        if label in ("previewed", "nothing to do", "a name the org rejects"):
+        assert ("ERROR: " in err) == (label in ("the API failed", "the network failed", "a listed object refuses the count", "no sf", "no sign-in")), (label, err)
+        if label in ("previewed", "nothing to do", "a listed object refuses the count"):
             assert given["org"].purge_calls == [], label
         if label == "previewed":
             assert out.endswith("Dry run. Re-run with --execute to permanently purge them.\n"), out
@@ -550,7 +676,9 @@ def test_only_a_known_refusal_is_not_a_failed_count():
         # asked for by name
         org = failing(everything(), Quote=given)
         rc, _, err, _ = run_main("--objects", "Account,Quote", "--execute", org=org)
-        assert rc == (2 if given in REFUSED else 1) and f"cannot count deleted Quote: {said}" in err, (given, rc, err)
+        want = (2, f"ERROR: The org lists Quote but refuses to count its deleted records: {said}. Nothing was purged\n") if given in REFUSED \
+            else (1, f"ERROR: cannot count deleted Quote: {said}\n")
+        assert (rc, err) == want, (given, rc, err)
         assert org.purge_calls == [], given
         # found by the script
         org = failing(everything(), Quote=given)
@@ -605,7 +733,7 @@ def test_a_named_object_exits_2_for_a_listed_code_only():
         for answer, want in (((400, "INVALID_TYPE_FOR_OPERATION"), 2), ((400, "A_CODE_NOBODY_LISTED"), 1), ((403, "INVALID_TYPE"), 1)):
             org = failing(everything(), Quote=answer)
             code, _, err, _ = run_main("--objects", "Account,Quote", *execute, org=org)
-            assert code == want and f"cannot count deleted Quote: HTTP {answer[0]} {answer[1]}" in err, (answer, code, err)
+            assert code == want and f": HTTP {answer[0]} {answer[1]}" in err and "no object named" not in err, (answer, code, err)
             assert org.purge_calls == [], (answer, execute)
 
 
@@ -785,10 +913,13 @@ def test_what_the_client_sends():
 
 def test_a_describe_without_a_candidate_is_not_an_empty_bin():
     for sobjects in ([], [{"name": "Account"}], [{"name": "Account", "queryable": True, "undeletable": False}]):
-        for args in ((), ("--execute",), ("--exclude", "Account", "--execute")):
+        # With names too: a describe without a candidate is a wrong answer, so it says nothing about a name.
+        for args in ((), ("--execute",), ("--exclude", "Account", "--execute"), ("--objects", "Account"),
+                     ("--objects", "Account", "--execute"), ("--objects", "Quote", "--exclude", "Acount", "--execute")):
             org = FakeOrg({"Account": ["A1"]}, sobjects=sobjects)
             code, out, err, _ = run_main(*args, org=org)
-            assert code == 1 and "lists no object with a Recycle Bin" in err and "empty" not in out and org.purge_calls == [], (sobjects, args, out, err)
+            assert code == 1 and "lists no object with a Recycle Bin" in err and "named" not in err, (sobjects, args, code, err)
+            assert out == "Org: an-org (https://x.example)\n" and org.purge_calls == [], (sobjects, args, out)
 
 
 def test_a_failed_version_lookup_obeys_fatal_in_the_task():

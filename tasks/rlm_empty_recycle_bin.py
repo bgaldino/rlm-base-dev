@@ -31,8 +31,8 @@ class EmptyRecycleBin(BaseTask):
     salesforce_task = True
 
     task_options = {
-        "objects": {"description": "sObjects to preview or purge, a list or comma-separated. Left out, or null (`objects:` with nothing after it in YAML): every object with a Recycle Bin. A blank text, an empty list or an empty name is refused", "required": False},
-        "exclude": {"description": "sObjects whose own deleted records to keep, a list or comma-separated. Left out, or null (`exclude:` with nothing after it in YAML): none. A blank text, an empty list or an empty name is refused. A misspelled name is ignored, and a record deleted together with a purged parent is lost", "required": False},
+        "objects": {"description": "sObjects to preview or purge, a list or comma-separated. Left out, or null (`objects:` with nothing after it in YAML): every object with a Recycle Bin. A blank text, an empty list or an empty name is refused. With a name that the org does not list, nothing is purged: a warning, or a failure with fatal", "required": False},
+        "exclude": {"description": "sObjects whose own deleted records to keep, a list or comma-separated. Left out, or null (`exclude:` with nothing after it in YAML): none. A blank text, an empty list or an empty name is refused. With a name that the org does not list, nothing is purged: a warning, or a failure with fatal. A record deleted together with a purged parent is lost", "required": False},
         "execute": {"description": "true permanently purges. Default false (also when blank): a dry run that only counts the deleted records per object. A list or an unparseable value is refused", "required": False},
         "fatal": {"description": "Fail the task if the preview or purge fails, or if some records could not be purged or counted. Default false (also when blank): log a warning so a finished flow is never broken", "required": False},
     }
@@ -42,6 +42,8 @@ class EmptyRecycleBin(BaseTask):
         # and must stop it before any request. For the names only an absent option or None is the default:
         # a blank one would purge more than was asked for, so the script's own reader refuses it here too.
         # A blank boolean is false, which purges nothing.
+        # Only the org can tell that it has no such object: erb.run refuses that name inside the try, before
+        # anything is counted, and it follows `fatal` like every other failure that needs the org.
         objects = erb.object_names(self.options.get("objects"), "objects", TaskOptionsError)
         exclude = erb.object_names(self.options.get("exclude"), "exclude", TaskOptionsError)
         execute = option_flag(self.options.get("execute"), "execute", TaskOptionsError)
