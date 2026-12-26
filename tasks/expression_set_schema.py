@@ -1020,12 +1020,13 @@ def _check_groups_stay_valid(overlay: dict, version: dict, result: "ValidationRe
 
     Goes by the steps after the overlay: removed, added, or moved by the ``parentStep``
     of ``updateSteps``. A group that the overlay does not touch, or adds itself, is not
-    judged, and neither is the position of the filter. If the type of a step cannot be
+    judged, and neither is the position of the filter or a second one. If the type of a step cannot be
     read, only the first rule applies to its group. The first rule also covers a parent of
     another type (``ListBranch``): that was not measured and is a precaution.
     """
     def named(key):
-        return [i for i in overlay.get(key, []) or [] if isinstance(i, dict) and i.get("name")]
+        items = overlay.get(key)
+        return [i for i in items if isinstance(i, dict) and i.get("name")] if isinstance(items, list) else []
 
     before = {st["name"]: (st.get("parentStep"), st.get("stepType"))
               for st in version.get("steps", []) or [] if isinstance(st, dict) and st.get("name")}

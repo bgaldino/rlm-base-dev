@@ -3146,6 +3146,8 @@ def test_group_rules_match_the_org():
                     "updateSteps": [{"name": "AmountFilter", "stepType": "BusinessKnowledgeModel"}]})
     check("group rules: a filter whose type the overlay changes no longer counts as one",
           len(found) == 1 and no_filter in found[0], found)
+    found = errors({"addSteps": 5})
+    check("group rules: addSteps that is no list is reported, not raised", found == ["must be a list."], found)
     # Measured for a ListGroup only; for any other parent just the empty case is refused, as a precaution.
     branch = [step("Lanes", "ListBranch", number=7), step("Lane", parent="Lanes"), step("Lane2", parent="Lanes", number=2)]
     found = errors({"removeSteps": [{"name": "Lane"}, {"name": "Lane2"}]}, steps + branch)

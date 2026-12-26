@@ -43,7 +43,8 @@ Progressive-disclosure sub-file of `skills/expression-sets/SKILL.md`. The full c
   empty"), without a list filter ("Select list filter as the first element in list group"),
   or with only its list filter ("A <step> can't be the last or the only step element in a
   <group>") [Measured: 2026-12-26, 264, scratch]. The overlay pre-check refuses all three
-  before any write, whether steps are removed, moved by `updateSteps` or added.
+  before any write for a group the version already has, whether steps are removed, moved by
+  `updateSteps` or added; it does not judge a group that the overlay itself adds.
   `removeSteps` entries are objects (`{"name": "<step>"}`), not bare strings
   [Repo: `scripts/expression_sets/_schema.py`].
   After any run, confirm with `list_expression_sets.py --versions`.
