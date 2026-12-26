@@ -3098,7 +3098,7 @@ tasks:
 
   validate_billing_structure:
     group: Revenue Lifecycle Management
-    description: Validate that every BillingTreatment has BillingPolicyId set. Run after data load to verify structure before activation.
+    description: Fail and name every BillingTreatment that has no BillingPolicyId. prepare_billing runs it before activate_billing_records; run it yourself after a load by hand.
     class_path: cumulusci.tasks.apex.anon.AnonymousApexTask
     options:
       path: scripts/apex/validateBillingStructure.apex
@@ -4933,10 +4933,10 @@ flows:
         task: deploy_post_billing
         when: project_config.project__custom__billing
       2:
-        # Billing Settings (step 11) resolves this plan's record names. With q3 on, step 3 then maps
+        # Billing Settings (step 12) resolves this plan's record names. With q3 on, step 3 then maps
         # the q3 products onto its policies (todo 210).
         # Billing needs tax on: qb-tax (prepare_tax) creates the legal entities qb-billing reads,
-        # and Billing Settings (step 11) resolves qb-tax's US legal entity and 'Default Tax Policy'
+        # and Billing Settings (step 12) resolves qb-tax's US legal entity and 'Default Tax Policy'
         # treatment.
         task: insert_billing_data
         when: project_config.project__custom__billing and not project_config.project__custom__refresh and project_config.project__custom__qb
@@ -4944,7 +4944,7 @@ flows:
         task: insert_q3_billing_data
         when: project_config.project__custom__billing and project_config.project__custom__tax and not project_config.project__custom__refresh and project_config.project__custom__qb and project_config.project__custom__q3
       4:
-        # Before the activations (steps 8 and 9): it writes only Draft policies and treatments.
+        # Before the activations (steps 8 and 10): it writes only Draft policies and treatments.
         task: insert_mfg_billing_data
         when: project_config.project__custom__billing and not project_config.project__custom__refresh and project_config.project__custom__mfg
       5:
@@ -4965,33 +4965,38 @@ flows:
         task: activate_default_payment_term
         when: project_config.project__custom__billing
       9:
+        # Before the activation: an Active treatment keeps the policy it has, none included, on every
+        # later load. It fails and names the treatments, where the load that left them so succeeded.
+        task: validate_billing_structure
+        when: project_config.project__custom__billing and not project_config.project__custom__refresh and (project_config.project__custom__qb or project_config.project__custom__mfg)
+      10:
         task: activate_billing_records
         when: project_config.project__custom__billing
-      10:
+      11:
         task: enable_timeline
         # Skipped on TSO builds: Timeline is enabled via metadata
         # (Industries.settings enableTimelinePref) on the TSO baseline template
         # (tfid-cdo-rlm when this was written; unverified on a tfid-cdo build, todo 407),
         # so the Robot UI toggle is only needed on non-TSO orgs.
         when: project_config.project__custom__billing_ui and not project_config.project__custom__tso
-      11:
+      12:
         task: deploy_billing_id_settings
         when: project_config.project__custom__billing
-      12:
+      13:
         task: deploy_billing_template_settings
         when: project_config.project__custom__billing
-      13:
+      14:
         # Billing Settings' "Select Default Email Template" stays empty after a Metadata API
         # deploy: the platform creates the template only from the Setup UI toggle.
         task: create_default_invoice_email_template
         when: project_config.project__custom__billing
-      14:
+      15:
         task: deploy_billing_email_template_settings
         when: project_config.project__custom__billing
-      15:
+      16:
         task: deploy_post_billing_ui
         when: project_config.project__custom__billing_ui
-      16:
+      17:
         task: assign_permission_sets
         when: project_config.project__custom__billing_ui
         options:
@@ -4999,32 +5004,32 @@ flows:
             - RLM_BillingUI
             - RLM_BillingUIAssetAttributes
             - RLM_CollectionsDashboard
-      17:
+      18:
         task: apply_context_billing_order
         when: project_config.project__custom__billing and project_config.project__custom__billing_ui
-      18:
+      19:
         # Steps 2 and 4 load the filtered ledger rules Inactive, because SFDMU can't load their filter rows
         # without repeating them. The class field they read deploys in step 1. It runs on a refresh too:
         # the rules are there after the first load.
         task: activate_ledger_rule_filters
         when: project_config.project__custom__billing and (project_config.project__custom__qb or project_config.project__custom__mfg)
-      # prepare_billing_portal is step 22, after the sample accounts (step 21) its sample portal
+      # prepare_billing_portal is step 23, after the sample accounts (step 22) its sample portal
       # user needs.
-      19:
+      20:
         # After every billing setting is deployed (step 1 turns on dispute management), so the
         # RLM_RCB aggregate includes the fields those settings add (todo 292).
         task: recalculate_billing_psg_after_settings
         when: project_config.project__custom__billing
-      20:
+      21:
         # Inactive samples of the 264 scheduler options (todo 379); a build starts no bill run.
         task: create_invoice_schedulers
         when: project_config.project__custom__billing and not project_config.project__custom__refresh
-      21:
+      22:
         # Split billing (40/30/30 arrangement) and invoice grouping samples (todo 257). Needs the
         # qb-tax and qb-billing records and the QB-API-FLEX product; creates no invoice.
         task: seed_billing_arrangement_sample
         when: project_config.project__custom__billing and project_config.project__custom__qb and project_config.project__custom__tax and project_config.project__custom__sample_data and not project_config.project__custom__refresh
-      22:
+      23:
         flow: prepare_billing_portal
 
   prepare_promotions:

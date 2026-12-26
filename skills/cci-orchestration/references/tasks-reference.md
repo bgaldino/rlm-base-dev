@@ -3717,7 +3717,7 @@
 
 ### `validate_billing_structure`
 
-**Description:** Validate that every BillingTreatment has BillingPolicyId set. Run after data load to verify structure before activation.
+**Description:** Fail and name every BillingTreatment that has no BillingPolicyId. prepare_billing runs it before activate_billing_records; run it yourself after a load by hand.
 
 **Class:** `cumulusci.tasks.apex.anon.AnonymousApexTask`
 

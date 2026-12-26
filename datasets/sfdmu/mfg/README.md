@@ -62,8 +62,8 @@ Objects, operations, keys and record counts are in each plan's README.
 `Billing Treatment - USA - Advance`, the legal entity `Default Legal Entity - US`, the tax treatment `Default Tax Policy`
 and accounts 1100, 4600, 4610, 8500 and 8510. Billing treatments load as Draft, so run
 `activate_billing_records` first. A missing or inactive record fails that deploy, so don't rename them.
-Payment terms load as Draft too. This deploy does not read them, but a build runs `activate_default_payment_term` just
-before `activate_billing_records`, so do the same.
+Payment terms load as Draft too. This deploy does not read them, but a build runs `activate_default_payment_term`, then
+`validate_billing_structure`, before `activate_billing_records`, so do the same.
 [The billing plan's README](en-US/mfg-billing/README.md#what-an-org-needs) says what else the billing data needs.
 `tests/test_mfg_billing_names.py` checks every looked-up record against these plans.
 
