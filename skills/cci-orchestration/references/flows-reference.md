@@ -503,7 +503,7 @@ Deploy the mock integrations (credentials and DRO integration providers) that th
 
 ### `prepare_manufacturing`
 
-Deploy the manufacturing core on the mfg_core flag: settings, then fields, Apex and access, then flows. One of the flows acts on every new contract that has a source quote. With the mfg flag on too, apply the manufacturing context mappings, and with mfg and dro load the fulfillment data, which names two of those flows. The other manufacturing data loads beside qb's. On the mfg_docgen flag, deploy and activate the manufacturing document templates. Last, on the mfg_aaf flag, which needs mfg and mfg_core, deploy account forecasting and load its data. Nothing goes on a page.
+Deploy the manufacturing core on the mfg_core flag: settings, then fields, Apex and access, then flows. One of the flows acts on every new contract that has a source quote. With the mfg flag on too, apply the manufacturing context mappings, and with mfg and dro load the fulfillment data, which names two of those flows. The other manufacturing data loads beside qb's. On the mfg_docgen flag, deploy and activate the manufacturing document templates. On the mfg_aaf flag, which needs mfg and mfg_core, deploy account forecasting and load its data. Last, on the mfg_rebates flag, deploy the rebate metadata and load the sample rebate program. Nothing goes on a page.
 
 **Steps:**
 
@@ -530,6 +530,8 @@ Deploy the manufacturing core on the mfg_core flag: settings, then fields, Apex 
 15. **task** `deploy_post_manufacturing_aaf_dim_source`  `when: project_config.project__custom__mfg_aaf`
 16. **task** `deploy_post_manufacturing_aaf_forecast_set`  `when: project_config.project__custom__mfg_aaf`
 17. **task** `insert_mfg_aaf_data`  `when: project_config.project__custom__mfg_aaf and project_config.project__custom__mfg`
+18. **task** `deploy_post_manufacturing_rebates`  `when: project_config.project__custom__mfg_rebates`
+19. **task** `insert_mfg_rebates_data`  `when: project_config.project__custom__mfg_rebates`
 
 ---
 

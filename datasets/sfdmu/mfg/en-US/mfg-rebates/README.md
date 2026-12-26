@@ -10,23 +10,53 @@
 
 | # | Object | Pass | Operation | External ID | Records |
 |---|--------|------|-----------|-------------|---------|
-| 1 | BatchCalcJobDefinition | 1 | Readonly | DeveloperName | 1 |
+| 1 | BatchCalcJobDefinition | 1 | Readonly | DeveloperName | — |
 | 2 | Account | 1 | Upsert | Name | 1 |
 | 3 | RebateProgram | 1 | Upsert | Name | 1 |
-| 4 | RebateProgramPayoutPeriod | 1 | Upsert | Name;RebateProgram.Name | 8 |
+| 4 | RebateProgramPayoutPeriod | 1 | Upsert | Name;RebateProgram.Name | 12 |
 | 5 | RebateProgramMember | 1 | Upsert | Account.Name;RebateProgram.Name | 1 |
 | 6 | ProgramRebateType | 1 | Upsert | Name;RebateProgram.Name | 1 |
 | 7 | ProgramRebateTypeBenefit | 1 | Upsert | Name;ProgramRebateType.Name | 3 |
 
-## Files
+## Required source CSVs
+
+<!-- Only CSVs a live-writable declaration must load. A source-free declaration's CSV
+     is not required and is omitted here even if one ships: a Readonly/Delete object
+     resolves from the target org, and an excluded object is skipped entirely before
+     load. -->
 
 ```
-BatchCalcJobDefinition.csv               # 1 record
 Account.csv                              # 1 record
 RebateProgram.csv                        # 1 record
-RebateProgramPayoutPeriod.csv            # 8 records
+RebateProgramPayoutPeriod.csv            # 12 records
 RebateProgramMember.csv                  # 1 record
 ProgramRebateType.csv                    # 1 record
 ProgramRebateTypeBenefit.csv             # 3 records
 ```
 <!-- generate_plan_readme:end -->
+
+## What it loads
+
+One rebate program, `Global Incentive Program`, for one member, the account `Acme`. It pays by quarterly
+volume in three tiers. The program runs from 2025 to 2027, with a payout period for each quarter.
+
+`insert_mfg_rebates_data` loads it. `prepare_manufacturing` runs that task with the `mfg_rebates` flag on (off by default), after it
+deploys the calculation job the rebate type looks up. The [set's README](../../README.md) says what an org needs.
+
+**The account.** Like [`mfg-aaf`](../mfg-aaf/README.md), this plan matches `Acme` by name: it creates the account, with only a name, when the
+org has none, and uses the org's own when it has one. In a build with both flags on, `mfg-aaf` loads first and creates it, and
+this plan uses the same one. If an org already has two accounts named `Acme`, both loads stop: rename one first.
+
+**What the load checks.** It stops before writing anything when the org has two accounts named `Acme` or two programs named
+`Global Incentive Program`, or lacks the calculation job. Without the job, the org would refuse the rebate type with only "This is a
+required field", after the program and its periods were written [Measured: 2026-12-26, 264, an existing rebate type]. After loading, it finds each record by its key and compares
+every column that the plan's queries name, and the account, program, rebate type and job that the records look up, and fails on a difference. Three lookup
+columns are not compared, because the queries name them only by Id: `RebateProgramMember.ShipToAccount.Name`, `ProgramRebateType.UnitOfMeasure.Name` and
+`ProgramRebateTypeBenefit.Product.Name`. All three are blank in the files. If you
+fill one, the load warns that it is not compared. A run with `-o simulation true` skips the comparison.
+
+**The program has no calculated rebates after a load.** The plan holds no transaction journals, because they are transactions and not
+setup. To see a calculated total, [add a test journal and run the job](../../../../../unpackaged/post_manufacturing_rebates/README.md#calculate-rebates-for-the-sample-program).
+
+The periods end on 2027-12-31. A journal dated later is in no period, so the job does not count it: add periods, and move the
+program's end date, before then.

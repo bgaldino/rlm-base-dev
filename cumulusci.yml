@@ -117,6 +117,7 @@ project:
     collections: true        # Collections tier (post_collections: flows, quick actions, timelines, omniUiCard, queue; post_collections_case_flow; RLM_CollectionsUI permission set) + CollectionConsole UX. On by default; native CollectionsAndRecoveryPsl is always assigned.
     large_stx: false          # Large Sales Transaction
     mfg_core: false           # Manufacturing core (post_manufacturing_settings, post_manufacturing_core, the flows in post_manufacturing): Sales Agreement settings, fields, Apex, flows and the permission set group for the build user. Needs constraints, and an org with the Manufacturing Cloud licenses (scratch shape ent-mfg). No theme, logos, pages or data (mfg loads the data). One flow adds sample obligations, three naming Badger as the party, to every new contract that has a source quote
+    mfg_rebates: false        # Manufacturing rebates (post_manufacturing_rebates): the rebate calculation job, the rebate field mappings, and one sample rebate program (datasets/sfdmu/mfg/en-US/mfg-rebates). Needs mfg_core and analytics. The program has no calculated rebates until a rebate journal exists and the job has run (create_test_rebate_journal)
 
     # ── Revenue Orchestration ──────────────────────────────────────────────────
     dro: true                 # Dynamic Revenue Orchestration
@@ -549,6 +550,7 @@ project:
     mfg_billing_dataset: &mfg_billing_dataset "datasets/sfdmu/mfg/en-US/mfg-billing"                                 # Manufacturing billing data; also holds its SequencePolicies.json
     mfg_dro_dataset: &mfg_dro_dataset "datasets/sfdmu/mfg/en-US/mfg-dro"                                             # Manufacturing DRO data
     mfg_aaf_dataset: &mfg_aaf_dataset "datasets/sfdmu/mfg/en-US/mfg-aaf"                                             # Manufacturing account forecast data
+    mfg_rebates_dataset: &mfg_rebates_dataset "datasets/sfdmu/mfg/en-US/mfg-rebates"                                 # Manufacturing rebate program data
 
     q3_pcm_dataset: &q3_pcm_dataset "datasets/sfdmu/q3/en-US/q3-pcm"                                                 # Q3 product catalog data (split from former q3-multicurrency)
     q3_pricing_dataset: &q3_pricing_dataset "datasets/sfdmu/q3/en-US/q3-pricing"                                     # Q3 pricing data (split from former q3-multicurrency)
@@ -2347,6 +2349,19 @@ tasks:
     options:
       pathtoexportjson: *mfg_aaf_dataset
 
+  insert_mfg_rebates_data:
+    group: Revenue Lifecycle Management
+    description: >
+      Insert manufacturing rebate data (mfg-rebates): one program with its member, payout periods, rebate type
+      and tiers. Run after deploy_post_manufacturing_rebates. Stops before loading anything when the org lacks the
+      calculation job that the rebate type names, or has two accounts named Acme or two programs of the plan's
+      name. Then compares each record with the org: every column that the plan's queries name, and the records it
+      looks up, except the member's ship-to account, the type's unit of measure and the tier's product, which are blank in
+      the plan. It loads no transaction journals; see create_test_rebate_journal.
+    class_path: tasks.rlm_rebates_load.LoadRebatesData
+    options:
+      pathtoexportjson: *mfg_rebates_dataset
+
   insert_tax_data:
     group: Revenue Lifecycle Management
     description: Insert QuantumBit Tax Data
@@ -2564,6 +2579,31 @@ tasks:
     class_path: cumulusci.tasks.salesforce.Deploy
     options:
       path: unpackaged/post_manufacturing_aaf/forecast_set
+
+  deploy_post_manufacturing_rebates:
+    group: Revenue Lifecycle Management
+    description: >
+      Deploy the rebate field mappings, then the rebate calculation job (unpackaged/post_manufacturing_rebates).
+      Leaves a job that is on the org as it is, with a warning when it differs from the file or is Inactive. To replace it,
+      run this task with -o replace_when_different true: that deactivates an Active job for a moment, and if it fails or
+      is interrupted, puts the org's own back and says what the org holds.
+      Run after deploy_post_manufacturing_settings turns Rebates on; the running user needs
+      RLM_MFG_scratch.
+    class_path: tasks.rlm_dpe_definition.DeployDpeBundle
+    options:
+      path: unpackaged/post_manufacturing_rebates
+      replace_when_different: false
+
+  create_test_rebate_journal:
+    group: Revenue Lifecycle Management
+    description: >
+      Test data, in no flow: add one rebate journal (10 units, 1,000 USD, dated now) for the member of the
+      sample program Global Incentive Program. Each run adds a journal. Needs insert_mfg_rebates_data, loaded with
+      the calculation job on the org. It does
+      not start the calculation job; unpackaged/post_manufacturing_rebates/README.md has that command.
+    class_path: tasks.rlm_apex_file.FileBasedAnonymousApexTask
+    options:
+      path: scripts/apex/createTestRebateJournal.apex
 
   deactivate_changed_post_prm_pricing_decision_tables:
     group: Revenue Lifecycle Management
@@ -4629,8 +4669,9 @@ flows:
       flows. One of the flows acts on every new contract that has a source quote. With the mfg flag on
       too, apply the manufacturing context mappings, and with mfg and dro load the fulfillment data, which
       names two of those flows. The other manufacturing data loads beside qb's. On the mfg_docgen flag,
-      deploy and activate the manufacturing document templates. Last, on the mfg_aaf flag, which
-      needs mfg and mfg_core, deploy account forecasting and load its data. Nothing goes on a page.
+      deploy and activate the manufacturing document templates. On the mfg_aaf flag, which needs mfg and
+      mfg_core, deploy account forecasting and load its data. Last, on the mfg_rebates flag, deploy the
+      rebate metadata and load the sample rebate program. Nothing goes on a page.
     steps:
       # On its own first, as in prepare_large_stx: the Sales Agreement objects that step 2 adds
       # fields to exist only once these settings are on.
@@ -4708,6 +4749,13 @@ flows:
       17:
         task: insert_mfg_aaf_data
         when: project_config.project__custom__mfg_aaf and project_config.project__custom__mfg
+      18:
+        task: deploy_post_manufacturing_rebates
+        when: project_config.project__custom__mfg_rebates
+      19:
+        # After step 18: the rebate type looks up the job that step deploys.
+        task: insert_mfg_rebates_data
+        when: project_config.project__custom__mfg_rebates
 
   prepare_mcp:
     group: Revenue Lifecycle Management

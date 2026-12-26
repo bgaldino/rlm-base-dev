@@ -748,6 +748,7 @@ class Polling(unittest.TestCase):
             "deploy_post_manufacturing_aaf_fields", "deploy_post_manufacturing_aaf_permissions",
             "deploy_post_manufacturing_aaf_dim_source", "deploy_post_manufacturing_aaf_forecast_set",
             "insert_mfg_aaf_data",
+            "deploy_post_manufacturing_rebates", "insert_mfg_rebates_data",  # an account and rebate records, no product
             "assemble_and_deploy_ux", "reorder_app_launcher", "insert_scratch_data", "sync_pricing_data",
             "empty_recycle_bin", "deploy_post_mcp", "deploy_post_mcp_custom", "configure_mcp_servers",
             "stamp_git_commit", "wait_for_org_readiness"])

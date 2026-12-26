@@ -251,7 +251,7 @@ prepare_rlm_org
 ├── 27. prepare_pricing_discovery (last step starts the PCM catalog search index build, async)
 ├── 28. prepare_large_stx [gated on large_stx]
 ├── 29. prepare_personas [gated on personas]
-├── 30. prepare_manufacturing [gated on mfg_core; mfg context plan and fulfillment data on mfg; document templates on mfg_docgen; account forecasting on mfg_aaf]
+├── 30. prepare_manufacturing [gated on mfg_core; mfg context plan and fulfillment data on mfg; document templates on mfg_docgen; account forecasting on mfg_aaf; rebates on mfg_rebates]
 ├── 31. prepare_ux [gated on ux]
 ├── 32. prepare_scratch (scratch-only Account, Contact, BillingAccount data)
 ├── 33. refresh_all_decision_tables

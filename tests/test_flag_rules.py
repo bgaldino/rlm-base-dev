@@ -236,10 +236,11 @@ class Wiring(unittest.TestCase):
                                     ["update_product_fulfillment_decomp_rules"]),
         }
         own = {*slots, "deploy_post_mfg_images", "apply_context_mfg"}
+        rebates = {"insert_mfg_rebates_data"}  # on its own flag: the next test but one
         plans = {name for name, task in CCI["tasks"].items()
                  if "/mfg/" in str((task.get("options") or {}).get("pathtoexportjson")) and name.startswith("insert_")}
-        self.assertEqual(plans, {*slots, "insert_mfg_aaf_data"}, "mfg_aaf loads the last one")
-        for load in slots:  # insert_mfg_pcm_data loads mfg-pcm
+        self.assertEqual(plans, {*slots, *rebates, "insert_mfg_aaf_data"})
+        for load in plans:  # insert_mfg_pcm_data loads mfg-pcm
             options = CCI["tasks"][load]["options"]
             self.assertEqual(Path(options["pathtoexportjson"]).name, load[7:-5].replace("_", "-"))
         self.assertIs(CCI["tasks"]["insert_mfg_dro_data"]["options"]["dynamic_assigned_to_user"], True)
@@ -320,6 +321,40 @@ class Wiring(unittest.TestCase):
         self.assertEqual([o["index_and_search"] for t, o in ran if t == "configure_product_discovery_settings"],
                          ["$project_config.project__custom__index_and_search"])
 
+    def test_rebates_add_their_own_steps_last_and_change_no_other_build(self):
+        own = ["deploy_post_manufacturing_rebates", "insert_mfg_rebates_data"]
+
+        def build(**flags):
+            return [(task, options) for task, when, options in steps() if runs(when, {**CUSTOM, **flags})]
+
+        self.assertIs(CUSTOM["mfg_rebates"], False)
+        base = {**CUSTOM, "mfg_core": True, "mfg": True}
+        del base["mfg_rebates"]
+        for name in [None, *(f for f in FLAGS if f != "mfg_rebates")]:
+            flags = {**base, **({name: not base[name]} if name else {})}
+            with self.subTest(flipped=name):
+                off, on = build(mfg_rebates=False, **flags), build(mfg_rebates=True, **flags)
+                self.assertFalse(set(own) & {task for task, _ in off})
+                self.assertEqual([step for step in on if step[0] not in own], off, "it only adds steps")
+                self.assertEqual([task for task, _ in on if task in own], own, "the job before the data that names it")
+        order = [task for task, _ in build(mfg=True, mfg_core=True, mfg_rebates=True)]
+        for task in ("deploy_post_manufacturing_settings", "deploy_post_manufacturing_core", "insert_mfg_dro_data"):
+            self.assertLess(order.index(task), order.index(own[0]), task)
+        both = [task for task, _ in build(mfg=True, mfg_core=True, mfg_aaf=True, mfg_rebates=True)]
+        self.assertLess(both.index("insert_mfg_aaf_data"), both.index(own[0]), "forecasting creates the account")
+        self.assertEqual(both[both.index(own[0]):][:2], own)
+        last = max(i for i, (task, options) in enumerate(build(mfg=True, mfg_core=True, mfg_rebates=True))
+                   if options.get("access_set") == "mfg_core_groups")
+        self.assertLess(last, order.index(own[0]), "the running user needs the rebate objects")
+        self.assertNotIn("create_test_rebate_journal", {task for task, _, _ in steps()}, "test data, run by hand")
+
+    def test_rebates_need_the_core_and_analytics(self):
+        on = {**CUSTOM, "mfg_core": True, "mfg_rebates": True}
+        self.assertEqual(fr.report(fr.check(on)), "")
+        for flag, rule in (("mfg_core", "mfg-rebates-needs-mfg-core"), ("analytics", "mfg-rebates-needs-analytics")):
+            self.assertEqual(ids(fr.check({**on, flag: False}).errors), [rule])
+            self.assertNotIn(rule, ids(fr.check({**CUSTOM, flag: False}).errors), "only with rebates on")
+
     def test_the_manufacturing_templates_deploy_in_order_and_only_on_their_flag(self):
         folder = "unpackaged/post_manufacturing_docgen"
         own = [("deploy_post_manufacturing_docgen", folder),
@@ -340,6 +375,7 @@ class Wiring(unittest.TestCase):
                 earlier = [task for task, _ in on[:at]]
                 self.assertIn("deploy_post_docgen", earlier)
                 self.assertIn("activate_docgen_templates", earlier)
+                # Rebates come later still, on their own flag, which is off here.
                 self.assertFalse([task for task, _ in on[at:] if task.startswith("insert_mfg_")])
         for name in set(FLAGS) - {"mfg_docgen"}:
             self.assertFalse(set(own) & set(build(**{name: not CUSTOM[name]})), name)
@@ -588,6 +624,8 @@ NOT_SCANNED = {
     "mfg-docgen-needs-docgen": "the library is made by a task, and the scan does not read document templates",
     "mfg-needs-mfg-core": "the plan names the flows in its CSV files, which the scan does not read",
     "mfg-aaf-needs-mfg": "the forecast objects are the platform's, and the product codes are in the plan's CSV files",
+    "mfg-rebates-needs-mfg-core": "the bundle and the plan name rebate objects the platform adds: no file here ships them",
+    "mfg-rebates-needs-analytics": "a decision: only the job needs Data Pipelines, and no build step runs it",
     "q3-needs-qb": "a decision about what q3 means; nothing fails",
     "badger-without-quantumbit": "a choice of one brand; both bundles deploy, and the second one's logos do not show",
     "billing-ui-needs-billing": "Dispute, the object the pages lack, is the platform's: no file here ships it",

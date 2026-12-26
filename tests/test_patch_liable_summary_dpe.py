@@ -30,16 +30,20 @@ class FakeOrg:
     deploy_fail: the 1-based deploy calls that fail (the org keeps its definition).
     """
 
-    def __init__(self, text, deploy_fail=(), present=True):
+    def __init__(self, text, deploy_fail=(), present=True, retrieve_fail=()):
         self.text = text
         self.present = present
         self.deploy_fail = set(deploy_fail)
+        self.retrieve_fail, self.retrieves = set(retrieve_fail), 0  # 1-based, as deploy_fail
         self.deploys = []  # the definition text each deploy sent
         self.argvs = []
 
     def run(self, argv, **_kw):
         self.argvs.append(argv)
         if argv[1:3] == ["project", "retrieve"]:
+            self.retrieves += 1
+            if self.retrieves in self.retrieve_fail:
+                return subprocess.CompletedProcess(argv, 1, '{"message": "retrieve refused"}', "")
             target = Path(argv[argv.index("--target-metadata-dir") + 1])
             if self.present:
                 bundle = target / "unpackaged" / "unpackaged"
@@ -72,14 +76,14 @@ class Capture(logging.Handler):
 
 def run(org, options=None, username=USER):
     task = mod.PatchLiableSummaryDpe.__new__(mod.PatchLiableSummaryDpe)
-    task.org_config = types.SimpleNamespace(username=username)
+    task.org_config = types.SimpleNamespace(username=username, access_token="00Dxx0000000001!TOKEN")
     task.options = options or {}
     task.logger = logging.getLogger(f"t{id(task)}")
     task.logger.setLevel(logging.INFO)
     capture = Capture()
     task.logger.addHandler(capture)
     error = None
-    with mock.patch.object(mod.subprocess, "run", side_effect=org.run):
+    with mock.patch.object(subprocess, "run", side_effect=org.run):
         try:
             task._run_task()
         except Exception as exc:  # noqa: BLE001
@@ -157,6 +161,20 @@ def test_dry_run_deploys_nothing():
     error, messages = run(org, {"dry_run": "true"})
     assert error is None and org.deploys == []
     assert any("dry run" in m for _, m in messages)
+
+
+def test_a_failing_retrieve_raises_and_deploys_nothing():
+    org = FakeOrg(definition(), retrieve_fail={1})
+    error, messages = run(org)
+    assert isinstance(error, mod.CommandException) and "retrieve refused" in str(error), error
+    assert org.deploys == [] and org.text == definition() and not any("not on this org" in m for _, m in messages)
+
+
+def test_a_failing_retrieve_after_the_patch_raises():
+    org = FakeOrg(definition(), retrieve_fail={2})
+    error, _ = run(org)
+    assert isinstance(error, mod.CommandException) and "retrieve refused" in str(error), error
+    assert org.text == definition(mod.PATCHED)
 
 
 def test_failed_patch_restores_the_active_stock_definition_and_raises():
