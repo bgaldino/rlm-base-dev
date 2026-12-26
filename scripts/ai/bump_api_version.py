@@ -14,7 +14,7 @@ the same pass instead of accumulating.
 Two things it deliberately does NOT touch:
 
   * Version *floors* (`MIN_API_VERSION`) and non-API versions (the SFDMU plugin
-    floor, content-asset `<version>` tags, `32767.0` in gltfFileLoader.js).
+    floor, content-asset `<version>` tags, `32767.0` in RLM_MFG_gltfFileLoader.js).
   * **Provenance** -- text recording what was observed or verified at a past
     release. Rewriting "verified on 262 / v67.0" to say 264/v68.0 would assert a
     verification that never happened. Same reasoning excludes
