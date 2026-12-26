@@ -123,8 +123,8 @@ stays under the top-level `scripts/`. Private modules of a larger tool go in a p
 | Rule | How it is checked |
 |---|---|
 | takes `--target-org <alias or username>` if it touches an org; has no argument whose name begins with `org`, whatever its dashes or case, or with `target-org` and goes on (`--target-orgs`), and no option for an access token or session id. argparse takes `--org` as short for `--organization`, so the old name would still work | Lint. It refuses a `dest` as it refuses an option's name: `dest="org"`, `dest="access_token"` |
-| if it needs a second org, such as a source and a target: calls the target `--target-org`, and the other a name that does not begin with `org`, such as `--source-org` | Lint: the name. Reviewer: which org is which |
-| if it works on one org: refuses a second `--target-org`, in any spelling, before it calls anything: exit 2 and an argparse error that names `--target-org`. argparse keeps the last one without a word, so the option needs an `action` of its own that refuses, such as `OneOrg` below. `allow_abbrev=False` alone lets the full name through twice | `tests/test_check_script_contract.py` |
+| if it needs a second org, such as a source and a target: calls the target `--target-org`, and the other a name that does not begin with `org`, such as `--source-org` | Lint: the name. Reviewer: which org is which, and that each of the two options refuses a second value |
+| if it works on one org: refuses a second `--target-org`, in any spelling, while argparse reads the options and before it calls anything: exit 2 and an error that names `--target-org`. argparse keeps the last one without a word, so the option needs an `action` of its own that refuses, such as `OneOrg` below, and no `default=`, not from the environment either. `allow_abbrev=False` alone lets the full name through twice | `tests/test_check_script_contract.py` |
 | if it works on several orgs: takes `--target-org` more than once, `add_argument("--target-org", action="append")` | Lint: the name. Reviewer: it acts on every org it is given. A script for one org does not use `append` |
 | says once in its docstring `Org access: none.`, `Org access: reads.`, `Org access: writes.` or `Org access: deletes.`, on a line of its own: one word, the strongest that is true. `deletes` includes overwriting data that cannot be restored | Lint: it is there in one of these forms and agrees with the options and `writes_org`; without it, a script with `--target-org` has to meet the rules for one that deletes. Reviewer: it is true |
 | has `--dry-run`, `--preview`, `--confirm` or `--execute` if it writes or deletes. The last two are for a script that previews by default. An option with another name for this (`--apply`, `--yes`) is renamed when the script moves | Lint: it has one of the four. Reviewer: the preview sends no write |
@@ -133,7 +133,7 @@ stays under the top-level `scripts/`. Private modules of a larger tool go in a p
 | prints the org it acted on | Reviewer |
 | reads back what it wrote, names the read-back in its help, or writes an expected-state file for `verify_org_state.py` | Reviewer |
 | writes files under `skill_output_root` (`scripts/_output_root.py`), or to a path the caller gave | Checked by the reviewer, not by the lint: the run without a clone, below, shows where every file landed and that nothing was written outside the output folder |
-| leaves no file in its skill's folder, Python's `__pycache__` included. A script that imports a helper or a module of its skill does so at the top and not inside a function, with the lines below that switch the bytecode off and give the setting back | `tests/test_check_script_contract.py`: no such import inside a function, and nothing left by `--help` or, for a script for one org, by a start with one org. That start ends early if another argument is required. Reviewer: the setting is given back; the run without a clone, below, shows the rest |
+| leaves no file in its skill's folder, Python's `__pycache__` included. A script that imports a helper or a module of its skill does so at the top and not inside a function, with the lines below that switch the bytecode off and give the setting back | `tests/test_check_script_contract.py`, for what `--help` and, if the script is for one org, starts with one org and with two leave behind. It does not see code that these starts do not reach, such as an import inside a function. Reviewer: the setting is given back; the run without a clone, below, shows the rest |
 | reads no file outside its skill, or says "needs a clone" in its docstring | Checked by the reviewer, not by the lint: the run without a clone, below, finds a file that is missing there |
 | imports only the standard library, the skill's own modules, helpers from `scripts/` and listed packages; the skill names each package, and the script says so when one is missing, after it has read its options, so that `--help` works without the package | `sync_skill_copies.py`. Reviewer: the last part |
 | imports a helper by its plain name (`from sf_errors import ...`), never as `scripts.<helper>` | `check_helper_imports.py` |
@@ -141,19 +141,23 @@ stays under the top-level `scripts/`. Private modules of a larger tool go in a p
 | if it is directly in `scripts/`: has an `if __name__ == "__main__":` block, or another file in the skill's `scripts/` imports it. An `__init__.py` needs neither. A skill's tests go in its `tests/` folder | Lint |
 | calls no model | Reviewer |
 
-`tests/test_check_script_contract.py` starts every script directly in `scripts/` in a copy of its skill: with `--help`,
-and a script for one org also with one org and with the org given twice. The run has a fake `sf`, no other program and no
-network. If a script needs more than that to answer, or the test says "cannot classify", change the script so that it reads its
-options before it does anything else, and defines `--target-org` once and not in a subcommand. If that cannot be done, or
-the script is of another kind (a tool in a package folder, a script that is not Python), teach the test the new form in the
-same PR; there is no list of exceptions. If `--help` fails because a helper is missing, run `sync_skill_copies.py` first.
+`tests/test_check_script_contract.py` starts every script directly in `scripts/` in a copy of its skill: with
+`--help`, and a script for one org also with one org and with the org given twice. For these starts the test makes
+every other argument optional. There is a fake `sf`, no other program and no network. If a script needs more than
+that to answer, or the test says "cannot classify", change the script so that it reads its options before it does
+anything else, checks how they fit together only after argparse has read them, and defines `--target-org` once and
+not in a subcommand. If that cannot be done, or the script is of another kind (a tool in a package folder, a script
+that is not Python), teach the test the new form in the same PR; there is no list of exceptions. If `--help` fails
+because a helper is missing, run `sync_skill_copies.py` first.
 
-**Required evidence in every PR that moves a script into a skill: the run without a clone.** Copy the skill's
-folder out alone, and run the script from there, started from an empty folder. A plugin install does not do:
-it is a copy of the whole repository, so a file that is missing from the skill is found there. The PR names
-the commands that were run, says where every file landed, and says that nothing was written outside the output
-folder, except to a path given on the command line. The reviewer checks this, and the PR does not merge
-without it. A script that says it needs a clone is run in one instead, started from an empty folder outside it.
+**Required evidence in every PR that moves a script into a skill: the run without a clone.** Copy the skill's folder
+out alone, and run the script from there, started from an empty folder. A plugin install does not do: it is a copy of
+the whole repository, so a file that is missing from the skill is found there. The PR names the commands that were
+run, says where every file landed, and says that nothing was written outside the output folder, except to a path
+given on the command line. The run does the script's real work, not only `--help`, with `PYTHONDONTWRITEBYTECODE` not
+set, and the PR says that the skill's folder holds no new file afterwards. The reviewer checks this, and the PR does
+not merge without it. A script that says it needs a clone is run in one instead, started from an empty folder outside
+it.
 
 **Known gaps.** The three scripts that were in skills before this contract do not meet every row, and the lint
 has two limits to know about when a script moves. The changes to `ledger.py` and `org_truth.py` are tracked.

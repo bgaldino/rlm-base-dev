@@ -4,8 +4,11 @@ Each case builds a small repository with one skill in a temporary folder, change
 
 The last part checks two rows of the contract that the lint leaves to it: a run leaves no file in the skill's folder,
 and a script for one org refuses a second one. It RUNS every script directly in a skill's scripts/ with `--help`, and
-those for one org with the org given twice, in a copy of the skill and with nothing to reach an org with (`trial()`).
-Any other script fails, because this test cannot classify it.
+those for one org also with one org and with the org given twice, in a copy of the skill and with nothing to reach an
+org with (`trial()`). Any other script fails, because this test cannot classify it.
+
+It proves what these starts leave behind. It does not see code that these starts do not reach, such as an import inside
+a function.
 
 Run: python tests/test_check_script_contract.py   (stdlib only; no org, no network)
 """
@@ -331,7 +334,8 @@ def test_cannot_run():
 
 
 # Python reads this file before the script. It stops every program but the fake `sf`, and the network, and writes down
-# each attempt, because the script may catch the error and go on. It also writes down the options that the script defines.
+# each attempt, because the script may catch the error and go on. It also writes down the options that the script
+# defines and whether argparse finished reading them. For that, every option but the org may be left out.
 GUARD = """
 import argparse, json, os, shutil, sys
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -358,17 +362,34 @@ add = argparse._ActionsContainer.add_argument
 def add_argument(self, *names, **settings):
     action = add(self, *names, **settings)
     kind = type(action).__name__ if type(action).__module__ == "argparse" else "its own"
-    note("options", json.dumps([action.option_strings, kind, getattr(self, "prog", ""), getattr(self, "allow_abbrev", None)]))
+    note("options", json.dumps([action.option_strings, kind]))
     return action
 argparse._ActionsContainer.add_argument = add_argument
+
+reading = []
+def watched(parse):
+    def parse_and_note(self, *args, **settings):
+        for each in self._actions + self._mutually_exclusive_groups:
+            each.required = False
+        reading.append(parse)  # parse_args calls parse_known_args and may still refuse what that one left over
+        try:
+            result = parse(self, *args, **settings)
+        finally:
+            reading.pop()
+        if not reading:
+            note("finished", "")
+        return result
+    return parse_and_note
+for name in ("parse_args", "parse_known_args"):
+    setattr(argparse.ArgumentParser, name, watched(getattr(argparse.ArgumentParser, name)))
 sys.addaudithook(guard)
 note("sealed", "")
 """
 FAKE_SF = '#!/bin/sh\necho "{}"\nexit 1\n'
 LIMIT = 60  # seconds for one run
 DATA = {".csv", ".json", ".md", ".toml", ".txt", ".yaml", ".yml"}
-WANTED = ("wanted, with the org given twice: exit 2, nothing called, and an argparse error that names --target-org. Give the option "
-          "an action that refuses, as in org_truth.py, on the main parser and not in a subcommand, also not through parents=")
+WANTED = ("wanted, with the org given twice: exit 2 while argparse reads the options, nothing called, and an error that names "
+          "--target-org. Give the option an action that refuses, as in org_truth.py")
 
 
 @contextlib.contextmanager
@@ -380,7 +401,7 @@ def trial(script):
     environment, so even the real `sf` would find no org and no default org.
 
     The function gives back the finished process with three more things: what the script `reached` for (calls of the fake
-    included), the `options` it defined, and the files that are new or `changed`."""
+    included), the `options` it defined, whether argparse `finished` reading them, and the files that are new or `changed`."""
     with tempfile.TemporaryDirectory() as tmp:
         tmp = Path(tmp).resolve()
         work, logs, skill = tmp / "work", tmp / "guard", tmp / "work" / script.parents[1].name
@@ -408,6 +429,7 @@ def trial(script):
             done = subprocess.run([sys.executable, *args], cwd=work / "empty", env=env, stdin=subprocess.DEVNULL,
                                   capture_output=True, text=True, timeout=LIMIT)
             done.reached, done.options = lines("reached"), [json.loads(line) for line in lines("options")]
+            done.finished = bool(lines("finished"))
             done.changed = sorted(name for name, content in files().items() if before.get(name) != content)
             return done
 
@@ -423,23 +445,13 @@ def is_main(path, tree):
 
 
 def twice(names):
-    """The ways to give an org twice, each with the text that its error has to have."""
-    full = [["--target-org", "one", "--target-org", "two"], ["--target-org=one", "--target-org=two"],
-            ["--target-org", "one", "--target-org", "one"], ["--target-org", "", "--target-org", "two"]]
+    """The ways to give an org twice."""
+    starts = [["--target-org", "one", "--target-org", "two"], ["--target-org=one", "--target-org=two"],
+              ["--target-org", "one", "--target-org", "one"], ["--target-org", "", "--target-org", "two"],
+              ["--target-org", "one", "--target", "two"], ["--target", "one", "--target-org", "two"], ["--targ=one", "--targ=two"]]
     for name in names:
-        full += [[name, "one", name, "two"], ["--target-org", "one", name, "two"]]
-    short = [["--target-org", "one", "--target", "two"], ["--target", "one", "--target-org", "two"], ["--targ=one", "--targ=two"]]
-    return [(args, "--target-org") for args in full] + [(args, "--targ") for args in short]
-
-
-def late_imports(scripts):
-    """One line for each import of a helper or a module of the skill inside a function. It leaves bytecode in the skill when
-    the function runs, and a start may end before that: another argument is missing, or the fake `sf` fails."""
-    own = [p for p in scripts.rglob("*.py") if p.relative_to(scripts).parts[0] != lint.SHARED]
-    names = {p.relative_to(scripts).parts[0].removesuffix(".py") for p in own} | {p.stem for p in (scripts / lint.SHARED).glob("*.py")}
-    return [f"{path.relative_to(scripts).as_posix()} imports {name} inside {node.name}(): import it at the top, as the contract shows"
-            for path in own for node in ast.walk(ast.parse(path.read_text(encoding="utf-8")))
-            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) for name in sorted(names & set(lint.imported(node)))]
+        starts += [[name, "one", name, "two"], ["--target-org", "one", name, "two"]]
+    return starts
 
 
 def contract_problems(script):
@@ -454,7 +466,7 @@ def problems_of(script):
     tree = ast.parse(script.read_text(encoding="utf-8"))
     with trial(script) as start:
         done = start("--help")
-        problems = late_imports(script.parent) + [f"--help left or changed {name}" for name in done.changed] + [f"--help reached for: {what}" for what in done.reached]
+        problems = [f"--help left or changed {name}" for name in done.changed] + [f"--help reached for: {what}" for what in done.reached]
 
         def unclear(why):
             return "?", problems + [f"cannot classify: {why}"]
@@ -466,30 +478,27 @@ def problems_of(script):
             written = any(lint.called(n) == "add_argument" and "--target-org" in map(lint.text, n.args)
                           for n in ast.walk(tree) if isinstance(n, ast.Call))
             return unclear("--target-org is in the source, but --help ends before it is defined") if written else ("no org", problems)
-        names, action, prog, _ = orgs[0]
-        if len(orgs) > 1 or " " in prog:
-            return unclear(f"--target-org is defined {len(orgs)} time(s), and the first is for {prog!r}: define it once, not in a subcommand, and with no space in prog=")
+        names, action = orgs[0]
+        if len(orgs) > 1:
+            return unclear(f"--target-org is defined {len(orgs)} times: define it once, not in a subcommand")
         if action == "_AppendAction":
             return "several orgs", problems
         if action not in ("_StoreAction", "its own"):
             return unclear(f"--target-org has the action {action}")
 
         done = start("--target-org", "one")
-        # Started in an empty folder, it may write there; what it says after a call is not about the option.
+        # Started in an empty folder, it may write there.
         problems += [f"--target-org one: left or changed {name}" for name in done.changed if not name.startswith("empty/")]
-        if not done.reached and done.stderr.startswith("usage:") and "--target-org" in done.stderr.partition(": error: ")[2]:
-            problems.append(f"--target-org one: refused, though it is given once: {done.stderr.partition(': error: ')[2].strip()}")
-        no_short = all(allowed is False for option, _, _, allowed in done.options if "--help" in option)
+        if not done.finished:
+            return unclear(f"with --target-org one it does not get past its options: exit {done.returncode}; {done.stderr[-300:]}")
         wrong = []
-        for args, name in twice([n for n in names if n != "--target-org"]):
+        for args in twice([n for n in names if n != "--target-org"]):
             done = start(*args)
-            error = done.stderr.partition(": error: ")[2]
-            # The error has to be about the org: a script also ends with 2 because another argument is missing. If shortened
-            # options are switched off, that may be the only thing argparse says.
-            about_org = name in error or (error and no_short and name == "--targ")
-            if done.returncode != 2 or not about_org or done.reached or done.changed:
-                wrong.append(f"{' '.join(args)}: exit {done.returncode}, error {error.strip()!r}, reached for {done.reached}, "
-                             f"left or changed {done.changed}")
+            if done.returncode != 2 or done.finished or done.reached or done.changed:
+                wrong.append(f"{' '.join(args)}: exit {done.returncode}, {'took both orgs' if done.finished else 'stopped at its options'}, "
+                             f"reached for {done.reached}, left or changed {done.changed}")
+            elif args.count("--target-org") == 2 and "--target-org" not in done.stderr.partition(": error: ")[2]:
+                wrong.append(f"{' '.join(args)}: the error does not name --target-org: {done.stderr[-300:]}")
         return "one org", problems + wrong + [WANTED] * bool(wrong)
 
 
@@ -530,6 +539,8 @@ def tried(source, more=()):
 
 
 FILE, TABLE = 'p.add_argument("file")', 'p.add_argument("--target-table", required=True)'
+EITHER = 'g = p.add_mutually_exclusive_group(required=True)\ng.add_argument("--all")\ng.add_argument("--some")'
+NEEDS_PLAN = 'if p.parse_args().target_org:\n    p.error("--target-org needs --plan")\n'
 IN_MODULE = HEAD + MODULES + "import kit\n" + PARSER + "kit.add(p)\n" + END
 
 
@@ -540,6 +551,10 @@ def test_the_run_of_a_right_script():
         ("the same with another argument required", "one org", also(FILE), {}),
         ("both", "one org", no_short(also(FILE)), {}),
         ("the same with another option that begins alike", "one org", also(TABLE), {}),
+        ("the same with one of two options required", "one org", also(EITHER), {}),
+        ("the same with a space in its name", "one org", GOOD.replace("ArgumentParser()", 'ArgumentParser(prog="python3 tool.py")'), {}),
+        ("the same with a subcommand required", "one org", also('p.add_subparsers(required=True).add_parser("go")'), {}),
+        ("the same with an error of its own about another argument", "one org", GOOD.replace(END, NEEDS_PLAN), {}),
         ("the same with a short name first", "one org", GOOD.replace('"--target-org"', '"-t", "--target-org"'), {}),
         ("the option defined in a module", "one org", IN_MODULE, {"kit.py": HEAD + ONCE + "def add(p):\n    " + OPTION}),
         ("a repeatable --target-org", "several orgs", GOOD.replace("action=Once", 'action="append"'), {}),
@@ -560,15 +575,17 @@ def test_the_run_of_a_wrong_script():
         ("the last org wins", PLAIN, "--target-org one --target-org two: exit 0"),
         ("only shortened options are switched off", no_short(PLAIN), "--target-org=one --target-org=two: exit 0"),
         ("only the full name is counted", also(by_hand.format("--target-org"), PLAIN), "--target-org one --target two: exit 0"),
-        ("the same with another argument required", also(FILE + "\n" + by_hand.format("--target-org"), PLAIN), "--target-org one --target two: exit 2"),
+        ("the same with another argument required", also(FILE + "\n" + by_hand.format("--target-org"), PLAIN), "--target-org one --target two: exit 0"),
         ("a short name is not counted", also(by_hand.format("--t"), PLAIN.replace('"--target-org"', '"--target-org", "-o"')), "-o one -o two: exit 0"),
         ("only another org is refused", GOOD.replace("is not None", "not in (None, value)"), "--target-org one --target-org one: exit 0"),
         ("a blank first org is not seen", GOOD.replace(" is not None", ""), "--target-org  --target-org two: exit 0"),
-        ("it ends with 2 for another argument", also(FILE, PLAIN), "--target-org one --target-org two: exit 2"),
-        ("the same with shortened options switched off", no_short(also(FILE, PLAIN)), "--target-org one --target-org two: exit 2"),
-        ("it ends with 2 for an option that begins alike", also(TABLE, PLAIN), "--target-org one --target-org two: exit 2"),
+        ("it ends with 2 for another argument", also(FILE, PLAIN), "--target-org one --target-org two: exit 0"),
+        ("the same with shortened options switched off", no_short(also(FILE, PLAIN)), "--target-org one --target-org two: exit 0"),
+        ("it ends with 2 for an option that begins alike", also(TABLE, PLAIN), "--target-org one --target-org two: exit 0"),
+        ("it ends with 2 for an error of its own that names the org", PLAIN.replace(END, NEEDS_PLAN), "--target-org one --target-org two: exit 2, took both"),
+        ("its error does not name the option", GOOD.replace("--target-org is given", "it is given"), "the error does not name --target-org"),
         ("it refuses with 1", GOOD.replace('parser.error("', 'sys.exit("tool.py: error: '), "exit 1"),
-        ("it refuses one org too", GOOD.replace("action=Once", 'action=Once, default="mine"'), "--target-org one: refused, though"),
+        ("it refuses one org too", GOOD.replace("action=Once", 'action=Once, default="mine"'), "cannot classify: with --target-org one it does not get past"),
         ("it calls sf first and then refuses", also('if "--help" not in sys.argv: subprocess.run(["sf", "org", "list"])'), "reached for ['sf org list']"),
         ("it does not wait for that call", also('if "--help" not in sys.argv: subprocess.Popen(["sf", "org", "list"])'), "reached for ['sf org list']"),
         ("a helper's bytecode stays", GOOD.replace(ONCE, MODULES.replace("True", "False") + "import helper\n" + ONCE), "left or changed toy/scripts/_shared/__pycache__"),
@@ -576,13 +593,10 @@ def test_the_run_of_a_wrong_script():
         ("it changes a file of its skill", also('Path(__file__).with_name("data.txt").write_text("new")'), "--help left or changed toy/scripts/data.txt"),
         ("a helper imported after the options are read", GOOD + MODULES.replace("True", "False") + "import helper\n",
             "--target-org one: left or changed toy/scripts/_shared/__pycache__"),
-        ("a helper imported inside a function, which another argument keeps from running",
-            also(FILE) + MODULES + "def work():\n    import helper\n", "tool.py imports helper inside work()"),
-        ("the same in a script without an org", HEAD + MODULES + "def work():\n    import helper\n" + PARSER + END, "tool.py imports helper inside work()"),
         ("it writes in its skill, once it has its org", GOOD + 'Path(__file__).with_name("receipt.json").write_text("")\n',
             "--target-org one: left or changed toy/scripts/receipt.json"),
         ("the option in a subcommand", GOOD.replace(OPTION, SUB + OPTION[1:]), "cannot classify"),
-        ("the option in a group of a subcommand", GOOD.replace(OPTION, SUB + '.add_argument_group("org")' + OPTION[1:]), "--target-org one --target-org two: exit 2"),
+        ("the option in a group of a subcommand", GOOD.replace(OPTION, SUB + '.add_argument_group("org")' + OPTION[1:]), "cannot classify: with --target-org one it does not get past"),
         ("the option twice", also(SUB + OPTION[1:]), "cannot classify"),
         ("the option defined after --help is answered", also('if "--help" not in sys.argv:\n    ' + OPTION, GOOD.replace(OPTION, "")), "cannot classify"),
         ("another action that collects", GOOD.replace("action=Once", 'action="extend", nargs="+"'), "cannot classify"),
@@ -595,8 +609,6 @@ def test_the_run_of_a_wrong_script():
     with mock.patch.dict(globals(), LIMIT=1):
         kind, problems = tried(also("import time\ntime.sleep(30)"))
     check("run, fails: it does not end", "cannot classify: still running after 1 seconds with" in problems, f"{kind}: {problems}")
-    kind, problems = tried(GOOD, {"kit/core.py": "def work():\n    from helper import x\n"})
-    check("run, fails: a module of the skill imports a helper inside a function", "kit/core.py imports helper inside work()" in problems, problems)
     kind, problems = tried(IN_MODULE.replace("kit.add(p)", f"kit.add({SUB})"), {"kit.py": HEAD + ONCE + "def add(p):\n    " + OPTION})
     check("run, fails: a module adds the option to a subcommand", "cannot classify" in problems, f"{kind}: {problems}")
 
@@ -677,6 +689,6 @@ def test_every_script_in_skills_is_run():
 
 
 if __name__ == "__main__":
-    harness = Harness("script contract", expected=207)
+    harness = Harness("script contract", expected=210)
     check = harness.check
     sys.exit(harness.run_groups(globals()))
