@@ -19,7 +19,8 @@ A script directly in `scripts/` finds its helpers with these two lines before it
     HERE = Path(__file__).resolve().parent
     sys.path[:0] = [str(HERE), str(HERE / "_shared")]
 
-This tool does not check that a script has them; `check_script_contract.py` does.
+This tool does not check that a script has them; `check_script_contract.py` does. The import itself has to leave no
+bytecode in the skill: skills/skill-authoring/references/structure.md, "The script contract", has the lines for that.
 
 Every import in a skill's scripts, and in the helpers copied for them, must be one the skill has when it
 is installed alone: the standard library, the skill's own module, a helper, or a package named in
