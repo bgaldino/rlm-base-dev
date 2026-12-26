@@ -522,6 +522,7 @@ Deploy the mock integrations (credentials and DRO integration providers) that th
 3. **task** `assign_permission_sets`  `when: project_config.project__custom__large_stx`
    - `api_names`: `['RLM_LargeSalesTransaction']`
 4. **task** `seed_large_deal_billing_treatment`  `when: project_config.project__custom__large_stx and project_config.project__custom__billing`
+5. **task** `seed_large_stx_favorites`  `when: project_config.project__custom__large_stx and project_config.project__custom__qb`
 
 ---
 

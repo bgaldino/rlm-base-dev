@@ -1,6 +1,6 @@
 /**
  * Resolves Product2 identifiers (ProductCode or Name) to active PricebookEntry rows for a price book.
- * Shared by RLM_SetUpQuoteInvocable (CSV / tree / hierarchy) and DemoInvocableAction (PST add-products).
+ * Shared by RLM_SetUpQuoteInvocable (CSV / tree / hierarchy) and RLM_FavoriteInvocable (PST add-products).
  */
 public with sharing class RLM_ProductCatalogPbeService {
     public class ProductCatalogPbeException extends Exception {}

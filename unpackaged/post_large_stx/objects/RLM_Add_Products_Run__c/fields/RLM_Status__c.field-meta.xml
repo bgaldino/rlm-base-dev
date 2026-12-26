@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomField xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>RLM_Status__c</fullName>
+    <description>State of the latest Favorite run on the quote. Running: the run holds the lock. Completed: on a standard quote, the platform save returned without error. Accepted: on a Large Deal quote, the platform took the save; the row is not updated after that, so check the quote's calculation status and line count. Failed: the run failed before or during the platform call; Last Error says why.</description>
+    <externalId>false</externalId>
+    <label>Status</label>
+    <length>40</length>
+    <required>false</required>
+    <trackTrending>false</trackTrending>
+    <type>Text</type>
+    <unique>false</unique>
+</CustomField>

@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomObject xmlns="http://soap.sforce.com/2006/04/metadata">
+    <allowInChatterGroups>false</allowInChatterGroups>
+    <compactLayoutAssignment>SYSTEM</compactLayoutAssignment>
+    <deploymentStatus>Deployed</deploymentStatus>
+    <description>Run state of the latest Favorite on each quote: one row per quote, used to refuse a second run while one is Running or Accepted and to report how the last run ended. Rows are written only by the Favorite run code. The Large Sales Transaction permission set grants read only. A row is owned by the user who first ran a Favorite on its quote; under Private sharing that user and an administrator with View All Data can read it. An administrator can delete a row to clear its lock.</description>
+    <enableActivities>false</enableActivities>
+    <enableBulkApi>true</enableBulkApi>
+    <enableFeeds>false</enableFeeds>
+    <enableHistory>false</enableHistory>
+    <enableLicensing>false</enableLicensing>
+    <enableReports>false</enableReports>
+    <enableSearch>false</enableSearch>
+    <enableSharing>true</enableSharing>
+    <enableStreamingApi>true</enableStreamingApi>
+    <externalSharingModel>Private</externalSharingModel>
+    <label>Add Products Run</label>
+    <nameField>
+        <displayFormat>APR-{000000}</displayFormat>
+        <label>Add Products Run Number</label>
+        <type>AutoNumber</type>
+    </nameField>
+    <pluralLabel>Add Products Runs</pluralLabel>
+    <searchLayouts></searchLayouts>
+    <sharingModel>Private</sharingModel>
+    <visibility>Public</visibility>
+</CustomObject>

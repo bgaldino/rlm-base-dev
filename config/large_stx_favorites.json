@@ -1,0 +1,38 @@
+{
+  "_comment": "Favorite recipes for the large_stx Add Products run. seed_large_stx_favorites resolves each product code and selling model name to the org's Standard Price Book entry in the currency given, and writes one RLM_Favorite custom metadata record per entry. expansion is the number of quote lines one bundle adds when the run places it, the lines its constraint model adds included: 7 for the Q-Rack 750 and 150 for the OmniRack DC42. A change to either bundle or its model needs the count measured again.",
+  "favorites": [
+    {
+      "developerName": "Gold",
+      "displayName": "Gold",
+      "currencyCode": "USD",
+      "bulkBundle": {
+        "productCode": "QB-QRack-750",
+        "sellingModel": "One-Time",
+        "expansion": 7,
+        "divisor": 50,
+        "maxQuantity": 50
+      },
+      "largeBundle": {
+        "productCode": "PROD-455868158",
+        "sellingModel": "One-Time",
+        "expansion": 150,
+        "threshold": 1000,
+        "excludedTargets": [5000]
+      },
+      "singleProducts": [
+        {"productCode": "QB-BET X710SFP", "sellingModel": "One-Time"},
+        {"productCode": "QB-HD 4TB", "sellingModel": "One-Time"},
+        {"productCode": "QB-SSD 30TB", "sellingModel": "One-Time"},
+        {"productCode": "QB-NETSECURE-10G", "sellingModel": "One-Time"},
+        {"productCode": "QB-CMPC-5882", "sellingModel": "One-Time"},
+        {"productCode": "QB-TRN-FUND", "sellingModel": "One-Time"},
+        {"productCode": "QB-SRV-IMP", "sellingModel": "One-Time"},
+        {"productCode": "QB-TOKENS-PACK", "sellingModel": "One-Time"},
+        {"productCode": "QB-SRV-ISE", "sellingModel": "One-Time"},
+        {"productCode": "QB-SRV-PMN", "sellingModel": "One-Time"},
+        {"productCode": "TEST-SUB", "sellingModel": "Evergreen Monthly"},
+        {"productCode": "TEST-SUB", "sellingModel": "Term Annual"}
+      ]
+    }
+  ]
+}
