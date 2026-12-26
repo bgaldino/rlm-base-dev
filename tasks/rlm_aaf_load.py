@@ -18,13 +18,12 @@ which is part of its key.
 """
 import json
 import os
-import re
 from collections import Counter
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 
 # Import before CumulusCI (see tasks/rlm_sfdmu.py).
 from tasks.rlm_sfdmu import (EXPORT_JSON_FILENAME, ExtractSFDMUData, LoadSFDMUData, sf_query_records,
-                             sfdmu_cli_org, sfdmu_id_lookups)
+                             sfdmu_cli_org, sfdmu_export, sfdmu_id_lookups)
 from tasks.soql_utils import option_flag, soql_quote
 
 from cumulusci.core.exceptions import CommandException, TaskOptionsError
@@ -148,7 +147,9 @@ class LoadAAFData(LoadSFDMUData):
             return sfdmu_id_lookups._record_value(record, column)
 
         sent = {tuple(_key_text(row.get(column)) for column in key): row for row in rows}
-        expected = Counter(tuple(_key_text(row.get(column)) for column in key) for row in rows)
+        if len(sent) < len(rows):
+            raise CommandException(f"{name}.csv names the same record more than once, so the load cannot be "
+                                   f"checked. Its key is {';'.join(key)}.")
         found = Counter()
         different = []
         for record in records:
@@ -161,9 +162,9 @@ class LoadAAFData(LoadSFDMUData):
                          if not _same(sent[record_key][column], held(record, column), scales.get(column))]
                 if wrong:
                     different.append(f"  differs: {';'.join(record_key)}: {'; '.join(wrong)}")
-        missing = expected - found
-        repeated = Counter({k: found[k] - n for k, n in expected.items() if found[k] > n})
-        counts = {"expected": len(rows), "missing": sum(missing.values()), "repeated": sum(repeated.values()),
+        missing = [k for k in sent if not found[k]]
+        repeated = [k for k in sent if found[k] > 1]
+        counts = {"expected": len(rows), "missing": len(missing), "repeated": sum(found[k] - 1 for k in repeated),
                   "different": len(different)}
         if not (missing or repeated or different):
             return counts, []
@@ -176,12 +177,15 @@ class LoadAAFData(LoadSFDMUData):
 
     @staticmethod
     def _sent_columns(plan: str, name: str, header: list) -> list:
-        """The columns of the file that the plan's query names: SFDMU sends no others."""
+        """The columns of the file that SFDMU writes: those a query of the plan names, in any pass that writes."""
         with open(os.path.join(plan, EXPORT_JSON_FILENAME), encoding="utf-8") as handle:
-            objects = [item for group in json.load(handle)["objectSets"] for item in group["objects"]]
-        query = next(item["query"] for item in objects if re.search(rf"\bFROM\s+{name}\b", item["query"]))
-        fields = {field.strip() for field in re.match(r"\s*SELECT\s+(.*?)\s+FROM\s", query, re.S).group(1).split(",")}
-        return [column for column in header if column in fields and column not in CALCULATED]
+            passes = sfdmu_export.normalize_object_sets(json.load(handle))
+        fields = {field for one in passes for item in one.get("objects", [])
+                  if sfdmu_export.extract_object_name(item.get("query", "")) == name
+                  and not sfdmu_export.is_js_truthy(item.get("excluded"))
+                  and sfdmu_export.resolve_operation(item.get("operation")) != "readonly"
+                  for field in sfdmu_export.parse_select_fields(item["query"])}
+        return [column for column in header if column in fields and column not in ("Id", *CALCULATED)]
 
 
 class ExtractAAFData(ExtractSFDMUData):

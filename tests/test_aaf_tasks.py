@@ -130,7 +130,10 @@ class Shell:
             if self.query_exit:
                 return Result(json.dumps({"status": 1, "message": "query refused"}), self.query_exit)
             name = re.search(r" FROM (\w+)", soql).group(1)
-            return Result(json.dumps({"status": 0, "result": {"records": self.org[name]}}))
+            columns = re.match(r"SELECT (.+?) FROM ", soql).group(1).split(", ")
+            return Result(json.dumps({"status": 0, "result": {"records": [
+                nested({c: rs.sfdmu_id_lookups._record_value(record, c) for c in columns}, columns)
+                for record in self.org[name]]}}))
         plan = pathlib.Path(re.search(r" -p (\S+)", cmd).group(1))
         self.loads.append({p.stem: read(p) for p in plan.glob("*.csv")})
         for name in ("Account", PARTNER):
@@ -505,6 +508,43 @@ def test_a_column_the_query_leaves_out_is_not_compared():
     run = Load(edit=add)
     check("SFDMU does not send it, and the org sets a calculated field itself",
           (run.error, [c for c in ("Notes", "ForecastedRevenue") if c in run.fact_queries[0]]), (None, []))
+
+
+def test_the_read_back_reads_a_plan_as_sfdmu_does():
+    key_only = f"SELECT Id, Name FROM {FACT}"
+
+    def edited(change):
+        def edit(plan):
+            path = plan / "export.json"
+            data = json.loads(path.read_text())
+            objects = data["objectSets"][0]["objects"]
+            change(data, objects, next(o for o in objects if f"FROM {FACT}" in o["query"]))
+            path.write_text(json.dumps(data))
+        return edit
+
+    def lower(_data, _objects, fact):
+        fact["query"] = fact["query"].replace("SELECT", "select").replace(" FROM ", " from ")
+
+    cases = {"objects at the top level": lambda data, objects, _fact: (data.pop("objectSets"), data.update(objects=objects)),
+             "select and from in lower case": lower,
+             "an excluded declaration first": lambda _data, objects, fact: objects.insert(
+                 0, {**fact, "query": key_only, "excluded": True}),
+             "a second pass": lambda data, _objects, fact: data["objectSets"].insert(
+                 0, {"objects": [{**fact, "query": key_only}]})}
+    for label, change in cases.items():
+        check(f"{label}: a right load passes", Load(edit=edited(change)).error, None)
+        run = Load(edit=edited(change), spoil=lambda org: org[FACT][0].update(SalesAgreementRevenue=1.0))
+        check(f"{label}: a wrong value fails", "SalesAgreementRevenue sent 7200, org holds 1.0" in str(run.error), True)
+
+    for label, setting in (("only reads", {"operation": "Readonly"}), ("excludes", {"excluded": True})):
+        def unsent(_data, objects, _fact, setting=setting):
+            next(o for o in objects if f"FROM {PARTNER}" in o["query"]).update(setting)
+        check(f"a record the plan {label}: its values are the org's",
+              Load(edit=edited(unsent), spoil=lambda org: org[PARTNER][0].update(Status="Inactive")).error, None)
+    run = Load(edit=lambda plan: write(plan / "Account.csv", [{"Id": "001000000000001AAA", "Name": "Acme"}]))
+    check("an Id in the file is the source org's: not compared", run.error, None)
+    run = Load(edit=lambda plan: write(plan / f"{FACT}.csv", FACTS + [{**FACTS[0], "Status": "Draft"}]))
+    check("the same key twice in the file: refused", "same record more than once" in str(run.error), True)
 
 
 def ship_lookups(plan):
