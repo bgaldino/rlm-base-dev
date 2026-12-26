@@ -434,7 +434,11 @@ def relationships(decl: dict, headers: List[str]) -> Set[str]:
 def parent_key_findings(root: Path = SFDMU) -> List[str]:
     """Children whose load SFDMU can't query for, because their parent's composite key has
     only relationship fields and they lack one of those relationships (upstream #1218). Standard parents only: a custom
-    `Parent__r` is not traced to its object."""
+    `Parent__r` is not traced to its object.
+
+    A child has a relationship when its query or key names it, or the ERD data lists it. A CSV
+    column alone doesn't count: SFDMU queries the declared fields, not the file's. A parent that
+    is the child itself needs no skip: its key parts are the child's own key, so it has them."""
     schema = json.loads(ERD_DATA.read_text(encoding="utf-8"))["objects"]
     findings = []
     for plan in plan_dirs(root):
@@ -452,14 +456,15 @@ def parent_key_findings(root: Path = SFDMU) -> List[str]:
                 continue
             headers, _ = read_rows(csv_for(plan, export, pass_idx, obj))
             used = relationships(decl, headers)
-            have = used | {f["relationshipName"] for f in schema.get(obj, {}).get("fields", {}).values()
-                           if f.get("relationshipName")}
+            have = relationships(decl, []) | {
+                f["relationshipName"] for f in schema.get(obj, {}).get("fields", {}).values()
+                if f.get("relationshipName")}
             for relationship in sorted(used):
                 parent = RELATIONSHIP_PARENT.get(relationship, relationship)
                 parts = parents.get((pass_idx, parent))
-                if not parts or parent == obj:
+                if not parts:
                     continue
-                lacking = sorted({p.split(".")[0] for p in parts} - have)
+                lacking = sorted({untyped(p).split(".")[0] for p in parts} - have)
                 if lacking:
                     findings.append(
                         f"{rel} pass {pass_idx + 1}: {parent} has a composite key of relationship fields only "

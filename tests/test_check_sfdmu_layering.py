@@ -9,7 +9,9 @@ Each case builds a throwaway datasets/sfdmu tree and asserts what the three chec
   is skipped. The allowlist suppresses a finding and is recorded as used only while it does.
 - Parent keys: a composite key of relationship fields only fails when the child lacks one of
   them (upstream #1218, mfg-pcm's old shape). A direct field in the key, a single-field key, a child that has them
-  all, a Readonly child, an excluded parent and a parent in another pass pass.
+  all, a Readonly child, an excluded parent and a parent in another pass pass. The child names its
+  parent through a dotted field or an Id field; it has a relationship through its query, its key
+  (custom `__c` fields as `__r`, typed parts untyped) or the ERD data, never through a CSV column alone.
 - Shared records: two shapes with different final values conflict, matched on the loading
   plan's key, `$$` lookups and key parts held only in the `$$` column included. The same
   values, a plan's own Draft-then-Active staging, qb/ja against qb/en-US, records an extra key
@@ -173,6 +175,16 @@ def parent_keys(plans, reason=""):
     return [f for f in L.parent_key_findings(tree(plans)) if reason in f]
 
 
+def widget_plan(child_query, child_header="Name", key="Alpha.Code;Beta.Code"):
+    """A Gadget child of a Widget keyed on `key`. Neither object is in the ERD data, so the
+    child has only the relationships its query and key name."""
+    return {"qb/en-US/p": ([[
+        decl("Widget", key),
+        {"query": child_query, "operation": "Upsert", "externalId": "Name"}]], {
+        "Widget.csv": "Name\nW\n",
+        "Gadget.csv": f"{child_header}\nG\n"})}
+
+
 def parent_key_finding_fails_the_run():
     """main() exits 1 on the old mfg-pcm shape alone: every other finding is allowlisted away."""
     root = tree(class_attr_plan(_CLASS_ATTR))
@@ -217,6 +229,21 @@ PARENT_KEY_CASES = [
          [class_attr_plan(_CLASS_ATTR)["mfg/en-US/p"][0][0][1]]],
         class_attr_plan(_CLASS_ATTR)["mfg/en-US/p"][1])})),
     ("the finding alone fails the run", True, parent_key_finding_fails_the_run()),
+    ("a child naming its parent through a dotted field is checked", True,
+     parent_keys(widget_plan("SELECT Name, Widget.Name FROM Gadget"), "no Alpha, Beta relationship")),
+    ("a child naming its parent through its Id field is checked", True,
+     parent_keys(widget_plan("SELECT Name, WidgetId FROM Gadget"), "no Alpha, Beta relationship")),
+    ("a child whose query names every relationship of the parent's key passes", False,
+     parent_keys(widget_plan("SELECT Name, WidgetId, Alpha.Code, Beta.Code FROM Gadget"))),
+    ("a child whose query names the parent key's custom relationships by field passes", False,
+     parent_keys(widget_plan("SELECT Name, WidgetId, Alpha__c, Beta__c FROM Gadget",
+                             key="Alpha__r.Code;Beta__r.Code"))),
+    ("a typed part of the parent's key matches the child's typed field", False,
+     parent_keys(widget_plan("SELECT Name, WidgetId, Owner$User.Name, Alpha.Code FROM Gadget",
+                             key="Owner$User.Name;Alpha.Code"))),
+    ("a relationship only the child's CSV has is lacking: SFDMU queries the declared fields", True,
+     parent_keys(widget_plan("SELECT Name, WidgetId FROM Gadget", "Name,Alpha.Code,Beta.Code"),
+                 "no Alpha, Beta relationship")),
 ]
 
 _SELF_REF = {"qb/en-US/p": ([[decl("ProductComponentGroup", "Code;ParentProduct.StockKeepingUnit")]], {
