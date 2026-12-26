@@ -4,6 +4,7 @@
 
 Reads the manufacturing and Badger bundles under unpackaged/. No org needed.
 """
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -28,14 +29,16 @@ EXCEPTIONS = {
 
 
 def components(root=UNPACKAGED):
-    """{(metadata folder, name): a file} for each component; a standard object's own file and folder are not listed."""
+    """{(metadata folder, name): a file} for each component. A standard object's own file is not listed: Salesforce names it."""
     found = {}
     for path in sorted(p for pattern in BUNDLES for bundle in root.glob(pattern) for p in bundle.rglob("*-meta.xml")):
         folder, name = path.parent.name, path.name.split(".")[0]
         if path.parent.parent.name in ("aura", "lwc"):
             folder, name = path.parent.parent.name, path.parent.name
-        elif folder == "quickActions":  # <Object>.<Name>.quickAction-meta.xml
-            name = path.name.split(".")[-3]
+        elif folder in ("quickActions", "customMetadata"):  # <Object or type>.<Name>.<kind>-meta.xml
+            folder, name = f"{folder} of {name}", path.name.split(".")[-3]
+        elif folder == "layouts":  # <Object>-<Name>.layout-meta.xml
+            name = name.partition("-")[2]
         elif path.name.endswith(".object-meta.xml") and not name.endswith(("__c", "__e", "__mdt", "__b", "__x")):
             continue
         if folder not in STANDARD:
@@ -51,13 +54,26 @@ def misnamed(found):
 class ManufacturingNames(unittest.TestCase):
     def test_every_component_starts_with_the_prefix(self):
         found = components()
-        kinds = {folder for folder, _ in found}
+        kinds = {folder.split(" of ")[0] for folder, _ in found}
         self.assertLessEqual({"flows", "classes", "fields", "quickActions", "aura", "staticresources",
                               "lightningExperienceThemes", "brandingSets", "omniDataTransforms"}, kinds)
         self.assertEqual(misnamed(found), [], "start the name with RLM_MFG_, or list it with the platform's reason")
 
     def test_no_exception_outlives_its_component(self):
         self.assertEqual(sorted(set(EXCEPTIONS) - set(components())), [])
+
+    def test_a_name_is_read_after_its_object(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            for rel in ("customMetadata/RLM_MFG_T.Wrong.md", "customMetadata/RLM_MFG_T.RLM_MFG_Right.md",
+                        "quickActions/Quote.Wrong.quickAction", "quickActions/Quote.RLM_MFG_Right.quickAction",
+                        "layouts/Quote-Wrong.layout", "layouts/Quote-RLM_MFG_Right.layout"):
+                path = Path(tmp) / "post_mfg_x" / f"{rel}-meta.xml"
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.touch()
+            found = components(Path(tmp))
+        self.assertEqual(len(found), 6)
+        self.assertEqual({name for _, name in misnamed(found)}, {"Wrong"})
+        self.assertEqual(len(misnamed(found)), 3)
 
     def test_a_name_without_the_prefix_is_found(self):
         wrong = {("fields", "Category__c"): None, ("omniDataTransforms", "getContract_1"): None,

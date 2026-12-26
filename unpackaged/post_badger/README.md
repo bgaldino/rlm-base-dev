@@ -14,6 +14,6 @@ The manufacturing demo brand: the theme `RLM_MFG_Badger` (labeled Badger) and it
 
 The names start with `RLM_MFG_`, the prefix of the manufacturing components. The two `RLM_Brand_` names are the exception, because three bundles share them.
 
-**An org that has the bundle from before the prefix** gets the renamed theme beside the old one when `deploy_post_badger` runs again, and the renamed one becomes active. The old theme `Badger`, its branding set `LEXTHEMINGBadger` and the two old logos stay, unused: no task deletes them.
+**An org that has the bundle from before the prefix** gets the renamed theme beside the old one when `deploy_post_badger` runs again, and the setting makes the renamed one active. Both are labeled Badger in Themes and Branding. A check-only deploy to such an org passed [Measured: 2026-12-25, 264, scratch]. The old theme `Badger`, its branding set `LEXTHEMINGBadger` and the two old logos stay, unused: no task deletes them.
 
 See [Lightning themes](../../docs/guides/lightning-themes.md#brand-images-with-neutral-names).

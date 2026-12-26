@@ -4,6 +4,6 @@ Static resources the manufacturing product data names: `Product2.DisplayUrl` hol
 
 `deploy_post_mfg_images` deploys this bundle with the `mfg` flag on (off by default), just before `insert_mfg_pcm_data` loads the plan. If you load the plan by hand, deploy it first. Keep the names: the data uses them. Every name starts with `RLM_MFG_`.
 
-**An org built before the images had that prefix** (they were `AO1000Bag`, `generators` and so on) keeps the old resources, and its products keep the old paths, so its images still show. To move it to the new names, run `deploy_post_mfg_images`, then `insert_mfg_pcm_data`. The old resources stay, unused: no task deletes them.
+**An org built before the images had that prefix** (they were `AO1000Bag`, `generators` and so on) keeps the old resources, and its products keep the old paths, so its images still show. To move it to the new names, run `deploy_post_mfg_images`, then `insert_mfg_pcm_data`. If its manufacturing data is from before 2026-12-25, first change the two codes named in the [plans' README](../../datasets/sfdmu/mfg/README.md), or the load adds a second category and a second component group. The old resources stay, unused: no task deletes them.
 
 `tests/test_brand_independence.py` fails when the plan names an image this bundle does not ship, or the bundle ships one the plan does not name.
