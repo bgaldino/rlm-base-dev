@@ -245,6 +245,19 @@ PARENT_KEY_CASES = [
     ("a relationship only the child's CSV has is lacking: SFDMU queries the declared fields", True,
      parent_keys(widget_plan("SELECT Name, WidgetId FROM Gadget", "Name,Alpha.Code,Beta.Code"),
                  "no Alpha, Beta relationship")),
+    ("a relationship only the child's key names counts", False,
+     parent_keys({"qb/en-US/p": ([[
+         decl("Widget", "Alpha.Code;Beta.Code"),
+         {"query": "SELECT Name, WidgetId FROM Gadget", "operation": "Upsert",
+          "externalId": "Name;Alpha.Code;Beta.Code"}]], {
+         "Widget.csv": "Name\nW\n", "Gadget.csv": "Name\nG\n"})})),
+    ("the ERD data names the parent of a relationship the map lacks", True,
+     parent_keys({"qb/en-US/p": ([[
+         decl("ProductClassification", "Alpha.Code;Beta.Code"),
+         {"query": "SELECT Name, ChildProductClassificationId FROM ProductRelatedComponent",
+          "operation": "Upsert", "externalId": "Name"}]], {
+         "ProductClassification.csv": "Name\nW\n", "ProductRelatedComponent.csv": "Name\nG\n"})},
+         "no Alpha, Beta relationship")),
     ("a parent only the child's CSV names is not used: SFDMU ignores the column", False,
      parent_keys(widget_plan("SELECT Name FROM Gadget", "Name,WidgetId"))),
     ("with SELECT all the child's CSV headers count", False,

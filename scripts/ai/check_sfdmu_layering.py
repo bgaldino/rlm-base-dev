@@ -433,8 +433,9 @@ def relationships(decl: dict, headers: List[str]) -> Set[str]:
 
 def parent_key_findings(root: Path = SFDMU) -> List[str]:
     """Children whose load SFDMU can't query for, because their parent's composite key has
-    only relationship fields and they lack one of those relationships (upstream #1218). Standard parents only: a custom
-    `Parent__r` is not traced to its object.
+    only relationship fields and they lack one of those relationships (upstream #1218). A
+    relationship's object comes from the ERD data, else RELATIONSHIP_PARENT, else its own name,
+    so a custom `Parent__r` on an object the ERD data lacks is not traced to its object.
 
     A child uses or has a relationship when its query or key names it; it also has those the ERD
     data lists. A CSV column alone doesn't count: SFDMU queries the declared fields, not the
@@ -459,11 +460,16 @@ def parent_key_findings(root: Path = SFDMU) -> List[str]:
             selects_all = any(f.lower() == "all"
                               for f in sfdmu_export.parse_select_fields(decl.get("query", "")))
             used = relationships(decl, headers if selects_all else [])
-            have = used | {
-                f["relationshipName"] for f in schema.get(obj, {}).get("fields", {}).values()
-                if f.get("relationshipName")}
+            erd_fields = schema.get(obj, {}).get("fields", {}).values()
+            have = used | {f["relationshipName"] for f in erd_fields if f.get("relationshipName")}
+            # The ERD data names each relationship's object; a polymorphic one (`Group, User`)
+            # falls back to the map.
+            refers_to = {f["relationshipName"]: f.get("refersTo") or "" for f in erd_fields
+                         if f.get("relationshipName")}
             for relationship in sorted(used):
-                parent = RELATIONSHIP_PARENT.get(relationship, relationship)
+                ref = refers_to.get(relationship, "")
+                parent = (ref if ref and "," not in ref
+                          else RELATIONSHIP_PARENT.get(relationship, relationship))
                 parts = parents.get((pass_idx, parent))
                 if not parts:
                     continue
