@@ -26,7 +26,7 @@ Rebate Management metadata for the manufacturing build. With the `mfg_rebates` f
 
 ## The mappings and the job are separate
 
-**The four mappings do not feed the job.** Their usage type is `EligibleProgramRebateType`, which Salesforce documents for the rebates card on a record page: the card's Eligible and Applied tabs find rebate types through these mappings ([Map Transaction Journals with Contracts and Orders](https://trailhead.salesforce.com/content/learn/modules/unified-sales-and-rebate-management-processes/map-transaction-journals-with-contracts-and-orders)). The same page maps the record's `AccountId` to `MemberId`, as the three source mappings here do with their account field (`QuoteAccountId` on a quote), and maps neither `ActivityDate` nor `UsageType`. It mentions no stored journals; that the mappings create none is inferred.
+**The four mappings do not feed the job.** Their usage type is `EligibleProgramRebateType`, which Salesforce documents for the rebates card on a record page: the card's Eligible and Applied tabs find rebate types through these mappings ([Map Transaction Journals with Contracts and Orders](https://trailhead.salesforce.com/content/learn/modules/unified-sales-and-rebate-management-processes/map-transaction-journals-with-contracts-and-orders)). The same page maps the record's `AccountId` to `MemberId`, as the three source mappings here do with their account field (`QuoteAccountId` on a quote), and maps neither `ActivityDate` nor `UsageType`. It mentions no stored journals; that the mappings create none is inferred. [What the card showed](#the-rebates-card).
 
 The job reads stored `TransactionJournal` records. It counts a journal only when all of these hold:
 
@@ -188,7 +188,21 @@ cci task run insert_mfg_rebates_data --org <cci_alias>
 The new job and mappings are added beside the old ones, and the load moves the rebate type `Vol Qty` to the new job. **From then on, run only the
 new job:** the old one still completes, but no longer totals anything. A rebate type of your own stays on the old job until you change its calculation job.
 The old and new mappings have the same labels: in Setup, tell them apart by developer name, which starts with `RLM_MFG_` on the new ones.
-The rebates card may find both sets; that was not checked. Removing the old job and mappings was not run.
+With both sets on the org, [the rebates card](#the-rebates-card) listed the rebate once. Removing the old job and mappings was not run.
+
+## The rebates card
+
+With `ux` on, the card is on the Incentives tab of a quote and in the sidebar of a sales agreement. For a member of the program it lists each
+rebate type that applies, with a quantity, the tiers crossed and an amount. The quantity is the record's own plus the total the job has
+stored for the member in the current payout period. Both were read as administrator on an org whose stored total was 20 units [Measured: 2026-12-26, 264, ent-mfg scratch]:
+
+| Record of `Acme` | Its own quantity | On the card, `Vol Qty` |
+|---|---|---|
+| A quote for 25 units | 25, the lines' `Quantity` | 45 units, 3 tiers crossed, $450.00 |
+| A new sales agreement for 25 units | 0, its products' `TotalActualQuantity` | 20 units, 3 tiers crossed, $200.00 |
+
+So an agreement counts its actual quantity, not the planned one. That org also had the mappings under their
+[old names](#an-org-that-has-the-old-names); the card listed the rebate once.
 
 ## Writeback user
 
@@ -218,5 +232,6 @@ On Release 264 scratch orgs built with the manufacturing data (2026-12-25, or as
 
 Not checked yet:
 
-- The rebates card has not been opened on an opportunity, a quote or a sales agreement: no page here shows it.
+- The rebates card on an opportunity: no opportunity page here shows it.
+- The card's tab for eligible rebates, which both pages leave off.
 - `RLM_MFG_ObjectHierarchyRelationshipTJ`, which maps journals to aggregates, has the usage type `EligibleProgramRebateType`, although the Metadata API also has `MapJournalToMemberAggregate`. The job does not read this mapping, so its run says nothing about it. It stays as it was because no public page found describes the other value.

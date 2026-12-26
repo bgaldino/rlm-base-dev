@@ -1,0 +1,38 @@
+feature: mfg_rebates
+feature_flag: mfg_rebates
+# Adds the Incentives tab, after Approvals, with the platform's rebates card. The card shows the rebates
+# that apply; its tab with the eligible ones is off.
+patches:
+  - type: insert_after_xml
+    anchor: |-
+      <name>detailTabContent</name>
+              <type>Facet</type>
+          </flexiPageRegions>
+    xml: |2
+          <flexiPageRegions>
+              <itemInstances>
+                  <componentInstance>
+                      <componentInstanceProperties>
+                          <name>appliedRebateTypeTabCheckbox</name>
+                          <value>true</value>
+                      </componentInstanceProperties>
+                      <componentInstanceProperties>
+                          <name>eligibleRebateTypeTabCheckbox</name>
+                          <value>false</value>
+                      </componentInstanceProperties>
+                      <componentName>industries_mfg_rebates:rebatesCard</componentName>
+                      <identifier>industries_mfg_rebates_rebatesCard</identifier>
+                  </componentInstance>
+              </itemInstances>
+              <name>Facet-3d7c1e60-9a42-4f0b-8e15-6b2d4c9f7a03</name>
+              <type>Facet</type>
+          </flexiPageRegions>
+
+  - type: add_component
+    region: maintabs
+    after_identifier: flexipage_tab2
+    component: flexipage:tab
+    identifier: flexipage_tab_incentives
+    properties:
+      body: Facet-3d7c1e60-9a42-4f0b-8e15-6b2d4c9f7a03
+      title: Incentives

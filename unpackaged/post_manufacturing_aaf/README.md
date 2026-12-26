@@ -89,7 +89,7 @@ Measured on a scratch org (264, 2026-12-25): the flow then passed and added a ne
 
 ## Seeing a forecast
 
-Open the Advanced Forecasts list (`/lightning/o/AdvAcctForecastSetPartner/list`), then a record.
+Open the Advanced Forecasts tab of the Revenue Cloud app (the pages step adds it), or the list itself (`/lightning/o/AdvAcctForecastSetPartner/list`), then a record.
 
 ## Left out on purpose
 
