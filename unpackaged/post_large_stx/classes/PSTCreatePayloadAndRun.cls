@@ -44,9 +44,11 @@ public with sharing class PSTCreatePayloadAndRun {
         TERMED_PRODUCTS = getTermedProducts();
         EVERGREEN_PRODUCTS = getEverGreenProducts();
         BUNDLE_PRODUCTS = getBundleProducts();
-        ACCOUNT_IDS = getAccounts();
-        OPPORTUNITY_IDS = getOpportunities();
-        STANDARD_PRICEBOOK_ID = getStandardPricebookId();
+        // Only a new header uses the sampled account or opportunity and the Standard Price Book.
+        Boolean newHeader = String.isBlank(request.headerId);
+        ACCOUNT_IDS = newHeader ? getAccounts() : new List<String>();
+        OPPORTUNITY_IDS = newHeader ? getOpportunities() : new List<String>();
+        STANDARD_PRICEBOOK_ID = newHeader ? getStandardPricebookId() : null;
         ATTRIBUTE_DEFINITION_IDS = getAttributes();
 
         Boolean isUpdateRequest = !String.isBlank(request.headerId);
