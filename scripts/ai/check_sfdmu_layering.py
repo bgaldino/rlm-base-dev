@@ -415,8 +415,9 @@ def lookup_findings(root: Path = SFDMU, allowed=None) -> Tuple[List[str], Set[tu
 
 # ---- parent-key check ---------------------------------------------------------------------
 def relationships(decl: dict, headers: List[str]) -> Set[str]:
-    """The relationship names a declaration uses: `Product` for `ProductId` or `Product.x`,
-    `Custom__r` for `Custom__c` or `Custom__r.x`. A lookup in `excludedFields` isn't used."""
+    """The relationship names a declaration's query, key and `headers` name: `Product` for
+    `ProductId` or `Product.x`, `Custom__r` for `Custom__c` or `Custom__r.x`. `excludedFields`
+    is not applied here: a lookup it drops is not used, but the object still has it."""
     out = set()
     fields = sfdmu_export.parse_select_fields(decl.get("query", ""))
     for field in [*fields, *key_parts(decl.get("externalId", "")), *headers]:
@@ -429,14 +430,19 @@ def relationships(decl: dict, headers: List[str]) -> Set[str]:
             out.add(head[:-2])
         elif head.endswith("__c"):
             out.add(head[:-3] + "__r")
-    excluded = excluded_fields(decl)
-    return {r for r in out if lookup_field(r) not in excluded}
+    return out
 
 
 def lookup_field(relationship: str) -> str:
     """The field a relationship is set through: `ProductId` for `Product`, `Custom__c` for
     `Custom__r`."""
     return relationship[:-3] + "__c" if relationship.endswith("__r") else relationship + "Id"
+
+
+def is_multiselect(field: str) -> bool:
+    """An SFDMU multiselect keyword in a query (`all`, `readonly_false`, `custom_true` and the
+    like): SFDMU selects fields by describe properties, so the CSV headers stand for the query."""
+    return bool(re.fullmatch(r"all|[a-z]+_(true|false)", field.strip(), re.IGNORECASE))
 
 
 def excluded_fields(decl: dict) -> Set[str]:
@@ -452,14 +458,18 @@ def excluded_fields(decl: dict) -> Set[str]:
 def parent_key_findings(root: Path = SFDMU) -> List[str]:
     """Children whose load SFDMU can't query for, because their parent's composite key has
     only relationship fields and they lack one of those relationships (upstream #1218). A
-    relationship's object comes from the ERD data, else RELATIONSHIP_PARENT, else its own name,
-    so a custom `Parent__r` on an object the ERD data lacks is not traced to its object.
+    relationship's object comes from the ERD data, else RELATIONSHIP_PARENT, else its own name.
+    The ERD data holds no custom `__r` relationship at all, so a custom parent is never traced to
+    its object.
 
-    A child uses or has a relationship when its query or key names it; it also has those the ERD
-    data lists. One `excludedFields` drops it neither uses nor has. A CSV column alone doesn't count: SFDMU
-    queries the declared fields, not the file's. With `SELECT all` the CSV headers count too, as
-    `written_columns` reads them. A parent that
-    is the child itself needs no skip: its key parts are the child's own key, so it has them."""
+    A child USES a relationship its query or key names, unless `excludedFields` drops its lookup;
+    with a multiselect query (`SELECT all`, `readonly_false` and the like) its CSV headers count
+    too. Otherwise a CSV column alone isn't used: SFDMU queries the declared fields, not the file's.
+    What a child HAS is a fact about its object, whatever the plan excludes: every relationship
+    its query, key or CSV headers name, and those the ERD data lists; a CSV-only relationship
+    counts as had only where the ERD data is silent (an object it lacks, or a custom `__r`).
+    A parent that is the child itself is skipped: the parts of its key are the child's own key
+    fields, which the child always has, so the skip changes no result."""
     schema = json.loads(ERD_DATA.read_text(encoding="utf-8"))["objects"]
     findings: Set[str] = set()  # two relationships to one parent give one finding
     for plan in plan_dirs(root):
@@ -476,13 +486,16 @@ def parent_key_findings(root: Path = SFDMU) -> List[str]:
             if not is_written(decl):
                 continue
             headers, _ = read_rows(csv_for(plan, export, pass_idx, obj))
-            selects_all = any(f.lower() == "all"
+            multiselect = any(is_multiselect(f)
                               for f in sfdmu_export.parse_select_fields(decl.get("query", "")))
-            used = relationships(decl, headers if selects_all else [])
-            erd_fields = schema.get(obj, {}).get("fields", {}).values()
+            named = relationships(decl, headers if multiselect else [])
             excluded = excluded_fields(decl)
-            have = used | {f["relationshipName"] for f in erd_fields if f.get("relationshipName")
-                           and lookup_field(f["relationshipName"]) not in excluded}
+            used = {r for r in named if lookup_field(r) not in excluded}
+            erd_fields = schema.get(obj, {}).get("fields", {}).values()
+            have = named | {f["relationshipName"] for f in erd_fields if f.get("relationshipName")}
+            # The ERD data lists no custom relationship and not every object: there the CSV is
+            # the only evidence the object has one.
+            have |= {r for r in relationships({}, headers) if obj not in schema or r.endswith("__r")}
             # The ERD data names each relationship's object; a polymorphic one (`Group, User`)
             # falls back to the map.
             refers_to = {f["relationshipName"]: f.get("refersTo") or "" for f in erd_fields
@@ -492,7 +505,7 @@ def parent_key_findings(root: Path = SFDMU) -> List[str]:
                 parent = (ref if ref and "," not in ref
                           else RELATIONSHIP_PARENT.get(relationship, relationship))
                 parts = parents.get((pass_idx, parent))
-                if not parts:
+                if not parts or parent == obj:
                     continue
                 lacking = sorted({untyped(p).split(".")[0] for p in parts} - have)
                 if lacking:

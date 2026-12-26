@@ -188,6 +188,30 @@ def widget_plan(child_query, child_header="Name", key="Alpha.Code;Beta.Code", pa
         "Gadget.csv": f"{child_header}\nG\n"})}
 
 
+def rate_tier_plan(child_query, child_header="LowerBound", key="Alpha.Code;Beta.Code",
+                   parent="RateCardEntry"):
+    """A RateAdjustmentByTier child (an object the ERD data lists) of `parent` keyed on `key`."""
+    return {"qb/en-US/p": ([[
+        decl(parent, key),
+        {"query": child_query, "operation": "Upsert", "externalId": "LowerBound"}]], {
+        f"{parent}.csv": "Name\nW\n",
+        "RateAdjustmentByTier.csv": f"{child_header}\n1\n"})}
+
+
+def self_parent_plan(other_child=False):
+    """ProductComponentGroup keyed on two relationship fields, with ParentGroup looking up itself;
+    optionally a Gadget child of it too, which has no ParentProduct."""
+    group = decl("ProductComponentGroup", "ParentProduct.StockKeepingUnit;ParentGroup.Code")
+    group["query"] = ("SELECT Code, ParentGroupId, ParentProduct.StockKeepingUnit "
+                      "FROM ProductComponentGroup")
+    decls, files = [group], {"ProductComponentGroup.csv": "Code\nC\n"}
+    if other_child:
+        decls.append({"query": "SELECT Name, ParentGroupId FROM Gadget", "operation": "Upsert",
+                      "externalId": "Name"})
+        files["Gadget.csv"] = "Name\nG\n"
+    return {"qb/en-US/p": ([decls], files)}
+
+
 def parent_key_finding_fails_the_run():
     """main() exits 1 on the old mfg-pcm shape alone: every other finding is allowlisted away."""
     root = tree(class_attr_plan(_CLASS_ATTR))
@@ -249,21 +273,32 @@ PARENT_KEY_CASES = [
                              key="Owner$User.Name;Alpha.Code"))),
     ("a lookup in the child's excludedFields isn't used", False,
      parent_keys(widget_plan("SELECT Name, WidgetId FROM Gadget", excludedFields=["WidgetId"]))),
-    ("a relationship the ERD data lists but the child's excludedFields drops is lacking", True,
+    ("a lookup the query names stays had when excludedFields drops it", False,
+     parent_keys(widget_plan("SELECT Name, WidgetId, AlphaId, Beta.Code FROM Gadget",
+                             excludedFields=["AlphaId"]))),
+    ("a relationship the ERD data lists is had though the child's excludedFields drops its lookup",
+     False,
      parent_keys({"qb/en-US/p": ([[
          decl("RateCardEntry", "Product.StockKeepingUnit;RateCard.Name"),
          {"query": "SELECT RateCardEntryId, Product.StockKeepingUnit, LowerBound FROM RateAdjustmentByTier",
           "operation": "Upsert", "externalId": "Product.StockKeepingUnit;LowerBound",
           "excludedFields": ["RateCardId"]}]], {
          "RateCardEntry.csv": "$$Product.StockKeepingUnit$RateCard.Name\nS;R\n",
-         "RateAdjustmentByTier.csv": "$$Product.StockKeepingUnit$LowerBound\nS;1\n"})},
-         "no RateCard relationship")),
+         "RateAdjustmentByTier.csv": "$$Product.StockKeepingUnit$LowerBound\nS;1\n"})})),
     ("two relationships to one parent give one finding", True,
      len(parent_keys(widget_plan("SELECT Name, ChildSellingModelId, ParentSellingModelId FROM Gadget",
                                  parent="ProductSellingModel"), "no Alpha, Beta relationship")) == 1),
-    ("a relationship only the child's CSV has is lacking: SFDMU queries the declared fields", True,
-     parent_keys(widget_plan("SELECT Name, WidgetId FROM Gadget", "Name,Alpha.Code,Beta.Code"),
-                 "no Alpha, Beta relationship")),
+    ("a relationship only the child's CSV shows is had where the ERD data lacks the object", False,
+     parent_keys(widget_plan("SELECT Name, WidgetId FROM Gadget", "Name,Alpha.Code,Beta.Code"))),
+    ("a standard relationship only the CSV shows is lacking where the ERD data lists the object", True,
+     parent_keys(rate_tier_plan("SELECT RateCardEntryId, LowerBound FROM RateAdjustmentByTier",
+                                "LowerBound,Alpha.Code,Beta.Code"), "no Alpha, Beta relationship")),
+    ("a custom relationship only the CSV shows is had: the ERD data lists none", False,
+     parent_keys(rate_tier_plan("SELECT RateCardEntryId, LowerBound FROM RateAdjustmentByTier",
+                                "LowerBound,Alpha__r.Code", key="Alpha__r.Code;RateCard.Name"))),
+    ("a relationship the ERD data lists but the query doesn't name isn't used", False,
+     parent_keys(rate_tier_plan("SELECT Product.StockKeepingUnit, LowerBound FROM RateAdjustmentByTier",
+                                parent="RateCard"))),
     ("a relationship only the child's key names counts", False,
      parent_keys({"qb/en-US/p": ([[
          decl("Widget", "Alpha.Code;Beta.Code"),
@@ -283,6 +318,41 @@ PARENT_KEY_CASES = [
      parent_keys(widget_plan("SELECT all FROM Gadget", "Name,WidgetId,Alpha.Code,Beta.Code"))),
     ("with SELECT all a header naming the parent is used", True,
      parent_keys(widget_plan("SELECT all FROM Gadget", "Name,WidgetId"), "no Alpha, Beta relationship")),
+    ("SELECT ALL in capitals is SELECT all", True,
+     parent_keys(widget_plan("SELECT ALL FROM Gadget", "Name,WidgetId"), "no Alpha, Beta relationship")),
+    ("another multiselect keyword counts the CSV headers like all", True,
+     parent_keys(widget_plan("SELECT readonly_false, updateable_true FROM Gadget", "Name,WidgetId"),
+                 "no Alpha, Beta relationship")),
+    ("a `;` string excludedFields with padding drops the lookup", False,
+     parent_keys(widget_plan("SELECT Name, WidgetId FROM Gadget", excludedFields="Name; WidgetId "))),
+    ("a padded list item and a non-string item in excludedFields", False,
+     parent_keys(widget_plan("SELECT Name, WidgetId FROM Gadget", excludedFields=[5, " WidgetId "]))),
+    ("an excludedFields object is ignored, as SFDMU ignores it", True,
+     parent_keys(widget_plan("SELECT Name, WidgetId FROM Gadget", excludedFields={"WidgetId": True}),
+                 "no Alpha, Beta relationship")),
+    ("excludedFields shapes: list, tuple, `;` string, padding, non-strings, other values", True,
+     L.excluded_fields({"excludedFields": [" A ", 5, "B"]}) == {"A", "B"}
+     and L.excluded_fields({"excludedFields": ("A",)}) == {"A"}
+     and L.excluded_fields({"excludedFields": "A; B"}) == {"A", "B"}
+     and L.excluded_fields({"excludedFields": {"A": 1}}) == set()
+     and L.excluded_fields({"excludedFields": 7}) == set() and L.excluded_fields({}) == set()),
+    ("a custom relationship is set through its __c field", True,
+     L.lookup_field("Alpha__r") == "Alpha__c" and L.lookup_field("Alpha") == "AlphaId"),
+    ("a custom traversal column is written through its __c lookup, and not once that is excluded", True,
+     L.written_columns({"query": "SELECT Name, Alpha__c FROM X"}, ["Name", "Alpha__r.Code"])
+     == ["Name", "Alpha__r.Code"]
+     and L.written_columns({"query": "SELECT Name, Alpha__c FROM X", "excludedFields": ["Alpha__c"]},
+                           ["Name", "Alpha__r.Code"]) == ["Name"]),
+    ("a polymorphic relationship's object comes from the map, not the ERD data's list", True,
+     parent_keys({"qb/en-US/p": ([[
+         decl("RelatedObject", "Alpha.Code;Beta.Code"),
+         {"query": "SELECT Name, RelatedObjectId FROM UsageCmtAssetRelatedObj", "operation": "Upsert",
+          "externalId": "Name"}]], {
+         "RelatedObject.csv": "Name\nW\n", "UsageCmtAssetRelatedObj.csv": "Name\nG\n"})},
+         "no Alpha, Beta relationship")),
+    ("a parent that is the child itself isn't checked", False, parent_keys(self_parent_plan())),
+    ("the self-parent skip leaves another child of that parent checked", True,
+     parent_keys(self_parent_plan(other_child=True), "child Gadget has no ParentProduct relationship")),
 ]
 
 _SELF_REF = {"qb/en-US/p": ([[decl("ProductComponentGroup", "Code;ParentProduct.StockKeepingUnit")]], {
