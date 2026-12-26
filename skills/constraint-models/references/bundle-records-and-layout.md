@@ -74,7 +74,7 @@ placeholder Id only has to be internally consistent, and mnemonic ones are conve
 
 With `qb` on, the 264 build imports and activates `QuantumBitBundle` and `Server2`, from their
 respective directories under `datasets/constraints/qb/`. With `mfg` on, it does the same for
-`GeneratorSet` and `Fuel_Cell` under `datasets/constraints/mfg/`. Discover live state
+`RLM_MFG_GeneratorSet` and `RLM_MFG_Fuel_Cell` under `datasets/constraints/mfg/`. Discover live state
 with the queries above; the blob and flow inventories supersede this snapshot.
 
 ## A missing `Type` association

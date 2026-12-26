@@ -1,4 +1,4 @@
-feature: billing_core_quantumbit
+feature: billing_core
 feature_flag: billing
 # Billing without the custom billing components (billing=true, billing_ui=false): adds the
 # platform's Invoice Aging and Billing Schedule Groups Overview components to the Account
@@ -8,8 +8,6 @@ feature_flag: billing
 # Position: Invoice Aging first in the tab, above the Invoices and Payments sub-tabs. Billing
 # Schedule Groups Overview last in the tab (no anchor): in this column it lists every group
 # as a card, which would push the rest of the tab off the screen.
-# Applies to the quantumbit page (quantumbit=true); the other layout has its own
-# patch in billing_core_standard.
 patches:
   - type: add_component
     region: Facet-3ac6c9dd-b997-4d75-9d31-eccf3a91a13b

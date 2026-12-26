@@ -52,7 +52,7 @@ Objects, operations, keys and record counts are in each plan's README.
 | 5 | [`mfg-dro`](en-US/mfg-dro/README.md) | Fulfillment workspaces, steps, dependencies and product decomposition rules | `mfg-pcm`; the flows its steps name, two of which ship only in `unpackaged/post_manufacturing/flows_and_actions/`; the four integration providers in `unpackaged/post_integrations/`. Its CSVs hold the placeholder `__DRO_ASSIGNED_TO_USER__`, which only the load task replaces, so a plain `sf sfdmu run` leaves those steps without a user. After a load by hand, run `refresh_dt_dro` ([why, and one more case](en-US/mfg-dro/README.md#after-a-load)) |
 | 6 | [`mfg-guidedselling`](en-US/mfg-guidedselling/README.md) | Nothing today. It keeps eight links between guided selling questions and script steps, excluded from the load | Nothing. The questions and the two scripts are metadata, in [`unpackaged/post_manufacturing_guidedselling/`](../../../unpackaged/post_manufacturing_guidedselling/README.md), whose deploy creates a link for each of its own eight questions. [The plan README](en-US/mfg-guidedselling/README.md) says why the rows are not needed |
 | 7 | [`mfg-rebates`](en-US/mfg-rebates/README.md) | Rebate programs, members, types and payout periods | Rebate Management turned on, and a loading user who holds its permission set (without it the rebate objects are not visible); `mfg_core` does both. It also looks up the calculation job `RLM_MFG_Aggregate_by_Member_Rebates`, which `deploy_post_manufacturing_rebates` deploys. It holds no transactions, so the program has [no calculated rebates](../../../unpackaged/post_manufacturing_rebates/README.md#calculate-rebates-for-the-sample-program) after a load |
-| 8 | [`mfg-aaf`](en-US/mfg-aaf/README.md) | Account forecast partners and facts | `mfg-pcm`, `mfg_core`, and the metadata in [`unpackaged/post_manufacturing_aaf/`](../../../unpackaged/post_manufacturing_aaf/README.md). It creates the account `Acme` if the org has none. It looks up the org's fiscal periods by label: its 200 facts use the twenty quarters `FQ1 FY 2025` to `FQ4 FY 2029` |
+| 8 | [`mfg-aaf`](en-US/mfg-aaf/README.md) | Account forecast partners and facts | `mfg-pcm`, `mfg_core`, and the metadata in [`unpackaged/post_manufacturing_aaf/`](../../../unpackaged/post_manufacturing_aaf/README.md). It creates the account `Acme` if the org has none. It looks up the org's fiscal periods by label: its 200 facts use twenty quarters, [moved at load](en-US/mfg-aaf/README.md#the-quarters-move-at-load) around the current one |
 | 9 | [`mfg-configflow`](en-US/mfg-configflow/README.md) | The 3D configurator flow and the product classification that uses it | `mfg-pcm`, and the flow `RenderDraw_Product_Configurator_Flow`, which this repository does not ship |
 | 10 | [`mfg-guidedselling-products`](en-US/mfg-guidedselling-products/README.md) | The guided selling answers that 2 generators and 25 chemicals fit, in eight fields | `mfg-pcm`, and the fields and permission set in [`unpackaged/post_manufacturing_guidedselling/`](../../../unpackaged/post_manufacturing_guidedselling/README.md) |
 
@@ -79,7 +79,15 @@ Payment terms load as Draft too. This deploy does not read them, but a build run
 
 ## Reloading
 
-Only `mfg-aaf` has an extract task (`extract_mfg_aaf_data`), and none has an idempotency task: to test a reload, load twice and compare the records.
+Six plans have an idempotency test, which loads the plan twice and fails when the second load adds records: `test_mfg_pcm_idempotency`,
+`test_mfg_pricing_idempotency`, `test_mfg_tax_idempotency`, `test_mfg_dro_idempotency`, `test_mfg_rebates_idempotency` and
+`test_mfg_guidedselling_products_idempotency`. The last plan only updates products, so its test can find rejected rows but never added records.
+`run_mfg_idempotency_tests` runs them in that order. Run it only on an org that already holds the data, with the flags that org was built
+with: with a plan's flags off it skips the tax, fulfillment, rebates or guided selling test and still passes. The tests write to the org, as any reload
+does, and compare record counts only, not values. `mfg-billing` and `mfg-aaf` have none: load them twice and compare the records.
+After the tests, run `refresh_dt_dro`, and `rebuild_search_index` if the org has a search index, as after any load of `mfg-dro` and
+`mfg-guidedselling-products` by hand.
+Only `mfg-aaf` has an extract task (`extract_mfg_aaf_data`).
 
 Loading a plan twice is safe only where every object matches existing records and overwrites nothing that a later step set.
 `mfg-pcm`, `mfg-pricing`, `mfg-tax`, `mfg-billing`, `mfg-dro`, `mfg-aaf`, `mfg-rebates` and `mfg-guidedselling-products` are: loaded again, they kept the same records and Ids, and

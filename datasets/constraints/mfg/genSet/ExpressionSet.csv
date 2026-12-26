@@ -1,2 +1,2 @@
 ApiName,Description,ExpressionSetDefinitionId,Id,InterfaceSourceType,Name,ResourceInitializationType,UsageType
-GeneratorSet,,9QAWs000000l48LOAQ,9QLWs000006oL2bOAE,Constraint,GeneratorSet,,Constraint
+RLM_MFG_GeneratorSet,,9QAWs000000l48LOAQ,9QLWs000006oL2bOAE,Constraint,RLM MFG GeneratorSet,,Constraint

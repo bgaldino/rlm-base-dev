@@ -490,7 +490,7 @@ tasks:
 
 | Module | Classes | Purpose |
 |--------|---------|---------|
-| `rlm_aaf_load.py` | `LoadAAFData` | Loads mfg-aaf: resolves the parent records first, compares every value it sent with the org after |
+| `rlm_aaf_load.py` | `LoadAAFData` | Loads mfg-aaf: moves its quarters to the current one and resolves the parent records first, compares every value it sent with the org after |
 | | `ExtractAAFData` | Extracts mfg-aaf; stops when there are no facts or one has no category code |
 | `rlm_checked_load.py` | `CheckedLoadSFDMUData` | Base for a load that stops first on a missing or doubled name, and compares the columns the plan writes with the org after |
 | `rlm_rebates_load.py` | `LoadRebatesData` | Loads mfg-rebates with those checks: stops when the calculation job is not on the org |
@@ -538,7 +538,7 @@ tasks:
 | `rlm_bre.py` | `ExportBRE` | BRE Rule Library export (SOQL → CSV + metadata retrieve) |
 | `rlm_manage_fulfillment_scope_cnfg.py` | `ManageFulfillmentScopeCnfg` | CustomFulfillmentScopeCnfg CRUD via Tooling API |
 | `rlm_billing.py` | `CreateSequencePolicies` | Create/configure billing sequence policies via Connect API |
-| `rlm_currency.py` | `UpdateCurrencyRatesCsv`, `UpdateCurrencyRates` | Fetch live USD rates and update the qb-pricing `CurrencyType.csv`, or patch `CurrencyType.ConversionRate` in a running org |
+| `rlm_currency.py` | `UpdateCurrencyRatesCsv`, `UpdateCurrencyRates` | Fetch live USD rates into the qb, q3 and mfg rate files and recalculate their converted amounts, or patch `CurrencyType.ConversionRate` in a running org |
 | `rlm_enable_timeline.py` | `EnableTimeline` | Enable Timeline for RLM objects |
 | `rlm_enable_clm_context_service.py` | `EnableClmContextService` | Robot wrapper: turn on Context Service for Salesforce Contracts (CLM General Settings) when `clm` is on |
 | `rlm_expression_set_connect.py` | `ExportExpressionSet`, `ApplyExpressionSetOverlay`, `ImportExpressionSet`, `DeleteExpressionSet`, `ValidateExpressionSet` | Expression set export, overlay, import, delete and validation via the BRE Connect API (`expression_set_schema.py` holds the validation types) |

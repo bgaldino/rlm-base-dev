@@ -13,7 +13,7 @@
 | 1 | BatchCalcJobDefinition | 1 | Readonly | DeveloperName | — |
 | 2 | Account | 1 | Upsert | Name | 1 |
 | 3 | RebateProgram | 1 | Upsert | Name | 1 |
-| 4 | RebateProgramPayoutPeriod | 1 | Upsert | Name;RebateProgram.Name | 12 |
+| 4 | RebateProgramPayoutPeriod | 1 | Upsert | Name;RebateProgram.Name | 24 |
 | 5 | RebateProgramMember | 1 | Upsert | Account.Name;RebateProgram.Name | 1 |
 | 6 | ProgramRebateType | 1 | Upsert | Name;RebateProgram.Name | 1 |
 | 7 | ProgramRebateTypeBenefit | 1 | Upsert | Name;ProgramRebateType.Name | 3 |
@@ -28,7 +28,7 @@
 ```
 Account.csv                              # 1 record
 RebateProgram.csv                        # 1 record
-RebateProgramPayoutPeriod.csv            # 12 records
+RebateProgramPayoutPeriod.csv            # 24 records
 RebateProgramMember.csv                  # 1 record
 ProgramRebateType.csv                    # 1 record
 ProgramRebateTypeBenefit.csv             # 3 records
@@ -38,7 +38,7 @@ ProgramRebateTypeBenefit.csv             # 3 records
 ## What it loads
 
 One rebate program, `Global Incentive Program`, for one member, the account `Acme`. It pays by quarterly
-volume in three tiers. The program runs from 2025 to 2027, with a payout period for each quarter.
+volume in three tiers. The program runs from 2025 to 2030, with a payout period for each quarter.
 
 `insert_mfg_rebates_data` loads it. `prepare_manufacturing` runs that task with the `mfg_rebates` flag on (off by default), after it
 deploys the calculation job the rebate type looks up. The [set's README](../../README.md) says what an org needs.
@@ -58,5 +58,13 @@ fill one, the load warns that it is not compared. A run with `-o simulation true
 **The program has no calculated rebates after a load.** The plan holds no transaction journals, because they are transactions and not
 setup. To see a calculated total, [add a test journal and run the job](../../../../../unpackaged/post_manufacturing_rebates/README.md#calculate-rebates-for-the-sample-program).
 
-The periods end on 2027-12-31. A journal dated later is in no period, so the job does not count it: add periods, and move the
+The periods end on 2030-12-31. A journal dated later is in no period, so the job does not count it: add periods, and move the
 program's end date, before then.
+
+## Loading it again
+
+Records are matched by key and updated; nothing is deleted. An org that holds the earlier version of the plan, which ended on 2027-12-31, gets the
+twelve quarters of 2028 to 2030 and the later end date. Its first twelve periods, member, rebate type, tiers, journals and calculated totals stay as
+they were, and loading once more changes nothing [Measured: 2026-12-26, 264, on an Active program that nobody had edited].
+
+Not verified: a reload after someone edited, renamed or added rebate records by hand. Expect the plan's values to replace edits.

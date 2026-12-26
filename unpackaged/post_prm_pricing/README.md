@@ -136,8 +136,7 @@ PRM pricing UX is assembled from `templates/` and generated into
 Source templates:
 
 - `templates/applications/patches/prm_pricing/RLM_Revenue_Cloud.patch.xml`
-- `templates/flexipages/patches/prm_pricing_standard/RLM_Account_Record_Page.yml` (base and payments pages, `quantumbit` off)
-- `templates/flexipages/patches/prm_pricing_quantumbit/RLM_Account_Record_Page.yml` (`quantumbit` on)
+- `templates/flexipages/patches/prm_pricing/RLM_Account_Record_Page.yml`
 - `templates/flexipages/patches/prm_pricing/RLM_Quote_Record_Page.yml`
 - `templates/flexipages/standalone/prm_pricing/RLM_Channel_Program_Record_Page.flexipage-meta.xml`
 - `templates/flexipages/standalone/prm_pricing/RLM_Channel_Program_Level_Record_Page.flexipage-meta.xml`

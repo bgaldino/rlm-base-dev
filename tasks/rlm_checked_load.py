@@ -145,10 +145,14 @@ class CheckedLoadSFDMUData(LoadSFDMUData):
         _, rows = sfdmu_id_lookups._read_csv(os.path.join(self.options["pathtoexportjson"], f"{name}.csv"))
         return any(_key_text(row.get(field)) for row in rows)
 
+    def _rows_to_compare(self, name: str) -> tuple:
+        """`(header, rows)` that the org should hold: the file's own. A load that changes rows on the way overrides it."""
+        return sfdmu_id_lookups._read_csv(os.path.join(self.options["pathtoexportjson"], f"{name}.csv"))
+
     def _compare(self, name: str, key: tuple) -> tuple:
         """`({counts}, [problem lines])` for the records of one object."""
         plan = self.options["pathtoexportjson"]
-        header, rows = sfdmu_id_lookups._read_csv(os.path.join(plan, f"{name}.csv"))
+        header, rows = self._rows_to_compare(name)
         rows = _with_split_keys(rows)
         if not rows:
             raise CommandException(f"{name}.csv has no rows, so there is nothing to read back.")

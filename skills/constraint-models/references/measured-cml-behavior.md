@@ -87,6 +87,31 @@ The picklist-default behaviour measured on the same org is in
   model's list does not name fails with `Value '…' is not in domain [...]`, and none of the rules on it run
   [Measured: 2026-12-25, 264, scratch].
 
+## Owned assets and numbering
+
+Measured on `RLM_MFG_GeneratorSet`, whose [differences from its source](../../../datasets/constraints/README.md#where-the-model-differs-from-its-source)
+come from these [Measured: 2026-12-26, 264, scratch]:
+
+- **A relation from `Asset` to a type with required parts can block every configuration on the account.**
+  The owned item loads without its parts, so its `[1]` relations fail ("Component Number for … need to be
+  between 1 and 1"), even when the rule that uses the relation is off. `closeRelation`, `readOnly` and
+  `disableCardinalityConstraint` did not help. Relate to a component that every owned item has once,
+  needs no parts and carries the attribute you count, with `closeRelation = true`.
+- A second type for the owned items is no way out: a product maps to one type in a model, and a type
+  without an association does not activate.
+- **An upper bound on an `Asset` relation refuses the accounts that own more.** With `[0..10]` and eleven
+  owned: "Have 11 components, can't have more than 10 components in Port …". Leave the bound off.
+- A cancelled asset (`CurrentQuantity` 0) is not counted.
+- **`distinct(<relation>.<attribute>)` checks numbers but does not choose them.** With three or more
+  children and no numbers sent, there was no solution. `split`, a default value, `peelable`, `strategy` and
+  `domainComputation` did not help. One `constraint` that joins `<relation>.count(<attribute>==1) <= 1` for each
+  number with `&&` was solved, up to nine children.
+- **A generator set line of quantity 2 failed Place with "Cannot have a fractional quantity"**, although two lines of
+  quantity 1 solved. The known cause, Constraint Instance Quantity being off (`enableConstraintInstanceQtyAccess`, which
+  `post_constraints` deploys), did not apply: it was on. With the model's earlier text, which found no solution, the
+  line was saved with a Warning instead. The cause is not established.
+- Each failed `constraint` shows its own message: nine rules with one text showed it nine times. Join them.
+
 ## Dates
 
 - Derive dates first; date values cannot be message arguments. `workdays` is off by one on a

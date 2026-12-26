@@ -21,25 +21,24 @@ Live guard: `cci task run validate_multicurrency_rates`.
 
 ## Refreshing exchange rates in the plans
 
-qb/en-US qb-pricing's `CurrencyType.csv` is the rate table for
-the USD-corporate shapes that share a currency with qb (q3 and mfg), so refresh it there and copy
-the shared rates. qb/ja's is JPY-corporate (USD 0.00663): never point the task's `csv_path` at it, as it
-would write USD-based rates into a JPY-based table.
+qb/en-US qb-pricing's `CurrencyType.csv` is the rate table for the USD-corporate shapes: q3 and mfg carry
+its rate for every currency they share with it, and `check_sfdmu_layering.py` fails when they differ. qb/ja's is
+JPY-corporate (USD 0.00663) and is never refreshed: the task leaves it alone and refuses it as `csv_path`, since
+the fetched rates are per 1 USD.
 
-1. `cci task run update_currency_rates_csv` (preview with `-o dry_run true`; restrict with `-o iso_codes EUR,GBP`).
-   It writes qb-pricing's CSV by default; pass `-o csv_path` for another plan's.
-2. Regenerate qb's converted prices: `python scripts/expand_currency_pricing_data.py --apply`.
-3. Copy the six shared rates into `q3-pricing/CurrencyType.csv`, then
-   `python scripts/expand_currency_pricing_data.py --plan datasets/sfdmu/q3/en-US/q3-pricing --currencies AUD,CAD,CHF,EUR,GBP,JPY --apply`.
-   Review the diff: the script also creates six-currency rows for q3's six USD-only entries and for
-   its adjustment, tier and derived-price rows, which carry USD only today.
-4. Copy qb-pricing's `CurrencyType.csv` over `mfg-pricing/CurrencyType.csv` (the same seven currencies), then
-   `python scripts/expand_currency_pricing_data.py --plan datasets/sfdmu/mfg/en-US/mfg-pricing --existing-only --apply`.
-   `--existing-only` rewrites the rows the plan already has: one mfg product is priced in other currencies, and
-   without the option the script adds rows for every other product.
-5. Run `python tests/test_currency_prices.py`: every price in another currency must follow the USD price and the rate.
-   Step 2 also corrects three hand-set qb costs the test lists in `KNOWN_OFF`: it then asks you to remove them there.
-6. To bring a built org in line, reload the regenerated plans (`CurrencyType` and `PricebookEntry` are
+1. `cci task run update_currency_rates_csv`. It fetches once and writes the rates of `qb-pricing`, `q3-pricing` (its own
+   AED, BRL, INR and SEK included) and `mfg-pricing`, then recalculates every converted amount: prices, costs and
+   adjustments, and the usage rates of `qb-rates`. It adds no row to q3 or mfg, and writes either every file or none: a
+   currency the service has no rate for stops it.
+   - `-o dry_run true` lists the new rates and the changed rows per file, and writes nothing.
+   - `-o iso_codes EUR,GBP` fetches only those currencies.
+   - `-o fetch false` fetches nothing: edit a rate in qb-pricing's file by hand, then run this to carry it through.
+   - `-o csv_path <file>` updates the rates of one file and **no price**, so the two no longer match.
+2. Run `python tests/test_currency_prices.py` and `python tests/test_qb_multicurrency_data.py`: every amount in another
+   currency must follow the USD amount and the rate. No test reads the rates that documents quote: search the repository
+   for each old rate (`git grep -n -F <old rate>`), and recalculate the example amounts beside it and those in the plan READMEs.
+   `docs/guides/qb-consumption-demo-scenarios.md` quotes rates rounded, which that search misses.
+3. To bring a built org in line, reload the regenerated pricing plans (`CurrencyType` and `PricebookEntry` are
    `Upsert`, so the rows update in place), then refresh the pricing decision tables:
    `cci task run refresh_dt_default_pricing --org <cci_alias>` and
    `cci task run refresh_dt_pricing_discovery --org <cci_alias>` (or `cci flow run
@@ -51,4 +50,12 @@ would write USD-based rates into a JPY-based table.
    `CurrencyType` rates (fetched live again, not read from the CSV) and leaves its prices stale; without
    `-o iso_codes` it patches every active non-corporate currency, q3's own included.
 
-Prices in a currency follow its rate, so never change one without the other.
+   **A reload does not bring new usage rates.** On a built org `insert_qb_rates_data` fails on the changed rows, because an
+   Active or Inactive rate card entry accepts only a Status change and a tier adjustment under an Active entry can't be
+   edited, so the org keeps the old rates [Measured: 2026-11-02 and 2026-12-14, 264, scratch]. What to do instead is in
+   [the `qb-rates` README](../../../datasets/sfdmu/qb/en-US/qb-rates/README.md#reloading-rates-outside-a-full-build--refresh-the-decision-tables).
+   After that change, run `refresh_dt_rating` and `refresh_dt_rating_discovery`.
+
+Amounts in a currency follow its rate, so never change one without the other. After adding or changing a USD
+row, run `cci task run update_currency_rates_csv -o fetch false`: it recalculates every plan at the rates already in the
+files. A new qb row gets its converted rows; a new q3 or mfg row gets none.

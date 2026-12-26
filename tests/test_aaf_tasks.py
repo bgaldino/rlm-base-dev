@@ -86,11 +86,17 @@ def full_org():
     org = {"Account": [], PARTNER: [], "FieldDefinition": [
         {"QualifiedApiName": column, "Scale": 0 if column.endswith("__c") else 6} for column in FIGURES]}
     for prefix, (name, key) in enumerate(PARENT_KEYS.items()):
-        org[name] = [{"Id": f"{prefix:03d}{i:012d}AAA", key: row[key]}
+        dates = ("Type", "StartDate", "EndDate") if name == "Period" else ()
+        org[name] = [{"Id": f"{prefix:03d}{i:012d}AAA", **{field: row[field] for field in (*dates, key)}}
                      for i, row in enumerate(read(PLAN / f"{name}.csv"))]
-    org[FACT] = [nested({**row, **{c: None if row[c] == "#N/A" else float(row[c]) for c in FIGURES},
-                         "PeriodStartDate": None}, SENT) for row in FACTS]
+    org[FACT] = [held(row) for row in FACTS]
     return org
+
+
+def held(row):
+    """The fact the org holds after a load of this row."""
+    return nested({**row, **{c: None if row[c] == "#N/A" else float(row[c]) for c in FIGURES},
+                   "PeriodStartDate": None}, SENT)
 
 
 class Scratch(ScratchOrgConfig):
@@ -115,10 +121,11 @@ class Result:
 class Shell:
     """Stands in for subprocess.run: answers `sf data query`, records everything else.
 
-    A load upserts the account and the partner by name. The facts are the ones the org was given.
-    `spoil(org)` then changes what the load left."""
+    A load upserts the account and the partner by name, and adds the facts whose key the org lacks. The facts it
+    was given stay as they are. `spoil(org)` then changes what the load left. `today` is the org's date."""
 
-    def __init__(self, org, sfdmu_exit=0, query_exit=0, spoil=None):
+    def __init__(self, org, sfdmu_exit=0, query_exit=0, spoil=None, today="2026-12-26"):
+        self.today = today
         self.org, self.sfdmu_exit, self.query_exit = json.loads(json.dumps(org)), sfdmu_exit, query_exit
         self.spoil = spoil
         self.queries, self.loads = [], []
@@ -131,15 +138,27 @@ class Shell:
                 return Result(json.dumps({"status": 1, "message": "query refused"}), self.query_exit)
             name = re.search(r" FROM (\w+)", soql).group(1)
             columns = re.match(r"SELECT (.+?) FROM ", soql).group(1).split(", ")
+            records = self.org[name]
+            if name == "Period" and "Type = 'Quarter'" in soql:
+                records = sorted((r for r in records if r["Type"] == "Quarter"
+                                  and ("StartDate <= TODAY" not in soql or r["StartDate"] <= self.today)
+                                  and ("EndDate >= TODAY" not in soql or r["EndDate"] >= self.today)),
+                                 key=lambda r: r["StartDate"], reverse="ORDER BY StartDate" not in soql)
+            partners = re.search(rf"WHERE {PARTNER}\.Name IN \((.+)\)", soql) if name == FACT else None
+            if partners:
+                records = [r for r in records if f"'{r[PARTNER]['Name']}'" in partners[1]]
             return Result(json.dumps({"status": 0, "result": {"records": [
                 nested({c: rs.sfdmu_id_lookups._record_value(record, c) for c in columns}, columns)
-                for record in self.org[name]]}}))
+                for record in records]}}))
         plan = pathlib.Path(re.search(r" -p (\S+)", cmd).group(1))
         self.loads.append({p.stem: read(p) for p in plan.glob("*.csv")})
         for name in ("Account", PARTNER):
             rows = [nested(row, [c for c in row if not c.endswith("Id")]) for row in self.loads[-1][name]]
             names = {row["Name"] for row in rows}
             self.org[name] = [r for r in self.org[name] if r["Name"] not in names] + rows
+        key = lambda record: tuple(rs.sfdmu_id_lookups._record_value(record, c) for c in load.FACT_KEY)
+        there = {key(record) for record in self.org[FACT]}
+        self.org[FACT] += [record for record in map(held, self.loads[-1][FACT]) if key(record) not in there]
         if self.spoil:
             self.spoil(self.org)
         return Result(returncode=self.sfdmu_exit)
@@ -183,7 +202,7 @@ class Load:
         temp = getattr(task, "_temp_plan_dir", None)
         self.temp_removed = bool(temp) and not pathlib.Path(temp).exists()
         self.values = task.return_values
-        self.fact_queries = [soql for _, soql in self.shell.queries if f" FROM {FACT}" in soql]
+        self.fact_queries = [soql for _, soql in self.shell.queries if f" FROM {FACT}" in soql and "Status" in soql]
         shutil.rmtree(work)
 
 
@@ -315,8 +334,7 @@ def test_load_resolves_parents():
 
 
 def test_a_parent_gap_stops_before_sfdmu():
-    used = {"AdvAccountForecastSet": "RLM_MFG_CategoryForecastSet", "Period": "FQ1 FY 2025",
-            "Product2": "ACET-50-200L", "ProductCategory": "Base Chemicals"}
+    used = {"AdvAccountForecastSet": "RLM_MFG_CategoryForecastSet", "Product2": "ACET-50-200L", "ProductCategory": "Base Chemicals"}
     for name, value in used.items():
         key = PARENT_KEYS[name]
         org = full_org()
@@ -359,6 +377,7 @@ def test_the_account_is_the_plans_own():
     org["Account"], org[PARTNER] = [], [{"Name": "Acme Forecast"}]
     check("an org that has the partner loads", Load(org).error, None)
     org[PARTNER] *= 2
+    org[FACT] = [org[FACT][0], held({**FACTS[0], "Period.FullyQualifiedLabel": "FQ2 FY 2025"})]  # a tie, if it were read first
     run = Load(org)
     check("two partners with the name: refused, naming it",
           ("forecast partner on the org is named Acme Forecast" in str(run.error), run.shell.loads), (True, []))
@@ -404,16 +423,14 @@ def test_org_for_the_cli():
 
 
 def test_read_back():
-    org = full_org()
-    org[FACT] = org[FACT][1:]
-    run = Load(org)
+    lose = lambda org: org[FACT].pop(0)
+    run = Load(spoil=lose)
     check("a fact missing from the org fails the task", f"of {len(FACTS)}, 1 missing" in str(run.error), True)
     check("the counts are returned on failure too", run.values[FACT]["missing"], 1)
-    run = Load(org, options={"fail_on_row_errors": "false"})
+    run = Load(spoil=lose, options={"fail_on_row_errors": "false"})
     check("fail_on_row_errors false: a warning", (run.error, any(f"of {len(FACTS)}, 1 missing" in m for m in run.logs)), (None, True))
-    org = full_org()
-    org[FACT][0]["RLM_MFG_Category__r"] = None
-    check("a fact with a blank lookup counts as missing", f"of {len(FACTS)}, 1 missing" in str(Load(org).error), True)
+    run = Load(spoil=lambda org: org[FACT][0].update(RLM_MFG_Category__r=None))
+    check("a fact with a blank lookup counts as missing", f"of {len(FACTS)}, 1 missing" in str(run.error), True)
     org = full_org()
     org[FACT].append(org[FACT][0])
     check("a repeated fact fails the task", "1 extra copies" in str(Load(org).error), True)
@@ -553,6 +570,234 @@ def test_the_read_back_reads_a_plan_as_sfdmu_does():
     check("an Id in the file is the source org's: not compared", run.error, None)
     run = Load(edit=lambda plan: write(plan / f"{FACT}.csv", FACTS + [{**FACTS[0], "Status": "Draft"}]))
     check("the same key twice in the file: refused", "same record more than once" in str(run.error), True)
+
+
+PERIOD, KEY = "Period.FullyQualifiedLabel", next(column for column in FACTS[0] if column.startswith("$$"))
+
+
+def later(label, quarters):
+    """`FQ4 FY 2026` one quarter on is `FQ1 FY 2027`. Written out here so that it does not repeat the task's code."""
+    count = int(label[-4:]) * 4 + int(label[2]) - 1 + quarters
+    return f"FQ{count % 4 + 1} FY {count // 4}"
+
+
+def first_load(**kwargs):
+    """A load into an org with every parent and no forecast."""
+    org = kwargs.pop("org", None) or full_org()
+    org["Account"], org[PARTNER], org[FACT] = [], [], []
+    return Load(org, **kwargs)
+
+
+def after(run):
+    """The org a load left, to load into again."""
+    return json.loads(json.dumps(run.shell.org))
+
+
+def moved_by(run):
+    """How many quarters each loaded row lies after its row in the file, when all three columns agree; else the row."""
+    found = set()
+    for row, source in zip(run.shell.loads[-1][FACT], FACTS):
+        label = row[PERIOD]
+        distance = next(n for n in range(-40, 40) if later(source[PERIOD], n) == label)
+        same = (row["Name"] == source["Name"].replace(source[PERIOD], label)
+                and row[KEY] == source[KEY].replace(source[PERIOD], label)
+                and all(row[c] == source[c] for c in SENT if c not in ("Name", PERIOD)))
+        found.add(distance if same else row["Name"])
+    return found
+
+
+def quarters_line(run):
+    return next((line for line in run.logs if line.startswith("Quarters: ")), "")
+
+
+def test_a_first_load_moves_to_the_orgs_current_quarter():
+    for today, distance in (("2026-12-26", 0), ("2026-12-31", 0), ("2027-01-01", 1), ("2027-03-31", 1), ("2027-04-01", 2),
+                            ("2027-12-31", 4), ("2026-09-30", -1)):
+        run = first_load(today=today)
+        check(f"{today}: loads, every row {distance} quarter(s) on, in the label, the key and the name",
+              (run.error, moved_by(run)), (None, {distance}))
+        check(f"{today}: the tracked files are unchanged, the temp copy is removed", (run.unchanged, run.temp_removed), (True, True))
+        orders = {row[PERIOD] for row in run.shell.loads[0][FACT] if row["OrderRevenue"] != "#N/A"}
+        check(f"{today}: the last quarter with orders is the current one", max(orders, key=lambda q: (q[-4:], q)),
+              later("FQ4 FY 2026", distance))
+        check(f"{today}: the log names the quarters", quarters_line(run),
+              f"Quarters: the last one with orders, FQ4 FY 2026 in the files, is loaded as {later('FQ4 FY 2026', distance)} "
+              f"(the org's current quarter). {len(FACTS)} facts: {later('FQ1 FY 2025', distance)} to {later('FQ4 FY 2029', distance)}.")
+    run = first_load(today="2027-01-01")
+    ids = {r["FullyQualifiedLabel"]: r["Id"] for r in full_org()["Period"]}
+    check("the period Ids are those of the moved quarters", {row["PeriodId"] == ids[row[PERIOD]] for row in run.shell.loads[0][FACT]},
+          {True})
+
+
+def later_years(org, first, last):
+    """Give the org calendar quarters for fiscal years first to last, and nothing else."""
+    ends = ("03-31", "06-30", "09-30", "12-31")
+    org["Period"] = [{"Id": f"001{year}{q:08d}AAA", "FullyQualifiedLabel": f"FQ{q} FY {year}", "Type": "Quarter",
+                      "StartDate": f"{year}-{3 * q - 2:02d}-01", "EndDate": f"{year}-{ends[q - 1]}"}
+                     for year in range(first, last + 1) for q in range(1, 5)]
+    return org
+
+
+def test_a_leap_day_and_a_later_org():
+    run = first_load(org=later_years(full_org(), 2026, 2032), today="2028-02-29")
+    check("29 February 2028, in an org whose quarters start in fiscal 2026", (run.error, moved_by(run)), (None, {5}))
+
+
+def test_a_reload_moves_nothing():
+    for first, then in (("2026-12-26", "2027-06-15"), ("2027-01-01", "2026-12-26"), ("2027-01-01", "2027-12-31")):
+        run = first_load(today=first)
+        again = Load(after(run), today=then)
+        check(f"loaded on {first} and again on {then}: the same quarters, no fact added",
+              (again.error, moved_by(again), len(again.shell.org[FACT])), (None, moved_by(run), len(FACTS)))
+        check(f"loaded on {first} and again on {then}: the log says why",
+              f"where the org already has it: {len(FACTS)} of {len(FACTS)} facts match" in quarters_line(again), True)
+
+
+def test_a_partial_load_is_completed_in_its_own_quarters():
+    left = after(first_load(today="2027-01-01"))
+    for kept in (left[FACT][:160], left[FACT][:1], left[FACT][-1:]):
+        run = Load({**left, FACT: kept}, today="2027-12-31")
+        check(f"{len(kept)} fact(s) of the first load left: the others join them", (run.error, moved_by(run), len(run.shell.org[FACT])),
+              (None, {1}, len(FACTS)))
+
+
+def test_which_first_load_it_was():
+    left = after(first_load(today="2027-01-01"))
+    edited = json.loads(json.dumps(left))
+    for fact in edited[FACT][:150]:
+        fact["OpportunityRevenue"] = 1.0
+    run = Load(edited, today="2027-12-31", spoil=lambda org: org.update({FACT: left[FACT]}))
+    check("150 facts edited by hand: the other 50 say it", (run.error, moved_by(run)), (None, {1}))
+    copied = json.loads(json.dumps(left[FACT][0]))
+    copied["Period"]["FullyQualifiedLabel"] = "FQ4 FY 2030"
+    run = Load({**left, FACT: left[FACT] + [copied]}, today="2027-12-31")
+    check("one fact copied to another quarter is outvoted", (run.error, moved_by(run)), (None, {1}))
+    for label, facts in (("a tie", [left[FACT][0], copied]), ("no fact with the plan's figures", [
+            {**left[FACT][0], "OpportunityRevenue": 1.0}])):
+        run = Load({**left, FACT: facts})
+        check(f"{label}: stops before loading, and names the option",
+              (type(run.error).__name__, "last_orders_quarter" in str(run.error), "Nothing was loaded." in str(run.error),
+               run.shell.loads, run.temp_removed), ("CommandException", True, True, [], True))
+        run = Load({**left, FACT: facts}, options={"last_orders_quarter": "FQ1 FY 2027"})
+        check(f"{label}: the option settles it", moved_by(run), {1})
+    other = {**left[FACT][0], "Product": {"StockKeepingUnit": "OTHER"}}
+    run = Load({**left, FACT: [other]})
+    check("facts of other products only: a first load", (run.error, moved_by(run)), (None, {0}))
+
+
+def test_a_renamed_forecast_has_no_say():
+    left = after(first_load(today="2027-01-01"))
+    for record in left[PARTNER]:
+        record["Name"] = "Acme Forecast (kept)"
+    for fact in left[FACT]:
+        fact[PARTNER]["Name"] = "Acme Forecast (kept)"
+    for label, options, distance in (("the default", {}, 0), ("another quarter", {"last_orders_quarter": "FQ4 FY 2025"}, -4)):
+        run = Load(left, options=options)
+        check(f"{label}: loaded beside the renamed one", (run.error, moved_by(run), len(run.shell.org[FACT])),
+              (None, {distance}, 2 * len(FACTS)))
+
+
+def test_the_old_names_forecast_stops_the_load():
+    old = after(first_load())
+    for fact in old[FACT]:
+        fact.update({c: None for c in FIGURES if c.endswith("__c")}, RLM_MFG_Category__r=None)
+    run = Load(old)
+    check("facts whose new fields are blank: stops, and says to rename the forecast",
+          ("rename it on the org" in str(run.error), run.shell.loads), (True, []))
+
+
+def test_an_org_without_a_needed_quarter():
+    for label, years, today, wanted in (("the first", (2026, 2032), "2027-06-01", "FQ1 FY 2026 to FQ4 FY 2032"),
+                                        ("the last", (2024, 2029), "2027-01-01", "FQ1 FY 2024 to FQ4 FY 2029")):
+        run = first_load(org=later_years(full_org(), *years), today=today)
+        check(f"{label} quarter is missing: stops, saying what the org has and what is needed",
+              (type(run.error).__name__, wanted in str(run.error), "7 quarters before" in str(run.error) and "12 after" in str(run.error),
+               run.shell.loads), ("CommandException", True, True, []))
+    org = full_org()
+    org["Period"] = [r for r in org["Period"] if r["FullyQualifiedLabel"] != "FQ2 FY 2028"]
+    run = first_load(org=org)
+    check("a gap in the org's quarters: stops, naming both sides",
+          ("between FQ1 FY 2028 and FQ3 FY 2028" in str(run.error), run.shell.loads), (True, []))
+    run = first_load(today="2040-01-01")
+    check("no quarter holds today: stops", ("no fiscal quarter for today" in str(run.error), run.shell.loads), (True, []))
+
+
+def test_a_fiscal_year_that_starts_in_april():
+    org = later_years(full_org(), 2024, 2032)
+    shifted = [r["FullyQualifiedLabel"] for r in org["Period"]]
+    for period, label in zip(org["Period"][1:], shifted):
+        period["FullyQualifiedLabel"] = label  # April to June 2024 is FQ1 FY 2024
+    org["Period"][0]["FullyQualifiedLabel"] = "FQ4 FY 2023"
+    run = first_load(org=org, today="2026-12-26")
+    check("26 December is the third quarter of fiscal 2026 there", (run.error, moved_by(run)), (None, {-1}))
+
+
+def test_the_option():
+    pick = lambda value, **kwargs: first_load(options={"last_orders_quarter": value}, **kwargs)
+    for value, distance, why in (("FQ1 FY 2027", 1, "last_orders_quarter"), ("file", 0, "last_orders_quarter"), ("", 5, "current"),
+                                 ("current", 5, "current"), ("FQ4 FY 2025", -4, "last_orders_quarter")):
+        run = pick(value, org=later_years(full_org(), 2022, 2034), today="2028-02-29")
+        check(f"{value!r}: {distance} quarters", (run.error, moved_by(run), why in quarters_line(run)), (None, {distance}, True))
+    run = pick("Q1 2027")
+    check("a label the org does not have: stops, naming it", ("Q1 2027" in str(run.error), run.shell.loads), (True, []))
+    left = after(first_load(today="2027-01-01"))
+    for value in ("FQ4 FY 2026", "file"):
+        run = Load(left, options={"last_orders_quarter": value})
+        check(f"{value} when the org has the sample one quarter on: stops, naming where it is",
+              (type(run.error).__name__, "FQ1 FY 2027" in str(run.error), run.shell.loads), ("CommandException", True, []))
+    check("the label it already has: loads", Load(left, options={"last_orders_quarter": "FQ1 FY 2027"}).error, None)
+    check("the option is declared", "last_orders_quarter" in load.LoadAAFData.task_options, True)
+    check("and only on this task", "last_orders_quarter" in rs.LoadSFDMUData.task_options, False)
+    run = pick("FQ1 FY 2027")
+    dry = first_load(options={"last_orders_quarter": "FQ1 FY 2027", "simulation": "true"})
+    check("a dry run prints the same line and reads nothing back", (quarters_line(dry), dry.fact_queries), (quarters_line(run), []))
+
+
+def test_every_column_with_a_date_is_moved():
+    """A date or a quarter in a column the task does not move would stay behind."""
+    dated = re.compile(r"FQ\d|\bFY|\bQ[1-4]\b|\b20[23]\d\b|\d{1,4}[-/]\d{1,2}[-/]\d{1,4}")
+    found = {(name, column) for name in ("Account", PARTNER, FACT) for row in read(PLAN / f"{name}.csv")
+             for column, value in row.items() if column not in FIGURES and dated.search(value)}
+    check("the figures are whole numbers or blank", [row[c] for row in FACTS for c in FIGURES if not re.fullmatch(r"\d+|#N/A", row[c])], [])
+    check("only the label, the key and the name name a quarter", found, {(FACT, column) for column in (KEY, "Name", PERIOD)})
+    check("the fact's own date is blank in every row", {row["PeriodStartDate"] for row in FACTS}, {"#N/A"})
+
+    def fill(plan):
+        write(plan / f"{FACT}.csv", [{**row, "PeriodStartDate": "2025-01-01"} for row in FACTS])
+    run = first_load(edit=fill, today="2027-01-01")
+    check("a plan that fills it cannot be moved: stops, naming the column", ("PeriodStartDate" in str(run.error), run.shell.loads),
+          (True, []))
+
+
+def test_a_plan_of_your_own():
+    def no_orders(plan):
+        write(plan / f"{FACT}.csv", [{**row, "OrderRevenue": "#N/A", "OrderQuantity": "#N/A"} for row in FACTS])
+    run = first_load(edit=no_orders)
+    check("no orders: stops, and names the value that loads it", ("last_orders_quarter file" in str(run.error), run.shell.loads), (True, []))
+    check("no orders, file: loads as it is", first_load(edit=no_orders, options={"last_orders_quarter": "file"}).error, None)
+
+    def months(plan):
+        write(plan / f"{FACT}.csv", [{**FACTS[0], PERIOD: "January 2025"}])
+    check("labels that are not quarters: stops the same way", "last_orders_quarter file" in str(first_load(edit=months).error), True)
+
+    def names(plan):
+        write(plan / f"{FACT}.csv", [{**row, "Name": row["Product.StockKeepingUnit"]} for row in FACTS])
+    run = first_load(edit=names, today="2027-01-01")
+    check("a name without the quarter is left alone", (run.error, {row["Name"] for row in run.shell.loads[0][FACT]}),
+          (None, {row["Product.StockKeepingUnit"] for row in FACTS}))
+
+
+def test_the_read_back_expects_the_moved_quarters():
+    run = first_load(today="2027-01-01", spoil=lambda org: org[FACT][0].update(OrderRevenue=1.0))
+    check("a wrong value is found under the moved quarter", "differs: Acme Forecast;FQ2 FY 2025;" in str(run.error), True)
+    run = first_load(today="2027-01-01", spoil=lambda org: org.update({FACT: [held(row) for row in FACTS]}))
+    check("facts left in the file's quarters are not taken for the moved ones", "10 missing" in str(run.error), True)
+
+
+def test_the_default_read_back_reads_the_tracked_files():
+    """The rebates load uses this default: the rows compared are the files' own."""
+    task = make_task(load.CheckedLoadSFDMUData, SCRATCH, {"pathtoexportjson": str(PLAN)}, [])
+    check("header and rows as in the file", task._rows_to_compare(FACT), (list(FACTS[0]), FACTS))
 
 
 def ship_lookups(plan):

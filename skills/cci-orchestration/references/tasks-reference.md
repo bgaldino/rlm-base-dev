@@ -3,7 +3,7 @@
 > **Auto-generated** by `scripts/ai/generate_cci_reference.py` from `cumulusci.yml`.  
 > Do not edit manually — re-run the script after changing `cumulusci.yml`.
 
-**319 tasks** across **8 groups**.
+**325 tasks** across **8 groups**.
 
 **Options** lists the defaults `cumulusci.yml` sets. Every option a task takes, and which are required: `cci task info <task>`.
 
@@ -136,7 +136,7 @@
 
 ### `update_currency_rates`
 
-**Description:** Fetch live USD exchange rates from ExchangeRate-API (open.er-api.com, no auth required) and patch CurrencyType.ConversionRate for all active non-corporate currencies in a running org. Use iso_codes to restrict (e.g. 'EUR,GBP'). Use dry_run true to preview without updating.
+**Description:** Fetch live USD exchange rates from ExchangeRate-API (open.er-api.com, no auth required) and patch CurrencyType.ConversionRate for all active non-corporate currencies in a running org. Prices, costs and usage rates in the org do not follow; how to bring them in line is in skills/pricing-wiring/references/multicurrency-build.md. Use iso_codes to restrict (e.g. 'EUR,GBP'). Use dry_run true to preview without updating.
 
 **Class:** `tasks.rlm_currency.UpdateCurrencyRates`
 
@@ -144,7 +144,7 @@
 
 ### `update_currency_rates_csv`
 
-**Description:** Fetch live USD exchange rates from ExchangeRate-API (open.er-api.com, no auth required) and update CurrencyType.csv in the qb-pricing SFDMU plan. Commit the result so future scratch org builds use current rates. Use iso_codes to restrict (e.g. 'EUR,GBP'). Use dry_run true to preview without writing.
+**Description:** Fetch live USD exchange rates from ExchangeRate-API (open.er-api.com, no auth required) into the CurrencyType.csv of the qb, q3 and mfg pricing plans, and recalculate every converted price, cost, adjustment and usage rate in the plans. Writes every file or none, adds no row to q3 or mfg, and never touches the Japanese set or an org. Commit the result so future scratch org builds use current rates. Use iso_codes to restrict (e.g. 'EUR,GBP'), dry_run true to preview, fetch false to recalculate from the rates already in the files.
 
 **Class:** `tasks.rlm_currency.UpdateCurrencyRatesCsv`
 
@@ -482,7 +482,87 @@
 
 ## Data Management - Idempotency
 
-*23 task(s)*
+*29 task(s)*
+
+### `test_mfg_dro_idempotency`
+
+**Description:** Idempotency test for mfg-dro (AssignedTo resolved from target org, as insert_mfg_dro_data does). Needs mfg-pcm loaded and deploy_post_manufacturing_flows. Loads twice from source, asserts no new records.
+
+**Class:** `tasks.rlm_sfdmu.TestSFDMUIdempotency`
+
+**Options:**
+
+- `pathtoexportjson`: `datasets/sfdmu/mfg/en-US/mfg-dro`
+- `use_extraction_roundtrip`: `False`
+- `dynamic_assigned_to_user`: `True`
+
+---
+
+### `test_mfg_guidedselling_products_idempotency`
+
+**Description:** Idempotency test for mfg-guidedselling-products (Product2 guided selling field updates). Needs mfg-pcm loaded, deploy_post_manufacturing_guidedselling, and a user with RLM_MFG_Guided_Selling. The plan only updates products, so no load can add one: the test fails when a load is refused or a row is rejected.
+
+**Class:** `tasks.rlm_sfdmu.TestSFDMUIdempotency`
+
+**Options:**
+
+- `pathtoexportjson`: `datasets/sfdmu/mfg/en-US/mfg-guidedselling-products`
+- `use_extraction_roundtrip`: `False`
+
+---
+
+### `test_mfg_pcm_idempotency`
+
+**Description:** Idempotency test for mfg-pcm (manufacturing product catalog). Loads twice from source, asserts no new records.
+
+**Class:** `tasks.rlm_sfdmu.TestSFDMUIdempotency`
+
+**Options:**
+
+- `pathtoexportjson`: `datasets/sfdmu/mfg/en-US/mfg-pcm`
+- `ignore_row_errors_for`: `{'ProrationPolicy': 'duplicate value found'}`
+- `use_extraction_roundtrip`: `False`
+
+---
+
+### `test_mfg_pricing_idempotency`
+
+**Description:** Idempotency test for mfg-pricing (needs mfg-pcm loaded). Loads twice from source, asserts no new records.
+
+**Class:** `tasks.rlm_sfdmu.TestSFDMUIdempotency`
+
+**Options:**
+
+- `pathtoexportjson`: `datasets/sfdmu/mfg/en-US/mfg-pricing`
+- `use_extraction_roundtrip`: `False`
+
+---
+
+### `test_mfg_rebates_idempotency`
+
+**Description:** Idempotency test for mfg-rebates. Run insert_mfg_rebates_data first: this test does not make that task's checks before the load (the calculation job, two accounts or programs of one name). Loads twice from source, asserts no new records.
+
+**Class:** `tasks.rlm_sfdmu.TestSFDMUIdempotency`
+
+**Options:**
+
+- `pathtoexportjson`: `datasets/sfdmu/mfg/en-US/mfg-rebates`
+- `use_extraction_roundtrip`: `False`
+
+---
+
+### `test_mfg_tax_idempotency`
+
+**Description:** Idempotency test for mfg-tax (needs mfg-pcm loaded and the tax engine from create_tax_engine). Loads twice from source, asserts no new records.
+
+**Class:** `tasks.rlm_sfdmu.TestSFDMUIdempotency`
+
+**Options:**
+
+- `pathtoexportjson`: `datasets/sfdmu/mfg/en-US/mfg-tax`
+- `use_extraction_roundtrip`: `False`
+
+---
 
 ### `test_q3_billing_idempotency`
 
@@ -2830,7 +2910,7 @@
 
 ### `insert_mfg_aaf_data`
 
-**Description:** Insert the manufacturing account forecast data (mfg-aaf), then read back the account, the forecast partner and the facts and compare every value sent with the org. Run after insert_mfg_pcm_data and the deploy_post_manufacturing_aaf_* tasks. Stops before loading anything when the org lacks a product, category, forecast set or fiscal period that the data names, or has two accounts named Acme or two forecast partners named Acme Forecast.
+**Description:** Insert the manufacturing account forecast data (mfg-aaf), then read back the account, the forecast partner and the facts and compare every value sent with the org. Run after insert_mfg_pcm_data and the deploy_post_manufacturing_aaf_* tasks. Moves the facts' quarters so that the last one with orders is the org's current quarter, or keeps the quarters they have when the org already holds them; last_orders_quarter picks another for a first load. Stops before loading anything when the org lacks a product, category, forecast set or fiscal period that the data names, or has two accounts named Acme or two forecast partners named Acme Forecast.
 
 **Class:** `tasks.rlm_aaf_load.LoadAAFData`
 

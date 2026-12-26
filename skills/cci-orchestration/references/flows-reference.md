@@ -3,7 +3,7 @@
 > **Auto-generated** by `scripts/ai/generate_cci_reference.py` from `cumulusci.yml`.  
 > Do not edit manually — re-run the script after changing `cumulusci.yml`.
 
-**54 flows** across **6 groups**.
+**55 flows** across **6 groups**.
 
 ---
 
@@ -55,6 +55,21 @@ Run all QB data extract tasks (org → CSV). Use --org to specify source org.
 ---
 
 ## Data Management - Idempotency
+
+### `run_mfg_idempotency_tests`
+
+Run the manufacturing data idempotency tests (load twice, assert no new records): mfg-pcm, mfg-pricing, mfg-tax, mfg-dro, mfg-rebates and mfg-guidedselling-products. Use --org to specify an org that holds the manufacturing data. Steps 3 to 6 run only with the flags that load their plans, so set the flags the org was built with. mfg-billing and mfg-aaf have no test yet.
+
+**Steps:**
+
+1. **task** `test_mfg_pcm_idempotency`
+2. **task** `test_mfg_pricing_idempotency`
+3. **task** `test_mfg_tax_idempotency`  `when: project_config.project__custom__tax and project_config.project__custom__mfg`
+4. **task** `test_mfg_dro_idempotency`  `when: project_config.project__custom__dro and project_config.project__custom__mfg`
+5. **task** `test_mfg_rebates_idempotency`  `when: project_config.project__custom__mfg_rebates`
+6. **task** `test_mfg_guidedselling_products_idempotency`  `when: project_config.project__custom__mfg_guidedselling`
+
+---
 
 ### `run_q3_idempotency_tests`
 
@@ -370,10 +385,10 @@ Create Self-Service Billing Portal community and optionally deploy site content.
    - `data_dir`: `datasets/constraints/mfg/fuelCell`
 14. **task** `manage_expression_sets`  `when: project_config.project__custom__constraints_data and project_config.project__custom__mfg`
    - `operation`: `deactivate_versions`
-   - `version_full_names`: `GeneratorSet_V1,Fuel_Cell_V1`
+   - `version_full_names`: `RLM_MFG_GeneratorSet_V1,RLM_MFG_Fuel_Cell_V1`
 15. **task** `manage_expression_sets`  `when: project_config.project__custom__constraints_data and project_config.project__custom__mfg`
    - `operation`: `activate_versions`
-   - `version_full_names`: `GeneratorSet_V1,Fuel_Cell_V1`
+   - `version_full_names`: `RLM_MFG_GeneratorSet_V1,RLM_MFG_Fuel_Cell_V1`
 
 ---
 
