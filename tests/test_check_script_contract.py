@@ -319,6 +319,6 @@ def test_cannot_run():
 
 
 if __name__ == "__main__":
-    harness = Harness("script contract", expected=137)
+    harness = Harness("script contract", expected=138)
     check = harness.check
     sys.exit(harness.run_groups(globals()))

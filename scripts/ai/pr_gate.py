@@ -1045,7 +1045,9 @@ CHECKS = [
                   "tasks/rlm_manage_transaction_processing_types.py",
                   "tasks/rlm_manage_fulfillment_scope_cnfg.py",
                   "tasks/expression_set_schema.py", "tasks/rlm_community.py",
-                  "scripts/expression_sets/", "scripts/recycle_bin/", "tasks/rlm_empty_recycle_bin.py",
+                  "scripts/expression_sets/", "skills/cci-orchestration/scripts/", "tasks/rlm_empty_recycle_bin.py",
+                  # tests/test_empty_recycle_bin.py checks this page's object names and refusal codes.
+                  "skills/cci-orchestration/references/recycle-bin.md",
                   "scripts/sf_token.py",
                   # todo 504: the shared sf --json error helper, and the scripts whose error
                   # branches tests/test_sf_cli.py imports and exercises: every changed site in

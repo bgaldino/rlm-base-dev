@@ -3,15 +3,17 @@ name: cci-orchestration
 description: >-
   CumulusCI tasks, flows and feature flags, CCI versus sf org aliases, and cleanup of
   expired or deleted scratch orgs. Use when editing cumulusci.yml, authoring a Python CCI task,
-  sequencing build steps, working out why a flow step ran or was skipped, or clearing
-  stale aliases and defaults, invalid auth and orphaned .sf/.sfdx state.
+  sequencing build steps, working out why a flow step ran or was skipped, clearing
+  stale aliases and defaults, invalid auth and orphaned .sf/.sfdx state, or previewing or
+  emptying an org's Recycle Bin.
 metadata:
   area: builds
   title: "CCI Orchestration"
-  router: "Work with CCI tasks/flows/CLI, or clean expired orgs and stale SF auth; write a Python CCI task class (`cci-orchestration/references/custom-task-authoring.md`)"
+  router: "Work with CCI tasks/flows/CLI, or clean expired orgs and stale SF auth; preview or empty an org's Recycle Bin (`cci-orchestration/references/recycle-bin.md`); write a Python CCI task class (`cci-orchestration/references/custom-task-authoring.md`)"
   index_note: "Python tasks: `cci-orchestration/references/custom-task-authoring.md`"
-  version: "2.2.0"
+  version: "2.3.0"
   writes_org: "true"
+  destructive: "true"
   min_door: "knowledge"
   full_doors: "build"
 ---
@@ -46,6 +48,10 @@ concepts, CLI usage, and this project's specific configuration.
 - **DO NOT** add steps to `prepare_rlm_org` before their dependencies are deployed
 - **DO NOT** put `when:` on a `flow:` step — CCI silently discards it and the child
   flow runs unconditionally. `tests/test_cumulusci_when_guards.py` fails on this
+- **DO NOT** purge a Recycle Bin (`empty_recycle_bin.py` or its task with `execute`, or the flow `purge_recycle_bin`
+  outside a build) without the user's yes for that org: nothing restores a purged record. Preview first, read its list.
+  The yes must name the read-back too: it is a second purge. Without it, report "unverified: human must read back".
+  `--exclude` and `--objects` do not protect all that you leave out: read `references/recycle-bin.md` first
 
 ---
 
@@ -149,34 +155,8 @@ sf org list
 sf org display --target-org rlm-base__beta
 ```
 
-### Critical rules for Python tasks
-
-1. **Never pass `access_token` to `sf` CLI commands** — it fails auth
-   and leaks secrets via logs/shell history
-2. **Always use `org_config.username`** when building `sf` CLI commands
-   (e.g., `sf apex run --target-org {username}`)
-3. **Use `access_token` + `instance_url` only** for direct REST API calls
-   via `requests`
-4. **CCI org name != SF CLI alias** — `self.org_config.name` returns
-   the CCI alias (e.g., `beta`), not the SF CLI alias
-   (`rlm-base__beta`). For CLI commands, always prefer
-   `self.org_config.username` (the actual Salesforce username)
-
-### Connected (non-scratch) orgs
-
-`cci org connect <alias>` logs in to CCI only; `sf` needs its own login.
-`cci org list` shows the username, typically a real login
-(`user@company.com`), not a generated one.
-
-```bash
-# Sandbox
-cci org connect my-sandbox --sandbox
-sf org login web --alias rlm-base__my-sandbox -r https://test.salesforce.com
-
-# CCI: --org my-sandbox
-# SF CLI: --target-org rlm-base__my-sandbox
-#   or: --target-org user@company.sandbox.com
-```
+In a Python task: [org identity](references/custom-task-authoring.md#org-identity-in-python-tasks). To connect a sandbox or
+another org that is not a scratch org: [both logins](references/common-workflows.md#connected-non-scratch-orgs).
 
 ---
 
@@ -376,7 +356,7 @@ Offline, no org:
 A task or flow that exits 0 has not been read back. The read-back belongs to the skill that owns what
 the task writes (`sfdmu-data-plans` for a load, `decision-tables` for a refresh, `context-service`,
 `constraint-models`, `document-generation`, `expression-sets`); use CCI aliases only with `cci`
-and `<sf_alias_or_username>` with `sf`. Two writes belong here:
+and `<sf_alias_or_username>` with `sf`. Three writes belong here:
 
 - **`stamp_git_commit`** (also a step of `prepare_rlm_org`, which runs the `stamp_git_commit` flow). Wait for: none (synchronous). The
   task is non-fatal and logs a deploy failure as a warning, so the exit code proves nothing. Run
@@ -384,6 +364,7 @@ and `<sf_alias_or_username>` with `sf`. Two writes belong here:
   and compare with the checkout the task ran from: one row `Latest`, `RLM_Full_Commit_Hash__c` equal to
   `git rev-parse HEAD`, `RLM_Branch__c` the branch (a detached HEAD resolves differently), and `RLM_CCI_Flow__c`
   the flow name you passed (`manual` by default; `prepare_rlm_org` when the build's `stamp_git_commit` flow ran it). No row, or an older hash, means the stamp did not land.
+- **A Recycle Bin purge**: [its read-back](references/recycle-bin.md#read-back), which is itself a purge run.
 - **A full build** is run through the harness and read back as in the `build-harness` skill's
   Org read-back, not from the flow's exit code.
 
@@ -394,7 +375,10 @@ and `<sf_alias_or_username>` with `sf`. Two writes belong here:
 - `references/custom-task-authoring.md` — read before writing Python CCI tasks.
 - [`project-configuration.md`](references/project-configuration.md) — this project's scratch org configs, common flags, YAML
   anchors, task names and custom task classes by category.
-- `references/common-workflows.md` — command recipes for the usual tasks and flows.
+- `references/common-workflows.md` — command recipes for the usual tasks and flows; connecting an org that is not a scratch org.
+- `references/recycle-bin.md` — read before previewing or purging an org's Recycle Bin. Drives
+  `python3 "<skill_dir>/scripts/empty_recycle_bin.py" --target-org <sf_alias>`, a preview without `--execute`. `<skill_dir>` is
+  the folder this `SKILL.md` is in. It needs the Python package `requests`.
 - `references/tasks-reference.md`, `references/flows-reference.md`, `references/feature-flags.md` — generated
   task, flow, and feature-flag references; regenerate after configuration edits.
 
