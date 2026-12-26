@@ -8,22 +8,31 @@ Partial Search, Price Book Filtering, Product Catalog Management Cache and List 
 from Cache. Each is off unless its option is true, and the task never turns one off.
 index_and_search (todo 519) turns on Index and Search, and Partial Search with it.
 
+The page also holds the discover-products flow, which this task must not change. It reads that
+flow from the org's settings before and after the suite, a failed one included, because the page can show the field
+empty while a flow is stored, and fails when the two differ.
+
 Follows the same pattern as rlm_configure_revenue_settings.py.
 """
 
 import subprocess
 import sys
+import tempfile
+import xml.etree.ElementTree as ET
 from pathlib import Path
 
 # Import repo `tasks.*` before cumulusci (see tasks/rlm_configure_search_index.py).
 from tasks.robot_utils import check_urllib3_for_robot, robot_results_dir
 from tasks.soql_utils import option_flag
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+from sf_errors import sf_error_detail  # noqa: E402
 
 try:
     from cumulusci.tasks.salesforce import BaseSalesforceTask
-    from cumulusci.core.exceptions import TaskOptionsError
+    from cumulusci.core.exceptions import CommandException, TaskOptionsError
 except ImportError:
     BaseSalesforceTask = object  # type: ignore
+    CommandException = RuntimeError  # type: ignore
     TaskOptionsError = Exception  # type: ignore
 
 DEFAULT_SUITE = "robot/rlm-base/tests/setup/configure_product_discovery_settings.robot"
@@ -37,6 +46,28 @@ OPTIONAL_TOGGLES = {
     "pcm_cache": "PCM_CACHE",
     "list_price_from_cache": "LIST_PRICE_FROM_CACHE",
 }
+
+FLOW_FIELD = "discoverProductsFlowNameOrgValue"
+# The last line of the error when the flow is lost or not known. The build harness classes a failure by its last
+# line with a word such as "error", and retries by itself one that reads like a timeout (or holds "429", as a path
+# can). A retry would take the lost flow as the one to keep, so this line stays short, to survive wrapping.
+FLOW_NOT_KEPT = "Error: discover-products flow lost or unknown. Restore it, then rerun."
+
+
+def discover_products_flow(username: str, cwd: str, when: str) -> str:
+    """The discover-products flow in the org's Product Discovery settings, or "" when none is set."""
+    with tempfile.TemporaryDirectory(prefix="product-discovery-") as tmp:
+        result = subprocess.run(
+            ["sf", "project", "retrieve", "start", "--metadata", "Settings:ProductDiscovery",
+             "--target-org", username, "--target-metadata-dir", tmp, "--unzip", "--wait", "10", "--json"],
+            cwd=cwd, capture_output=True, text=True)
+        if result.returncode != 0:
+            raise CommandException(f"Reading the Product Discovery settings {when} the suite failed: {sf_error_detail(result)}")
+        # sf exits 0 for a component it cannot find and writes no file for it.
+        files = list(Path(tmp).rglob("ProductDiscovery.settings"))
+        if len(files) != 1:
+            raise CommandException(f"Expected one ProductDiscovery.settings in the retrieve {when} the suite, found {len(files)}.")
+        return (ET.parse(files[0]).getroot().findtext(f"{{*}}{FLOW_FIELD}") or "").strip()
 
 
 class ConfigureProductDiscoverySettings(BaseSalesforceTask):
@@ -114,7 +145,8 @@ class ConfigureProductDiscoverySettings(BaseSalesforceTask):
             on = option_flag(self.options.get(option), option, TaskOptionsError)
             toggle_vars += ["--variable", f"{variable}:{'true' if on else 'false'}"]
 
-        # After every option is read, so a refused one leaves no empty folder.
+        flow_before = discover_products_flow(org_name, str(repo_root), "before")
+        # After every option and the flow are read, so a failure there leaves no empty folder.
         out_path = robot_results_dir(repo_root / outputdir, suite_path)
         cmd = [
             sys.executable,
@@ -141,13 +173,33 @@ class ConfigureProductDiscoverySettings(BaseSalesforceTask):
             capture_output=True,
             text=True,
         )
+        failures = []
         if result.returncode != 0:
             self.logger.error("Robot stdout: %s", result.stdout)
             self.logger.error("Robot stderr: %s", result.stderr)
-            raise RuntimeError(
+            failures.append(
                 f"Configure product discovery settings test failed (exit code {result.returncode}). "
                 f"Check {out_path / 'log.html'} for details."
             )
+        # After a failed suite too: a retry would take a flow this run lost as the one to keep.
+        flow_after, kept = None, False
+        try:
+            flow_after = discover_products_flow(org_name, str(repo_root), "after")
+        except Exception as exc:
+            failures.append(f"Whether the discover-products flow is still {flow_before or 'empty'} is not known: {exc}")
+        else:
+            kept = flow_after == flow_before
+        if flow_after is not None and not kept:
+            failures.append(
+                "The discover-products flow in Product Discovery Settings changed while the Default Catalog was "
+                f"set: it was {flow_before or 'empty'} and is now {flow_after or 'empty'}. Before running "
+                "this task again, deploy a settings file with the flow you want: "
+                "skills/product-catalog-loading/references/browsing-setup.md, Select the flow and the procedure.")
+        if not kept:
+            failures.append(FLOW_NOT_KEPT)
+        if failures:
+            raise RuntimeError("\n".join(failures))
         self.logger.info(
-            "Product Discovery Settings configured: Default Catalog set to '%s'.", catalog
+            "Product Discovery Settings configured: Default Catalog set to '%s'; discover-products flow "
+            "still %s.", catalog, flow_after or "empty"
         )

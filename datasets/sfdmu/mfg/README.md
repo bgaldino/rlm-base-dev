@@ -37,6 +37,8 @@ loaded: twice on a finished qb org, and once in the build of a new one. On an or
 two rejected rows: the step `Create Service Contract`, because the core's flow it names was missing, and that step's dependency on
 `Work Order Completed`. The other rows loaded, also `Create Work Order`, whose flow was missing too. On the finished org, an order for
 a qb product on an account with no earlier orders got the same fulfillment steps as before the load (264, 2026-12-25).
+Since then, a load into an org without the named credential `RLM` leaves out
+[two steps and one dependency](en-US/mfg-dro/README.md#steps-that-need-a-named-credential).
 
 ## Plans and load order
 
@@ -108,8 +110,8 @@ posting rules Inactive again. The exceptions:
 - **The cost book is now `Standard Cost Book`,** as in qb. The load creates it with its 314 costs, makes it the default and links it to
   the standard price book. `MFG Cost Books` stays with its own 314 costs, no longer the default (264, 2026-12-25).
 - **Values that are now qb's:** the currency rates and the prices of `SUB` that follow them, the start date of the three price
-  adjustment schedules, and in `mfg-dro` the fallout rule's retries and the usage type of every step and step group. That last change was not run on an org
-  that already has the steps and their dependencies ([usage type](en-US/mfg-dro/README.md#usage-type)).
+  adjustment schedules, and in `mfg-dro` the fallout rule's retries and the usage type of every step and step group. The platform
+  accepted that last change on steps that already have dependencies (264, 2026-12-26; [usage type](en-US/mfg-dro/README.md#usage-type)).
 - **Records created once keep their old values.** For the billing treatments that matters:
   [set one field by hand](en-US/mfg-billing/README.md#billing-frequency).
 - **If that version was loaded over qb data,** it set the company name of the US legal entity and cleared the class and description of

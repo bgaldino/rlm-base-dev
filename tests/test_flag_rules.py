@@ -652,6 +652,8 @@ def runs(when, flags):
 def provided(path):
     """The name other metadata uses for the component this file is, or None."""
     parts = path.parts
+    if path.parent.name == "objects":
+        return None  # a stray file, such as .DS_Store: an object's own files are one folder down
     if "objects" in parts:
         sobject, rest = parts[parts.index("objects") + 1], parts[parts.index("objects") + 2]
         if rest == "fields":
@@ -752,6 +754,13 @@ class Scan(unittest.TestCase):
         moved = [str(f) for f in self.templates if not f.is_dir() and f.parent not in optional]
         self.assertEqual(moved, [], "a template folder moved: follow it here")
         self.assertGreater(len(self.known), 400)
+
+    def test_a_file_directly_under_objects_is_no_component(self):
+        folder = Path("unpackaged/x/objects")
+        self.assertIsNone(provided(folder / ".DS_Store"))
+        self.assertIsNone(provided(folder / "A__c" / ".DS_Store"))
+        self.assertEqual(provided(folder / "A__c" / "A__c.object-meta.xml"), "A__c")
+        self.assertEqual(provided(folder / "A__c" / "fields" / "B__c.field-meta.xml"), "A__c.B__c")
 
     def test_every_error_rule_is_scanned_or_says_why_not(self):
         self.assertEqual(ERRORS, {*SCANNED, *NOT_SCANNED})
