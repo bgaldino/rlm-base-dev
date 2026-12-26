@@ -300,9 +300,12 @@ def run(org: Org, objects: Optional[Sequence[str]], exclude: Iterable[str],
     names = candidate_objects(sobjects)
     if not names:  # every org has some, so this is a wrong answer: no empty bin, and no ground to refuse a name
         raise RecycleBinError("The global describe lists no object with a Recycle Bin")
+    # No org was seen to list two names that differ only in letter case. If one does, --objects takes one of the two,
+    # the one that the list of objects shows, and --exclude, compared in lower case, keeps both: each purges less.
     listed = {s["name"].lower(): s["name"] for s in sobjects}
     given = {"objects": list(objects or ()), "exclude": list(exclude)}
     unknown = [f"{name} (in {option})" for option in given for name in given[option] if name.lower() not in listed]
+    unknown = list(dict.fromkeys(unknown))
     if unknown:  # an --exclude that matches nothing would purge the object it was to keep
         raise ObjectNameError(f"For this user and API version, the org lists no object named {', '.join(unknown)}. "
                               "Nothing was purged")
@@ -310,8 +313,8 @@ def run(org: Org, objects: Optional[Sequence[str]], exclude: Iterable[str],
         names = list(dict.fromkeys(listed[name.lower()] for name in given["objects"]))
     else:
         log(f"Discovered {len(names)} objects with a Recycle Bin.")
-    excluded = {listed[name.lower()] for name in given["exclude"]}
-    names = [n for n in names if n not in excluded]
+    excluded = {name.lower() for name in given["exclude"]}
+    names = [n for n in names if n.lower() not in excluded]
     if not names:
         log("Every selected object is excluded. Nothing to do.")
         return 0

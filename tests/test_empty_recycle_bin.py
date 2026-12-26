@@ -16,6 +16,7 @@ import sys
 import tempfile
 from pathlib import Path
 from unittest import mock
+from urllib.parse import unquote
 
 REPO = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO))
@@ -74,7 +75,7 @@ class FakeOrg:
         for u in urls:
             assert "WHERE%20IsDeleted%20%3D%20true" in u, u
             assert u.startswith(f"v{self.api_version}/queryAll/?q="), u  # /query/ leaves out deleted records
-            name = u.split("FROM%20")[1].split("%20")[0]
+            name = unquote(u).split("FROM ")[1].split(" ")[0]
             assert self.lists(name), name
             if name == "NoIsDeleted":
                 out.append(answer(400, "INVALID_FIELD"))
@@ -415,6 +416,8 @@ def test_a_name_the_org_does_not_list_is_refused():
         (("--objects", "Account", "--exclude", "Acount"), "Acount (in exclude)"),
         (("--objects", "Acount"), "Acount (in objects)"),
         (("--objects", "Account,null"), "null (in objects)"),
+        (("--exclude", "Acount,Acount,ACOUNT,Acount"), "Acount (in exclude), ACOUNT (in exclude)"),
+        (("--objects", "Acount,Acount", "--exclude", "Acount"), "Acount (in objects), Acount (in exclude)"),
         (("--objects", "Acount,Quote,Qoute", "--exclude", "null,Account"), "Acount (in objects), Qoute (in objects), null (in exclude)"),
     ):
         for execute in ((), ("--execute",)):
@@ -423,6 +426,25 @@ def test_a_name_the_org_does_not_list_is_refused():
             code, out, err, _ = run_main(*args, *execute, org=org)
             assert code == 2 and err == f"ERROR: For this user and API version, the org lists no object named {said}. Nothing was purged\n", (args, execute, code, err)
             assert out == "Org: an-org (https://x.example)\n" and org.purge_calls == [], (args, execute, out)
+
+
+def test_two_listed_names_that_differ_only_in_letter_case():
+    # No org was seen to list such a pair. If one does, --exclude keeps both, and --objects takes one, which the preview shows.
+    for pair in (("Foo__c", "FOO__c"), ("Kite__c", "\u212aite__c")):  # the Kelvin sign: its lower case is k
+        typed = pair[0].lower()
+        for names in (pair, pair[::-1]):
+            def org():
+                return FakeOrg({n: [f"id of {n}"] for n in (*names, "Quote")})
+            for args in (("--exclude", typed), ("--exclude", typed, "--objects", f"{typed},Quote")):
+                used = org()
+                code, out, _, _ = run_main(*args, "--execute", org=used)
+                assert code == 0 and used.purge_calls == [["id of Quote"]], (names, args, out, used.purge_calls)
+                assert not any(f"  {n}: " in out for n in pair), (names, args, out)
+            _, seen, _, _ = run_main("--objects", typed, org=org())
+            used = org()
+            code, out, _, _ = run_main("--objects", typed, "--execute", org=used)
+            [shown] = [n for n in pair if f"  {n}: 1\n" in seen]
+            assert code == 0 and used.purge_calls == [[f"id of {shown}"]], (names, seen, used.purge_calls)
 
 
 def test_a_listed_object_without_a_bin_is_a_known_name():
