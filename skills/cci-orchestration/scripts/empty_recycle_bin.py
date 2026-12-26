@@ -10,8 +10,9 @@ Nothing restores a purged record. Without --execute this only counts them (a pre
 Run it as one plain command, with nothing chained or piped: no `; echo`, no `&&`, no `| tail`. A permission
 rule that allows this command refuses a chain that contains it, and the output itself says what the run did.
 
-Without --objects it covers every object that has a Recycle Bin. A misspelled --exclude name is
-ignored, and that object IS purged: run the preview and read its list before you add --execute.
+Without --objects it covers every object that has a Recycle Bin. A name in --objects or --exclude that the
+org does not list is refused, in any letter case, before anything is counted or purged, also in a preview.
+The output shows every object in the org's own spelling.
 
 --objects and --exclude choose which objects' own deleted records are purged. A child deleted together with
 its parent, such as a contact of a deleted account, is lost when the parent is purged, and cannot be restored.
@@ -25,10 +26,12 @@ others can read it.
 There is no "empty the whole bin" API call, so this finds the deleted Ids and passes them to the
 SOAP `emptyRecycleBin` call:
 
-1. Discover the objects from the global describe: `queryable` and `undeletable`. Skipped with --objects.
+1. Read the global describe once. It gives the objects, `queryable` and `undeletable`, and checks the names
+   in --objects and --exclude.
 2. Count the deleted rows of each with `queryAll ... WHERE IsDeleted = true`, 25 objects per request.
 3. Collect the Ids of the objects that have any.
-4. Purge them, 200 Ids per call, and count what could not be purged, naming up to five records per object.
+4. Purge them, 200 Ids per call, and count what could not be purged. Up to five of those records per object
+   are named, once every call for that object is done.
 
 The purge takes what is in the bin at that moment, also objects that were not in the preview's list. If a
 call fails partway, what was purged before it stays purged, and the totals up to that call are printed.
@@ -49,10 +52,11 @@ Exit codes:
      list, and are not purged), an object asked for by name got any answer but a count or a code named
      under 2 (its status and code are printed), or an API or network call failed or gave an incomplete
      answer, also because of an --api-version the org does not have
-  2  bad input (an object asked for by name that the org refuses to count with HTTP 400 and INVALID_TYPE,
-     INVALID_FIELD, INVALID_TYPE_FOR_OPERATION or MALFORMED_QUERY; a name that is not a plain object name;
-     an empty name in a list; a blank value; an option with a value given twice; an unknown or shortened
-     option), an sf CLI that is missing or cannot be run, no sign-in to the org, or no `requests` package
+  2  bad input (a name in --objects or --exclude that the org does not list; an object asked for by name that
+     the org refuses to count with HTTP 400 and INVALID_TYPE, INVALID_FIELD, INVALID_TYPE_FOR_OPERATION or
+     MALFORMED_QUERY; a name that is not a plain object name; an empty name in a list; a blank value; an option
+     with a value given twice; an unknown or shortened option), an sf CLI that is missing or cannot be run, no
+     sign-in to the org, or no `requests` package
 """
 
 import argparse
@@ -99,7 +103,8 @@ class RecycleBinError(RuntimeError):
 
 
 class ObjectNameError(RecycleBinError):
-    """The org refuses to count an object that was asked for by name, with one of the codes in REFUSALS."""
+    """A given name that the org does not list, or an object asked for by name that the org refuses to count, with
+    one of the codes in REFUSALS."""
 
 
 def chunked(items: Sequence, size: int) -> Iterable[Sequence]:
@@ -286,18 +291,21 @@ def purge(org: Org, ids: Sequence[str], tally: Dict[str, int]) -> List[dict]:
 
 def run(org: Org, objects: Optional[Sequence[str]], exclude: Iterable[str],
         execute: bool, log=print) -> int:
-    excluded = {e.lower() for e in exclude}
-    if objects:
-        first = {}
-        for name in objects:  # Account,account is one object; the first spelling stays
-            first.setdefault(name.lower(), name)
-        names = list(first.values())
+    sobjects = org.describe_global()
+    names = candidate_objects(sobjects)
+    if not names:  # every org has some, so this is a wrong answer: no empty bin, and no ground to refuse a name
+        raise RecycleBinError("The global describe lists no object with a Recycle Bin")
+    listed = {s["name"].lower(): s["name"] for s in sobjects}
+    given = {"objects": list(objects or ()), "exclude": list(exclude)}
+    unknown = [f"{name} (in {option})" for option in given for name in given[option] if name.lower() not in listed]
+    if unknown:  # an --exclude that matches nothing would purge the object it was to keep
+        raise ObjectNameError(f"The org lists no object named {', '.join(unknown)}. Nothing was purged")
+    if objects:  # in the org's own spelling, so Account,account is one object
+        names = list(dict.fromkeys(listed[name.lower()] for name in given["objects"]))
     else:
-        names = candidate_objects(org.describe_global())
-        if not names:  # every org has some, so this is no empty bin
-            raise RecycleBinError("The global describe lists no object with a Recycle Bin")
         log(f"Discovered {len(names)} objects with a Recycle Bin.")
-    names = [n for n in names if n.lower() not in excluded]
+    excluded = {listed[name.lower()] for name in given["exclude"]}
+    names = [n for n in names if n not in excluded]
     if not names:
         log("Every selected object is excluded. Nothing to do.")
         return 0
@@ -383,7 +391,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     p.add_argument("--objects", action=Once,
                    help="Comma-separated sObjects to purge; default is every object with a Recycle Bin")
     p.add_argument("--exclude", action=Once,
-                   help="Comma-separated sObjects whose own deleted records to keep; a misspelled name is ignored")
+                   help="Comma-separated sObjects whose own deleted records to keep")
     p.add_argument("--api-version", action=Once, help="API version, e.g. 68.0 (default: org's latest)")
     p.add_argument("--execute", action="store_true", help="Actually purge; without it this only counts")
     args = p.parse_args(argv)

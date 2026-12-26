@@ -33,8 +33,11 @@ allows this command refuses a chain that contains it, and the output itself says
   purged or not.
 - **The first line of the output** names the org and its URL, so you see which org the alias stands for. Leave that
   line out when you paste the output where others can read it.
-- **A misspelled `--exclude` name is ignored, and that object is purged.** The preview shows it in the list, so
-  read the list before you add `--execute`.
+- **A name in `--objects` or `--exclude` that the org does not list is refused**, in any letter case, also in a
+  preview: the script exits with 2, and the task purges nothing and logs a warning, or fails with `-o fatal true`. The
+  message names every such name. The list is the org's global describe, read once per run. A name that it lists but
+  that has no Recycle Bin is accepted, and excluding it changes nothing.
+- **The output shows the org's own spelling** of an object, not yours: `--objects account` is counted as `Account`.
 - **`--objects` and `--exclude` choose which objects' own deleted records are purged.** A child deleted together
   with its parent, such as a contact of a deleted account, is lost when the parent is purged, and cannot be
   restored. After a purge with `--exclude Contact`, and also after one with `--objects Account`, the contact of a
@@ -58,8 +61,8 @@ allows this command refuses a chain that contains it, and the output itself says
   no query), `INVALID_FIELD` (it has no `IsDeleted` field) or `INVALID_TYPE` (the org does not have it). On a bare
   org and on a full default build two objects do so, `IdeaComment` and `NetworkUserHistoryRecent`
   [Measured: 2026-12-25, 264].
-- **An object that you name** with `--objects` and that the org refuses with one of these four codes is exit
-  code 2. Any other answer that is not a count is exit code 1, with the status and code printed.
+- **An object that you name** with `--objects`, that the org lists, but whose count it refuses with one of these
+  four codes is exit code 2. Any other answer that is not a count is exit code 1, with the status and code printed.
 - **Another kind of org** (a template org, a Developer Edition org that is not a scratch org, an org with other
   products) may refuse with a code that the script does not know. The object then gets a `NOT COUNTED` line at
   every run, and on a scratch org step 35 of a build logs a warning. That is not a failed purge: the other
@@ -72,8 +75,9 @@ allows this command refuses a chain that contains it, and the output itself says
   deploy instead.
 
 Exit codes: 0 previewed, purged or nothing to do; 1 some records could not be purged, some objects could
-not be counted, or an API or network call failed or gave an incomplete answer; 2 bad input, one of the four
-codes above for an object that you name, an `sf` CLI that is missing or cannot be run, no sign-in, or no `requests` package.
+not be counted, or an API or network call failed or gave an incomplete answer; 2 bad input, a name that the org
+does not list, one of the four codes above for an object that you name, an `sf` CLI that is missing or cannot be run, no
+sign-in, or no `requests` package.
 
 ## When an answer is not complete
 
@@ -82,7 +86,8 @@ Each of these is a failure with exit code 1, never an empty bin or a purge that 
 - **A purge call that does not give exactly one result for each record it was sent**: one is missing, there twice, or
   for another record. That call has failed. None of its records is counted, although some may be purged, and the
   `Stopped at` line gives the totals of the calls before it.
-- **A describe that lists no object with a Recycle Bin.** Every org has some, so this is not an empty bin.
+- **A describe that fails, or that lists no object with a Recycle Bin.** Every org has some, so this is not an empty
+  bin, and it says nothing about the names that you gave.
 - **A count that is not a whole number of zero or more**, or fewer or more counts than objects.
 
 When a later call for the same object fails, the records that failed earlier are counted, but not named.
@@ -98,7 +103,8 @@ cci task run empty_recycle_bin --org <cci_alias> -o objects Account,Quote -o exe
 
 A blank `objects` or `exclude`, an empty list (`objects: []`), an empty name in a list, or a name that is not a plain
 object name fails the task before any request. So does a `$project_config` value that is not set, which CumulusCI turns into the name `None`. The
-task logs any later failure as a warning, unless you pass `-o fatal true`. Three things the task cannot see:
+task logs any later failure as a warning, a name that the org does not list included, unless you pass
+`-o fatal true`. Three things the task cannot see:
 
 - **`exclude:` or `objects:` with nothing after it in YAML** is null, and counts as left out: no exclusion, or every
   object. A list with every line commented out is the same.
