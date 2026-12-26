@@ -665,6 +665,16 @@ CHECKS = [
         deps=[], gating=True,
     ),
     dict(
+        name="query_erd",
+        cmd=["python", "tests/test_query_erd.py"],
+        # Offline: the data model lookup on small fixtures, and on the real data from its source and
+        # from the skill's copy. Its own check, because the offline suites must not run on docs/erds/:
+        # tests/test_pr_gate.py runs the gate on a path in there.
+        triggers=["tests/_harness.py", "tests/test_query_erd.py", "scripts/ai/query_erd.py", "docs/erds/",
+                  "skills/revenue-cloud-data-model/scripts/"],
+        deps=[], gating=True,
+    ),
+    dict(
         name="postman_collection",
         cmd=["python", "tests/test_validate_collection.py"],
         # Offline: validator rules on small fixture collections, and the checked-in collection
@@ -1461,7 +1471,6 @@ STDLIB_SUITES = [
     "tests/test_qb_multicurrency_data.py",
     "tests/test_qb_usage_orchestrate.py",
     "tests/test_qb_usage_report.py",
-    "tests/test_query_erd.py",
     "tests/test_record_action_helper.py",
     "tests/test_renewal_bucket_planner.py",
     "tests/test_rlm_apex_file.py",

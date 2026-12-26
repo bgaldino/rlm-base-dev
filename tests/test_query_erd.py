@@ -4,14 +4,18 @@
     python tests/test_query_erd.py
 
 Each case runs the tool as a person does, on two small data files, in a folder shaped like the repository or in one
-that holds only the tool and its data, as in the skill's folder.
+that holds only the tool and its data, as in the skill's folder. Two cases run on the real data.
 """
+import contextlib
+import importlib.util
+import io
 import json
 import shutil
 import subprocess
 import sys
 import tempfile
 from pathlib import Path
+from unittest import mock
 
 REPO = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO / "tests"))
@@ -19,6 +23,7 @@ sys.path.insert(0, str(REPO / "tests"))
 from _harness import Harness  # noqa: E402
 
 TOOL = REPO / "scripts/ai/query_erd.py"
+COPY = REPO / "skills/revenue-cloud-data-model/scripts/_shared"
 ERD, CLM = "erd-data.json", "contracts-erd-data.json"
 
 
@@ -49,7 +54,7 @@ def ask(tool, *args):
 
 
 def main():
-    h = Harness("query erd", expected=39)
+    h = Harness("query erd", expected=50)
     check = h.check
     with tempfile.TemporaryDirectory() as tmp:
         tmp = Path(tmp).resolve()
@@ -82,6 +87,19 @@ def main():
         code, out, _ = ask(repo, "--help")
         check("--help prints the commands and the exit codes", code == 0 and "relationships Product2" in out and "Exit 0" in out, out)
 
+        for args, words in ((["describe", "--", "Toy"], "BoxId"), (["path", "Toy", "--", "Lid"], "Path: Toy → Lid"),
+                            (["search", "--", "-x"], "No results for '-x'."), (["search", "--", "--target-org"], "'--target-org'")):
+            code, out, err = ask(repo, *args)
+            check(f"{args}: `--` ends the options and is no word itself", code == 0 and words in out and not err, out + err)
+        code, out, err = ask(repo, "search", "-x")
+        check("without `--` that word is refused", code == 2 and "unrecognized arguments: -x" in err and not out, out + err)
+
+        lost = tmp / "repo/skills/toy/scripts/_shared/query_erd.py"
+        lost.parent.mkdir(parents=True)
+        shutil.copy(TOOL, lost)
+        code, out, err = ask(lost, "stats")
+        check("a skill's copy without its data does not read the repository's", code == 2 and f"no {ERD} in {lost.parent} or " in err and not out, out + err)
+
         # The data beside the tool wins, so a skill's copy never reads another folder's files.
         place(repo.parent, {**BASE, "objects": {"Beside": obj("Toys")}})
         check("data beside the tool is read before docs/erds/", "not found" not in ask(repo, "describe", "Beside")[1])
@@ -102,6 +120,25 @@ def main():
             code, out, err = ask(bare, "stats")
             check(f"{label}: exit 2 with one message on stderr that names the file", code == 2 and not out and "cannot read the data" in err
                   and name in err and (name == CLM or CLM not in err) and "Traceback" not in err and len(err.splitlines()) == 1, out + err)
+            if base is None:
+                check(f"{label}: the message has both places that were looked in",
+                      f"{bare.parent} or {bare.parents[2] / 'docs/erds'}" in err, err)
+    spec = importlib.util.spec_from_file_location("query_erd_in_process", TOOL)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    for here in ("/", "/no-such-folder"):
+        out, err = io.StringIO(), io.StringIO()
+        with mock.patch.object(module, "HERE", Path(here)), contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = module.main(["stats"])
+        check(f"the tool alone in {here}, with no repository around it: exit 2, and the folder is named",
+              code == 2 and not out.getvalue() and err.getvalue().endswith(f"there is no {ERD} in {here}\n"), err.getvalue())
+
+    # The real data, so a refresh that the lookup refuses fails here. The number is the one that the files state.
+    for folder, tool in ((REPO / "docs/erds", TOOL), (COPY, COPY / "query_erd.py")):
+        stated = sum(json.loads((folder / name).read_text(encoding="utf-8"))["stats"]["totalObjects"] for name in (ERD, CLM))
+        code, out, err = ask(tool, "stats")
+        check(f"{tool.relative_to(REPO)} reads its data, and counts the objects that the files state",
+              code == 0 and not err and out.split("Total Objects:")[-1].split()[:1] == [str(stated)], out[:200] + err)
     return h.finish()
 
 

@@ -166,7 +166,7 @@ def script_findings(path, tree, options, skill_md):
 
 
 def file_findings(path, tree, skill, own, helpers, imports):
-    """(rule, message) for each rule the file breaks."""
+    """(rule, message) for each rule the file breaks. A file that is not in `own` is a listed tool."""
     calls = [n for n in ast.walk(tree) if isinstance(n, ast.Call)]
     defined, options = add_argument_calls(tree), option_names(tree)
     dests = [text(k.value) for n in defined for k in n.keywords if k.arg == "dest"]
@@ -193,7 +193,7 @@ def file_findings(path, tree, skill, own, helpers, imports):
                 path.stem in modules for file, modules in imports.items() if file != path):
             yield "main", ('it has no `if __name__ == "__main__":` block, and no other file in its skill\'s scripts/ imports it; '
                            "a skill's tests go in its tests/ folder")
-    if main or path.name == "__main__.py" or path.parent.name == SHARED or any(called(n).endswith("ArgumentParser") for n in calls):
+    if main or path.name == "__main__.py" or path not in own or any(called(n).endswith("ArgumentParser") for n in calls):
         yield from script_findings(path, tree, options, skill / "SKILL.md")
 
 

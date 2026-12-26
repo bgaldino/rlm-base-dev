@@ -901,6 +901,10 @@ def test_a_listed_tool():
     with toy({TOOL_COPY: "import statistics\n" + good, "skills/toy/scripts/statistics.py": ""}) as root, mock.patch.dict(
             lint.LISTED, {"toy": ("elsewhere/tool.py",)}):
         check("an import in a listed tool is no use of the skill's own module", ("skills/toy/scripts/statistics.py", "main") in run(root)[1])
+    nested = {f"skills/toy/scripts/pkg/_shared/{name}.py": "import json\n" for name in ("tool", "helper")}
+    with toy({TOOL_COPY: good, **nested}) as root, mock.patch.dict(lint.LISTED, {"toy": ("elsewhere/tool.py",)}):
+        found = run(root)[1]
+        check("a helper in another folder named _shared is no listed tool, whatever its name", not found, str(found))
     with toy() as root, mock.patch.dict(lint.LISTED, {"toy": ("elsewhere/tool.py",)}):
         check("a listed tool whose copy is missing is for the other check", run(root)[0] == 0 and TOOL_COPY not in every_script(root))
 
@@ -914,6 +918,6 @@ def test_every_script_in_skills_is_run():
 
 
 if __name__ == "__main__":
-    harness = Harness("script contract", expected=313)
+    harness = Harness("script contract", expected=314)
     check = harness.check
     sys.exit(harness.run_groups(globals()))

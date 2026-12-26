@@ -54,7 +54,8 @@ python scripts/ai/query_erd.py search "usage"             # fuzzy object/field s
 python scripts/ai/query_erd.py stats                      # domain counts summary
 ```
 
-It exits 0 with the answer, also when nothing was found, and 2 for a wrong command or data it cannot read.
+It exits 0 with the answer, also when nothing was found, and 2 with a message on stderr for a wrong command or data it cannot read.
+A word such as `-x` is read as an option and refused, unless `--` stands before it: `search -- -x`.
 
 **Data source:** `docs/erds/erd-data.json` and `docs/erds/contracts-erd-data.json`
 **Used by:** `skills/revenue-cloud-data-model/SKILL.md`
@@ -886,7 +887,7 @@ repository file. The link and anchor check in `analyze_agent_tooling.py` also co
 
 Runs the mechanical checks a change actually needs, and reports the status of **every**
 check — including the ones it skipped, and why. One command instead of remembering which
-of fifty-eight validators a given diff should have run.
+of fifty-nine validators a given diff should have run.
 
 ```bash
 python scripts/ai/pr_gate.py --base origin/main   # select from the diff vs a base ref
@@ -1139,7 +1140,7 @@ it the violation, because on a correct file a working rule and a blind one retur
 answer. This file is densely commented precisely because each setting matters, which is what
 made the first version of three separate guards vacuous.
 
-A full `--all` run is 58 checks. With 49 it took about 100 seconds, of which the branch-scope *suite*
+A full `--all` run is 59 checks. With 49 it took about 100 seconds, of which the branch-scope *suite*
 (`tests/test_branch_scope.py`) is about 14. A typical docs-only selection is about 7 seconds, most
 of it the two checks that then ran on every change: `release_refs`, which reads every tracked text
 file (about 3), and `agent_tooling`. Measured 2026-10-11, with twenty-five checks then, on a workstation where every
@@ -1154,7 +1155,7 @@ tracked text file, line breaks joined) about 16 seconds (measured 2026-12-19),
 `docs_entry_paths` about one (measured 2026-12-19), and `helper_imports` (it parses every
 `.py` file) about three (measured 2026-12-24).
 
-Verified by `tests/test_pr_gate.py` (1010 checks, throwaway repos, no network; it passes in a
+Verified by `tests/test_pr_gate.py` (1014 checks, throwaway repos, no network; it passes in a
 detached worktree too, because `skill_manifest` resolves this repo to the checkout it runs in),
 which drives the verdict rather than the helpers. Every mutation below is confirmed to fail the
 suite: a prefix trigger loosened to a substring match, a two-dot diff, a runtime failure

@@ -8,6 +8,7 @@
     query_erd.py path Product2 Invoice     # relationship path between two objects
     query_erd.py search usage              # objects and fields whose name contains the text
     query_erd.py stats                     # counts for each domain
+    query_erd.py search -- -x              # after `--`, a word may start with a dash
 
 It reads `erd-data.json` and `contracts-erd-data.json`: the two beside this file, or else those in the
 repository's `docs/erds/`. The data describes one release and no org.
@@ -47,9 +48,18 @@ def load_file(path):
     return data
 
 
+def data_folder():
+    """The folder of the data: this file's own, or else the repository's `docs/erds/`."""
+    places = [HERE, *(root / "docs" / "erds" for root in list(HERE.parents)[1:2])]
+    for place in places:
+        if (place / NAMES[0]).exists():
+            return place
+    raise ValueError(f"there is no {NAMES[0]} in {' or '.join(map(str, places))}")
+
+
 def load_erd():
     """The two data files as one."""
-    folder = HERE if (HERE / NAMES[0]).exists() else HERE.parents[1] / "docs" / "erds"
+    folder = data_folder()
     erd, clm = (load_file(folder / name) for name in NAMES)
     collisions = set(erd.get("objects", {})) & set(clm.get("objects", {}))
     if collisions:
