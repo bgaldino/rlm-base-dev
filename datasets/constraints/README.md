@@ -10,18 +10,19 @@ blob in the model's dataset directory; a `.cml` example does not deploy to an or
 |---|---|---:|---:|---|
 | QuantumBitBundle | `qb/QuantumBitBundle/` | 33 | 28 | `qb` |
 | Server2 | `qb/Server2/` | 41 | 40 | `qb` |
-| GeneratorSet | `mfg/genSet/` | 236 | 231 | `mfg` |
-| Fuel_Cell | `mfg/fuelCell/` | 15 | 14 | `mfg` |
+| RLM_MFG_GeneratorSet | `mfg/genSet/` | 236 | 231 | `mfg` |
+| RLM_MFG_Fuel_Cell | `mfg/fuelCell/` | 15 | 14 | `mfg` |
 
 All four also need `constraints_data`. Bundle provides the software bundle and
 virtual-quote cart rules; Server2 provides hardware configuration for QB-QRack-750.
-GeneratorSet configures `FESBA-FRD` and the switchgear, and has a cart rule: more than one
-generator set on a quote needs a switchgear. Fuel_Cell configures `FUCEL`. With `qb` and
+RLM_MFG_GeneratorSet configures `FESBA-FRD` and the switchgear, and has a cart rule: more than one
+generator set on a quote needs a switchgear. RLM_MFG_Fuel_Cell configures `FUCEL`. With `qb` and
 `mfg` both on, all four are active together, and QB-QRack-750 and QB-COMPLETE, configured
 again after the manufacturing import, gave the same lines and attributes as before it
-[Measured: 2026-12-25, 264, scratch]. There are no import, export, activation, deactivation, or compatibility
+[Measured: 2026-12-25, 264, scratch]. The build has no import, export, activation, deactivation, or compatibility
 steps for retired models, and no task of their own for the manufacturing ones: the generic
-tasks below take their directories.
+tasks below take their directories. An org that has the manufacturing models under their first
+names needs [one manual step](#move-an-org-to-the-renamed-manufacturing-models).
 
 ## Data layout
 
@@ -56,7 +57,7 @@ Use the generated [`prepare_constraints` flow reference](../../skills/cci-orches
 for current ordering, task options, and guards. The `constraints` flag controls
 metadata, permissions, and context setup. The independent `constraints_data` flag
 controls Robot settings, validation, import, and activation; model operations also
-require `qb` (QuantumBitBundle, Server2) or `mfg` (GeneratorSet, Fuel_Cell). The
+require `qb` (QuantumBitBundle, Server2) or `mfg` (RLM_MFG_GeneratorSet, RLM_MFG_Fuel_Cell). The
 transaction-processing seed runs when either constraint flag is on.
 
 Load the catalog and its product relationships before importing the model maps: `qb-pcm`
@@ -118,6 +119,8 @@ Remove `-o dry_run true` to apply. Import:
 
 1. Upserts the ExpressionSet by ApiName. Creating a Constraint ExpressionSet
    auto-provisions its backing definition and V1 versions; no ESD metadata is needed.
+   Its Name must also be new to the org: the platform refuses a second set with a Name
+   already in use (`DUPLICATE_VALUE`) [Measured: 2026-12-26, 264, scratch].
 2. Resolves the ExpressionSetDefinitionVersion and upserts its context association.
 3. Resolves polymorphic references and creates the new ESC associations.
 4. Deletes old ESC rows and uploads the blob **only when the new association set succeeds**.
@@ -141,9 +144,35 @@ cci task run manage_expression_sets --org <cci_alias> -o operation activate_vers
 ```
 
 Use the same sequence for the other models with their directory and version name
-(`Server2_V1`, `GeneratorSet_V1`, `Fuel_Cell_V1`). The manufacturing two need no
+(`Server2_V1`, `RLM_MFG_GeneratorSet_V1`, `RLM_MFG_Fuel_Cell_V1`). The manufacturing two need no
 `dataset_dirs`: their own files name every product and component. To run the build's own
 steps, set the flags in `cumulusci.yml` and run `cci flow run prepare_constraints --org <cci_alias>`.
+
+## Move an org to the renamed manufacturing models
+
+The manufacturing models were named `GeneratorSet` and `Fuel_Cell` at first. An import under the
+new names adds two models beside the old ones, and a product can be in only one active model. In
+an org that has the old ones, deactivate them first, then run the build's steps with the org's
+flags:
+
+```bash
+cci task run manage_expression_sets --org <cci_alias> -o operation deactivate_versions \
+    -o version_full_names "GeneratorSet_V1,Fuel_Cell_V1"
+cci flow run prepare_constraints --org <cci_alias>
+```
+
+Between the two commands these products have no rules. If you skip the first command, the flow
+stops at step 15: the platform refuses to activate the new versions and names the active model to
+deactivate. The old rules stay in force. Run both commands to recover.
+
+The old models are then inactive and unused. To remove one, delete its ExpressionSet; its version,
+definition, context link and association rows go with it:
+
+```bash
+sf data delete record --sobject ExpressionSet --where "ApiName='GeneratorSet'" --target-org <sf_alias_or_username>
+```
+
+Do the same for `Fuel_Cell`. The build does not bring a deleted model back. [Measured: 2026-12-26, 264, scratch, all of this section]
 
 ## Export
 
@@ -154,10 +183,10 @@ cci task run export_cml --org <cci_alias> \
 
 # The two manufacturing models
 cci task run export_cml --org <cci_alias> \
-    -o developer_name GeneratorSet -o version 1 \
+    -o developer_name RLM_MFG_GeneratorSet -o version 1 \
     -o output_dir datasets/constraints/mfg/genSet
 cci task run export_cml --org <cci_alias> \
-    -o developer_name Fuel_Cell -o version 1 \
+    -o developer_name RLM_MFG_Fuel_Cell -o version 1 \
     -o output_dir datasets/constraints/mfg/fuelCell
 ```
 
