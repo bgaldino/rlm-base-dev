@@ -11,8 +11,8 @@ Run it as one plain command, with nothing chained or piped: no `; echo`, no `&&`
 rule that allows this command refuses a chain that contains it, and the output itself says what the run did.
 
 Without --objects it covers every object that has a Recycle Bin. A name in --objects or --exclude that the
-org does not list is refused, in any letter case, before anything is counted or purged, also in a preview.
-The output shows every object in the org's own spelling.
+org does not list is refused before anything is counted or purged, also in a preview. Letter case does not
+matter: account is Account, and the output shows the org's own spelling.
 
 --objects and --exclude choose which objects' own deleted records are purged. A child deleted together with
 its parent, such as a contact of a deleted account, is lost when the parent is purged, and cannot be restored.
@@ -26,8 +26,8 @@ others can read it.
 There is no "empty the whole bin" API call, so this finds the deleted Ids and passes them to the
 SOAP `emptyRecycleBin` call:
 
-1. Read the global describe once. It gives the objects, `queryable` and `undeletable`, and checks the names
-   in --objects and --exclude.
+1. Read the global describe once, and look up the names in --objects and --exclude in it. Without --objects
+   it also gives the objects to cover: those that are `queryable` and `undeletable`.
 2. Count the deleted rows of each with `queryAll ... WHERE IsDeleted = true`, 25 objects per request.
 3. Collect the Ids of the objects that have any.
 4. Purge them, 200 Ids per call, and count what could not be purged. Up to five of those records per object

@@ -42,6 +42,8 @@ class EmptyRecycleBin(BaseTask):
         # and must stop it before any request. For the names only an absent option or None is the default:
         # a blank one would purge more than was asked for, so the script's own reader refuses it here too.
         # A blank boolean is false, which purges nothing.
+        # Only the org can tell that it has no such object: erb.run refuses that name inside the try, before
+        # anything is counted, and it follows `fatal` like every other failure that needs the org.
         objects = erb.object_names(self.options.get("objects"), "objects", TaskOptionsError)
         exclude = erb.object_names(self.options.get("exclude"), "exclude", TaskOptionsError)
         execute = option_flag(self.options.get("execute"), "execute", TaskOptionsError)

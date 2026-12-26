@@ -33,11 +33,14 @@ allows this command refuses a chain that contains it, and the output itself says
   purged or not.
 - **The first line of the output** names the org and its URL, so you see which org the alias stands for. Leave that
   line out when you paste the output where others can read it.
-- **A name in `--objects` or `--exclude` that the org does not list is refused**, in any letter case, also in a
-  preview: the script exits with 2, and the task purges nothing and logs a warning, or fails with `-o fatal true`. The
-  message names every such name. The list is the org's global describe, read once per run. A name that it lists but
-  that has no Recycle Bin is accepted, and excluding it changes nothing.
-- **The output shows the org's own spelling** of an object, not yours: `--objects account` is counted as `Account`.
+- **A name in `--objects` or `--exclude` that the org does not list is refused**, also in a preview: the script exits
+  with 2, and the task purges nothing and logs a warning, or fails with `-o fatal true`. The message names every such
+  name. The list is the org's global describe, read once per run.
+- **An older `--api-version` lists fewer objects**, so it can refuse a name that is spelled right. On one org,
+  version 50.0 listed 1,210 objects and 68.0 listed 2,710 [Measured: 2026-12-25, 264, scratch org].
+- **An object that the org lists, but that has no Recycle Bin**, passes this check. In `--exclude` without `--objects`
+  it changes nothing. In `--objects`, its count may still be refused, see below.
+- **Letter case does not matter:** `--objects account` is Account. The output shows the org's own spelling, not yours.
 - **`--objects` and `--exclude` choose which objects' own deleted records are purged.** A child deleted together
   with its parent, such as a contact of a deleted account, is lost when the parent is purged, and cannot be
   restored. After a purge with `--exclude Contact`, and also after one with `--objects Account`, the contact of a
