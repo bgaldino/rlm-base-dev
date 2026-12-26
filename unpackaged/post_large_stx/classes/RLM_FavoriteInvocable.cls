@@ -442,8 +442,8 @@ public with sharing class RLM_FavoriteInvocable {
         /**
          * Marks the quote's run Running, or refuses when a Running or Accepted row is newer
          * than the stale cutoff: a Large Deal save may still be adding lines after Accepted.
-         * FOR UPDATE makes a second request wait until the first commits, so it sees Running. On a quote with no row yet the query locks nothing, so the first
-         * row is inserted, never upserted: a second request that finds no row fails on the
+         * FOR UPDATE makes a second request wait until the first commits, so it sees Running.
+         * On a quote with no row yet the query locks nothing, so the first row is inserted, never upserted: a second request that finds no row fails on the
          * unique RLM_Quote_Id__c, even if the first has committed, rather than taking that
          * row over. An existing row is updated in place. A row with no status means no run.
          */
