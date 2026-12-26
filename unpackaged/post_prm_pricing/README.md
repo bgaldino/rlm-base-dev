@@ -33,9 +33,33 @@ pricing feature is active.
 - Decision table: `RLM_Channel_Program_Level_Partner`
 - Pricing procedure: `RLM_PRM_DISTI_Pricing_Procedure`
 - Flows: `RLM_Create_New_Quote`, `RLM_Update_Channel_Program_Member`
-- Permission set: `RLM_PRM_Pricing`
+- Permission sets: `RLM_PRM_Pricing`, `RLM_PRM_QuoteCreation`
 
-`RLM_PRM_Pricing` grants read/edit access to the 12 fields above.
+`RLM_PRM_Pricing` grants read/edit access to the 12 fields above. The build assigns
+it to the running user.
+
+`RLM_PRM_QuoteCreation` is for people who make quotes. It grants read on the two
+`Account` fields and read and edit on `Quote.RLM_Distributor_Account__c`, and
+nothing else. `prepare_personas` step 18 assigns it to the sales rep persona.
+
+This bundle's `RLM_Create_New_Quote`, the flow behind the **New Quote** button on an
+opportunity, replaces the one in `force-app`. It also sets the quote's partner and
+distributor from the account's reseller, with the access of the user who runs it. For a
+user with none of the three fields it fails on every account, one with no reseller
+included [Measured: 2026-12-26, 264, scratch]. Without only the account's distributor it
+fails on accounts that have a reseller [Measured: 2026-12-26, 264, scratch, manufacturing
+build only]. So give one of the two sets to everyone who uses the button.
+
+`RLM_PRM_QuoteCreation` is also enough to price the quote. With the procedure plan
+inactive, as a default build leaves it, distributor pricing doesn't run and the three
+`QuoteLineItem` fields stay blank. With the plan active, a sales rep with this set
+repriced a quote with a distributor, and pricing filled the three fields with the same
+values as for an administrator [Measured: 2026-12-26, 264, scratch, one quote line]. The rep
+can't see those fields; `RLM_PRM_Pricing` shows them.
+
+When the quote can't be created, the flow shows the platform's reason. Keep the two
+versions of the flow the same apart from the partner and the distributor:
+`tests/test_new_quote_flow.py` compares them.
 
 ## Context Mapping
 
@@ -132,4 +156,5 @@ record pages under `unpackaged/post_ux/`.
 
 PRM-specific ownership remains limited to PRM fields, context extensions,
 `RLM_Channel_Program_Level_Partner`, `RLM_PRM_DISTI_Pricing_Procedure`, PRM
-flows, `RLM_PRM_Pricing`, feature-scoped data overlays, and PRM pricing UX.
+flows, `RLM_PRM_Pricing`, `RLM_PRM_QuoteCreation`, feature-scoped data overlays, and
+PRM pricing UX.

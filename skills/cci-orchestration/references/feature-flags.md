@@ -3,7 +3,7 @@
 > **Auto-generated** by `scripts/ai/generate_cci_reference.py` from `cumulusci.yml`.  
 > Do not edit manually — re-run the script after changing `cumulusci.yml`.
 
-**53 feature flags**, **94 configuration values**, **29 YAML anchors** under `project.custom`.
+**53 feature flags**, **94 configuration values**, **30 YAML anchors** under `project.custom`.
 
 ---
 
@@ -52,10 +52,10 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 | `mfg_rebates` | `False` | 2 flow step(s) |
 | `payments` | `True` | 6 flow step(s) |
 | `pde` | `False` | — |
-| `personas` | `True` | 13 flow step(s) |
-| `prm` | `True` | 24 flow step(s) |
+| `personas` | `True` | 14 flow step(s) |
+| `prm` | `True` | 25 flow step(s) |
 | `prm_exp_bundle` | `False` | 2 flow step(s) |
-| `prm_pricing` | `True` | 16 flow step(s) |
+| `prm_pricing` | `True` | 17 flow step(s) |
 | `procedure_plan_definition_version_active` | `False` | — |
 | `procedureplans` | `True` | 6 flow step(s) |
 | `procedureplans_active` | `False` | 1 flow step(s) |
@@ -390,6 +390,7 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 - `prepare_personas` step 15 → `verify_personas_org_wide_defaults`
 - `prepare_personas` step 16 → `assign_permission_sets`
 - `prepare_personas` step 17 → `assign_permission_sets`
+- `prepare_personas` step 18 → `assign_permission_sets`
 
 ### `prm` (default: `True`)
 
@@ -413,6 +414,7 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 - `prepare_prm_pricing` step 5 → `activate_prm_expression_sets`
 - `prepare_prm_pricing` step 6 → `apply_procedure_plan_overlay`
 - `refresh_all_decision_tables` step 8 → `refresh_dt_prm_pricing`
+- `prepare_personas` step 18 → `assign_permission_sets`
 - `run_qb_extracts` step 12 → `extract_qb_prm_data`
 - `run_qb_extracts` step 14 → `extract_qb_prm_pricing_data`
 - `run_qb_idempotency_tests` step 13 → `test_qb_prm_idempotency`
@@ -439,6 +441,7 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 - `prepare_prm_pricing` step 5 → `activate_prm_expression_sets`
 - `prepare_prm_pricing` step 6 → `apply_procedure_plan_overlay`
 - `refresh_all_decision_tables` step 8 → `refresh_dt_prm_pricing`
+- `prepare_personas` step 18 → `assign_permission_sets`
 - `run_qb_extracts` step 14 → `extract_qb_prm_pricing_data`
 - `run_qb_idempotency_tests` step 15 → `test_qb_prm_pricing_idempotency`
 
@@ -957,6 +960,12 @@ These `project.custom` entries are YAML anchors (lists or maps) reused throughou
 *1 items:*
 
 - `RLM_PRM_Pricing`
+
+### `ps_prm_pricing_persona`
+
+*1 items:*
+
+- `RLM_PRM_QuoteCreation`
 
 ### `ps_quantumbit`
 

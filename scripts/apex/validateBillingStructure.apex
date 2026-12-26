@@ -1,6 +1,6 @@
-// Run after Pass 1 (insert) and before Pass 2/3 (activation).
+// Run after the whole billing data load and before activateBillingRecords.apex.
 // Fails if any BillingTreatment has null BillingPolicyId so we never activate with broken parent links.
-// Once BillingTreatments are Active, BillingPolicyId cannot be fixed without deactivating first.
+// A reload sets the policy on Draft treatments only. On an Active one, set BillingPolicyId by hand: the platform accepts it.
 
 // Apex cannot construct the abstract built-in Exception -- `new Exception(msg)` is a
 // compile error ("Type cannot be constructed: Exception"), which made this script fail
@@ -8,18 +8,19 @@
 public class BillingStructureException extends Exception {}
 
 List<BillingTreatment> missingPolicy = [
-    SELECT Id, Name
+    SELECT Id, Name, Status
     FROM BillingTreatment
     WHERE BillingPolicyId = null
 ];
 if (!missingPolicy.isEmpty()) {
     List<String> names = new List<String>();
     for (BillingTreatment bt : missingPolicy) {
-        names.add(bt.Name);
+        names.add(bt.Name + ' (' + bt.Status + ')');
     }
     throw new BillingStructureException(
         'BillingTreatment records must have BillingPolicyId set before activation. '
         + 'The following records have null BillingPolicyId: ' + String.join(names, ', ')
-        + '. Re-run Pass 1 (insert only) and ensure BillingPolicy.Name in the source resolves; do not run Pass 2/3 until this is fixed.'
+        + '. For Draft ones, check that the org has the policy named in the data plan and load the billing data again. '
+        + 'For Active ones, set BillingPolicyId by hand: a load does not change them.'
     );
 }

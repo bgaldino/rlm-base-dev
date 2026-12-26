@@ -314,6 +314,11 @@ project:
       # PRM pricing-specific permission sets
       - RLM_PRM_Pricing
 
+    ps_prm_pricing_persona: &ps_prm_pricing_persona
+      # The partner fields that creating a quote needs, for the salesrep persona. Not
+      # RLM_PRM_Pricing: prepare_personas step 18 says why.
+      - RLM_PRM_QuoteCreation
+
     ps_mfg_aaf: &ps_mfg_aaf
       # Manufacturing account forecasting permission sets
       - RLM_MFG_AAF
@@ -1449,7 +1454,7 @@ tasks:
 
   deploy_post_prm_pricing_permissionsets:
     group: Revenue Lifecycle Management
-    description: Deploy PRM pricing permission sets (RLM_PRM_Pricing) from unpackaged/post_prm_pricing/permissionsets.
+    description: Deploy PRM pricing permission sets (RLM_PRM_Pricing, RLM_PRM_QuoteCreation) from unpackaged/post_prm_pricing/permissionsets.
     class_path: cumulusci.tasks.salesforce.Deploy
     options:
       path: unpackaged/post_prm_pricing/permissionsets
@@ -3550,7 +3555,7 @@ tasks:
 
   test_qb_billing_idempotency:
     group: Data Management - Idempotency
-    description: "Idempotency test for qb-billing. Runs the 3-pass plan twice from source CSVs and asserts no record count increase. Extraction roundtrip is not used — Pass 2/3 filter on Status = 'Draft' so extracted CSVs would be empty after activation, breaking re-import. The loads set the filtered ledger rules Inactive: run activate_ledger_rule_filters afterwards."
+    description: "Idempotency test for qb-billing. Runs the 4-pass plan twice from source CSVs and asserts no record count increase. Extraction roundtrip is not used — Passes 2 to 4 filter on Status = 'Draft' so extracted CSVs would be empty after activation, breaking re-import. The loads set the filtered ledger rules Inactive: run activate_ledger_rule_filters afterwards."
     class_path: tasks.rlm_sfdmu.TestSFDMUIdempotency
     options:
       pathtoexportjson: *quantumbit_billing_dataset
@@ -5904,6 +5909,25 @@ flows:
         when: project_config.project__custom__personas and project_config.project__custom__docgen
         options:
           api_names: *ps_docgen
+          user_alias: salesrep
+      18:
+        # The New Quote button on an opportunity. With prm_pricing on, its flow fills the
+        # quote's partner and distributor from the account's reseller. The flow runs with the
+        # user's own access, so without these fields it failed for the persona on every
+        # account, one with no reseller included.
+        #
+        # RLM_PRM_QuoteCreation, not RLM_PRM_Pricing: the wider set
+        # also lets its holder change an account's reseller and distributor and the partner
+        # prices on a quote line, which making a quote does not need.
+        #
+        # Gated on prm and prm_pricing, which gate the bundle that ships the set and the
+        # fields. The flags are checked, not whether the set landed: running prepare_personas
+        # on its own needs deploy_post_prm_pricing run first (prepare_rlm_org runs it in
+        # prepare_prm, before prepare_personas).
+        task: assign_permission_sets
+        when: project_config.project__custom__personas and project_config.project__custom__prm and project_config.project__custom__prm_pricing
+        options:
+          api_names: *ps_prm_pricing_persona
           user_alias: salesrep
 
   run_qb_extracts:

@@ -61,7 +61,7 @@ Which SObject lives in which data plan, its externalId, operation, and upstream 
 | PricebookEntryDerivedPrice | 7-field composite | Upsert | 0 rows today; no delete step (todo 298) |
 | CostBookEntry | 3-field composite | Upsert | Matches on the traversal key; no delete step (todo 298) |
 
-## qb-billing (3 passes)
+## qb-billing (4 passes)
 
 | SObject | externalId | Operation | Pass | Notes |
 |---------|-----------|-----------|------|-------|
@@ -79,8 +79,10 @@ Which SObject lives in which data plan, its externalId, operation, and upstream 
 | PaymentRetryRuleSet | `Name` | Upsert | 1 | |
 | PaymentRetryRule | `PaymentGatewayErrorCategory;PaymentRetryRuleSet.Name;RetryIntervalType` | Upsert | 1 | |
 | BillingTreatmentItem | — | Update | 2 | Activate |
-| BillingTreatment | — | Update | 3 | Activate |
-| BillingPolicy | — | Update | 3 | Set DefaultBillingTreatmentId |
+| BillingPolicy | `Name` | Readonly | 3 | Every status, so an Active policy is found |
+| BillingTreatment | `Name` | Update | 3 | Set BillingPolicyId on Draft records |
+| BillingTreatment | `Name` | Readonly | 4 | Every status |
+| BillingPolicy | `Name` | Update | 4 | Set DefaultBillingTreatmentId on Draft records |
 
 `SequencePolicy` and `SeqPolicySelectionCondition` are not SFDMU objects: `create_sequence_policies` creates them through the Connect API from `SequencePolicies.json` (15 policies: 14 active, 7 regions × Invoice/CreditMemo, and one inactive example). Keep that task. From API 67.0 the dev guide documents creating, updating and deleting both objects through the sObject API, so a data tool could move them [Dev guide: sforce-api-objects-sequencepolicy] [Dev guide: sforce-api-objects-seqpolicyselectioncondition]. The dev guide's field table still shows `DateStampFormat` and `IncrementByNumber` without Create, but on 264 the describe marks only `Prefix` and `Suffix` as not createable [Repo: scripts/erd/schema_diff/264-schema.json]. [Open: insert one policy and one condition that way, then post an invoice it should number]
 

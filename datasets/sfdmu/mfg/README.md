@@ -19,16 +19,14 @@ q3 was then loaded into the same org, and these plans twice more: no value of q3
 In one build of a new org with all three sets (264, 2026-12-25), the values of these plans and of qb's five matching plans
 were the same as after adding these plans to a finished qb org. A build runs the ledger step itself.
 
-**Load qb first.** The other order was run once, with manufacturing's billing records already Active (264, 2026-12-25). The shared
-values and the record Ids came out as planned, but qb's billing load left 12 of its billing treatments with no billing policy: Advance
-and Arrears for the six regions other than the US. `activate_billing_records` then made them Active. This is a defect in the
-`qb-billing` plan, with or without these plans: its last pass sets the policy, and cannot find one that is already Active. The load
-still succeeds, and loading qb again does not help.
+**Load qb first where you can:** a build does, and that order has been run most. The other order works too: it was run once, with
+manufacturing's billing records already Active, and the shared values and the record Ids came out as planned (264, 2026-12-25).
+An org loaded that way with an older `qb-billing` has 12 billing treatments with no billing policy, Advance and Arrears for the
+six regions other than the US; today's plan sets it (264, 2026-12-26). To find them, run
+`cci task run validate_billing_structure --org <cci_alias>`. On a treatment that is still Draft, loading qb's billing data again sets the
+policy. On an Active one, set `Billing Policy - Advance` or `Billing Policy - Arrears` by hand; the platform accepts that (tried on one).
 
-If manufacturing is already in the org, run `cci task run validate_billing_structure --org <cci_alias>` after qb's billing load. It
-fails and names the treatments; ignore its advice to load again. Set `Billing Policy - Advance` on the Advance ones and
-`Billing Policy - Arrears` on the Arrears ones by hand, which the platform accepts on an Active treatment (tried on one), and run it
-again: it passes when none is left. Then run the ledger step, because qb's billing load sets the six ledger rules Inactive too.
+After qb's billing load, run the ledger step, because that load sets the six ledger rules Inactive too.
 
 `python scripts/ai/check_sfdmu_layering.py --list` prints any field on which two sets differ.
 
@@ -37,6 +35,8 @@ loaded: twice on a finished qb org, and once in the build of a new one. On an or
 two rejected rows: the step `Create Service Contract`, because the core's flow it names was missing, and that step's dependency on
 `Work Order Completed`. The other rows loaded, also `Create Work Order`, whose flow was missing too. On the finished org, an order for
 a qb product on an account with no earlier orders got the same fulfillment steps as before the load (264, 2026-12-25).
+Since then, a load into an org without the named credential `RLM` leaves out
+[two steps and one dependency](en-US/mfg-dro/README.md#steps-that-need-a-named-credential).
 
 ## Plans and load order
 
@@ -108,8 +108,8 @@ posting rules Inactive again. The exceptions:
 - **The cost book is now `Standard Cost Book`,** as in qb. The load creates it with its 314 costs, makes it the default and links it to
   the standard price book. `MFG Cost Books` stays with its own 314 costs, no longer the default (264, 2026-12-25).
 - **Values that are now qb's:** the currency rates and the prices of `SUB` that follow them, the start date of the three price
-  adjustment schedules, and in `mfg-dro` the fallout rule's retries and the usage type of every step and step group. That last change was not run on an org
-  that already has the steps and their dependencies ([usage type](en-US/mfg-dro/README.md#usage-type)).
+  adjustment schedules, and in `mfg-dro` the fallout rule's retries and the usage type of every step and step group. The platform
+  accepted that last change on steps that already have dependencies (264, 2026-12-26; [usage type](en-US/mfg-dro/README.md#usage-type)).
 - **Records created once keep their old values.** For the billing treatments that matters:
   [set one field by hand](en-US/mfg-billing/README.md#billing-frequency).
 - **If that version was loaded over qb data,** it set the company name of the US legal entity and cleared the class and description of

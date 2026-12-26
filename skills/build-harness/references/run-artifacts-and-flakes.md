@@ -60,7 +60,7 @@ formatting (trailing newline, non-ASCII escapes).
 
 ## Resumable UI flakes on fresh orgs
 
-These Robot-backed steps have failed on a freshly created `ent-sb0` org and then passed on `resume` with no change. The harness classed each failure `unknown`, so `run_summary.json` recommends `resume`. Resume once before investigating; if the same step fails again, open its Robot log and treat it as a real failure.
+These Robot-backed steps have failed on a freshly created `ent-sb0` org and then passed on `resume` with no change. The harness classed each failure `unknown`, so `run_summary.json` recommends `resume`. Resume once before investigating; if the same step fails again, open its Robot log and treat it as a real failure. Do not resume `configure_product_discovery_settings` yet when its error ends by saying that the discover-products flow is lost or unknown: read the flow and restore it first, because the next run takes the flow it finds as the one to keep.
 
 | Step | Robot task | Symptom in `scenario.log` | Seen |
 |------|------------|---------------------------|------|

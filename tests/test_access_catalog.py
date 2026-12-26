@@ -965,6 +965,33 @@ class ShippedSetsTest(unittest.TestCase):
             if runs(assigned[0], flags):
                 self.assertTrue(runs(at["deploy_post_docgen"][0], flags), flags)
 
+    def test_the_sales_rep_persona_gets_the_quote_creation_set_exactly_when_partner_pricing_is_on(self):
+        """Without it the New Quote button fails for the persona. RLM_PRM_Pricing, which also lets its holder
+        change an account's reseller and a line's partner prices, stays with the running user."""
+        steps = list(self._build_steps())
+        at = {name: [i for i, (task, _, _) in enumerate(steps) if task == name]
+              for name in ("deploy_post_prm_pricing_permissionsets", "create_personas_sales_rep_user")}
+        self.assertEqual([len(v) for v in at.values()], [1, 1])
+        given = {}
+        for i, (task, options, _) in enumerate(steps):
+            if options.get("user_alias") == "salesrep":
+                for name in ac._step_assigns(task, options, self.cci["tasks"], self.sets, task)[1]:
+                    given.setdefault(name, []).append(i)
+        self.assertNotIn("RLM_PRM_Pricing", given)
+        self.assertEqual(len(given.get("RLM_PRM_QuoteCreation", [])), 1, "the persona user is not given the set once")
+        step = given["RLM_PRM_QuoteCreation"][0]
+        self.assertLess(max(at["deploy_post_prm_pricing_permissionsets"] + at["create_personas_sales_rep_user"]), step)
+
+        def runs(index, flags):
+            return ac.evaluate_when(steps[index][2], {**self.cci["project"]["custom"], **flags}, ORG) is True
+        needed = {"personas", "prm", "prm_pricing"}
+        names = sorted(set(re.findall(r"project__custom__(\w+)", steps[step][2] or "")) | needed)
+        for values in itertools.product((False, True), repeat=len(names)):
+            flags = dict(zip(names, values))
+            self.assertEqual(runs(step, flags), all(flags[n] for n in needed), flags)
+            if runs(step, flags):
+                self.assertTrue(runs(at["deploy_post_prm_pricing_permissionsets"][0], flags), flags)
+
     def test_the_build_support_bundle_deploys_on_every_build_and_post_utils_once(self):
         where = [(f, n, s.get("when")) for f, flow in self.cci["flows"].items()
                  for n, s in (flow.get("steps") or {}).items()

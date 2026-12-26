@@ -10,7 +10,7 @@ failure mode differs by operation. Check before re-running:
 
 | Operation | Re-run into a used org |
 |-----------|------------------------|
-| `Upsert` / `Update` | ✅ No duplicates — matches on externalId (qb-pcm, qb-billing, qb-tax). ⚠️ Not the same as "the change applies": objects carrying `skipExistingRecords: true` (for example qb-billing's payment terms and items, billing policies, treatments and treatment items, and `ProcedurePlanSection` in procedure-plans) skip matched rows entirely in that pass, so a **correction** to existing data silently does not land unless a later pass writes it (qb-billing's passes 2 and 3 update only Draft policies, treatments and treatment items). |
+| `Upsert` / `Update` | ✅ No duplicates — matches on externalId (qb-pcm, qb-billing, qb-tax). ⚠️ Not the same as "the change applies": objects carrying `skipExistingRecords: true` (for example qb-billing's payment terms and items, billing policies, treatments and treatment items, and `ProcedurePlanSection` in procedure-plans) skip matched rows entirely in that pass, so a **correction** to existing data silently does not land unless a later pass writes it (qb-billing's passes 2 to 4 update only Draft policies, treatments and treatment items). |
 | `Insert`, **no** `deleteOldData` | ⛔ **Duplicates every row.** No matching happens at all. |
 | `Insert` + `deleteOldData: true` | ⛔ Blocked when live records reference the design-time rows it must delete first |
 

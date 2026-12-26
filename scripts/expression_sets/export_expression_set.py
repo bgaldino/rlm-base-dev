@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Export a BRE Expression Set definition to a JSON file (read-only).
+r"""Export a BRE Expression Set definition to a JSON file (read-only).
 
 GETs the full Connect definition for one expression set
 (``connect/business-rules/expression-set/{9QL}``) and writes it to a file (or
@@ -17,7 +17,12 @@ the version id, so it is left intact here.)
 
 Auth is delegated to the ``sf`` CLI (see ``_client.py``) — no tokens are handled
 here. ``--target-org`` is the *SF CLI* alias, never the CCI alias. Read-only.
-Pinned to Release 262 / v67.0.
+
+Org access: reads.
+
+Exit codes: 0 exported, also when ``--with-labels`` found the set's definition but could not read its labels (a line
+on stderr says so); 1 another call failed, the org has no such set, or the ``--out`` file cannot be written; 2 wrong
+options, no ``sf`` CLI, or no connection or sign-in to the org.
 
 Usage
 -----
@@ -46,7 +51,9 @@ from scripts.expression_sets._client import (  # noqa: E402
     Transport,
     connect_get,
     eprint,
+    exit_code,
 )
+from scripts.expression_sets._options import OneOrg  # noqa: E402
 from scripts.expression_sets._payload import (  # noqa: E402
     normalize_html_entities,
     strip_readonly_fields,
@@ -72,11 +79,10 @@ def fetch_definition(es_id, target_org, api_version):
 
 
 def main(argv=None) -> int:
-    parser = argparse.ArgumentParser(
-        description="Export a BRE Expression Set definition to JSON. Read-only.",
-    )
+    parser = argparse.ArgumentParser(description=__doc__,
+                                     formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument(
-        "--target-org", required=True,
+        "--target-org", action=OneOrg, required=True,
         help="SF CLI alias/username (e.g. rlm-base__beta) — NOT the CCI alias.",
     )
     ident = parser.add_mutually_exclusive_group(required=True)
@@ -111,7 +117,7 @@ def main(argv=None) -> int:
         definition = fetch_definition(es_id, args.target_org, args.api_version)
     except (ExpressionSetClientError, ResolveError) as exc:
         eprint(f"Error: {exc}")
-        return 1
+        return exit_code(exc)
 
     if args.for_import:
         definition = normalize_html_entities(strip_readonly_fields(definition))
@@ -128,7 +134,7 @@ def main(argv=None) -> int:
                 version_number=version.get("versionNumber"))
         except (ExpressionSetClientError, ResolveError) as exc:
             eprint(f"Error: could not read step labels: {exc}")
-            return 1
+            return exit_code(exc)
         definition = dict(definition, labels=labels)
         eprint(f"Added {len(labels)} step label(s) from the first version.")
 

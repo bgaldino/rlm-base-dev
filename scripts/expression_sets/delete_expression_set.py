@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Delete a whole BRE Expression Set, or one version (DESTRUCTIVE, MUTATING).
+r"""Delete a whole BRE Expression Set, or one version (DESTRUCTIVE, MUTATING).
 
 Two modes:
 
@@ -22,8 +22,12 @@ REQUIRED to actually delete (there is no separate ``--dry-run`` flag; absence of
 Quick Rule 8 — delete only disposable clones, never a shipped procedure.
 
 Auth is delegated to the ``sf`` CLI (see ``_client.py``) — no tokens handled
-here. ``--target-org`` is the *SF CLI* alias, never the CCI alias. Pinned to
-Release 262 / v67.0.
+here. ``--target-org`` is the *SF CLI* alias, never the CCI alias.
+
+Org access: deletes.
+
+Exit codes: 0 deleted or previewed; 1 refused, a call failed, or the org has no such set or version; 2 wrong options,
+no ``sf`` CLI, or no connection or sign-in to the org. A connection or sign-in lost after a write was sent gives 1.
 
 Usage
 -----
@@ -52,9 +56,11 @@ from scripts.expression_sets._client import (  # noqa: E402
     ExpressionSetClientError,
     Transport,
     eprint,
+    exit_code,
 )
 from scripts.expression_sets._guards import null_rank_delete_refusal  # noqa: E402
 from scripts.expression_sets._lifecycle import LifecycleEngine, LifecycleError  # noqa: E402
+from scripts.expression_sets._options import OneOrg  # noqa: E402
 from scripts.expression_sets._resolve import (  # noqa: E402
     ResolveError,
     resolve_definition_id,
@@ -64,12 +70,10 @@ from scripts.expression_sets._resolve import (  # noqa: E402
 
 
 def main(argv=None) -> int:
-    parser = argparse.ArgumentParser(
-        description="Delete a whole BRE Expression Set or one version. DESTRUCTIVE "
-                    "(preview by default; --confirm REQUIRED to delete).",
-    )
+    parser = argparse.ArgumentParser(description=__doc__,
+                                     formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument(
-        "--target-org", required=True,
+        "--target-org", action=OneOrg, required=True,
         help="SF CLI alias/username (e.g. rlm-base__beta) — NOT the CCI alias.",
     )
     parser.add_argument("--expression-set", dest="es_api_name", required=True,
@@ -122,7 +126,7 @@ def main(argv=None) -> int:
 
     except (ExpressionSetClientError, ResolveError, LifecycleError) as exc:
         eprint(f"\nFAILED: {exc}")
-        return 1
+        return exit_code(exc, transport)
 
     if preview:
         eprint("\n[preview] No deletion performed. Re-run with --confirm to delete.")
