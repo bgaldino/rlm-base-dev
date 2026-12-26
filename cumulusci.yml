@@ -2355,8 +2355,9 @@ tasks:
       Insert manufacturing rebate data (mfg-rebates): one program with its member, payout periods, rebate type
       and tiers. Run after deploy_post_manufacturing_rebates. Stops before loading anything when the org lacks the
       calculation job that the rebate type names, or has two accounts named Acme or two programs of the plan's
-      name. Then compares every value sent with the org. It loads no transaction journals; see
-      create_test_rebate_journal.
+      name. Then compares each record with the org: every column that the plan's queries name, and the records it
+      looks up, except the member's ship-to account, the type's unit of measure and the tier's product, which are blank in
+      the plan. It loads no transaction journals; see create_test_rebate_journal.
     class_path: tasks.rlm_rebates_load.LoadRebatesData
     options:
       pathtoexportjson: *mfg_rebates_dataset
@@ -2583,8 +2584,9 @@ tasks:
     group: Revenue Lifecycle Management
     description: >
       Deploy the rebate field mappings, then the rebate calculation job (unpackaged/post_manufacturing_rebates).
-      Leaves a job alone that is Active and equal to the file. Replaces one that differs; if that fails and the org's own was
-      Active, puts it back Active. Run after deploy_post_manufacturing_settings turns Rebates on; the running user needs
+      Leaves a job alone that is Active and holds every value of the file. Replaces one that differs; if that fails or is
+      interrupted and the org's own was Active, puts it back Active.
+      Run after deploy_post_manufacturing_settings turns Rebates on; the running user needs
       RLM_MFG_scratch.
     class_path: tasks.rlm_dpe_definition.DeployDpeBundle
     options:

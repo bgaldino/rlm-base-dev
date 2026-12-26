@@ -5,6 +5,7 @@
 Needs CumulusCI and PyYAML. Run: python tests/test_rebates.py
 """
 import csv
+import itertools
 import json
 import logging
 import re
@@ -30,6 +31,7 @@ import tasks.rlm_dpe_definition as dpe  # noqa: E402
 
 tasks.__path__ = TASKS_PATH
 import tasks.rlm_rebates_load as load  # noqa: E402
+import tasks.rlm_checked_load as load_base  # noqa: E402
 
 from cumulusci.core.config import ScratchOrgConfig  # noqa: E402
 
@@ -42,6 +44,7 @@ SCRIPT = REPO / "scripts/apex/createTestRebateJournal.apex"
 JOB = JOB_FILE.name.split(".")[0]
 FILE = JOB_FILE.read_text(encoding="utf-8")
 CCI = yaml.safe_load((REPO / "cumulusci.yml").read_text(encoding="utf-8"))
+USER = "user@example.test"
 ACTIVE, INACTIVE = "<status>Active</status>", "<status>Inactive</status>"
 REFUSED = "You can't edit an active Data Processing Engine definition. Deactivate this definition and try again."
 
@@ -72,17 +75,25 @@ class FakeOrg:
     """Plays `sf project retrieve/deploy` with the platform's rule for a definition, measured on 264 (2026-12-26):
     over an Active one, anything Active is refused, and an Inactive one changes the status and nothing else."""
 
-    def __init__(self, text, fail=(), retrieve_fail=(), after=None):
+    def __init__(self, text, fail=(), retrieve_fail=(), retrieve_empty=(), query="", interrupt=(), unfinished=(), after=None):
         self.text, self.fail, self.retrieve_fail, self.after = text, set(fail), set(retrieve_fail), after
-        self.sent, self.others, self.retrieves = [], [], 0
+        self.retrieve_empty, self.query, self.interrupt = set(retrieve_empty), query, set(interrupt)
+        self.unfinished, self.running = set(unfinished), None  # a deploy that lands when the next one starts
+        self.sent, self.others, self.retrieves, self.argvs = [], [], 0, []
 
     def run(self, argv, **_kw):
         answer = lambda code, message="": subprocess.CompletedProcess(argv, code, json.dumps({"message": message}), "")
+        self.argvs.append(argv)
+        if argv[1:3] == ["data", "query"]:
+            assert f"DeveloperName = '{JOB}'" in argv[argv.index("--query") + 1]
+            records = [{"Id": "x"}] if self.text is not None else []
+            return answer(1, "query refused") if self.query == "fails" else subprocess.CompletedProcess(
+                argv, 0, self.query or json.dumps({"status": 0, "result": {"records": records}}), "")
         if argv[1:3] == ["project", "retrieve"]:
             self.retrieves += 1
             if self.retrieves in self.retrieve_fail:
                 return answer(1, "retrieve refused")
-            if self.text is not None:
+            if self.text is not None and self.retrieves not in self.retrieve_empty:
                 folder = Path(argv[argv.index("--target-metadata-dir") + 1]) / "unpackaged/batchCalcJobDefinitions"
                 folder.mkdir(parents=True)
                 (folder / f"{JOB}.batchCalcJobDefinition").write_text(self.text, encoding="utf-8")
@@ -97,22 +108,32 @@ class FakeOrg:
         sent = source.read_text(encoding="utf-8")
         assert f"<members>{JOB}</members>" in (bundle / "package.xml").read_text()
         self.sent.append(sent)
+        if self.running:
+            self.store(self.running)
+            self.running = None
+        if len(self.sent) in self.unfinished:
+            self.running = sent
+            return answer(69, "still running")
         if len(self.sent) in self.fail:
             return answer(1, "deploy refused")
         if self.text and ACTIVE in self.text:
             if ACTIVE in sent:
                 return answer(1, REFUSED)
-            self.text = self.text.replace(ACTIVE, INACTIVE)
-        else:
-            self.text = sent
+        self.store(sent)
         if self.after:
             self.after(self)
+        if len(self.sent) in self.interrupt:
+            raise KeyboardInterrupt
         return answer(0)
+
+
+    def store(self, sent):
+        self.text = self.text.replace(ACTIVE, INACTIVE) if self.text and ACTIVE in self.text else sent
 
 
 def deploy(org, path=BUNDLE):
     task = dpe.DeployDpeBundle.__new__(dpe.DeployDpeBundle)
-    task.org_config = types.SimpleNamespace(username="user@example.test")
+    task.org_config = types.SimpleNamespace(username=USER, access_token="00Dxx0000000001!TOKEN")
     task.project_config = types.SimpleNamespace(project__package__api_version="68.0")
     task.options, messages = {"path": str(path)}, []
     task.logger = logging.getLogger(f"rebates{id(task)}")
@@ -123,7 +144,7 @@ def deploy(org, path=BUNDLE):
     with mock.patch.object(subprocess, "run", side_effect=org.run):
         try:
             task._run_task()
-        except Exception as exc:  # noqa: BLE001
+        except (Exception, KeyboardInterrupt) as exc:  # noqa: BLE001
             return exc, "\n".join(messages)
     return None, "\n".join(messages)
 
@@ -192,7 +213,7 @@ def test_a_body_that_reads_back_wrong_is_undone():
 
 
 def test_a_failed_restore_says_the_job_is_inactive():
-    org = FakeOrg(as_the_org_returns_it(EDITED), fail={2, 3})
+    org = FakeOrg(as_the_org_returns_it(EDITED), fail={2, 4})
     error, _ = deploy(org)
     assert "could not be put back" in str(error) and "it is now Inactive" in str(error), error
     org.fail = set()
@@ -204,7 +225,7 @@ def test_a_new_body_that_cannot_be_undone_is_said_to_be_active():
         if len(org.sent) == 2:
             org.text = org.text.replace("<label>Program Rebate Type</label>", "<label>Something else</label>")
 
-    error, _ = deploy(FakeOrg(as_the_org_returns_it(EDITED), fail={3}, after=spoil))
+    error, _ = deploy(FakeOrg(as_the_org_returns_it(EDITED), fail={3, 4}, after=spoil))
     assert "it is now Active, with content" in str(error) and "will run until" not in str(error), error
 
 
@@ -224,6 +245,143 @@ def test_an_unknown_end_state_is_said_to_be_unknown():
     org = FakeOrg(as_the_org_returns_it(EDITED), fail={2}, retrieve_fail={2, 3})
     error, _ = deploy(org)
     assert "unknown" in str(error) and "may be Inactive" in str(error), error
+    assert org.text == as_the_org_returns_it(EDITED), "it was put back all the same"
+    error, _ = deploy(FakeOrg(as_the_org_returns_it(EDITED), fail={2, 4}, retrieve_fail={2, 3}))
+    assert "restore deploy failed" in str(error) and "may be Inactive" in str(error), error
+
+
+def test_every_sf_call_targets_the_username():
+    org = FakeOrg(as_the_org_returns_it(EDITED))
+    assert deploy(org)[0] is None
+    created = FakeOrg(None)
+    assert deploy(created)[0] is None
+    argvs = org.argvs + created.argvs
+    assert {argv[1] for argv in argvs} == {"project", "data"} and len(argvs) > 8
+    assert all(argv[argv.index("--target-org") + 1] == USER and "TOKEN" not in " ".join(argv) for argv in argvs)
+
+
+def test_a_failing_first_retrieve_deploys_nothing():
+    held = as_the_org_returns_it(EDITED)
+    org = FakeOrg(held, retrieve_fail={1})
+    error, _ = deploy(org)
+    assert "retrieve refused" in str(error) and "Nothing was deployed" in str(error), error
+    assert org.sent == org.others == [] and org.text == held
+
+
+def test_a_retrieve_without_a_file_is_not_an_absent_job():
+    for held in (as_the_org_returns_it(EDITED), as_the_org_returns_it(EDITED).replace(ACTIVE, INACTIVE)):
+        org = FakeOrg(held, retrieve_empty={1})
+        error, log = deploy(org)
+        assert "is on the org, but the retrieve returned no file" in str(error) and "Nothing was deployed" in str(error)
+        assert org.sent == org.others == [] and org.text == held and "creating" not in log
+    for answer, said in (("fails", "query refused"), ("not json", "could not be read"), ("{}", "could not be read")):
+        org = FakeOrg(None, query=answer)
+        error, _ = deploy(org)
+        assert isinstance(error, dpe.CommandException) and said in str(error) and org.sent == org.others == [], error
+
+
+def test_an_unread_state_is_put_back_from_the_copy_in_hand():
+    for lost in ({"retrieve_fail": {2}}, {"retrieve_empty": {2}}):
+        held = as_the_org_returns_it(EDITED)
+        org = FakeOrg(held, fail={2}, **lost)
+        error, _ = deploy(org)
+        assert "replace deploy failed" in str(error) and "as it was before this run, Active" in str(error), error
+        assert org.sent[-1] == held and org.text == held
+
+
+def test_a_new_body_is_not_taken_for_the_old_one():
+    # The org's copy lacks an element that the file uses: only the file's own names tell the two apart.
+    held = re.sub(r"\s*<decimalPlaces>.*?</decimalPlaces>", "", FILE)
+    assert held != FILE and "decimalPlaces" not in held
+    org = FakeOrg(held, retrieve_fail={2})
+    error, _ = deploy(org)
+    assert "retrieve refused" in str(error) and "as it was before this run, Active" in str(error), error
+    assert org.text == held, "the org's own copy is back"
+
+
+def test_a_deactivation_that_outlasts_the_wait_is_still_undone():
+    held = as_the_org_returns_it(EDITED)
+    org = FakeOrg(held, unfinished={1})
+    error, _ = deploy(org)
+    assert "still running" in str(error) and "as it was before this run, Active" in str(error), error
+    assert org.text == held and org.sent == [held.replace(ACTIVE, INACTIVE)] * 2 + [held]
+    org = FakeOrg(None, unfinished={1})
+    error, _ = deploy(org)
+    assert "is now missing" in str(error) and "had not finished and may still change that" in str(error), error
+
+
+def test_an_interrupt_after_the_deactivation_puts_the_orgs_job_back():
+    held = as_the_org_returns_it(EDITED)
+    org = FakeOrg(held, interrupt={1})
+    error, log = deploy(org)
+    assert isinstance(error, KeyboardInterrupt) and org.text == held and org.sent[-1] == held
+    assert "Interrupted while replacing" in log and "as it was before this run, Active (read back)" in log
+    org = FakeOrg(held, interrupt={1}, fail={3})
+    error, log = deploy(org)
+    assert isinstance(error, KeyboardInterrupt) and "it is now Inactive" in log, log
+
+
+def test_an_interrupt_after_the_new_body_landed_puts_the_orgs_job_back():
+    held = as_the_org_returns_it(EDITED)
+    org = FakeOrg(held, interrupt={2})
+    error, log = deploy(org)
+    assert isinstance(error, KeyboardInterrupt) and org.text == held and "as it was before this run" in log, log
+
+
+def test_an_interrupt_while_putting_back_is_tried_once_more():
+    held = as_the_org_returns_it(EDITED)
+    for first in ({"fail": {2}, "interrupt": {3}}, {"interrupt": {1, 2}}):
+        org = FakeOrg(held, **first)
+        error, log = deploy(org)
+        assert isinstance(error, KeyboardInterrupt) and org.text == held, log
+        assert "trying once more" in log and "as it was before this run, Active (read back)" in log, log
+
+
+def test_a_first_deploy_still_running_is_not_forgotten():
+    org = FakeOrg(as_the_org_returns_it(EDITED), unfinished={1})
+    real = org.run
+
+    def cut_off(argv, **kw):  # after the first definition deploy, no deploy reaches the org
+        if argv[1:3] == ["project", "deploy"] and org.running:
+            return subprocess.CompletedProcess(argv, 1, '{"message": "no connection"}', "")
+        return real(argv, **kw)
+
+    org.run = cut_off
+    error, _ = deploy(org)
+    assert org.running and "may still change that" in str(error), error
+
+
+def test_what_could_not_be_put_back_is_labelled():
+    error, _ = deploy(FakeOrg(as_the_org_returns_it(EDITED), fail={2, 4}))
+    assert "only in the copy from before this run: BatchCalcJobDefinition/status = Active" in str(error), error
+    assert "only in the org now: BatchCalcJobDefinition/status = Inactive" in str(error), error
+
+
+def test_every_single_failure_ends_active_or_says_that_it_does_not():
+    """Each deploy and retrieve of a replacement failing, unfinished or empty, alone and in pairs."""
+    held = as_the_org_returns_it(EDITED)
+    faults = [(kind, n) for kind in ("fail", "unfinished", "retrieve_fail", "retrieve_empty") for n in range(1, 6)]
+    for one, other in itertools.product(faults, repeat=2):
+        given = {}
+        for kind, n in (one, other):
+            given.setdefault(kind, set()).add(n)
+        org = FakeOrg(held, **given)
+        error, _ = deploy(org)
+        said = str(error)
+        if org.running:
+            assert "may still change that" in said, (given, said)
+        elif error is None:
+            assert org.text == FILE, given
+        elif "Nothing was deployed" in said or "as it was before" in said:
+            assert org.text == held, (given, said)
+        elif "now Inactive" in said:
+            assert INACTIVE in org.text, (given, said)
+        elif "now Active" in said:
+            assert ACTIVE in org.text, (given, said)
+        else:
+            assert "unknown" in said, (given, said)
+        if one == other and one[0] != "unfinished":
+            assert org.text in (held, FILE), f"one failure must not leave the job Inactive: {given}, {said}"
 
 
 def test_a_failed_mapping_deploy_leaves_the_job_alone():
@@ -232,7 +390,7 @@ def test_a_failed_mapping_deploy_leaves_the_job_alone():
     org.run = lambda argv, **kw: (subprocess.CompletedProcess(argv, 1, '{"message": "no"}', "")
                                   if argv[1:3] == ["project", "deploy"] else real(argv, **kw))
     error, _ = deploy(org)
-    assert "the other components' deploy failed" in str(error) and org.sent == [] and org.retrieves == 0
+    assert "the other components' deploy failed" in str(error) and org.sent == [] and org.text == as_the_org_returns_it(EDITED)
 
 
 def test_what_counts_as_a_difference():
@@ -242,12 +400,35 @@ def test_what_counts_as_a_difference():
     assert same(held.replace(ACTIVE, INACTIVE)) == ["only in the file: BatchCalcJobDefinition/status = Active",
                                                     "only in the org: BatchCalcJobDefinition/status = Inactive"]
     assert len(same(as_the_org_returns_it(EDITED))) == 2
-    flag = "shouldMngRowLockForGroupedRec>"
-    assert same(held.replace(f"<{flag}false", f"<{flag}true")), "an added element with another value than the default"
+    unknown = held.replace("</joins>", "<newInARelease><label>x</label><deep>1</deep></newInARelease></joins>")
+    assert unknown != held and same(unknown) == [], "an element name the file never uses is the platform's"
+    empty = held.replace("</joins>", "<description></description><label/></joins>")
+    assert same(empty) == [], "an empty element is the same as none"
+    for ours, theirs in (("false", "False"), ("<decimalPlaces>1<", "<decimalPlaces>1.0<"), (">Active<", "> Active\n<")):
+        assert ours in held and same(held.replace(ours, theirs)) == [], ours
+    differ = dpe.definition_differences
+    assert differ("<a><b>x</b><c/></a>", "<a><b>x</b></a>") == [] and differ("<a><b>x</b><c/></a>", "<a><b>x</b><c>1</c></a>")
+    assert differ("<a><b>007</b></a>", "<a><b>7</b></a>") and differ("<a><b>1</b></a>", "<a><b>1.01</b></a>")
+    assert differ("<a><b>True</b></a>", "<a><b>false</b></a>") and differ("<a><b>x</b></a>", "<a/>")
+    node = re.search(r"    <filters>.*?</filters>\n", FILE, re.S).group(0)
+    extra = node.replace("<name>", "<name>Added")
+    for changed in (held.replace(node.strip(), node.strip() + extra), held.replace(node.strip(), node.strip() * 2),
+                    held.replace(node.strip(), "")):
+        assert changed != held and same(changed), "a node added, doubled or removed in the org"
     swapped = FILE.replace("<sourceName>FilterRebatePrograms</sourceName>", "<sourceName>X</sourceName>", 1)
     assert same(swapped)
     one, two = "<a><b><c>1</c><d>2</d></b><b><c>3</c><d>4</d></b></a>", "<a><b><c>1</c><d>4</d></b><b><c>3</c><d>2</d></b></a>"
     assert dpe.definition_differences(one, two) == ["the same values, grouped in another way"]
+
+
+def test_an_unknown_element_does_not_make_a_run_fail_or_a_rerun_deploy():
+    def newer_release(org):
+        org.text = org.text.replace("</joins>", "<newInARelease>x</newInARelease></joins>")
+
+    org = FakeOrg(None, after=newer_release)
+    assert deploy(org)[0] is None and "newInARelease" in org.text
+    error, log = deploy(org)
+    assert error is None and len(org.sent) == 1 and "left alone" in log
 
 
 def test_the_status_rewrite_changes_one_line_of_the_real_file():
@@ -320,7 +501,7 @@ SCALES = [{"QualifiedApiName": column, "Scale": "2"} for column in
 HAS_JOB = [{"DeveloperName": JOB}]
 
 
-def run_load(before=None, spoil=None):
+def run_load(before=None, spoil=None, plan=PLAN):
     before = {"BatchCalcJobDefinition": HAS_JOB, **(before or {})}
     org, logs = LoadOrg(before, spoil), []
     real = org.__call__
@@ -333,7 +514,7 @@ def run_load(before=None, spoil=None):
 
     task = load.LoadRebatesData.__new__(load.LoadRebatesData)
     task.org_config = Scratch({"username": "scratch@example.com"}, "dev")
-    task.options, task.return_values, task._load_keychain = {"pathtoexportjson": str(PLAN)}, {}, lambda: None
+    task.options, task.return_values, task._load_keychain = {"pathtoexportjson": str(plan)}, {}, lambda: None
     log = lambda message: logs.append(str(message))
     task.logger = types.SimpleNamespace(info=log, warning=log, error=log)
     with mock.patch.object(subprocess, "run", side_effect=shell):
@@ -356,6 +537,52 @@ def test_the_load_stops_when_the_job_is_not_on_the_org():
     error, org, _ = run_load({"BatchCalcJobDefinition": []})
     assert JOB in str(error) and "Nothing was loaded" in str(error) and org.loads == 0
     assert "deploy_post_manufacturing_rebates" in str(error)
+
+
+def changed_plan(folder, name, edit):
+    """A copy of the plan whose CSV `name` holds `edit(row)` for each row; without the file when `edit` is None."""
+    plan = Path(folder) / "plan"
+    shutil.copytree(PLAN, plan)
+    if edit is None:
+        (plan / f"{name}.csv").unlink()
+        return plan
+    changed = [edit(row) for row in rows(name)]
+    with open(plan / f"{name}.csv", "w", newline="", encoding="utf-8") as handle:
+        writer = csv.DictWriter(handle, list(changed[0]))
+        writer.writeheader()
+        writer.writerows(changed)
+    return plan
+
+
+def test_the_job_looked_for_is_the_one_the_rebate_type_names():
+    for name, said in (("Another_Job", "no calculation job Another_Job"), ("", "names no calculation job"),
+                       ("#N/A", "names no calculation job")):
+        with tempfile.TemporaryDirectory() as tmp:
+            plan = changed_plan(tmp, "ProgramRebateType", lambda row: {**row, "CalcObject.DeveloperName": name})
+            error, org, _ = run_load(plan=plan)
+            assert said in str(error) and "Nothing was loaded" in str(error) and org.loads == 0, error
+
+
+def test_a_missing_csv_is_named():
+    for name in ("ProgramRebateType", "Account", "RebateProgram"):
+        with tempfile.TemporaryDirectory() as tmp:
+            error, org, _ = run_load(plan=changed_plan(tmp, name, None))
+            assert isinstance(error, load_base.CommandException) and f"no {name}.csv" in str(error) and org.loads == 0, error
+
+
+def test_the_columns_that_are_not_compared_are_blank_and_named():
+    task = load.LoadRebatesData
+    uncompared = {f"{name}.{column}" for name in OBJECTS for column in rows(name)[0] if "$$" not in column
+                  and column not in task._sent_columns(str(PLAN), name, list(rows(name)[0]))}
+    assert uncompared == set(task.NOT_COMPARED), uncompared
+    filled = [f"{name}.{column}" for name in OBJECTS for row in rows(name) for column in row
+              if f"{name}.{column}" in task.NOT_COMPARED and row[column]]
+    assert not filled, f"{filled} now hold a value that the read-back does not compare: extend it (tasks/rlm_rebates_load.py)"
+    [line] = [line for line in run_load()[2] if "Read back" in line]
+    assert all(column in line for column in task.NOT_COMPARED) and line == line.strip(), repr(line)
+    for text in (CCI["tasks"]["insert_mfg_rebates_data"]["description"], (PLAN / "README.md").read_text(),
+                 (BUNDLE / "README.md").read_text()):
+        assert "unit of measure" in text or all(f"`{column}`" in text for column in task.NOT_COMPARED)
 
 
 def test_the_load_stops_on_two_records_of_one_name():

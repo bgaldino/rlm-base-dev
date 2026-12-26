@@ -18,5 +18,8 @@ class LoadRebatesData(CheckedLoadSFDMUData):
                ("ProgramRebateTypeBenefit", ("Name", "ProgramRebateType.Name", "ProgramRebateType.RebateProgram.Name")))
     UNIQUE_NAMES = (("Account", "account"), ("RebateProgram", "rebate program"))
     ATTACHED = "rebate records"
-    REQUIRED = (("BatchCalcJobDefinition", "DeveloperName", "calculation job",
-                 "Run deploy_post_manufacturing_rebates first."),)
+    REQUIRED = (("ProgramRebateType", "CalcObject.DeveloperName", "BatchCalcJobDefinition", "DeveloperName",
+                 "calculation job", "Run deploy_post_manufacturing_rebates first."),)
+    # tests/test_rebates.py fails when the plan fills one of these: extend the read-back then.
+    NOT_COMPARED = ("RebateProgramMember.ShipToAccount.Name", "ProgramRebateType.UnitOfMeasure.Name",
+                    "ProgramRebateTypeBenefit.Product.Name")

@@ -53,8 +53,11 @@ class CheckedLoadSFDMUData(LoadSFDMUData):
     CALCULATED = ()
     # (object, label): the org may hold only one record of each Name in the object's CSV.
     UNIQUE_NAMES = ()
-    # (object, column, label, what to do): every value of that CSV column must be on the org.
+    # (object, column, looked up object, its field, label, what to do): every row of that object's CSV names, in that
+    # column, a record that must be on the org.
     REQUIRED = ()
+    # Lookup columns that a file carries and the plan's queries name only by Id, so they are not compared.
+    NOT_COMPARED = ()
     # What hangs off the uniquely named records, for the message when a CSV names none.
     ATTACHED = "records"
 
@@ -67,24 +70,29 @@ class CheckedLoadSFDMUData(LoadSFDMUData):
     def _refuse_missing(self) -> None:
         """Stop when the org lacks a record that the plan only looks up."""
         org = sfdmu_cli_org(self.org_config, self.options.get("targetusername"))
-        for name, column, label, advice in self.REQUIRED:
-            _, rows = sfdmu_id_lookups._read_csv(os.path.join(self.pathtoexportjson, f"{name}.csv"))
-            values = sorted({row[column] for row in rows if row.get(column)})
-            if not values:
-                raise CommandException(f"{name}.csv names no {label}.\nNothing was loaded.")
-            held = {record[column] for record in sf_query_records(
-                org, f"SELECT {column} FROM {name} WHERE {column} IN ({', '.join(map(soql_quote, values))})")}
+        for name, column, parent, field, label, advice in self.REQUIRED:
+            values = sorted({_key_text(row.get(column)) for row in self._csv_to_load(name)})
+            if not all(values) or not values:
+                raise CommandException(f"{name}.csv has a row that names no {label} in {column}, or no rows.\n"
+                                       "Nothing was loaded.")
+            held = {record[field] for record in sf_query_records(
+                org, f"SELECT {field} FROM {parent} WHERE {field} IN ({', '.join(map(soql_quote, values))})")}
             missing = [value for value in values if value not in held]
             if missing:
                 raise CommandException(f"The org has no {label} {', '.join(missing)}, which the plan looks up. "
                                        f"{advice}\nNothing was loaded.")
 
+    def _csv_to_load(self, name: str) -> list:
+        try:
+            return sfdmu_id_lookups._read_csv(os.path.join(self.pathtoexportjson, f"{name}.csv"))[1]
+        except FileNotFoundError:
+            raise CommandException(f"The plan has no {name}.csv.\nNothing was loaded.") from None
+
     def _refuse_shared_names(self) -> None:
         """Stop when the org has two records with a name the plan matches on."""
         org = sfdmu_cli_org(self.org_config, self.options.get("targetusername"))
         for name, label in self.UNIQUE_NAMES:
-            _, rows = sfdmu_id_lookups._read_csv(os.path.join(self.pathtoexportjson, f"{name}.csv"))
-            names = sorted({row["Name"] for row in rows if row.get("Name")})
+            names = sorted({row["Name"] for row in self._csv_to_load(name) if row.get("Name")})
             if not names:
                 raise CommandException(f"{name}.csv names no {label}, so the plan has nothing to attach its "
                                        f"{self.ATTACHED} to.\nNothing was loaded.")
@@ -112,8 +120,11 @@ class CheckedLoadSFDMUData(LoadSFDMUData):
                       if self.CALCULATED else "")
         if not problems:
             totals = ", ".join(f"{counts['expected']} {name}" for name, (counts, _) in results.items())
-            self.logger.info(f"Read back {totals}: each is on the org once and holds every value the plan sends. "
-                             + calculated)
+            besides = (f", except that {', '.join(self.NOT_COMPARED)} are not compared: the files leave them blank"
+                       if self.NOT_COMPARED else "")
+            self.logger.info(" ".join(filter(None, [
+                f"Read back {totals}: each is on the org once and holds every value the plan sends{besides}.",
+                calculated])))
             return
         message = "\n".join(filter(None, ["The org does not hold what the plan sends.", *problems, calculated]))
         if option_flag(self.options.get("fail_on_row_errors"), "fail_on_row_errors", TaskOptionsError, True):

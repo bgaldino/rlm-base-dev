@@ -492,7 +492,7 @@ tasks:
 |--------|---------|---------|
 | `rlm_aaf_load.py` | `LoadAAFData` | Loads mfg-aaf: resolves the parent records first, compares every value it sent with the org after |
 | | `ExtractAAFData` | Extracts mfg-aaf; stops when there are no facts or one has no category code |
-| `rlm_checked_load.py` | `CheckedLoadSFDMUData` | Base for a load that stops first on a missing or doubled name, and compares every value it sent with the org after |
+| `rlm_checked_load.py` | `CheckedLoadSFDMUData` | Base for a load that stops first on a missing or doubled name, and compares the columns the plan writes with the org after |
 | `rlm_rebates_load.py` | `LoadRebatesData` | Loads mfg-rebates with those checks: stops when the calculation job is not on the org |
 | `rlm_sfdmu.py` | `LoadSFDMUData`, `ExtractSFDMUData`, `DeleteSFDMUData`, `TestSFDMUIdempotency` | SFDMU data operations |
 | `rlm_extend_stdctx.py` | `ExtendStandardContext` | Extend standard context definitions |

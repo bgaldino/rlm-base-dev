@@ -98,14 +98,17 @@ Deploy this bundle before loading `datasets/sfdmu/mfg/en-US/mfg-rebates`. That p
 | The job on the org | What the task does |
 |---|---|
 | Not there | Creates it Active, in one deploy |
-| Active and equal to the file | Nothing, and says so in the log. The job is never deactivated |
+| Active and equal to the file | Nothing to the job, and says so in the log. It is never deactivated |
 | Inactive | Deploys the file, which activates it |
 | Active and different from the file | Logs what differs, deactivates the job with the org's own content, deploys the file as Active, and reads it back |
+
+**Equal** means that the org holds every value of the file, with as many nodes and parameters. A setting or a kind of node that the file does not use anywhere
+is taken for the platform's own: it is not compared, so an edit that adds one is not noticed.
 
 **An edit made in the org to this job is overwritten when it differs from the file,** as with every component the build deploys. Copy the job
 under another name to change it, and point your rebate type at the copy.
 
-If replacing an Active job fails, the task puts the org's own job back Active and reads it back. Every failure of the job's deploy says what the
+If replacing an Active job fails or is interrupted, the task puts the org's own job back Active and reads it back. Every failure of the job's deploy says what the
 org holds now. If that is not an Active job as you want it, run the task again. After a deploy the job's writeback user is the user who ran the task.
 
 The platform is the reason for the steps. An Active job takes only a change of status: a deploy that sends anything as Active is refused ("You can't
@@ -113,7 +116,9 @@ edit an active Data Processing Engine definition"), also the same content, and a
 the job and drops the change without a message [Measured: 2026-12-26, 264, ent-mfg scratch].
 
 The load reads back too. It stops before it writes anything when the org lacks the job, or has two accounts named `Acme` or two programs named
-`Global Incentive Program`. After it, it compares every value the plan sends with the org.
+`Global Incentive Program`. After it, it compares what the plan sends with the org, except
+three lookup columns that are blank in the files: `RebateProgramMember.ShipToAccount.Name`, `ProgramRebateType.UnitOfMeasure.Name` and
+`ProgramRebateTypeBenefit.Product.Name`.
 
 ## Read it back
 
@@ -141,7 +146,9 @@ Both tasks read back what they wrote and fail when it differs, except the four m
 ## An org that has the old names
 
 Before this bundle reached `main`, the job and the four mappings had no `RLM_MFG_` prefix (`Aggregate_by_Member_Rebates`,
-`ObjectHierarchyRelationshipOpp` and so on). Only an org built from one of those unmerged branches has them. On such an org, run these two in order.
+`ObjectHierarchyRelationshipOpp` and so on). Two kinds of org have the old names: one built from an unmerged branch has all five. One where an
+earlier `mfg-rebates` plan was loaded has a job of the old name, made by hand because that plan named it, and a rebate type that uses it.
+On both, run these two in order.
 
 ```bash
 cci task run deploy_post_manufacturing_rebates --org <cci_alias>
