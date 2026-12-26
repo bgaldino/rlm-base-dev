@@ -33,9 +33,9 @@
   rebuild with `cci task run wait_for_org_readiness --org <cci_alias>`, which counts only builds finished
   after `rebuild_search_index`'s saved request time, before searching. It also waits on the flow's decision tables
   (through `RLM_DecisionTableManagerController`, which every build deploys), fails when
-  none of them is Active, and can hold or fail on an unrelated stale table after an index-only PUT; its request time
+  none of them is Active, and can hold or fail on an unrelated stale table: after an index-only PUT, run `wait_for_search_index`. The request time
   lives in the CCI org config, so it works on CCI orgs only [Repo: `tasks/rlm_wait_for_org_readiness.py`].
-  Off CCI, or without that controller, poll the index build logs (the ones `check_search_index_readiness` reads)
+  Off CCI, poll the index build logs (the ones `check_search_index_readiness` reads)
   until no build is running and the newest build finished after the time you started the rebuild is COMPLETED on
   the ACTIVE snapshot. That time is the rebuild request's server time (for an API rebuild, the `Date` header of
   the response), not the PUT time. `check_org_readiness` is not that wait: it counts any build since the org was created. Read back by searching for a product the new configuration should make
