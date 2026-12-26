@@ -6378,10 +6378,12 @@ check("item 4: Upsert with deleteOldData, Insert without it, and Upsert alone al
       dnr_findings({_PLAN: export_json("Upsert", True)}) == []
       and dnr_findings({_PLAN: export_json("Insert", None)}) == []
       and dnr_findings({_PLAN: export_json("Upsert", None)}) == [])
-_approved_plan, _approved_object = sorted(dnr.APPROVED_INSERT_DELETE)[0]
+# No pair is approved today, so the test approves one of its own.
+_approved = dnr.APPROVED_INSERT_DELETE
+dnr.APPROVED_INSERT_DELETE = {(_PLAN, "Product2")}
 check("item 4: an approved (plan, object) pair passes",
-      dnr_findings({_approved_plan: export_json("Insert", True).replace("Product2", _approved_object)})
-      == [])
+      dnr_findings({_PLAN: export_json("Insert", True)}) == [])
+dnr.APPROVED_INSERT_DELETE = _approved
 
 _TASK = "tasks/rlm_x.py"
 _token_line = 'cmd = ["sf", "data", "query", "--target-org", self.org_config.access_token]\n'
@@ -6474,7 +6476,7 @@ if ("exactly one job runs the gate", False) in harness.results:
 # fourth wave in a row to correct a hand-maintained figure. Pinned, so raising EXPECTED without
 # updating the sentence that quotes it is a failure rather than a reader's problem.
 README_COUNT = re.compile(r"Verified by `tests/test_pr_gate\.py` \((\d+) checks")
-EXPECTED = 1001
+EXPECTED = 1004
 _readme_text = pathlib.Path(os.path.join(REPO, "scripts/ai/README.md")).read_text()
 cited = README_COUNT.search(_readme_text)
 check("the check count quoted in scripts/ai/README.md matches EXPECTED, so the prose cannot drift "

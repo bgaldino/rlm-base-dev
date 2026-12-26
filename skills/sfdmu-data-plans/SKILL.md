@@ -41,7 +41,7 @@ SFDMU v5.6.4+ is required (5.6.4 fixed Upsert matching for relationship-traversa
 - **DO NOT** change `Upsert` to `Insert+deleteOldData` without user approval
 - **DO NOT** leave empty CSVs without `excluded: true`
 - **DO NOT** use a `$$` lookup reference column that is self-referential or whose parts aren't the parent's `externalId` (Bug 4 — it fails on import; use a simple field reference, or key the parent on exactly those parts)
-- **DO NOT** add `Insert` + `deleteOldData: true` for a relationship-traversal externalId citing Bugs 2/3/5 — those are fixed on the 5.6.4+ floor; `Upsert` matches. (Existing plans that still carry that pattern migrate under the gated `sfdmu-v5-optimization` initiative, not ad hoc.)
+- **DO NOT** add `Insert` + `deleteOldData: true` for a relationship-traversal externalId citing Bugs 2/3/5 — those are fixed on the 5.6.4+ floor; `Upsert` matches. (No shipped plan carries that pattern any more, so the gated `sfdmu-v5-optimization` initiative has none left to migrate.)
 - **DO NOT** re-run a plan into an org with live transactional data to add one record — see [Reloading a Plan Into a Live Org](references/reload-and-status-objects.md#reloading-a-plan-into-a-live-org)
 
 ## export.json Structure
@@ -117,8 +117,8 @@ workaround, and what 5.6.3 still blanks on **extract**.
 
 `deleteOldData: true` deletes every target record matched by the object's own query (all of them when it has no WHERE) before inserting, or the records matched by a per-object `deleteQuery` if one is set (SELECT is forced to `Id`; the WHERE is used verbatim against the target org). Misapplied, it wipes data Upsert would have matched: an unscoped delete on qb-rating stripped every policy from the Active usage resources on a reload of a built org.
 
-**If a delete has to stay, scope it.** Prefer matching: on the 5.6.4+ floor every remaining delete can be dropped in favour of
-Upsert matching. If one can't, give it a `deleteQuery` scoped on a parent's stable key, never the child's own auto-number `Name`,
+**If a delete has to stay, scope it.** Prefer Upsert matching: on the 5.6.4+ floor no shipped plan needs a delete.
+If a plan can't match, give the object a `deleteQuery` scoped on a parent's stable key, never the child's own auto-number `Name`,
 and probe it first with `sf sfdmu run … --simulation`, which logs how many records it would delete and skips all DML. Read
 [`reload-and-status-objects.md`](references/reload-and-status-objects.md#scoping-a-delete-that-has-to-stay) before writing one: the
 `deleteQuery` form, what a scope can't get past, and the `--canmodify` prompt.
@@ -170,7 +170,7 @@ Objects in the `objects` array must be ordered **parent → child**. SFDMU delet
 - [ ] No self-referential `$$` lookup or one unlike its parent's key (Bug 4), or relationships-only composite parent key (#1218)
 - [ ] A field another plan of the same shape also writes carries the same value in both plans, or a reload of one alone changes it (`check_sfdmu_layering.py` → `intra:`; todo 337)
 - [ ] Self-referential lookups use simple field references (e.g., `ParentGroup.Code` not `ParentGroup.$$Code$...`)
-- [ ] All-traversal externalIds use `Upsert` on the 5.6.4+ floor (Bugs 3/5 fixed); any residual `Insert` + `deleteOldData: true` is a pre-5.6.4 plan awaiting the gated `sfdmu-v5-optimization` migration
+- [ ] All-traversal externalIds use `Upsert` on the 5.6.4+ floor (Bugs 3/5 fixed); no shipped plan uses `Insert` + `deleteOldData: true`, so one that does is new and needs explicit approval
 
 ## Validation Tool
 

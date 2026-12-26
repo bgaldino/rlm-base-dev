@@ -2332,6 +2332,50 @@ BASELINE = [
 ]
 
 
+def load_approved_deletes():
+    """The (export.json path, object) pairs with the owner's approval: empty, and kept in check_do_not_rules.py."""
+    spec = importlib.util.spec_from_file_location("check_do_not_rules", REPO / "scripts/ai/check_do_not_rules.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod.APPROVED_INSERT_DELETE
+
+
+APPROVED_DELETES = load_approved_deletes()
+
+
+def deletes(root, plan_dirs):
+    """Each declaration, in any pass and under any operation, that sets `deleteOldData` and is not approved."""
+    found = []
+    for path in (plan / "export.json" for plan in plan_dirs):
+        for number, one in enumerate(V.sfdmu_export.normalize_object_sets(json.loads(path.read_text())), 1):
+            for decl in one["objects"]:
+                pair = (path.relative_to(root).as_posix(), V.sfdmu_export.extract_object_name(decl.get("query")))
+                if V.sfdmu_export.is_js_truthy(decl.get("deleteOldData")) and pair not in APPROVED_DELETES:
+                    found.append(f"{pair[0]} pass {number}: {pair[1]}")
+    return found
+
+
+def deletes_in(*passes, query="SELECT Id, Name FROM Account"):
+    """`deletes()` on a throwaway plan with one Upsert per given `deleteOldData` value, excluded if it has no query."""
+    with tempfile.TemporaryDirectory() as folder:
+        plan = pathlib.Path(folder)
+        (plan / "export.json").write_text(json.dumps({"objectSets": [{"objects": [
+            {**({"query": query} if query else {"excluded": True}), "operation": "Upsert", "externalId": "Name",
+             "deleteOldData": value}]} for value in passes]}))
+        return deletes(plan, [plan])
+
+
+_SHIPPED = V.SFDMUValidator(base_dir=str(REPO), verbose=False).find_sfdmu_datasets()
+NO_PLAN_DELETES = [
+    # The validator only notes a delete, so without this one could come back unseen.
+    ("no shipped plan deletes before it loads", False, deletes(REPO, _SHIPPED)),
+    ("...and that read the shipped plans, mfg-aaf among them", True, [p.name for p in _SHIPPED if p.name == "mfg-aaf"]),
+    ("a delete on an Upsert in a later pass is found", True, deletes_in(False, True)),
+    ("deleteOldData false is not a delete", False, deletes_in(False, False)),
+    ("a delete on an excluded declaration without a query is found, not a crash", True, deletes_in(True, query=None)),
+]
+
+
 def own_case_count_is_quoted_correctly(total):
     """`scripts/ai/README.md` quotes this suite's size; pin it where the size is known.
 
@@ -2411,6 +2455,7 @@ def main() -> int:
                   UNREFERENCED_ROOT_CSV),
                  ("local extract/reconcile output is skipped; shipped plans are not",
                   SKIPPED_LOCAL_OUTPUT),
+                 ("no shipped plan deletes before it loads", NO_PLAN_DELETES),
                  ("the documented live baseline still holds", BASELINE)]
     # +1 for the self-count check appended below, which needs the total it asserts against.
     total = sum(len(c) for _, c in all_cases) + 1
