@@ -248,14 +248,14 @@ public with sharing class RLM_SetUpQuoteInvocable {
                 SELECT COUNT()
                 FROM AsyncOperationTracker
                 WHERE ReferenceEntityId = :qId
-                AND Status NOT IN ('Completed', 'Failed', 'Failure', 'Canceled')
+                AND Status NOT IN ('Completed', 'CompletedWithFailures', 'Failed', 'Failure', 'Canceled', 'Cancelled')
                 WITH USER_MODE
             ];
             Integer failedAsyncCount = [
                 SELECT COUNT()
                 FROM AsyncOperationTracker
                 WHERE ReferenceEntityId = :qId
-                AND Status IN ('Failed', 'Failure', 'Canceled')
+                AND Status IN ('CompletedWithFailures', 'Failed', 'Failure', 'Canceled', 'Cancelled')
                 WITH USER_MODE
             ];
             return JSON.serialize(new Map<String, Object>{

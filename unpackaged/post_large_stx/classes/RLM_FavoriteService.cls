@@ -953,7 +953,7 @@ public with sharing class RLM_FavoriteService {
             : sellingModel.replace('_', '').replace('-', '').toLowerCase();
     }
 
-    private static String normalizeFavoriteName(String favoriteDeveloperName) {
+    public static String normalizeFavoriteName(String favoriteDeveloperName) {
         return String.isBlank(favoriteDeveloperName) ? DEFAULT_FAVORITE : favoriteDeveloperName.trim();
     }
 }

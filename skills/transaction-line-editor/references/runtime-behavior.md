@@ -104,6 +104,12 @@ Measured traps:
   60,000 at most [Platform behaviour, traced]. Large transactions need the Product Catalog Management cache, so the org can't use data
   translation, field-level and record-level security aren't supported in them, and the pricing procedure may use only Advanced decision
   tables [Help: ind.product_catalog_product_catalog_management_limits].
+  On a Large Deal quote the Favorite run is Accepted while the platform saves in the background and ends Completed or Failed when
+  that save ends, with the platform's reason on the run row (an administrator sees run rows; users do not)
+  [Repo: unpackaged/post_large_stx]. With the shipped default pricing procedure a large-deal Favorite cannot price: the run ends
+  Failed with `SF-Pricing-00010` and the quote keeps no lines
+  [Measured: 2026-12-26, 264, scratch build, Favorite runs of 1,001 and 2,000 lines on Large Deal quotes]. The fix is the same as
+  for any large deal above: a pricing procedure without that element.
   [Open: start a renewal from an asset sold on a large transaction and record whether large-transaction processing is refused]
 
 ## 3. Line groups

@@ -46,6 +46,8 @@ private class RLM_FavoriteInvocableTest {
     private static final String SUCCESSOR_TOKEN = 'successor-token';
 
     private class Fixture {
+        public Account account;
+        public Opportunity opportunity;
         public Quote quote;
         public PricebookEntry pbe;
         public String favorite;
@@ -99,6 +101,8 @@ private class RLM_FavoriteInvocableTest {
         RLM_FavoriteService.recipeOverrides.put(favorite, recipe);
 
         Fixture result = new Fixture();
+        result.account = account;
+        result.opportunity = opportunity;
         result.quote = quoteRow;
         result.pbe = pbe;
         result.favorite = favorite;
@@ -254,7 +258,7 @@ private class RLM_FavoriteInvocableTest {
         input.targetCount = 1;
         input.favoriteDeveloperName = 'MissingFavorite';
         RLM_FavoriteInvocable.requireEditAccess(quoteRow.Id);
-        input.runToken = RLM_FavoriteInvocable.beginRun(quoteRow.Id);
+        input.runToken = RLM_FavoriteInvocable.beginRun(quoteRow.Id).token;
 
         Test.startTest();
         System.enqueueJob(new RLM_FavoriteInvocable.AddProductsQueueable(input));
@@ -359,7 +363,7 @@ private class RLM_FavoriteInvocableTest {
                 System.assertEquals('You do not have access to this quote.', expected.getMessage());
             }
             // A finalizer for this quote writes nothing for a user who cannot edit it.
-            new RLM_FavoriteInvocable.AddProductsFinalizer(quoteIdText, 'held-token')
+            new RLM_FavoriteInvocable.AddProductsFinalizer(quoteIdText, 'held-token', Datetime.now())
                 .execute(new StubFinalizerContext(ParentJobResult.UNHANDLED_EXCEPTION));
         }
 
@@ -391,7 +395,7 @@ private class RLM_FavoriteInvocableTest {
 
         Boolean settleRefused = false;
         try {
-            store.settle(quoteId, 'run-token', 'Failed', 'x', false);
+            store.settle(quoteId, 'run-token', 'Failed', 'x', null);
         } catch (RLM_FavoriteInvocable.RunStoreException expected) {
             settleRefused = true;
         }
@@ -455,8 +459,12 @@ private class RLM_FavoriteInvocableTest {
         System.assertEquals(UserInfo.getDefaultCurrency(), gateway.last.currencyCode);
         System.assertEquals(3, gateway.last.oneTimeIds.get(String.valueOf(f.pbe.Id)));
         RLM_Add_Products_Run__c row = runRow(f.quote.Id);
+        // Accepted until the outcome check settles it; the check is captured, not run.
         System.assertEquals('Accepted', row.RLM_Status__c);
         System.assertEquals(null, row.RLM_Last_Error__c);
+        System.assertEquals(1, RLM_FavoriteInvocable.scheduledChecks.size());
+        System.assertEquals(0, RLM_FavoriteInvocable.scheduledChecks[0].attempt);
+        System.assertEquals(row.RLM_Run_Token__c, RLM_FavoriteInvocable.scheduledChecks[0].token);
     }
 
     @IsTest
@@ -547,6 +555,7 @@ private class RLM_FavoriteInvocableTest {
         RLM_Add_Products_Run__c row = runRow(f.quote.Id);
         System.assertEquals('Running', row.RLM_Status__c);
         System.assertEquals(SUCCESSOR_TOKEN, row.RLM_Run_Token__c);
+        System.assertEquals(0, RLM_FavoriteInvocable.scheduledChecks.size());
     }
 
     @IsTest
@@ -584,7 +593,7 @@ private class RLM_FavoriteInvocableTest {
             RLM_Run_Token__c = 'run-token'
         );
 
-        new RLM_FavoriteInvocable.AddProductsFinalizer(quoteIdText, 'run-token')
+        new RLM_FavoriteInvocable.AddProductsFinalizer(quoteIdText, 'run-token', Datetime.now())
             .execute(new StubFinalizerContext(ParentJobResult.UNHANDLED_EXCEPTION));
 
         RLM_Add_Products_Run__c row = [
@@ -606,9 +615,9 @@ private class RLM_FavoriteInvocableTest {
             RLM_Run_Token__c = SUCCESSOR_TOKEN
         );
 
-        new RLM_FavoriteInvocable.AddProductsFinalizer(quoteIdText, 'run-token')
+        new RLM_FavoriteInvocable.AddProductsFinalizer(quoteIdText, 'run-token', Datetime.now())
             .execute(new StubFinalizerContext(ParentJobResult.UNHANDLED_EXCEPTION));
-        new RLM_FavoriteInvocable.AddProductsFinalizer(quoteIdText, 'run-token')
+        new RLM_FavoriteInvocable.AddProductsFinalizer(quoteIdText, 'run-token', Datetime.now())
             .execute(new StubFinalizerContext(ParentJobResult.SUCCESS));
 
         RLM_Add_Products_Run__c row = [
@@ -631,7 +640,7 @@ private class RLM_FavoriteInvocableTest {
             RLM_Run_Token__c = 'run-token'
         );
 
-        new RLM_FavoriteInvocable.AddProductsFinalizer(quoteIdText, 'run-token')
+        new RLM_FavoriteInvocable.AddProductsFinalizer(quoteIdText, 'run-token', Datetime.now())
             .execute(new StubFinalizerContext(ParentJobResult.SUCCESS));
 
         RLM_Add_Products_Run__c row = [
@@ -641,6 +650,7 @@ private class RLM_FavoriteInvocableTest {
         ];
         System.assertEquals('Accepted', row.RLM_Status__c);
         System.assertEquals(null, row.RLM_Last_Error__c);
+        System.assertEquals(1, RLM_FavoriteInvocable.scheduledChecks.size());
     }
 
     @IsTest
@@ -654,7 +664,7 @@ private class RLM_FavoriteInvocableTest {
             RLM_Run_Token__c = 'run-token'
         );
 
-        new RLM_FavoriteInvocable.AddProductsFinalizer(quoteIdText, 'run-token')
+        new RLM_FavoriteInvocable.AddProductsFinalizer(quoteIdText, 'run-token', Datetime.now())
             .execute(new StubFinalizerContext(ParentJobResult.SUCCESS));
 
         RLM_Add_Products_Run__c row = [
@@ -682,7 +692,7 @@ private class RLM_FavoriteInvocableTest {
         // a negative length: every Running row is already older than its cutoff.
         RLM_FavoriteInvocable.staleMinutesOverride = -1;
 
-        String token = RLM_FavoriteInvocable.beginRun(Id.valueOf(quoteIdText));
+        String token = RLM_FavoriteInvocable.beginRun(Id.valueOf(quoteIdText)).token;
 
         RLM_Add_Products_Run__c row = [
             SELECT RLM_Status__c, RLM_Last_Error__c, RLM_Run_Token__c
@@ -762,11 +772,268 @@ private class RLM_FavoriteInvocableTest {
         markChecked(quoteIdText);
         RLM_FavoriteInvocable.pendingTrackerCountOverride = 0;
 
-        String token = RLM_FavoriteInvocable.beginRun(Id.valueOf(quoteIdText));
+        RLM_FavoriteInvocable.RunLease lease = RLM_FavoriteInvocable.beginRun(Id.valueOf(quoteIdText));
 
         RLM_Add_Products_Run__c row = runRow(Id.valueOf(quoteIdText));
+        String token = lease.token;
+        System.assertNotEquals(null, lease.startedAt);
         System.assertEquals('Running', row.RLM_Status__c);
         System.assertEquals(token, row.RLM_Run_Token__c);
+    }
+
+    // ---- the outcome of the platform save ----
+
+    @IsTest
+    static void classifySaveOutcomeReadsTrackersAndCalculationStatus() {
+        System.assertEquals('completed', RLM_FavoriteInvocable.classifySaveOutcome(new List<String>(), null));
+        System.assertEquals('completed', RLM_FavoriteInvocable.classifySaveOutcome(null, null));
+        System.assertEquals('completed', RLM_FavoriteInvocable.classifySaveOutcome(new List<String>{ 'Completed', 'Completed' }, 'Completed'));
+        System.assertEquals('pending', RLM_FavoriteInvocable.classifySaveOutcome(new List<String>{ 'Completed', 'InProgress' }, null));
+        System.assertEquals('pending', RLM_FavoriteInvocable.classifySaveOutcome(new List<String>{ null }, null));
+        System.assertEquals('pending', RLM_FavoriteInvocable.classifySaveOutcome(new List<String>(), 'QueuedForPricing'));
+        System.assertEquals('pending', RLM_FavoriteInvocable.classifySaveOutcome(new List<String>{ 'Completed' }, 'Saving'));
+        for (String status : new List<String>{ 'CompletedWithFailures', 'Failed', 'Failure', 'Canceled', 'Cancelled' }) {
+            System.assertEquals('failed', RLM_FavoriteInvocable.classifySaveOutcome(new List<String>{ status }, null), status);
+        }
+        for (String status : new List<String>{ 'PriceCalculationFailed', 'SaveFailedOrIncomplete', 'PartialSaveSuccess', 'OrderRequestPartiallySaved' }) {
+            System.assertEquals('failed', RLM_FavoriteInvocable.classifySaveOutcome(new List<String>(), status), status);
+        }
+        // A failure is definitive even while other work is still pending.
+        System.assertEquals('failed', RLM_FavoriteInvocable.classifySaveOutcome(new List<String>{ 'CompletedWithFailures', 'InProgress' }, 'PriceCalculationInProgress'));
+    }
+
+    @IsTest
+    static void aFailureReasonNamesTheCalculationStatusAndTheErrorLog() {
+        String withLog = RLM_FavoriteInvocable.failureReason(
+            'PriceCalculationFailed',
+            new List<String>{ 'SF-Pricing-00010: incompatible elements', 'Other: second' },
+            true
+        );
+        System.assertEquals(
+            'The platform did not save this Favorite\'s lines (calculation status PriceCalculationFailed). ' +
+            'SF-Pricing-00010: incompatible elements Other: second',
+            withLog
+        );
+        String unreadable = RLM_FavoriteInvocable.failureReason('PriceCalculationFailed', new List<String>(), false);
+        System.assert(unreadable.endsWith('The quote\'s error log has the reason.'), unreadable);
+        String huge = RLM_FavoriteInvocable.failureReason('x', new List<String>{ 'a'.repeat(40000) }, true);
+        System.assertEquals(32000, huge.length());
+    }
+
+    private static void insertAcceptedRun(String quoteIdText, String token) {
+        markChecked(quoteIdText);
+        insert new RLM_Add_Products_Run__c(
+            RLM_Quote_Id__c = quoteIdText,
+            RLM_Status__c = 'Accepted',
+            RLM_Run_Token__c = token
+        );
+    }
+
+    private static void runCheck(String quoteIdText, String token, Integer attempt) {
+        new RLM_FavoriteInvocable.SaveOutcomeCheck(Id.valueOf(quoteIdText), token, Datetime.now(), attempt)
+            .execute(null);
+    }
+
+    @IsTest
+    static void anOutcomeCheckCompletesARunWhoseSaveFinished() {
+        String quoteIdText = '0Q0000000000030CAA';
+        insertAcceptedRun(quoteIdText, 'run-token');
+        RLM_FavoriteInvocable.saveOutcomeOverride = new RLM_FavoriteInvocable.SaveOutcome('completed', null);
+
+        runCheck(quoteIdText, 'run-token', 0);
+
+        RLM_Add_Products_Run__c row = runRow(Id.valueOf(quoteIdText));
+        System.assertEquals('Completed', row.RLM_Status__c);
+        System.assertEquals(null, row.RLM_Last_Error__c);
+        System.assertEquals(0, RLM_FavoriteInvocable.scheduledChecks.size());
+    }
+
+    @IsTest
+    static void anOutcomeCheckFailsARunWhoseSaveFailedAndKeepsTheReason() {
+        String quoteIdText = '0Q0000000000031CAA';
+        insertAcceptedRun(quoteIdText, 'run-token');
+        RLM_FavoriteInvocable.saveOutcomeOverride = new RLM_FavoriteInvocable.SaveOutcome('failed', 'the reason');
+
+        runCheck(quoteIdText, 'run-token', 2);
+
+        RLM_Add_Products_Run__c row = runRow(Id.valueOf(quoteIdText));
+        System.assertEquals('Failed', row.RLM_Status__c);
+        System.assertEquals('the reason', row.RLM_Last_Error__c);
+    }
+
+    @IsTest
+    static void anOutcomeCheckThatFindsTheSavePendingChecksAgainLater() {
+        String quoteIdText = '0Q0000000000032CAA';
+        insertAcceptedRun(quoteIdText, 'run-token');
+        RLM_FavoriteInvocable.saveOutcomeOverride = new RLM_FavoriteInvocable.SaveOutcome('pending', null);
+
+        runCheck(quoteIdText, 'run-token', 1);
+
+        System.assertEquals('Accepted', runRow(Id.valueOf(quoteIdText)).RLM_Status__c);
+        System.assertEquals(1, RLM_FavoriteInvocable.scheduledChecks.size());
+        System.assertEquals(2, RLM_FavoriteInvocable.scheduledChecks[0].attempt);
+        System.assertEquals('run-token', RLM_FavoriteInvocable.scheduledChecks[0].token);
+    }
+
+    @IsTest
+    static void theLastOutcomeCheckLeavesAPendingRunAcceptedWithANote() {
+        String quoteIdText = '0Q0000000000033CAA';
+        insertAcceptedRun(quoteIdText, 'run-token');
+        RLM_FavoriteInvocable.saveOutcomeOverride = new RLM_FavoriteInvocable.SaveOutcome('pending', null);
+
+        runCheck(quoteIdText, 'run-token', 4);
+
+        RLM_Add_Products_Run__c row = runRow(Id.valueOf(quoteIdText));
+        System.assertEquals('Accepted', row.RLM_Status__c);
+        System.assert(row.RLM_Last_Error__c.contains('had not finished saving'), row.RLM_Last_Error__c);
+        System.assertEquals(0, RLM_FavoriteInvocable.scheduledChecks.size());
+    }
+
+    @IsTest
+    static void anOutcomeCheckSettlesOnlyAnAcceptedRowOfItsOwnRun() {
+        String runningText = '0Q0000000000034CAA';
+        markChecked(runningText);
+        insert new RLM_Add_Products_Run__c(
+            RLM_Quote_Id__c = runningText,
+            RLM_Status__c = 'Running',
+            RLM_Run_Token__c = 'run-token'
+        );
+        String otherText = '0Q0000000000035CAA';
+        insertAcceptedRun(otherText, SUCCESSOR_TOKEN);
+        RLM_FavoriteInvocable.saveOutcomeOverride = new RLM_FavoriteInvocable.SaveOutcome('failed', 'the reason');
+
+        runCheck(runningText, 'run-token', 0);
+        runCheck(otherText, 'run-token', 0);
+
+        System.assertEquals('Running', runRow(Id.valueOf(runningText)).RLM_Status__c);
+        RLM_Add_Products_Run__c other = runRow(Id.valueOf(otherText));
+        System.assertEquals('Accepted', other.RLM_Status__c);
+        System.assertEquals(null, other.RLM_Last_Error__c);
+    }
+
+    @IsTest
+    static void anOutcomeCheckWritesNothingForAUserWhoCannotEditTheQuote() {
+        Fixture f = buildFixture('InvCheckNoAccess', false);
+        String quoteIdText = String.valueOf(f.quote.Id);
+        insert new RLM_Add_Products_Run__c(
+            RLM_Quote_Id__c = quoteIdText,
+            RLM_Status__c = 'Accepted',
+            RLM_Run_Token__c = 'run-token'
+        );
+        RLM_FavoriteInvocable.saveOutcomeOverride = new RLM_FavoriteInvocable.SaveOutcome('completed', null);
+        User reader = userWithoutQuoteAccess();
+
+        System.runAs(reader) {
+            runCheck(quoteIdText, 'run-token', 0);
+        }
+
+        System.assertEquals('Accepted', runRow(f.quote.Id).RLM_Status__c);
+    }
+
+    @IsTest
+    static void aScheduledOutcomeCheckRunsAndSettlesTheRun() {
+        Fixture f = buildFixture('InvCheckQueued', false);
+        String quoteIdText = String.valueOf(f.quote.Id);
+        insert new RLM_Add_Products_Run__c(
+            RLM_Quote_Id__c = quoteIdText,
+            RLM_Status__c = 'Accepted',
+            RLM_Run_Token__c = 'run-token'
+        );
+        RLM_FavoriteInvocable.captureOutcomeChecks = false;
+        RLM_FavoriteInvocable.saveOutcomeOverride = new RLM_FavoriteInvocable.SaveOutcome('completed', null);
+
+        Test.startTest();
+        RLM_FavoriteInvocable.scheduleOutcomeCheck(f.quote.Id, 'run-token', Datetime.now(), 0);
+        Test.stopTest();
+
+        System.assertEquals('Completed', runRow(f.quote.Id).RLM_Status__c);
+    }
+
+    // ---- a failure whose row write did not land ----
+
+    @IsTest
+    static void anAsynchronousFailureThatCouldNotBeRecordedEndsTheJobUnhandled() {
+        Fixture f = buildFixture('InvUnrecorded', false);
+        StubGateway gateway = new StubGateway();
+        gateway.succeed = false;
+        gateway.supersedeQuoteId = f.quote.Id;
+        RLM_FavoriteInvocable.pstGateway = gateway;
+        RLM_FavoriteInvocable.requireEditAccess(f.quote.Id);
+        RLM_FavoriteInvocable.Input input = inputFor(f.quote.Id, 1, f.favorite);
+        RLM_FavoriteInvocable.RunLease lease = RLM_FavoriteInvocable.beginRun(f.quote.Id);
+        input.runToken = lease.token;
+        input.runStartedAt = lease.startedAt;
+
+        Boolean propagated = false;
+        try {
+            RLM_FavoriteInvocable.runAddProductsSync(input, false);
+        } catch (RLM_FavoriteService.FavoriteConfigurationException expected) {
+            propagated = true;
+        }
+
+        System.assert(propagated, 'A failure that could not be recorded must end the job unhandled.');
+        System.assertEquals(SUCCESSOR_TOKEN, runRow(f.quote.Id).RLM_Run_Token__c);
+    }
+
+    @IsTest
+    static void anAsynchronousFailureThatWasRecordedEndsTheJobNormally() {
+        Fixture f = buildFixture('InvRecorded', false);
+        StubGateway gateway = new StubGateway();
+        gateway.succeed = false;
+        RLM_FavoriteInvocable.pstGateway = gateway;
+        RLM_FavoriteInvocable.requireEditAccess(f.quote.Id);
+        RLM_FavoriteInvocable.Input input = inputFor(f.quote.Id, 1, f.favorite);
+        RLM_FavoriteInvocable.RunLease lease = RLM_FavoriteInvocable.beginRun(f.quote.Id);
+        input.runToken = lease.token;
+        input.runStartedAt = lease.startedAt;
+
+        RLM_FavoriteInvocable.runAddProductsSync(input, false);
+
+        System.assertEquals('Failed', runRow(f.quote.Id).RLM_Status__c);
+        System.assertEquals(0, RLM_FavoriteInvocable.scheduledChecks.size());
+    }
+
+    // ---- the invocable fills the price book like a UI run ----
+
+    @IsTest
+    static void aQuoteThatIsNotAQuoteIsRefusedByTheEditCheck() {
+        Account account = new Account(Name = 'Edit Check Not A Quote');
+        insert account;
+        try {
+            RLM_FavoriteInvocable.requireEditAccess(account.Id);
+            System.assert(false, 'Expected an Account Id to be refused.');
+        } catch (RLM_FavoriteService.FavoriteConfigurationException expected) {
+            System.assertEquals('A valid quote Id is required.', expected.getMessage());
+        }
+        System.assert(!RLM_FavoriteInvocable.checkedQuotes.contains(account.Id));
+    }
+
+    @IsTest
+    static void theInvocableFillsTheCertifiedPriceBookOnAnEmptyQuoteAndRuns() {
+        Fixture f = buildFixture('InvFillsBook', false);
+        Opportunity bare = new Opportunity(
+            Name = 'Fills Book Opportunity',
+            AccountId = f.account.Id,
+            StageName = 'Prospecting',
+            CloseDate = Date.today().addDays(30)
+        );
+        insert bare;
+        Quote empty = new Quote(Name = 'Fills Book Quote', OpportunityId = bare.Id, Status = 'Draft');
+        insert empty;
+        System.assertEquals(null, [SELECT Pricebook2Id FROM Quote WHERE Id = :empty.Id].Pricebook2Id);
+        StubGateway gateway = new StubGateway();
+        RLM_FavoriteInvocable.pstGateway = gateway;
+
+        RLM_FavoriteInvocable.addProducts(new List<RLM_FavoriteInvocable.Input>{
+            inputFor(empty.Id, 2, f.favorite)
+        });
+
+        System.assertEquals(
+            Test.getStandardPricebookId(),
+            [SELECT Pricebook2Id FROM Quote WHERE Id = :empty.Id].Pricebook2Id
+        );
+        System.assertEquals(1, gateway.calls);
+        System.assertEquals('Accepted', runRow(empty.Id).RLM_Status__c);
     }
 
     // ---- as a user holding the real permission set ----
@@ -777,10 +1044,13 @@ private class RLM_FavoriteInvocableTest {
         StubGateway gateway = new StubGateway();
         RLM_FavoriteInvocable.pstGateway = gateway;
         User runner = runnerWithRunAccess();
-        // The runner must be able to edit the quote, so the quote is shared by being theirs.
+        // The runner must be able to edit the quote. A quote is shared through its parent
+        // and the Opportunity is Private, so the runner owns the Opportunity and Account.
         System.runAs(new User(Id = UserInfo.getUserId())) {
-            f.quote.OwnerId = runner.Id;
-            update f.quote;
+            f.opportunity.OwnerId = runner.Id;
+            update f.opportunity;
+            f.account.OwnerId = runner.Id;
+            update f.account;
         }
 
         System.runAs(runner) {
@@ -847,7 +1117,7 @@ private class RLM_FavoriteInvocableTest {
 
         String token;
         System.runAs(runner) {
-            token = RLM_FavoriteInvocable.beginRun(Id.valueOf(quoteIdText));
+            token = RLM_FavoriteInvocable.beginRun(Id.valueOf(quoteIdText)).token;
         }
 
         RLM_Add_Products_Run__c row = [
@@ -869,7 +1139,7 @@ private class RLM_FavoriteInvocableTest {
 
         String token;
         System.runAs(runner) {
-            token = RLM_FavoriteInvocable.beginRun(Id.valueOf(quoteIdText));
+            token = RLM_FavoriteInvocable.beginRun(Id.valueOf(quoteIdText)).token;
         }
 
         RLM_Add_Products_Run__c row = [
