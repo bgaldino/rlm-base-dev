@@ -1059,7 +1059,7 @@ def _check_groups_stay_valid(overlay: dict, version: dict, result: "ValidationRe
         if kind != "ListGroup":
             need, why = "a step", "the platform rejects an empty list group"
         result.error(
-            next(key for key in ("removeSteps", "updateSteps", "addSteps") if named(key)),
+            "steps after the overlay",
             f"leaves group '{group}' {problem}; {why} and leaves the version inactive. "
             f"Keep or move in {need}, or remove the group '{group}' too.",
         )
