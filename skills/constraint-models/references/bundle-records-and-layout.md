@@ -113,7 +113,7 @@ than a bundle component, so it has no Port either.
 Check 3 asks a dry run to resolve new rows to real org Ids.
 A dry run can't do this for a model the org doesn't have yet: it creates no
 `ExpressionSet`, so it stops before resolving any row (measured 2026-11-11, fresh 264
-`ent-sb0` scratch org) and logs "the org has no ExpressionSetDefinitionVersion of that name"
+`ent-sb0` scratch org) and logs "Could not find ExpressionSetDefinitionVersion for <name>"
 at error level. A dry run never raises for what it finds, a missing model file or context
 definition included (`tasks/rlm_cml.py`), so read the log, not the exit code. For a new model the first
 import is a real run: read its resolution warnings, then query the ESC rows

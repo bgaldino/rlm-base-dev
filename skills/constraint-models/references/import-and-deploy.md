@@ -68,10 +68,10 @@ ESC records" warning and *before* the blob upload, so the model is never uploade
 partial ESC set. **A `dry_run` logs the same diagnosis at error level and does not raise** —
 it wrote nothing, so nothing is left behind.
 
-> ⚠️ **Before this fix, the second mode exited 0.** `unresolved_tags` was empty so the raise
+> ⚠️ **A refused `create_record()` used to exit 0.** `unresolved_tags` was empty so the raise
 > never fired: the blob uploaded, `Import complete` logged, and the task returned success
 > over a partial set. `prepare_constraints` runs `import_cml`, so a build could go green
-> carrying a partial constraint model. The failures the table lists around those two also ended
+> carrying a partial constraint model. Most of the table's other failures also ended
 > green once, some of them after `Import complete`. If you are reading logs from an older build,
 > an `Import complete` there does **not** mean every ESC row, or the model text, landed.
 

@@ -718,9 +718,13 @@ class ImportCML(CMLBaseTask):
             f"SELECT Id FROM ExpressionSetDefinitionVersion WHERE DeveloperName = {soql_quote(devname)}"
         )
         if not esdv_records:
-            # Normal in a dry run on an org without the model: Step 1 provisions the version.
+            if dry_run:
+                self.logger.error(
+                    f"Could not find ExpressionSetDefinitionVersion for {devname}. On an org without the model "
+                    f"this is expected: a real run creates it in step 1. No association row was checked."
+                )
+                return
             self._cannot_import(devname, "the org has no ExpressionSetDefinitionVersion of that name", dry_run)
-            return
         esdv_id = esdv_records[0]["Id"]
         self.logger.info(f"Resolved ESDV '{devname}' -> {esdv_id}")
 

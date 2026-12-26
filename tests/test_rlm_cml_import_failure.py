@@ -473,4 +473,8 @@ for label, kwargs in (
         check(f"dry run, {label}: logs it", any(lvl in ("error", "warning") for lvl, _ in rec.messages),
               repr(rec.messages))
 
+_, rec, _ = run_import(dry_run=True, absent=["ExpressionSet", "ExpressionSetDefinitionVersion"])
+check("dry run, a new org: does not say a real run would fail", not said(rec, "cannot be imported"),
+      repr(rec.messages))
+
 sys.exit(harness.finish())
