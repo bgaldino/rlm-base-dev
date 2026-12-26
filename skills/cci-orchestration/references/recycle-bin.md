@@ -13,9 +13,11 @@ python3 "<skill_dir>/scripts/empty_recycle_bin.py" --target-org <sf_alias_or_use
 python3 "<skill_dir>/scripts/empty_recycle_bin.py" --target-org <sf_alias_or_username> --objects Account,Quote --execute   # purge
 ```
 
-1. Run the preview, and read the list of objects and counts.
-2. Get the user's yes for that org, for two runs in one question: the purge, and its [read-back](#read-back). Say
-   that the read-back is the same purge once more, so it also purges what was deleted in between, with no preview.
+1. Run the preview, and read the list of objects and counts. If an object is `NOT COUNTED`, the list is not complete:
+   run it once more. If the same object stays so, tell the user with step 2; it is not purged.
+2. Show the user the org, the objects and the counts, and get their yes for that org, for two runs in one question:
+   the purge, and its [read-back](#read-back). Say that the read-back is the same purge once more, so it also purges
+   what was deleted in between, with no preview.
 3. Run the same command with `--execute`. Name the objects with `--objects` when you do not want the whole bin.
 4. Run the read-back. If the user allowed only the first run, skip it, and report the purge as "unverified: human must
    read back", never as done.
@@ -45,8 +47,9 @@ python3 "<skill_dir>/scripts/empty_recycle_bin.py" --target-org <sf_alias_or_use
 - **The script takes one org.** A second `--target-org` is refused, and so is any other option with a value given
   twice. Run it once per org. Give several objects in one `--objects`, separated by commas.
 - **An object that could not be counted**, without `--objects`, gets a `NOT COUNTED` line with the status and
-  error code, and the exit code is 1. An answer without a number is not a count either (`HTTP 200 without a count`). Its deleted records are not in the list and are not purged: run the
-  preview again before you purge. An object that you named stops the run instead, and nothing is purged.
+  error code, and the exit code is 1. An answer without a number is not a count either (`HTTP 200 without a
+  count`). The deleted records of that object are not in the list and are not purged: run the preview again before
+  you purge. An object that you named stops the run instead, and nothing is purged.
 - **A `skip` line is not a failure.** The org refused that count with HTTP 400 and one of these codes:
   `MALFORMED_QUERY` (the object takes no query without a filter on an Id), `INVALID_TYPE_FOR_OPERATION` (it takes
   no query), `INVALID_FIELD` (it has no `IsDeleted` field) or `INVALID_TYPE` (the org does not have it). On a bare
@@ -78,9 +81,15 @@ cci task run empty_recycle_bin --org <cci_alias>                                
 cci task run empty_recycle_bin --org <cci_alias> -o objects Account,Quote -o execute true   # purge
 ```
 
-The task refuses the same values as the script. A blank `objects` or `exclude`, an empty name in a list, or a name
-that is not a plain object name fails the task before any request. Leave the option out, or set it to null in YAML,
-for every object or for no exclusion. The task logs any later failure as a warning, unless you pass `-o fatal true`.
+A blank `objects` or `exclude`, an empty name in a list, or a name that is not a plain object name fails the task
+before any request. So does a `$project_config` value that is not set, which CumulusCI turns into the name `None`. The
+task logs any later failure as a warning, unless you pass `-o fatal true`. Three things the task cannot see:
+
+- **`exclude:` or `objects:` with nothing after it in YAML** is null, and counts as left out: no exclusion, or every
+  object. A list with every line commented out is the same.
+- **A misspelled option name in YAML**, such as `excludes:`, is ignored by CumulusCI, and nothing is excluded.
+- **`--org`, or the form `--exclude <name>`, given twice:** `cci` keeps the last one without a word. Give `--org`
+  once, and write `-o exclude <names>` once: `cci` refuses that form given twice.
 
 Step 35 of `prepare_rlm_org` purges the whole bin of a scratch org through the flow `purge_recycle_bin`,
 without a preview. That flow is for the build. To purge by hand, use the script or the task.

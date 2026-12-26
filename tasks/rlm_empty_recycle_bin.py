@@ -31,8 +31,8 @@ class EmptyRecycleBin(BaseTask):
     salesforce_task = True
 
     task_options = {
-        "objects": {"description": "sObjects to preview or purge, a list or comma-separated. Left out: every object with a Recycle Bin. A blank value or an empty name is refused", "required": False},
-        "exclude": {"description": "sObjects whose own deleted records to keep, a list or comma-separated. Left out: none. A blank value or an empty name is refused. A misspelled name is ignored, and a record deleted together with a purged parent is lost", "required": False},
+        "objects": {"description": "sObjects to preview or purge, a list or comma-separated. Left out, or null (`objects:` with nothing after it in YAML): every object with a Recycle Bin. A blank text or an empty name is refused", "required": False},
+        "exclude": {"description": "sObjects whose own deleted records to keep, a list or comma-separated. Left out, or null (`exclude:` with nothing after it in YAML): none. A blank text or an empty name is refused. A misspelled name is ignored, and a record deleted together with a purged parent is lost", "required": False},
         "execute": {"description": "true permanently purges. Default false (also when blank): a dry run that only counts the deleted records per object. A list or an unparseable value is refused", "required": False},
         "fatal": {"description": "Fail the task if the preview or purge fails, or if some records could not be purged or counted. Default false (also when blank): log a warning so a finished flow is never broken", "required": False},
     }

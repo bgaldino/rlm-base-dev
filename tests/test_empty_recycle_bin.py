@@ -281,7 +281,7 @@ VALUE_OPTIONS = ("--target-org", "--objects", "--exclude", "--api-version")
 
 
 def test_blank_values_are_refused_before_the_sign_in():
-    empty = {o: (",", " , ", ",Quote", "Quote,", "Account,,Quote", "Account, ,Quote") for o in ("--objects", "--exclude")}
+    empty = {o: (",", " , ", ",Quote", "Quote,", "Account,,Quote", "Account, ,Quote", "None", "Quote, None") for o in ("--objects", "--exclude")}
     for option, value, message in [(o, v, "is blank") for o in VALUE_OPTIONS for v in ("", " ", "\t\n")] + [
             (o, v, "has an empty name") for o, values in empty.items() for v in values]:
         message = f"{option} {message}"
@@ -572,7 +572,7 @@ def test_an_object_that_refuses_the_count_is_skipped():
 
 
 def test_excluding_every_object_says_so():
-    code, out, _, _ = run_main(org=FakeOrg({}))
+    code, out, _, _ = run_main("--objects", "Account", org=FakeOrg({}))
     assert code == 0 and "Every selected object" not in out and "Recycle Bin is empty" in out, (code, out)
     for args in (("--objects", "Account", "--exclude", "account"), ("--exclude", "Account,Quote")):
         org = everything()
@@ -720,6 +720,14 @@ def test_what_the_client_sends():
     for call in calls:  # a token in a URL ends in logs and proxies
         assert "SECRET-TOKEN" not in f"{call.args[0]} {call.kwargs.get('params')}" and call.kwargs["timeout"], call
     assert org.sent.headers == {"Authorization": "Bearer SECRET-TOKEN"} and "SECRET-TOKEN" in post.call_args.kwargs["data"].decode()
+
+
+def test_a_describe_without_a_candidate_is_not_an_empty_bin():
+    for sobjects in ([], [{"name": "Account"}], [{"name": "Account", "queryable": True, "undeletable": False}]):
+        for args in ((), ("--execute",), ("--exclude", "Account", "--execute")):
+            org = FakeOrg({"Account": ["A1"]}, sobjects=sobjects)
+            code, out, err, _ = run_main(*args, org=org)
+            assert code == 1 and "lists no object with a Recycle Bin" in err and "empty" not in out and org.purge_calls == [], (sobjects, args, out, err)
 
 
 def test_a_failed_version_lookup_obeys_fatal_in_the_task():
@@ -931,7 +939,8 @@ def test_task_wrapper_refuses_bad_options_by_name_before_any_request():
         *(({option: value, "execute": True}, f"{option} must be object names") for option in ("objects", "exclude")
           for value in (0, True, {"Account": 1}, ["Account", None], [["Account"]])),
         *(({option: value, "execute": True}, f"{option} has an empty name") for option in ("objects", "exclude")
-          for value in ("", "  ", ",", ",Quote", "Quote,", "Account,,Quote", [], [""], ["Quote", " "])),
+          # "None": CumulusCI puts that text for a $project_config value that is not set.
+          for value in ("", "  ", ",", ",Quote", "Quote,", "Account,,Quote", [], [""], ["Quote", " "], "None", "None,Quote", ["None", "Quote"])),
         *(({option: value, "execute": True}, f"{option}: {name!r} is not an object name")
           for option in ("objects", "exclude") for name in ODD_NAMES for value in (name, ["Quote", name])),
     ):

@@ -287,10 +287,11 @@ def run(org: Org, objects: Optional[Sequence[str]], exclude: Iterable[str],
         names = list(first.values())
     else:
         names = candidate_objects(org.describe_global())
+        if not names:  # every org has some, so this is no empty bin
+            raise RecycleBinError("The global describe lists no object with a Recycle Bin")
         log(f"Discovered {len(names)} objects with a Recycle Bin.")
-    selected = len(names)
     names = [n for n in names if n.lower() not in excluded]
-    if selected and not names:
+    if not names:
         log("Every selected object is excluded. Nothing to do.")
         return 0
 
@@ -350,17 +351,18 @@ class Once(argparse.Action):
 def object_names(value, option: str, error: type) -> List[str]:
     """The object names in a comma-separated text, or in a list of them; the script and the task both use this.
     None means that the option was not given. Every other value must be complete, so `error` is raised for an
-    empty name (an unset variable in "$KEEP,Quote" would purge what it was to keep) and for one that is not a
-    plain object name (SOQL reads "Account Contact" as Account, and an exclusion of Account would not match)."""
+    empty name (an unset variable in "$KEEP,Quote" would purge what it was to keep), for "None" (what CumulusCI
+    puts for a $project_config value that is not set), and for a name that is not a plain object name (SOQL reads
+    "Account Contact" as Account, and an exclusion of Account would not match)."""
     if value is None:
         return []
     parts = list(value) if isinstance(value, (list, tuple)) else [value]
     if not all(isinstance(part, str) for part in parts):
         raise error(f"{option} must be object names: a comma-separated text, or a list of texts")
     names = [name.strip() for part in parts for name in part.split(",")]
-    if not all(names) or not names:
-        raise error(f"{option} has an empty name, as an unset variable gives; name every object, or leave the "
-                    "option out")
+    if not names or "" in names or "None" in names:
+        raise error(f"{option} has an empty name (or None), as an unset variable gives; name every object, or "
+                    "leave the option out")
     for name in names:
         if not re.fullmatch(r"[A-Za-z][A-Za-z0-9_]*", name):
             raise error(f"{option}: {name!r} is not an object name; separate the names with commas")
