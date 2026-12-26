@@ -79,12 +79,14 @@ Payment terms load as Draft too. This deploy does not read them, but a build run
 
 ## Reloading
 
-Seven plans have an idempotency test, which loads the plan twice and fails when the second load adds records: `test_mfg_pcm_idempotency`,
+Eight plans have an idempotency test, which loads the plan twice and fails when the second load adds records: `test_mfg_pcm_idempotency`,
 `test_mfg_pricing_idempotency`, `test_mfg_tax_idempotency`, `test_mfg_billing_idempotency`, `test_mfg_dro_idempotency`,
-`test_mfg_rebates_idempotency` and `test_mfg_guidedselling_products_idempotency`. The last plan only updates products, so its test can find rejected rows but never added records.
+`test_mfg_rebates_idempotency`, `test_mfg_guidedselling_products_idempotency` and `test_mfg_aaf_idempotency`. `mfg-guidedselling-products` only
+updates products, so its test can find rejected rows but never added records.
 `run_mfg_idempotency_tests` runs them in that order. Run it only on an org that already holds the data, with the flags that org was built
-with: with a plan's flags off it skips the tax, billing, fulfillment, rebates or guided selling test and still passes. The tests write to the org, as any reload
-does, and compare record counts only, not values. `mfg-aaf` has none: load it twice and compare the records.
+with: with a plan's flags off it skips the tax, billing, fulfillment, rebates, guided selling or forecast test and still passes. The tests write to the org, as any reload
+does, and all but the last compare record counts only, not values. The forecast's test compares every value the plan sends, and every Id and quarter:
+[its README](en-US/mfg-aaf/README.md#reloading).
 The billing test sets the six filtered posting rules Inactive, as every load of `mfg-billing` does. The flow then runs `activate_ledger_rule_filters`,
 which sets them Active again. If you run that test on its own, or it fails in the flow, run that task by hand.
 After the tests, run `refresh_dt_dro`, and `rebuild_search_index` if the org has a search index, as after any load of `mfg-dro` and

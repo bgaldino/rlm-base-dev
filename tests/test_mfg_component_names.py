@@ -1,21 +1,26 @@
-"""In the manufacturing and Badger bundles, every metadata component's name starts with RLM_MFG_, or the reason is here.
+"""In the manufacturing and Badger bundles and templates, every metadata component's name starts with RLM_MFG_, or the reason is here.
 
     python tests/test_mfg_component_names.py
 
-Reads the *-meta.xml files of the bundles under unpackaged/ that match BUNDLES. No org needed.
+Reads the *-meta.xml files of the bundles under unpackaged/ that match BUNDLES, and of the folders under templates/
+that match TEMPLATES. No org needed.
 
 It does not read:
 - names the build creates from data: the constraint models (datasets/constraints/mfg), the context attributes and
   tags (datasets/context_plans/mfg), and the attribute definitions and other records (datasets/sfdmu/mfg);
 - the integration providers that data looks up: unpackaged/post_integrations ships them, not a manufacturing bundle;
-- a manufacturing component put anywhere else, such as templates/ or force-app/.
+- a manufacturing component put anywhere else, such as force-app/ or a folder of templates/ named for another feature;
+- the patches under templates/, which change a page or an app that has its name already.
 """
 import tempfile
 import unittest
 from pathlib import Path
 
-UNPACKAGED = Path(__file__).resolve().parent.parent / "unpackaged"
+REPO = Path(__file__).resolve().parent.parent
+UNPACKAGED = REPO / "unpackaged"
 BUNDLES = ("post_manufacturing*", "post_mfg*", "post_badger*")
+TEMPLATES = tuple(f"templates/{kind}/{feature}" for feature in ("mfg*", "badger*", "manufacturing*")
+                  for kind in ("flexipages/standalone", "layouts", "objects", "applications/conditional"))
 PREFIX = "RLM_MFG_"
 
 # Kinds whose names the platform does not let start with PREFIX.
@@ -46,17 +51,17 @@ EXCEPTIONS = {
 }
 
 
-def components(root=UNPACKAGED):
+def components(root=UNPACKAGED, bundles=BUNDLES):
     """{file under root: (metadata folder, name)} for each component. A standard object's own file and its
     translation are not listed: Salesforce names them."""
     found = {}
-    for path in sorted(p for pattern in BUNDLES for bundle in root.glob(pattern) for p in bundle.rglob("*-meta.xml")):
+    for path in sorted(p for pattern in bundles for bundle in root.glob(pattern) for p in bundle.rglob("*-meta.xml")):
         folder, name = path.parent.name, path.name.split(".")[0]
         if path.parent.parent.name in ("aura", "lwc"):
             folder, name = path.parent.parent.name, path.parent.name
         elif folder in ("quickActions", "customMetadata"):  # <Object or type>.<Name>.<kind>-meta.xml
             folder, name = f"{folder} of {name}", path.name.split(".")[-3]
-        elif folder == "layouts":  # <Object>-<Name>.layout-meta.xml
+        elif path.name.endswith(".layout-meta.xml"):  # <Object>-<Name>.layout-meta.xml
             name = name.partition("-")[2]
         elif path.name.endswith((".object-meta.xml", ".objectTranslation-meta.xml")):  # <Object>, <Object>-<language>
             folder, name = path.name.split(".")[1].removesuffix("-meta"), name.partition("-")[0]
@@ -80,17 +85,30 @@ class ManufacturingNames(unittest.TestCase):
                               "lightningExperienceThemes", "brandingSets", "omniDataTransforms"}, kinds)
         self.assertEqual(misnamed(found), {}, "start the name with RLM_MFG_, or list the file with the reason")
 
+    def test_every_template_starts_with_the_prefix(self):
+        found = components(REPO, TEMPLATES)
+        self.assertIn("templates/flexipages/standalone/mfg_core/RLM_MFG_Sales_Agreement_Record_Page.flexipage-meta.xml", found)
+        self.assertEqual(misnamed(found), {}, "start the name with RLM_MFG_")
+
+    def test_a_template_without_the_prefix_is_found(self):
+        self.assertEqual(self.wrong("templates/flexipages/standalone/mfg_core/RLM_MFG_Right.flexipage",
+                                    "templates/flexipages/standalone/mfg_x/Wrong_Page.flexipage",
+                                    "templates/flexipages/standalone/payments/RLM_Other.flexipage",
+                                    "templates/layouts/mfg_core/Quote-Wrong.layout", "templates/layouts/mfg_core/Quote-RLM_MFG_Right.layout",
+                                    "templates/objects/mfg_core/Quote/listViews/Wrong.listView", bundles=TEMPLATES),
+                         (5, ["Wrong", "Wrong", "Wrong_Page"]))
+
     def test_no_exception_outlives_its_file(self):
         self.assertEqual(sorted(set(EXCEPTIONS) - set(components())), [])
 
-    def wrong(self, *files):
-        """(components read, names refused) for these files under unpackaged/, each written without its -meta.xml."""
+    def wrong(self, *files, bundles=BUNDLES):
+        """(components read, names refused) for these files under a root, each written without its -meta.xml."""
         with tempfile.TemporaryDirectory() as tmp:
             for rel in files:
                 path = Path(tmp) / f"{rel}-meta.xml"
                 path.parent.mkdir(parents=True, exist_ok=True)
                 path.touch()
-            found = components(Path(tmp))
+            found = components(Path(tmp), bundles)
         return len(found), sorted(misnamed(found).values())
 
     def test_a_name_is_read_after_its_object(self):

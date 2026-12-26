@@ -1,0 +1,8 @@
+feature: mfg_core
+feature_flag: mfg_core
+# Shows the sales agreement that the order draws from.
+patches:
+  - type: add_facet_field
+    after: "OpportunityId"
+    fields:
+      - "SalesAgreementId"
