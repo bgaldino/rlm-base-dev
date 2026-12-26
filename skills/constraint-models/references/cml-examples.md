@@ -16,7 +16,7 @@ Tags: `[Dev guide: <page>]`, `[Help: <id>]`, `[Repo: <path>]`, `[Measured: <date
 | One worked model end to end (global properties, types, variables, relationships, constraints) | [Dev guide: `cml-constraint-model-example-modeling-a-generator-set`] |
 | Which rule type to use | The rule pages in the table below |
 | Performance and style | [Dev guide: `cml-cml-best-practices`] and its child pages |
-| A working model you can import and read, with its catalog data | [Repo: `datasets/constraints/README.md`] (QuantumBit bundle, Server2, GeneratorSet, Fuel_Cell) |
+| A working model you can import and read, with its catalog data | [Repo: `datasets/constraints/README.md`] (QuantumBit bundle, Server2, RLM_MFG_GeneratorSet, RLM_MFG_Fuel_Cell) |
 
 ## Core concept examples
 

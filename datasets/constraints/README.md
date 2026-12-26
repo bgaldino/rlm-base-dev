@@ -10,18 +10,19 @@ blob in the model's dataset directory; a `.cml` example does not deploy to an or
 |---|---|---:|---:|---|
 | QuantumBitBundle | `qb/QuantumBitBundle/` | 33 | 28 | `qb` |
 | Server2 | `qb/Server2/` | 41 | 40 | `qb` |
-| GeneratorSet | `mfg/genSet/` | 236 | 231 | `mfg` |
-| Fuel_Cell | `mfg/fuelCell/` | 15 | 14 | `mfg` |
+| RLM_MFG_GeneratorSet | `mfg/genSet/` | 236 | 231 | `mfg` |
+| RLM_MFG_Fuel_Cell | `mfg/fuelCell/` | 15 | 14 | `mfg` |
 
 All four also need `constraints_data`. Bundle provides the software bundle and
 virtual-quote cart rules; Server2 provides hardware configuration for QB-QRack-750.
-GeneratorSet configures `FESBA-FRD` and the switchgear, and has a cart rule: more than one
-generator set on a quote needs a switchgear. Fuel_Cell configures `FUCEL`. With `qb` and
+RLM_MFG_GeneratorSet configures `FESBA-FRD` and the switchgear, and has a cart rule: more than one
+generator set on a quote needs a switchgear. RLM_MFG_Fuel_Cell configures `FUCEL`. With `qb` and
 `mfg` both on, all four are active together, and QB-QRack-750 and QB-COMPLETE, configured
 again after the manufacturing import, gave the same lines and attributes as before it
-[Measured: 2026-12-25, 264, scratch]. There are no import, export, activation, deactivation, or compatibility
+[Measured: 2026-12-25, 264, scratch]. The build has no import, export, activation, deactivation, or compatibility
 steps for retired models, and no task of their own for the manufacturing ones: the generic
-tasks below take their directories.
+tasks below take their directories. An org that has the manufacturing models under their first
+names needs [one manual step](#move-an-org-to-the-renamed-manufacturing-models).
 
 ## Data layout
 
@@ -56,7 +57,7 @@ Use the generated [`prepare_constraints` flow reference](../../skills/cci-orches
 for current ordering, task options, and guards. The `constraints` flag controls
 metadata, permissions, and context setup. The independent `constraints_data` flag
 controls Robot settings, validation, import, and activation; model operations also
-require `qb` (QuantumBitBundle, Server2) or `mfg` (GeneratorSet, Fuel_Cell). The
+require `qb` (QuantumBitBundle, Server2) or `mfg` (RLM_MFG_GeneratorSet, RLM_MFG_Fuel_Cell). The
 transaction-processing seed runs when either constraint flag is on.
 
 Load the catalog and its product relationships before importing the model maps: `qb-pcm`
@@ -88,11 +89,11 @@ cci task run validate_cml \
 ExpressionSetDefinitionVersion.csv against that directory's own ESC rows. Missing,
 extra, or misnamed blobs and missing/empty required CSVs are errors. Each data
 set's models are validated before the first of them is imported. Require zero
-errors, and compare the warnings with the shipped models' [Measured: 2026-12-25, offline]:
+errors, and compare the warnings with the shipped models' [Measured: 2026-12-26, offline]:
 
-| Warnings | qb: 294 | mfg: 402 |
+| Warnings | qb: 294 | mfg: 403 |
 |---|---:|---:|
-| Unsupported annotation, on an attribute, relation or rule | 292 | 382 |
+| Unsupported annotation, on an attribute, relation or rule | 292 | 383 |
 | Annotation expects true/false, on a relation | 0 | 16 |
 | Missing association for the cart-level type (`Quote`, `System`) or its relations | 2 | 4 |
 
@@ -118,6 +119,8 @@ Remove `-o dry_run true` to apply. Import:
 
 1. Upserts the ExpressionSet by ApiName. Creating a Constraint ExpressionSet
    auto-provisions its backing definition and V1 versions; no ESD metadata is needed.
+   Its Name must also be new to the org: the platform refuses a second set with a Name
+   already in use (`DUPLICATE_VALUE`) [Measured: 2026-12-26, 264, scratch].
 2. Resolves the ExpressionSetDefinitionVersion and upserts its context association.
 3. Resolves polymorphic references and creates the new ESC associations.
 4. Deletes old ESC rows and uploads the blob **only when the new association set succeeds**.
@@ -141,9 +144,35 @@ cci task run manage_expression_sets --org <cci_alias> -o operation activate_vers
 ```
 
 Use the same sequence for the other models with their directory and version name
-(`Server2_V1`, `GeneratorSet_V1`, `Fuel_Cell_V1`). The manufacturing two need no
+(`Server2_V1`, `RLM_MFG_GeneratorSet_V1`, `RLM_MFG_Fuel_Cell_V1`). The manufacturing two need no
 `dataset_dirs`: their own files name every product and component. To run the build's own
 steps, set the flags in `cumulusci.yml` and run `cci flow run prepare_constraints --org <cci_alias>`.
+
+## Move an org to the renamed manufacturing models
+
+The manufacturing models were named `GeneratorSet` and `Fuel_Cell` at first. An import under the
+new names adds two models beside the old ones, and a product can be in only one active model. In
+an org that has the old ones, deactivate them first, then run the build's steps with the org's
+flags:
+
+```bash
+cci task run manage_expression_sets --org <cci_alias> -o operation deactivate_versions \
+    -o version_full_names "GeneratorSet_V1,Fuel_Cell_V1"
+cci flow run prepare_constraints --org <cci_alias>
+```
+
+Between the two commands these products have no rules. If you skip the first command, the flow
+stops at step 15: the platform refuses to activate the new versions and names the active model to
+deactivate. The old rules stay in force. Run both commands to recover.
+
+The old models are then inactive and unused. To remove one, delete its ExpressionSet; its version,
+definition, context link and association rows go with it:
+
+```bash
+sf data delete record --sobject ExpressionSet --where "ApiName='GeneratorSet'" --target-org <sf_alias_or_username>
+```
+
+Do the same for `Fuel_Cell`. The build does not bring a deleted model back. [Measured: 2026-12-26, 264, scratch, all of this section]
 
 ## Export
 
@@ -154,10 +183,10 @@ cci task run export_cml --org <cci_alias> \
 
 # The two manufacturing models
 cci task run export_cml --org <cci_alias> \
-    -o developer_name GeneratorSet -o version 1 \
+    -o developer_name RLM_MFG_GeneratorSet -o version 1 \
     -o output_dir datasets/constraints/mfg/genSet
 cci task run export_cml --org <cci_alias> \
-    -o developer_name Fuel_Cell -o version 1 \
+    -o developer_name RLM_MFG_Fuel_Cell -o version 1 \
     -o output_dir datasets/constraints/mfg/fuelCell
 ```
 
@@ -196,6 +225,41 @@ Quote container. Cart rules require QuantumBit Database with API Access Requests
 and recommend Essentials/Fundamentals Training. A product has one Component Type,
 so the model uses LineItem types throughout. It has no AssetLineItem facet or
 recommendation based on an existing Complete Solution asset.
+
+## RLM_MFG_GeneratorSet rules
+
+A switchgear gets one bay for the load and one generator breaker for each generator on the quote: a
+low-voltage breaker up to 600 V, a medium-voltage one above that. With **Use Assets** on it also
+gets one for each generator the account owns.
+
+### Where the model differs from its source
+
+This model came from another org, and its text was at first the same as there. Six lines now
+differ, because each of these faults showed on an org [Measured: 2026-12-26, 264, scratch, all of this section]:
+
+| Fault with the source's text | What the model says now |
+|---|---|
+| A 277/480 V generator got a medium-voltage breaker: `277/480` was missing from both low-voltage counts | Both counts name it |
+| The count of owned medium-voltage generators started from the quoted ones, so a quote with Use Assets on got breakers for generators nobody owns | It starts from the owned ones |
+| On an account that owns a generator, no generator could be configured. An owned generator arrives without its parts, so rules such as "exactly one general model" failed on it. More than ten owned would have failed too | The model reads each owned generator's voltage connection, which needs no parts. The engine may not add any (`closeRelation`), and there is no upper limit |
+| With two or more generators, the engine did not number the bays: no solution, no bays, and Save & Exit disabled in the configurator. The rule was `distinct()` over the bay numbers | One rule that counts each number from 1 to 9 at most once. A repeated number gives one message: "Two bays share a number. Give each switchgear bay its own number." |
+
+When you export this model from an org that still has the source's text, these lines come back.
+`python tests/test_mfg_model_values.py` catches the first three faults, not the fourth.
+
+### Limits
+
+- **The power of owned generators is a fixed 1,250 kW.** With Use Assets on, the model adds that to
+  Total Power Required, whatever the account owns, also when it owns nothing. The source does the
+  same. Do not size equipment from that total.
+- A switchgear has nine bays, one of them for the load. With more than eight generators, quoted and
+  owned together with Use Assets on, there is no solution.
+- **Give each generator its own line.** A line with quantity 2, with or without a switchgear, is refused when
+  the quote is saved through the API: "Cannot have a fractional quantity". The source's text did not configure it either:
+  the line was saved with a warning and no solution. Constraint Instance Quantity, which cures this error for
+  Server2, was on. The cause is not known, and the configurator page was not tried. [Measured: 2026-12-26, 264, scratch]
+- An owned generator is counted by its voltage connection. The catalog also lets that part be sold and
+  owned on its own, and by its data it would then count as a generator. Not measured.
 
 ## Adding new models
 

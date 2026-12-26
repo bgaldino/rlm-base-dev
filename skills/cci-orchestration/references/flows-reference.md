@@ -385,10 +385,10 @@ Create Self-Service Billing Portal community and optionally deploy site content.
    - `data_dir`: `datasets/constraints/mfg/fuelCell`
 14. **task** `manage_expression_sets`  `when: project_config.project__custom__constraints_data and project_config.project__custom__mfg`
    - `operation`: `deactivate_versions`
-   - `version_full_names`: `GeneratorSet_V1,Fuel_Cell_V1`
+   - `version_full_names`: `RLM_MFG_GeneratorSet_V1,RLM_MFG_Fuel_Cell_V1`
 15. **task** `manage_expression_sets`  `when: project_config.project__custom__constraints_data and project_config.project__custom__mfg`
    - `operation`: `activate_versions`
-   - `version_full_names`: `GeneratorSet_V1,Fuel_Cell_V1`
+   - `version_full_names`: `RLM_MFG_GeneratorSet_V1,RLM_MFG_Fuel_Cell_V1`
 
 ---
 

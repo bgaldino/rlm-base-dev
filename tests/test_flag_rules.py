@@ -253,7 +253,7 @@ class Wiring(unittest.TestCase):
         models = ["validate_cml", "import_cml", "import_cml", "manage_expression_sets", "manage_expression_sets"]
 
         def for_mfg_models(options):
-            return any(name in str(options) for name in ("datasets/constraints/mfg/", "GeneratorSet_V1", "Fuel_Cell_V1"))
+            return any(name in str(options) for name in ("datasets/constraints/mfg/", "RLM_MFG_GeneratorSet_V1", "RLM_MFG_Fuel_Cell_V1"))
 
         def build(**flags):
             return [(task, options) for task, when, options in steps()

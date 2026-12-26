@@ -5587,13 +5587,13 @@ flows:
         when: project_config.project__custom__constraints_data and project_config.project__custom__mfg
         options:
           operation: deactivate_versions
-          version_full_names: "GeneratorSet_V1,Fuel_Cell_V1"
+          version_full_names: "RLM_MFG_GeneratorSet_V1,RLM_MFG_Fuel_Cell_V1"
       15:
         task: manage_expression_sets
         when: project_config.project__custom__constraints_data and project_config.project__custom__mfg
         options:
           operation: activate_versions
-          version_full_names: "GeneratorSet_V1,Fuel_Cell_V1"
+          version_full_names: "RLM_MFG_GeneratorSet_V1,RLM_MFG_Fuel_Cell_V1"
 
   prepare_approvals:
     group: Revenue Lifecycle Management

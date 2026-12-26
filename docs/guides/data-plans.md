@@ -156,7 +156,7 @@ there is no `datasets/sfdmu/_archived/` directory to browse:
 - `qb-constraints-component` -- replaced by CML utility
 - `qb-constraints-consolidated` -- replaced by CML utility
 - `qb-constraints-prc-aisummit` -- replaced by CML utility
-- `mfg-constraints-p`, `mfg-constraints-prc` -- held part of the `GeneratorSet` model; the build imports it from `datasets/constraints/mfg/`
+- `mfg-constraints-p`, `mfg-constraints-prc` -- held part of the `RLM_MFG_GeneratorSet` model; the build imports it from `datasets/constraints/mfg/`
 
 ### Constraint Model Data Plans
 
@@ -166,8 +166,8 @@ Constraint model data is managed by the Python-based CML utility (`tasks/rlm_cml
 |-------|-----------|-------------|-------------------------------------|
 | QuantumBitBundle | `datasets/constraints/qb/QuantumBitBundle/` | 61 | **yes** — the QuantumBit model |
 | Server2 | `datasets/constraints/qb/Server2/` | 81 | **yes** — hardware model, not part of the QuantumBit family |
-| GeneratorSet | `datasets/constraints/mfg/genSet/` | 467 | with `mfg` — generator set and switchgear |
-| Fuel_Cell | `datasets/constraints/mfg/fuelCell/` | 29 | with `mfg` — fuel cell |
+| RLM_MFG_GeneratorSet | `datasets/constraints/mfg/genSet/` | 467 | with `mfg` — generator set and switchgear |
+| RLM_MFG_Fuel_Cell | `datasets/constraints/mfg/fuelCell/` | 29 | with `mfg` — fuel cell |
 
 Exactly one QuantumBit model may be active at a time; the others are separate models and
 are active alongside it.
