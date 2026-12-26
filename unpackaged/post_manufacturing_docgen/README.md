@@ -44,7 +44,7 @@ The quote's Create Proposal action runs a flow that lists every Active template 
 python scripts/docgen/docgen_template_generate.py --record-id <contract id> --template-id <Id of the Active RLM_MFG_Price_Contract version> --org <sf_alias_or_username>
 ```
 
-Only the build user has generated these documents so far. The mappers read with the generating user's field access, and [a field that user cannot read prints blank with no error](../../docs/guides/docgen-setup.md). The sales rep persona that `prepare_personas` creates can read the contract, its `ContractItemPrice` rows and the fields printed here, through its permission set group [Measured: 2026-12-25, 264, scratch org]. It cannot read the data mappers themselves, so its first document can come out empty, as with the shared templates: see [Runtime permissions](../../skills/document-generation/SKILL.md#runtime-permissions-owner-decision-2026-11-25).
+Only the build user has generated these documents so far. The mappers read with the generating user's field access, and [a field that user cannot read prints blank with no error](../../docs/guides/docgen-setup.md). The sales rep persona that `prepare_personas` creates can read the contract, its `ContractItemPrice` rows and the fields printed here, through its permission set group [Measured: 2026-12-25, 264, scratch org]. Its first document can come out empty until an administrator has generated one with the same data mappers, as with the shared templates; the cause is not known: see [When the first document is empty](../../skills/document-generation/references/quote-line-attributes-and-rep-access.md#when-the-first-document-is-empty).
 
 ## Logo
 
