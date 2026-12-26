@@ -22,6 +22,10 @@ Any other string, or name of a `define` that is not of numbers, in a statement t
 read"), unless it is known not to be a value: a message, the words of a `rule(..., "disable" or "hide", "attribute", "F")`,
 a `regexpreplace` whose pattern is a `define`, or `domainComputation`. So does an F that is not a `string`. When a model needs a new form, add it here.
 
+The generator set model also counts generators by voltage, for the switchgear's breakers. Checked by text: every rating up
+to 600 V is in both low-voltage counts, each medium-voltage count takes its low one from its own relation, and the
+relation to owned generators is closed (the engine may not add any) and has no upper limit.
+
 Not followed: a value F is compared with through another field, as `entranceType == controlPlacement` does.
 
 Run from the repo root: python tests/test_mfg_model_values.py (no org, no dependencies).
@@ -168,6 +172,20 @@ for name, source in models.items():
     lower = {attribute.lower() for attribute in PICKLISTS}
     check(f"{name}: fields that match an attribute but for upper and lower case",
           {field for field in fields - set(PICKLISTS) if field.lower() in lower}, OTHER_CASE[name])
+
+# The switchgear's counts of quoted and owned generators.
+genset = TOKEN.sub(lambda m: " " if m[1] is None else m[0], models["genSet"])
+low = {rating for rating in PICKLISTS["Voltage"] if int(rating.split("/")[1]) <= 600}
+for count, relation, total in (("generatorcount", "generators", "GeneratorSet"),
+                               ("AssetGeneratorcount", "assetVoltages", "VoltageConnection")):
+    counted = re.search(rf"\bint lv{count} = ([^;]*);", genset)
+    check(f"genSet: ratings up to 600 V in lv{count}",
+          sorted(re.findall(rf'\b{relation}\.count\(Voltage=="([^"]*)"\)', counted[1] if counted else "")), sorted(low))
+    check(f"genSet: mv{count} is the rest of its own relation",
+          f"int mv{count} = {relation}[{total}] - lv{count};" in genset, True)
+check("genSet: the relation to owned generators is closed and has no upper limit",
+      bool(re.search(r'@\(sourceContextNode = "Asset", closeRelation = true\)\s*relation assetVoltages : VoltageConnection;',
+                     genset)), True)
 
 # The check itself.
 known = {"Cert": {"NONE", "CSA"}}

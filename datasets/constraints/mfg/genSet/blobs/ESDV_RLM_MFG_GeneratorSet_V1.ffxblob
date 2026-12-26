@@ -305,7 +305,7 @@ type Switchgear : LineItem {
 
     constraint(SwitchGearBays.count(BayType=="load") == 1);
 
-    constraint(distinct(SwitchGearBays.Bay_Number));
+    constraint(SwitchGearBays.count(Bay_Number==1) <= 1 && SwitchGearBays.count(Bay_Number==2) <= 1 && SwitchGearBays.count(Bay_Number==3) <= 1 && SwitchGearBays.count(Bay_Number==4) <= 1 && SwitchGearBays.count(Bay_Number==5) <= 1 && SwitchGearBays.count(Bay_Number==6) <= 1 && SwitchGearBays.count(Bay_Number==7) <= 1 && SwitchGearBays.count(Bay_Number==8) <= 1 && SwitchGearBays.count(Bay_Number==9) <= 1, "Two bays share a number. Give each switchgear bay its own number.");
 
 }
 
@@ -351,16 +351,16 @@ type System {
     @(sourceContextNode = "SalesTransaction.SalesTransactionItem")
     relation generators : GeneratorSet[0..10];
 
-    int lvgeneratorcount = generators.count(Voltage=="220/380") + generators.count(Voltage=="240/416") + generators.count(Voltage=="255/440") + generators.count(Voltage=="347/600");
+    int lvgeneratorcount = generators.count(Voltage=="220/380") + generators.count(Voltage=="240/416") + generators.count(Voltage=="255/440") + generators.count(Voltage=="277/480") + generators.count(Voltage=="347/600");
 
     int mvgeneratorcount = generators[GeneratorSet] - lvgeneratorcount;
 
-    @(sourceContextNode = "Asset")
-    relation assetGenerators : GeneratorSet[0..10];
+    @(sourceContextNode = "Asset", closeRelation = true)
+    relation assetVoltages : VoltageConnection;
 
-    int lvAssetGeneratorcount = assetGenerators.count(Voltage=="220/380") + assetGenerators.count(Voltage=="240/416") + assetGenerators.count(Voltage=="255/440") + assetGenerators.count(Voltage=="347/600");
+    int lvAssetGeneratorcount = assetVoltages.count(Voltage=="220/380") + assetVoltages.count(Voltage=="240/416") + assetVoltages.count(Voltage=="255/440") + assetVoltages.count(Voltage=="277/480") + assetVoltages.count(Voltage=="347/600");
 
-    int mvAssetGeneratorcount = generators[GeneratorSet] - lvAssetGeneratorcount;
+    int mvAssetGeneratorcount = assetVoltages[VoltageConnection] - lvAssetGeneratorcount;
 
     int totalQuotedLoad = generators.sum(surgeLoadKW);
 

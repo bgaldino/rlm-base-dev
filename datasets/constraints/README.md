@@ -89,11 +89,11 @@ cci task run validate_cml \
 ExpressionSetDefinitionVersion.csv against that directory's own ESC rows. Missing,
 extra, or misnamed blobs and missing/empty required CSVs are errors. Each data
 set's models are validated before the first of them is imported. Require zero
-errors, and compare the warnings with the shipped models' [Measured: 2026-12-25, offline]:
+errors, and compare the warnings with the shipped models' [Measured: 2026-12-26, offline]:
 
-| Warnings | qb: 294 | mfg: 402 |
+| Warnings | qb: 294 | mfg: 403 |
 |---|---:|---:|
-| Unsupported annotation, on an attribute, relation or rule | 292 | 382 |
+| Unsupported annotation, on an attribute, relation or rule | 292 | 383 |
 | Annotation expects true/false, on a relation | 0 | 16 |
 | Missing association for the cart-level type (`Quote`, `System`) or its relations | 2 | 4 |
 
@@ -225,6 +225,41 @@ Quote container. Cart rules require QuantumBit Database with API Access Requests
 and recommend Essentials/Fundamentals Training. A product has one Component Type,
 so the model uses LineItem types throughout. It has no AssetLineItem facet or
 recommendation based on an existing Complete Solution asset.
+
+## RLM_MFG_GeneratorSet rules
+
+A switchgear gets one bay for the load and one generator breaker for each generator on the quote: a
+low-voltage breaker up to 600 V, a medium-voltage one above that. With **Use Assets** on it also
+gets one for each generator the account owns.
+
+### Where the model differs from its source
+
+This model came from another org, and its text was at first the same as there. Six lines now
+differ, because each of these faults showed on an org [Measured: 2026-12-26, 264, scratch, all of this section]:
+
+| Fault with the source's text | What the model says now |
+|---|---|
+| A 277/480 V generator got a medium-voltage breaker: `277/480` was missing from both low-voltage counts | Both counts name it |
+| The count of owned medium-voltage generators started from the quoted ones, so a quote with Use Assets on got breakers for generators nobody owns | It starts from the owned ones |
+| On an account that owns a generator, no generator could be configured. An owned generator arrives without its parts, so rules such as "exactly one general model" failed on it. More than ten owned would have failed too | The model reads each owned generator's voltage connection, which needs no parts. The engine may not add any (`closeRelation`), and there is no upper limit |
+| With two or more generators, the engine did not number the bays: no solution, no bays, and Save & Exit disabled in the configurator. The rule was `distinct()` over the bay numbers | One rule that counts each number from 1 to 9 at most once. A repeated number gives one message: "Two bays share a number. Give each switchgear bay its own number." |
+
+When you export this model from an org that still has the source's text, these lines come back.
+`python tests/test_mfg_model_values.py` catches the first three faults, not the fourth.
+
+### Limits
+
+- **The power of owned generators is a fixed 1,250 kW.** With Use Assets on, the model adds that to
+  Total Power Required, whatever the account owns, also when it owns nothing. The source does the
+  same. Do not size equipment from that total.
+- A switchgear has nine bays, one of them for the load. With more than eight generators, quoted and
+  owned together with Use Assets on, there is no solution.
+- **Give each generator its own line.** A line with quantity 2, with or without a switchgear, is refused when
+  the quote is saved through the API: "Cannot have a fractional quantity". The source's text did not configure it either:
+  the line was saved with a warning and no solution. Constraint Instance Quantity, which cures this error for
+  Server2, was on. The cause is not known, and the configurator page was not tried. [Measured: 2026-12-26, 264, scratch]
+- An owned generator is counted by its voltage connection. The catalog also lets that part be sold and
+  owned on its own, and by its data it would then count as a generator. Not measured.
 
 ## Adding new models
 
