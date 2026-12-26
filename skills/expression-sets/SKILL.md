@@ -77,8 +77,8 @@ overlay tooling and activation rules here do not apply to it. Shipped examples, 
 - **DO NOT** keep the version-level `id` on a POST-create payload, and **DO NOT** drop it on
   a PATCH-replace (the tools handle both).
 - **DO NOT** drop `contextDefinitions[].id` on a POST-create, or change
-  `resourceInitializationType` on an existing set (immutable once set). These field rules and their
-  errors: `references/metadata-vs-connect.md`.
+  `resourceInitializationType` on an existing set (immutable once set). See
+  `references/metadata-vs-connect.md`.
 - **DO NOT** experiment on a shipped or production Expression Set (Quick Rule 8).
 - **DO NOT** take a `removeSteps` (or any PATCH) that reactivates as proof it is correct:
   validation is **structural, not functional**. Removing a producer can leave its
@@ -93,10 +93,10 @@ overlay tooling and activation rules here do not apply to it. Shipped examples, 
   suppress the warning. `__std`/standard fields are not `externalDependencies`.
 - **DO NOT** append a step to an existing version via a Tooling `Metadata` PATCH:
   use create-with-content or a Metadata API deploy.
-- **DO NOT** send a `label` field to Connect, put spaces in a step `name` (`INVALID_INPUT`; it is an API
-  name), relabel a version **before** a Connect import or overlay (the PATCH resets every `label`), or
-  send a Tooling `Metadata` PATCH to an **active** version. Errors:
-  `references/metadata-vs-connect.md` → *Step names vs. labels*.
+- **DO NOT** send a `label` field to Connect, put spaces in a step `name` (`INVALID_INPUT`),
+  relabel a version **before** a Connect import or overlay (it resets every `label`: relabel after,
+  unless restored), or send a Tooling `Metadata` PATCH to an **active** version (deactivate, PATCH, reactivate).
+  See `references/metadata-vs-connect.md` → *Step names vs. labels*.
 - **DO NOT** run `delete_expression_set.py`, `import_expression_set.py` or `apply_expression_set_overlay.py`
   with `--confirm`, or the CCI task of the same name, without the user's yes for that org and set: no
   copy of what they delete or overwrite is kept. Export the set and read the preview first.
