@@ -322,7 +322,7 @@ def render(report):
 
 class OneOrg(argparse.Action):
     """Refuse a second --target-org. argparse would keep the last one without a word, and the report would be about
-    another org than the first one named. It remembers that it was used, so build the parser inside main()."""
+    another org than the first one named. It remembers: build the parser inside main(), and read the options once."""
 
     given = False
 
