@@ -180,7 +180,7 @@ definition's or the incumbent offers the larger discount (the largest discount w
 | `productCode`, `sellingModel` | The line's `Product2.ProductCode` and `ProductSellingModel.Name` |
 | `discountType`, `discountValue` | `AmountOff` or `PercentageOff`, and the amount |
 | `deactivateOnApply` | Names of incumbent promotions to switch off (equal-discount ties) |
-| `ruleLibraryName` | Only when the org has several promotions libraries |
+| `ruleLibraryName` | Only when the org has several promotions libraries. For Get Eligible Promotions, give the `Name` (not the `ApiName`) of the org default library: [the default library](promotion-execution-and-side-panel.md#get-eligible-promotions-the-default-library) |
 
 3. Preview, then run:
 

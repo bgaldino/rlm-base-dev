@@ -1,8 +1,9 @@
 # mfg-pcm Data Plan
 
-- **No unit-of-measure classes today.** mfg's `UnitOfMeasureClass.csv` has only a header row, and mfg has no rating plan. The declaration still has `skipExistingRecords: true`, for parity with qb and q3: if classes are added, a reload of this plan won't send `Status=Draft` to a class another plan has activated. The cost is that a correction to an existing class's other fields won't land on a reload.
-- **Product images need resources no build deploys.** Every `/resource/` path in `Product2.csv`'s `DisplayUrl` (FESBA_1750's included, now relative) names a static resource that ships only in `unpackaged/post_mfg_images/staticresources/`. No `cumulusci.yml` flow loads this plan, no CCI task deploys that folder, and it is not a package directory in `sfdx-project.json`, so no CCI-built org is affected. Anyone loading this plan by hand must deploy that folder's static resources first, or the images do not resolve.
-- **Still carries columns that never land on 264** (`ProductCategoryProduct.CatalogId`, `ProductRelatedComponent.ChildProductRole`, `ParentProductRole` and `UnitOfMeasureId`); dropping them is deferred to the mfg rebase (todo 332).
+- **No unit-of-measure classes today.** None of the 12 units has a class and mfg has no rating plan, so `UnitOfMeasureClass.csv` has only a header row and the object is `excluded`. To add classes, remove the exclusion and keep `skipExistingRecords: true`, as in qb-pcm: a reload then never sends `Status=Draft` to a class another plan has activated. Units are created once, so in an org that already has them, set each unit's class by hand.
+- **Classification attributes match on `Name`**, as in qb-pcm, so a name must be unique across all classifications. This works around an SFDMU bug ([#1218](../../../../../skills/sfdmu-data-plans/references/v5-bugs.md#1218--a-composite-parent-key-of-relationship-fields-only)); the object's `$comment` says when it can go.
+- **Product images need their static resources first.** Every `/resource/` path in `Product2.csv`'s `DisplayUrl` (FESBA_1750's included, now relative) names a static resource that ships only in `unpackaged/post_mfg_images/staticresources/`. A build with `mfg` on deploys that folder (`deploy_post_mfg_images`) just before it loads this plan. If you load the plan by hand, deploy it first, or the images do not resolve.
+- **The fuel cell option `CSA_C22.2` has its Code as its Value**, so the `Fuel_Cell` constraint model can match it: the configurator compares the Value. Users still see `UL2200 & CSA C22.2`, its DisplayValue. After a reload into an org with the old Value, quote lines that already had the option read the new one, and configure [Measured: 2026-12-25, 264, scratch]. `tests/test_mfg_model_values.py` checks both ways: every option a manufacturing model names is a Value here, and every Value here is in the list the model declares for that attribute.
 - **`AttributePicklist.Code` is kept**, as in qb-pcm: TSO builds require it. Default builds don't have the field (no B2B Commerce), and SFDMU skips the column there.
 
 <!-- generate_plan_readme:begin -->
@@ -26,7 +27,7 @@
 | 9 | ProductClassificationAttr | 1 | Upsert | Name | 32 |
 | 10 | Product2 | 1 | Upsert | StockKeepingUnit | 316 |
 | 11 | ProductAttributeDefinition | 1 | Upsert | AttributeDefinition.Code;Product2.StockKeepingUnit | 18 |
-| 12 | ProductSellingModel | 1 | Upsert | Name | 9 |
+| 12 | ProductSellingModel | 1 | Upsert | Name;SellingModelType | 9 |
 | 13 | ProrationPolicy | 1 | Upsert | Name | 1 |
 | 14 | ProductSellingModelOption | 1 | Upsert | Product2.StockKeepingUnit;ProductSellingModel.Name;ProductSellingModel.SellingModelType | 320 |
 | 15 | ProductRampSegment | 1 | Upsert | Product.StockKeepingUnit;ProductSellingModel.SellingModelType;SegmentType | 0 |
@@ -54,7 +55,6 @@
 ```
 AttributePicklist.csv                    # 18 records
 AttributePicklistValue.csv               # 73 records
-UnitOfMeasureClass.csv                   # 0 records
 UnitOfMeasure.csv                        # 12 records
 AttributeDefinition.csv                  # 33 records
 AttributeCategory.csv                    # 8 records

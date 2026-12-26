@@ -7,7 +7,7 @@ Which SObject lives in which data plan, its externalId, operation, and upstream 
 > relationship-traversal Upsert bugs (Bugs 2/3/5), which are **fixed on the enforced
 > 5.6.4+ floor** — Upsert now matches on traversal externalIds. The plans still carry the
 > old operation until the gated `sfdmu-v5-optimization` migration. When authoring a *new*
-> plan on 5.6.4+, use `Upsert` for traversal externalIds; only Bug 4 (a `$$` lookup reference that's self-referential or doesn't match the parent's `externalId`) is live.
+> plan on 5.6.4+, use `Upsert` for traversal externalIds; of those bugs only Bug 4 (a `$$` lookup reference that's self-referential or doesn't match the parent's `externalId`) is live.
 
 ## qb-pcm (Product Catalog Management — 28 objects)
 
@@ -138,7 +138,7 @@ Nothing in qb-rating is deleted or activated by SFDMU; `activateRatingRecords.ap
 | Product2 | `StockKeepingUnit` | Update, then Readonly | 1, 2 | Sets UsageModelType |
 | RateCard | `Name;Type` | Upsert, then Readonly | 1, 2 | |
 | PriceBookRateCard | `PriceBook.Name;RateCard.Name;RateCardType` | Upsert | 1 | Auto-number Name; matches on the traversal key |
-| RateCardEntry | 4-field composite | Upsert + skipExistingRecords, then Update without Status | 1, 2 | Missing entries insert as Draft; an Active entry accepts only Status edits |
+| RateCardEntry | 4-field composite | Upsert + skipExistingRecords, then Update without Status | 1, 2 | Missing entries insert as Draft; an Active or Inactive entry accepts only Status edits [Measured: 2026-12-14, 264.15.3, ent-r1 harness build] |
 | RateAdjustmentByTier | 6-field composite | Upsert | 1 | `$$` value omits a blank UpperBound; can't be edited under an Active entry |
 
 ## qb-dro (17 objects)

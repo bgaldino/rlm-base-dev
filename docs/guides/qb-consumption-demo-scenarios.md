@@ -48,9 +48,12 @@ and is not a result you can trust.
 
 ### 3. Orchestration needs several passes
 
-Pass 1 seeds the empty summaries; a later pass aggregates the journals and rates
-them. `RLM_UsageOrchestrationController.startOrchestration()` is safe to call
-repeatedly — loop until `TransactionJournal.Status = 'Pending'` stops falling.
+Rating is asynchronous: the first pass starts a chain of jobs and returns long before they
+have summarised the journals and rated them. `RLM_UsageOrchestrationController.startOrchestration()` is safe to call
+repeatedly. `python scripts/qb_usage.py orchestrate --org <alias>` does the loop. In a loop of
+your own, a pending count that does not fall is not the end: the journals clear only when a job
+that takes minutes is nearly done, so also check that no `BatchJob` is running
+([how long it waits](usage-consumption-runbook.md#how-long-it-waits)).
 
 Then assert with `scripts/apex/validateRatedUsage.apex`, which checks all three of
 the above plus the drawdown order.
@@ -228,10 +231,21 @@ but their `TransactionUsageEntitlement` rows stay `PENDING`. There is no commitm
 `UsageEntitlementAccount` and no buckets, and usage rates at **exactly the undiscounted
 anchor tier**, the same as scenario 1. Nothing errors, and neither
 `retriggerEntlCreaProc` nor `refreshUsageEntitlementBucket` changes anything.
-Re-measured on a fresh 264 org on 2026-12-07: the anchor reached `PROCESSED` within
-minutes, and the `CommitmentQuantity` rows were still `PENDING` with 0 buckets 11
-minutes later. `CommitmentSpend` was last measured on 264 on 2026-08-14, with the same
-result.
+
+All of that was measured on 2026-07-24, on an org from before 264. On 264, only this was
+read again:
+
+- Both products, 2026-08-14: their entitlements stayed `PENDING` while `Anchor` and `Commit`
+  assets reached `PROCESSED`. Nothing else was recorded, so `QB-MTY-CMT` has no 264 reading
+  of its buckets.
+- `QB-QTY-CMT`, 2026-12-07: it linked to the anchor, whose entitlements reached `PROCESSED`
+  within minutes. Its own were still `PENDING` after 11 minutes, with 0 buckets and no
+  failed batch record.
+
+For neither product is there a 264 reading of the commitment `UsageEntitlementAccount`, the
+rate or the two actions. [Open: on a 264 org, with each product on its own account and linked
+to a `QB-DB` anchor, read the commitment's entitlement status, `UsageEntitlementAccount` and
+buckets, run both actions and read them again, then rate usage on the anchor]
 
 A token `Commit` product can't stand in for a quantity commitment either. The platform
 requires a `Commit` product to carry a Token resource, to back each Usage resource with
@@ -300,8 +314,8 @@ python3 scripts/build_quote_to_asset.py --org <alias> --accounts "<account>" \
     --sku QB-CMT-TKN-FLAT --link-commitment QB-DB-TOKEN
 ```
 
-Then record usage into a past period, orchestrate until journals stop moving, wait
-for the Data Processing Engine rating jobs to finish (journals stopping means
+Then record usage into a past period, orchestrate until no journal is pending, wait
+for the Data Processing Engine rating jobs to finish (none pending means
 aggregated, not rated — see [the runbook](usage-consumption-runbook.md)), and assert:
 
 ```bash

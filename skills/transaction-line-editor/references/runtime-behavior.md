@@ -29,7 +29,7 @@ Measured traps:
 
 - **Where Browse Catalogs opens depends on the Default Catalog.** With a Default Catalog in Product
   Discovery Settings it skips the catalog picker and opens straight into that catalog. The build sets
-  it to QuantumBit Software when `qb` is on (`configure_product_discovery_settings`, in
+  it to QuantumBit Software when `qb` is on, or to Badger Equipment when `mfg` is on and either `badger` is on or `qb` is off (`configure_product_discovery_settings`, in
   `prepare_pricing_discovery`) [Repo: cumulusci.yml, robot/rlm-base/resources/E2ECommon.robot
   Select Catalog By Name]. On one measured org, Browse Catalogs opened on a catalog that showed
   "No products to show" until the rep switched catalog [Measured: 2026-11, 264, demo org]; the org's
@@ -95,9 +95,12 @@ Measured traps:
   configuration rules, opportunity sync (which also needs **Asynchronous Opportunity Sync** on
   [Help: release-notes.rn_large_txn_sync_large_quotes_to_opportunities]) and CLM Document Generation
   [Help: release-notes.rn_large_txn].
-  **Large-deal pricing failed on the one scratch build measured**, which had `large_stx` on but not the `LargeTransactionPilot` feature:
-  `SF-Pricing-00010`, so no order could be created from the quote [Measured: 2026-11-28, 264, fresh ent-sb0 scratch build]. Whether the
-  pilot feature fixes it is not known. What worked and what failed is in the [build guide](../../../docs/guides/prepare-rlm-org-build-guide.md) (Large deals without the `LargeTransactionPilot` feature). The attribute ceiling is 45,000 by default and
+  **Large-deal pricing fails with this repo's default pricing procedure**: `SF-Pricing-00010` rejects its Map Line Item element
+  (`BreakdownLineMapping`), and a copy without that element fails too. A ListPrice-only procedure could price the same deal. The
+  `LargeTransactionPilot` feature didn't change which steps work
+  [Measured: 2026-12-24, 264, scratch builds with and without the feature, 10 lines at quantity 1]. What works, what fails, which
+  price fields the order steps need and how billing behaves is in the [build guide](../../../docs/guides/prepare-rlm-org-build-guide.md) (Large deals with and without the
+  `LargeTransactionPilot` feature). The attribute ceiling is 45,000 by default and
   60,000 at most [Platform behaviour, traced]. Large transactions need the Product Catalog Management cache, so the org can't use data
   translation, field-level and record-level security aren't supported in them, and the pricing procedure may use only Advanced decision
   tables [Help: ind.product_catalog_product_catalog_management_limits].

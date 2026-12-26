@@ -111,11 +111,14 @@ metadata:
   Omit it for a skill that only reads, plans or edits local files; there is no
   `"false"`. The generator checks it (see the section linked above) but does not copy
   it into the indexes or the manifest.
+- **`destructive`** (optional): `"true"`, beside `writes_org`, when a script of the skill deletes data in an
+  org or overwrites data that cannot be restored. The DO NOT section then names that script. The generator
+  checks the value; `check_script_contract.py` checks that both are there for a script that says it deletes.
 - **`org_needs`** (optional): what an org must already hold before the skill's commands and
   scripts run: need ids from `config/org_needs.json`, comma-separated with no spaces, or
   `"none"`, which stands alone. See [Org needs](#org-needs).
 - Quote `title`, `router`, `min_door`, `full_doors`, `mcp_measured`, `index_note`,
-  `version`, `writes_org` and `org_needs` with double quotes, each on one line, escaping only `"` and `\` (as `\"` and `\\`); `area` may
+  `version`, `writes_org`, `destructive` and `org_needs` with double quotes, each on one line, escaping only `"` and `\` (as `\"` and `\\`); `area` may
   be plain.
 
 The generator also keeps a **Needs** line in each `SKILL.md`, between
@@ -147,11 +150,53 @@ has looked. Skills gain the key area by area. A skill that only reads an org (no
 may declare the key too, by the same two rules. Most such skills run nothing against an org
 and need not.
 
+Three kinds of case come up that the two rules do not settle on their own. They are
+judgments. When you cannot tell which kind a case is, leave the key off, which says nobody
+has decided.
+
+- **A feature the skill is about.** A license or feature the skill is about is a need when
+  one query can show it, whether or not a step of the skill checks for it. A skill about
+  Billing needs the Billing license: without it the skill's queries fail. Declare one need
+  per feature, shared by the skills about it. This does not reach Revenue Cloud itself
+  (below).
+- **A default that a flag overrides, and a helper the skill does not depend on.** Neither
+  is a need. A script whose default names a sample product or one of this repository's
+  components, and takes a flag that names another, works on any org once the flag is passed.
+  A helper that a sub-file offers as one way to get something to test with, or to check a
+  result, is not something the skill's own steps depend on. In both cases say, where the
+  command is given, what it assumes and which flag changes it. An input the reader would have
+  to rewrite is not a flag: the scenario files of `txn-data-harness` name sample products,
+  and that is a need.
+- **Named variants.** A skill whose named plans, tasks, recipes or API domains each lean on a
+  different optional bundle or feature declares what the skill as a whole needs, which is
+  often `"none"`, and says, where it names a variant, what that variant needs. A need is one
+  spot check for the whole skill, not one per variant.
+
+Revenue Cloud itself is never declared. Every skill in this library is for a Revenue Cloud
+org, and a need every skill shares tells a reader nothing. A feature that the org definitions
+under `orgs/` switch on with a scratch feature of its own (`BillingAdvanced`,
+`UsageManagement`, `ContractsAI`, `DocGen`, `GlobalPromotionsMgmtBasic`,
+`SalesforceHostedMCP`) is apart from it. Pricing has no such feature here and is treated as
+part of Revenue Cloud; for anything else, measure whether a Revenue Cloud org can lack it.
+[Open: what the base feature `CoreCpq` brings on its own is not measured, nor whether Dynamic
+Revenue Orchestrator comes with it or with `ActionableEventOrchestration`]
+[Open: `txn-data-harness` (Usage Management) and `document-generation` (document generation)
+declared their needs before the first kind was decided, and neither declares that feature]
+
+Measure before you declare. Run each query of a new need on an org of the active release that
+holds the thing, and on one that does not where such an org exists, and record the first in
+`measured`. A platform thing no file here provides is always `measured` (the generator
+refuses it otherwise). `derived` is for a need a folder or a scratch feature of this
+repository provides when no org you can reach holds it yet; say why in the pull request.
+
 | Skill | `org_needs` | Why |
 |---|---|---|
 | `txn-data-harness` | `"qb-catalog,usage-tools"` | Its scenario files name sample products, and its rating stage calls an Apex class from an optional bundle, which starts a flow. The active tax treatment is not a need: its Active status is applied state, and the harness looks for it at the start and, when there is none, stops with instructions at the stage that ingests a Posted invoice |
 | `promotions` | `"promotions-license"` | A license one query shows; its runbook checks the same license before the flow. The rule library is not a need: the skill's own on-demand flow creates it (rule 2) |
 | `document-generation` | `"docgen-bundle"` | Its read-back queries one permission set, which stands in for the optional bundle; the bundle's templates are not listed one by one. It is for template and data mapper work on an org already built: the flow that deploys the bundle is what provides it |
+| `expression-sets`, `pricing-debug` | `"none"` | A default that flags override: the headless pricing script looks up this repository's sales transaction context definition and its quote mapping unless given others. The sentence beside the command says so |
+| `rlm-business-apis` | `"none"` | A helper in a sub-file: a verifier that assumes the qb sample catalog, and says so. The skill is also a reference for nine API domains, several on a feature of their own: named variants |
+| `sfdmu-data-plans` | `"none"` | Named variants: it loads whichever plan the reader names, and some plans carry custom fields of an optional bundle. Its plan dependency graph names the bundle beside each qb plan that does |
 | `schema-validation`, `implementation-planning` | `"none"` | Read-only skills whose scripts read an org and report what it holds. Nothing has to be there first: an object the org lacks, or a section that cannot be read, is a result. Which org a schema baseline should come from (a fresh build) is the skill's own rule, and no query shows it |
 
 Each id is defined once in `config/org_needs.json`, and only while a skill names it:

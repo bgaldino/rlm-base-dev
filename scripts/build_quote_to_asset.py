@@ -4,7 +4,7 @@
 Purpose
 -------
 Usage rating can only be exercised against assets that already carry usage
-entitlements ("wallets"), and the interesting cases are *backdated* — an asset
+entitlements and buckets, and the interesting cases are *backdated* — an asset
 purchased earlier so a billing period has actually closed. Producing that state
 by hand through the UI takes several minutes per account and is easy to get
 subtly wrong (a line that starts today, a quote in the user's currency instead
@@ -125,9 +125,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from sf_errors import sf_error_text  # noqa: E402
-
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
-from scripts.soql_literal import soql_quote, soql_text  # noqa: E402
+from soql_literal import soql_quote, soql_text  # noqa: E402
 
 DEFAULT_ACCOUNTS = "Infinitech,Kingsbridge Digital"
 DEFAULT_SKU = "QB-DB"
@@ -957,7 +955,7 @@ def wait_for_assets(org, account_id, sku, timeout, interval, exclude_ids=frozens
 
 
 def verify_usage_buckets(org, asset_ids, binding_target=""):
-    """Confirm the wallets exist: entitlements, account rollup, buckets, rates.
+    """Count the assets' entitlements, rates and buckets, and their accounts' UsageEntitlementAccounts.
 
     An asset bound to an account, contract or custom object gets no AssetRateCardEntry:
     its rates are BindingObjectRateCardEntry rows on the target, naming it as the source.

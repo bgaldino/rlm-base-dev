@@ -123,7 +123,7 @@ cci task run manage_expression_sets --org <cci_alias> -o operation activate_vers
 
 </details>
 
-`prepare_constraints` does this for you at steps 9-10; a standalone `import_cml` does
+`prepare_constraints` does this for you at steps 9-10 (and 14-15 for the manufacturing models); a standalone `import_cml` does
 not. See below.
 
 ### How the flow handles active-version reruns
@@ -148,7 +148,8 @@ PATCHed `IsActive` for constraint models, a model re-imported into an active ver
 running the old one through this exact cycle, and a cold org stayed cold after activation.
 
 `prepare_constraints` imports Server2 and Bundle in steps 7-8, deactivates their
-versions in step 9, and activates both in step 10. Every activated version must
+versions in step 9, and activates both in step 10. Steps 12-15 do the same for the
+manufacturing models with `mfg` on. Every activated version must
 also be deactivated first: an import into an active version stores the blob without
 redeploying the runtime, and activation alone would be a no-op. The cycle is a
 no-op on a fresh build where imports create inactive versions.
@@ -199,7 +200,8 @@ example a `message(true, "<marker>", "warning")` rule) and look for it in the re
 `solverStatus: "success"`, `errors: []`, and no `RevenueTransactionErrorLog` row on the
 quote carries a constraint's failure message; an invalid model returns `Model '…' is invalid`. A
 configuration the rules reject can still return `success: true`, with its message only
-in the error log: read both, as in
+in the error log: read both. After Place Quote with `RunAndAllowErrors` there is no log row, and only the
+line's `ValidationResult` shows it, as `Warning` [Measured: 2026-12-14, 264.15.3, ent-r1 harness build]. See
 [quantities-from-attributes.md → Reading a result](quantities-from-attributes.md#reading-a-result).
 Full recipe: [Runtime verification](../../../datasets/constraints/README.md#runtime-verification).
 

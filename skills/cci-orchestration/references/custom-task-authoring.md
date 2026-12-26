@@ -129,6 +129,18 @@ except ImportError:
     BaseProjectKeychain = object
 ```
 
+A task that uses a module directly under `scripts/` (`sf_errors`, `sfdmu_export` and the like) puts
+that folder on the path and imports the module by its plain name:
+
+```python
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+from sf_errors import sf_error_detail  # noqa: E402
+```
+
+Never import one as `scripts.<name>`. Python then loads a second copy, and CumulusCI runs every task
+in one process, so `except SfTokenError` in one task misses the error the other copy of `sf_token`
+raises. `scripts/ai/check_helper_imports.py` fails the gate on the import forms its docstring lists.
+
 ---
 
 ## Task Options
@@ -503,6 +515,7 @@ tasks:
 | `rlm_sync_pricing_data.py` | `SyncPricingData` | Sync pricing data |
 | `rlm_reconfigure_expression_set.py` | `ReconfigureExpressionSet` | Reconfigure autoproc expression sets |
 | `rlm_deploy_with_fragments.py` | `DeployWithFragments`, `SpliceFragmentsTransform` | Deploy a bundle with text spliced in at markers when a project flag is on (flag-dependent permission set grants and settings) |
+| `rlm_ledger_rules.py` | `ActivateLedgerRuleFilters` | Checks for the ledger class field, runs `activateLedgerRuleFilters.apex`, then reads the rules back and fails if they are not as intended |
 | `rlm_external_credentials.py` | `DeployWithAwsAccountId`, `AwsAccountIdTransform` | `deploy_post_integrations`: sets the committed placeholder AwsAccountId of an AWS external credential from the `aws_account_id` option or `RLM_AWS_ACCOUNT_ID` in the deploy zip, or drops the parameter when neither is set; repo files are never written |
 | `rlm_deactivate_changed_decision_tables.py` | `DeactivateChangedDecisionTables` | Check-only deploy active repo DTs; deactivate and deploy only those a structural change blocks |
 | `rlm_cml.py` | `ExportCML`, `ImportCML`, `ValidateCML` | Constraint Model Language operations |

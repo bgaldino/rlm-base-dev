@@ -7,7 +7,8 @@
 > `ind.pricing_*_proration_examples*.htm`, `ind.pricing_configure_product_selling_model_for_your_products.htm`;
 > shipped XML: `RLM_DefaultPricingProcedure` (also PRM Disti and Recalc procedures);
 > verified against the platform (264) (formal parameters, input validation, One Time / Evergreen shortcut);
-> One Time lines priced headless on a used 264 Enterprise scratch build on 2026-12-24.
+> One Time lines priced headless on a used 264 Enterprise scratch build on 2026-12-24; Evergreen lines, saved One Time
+> quote lines and a failed Term Defined line on a second one the same day.
 
 Two paired elements. **Proration** turns a date range + billing period into a multiplier
 (`PricingTermCount`). **Subscription Price** multiplies unit price x quantity x that multiplier
@@ -91,7 +92,7 @@ become parameters). Proration has no lookup table. Extra outputs can be added in
   count; for One Time this was measured (3 on the page gave `PricingTermCount` 3, 0 gave 0, blank gave blank
   [Measured: 2026-12-24, 264, used Enterprise scratch build]).
   That needs a Proration step on the line, and the shipped default procedure sends no One Time line through one [Repo]
-  ([where it comes from](#where-a-one-time-lines-term-count-comes-from)). Evergreen with no default: the count is computed from the dates [Platform behaviour, traced]. One Time with no default:
+  ([where it comes from](#where-a-one-time-lines-term-count-comes-from)). Evergreen with no default: the count is computed from the dates (6 months gave 6 [Measured: 2026-12-24, 264, second used Enterprise scratch build]). One Time with no default:
   the Proration step gives the line no multiplier, so it is not prorated there; Help's "blank =
   computed dynamically" does not hold for One Time [Platform behaviour, traced].
 - Month precision [Help: ind.pricing_proration_variables.htm] says a partial month is rounded to the nearest whole
@@ -111,7 +112,7 @@ become parameters). Proration has no lookup table. Extra outputs can be added in
 |---|---|
 | One Time | Not a subscription; no proration policy. Default term count from Pricing Setup [Help]; the shipped procedure's One Time lines reach no Proration step [Repo], and the field changed nothing on the one line priced, headless ([where it comes from](#where-a-one-time-lines-term-count-comes-from)). |
 | Term-Defined | Has an end date; prorated by Effective From/To. [Help] |
-| Evergreen | Recurs until cancelled; term count default from Pricing Setup, no end date [Help]. The Proration element is what applies the default [Platform behaviour, traced: the shortcut above]; the shipped procedure sends an Evergreen line there only with partial proration on and a transient end date (tag `itemTransientEndDate`; a line's ordinary `EndDate` doesn't count), and gives `EvergreenPricingTermCountConstant` (1) to those with no transient end date or with partial proration false [Repo]. A transient end date with a blank partial-proration flag matches neither filter as written [Repo]. [Open: price such a line and read its `PricingTermCount`] |
+| Evergreen | Recurs until cancelled; term count default from Pricing Setup, no end date [Help]. The Proration element is what applies the default [Platform behaviour, traced: the shortcut above]; the shipped procedure sends an Evergreen line there only with partial proration on and a transient end date (tag `itemTransientEndDate`; a line's ordinary `EndDate` doesn't count), and gives `EvergreenPricingTermCountConstant` (1) to those with no transient end date or with partial proration false [Repo]. Measured both ways: [Where an Evergreen line's term count comes from](#where-an-evergreen-lines-term-count-comes-from). |
 
 Assign a proration policy on the **Product Selling Model Option** (Price Book Entry -> Related ->
 Product Selling Model Options), not on the product. Requires a price book entry. [Help]
@@ -206,7 +207,7 @@ Snapshot. Discover: `python scripts/expression_sets/describe_expression_set.py -
 | Total is unit price only | Subscription Price not reading `PricingTermCount`, or Proration runs after it | Fix binding and order |
 | Wrong period boundaries | `StartProrationPeriod` mode mismatch (Anniversary vs AlignToCalendar) | Compare to examples |
 | Day/Month ignored | Only used for `DayOfPeriod` | Set mode to DayOfPeriod [Help] |
-| Evergreen price covers wrong # periods | The procedure's `EvergreenPricingTermCountConstant` on a line with no transient end date (`itemTransientEndDate`) or with partial proration false [Repo]; otherwise the Pricing Setup Evergreen term count [Help] | Check the constant first; then set or blank the field |
+| Evergreen price covers wrong # periods | The procedure's `EvergreenPricingTermCountConstant` on a line with no transient end date (`itemTransientEndDate`) or with partial proration false [Repo]; otherwise the Pricing Setup Evergreen term count [Help] | Check the constant first. Setting or blanking the field helps only a line that reaches the Proration step; a saved quote line stayed at 1 whatever the field held [Measured: 2026-12-24, 264, second used Enterprise scratch build] |
 | Policy cannot be assigned | Selling model is One Time | Use term-defined or evergreen [Help] |
 
 ## PricingTermCount as a proration check
@@ -247,12 +248,18 @@ field, on a used build, not a fresh one [Measured: 2026-12-24, 264, used Enterpr
   constant 1 as shipped, did not pick the field up.
 - Every total returned in this table's runs was 3,198. For `TotalLineAmount` and `Subtotal` that is because of the constant 1; `NetTotalPrice`
   and `TotalAmount` don't follow that multiplier (copy B below).
-- **Two runs disagree about the copy without the assign step.** It read blank here at every value, and 0.0 in an earlier
-  run on a fresh build, whose request shape and One Time value weren't recorded [Measured: 2026-11-30, 264, fresh scratch
-  build]. So these runs show that the shipped step writes 0, not what a One Time line gets with no step writing the
-  count. [Open: send the same line to that copy on a fresh org with One Time read back as 0; 0.0 there points to
-  the org, blank to the request. The line, through `run_headless_pricing.py`: `Product`, `PricebookEntry`,
-  `ProductSellingModel`, `SellingModelType` `OneTime`, `Quantity` 2, `UnitPrice` 1599, `EndDate` a year out]
+- **With no step writing the count, the line keeps the value it came in with** (0 and blank were the saved values tried). The copy without the assign step, One Time
+  field at 0, priced headless without persisting [Measured: 2026-12-24, 264, second used Enterprise scratch build]:
+
+  | What was priced | Stored `PricingTermCount` | Copy without the assign step | Shipped procedure |
+  |---|---|---|---|
+  | The line as literal JSON, three runs | none sent | blank | 0 |
+  | A saved quote, priced when it was placed | 0 | 0.0 | 0.0 |
+  | A saved quote, placed with pricing skipped | null | blank | 0.0 |
+
+  An earlier run on a fresh build read 0.0 on such a copy [Measured: 2026-11-30, 264, fresh scratch build]. Its request
+  wasn't recorded; a quote that had been priced before would explain it [inferred]. So test a copy with a line that has
+  no stored count, or an old 0 can pass for the copy's own result.
 
 **Making the field drive `PricingTermCount`.** Send One Time lines through a Proration step with `SellingModelType`
 bound. The line must still pass the step's input checks:
@@ -292,10 +299,32 @@ Two such copies, same line, with an end date and no term unit [Measured: 2026-12
   `TotalAmount`, with status Completed and an empty `pricingProcessErrors`; `NetTotalPrice` still came back as 3,198.
   Copy A did the same for a line with no end date and no term (field at 0). The code (`INVALID_PRORATION_PERIOD`,
   `END_DATE_MISSING`) was only inside the line's `PriceWaterFall` value. [Measured: 2026-12-24, 264, used Enterprise scratch build]
-  - Term Defined and Evergreen lines weren't run here. An earlier headless run on a Term Defined line also showed the code
-    only in the waterfall ([runtime](../../../pricing-debug/references/runtime-and-observability.md)); which totals went
-    blank wasn't recorded, and there may be more of them. In the shipped procedure those that are
+  - A Term Defined line behaved the same on the shipped procedure: Annual, quantity 2 at 15,000, no end date and no term.
+    `PricingTermCount`, `TotalLineAmount`, `Subtotal` and `TotalAmount` came back blank, `NetTotalPrice` 30,000, status
+    Completed, `END_DATE_MISSING` only in the waterfall. 30,000 is also the right total for the same line with a one-year
+    end date, so `NetTotalPrice` alone hides the failure. [Measured: 2026-12-24, 264, second used Enterprise scratch build]
+    An Evergreen line wasn't run with a failed check. In the shipped procedure Term Defined and Evergreen lines that are
     prorated go through two Subscription Price steps on `PricingTermCount`: one writes `ItemNetTotalPrice`, the other
     `TotalLineAmount`. A One Time line has only the second kind, on a constant 1. [Repo]
   - These copies weren't placed on a quote. On a Term Defined line, Place returned `END_DATE_MISSING` to the caller
     ([measured recipes](../../../rlm-business-apis/references/measured-api-recipes.md)) [Measured: 2026-12-18, 264, scratch build].
+
+## Where an Evergreen line's term count comes from
+Evergreen Monthly line, quantity 2 at 2,000, starting 2026-12-24, priced headless on the shipped default procedure at
+three values of the Pricing Setup **Evergreen** field, One Time left at 0. The first four rows are literal JSON [Measured: 2026-12-24, 264, second used Enterprise scratch build]:
+
+| Sent on the line | Reaches the Proration step | Field at 1 | Field at 3 | Field blank |
+|---|---|---|---|---|
+| `TransientEndDate` 2027-06-23, `ArePartialPeriodsAllowed` true | yes | count 1, total 4,000 | **count 3, total 12,000** | **count 6, total 24,000** |
+| `TransientEndDate`, flag false or not sent | no | count 1, total 4,000 | count 1, total 4,000 | flag false: count 1, total 4,000; not sent: not run |
+| `EndDate` only, flag true, false or not sent | no | count 1, total 4,000 | count 1, total 4,000 | flag true: count 1, total 4,000; others not run |
+| Neither date, flag true or not sent | no | count 1, total 4,000 | count 1, total 4,000 | not run |
+| A saved quote line, read from the record: no end date, flag true | no | count 1, total 4,000 | count 1, total 4,000 | count 1, total 4,000 |
+
+- The shipped filters read the tag `itemTransientEndDate` [Repo], which is the attribute `TransientEndDate`. An ordinary
+  `EndDate` doesn't send the line to the Proration step, whatever the flag.
+- A flag that isn't sent came back as false, so the line took the constant [Measured: 2026-12-24, 264, second used Enterprise scratch build].
+- On that org the attribute was mapped for quotes and orders with no hydration detail, so no record field fills it: the
+  saved line came back with an empty `TransientEndDate`, took the constant and never saw the Setup field [Measured: 2026-12-24, 264, second used Enterprise scratch build].
+  A saved line with an `EndDate` wasn't tried; the literal `EndDate` rows say it would do the same [inferred].
+- With the field blank the count came from the dates: 2026-12-24 to 2027-06-23 is 6 months [Measured: 2026-12-24, 264, second used Enterprise scratch build].

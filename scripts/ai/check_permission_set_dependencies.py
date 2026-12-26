@@ -21,6 +21,12 @@ UsageEntitlementAccount to Contract): permission sets here deploy without them. 
 further pair of that kind. An object that no set granted on that date is not checked, so add its
 pairs when a set first grants it.
 
+BindingObjectRateCardEntry was added that way, from the same query and a check-only deploy of two
+small test sets [Measured: 2026-12-25, Release 264 scratch org]. The platform lists RateCardEntry,
+Account, Contract and BindingObjectCustomExt. Without RateCardEntry the deploy fails. The other
+three are the possible parents of its target lookup, and the deploy asks for read on at least one
+of them. The tables can't say "at least one", so all three are left out.
+
 Scope: every tracked or untracked-not-ignored `*.permissionset-meta.xml` (the gate selects on a
 new, unstaged one), except the generated `unpackaged/post_ux/`.
 `allowRead`, `allowEdit`, `viewAllRecords` and `modifyAllRecords` all count as read, on either side
@@ -60,6 +66,7 @@ REQUIRES = {
     "BillingMilestonePlan": ("BillingTreatment",),
     "BillingMilestonePlanItem": ("BillingMilestonePlan",),
     "BillingScheduleGroup": ("Account",),
+    "BindingObjectRateCardEntry": ("RateCardEntry",),
     "BundleBasedAdjustment": ("PriceAdjustmentSchedule",),
     "CalcMatrixColumnRange": ("CalculationMatrixColumn",),
     "CalcProcStepRelationship": ("CalculationProcedureStep",),

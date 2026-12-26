@@ -82,9 +82,14 @@ level; exclude values there, at the product, or in a bundle override
 | `IsRequired` | `IsHidden` | `IsReadOnly` | Effect |
 |---|---|---|---|
 | on | off | on | Visible, has a default, cannot be edited |
-| on | off | off | Visible, must have a value, editable |
+| on | off | off | Visible, editable; an untouched empty field only warned in the configurator (below) |
 | off | on | any | Not shown |
 | off | off | on | Visible, optional, not editable |
+
+**Required does not block an untouched field.** In the configurator, a required text attribute with no
+default gave a warning and Save & Exit stayed enabled; it blocked only after a value was typed and cleared.
+To force a choice on a picklist, give it a placeholder default and add a message rule at Error severity on
+that value: Save & Exit stayed disabled until a real value was chosen [Measured: 2026-12-14, 264.15.3, ent-r1 harness build].
 
 Sliders: Currency/Number/Percent with `DisplayType = Slider`; step > 0, and (max − min) must
 divide exactly by the step; default, min and max are all required. [Help: ind.product_catalog_attribute_fields.htm; ind.product_catalog_configure_product_attributes.htm]

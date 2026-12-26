@@ -14,8 +14,8 @@ from the repository. It runs `sf org list --json --skip-connection-status` and `
 (30 s timeout each), never signs in or installs anything, and prints no org details (only
 whether an unexpired org was listed).
 
-Usage: python /full/path/to/detect_doors.py      (no arguments; always exits 0; any argument
-prints a short usage note and runs nothing)
+Usage: python /full/path/to/detect_doors.py      (no arguments; --help prints this text and
+runs nothing)
 Run it from the person's own working folder: the repository files are looked for from this
 script's folder up, then from the current folder up (each: that folder and up to 8 parents).
 Build is open only when the current folder, where builds run, is in a clone: the nearest folder
@@ -29,8 +29,14 @@ agent's client keeps for a plugin (PLUGIN_COPIES below) is never a clone, with o
 An empty org list is reported as "no unexpired org was returned, so sign-in is unconfirmed"
 (`sf org list --skip-connection-status` can drop scratch orgs whose dev hub it cannot reach),
 and workstation is then `partly`, never `yes`.
+
+Org access: none.
+It opens no org itself; `sf org list` may ask a dev hub about its scratch orgs.
+
+Exit 0 when the table is printed, whatever it finds; 2 for an argument, and then nothing runs.
 """
 
+import argparse
 import json
 import os
 import shlex
@@ -329,11 +335,7 @@ def detect(run=None, which=None, cwd=None, repo_root=None, executable=None):
 
 
 def main(argv=None):
-    args = sys.argv[1:] if argv is None else list(argv)
-    if args:
-        print("usage: python detect_doors.py   (takes no arguments; prints which doors this machine opens)")
-        print("It runs only `sf org list --json --skip-connection-status` and `cci version`, and always exits 0.")
-        return 0
+    argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter).parse_args(argv)
     result = detect()
     rows = [("door", "state", "why", "next")]
     rows += [(door, v["state"], v["why"], v["next"]) for door, v in result.items()]

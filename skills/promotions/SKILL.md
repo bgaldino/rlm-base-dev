@@ -93,6 +93,7 @@ The repo ships the setup as the on-demand flow `prepare_promotions` (settings, p
 | Create and apply a promotion on an org after the spin | This skill |
 | A promotion did not apply to a line, or two promotions compete | [matching-and-tie-rules.md](references/matching-and-tie-rules.md) |
 | What happens to a promotion when an asset is amended, renewed or cancelled | [promotion-execution-and-side-panel.md](references/promotion-execution-and-side-panel.md#amend-renew-and-cancel) |
+| Set up Get Eligible Promotions, or find out why it returns 500 | [promotion-execution-and-side-panel.md](references/promotion-execution-and-side-panel.md#get-eligible-promotions-the-default-library); read its pricing warning first |
 | Configure the promotion element in a pricing procedure | [../pricing-procedures/references/elements/promotion-execution.md](../pricing-procedures/references/elements/promotion-execution.md) |
 | Pricing setup (books, recipes, selling models) | [../pricing-setup/SKILL.md](../pricing-setup/SKILL.md) |
 | Business API reference for promotion endpoints | [../rlm-business-apis/SKILL.md](../rlm-business-apis/SKILL.md) |
@@ -104,7 +105,7 @@ The repo ships the setup as the on-demand flow `prepare_promotions` (settings, p
 |------|---------|
 | [create-apply-verify.md](references/create-apply-verify.md) | The four calls, request shapes, update path, verify query |
 | [matching-and-tie-rules.md](references/matching-and-tie-rules.md) | Capable-line condition, exclusivity, ties, reading the result |
-| [promotion-execution-and-side-panel.md](references/promotion-execution-and-side-panel.md) | Promotion Execution step path, applied-promotion audit rows, side-panel toggles and permission set, promotions on amend, renew and cancel |
+| [promotion-execution-and-side-panel.md](references/promotion-execution-and-side-panel.md) | Promotion Execution step path, applied-promotion audit rows, side-panel toggles and permission set, promotions on amend, renew and cancel. Also the org default promotions library that Get Eligible Promotions needed: with one set, saving this repo's default pricing procedure again was refused and left the org with no default pricing procedure, so pricing failed [Measured: 2026-12-25, 264, one fresh Enterprise scratch build]; and the recovery, which switches promotions off for the whole org |
 | [post-spin-runbook.md](references/post-spin-runbook.md) | Org prerequisites, `manage_promotions` apply and revert, what is not known to persist |
 
 Shipped helper: `tasks/rlm_promotions.py` (the `manage_promotions` task, in no default build flow; step 6
@@ -208,3 +209,11 @@ Run each query after the write and compare; the task's own "Applied" log line is
   The context definition itself is unverified: human must read back. `QuoteLineItemRecommendation`,
   `RuleLibrary` and `RuleLibraryVersion` are not in the tracked 264 schema, so confirm each field with
   `sf sobject describe` on the org before relying on the queries; treat an unknown field as unconfirmed.
+- **Org default promotions library** (set by hand for Get Eligible Promotions; `prepare_promotions` does not
+  set it): once the settings deploy has finished there is nothing to wait for. Retrieve into a temporary folder:
+  `sf project retrieve start -m Settings:ProductDiscovery --target-metadata-dir <tmp> --unzip --target-org <sf_alias_or_username>`.
+  In the retrieved `ProductDiscovery.settings`, `promoRuleLibraryNameOrgValue` must equal the `ApiName` of the
+  library you meant, not its `Name`: a deploy accepted the `Name`, and the request then returned 500
+  [Measured: 2026-12-25, 264, one fresh Enterprise scratch build]. After the recovery the field must be gone.
+  What a default does to pricing:
+  [the reference](references/promotion-execution-and-side-panel.md#what-the-default-does-to-pricing-and-revenue-settings).

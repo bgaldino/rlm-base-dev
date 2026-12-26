@@ -22,7 +22,7 @@ Data plans provide the reference data loaded during org setup. This project uses
 > and the target org's existing data. Read the per-plan README before reloading.
 > `qb-pricing`, `qb-rates`, `qb-rating` and `qb-rating-entitlements` match existing rows
 > and delete nothing, so they reload a built org cleanly. Fields locked on
-> Active records (an Active rate card entry accepts only Status) still need a manual step. See [reloading a plan into a live org](../../skills/sfdmu-data-plans/references/reload-and-status-objects.md#reloading-a-plan-into-a-live-org)
+> Active records (a rate card entry, once Active or Inactive, accepts only Status) still need a manual step. See [reloading a plan into a live org](../../skills/sfdmu-data-plans/references/reload-and-status-objects.md#reloading-a-plan-into-a-live-org)
 > for these limitations and [Composite Key Optimizations](../../docs/references/sfdmu-composite-key-optimizations.md)
 > for migration history.
 
@@ -66,7 +66,9 @@ The validator checks for:
 
 - Legacy `$$` notation in externalId definitions (v5 requires semicolon format)
 - Missing composite key columns in CSVs
+- An empty or null part in a `$$` match key (High: the key never matches, so a reload adds the row again)
 - Empty CSV files without headers
+- Mixed line endings in a CSV (High: SFDMU can skip rows and still exit 0) and a last line with no ending (Info)
 - Nested (2+ hop) relationship paths in an externalId, reported as Info: they match on SFDMU 5.6.4+, but an extraction can write their nested segments as `#N/A`. `post_process_extraction.py` backfills only the code columns it has a Name→Code map for and blanks the rest, so check an extracted CSV before reloading it
 
 To generate a validation report:
@@ -96,7 +98,7 @@ datasets/sfdmu/
 └── extractions/       # extract output: <plan-name>/<timestamp>/ and .../processed/
 ```
 
-**Examples:** `datasets/sfdmu/qb/en-US/qb-pcm`, `datasets/sfdmu/mfg/en-US/mfg-pcm`. The `mfg` plans are not part of the default build: no CCI task, flow or flag in `cumulusci.yml` loads them, so they are loaded by hand (see [`datasets/sfdmu/mfg/README.md`](../../datasets/sfdmu/mfg/README.md)). The `q3-*` plans (`q3-pcm`, `q3-pricing`, `q3-tax`, `q3-billing`, `q3-dro`, `q3-rating`, `q3-rating-entitlements`, `q3-rates`) load on top of the qb plans, when both `qb` and `q3` are on (defaults `qb: true`, `q3: false`); most also need their feature flags (`q3-tax`: `tax`; `q3-billing`: `billing` and `tax`; `q3-dro`: `dro`; `q3-rating` and `q3-rating-entitlements`: `rating`; `q3-rates`: `rating` and `rates`); the tax, billing, rating and rates loads also skip on `refresh`. The q3 `extract_*` tasks and most of the qb ones do not filter by data set, so from an org with both data sets keep only the rows of the plan you are refreshing.
+**Examples:** `datasets/sfdmu/qb/en-US/qb-pcm`, `datasets/sfdmu/mfg/en-US/mfg-pcm`. The `mfg` plans load with the `mfg` flag, off by default, alone or on top of the qb plans: `mfg-pcm`, `mfg-pricing`, `mfg-tax` (needs `tax`), `mfg-billing` (`billing`) and `mfg-dro` (`dro` and `mfg_core`); the tax and billing loads skip on `refresh`. No task loads the other `mfg` plans; the build imports the [constraint models](#constraint-model-data-plans) from `datasets/constraints/mfg/` (see [`datasets/sfdmu/mfg/README.md`](../../datasets/sfdmu/mfg/README.md)). The `q3-*` plans (`q3-pcm`, `q3-pricing`, `q3-tax`, `q3-billing`, `q3-dro`, `q3-rating`, `q3-rating-entitlements`, `q3-rates`) load on top of the qb plans, when both `qb` and `q3` are on (defaults `qb: true`, `q3: false`); most also need their feature flags (`q3-tax`: `tax`; `q3-billing`: `billing` and `tax`; `q3-dro`: `dro`; `q3-rating` and `q3-rating-entitlements`: `rating`; `q3-rates`: `rating` and `rates`); the tax, billing, rating and rates loads also skip on `refresh`. The q3 `extract_*` tasks and most of the qb ones do not filter by data set, so from an org with both data sets keep only the rows of the plan you are refreshing.
 For this standard shape/locale/plan layout, `ExtractSFDMUData` defaults to
 `datasets/sfdmu/extractions/<plan-name>/<timestamp>/`, with post-processed CSVs
 under `processed/`. The default base is derived from the plan's directory depth:
@@ -106,12 +108,12 @@ option explicitly (for example, `-o extractions_base_dir datasets/sfdmu/extracti
 An explicit `output_dir` instead selects the complete output directory and takes
 precedence over that base. See the [extraction task](../../tasks/rlm_sfdmu.py).
 
-**Adding a new data shape (e.g. mfg):**
+**Adding a new data shape (here `acme`):**
 
-1. Create the directory tree: `datasets/sfdmu/mfg/en-US/<plan-name>/` (e.g. `mfg-pcm`).
+1. Create the directory tree: `datasets/sfdmu/acme/en-US/<plan-name>/` (e.g. `acme-pcm`).
 2. Add `export.json` and CSV files following the same patterns as QB (single-pass with flat `objects`, or multi-pass with `objectSets`; see [qb-pcm](../../datasets/sfdmu/qb/en-US/qb-pcm/README.md) or [qb-rating](../../datasets/sfdmu/qb/en-US/qb-rating/README.md) as reference).
-3. In `cumulusci.yml`, under **DATA PLAN NAMES AND PATHS**, add an anchor (e.g. `mfg_pcm_dataset: &mfg_pcm_dataset "datasets/sfdmu/mfg/en-US/mfg-pcm"`).
-4. Add load, extract, and idempotency tasks that reference that anchor (`pathtoexportjson: *mfg_pcm_dataset`). Use the same task classes (`LoadSFDMUData`, `ExtractSFDMUData`, `TestSFDMUIdempotency`) and groups (Data Management - Extract / Idempotency) so extract runs post-process by default and output goes to `datasets/sfdmu/extractions/mfg-pcm/<timestamp>/processed/` for this layout.
+3. In `cumulusci.yml`, under **DATA PLAN NAMES AND PATHS**, add an anchor (e.g. `acme_pcm_dataset: &acme_pcm_dataset "datasets/sfdmu/acme/en-US/acme-pcm"`).
+4. Add load, extract, and idempotency tasks that reference that anchor (`pathtoexportjson: *acme_pcm_dataset`). Use the same task classes (`LoadSFDMUData`, `ExtractSFDMUData`, `TestSFDMUIdempotency`) and groups (Data Management - Extract / Idempotency) so extract runs post-process by default and output goes to `datasets/sfdmu/extractions/acme-pcm/<timestamp>/processed/` for this layout.
 5. Add a README in the plan directory and, if desired, list the plan in the table below.
 
 #### QuantumBit (QB) Data Plans
@@ -154,6 +156,7 @@ there is no `datasets/sfdmu/_archived/` directory to browse:
 - `qb-constraints-component` -- replaced by CML utility
 - `qb-constraints-consolidated` -- replaced by CML utility
 - `qb-constraints-prc-aisummit` -- replaced by CML utility
+- `mfg-constraints-p`, `mfg-constraints-prc` -- held part of the `GeneratorSet` model; the build imports it from `datasets/constraints/mfg/`
 
 ### Constraint Model Data Plans
 
@@ -163,8 +166,10 @@ Constraint model data is managed by the Python-based CML utility (`tasks/rlm_cml
 |-------|-----------|-------------|-------------------------------------|
 | QuantumBitBundle | `datasets/constraints/qb/QuantumBitBundle/` | 61 | **yes** — the QuantumBit model |
 | Server2 | `datasets/constraints/qb/Server2/` | 81 | **yes** — hardware model, not part of the QuantumBit family |
+| GeneratorSet | `datasets/constraints/mfg/genSet/` | 467 | with `mfg` — generator set and switchgear |
+| Fuel_Cell | `datasets/constraints/mfg/fuelCell/` | 29 | with `mfg` — fuel cell |
 
-Exactly one QuantumBit model may be active at a time; `Server2` is a separate model and
-is active alongside it.
+Exactly one QuantumBit model may be active at a time; the others are separate models and
+are active alongside it.
 
 For details on exporting new models, importing into target orgs, polymorphic ID resolution, and CCI integration, see the [Constraints Utility Guide](../../datasets/constraints/README.md).

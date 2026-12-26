@@ -22,13 +22,15 @@ before reloading existing data.
 > shipped plans; migrating them back to Upsert is the separate, gated
 > `sfdmu-v5-optimization` initiative (needs live verification + approval). Do **not**
 > apply the patterns below when authoring *new* plans on 5.6.4+; author them as `Upsert`.
-> Only the Bug 4 (a `$$` lookup reference that's self-referential, or doesn't match the parent's `externalId`) simplifications remain live guidance.
+> Two kinds of simplification remain live guidance: for Bug 4 (a `$$` lookup reference that's self-referential, or doesn't match the parent's `externalId`),
+> and for upstream issue #1218 (a parent with a composite key of relationship fields only, one of which its child lacks, such as `ProductClassificationAttr`;
+> [details](../../skills/sfdmu-data-plans/references/v5-bugs.md#1218--a-composite-parent-key-of-relationship-fields-only)).
 
 ### Key v5 behavioral changes
 
 | v4 Behavior | v5 Change | Impact |
 |-------------|-----------|--------|
-| Nested relationship paths in parent `externalId` (e.g. `Pricebook2.Name`) resolved correctly when a child references that parent | pre-5.6.3: v5 flattened the parent's externalId fields into the child's SOQL query, causing `Didn't understand relationship` errors when the field path is not valid on the child object — **the SOQL-flattening error was fixed in 5.6.3** (a related extract-side residue remains; see Bug 2) | pre-5.6.3 the parent externalIds were simplified to fields valid on the parent itself; on the 5.6.4+ floor this is no longer required for the flattening error |
+| Nested relationship paths in parent `externalId` (e.g. `Pricebook2.Name`) resolved correctly when a child references that parent | pre-5.6.3: v5 flattened the parent's externalId fields into the child's SOQL query, causing `Didn't understand relationship` errors when the field path is not valid on the child object — **the SOQL-flattening error was fixed in 5.6.3** (a related extract-side residue remains; see Bug 2) | pre-5.6.3 the parent externalIds were simplified to fields valid on the parent itself; on the 5.6.4+ floor this is needed only when the parent's composite key has only relationship fields and the child lacks one of them: 5.8.0 still stops with that error (upstream #1218) |
 | `$$` composite key columns in CSVs used for source-to-target record matching | pre-5.6.4: v5 could not reliably match target records when `externalId` contained only relationship paths (e.g. `Parent.Name;OtherParent.Code`) — **fixed in the 5.6.4 release (commit `50be987`)** | pre-5.6.4 these objects used `deleteOldData: true`; on the 5.6.4+ floor use `Upsert` (matching works). Shipped plans still carry the old operation pending the gated migration |
 | `$$` notation in `externalId` definitions (e.g. `$$Field1$Field2`) recognized as composite keys | v5 does not recognize `$$` in externalId definitions; requires `;`-delimited format | All `externalId` definitions use `Field1;Field2` format |
 
@@ -96,8 +98,8 @@ The historical Release 260 verification recorded zero record-count changes acros
 47 objects in 10 QB data tasks on a fresh scratch org. That result does not certify
 the current plans against an org with live transactional data. Since todo 298 the qb
 pricing, rates and rating plans match existing rows and delete nothing, so they reload a
-built org without duplicates. Live records can still lock fields: an Active rate card entry
-accepts only Status changes. Use the per-plan instructions and the live-org guidance linked above.
+built org without duplicates. Live records can still lock fields: an Active or Inactive rate card entry
+accepts only Status changes [Measured: 2026-12-14, 264.15.3, ent-r1 harness build]. Use the per-plan instructions and the live-org guidance linked above.
 
 Current examples below are classified by object, because a plan can mix operations.
 Consult each plan's `export.json` and README for its full object list and load sequence.

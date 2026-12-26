@@ -2,22 +2,21 @@
 // run scripts/apex/consumeUsageProfile.apex (or consumeUsageAllCurrencies.apex)
 // first, wait for the orchestration to finish, then run this.
 //
-// The consume scripts only record usage and start the asynchronous orchestration. This
-// is the assertion half: the journals became rated amounts, the amounts are
-// arithmetically right, and a linked commitment drew down before the anchor grant.
+// Asserts that the journals became rated amounts, the amounts are arithmetically right, and
+// a linked commitment drew down before the anchor grant.
 //
 // Keep this file well under 32,000 characters: anonymous Apex over the limit is refused
 // ("Script too large"). tests/test_qb_usage_report.py checks it.
 //
-// SCOPING. Every query is scoped to the QuantumBit assets, or their binding targets, and the
-// declared period, so an earlier demo's leftovers can neither fail nor satisfy this run. On a
-// shared target the rated rows can include another product's.
+// SCOPING. "This run" is every QuantumBit journal that starts in the declared period. Rated rows
+// and commitment pairs count only on those journals' binding targets; other linked pairs are NOT
+// CHECKED. Drawdown is read from buckets that overlap the period; commitment links, and the
+// resources a commitment covers, for all time. On a shared target the rated rows can include
+// another product's.
 //
-// Collects every failure and throws once with a full report, matching
-// validateMulticurrencyRates.apex, so one run tells you everything.
+// Collects every failure and throws once with a full report.
 //
-// NB: Apex cannot construct the abstract built-in Exception -- a custom
-// subclass is required.
+// NB: Apex cannot construct the built-in Exception; a subclass is required.
 public class RatedUsageValidationException extends Exception {}
 
 List<String> problems = new List<String>();
@@ -33,23 +32,20 @@ Set<String> QB_USAGE_SKUS = new Set<String>{
 // ⚠ THE RUN UNDER TEST. Set these to the period the consume script recorded into
 // (consumeUsageProfile.apex USAGE_DATE / consumeUsageAllCurrencies.apex USAGE_DATE).
 //
-// Without an explicit window a pending journal left by an earlier demo fails a clean run,
-// and old rated summaries satisfy the arithmetic while the usage just uploaded never
-// rated. Deriving the window from the journals would span all prior runs.
+// Without a window an earlier demo's pending journals fail a clean run, and its rated rows
+// satisfy the arithmetic. Deriving the window from the journals would span all prior runs.
 final Date USAGE_PERIOD_START = Date.newInstance(2026, 6, 1);
 final Date USAGE_PERIOD_END   = Date.newInstance(2026, 6, 30);
 
-// UsageRatableSummary.Status values (262 dev guide). Only RatingComplete means
-// the row is settled; the rest are either in flight or failed.
+// UsageRatableSummary.Status values (262 dev guide). Only RatingComplete means settled.
 final String RATING_COMPLETE = 'RatingComplete';
 final Set<String> NONTERMINAL_STATUSES = new Set<String>{
     'New', 'SummaryCreated', 'InProgress'
 };
 
-// ------------------------------------------------------------------ QB assets
-// Resolved once and bound as a Set<Id>. TransactionJournal.ReferenceRecordId is
-// POLYMORPHIC, and a semi-join against a polymorphic lookup does not resolve --
-// it silently matches nothing while reporting success.
+// --- QB assets
+// Bound as a Set<Id>: a semi-join against TransactionJournal.ReferenceRecordId, which is
+// POLYMORPHIC, silently matches nothing while reporting success.
 Map<Id, Asset> qbAssets = new Map<Id, Asset>([
     SELECT Id, Account.Name, Product2.StockKeepingUnit, BindingInstanceTargetId
     FROM Asset
@@ -66,18 +62,16 @@ Set<Id> qbAssetIds = qbAssets.keySet();
 // Self binding, otherwise the account, contract, custom object extension or anchor
 // asset the line was bound to. Assets bound to one target share a wallet and get ONE
 // UsageRatableSummary per resource, and on a non-asset target that row has no AssetId
-// (measured on 264, 2026-12-24). So usage is correlated by target, not by asset.
+// (measured on 264, 2026-12-24).
 Map<Id, Id> targetByAsset = new Map<Id, Id>();
 for (Asset a : qbAssets.values()) {
     targetByAsset.put(a.Id, a.BindingInstanceTargetId == null ? a.Id : a.BindingInstanceTargetId);
 }
 Set<Id> qbTargetIds = new Set<Id>(targetByAsset.values());
 
-// ------------------------------------------------------------------ journals
+// --- journals
 // Every journal must have been absorbed into a summary. A journal left Pending
-// is the signature of the most common failure: its period's UsageSummary had
-// already reached RatableSummaryComplete, which NEVER reopens, so the usage is
-// stranded permanently with no error reported anywhere.
+// often means its period closed first: that never reopens, so the usage is stranded for good.
 // Bounded by the DECLARED window. StartDate is a Datetime, so the bounds cover the whole
 // end day, and in GMT: billing-period boundaries are UTC midnights, while newInstance()
 // uses the RUNNING USER's timezone and could select the next period.
@@ -101,16 +95,16 @@ if (journals.isEmpty()) {
         + 'USAGE_PERIOD_START/END to the period it recorded into.');
 }
 
-// Correlate the summaries to THIS run by the binding target+resource pairs the
-// journals touched, within the declared window above.
-// Keyed by the asset's binding TARGET, not its account: an account can hold several
-// Self-bound assets for one SKU (--allow-existing-asset in build_quote_to_asset.py), and an
-// account-level key lets one asset's summary cover another's unrated journal.
+// Correlate the summaries to THIS run by the binding target+resource pairs the journals
+// touched. By TARGET, not account: an account can hold several Self-bound assets for one SKU,
+// and an account-level key lets one asset's summary cover another's unrated journal.
 Set<String> journalKeys = new Set<String>();   // targetId|usageResourceId
+Set<String> usedKeys = new Set<String>();      // the same, with a journal other than 0
 Set<Id> journalTargetIds = new Set<Id>();
 List<String> stranded = new List<String>();
 for (TransactionJournal j : journals) {
     journalKeys.add(targetByAsset.get(j.ReferenceRecordId) + '|' + j.UsageResourceId);
+    if (j.Quantity != 0) usedKeys.add(targetByAsset.get(j.ReferenceRecordId) + '|' + j.UsageResourceId);
     journalTargetIds.add(targetByAsset.get(j.ReferenceRecordId));
     if (j.Status != 'Processed') {
         stranded.add(j.Account.Name + '/' + j.UsageResource.Code + ' ('
@@ -120,13 +114,15 @@ for (TransactionJournal j : journals) {
 if (!stranded.isEmpty()) {
     problems.add('TransactionJournal rows never aggregated (' + stranded.size() + '): '
         + String.join(stranded, ', ')
-        + ' -- their period almost certainly closed before the usage was recorded. A summary'
-        + ' at RatableSummaryComplete never reopens; consume BEFORE orchestrating that period.');
+        + ' -- if Pending, run qb_usage.py orchestrate and read what it says: a job may still be running'
+        + ' or have failed, or the orchestration runs may be paused. If none of these, their period usually closed before'
+        + ' the usage was recorded. A summary at RatableSummaryComplete never reopens; consume'
+        + ' BEFORE orchestrating that period.');
 } else {
     passed.add('all ' + journals.size() + ' QuantumBit transaction journals were aggregated');
 }
 
-// ------------------------------------------------------------- commitment links
+// --- commitment links
 // Pairs come from the ACTUAL relationship (UsageCmtAssetRelatedObj), not the account name:
 // an account can hold an unrelated commitment and anchor at the same time.
 Map<Id, Set<Id>> anchorToCommitments = new Map<Id, Set<Id>>();
@@ -140,9 +136,8 @@ for (UsageCmtAssetRelatedObj link : [
     anchorToCommitments.get(link.RelatedObjectId).add(link.AssetId);
 }
 
-// ------------------------------------------------------------------- summaries
-// Consumption that reached a summary must actually carry a rated amount. The
-// summary must START INSIDE the declared window, like the journals above. Mere overlap
+// --- summaries
+// A summary must START INSIDE the declared window, like the journals above. Mere overlap
 // admits the ADJACENT OPEN period, which is InProgress by definition and never settles.
 List<UsageRatableSummary> rated = [
     SELECT Id, Account.Name, AccountId, GrantBindingTargetId, UsageResourceId, UsageResource.Code,
@@ -160,21 +155,33 @@ List<UsageRatableSummary> rated = [
 // InProgress after its period closed (264, 2026-12-24), so an open one is reported, not
 // failed. RatingFailed still fails, empty or not.
 List<UsageRatableSummary> inScope = new List<UsageRatableSummary>();
+Map<Id, String> amountOnly = new Map<Id, String>();
 Integer idleOpen = 0;
 for (UsageRatableSummary r : rated) {
     if (!journalTargetIds.contains(r.GrantBindingTargetId)) continue;
     Boolean journalled = journalKeys.contains(r.GrantBindingTargetId + '|' + r.UsageResourceId);
     Boolean empty = (r.TierQuantity == null || r.TierQuantity == 0)
         && (r.OverageQuantity == null || r.OverageQuantity == 0);
+    if (r.Status == RATING_COMPLETE && (r.OverageQuantity == null || r.OverageQuantity <= 0)
+            && r.TotalAmount != null && r.TotalAmount.abs() > 0.01) {
+        amountOnly.put(r.Id, r.Account.Name + '/' + r.UsageResource.Code + ' ' + r.Id + ' amount=' + r.TotalAmount);
+    }
     if (!journalled && empty && NONTERMINAL_STATUSES.contains(r.Status)) idleOpen++;
     else if (journalled || (r.Status != 'Inactive' && !(empty && r.Status == RATING_COMPLETE))) inScope.add(r);
 }
 if (idleOpen > 0) {
-    notChecked.add(idleOpen + ' empty summar(ies) with no recorded usage that have not finished '
+    notChecked.add(idleOpen + ' empty summar(ies) with no recorded QuantumBit usage that have not finished '
         + 'rating -- an idle resource, or a token row still to be rated');
 }
-// Per-KEY coverage, not merely "some summary exists": one stream (say one of seven
-// currencies) can produce no summary at all while the others do.
+// Reported, not failed: nobody has observed such a row, or knows if it can be legitimate. The
+// drawdown check below still applies to a row in scope.
+if (!amountOnly.isEmpty()) {
+    notChecked.add(amountOnly.size() + ' settled summar(ies) with an amount but no overage, not expected and '
+        + 'not seen before: ' + String.join(amountOnly.values(), ', ')
+        + ' -- look at its OverageQuantity, NetUnitRate and who last changed it');
+}
+// Per-KEY coverage: one stream (say one of seven currencies) can produce no summary at all
+// while the others do.
 Set<String> representedKeys = new Set<String>();
 Set<String> activeKeys = new Set<String>();
 for (UsageRatableSummary r : inScope) {
@@ -189,7 +196,6 @@ if (!inactiveOnly.isEmpty()) {
 Set<String> uncoveredKeys = new Set<String>(journalKeys);
 uncoveredKeys.removeAll(representedKeys);
 if (!uncoveredKeys.isEmpty()) {
-    // Resolve the ids to something readable.
     Map<String, String> labelByKey = new Map<String, String>();
     for (TransactionJournal j : journals) {
         Id target = targetByAsset.get(j.ReferenceRecordId);
@@ -207,10 +213,8 @@ if (!uncoveredKeys.isEmpty()) {
         + ' -- that usage was recorded but never rated.');
 }
 
-// One row per target cannot show that every asset behind it was counted: if one asset's
-// Processed journals were missing from the pooled quantity, its siblings' usage would still
-// cover the key. Comparing quantities would need each product's aggregation policy and units,
-// so the limit is reported instead.
+// One row per target cannot show that every asset behind it was counted. Comparing quantities
+// would need each product's aggregation policy and units, so the limit is reported instead.
 Map<String, Set<Id>> assetsByKey = new Map<String, Set<Id>>();
 for (TransactionJournal j : journals) {
     String k = targetByAsset.get(j.ReferenceRecordId) + '|' + j.UsageResourceId;
@@ -231,11 +235,11 @@ if (inScope.isEmpty()) {
         + 'Either the orchestration has not finished (re-run it and wait), or every journal '
         + 'stranded -- see above.');
 } else {
-    // Rating must have SETTLED: a row still in flight can satisfy the arithmetic while
-    // drawdown is untouched.
+    // Rating must have SETTLED: a row in flight can satisfy the arithmetic before any drawdown.
     List<String> unsettled = new List<String>();
     List<String> failedRating = new List<String>();
     List<UsageRatableSummary> settled = new List<UsageRatableSummary>();
+    Integer zeroJournals = 0;
     Integer settledStreams = 0;   // rows of recorded usage; a token row alone is not enough
     for (UsageRatableSummary r : inScope) {
         String label = r.Account.Name + '/' + r.UsageResource.Code + ' (' + r.Status + ')';
@@ -244,11 +248,21 @@ if (inScope.isEmpty()) {
         } else if (NONTERMINAL_STATUSES.contains(r.Status)) {
             unsettled.add(label);
         } else if (r.Status == RATING_COMPLETE) {
+            String k = r.GrantBindingTargetId + '|' + r.UsageResourceId;
+            // An empty row whose QuantumBit journals are all 0: none of that usage to draw.
+            if (journalKeys.contains(k) && !usedKeys.contains(k)
+                    && (r.TierQuantity == null || r.TierQuantity == 0)
+                    && (r.OverageQuantity == null || r.OverageQuantity == 0)
+                    && (r.TotalAmount == null || r.TotalAmount == 0)) {
+                zeroJournals++;
+                continue;
+            }
             settled.add(r);
-            if (journalKeys.contains(r.GrantBindingTargetId + '|' + r.UsageResourceId)) settledStreams++;
+            if (usedKeys.contains(k)) settledStreams++;
         }
         // 'Inactive' rows are neither settled nor in flight -- ignored on purpose.
     }
+    if (zeroJournals > 0) notChecked.add(zeroJournals + ' summar(ies) whose QuantumBit journals in the window are all 0');
     if (!failedRating.isEmpty()) {
         problems.add('UsageRatableSummary rows with Status=RatingFailed ('
             + failedRating.size() + '): ' + String.join(failedRating, ', '));
@@ -259,28 +273,24 @@ if (inScope.isEmpty()) {
             + ' -- orchestration has not settled. Re-run it and wait before validating.');
     }
 
-    // A rated row must price what it OVERUSED. Per the 262 dev guide TotalAmount is
-    // OverageQuantity at NetUnitRate; TierQuantity only selects the tier. The two quantities
-    // match on an ordinary row and diverge where a grant or commitment absorbs usage.
+    // A rated row must price what it OVERUSED: TotalAmount is OverageQuantity at NetUnitRate
+    // (262 dev guide). TierQuantity only selects the tier.
     List<UsageRatableSummary> withQty = new List<UsageRatableSummary>();
-    for (UsageRatableSummary r : settled) {
-        if (r.OverageQuantity != null && r.OverageQuantity > 0) withQty.add(r);
-    }
-    // Zero overage is a LEGITIMATE settled result: a grant or commitment can absorb the
-    // usage entirely (scenario 6 records 50 GB against the shipped 100 GB pack grant).
-    //
-    // But the usage must have gone SOMEWHERE, so each such row's own binding target must have
-    // drawn something. Every asset bound to the target counts (a pack's own bucket absorbs an
-    // anchor's usage), and so does a commitment linked to the target or to one of those assets:
-    // it is never bound itself. One linked to several targets counts for each of them.
     List<UsageRatableSummary> zeroOverage = new List<UsageRatableSummary>();
     Set<Id> zeroTargetIds = new Set<Id>();
+    Integer plainZero = 0;
     for (UsageRatableSummary r : settled) {
-        if (r.OverageQuantity == null || r.OverageQuantity <= 0) {
-            zeroOverage.add(r);
-            zeroTargetIds.add(r.GrantBindingTargetId);
-        }
+        if (r.OverageQuantity != null && r.OverageQuantity > 0) { withQty.add(r); continue; }
+        zeroOverage.add(r);
+        zeroTargetIds.add(r.GrantBindingTargetId);
+        if (!amountOnly.containsKey(r.Id)) plainZero++;
     }
+    // Zero overage is a LEGITIMATE settled result: a grant or commitment can absorb it all
+    // (scenario 6 records 50 GB against the shipped 100 GB pack grant).
+    // But the usage went SOMEWHERE, so each such row's own binding target must have drawn
+    // something. Every asset bound to the target counts (a pack's own bucket absorbs an
+    // anchor's usage), and so does a commitment linked to the target or to one of those assets:
+    // it is never bound itself. One linked to several targets counts for each of them.
     if (!zeroOverage.isEmpty()) {
         Map<Id, Set<Id>> targetsByDrawer = new Map<Id, Set<Id>>();   // asset -> targets it draws for
         for (Id assetId : targetByAsset.keySet()) {
@@ -296,7 +306,7 @@ if (inScope.isEmpty()) {
             }
         }
         Set<Id> drawerIds = targetsByDrawer.keySet();
-        // Window-scoped like the drawdown buckets below (see the comment there).
+        // Window-scoped like the buckets below.
         Set<Id> drawnTargetIds = new Set<Id>();
         for (AggregateResult ar : [SELECT TransactionUsageEntitlement.AssetId assetId,
                                           SUM(ConsumedEntitlement) c
@@ -316,7 +326,7 @@ if (inScope.isEmpty()) {
             }
         }
         if (undrawn.isEmpty()) {
-            passed.add(zeroOverage.size() + ' settled summar(ies) with zero overage are on binding '
+            if (plainZero > 0) passed.add(plainZero + ' settled summar(ies) with zero overage are on binding '
                 + 'targets that drew down a grant/commitment (checked per target, not per resource)');
         } else {
             problems.add('Settled summaries carry no overage AND no bucket of their binding target '
@@ -326,8 +336,8 @@ if (inScope.isEmpty()) {
         }
     }
     if (settledStreams == 0 && unsettled.isEmpty() && failedRating.isEmpty()) {
-        problems.add('No settled UsageRatableSummary exists for this run at all -- the '
-            + 'orchestration has not produced rated amounts.');
+        problems.add('No settled UsageRatableSummary covers recorded usage other than 0 -- check '
+            + 'the journal quantities, or orchestration has not finished.');
     }
     List<String> mismatched = new List<String>();
     Integer checkedRows = 0;
@@ -357,20 +367,17 @@ if (inScope.isEmpty()) {
     }
 }
 
-// -------------------------------------------------------------------- buckets
+// --- buckets
 // Where a commitment was linked, consumption must draw the COMMITMENT before the
 // anchor grant. The reverse ordering silently bills at the undiscounted rate.
 //
-// Aggregate per ASSET -- an asset can have several buckets, so accumulate
-// rather than overwrite.
-//
 // Bounded by the declared window: only buckets whose effective period OVERLAPS it.
-// Measured on 264 (2026-10-28) with a QB-DB-TOKEN anchor and a linked QB-CMT-TKN-TIER
-// commitment, usage booked into June and July before orchestrating:
-//   - a MONTHLY bucket carries all consumption and balance; term-length buckets (null
-//     consumed) and open-ended ones carry zeros. Overlap selects the declared month only.
-//   - no MONTHLY bucket was created for July on that backdated asset, and July rated at
-//     full overage. Unscoped, June's drawdown passed July's draw-order check.
+// Measured on 264 (2026-10-28), a backdated QB-DB-TOKEN with a linked QB-CMT-TKN-TIER and usage
+// in two months:
+//   - a MONTHLY bucket carries all consumption and balance; term-length (null consumed) and
+//     open-ended ones carry zeros. Overlap selects the declared month only.
+//   - the second month got no MONTHLY bucket and rated at full overage. Unscoped, the first
+//     month's drawdown passed its draw-order check.
 // ConsumedEntitlement, not TotalConsumedEntitlement: on the term-length bucket the latter is
 // term-cumulative and would leak one period's consumption into every window it spans.
 Map<Id, Decimal> anchorConsumedByAsset = new Map<Id, Decimal>();
@@ -401,16 +408,13 @@ for (UsageEntitlementBucket b : [
 
 // Settled overage rows per binding target in the window: a linked commitment that drew nothing
 // while its anchor rated overage is the undiscounted billing this check exists to catch.
-// Counted, not summed: the rows are per usage resource, in different units. Keyed by
-// target|resource so a pair only counts resources its commitment actually covers --
-// overage on a resource the commitment does not carry is not a commitment failure.
+// Counted, not summed (units differ), and keyed by target|resource: overage on a resource the
+// commitment does not cover is not a commitment failure.
 // The junction may name an anchor asset or, per its field, an account, contract or custom
 // object: an asset is looked up through its target, anything else is its own target. A
 // commitment over an account, contract or custom object binding has not been measured.
 Map<String, Integer> overageRowsByTargetResource = new Map<String, Integer>();
-Set<Id> runTargetIds = new Set<Id>();   // binding targets this run produced summaries for
 for (UsageRatableSummary r : inScope) {
-    runTargetIds.add(r.GrantBindingTargetId);
     if (r.Status == RATING_COMPLETE && r.OverageQuantity != null && r.OverageQuantity > 0) {
         String k = r.GrantBindingTargetId + '|' + r.UsageResourceId;
         overageRowsByTargetResource.put(k, (overageRowsByTargetResource.containsKey(k)
@@ -443,9 +447,15 @@ for (Id targetId : targetByAsset.values()) {
         ? assetsPerTarget.get(targetId) : 0) + 1);
 }
 Integer exercisedPairs = 0;
+Integer otherPairs = 0;
 for (Id anchorAssetId : anchorToCommitments.keySet()) {
     Id anchorTargetId = targetByAsset.containsKey(anchorAssetId)
         ? targetByAsset.get(anchorAssetId) : anchorAssetId;
+    // Another target's state must not decide this run.
+    if (!journalTargetIds.contains(anchorTargetId)) {
+        otherPairs += anchorToCommitments.get(anchorAssetId).size();
+        continue;
+    }
     Decimal anchorConsumed = anchorConsumedByAsset.containsKey(anchorAssetId)
         ? anchorConsumedByAsset.get(anchorAssetId) : 0;
     for (Id commitAssetId : anchorToCommitments.get(anchorAssetId)) {
@@ -468,13 +478,7 @@ for (Id anchorAssetId : anchorToCommitments.keySet()) {
             else if (!wrongOrder) orderUnread.add(acct + ': ' + commitSku);
         } else if (!resourcesByCommit.containsKey(commitAssetId)) {
             // No buckets at all: the commitment cannot absorb anything, in any period.
-            // Only for anchors THIS run touched -- links span every QB asset in the org,
-            // and another account's state must not fail this run (see the header).
-            if (runTargetIds.contains(anchorTargetId)) {
-                inert.add(acct + ': ' + commitSku);
-            } else {
-                idlePairs++;
-            }
+            inert.add(acct + ': ' + commitSku);
         } else {
             Integer overageRows = 0;
             for (Id resourceId : resourcesByCommit.get(commitAssetId)) {
@@ -523,17 +527,19 @@ if (idlePairs > 0) {
         + 'nothing, with no overage on the resources it covers, in '
         + String.valueOf(USAGE_PERIOD_START) + '..' + String.valueOf(USAGE_PERIOD_END));
 }
+if (otherPairs > 0) {
+    notChecked.add('commitment draw-order for ' + otherPairs + ' linked pair(s) on targets with no usage in the period');
+}
 if (anchorToCommitments.isEmpty()) {
     notChecked.add('commitment draw-order: no UsageCmtAssetRelatedObj links exist');
 }
 if (drawOrder.isEmpty() && unapplied.isEmpty() && inert.isEmpty() && exercisedPairs > 0) {
-    // Only claim this passed when a commitment was ACTUALLY drawn down. An untouched
-    // commitment proves nothing about ordering.
+    // Only when a commitment was ACTUALLY drawn down: an untouched one proves nothing.
     passed.add('no anchor grant drew while its linked commitment still had balance, across '
-        + exercisedPairs + ' exercised commitment/anchor pair(s)');
+        + exercisedPairs + ' exercised commitment/anchor pair(s), counting QuantumBit assets only');
 }
 
-// --------------------------------------------------------------------- report
+// --- report
 for (String s : passed) { System.debug('PASS: ' + s); }
 for (String s : notChecked) { System.debug('NOT CHECKED: ' + s); }
 if (!problems.isEmpty()) {

@@ -1,6 +1,6 @@
 # DocGen, UX, PRM, Constraints, DRO and Quote/Order Errors
 
-Failures in the feature bundles and in place, quote-to-order and order API calls (steps 10, 22, 24, 30). Quick Rules, the step table and the diagnostic commands stay in [SKILL.md](../SKILL.md).
+Failures in the feature bundles and in place, quote-to-order and order API calls (steps 10, 22, 24, 31). Quick Rules, the step table and the diagnostic commands stay in [SKILL.md](../SKILL.md).
 
 ## DocGen Errors
 
@@ -18,8 +18,9 @@ a mismatch has another cause, such as a wrong `.dt` file in the repo.
 
 **Fix:** Compare each template's `ContentVersion.Checksum` with the MD5 of its
 `.dt` file. The `fix_document_template_binaries` task uploads the repo `.dt`
-binary for each template whose latest checksum differs, and fails when no `.dt` file is found or a `.dt` cannot be matched to a template; run it after `deploy_post_docgen` +
-`activate_docgen_templates`.
+binary for each template whose latest checksum differs, and fails when no `.dt` file is found or a `.dt` cannot be matched to a template; run it after the
+templates are deployed, before or after activation: `deploy_post_docgen` and `activate_docgen_templates` for the shared
+templates. For the manufacturing templates set `templates_dir`.
 
 ### EmailTemplatePage deploy fails
 
@@ -85,11 +86,12 @@ before this changed that failed mid-deploy could leave one, as could a hand edit
 
 ### Unresolved ESC associations
 
-**Cause:** Product catalog (qb-pcm) not loaded before constraint model
-import.
+**Cause:** The model's product catalog (qb-pcm, or mfg-pcm for the manufacturing
+models) not loaded before constraint model import.
 
 **Fix:**
-1. Load PCM data: `cci task run insert_quantumbit_pcm_data --org beta`
+1. Load PCM data: `cci task run insert_quantumbit_pcm_data --org beta` (or
+   `insert_mfg_pcm_data`)
 2. Retry import: `cci task run import_cml -o data_dir <path> --org beta`
 
 ### A non-admin's quote fails: "Something went wrong while running configuration rules"
@@ -133,7 +135,7 @@ off `executeConfigurationRules`: that skips the rules.
 
 **Cause:** the constraint-version resource refused to deploy (or remove) the model and said
 so in its response body; HTTP was still 200. `manage_expression_sets` activates constraint
-models through that resource, so `prepare_constraints` step 10 fails instead of reporting
+models through that resource, so `prepare_constraints` step 10 (step 15 for manufacturing) fails instead of reporting
 success while the solver keeps the old model. The `errors` in the message come from the
 platform. Typical causes: the model doesn't compile (check it with `validate_cml`), a product
 in it has no `Type`/`Port` association (see *Unresolved ESC associations*), or the context

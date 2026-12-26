@@ -78,10 +78,10 @@ Object and field names are in `revenue-cloud-data-model` → `references/domains
   the same direction as the apply. Use one rule with `Type` Equals Applied and one with Unapplied, the second with the accounts swapped
   [Measured: 2026-12-14, 264.15.3 (USA1016), ent-r1 harness build]
   ([rules and journals](references/accounting.md#chart-of-accounts-rules-and-journals)).
-- **DO NOT** set the sample data's Inactive invoice line rules (hardware, SaaS deferred revenue) Active as they are: they have no criteria, and with all
-  three priority-1 rules Active each wrote its own pair on every line [Measured: 2026-12-24, 264, default harness build]. The build has no deferred revenue example
-  [Repo: datasets/sfdmu/qb/en-US/qb-billing/GeneralLedgerAcctAsgntRule.csv]
-  ([What the repo ships](references/accounting.md#what-the-repo-ships)).
+- **DO NOT** credit an invoice you mean to void: a credit counts as a settlement, and the void is refused ("Can't void invoices that have settlements.")
+  [Measured: 2026-12-24, 264, scratch].
+- **DO NOT** leave the sample data's filtered ledger rules as the plan loads them (Inactive): run `activate_ledger_rule_filters` after every load
+  of the billing plan ([The filtered rules](references/accounting.md#the-filtered-rules)).
 - **DO NOT** state a number, amount, count or elapsed time for any stage as fact unless a
   `[Measured: ...]` tag covers it, and then quote its date and release. Otherwise say "not
   measured".
@@ -216,6 +216,7 @@ final status, is a failure to investigate. Exceptions and unmeasured cases per i
   `SELECT Id, Debit, Credit, DebitGeneralLedgerAccountId, CreditGeneralLedgerAccountId, GeneralLedgerAcctAsgntRuleId, GenlLdgrJournalEntryRuleId FROM TransactionJournal WHERE ReferenceTransactionRecordId IN ('<source record ids>')`
   has one debit and one credit row for each rule that applies (for each of its journal entry rules, when it has them), no other rule's rows, the accounts you intended, and equal totals. For
   application rules, unapply once too: each account then nets to zero, over the apply's and the unapply's rows.
+  For the filtered rules first run `cci task run activate_ledger_rule_filters --org <cci_alias> -o param1 check,strict`, and wait for 2 rows per charge line.
 - **Default saved payment method.** Wait for: none known (the call is not measured). `SELECT Id, IsDefault FROM SavedPaymentMethod WHERE Id IN ('<old>','<new>')`
   has true on the new one only.
 - **Standard value sets** (`CreditMemoReasonCode`, `PaymentRunBatch`). Save the field's values with `sf sobject describe` first. Wait for: the deploy to succeed.

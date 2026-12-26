@@ -3,7 +3,7 @@
 > **Auto-generated** by `scripts/ai/generate_cci_reference.py` from `cumulusci.yml`.  
 > Do not edit manually — re-run the script after changing `cumulusci.yml`.
 
-**293 tasks** across **8 groups**.
+**307 tasks** across **8 groups**.
 
 **Options** lists the defaults `cumulusci.yml` sets. Every option a task takes, and which are required: `cci task info <task>`.
 
@@ -593,7 +593,7 @@
 
 ### `test_qb_billing_idempotency`
 
-**Description:** Idempotency test for qb-billing. Runs the 3-pass plan twice from source CSVs and asserts no record count increase. Extraction roundtrip is not used — Pass 2/3 filter on Status = 'Draft' so extracted CSVs would be empty after activation, breaking re-import.
+**Description:** Idempotency test for qb-billing. Runs the 3-pass plan twice from source CSVs and asserts no record count increase. Extraction roundtrip is not used — Pass 2/3 filter on Status = 'Draft' so extracted CSVs would be empty after activation, breaking re-import. The loads set the filtered ledger rules Inactive: run activate_ledger_rule_filters afterwards.
 
 **Class:** `tasks.rlm_sfdmu.TestSFDMUIdempotency`
 
@@ -853,7 +853,7 @@
 
 ## Revenue Lifecycle Management
 
-*206 task(s)*
+*220 task(s)*
 
 ### `activate_agents`
 
@@ -938,6 +938,30 @@
 
 - `operation`: `activate_versions`
 - `metadata_path`: `force-app/main/default/expressionSetDefinition`
+
+---
+
+### `activate_ledger_rule_filters`
+
+**Description:** Give the six filtered ledger rules of the billing plan (qb-billing or mfg-billing) their filter rows and set them Active, so subscriptions credit 2200, recurring services 2210 and other services 4200 instead of 4100. Run it after every load of either plan: the load sets these rules Inactive, and until this runs their lines post to 4100. It adds only missing rows, deletes nothing, and sets three superseded rules Inactive where lines would post twice or to the wrong account, naming each. After writing it reads the rules back and fails if the org does not hold what it intended. A rule that is missing, or has another priority or other filter rows, is reported and left alone, and the run still succeeds. Safe to run again. Changes nothing when RLM_Ledger_Class__c is not in the org: it fails, or with param1 check only warns. Pass -o param1 check to report and write nothing, or -o param1 check,strict to also fail when a rule is not ready.
+
+**Class:** `tasks.rlm_ledger_rules.ActivateLedgerRuleFilters`
+
+**Options:**
+
+- `path`: `scripts/apex/activateLedgerRuleFilters.apex`
+
+---
+
+### `activate_mfg_docgen_templates`
+
+**Description:** Activate the latest version of the two manufacturing DocumentTemplates (RLM_MFG_Sales_Proposal_Document, RLM_MFG_Price_Contract). Fails when either is missing. activate_docgen_templates matches both names too, but passes when one is missing
+
+**Class:** `cumulusci.tasks.apex.anon.AnonymousApexTask`
+
+**Options:**
+
+- `path`: `scripts/apex/activateMfgDocgenTemplates.apex`
 
 ---
 
@@ -1120,6 +1144,23 @@
 **Options:**
 
 - `plan_file`: `datasets/context_plans/DocGen/manifest.json`
+- `translate_plan`: `True`
+- `deactivate_before`: `False`
+- `activate`: `True`
+- `verify`: `True`
+
+---
+
+### `apply_context_mfg`
+
+**Description:** Adds the manufacturing attributes and mappings (covered asset, sales agreement, engine status and contract fields) to RLM_SalesTransactionContext, using an additive Context Service plan. Run it after the build user holds RLM_MFG_scratch (prepare_manufacturing step 4): a field that user cannot see is not bound.
+
+**Class:** `tasks.rlm_context_service.ManageContextDefinition`
+
+**Options:**
+
+- `developer_name`: `RLM_SalesTransactionContext`
+- `plan_file`: `datasets/context_plans/mfg/manifest.json`
 - `translate_plan`: `True`
 - `deactivate_before`: `False`
 - `activate`: `True`
@@ -1339,7 +1380,7 @@
 
 ### `configure_product_discovery_settings`
 
-**Description:** Set the Default Catalog in Product Discovery Settings to 'QuantumBit Software' (Robot test), and turn on any optional toggle whose option is true (all off by default). Must run after QB product catalog data is loaded. Only relevant when qb=true.
+**Description:** Set the Default Catalog in Product Discovery Settings to 'QuantumBit Software' (Robot test), and turn on any optional toggle whose option is true (all off by default). default_catalog names another one; prepare_pricing_discovery passes 'Badger Equipment' for the manufacturing data. Run it after the data that holds the catalog.
 
 **Class:** `tasks.rlm_configure_product_discovery_settings.ConfigureProductDiscoverySettings`
 
@@ -1516,7 +1557,7 @@
 
 ### `create_sequence_policies`
 
-**Description:** Create SequencePolicy and SeqPolicySelectionCondition records via the Connect API from qb-billing SequencePolicies.json; skips policy names that exist
+**Description:** Create SequencePolicy and SeqPolicySelectionCondition records via the Connect API from the SequencePolicies.json of qb-billing, or of the plan plan_dir names; skips policy names that exist
 
 **Class:** `tasks.rlm_billing.CreateSequencePolicies`
 
@@ -1806,6 +1847,18 @@
 
 ---
 
+### `deploy_post_analytics_settings`
+
+**Description:** Turn on Data Pipelines (sonicEnabled in unpackaged/post_analytics_settings). Without it the org refuses the usage summary jobs.
+
+**Class:** `cumulusci.tasks.salesforce.Deploy`
+
+**Options:**
+
+- `path`: `unpackaged/post_analytics_settings`
+
+---
+
 ### `deploy_post_asset_lifecycle_actions`
 
 **Description:** Deploy the asset lifecycle quick actions (flag asset_lifecycle_actions): Amend Assets on Opportunity (Initiate Amendment with the opportunity), Add Filtered Assets on Quote (root lifecycle assets with quantity, not already on the quote, added with Initiate Amendment), and Asset.RLM_Renewal_Quantity__c, which an async after-save Quote flow applies to a renewal quote's lines once it is priced. Needs post_utils (Amend Assets uses its quote redirect component).
@@ -1815,6 +1868,18 @@
 **Options:**
 
 - `path`: `unpackaged/post_asset_lifecycle_actions`
+
+---
+
+### `deploy_post_badger`
+
+**Description:** Deploy the Badger brand (unpackaged/post_badger): the theme and its branding set, the logos, and the setting that makes the theme active. Not for an org that has the QuantumBit bundle (deploy_quantumbit) or the placeholder logos (deploy_post_brand_placeholders): a content asset deployed again under the same name keeps its first image.
+
+**Class:** `cumulusci.tasks.salesforce.Deploy`
+
+**Options:**
+
+- `path`: `unpackaged/post_badger`
 
 ---
 
@@ -1928,6 +1993,54 @@
 
 ---
 
+### `deploy_post_manufacturing_core`
+
+**Description:** Deploy the manufacturing fields, Apex, Sales Agreement setting, permission set (RLM_MFG_RCA) and permission set group (RLM_MFG_scratch) from unpackaged/post_manufacturing_core
+
+**Class:** `cumulusci.tasks.salesforce.Deploy`
+
+**Options:**
+
+- `path`: `unpackaged/post_manufacturing_core`
+
+---
+
+### `deploy_post_manufacturing_docgen`
+
+**Description:** Deploy the manufacturing document templates and the price contract's data mappers (unpackaged/post_manufacturing_docgen) after deploy_post_docgen, whose data mappers the proposal uses. The templates arrive in Draft; run activate_mfg_docgen_templates after it
+
+**Class:** `cumulusci.tasks.salesforce.Deploy`
+
+**Options:**
+
+- `path`: `unpackaged/post_manufacturing_docgen`
+
+---
+
+### `deploy_post_manufacturing_flows`
+
+**Description:** Deploy the manufacturing flows and quick actions (unpackaged/post_manufacturing/flows_and_actions) after deploy_post_manufacturing_core, whose Apex and fields they use. The deploying user must already hold the permission set group RLM_MFG_scratch, or the org refuses the two flows that write Sales Agreements
+
+**Class:** `cumulusci.tasks.salesforce.Deploy`
+
+**Options:**
+
+- `path`: `unpackaged/post_manufacturing/flows_and_actions`
+
+---
+
+### `deploy_post_manufacturing_settings`
+
+**Description:** Turn on Manufacturing, Sales Agreements with Revenue Management, and Rebates (unpackaged/post_manufacturing_settings) before deploy_post_manufacturing_core; the Sales Agreement objects exist only once the settings are on
+
+**Class:** `cumulusci.tasks.salesforce.Deploy`
+
+**Options:**
+
+- `path`: `unpackaged/post_manufacturing_settings`
+
+---
+
 ### `deploy_post_mcp`
 
 **Description:** Deploy the MCP client identity — the RLM_McpClient External Client Application (5 components: app, global OAuth settings, OAuth settings, and the two policy sets). Needed by the build's MCP setup, with or without the custom server; not by the GA Salesforce MCP Server (platform/headless), which authenticates a registered agent. Refused on an org created on 264.15 or later, where a new ECA cannot add the mcp_api scope.
@@ -1949,6 +2062,18 @@
 **Options:**
 
 - `path`: `unpackaged/post_mcp_custom`
+
+---
+
+### `deploy_post_mfg_images`
+
+**Description:** Deploy the product images the manufacturing product data names (unpackaged/post_mfg_images): static resources that Product2.DisplayUrl points at. Run before insert_mfg_pcm_data.
+
+**Class:** `cumulusci.tasks.salesforce.Deploy`
+
+**Options:**
+
+- `path`: `unpackaged/post_mfg_images`
 
 ---
 
@@ -2099,25 +2224,13 @@
 
 ### `deploy_quantumbit`
 
-**Description:** Deploy QuantumBit Metadata (unpackaged/post_quantumbit): the themes, branding sets and brand images, and the QuantumBit flow and permission sets. Not for an org that has the placeholder logos (deploy_post_brand_placeholders): a content asset deployed again under the same name keeps its first image. The brand's CRM Analytics setting (deploy_quantumbit_analytics_settings), the credentials and DRO integration providers (deploy_post_integrations) and the qb product images (deploy_post_qb_images) deploy separately.
+**Description:** Deploy QuantumBit Metadata (unpackaged/post_quantumbit): the themes, branding sets and brand images, and the QuantumBit flow and permission sets. Not for an org that has the Badger brand (deploy_post_badger) or the placeholder logos (deploy_post_brand_placeholders): a content asset deployed again under the same name keeps its first image. The credentials and DRO integration providers (deploy_post_integrations) and the qb product images (deploy_post_qb_images) deploy separately.
 
 **Class:** `cumulusci.tasks.salesforce.Deploy`
 
 **Options:**
 
 - `path`: `unpackaged/post_quantumbit`
-
----
-
-### `deploy_quantumbit_analytics_settings`
-
-**Description:** Deploy the CRM Analytics setting the QuantumBit brand turns on (unpackaged/post_quantumbit_analytics). Apart from deploy_quantumbit so that a build with the analytics flag off leaves it out.
-
-**Class:** `cumulusci.tasks.salesforce.Deploy`
-
-**Options:**
-
-- `path`: `unpackaged/post_quantumbit_analytics`
 
 ---
 
@@ -2520,7 +2633,7 @@
 
 ### `fix_document_template_binaries`
 
-**Description:** Uploads the repo .dt binary for each RLM_ template as a new ContentVersion of its ContentDocument, unless the latest ContentVersion already has the same MD5 checksum. After an upload it reads the latest checksum back. Fails before any org query when the templates folder is missing or holds no .dt file. Otherwise fails, after processing the rest, when a .dt has no .dt-meta.xml name, no ContentDocument of that title in the library, or an upload whose checksum does not read back. A guard for a batch metadata deploy seen in or before March 2026 that left templates with the wrong binary (cause not isolated; the repo's own RLM_QuoteProposal_1.dt was also once wrong); a 264.15.6 deploy keeps each binary. Run after deploy_post_docgen + activate_docgen_templates.
+**Description:** Uploads the repo .dt binary for each template in templates_dir as a new ContentVersion of its ContentDocument, unless the latest ContentVersion already has the same MD5 checksum. After an upload it reads the latest checksum back. Fails before any org query when the templates folder is missing or holds no .dt file. Otherwise fails, after processing the rest, when a .dt has no .dt-meta.xml name, no ContentDocument of that title in the library, or an upload whose checksum does not read back. A guard for a batch metadata deploy seen in or before March 2026 that left templates with the wrong binary (cause not isolated; the repo's own RLM_QuoteProposal_1.dt was also once wrong); a 264.15.6 deploy keeps each binary. Run after the templates are deployed, before or after activation.
 
 **Class:** `tasks.rlm_docgen.FixDocumentTemplateBinaries`
 
@@ -2564,7 +2677,7 @@
 
 ### `insert_billing_data`
 
-**Description:** Insert QuantumBit Billing Data
+**Description:** Insert QuantumBit Billing Data. Run activate_ledger_rule_filters after it: every load sets the filtered ledger rules Inactive.
 
 **Class:** `tasks.rlm_sfdmu.LoadSFDMUData`
 
@@ -2615,6 +2728,68 @@
 **Options:**
 
 - `pathtoexportjson`: `datasets/sfdmu/configurator-flow`
+
+---
+
+### `insert_mfg_billing_data`
+
+**Description:** Insert manufacturing billing data (mfg-billing; run insert_mfg_tax_data first). Run activate_ledger_rule_filters after it: every load sets the filtered ledger rules Inactive, qb's included.
+
+**Class:** `tasks.rlm_sfdmu.LoadSFDMUData`
+
+**Options:**
+
+- `pathtoexportjson`: `datasets/sfdmu/mfg/en-US/mfg-billing`
+
+---
+
+### `insert_mfg_dro_data`
+
+**Description:** Insert manufacturing DRO data (mfg-dro; AssignedTo resolved from target org). Run after insert_mfg_pcm_data and deploy_post_manufacturing_flows: two of its steps name flows that ship there.
+
+**Class:** `tasks.rlm_sfdmu.LoadSFDMUData`
+
+**Options:**
+
+- `pathtoexportjson`: `datasets/sfdmu/mfg/en-US/mfg-dro`
+- `dynamic_assigned_to_user`: `True`
+
+---
+
+### `insert_mfg_pcm_data`
+
+**Description:** Insert manufacturing product catalog data (mfg-pcm)
+
+**Class:** `tasks.rlm_sfdmu.LoadSFDMUData`
+
+**Options:**
+
+- `pathtoexportjson`: `datasets/sfdmu/mfg/en-US/mfg-pcm`
+- `ignore_row_errors_for`: `{'ProrationPolicy': 'duplicate value found'}`
+
+---
+
+### `insert_mfg_pricing_data`
+
+**Description:** Insert manufacturing pricing data (mfg-pricing; run insert_mfg_pcm_data first)
+
+**Class:** `tasks.rlm_sfdmu.LoadSFDMUData`
+
+**Options:**
+
+- `pathtoexportjson`: `datasets/sfdmu/mfg/en-US/mfg-pricing`
+
+---
+
+### `insert_mfg_tax_data`
+
+**Description:** Insert manufacturing tax data (mfg-tax; run create_tax_engine and insert_mfg_pcm_data first)
+
+**Class:** `tasks.rlm_sfdmu.LoadSFDMUData`
+
+**Options:**
+
+- `pathtoexportjson`: `datasets/sfdmu/mfg/en-US/mfg-tax`
 
 ---
 
@@ -3499,7 +3674,7 @@
 
 ### `wait_for_snapshot_org_readiness`
 
-**Description:** wait_for_org_readiness for an org created from a snapshot: waits on every table prepare_snapshot_org refreshes, which adds the two qualification tables. A task of its own, because the build harness runs each step by name and would drop options set on the step.
+**Description:** wait_for_org_readiness for an org created from a snapshot: waits on every table prepare_snapshot_org refreshes, which adds the two qualification tables. A task of its own, because the build harness runs each step by name and refuses options set on the step.
 
 **Class:** `tasks.rlm_wait_for_org_readiness.WaitForOrgReadiness`
 

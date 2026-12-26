@@ -1,7 +1,7 @@
 """Configure Product Discovery Settings page via Robot Framework.
 
 Sets the Default Catalog to the specified catalog name (default: "QuantumBit Software").
-Must run after QB product catalog data has been loaded so the catalog record exists.
+Must run after the product data that holds that catalog has been loaded, so the record exists.
 
 Optionally turns on four toggles that no Settings metadata type exposes (todo 250):
 Partial Search, Price Book Filtering, Product Catalog Management Cache and List Price

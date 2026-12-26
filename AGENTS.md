@@ -53,13 +53,15 @@ Key technology stack:
 `cumulusci.yml` defines tasks/flows/flags; `tasks/` implements Python CCI tasks.
 `force-app/` holds core metadata (step 5); `unpackaged/pre/` precedes it and
 `unpackaged/post_*/` holds feature bundles. `templates/` is the UX source
-(step 30); `unpackaged/post_ux/` is generated output.
+(step 31); `unpackaged/post_ux/` is generated output.
 
 Paths: `datasets/`, `scripts/`, `tests/`, `robot/rlm-base/`. `datasets/bre/` and
 `datasets/dx/` are untracked runtime output. See the [repository map](docs/references/repository-layout.md),
 [org definitions](orgs/README.md), [TFID guide](orgs/tfid/README.md), and **Script Reference**.
 
-Skills cite paths relative to the repository root, the folder that contains this file. In a
+In a skill, `<skill_dir>` is the absolute path of the folder that holds its `SKILL.md`; a skill runs its
+own scripts as `python3 "<skill_dir>/scripts/x.py"`. Every other path is relative to the repository
+root, the folder that contains this file. In a
 plugin install that is the install folder, a cache copy: run its scripts from your own folder,
 by full path ([where their output goes](docs/guides/agent-skill-discovery.md#running-scripts-from-a-plugin-install)).
 A skills-only install holds the skill folders alone; read the other files at
@@ -154,7 +156,7 @@ changes from v4.
 - Use `;` delimiters: `Field1;Field2` (NOT `$$Field1$Field2`)
 - `$$` columns in CSVs are valid for Upsert target-record matching
 
-### v5 Bugs — only Bug 4 is live on the 5.6.4 floor
+### v5 Bugs — Bug 4 and upstream #1218 are live on the 5.6.4 floor
 
 On 5.6.4+, Upsert works: **do not** introduce `operation: Insert` + `deleteOldData: true`
 citing the fixed Bugs 1/2/3/5. Plans still carrying that pattern migrate only through the
@@ -165,6 +167,11 @@ resolves only when its parts are exactly the parent's `externalId` in the same p
 self-references and differently keyed parents fail. **Fix:** a single-field reference
 (`ParentGroup.Code`), or key the parent on those parts. `scripts/ai/check_sfdmu_layering.py`
 flags it. History and fixed versions: `skills/sfdmu-data-plans/SKILL.md` → **v5 Bugs**.
+
+**Upstream #1218 (still present, 5.8.0):** a parent whose composite key has only relationship
+fields stops the load with `Didn't understand relationship` when its child lacks one of them.
+**Fix:** key the parent on a unique direct field; keep the operation.
+`scripts/ai/check_sfdmu_layering.py` flags it (`parent-key`).
 
 ### CRITICAL — Insert + deleteOldData requires explicit approval
 

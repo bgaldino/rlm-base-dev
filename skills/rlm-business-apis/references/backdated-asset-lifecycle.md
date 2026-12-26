@@ -321,7 +321,10 @@ period amount of 44,033.42.
 ## Verifier script
 
 `scripts/backdated_arc/verify_backdated_billing.py` runs one scenario end to end on one account
-(build, invoice, change, activate, invoice, check), and prints `PASS`/`FAIL` with the reason:
+(build, invoice, change, activate, invoice, check), and prints `PASS`/`FAIL` with the reason.
+It assumes the qb sample catalog: left out, `--sku` is the product `QB-API-PROD` and
+`--selling-model` is `Term Annual`, and the upgrade example below names `QB-API-MGMT`. On a
+catalog of your own pass `--sku`, `--to-sku` and `--selling-model`:
 
 ```bash
 # API path

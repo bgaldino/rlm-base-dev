@@ -106,6 +106,7 @@ The Sales Transactions APIs are the primary interface for creating and managing 
 - **Request Body Fields:**
   - `salesTransactionId` (String, Required): The sales transaction ID (order ID or quote ID) for the promotion evaluation.
   - `lineItemIds` (String[], Required): List of line item IDs to evaluate for promotions; the object type is auto-determined from the sales transaction ID.
+- **Org setup it needed in two runs, each on its own org:** an org default promotions rule library on the sales transaction context. With none it returned 500 [Measured: 2026-12-24 and 2026-12-25, 264, two fresh Enterprise scratch builds]. With one on a cart context (the one `prepare_promotions` creates) it also returned 500 [Measured: 2026-12-24, 264, one fresh Enterprise scratch build]. Before you set that default, read what it does to pricing: with this repo's default pricing procedure, the next save of that procedure on the Revenue Settings page was refused and left the org with none, so pricing failed [Measured: 2026-12-25, 264, one fresh Enterprise scratch build]. Steps and recovery: [promotions skill](../../skills/promotions/references/promotion-execution-and-side-panel.md#get-eligible-promotions-the-default-library).
 
 *Grounded against: `connect-resources-get-eligible-promotions.md`, `connect-requests-get-eligible-promotions-input.md`*
 
@@ -344,14 +345,14 @@ Ramp deals allow structured, multi-period pricing commitments on a single quote/
 
 ### 20. Create Promotions (GET, POST, PUT) — v66.0
 - **HTTP Method:** GET, POST, PUT
-- **URI Path:** `/global-promotions-management/promotions`
-- **Full URL:** `https://yourInstance.salesforce.com/services/data/v68.0/global-promotions-management/promotions`
+- **URI Path:** POST `/global-promotions-management/promotions`; GET and PUT `/global-promotions-management/promotions/{promotionId}` [Repo: the Postman collection]
+- **Full URL:** `https://yourInstance.salesforce.com/services/data/v68.0/global-promotions-management/promotions` (POST), with `/{promotionId}` appended for GET and PUT
 - **Description:** New in Spring '26 (v66.0). Create, retrieve, or update a Unified Promotion — including `promotionDetails` (eligibility, limits, rule library) and `rules` (event configuration, reward configuration, selling-model discounts). Get rewards based on a product selling model template. Listed alongside the Transaction Management REST references in the 264 Developer Guide; full property reference lives under the Loyalty/Unified Promotions Connect API.
 - **Available Version:** 66.0
 - **Request Body Fields (POST/PUT — create/update a promotion):**
   - `promotionDetails` (Object, Required): Promotion header — `displayName`/`name`, `isAutomatic`, `isEmailActivated`, `startDateTime`, `promotionEligibility` (eligible customer events, enrollment period, eligible products), `promotionLimits`, `ruleLibrary` (`id`/`name`), `additionalFieldValues`.
   - `rules` (Object[], Required): Promotion rules — `journalType`, `priority`, `ruleName`, `templateName`, `eventConfiguration` (Array), `rewardConfiguration` (Array of `scope`/`scopeDetails`/`rewardDetailsList`/`childProducts`/`type`/`isPrimaryReward`).
-  - The snapshot doesn't document distinct Path/Query parameters for GET or PUT, or a separate Properties table for this resource — it defers the full request/response schema to the [Loyalty/Unified Promotions Connect API](https://developer.salesforce.com/docs/atlas.en-us.264.0.loyalty.meta/loyalty/connect_resources_unified_promotions.htm).
+  - The snapshot doesn't document the `promotionId` path parameter for GET or PUT, which the Postman collection uses, or a separate Properties table for this resource — it defers the full request/response schema to the [Loyalty/Unified Promotions Connect API](https://developer.salesforce.com/docs/atlas.en-us.264.0.loyalty.meta/loyalty/connect_resources_unified_promotions.htm).
 
 *Grounded against: `connect-resources-create-promotions.md`. Added — not present in the prior v66.0 extraction of this document.*
 

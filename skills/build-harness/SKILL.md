@@ -68,7 +68,7 @@ The CLI harness profiles `prepare_rlm_org` by running scenarios from `scripts/bu
 
 Current scenario matrix, built by a `run` with no `--scenario`: `dev-default`, `ent-default`, `dev-lightweight`, `ent-lightweight`.
 
-Profiles (`in_matrix: false`), built only when named: `ent-no-brand`, `ent-baseline`, `cdo-template` (shape `tfid-cdo`),
+Profiles (`in_matrix: false`), built only when named: `ent-no-brand`, `ent-baseline`, `cdo-template`, `ent-badger`,
 `pde` (on 264 stops at step 3) and `pde-dev-r1` (built with a script: see `pde-org-build`). `harness.py profiles` lists shape, flags and last tested build; `profiles --show <id>` prints the flags for `project.custom`.
 
 `flag_overrides` are merged with `project.custom` defaults from `cumulusci.yml`.
@@ -173,8 +173,8 @@ class behind it (`transient`, `deterministic`, `unknown`) is heuristic: [what ea
 
 ### Resumable UI flakes on fresh orgs
 
-Two Robot-backed steps have failed on a freshly created `ent-sb0` org and then passed on `resume` with no change:
-`enable_document_builder_toggle` (Robot suite only, not Playwright) and `configure_product_discovery_settings`. **When a Robot-backed step fails, first
+Two Robot-backed steps have failed on a fresh `ent-sb0` org and then passed on `resume` with no change:
+`enable_document_builder_toggle` (Robot suite) and `configure_product_discovery_settings`. **When a Robot-backed step fails, first
 compare its symptom with [the known cases](references/run-artifacts-and-flakes.md#resumable-ui-flakes-on-fresh-orgs).**
 For those, resume once before investigating; if the same step fails again, open its Robot log and treat it as a real failure.
 Exit 252 with `ParseError: not well-formed` after the tests passed is not a flake: two runs wrote the same `output.xml`.

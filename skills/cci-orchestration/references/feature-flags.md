@@ -3,7 +3,7 @@
 > **Auto-generated** by `scripts/ai/generate_cci_reference.py` from `cumulusci.yml`.  
 > Do not edit manually — re-run the script after changing `cumulusci.yml`.
 
-**47 feature flags**, **85 configuration values**, **28 YAML anchors** under `project.custom`.
+**51 feature flags**, **92 configuration values**, **28 YAML anchors** under `project.custom`.
 
 ---
 
@@ -24,7 +24,8 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 | `analytics` | `True` | 2 flow step(s) |
 | `approvals` | `True` | 12 flow step(s) |
 | `asset_lifecycle_actions` | `False` | 2 flow step(s) |
-| `billing` | `True` | 27 flow step(s) |
+| `badger` | `False` | 4 flow step(s) |
+| `billing` | `True` | 31 flow step(s) |
 | `billing_portal` | `False` | 6 flow step(s) |
 | `billing_portal_deploy` | `True` | 4 flow step(s) |
 | `billing_ui` | `True` | 4 flow step(s) |
@@ -35,15 +36,18 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 | `collections` | `True` | 5 flow step(s) |
 | `commerce` | `False` | 2 flow step(s) |
 | `constraints` | `True` | 4 flow step(s) |
-| `constraints_data` | `True` | 7 flow step(s) |
+| `constraints_data` | `True` | 12 flow step(s) |
 | `docgen` | `True` | 11 flow step(s) |
-| `dro` | `True` | 12 flow step(s) |
+| `dro` | `True` | 14 flow step(s) |
 | `einstein` | `True` | 3 flow step(s) |
 | `guidedselling` | `True` | 5 flow step(s) |
 | `index_and_search` | `False` | 1 flow step(s) |
 | `large_stx` | `False` | 6 flow step(s) |
 | `mcp` | `False` | 4 flow step(s) |
 | `mcp_custom_server` | `True` | 2 flow step(s) |
+| `mfg` | `False` | 20 flow step(s) |
+| `mfg_core` | `False` | 6 flow step(s) |
+| `mfg_docgen` | `False` | 3 flow step(s) |
 | `payments` | `True` | 6 flow step(s) |
 | `pde` | `False` | — |
 | `personas` | `True` | 13 flow step(s) |
@@ -54,15 +58,15 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 | `procedureplans` | `True` | 6 flow step(s) |
 | `procedureplans_active` | `False` | 1 flow step(s) |
 | `q3` | `False` | 11 flow step(s) |
-| `qb` | `True` | 48 flow step(s) |
+| `qb` | `True` | 51 flow step(s) |
 | `qbrix` | `False` | — |
-| `quantumbit` | `True` | 9 flow step(s) |
+| `quantumbit` | `True` | 8 flow step(s) |
 | `quote_est_tax` | `False` | — |
 | `rates` | `True` | 4 flow step(s) |
 | `rating` | `True` | 14 flow step(s) |
-| `refresh` | `False` | 16 flow step(s) |
+| `refresh` | `False` | 19 flow step(s) |
 | `sample_data` | `True` | 5 flow step(s) |
-| `tax` | `True` | 14 flow step(s) |
+| `tax` | `True` | 15 flow step(s) |
 | `trial` | `False` | — |
 | `tso` | `False` | 9 flow step(s) |
 | `utils` | `True` | 5 flow step(s) |
@@ -90,7 +94,7 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 
 ### `analytics` (default: `True`)
 
-- `prepare_quantumbit` step 19 → `deploy_quantumbit_analytics_settings`
+- `prepare_quantumbit` step 19 → `deploy_post_analytics_settings`
 - `prepare_analytics` step 1 → `enable_analytics_replication`
 
 ### `approvals` (default: `True`)
@@ -113,6 +117,13 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 - `prepare_quantumbit` step 16 → `deploy_post_asset_lifecycle_actions`
 - `prepare_quantumbit` step 17 → `assign_permission_sets`
 
+### `badger` (default: `False`)
+
+- `prepare_quantumbit` step 18 → `deploy_post_brand_placeholders`
+- `prepare_quantumbit` step 20 → `deploy_post_badger`
+- `prepare_pricing_discovery` step 2 → `configure_product_discovery_settings`
+- `prepare_pricing_discovery` step 3 → `configure_product_discovery_settings`
+
 ### `billing` (default: `True`)
 
 - `extend_context_definitions` step 2 → `extend_context_definitions_concurrent` → `extend_context_billing`
@@ -121,24 +132,28 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 - `prepare_billing` step 1 → `deploy_post_billing`
 - `prepare_billing` step 2 → `insert_billing_data`
 - `prepare_billing` step 3 → `insert_q3_billing_data`
-- `prepare_billing` step 4 → `create_sequence_policies`
-- `prepare_billing` step 5 → `activate_flow`
-- `prepare_billing` step 6 → `activate_default_payment_term`
-- `prepare_billing` step 7 → `activate_billing_records`
-- `prepare_billing` step 9 → `deploy_billing_id_settings`
-- `prepare_billing` step 10 → `deploy_billing_template_settings`
-- `prepare_billing` step 11 → `create_default_invoice_email_template`
-- `prepare_billing` step 12 → `deploy_billing_email_template_settings`
-- `prepare_billing` step 15 → `apply_context_billing_order`
-- `prepare_billing` step 17 → `recalculate_billing_psg_after_settings`
-- `prepare_billing` step 18 → `create_invoice_schedulers`
-- `prepare_billing` step 19 → `seed_billing_arrangement_sample`
+- `prepare_billing` step 4 → `insert_mfg_billing_data`
+- `prepare_billing` step 5 → `create_sequence_policies`
+- `prepare_billing` step 6 → `create_sequence_policies`
+- `prepare_billing` step 7 → `activate_flow`
+- `prepare_billing` step 8 → `activate_default_payment_term`
+- `prepare_billing` step 9 → `activate_billing_records`
+- `prepare_billing` step 11 → `deploy_billing_id_settings`
+- `prepare_billing` step 12 → `deploy_billing_template_settings`
+- `prepare_billing` step 13 → `create_default_invoice_email_template`
+- `prepare_billing` step 14 → `deploy_billing_email_template_settings`
+- `prepare_billing` step 17 → `apply_context_billing_order`
+- `prepare_billing` step 18 → `activate_ledger_rule_filters`
+- `prepare_billing` step 19 → `recalculate_billing_psg_after_settings`
+- `prepare_billing` step 20 → `create_invoice_schedulers`
+- `prepare_billing` step 21 → `seed_billing_arrangement_sample`
 - `prepare_billing_portal` step 1 → `create_billing_portal`
 - `prepare_billing_portal` step 3 → `deploy_post_billing_portal`
 - `prepare_billing_portal` step 5 → `publish_community`
 - `prepare_billing_portal` step 6 → `create_billing_portal_sample_user`
 - `prepare_billing_portal` step 7 → `assign_org_access`
 - `prepare_billing_portal` step 8 → `assign_org_access`
+- `check_org_readiness` step 3 → `activate_ledger_rule_filters`
 - `run_qb_extracts` step 11 → `extract_qb_billing_data`
 - `run_qb_idempotency_tests` step 12 → `test_qb_billing_idempotency`
 - `run_q3_idempotency_tests` step 8 → `test_q3_billing_idempotency`
@@ -161,10 +176,10 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 
 ### `billing_ui` (default: `True`)
 
-- `prepare_billing` step 8 → `enable_timeline`
-- `prepare_billing` step 13 → `deploy_post_billing_ui`
-- `prepare_billing` step 14 → `assign_permission_sets`
-- `prepare_billing` step 15 → `apply_context_billing_order`
+- `prepare_billing` step 10 → `enable_timeline`
+- `prepare_billing` step 15 → `deploy_post_billing_ui`
+- `prepare_billing` step 16 → `assign_permission_sets`
+- `prepare_billing` step 17 → `apply_context_billing_order`
 
 ### `breconfig` (default: `False`)
 
@@ -219,6 +234,11 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 - `prepare_constraints` step 8 → `import_cml`
 - `prepare_constraints` step 9 → `manage_expression_sets`
 - `prepare_constraints` step 10 → `manage_expression_sets`
+- `prepare_constraints` step 11 → `validate_cml`
+- `prepare_constraints` step 12 → `import_cml`
+- `prepare_constraints` step 13 → `import_cml`
+- `prepare_constraints` step 14 → `manage_expression_sets`
+- `prepare_constraints` step 15 → `manage_expression_sets`
 
 ### `docgen` (default: `True`)
 
@@ -240,6 +260,8 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 - `extend_context_definitions` step 2 → `extend_context_definitions_concurrent` → `extend_context_fulfillment_asset`
 - `prepare_integrations` step 1 → `deploy_post_integrations`
 - `prepare_integrations` step 2 → `assign_permission_sets`
+- `prepare_manufacturing` step 7 → `insert_mfg_dro_data`
+- `prepare_manufacturing` step 8 → `update_product_fulfillment_decomp_rules`
 - `prepare_dro` step 1 → `manage_fulfillment_scope_cnfg`
 - `prepare_dro` step 2 → `insert_qb_dro_data`
 - `prepare_dro` step 3 → `insert_q3_dro_data_scratch`
@@ -265,7 +287,7 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 
 ### `index_and_search` (default: `False`)
 
-- `prepare_pricing_discovery` step 3 → `configure_search_index`
+- `prepare_pricing_discovery` step 4 → `configure_search_index`
 
 ### `large_stx` (default: `False`)
 
@@ -287,6 +309,44 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 
 - `prepare_mcp` step 2 → `deploy_post_mcp_custom`
 - `prepare_mcp` step 3 → `assign_permission_sets`
+
+### `mfg` (default: `False`)
+
+- `prepare_product_data` step 5 → `deploy_post_mfg_images`
+- `prepare_product_data` step 6 → `insert_mfg_pcm_data`
+- `prepare_pricing_data` step 4 → `insert_mfg_pricing_data`
+- `prepare_manufacturing` step 6 → `apply_context_mfg`
+- `prepare_manufacturing` step 7 → `insert_mfg_dro_data`
+- `prepare_manufacturing` step 8 → `update_product_fulfillment_decomp_rules`
+- `prepare_billing` step 4 → `insert_mfg_billing_data`
+- `prepare_billing` step 6 → `create_sequence_policies`
+- `prepare_billing` step 18 → `activate_ledger_rule_filters`
+- `prepare_tax` step 4 → `insert_mfg_tax_data`
+- `check_org_readiness` step 3 → `activate_ledger_rule_filters`
+- `prepare_constraints` step 11 → `validate_cml`
+- `prepare_constraints` step 12 → `import_cml`
+- `prepare_constraints` step 13 → `import_cml`
+- `prepare_constraints` step 14 → `manage_expression_sets`
+- `prepare_constraints` step 15 → `manage_expression_sets`
+- `prepare_approvals` step 4 → `insert_qb_approvals_data`
+- `prepare_pricing_discovery` step 2 → `configure_product_discovery_settings`
+- `prepare_pricing_discovery` step 3 → `configure_product_discovery_settings`
+- `prepare_pricing_discovery` step 4 → `configure_search_index`
+
+### `mfg_core` (default: `False`)
+
+- `prepare_manufacturing` step 1 → `deploy_post_manufacturing_settings`
+- `prepare_manufacturing` step 2 → `deploy_post_manufacturing_core`
+- `prepare_manufacturing` step 3 → `recalculate_permission_set_groups`
+- `prepare_manufacturing` step 4 → `assign_org_access`
+- `prepare_manufacturing` step 5 → `deploy_post_manufacturing_flows`
+- `prepare_manufacturing` step 6 → `apply_context_mfg`
+
+### `mfg_docgen` (default: `False`)
+
+- `prepare_manufacturing` step 9 → `deploy_post_manufacturing_docgen`
+- `prepare_manufacturing` step 10 → `fix_document_template_binaries`
+- `prepare_manufacturing` step 11 → `activate_mfg_docgen_templates`
 
 ### `payments` (default: `True`)
 
@@ -404,8 +464,9 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 - `prepare_dro` step 4 → `insert_q3_dro_data_prod`
 - `prepare_billing` step 2 → `insert_billing_data`
 - `prepare_billing` step 3 → `insert_q3_billing_data`
-- `prepare_billing` step 4 → `create_sequence_policies`
-- `prepare_billing` step 19 → `seed_billing_arrangement_sample`
+- `prepare_billing` step 5 → `create_sequence_policies`
+- `prepare_billing` step 18 → `activate_ledger_rule_filters`
+- `prepare_billing` step 21 → `seed_billing_arrangement_sample`
 - `prepare_prm` step 8 → `insert_quantumbit_prm_data`
 - `prepare_prm_pricing` step 4 → `insert_quantumbit_prm_pricing_data`
 - `prepare_billing_portal` step 6 → `create_billing_portal_sample_user`
@@ -419,6 +480,7 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 - `prepare_rating` step 4 → `insert_q3_rating_entitlements_data`
 - `prepare_rating` step 5 → `insert_qb_rates_data`
 - `prepare_rating` step 6 → `insert_q3_rates_data`
+- `check_org_readiness` step 3 → `activate_ledger_rule_filters`
 - `prepare_constraints` step 6 → `validate_cml`
 - `prepare_constraints` step 7 → `import_cml`
 - `prepare_constraints` step 8 → `import_cml`
@@ -430,7 +492,8 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 - `prepare_partner_workshop` step 4 → `rebuild_search_index`
 - `prepare_guidedselling` step 4 → `insert_qb_guidedselling_products_data`
 - `prepare_pricing_discovery` step 2 → `configure_product_discovery_settings`
-- `prepare_pricing_discovery` step 3 → `configure_search_index`
+- `prepare_pricing_discovery` step 3 → `configure_product_discovery_settings`
+- `prepare_pricing_discovery` step 4 → `configure_search_index`
 - `run_qb_extracts` step 10 → `extract_qb_tax_data`
 - `run_qb_extracts` step 11 → `extract_qb_billing_data`
 - `run_qb_extracts` step 12 → `extract_qb_prm_data`
@@ -451,7 +514,6 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 - `prepare_quantumbit` step 16 → `deploy_post_asset_lifecycle_actions`
 - `prepare_quantumbit` step 17 → `assign_permission_sets`
 - `prepare_quantumbit` step 18 → `deploy_post_brand_placeholders`
-- `prepare_quantumbit` step 19 → `deploy_quantumbit_analytics_settings`
 - `prepare_personas` step 10 → `assign_permission_sets`
 
 ### `rates` (default: `True`)
@@ -482,14 +544,17 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 
 - `prepare_billing` step 2 → `insert_billing_data`
 - `prepare_billing` step 3 → `insert_q3_billing_data`
-- `prepare_billing` step 4 → `create_sequence_policies`
-- `prepare_billing` step 18 → `create_invoice_schedulers`
-- `prepare_billing` step 19 → `seed_billing_arrangement_sample`
+- `prepare_billing` step 4 → `insert_mfg_billing_data`
+- `prepare_billing` step 5 → `create_sequence_policies`
+- `prepare_billing` step 6 → `create_sequence_policies`
+- `prepare_billing` step 20 → `create_invoice_schedulers`
+- `prepare_billing` step 21 → `seed_billing_arrangement_sample`
 - `prepare_billing_portal` step 6 → `create_billing_portal_sample_user`
 - `prepare_billing_portal` step 7 → `assign_org_access`
 - `prepare_billing_portal` step 8 → `assign_org_access`
 - `prepare_tax` step 2 → `insert_tax_data`
 - `prepare_tax` step 3 → `insert_q3_tax_data`
+- `prepare_tax` step 4 → `insert_mfg_tax_data`
 - `prepare_rating` step 1 → `insert_qb_rating_data`
 - `prepare_rating` step 2 → `insert_qb_rating_entitlements_data`
 - `prepare_rating` step 3 → `insert_q3_rating_data`
@@ -500,7 +565,7 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 ### `sample_data` (default: `True`)
 
 - `prepare_scratch` step 1 → `insert_scratch_data`
-- `prepare_billing` step 19 → `seed_billing_arrangement_sample`
+- `prepare_billing` step 21 → `seed_billing_arrangement_sample`
 - `prepare_billing_portal` step 6 → `create_billing_portal_sample_user`
 - `prepare_billing_portal` step 7 → `assign_org_access`
 - `prepare_billing_portal` step 8 → `assign_org_access`
@@ -509,14 +574,15 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 
 - `prepare_integrations` step 1 → `deploy_post_integrations`
 - `prepare_billing` step 3 → `insert_q3_billing_data`
-- `prepare_billing` step 19 → `seed_billing_arrangement_sample`
+- `prepare_billing` step 21 → `seed_billing_arrangement_sample`
 - `prepare_billing_portal` step 6 → `create_billing_portal_sample_user`
 - `prepare_billing_portal` step 7 → `assign_org_access`
 - `prepare_billing_portal` step 8 → `assign_org_access`
 - `prepare_tax` step 1 → `create_tax_engine`
 - `prepare_tax` step 2 → `insert_tax_data`
 - `prepare_tax` step 3 → `insert_q3_tax_data`
-- `prepare_tax` step 4 → `activate_tax_records`
+- `prepare_tax` step 4 → `insert_mfg_tax_data`
+- `prepare_tax` step 5 → `activate_tax_records`
 - `run_qb_extracts` step 10 → `extract_qb_tax_data`
 - `run_qb_idempotency_tests` step 11 → `test_qb_tax_idempotency`
 - `run_q3_idempotency_tests` step 7 → `test_q3_tax_idempotency`
@@ -528,7 +594,7 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 - `prepare_tso` step 1 → `assign_org_access`
 - `prepare_tso` step 3 → `deploy_post_tso`
 - `prepare_tso` step 4 → `assign_org_access`
-- `prepare_billing` step 8 → `enable_timeline`
+- `prepare_billing` step 10 → `enable_timeline`
 - `prepare_prm` step 3 → `deploy_post_prm`
 - `prepare_prm` step 7 → `assign_permission_sets`
 - `refresh_all_decision_tables` step 7 → `refresh_dt_commerce`
@@ -593,10 +659,17 @@ Non-boolean scalar values under `project.custom` used as YAML anchors for contex
 | `default_context_start_date` | `2020-01-01T00:00:00.000Z` |
 | `default_context_ttl` | `30` |
 | `flag_rules_allow` | `` |
+| `fuel_cell_constraints_data_dir` | `datasets/constraints/mfg/fuelCell` |
 | `fulfillment_asset_context_base_reference` | `FulfillmentAssetContext__stdctx` |
 | `fulfillment_asset_context_default_mapping` | `FulfillAssetEntitiesMapping` |
 | `fulfillment_asset_context_name` | `RLM_FulfillmentAssetContext` |
+| `generator_set_constraints_data_dir` | `datasets/constraints/mfg/genSet` |
 | `locale` | `en_US` |
+| `mfg_billing_dataset` | `datasets/sfdmu/mfg/en-US/mfg-billing` |
+| `mfg_dro_dataset` | `datasets/sfdmu/mfg/en-US/mfg-dro` |
+| `mfg_pcm_dataset` | `datasets/sfdmu/mfg/en-US/mfg-pcm` |
+| `mfg_pricing_dataset` | `datasets/sfdmu/mfg/en-US/mfg-pricing` |
+| `mfg_tax_dataset` | `datasets/sfdmu/mfg/en-US/mfg-tax` |
 | `prm_pricing_procedure_plan_overlay` | `datasets/procedure_plan_overlays/prm_pricing.json` |
 | `prm_pricing_recipe_table_mappings` | `datasets/tooling/PricingRecipeTableMappings/prm_ngp_default.json` |
 | `procedure_plan_definition_description` | `Procedure Plan Definition for Quote Pricing` |

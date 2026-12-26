@@ -156,12 +156,17 @@ A co-termed add joins three rules; each stays with its owner:
   that contract, so settle it before reading an example's numbers.
 - Does the source state an evergreen line's values over a term (a total credit over the
   remaining term)? The quote counts an evergreen line for a pricing term count, not the
-  term. Salesforce Pricing Setup's Evergreen default sets it: at 1 the price is one billing
-  period; blank, it comes from the line's dates [Help: `ind.pricing_configure_proration_settings`].
-  The shipped default procedure also assigns a constant count of 1 on its step for
-  evergreen lines with non-prorated pricing [Repo:
+  term. Where the count comes from depends on the line. Salesforce Pricing Setup's Evergreen
+  default is used only by a line that reaches the Proration step (in the shipped procedure, an
+  Evergreen line with partial proration on and a transient end date) [Platform behaviour, traced; Repo]. The shipped default
+  procedure assigns a constant count of 1 to an Evergreen line with no transient end date or with partial proration off [Repo:
   `force-app/main/default/expressionSetDefinition/RLM_DefaultPricingProcedure.expressionSetDefinition-meta.xml`].
-  Which one gave the measured one-period credit wasn't traced. Before comparing, divide the
+  Priced headless at three values of the Evergreen field, a line that reached the Proration step took
+  count 1 at field 1, count 3 at field 3, and its count from the dates when the field was blank; every
+  other Evergreen line tried stayed at 1 [Measured: 2026-12-24, 264, second used Enterprise scratch build]
+  ([where the count comes from](../../pricing-procedures/references/elements/proration-and-subscription.md#where-an-evergreen-lines-term-count-comes-from)).
+  Which one gave the measured one-period credit wasn't traced; which lines reach the Proration step is in
+  [proration and selling models](../../pricing-setup/references/proration-and-selling-models.md#how-pricing-uses-it). Before comparing, divide the
   source's total by its period count and multiply by the count the quote uses.
 - Do changes run at the asset's last price, or at the current list price? The asset's
   `PricingSource` (`LastTransaction` or `PriceBookListPrice`) decides this when amending or

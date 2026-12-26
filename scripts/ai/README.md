@@ -254,11 +254,13 @@ Two check modes:
   path that Git does not track. A path is any word in the span whose first segment is a
   tracked top-level folder. An `#anchor`, `:line` or `::NAME` suffix is ignored, and for a
   glob or a placeholder (`tasks/rlm_<name>.py`) only the folders before it must exist.
-  Stage a new file before running the check. Fenced or indented code, comments and the
-  generated references are not read. Any other path is never checked: `references/x.md`,
-  `../other/x.md`, or one whose top-level folder is misspelled. A skill's own `scripts/`
-  and `tests/` share a name with a top-level folder, so those are looked up in the skill's
-  folder too. A path that is absent on purpose (run-time output, another repository, a
+  Stage a new file before running the check. Two kinds are read in fenced and indented code
+  too: a path that starts with `<skill_dir>`, the citing skill's folder, and one that starts
+  with `scripts/` or `skills/<skill>/scripts/`. `scripts/` always means the top-level folder,
+  so a skill's own script is written `<skill_dir>/scripts/x.py`. Any other path is never
+  checked: `references/x.md`, `../other/x.md`, one whose top-level folder is misspelled, or
+  any other in code. Comments and the generated references are not read. A skill's own `tests/` shares a name with a
+  top-level folder, so it is looked up in the skill's folder too. A path that is absent on purpose (run-time output, another repository, a
   removed file the text warns about) needs an entry, with its reason, in
   `CITED_PATH_ALLOWLIST`; limit the entry to the citing file unless it covers a whole
   class of paths.
@@ -468,14 +470,17 @@ count as the shape `common` and are compared against all three.
 
 ```bash
 python scripts/ai/check_sfdmu_layering.py          # exit 1 on a finding
-python scripts/ai/check_sfdmu_layering.py --list   # also print every shared and intra-shape conflict
+python scripts/ai/check_sfdmu_layering.py --list   # also print every shared and intra-shape conflict and yield
 ```
 
 - **`lookup`:** a populated `$$` lookup-reference column, which the declaration writes, that
   SFDMU can't resolve. A `$$` lookup resolves when its parts are exactly the parent object's
   `externalId` in the same pass; it fails when it's self-referential, when the parent is keyed
-  differently, or when the plan declares no parent for it. Known cases in plans no current
-  build loads are listed in `KNOWN_UNRESOLVED_LOOKUPS`.
+  differently, or when the plan declares no parent for it. A case that does no harm,
+  because the load never sends the column, is listed in `KNOWN_UNRESOLVED_LOOKUPS`.
+- **`parent-key`:** a parent whose composite key has only relationship fields, with a child in the same
+  pass that lacks one of those relationships. SFDMU 5.8.0 can't query that child (upstream #1218) and the
+  load stops. It covers standard parent objects only. The object's relationships come from the plan and from `docs/erds/erd-data.json`.
 - **`shared`:** a field of a record two shapes write with different values, so the last load
   wins. Each plan's last pass and `sourceRecordsFilter` are taken into account. The known ones
   are in `KNOWN_SHARED_CONFLICTS`, one per record, field and pair of shapes that disagree, with
@@ -483,12 +488,17 @@ python scripts/ai/check_sfdmu_layering.py --list   # also print every shared and
   (todo 340); the
   table in `docs/analysis/sfdmu-data-shape-layering.md` summarizes them. A new conflict, or a listed one
   that no longer conflicts, fails.
+  A difference isn't a conflict when one plan only creates the record (`skipExistingRecords`) and the
+  other creates it too and updates the field on every load: the updater's value stands in either load
+  order. `--list` prints it as `yields:`. It stays a conflict when both only create, when
+  the two plans key the object on different fields, or when the updating pass is an Insert or has a WHERE,
+  a `targetRecordsFilter` or `excludedFromUpdateFields`, because the first load can then win.
   The same check fails on keys two shapes create that differ only in case (SFDMU matches
   case-sensitively; `KNOWN_CASE_COLLISIONS`), and on any `deleteOldData` on an object another
   shape writes (`KNOWN_CROSS_SHAPE_DELETES`): unscoped, it deletes that shape's records on load;
   a `deleteQuery` or WHERE is listed too, after a person checks that it spares them. Each list fails on a new entry or a stale one.
   Two shapes' Updates meet on a record a third creates, and a lookup two shapes set through
-  different parent keys (qb's GL accounts by code, mfg's by name), or clears where another sets
+  different parent keys (one an account's code, the other its name), or clears where another sets
   it, counts as a conflict. Updates keyed differently meet through a third shape's record.
   A written object whose rows carry none of its key can't be compared, so it's listed in
   `KNOWN_UNKEYED_WRITES` too; a parent Id key filled by `parent_id_lookups.json` is matched on
@@ -678,6 +688,95 @@ python scripts/ai/check_do_not_rules.py --post-ux   # item 1 (runs the assembler
 
 Exit 0 clean, 1 findings, 2 tool error. Tests: `tests/test_pr_gate.py`.
 
+### `check_helper_imports.py`
+
+The modules directly under `scripts/` (`sf_errors`, `soql_literal`, `sf_token`, `_output_root` and
+the rest) are imported by their plain name, with `scripts/` on `sys.path`, everywhere: scripts, CCI
+tasks, the harnesses and tests. Python treats `scripts.sf_token` and `sf_token` as two modules,
+each with its own `SfTokenError`, so in a process that loads both (CumulusCI runs every task in
+one) an `except` misses the error the other copy raises.
+
+It reads every `.py` file Git tracks or would add and fails on these package forms:
+`import scripts.<name>`, `from scripts import <name>`, `from scripts.<name> import ...`, the relative
+import that means the same module, and a string that is exactly such a name (a `mock.patch` target).
+No file is exempt, and the names come from the tree, so a new module is covered from the start.
+Packages in a folder (`scripts.txn_data_harness`) are not affected.
+
+It does not see `import scripts` followed by `scripts.<name>.x`, `from scripts import *`, a name built
+at run time (an f-string or a concatenation), `importlib.import_module(".<name>", "scripts")`, or code
+inside a string (`python -c`). No file did any of these when the check was added.
+
+A script inside a skill uses the same plain name, with its copies in `_shared/` on `sys.path` and not
+`scripts/` (`sync_skill_copies.py`, below).
+
+```bash
+python scripts/ai/check_helper_imports.py
+```
+
+Output is `path:line: what to import instead` (no line for a file it cannot read); exit 0 clean,
+1 findings, 2 tool error. It is the `helper_imports` pr_gate check, which always runs. Tests:
+`tests/test_check_helper_imports.py`.
+
+### `sync_skill_copies.py`
+
+A skill can be installed without the rest of the repository, so a script in `skills/<skill>/scripts/`
+imports generated copies from `skills/<skill>/scripts/_shared/` and not the modules under `scripts/`.
+This writes those copies. It reads the imports of each skill's scripts, follows a helper that needs
+another helper, and copies exactly those. `PACKAGES` in the script lists the installed packages that a
+skill's scripts may import.
+
+Never edit a copy. Change the source, run the script and commit both:
+
+```bash
+python scripts/ai/sync_skill_copies.py            # write
+python scripts/ai/sync_skill_copies.py --check    # compare only; exit 1 on a difference
+```
+
+Each copy that is missing, differs or is no longer needed is one line of output. Exit 0 when the copies
+match or were written, 1 when `--check` finds a difference or a file is left for you to remove, 2 when it
+cannot run, as on a Python older than 3.10. A refusal writes nothing. If the operating system refuses a
+read or a write, the exit is also 2, and copies written before it stay. The script's docstring says which
+imports it does not see, such as relative ones, and has the full list of what stops the run. The list of
+standard library modules is that of the Python that runs it; CI runs 3.13.
+
+A script directly under a skill's `scripts/` needs two lines to find its helpers; the docstring has them.
+This tool does not check that they are there: `check_script_contract.py`, below, does.
+
+Those you are most likely to meet, each with exit code 2 and a message that names the file. They fail the
+gate too:
+
+- An import that a skill installed alone would not have.
+- An import of a helper that has the name of a standard library module or of a package in `PACKAGES`.
+- A file in `_shared/` without the generated line, where a copy belongs.
+- A symbolic link directly in `skills/` or anywhere under a skill's `scripts/` folder. An untracked one in
+  your working checkout counts too, such as those in a virtual environment.
+
+A copy that still has the generated line at its top is replaced or deleted even if somebody edited it. To
+take one over as the skill's own module:
+
+1. Save your version in the skill's `scripts/` under a new name, without the generated line.
+2. Import it by that name.
+3. Run the script. It deletes the copy if nothing imports it any more.
+
+It is the `skill_copies` pr_gate check, selected by `scripts/` and `skills/`. Tests:
+`tests/test_sync_skill_copies.py`.
+
+### `check_script_contract.py`
+
+The lint of the scripts inside skill folders. The contract, with what a reviewer has to check, is in
+[skill-authoring](../../skills/skill-authoring/references/structure.md#the-script-contract); the script's
+docstring lists each rule and what it does not see. It reads the source and runs nothing.
+
+```bash
+python scripts/ai/check_script_contract.py
+```
+
+Each finding is one line, `file: rule: what to do`. Exit 0 when clean, 1 on any finding, 2 when it cannot
+run.
+
+It is the `script_contract` pr_gate check, selected by `scripts/` and `skills/`. Tests:
+`tests/test_check_script_contract.py`.
+
 ### `check_mirror_safety.py`
 
 Every tracked file is published to a public mirror, so none may cite an internal source: the
@@ -772,7 +871,7 @@ repository file. The link and anchor check in `analyze_agent_tooling.py` also co
 
 Runs the mechanical checks a change actually needs, and reports the status of **every**
 check — including the ones it skipped, and why. One command instead of remembering which
-of forty-seven validators a given diff should have run.
+of fifty-six validators a given diff should have run.
 
 ```bash
 python scripts/ai/pr_gate.py --base origin/main   # select from the diff vs a base ref
@@ -816,7 +915,7 @@ can live at `objectset_source/object-set-N/<Object>.csv`, an *alternative* to th
 pass only** — and only when the plan's top-level `useSeparatedCSVFiles` is `true`; pass 1 always reads
 the root regardless of the flag. Neither qualifier met, the root CSV is still owed. Both gates stay
 conditional on their own reason, so an `Upsert` object with no CSV anywhere still fails;
-`tests/test_sfdmu_csv_expectation.py` pins both directions in 238 cases. Two mechanisms make that
+`tests/test_sfdmu_csv_expectation.py` pins both directions in 242 cases. Two mechanisms make that
 pinning necessary rather than decorative. `_parse_object_configs` keeps only the *first* declaration,
 so reading the operation from the merged config would let a `Readonly` first pass silence a writable
 later pass. And the exemption has to be keyed on the **pass**, not the object: `BillingPolicy` in
@@ -1025,21 +1124,22 @@ it the violation, because on a correct file a working rule and a blind one retur
 answer. This file is densely commented precisely because each setting matters, which is what
 made the first version of three separate guards vacuous.
 
-A full `--all` run is 49 checks in about 100 seconds, of which the branch-scope *suite*
+A full `--all` run is 56 checks. With 49 it took about 100 seconds, of which the branch-scope *suite*
 (`tests/test_branch_scope.py`) is about 14. A typical docs-only selection is about 7 seconds, most
 of it the two checks that then ran on every change: `release_refs`, which reads every tracked text
 file (about 3), and `agent_tooling`. Measured 2026-10-11, with twenty-five checks then, on a workstation where every
 one ran, because no optional dependency was missing; a machine blocked on one (`docgen_suite` or
 `harness_suites`) reports it rather than counting it, and its total is lower.
 
-The six always-run checks added since: `private_refs` (one `git grep` of the private-tree
+The seven always-run checks added since: `private_refs` (one `git grep` of the private-tree
 citations) takes under a second, `dockerignore` about three (measured 2026-11-10),
 `api_version_pins` (`bump_api_version.py --check`) about one (measured 2026-11-24),
 `do_not_rules` under a second (measured 2026-11-29), `mirror_safety` (one pass over every
-tracked text file, line breaks joined) about 16 seconds (measured 2026-12-19), and
-`docs_entry_paths` about one (measured 2026-12-19).
+tracked text file, line breaks joined) about 16 seconds (measured 2026-12-19),
+`docs_entry_paths` about one (measured 2026-12-19), and `helper_imports` (it parses every
+`.py` file) about three (measured 2026-12-24).
 
-Verified by `tests/test_pr_gate.py` (983 checks, throwaway repos, no network; it passes in a
+Verified by `tests/test_pr_gate.py` (1001 checks, throwaway repos, no network; it passes in a
 detached worktree too, because `skill_manifest` resolves this repo to the checkout it runs in),
 which drives the verdict rather than the helpers. Every mutation below is confirmed to fail the
 suite: a prefix trigger loosened to a substring match, a two-dot diff, a runtime failure
@@ -1058,7 +1158,7 @@ empty stdout, indistinguishable from a clean tree, so it would drop uncommitted 
 the selection and, in the CCI-reference check, report "no drift" and pass — `--untracked-files=all`
 dropped, the setuptools co-requirement dropped or emitted after the package that needs it,
 a directory claim swallowing shell suites again, `pyproject.toml` removed from either
-pytest-driven check's triggers, each of the forty-seven trigger lists narrowed back off an input its
+pytest-driven check's triggers, each of the trigger lists the matrix had then (forty-seven) narrowed back off an input its
 check reads or a script it runs, and each of the four read-enumeration shapes stopped being recognised (directory
 arguments unexpanded, rooted single segments unseen, chain prefixes unfiltered, a root
 directory counted as a read). The rest of the corpus — the figure given below, counted

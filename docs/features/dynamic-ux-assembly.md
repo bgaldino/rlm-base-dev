@@ -15,7 +15,7 @@ Dynamic UX Assembly replaces the previous approach of maintaining duplicate, han
 UX metadata files scattered across every `unpackaged/post_*` feature directory. Instead, a
 single late-stage CCI task (`assemble_and_deploy_ux`) builds the correct version of every
 UX artifact from composable templates and feature-flag-driven logic, then deploys them all
-in one `sf project deploy start` call at **step 30** of `prepare_rlm_org` (followed by
+in one `sf project deploy start` call at **step 31** of `prepare_rlm_org` (followed by
 `prepare_scratch` at step 32 and `refresh_all_decision_tables` at step 33).
 
 ### Problems it solves
@@ -23,8 +23,8 @@ in one `sf project deploy start` call at **step 30** of `prepare_rlm_org` (follo
 | Before | After |
 |--------|-------|
 | 19+ copies of `RLM_Quote_Record_Page.flexipage-meta.xml` across `post_*` directories, each needing manual sync | One base template + per-feature YAML patch files; assembly is automatic |
-| Layouts deployed at step 5 via `deploy_full`, causing Admin profile failures on fresh orgs | Layouts, compact layouts, and list views deployed at step 30 after all objects exist |
-| `Admin.profile-meta.xml` deploying stale layout assignments every time `deploy_full` ran | Profile stripped to class-accesses-only at step 5; full profile assembled at step 30 |
+| Layouts deployed at step 5 via `deploy_full`, causing Admin profile failures on fresh orgs | Layouts, compact layouts, and list views deployed at step 31 after all objects exist |
+| `Admin.profile-meta.xml` deploying stale layout assignments every time `deploy_full` ran | Profile stripped to class-accesses-only at step 5; full profile assembled at step 31 |
 | No gate — UX always deployed even during isolated feature testing | `ux: true` feature flag in `cumulusci.yml`; set `ux: false` to bypass entirely |
 | Compact layouts and list views in feature `unpackaged/post_*` dirs, not conditionally assembled | Moved to `templates/objects/`; assembled with feature-conditional copy order |
 
@@ -108,6 +108,7 @@ templates/
 │   ├── quantumbit/                     # RLM_Revenue_Cloud QB variant (selected when quantumbit=true)
 │   ├── tso/                            # RLM_Revenue_Cloud TSO variant (selected when tso=true)
 │   ├── patches/                        # RLM_Revenue_Cloud actionOverrides: billing, payments, rates, prm_pricing;
+│   │                                   #   RLM_Revenue_Cloud header color: badger;
 │   │                                   #   billing_ui/standard__CollectionConsole: Collections Dashboard tab (conditional-app nav patch)
 │   └── conditional/
 │       ├── billing/                    # standard__BillingConsole (billing=true)
@@ -199,6 +200,7 @@ deploy. Most gates are the tier's own flag; these mirror more than one flag:
 |---|---|---|
 | `prm_pricing` (standalone, patch, `RLM_Revenue_Cloud` app patch) | `prm and prm_pricing` | `deploy_post_prm_pricing` |
 | `prm_pricing_standard`, `prm_pricing_quantumbit` (patches) | the same, and `quantumbit` off or on | `deploy_post_prm_pricing`; the Account page's layout |
+| `badger` (`RLM_Revenue_Cloud` app patch) | `badger`, and `quantumbit` off | `deploy_post_badger`; the base app |
 | `asset_lifecycle_actions` (patch) | `quantumbit and asset_lifecycle_actions` | `prepare_quantumbit` → `deploy_post_asset_lifecycle_actions` |
 
 The `approvals` patch is gated on its own flag, as `prepare_approvals` deploys
@@ -284,7 +286,7 @@ No patching — layouts are copied as-is.
 - fallback → `templates/applications/base/`
 
 All three name the content asset `RLM_Brand_Logo_Square` as the app logo. Every build has it: from
-the brand bundle, or with no brand on from `unpackaged/post_brand_placeholders`
+the bundle of the brand that is on, or with no brand on from `unpackaged/post_brand_placeholders`
 ([Lightning themes](../guides/lightning-themes.md#brand-images-with-neutral-names)).
 
 Non-TSO builds then apply the `actionOverrides` patches in
@@ -292,6 +294,16 @@ Non-TSO builds then apply the `actionOverrides` patches in
 `scripts/ux/_flags.APP_PATCH_ORDER`: `billing`, `payments`, `rates`, and
 `prm_pricing` (gated on `prm and prm_pricing`, like its Channel Program pages).
 The TSO template already carries its overrides.
+
+The last patch in that order, `badger`, is a brand patch: with `badger` on and `quantumbit` off it sets
+`<headerColor>` in the base app's `<brand>` to `#CC0000`. An app patch may hold bare `<actionOverrides>`
+elements and one `<brand>`; each value under `<brand>` replaces the one the app has. Any other element, or a
+brand value the app does not have, fails the assembly. `shouldOverrideOrgTheme` is `false` in every version
+of the app, so the org's active theme decides the colors people see wherever it sets them. The Badger theme has the
+same red as its brand color, and a white header background. In one full build of the `ent-badger` scenario, on the
+manufacturing scratch shape, the app's header was white [Measured: 2026-12-24, 264, ent-mfg harness build].
+
+The `mfg_core` flag is known to the assembler, but no page, layout or app depends on it yet. The `mfg` flag adds data only, and the assembler does not read it.
 
 **Conditional standalone apps** (copied when their flag is active):
 - `standard__BillingConsole` — when `billing=true` (`conditional/billing/`) or `billing_ui=true` (`conditional/billing_ui/`)
@@ -304,8 +316,8 @@ tab and a mapping in tab-name order; entries already there are skipped. `billing
 Collections Dashboard tab (shipped in `unpackaged/post_billing_ui`) to `standard__CollectionConsole`,
 so the tab is named only in a build that has both `collections` and `billing_ui`.
 
-The tab itself deploys with `deploy_post_billing_ui` (`prepare_billing`, step 13), before the UX step
-(30) in `prepare_rlm_org`. On an existing org, deploy the `billing_ui` bundle before running
+The tab itself deploys with `deploy_post_billing_ui` (`prepare_billing`, step 15), before the UX step
+(31) in `prepare_rlm_org`. On an existing org, deploy the `billing_ui` bundle before running
 `assemble_and_deploy_ux` with `billing_ui` on, as most `billing_ui` pages already require (7 of the 9
 place components from that bundle): an app naming a tab the org does not have fails to deploy.
 
@@ -315,7 +327,7 @@ place components from that bundle): an app naming a tab the org does not have fa
 - Early-stage profiles in `force-app/main/default/profiles/` and `unpackaged/post_*/profiles/`
   are **stripped** of `layoutAssignment` and `applicationVisibilities` elements. They deploy
   at step 5 with only `classAccesses` (and other non-personalization grants).
-- At step 30, `_assemble_profiles` reads the **base template** (full layout assignments +
+- At step 31, `_assemble_profiles` reads the **base template** (full layout assignments +
   app visibility) from `templates/profiles/base/` and applies feature patches.
   `RLM Sales Representative` is assembled only when `personas=true`
   (`_flags.PERSONAS_PROFILES`); the other two base profiles always are.
@@ -387,7 +399,7 @@ cci flow run prepare_ux --org dev-sb0
 ```
 
 Two-step flow: runs `assemble_and_deploy_ux` (full assembly + deploy) then
-`reorder_app_launcher`. Runs as step 30 of `prepare_rlm_org` when `ux=true`.
+`reorder_app_launcher`. Runs as step 31 of `prepare_rlm_org` when `ux=true`.
 
 ---
 
@@ -651,7 +663,7 @@ After Phases 2 and 3 pass independently:
    `python scripts/build_harness/harness.py run --scenario ent-default --keep-orgs`.
    The org lasts one day unless you raise `days`.
    (Plain CumulusCI, which can't resume: `cci flow run prepare_rlm_org --org <fresh-org>`.)
-2. Confirm all UX deploys succeed at step 30
+2. Confirm all UX deploys succeed at step 31
 3. Spot-check record pages in the org UI:
    - Quote Record Page: all actions present in correct order
    - Profile layout assignments: Admin profile can open all expected record pages

@@ -72,9 +72,9 @@ placeholder Id only has to be internally consistent, and mnemonic ones are conve
 
 ### What this repo ships today
 
-The 264 QB build imports and activates `QuantumBitBundle` and `Server2`, from their
-respective directories under `datasets/constraints/qb/`. Manufacturing examples
-remain under `datasets/constraints/mfg/` for standalone import. Discover live state
+With `qb` on, the 264 build imports and activates `QuantumBitBundle` and `Server2`, from their
+respective directories under `datasets/constraints/qb/`. With `mfg` on, it does the same for
+`GeneratorSet` and `Fuel_Cell` under `datasets/constraints/mfg/`. Discover live state
 with the queries above; the blob and flow inventories supersede this snapshot.
 
 ## A missing `Type` association

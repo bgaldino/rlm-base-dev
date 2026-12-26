@@ -4,7 +4,7 @@ This document describes the `prepare_constraints` flow, its dependencies, and ho
 
 ## Flow Order (prepare_constraints)
 
-The `prepare_constraints` flow runs ten steps grouped into two phases. The
+The `prepare_constraints` flow runs 15 steps grouped into two phases. The
 [generated flow reference](../../skills/cci-orchestration/references/flows-reference.md#prepare_constraints)
 provides the current ordering, task options, and guards.
 
@@ -19,35 +19,45 @@ These steps run when the `constraints` flag is `true`; step 1 also runs when onl
 | 3 | `assign_permission_sets` | `constraints` | Assign constraint permission sets |
 | 4 | `apply_context_constraint_engine_node_status` | `constraints` | Apply context attribute mappings |
 
-### Phase 2: Constraint Data Loading (steps 5-10)
+### Phase 2: Constraint Data Loading (steps 5-15)
 
-Step 5 runs with `constraints_data`; steps 6-10 also require `qb`.
+Step 5 runs with `constraints_data`; steps 6-10 also require `qb`, and steps 11-15 also require `mfg`.
 
 | Step | Task | Purpose |
 |---|---|---|
 | 5 | `enable_constraints_settings` | Configure the engine through Robot |
-| 6 | `validate_cml` | Validate both retained model blobs against their own ESC rows |
+| 6 | `validate_cml` | Validate qb's two model blobs against their own ESC rows |
 | 7 | `import_cml` (Server2) | Import the hardware model |
 | 8 | `import_cml` (QuantumBitBundle) | Import the software bundle and cart rules |
 | 9 | `manage_expression_sets` (deactivate) | Deactivate Bundle and Server2 versions |
 | 10 | `manage_expression_sets` (activate) | Activate both versions to rebuild their runtimes |
+| 11 | `validate_cml` | Validate the two manufacturing model blobs the same way |
+| 12 | `import_cml` (GeneratorSet) | Import the generator set and switchgear model |
+| 13 | `import_cml` (Fuel_Cell) | Import the fuel cell model |
+| 14 | `manage_expression_sets` (deactivate) | Deactivate the GeneratorSet and Fuel_Cell versions |
+| 15 | `manage_expression_sets` (activate) | Activate both versions |
 
-The CML utility imports the models directly. Both versions are cycled on rerun:
+The CML utility imports the models directly. Every version is cycled on rerun:
 importing into an active version stores the blob without rebuilding its runtime.
 `manage_expression_sets` cycles constraint models through the constraint-version
 resource, which deploys them to the solver; an `ExpressionSetVersion.IsActive` update
 alone does not.
 There are no operations for retired models.
 
+The models' products must exist first. A build loads them at step 8 of `prepare_rlm_org`
+(`insert_quantumbit_pcm_data`, `insert_mfg_pcm_data`); on an org without them the import fails.
+The manufacturing models do not need the manufacturing core (`mfg_core`, step 30).
+
 ## Feature Flags
 
 | Flag | Default | Purpose |
 |------|---------|---------|
 | `constraints` | `true` | Enable constraint metadata deployment (steps 1-4) |
-| `constraints_data` | `true` | Enable constraint data loading and activation (steps 5-10, and step 1) |
+| `constraints_data` | `true` | Enable constraint data loading and activation (steps 5-15, and step 1) |
 | `qb` | `true` | QuantumBit dataset family gate (steps 6-10) |
+| `mfg` | `false` | Manufacturing dataset family gate (steps 11-15) |
 
-Constraint data loads by default (`constraints_data` is `true` in `project.custom` in `cumulusci.yml`; the CML imports also need `qb`). Set `constraints_data: false` to skip it; `constraints` separately gates the constraint metadata and setup. To run constraint setup on its own (metadata and data, each under its own flag), run:
+Constraint data loads by default (`constraints_data` is `true` in `project.custom` in `cumulusci.yml`; the CML imports also need `qb` or `mfg`). Set `constraints_data: false` to skip it; `constraints` separately gates the constraint metadata and setup. To run constraint setup on its own (metadata and data, each under its own flag), run:
 
 ```bash
 cci flow run prepare_constraints --org <cci_alias>
@@ -55,12 +65,16 @@ cci flow run prepare_constraints --org <cci_alias>
 
 ## Constraint Model Data Plans
 
-Constraint model data is stored in `datasets/constraints/qb/` with one directory per model:
+Constraint model data is stored in `datasets/constraints/qb/` and `datasets/constraints/mfg/`, with one directory per model:
 
 ```
-datasets/constraints/qb/
-├── Server2/              # 81 ESC records (41 Type + 40 Port), hardware
-└── QuantumBitBundle/     # 61 ESC records (33 Type + 28 Port), software and cart rules
+datasets/constraints/
+├── qb/
+│   ├── Server2/              # 81 ESC records (41 Type + 40 Port), hardware
+│   └── QuantumBitBundle/     # 61 ESC records (33 Type + 28 Port), software and cart rules
+└── mfg/
+    ├── genSet/               # 467 ESC records (236 Type + 231 Port), generator set and switchgear
+    └── fuelCell/             # 29 ESC records (15 Type + 14 Port), fuel cell
 ```
 
 Each directory contains:
@@ -181,5 +195,7 @@ checked in. Their names are listed for migration context, not as available paths
 - `qb-constraints-component`
 - `qb-constraints-consolidated`
 - `qb-constraints-prc-aisummit`
+- `mfg-constraints-p`
+- `mfg-constraints-prc`
 
-These were early attempts at loading constraint data via SFDMU that could not handle the polymorphic `ReferenceObjectId` field on `ExpressionSetConstraintObj`. They have been replaced by the [CML utility and current plans](../../datasets/constraints/README.md).
+The qb plans were early attempts at loading constraint data via SFDMU that could not handle the polymorphic `ReferenceObjectId` field on `ExpressionSetConstraintObj`. The two manufacturing plans held part of the `GeneratorSet` model, and no build loaded them. All have been replaced by the [CML utility and current plans](../../datasets/constraints/README.md); the build imports the manufacturing models from `datasets/constraints/mfg/`.

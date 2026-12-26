@@ -12,11 +12,11 @@
 |---|--------|------|-----------|-------------|---------|
 | 1 | CurrencyType | 1 | Upsert | IsoCode | 7 |
 | 2 | ProrationPolicy | 1 | Update | Name | 1 |
-| 3 | ProductSellingModel | 1 | Readonly | Name | — |
+| 3 | ProductSellingModel | 1 | Readonly | Name;SellingModelType | — |
 | 4 | AttributeDefinition | 1 | Readonly | Code | — |
 | 5 | Product2 | 1 | Readonly | StockKeepingUnit | — |
 | 6 | CostBook | 1 | Upsert | Name | 1 |
-| 7 | Pricebook2 | 1 | Upsert | Name | 1 |
+| 7 | Pricebook2 | 1 | Upsert | Name;IsStandard | 1 |
 | 8 | PriceAdjustmentSchedule | 1 | Upsert | Name | 3 |
 | 9 | PriceAdjustmentTier | 1 | Upsert | PriceAdjustmentSchedule.Name;Product2.StockKeepingUnit;ProductSellingModel.Name;ProductSellingModel.SellingModelType;TierType;TierValue;LowerBound;CurrencyIsoCode;EffectiveFrom | 26 |
 | 10 | AttributeBasedAdjRule | 1 | Upsert | Name | 3 |

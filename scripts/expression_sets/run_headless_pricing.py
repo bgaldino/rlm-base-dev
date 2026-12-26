@@ -28,6 +28,13 @@ Auth is the ``sf`` CLI (``--target-org`` is the SF alias, never the CCI alias).
     python scripts/expression_sets/run_headless_pricing.py --target-org <sf_alias> \
         --procedure <PricingProcedureApiName> --request lines.json \
         --pricebook <Pricebook2 Id> --currency USD --start-date 2026-11-26
+
+Exit codes: 0 no failure found (read any ``WARNING:`` lines); 1 the sign-in or call failed, the action reported
+a failure, or the price waterfall reports a failed line (the ``FAILED:`` lines on
+stderr say which); 2 a request file that is unreadable or not the documented shape (a ``header`` object and
+a ``lines`` list of objects, a numeric ``SubscriptionTerm``), or bad arguments. ``WARNING:``
+lines on stderr (printed whether or not a line failed; exit unchanged) mean the waterfall was missing or named fewer lines than were
+priced, so a failure inside it could not be checked for those lines.
 """
 
 import argparse
@@ -57,18 +64,30 @@ def _datetime(value: Any) -> str:
     return text if "T" in text else f"{text}T00:00:00.000Z"
 
 
+def _whole(term: Any) -> int:
+    """A term as a whole number; 1.5 is refused, not cut to 1."""
+    number = float(term)
+    if number != number or number in (float("inf"), float("-inf")) or number != int(number):
+        raise ValueError(f"{term!r} is not a whole number")
+    if number < 1:
+        raise ValueError(f"{term!r} is not a positive term")
+    return int(number)
+
+
 def end_date_for_term(start: str, term: int, unit: str) -> Optional[str]:
     """``start`` + term - 1 day, for a term in Annual/Years or Months (else None)."""
     d0 = datetime.fromisoformat(str(start).replace("Z", "")[:10]).date()
-    u = (unit or "").lower()
+    u = str(unit or "").lower()
     if u in ("annual", "years", "year"):
-        months = 12 * int(term)
+        months = 12 * _whole(term)
     elif u in ("months", "month"):
-        months = int(term)
+        months = _whole(term)
     else:
         return None
     y, m = divmod(d0.month - 1 + months, 12)
     year, month = d0.year + y, m + 1
+    if not 1 <= year <= 9999:
+        raise ValueError(f"the end date falls in year {year}")
     day = d0.day
     while True:  # clamp the day to the month length
         try:
@@ -82,13 +101,24 @@ def end_date_for_term(start: str, term: int, unit: str) -> Optional[str]:
 def build_pricing_data(request: Dict[str, Any], *, pricebook: Optional[str],
                        currency: str, start_date: str) -> Dict[str, Any]:
     """The ``pricingData`` object: a root SalesTransaction with a line array."""
-    header = dict(request.get("header") or {})
+    if not isinstance(request, dict):
+        raise ExpressionSetClientError(
+            'The request file must be a JSON object: {"header": {...}, "lines": [{...}]}.')
+    header = request.get("header")
+    header = {} if header is None else header
+    lines_in = request.get("lines")
+    lines_in = [] if lines_in is None else lines_in
+    if not isinstance(header, dict):
+        raise ExpressionSetClientError('"header" must be a JSON object.')
+    if not isinstance(lines_in, list) or not all(isinstance(x, dict) for x in lines_in):
+        raise ExpressionSetClientError('"lines" must be a list of JSON objects.')
+    header = dict(header)
     header.setdefault("CurrencyIsoCode", currency)
     if pricebook:
         header.setdefault("Pricebook", pricebook)
     header["businessObjectType"] = "Quote"
     lines: List[Dict[str, Any]] = []
-    for n, raw in enumerate(request.get("lines") or [], start=1):
+    for n, raw in enumerate(lines_in, start=1):
         line = dict(raw)
         line.setdefault("CurrencyIsoCode", currency)
         if pricebook:
@@ -96,8 +126,14 @@ def build_pricing_data(request: Dict[str, Any], *, pricebook: Optional[str],
         line.setdefault("StartDate", start_date)
         if (not line.get("EndDate") and line.get("SubscriptionTerm")
                 and line.get("SubscriptionTermUnit")):
-            end = end_date_for_term(line["StartDate"], line["SubscriptionTerm"],
-                                    line["SubscriptionTermUnit"])
+            try:
+                end = end_date_for_term(line["StartDate"], line["SubscriptionTerm"],
+                                        line["SubscriptionTermUnit"])
+            except (TypeError, ValueError, ArithmeticError) as exc:
+                raise ExpressionSetClientError(
+                    f"Line {n}: cannot derive EndDate from StartDate {line['StartDate']!r} and "
+                    f"SubscriptionTerm {line['SubscriptionTerm']!r} ({exc}); use a numeric term "
+                    "and a YYYY-MM-DD start date, or set EndDate on the line explicitly.") from exc
             if not end:
                 raise ExpressionSetClientError(
                     f"Line {n}: cannot derive EndDate for SubscriptionTermUnit "
@@ -159,15 +195,26 @@ def _parse(value: Any) -> Any:
     return value
 
 
+def _pricing_result(response: Any) -> Dict[str, Any]:
+    """``outputValues.pricingResult`` of the first result, parsed; {} for any other shape."""
+    item = response[0] if isinstance(response, list) and response else {}
+    out = item.get("outputValues") if isinstance(item, dict) else None
+    result = _parse(out.get("pricingResult")) if isinstance(out, dict) else None
+    return result if isinstance(result, dict) else {}
+
+
+def _entries(value: Any) -> List[Any]:
+    """A result tag holds a list of entries, one entry, or a JSON string of either."""
+    value = _parse(value)
+    return value if isinstance(value, list) else [value] if value else []
+
+
 def line_results(response: Any) -> List[Dict[str, Any]]:
     """One dict per priced line (payload order): the result tags and dataPath."""
-    item = response[0] if isinstance(response, list) and response else {}
-    out = item.get("outputValues") or {}
-    result = _parse(out.get("pricingResult")) or {}
+    result = _pricing_result(response)
     rows: Dict[str, Dict[str, Any]] = {}
     for tag in RESULT_TAGS:
-        entries = result.get(tag)
-        for e in (entries if isinstance(entries, list) else [entries] if entries else []):
+        for e in _entries(result.get(tag)):
             path = e.get("dataPath") if isinstance(e, dict) else None
             if isinstance(path, list):  # live shape: ["CTX_Quote_1", "CTX_QuoteLineItem_2"]
                 path = "/".join(str(p) for p in path)
@@ -178,13 +225,102 @@ def line_results(response: Any) -> List[Dict[str, Any]]:
     return [dict(v, dataPath=k) for k, v in ordered]
 
 
+def _waterfall_values(response: Any) -> List[Any]:
+    """Each ``PriceWaterFall`` entry with its JSON ``value`` parsed: (entry, value) pairs."""
+    pairs = []
+    for e in _entries(_pricing_result(response).get("PriceWaterFall")):
+        value = _parse(e.get("value")) if isinstance(e, dict) else None
+        pairs.append((e, value))
+    return pairs
+
+
+def _error_text(err: Any) -> str:
+    """``errorCode[: message]`` from an error object, or a list of them (first one)."""
+    if isinstance(err, list):
+        err = err[0] if err else None
+    if isinstance(err, dict):
+        code = err.get("errorCode") or err.get("statusCode") or "failed"
+        return f"{code}" + (f": {err['message']}" if err.get("message") else "")
+    return str(err) if err else "failed"
+
+
+def _has_error(err: Any) -> bool:
+    """True for an error with content; an empty object or list, as a null sample
+    may carry (``{"errorCode": null, "message": null}``), is not one."""
+    if isinstance(err, list):
+        return any(_has_error(x) for x in err)
+    if isinstance(err, dict):
+        return bool(err.get("errorCode") or err.get("statusCode") or err.get("message"))
+    return bool(err)
+
+
+def _waterfall_line(entry: Any, value: Dict[str, Any]) -> Optional[str]:
+    """The line a waterfall entry belongs to: the value's ``lineItemId`` (or ``id``),
+    else the last element of the entry's ``dataPath``; None when it names neither."""
+    line = value.get("lineItemId") or value.get("id")
+    if not line and isinstance(entry, dict):
+        path = entry.get("dataPath")
+        line = path[-1] if isinstance(path, list) and path else path
+    return str(line) if line else None
+
+
+def waterfall_failures(response: Any) -> List[str]:
+    """One message per line the price waterfall reports as failed.
+
+    A line can fail inside the procedure while the action still reports
+    ``isSuccess`` true, no ``errors`` and an empty ``pricingProcessErrors``: the only
+    trace is a ``PriceWaterFall`` entry whose JSON ``value`` has ``success`` false and
+    an ``error`` with a code and message (``END_DATE_MISSING`` on a Term Defined line
+    with no end date and no term). The line's result tags are still there, so a
+    price built from them looks priced. A value that carries an ``error`` fails
+    whatever its ``success`` says (an empty error object is not an error), and so does
+    an entry with ``isSuccess`` false or ``errors``. The line is named by the value's
+    ``lineItemId``, which echoes the request's ``SalesTransactionItemSource``
+    (``HEADLESS_LINE_<n>`` unless set).
+    """
+    messages: List[str] = []
+    for e, value in _waterfall_values(response):
+        v = value if isinstance(value, dict) else {}
+        line = _waterfall_line(e, v) or "?"
+        success = v.get("success")
+        if success is False or str(success).lower() == "false" or _has_error(v.get("error")):
+            message = f"line {line}: {_error_text(v.get('error'))}"
+        elif isinstance(e, dict) and (e.get("isSuccess") is False or _has_error(e.get("errors"))):
+            message = f"line {line}: {_error_text(e.get('errors'))}"
+        else:
+            continue
+        if message not in messages:
+            messages.append(message)
+    return messages
+
+
+def waterfall_warnings(response: Any) -> List[str]:
+    """Why the waterfall check could not see every line (warnings, not failures).
+
+    The action can return no waterfall, or one that names fewer lines than were
+    priced; a line that failed only inside the missing part cannot be detected.
+    """
+    pairs = [(e, v) for e, v in _waterfall_values(response) if isinstance(v, dict)]
+    if not pairs:
+        return ["no readable price waterfall in the response, so a line that failed only "
+                "inside it cannot be seen; check PricingTermCount on Term Defined lines"]
+    ids = {_waterfall_line(e, v) for e, v in pairs} - {None}
+    covered = len(ids)
+    priced = len(line_results(response))
+    if covered < priced:
+        return [f"the price waterfall names {covered} of {priced} priced lines; a line "
+                "that failed only inside the waterfall cannot be seen for the others"]
+    return []
+
+
 def response_problems(response: Any) -> List[str]:
     """Why a response is not a clean pricing run (empty list = clean).
 
-    An action can fail inside an HTTP 200: ``isSuccess`` false, ``errors`` set, or
-    ``pricingProcessErrors`` alongside partial line results. All of these must fail
-    the run, whatever the output format, so a scripted golden-number check cannot
-    pass on a failed or partial price.
+    An action can fail inside an HTTP 200: ``isSuccess`` false, ``errors`` set,
+    ``pricingProcessErrors`` alongside partial line results, or a line the
+    ``PriceWaterFall`` reports as failed. All of these must fail the run, whatever
+    the output format, so a scripted golden-number check cannot pass on a failed or
+    partial price.
     """
     item = response[0] if isinstance(response, list) and response else None
     if not isinstance(item, dict):
@@ -194,11 +330,14 @@ def response_problems(response: Any) -> List[str]:
         problems.append("the action reported isSuccess=false")
     if item.get("errors"):
         problems.append(f"action errors: {item['errors']}")
-    perrors = _parse((item.get("outputValues") or {}).get("pricingProcessErrors"))
+    out = item.get("outputValues")
+    perrors = _parse(out.get("pricingProcessErrors")) if isinstance(out, dict) else None
     if perrors:
         problems.append(f"pricingProcessErrors: {perrors}")
     if not line_results(response):
         problems.append("no line results")
+    for message in waterfall_failures(response):
+        problems.append(f"price waterfall: {message}")
     return problems
 
 
@@ -248,6 +387,8 @@ def main(argv=None) -> int:
         print(json.dumps(response, indent=2))
     for msg in problems:
         eprint(f"FAILED: {msg}")
+    for msg in waterfall_warnings(response):
+        eprint(f"WARNING: {msg}")
     if not args.json:
         for n, r in enumerate(line_results(response), start=1):
             cells = "  ".join(f"{k}={r.get(k)}" for k in RESULT_TAGS)

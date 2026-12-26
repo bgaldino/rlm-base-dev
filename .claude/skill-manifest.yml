@@ -120,7 +120,7 @@ foundations:
 
     - id: revenue-cloud-data-model
       path: skills/revenue-cloud-data-model/SKILL.md
-      version: "2.1.1"
+      version: "2.2.2"
       min_door: "knowledge"
       full_doors: "workstation"
       purpose: "Revenue Cloud object/field schema reference; backed by erd-data.json"
@@ -146,12 +146,14 @@ foundations:
         - quote-negotiation-rounds
         - salesforce-contracts
         - sfdmu-data-plans
+        - troubleshooting
+        - usage-consumption
       provenance: hand-curated + erd-data.json
       caveats: []  # 213-vs-263 discrepancy resolved (refresh in feat/262-erd-refresh-and-schema-diff-tooling — both report 263); v67.0 baseline aligned
 
     - id: usage-consumption
       path: skills/usage-consumption/SKILL.md
-      version: "2.3.0"
+      version: "2.4.3"
       min_door: "knowledge"
       full_doors: "build"
       purpose: "Build, rate, verify, and reset metered consumption demos — commitments, grants, drawdown, overage"
@@ -168,6 +170,7 @@ foundations:
         - billing-setup
         - rate-management
         - revenue-cloud-data-model
+        - troubleshooting
       tooling:
         - scripts/qb_usage.py
         - scripts/build_quote_to_asset.py
@@ -182,7 +185,7 @@ foundations:
 
     - id: rate-management
       path: skills/rate-management/SKILL.md
-      version: "2.1.0"
+      version: "2.1.1"
       min_door: "knowledge"
       full_doors: "build"
       purpose: "Rate cards, tier and volume adjustments, negotiated and commitment rates, rating and rating discovery procedures, decision tables, permissions and APIs for usage products (Help-grounded)"
@@ -197,6 +200,7 @@ foundations:
         - expression-sets
         - revenue-cloud-data-model
         - rlm-business-apis
+        - sfdmu-data-plans
         - usage-consumption
       provenance: Help-grounded (264 snapshot); the Active-entry and tier lock is live-verified on this repo's 264 loads (qb-rates README); otherwise not live-measured
       caveats:
@@ -228,9 +232,10 @@ foundations:
 
     - id: rlm-business-apis
       path: skills/rlm-business-apis/SKILL.md
-      version: "2.1.1"
+      version: "2.1.2"
       min_door: "knowledge"
       full_doors: "workstation"
+      org_needs: "none"
       purpose: "155 RC business API endpoints across 9 domains (v68.0 / Release 264), per-domain Markdown under docs/api/"
       consumed_by_pmos: [spec, technical-review, prd]
       sub_skills:
@@ -244,7 +249,7 @@ foundations:
       provenance: grounded re-extraction from the tracked 264 (v68.0) dev-guide snapshots (docs/salesforce/264/dev-guide/ and docs/salesforce/264/dev-guide-industries/) — 148 grounded (143 Revenue Management guide, 5 Context Service from the Industries Common guide), 7 retained/external
       caveats:
         - "Treat a live 264 org as ground truth over the dev-guide-derived references"
-        - "The Postman collection JSON under postman/ follows the 264 (v68.0) guide; its runners, Update Index Configuration, Apply Refund and Refund Credit Memo (through a mock gateway) passed on a fresh 264 Enterprise build on 2026-12-24, while Update Index Setting, Get Eligible Promotions, the OAuth token refresh, userinfo and some others are not confirmed (postman/README.md lists them, and which requests only an earlier org was sent); cite docs/api/ Markdown, not collection payloads"
+        - "The Postman collection JSON under postman/ follows the 264 (v68.0) guide; its runners, Update Index Configuration, Update Index Setting, Get Eligible Promotions (with a default promotions library set up), Apply Refund and Refund Credit Memo (through a mock gateway) passed on a fresh 264 Enterprise build on 2026-12-24, while the OAuth token refresh, userinfo and some others are not confirmed (postman/README.md lists them, and which requests only an earlier org was sent); cite docs/api/ Markdown, not collection payloads"
         - "The docs/api/index.html viewer (155 endpoints) is hand-maintained; the docs/api/ Markdown wins on any disagreement"
 
     - id: advanced-approvals
@@ -343,6 +348,7 @@ foundations:
         - decision-tables
         - dro-plans
         - pricing-debug
+        - pricing-procedures
         - pricing-setup
         - pricing-wiring
         - product-catalog-modeling
@@ -472,7 +478,7 @@ foundations:
 
     - id: ramped-quotes
       path: skills/ramped-quotes/SKILL.md
-      version: "2.1.0"
+      version: "2.1.1"
       min_door: "knowledge"
       full_doors: "workstation"
       purpose: "Build/verify multi-year GROUP ramp quotes (place→EditGroup→clone) and per-segment (compound) price uplift"
@@ -509,7 +515,7 @@ foundations:
 
     - id: txn-data-harness
       path: skills/txn-data-harness/SKILL.md
-      version: "1.3.2"
+      version: "1.3.3"
       min_door: "workstation"
       full_doors: "workstation"
       org_needs: "qb-catalog,usage-tools"
@@ -587,7 +593,7 @@ foundations:
 
     - id: cci-orchestration
       path: skills/cci-orchestration/SKILL.md
-      version: "2.1.2"
+      version: "2.2.0"
       min_door: "knowledge"
       full_doors: "build"
       purpose: "CumulusCI tasks/flows/feature-flag patterns"
@@ -605,9 +611,10 @@ foundations:
 
     - id: expression-sets
       path: skills/expression-sets/SKILL.md
-      version: "2.1.2"
+      version: "2.1.3"
       min_door: "knowledge"
       full_doors: "build"
+      org_needs: "none"
       purpose: "Expression Set (pricing procedure, etc.) programmatic CRUD + overlay authoring via Connect/Metadata API; dependency capture; activation lifecycle"
       consumed_by_pmos: [spec, technical-review]
       provenance: hand-authored + disposable-clone validation + OAS-grounded schema
@@ -629,7 +636,7 @@ foundations:
 
     - id: pricing-procedures
       path: skills/pricing-procedures/SKILL.md
-      version: "3.1.0"
+      version: "3.1.3"
       min_door: "knowledge"
       full_doors: "build"
       purpose: "Pricing procedure element configuration (one sub-file per pricing element: Aggregate Price, Price Revision incl. compound ramp uplift, discounts, DDS, Rounding, …), element ordering rules, discovery procedures, versions, activation and procedure plans"
@@ -758,7 +765,7 @@ foundations:
 
     - id: decision-tables
       path: skills/decision-tables/SKILL.md
-      version: "2.1.1"
+      version: "2.1.2"
       min_door: "knowledge"
       full_doors: "build"
       purpose: "BRE Decision Table inspect/author/manage: the definition-vs-data model, Tooling setup objects, Metadata and Tooling definition writes, explicit lifecycle commands, async refresh, CSV data, and recipe-mapping trace"
@@ -870,7 +877,7 @@ foundations:
       provenance: hand-authored from tasks/rlm_cml.py + live verification on a scratch org + 262 Help/dev-guide CML articles
       caveats:
         - "Endpoints target 264 / v68.0; behavior was live-verified on 262 / v67.0 and is NOT yet re-verified on 264"
-        - "A standalone import_cml uploads the blob but never cycles the version, so the runtime keeps the old model; prepare_constraints covers this at steps 9-10 but a one-off import does not"
+        - "A standalone import_cml uploads the blob but never cycles the version, so the runtime keeps the old model; prepare_constraints covers this at steps 9-10 and 14-15 but a one-off import does not"
 
     - id: pricing-wiring
       path: skills/pricing-wiring/SKILL.md
@@ -1001,6 +1008,7 @@ foundations:
       path: skills/sfdmu-data-plans/SKILL.md
       min_door: "knowledge"
       full_doors: "build"
+      org_needs: "none"
       purpose: "SFDMU v5 plan authoring + composite-key patterns"
       consumed_by_pmos: []
       sub_skills:
@@ -1073,6 +1081,7 @@ foundations:
         - expression-sets
         - pricing-debug
         - pricing-procedures
+        - promotions
         - toolchain
 
     - id: apex-security-hardening
@@ -1324,9 +1333,10 @@ foundations:
 
     - id: pricing-debug
       path: skills/pricing-debug/SKILL.md
-      version: "1.0.1"
+      version: "1.0.5"
       min_door: "knowledge"
       full_doors: "build"
+      org_needs: "none"
       purpose: "Why a price is wrong, missing or stale, and what pricing did at runtime: symptom table, waterfall, price logs, Operations Console, headless checks, Force/System/Skip, delta pricing, hooks and limits"
       consumed_by_pmos: [spec, technical-review]
       sub_skills:
@@ -1341,6 +1351,7 @@ foundations:
         - pricing-procedures
         - pricing-setup
         - pricing-wiring
+        - promotions
         - ramped-quotes
         - rlm-business-apis
         - salesforce-contracts
@@ -1368,7 +1379,7 @@ foundations:
 
     - id: product-catalog-loading
       path: skills/product-catalog-loading/SKILL.md
-      version: "1.1.0"
+      version: "1.1.2"
       min_door: "knowledge"
       full_doors: "build"
       purpose: 'Load a product catalog into an org, edit it there, rebuild the catalog search index, set up browsing and qualification, and clone products (deep clone) in Revenue Cloud Product Catalog Management (PCM), and read each change back. Covers turning a catalog model into a data plan, load order, the classification attribute check and when a second pass is needed, attributes and picklist defaults changed on a live org, product images (DisplayUrl), searchable and filterable fields, Full and Partial index rebuilds, and guided selection. Use when Place says "Could not find product", a loaded product does not show in search, a load left attribute values wrong, or a category became its own parent. Use product-catalog-modeling to decide what the catalog should be, sfdmu-data-plans for export.json, externalIds and passes, and quote-negotiation-rounds to clone a quote.'
@@ -1421,8 +1432,8 @@ foundations:
       plan_count: 6
       status: active
     - id: mfg/en-US
-      plan_count: 4
-      status: draft
+      plan_count: 9
+      status: active
 
   # Grounding artifacts (referenced by skills above; here for direct lookup)
   grounding:

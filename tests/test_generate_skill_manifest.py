@@ -997,6 +997,19 @@ def test_section_gate():
                 check(f"writes_org value refused: {raw}", True)
             else:
                 check(f"writes_org value refused: {raw}", False, raw)
+    for label, lines, passes in (
+            ("beside writes_org", writes + ['destructive: "true"'], True),
+            ("without writes_org", base + ['destructive: "true"'], False),
+            ("false", writes + ['destructive: "false"'], False),
+            ("unquoted", writes + ["destructive: true"], False),
+            ("empty", writes + ["destructive:"], False)):
+        with TemporaryDirectory() as root:
+            index_skill(root, "v", lines)
+            try:
+                got = gen.skill_metadata(Path(root, "skills/v/SKILL.md")).get("destructive") == "true"
+            except ValueError as exc:
+                got = False if "destructive" in str(exc) else exc
+            check(f"destructive key {label}: {'accepted' if passes else 'refused'}", got is passes, got)
 
 
 # --- Doors: what each skill needs from the person's setup -----------------------------
@@ -2219,6 +2232,6 @@ def test_org_needs_edge_cases():
 
 
 if __name__ == "__main__":
-    harness = Harness("generate_skill_manifest", expected=473)
+    harness = Harness("generate_skill_manifest", expected=478)
     check = harness.check
     sys.exit(harness.run_groups(globals()))

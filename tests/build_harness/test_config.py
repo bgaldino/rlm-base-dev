@@ -251,6 +251,24 @@ class TestLoadPrepareSteps:
         with pytest.raises(ValueError, match="Invalid step config"):
             load_prepare_steps(cci)
 
+    @pytest.mark.parametrize("target", ["task", "flow"])
+    @pytest.mark.parametrize("key, value", [("options", {"execute": True}), ("ignore_failure", True), ("ui_options", {"a": {}})])
+    def test_refuses_a_step_setting_the_runners_would_drop(self, target, key, value) -> None:
+        steps = {1: {"task": "one"}, 35: {target: "purge", key: value}}
+        with pytest.raises(ValueError) as error:
+            load_prepare_steps({"flows": {"prepare_rlm_org": {"steps": steps}}})
+        message = str(error.value)
+        assert f"prepare_rlm_org step 35 (purge) sets {key}." in message
+        # CumulusCI reads ignore_failure on task steps only, so a wrapper would not help a flow.
+        no_wrapper = target == "flow" and key == "ignore_failure"
+        assert ("Wrap the step in a flow" in message) is not no_wrapper
+        assert ("set it on the task steps" in message) is no_wrapper
+
+    def test_names_every_refused_setting(self) -> None:
+        steps = {1: {"task": "one", "ui_options": {}, "options": {}}}
+        with pytest.raises(ValueError, match="sets options, ui_options"):
+            load_prepare_steps({"flows": {"prepare_rlm_org": {"steps": steps}}})
+
 
 class TestEvaluateWhenBaseline:
     """Pin down current evaluate_when behavior for the AST-based evaluator.

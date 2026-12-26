@@ -45,17 +45,19 @@ and `Self` refuses one.
 |---|---|---|
 | Rates | `AssetRateCardEntry`, on the asset | `BindingObjectRateCardEntry`, on the target, with `SourceAssetId` naming the asset. **No** `AssetRateCardEntry` |
 | Policies | `BindingObjUsageRsrcPlcy` on the asset | `BindingObjUsageRsrcPlcy` on the target, created once for the first asset |
-| Wallet | One `UsageEntitlementAccount` per asset | One per target. Two assets and a pack shared it on an account; sharing on a contract or custom object was not run |
+| Entitlement account | One `UsageEntitlementAccount` per asset | One per target. Two assets and a pack shared it on an account; sharing on a contract or custom object was not run |
 | Rated rows | One `UsageRatableSummary` per asset, resource and period, `AssetId` set | One per **target**, resource and period, **`AssetId` empty** |
 
-The platform writes the rate, policy and wallet rows when the order is activated. Don't seed them.
+The platform writes the rate, policy, entitlement account and bucket rows when the order is activated.
+Don't seed them.
 
 **Sharing is real, and so is the shared tier.** Two `QB-DB` assets on one account, 30 TB of storage
 each: the two 10 TB grants pool, and one row rates 40 TB at the 25 to 100 TB rate, 600.00. Rated
 separately they would be 20 TB each at the 10 to 25 TB rate, 500.00 in all. A shared wallet can
 therefore cost the customer *more* when the rate rises with volume. Check the tiers before you
-recommend it. A pack bound to the same account adds its grant to the same wallet: 150 GB of
-transfer against its 100 GB grant rated 50 GB.
+recommend it. A pack bound to the same account adds its grant to the account's data transfer
+wallet, which the first `QB-DB` had created empty: 150 GB of transfer against the pack's 100 GB grant
+rated 50 GB.
 
 **Billing splits the pooled result back by asset.** `UsageBillingPeriodItem` has one row per
 anchor asset and resource, with `AssetId` set. In the 40 TB case the rows were 10 TB for 150.00
@@ -74,9 +76,23 @@ and `AssetStatePeriod` (empty for Self), and `GrantBindingTargetId` on
 Because one row covers every asset on the target, the validator can't tell whether each asset's usage
 is in it; it prints a `NOT CHECKED` line, and you compare the quantity with the journals.
 
-**This repo's own rates component shows no rates for a bound asset.** `rlmAssetRatesGrants` loads its rates through
-`RLM_UsageUploaderController.getRatesForAsset`, which reads `AssetRateCardEntry` only: it returned
-5 rates for an unbound `QB-DB` and none for a bound one. Read a bound asset's rates with
+**A bound asset's rates are on its target.** The usage uploader on the Asset page and on the Account page's Add
+Usage sub-tab shows them once a usage resource is picked. For every asset, `RLM_UsageUploaderController.getRatesForAsset`
+reads both the asset's own `AssetRateCardEntry` rows and the `BindingObjectRateCardEntry` rows that name it in
+`SourceAssetId`. They are the rates this asset brought, not always the ones the target is rated at (last paragraph
+of [A negotiated rate](#a-negotiated-rate-can-leave-the-other-resources-unrated)). The tiers shown come from the
+catalog's `RateAdjustmentByTier` rows, not from negotiated tier rows on the asset or the target. An org built before
+this was added shows no rates for a bound asset.
+
+**Who sees them.** `BindingObjectRateCardEntry` is Private by default, but on one Developer org ownership did not
+decide who read the rows. The sales rep persona, who has no role, saw a bound asset's rates on the Asset page while
+the admin owned the rows. With a non-admin integration user as owner, a rolled-back test returned the same rates to
+the persona; the page was not looked at in that case. A test user without object read on Account got none of the rows
+on accounts, and one without read on `BindingObjectCustomExt` none of the rows on a custom object [Measured:
+2026-12-25, 264, Developer scratch]. A user who can read Account but not that account was not measured.
+The user also needs a Rate Management permission, which the persona has through the managed `RatingRunTimeUser` set.
+The page doesn't say that access is the reason when rates are missing. Detail:
+`docs/references/revenue-cloud-permissions.md` → *Record sharing*. To query the rates:
 `SELECT UsageResource.Code, NegotiatedRate, RateCardEntry.Rate, RateUnitOfMeasure.UnitCode, RateCard.Name FROM BindingObjectRateCardEntry WHERE SourceAssetId = '<asset>'`.
 `RateCardEntry.Rate` is empty on a tier row, whose rates are in `RateAdjustmentByTier`.
 
@@ -102,7 +118,7 @@ python scripts/build_quote_to_asset.py --org <sf_alias_or_username> --accounts "
     --sku QB-DB --start <first day of a closed month> --end <day before an anniversary> --binding-target account
 ```
 
-Repeat with `--allow-existing-asset` for a second asset in the same wallet. For a contract or a
+Repeat with `--allow-existing-asset` for a second asset bound to the same account. For a contract or a
 custom object, pass its record id instead of `account`. The contract can be Draft.
 
 ## DO NOT
@@ -149,7 +165,8 @@ rates, Usage Management picks the cheapest, and a later asset or pack overrides 
 - Rating of token products on an account. `QB-DB-TOKEN` and `QB-TOKENS-PACK` were sold onto one
   account and share its wallet, but no usage was recorded.
 - Completing a sale with the target picked in the quote line UI (these ran through Place Sales
-  Transaction), and access for users other than an admin.
+  Transaction). For a user other than an admin, only reading a bound asset's rates was measured (the page as
+  the sales rep persona, the rows also as test users): not a sale, recording usage, or anything on an org where Account is Private.
 - A commitment linked to an anchor that is itself bound to an account, contract or custom object.
 - Ramped lines. `build_quote_to_asset.py` refuses `--binding-target` with `--ramp-years`.
 - Amending, renewing or cancelling one of several assets that share a wallet.

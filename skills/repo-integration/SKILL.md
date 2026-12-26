@@ -25,7 +25,7 @@ capabilities to the rlm-base-dev repository.
 
 ## Quick Rules
 
-1. `force-app/` = step 5. `unpackaged/post_*/` = feature steps. `templates/` = step 30.
+1. `force-app/` = step 5. `unpackaged/post_*/` = feature steps. `templates/` = step 31.
 2. Never edit `unpackaged/post_ux/` — edit `templates/` instead.
 3. Never add `layoutAssignment` to `force-app/` profiles — use `templates/profiles/`.
 4. CCI: `--org beta`. SF CLI: `--target-org rlm-base__beta`. Never mix them.
@@ -64,7 +64,7 @@ capabilities to the rlm-base-dev repository.
 | Robot E2E test | `robot/rlm-base/tests/e2e/<name>.robot` |
 | Robot setup automation | `robot/rlm-base/tests/setup/<name>.robot` |
 | Context definition plan | `datasets/context_plans/<Name>/manifest.json` |
-| Constraint model data | `datasets/constraints/qb/<Name>/` |
+| Constraint model data | `datasets/constraints/qb/<Name>/`, or `mfg/` beside it |
 
 ## Drift Capture and Writeback
 
@@ -97,7 +97,7 @@ and why not to hand-edit `unpackaged/post_ux/`, read
 |-------------|-----------|---------|
 | Deploy declarative metadata | Metadata API deploy | `force-app/` or `unpackaged/post_*/` |
 | Set an org setting (Settings XML) | Settings metadata | `unpackaged/pre/2_settings/` |
-| Toggle a Setup page control (no API) | Robot Framework setup test | `enable_timeline.robot` |
+| Toggle a Setup page control (no API) | Robot Framework setup test | `enable_clm_context_service.robot` |
 | Load bulk records | SFDMU data plan | `datasets/sfdmu/qb/en-US/qb-pricing/` |
 | Create context definition attributes | Connect API (Python task) | `tasks/rlm_context_service.py` |
 | Create email templates (no Metadata API) | REST API sidecar task | `tasks/rlm_create_approval_email_templates.py` |
@@ -137,7 +137,7 @@ strip-and-build, data dependencies, activation patterns), read
 Key rules:
 - `unpackaged/pre/` numbered subdirs deploy in order (1→2→3→5)
 - `force-app/` deploys as one bundle at step 5
-- `force-app/` profiles are classAccesses-only (full profile at step 30)
+- `force-app/` profiles are classAccesses-only (full profile at step 31)
 - Products (PCM) → pricing → billing → tax → rating → rates
 - Delete in reverse: rates → rating → billing → pricing → PCM
 

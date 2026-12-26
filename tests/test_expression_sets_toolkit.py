@@ -3200,6 +3200,104 @@ def test_headless_response_failures():
         hp.response_problems([{"isSuccess": True, "outputValues": {
             "pricingResult": line, "pricingProcessErrors": '["bad line"]'}}])))
     check("an empty response is a problem", bool(hp.response_problems([])))
+    # Entry shape as read from a live response: one entry per line, with the line's
+    # dataPath, isSuccess true and no errors on the entry, and a JSON `value`.
+    failed = json.dumps({"success": False, "lineItemId": "HEADLESS_LINE_1", "id": "HEADLESS_LINE_1",
+                         "error": {"errorCode": "END_DATE_MISSING", "message": "Specify an end date."}})
+    ok_wf = json.dumps({"success": True, "lineItemId": "HEADLESS_LINE_2", "id": "HEADLESS_LINE_2"})
+    wf_resp = [{"isSuccess": True, "errors": None, "outputValues": {
+        "pricingProcessErrors": "[]",
+        "pricingResult": dict(line, PriceWaterFall=[
+            {"dataPath": ["CTX_Quote_1", "CTX_QuoteLineItem_2"], "isSuccess": True,
+             "errors": [], "value": failed},
+            {"dataPath": ["CTX_Quote_1", "CTX_QuoteLineItem_3"], "isSuccess": True,
+             "errors": [], "value": ok_wf}])}}]
+    wf_problems = hp.response_problems(wf_resp)
+    check("a line failed in the price waterfall is a problem although isSuccess is true",
+          len(wf_problems) == 1 and "END_DATE_MISSING" in wf_problems[0]
+          and "HEADLESS_LINE_1" in wf_problems[0], wf_problems)
+    check("a waterfall with only successful lines is clean", hp.response_problems(
+        [{"isSuccess": True, "outputValues": {"pricingResult": dict(
+            line, PriceWaterFall=[{"value": ok_wf}])}}]) == [])
+    def one(entries):
+        return hp.response_problems([{"isSuccess": True, "outputValues": {
+            "pricingResult": dict(line, PriceWaterFall=entries)}}])
+    check("one entry as a single object (not a list) is read", bool(one({"value": failed})))
+    check("the problem line carries the price waterfall prefix",
+          one([{"value": failed}])[0].startswith("price waterfall: line HEADLESS_LINE_1: END_DATE_MISSING"))
+    check("a value already parsed to an object is read", bool(one([{"value": json.loads(failed)}])))
+    check("a failed entry with no error or id still fails, named plainly",
+          one([{"value": json.dumps({"success": False})}]) == ["price waterfall: line ?: failed"])
+    check("an entry whose value is not JSON is skipped, not a crash", one([{"value": "not json"}]) == [])
+    check("a value with no success key counts as clean", one([{"value": json.dumps({"id": "x"})}]) == [])
+    check("the same failure repeated is reported once", len(one([{"value": failed}, {"value": failed}])) == 1)
+    check("a pricingResult passed as a JSON string is read too", any("END_DATE_MISSING" in m for m in hp.response_problems(
+        [{"isSuccess": True, "outputValues": {"pricingResult": json.dumps(
+            dict(line, PriceWaterFall=[{"value": failed}]))}}])))
+    failed2 = json.dumps({"success": False, "lineItemId": "HEADLESS_LINE_2",
+                          "error": {"errorCode": "OTHER_CODE"}})
+    two = one([{"value": failed}, {"value": failed2}])
+    check("two different failed lines are both reported", len(two) == 2
+          and "HEADLESS_LINE_1" in two[0] and "HEADLESS_LINE_2" in two[1], two)
+    err_only = {"lineItemId": "L1", "error": {"errorCode": "E"}}
+    check("an error with no success key fails", one([{"value": json.dumps(err_only)}])
+          == ["price waterfall: line L1: E"])
+    check("an error fails even with success true",
+          bool(one([{"value": json.dumps(dict(err_only, success=True))}])))
+    check('success "false" as a string fails',
+          bool(one([{"value": json.dumps({"lineItemId": "L1", "success": "false"})}])))
+    check("success null with no error is clean",
+          one([{"value": json.dumps({"lineItemId": "L1", "success": None, "error": None})}]) == [])
+    check("an entry with isSuccess false and errors fails, named by its dataPath",
+          one([{"dataPath": ["CTX_Quote_1", "CTX_QuoteLineItem_1"], "isSuccess": False,
+                "errors": [{"errorCode": "E", "message": "m"}], "value": None}])
+          == ["price waterfall: line CTX_QuoteLineItem_1: E: m"])
+    check("a numeric errorCode is read, not a crash",
+          one([{"value": json.dumps({"lineItemId": "L1", "success": False,
+                                     "error": {"errorCode": 500, "message": "m"}})}])
+          == ["price waterfall: line L1: 500: m"])
+    check("an empty error object on a success value is not a failure", one([{"value": json.dumps(
+        {"lineItemId": "L1", "success": True, "error": {"errorCode": None, "message": None}})}]) == [])
+    check("an empty errors list on an entry is not a failure",
+          one([{"dataPath": ["Q", "CTX_QuoteLineItem_1"], "errors": [{}], "value": ok_wf}]) == [])
+    check("an entry with isSuccess false alone fails",
+          one([{"dataPath": ["Q", "CTX_QuoteLineItem_1"], "isSuccess": False, "errors": [],
+                "value": ok_wf}]) == ["price waterfall: line HEADLESS_LINE_2: failed"])
+    check("an entry with errors alone fails",
+          one([{"dataPath": ["Q", "CTX_QuoteLineItem_1"], "isSuccess": True,
+                "errors": [{"errorCode": "E"}], "value": None}])
+          == ["price waterfall: line CTX_QuoteLineItem_1: E"])
+    check("statusCode names the error when errorCode is absent",
+          one([{"value": json.dumps({"lineItemId": "L1", "success": False,
+                                     "error": {"statusCode": "S"}})}]) == ["price waterfall: line L1: S"])
+    check("entries naming no line at all warn that none are covered", "0 of 1" in " ".join(
+        hp.waterfall_warnings([{"isSuccess": True, "outputValues": {"pricingResult": dict(
+            line, PriceWaterFall=[{"value": json.dumps({"success": True})}])}}])))
+    check("a list-valued lineItemId is a name, not a crash", hp.waterfall_warnings(
+        [{"isSuccess": True, "outputValues": {"pricingResult": dict(line, PriceWaterFall=[
+            {"value": json.dumps({"lineItemId": ["a"], "success": True})}])}}]) == [])
+    two_entries = [{"isSuccess": True, "outputValues": {"pricingResult": dict(
+        dict(line, ListPrice=[{"value": 1, "dataPath": ["Q", "CTX_QuoteLineItem_2"]}]),
+        PriceWaterFall=[
+            {"dataPath": ["Q", "CTX_QuoteLineItem_1"], "value": json.dumps({"success": True})},
+            {"dataPath": ["Q", "CTX_QuoteLineItem_1"], "value": json.dumps({"success": True})}])}}]
+    check("two entries for one line (no ids) cover one line, not two",
+          "1 of 2" in " ".join(hp.waterfall_warnings(two_entries)))
+    check("a waterfall section sent as a JSON string is read",
+          bool(one(json.dumps([{"value": failed}]))))
+    check("a pricingResult that is not JSON is no line results, not a crash",
+          hp.response_problems([{"isSuccess": True, "outputValues": {"pricingResult": "oops"}}])
+          == ["no line results"])
+    check("no waterfall is a warning, not a problem", hp.response_problems(resp()) == []
+          and len(hp.waterfall_warnings(resp())) == 1)
+    two_lines = dict(line, ListPrice=[{"value": 1, "dataPath": ["CTX_Quote_1", "CTX_QuoteLineItem_2"]}])
+    part = [{"isSuccess": True, "outputValues": {"pricingResult": dict(
+        two_lines, PriceWaterFall=[{"value": ok_wf}])}}]
+    check("a waterfall naming fewer lines than were priced is a warning",
+          hp.response_problems(part) == [] and "1 of 2" in " ".join(hp.waterfall_warnings(part)))
+    check("a waterfall covering every priced line has no warning", hp.waterfall_warnings(
+        [{"isSuccess": True, "outputValues": {"pricingResult": dict(
+            line, PriceWaterFall=[{"value": ok_wf}])}}]) == [])
 
     class _T:
         def __init__(self, *a, **k):
@@ -3219,13 +3317,123 @@ def test_headless_response_failures():
                     rc = hp.main(["--target-org", "x", "--procedure", "P",
                                   "--request", str(req)] + extra)
                 check(f"a failed action exits 1 {extra}", rc == 1, rc)
+            RESPONSE[0] = wf_resp
+            for extra in ([], ["--json"]):
+                with contextlib.redirect_stdout(io.StringIO()):
+                    rc = hp.main(["--target-org", "x", "--procedure", "P",
+                                  "--request", str(req)] + extra)
+                check(f"a line failed in the price waterfall exits 1 {extra}", rc == 1, rc)
+            out, err = io.StringIO(), io.StringIO()
+            with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                rc = hp.main(["--target-org", "x", "--procedure", "P",
+                              "--request", str(req), "--json"])
+            check("--json: the failure goes to stderr and stdout stays one JSON document",
+                  rc == 1 and "FAILED: price waterfall: line HEADLESS_LINE_1: END_DATE_MISSING"
+                  in err.getvalue() and "FAILED" not in out.getvalue()
+                  and json.loads(out.getvalue()) == wf_resp, err.getvalue())
+            out, err = io.StringIO(), io.StringIO()
+            with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                rc = hp.main(["--target-org", "x", "--procedure", "P", "--request", str(req)])
+            check("plain: the failure goes to stderr, the line results to stdout",
+                  rc == 1 and "FAILED: price waterfall" in err.getvalue()
+                  and "FAILED" not in out.getvalue() and "line 1:" in out.getvalue())
+            full = [{"isSuccess": True, "outputValues": {"pricingResult": dict(
+                line, PriceWaterFall=[{"value": ok_wf.replace("LINE_2", "LINE_1")}])}}]
+            RESPONSE[0] = full
+            out, err = io.StringIO(), io.StringIO()
+            with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                rc = hp.main(["--target-org", "x", "--procedure", "P", "--request", str(req)])
+            check("a good response with a full waterfall exits 0 and prints no FAILED or WARNING",
+                  rc == 0 and err.getvalue() == "" and "line 1:" in out.getvalue(), err.getvalue())
             RESPONSE[0] = resp()
-            with contextlib.redirect_stdout(io.StringIO()):
+            out, err = io.StringIO(), io.StringIO()
+            with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
                 rc = hp.main(["--target-org", "x", "--procedure", "P",
                               "--request", str(req), "--json"])
             check("a clean run exits 0", rc == 0, rc)
+            check("a clean run with no waterfall warns on stderr only",
+                  "WARNING: no readable price waterfall" in err.getvalue()
+                  and "FAILED" not in err.getvalue() and "WARNING" not in out.getvalue())
+            RESPONSE[0] = [{"isSuccess": False, "outputValues": {"pricingResult": line}}]
+            out, err = io.StringIO(), io.StringIO()
+            with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                hp.main(["--target-org", "x", "--procedure", "P", "--request", str(req)])
+            check("a failed run still prints the WARNING for an uncovered waterfall",
+                  "WARNING" in err.getvalue() and "FAILED" in err.getvalue(), err.getvalue())
+            RESPONSE[0] = resp()
         finally:
             undo()
+
+
+def test_headless_bad_request_shapes():
+    """A request file of the wrong shape exits 2 with one Error line, not a traceback."""
+    print("test_headless_bad_request_shapes")
+    import io
+    import contextlib
+    import scripts.expression_sets.run_headless_pricing as hp
+
+    class _T:
+        def __init__(self, *a, **k):
+            raise AssertionError("no org call for a bad request")
+    undo = _patch_cli(hp, Transport=_T)
+    try:
+        with tempfile.TemporaryDirectory() as td:
+            req = Path(td) / "r.json"
+            cases = {
+                "a list": [1], "null": None, "lines not a list": {"lines": 5},
+                "a line that is not an object": {"lines": [1]}, "header not an object": {"header": 5},
+                "a non-numeric term with Months": {"lines": [
+                    {"SubscriptionTerm": "abc", "SubscriptionTermUnit": "Months"}]},
+                "an empty object as lines": {"lines": {}},
+                "an empty list as header": {"header": []},
+                "a number as the unit": {"lines": [
+                    {"SubscriptionTerm": 12, "SubscriptionTermUnit": 12}]},
+                "a fractional term": {"lines": [
+                    {"SubscriptionTerm": 1.5, "SubscriptionTermUnit": "Annual"}]},
+                "a term that runs past year 9999": {"lines": [
+                    {"SubscriptionTerm": 200000, "SubscriptionTermUnit": "Months"}]},
+                "an infinite term": {"lines": [
+                    {"SubscriptionTerm": 1e999, "SubscriptionTermUnit": "Months"}]},
+                "a term too large for a float": {"lines": [
+                    {"SubscriptionTerm": 10 ** 400, "SubscriptionTermUnit": "Months"}]},
+                "a negative term": {"lines": [
+                    {"SubscriptionTerm": -12, "SubscriptionTermUnit": "Months"}]},
+                "a start in year 1 with a negative term": {"lines": [
+                    {"StartDate": "0002-01-01", "SubscriptionTerm": -12,
+                     "SubscriptionTermUnit": "Months"}]},
+                "a list as the term": {"lines": [
+                    {"SubscriptionTerm": [1], "SubscriptionTermUnit": "Annual"}]},
+            }
+            for name, body in cases.items():
+                req.write_text(json.dumps(body))
+                err = io.StringIO()
+                with contextlib.redirect_stderr(err), contextlib.redirect_stdout(io.StringIO()):
+                    rc = hp.main(["--target-org", "x", "--procedure", "P", "--request", str(req)])
+                msg = err.getvalue().strip().splitlines()
+                check(f"{name}: exit 2 with one Error line", rc == 2 and len(msg) == 1
+                      and msg[0].startswith("Error:"), (rc, msg))
+            for ok_body in ({}, {"header": None, "lines": None}, {"lines": [{"Product": "p"}]},
+                            {"lines": [{"SubscriptionTerm": 2.0, "SubscriptionTermUnit": "Annual"}]}):
+                req.write_text(json.dumps(ok_body))
+                err = io.StringIO()
+                with contextlib.redirect_stderr(err), contextlib.redirect_stdout(io.StringIO()):
+                    try:
+                        hp.main(["--target-org", "x", "--procedure", "P", "--request", str(req)])
+                    except AssertionError:
+                        pass  # reached the transport: the shape was accepted
+                check(f"a valid request {list(ok_body)} is not rejected",
+                      "Error:" not in err.getvalue(), err.getvalue())
+            req.write_text(json.dumps({"lines": [
+                {"SubscriptionTerm": 1, "SubscriptionTermUnit": "Annual"}]}))
+            err = io.StringIO()
+            with contextlib.redirect_stderr(err), contextlib.redirect_stdout(io.StringIO()):
+                rc = hp.main(["--target-org", "x", "--procedure", "P", "--request", str(req),
+                              "--start-date", "not-a-date"])
+            msg = err.getvalue().strip().splitlines()
+            check("a bad --start-date with a term: exit 2 with one Error line",
+                  rc == 2 and len(msg) == 1 and msg[0].startswith("Error:"), (rc, msg))
+    finally:
+        undo()
 
 
 def test_headless_context_id_overrides():
@@ -3522,6 +3730,7 @@ def main():
                test_import_guards, test_set_step_formula, test_null_rank_guard,
                test_overlay_multi_version, test_row_lock_retry,
                test_headless_pricing_inputs, test_headless_response_failures,
+               test_headless_bad_request_shapes,
                test_headless_context_id_overrides,
                test_overlay_group_emptied_precheck,
                test_preview_log_prefix, test_import_labels_block,

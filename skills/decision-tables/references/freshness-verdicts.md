@@ -39,6 +39,19 @@ so it is not reintroduced:
    counts, including those a source criterion traverses. Still unchecked: restriction rules
    and external users' sharing.
 
+   For the salesrep persona on BindingObjectRateCardEntry, Not comparable was more cautious than what
+   was measured: the persona read every row tried, whether the admin owned it or, in a rolled-back test,
+   another non-admin user. IndexRate rows were hidden from the persona. Some other users could not see
+   BindingObjectRateCardEntry rows, so when the verdict is Not comparable, still compare by hand, as a
+   user who can see every row. What decided whether a user saw a row was object read on the target, the
+   record the rates are bound to. With the Rate Management run time permission, test users with object
+   read on Account got every row on accounts and one without it got none; the same held for
+   `BindingObjectCustomExt` and rows on a custom object [Measured: 2026-12-25, 264, one Developer scratch
+   org, Account internal Read/Write, `BindingObjectCustomExt` internal Read]. [Open: compare users with
+   and without object read on Contract; read as a user who can read the Account object but not the
+   account the rates are bound to; repeat on an Enterprise org.] Detail:
+   [revenue-cloud-permissions.md](../../../docs/references/revenue-cloud-permissions.md) → *Record sharing*.
+
 Within what its probes can observe, the design deliberately trades coverage for not
 guessing: an unnecessary refresh is cheap, a false all-clear is not. Over-refusing into
 "Not comparable" is the intended failure direction.

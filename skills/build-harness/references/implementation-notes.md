@@ -41,6 +41,10 @@ Unsupported expressions fail open (`True`) to avoid silently skipping steps, mat
 
 The harness evaluates only the top-level `prepare_rlm_org` step `when:` itself, with the scenario's effective flags (`scenario_runner.py`, `tui/runner.py`). Everything inside a flow step is evaluated by CumulusCI from the workspace's generated `cumulusci.yml`; `verify_project_flags` confirms CumulusCI loaded those flags (see [Where to run a build](build-location-and-preflight.md#where-to-run-a-build)).
 
+## Step settings the runners refuse
+
+`harness/config.py::load_prepare_steps` raises `ValueError` for a step that sets `options`, `ignore_failure` or `ui_options`, in any flow it loads: both runners start each top-level step as its own `cci` command, so CumulusCI would never see them. Dropped options go unnoticed, and a step meant to tolerate a failure stops the build. `harness.py` turns the error into exit `20`, and `tui/runner.py::run_build` into a failed run with code `20`; both load the steps before any org is created or contacted. Set such a value inside a wrapper flow, as `purge_recycle_bin` does; `ignore_failure` only on its task steps, because CumulusCI ignores it on a flow step. Passing `cci flow run -o <task>__<option>` instead isn't equivalent: `-o` also overrides an option the child flow's own step sets, and reaches nested flows.
+
 ## `tui-cci` wrapper behavior
 
 `./tui-cci` creates a cache-backed venv at

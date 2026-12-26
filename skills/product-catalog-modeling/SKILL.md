@@ -207,7 +207,7 @@ Before committing a model (CSV changes) or a review of one:
 
 ```bash
 python scripts/validate_sfdmu_v5_datasets.py               # expected result: AGENTS.md pre-merge checklist
-python scripts/ai/check_sfdmu_layering.py                  # Bug 4 shapes in $$ lookups
+python scripts/ai/check_sfdmu_layering.py                  # Bug 4 lookups, #1218 parent keys
 python scripts/ai/check_plan_readme_consistency.py --strict <plan_dir>
 ```
 

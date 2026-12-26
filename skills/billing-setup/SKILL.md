@@ -79,7 +79,7 @@ records and line values. Objects: `revenue-cloud-data-model` → `references/dom
 7. **Billing starts at order activation.** One active flow creates billing schedules and
    groups when an order is activated; more than one active flow duplicates them
    [Help: `ind.billing_setup_clone_order_to_schedule_flow`]. The repo activates
-   `RLM_Order_to_Billing_Schedule_Flow` [Repo: `cumulusci.yml` → `prepare_billing` step 5].
+   `RLM_Order_to_Billing_Schedule_Flow` [Repo: `cumulusci.yml` → `prepare_billing` step 7].
 
 ## DO NOT
 

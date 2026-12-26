@@ -19,7 +19,7 @@ from urllib.parse import parse_qsl, quote, unquote, urlsplit
 
 try:
     from sf_errors import parse_sf_json, sf_error_detail
-except ImportError:  # imported as scripts.session_url, or by path
+except ImportError:  # loaded by path, without scripts/ on sys.path
     import importlib.util
 
     _spec = importlib.util.spec_from_file_location("sf_errors", Path(__file__).with_name("sf_errors.py"))

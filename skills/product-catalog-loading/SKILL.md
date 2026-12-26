@@ -15,7 +15,7 @@ metadata:
   area: configuration
   title: "Product Catalog Loading"
   router: "**Load a product catalog** and change it in an org: plan load and its checks, attribute and image edits, browsing and qualification setup, the search index and facets, product deep clone, reading each back"
-  version: "1.1.0"
+  version: "1.1.2"
   writes_org: "true"
   min_door: "knowledge"
   full_doors: "build"
@@ -158,8 +158,8 @@ and in the configurator header with no rebuild [Measured: 2026-11-24, 264, fresh
   `sfdmu-data-plans`.
 - "Make a custom Product2 field filterable." → GET the index configuration, PUT the whole list with the new entry (a facet needs a
   non-null `facetDisplayRank` [Measured: 2026-12-15 to 2026-12-16, 264.15.x (USA1016), ent-r1 harness build]), GET and compare,
-  Full rebuild, wait, search. Only Picklist and Boolean fields can be filterable
-  [Help: `ind.product_catalog_configure_search_options`].
+  Full rebuild, wait, search. Filterable types: picklist (single or multi) and Boolean
+  [Help: `ind.product_catalog_faceted_search`].
 - "Copy this bundle ten times." → ten deep clone calls, each logged and read back; codes and dates updated later.
 
 ## Validation Checks
@@ -168,7 +168,7 @@ Before a load, offline:
 
 ```bash
 python scripts/validate_sfdmu_v5_datasets.py               # expected result: AGENTS.md pre-merge checklist
-python scripts/ai/check_sfdmu_layering.py                  # Bug 4 shapes in $$ lookups
+python scripts/ai/check_sfdmu_layering.py                  # Bug 4 lookups, #1218 parent keys
 python scripts/ai/check_plan_readme_consistency.py --strict <plan_dir>
 ```
 

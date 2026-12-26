@@ -224,8 +224,8 @@ def test_task_wrapper_options_blank_padded_and_lists():
 
 def test_build_asks_for_the_purge():
     # The task previews by default, so a build purges only because something passes execute. The build
-    # harness and its TUI run each prepare_rlm_org step as `cci flow|task run <name>` and drop the
-    # step's options, so the option has to sit inside a flow the step calls, never on the step.
+    # harness and its TUI run each prepare_rlm_org step as `cci flow|task run <name>` and refuse
+    # a step that sets options, so the option has to sit inside a flow the step calls, never on the step.
     import yaml
 
     from tasks.soql_utils import option_flag

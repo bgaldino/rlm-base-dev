@@ -105,7 +105,7 @@ org, state that explicitly and mark the change **unverified** (PR label
 | `configure_product_discovery_settings` | Default Catalog, optional search and cache toggles | Shadow DOM controls. The Default Catalog's settings field holds an org-specific record Id; no settings field was found for four of the toggles, and Index and Search was not checked |
 | `enable_analytics` | CRM Analytics + Data Sync toggle | "Enable CRM Analytics" button on `InsightsSetupGettingStarted/home`, found and clicked by in-page shadow-DOM JavaScript only (VF iframe removed in 262+), no API |
 | `enable_clm_context_service` | Context Service for Salesforce Contracts (CLM General Settings) | lightning-input switch, no Metadata API field |
-| `enable_document_builder` | Three document generation toggles | No API. Its task runs [Playwright](references/setup-ui-playwright.md) when that is installed, else this suite |
+| `enable_document_builder` | Three DocGen toggles | No API except Design Document Templates. Runs [Playwright](references/setup-ui-playwright.md) if installed, else this suite |
 | `enable_constraints_settings` | Transaction Type, Asset Context, Constraints Engine | Shadow DOM, no API |
 | `enable_timeline` | Timeline feature toggle (Feature Settings → Timeline); needed before the billing_ui flexipages that use the timeline component deploy, and can't be turned off again | Aura toggle; skipped on TSO builds, whose template is expected to set `Industries.settings` `enableTimelinePref` |
 | `reorder_app_launcher` | App Launcher ordering | SortOrder is platform read-only |

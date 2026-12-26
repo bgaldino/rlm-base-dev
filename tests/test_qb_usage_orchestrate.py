@@ -9,6 +9,10 @@ gap between two steps: every job so far was Completed and the liable-summary job
 yet. These checks script the SOQL rows (sf_query, sf_apex and time.sleep are stubbed) for that
 gap and for the cases around it.
 
+They also cover the stall report (exit 2). Until 2026-12-25 it was printed after three passes
+with no journal moved, even while the job that moves them was still running, and it called
+those journals unrecoverable. TimedOrg plays such runs against a clock.
+
 It also covers the check orchestrate makes before it sends any Apex
 (scripts/usage_tools_check.py): the org must hold the class it calls and the flow it starts.
 `sf` is stubbed there too.
@@ -24,6 +28,7 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO))
+sys.path.insert(0, str(REPO / "scripts"))
 
 from _harness import Harness  # noqa: E402  (tests/ is on sys.path when run directly)
 
@@ -33,6 +38,7 @@ check = harness.check
 spec = importlib.util.spec_from_file_location("qb_usage", REPO / "scripts/qb_usage.py")
 qb = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(qb)
+real_sf_rows, real_sf_query = qb.sf_rows, qb.sf_query     # run() puts fakes in their place
 
 TERMINAL = ("Completed", "Failed", "Canceled", "CompletedWithFailures")
 
@@ -85,18 +91,92 @@ class FakeOrg:
     def sleep(self, seconds):
         self.sleeps.append(seconds)
 
+    def clock(self):
+        return sum(self.sleeps)
 
-def run(fake, passes=4, quiet_window=60, org_check=None):
+    def rows(self, org, soql):
+        return self.query(org, soql), None
+
+
+class TimedOrg(FakeOrg):
+    """An org whose rows depend on how long the command has slept.
+
+    `journals` is a list of (from_second, pending count). `jobs` is a list of (name, start,
+    end, final status); an `end` of None never ends. `interviews` and `subscribers` are the
+    rows those two reads return, or a string: the message of a failed read. `job_list_error`
+    fails the reads that list jobs, not the ones that count them. The org also holds a run
+    that is not paused and a subscriber to another event: a read without its filter gets them.
+    """
+
+    OTHER_RUN = {"InterviewLabel": "RLM Orchestrate Usage Management 12/1/2026, 1:00 AM",
+                 "CurrentElement": "NotPaused", "CreatedDate": "2026-12-01T09:00:00.000+0000"}
+    OTHER_SUBSCRIBER = {"Name": "Other Subscriber", "Status": "Running", "LastProcessed": "1",
+                        "LastPublished": "9", "LastError": None}
+
+    def __init__(self, journals, jobs=(), interviews=(), subscribers=(), job_list_error=None):
+        super().__init__(journals=[0], jobs=[[]])
+        self.timeline = list(journals)
+        self.timed_jobs = list(jobs)
+        self.interviews = interviews
+        self.subscribers = subscribers
+        self.job_list_error = job_list_error
+        self.other_soql = []
+
+    def _jobs_now(self):
+        t = self.clock()
+        return [{"BatchJobDefinitionName": name, "Type": "Calc",
+                 "Status": final if end is not None and t >= end else "InProgress",
+                 "CreatedDate": f"2026-12-25T02:{start // 60:02d}:{start % 60:02d}.000+0000"}
+                for name, start, end, final in self.timed_jobs if t >= start]
+
+    def query(self, org, soql):
+        if "FROM TransactionJournal" in soql:
+            return [{"c": [n for at, n in self.timeline if self.clock() >= at][-1]}]
+        assert "COUNT(Id) c FROM BatchJob" in soql, f"unexpected SOQL: {soql}"
+        self.batch_soql.append(soql)
+        jobs = self._jobs_now()
+        if "NOT IN" in soql:
+            jobs = [j for j in jobs if j["Status"] not in TERMINAL]
+        return [{"c": len(jobs)}]
+
+    def rows(self, org, soql):
+        self.other_soql.append(soql)
+        if "FROM BatchJob" in soql:
+            if self.job_list_error:
+                return [], self.job_list_error
+            jobs = self._jobs_now()
+            if " IN (" not in soql:
+                return jobs, None
+            before, listed = soql.split(" IN (", 1)
+            named = listed.split(")")[0].replace("'", "").split(",")
+            return [j for j in jobs
+                    if (j["Status"] in named) != before.endswith("NOT")], None
+        if "FROM FlowInterview" in soql:
+            answer, other, kept = (self.interviews, self.OTHER_RUN,
+                                   "InterviewStatus = 'Paused'" in soql)
+        elif "FROM EventBusSubscriber" in soql:
+            answer, other, kept = (self.subscribers, self.OTHER_SUBSCRIBER,
+                                   "Topic = 'BatchJobStatusChangedEvent'" in soql)
+        else:
+            raise AssertionError(f"unexpected SOQL: {soql}")
+        if isinstance(answer, str):
+            return [], answer
+        return list(answer) + ([] if kept else [other]), None
+
+
+def run(fake, passes=4, quiet_window=60, org_check=None, max_wait=900):
     qb.sf_query = fake.query
+    qb.sf_rows = fake.rows
     qb.sf_apex = fake.apex
     qb.usage_tools_problems = org_check or fake.needs
-    qb.time = types.SimpleNamespace(sleep=fake.sleep)
+    qb.time = types.SimpleNamespace(sleep=fake.sleep, monotonic=fake.clock)
     out = io.StringIO()
     error = None
     with contextlib.redirect_stdout(out):
         try:
             code = qb.cmd_orchestrate(types.SimpleNamespace(
-                org="x", passes=passes, interval=90, quiet_window=quiet_window))
+                org="x", passes=passes, interval=90, quiet_window=quiet_window,
+                max_wait=max_wait))
         except qb.ApexRunError as exc:
             code, error = None, exc
     return code, out.getvalue(), error
@@ -212,11 +292,246 @@ check("an empty COUNT result raises instead of reading as 0 jobs",
       error is not None and code is None, f"code={code} out={out}")
 check("and never prints settled", "settled" not in out, out)
 
-print("journals still pending never consults the jobs")
+print("before the third pass, journals still pending do not consult the jobs")
 fake = FakeOrg(journals=[3, 2, 1], jobs=[WITH_LIABLE_DONE])
 code, out, _ = run(fake, passes=1)
 check("pending journals on the last pass exit 1", code == 1, out)
 check("without querying BatchJob", fake.batch_soql == [], "\n".join(fake.batch_soql))
+
+print("a summary job that is still running is not a stall")
+# The shape of a healthy run whose summary job is slow: it starts 17s in, the journals move
+# when it is nearly done, and the liable job follows. The third look, at 270s, sees no journal
+# moved.
+SUMMARY = "Create_Usage_Summary_v4"
+LIABLE = "Create_Liable_Summary_v4"
+fake = TimedOrg(journals=[(0, 2), (380, 0)],
+                jobs=[("Create Empty Summaries", 0, 2, "Completed"),
+                      (SUMMARY, 17, 390, "Completed"), (LIABLE, 405, 660, "Completed")])
+code, out, _ = run(fake, passes=8)
+check("a 6 minute summary job ends in exit 0", code == 0, f"code={code}\n{out}")
+check("and the output never calls the journals stranded",
+      "stranded" not in out and "unrecoverable" not in out, out)
+check("it names the job it waits for", f"{SUMMARY} (InProgress, created 2026-12-25 02:00:17Z)" in out, out)
+check("once, not at every look", out.count("running now:") == 1, out)
+check("and starts no more orchestration while it waits", fake.apex_runs == 3,
+      f"apex_runs={fake.apex_runs}\n{out}")
+
+# The limit is on the journals. Here they clear at 380s and the liable job runs past 900s.
+fake = TimedOrg(journals=[(0, 2), (380, 0)],
+                jobs=[(SUMMARY, 17, 390, "Completed"), (LIABLE, 405, 5000, "Completed")])
+code, out, _ = run(fake, passes=8)
+check("once the journals clear, a long rating job is left to the passes",
+      code == 1 and "rating still in flight after the last pass" in out
+      and "gave up waiting" not in out, f"code={code}\n{out}")
+
+print("the wait has a limit")
+STUCK = [("Create Empty Summaries", 0, 2, "Completed"), (SUMMARY, 17, None, None)]
+fake = TimedOrg(journals=[(0, 2)], jobs=STUCK)
+code, out, _ = run(fake, passes=8)
+check("a job still running at the limit exits 1, not 2", code == 1, f"code={code}\n{out}")
+check("at 900s after the first orchestration call", fake.clock() == 900, str(fake.sleeps))
+last = out[out.rfind("  gave up waiting"):]
+check("it says how long it waited, how many journals are pending and which job is running",
+      "15m00s" in last and "2 journal(s)" in last
+      and f"{SUMMARY} (InProgress, created 2026-12-25 02:00:17Z)" in last, out)
+check("and to reset nothing, without calling the journals stranded",
+      "Do not reset" in last and "stranded" not in out and "unrecoverable" not in out, out)
+
+fake = TimedOrg(journals=[(0, 2)], jobs=STUCK)
+code, out, _ = run(fake, passes=8, max_wait=400)
+check("--max-wait sets the limit", code == 1 and fake.clock() == 400,
+      f"code={code} {fake.sleeps}")
+
+# The limit passes during a quiet window in which a job started and finished.
+fake = TimedOrg(journals=[(0, 2)], jobs=[(SUMMARY, 17, 860, "Completed"),
+                                         ("Next Step", 930, 945, "Completed")])
+code, out, _ = run(fake, passes=8)
+check("at the limit with a job that came and went, it says none is running now",
+      code == 1 and "still running:" not in out and "no job is running at this moment" in out,
+      f"code={code}\n{out}")
+
+fake = TimedOrg(journals=[(0, 2)], jobs=STUCK, job_list_error="NO_JOBS")
+code, out, _ = run(fake, passes=8)
+check("nor says none is running when the job list could not be read",
+      code == 1 and "could not read the job list: NO_JOBS" in out
+      and "no job is running" not in out, f"code={code}\n{out}")
+
+fake = TimedOrg(journals=[(0, 2)], jobs=STUCK)
+code, out, _ = run(fake, passes=8, max_wait=100)
+check("a limit already passed at the third look exits 1 at once",
+      code == 1 and fake.clock() == 270, f"code={code} {fake.sleeps}")
+check("and prints the time that really passed", "gave up waiting after 4m30s" in out, out)
+
+print("the look between two steps is not a stall either")
+# Nothing is running at 270s; the summary job starts 20s later.
+fake = TimedOrg(journals=[(0, 2), (500, 0)],
+                jobs=[("Create Empty Summaries", 260, 265, "Completed"),
+                      (SUMMARY, 290, 520, "Completed")])
+code, out, _ = run(fake, passes=8)
+check("a job that starts inside the quiet window is waited for", code == 0,
+      f"code={code}\n{out}")
+
+# The job ends at 350s; the journals clear at 380s, inside the quiet window that starts at 360s.
+fake = TimedOrg(journals=[(0, 2), (380, 0)], jobs=[(SUMMARY, 17, 350, "Completed")])
+code, out, _ = run(fake, passes=8)
+check("journals are read after the quiet window, not before it", code == 0,
+      f"code={code}\n{out}")
+
+print("a chain that moved only some journals goes on")
+# Pass 3 itself moves some (200 s is between its two reads): that is progress, not a stall.
+fake = TimedOrg(journals=[(0, 5), (200, 3), (400, 0)], jobs=[(SUMMARY, 17, 240, "Completed")])
+code, out, _ = run(fake, passes=8)
+check("a third pass that moves some journals is not a stall",
+      code == 0 and fake.apex_runs == 4 and "stalled" not in out,
+      f"code={code} apex_runs={fake.apex_runs}\n{out}")
+
+fake = TimedOrg(journals=[(0, 5), (350, 3), (450, 0)], jobs=[(SUMMARY, 17, 360, "Completed")])
+code, out, _ = run(fake, passes=8)
+check("orchestration runs again for the rest", code == 0 and fake.apex_runs == 4,
+      f"code={code} apex_runs={fake.apex_runs}\n{out}")
+
+fake = TimedOrg(journals=[(0, 2), (350, 3), (450, 0)], jobs=[(SUMMARY, 17, 360, "Completed")])
+code, out, _ = run(fake, passes=8)
+check("and when journals arrived during the wait, for the new ones",
+      code == 0 and fake.apex_runs == 4, f"code={code} apex_runs={fake.apex_runs}\n{out}")
+
+print("no job running and no journal moved is a stall")
+PAUSED = [{"InterviewLabel": f"RLM Orchestrate Usage Management 12/24/2026, 6:0{m} PM",
+           "CurrentElement": "WaitForSummaryCreationJobCompletion",
+           "CreatedDate": f"2026-12-25T02:0{m}:51.000+0000"} for m in (7, 9)]
+BEHIND = [{"Name": "Flow Resume", "Status": "Running", "LastProcessed": "20",
+           "LastPublished": "23", "LastError": None}]
+fake = TimedOrg(journals=[(0, 2)], jobs=[("Create Empty Summaries", 0, 2, "Completed")],
+                interviews=PAUSED, subscribers=BEHIND)
+code, out, _ = run(fake, passes=8)
+check("a summary job that never starts exits 2", code == 2, f"code={code}\n{out}")
+check("after one quiet window, not at the wait limit", fake.clock() == 270 + 60,
+      str(fake.sleeps))
+check("it lists each paused run, where it waits and since when",
+      "2 orchestration run(s) paused" in out
+      and "paused at WaitForSummaryCreationJobCompletion, started 2026-12-25 02:07:51Z" in out
+      and "02:09:51Z" in out, out)
+check("and where the subscriber that resumes them stands",
+      "Flow Resume: Running, at event 20, newest event 23" in out
+      and "has not reached the newest event" in out, out)
+check("and no other run or subscriber", "NotPaused" not in out and "Other Sub" not in out, out)
+check("and does not call those journals unrecoverable", "unrecoverable" not in out, out)
+check("nor print a missing subscriber or an error when there is neither",
+      "no subscriber" not in out and "last error" not in out, out)
+check("but still names a closed period as a possible cause: a paused run can be an old one",
+      "period may already have closed" in out, out)
+
+fake = TimedOrg(journals=[(0, 2)], interviews=PAUSED,
+                subscribers=[dict(BEHIND[0], LastProcessed=None)])
+code, out, _ = run(fake, passes=8)
+check("a subscriber with no position is printed, not compared",
+      code == 2 and "at event None, newest event 23" in out and "has not reached" not in out,
+      f"code={code}\n{out}")
+fake = TimedOrg(journals=[(0, 2)], interviews=PAUSED,
+                subscribers=[dict(BEHIND[0], LastProcessed="-2", LastPublished="23")])
+code, out, _ = run(fake, passes=8)
+check("nor is one whose position is not an event number",
+      code == 2 and "at event -2" in out and "has not reached" not in out, f"code={code}\n{out}")
+fake = TimedOrg(journals=[(0, 2)], interviews=PAUSED,
+                subscribers=[dict(BEHIND[0], LastPublished=None)])
+code, out, _ = run(fake, passes=8)
+check("nor is one whose newest event is not known",
+      code == 2 and "newest event None" in out and "has not reached" not in out,
+      f"code={code}\n{out}")
+fake = TimedOrg(journals=[(0, 2)], interviews=PAUSED,
+                subscribers=[dict(BEHIND[0], LastProcessed="9", LastPublished="10")])
+code, out, _ = run(fake, passes=8)
+check("event numbers are compared as numbers, not as text", "has not reached" in out, out)
+
+fake = TimedOrg(journals=[(0, 2)], interviews=PAUSED,
+                subscribers=[dict(BEHIND[0], LastProcessed="23", LastError="boom")])
+code, out, _ = run(fake, passes=8)
+check("a subscriber at the newest event is not called behind, and its error is printed",
+      code == 2 and "has not reached" not in out and "boom" in out, f"code={code}\n{out}")
+
+fake = TimedOrg(journals=[(0, 2)], interviews=PAUSED)
+code, out, _ = run(fake, passes=8)
+check("no subscriber row: says none is visible to this user",
+      code == 2 and "no subscriber" in out and "visible to this user" in out,
+      f"code={code}\n{out}")
+
+fake = TimedOrg(journals=[(0, 2)])
+code, out, _ = run(fake, passes=8)
+check("nothing paused: says so for this user, and gives the closed-period cause",
+      code == 2 and "no paused orchestration run is visible to this user" in out
+      and "already closed" in out, f"code={code}\n{out}")
+check("and the other known cause, usage recorded on a commitment asset",
+      "anchor asset" in out, out)
+check("and does not read the subscriber, which has no row when nothing is paused",
+      not any("EventBusSubscriber" in s for s in fake.other_soql), str(fake.other_soql))
+
+for status in ("Canceled", "CompletedWithFailures"):
+    fake = TimedOrg(journals=[(0, 2)], jobs=[("Create Empty Summaries", 0, 2, "Completed"),
+                                             (SUMMARY, 17, 200, status)])
+    code, out, _ = run(fake, passes=8)
+    check(f"a job that ended {status} is named, a Completed one is not",
+          code == 2 and f"{SUMMARY} ({status}," in out and "Create Empty" not in out,
+          f"code={code}\n{out}")
+
+fake = TimedOrg(journals=[(0, 2)], interviews="INSUFFICIENT_ACCESS", subscribers="NO_ACCESS")
+code, out, _ = run(fake, passes=8)
+check("a failed read of the paused runs is reported as one, and still exits 2",
+      code == 2 and "could not read the paused orchestration runs: INSUFFICIENT_ACCESS" in out
+      and "no paused" not in out, f"code={code}\n{out}")
+check("and the journals are not called unrecoverable on half the evidence",
+      "unrecoverable" not in out, out)
+
+fake = TimedOrg(journals=[(0, 2)], jobs=[(SUMMARY, 17, 200, "Failed")], job_list_error="NO_JOBS")
+code, out, _ = run(fake, passes=8)
+check("nor when the job list could not be read",
+      code == 2 and "could not read the job list: NO_JOBS" in out and "unrecoverable" not in out,
+      f"code={code}\n{out}")
+
+fake = TimedOrg(journals=[(0, 2)], interviews=PAUSED, subscribers="NO_ACCESS")
+code, out, _ = run(fake, passes=8)
+check("so is a failed read of the subscriber",
+      code == 2 and "could not read the subscriber" in out and "NO_ACCESS" in out
+      and "no subscriber" not in out, f"code={code}\n{out}")
+
+flow_xml = (REPO / "force-app/main/default/flows/RLM_OrchestrateUsageManagement.flow-meta.xml"
+            ).read_text(encoding="utf-8")
+check("the label the paused runs are found by is the one the flow gives its runs",
+      f"<interviewLabel>{qb.ORCH_RUN_LABEL} " in flow_xml
+      and any(f"LIKE '{qb.ORCH_RUN_LABEL}%'" in s for s in fake.other_soql), qb.ORCH_RUN_LABEL)
+
+print("a job that failed is named")
+fake = TimedOrg(journals=[(0, 2)], jobs=[(SUMMARY, 17, 200, "Failed")])
+code, out, _ = run(fake, passes=8)
+check("a failed summary job exits 2 and is named as a possible cause",
+      code == 2 and f"{SUMMARY} (Failed, created 2026-12-25 02:00:17Z)" in out, f"code={code}\n{out}")
+check("and the journals are not called unrecoverable", "unrecoverable" not in out, out)
+
+print("the job reads do not lose sight of a job at midnight")
+fake = TimedOrg(journals=[(0, 2)], jobs=STUCK)
+run(fake, passes=8)
+job_reads = fake.batch_soql + [s for s in fake.other_soql if "FROM BatchJob" in s]
+check("every BatchJob read covers yesterday too",
+      job_reads and all("CreatedDate = LAST_N_DAYS:1" in s for s in job_reads),
+      "\n".join(job_reads))
+
+# Midnight inside the quiet window: the oldest day leaves the count.
+fake = FakeOrg(journals=[3, 0], jobs=[DONE, DONE, DONE, DONE[:1]])
+code, out, _ = run(fake, passes=1)
+check("a job count that drops is not called jobs that started",
+      code == 1 and "started during" not in out and "count dropped" in out, f"code={code}\n{out}")
+
+print("the default limit is 15 minutes")
+seen = []
+real_orchestrate, real_argv = qb.cmd_orchestrate, sys.argv
+try:
+    qb.cmd_orchestrate = lambda args: seen.append(args.max_wait) or 0
+    sys.argv = ["qb_usage.py", "orchestrate", "--org", "x"]
+    qb.main()
+    sys.argv += ["--max-wait", "1800"]
+    qb.main()
+finally:
+    qb.cmd_orchestrate, sys.argv = real_orchestrate, real_argv
+check("900 seconds unless --max-wait says otherwise", seen == [900, 1800], str(seen))
 
 print("orchestrate checks the org before it sends anything")
 fake = FakeOrg(journals=[3, 0], jobs=[WITH_LIABLE_DONE])
@@ -240,7 +555,7 @@ check("and sends no Apex and reads no journal",
       f"apex_runs={fake.apex_runs} sleeps={fake.sleeps} journals={fake.journals}\n{out}")
 
 print("the check itself: scripts/usage_tools_check.py")
-from scripts import usage_tools_check as needs  # noqa: E402
+import usage_tools_check as needs  # noqa: E402
 
 # The queries a skill's `references/org-needs.md` lists for the `usage-tools` need, built by the
 # generator from the registry, so the check and the file cannot drift apart unnoticed.
@@ -436,5 +751,47 @@ code, out, err, fake, sf = run_with_real_check([], ACTIVE)
 check("a class the read does not find: exit 3, its sentence, no Apex",
       code == 3 and fake.apex_runs == 0 and "no Apex class RLM_UsageOrchestrationController" in out
       and "Nothing was started." in out, f"code={code} apex_runs={fake.apex_runs}\n{out}")
+
+print("the read behind the stall report: a refused query is a failure, not an empty answer")
+
+
+def read_rows(payload, returncode, read=real_sf_rows):
+    """A real read, with only the sf CLI (subprocess.run) faked. A str payload is no JSON."""
+    real_run = subprocess.run
+    stdout = payload if isinstance(payload, str) else json.dumps(payload)
+    subprocess.run = lambda *a, **k: types.SimpleNamespace(
+        stdout=stdout, stderr="", returncode=returncode)
+    try:
+        return read("an-org", "SELECT Id FROM FlowInterview")
+    finally:
+        subprocess.run = real_run
+
+
+rows, why = read_rows({"status": 1, "message": "sObject type 'FlowInterview' is not supported."}, 1)
+check("a refused query returns its message", rows == [] and "is not supported" in (why or ""),
+      f"rows={rows} why={why}")
+rows, why = read_rows("Error: no such org", 1)
+check("so does output that is not JSON", rows == [] and "no such org" in (why or ""),
+      f"rows={rows} why={why}")
+rows, why = read_rows({"status": 0, "result": {"records": [], "totalSize": 0}}, 0)
+check("an empty answer returns no message", rows == [] and why is None, f"rows={rows} why={why}")
+
+qb.sf_rows = real_sf_rows
+for payload, told in (({"status": 1, "message": "INVALID_SESSION_ID"}, True),
+                      ({"status": 0, "result": {"records": []}}, False)):
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out):
+        rows = read_rows(payload, int(told), read=real_sf_query)
+    check(f"sf_query {'prints why a query failed' if told else 'is silent on an empty answer'}",
+          rows == [] and ("INVALID_SESSION_ID" in out.getvalue()) is told
+          and ("query failed" in out.getvalue()) is told, out.getvalue())
+
+print("a journal count that fails stops the command, and is never read as none pending")
+fake = FakeOrg(journals=[3, 0], jobs=[WITH_LIABLE_DONE])
+fake.query = lambda org, soql: []
+code, out, error = run(fake, passes=1)
+check("it raises ApexRunError before any Apex is sent",
+      code is None and "pending-journal query" in str(error) and fake.apex_runs == 0,
+      f"code={code} error={error}\n{out}")
 
 sys.exit(harness.finish())

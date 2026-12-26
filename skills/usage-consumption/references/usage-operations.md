@@ -82,8 +82,13 @@ share-row case under a Private default.]
 
 ## Who may summarize usage
 
+- The org needs Data Pipelines on. Without it the org refuses the usage summary jobs, even when the user has the permissions below:
+  [the error and its fix](../../troubleshooting/references/usage-and-billing-errors.md#the-usage-summary-job-fails-with-user_error_access_missing).
+  [Measured: 2026-12-25, 264, Badger brand scratch org]
 - Summarization runs on Data Processing Engine: the **running user** needs Usage Management Run
-  Time User and Data Pipelines Base User (assign it directly, not inside a permission set group).
+  Time User and Data Pipelines Base User (for a non-admin, assign it directly, not inside a permission set group).
+  The build's admin user held it only through groups, and the usage summary jobs completed
+  [Measured: 2026-12-25, 264, Badger brand scratch org].
   A scheduled run executes as the user the schedule is owned by, not necessarily the Process
   Automation User.
 - Starting the on-demand DPE as a non-admin was refused even with Data Pipelines Base User held; it

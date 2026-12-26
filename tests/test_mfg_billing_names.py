@@ -169,20 +169,30 @@ for obj, where in lookups:
     check(f"{obj} {where}: its parents are created",
           [m for r in created(MFG / OWNER[obj], obj) + hits for m in missing_parents(obj, r)], [])
 
+print("Billing frequency")
+# False, the platform's default, refuses a line billed at another frequency than its pricing term. Pass 1
+# only creates, so pass 3 has to carry the field too for a Draft treatment an org already holds.
+for n, decl in passes(MFG / "mfg-billing", "BillingTreatment"):
+    path = MFG / "mfg-billing" / (f"objectset_source/object-set-{n}" if n > 1 else "") / "BillingTreatment.csv"
+    check(f"pass {n} lets a line change its billing frequency on every treatment",
+          ("CanChangeBillingFrequency" in decl["query"],
+           {r["Name"]: r.get("CanChangeBillingFrequency") for r in rows(path)}),
+          (True, {r["Name"]: "true" for r in created(MFG / "mfg-billing", "BillingTreatment")}))
+
 print("Account names")
 # The platform builds a ledger account's Name from its code and accounting name and ignores the Name it is
-# sent. A CSV name that differs never matches on a reload, so the load sends the account again and the
-# platform rejects the duplicate code. Name "is a combination of the accounting code and the account name"
+# sent, so a CSV name that differs is not what the org shows. The plan matches accounts on their code. Name "is a combination of the accounting code and the account name"
 # and is not createable [Dev guide: docs/salesforce/264/dev-guide/articles/sforce-api-objects-generalledgeraccount.md].
 accounts = created(MFG / "mfg-billing", "GeneralLedgerAccount")
 check("every account's Name is its code and accounting name",
       [r["Name"] for r in accounts if r["Name"] != f"{r['AccountingCode']} {r['AccountingName']}"], [])
-names = {r["Name"] for r in accounts}
+codes = [r["AccountingCode"] for r in accounts]
+check("one account for each code", len(set(codes)), len(codes))
 posting_rules = created(MFG / "mfg-billing", "GeneralLedgerAcctAsgntRule")
 check("the plan creates accounts and posting rules", bool(accounts) and bool(posting_rules), True)
 check("every posting rule's credit and debit account is one the plan creates",
-      [f"{r['Name']}: {side} {r[f'{side}GeneralLedgerAccount.Name']}" for r in posting_rules
-       for side in ("Credit", "Debit") if r[f"{side}GeneralLedgerAccount.Name"] not in names], [])
+      [f"{r['Name']}: {side} {r[f'{side}GeneralLedgerAccount.AccountingCode']}" for r in posting_rules
+       for side in ("Credit", "Debit") if r[f"{side}GeneralLedgerAccount.AccountingCode"] not in codes], [])
 
 print("Numbering policies")
 policies = json.loads((MFG / "mfg-billing/SequencePolicies.json").read_text(encoding="utf-8"))
@@ -223,9 +233,9 @@ entries = pricing[order.index("PricebookEntry")]
 check("mfg-pricing matches entries of the standard price book only",
       "WHERE Pricebook2.IsStandard = true" in entries["query"], True)
 # That filter hides a custom price book's entries, so a row for one would never find its record.
-books = [r["Pricebook2.Name"] for r in rows(MFG / "mfg-pricing/PricebookEntry.csv")]
+books = [r["Pricebook2.$$Name$IsStandard"] for r in rows(MFG / "mfg-pricing/PricebookEntry.csv")]
 check("every mfg-pricing entry is in the standard price book", (bool(books), set(books)),
-      (True, {"Standard Price Book"}))
+      (True, {"Standard Price Book;true"}))
 # With skipExistingRecords, a corrected price would load without an error and never reach the org.
 check("mfg-pricing updates the records it finds",
       [o for o, d in zip(order, pricing) if d.get("skipExistingRecords")], [])

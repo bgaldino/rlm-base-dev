@@ -10,10 +10,11 @@ metadata:
   area: knowledge
   title: "Business APIs"
   router: "Use Revenue Cloud REST APIs"
-  version: "2.1.1"
+  version: "2.1.2"
   writes_org: "true"
   min_door: "knowledge"
   full_doors: "workstation"
+  org_needs: "none"
 ---
 
 # Revenue Cloud Business APIs
@@ -228,6 +229,6 @@ Open `docs/api/index.html` in a browser to search every documented endpoint. It 
 ## Postman Collection
 
 `postman/` is a collection of these APIs from the 264 (v68.0) guide. Its runners, Update Index Configuration,
-Apply Refund and Refund Credit Memo (mock gateway) passed [Measured: 2026-12-24, 264, fresh ent build].
-Not confirmed, among others: Update Index Setting (no `settingId` source), Get Eligible Promotions (500),
-OAuth refresh and `userinfo` (not run). Full list, by org: `postman/README.md`.
+Update Index Setting, Get Eligible Promotions (extra setup), Apply Refund and Refund Credit Memo (mock
+gateway) passed [Measured: 2026-12-24, 264, fresh ent build]. Not confirmed, among others: OAuth refresh and
+`userinfo` (not run). Full list, by org: `postman/README.md`.

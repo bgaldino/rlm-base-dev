@@ -430,6 +430,34 @@ CHECKS = [
         deps=[], gating=True,
     ),
     dict(
+        name="helper_imports",
+        cmd=["python", "scripts/ai/check_helper_imports.py"],
+        # The modules directly under scripts/ are imported by plain name, never as
+        # `scripts.<name>`: one process that loads both forms holds two copies, and an `except`
+        # misses the other copy's error. Any .py file can bring the package form back, so like
+        # private_refs it always runs; parsing every one takes about three seconds.
+        triggers=["scripts/ai/check_helper_imports.py"], always=True,
+        deps=[], gating=True,
+    ),
+    dict(
+        name="skill_copies",
+        cmd=["python", "scripts/ai/sync_skill_copies.py", "--check"],
+        # A skill's scripts import copies in their own _shared/ folder, written from the modules under
+        # scripts/. A source, a copy or a skill script's imports can put them out of step.
+        # Triggers are prefixes, so scripts/ also selects it for files below that it does not read.
+        triggers=["scripts/", "skills/"],
+        # sys.stdlib_module_names needs 3.10.
+        deps=[], min_python=(3, 10), gating=True,
+    ),
+    dict(
+        name="script_contract",
+        cmd=["python", "scripts/ai/check_script_contract.py"],
+        # The scripts inside skill folders keep the contract in skill-authoring's structure.md. It reads
+        # them, each skill's SKILL.md and the names of the modules directly under scripts/.
+        triggers=["scripts/", "skills/"],
+        deps=[], gating=True,
+    ),
+    dict(
         name="post_ux_generated",
         cmd=["python", "scripts/ai/check_do_not_rules.py", "--post-ux"],
         # AGENTS.md DO NOT item 1 (todo 532): unpackaged/post_ux/ must equal a fresh assembly of
@@ -1095,8 +1123,8 @@ CHECKS = [
                   "tests/_harness.py",
                   ".claude/skill-manifest.yml",
                   "datasets/sfdmu/qb/en-US/qb-dro/",
-                  # test_prepare_constraints_validation.py asserts the shipped model set under here.
-                  "datasets/constraints/qb/",
+                  # test_prepare_constraints_validation.py asserts the shipped model sets under here.
+                  "datasets/constraints/",
                   "tests/test_decision_table_tasks.py",
                   "tests/test_cumulusci_when_guards.py",
                   "tests/test_deactivate_changed_decision_tables.py",
@@ -1121,6 +1149,8 @@ CHECKS = [
                   # test_flag_rules.py checks config/flag_rules.yml against every shipped scenario, and
                   # scans the deployed folders and the page templates as scripts/ux assembles them.
                   "scripts/build_harness/scenarios.json", "scripts/ux/", "tests/test_flag_rules.py",
+                  # It also checks that this script names every manufacturing document template.
+                  "scripts/apex/activateMfgDocgenTemplates.apex",
                   # The doc snapshot CLI reads presets.yaml through PyYAML; its offline
                   # suites live here rather than in STDLIB_SUITES for that reason.
                   "scripts/doc_snapshot/", "tests/test_doc_snapshot_presets.py",
@@ -1193,12 +1223,14 @@ CHECKS = [
         # tests/txn_data_harness/test_quote_to_cash.py.
         # scripts/sf_errors.py: harness/execution.py's probe_org reports sf failures through it.
         # scripts/usage_tools_check.py: `cli rate` calls it before it sends any Apex.
+        # scripts/_output_root.py places the run manifests; a test compares with soql_literal.py.
         # cumulusci.yml, force-app/ and unpackaged/: tests/build_harness/test_snapshot_runs.py checks
         # prepare_snapshot_org, and that every Active scheduled flow in those folders is in it.
         triggers=["scripts/build_harness/", "scripts/txn_data_harness/",
                   "tests/build_harness/", "tests/txn_data_harness/", "pyproject.toml",
                   "tui-cci", "tasks/rlm_quote_to_cash.py", "scripts/sf_errors.py",
                   "scripts/usage_tools_check.py", "scripts/build_pde_dev_r1.sh",
+                  "scripts/_output_root.py", "scripts/soql_literal.py",
                   "cumulusci.yml", "force-app/", "unpackaged/",
                   # The harness and the TUI check a build's flags through this module before an org exists.
                   "tasks/flag_rules.py", "config/flag_rules.yml"],
@@ -1254,7 +1286,9 @@ CHECKS = [
         cmd=["python", "scripts/ai/check_sfdmu_layering.py"],
         # Cross-plan, so any plan's data can change what it finds: a `$$` lookup that can't
         # resolve, or a record two shapes write with different values (todo 325).
-        triggers=["datasets/sfdmu/", "scripts/ai/check_sfdmu_layering.py", "scripts/sfdmu_export.py"],
+        # docs/erds/erd-data.json tells it which relationships an object has.
+        triggers=["datasets/sfdmu/", "scripts/ai/check_sfdmu_layering.py", "scripts/sfdmu_export.py",
+                  "docs/erds/erd-data.json"],
         deps=[], gating=True,
     ),
     dict(
@@ -1334,6 +1368,7 @@ STDLIB_SUITES = [
     "tests/test_agents_common.py",
     "tests/test_analytics_setup_helper.py",
     "tests/test_billing_flow_copies.py",
+    "tests/test_billing_ledger_rules.py",
     "tests/test_bsg_modal_dates_source.py",
     "tests/test_build_billing_ui_module.py",
     "tests/test_build_quote_ramp_args.py",
@@ -1345,6 +1380,8 @@ STDLIB_SUITES = [
     "tests/test_check_private_refs.py",
     "tests/test_check_mirror_safety.py",
     "tests/test_check_docs_entry_paths.py",
+    "tests/test_check_helper_imports.py",
+    "tests/test_check_script_contract.py",
     "tests/test_check_release_refs.py",
     "tests/test_check_skill_coverage.py",
     "tests/test_check_skill_packaging.py",
@@ -1355,6 +1392,7 @@ STDLIB_SUITES = [
     "tests/test_sfdmu_product_view.py",
     "tests/test_mfg_billing_names.py",
     "tests/test_mfg_flow_faults.py",
+    "tests/test_mfg_model_values.py",
     "tests/test_check_classification_attrs.py",
     "tests/test_claude_hooks.py",
     "tests/test_cml_tool.py",
@@ -1365,6 +1403,7 @@ STDLIB_SUITES = [
     "tests/test_context_payload.py",
     "tests/test_context_plan_validator.py",
     "tests/test_context_runtime.py",
+    "tests/test_currency_prices.py",
     "tests/test_decision_tables_client.py",
     "tests/test_decision_tables_toolkit.py",
     "tests/test_deploy_expression_sets.py",
@@ -1403,12 +1442,14 @@ STDLIB_SUITES = [
     "tests/test_setup_ui.py",
     "tests/test_setup_workshop_pack.py",
     "tests/test_sfdmu_id_lookups.py",
+    "tests/test_sfdmu_csv_line_endings.py",
     "tests/test_sfdmu_conditional_steps.py",
     "tests/test_sf_token.py",
     "tests/test_snapshot_attribution.py",
     "tests/test_snapshot_dev_guide.py",
     "tests/test_snapshot_help.py",
     "tests/test_snapshot_site_guide.py",
+    "tests/test_sync_skill_copies.py",
     "tests/test_toolchain_audit.py",
     "tests/test_ui_check.py",
     "tests/test_update_toolchain_cci.py",

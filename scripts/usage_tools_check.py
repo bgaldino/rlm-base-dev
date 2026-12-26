@@ -22,7 +22,8 @@ and the command then behaves as it did before this check existed:
   `FlowDefinitionView.ApiName` carries the prefix has not been verified, so this is a
   warning too.
 
-Reads only (`sf data query`). Stdlib only.
+Reads only (`sf data query`). Stdlib only. Import it by its plain name, with ``scripts/`` on
+``sys.path`` (``scripts/ai/check_helper_imports.py`` says why).
 """
 from __future__ import annotations
 
@@ -30,8 +31,8 @@ import subprocess
 import sys
 from typing import Callable, List, Optional
 
-from scripts.sf_errors import parse_sf_json, sf_error_detail
-from scripts.soql_literal import soql_quote
+from sf_errors import parse_sf_json, sf_error_detail
+from soql_literal import soql_quote
 
 # Both names are checked against config/org_needs.json by tests/test_qb_usage_orchestrate.py.
 USAGE_CLASS = "RLM_UsageOrchestrationController"

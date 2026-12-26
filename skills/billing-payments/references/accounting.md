@@ -173,7 +173,7 @@ What the runs showed about rules and rows:
 
 - **Equal priorities add up.** Three invoice line rules of priority 1 each wrote a debit and a credit, so every line got six journals
   [Measured: 2026-12-13, 264.15.3 (USA1016), ent-r1 harness build]. Give segment rules different priorities, or criteria that exclude each other.
-  The sample data avoids this by keeping one invoice line rule of priority 1 active: see [What the repo ships](#what-the-repo-ships).
+  The sample data has one general rule at priority 1 and filtered rules that exclude each other at 0: see [The filtered rules](#the-filtered-rules).
 - **Split application rules by `Type`.** With one unfiltered rule on `PaymentLineInvoiceLine` and on `CreditMemoLineInvoiceLine`, an unapply posted in the
   same direction as the apply, so receivables were off by twice the amount unapplied. Separate rules with the criterion `Type` Equals Applied and Unapplied, with the
   accounts swapped, posted it correctly [Measured: 2026-12-14, 264.15.3 (USA1016), ent-r1 harness build].
@@ -231,33 +231,87 @@ these fields on the document next to the invoice total [inferred]. Not measured.
 
 The 264 Help snapshot's Billing area describes financial accounting (periods, ledger accounts,
 journals) and no revenue recognition schedules or deferred-revenue waterfall. Do not promise
-recognition from this product; ask where the customer's recognition system of record lives.
+recognition from this product, and do not show the filtered ledger rules as it: they fill the deferred accounts and never release them; ask where the customer's recognition system of record lives.
 This is an inference from reading the Billing article list, not from a product statement
 [inferred].
 
 ## What the repo ships
 
 `qb-billing` loads the ledger accounts and assignment rules, plus accounting periods and
-legal entity accounting periods; it reads the legal entities that `qb-tax` creates.
+legal entity accounting periods; it reads the legal entities that `qb-tax` creates. `mfg-billing`, which
+loads with the `mfg` flag, ships the same rules except the intercompany one, and the accounts they use, with the same values.
 `deploy_billing_id_settings` sets the org defaults
-[Repo: datasets/sfdmu/qb/en-US/qb-billing/README.md,
+[Repo: datasets/sfdmu/qb/en-US/qb-billing/README.md, datasets/sfdmu/mfg/en-US/mfg-billing/README.md,
 datasets/sfdmu/qb/en-US/qb-tax/README.md, billing-setup/references/shipped-billing.md].
 
-**One shipped rule posts invoice line charges.** For `InvoiceLine` on the US entity the plan loads USD Revenue Rule Active at priority 1 (debit 1100, credit 4100), and
-loads USD Invoice Line Hardware (1100, 4100) and the SaaS deferred revenue rule (1100, 2200) Inactive
-[Repo: datasets/sfdmu/qb/en-US/qb-billing/GeneralLedgerAcctAsgntRule.csv]. After that load, a one-line posted invoice got one debit and one credit for its line, both from USD
-Revenue Rule [Measured: 2026-12-24, 264, default harness build]. Those two rules have the same priority as the general one and no criteria records, so on another build,
-which loaded all three Active, each wrote its own pair on all six posted lines [Measured: 2026-12-24, 264, a second default harness build, read back in a data audit]. USD Intercompany
-Revenue Rule is Active at priority 2 and wrote nothing on either build [Measured: 2026-12-24, 264, both builds].
+### The filtered rules
 
-- **Every US invoice line credits 4100 for now, hardware and subscriptions included, and nothing credits 2200.** This is intended until a split with filter criteria is
-  designed. There is no tested recipe for one here. The shipped rules have no criteria records, so
-  setting the SaaS rule Active adds a second pair to every line [inferred].
-- **An org that holds all three rules Active**: set USD Invoice Line Hardware and the SaaS deferred revenue rule Inactive. Where nobody has changed the billing data since the
-  build, loading the plan again (`insert_billing_data`) does the same: it changed the two statuses and nothing else in the plan's objects, and a second load changed nothing
-  [Measured: 2026-12-24, 264, default harness build]. Do not reload an org with edited billing data or closed periods: the load also writes the CSV's ledger rules and accounts,
-  product billing policies, retry rules and period statuses (all Open) [Repo: datasets/sfdmu/qb/en-US/qb-billing/export.json]. What it does to a closed period is not measured.
-  Journals already posted stay as they were, so demonstrate on an invoice posted after the change.
+Three rules split invoice line charges on the US entity by what the line sells, and three more mirror them for credit memo lines
+[Repo: datasets/sfdmu/qb/en-US/qb-billing/GeneralLedgerAcctAsgntRule.csv, datasets/sfdmu/mfg/en-US/mfg-billing/GeneralLedgerAcctAsgntRule.csv]. Each compares one formula field, `RLM_Ledger_Class__c`, with one value
+[Repo: unpackaged/post_billing/objects, scripts/apex/activateLedgerRuleFilters.apex]:
+
+| Class | The line | Invoice line | Credit memo line | Rule |
+|---|---|---|---|---|
+| `Subscription` | Has a period, billed in advance, any other family | Debit 1100, credit 2200 | Debit 2200, credit 1100 | `... - Subscriptions`, priority 0 |
+| `Deferred Service` | Has a period, billed in advance, a service family | Debit 1100, credit 2210 | Debit 2210, credit 1100 | `... - Deferred Services`, priority 0 |
+| `Service` | One-time, billed in arrears or without a billing policy, a service family | Debit 1100, credit 4200 | Debit 4200, credit 1100 | `... - Services`, priority 0 |
+| `Product` | Everything else: the same three cases, any other family or no product | Debit 1100, credit 4100 | Debit 4100, credit 1100 | the general rule, priority 1, no filter |
+
+The names start with `USD Revenue Rule` for invoice lines and `USD CML Charges` for credit memo lines. A line has a period when its end date is after its start date. It is
+billed in arrears when its product's billing policy has `Arrears` in its name, whatever treatment the line uses;
+any other policy, the milestone one included, counts as in advance [Repo: unpackaged/post_billing/objects]. A service family is `Services` or `Service`.
+**A line counts as billed in advance only when its product has a billing policy.** With a one-year period and no policy, a service
+credited 4200, and a product of another family and a line with no product credited 4100 [Measured: 2026-12-24, 264, scratch].
+So give a recurring product a billing policy, even where the org's default treatment bills it in advance.
+
+Each of the four classes got exactly one debit and one credit per line, with these accounts, on a posted invoice, on a 10% credit and on a void [Measured: 2026-12-24, 264, scratch].
+
+What it does and does not show:
+
+- **It is not revenue recognition.** It shows how billing posts to the ledger. Nothing here moves an amount out of 2200 or 2210 over time. 4300 is a possible account to
+  release to.
+- **A credit or a void reverses its whole amount on 2200 or 2210**, even where the customer's accounting system has already released part of it.
+- **A credit memo line posts by its own product and dates, not by the invoice it answers.** A credit made from an invoice line and a void carry both, so they reverse the invoice's
+  accounts. On a standalone credit memo without dates, a subscription debited 4100 and a maintenance product 4200; with a start and end date they debited 2200 and 2210
+  [Measured: 2026-12-24, 264, scratch]. So give a standalone credit line the product and the period of what it credits.
+- **Billed in arrears counts as earned when billed.** Strictly it was earned during the period, before the invoice; the example does not model unbilled revenue. In the
+  sample data that is mostly the products named on usage charges, such as `QB-DATA-STORAGE-BLNG`; they credit 4100. The products that sell usage, such as `QB-DB`, are billed in advance.
+- **A one-time service credits 4200 on the assumption that the work is done when it is billed.** That holds for a milestone billed on completion, not for a prepaid service.
+  Nothing on the line says which it is.
+- **The other entities have no charge rule at all.** Only the US entity posts invoice and credit memo lines.
+
+**To add or change such a rule:**
+
+- **Choose the priority per line.** For each line, the matching rules with the lowest number post, and no others. A rule with no filter rows matches every line, `All` or
+  `Any` included. So put filtered rules in front of the general one [Measured: 2026-12-24, 264, scratch].
+- **Filter on the line's own fields.** A path to a related record is stored without complaint and fails at posting. A formula field that reads the related record works, and needs no
+  field access for anyone [Measured: 2026-12-24, 264, scratch].
+- **Add filter rows (`BillingBatchFilterCriteria`) while the rule is Inactive**, then activate it. The API can create a row, not change or delete one; Define Criteria on the rule
+  can remove it [Measured: 2026-12-24, 264, scratch].
+- **Mirror it on `CreditMemoLine`.** A credit and a void both post through those rules, so without the mirror they leave the deferred account standing.
+- **Keep the field.** A rule whose filter names a missing field writes a `RevenueTransactionErrorLog` row and posts nothing; the line falls to the general rule, and the invoice
+  shows no sign of it [Measured: 2026-12-24, 264, scratch]. The task below checks for the field first.
+
+**After every load of a billing plan (`qb-billing` or `mfg-billing`), run the step again.** The plan loads the six rules Inactive, because SFDMU cannot load their filter rows. Until
+`cci task run activate_ledger_rule_filters --org <cci_alias>` has run, their lines post to 4100. `prepare_billing` runs it as step 18, after both plans, with `billing` and either `qb` or `mfg` on. After a load by hand, run the step yourself.
+A second run changes nothing. After it writes, it reads the rules it handled and their filter rows back, and fails if one is not as intended. With
+`-o param1 check` it only reports, and `check_org_readiness` includes that report when `billing` and either `qb` or `mfg` are on. **Read its output:** a rule that is missing, or has another priority or other filter rows, is
+reported as needing attention and left alone, and the run still succeeds. `-o param1 check,strict` fails on it.
+
+**The step sets three older rules Inactive.** They are `USD Invoice Line Hardware`, `USD Invoice Line Journal Entry Rule - SaaS Subscription Invoice (Deferred Revenue)` and
+`USD Revenue Rule - Equipment`. It does so only where the rule is Active, has no filter rows, and its priority number is not higher than that of an Active `USD Revenue Rule` on the
+same legal entity. Such a rule makes lines post twice, or takes them from the right account. The output names each one and says why, and `check` names them before anything changes.
+**To keep one**, set it Inactive, give it a filter row (Define Criteria) and a priority that no other rule matching those lines has, and activate it. The step leaves a rule
+that has filter rows, and one behind the general rule, which posts nothing.
+
+**On an org built earlier:**
+
+1. Deploy the custom fields of the two line objects, not all of `deploy_post_billing`, which also rewrites Billing Settings: `sf project deploy start --source-dir unpackaged/post_billing/objects/InvoiceLine --source-dir unpackaged/post_billing/objects/CreditMemoLine --target-org <sf_alias_or_username>`.
+2. Load the plan (`insert_billing_data`), but only where nobody has edited billing data or closed a period: the load also writes the CSV's ledger rules and accounts,
+   product billing policies, retry rules and period statuses (all Open) [Repo: datasets/sfdmu/qb/en-US/qb-billing/export.json]. What it does to a closed period is not measured.
+   Otherwise create the six rules by hand, as they are in the CSV.
+3. Run `activate_ledger_rule_filters` with `-o param1 check` to see which older rules it would set Inactive (above), then without it.
+4. Read back (below). Journals already posted stay as they were, so demonstrate on an invoice posted after the change.
 
 ## Read-backs
 
@@ -277,6 +331,8 @@ each transaction type per entity has an Active assignment rule, and no two Activ
 `BillingBatchFilterCriteria` rows matches every record of its type and entity); a posted invoice produces a
 balanced pair of journals for each rule that applies, or for each of that rule's journal entry rules when it has them; a closed period's closing balances become the next period's
 opening balances [Help: ind.billing_legal_entity_accounting_period_closure_importance]
-(the balances were not compared in the measured close). A draft posted after its period closed lands in the next open one
+(the balances were not compared in the measured close). For the six filtered rules and the three older ones, `cci task run activate_ledger_rule_filters --org <cci_alias>
+-o param1 check,strict` fails when one is not ready; it does not check their accounts,
+or the general, tax or payment rules. A draft posted after its period closed lands in the next open one
 ([What a close checks](#what-a-close-checks)); for quote and order creation see
 [Closed periods and quotes or orders](#closed-periods-and-quotes-or-orders).

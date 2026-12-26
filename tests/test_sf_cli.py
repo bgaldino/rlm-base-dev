@@ -18,7 +18,7 @@ sys.path.insert(0, str(REPO))
 sys.path.insert(0, str(REPO / "scripts"))
 
 import sf_errors  # noqa: E402
-from tasks import rlm_sfdmu  # noqa: E402,F401  (tasks import scripts.sf_errors)
+from tasks import rlm_sfdmu  # noqa: E402,F401  (tasks import sf_errors)
 
 WARNING = "›   Warning: @salesforce/cli update available from 2.158.5 to 2.160.0."
 REAL = "No such column 'Bogus__c' on entity 'Account'"
@@ -78,11 +78,10 @@ def check_tasks_share_the_helper():
     """CCI tasks use the one helper in scripts/sf_errors.py; no second copy exists."""
     problems = []
     if (REPO / "tasks" / "sf_cli.py").exists():
-        problems.append("tasks/sf_cli.py is a second copy; import scripts.sf_errors")
+        problems.append("tasks/sf_cli.py is a second copy; import sf_errors")
     import tasks.rlm_sfdmu as sfdmu
-    import scripts.sf_errors as shared
-    if sfdmu.sf_error_detail.__module__ != shared.__name__:
-        problems.append("rlm_sfdmu does not use scripts.sf_errors.sf_error_detail")
+    if sfdmu.sf_error_detail is not sf_errors.sf_error_detail:
+        problems.append("rlm_sfdmu does not use sf_errors.sf_error_detail")
     return problems
 
 

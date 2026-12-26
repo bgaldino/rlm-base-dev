@@ -200,8 +200,9 @@ the move the repository kept a link to `skills/` at the old path, `.cursor/skill
 
 ## Files outside a skill
 
-Skills cite paths relative to the repository root. Where those files are
-depends on the route:
+A skill runs its own scripts as `python3 "<skill_dir>/scripts/x.py"`. `<skill_dir>` is the absolute path
+of the folder that holds its `SKILL.md`, wherever the skill is installed; the agent fills it in. A
+path to a file outside the skill is relative to the repository root. Where those files are depends on the route:
 
 - **Plugin:** the repository root is the plugin's install folder, in the client's plugin
   cache. Per Claude Code documentation (read 2026-12-18), `${CLAUDE_PLUGIN_ROOT}` is not in the

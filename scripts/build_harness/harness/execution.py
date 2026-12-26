@@ -5,6 +5,7 @@ import json
 import re
 import signal
 import subprocess
+import sys
 import time
 from collections import deque
 from contextlib import contextmanager
@@ -16,7 +17,9 @@ from typing import Any, Callable, Dict, Iterator, Optional, Sequence, Set, Tuple
 
 from scripts.build_harness.harness.failure import classify_signature, infer_failure_signature
 from scripts.build_harness.harness.io import now_utc
-from scripts.sf_errors import sf_error_detail
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))  # scripts/, for the shared helper
+from sf_errors import sf_error_detail  # noqa: E402
 
 
 def make_run_id() -> str:

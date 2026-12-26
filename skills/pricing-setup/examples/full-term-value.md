@@ -10,13 +10,13 @@
 deduction from revenue (a fee, say) on part of the value.
 
 **Why the platform total isn't it.** The platform prices a Term Defined line for its whole
-term, a One-Time line once, and an Evergreen line without an end date for one period: the
+term, a One-Time line once, and an Evergreen line without a transient end date (an ordinary `EndDate` doesn't count) for one period: the
 shipped procedure assigns it a term count of 1 through `EvergreenPricingTermCountConstant`
 (see [../references/proration-and-selling-models.md → Default term counts](../references/proration-and-selling-models.md#default-term-counts)).
 So a monthly support line counts one month in the quote total [Measured: 2026-11-11, 264, scratch]. Don't raise the
 Evergreen term count to get a full-term figure: it reprices every Evergreen line that takes its
 count from there (the shipped price step multiplies by `PricingTermCount` [Repo]; the page's value reaches only lines in a
-Proration step [Platform behaviour, traced]).
+Proration step [Measured: 2026-12-24, 264, second used Enterprise scratch build]).
 Compute the full-term value in fields of its own.
 
 ## Prerequisite

@@ -1,6 +1,6 @@
 # Setup Automation (Robot Framework)
 
-Robot Framework tests that configure Salesforce Setup page options that cannot be set via Metadata API. These include toggles, picklist selections, and text inputs across multiple Lightning Setup pages (Revenue Settings, General Settings, Pricing Setup, and more).
+Robot Framework tests that configure Salesforce Setup page options in the browser. Most have no Metadata API field; at least three can be set by a metadata deploy: Default Catalog and Design Document Templates [Measured: 2026-12-24, 264, default Enterprise scratch], which this build still sets here, and Timeline (`enableTimelinePref` in `unpackaged/pre/2_settings/Industries.settings-meta.xml`) [Repo]. `enable_timeline` still runs on `billing_ui` builds other than TSO and skips when Timeline is already on; a TSO build leaves it to metadata [Repo: `cumulusci.yml`]. These include toggles, picklist selections, and text inputs across multiple Lightning Setup pages (Revenue Settings, General Settings, Pricing Setup, and more).
 
 ## Test Suites
 
@@ -11,7 +11,7 @@ Robot Framework tests that configure Salesforce Setup page options that cannot b
 | `enable_constraints_settings.robot` | `enable_constraints_settings` | Set Default Transaction Type, Asset Context picklist, and enable Constraints Engine toggle |
 | `configure_revenue_settings.robot` | `configure_revenue_settings` | Set Pricing Procedure, Usage Rating Procedure, enable Instant Pricing toggle, and configure Revenue Settings flow API names |
 | `configure_core_pricing_setup.robot` | `configure_core_pricing_setup` | Set default Pricing Procedure on Salesforce Pricing Setup page (CorePricingSetup) |
-| `configure_product_discovery_settings.robot` | `configure_product_discovery_settings` | Set the Default Catalog on Product Discovery Settings (`/lightning/setup/ProductDiscoverySettings/home`) via JS shadow-DOM traversal; gated by `project__custom__qb` in `prepare_pricing_discovery` |
+| `configure_product_discovery_settings.robot` | `configure_product_discovery_settings` | Set the Default Catalog on Product Discovery Settings (`/lightning/setup/ProductDiscoverySettings/home`) via JS shadow-DOM traversal; `prepare_pricing_discovery` runs it with `project__custom__qb` or `project__custom__mfg` on |
 
 ## Prerequisites
 
@@ -140,7 +140,7 @@ With `ORG_ALIAS`, the suites log in through `sf org open --url-only`, whose fron
 
 The four optional toggles are available but off by default: no Settings metadata type exposes them, and builds leave them off. Partial Search applies only after a full index rebuild and only to Product Code and Product SKU when they are searchable, which the default index configuration doesn't set. Price Book Filtering hides catalog products with no entry in the transaction's price book. The cache needs Data Translation off. List Price from Cache needs the cache on and reads list prices from the cache instead of the pricing procedure. The suite never turns a toggle off.
 
-Index and Search is off by default too. With the `index_and_search` flag on, `prepare_pricing_discovery` also makes Product Code and SKU searchable (`datasets/search_index/productsearch.json`) before the build's index rebuild (its step 4). Product Discovery then reads the index, so products loaded or edited after that don't appear until the index is rebuilt. See `datasets/search_index/README.md`.
+Index and Search is off by default too. With the `index_and_search` flag on, `prepare_pricing_discovery` also makes Product Code and SKU searchable (`datasets/search_index/productsearch.json`) before the build's index rebuild (its step 5). Product Discovery then reads the index, so until the index is rebuilt again, products loaded later don't appear and edited ones are found only by their old values. See `datasets/search_index/README.md`.
 
 ## Implementation Notes
 
@@ -190,7 +190,7 @@ All tests detect current state before making changes:
 | `enable_constraints_settings` | `prepare_constraints` | Step 5 (when `constraints_data` is true) |
 | `configure_revenue_settings` | `prepare_rlm_org` | Step 26 (via `prepare_revenue_settings`) |
 | `configure_core_pricing_setup` | `prepare_rlm_org` | Step 26 (via `prepare_revenue_settings`, step 3) |
-| `configure_product_discovery_settings` | `prepare_rlm_org` | Via `prepare_pricing_discovery`, step 2 (gated by `project__custom__qb`; `index_and_search` from `project__custom__index_and_search`) |
+| `configure_product_discovery_settings` | `prepare_rlm_org` | Via `prepare_pricing_discovery`, step 2, or step 3 with `default_catalog: Badger Equipment` when `project__custom__mfg` is on and `project__custom__badger` is on or `project__custom__qb` is off (`index_and_search` from `project__custom__index_and_search`) |
 
 ## Generated Output
 

@@ -1,4 +1,4 @@
-"""Turn on the Document Generation controls that have no API, in a browser.
+"""Turn on three Document Generation controls in a browser.
 
 Three switches in Setup: Document Builder (Revenue Settings), then Design Document Templates and
 Document Templates Export (General Settings). Required before deploy_post_docgen when the org does

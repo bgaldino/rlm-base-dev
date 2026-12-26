@@ -129,7 +129,7 @@ class PermissionSetDependencies(unittest.TestCase):
 
     def test_number_of_pairs(self):
         """The test below reads the tables, so a deleted or moved row would pass it. Update with them."""
-        self.assertEqual(sum(map(len, cpd.REQUIRES.values())), 79)
+        self.assertEqual(sum(map(len, cpd.REQUIRES.values())), 80)
         self.assertEqual(sum(map(len, cpd.REQUIRES_READ_ONLY.values())), 13)
 
     def test_every_pair_in_the_tables(self):
@@ -155,6 +155,9 @@ class PermissionSetDependencies(unittest.TestCase):
         self.assertEqual(check(perm("BillingBatchScheduler", allowRead=True, viewAllRecords=True)), [])
         found = check(perm("UsageEntitlementAccount", allowRead=True))
         self.assertEqual([m for m in found if "Contract" in m], [])
+        # The platform wants one of Account, Contract and BindingObjectCustomExt; the tables can't say that.
+        self.assertEqual(cpd.REQUIRES["BindingObjectRateCardEntry"], ("RateCardEntry",))
+        self.assertEqual(len(check(perm("BindingObjectRateCardEntry", allowRead=True))), 1)
 
     def test_deleted_and_untracked_files_are_handled(self):
         ps = "p.permissionset-meta.xml"

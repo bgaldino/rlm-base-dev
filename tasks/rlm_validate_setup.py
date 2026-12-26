@@ -39,7 +39,8 @@ from typing import Any, Dict, List, Optional, Tuple
 # Import repo `tasks.*` before cumulusci: its project_config empties tasks.__path__, so a later `tasks.soql_utils` import fails.
 from tasks.setup_ui_utils import PYTHON_VARIABLE, READY, check_setup_ui, how_to_set_up, install_setup_ui
 from tasks.soql_utils import option_flag
-from scripts.sf_errors import sf_error_detail
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "scripts"))
+from sf_errors import sf_error_detail  # noqa: E402
 
 try:
     from cumulusci.core.exceptions import TaskOptionsError

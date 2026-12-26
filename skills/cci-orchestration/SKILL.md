@@ -10,7 +10,7 @@ metadata:
   title: "CCI Orchestration"
   router: "Work with CCI tasks/flows/CLI, or clean expired orgs and stale SF auth; write a Python CCI task class (`cci-orchestration/references/custom-task-authoring.md`)"
   index_note: "Python tasks: `cci-orchestration/references/custom-task-authoring.md`"
-  version: "2.1.2"
+  version: "2.2.0"
   writes_org: "true"
   min_door: "knowledge"
   full_doors: "build"
@@ -226,15 +226,8 @@ anchors: they are the `sets` of `config/access_catalog.yml`, which a step names 
 
 ### 5. Tasks (`tasks`)
 
-Custom task definitions use this naming convention:
-- `insert_qb_{plan}_data` / `insert_quantumbit_{plan}_data` — load a data plan
-- `delete_qb_{plan}_data` / `delete_quantumbit_{plan}_data` — delete plan data
-- `extract_qb_{plan}_data` — extract from org to CSV
-- `test_qb_{plan}_idempotency` — idempotency test
-- `activate_{thing}` — run Apex activation script
-- `deploy_*` — deploy metadata bundles
-- `refresh_dt_*` — refresh decision tables
-- `manage_*` — comprehensive management tasks (list, query, activate, etc.)
+Name a new task by its job, such as `insert_`, `delete_`, `extract_`, `activate_` or `refresh_dt_`: see the
+[naming convention](references/project-configuration.md#task-names).
 
 Every task must have a `group` and `description`. The `class_path` points to
 either a built-in CCI class or a custom class in `tasks/`.
@@ -245,7 +238,7 @@ either a built-in CCI class or a custom class in `tasks/`.
 ### 6. Flows (`flows`)
 
 Flows are organized as a hierarchy. The main entry point is `prepare_rlm_org`
-(36 steps, numbered 1-38; there is no step 31 or 34), which calls sub-flows:
+(37 steps, numbered 1-38, no 34), which calls sub-flows:
 
 ```
 prepare_rlm_org
@@ -255,14 +248,14 @@ prepare_rlm_org
 ├── 4. prepare_payments
 ├── 5. deploy_full (force-app/main/default)
 ├── 6. prepare_price_adjustment_schedules
-├── 7. prepare_quantumbit (build support, tools [utils], approvals, QB metadata)
-├── 8. prepare_product_data (qb product images, PCM with their URLs, Q3, org-default configurator flow)
-├── 9. prepare_pricing_data (pricing reload in place, CPI price revision data)
+├── 7. prepare_quantumbit (build support, tools [utils], approvals, brand)
+├── 8. prepare_product_data (qb product images, PCM with their URLs, Q3, org-default configurator flow, then mfg images and PCM [mfg])
+├── 9. prepare_pricing_data (pricing reload in place, CPI price revision data, mfg pricing [mfg])
 ├── 10. prepare_docgen
 ├── 11. prepare_dro
 ├── 12. prepare_tax
 ├── 13. prepare_billing
-├── 14. prepare_collections [child steps gated on collections]
+├── 14. prepare_collections [gated on collections]
 ├── 15. prepare_analytics
 ├── 16. prepare_clm
 ├── 17. prepare_rating (reload in place + activate for rating+rates)
@@ -276,18 +269,19 @@ prepare_rlm_org
 ├── 25. prepare_guidedselling
 ├── 26. prepare_revenue_settings
 ├── 27. prepare_pricing_discovery (last step starts the PCM catalog search index build, async)
-├── 28. prepare_large_stx [child steps gated on large_stx]
-├── 29. prepare_personas [child steps gated on personas]
-├── 30. prepare_ux [child steps gated on ux]
+├── 28. prepare_large_stx [gated on large_stx]
+├── 29. prepare_personas [gated on personas]
+├── 30. prepare_manufacturing [gated on mfg_core; mfg context plan and fulfillment data on mfg; document templates on mfg_docgen]
+├── 31. prepare_ux [gated on ux]
 ├── 32. prepare_scratch (scratch-only Account, Contact, BillingAccount data)
 ├── 33. refresh_all_decision_tables
 ├── 35. purge_recycle_bin (scratch orgs only)
-├── 36. prepare_mcp [child steps gated on mcp; custom server on mcp_custom_server]
+├── 36. prepare_mcp [gated on mcp; custom server on mcp_custom_server]
 ├── 37. stamp_git_commit
 └── 38. wait_for_org_readiness (waits for the async work of steps 27 and 33)
 ```
 
-`[child steps gated on <flag>]` means the flag turns that sub-flow's work off, but
+`[gated on <flag>]` means the flag turns that sub-flow's work off, but
 the gate lives on the sub-flow's own `task:` steps. The `prepare_rlm_org` step that
 calls it carries no `when:` — CCI would discard one there.
 
@@ -399,7 +393,7 @@ and `<sf_alias_or_username>` with `sf`. Two writes belong here:
   aliases/defaults, or residual `.sf`/`.sfdx` files. Drives `scripts/ai/org_cleanup.py`.
 - `references/custom-task-authoring.md` — read before writing Python CCI tasks.
 - [`project-configuration.md`](references/project-configuration.md) — this project's scratch org configs, common flags, YAML
-  anchors and custom task classes by category.
+  anchors, task names and custom task classes by category.
 - `references/common-workflows.md` — command recipes for the usual tasks and flows.
 - `references/tasks-reference.md`, `references/flows-reference.md`, `references/feature-flags.md` — generated
   task, flow, and feature-flag references; regenerate after configuration edits.

@@ -1,7 +1,8 @@
 *** Settings ***
 Documentation     Enable CRM Analytics via the Analytics Getting Started page
-...               (InsightsSetupGettingStarted/home). Required for the rating data
-...               processing engine in Release 262+. The old InsightsSetupSettings VF
+...               (InsightsSetupGettingStarted/home). Data Pipelines, which the usage summary
+...               jobs need, is a separate setting: deploy_post_analytics_settings turns it on.
+...               The old InsightsSetupSettings VF
 ...               iframe page was removed in Summer '26; full CRM Analytics enablement
 ...               is now the required step. Idempotent: if already enabled, skips the click.
 Library           ../../resources/AnalyticsSetupHelper.py

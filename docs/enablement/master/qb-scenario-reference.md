@@ -254,7 +254,7 @@ Source: `datasets/sfdmu/qb/en-US/qb-rating/` (policies and grants on each PUR: `
 
 ## 7. CML Constraint Models (2 imported, 2 active)
 
-`prepare_constraints` imports two CML constraint models and activates both against the QB catalog — **Server2** (hardware) and **QuantumBitBundle** (software). See `datasets/constraints/README.md` → "QuantumBitBundle".
+With the default flags, `prepare_constraints` imports two CML constraint models and activates both against the QB catalog — **Server2** (hardware) and **QuantumBitBundle** (software). See `datasets/constraints/README.md` → "QuantumBitBundle".
 
 ### QuantumBitBundle (61 ESC records = 33 Type + 28 Port, 33 products) — ACTIVE software model
 
@@ -423,7 +423,7 @@ Source: `datasets/sfdmu/scratch_data/Account.csv` + `Contact.csv` + `BillingAcco
 
 ## 16. `prepare_rlm_org` Build Flow Summary
 
-The full 36-step build process is documented at `docs/guides/prepare-rlm-org-build-guide.md`. Phases:
+The full 37-step build process is documented at `docs/guides/prepare-rlm-org-build-guide.md`. Phases:
 
 1. **Foundation (1–3):** PSL/PSG assignment, context definition extension, decision tables, expression sets (deactivate)
 2. **Metadata Deployment (4–7):** Payments site, deploy_full, price adjustment schedule activation, QuantumBit metadata
@@ -431,7 +431,7 @@ The full 36-step build process is documented at `docs/guides/prepare-rlm-org-bui
 4. **Business Process Configuration (10–17):** DocGen, DRO, Tax, Billing, Collections, Analytics, CLM, Rating
 5. **Expression Sets & Permissions (18–23):** Approval context mappings, expression set activation (active, with the approval pricing steps), TSO permissions, procedure plans, PRM, Agentforce
 6. **Constraints & Guided Selling (24–25):** `prepare_constraints` (metadata + CML imports), guided selling
-7. **Final Configuration & Personalization (26–32):** Revenue settings, pricing discovery, search index rebuild, large STX, personas, UX assembly, scratch seed data
+7. **Final Configuration & Personalization (26–32):** Revenue settings, pricing discovery, search index rebuild, large STX, personas, manufacturing core (off by default), UX assembly, scratch seed data
 8. **Finalization (33–38):** Decision table refresh, Recycle Bin purge, optional MCP surface setup (`mcp` flag), git commit stamp, readiness wait
 
 Critical feature flags driving the flow:

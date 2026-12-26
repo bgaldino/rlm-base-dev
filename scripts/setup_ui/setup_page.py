@@ -1,4 +1,4 @@
-"""A signed-in browser on Salesforce Setup pages, for settings that have no API (Playwright).
+"""A signed-in browser on Salesforce Setup pages, for settings the build does not deploy (Playwright).
 
 One module per Setup step (``enable_document_builder.py``) says which controls to turn on; this one
 holds what every step needs: starting the browser, signing in, finding, reading and clicking a
