@@ -628,19 +628,16 @@ For Infinitech: their finance team requires audit trails on all price modificati
 
 > **Version:** introduced 260 (Spring '26) · available 260+ · *Scenario step: Operations 6* · ✨ **New in 260** (lifts a prior limitation)
 
-**260 lifts a prior packaging limitation:** before Spring '26, pricing recipes, decision tables, and context definitions could be packaged for promotion between orgs (sandbox → UAT → production), but **Procedure Plans could not**. The master PDF dated 2026-01-15 still contains an outdated note saying "You can't migrate Procedure Plans from one org to another" (master PDF p 342) — release notes confirm 260 GA removes that restriction.
+**Procedure Plans can be packaged** and moved between orgs (sandbox → UAT → production) alongside the pricing metadata already packageable [Help: `ind.pricing_export_and_import_procedure_plans.htm`]. The master PDF dated 2026-01-15 still contains a note saying "You can't migrate Procedure Plans from one org to another" (master PDF p 342); the Help article supersedes it.
 
 ### What's now packageable
 
-- Pricing recipes
-- Decision tables
-- Context definitions
-- Pricing procedures
-- **Procedure Plans (NEW IN 260)**
+- Pricing recipes, decision tables, context definitions and pricing procedures. Exporting a recipe packages the decision tables and discovery procedures mapped to it [Help: `ind.pricing_considerations_for_importing_and_exporting_pricing_data.htm`]
+- **Procedure Plans (NEW IN 260)**, as a Procedure Plan Definition component [Help: `ind.pricing_export_and_import_procedure_plans.htm`]
 
 ### Walkthrough
 
-Before step 1, package, export and import the plan's dependencies in this order: context definitions, then decision tables, then the pricing procedure. They do not travel with the plan, and the minimum API version is 66.0 [Help: `ind.pricing_export_and_import_procedure_plans.htm`].
+Deploying and using the package needs the Revenue Cloud Advanced license and the Procedure Plan Access and Salesforce Pricing Design Time permissions [Help: `ind.pricing_export_and_import_procedure_plans.htm`]. Before step 1, package, export and import the plan's dependencies in this order: context definitions, then decision tables, then the pricing procedure; import the pricing recipes before the procedure too [Help: `ind.pricing_considerations_for_importing_and_exporting_pricing_data.htm`]. They do not travel with the plan, and the minimum API version is 66.0 [Help: `ind.pricing_export_and_import_procedure_plans.htm`].
 
 1. From Setup → Package Manager → New, name the package and note the name [Help: `ind.pricing_export_and_import_procedure_plans.htm`]. Quick Find on one 264 scratch build did not list Package Manager, so find where your org offers it before the session [Measured: 2026-12-24, 264, Enterprise scratch build]
 2. On the Components tab, click Add, select the component type **Procedure Plan Definition** and add the plan [Help: `ind.pricing_export_and_import_procedure_plans.htm`]
