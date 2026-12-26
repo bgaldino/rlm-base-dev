@@ -396,7 +396,7 @@ class FailingTransport:
         pass
 
     def soql(self, _q):
-        raise V.DecisionTableClientError("EPC_PAPI_PROD_DETAILS_008: limit")
+        raise V.SfRestError("EPC_PAPI_PROD_DETAILS_008: limit")
 
 
 saved = V.Transport

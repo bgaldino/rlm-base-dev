@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """CML helper CLI: report model size, push a model, scaffold a test model.
 
-Reuses the ``sf``-CLI transport of ``scripts/expression_sets`` (no access token is
+Every request goes through the ``sf`` CLI with ``scripts/sf_rest.py`` (no access token is
 handled). ``--target-org`` is the SF CLI alias or username, never the CCI alias.
 Shipped models (``datasets/constraints/``) go through the CCI tasks
 (``import_cml`` and ``prepare_constraints``); this tool is for everything else:
@@ -29,14 +29,9 @@ import sys
 import unicodedata
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from scripts.expression_sets._client import (  # noqa: E402
-    ExpressionSetClientError,
-    Transport,
-    _run_sf,
-    eprint,
-    soql_literal,
-)
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from sf_rest import SfRestError, Transport, eprint, run_sf  # noqa: E402
+from soql_literal import soql_text  # noqa: E402
 
 DEFAULT_CONTEXT = "RLM_SalesTransactionContext"
 
@@ -59,7 +54,7 @@ def constraint_versions(t, api_name=None):
     """Every constraint-model version: ExpressionSet id, version id, state."""
     where = "ExpressionSet.UsageType = 'Constraint'"
     if api_name:
-        where += f" AND ExpressionSet.ApiName = '{soql_literal(api_name)}'"
+        where += f" AND ExpressionSet.ApiName = '{soql_text(api_name)}'"
     return t.soql(
         "SELECT Id, ApiName, VersionNumber, IsActive, ExpressionSetId, ExpressionSet.ApiName "
         f"FROM ExpressionSetVersion WHERE {where} ORDER BY ExpressionSet.ApiName, VersionNumber"
@@ -68,9 +63,9 @@ def constraint_versions(t, api_name=None):
 
 def esdv_id(t, version):
     rows = t.soql("SELECT Id FROM ExpressionSetDefinitionVersion "
-                  f"WHERE DeveloperName = '{soql_literal(version['ApiName'])}'")
+                  f"WHERE DeveloperName = '{soql_text(version['ApiName'])}'")
     if not rows:
-        raise ExpressionSetClientError(f"no ExpressionSetDefinitionVersion {version['ApiName']}")
+        raise SfRestError(f"no ExpressionSetDefinitionVersion {version['ApiName']}")
     return rows[0]["Id"]
 
 
@@ -84,9 +79,9 @@ def read_model(t, version):
     """
     path = (f"/services/data/v{t.api_version}/sobjects/ExpressionSetDefinitionVersion/"
             f"{esdv_id(t, version)}/ConstraintModel")
-    res = _run_sf(["api", "request", "rest", path, "--target-org", t.target_org], timeout=120)
+    res = run_sf(["api", "request", "rest", path, "--target-org", t.target_org], timeout=120)
     if res.returncode != 0:
-        raise ExpressionSetClientError(f"reading the model failed: {(res.stdout or res.stderr)[:300]}")
+        raise SfRestError(f"reading the model failed: {(res.stdout or res.stderr)[:300]}")
     # the CLI appends one newline to the printed body
     return res.stdout[:-1] if res.stdout.endswith("\n") else res.stdout
 
@@ -109,7 +104,7 @@ def _set_status(t, path, status):
     """PATCH the version status; the resource can answer 200 with success false."""
     res = t.connect("PATCH", path, {"status": status})
     if isinstance(res, dict) and res.get("success") is False:
-        raise ExpressionSetClientError(f"setting status {status} reported failure: {json.dumps(res)[:400]}")
+        raise SfRestError(f"setting status {status} reported failure: {json.dumps(res)[:400]}")
 
 
 def push_model(t, version, model_bytes):
@@ -124,9 +119,9 @@ def push_model(t, version, model_bytes):
     stored = read_model(t, version)
     active = t.soql(f"SELECT IsActive FROM ExpressionSetVersion WHERE Id = '{version['Id']}'")
     if stored.strip() != model_bytes.decode("utf-8").strip():
-        raise ExpressionSetClientError("stored model differs from the file after push")
+        raise SfRestError("stored model differs from the file after push")
     if not (active and active[0]["IsActive"]):
-        raise ExpressionSetClientError("version is not active after push")
+        raise SfRestError("version is not active after push")
 
 
 def save_previous(t, version, path):
@@ -145,7 +140,7 @@ def save_previous(t, version, path):
 def cmd_push(t, args):
     versions = constraint_versions(t, args.api_name)
     if not versions:
-        raise ExpressionSetClientError(f"no constraint model named {args.api_name}")
+        raise SfRestError(f"no constraint model named {args.api_name}")
     version = next((v for v in versions if v["IsActive"]), versions[-1])
     version["_esdv"] = esdv_id(t, version)
     data = Path(args.file).read_bytes()
@@ -171,7 +166,7 @@ _RELATION = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")  # a CML identifier: letters, 
 def _no_unknown(obj, allowed, what):
     extra = sorted(set(obj) - allowed)
     if extra:
-        raise ExpressionSetClientError(f"{what} has unknown keys {extra}; it reads only {sorted(allowed)}")
+        raise SfRestError(f"{what} has unknown keys {extra}; it reads only {sorted(allowed)}")
 
 
 def _plain_text(value, what):
@@ -181,27 +176,27 @@ def _plain_text(value, what):
     accents, a blank-looking letter such as U+3164)."""
     if not isinstance(value, str) or not value or value != value.strip() \
             or any(unicodedata.category(ch) in ("Cc", "Cf", "Zl", "Zp") for ch in value):
-        raise ExpressionSetClientError(
+        raise SfRestError(
             f"{what} must be a non-empty string with no leading or trailing whitespace and no control, "
             f"format, line separator or paragraph separator characters")
 
 
 def _default_in(value, values, what):
     if not isinstance(value, str) or value not in values:
-        raise ExpressionSetClientError(f"{what} default must be one of its values {values}")
+        raise SfRestError(f"{what} default must be one of its values {values}")
 
 
 def validate_spec(spec):
     if not isinstance(spec, dict):
-        raise ExpressionSetClientError("spec must be a JSON object")
+        raise SfRestError("spec must be a JSON object")
     _no_unknown(spec, {"prefix", "attrs", "products", "context"}, "spec")
     for key in ("prefix", "attrs", "products"):
         if not spec.get(key):
-            raise ExpressionSetClientError(f"spec needs a non-empty '{key}'")
+            raise SfRestError(f"spec needs a non-empty '{key}'")
     if not isinstance(spec["attrs"], list) or not isinstance(spec["products"], list):
-        raise ExpressionSetClientError("'attrs' and 'products' must be lists")
+        raise SfRestError("'attrs' and 'products' must be lists")
     if not all(isinstance(x, dict) for x in spec["attrs"]) or not all(isinstance(x, dict) for x in spec["products"]):
-        raise ExpressionSetClientError("'attrs' and 'products' entries must be objects")
+        raise SfRestError("'attrs' and 'products' entries must be objects")
     _plain_text(spec["prefix"], "'prefix'")
     if "context" in spec:
         _plain_text(spec["context"], "'context'")
@@ -209,50 +204,50 @@ def validate_spec(spec):
     for a in spec["attrs"]:
         _no_unknown(a, {"dev", "values", "label", "required", "default"}, "attr")
         if not isinstance(a.get("dev"), str) or not a["dev"]:
-            raise ExpressionSetClientError("each attr needs a string 'dev'")
+            raise SfRestError("each attr needs a string 'dev'")
         if not isinstance(a.get("values"), list) or not a["values"] \
                 or not all(isinstance(v, str) and v for v in a["values"]):
-            raise ExpressionSetClientError(f"attr '{a['dev']}' needs 'values': a non-empty list of non-empty strings")
+            raise SfRestError(f"attr '{a['dev']}' needs 'values': a non-empty list of non-empty strings")
         if "label" in a:
             _plain_text(a["label"], f"attr '{a['dev']}' label")
         for v in a["values"]:
             _plain_text(v, f"attr '{a['dev']}' value")
         if len({v.casefold() for v in a["values"]}) != len(a["values"]):
-            raise ExpressionSetClientError(f"attr '{a['dev']}' values must be unique (case-insensitive)")
+            raise SfRestError(f"attr '{a['dev']}' values must be unique (case-insensitive)")
         if "required" in a and not isinstance(a["required"], bool):
-            raise ExpressionSetClientError(f"attr '{a['dev']}' required must be true or false")
+            raise SfRestError(f"attr '{a['dev']}' required must be true or false")
         if "default" in a:
             _default_in(a["default"], a["values"], f"attr '{a['dev']}'")
         if not _DEVNAME.fullmatch(f"{safe}_{a['dev']}" if safe else "") or not _DEVNAME.fullmatch(f"CM_{safe}"):
-            raise ExpressionSetClientError(
+            raise SfRestError(
                 f"prefix '{spec['prefix']}' and attr '{a['dev']}' do not make a valid developer name "
                 "(letters, digits and single '_'; start with a letter; no trailing '_'); "
                 "the prefix must also contain a letter or digit")
     if len({a["dev"].casefold() for a in spec["attrs"]}) != len(spec["attrs"]):
-        raise ExpressionSetClientError("attr 'dev' values must be unique (case-insensitive)")
+        raise SfRestError("attr 'dev' values must be unique (case-insensitive)")
     for p in spec["products"]:
         _no_unknown(p, {"name", "tag", "price", "overrides", "components"}, "product")
         _plain_text(p.get("name"), "product 'name'")
         if not isinstance(p.get("tag"), str) or not _RELATION.fullmatch(p["tag"]) or p["tag"].lower() in _RESERVED:
-            raise ExpressionSetClientError(
+            raise SfRestError(
                 f"product '{p['name']}' needs a 'tag' that is an ASCII CML identifier "
                 f"(letters, digits, '_'; no leading digit; not a reserved word {sorted(_RESERVED)})")
         if "price" in p and (isinstance(p["price"], bool) or not isinstance(p["price"], (int, float))
                              or not 0 <= p["price"] < 1e15):
-            raise ExpressionSetClientError(f"product '{p['name']}' price must be a number from 0 up to, not including, 1e15")
+            raise SfRestError(f"product '{p['name']}' price must be a number from 0 up to, not including, 1e15")
     if len({p["name"].casefold() for p in spec["products"]}) != len(spec["products"]):
-        raise ExpressionSetClientError("product names must be unique (case-insensitive)")
+        raise SfRestError("product names must be unique (case-insensitive)")
     values = {a["dev"]: a["values"] for a in spec["attrs"]}
     for p in spec["products"]:
         ov = p.get("overrides", {})
         if not isinstance(ov, dict) or not all(isinstance(v, dict) for v in ov.values()):
-            raise ExpressionSetClientError(f"'overrides' of '{p['name']}' must be an object of objects")
+            raise SfRestError(f"'overrides' of '{p['name']}' must be an object of objects")
         if set(ov) - set(values):
-            raise ExpressionSetClientError(f"'overrides' of '{p['name']}' name unknown attrs: {sorted(set(ov) - set(values))}")
+            raise SfRestError(f"'overrides' of '{p['name']}' name unknown attrs: {sorted(set(ov) - set(values))}")
         for dev, o in ov.items():
             _no_unknown(o, {"required", "default"}, f"override '{dev}' of '{p['name']}'")
             if "required" in o and not isinstance(o["required"], bool):
-                raise ExpressionSetClientError(f"override '{dev}' of '{p['name']}': required must be true or false")
+                raise SfRestError(f"override '{dev}' of '{p['name']}': required must be true or false")
             if "default" in o:
                 _default_in(o["default"], values[dev], f"override '{dev}' of '{p['name']}'")
     _validate_components(spec)
@@ -264,29 +259,29 @@ def _validate_components(spec):
     for p in spec["products"]:
         comps = p.get("components", [])
         if not isinstance(comps, list):
-            raise ExpressionSetClientError(f"'components' of '{p['name']}' must be a list")
+            raise SfRestError(f"'components' of '{p['name']}' must be a list")
         if comps and "." in p["name"]:
-            raise ExpressionSetClientError(f"'{p['name']}' has components, so its name cannot contain '.'")
+            raise SfRestError(f"'{p['name']}' has components, so its name cannot contain '.'")
         seen = set()
         for c in comps:
             if not isinstance(c, dict) or not isinstance(c.get("relation"), str) or not c["relation"] \
                     or not isinstance(c.get("child"), str) or c["child"] not in names:
-                raise ExpressionSetClientError(
+                raise SfRestError(
                     f"component of '{p['name']}' needs a string 'relation' and a 'child' naming a product in the spec")
             if set(c) - {"child", "relation"}:
-                raise ExpressionSetClientError(
+                raise SfRestError(
                     f"component of '{p['name']}' has unknown keys {sorted(set(c) - {'child', 'relation'})}; only 'child' and 'relation' are read")
             if not _RELATION.fullmatch(c["relation"]) or c["relation"].lower() in _RESERVED:
-                raise ExpressionSetClientError(
+                raise SfRestError(
                     f"relation '{c['relation']}' of '{p['name']}' is not an ASCII CML identifier "
                     f"(letters, digits, '_'; no leading digit; not a reserved word {sorted(_RESERVED)})")
             if "." in c["child"]:
-                raise ExpressionSetClientError(
+                raise SfRestError(
                     f"component child '{c['child']}' of '{p['name']}' cannot contain '.' (ids are keyed parent.relation.child)")
             if c["child"] == p["name"]:
-                raise ExpressionSetClientError(f"'{p['name']}' cannot be its own component")
+                raise SfRestError(f"'{p['name']}' cannot be its own component")
             if c["relation"].lower() in seen:
-                raise ExpressionSetClientError(
+                raise SfRestError(
                     f"'{p['name']}' has two components under relation '{c['relation']}'; "
                     "the tool allows one child per relation, compared ignoring case (more than one is unmeasured)")
             seen.add(c["relation"].lower())
@@ -302,7 +297,7 @@ def _validate_components(spec):
             node, it = stack[-1]
             for nxt in it:
                 if colour.get(nxt) == 1:
-                    raise ExpressionSetClientError(f"components of '{nxt}' form a cycle")
+                    raise SfRestError(f"components of '{nxt}' form a cycle")
                 if nxt not in colour:
                     colour[nxt] = 1
                     stack.append((nxt, iter(graph.get(nxt, ()))))
@@ -315,14 +310,14 @@ def _validate_components(spec):
 def _one(t, soql, what):
     rows = t.soql(soql)
     if not rows:
-        raise ExpressionSetClientError(f"{what} not found")
+        raise SfRestError(f"{what} not found")
     return rows[0]["Id"]
 
 
 def _create(t, obj, rec):
     r = t.sobject("POST", obj, None, rec)
     if not (isinstance(r, dict) and r.get("success")):
-        raise ExpressionSetClientError(f"create {obj} failed: {r}")
+        raise SfRestError(f"create {obj} failed: {r}")
     return r["id"]
 
 
@@ -339,7 +334,7 @@ def cmd_scaffold(t, args):
     pre = spec["prefix"]
     pb = _one(t, "SELECT Id FROM Pricebook2 WHERE IsStandard = true", "standard price book")
     ctx = _one(t, f"SELECT Id FROM ContextDefinition WHERE DeveloperName = "
-                  f"'{soql_literal(spec.get('context', DEFAULT_CONTEXT))}'", "context definition")
+                  f"'{soql_text(spec.get('context', DEFAULT_CONTEXT))}'", "context definition")
     rel = None  # a bundle relation needs this type; look it up before anything is created
     if any(p.get("components") for p in spec["products"]):
         rel = _one(t, "SELECT Id FROM ProductRelationshipType WHERE Name = "
@@ -361,7 +356,7 @@ def cmd_scaffold(t, args):
 
 def _build(t, spec, ids, pb, ctx, psm, rel=None):
     if rel is None and any(p.get("components") for p in spec["products"]):
-        raise ExpressionSetClientError("components need the bundle relationship type id (rel)")
+        raise SfRestError("components need the bundle relationship type id (rel)")
     pre = spec["prefix"]
     safe = re.sub(r"[^A-Za-z0-9]+", "_", pre).strip("_")  # for API and developer names
     cls = ids["classification"] = _create(t, "ProductClassification", {
@@ -457,7 +452,7 @@ def main(argv=None):
     args = p.parse_args(argv)
     try:
         return args.fn(Transport(args.target_org), args)
-    except ExpressionSetClientError as exc:
+    except SfRestError as exc:
         eprint(str(exc))
         return 1
 

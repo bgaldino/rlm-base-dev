@@ -39,8 +39,9 @@ from pathlib import Path
 from typing import Any, Dict, List
 
 REPO = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(REPO))
-from scripts.decision_tables._client import DecisionTableClientError, Transport, soql_literal  # noqa: E402
+sys.path.insert(0, str(REPO / "scripts"))
+from sf_rest import SfRestError, Transport  # noqa: E402
+from soql_literal import soql_text  # noqa: E402
 
 SHAPE_PLANS = {"qb": "datasets/sfdmu/qb/en-US/qb-pcm", "q3": "datasets/sfdmu/q3/en-US/q3-pcm",
                "mfg": "datasets/sfdmu/mfg/en-US/mfg-pcm"}
@@ -276,7 +277,7 @@ def audit_fields(products: List[Dict[str, Any]]) -> List[str]:
 def capture(t: Transport, skus: List[str]) -> Dict[str, Any]:
     found_ids: Dict[str, List[str]] = {}
     for i in range(0, len(skus), SOQL_BATCH):
-        chunk = ",".join(f"'{soql_literal(s)}'" for s in skus[i:i + SOQL_BATCH])
+        chunk = ",".join(f"'{soql_text(s)}'" for s in skus[i:i + SOQL_BATCH])
         for r in t.soql(f"SELECT Id, StockKeepingUnit FROM Product2 WHERE StockKeepingUnit IN ({chunk}) "
                         "ORDER BY StockKeepingUnit, Id"):
             found_ids.setdefault(r["StockKeepingUnit"], []).append(r["Id"])
@@ -286,7 +287,7 @@ def capture(t: Transport, skus: List[str]) -> Dict[str, Any]:
     ids = {s: v[0] for s, v in found_ids.items() if len(v) == 1}
     prices: Dict[str, Dict[str, float]] = {}
     for i in range(0, len(skus), SOQL_BATCH):
-        chunk = ",".join(f"'{soql_literal(s)}'" for s in skus[i:i + SOQL_BATCH])
+        chunk = ",".join(f"'{soql_text(s)}'" for s in skus[i:i + SOQL_BATCH])
         for r in t.soql("SELECT Product2.StockKeepingUnit, ProductSellingModel.Name, "
                         "ProductSellingModel.SellingModelType, CurrencyIsoCode, "
                         "UnitPrice FROM PricebookEntry WHERE Pricebook2.IsStandard = true AND IsActive = true "
@@ -308,7 +309,7 @@ def capture(t: Transport, skus: List[str]) -> Dict[str, Any]:
     refs.update({r["Id"]: r["Name"] for r in t.soql("SELECT Id, Name FROM ProductRelationshipType")})
     categories: Dict[str, List[Dict[str, Any]]] = {}
     for i in range(0, len(skus), SOQL_BATCH):
-        chunk = ",".join(f"'{soql_literal(s)}'" for s in skus[i:i + SOQL_BATCH])
+        chunk = ",".join(f"'{soql_text(s)}'" for s in skus[i:i + SOQL_BATCH])
         for r in t.soql("SELECT Product.StockKeepingUnit, ProductCategory.Code, ProductCategory.Catalog.Code, "
                         f"IsPrimaryCategory FROM ProductCategoryProduct WHERE Product.StockKeepingUnit IN ({chunk})"):
             cat = r.get("ProductCategory") or {}
@@ -426,8 +427,8 @@ def main(argv=None) -> int:
     if args.cmd == "capture":
         skus = sorted(set(args.sku)) if args.sku else shape_skus(args.shape)
         try:
-            view = {"shape": args.shape, **capture(Transport(args.target_org), skus)}
-        except DecisionTableClientError as exc:
+            view = {"shape": args.shape, **capture(Transport(args.target_org, terse=True, log_file=True), skus)}
+        except SfRestError as exc:
             print(f"capture failed: {exc}", file=sys.stderr)
             return 2
         Path(args.out).write_text(json.dumps(view, indent=1, sort_keys=True) + "\n", encoding="utf-8")

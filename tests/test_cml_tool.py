@@ -54,7 +54,7 @@ def test_cml_tool():
     r = Refusing()
     try:
         cml_tool.push_model(r, version, model)
-    except cml_tool.ExpressionSetClientError:
+    except cml_tool.SfRestError:
         pass
     else:
         raise AssertionError("failed deactivation accepted")
@@ -64,7 +64,7 @@ def test_cml_tool():
     stored["text"] = model.decode().replace("&", "&amp;").replace('"', "&quot;")
     try:
         cml_tool.push_model(FakeTransport(), version, model)
-    except cml_tool.ExpressionSetClientError:
+    except cml_tool.SfRestError:
         pass
     else:
         raise AssertionError("escaped read-back accepted")
@@ -150,7 +150,7 @@ def test_cml_tool():
         sp.write_text(_json.dumps(spec))
         try:
             cml_tool.cmd_scaffold(nt, argparse.Namespace(spec=str(sp), confirm=True, out=None))
-        except cml_tool.ExpressionSetClientError:
+        except cml_tool.SfRestError:
             pass
         else:
             raise AssertionError("missing relationship type accepted")
@@ -165,7 +165,7 @@ def test_cml_tool():
         sp.write_text(_json.dumps(spec))
         try:
             cml_tool.cmd_scaffold(np_, argparse.Namespace(spec=str(sp), confirm=True, out=None))
-        except cml_tool.ExpressionSetClientError:
+        except cml_tool.SfRestError:
             pass
         else:
             raise AssertionError("missing relationship type accepted")
@@ -173,7 +173,7 @@ def test_cml_tool():
     guard = Numbered()
     try:
         cml_tool._build(guard, spec, {"attrs": {}, "products": {}, "esc": {}}, "PB", "CTX", "PSM")
-    except cml_tool.ExpressionSetClientError:
+    except cml_tool.SfRestError:
         pass
     else:
         raise AssertionError("_build accepted components without rel")
@@ -222,7 +222,7 @@ def test_cml_tool():
                 {}):
         try:
             cml_tool.validate_spec(bad)
-        except cml_tool.ExpressionSetClientError:
+        except cml_tool.SfRestError:
             continue
         raise AssertionError(f"spec accepted: {bad}")
 
@@ -233,7 +233,7 @@ def test_cml_tool():
     assert time.time() - t0 < 2, "cycle check too slow"
     try:
         cml_tool.validate_spec(_diamonds(25, cycle=True))
-    except cml_tool.ExpressionSetClientError:
+    except cml_tool.SfRestError:
         pass
     else:
         raise AssertionError("cycle behind diamonds accepted")
@@ -268,7 +268,7 @@ def test_validate_spec_round7_refusals():
     for b in bad:
         try:
             cml_tool.validate_spec(b)
-        except cml_tool.ExpressionSetClientError:
+        except cml_tool.SfRestError:
             continue
         raise AssertionError(f"spec accepted: {b}")
     cml_tool.validate_spec(comp(relation="_my_parts2"))
@@ -388,7 +388,7 @@ def test_validate_spec_round8_refusals():
     for b, fragment in bad:
         try:
             cml_tool.validate_spec(b)
-        except cml_tool.ExpressionSetClientError as e:
+        except cml_tool.SfRestError as e:
             assert fragment in str(e), (fragment, str(e), b)
             continue
         raise AssertionError(f"spec accepted: {b}")
@@ -428,7 +428,7 @@ def test_bad_spec_writes_and_reads_nothing():
             w = Watch()
             try:
                 cml_tool.cmd_scaffold(w, argparse.Namespace(spec=str(sp), confirm=confirm, out=None))
-            except cml_tool.ExpressionSetClientError:
+            except cml_tool.SfRestError:
                 pass
             else:
                 raise AssertionError(f"bad spec accepted (confirm={confirm})")

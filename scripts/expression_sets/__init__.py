@@ -1,6 +1,6 @@
 """Expression Set tooling (standalone, CumulusCI-free; ``sf``-CLI transport).
 
-A self-contained, full-lifecycle toolkit for BRE Expression Sets (pricing /
+A full-lifecycle toolkit for BRE Expression Sets (pricing /
 discovery / rating / qualification procedures and constraint rules). It covers
 the whole lifecycle — inspect, export, trace, diff, and the guarded
 create/replace/overlay/activate/delete mutators — on the ``sf`` CLI transport,
@@ -8,10 +8,11 @@ so **no access token is ever handled or passed** (``--target-org`` is the *SF
 CLI* alias, e.g. ``rlm-base__beta``, never the CCI alias).
 
 Runs without CumulusCI. This package imports **nothing** from ``tasks/``; the
-toolkit is its own program over the ``sf`` CLI. The deactivate → mutate → recover
-state machine (``_engine``) and the version guards (``_guards``) are shared: the CCI
-task ``tasks/rlm_expression_set_connect.py`` imports both (they are stdlib-only),
-so the two surfaces run the same lifecycle code. Everything else is separate; the
+toolkit is its own program over the ``sf`` CLI, which it calls through
+``scripts/sf_rest.py``. The deactivate → mutate → recover state machine
+(``_engine``) and the version guards (``_guards``) are shared: the CCI task
+``tasks/rlm_expression_set_connect.py`` imports both (they are stdlib-only), so
+the two surfaces run the same lifecycle code. Everything else is separate; the
 validator is *vendored* here as ``_schema.py`` (a mirror of
 ``tasks/expression_set_schema.py``) rather than imported.
 
