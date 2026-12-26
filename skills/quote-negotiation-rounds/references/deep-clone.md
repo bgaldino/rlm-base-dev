@@ -188,6 +188,8 @@ to prefill more [Repo: `force-app/main/default/flows/RLM_Create_New_Quote.flow-m
 ships a variant that sets `PartnerAccountId` to the account's primary reseller and
 `RLM_Distributor_Account__c` to that reseller's primary distributor [Repo:
 `unpackaged/post_prm_pricing/flows/RLM_Create_New_Quote.flow-meta.xml`]; the two are otherwise identical.
+That variant runs with the user's own access, so its user needs `RLM_PRM_QuoteCreation` or `RLM_PRM_Pricing`
+[Repo: `unpackaged/post_prm_pricing/README.md`]. When a quote can't be created, both show the reason.
 [Open: whether Quote is offered as the target object of a standard Create a Record action on Opportunity.
 Check Setup > Object Manager > Opportunity > Buttons, Links, and Actions > New Action, with Contact or Case as
 the control; no Help article settles it.]
