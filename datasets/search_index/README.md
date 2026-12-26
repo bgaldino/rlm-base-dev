@@ -100,14 +100,6 @@ the org refuses Index and Search while it has no active index:
    applies `productsearch.json` (step 4) and rebuilds the index (step 5), which Partial Search
    and the new searchable fields need.
 
-A full rebuild soon after another can be refused with HTTP 412,
-"Wait at least 5 minutes between full index updates". It happened twice, almost 9 minutes after
-the request before it (2026-11-12); another time a rebuild 3 minutes after the last was accepted
-(2026-12-26). You can meet it when you rebuild by hand soon after a build, when you resume a
-build at step 27 soon after a rebuild by hand, or in a build with so few features on that steps
-10 to 26 take only a few minutes (they took about 20 or more in the builds measured). Wait a few
-minutes and run the rebuild, or resume the build, again.
-
 A partial Product Code or SKU (for example `SUPP` or `CMT-TKN`) then finds products in
 Product Discovery. What changes once Index and Search is on:
 
@@ -121,3 +113,11 @@ Product Discovery. What changes once Index and Search is on:
   and an `in` filter on Product Code is ignored without an error (it returns the
   whole catalog).
 - Turning Index and Search back off in Setup may not stick.
+
+A full rebuild soon after another can be refused with HTTP 412,
+"Wait at least 5 minutes between full index updates". It happened twice, almost 9 minutes after
+the request before it (2026-11-12); another time a rebuild 3 minutes after the last was accepted
+(2026-12-26). You can meet it when you rebuild by hand soon after a build, when you resume a
+build at step 27 soon after a rebuild by hand, or in a build with so few features on that steps
+10 to 26 take only a few minutes (they took about 20 or more in the builds measured). Wait a few
+minutes and run the rebuild, or resume the build, again.

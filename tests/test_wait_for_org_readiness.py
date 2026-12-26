@@ -695,7 +695,7 @@ class Polling(unittest.TestCase):
             self.assertIn(f"Default: {default}.", mod.WaitForOrgReadiness.task_options[option]["description"])
 
     def wait_for_index(self, *index_results, org_config=None):
-        """wait_for_search_index with its own options. The empty table list fails any read of the tables."""
+        """wait_for_search_index with its own options. The empty reply list fails any probe of the tables."""
         import yaml
         entry = yaml.safe_load((REPO / "cumulusci.yml").read_text())["tasks"]["wait_for_search_index"]
         self.assertEqual(entry["class_path"], "tasks.rlm_wait_for_org_readiness.WaitForOrgReadiness")
@@ -707,6 +707,7 @@ class Polling(unittest.TestCase):
         self.assertEqual([url.rsplit("/", 1)[1] for url in calls], ["query", "snapshots"])
         said = self.logger.info.call_args_list[-1].args[0]
         self.assertEqual(said, "[0s] Search index: FULL index build completed 2026-10-27T22:18:30.000Z.")
+        self.assertNotIn("ecision table", str(self.logger.info.call_args_list))
 
     def test_the_index_only_wait_polls_until_the_snapshot_is_active(self):
         first = [snapshots(log("IN_PROGRESS", None), status="NONE"),

@@ -221,7 +221,7 @@ the time `T0` (UTC) before the write.
   `rebuild_search_index`'s saved request time; `check_search_index_readiness` is not the wait, since a built
   org already reads Ready). It also waits on the flow's decision tables
   (through `RLM_DecisionTableManagerController`, which every build deploys), fails when
-  none of them is Active, and can hold or fail on an unrelated stale table: after an index-only PUT, run `wait_for_search_index`. The request time
+  none of them is Active, and can hold or fail on an unrelated stale table: if no data was loaded, use `wait_for_search_index`. The request time
   lives in the CCI org config, so it works on CCI orgs only [Repo: `tasks/rlm_wait_for_org_readiness.py`].
   Off CCI, poll the index build logs (the ones `check_search_index_readiness` reads)
   until no build is running and the newest build finished after the time you started the rebuild is COMPLETED on
