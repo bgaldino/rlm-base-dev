@@ -72,6 +72,21 @@ For a test or a demo; no build step does this. The job needs Data Pipelines ([ab
    sf data query -q "SELECT RebateProgramMember.Name, ProgramRebateType.Name, RebateProgramPayoutPeriod.Name, TotalQuantity, TotalTransactionAmount FROM RebateMemberProductAggregate" --target-org <sf_alias_or_username>
    ```
 
+## A period that loses its last journal keeps its old total
+
+**The job never resets a total to zero.** When the only eligible journal of a payout period is deleted, or its date is corrected into another period, the
+next run leaves the old period's total as it was. A moved journal is then counted in both periods. A period that still has a journal is recalculated
+correctly [Measured: 2026-12-26, 264, ent-mfg scratch: one journal moved, one deleted, both old totals kept].
+
+The nodes are those of Salesforce's own template "Aggregate by Member": all 31 match, by name, the list on
+[Trailhead](https://trailhead.salesforce.com/content/learn/modules/data-processing-engine-in-rebate-management/explore-the-cloned-dpe-definition).
+The template's settings inside each node cannot be read through the API, so those were not compared. The logic is kept as it came.
+
+After you delete or move a period's last journal, do one of these, then run the job. Both were run:
+
+- **Add a journal of 0 units and an amount of 0** for the same member, dated in the emptied period. The job sets the total to 0 and 0 on the same record.
+- **Delete the period's `RebateMemberProductAggregate` record.** The job does not create it again. Whether a payout that already uses the record stops this was not checked.
+
 ## Load order
 
 Deploy this bundle before loading `datasets/sfdmu/mfg/en-US/mfg-rebates`. That plan reads the definition by its developer name and links its rebate type to it.
