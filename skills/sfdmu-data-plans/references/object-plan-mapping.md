@@ -189,6 +189,8 @@ Product2 guided-selling field values are loaded as a separate decorator plan aft
 |---------|------------|-----------|-------|
 | Product2 | `StockKeepingUnit` | Update | Updates `RLM_Primary_Goal__c`, `RLM_Timeline__c`, and `RLM_Platform_Control__c` only; does not create products |
 
+`mfg-guidedselling-products` is the manufacturing counterpart: the same object, key and operation, on eight `RLM_MFG_` fields, after `mfg-pcm` and `deploy_post_manufacturing_guidedselling`.
+
 ## Standalone Plans
 
 | Plan | SObject | externalId | Operation |

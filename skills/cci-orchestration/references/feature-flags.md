@@ -3,7 +3,7 @@
 > **Auto-generated** by `scripts/ai/generate_cci_reference.py` from `cumulusci.yml`.  
 > Do not edit manually — re-run the script after changing `cumulusci.yml`.
 
-**53 feature flags**, **94 configuration values**, **30 YAML anchors** under `project.custom`.
+**54 feature flags**, **95 configuration values**, **31 YAML anchors** under `project.custom`.
 
 ---
 
@@ -49,6 +49,7 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 | `mfg_aaf` | `False` | 6 flow step(s) |
 | `mfg_core` | `False` | 6 flow step(s) |
 | `mfg_docgen` | `False` | 3 flow step(s) |
+| `mfg_guidedselling` | `False` | 4 flow step(s) |
 | `mfg_rebates` | `False` | 2 flow step(s) |
 | `payments` | `True` | 6 flow step(s) |
 | `pde` | `False` | — |
@@ -359,6 +360,13 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 - `prepare_manufacturing` step 9 → `deploy_post_manufacturing_docgen`
 - `prepare_manufacturing` step 10 → `fix_document_template_binaries`
 - `prepare_manufacturing` step 11 → `activate_mfg_docgen_templates`
+
+### `mfg_guidedselling` (default: `False`)
+
+- `prepare_guidedselling` step 6 → `deploy_post_manufacturing_guidedselling`
+- `prepare_guidedselling` step 7 → `assign_permission_sets`
+- `prepare_guidedselling` step 8 → `insert_mfg_guidedselling_products_data`
+- `prepare_guidedselling` step 9 → `configure_search_index`
 
 ### `mfg_rebates` (default: `False`)
 
@@ -688,6 +696,7 @@ Non-boolean scalar values under `project.custom` used as YAML anchors for contex
 | `mfg_aaf_dataset` | `datasets/sfdmu/mfg/en-US/mfg-aaf` |
 | `mfg_billing_dataset` | `datasets/sfdmu/mfg/en-US/mfg-billing` |
 | `mfg_dro_dataset` | `datasets/sfdmu/mfg/en-US/mfg-dro` |
+| `mfg_guidedselling_products_dataset` | `datasets/sfdmu/mfg/en-US/mfg-guidedselling-products` |
 | `mfg_pcm_dataset` | `datasets/sfdmu/mfg/en-US/mfg-pcm` |
 | `mfg_pricing_dataset` | `datasets/sfdmu/mfg/en-US/mfg-pricing` |
 | `mfg_rebates_dataset` | `datasets/sfdmu/mfg/en-US/mfg-rebates` |
@@ -940,6 +949,12 @@ These `project.custom` entries are YAML anchors (lists or maps) reused throughou
 *1 items:*
 
 - `RLM_MFG_AAF`
+
+### `ps_mfg_guidedselling`
+
+*1 items:*
+
+- `RLM_MFG_Guided_Selling`
 
 ### `ps_persona_sales_rep`
 

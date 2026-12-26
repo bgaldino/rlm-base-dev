@@ -12,6 +12,7 @@ One JSON file per feature or use-case:
 | File | Feature | Flow Step |
 |------|---------|-----------|
 | `guidedselling.json` | Guided Selling Product2 fields | `prepare_guidedselling` step 5 |
+| `mfg_guidedselling.json` | Manufacturing guided selling Product2 fields | `prepare_guidedselling` step 9, only when `mfg_guidedselling` is on |
 | `productsearch.json` | Product Code and SKU searchable, for Partial Search | `prepare_pricing_discovery` step 4, only when `index_and_search` (and `qb` or `mfg`) is on |
 
 To add index fields for a new feature, create a new JSON file here and wire

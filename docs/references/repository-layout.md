@@ -71,6 +71,7 @@ rlm-base-dev/
 │   ├── post_manufacturing_aaf/ # Manufacturing account forecasting: fields, permission set, dimension, forecast set (mfg_aaf flag)
 │   ├── post_manufacturing_core/ # Manufacturing fields, Apex, permission set and group (mfg_core flag)
 │   ├── post_manufacturing_docgen/ # Manufacturing document templates: sales proposal and price contract (mfg_docgen flag)
+│   ├── post_manufacturing_guidedselling/ # Manufacturing guided selling questions, scripts and product fields (mfg_guidedselling flag)
 │   ├── post_manufacturing_rebates/ # Rebate calculation job and field mappings (mfg_rebates flag)
 │   ├── post_manufacturing_settings/ # Manufacturing, Sales Agreement and Rebate settings, deployed first (mfg_core flag)
 │   ├── post_mfg_images/        # Product images the manufacturing data names (mfg flag)

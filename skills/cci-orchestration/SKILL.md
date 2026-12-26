@@ -246,7 +246,7 @@ prepare_rlm_org
 ├── 22. prepare_prm
 ├── 23. prepare_agents
 ├── 24. prepare_constraints
-├── 25. prepare_guidedselling
+├── 25. prepare_guidedselling [manufacturing scripts, fields and data on mfg_guidedselling]
 ├── 26. prepare_revenue_settings
 ├── 27. prepare_pricing_discovery (last step starts the PCM catalog search index build, async)
 ├── 28. prepare_large_stx [gated on large_stx]
