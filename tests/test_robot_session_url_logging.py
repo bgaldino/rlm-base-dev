@@ -507,6 +507,8 @@ class PerRunResultsTest(RobotRunMixin, unittest.TestCase):
                 stubs = [mock.patch.object(module.subprocess, "run", fake_robot)]
                 if module_name == "rlm_configure_revenue_settings":
                     stubs.append(mock.patch.object(module, "check_pricing_procedure_context"))
+                if module_name == "rlm_configure_product_discovery_settings":
+                    stubs.append(mock.patch.object(module, "discover_products_flow", return_value="flow"))
                 if module_name == "rlm_reorder_app_launcher":
                     stubs.append(mock.patch.object(task, "_build_ordered_app_ids", return_value="app1"))
                 logging.disable(logging.CRITICAL)

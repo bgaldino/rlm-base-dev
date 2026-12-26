@@ -6,7 +6,7 @@ step and its two dependency rows go when the `RLM` Named Credential is missing, 
 plan (the billing chain, `Start Project`) is untouched, and a plan that has the credential is left
 byte-for-byte as tracked. A stale step on the org is reported. A plan that already lacks the step
 (a round-trip extract) loads when the credential is missing, but fails when the credential exists,
-so a renamed step cannot turn the guard into a no-op.
+so a renamed step cannot turn the guard into a no-op. The mfg-dro plan is run for its two steps.
 
 Run: `python tests/test_sfdmu_conditional_steps.py` (offline, no org).
 """
@@ -34,9 +34,9 @@ harness = Harness("sfdmu conditional steps")
 check = harness.equal
 
 
-def fresh_plan() -> pathlib.Path:
+def fresh_plan(source: pathlib.Path = PLAN) -> pathlib.Path:
     dest = pathlib.Path(tempfile.mkdtemp()) / "plan"
-    shutil.copytree(PLAN, dest, ignore=shutil.ignore_patterns("source", "target", "reports"))
+    shutil.copytree(source, dest, ignore=shutil.ignore_patterns("source", "target", "reports"))
     return dest
 
 
@@ -159,6 +159,19 @@ check("Initiate Billing is still gated by Start Project",
       ("Start Project", "Initiate Billing") in pairs_of(plan), True)
 check("the log reports it as still gated",
       any("still gated by other steps: Initiate Billing" in line for line in logs), True)
+
+print("mfg-dro: two steps go, with the one dependency that names either")
+MFG_PLAN = REPO / "datasets/sfdmu/mfg/en-US/mfg-dro"
+plan = fresh_plan(MFG_PLAN)
+removed = cs.apply_conditions(str(plan), fake_query(False), [].append)
+check("both tenant steps are dropped", removed,
+      ["Stage New Tenant for Provisioning", "Stage New Tenant for Provisioning (Standard)"])
+check("rows left (definitions, dependencies)",
+      (len(rows(plan, cs.DEFINITION_CSV)), len(rows(plan, cs.DEPENDENCY_CSV))),
+      (len(rows(MFG_PLAN, cs.DEFINITION_CSV)) - 2, len(rows(MFG_PLAN, cs.DEPENDENCY_CSV)) - 1))
+check("no dependency names a dropped step", {n for pair in pairs_of(plan) for n in pair} & set(removed), set())
+plan = fresh_plan(MFG_PLAN)
+check("with the credential nothing is dropped", cs.apply_conditions(str(plan), fake_query(True), [].append), [])
 
 print("bad input fails loudly")
 for label, body, credential in (
