@@ -303,7 +303,7 @@ of the app, so the org's active theme decides the colors people see wherever it 
 same red as its brand color, and a white header background. In one full build of the `ent-badger` scenario, on the
 manufacturing scratch shape, the app's header was white [Measured: 2026-12-24, 264, ent-mfg harness build].
 
-The `mfg_core` flag is known to the assembler, but no page, layout or app depends on it yet. The `mfg` flag adds data only, and the assembler does not read it. It does not read `mfg_rebates` either: that flag adds a job, field mappings and data, and nothing on a page.
+The `mfg_core` flag is known to the assembler, but no page, layout or app depends on it yet. The `mfg` flag adds data only, and the assembler does not read it. It does not read `mfg_rebates` either: that flag adds a job, field mappings and data, and nothing on a page. Nor `mfg_guidedselling`, which adds questions, scripts and product fields, and puts none of them on a page.
 
 **Conditional standalone apps** (copied when their flag is active):
 - `standard__BillingConsole` — when `billing=true` (`conditional/billing/`) or `billing_ui=true` (`conditional/billing_ui/`)
@@ -316,7 +316,7 @@ tab and a mapping in tab-name order; entries already there are skipped. `billing
 Collections Dashboard tab (shipped in `unpackaged/post_billing_ui`) to `standard__CollectionConsole`,
 so the tab is named only in a build that has both `collections` and `billing_ui`.
 
-The tab itself deploys with `deploy_post_billing_ui` (`prepare_billing`, step 15), before the UX step
+The tab itself deploys with `deploy_post_billing_ui` (`prepare_billing`, step 16), before the UX step
 (31) in `prepare_rlm_org`. On an existing org, deploy the `billing_ui` bundle before running
 `assemble_and_deploy_ux` with `billing_ui` on, as most `billing_ui` pages already require (7 of the 9
 place components from that bundle): an app naming a tab the org does not have fails to deploy.

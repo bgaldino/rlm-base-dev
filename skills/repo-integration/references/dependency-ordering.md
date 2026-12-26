@@ -137,7 +137,7 @@ A build activates qb-billing's treatments, and Active billing treatments can nev
 | 22 | prepare_prm | PRM community + data |
 | 23 | prepare_agents | Agent classes + deploy |
 | 24 | prepare_constraints | Constraints + CML |
-| 25 | prepare_guidedselling | Guided selling PSets + metadata + Product2 field values (qb-guidedselling-products) |
+| 25 | prepare_guidedselling | Guided selling PSets + metadata + Product2 field values (qb-guidedselling-products); then the same for manufacturing (when `mfg_guidedselling`): its scripts embed one from `post_guidedselling`, and its values (mfg-guidedselling-products) need mfg-pcm |
 | 26 | prepare_revenue_settings | Revenue Settings (Robot) |
 | 27 | prepare_pricing_discovery | Pricing discovery refresh, product discovery settings (when `qb` or `mfg`), then the PCM catalog search index build (async): load products and configure the index before it |
 | 28 | prepare_large_stx | Large Transaction setting first (`post_large_stx_settings`), then large-deal sales-transaction metadata (when `large_stx`) |

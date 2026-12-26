@@ -184,6 +184,37 @@ rules:
       The rebate calculation job runs on CRM Analytics and needs Data Pipelines, which analytics turns on.
       Turn analytics on, or turn mfg_rebates off.
 
+  - id: mfg-guidedselling-needs-guidedselling
+    severity: error
+    when: {mfg_guidedselling: true}
+    needs: {guidedselling: true}
+    fails_at: prepare_guidedselling/deploy_post_manufacturing_guidedselling
+    basis: derived
+    message: >-
+      Both manufacturing guided selling scripts embed the integration script that guidedselling deploys.
+      Turn guidedselling on, or turn mfg_guidedselling off.
+
+  - id: mfg-guidedselling-needs-mfg
+    severity: error
+    when: {mfg_guidedselling: true}
+    needs: {mfg: true}
+    # Nothing fails there: without mfg the load finds none of its products, sets nothing and passes.
+    fails_at: prepare_guidedselling/insert_mfg_guidedselling_products_data
+    basis: derived
+    message: >-
+      The guided selling fields are set on generators and chemicals that mfg loads.
+      Turn mfg on, or turn mfg_guidedselling off.
+
+  - id: mfg-guidedselling-needs-search
+    severity: error
+    when: {mfg_guidedselling: true}
+    needs: {index_and_search: true}
+    fails_at: prepare_guidedselling/configure_search_index
+    basis: decided
+    message: >-
+      Guided selling reads product fields only with product search on, so every answer would find no product.
+      Turn index_and_search on, or turn mfg_guidedselling off.
+
   # ── Warnings: printed, and the build goes on ───────────────────────────────
   - id: portal-needs-billing
     severity: warning

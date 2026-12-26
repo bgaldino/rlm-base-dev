@@ -118,6 +118,7 @@ project:
     large_stx: false          # Large Sales Transaction
     mfg_core: false           # Manufacturing core (post_manufacturing_settings, post_manufacturing_core, the flows in post_manufacturing): Sales Agreement settings, fields, Apex, flows and the permission set group for the build user. Needs constraints, and an org with the Manufacturing Cloud licenses (scratch shape ent-mfg). No theme, logos, pages or data (mfg loads the data). One flow adds sample obligations, three naming Badger as the party, to every new contract that has a source quote
     mfg_rebates: false        # Manufacturing rebates (post_manufacturing_rebates): the rebate calculation job, the rebate field mappings, and one sample rebate program (datasets/sfdmu/mfg/en-US/mfg-rebates). Needs mfg_core and analytics. The program has no calculated rebates until a rebate journal exists and the job has run (create_test_rebate_journal)
+    mfg_guidedselling: false  # Manufacturing guided selling (post_manufacturing_guidedselling, and mfg-guidedselling-products in datasets/sfdmu/mfg): eight questions, two scripts, and eight product fields that hold the answers each product fits. Needs guidedselling, mfg and index_and_search: guided selling reads the product fields only with product search on
 
     # ── Revenue Orchestration ──────────────────────────────────────────────────
     dro: true                 # Dynamic Revenue Orchestration
@@ -268,6 +269,10 @@ project:
     ps_guidedselling_metadata: &ps_guidedselling_metadata
       # Guided Selling permission sets deployed with unpackaged/post_guidedselling
       - RLM_Guided_Selling
+
+    ps_mfg_guidedselling: &ps_mfg_guidedselling
+      # Deployed with unpackaged/post_manufacturing_guidedselling
+      - RLM_MFG_Guided_Selling
 
     ps_calmdelete: &ps_calmdelete
       # CALM Delete-specific permission sets
@@ -556,6 +561,7 @@ project:
     mfg_dro_dataset: &mfg_dro_dataset "datasets/sfdmu/mfg/en-US/mfg-dro"                                             # Manufacturing DRO data
     mfg_aaf_dataset: &mfg_aaf_dataset "datasets/sfdmu/mfg/en-US/mfg-aaf"                                             # Manufacturing account forecast data
     mfg_rebates_dataset: &mfg_rebates_dataset "datasets/sfdmu/mfg/en-US/mfg-rebates"                                 # Manufacturing rebate program data
+    mfg_guidedselling_products_dataset: &mfg_guidedselling_products_dataset "datasets/sfdmu/mfg/en-US/mfg-guidedselling-products"   # Manufacturing guided selling Product2 field values
 
     q3_pcm_dataset: &q3_pcm_dataset "datasets/sfdmu/q3/en-US/q3-pcm"                                                 # Q3 product catalog data (split from former q3-multicurrency)
     q3_pricing_dataset: &q3_pricing_dataset "datasets/sfdmu/q3/en-US/q3-pricing"                                     # Q3 pricing data (split from former q3-multicurrency)
@@ -1864,6 +1870,15 @@ tasks:
     options:
       path: unpackaged/post_guidedselling
 
+  deploy_post_manufacturing_guidedselling:
+    group: Revenue Lifecycle Management
+    description: >
+      Deploy the manufacturing guided selling questions, scripts, product fields and permission set
+      (unpackaged/post_manufacturing_guidedselling). Run after deploy_post_guidedselling: both scripts embed the integration script that it deploys.
+    class_path: cumulusci.tasks.salesforce.Deploy
+    options:
+      path: unpackaged/post_manufacturing_guidedselling
+
   assemble_and_deploy_ux:
     group: UX Personalization
     description: >
@@ -2353,6 +2368,16 @@ tasks:
     class_path: tasks.rlm_aaf_load.LoadAAFData
     options:
       pathtoexportjson: *mfg_aaf_dataset
+
+  insert_mfg_guidedselling_products_data:
+    group: Revenue Lifecycle Management
+    description: >
+      Set the manufacturing guided selling fields on 27 products (mfg-guidedselling-products). Run after
+      insert_mfg_pcm_data and deploy_post_manufacturing_guidedselling, as a user with RLM_MFG_Guided_Selling.
+      On an org that has a search index, run rebuild_search_index after it.
+    class_path: tasks.rlm_sfdmu.LoadSFDMUData
+    options:
+      pathtoexportjson: *mfg_guidedselling_products_dataset
 
   insert_mfg_rebates_data:
     group: Revenue Lifecycle Management
@@ -3078,7 +3103,7 @@ tasks:
 
   validate_billing_structure:
     group: Revenue Lifecycle Management
-    description: Validate that every BillingTreatment has BillingPolicyId set. Run after data load to verify structure before activation.
+    description: Fail and name every BillingTreatment that has no BillingPolicyId. prepare_billing runs it before activate_billing_records; run it yourself after a load by hand.
     class_path: cumulusci.tasks.apex.anon.AnonymousApexTask
     options:
       path: scripts/apex/validateBillingStructure.apex
@@ -4917,10 +4942,10 @@ flows:
         task: deploy_post_billing
         when: project_config.project__custom__billing
       2:
-        # Billing Settings (step 11) resolves this plan's record names. With q3 on, step 3 then maps
+        # Billing Settings (step 12) resolves this plan's record names. With q3 on, step 3 then maps
         # the q3 products onto its policies (todo 210).
         # Billing needs tax on: qb-tax (prepare_tax) creates the legal entities qb-billing reads,
-        # and Billing Settings (step 11) resolves qb-tax's US legal entity and 'Default Tax Policy'
+        # and Billing Settings (step 12) resolves qb-tax's US legal entity and 'Default Tax Policy'
         # treatment.
         task: insert_billing_data
         when: project_config.project__custom__billing and not project_config.project__custom__refresh and project_config.project__custom__qb
@@ -4928,7 +4953,7 @@ flows:
         task: insert_q3_billing_data
         when: project_config.project__custom__billing and project_config.project__custom__tax and not project_config.project__custom__refresh and project_config.project__custom__qb and project_config.project__custom__q3
       4:
-        # Before the activations (steps 8 and 9): it writes only Draft policies and treatments.
+        # Before the activations (steps 8 and 10): it writes only Draft policies and treatments.
         task: insert_mfg_billing_data
         when: project_config.project__custom__billing and not project_config.project__custom__refresh and project_config.project__custom__mfg
       5:
@@ -4949,33 +4974,38 @@ flows:
         task: activate_default_payment_term
         when: project_config.project__custom__billing
       9:
+        # Before the activation: an Active treatment keeps the policy it has, none included, on every
+        # later load. It fails and names the treatments, where the load that left them so succeeded.
+        task: validate_billing_structure
+        when: project_config.project__custom__billing and not project_config.project__custom__refresh and (project_config.project__custom__qb or project_config.project__custom__mfg)
+      10:
         task: activate_billing_records
         when: project_config.project__custom__billing
-      10:
+      11:
         task: enable_timeline
         # Skipped on TSO builds: Timeline is enabled via metadata
         # (Industries.settings enableTimelinePref) on the TSO baseline template
         # (tfid-cdo-rlm when this was written; unverified on a tfid-cdo build, todo 407),
         # so the Robot UI toggle is only needed on non-TSO orgs.
         when: project_config.project__custom__billing_ui and not project_config.project__custom__tso
-      11:
+      12:
         task: deploy_billing_id_settings
         when: project_config.project__custom__billing
-      12:
+      13:
         task: deploy_billing_template_settings
         when: project_config.project__custom__billing
-      13:
+      14:
         # Billing Settings' "Select Default Email Template" stays empty after a Metadata API
         # deploy: the platform creates the template only from the Setup UI toggle.
         task: create_default_invoice_email_template
         when: project_config.project__custom__billing
-      14:
+      15:
         task: deploy_billing_email_template_settings
         when: project_config.project__custom__billing
-      15:
+      16:
         task: deploy_post_billing_ui
         when: project_config.project__custom__billing_ui
-      16:
+      17:
         task: assign_permission_sets
         when: project_config.project__custom__billing_ui
         options:
@@ -4983,32 +5013,32 @@ flows:
             - RLM_BillingUI
             - RLM_BillingUIAssetAttributes
             - RLM_CollectionsDashboard
-      17:
+      18:
         task: apply_context_billing_order
         when: project_config.project__custom__billing and project_config.project__custom__billing_ui
-      18:
+      19:
         # Steps 2 and 4 load the filtered ledger rules Inactive, because SFDMU can't load their filter rows
         # without repeating them. The class field they read deploys in step 1. It runs on a refresh too:
         # the rules are there after the first load.
         task: activate_ledger_rule_filters
         when: project_config.project__custom__billing and (project_config.project__custom__qb or project_config.project__custom__mfg)
-      # prepare_billing_portal is step 22, after the sample accounts (step 21) its sample portal
+      # prepare_billing_portal is step 23, after the sample accounts (step 22) its sample portal
       # user needs.
-      19:
+      20:
         # After every billing setting is deployed (step 1 turns on dispute management), so the
         # RLM_RCB aggregate includes the fields those settings add (todo 292).
         task: recalculate_billing_psg_after_settings
         when: project_config.project__custom__billing
-      20:
+      21:
         # Inactive samples of the 264 scheduler options (todo 379); a build starts no bill run.
         task: create_invoice_schedulers
         when: project_config.project__custom__billing and not project_config.project__custom__refresh
-      21:
+      22:
         # Split billing (40/30/30 arrangement) and invoice grouping samples (todo 257). Needs the
         # qb-tax and qb-billing records and the QB-API-FLEX product; creates no invoice.
         task: seed_billing_arrangement_sample
         when: project_config.project__custom__billing and project_config.project__custom__qb and project_config.project__custom__tax and project_config.project__custom__sample_data and not project_config.project__custom__refresh
-      22:
+      23:
         flow: prepare_billing_portal
 
   prepare_promotions:
@@ -5460,7 +5490,7 @@ flows:
           # rebuilt model. For constraint models manage_expression_sets cycles through the
           # /industries/constraints/{set}/versions/{version} resource, which deploys to the
           # solver; an ExpressionSetVersion.IsActive update alone never did (todo 064).
-          # manage_expression_sets only toggles the versions it is given
+          # deactivate_versions only toggles the versions it is given
           # and safely skips versions that are already inactive or absent. Every version
           # step 10 activates must be deactivated here. See
           # skills/constraint-models/SKILL.md.
@@ -5611,6 +5641,24 @@ flows:
         when: project_config.project__custom__guidedselling
         options:
           path: datasets/search_index/guidedselling.json
+      6:
+        # After step 2: both scripts embed the integration script that it deploys.
+        task: deploy_post_manufacturing_guidedselling
+        when: project_config.project__custom__mfg_guidedselling
+      7:
+        # Before the load: without it the running user cannot see the fields.
+        task: assign_permission_sets
+        when: project_config.project__custom__mfg_guidedselling
+        options:
+          api_names: *ps_mfg_guidedselling
+      8:
+        task: insert_mfg_guidedselling_products_data
+        when: project_config.project__custom__mfg_guidedselling
+      9:
+        task: configure_search_index
+        when: project_config.project__custom__mfg_guidedselling
+        options:
+          path: datasets/search_index/mfg_guidedselling.json
 
   prepare_analytics:
     group: Revenue Lifecycle Management

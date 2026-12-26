@@ -1,5 +1,5 @@
 // Run after the whole billing data load and before activateBillingRecords.apex.
-// Fails if any BillingTreatment has null BillingPolicyId so we never activate with broken parent links.
+// Fails if any BillingTreatment in the org, one of its own included, has null BillingPolicyId so we never activate with broken parent links.
 // A reload sets the policy on Draft treatments only. On an Active one, set BillingPolicyId by hand: the platform accepts it.
 
 // Apex cannot construct the abstract built-in Exception -- `new Exception(msg)` is a
@@ -21,6 +21,6 @@ if (!missingPolicy.isEmpty()) {
         'BillingTreatment records must have BillingPolicyId set before activation. '
         + 'The following records have null BillingPolicyId: ' + String.join(names, ', ')
         + '. For Draft ones, check that the org has the policy named in the data plan and load the billing data again. '
-        + 'For Active ones, set BillingPolicyId by hand: a load does not change them.'
+        + 'For Active ones, and any that the data plans do not create, set BillingPolicyId by hand: a load does not change them.'
     );
 }

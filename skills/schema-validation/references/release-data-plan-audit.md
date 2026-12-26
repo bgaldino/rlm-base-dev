@@ -162,6 +162,8 @@ unaudited (on 264, seven mfg-aaf and mfg-rebates objects). qb/ja is audited with
 - **mfg-only objects** (AAF, rebates) aren't on a qb build, and mfg isn't built for the audit (see
   **Which plans**), so they stay triaged as `object-missing` in `KNOWN_FINDINGS`; a new plan object the
   describe lacks fails the audit.
+- **mfg-only custom fields** (the eight guided selling fields on `Product2`) aren't there either, so they stay triaged as
+  `unknown-field`; `tests/test_flag_rules.py` compares the plan's values with the field files.
 - **The snapshot must match the active release and API version.** `audit` exits 2 on a snapshot whose
   `metadata` records another `release` or `api_version`, or lacks either; recapture it with `snapshot`
   (a stale schema would pass plans the release breaks). A `--target-org` audit always describes at the

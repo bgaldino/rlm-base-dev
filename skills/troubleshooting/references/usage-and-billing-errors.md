@@ -151,8 +151,10 @@ cci task run validate_billing_structure --org beta
 ```
 - **Draft treatments:** run `insert_billing_data` again (`insert_mfg_billing_data` in an org with only the manufacturing data), then
   `activate_ledger_rule_filters` (the load sets the filtered ledger rules Inactive).
-- **Active treatments:** a load does not change them. Set `BillingPolicyId` by hand;
+- **Active treatments, and any the data plans do not create, whatever their status:** a load does not change them. Set `BillingPolicyId` by hand;
   the platform accepts it on an Active treatment (264, 2026-12-25).
 
-Then run the validation again: it passes when none is left.
+Then run the validation again: it passes when none is left. If it stopped `prepare_billing`
+(step 9), its later steps have not run, and the load has set the filtered ledger rules
+Inactive: resume a full build with the build harness, or run the flow again if you ran it alone.
 

@@ -1,0 +1,17 @@
+{
+  "apiVersion": "68.0",
+  "excludeIdsFromCSVFiles": "true",
+  "objectSets": [
+    {
+      "objects": [
+        {
+          "query": "SELECT StockKeepingUnit, RLM_MFG_Generator_Application__c, RLM_MFG_Emission_Certification__c, RLM_MFG_Seismic_Certification__c, RLM_MFG_Special_Application__c, RLM_MFG_Standards_and_Compliance__c, RLM_MFG_Customer_Industry__c, RLM_MFG_Chemical_Application__c, RLM_MFG_Chemical_Performance__c FROM Product2 ORDER BY StockKeepingUnit ASC",
+          "operation": "Update",
+          "externalId": "StockKeepingUnit",
+          "excluded": false
+        }
+      ]
+    }
+  ],
+  "orgs": []
+}
