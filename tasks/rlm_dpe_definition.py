@@ -16,6 +16,7 @@ import sys
 import tempfile
 import xml.etree.ElementTree as ET
 from decimal import Decimal
+from os.path import commonprefix
 from pathlib import Path
 from xml.sax.saxutils import escape
 
@@ -41,8 +42,8 @@ FOLDER_TYPES = {DEFINITION_FOLDER: "BatchCalcJobDefinition",
 # A number as XML writes one. A leading zero makes it a code, not a number.
 _NUMBER = re.compile(r"-?(0|[1-9]\d*)(\.\d+)?")
 _MAY_CHANGE = "A deploy may still be running on the org and change this: look again in some minutes."
-_RERUN = ("Another run of this task leaves a definition that is on the org as it is, and warns. "
-          "To replace it with the file, set replace_when_different to true.")
+_RERUN = ("Without replace_when_different true, another run of this task leaves a definition that is on the org as it "
+          "is, and warns if it differs from the file.")
 _WRITEBACK_USER = re.compile(r"<writebackUser>[^<]*</writebackUser>")
 
 
@@ -70,8 +71,11 @@ def _value(text) -> str:
     return format(Decimal(text).normalize() + 0, "f") if _NUMBER.fullmatch(text) else text
 
 
-def _short(text: str) -> str:
-    return text if len(text) <= 80 else f"{text[:80]}... ({len(text)} characters)"
+def _excerpts(*texts) -> list:
+    """Each text as it is, or when it is long, 80 characters that show where the texts part."""
+    start = max(0, len(commonprefix(texts)) - 20)
+    return [(text if len(text) <= 80 else f"{'...' * bool(start)}{text[start:start + 80]}... ({len(text)} characters)")
+            or "nothing" for text in texts]
 
 
 def _listed(first: str, lines: list) -> str:
@@ -107,8 +111,7 @@ def _pair(ours: list, theirs: list, path: str) -> tuple:
 def _differences(ours, theirs, path: str) -> list:
     if not len(ours):
         mine, held = _value(ours.text), _value(theirs.text)
-        return [] if mine == held else [
-            f"{path}: the file has {_short(mine) or 'nothing'}, the org {_short(held) or 'nothing'}"]
+        return [] if mine == held else ["{}: the file has {}, the org {}".format(path, *_excerpts(mine, held))]
     lines, org = [], _by_name(theirs)
     for name, mine in _by_name(ours).items():
         here = f"{path}/{name}"

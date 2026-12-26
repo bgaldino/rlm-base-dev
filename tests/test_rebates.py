@@ -263,6 +263,8 @@ def test_a_long_value_is_cut_in_the_log():
     held = FILE.replace("<label>Program Rebate Type</label>", f"<label>{'x' * 5000}</label>")
     [line] = dpe.definition_differences(FILE, held)
     assert "the file has Program Rebate Type, the org xxx" in line and "(5000 characters)" in line and len(line) < 300
+    lines = dpe.definition_differences(f"<a><b>{'x' * 200}FILE{'y' * 99}</b></a>", f"<a><b>{'x' * 200}ORG!{'y' * 99}</b></a>")
+    assert "xFILEy" in lines[0] and "xORG!y" in lines[0] and len(lines[0]) < 300, "the part that differs is shown"
 
 
 def test_the_warning_names_the_first_differences_and_their_number():
@@ -369,7 +371,7 @@ def test_a_job_that_was_not_active_fails_with_its_end_state():
         org = FakeOrg(held, after=spoil)
         error, _ = deploy(org)
         assert "reads back different" in str(error) and "is now Active, with other content than the file." in str(error), error
-        assert "than before" not in str(error) and "set replace_when_different to true" in str(error), error
+        assert "than before" not in str(error) and "Without replace_when_different true, another run" in str(error), error
         assert len(org.sent) == 1, "there is nothing to put back"
 
 
