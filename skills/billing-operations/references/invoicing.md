@@ -317,8 +317,14 @@ Documented or traced; no recovery was run here.
   - Download the `ContentVersion` `VersionData` with
     `sf api request rest <path> --stream-to-file <file>`. Without `--stream-to-file` the bytes were
     re-encoded and the file came out larger than the real PDF.
-  - Check the result: PDF magic bytes, size equal to `ContentSize`, title equal to the invoice's
-    document number.
+  - Check the file: PDF magic bytes, size equal to `ContentSize`, title equal to the invoice's
+    document number. These do not show that the PDF has the invoice's values.
+  - Then read the PDF's text and look for values the template prints: the document number, a line's product name and the total.
+    A PDF that is the template frame only can pass the three checks above. On four saved quote PDFs, two of them the frame
+    only, all four passed them (the title was the one the request set). The quote's own values in the text told them apart, 0 of 3
+    against 3 of 3. File size did not: one empty PDF was larger than one full PDF from another template
+    [Measured: 2026-12-26, 264, Enterprise scratch build]. [Open: run the checks on an empty invoice PDF, and read whether
+    its title is the document number.]
 - **Credit memo PDF.** That API takes invoices only: a credit memo id returned "CreditMemo isn't a supported record ID for
   document generation." What worked, attaching a correct PDF to the memo: a custom document template, and an after-save flow on `CreditMemo`
   (Status = Posted) that creates a `DocumentGenerationProcess` with the values Help gives for invoices
