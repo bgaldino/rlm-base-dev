@@ -983,6 +983,8 @@ CHECKS = [
                   # tests/test_qb_usage_orchestrate.py reads the registry: the names
                   # scripts/usage_tools_check.py looks for must be the `usage-tools` need's.
                   "config/org_needs.json",
+                  # tests/test_large_stx_favorites.py loads the shipped Favorite file.
+                  "config/large_stx_favorites.json",
                   # tests/test_collection_plan_page_fields.py reads this page template.
                   "templates/flexipages/standalone/collections/",
                   # tests/test_collections_dashboard_access.py reads this app patch.
@@ -1456,6 +1458,7 @@ STDLIB_SUITES = [
     "tests/test_generate_skill_manifest.py",
     "tests/test_harness.py",
     "tests/test_implementation_planning_ledger.py",
+    "tests/test_large_stx_favorites.py",
     "tests/test_manage_expression_sets_constraint_activation.py",
     "tests/test_manage_expression_sets_filters.py",
     "tests/test_manage_flows.py",

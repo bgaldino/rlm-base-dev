@@ -42,7 +42,7 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 | `einstein` | `True` | 3 flow step(s) |
 | `guidedselling` | `True` | 5 flow step(s) |
 | `index_and_search` | `False` | 1 flow step(s) |
-| `large_stx` | `False` | 6 flow step(s) |
+| `large_stx` | `False` | 7 flow step(s) |
 | `mcp` | `False` | 4 flow step(s) |
 | `mcp_custom_server` | `True` | 2 flow step(s) |
 | `mfg` | `False` | 21 flow step(s) |
@@ -60,7 +60,7 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 | `procedureplans` | `True` | 6 flow step(s) |
 | `procedureplans_active` | `False` | 1 flow step(s) |
 | `q3` | `False` | 11 flow step(s) |
-| `qb` | `True` | 51 flow step(s) |
+| `qb` | `True` | 52 flow step(s) |
 | `qbrix` | `False` | — |
 | `quantumbit` | `True` | 8 flow step(s) |
 | `quote_est_tax` | `False` | — |
@@ -298,6 +298,7 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 - `prepare_large_stx` step 2 → `deploy_post_large_stx`
 - `prepare_large_stx` step 3 → `assign_permission_sets`
 - `prepare_large_stx` step 4 → `seed_large_deal_billing_treatment`
+- `prepare_large_stx` step 5 → `seed_large_stx_favorites`
 - `prepare_personas` step 7 → `assign_permission_sets`
 
 ### `mcp` (default: `False`)
@@ -476,6 +477,7 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 - `prepare_pricing_data` step 1 → `insert_quantumbit_pricing_data`
 - `prepare_pricing_data` step 2 → `insert_q3_pricing_data`
 - `prepare_pricing_data` step 3 → `insert_qb_price_revision_data`
+- `prepare_large_stx` step 5 → `seed_large_stx_favorites`
 - `prepare_dro` step 2 → `insert_qb_dro_data`
 - `prepare_dro` step 3 → `insert_q3_dro_data_scratch`
 - `prepare_dro` step 4 → `insert_q3_dro_data_prod`

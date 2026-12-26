@@ -3,7 +3,7 @@
 > **Auto-generated** by `scripts/ai/generate_cci_reference.py` from `cumulusci.yml`.  
 > Do not edit manually — re-run the script after changing `cumulusci.yml`.
 
-**316 tasks** across **8 groups**.
+**317 tasks** across **8 groups**.
 
 **Options** lists the defaults `cumulusci.yml` sets. Every option a task takes, and which are required: `cci task info <task>`.
 
@@ -865,7 +865,7 @@
 
 ## Revenue Lifecycle Management
 
-*228 task(s)*
+*229 task(s)*
 
 ### `activate_agents`
 
@@ -3576,6 +3576,14 @@
 **Options:**
 
 - `path`: `scripts/apex/seedLargeDealBillingTreatment.apex`
+
+---
+
+### `seed_large_stx_favorites`
+
+**Description:** Write the large_stx Favorite recipes (RLM_Favorite) from config/large_stx_favorites.json, resolved to the org's Standard Price Book entries, and read each back; unchanged records are left alone, and a missing product stops it with its name
+
+**Class:** `tasks.rlm_large_stx_favorites.SeedLargeStxFavorites`
 
 ---
 
