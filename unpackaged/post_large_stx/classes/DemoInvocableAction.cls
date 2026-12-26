@@ -75,10 +75,11 @@ public with sharing class DemoInvocableAction {
         String favoriteDeveloperName
     ) {
         String quoteIdText = String.valueOf(quoteId);
-        delete [
+        delete as user [
             SELECT Id
             FROM Add_Products_Run__c
             WHERE Quote_Id__c = :quoteIdText
+            WITH USER_MODE
         ];
         Input in0 = new Input();
         in0.headerId = (String) quoteId;
@@ -117,10 +118,11 @@ public with sharing class DemoInvocableAction {
         String favoriteDeveloperName
     ) {
         String quoteIdText = String.valueOf(quoteId);
-        delete [
+        delete as user [
             SELECT Id
             FROM Add_Products_Run__c
             WHERE Quote_Id__c = :quoteIdText
+            WITH USER_MODE
         ];
         Input payload = new Input();
         payload.headerId = String.valueOf(quoteId);
@@ -147,7 +149,7 @@ public with sharing class DemoInvocableAction {
                     System.debug(LoggingLevel.WARN, 'Unable to clear failed Setup Quote timer seed: ' + ignored.getMessage());
                 }
                 try {
-                    upsert new Add_Products_Run__c(
+                    upsert as user new Add_Products_Run__c(
                         Quote_Id__c = String.valueOf(quoteId),
                         Status__c = 'Failed',
                         Last_Error__c = e.getMessage()
@@ -178,7 +180,7 @@ public with sharing class DemoInvocableAction {
             Integer existingLineCount = favoriteContext.existingLineCount;
             Boolean isLargeDeal = favoriteContext.isLargeDeal;
             if (
-                target > RLM_FavoriteService.LARGE_DEAL_COUNT_THRESHOLD &&
+                existingLineCount + target > RLM_FavoriteService.LARGE_DEAL_COUNT_THRESHOLD &&
                 isLargeDeal != true
             ) {
                 throw new RLM_FavoriteService.FavoriteConfigurationException(
@@ -187,7 +189,7 @@ public with sharing class DemoInvocableAction {
             }
             Integer lineLimit = isLargeDeal
                 ? RLM_FavoriteService.LARGE_DEAL_QUOTE_LINE_LIMIT
-                : RLM_FavoriteService.STANDARD_QUOTE_LINE_LIMIT;
+                : RLM_FavoriteService.LARGE_DEAL_COUNT_THRESHOLD;
             Integer remainingCapacity = lineLimit - existingLineCount;
             if (remainingCapacity < target) {
                 throw new RLM_FavoriteService.FavoriteConfigurationException(

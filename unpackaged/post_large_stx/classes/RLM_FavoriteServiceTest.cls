@@ -307,6 +307,7 @@ private class RLM_FavoriteServiceTest {
             Name = 'Back-to-School Essentials',
             ProductCode = 'SUQ-SET-ESSENTIALS',
             Type = 'Set',
+            ProductClass = 'Set',
             IsActive = true
         );
         Product2 memberProduct = new Product2(
@@ -595,7 +596,6 @@ private class RLM_FavoriteServiceTest {
 
         System.assertEquals(false, result.get('success'));
         System.assert(
-            String.valueOf(result.get('errorMessage')).contains('newly created empty') ||
             String.valueOf(result.get('errorMessage')).contains('different Price Book')
         );
         System.assertEquals(

@@ -7,7 +7,6 @@ public with sharing class RLM_FavoriteService {
     public static final Integer MIN_COUNT = 1;
     public static final Integer MAX_COUNT = 5000;
     public static final Integer LARGE_DEAL_COUNT_THRESHOLD = 2000;
-    public static final Integer STANDARD_QUOTE_LINE_LIMIT = 3000;
     public static final Integer LARGE_DEAL_QUOTE_LINE_LIMIT = 15000;
     private static final String REVALIDATE_MESSAGE =
         'Favorite configuration is missing or stale. Re-certify it with the seed_large_stx_favorites task before trying again.';
@@ -86,6 +85,7 @@ public with sharing class RLM_FavoriteService {
             SELECT DeveloperName, Display_Name__c, Recipe_JSON__c
             FROM RLM_Favorite__mdt
             WHERE Active__c = true
+            WITH USER_MODE
             ORDER BY Display_Name__c
         ]) {
             Integer memberCount;
@@ -224,10 +224,10 @@ public with sharing class RLM_FavoriteService {
         Map<String, Schema.SObjectField> quoteFields =
             Schema.SObjectType.Quote.fields.getMap();
         String quoteSoql = 'SELECT Id, Pricebook2Id, LineItemCount';
-        if (quoteFields.containsKey('CurrencyIsoCode')) {
+        if (UserInfo.isMultiCurrencyOrganization()) {
             quoteSoql += ', CurrencyIsoCode';
         }
-        quoteSoql += ' FROM Quote WHERE Id = :quoteId LIMIT 1';
+        quoteSoql += ' FROM Quote WHERE Id = :quoteId WITH USER_MODE LIMIT 1';
         Quote quoteRow = Database.query(quoteSoql);
         if (quoteRow.Pricebook2Id != null) {
             return;
@@ -237,6 +237,7 @@ public with sharing class RLM_FavoriteService {
             SELECT COUNT()
             FROM QuoteLineItem
             WHERE QuoteId = :quoteId
+            WITH USER_MODE
         ];
         if (
             persistedLines != 0 ||
@@ -260,7 +261,7 @@ public with sharing class RLM_FavoriteService {
             Pricebook2Id = Id.valueOf(recipe.priceBookId)
         );
         Boolean currencyMissingOrDifferent =
-            quoteFields.containsKey('CurrencyIsoCode') &&
+            UserInfo.isMultiCurrencyOrganization() &&
             String.isNotBlank(recipe.currencyCode) &&
             String.valueOf(quoteRow.get('CurrencyIsoCode')) !=
                 recipe.currencyCode;
@@ -300,7 +301,7 @@ public with sharing class RLM_FavoriteService {
             ) {
                 throw new FavoriteConfigurationException(
                     'Favorite would exceed the 2,000-line standard quote limit. ' +
-                    'Run it through the Set Up Quote builder so Large Deal can be enabled automatically. ' +
+                    'Mark the quote as Large Deal in the Set Up Quote builder, then run this Favorite again. ' +
                     'Current lines: ' + context.existingLineCount +
                     ', requested: ' + targetCount + '.'
                 );
@@ -309,7 +310,7 @@ public with sharing class RLM_FavoriteService {
                 context.isLargeDeal == true || targetCount > LARGE_DEAL_COUNT_THRESHOLD;
             Integer totalLimit = willBeLargeDeal
                 ? LARGE_DEAL_QUOTE_LINE_LIMIT
-                : STANDARD_QUOTE_LINE_LIMIT;
+                : LARGE_DEAL_COUNT_THRESHOLD;
             if (context.existingLineCount + targetCount > totalLimit) {
                 throw new FavoriteConfigurationException(
                     'Favorite would exceed the certified ' +
@@ -319,12 +320,6 @@ public with sharing class RLM_FavoriteService {
                     ', requested: ' +
                     targetCount +
                     '. Use the certified sequence guidance or a different quote.'
-                );
-            }
-
-            if (targetCount > LARGE_DEAL_COUNT_THRESHOLD && context.isLargeDeal != true) {
-                throw new FavoriteConfigurationException(
-                    'Large Deal must be enabled through the Set Up Quote builder before running this Favorite.'
                 );
             }
 
@@ -372,8 +367,8 @@ public with sharing class RLM_FavoriteService {
         Map<String, Schema.SObjectField> quoteFields = Schema.SObjectType.Quote.fields.getMap();
         String quoteSoql = 'SELECT Pricebook2Id, LineItemCount';
         if (quoteFields.containsKey('IsLargeDeal')) quoteSoql += ', IsLargeDeal';
-        if (quoteFields.containsKey('CurrencyIsoCode')) quoteSoql += ', CurrencyIsoCode';
-        quoteSoql += ' FROM Quote WHERE Id = :quoteId LIMIT 1';
+        if (UserInfo.isMultiCurrencyOrganization()) quoteSoql += ', CurrencyIsoCode';
+        quoteSoql += ' FROM Quote WHERE Id = :quoteId WITH USER_MODE LIMIT 1';
         Quote quoteRow;
         try {
             quoteRow = Database.query(quoteSoql);
@@ -387,7 +382,7 @@ public with sharing class RLM_FavoriteService {
             );
         }
         if (
-            quoteFields.containsKey('CurrencyIsoCode') &&
+            UserInfo.isMultiCurrencyOrganization() &&
             String.isNotBlank(recipe.currencyCode) &&
             String.valueOf(quoteRow.get('CurrencyIsoCode')) != recipe.currencyCode
         ) {
@@ -426,6 +421,7 @@ public with sharing class RLM_FavoriteService {
             SELECT Active__c, Display_Name__c, Recipe_JSON__c
             FROM RLM_Favorite__mdt
             WHERE DeveloperName = :favoriteName
+            WITH USER_MODE
             LIMIT 1
         ];
         RLM_Favorite__mdt row = rows.isEmpty() ? null : rows[0];
@@ -604,7 +600,7 @@ public with sharing class RLM_FavoriteService {
         if (pbeFields.containsKey('CurrencyIsoCode')) {
             pbeSoql += ', CurrencyIsoCode';
         }
-        pbeSoql += ' FROM PricebookEntry WHERE Id IN :requiredPbeIds';
+        pbeSoql += ' FROM PricebookEntry WHERE Id IN :requiredPbeIds WITH USER_MODE';
         for (PricebookEntry pbe : Database.query(pbeSoql)) {
             Boolean currencyMatches =
                 !pbeFields.containsKey('CurrencyIsoCode') ||
@@ -631,6 +627,7 @@ public with sharing class RLM_FavoriteService {
             SELECT Id, ProductCode, IsActive, Type, ProductClass
             FROM Product2
             WHERE ProductCode = :recipe.productSetCode
+            WITH USER_MODE
             LIMIT 2
         ];
         if (
@@ -650,6 +647,7 @@ public with sharing class RLM_FavoriteService {
             WHERE ParentProductId = :sets[0].Id
             AND IsComponentRequired = false
             AND IsDefaultComponent = true
+            WITH USER_MODE
             ORDER BY Sequence, ChildProduct.ProductCode
         ];
         if (members.size() != recipe.singleProducts.size()) {

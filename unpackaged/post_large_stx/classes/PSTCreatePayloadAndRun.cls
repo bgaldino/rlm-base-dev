@@ -515,7 +515,10 @@ public with sharing class PSTCreatePayloadAndRun {
         }
 
         // Append Currency Filter (Assuming CURRENCY_CODE is a class constant)
-        if (String.isNotBlank(CURRENCY_CODE)) {
+        if (
+                String.isNotBlank(CURRENCY_CODE) &&
+                Schema.SObjectType.PricebookEntry.fields.getMap().containsKey('CurrencyIsoCode')
+        ) {
             soqlQuery += 'AND CurrencyIsoCode = :CURRENCY_CODE ';
         }
 
