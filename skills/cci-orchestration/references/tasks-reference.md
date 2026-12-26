@@ -3,7 +3,7 @@
 > **Auto-generated** by `scripts/ai/generate_cci_reference.py` from `cumulusci.yml`.  
 > Do not edit manually — re-run the script after changing `cumulusci.yml`.
 
-**324 tasks** across **8 groups**.
+**325 tasks** across **8 groups**.
 
 **Options** lists the defaults `cumulusci.yml` sets. Every option a task takes, and which are required: `cci task info <task>`.
 
@@ -945,7 +945,7 @@
 
 ## Revenue Lifecycle Management
 
-*230 task(s)*
+*231 task(s)*
 
 ### `activate_agents`
 
@@ -2821,6 +2821,21 @@
 **Description:** Repair scratch-org identity in the local SF CLI auth file. Works around an SF CLI bug where Enterprise-Edition scratch orgs created via the DevHub API get isScratch=false in ~/.sfdx/<username>.json, making scratch-only commands (sf org create user, sf org generate password) fail with NonScratchOrgError. Sets isScratch=true (when false or missing) only when a devHubUsername is present. Idempotent; warns and continues on failure unless raise_on_failure is set.
 
 **Class:** `tasks.rlm_fix_scratch_identity.FixScratchOrgIdentity`
+
+---
+
+### `grant_guided_selling_access`
+
+**Description:** Give the sales-rep-user persona all that guided selling needs, or nothing: an OmniStudioDesigner license seat, the OmniStudioExecution and RLM_Guided_Selling_Seller permission sets, and membership of the public group RLM_Guided_Selling_Sellers. When the org has no free seat, or lacks the license or OmniStudioExecution, it logs a warning, assigns nothing and passes. Reads every assignment back. Safe to run again; use -o user_alias to give it to other users.
+
+**Class:** `tasks.rlm_guided_selling_access.GrantGuidedSellingAccess`
+
+**Options:**
+
+- `api_names`: `['OmniStudioExecution', 'RLM_Guided_Selling_Seller']`
+- `license`: `OmniStudioDesigner`
+- `public_group`: `RLM_Guided_Selling_Sellers`
+- `user_alias`: `salesrep`
 
 ---
 

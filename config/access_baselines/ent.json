@@ -282,7 +282,6 @@
    "force__ObligationAssignee",
    "force__ObligationManager",
    "force__ObligationUser",
-   "force__OmniStudioExecution",
    "force__OpportunityScoringDCUserPsl",
    "force__OrderCaptureForAutomotivePSL",
    "force__OrderManagement1Commerce",

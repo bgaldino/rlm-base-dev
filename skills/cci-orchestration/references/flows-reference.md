@@ -635,6 +635,7 @@ Deploy persona metadata (profiles, permission set groups, permission sets) and a
 18. **task** `assign_permission_sets`  `when: project_config.project__custom__personas and project_config.project__custom__prm and project_config.project__custom__prm_pricing`
    - `api_names`: `['RLM_PRM_QuoteCreation']`
    - `user_alias`: `salesrep`
+19. **task** `grant_guided_selling_access`  `when: project_config.project__custom__personas and project_config.project__custom__guidedselling`
 
 ---
 

@@ -992,6 +992,35 @@ class ShippedSetsTest(unittest.TestCase):
             if runs(step, flags):
                 self.assertTrue(runs(at["deploy_post_prm_pricing_permissionsets"][0], flags), flags)
 
+    def test_the_sales_rep_persona_gets_guided_selling_exactly_when_both_flags_are_on(self):
+        """One step gives the license, the two sets and the group, because any part alone is no use.
+        RLM_Guided_Selling, which lets its holder edit products' answers, stays with the running user."""
+        steps = list(self._build_steps())
+        at = {name: [i for i, (task, _, _) in enumerate(steps) if task == name]
+              for name in ("deploy_post_guidedselling", "create_personas_sales_rep_user", "grant_guided_selling_access")}
+        self.assertEqual([len(v) for v in at.values()], [1, 1, 1])
+        step = at["grant_guided_selling_access"][0]
+        self.assertLess(max(at["deploy_post_guidedselling"] + at["create_personas_sales_rep_user"]), step)
+        given = {}
+        for i, (task, options, _) in enumerate(steps):
+            own = (self.cci["tasks"].get(task) or {}).get("options") or {}
+            if {**own, **options}.get("user_alias") == "salesrep":
+                for name in ac._step_assigns(task, {**own, **options}, self.cci["tasks"], self.sets, task)[1]:
+                    given.setdefault(name, []).append(i)
+        self.assertEqual({n: given.get(n) for n in ("OmniStudioExecution", "RLM_Guided_Selling_Seller")},
+                         {"OmniStudioExecution": [step], "RLM_Guided_Selling_Seller": [step]})
+        self.assertEqual({"OmniStudioAdmin", "RLM_Guided_Selling", "RLM_MFG_Guided_Selling"} & set(given), set())
+
+        def runs(index, flags):
+            return ac.evaluate_when(steps[index][2], {**self.cci["project"]["custom"], **flags}, ORG) is True
+        needed = {"personas", "guidedselling"}
+        names = sorted(set(re.findall(r"project__custom__(\w+)", steps[step][2] or "")) | needed)
+        for values in itertools.product((False, True), repeat=len(names)):
+            flags = dict(zip(names, values))
+            self.assertEqual(runs(step, flags), all(flags[n] for n in needed), flags)
+            if runs(step, flags):
+                self.assertTrue(runs(at["deploy_post_guidedselling"][0], flags), flags)
+
     def test_the_build_support_bundle_deploys_on_every_build_and_post_utils_once(self):
         where = [(f, n, s.get("when")) for f, flow in self.cci["flows"].items()
                  for n, s in (flow.get("steps") or {}).items()

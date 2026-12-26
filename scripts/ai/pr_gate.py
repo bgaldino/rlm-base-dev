@@ -1163,6 +1163,7 @@ CHECKS = [
              "tests/test_external_credentials.py",
              "tests/test_rlm_stamp_commit.py",
              "tests/test_access_catalog.py",
+             "tests/test_guided_selling_access.py",
              "tests/test_brand_independence.py",
              "tests/test_flag_rules.py"],  # run in sequence
         # qb-dro because test_fulfillment_scope_tolerance.py reads its Product2.csv and
@@ -1191,6 +1192,8 @@ CHECKS = [
                   "tests/test_rlm_stamp_commit.py",
                   # test_access_catalog.py checks the shipped catalog and baseline against cumulusci.yml.
                   "config/", "tests/test_access_catalog.py",
+                  # test_guided_selling_access.py also reads the two guided selling bundles (unpackaged/).
+                  "tests/test_guided_selling_access.py",
                   # test_brand_independence.py scans every deployed folder, the page templates and the
                   # qb product plan for a name only the QuantumBit bundle ships, and compares the images
                   # the manufacturing product plan names with the bundle that ships them.

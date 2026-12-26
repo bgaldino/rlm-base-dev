@@ -24,6 +24,7 @@ ASSIGN_CLASSES = {
     "AssignPermissionSets": "permission_set",
     "AssignPermissionSetGroups": "group",
     "AssignPermissionSetGroupsTolerant": "group",
+    "GrantGuidedSellingAccess": "permission_set",   # its license and public group are not in its api_names
 }
 
 # `assign_org_access` takes its names from a set in the catalog (its `access_set` option), and

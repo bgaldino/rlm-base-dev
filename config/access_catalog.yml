@@ -65,6 +65,10 @@ when_available:
       - PromotionDesignerBasic
       - RevPromotionsManagement
   - kind: permission_set
+    reason: The sales rep user's set for running guided selling. It needs a seat of the Omnistudio license, and a build with no free seat leaves guided selling out for that user.
+    names:
+      - OmniStudioExecution
+  - kind: permission_set
     reason: The template org's platform sets (set tso_member_permission_sets). A Trialforce template org has them; a standard scratch shape has a few.
     names:
       - force__AdvancedCsvDataImport

@@ -10,7 +10,36 @@ The connected org fields were renamed to the repo-standard `RLM_` API names befo
 - `Timeline__c` -> `RLM_Timeline__c`
 - `Platform_Control__c` -> `RLM_Platform_Control__c`
 
-Product values are loaded separately by `datasets/sfdmu/qb/en-US/qb-guidedselling-products` after this metadata deploy. `RLM_Guided_Selling` grants Product2 object access and field-level access for the three guided-selling fields, and is assigned after this bundle deploys.
+Product values are loaded separately by `datasets/sfdmu/qb/en-US/qb-guidedselling-products` after this metadata deploy. `RLM_Guided_Selling` grants Product2 object access and field-level access for the three guided-selling fields, and is assigned after this bundle deploys, to the running user only: it lets its holder change the answers stored on products.
+
+## Access for sellers
+
+An administrator can run the scripts after the build. A seller needs four things, and **with only some of them guided selling looks fine and fails later**: a script opens and then stops with an error, or runs to its end and saves no answers.
+
+| What | Why |
+|---|---|
+| A seat of the license `OmniStudioDesigner` (its label is "OmniStudio") | `OmniStudioExecution` needs it |
+| The permission set `OmniStudioExecution` (label "Omnistudio User"), which comes with the org | Runs OmniScripts |
+| The permission set `RLM_Guided_Selling_Seller`, from this bundle | Reads the compiled script and the script player's settings |
+| Membership of the public group `RLM_Guided_Selling_Sellers`, from this bundle | Two sharing rules give the group Read on the guided selling scripts and on the assessment questions, both private by default |
+
+With `personas` and `guidedselling` on, `prepare_personas` step 19 (`grant_guided_selling_access`) gives all four to the build's sales rep user in one request. When the org has no free seat, or lacks the license or the platform's set, it gives nothing, logs a warning and passes, and **Guide Me** tells that user "No guidance is available yet". Free a seat and run it again. It writes nothing for a user who already has all four.
+
+To give another user the same access:
+
+```bash
+cci task run grant_guided_selling_access --org <cci_alias> -o user_alias <alias>
+```
+
+The user also needs the quote and product access that `RLM_Sales_Representative` and `RLM_QuantumBit_Sales_Representative` give the build's sales rep.
+
+On an org built before this was added, deploy the group, the rules and the set first, then run the task:
+
+```bash
+sf project deploy start --source-dir unpackaged/post_guidedselling/groups --source-dir unpackaged/post_guidedselling/sharingRules --source-dir unpackaged/post_guidedselling/permissionsets/RLM_Guided_Selling_Seller.permissionset-meta.xml --target-org <sf_alias>
+```
+
+**What the rules share.** A script counts as guided selling when its Discovery Framework usage type is `GsUsageType`, so your own scripts are shared too. The rule also names the type `ProductGuidedSelection`, the step every such script embeds to save its answers. The question rule shares every assessment question in the org, because no field marks a question as guided selling and a script silently drops the answer to a question its user cannot read. If the org uses assessments for something its sellers must not read, narrow that rule.
 
 ## Product Discovery Settings
 
