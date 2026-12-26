@@ -690,8 +690,13 @@ MORE = '    for each in ({}):\n        each.add_argument("--json", action="store
 SHARED_PARENT = "    c = argparse.ArgumentParser(add_help=False)\n    c" + ADD
 SHAPES = {
     "the main parser": ([[]], "    p" + ADD + MORE.format("p,")),
+    "the main parser, with a subcommand that does not take it": (
+        [[]], "    p" + ADD + "    a = p.add_subparsers().add_parser('a')\n" + '    p.add_argument("--json", action="store_true")\n'),
+    "the main parser, with a short name": ([[]], "    p" + ADD.replace('"--target-org"', '"--target-org", "-o"') + MORE.format("p,")),
     "an either/or group": ([[]], "    g = p.add_mutually_exclusive_group()\n    g" + ADD + '    g.add_argument("--snapshot")\n' + MORE.format("p,")),
     "subcommands, each on its own": ([["a"], ["b"]], TWO_SUBS.replace("{0}", "") + "    a" + ADD + "    b" + ADD + MORE.format("a, b")),
+    "an either/or group of a subcommand": ([["a"]], TWO_SUBS.replace("{0}", "") + "    g = a.add_mutually_exclusive_group()\n    g" + ADD
+                                          + '    g.add_argument("--snapshot")\n' + MORE.format("a,")),
     "subcommands, through parents=": ([["a"], ["b"]], SHARED_PARENT + TWO_SUBS.replace("{0}", ", parents=[c]") + MORE.format("a, b")),
 }
 BOTH = SHARED_PARENT + "    p = argparse.ArgumentParser(parents=[c])\n" + '    p.add_subparsers().add_parser("a", parents=[c])\n'
@@ -725,12 +730,16 @@ def test_the_block_of_the_contract():
                 shutil.copy(REPO / "scripts" / helper, script.parent / "_shared")
             script.write_text(block_script(source, settings), encoding="utf-8")
             wrong = []
+            word = "a" if "with a subcommand" in shape else "file"  # what may stand between two orgs
+            short = [["-o", "one"], ["-oone"], ["-o", "one", "-o", "two"], ["-o", "one", "--target-org", "two"]] if '"-o"' in source else []
 
             def expect(args, org):
                 """`org` arrives, by value ("None": no org was given). None: exit 2, an error that names the option, nothing called."""
-                done = start(*args)
                 calls = [f"sf org display --target-org {org}"] if org not in (None, "None") else []
-                right = done.returncode == 2 and "--target-org" in done.stderr.partition(": error: ")[2] if org is None else (
+                args = [word if arg == "file" else arg for arg in args]
+                done = start(*args)
+                named = "--target-org" in done.stderr.partition(": error: ")[2] or "a" in args[1:]  # after it, argparse refuses
+                right = done.returncode == 2 and named if org is None else (
                     done.returncode == 0 and done.stdout == f"org={org}\n")
                 if not right or done.reached != calls or done.changed:
                     wrong.append(f"{args}: exit {done.returncode}, {done.stdout!r}, {done.stderr[-120:]!r}, {done.reached}, {done.changed}")
@@ -738,9 +747,9 @@ def test_the_block_of_the_contract():
             with trial(script, SEAL) as start:
                 for place in places:
                     expect(place, without)
-                    for args in one:
+                    for args in one + short[:2]:
                         expect([*place, *args], "one")
-                    for args in two if place == places[0] else two[:3]:
+                    for args in (two if shape == "the main parser" else two[::5]) + short[2:]:
                         expect([*place, *args], None)
                 if places[0]:
                     done = start("--target-org", "one", *places[0])
@@ -810,6 +819,6 @@ def test_every_script_in_skills_is_run():
 
 
 if __name__ == "__main__":
-    harness = Harness("script contract", expected=257)
+    harness = Harness("script contract", expected=281)
     check = harness.check
     sys.exit(harness.run_groups(globals()))
