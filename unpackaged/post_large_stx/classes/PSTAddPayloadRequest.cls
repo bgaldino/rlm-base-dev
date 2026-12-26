@@ -128,7 +128,7 @@ public inherited sharing class PSTAddPayloadRequest {
         public Builder withBundleIds(Map<String, Object> bundleIds) {this.bundleIds = bundleIds; return this;}
         public Builder withNestedGroups(Boolean nestedGroups) {this.nestedGroups = nestedGroups; return this;}
         /**
-         * @description Validates the builder state and constructs the PSTAddPayloadRequest.
+         * @description Constructs the PSTAddPayloadRequest from the builder state; it does not validate it.
          * @return A new, immutable PSTAddPayloadRequest instance.
          */
         public PSTAddPayloadRequest build() {

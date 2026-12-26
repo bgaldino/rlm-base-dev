@@ -15,6 +15,11 @@ public with sharing class PSTCreatePayloadAndRun {
     public static Map<String, Object> specifiedEvergreenIds;
     public static Map<String, Object> specifiedTermedIds;
     public static Map<String, Object> specifiedBundleIds;
+    /**
+     * True when the request names entries for any role. A role with no named entries
+     * then adds nothing, so its sampled product query is skipped.
+     */
+    private static Boolean namedEntriesOnly = false;
 
     public static String CURRENCY_CODE;
 
@@ -31,6 +36,10 @@ public with sharing class PSTCreatePayloadAndRun {
         specifiedTermedIds = request.termedIds;
         specifiedBundleIds = request.bundleIds;
         CURRENCY_CODE = request.currencyCode;
+        namedEntriesOnly = hasEntries(specifiedOneTimeIds) ||
+            hasEntries(specifiedEvergreenIds) ||
+            hasEntries(specifiedTermedIds) ||
+            hasEntries(specifiedBundleIds);
         ONE_TIME_PRODUCTS = getOneTimeProducts();
         TERMED_PRODUCTS = getTermedProducts();
         EVERGREEN_PRODUCTS = getEverGreenProducts();
@@ -79,10 +88,14 @@ public with sharing class PSTCreatePayloadAndRun {
             List<String> groupIds;
             List<String> attributeIds;
 
-            if(isQuote) {
+            // Existing lines and groups are read only when the request deletes or updates them.
+            Boolean editsExisting = request.numberLinesDelete > 0 ||
+                request.numberGroupsDelete > 0 ||
+                request.itemFieldsToUpdate != null;
+            if (editsExisting && isQuote) {
                 lineItemsIDs = getQuoteLineItemIds(request.headerId);
                 groupIds = getGroupIds(request.headerId);
-            } else {
+            } else if (editsExisting) {
                 lineItemsIDs = getOrderItemIds(request.headerId);
                 groupIds = getOrderGroupIds(request.headerId);
             }
@@ -496,18 +509,30 @@ public with sharing class PSTCreatePayloadAndRun {
     public static List<Map<String, Object>> getProducts(Boolean isBundle, String productSellingModel, Map<String, Object> priceBookEntryIds) {
         List<Map<String, Object>> productMaps = new List<Map<String, Object>>();
 
+        Boolean named = hasEntries(priceBookEntryIds);
+        if (!named && namedEntriesOnly) {
+            // Another role names its entries, so this role adds no lines.
+            return productMaps;
+        }
+
         Set<String> targetPricebookIds = new Set<String>();
-        if (priceBookEntryIds != null) {
+        if (named) {
             targetPricebookIds.addAll(priceBookEntryIds.keySet());
         }
 
-        // Fetch Standard Pricebook ID
-        String standardPbId = [SELECT Id FROM Pricebook2 WHERE IsStandard = true WITH USER_MODE LIMIT 1].Id;
+        // The Standard Price Book is read only to sample entries; a user who cannot see it gets none.
+        String standardPbId;
+        if (!named) {
+            standardPbId = getStandardPricebookId();
+            if (standardPbId == null) {
+                return productMaps;
+            }
+        }
 
         String soqlQuery;
 
         // Check if the list is null or empty to decide which base query to use
-        if (priceBookEntryIds == null || priceBookEntryIds.isEmpty()) {
+        if (!named) {
             soqlQuery = 'SELECT Id, Product2Id, UnitPrice, Product2.Name, ProductSellingModel.PricingTermUnit ' +
                     'FROM PricebookEntry ' +
                     'WHERE IsActive = true ' +
@@ -530,7 +555,7 @@ public with sharing class PSTCreatePayloadAndRun {
 
         // Append Bundle Filter. Entries named by id are trusted: the caller chose them
         // for this role and validated them, so the filter would only drop lines silently.
-        if (isBundle != null && (priceBookEntryIds == null || priceBookEntryIds.isEmpty())) {
+        if (isBundle != null && !named) {
             if (isBundle) {
                 soqlQuery += 'AND Product2.Type = \'Bundle\' ';
             } else {
@@ -542,7 +567,7 @@ public with sharing class PSTCreatePayloadAndRun {
         // Entries named by id are never capped, so every validated entry is added; the
         // sampled default set keeps its 500-row ceiling.
         soqlQuery += 'AND IsDerived = false WITH USER_MODE';
-        if (priceBookEntryIds == null || priceBookEntryIds.isEmpty()) {
+        if (!named) {
             soqlQuery += ' LIMIT 500';
         }
 
@@ -554,11 +579,15 @@ public with sharing class PSTCreatePayloadAndRun {
                         'Name'             => pbe.Product2.Name,
                         'UnitPrice'        => pbe.UnitPrice,
                         'PricingTermUnit'  => pbe.ProductSellingModel?.PricingTermUnit,
-                        'QuantityToAdd' =>  priceBookEntryIds.get(pbe.Id)
+                        'QuantityToAdd' =>  named ? priceBookEntryIds.get(pbe.Id) : null
             });
         }
 
         return productMaps;
+    }
+
+    private static Boolean hasEntries(Map<String, Object> entries) {
+        return entries != null && !entries.isEmpty();
     }
 
     /**

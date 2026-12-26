@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <CustomField xmlns="http://soap.sforce.com/2006/04/metadata">
     <fullName>Status__c</fullName>
-    <description>Current Add Products orchestration state.</description>
+    <description>State of the latest Favorite run on the quote: Running, Completed or Failed.</description>
     <externalId>false</externalId>
     <label>Status</label>
     <length>40</length>

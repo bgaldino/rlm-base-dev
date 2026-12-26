@@ -537,6 +537,65 @@ private class RLM_FavoriteServiceTest {
     }
 
     @IsTest
+    static void refusedStartLeavesQuoteAndRunUnchanged() {
+        Id priceBookId = Test.getStandardPricebookId();
+        Product2 product = new Product2(
+            Name = 'Favorite Refused Product',
+            ProductCode = 'FAVORITE-REFUSED',
+            IsActive = true
+        );
+        insert product;
+        PricebookEntry pbe = new PricebookEntry(
+            Pricebook2Id = priceBookId,
+            Product2Id = product.Id,
+            UnitPrice = 1,
+            IsActive = true
+        );
+        insert pbe;
+        Account account = new Account(Name = 'Favorite Refused Account');
+        insert account;
+        Opportunity opportunity = new Opportunity(
+            Name = 'Favorite Refused Opportunity',
+            AccountId = account.Id,
+            StageName = 'Prospecting',
+            CloseDate = Date.today().addDays(30)
+        );
+        insert opportunity;
+        Quote quoteRow = new Quote(
+            Name = 'Favorite Refused Quote',
+            OpportunityId = opportunity.Id,
+            Status = 'Draft'
+        );
+        insert quoteRow;
+        String quoteIdText = String.valueOf(quoteRow.Id);
+        insert new Add_Products_Run__c(Quote_Id__c = quoteIdText, Status__c = 'Running');
+        RLM_FavoriteService.recipeOverrides.put(
+            'RefusedTest',
+            makeValidRecipe(priceBookId, pbe.Id)
+        );
+
+        Map<String, Object> result = (Map<String, Object>) JSON.deserializeUntyped(
+            RLM_FavoriteService.runFavorite(quoteRow.Id, 'RefusedTest', 1, null, false)
+        );
+
+        System.assertEquals(false, result.get('success'));
+        System.assert(
+            String.valueOf(result.get('errorMessage')).contains('already running'),
+            String.valueOf(result.get('errorMessage'))
+        );
+        // The Price Book default set before the refusal is rolled back.
+        System.assertEquals(
+            null,
+            [SELECT Pricebook2Id FROM Quote WHERE Id = :quoteRow.Id].Pricebook2Id
+        );
+        System.assertEquals(0, Limits.getQueueableJobs());
+        System.assertEquals(
+            'Running',
+            [SELECT Status__c FROM Add_Products_Run__c WHERE Quote_Id__c = :quoteIdText].Status__c
+        );
+    }
+
+    @IsTest
     // A quote that already holds lines always has a Price Book, so the guards for a quote
     // with lines and no Price Book cannot be reached from data; this covers the reachable
     // case: a quote on another Price Book is reported, never switched.

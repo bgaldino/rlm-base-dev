@@ -3,7 +3,7 @@
     <allowInChatterGroups>false</allowInChatterGroups>
     <compactLayoutAssignment>SYSTEM</compactLayoutAssignment>
     <deploymentStatus>Deployed</deploymentStatus>
-    <description>Transient durable state for one exact Add Products request while PST chunks settle.</description>
+    <description>Run state of the latest Favorite on each quote: one row per quote, used to refuse a second run while one is Running and to report how the last run ended.</description>
     <enableActivities>false</enableActivities>
     <enableBulkApi>true</enableBulkApi>
     <enableFeeds>false</enableFeeds>

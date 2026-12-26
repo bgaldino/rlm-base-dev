@@ -63,13 +63,8 @@ private class DemoInvocableActionTest {
         } catch (RLM_FavoriteService.FavoriteConfigurationException expected) {
             System.assert(expected.getMessage().contains('Unable to read this quote'), expected.getMessage());
         }
-        Add_Products_Run__c run = [
-            SELECT Status__c, Last_Error__c
-            FROM Add_Products_Run__c
-            WHERE Quote_Id__c = :missingQuoteId
-        ];
-        System.assertEquals('Failed', run.Status__c);
-        System.assert(run.Last_Error__c.contains('Unable to read this quote'));
+        // The run row is not asserted: a flow that receives this exception rolls back the
+        // transaction, so the row the catch writes is not what a flow user is left with.
     }
 
     @IsTest

@@ -208,6 +208,9 @@ public with sharing class RLM_FavoriteService {
      */
     @AuraEnabled
     public static String prepareNewFavoriteQuote(Id quoteId, String favoriteDeveloperName) {
+        // Errors are returned, not thrown, so roll back a Price Book default whose
+        // Favorite then fails validation.
+        Savepoint beforePrepare = Database.setSavepoint();
         try {
             prepareMissingQuoteContext(quoteId, favoriteDeveloperName);
             ValidationContext context = validateForQuote(quoteId, favoriteDeveloperName);
@@ -218,12 +221,14 @@ public with sharing class RLM_FavoriteService {
                 'currencyCode' => context.recipe.currencyCode
             });
         } catch (FavoriteConfigurationException e) {
+            Database.rollback(beforePrepare);
             return JSON.serialize(new Map<String, Object>{
                 'success' => false,
                 'quoteId' => quoteId,
                 'errorMessage' => e.getMessage()
             });
         } catch (Exception e) {
+            Database.rollback(beforePrepare);
             System.debug(LoggingLevel.ERROR, 'Unable to prepare quote for Favorite: ' + e.getMessage() + '\n' + e.getStackTraceString());
             return JSON.serialize(new Map<String, Object>{
                 'success' => false,
@@ -312,6 +317,10 @@ public with sharing class RLM_FavoriteService {
         Integer startLineCount,
         Boolean showTimerBanner
     ) {
+        // This method returns its errors instead of throwing them, so the transaction
+        // commits; the rollback keeps a refused or failed start from leaving the run
+        // marked Running or the quote's Price Book changed.
+        Savepoint beforeStart = Database.setSavepoint();
         try {
             String favoriteName = normalizeFavoriteName(favoriteDeveloperName);
             validateRequestedCount(targetCount);
@@ -338,12 +347,14 @@ public with sharing class RLM_FavoriteService {
                 'largeDeal' => context.isLargeDeal
             });
         } catch (FavoriteConfigurationException e) {
+            Database.rollback(beforeStart);
             return JSON.serialize(new Map<String, Object>{
                 'success' => false,
                 'quoteId' => quoteId,
                 'errorMessage' => e.getMessage()
             });
         } catch (Exception e) {
+            Database.rollback(beforeStart);
             System.debug(LoggingLevel.ERROR, 'Favorite could not start: ' + e.getMessage() + '\n' + e.getStackTraceString());
             return JSON.serialize(new Map<String, Object>{
                 'success' => false,
@@ -668,7 +679,15 @@ public with sharing class RLM_FavoriteService {
             pbeSoql += ', CurrencyIsoCode';
         }
         pbeSoql += ' FROM PricebookEntry WHERE Id IN :requiredPbeIds WITH USER_MODE';
-        for (PricebookEntry pbe : Database.query(pbeSoql)) {
+        List<PricebookEntry> rows;
+        try {
+            rows = Database.query(pbeSoql);
+        } catch (QueryException e) {
+            // A malformed entry Id in the Favorite, or no access to a field read here.
+            System.debug(LoggingLevel.ERROR, 'Unable to read the Favorite price book entries: ' + e.getMessage());
+            throw new FavoriteConfigurationException(REVALIDATE_MESSAGE);
+        }
+        for (PricebookEntry pbe : rows) {
             Boolean currencyMatches =
                 !pbeFields.containsKey('CurrencyIsoCode') ||
                 String.isBlank(recipe.currencyCode) ||

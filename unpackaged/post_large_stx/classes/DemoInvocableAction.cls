@@ -20,8 +20,6 @@ public with sharing class DemoInvocableAction {
 
         @InvocableVariable(required=false)
         public String favoriteDeveloperName;
-
-        public Integer retryCount;
     }
 
     /**
@@ -99,12 +97,11 @@ public with sharing class DemoInvocableAction {
         in0.startLineCount = startLineCount;
         in0.showTimerBanner = showTimerBanner;
         in0.favoriteDeveloperName = favoriteDeveloperName;
-        in0.retryCount = 0;
 
         return System.enqueueJob(new AddProductsQueueable(in0));
     }
 
-    public class AddProductsQueueable implements Queueable {
+    public class AddProductsQueueable implements Queueable, Database.AllowsCallouts {
         private final Input payload;
 
         public AddProductsQueueable(Input payload) {
@@ -178,7 +175,6 @@ public with sharing class DemoInvocableAction {
         payload.startLineCount = startLineCount;
         payload.showTimerBanner = showTimerBanner;
         payload.favoriteDeveloperName = favoriteDeveloperName;
-        payload.retryCount = 0;
         runAddProductsSync(payload, true);
     }
 
@@ -237,28 +233,22 @@ public with sharing class DemoInvocableAction {
             throw new RLM_FavoriteService.FavoriteConfigurationException('A valid quote Id is required.');
         }
 
-        RLM_FavoriteService.ValidationContext favoriteContext;
-        if (quoteId != null) {
-            favoriteContext = RLM_FavoriteService.validateForQuote(quoteId, in0.favoriteDeveloperName);
-            RLM_FavoriteService.assertCapacity(favoriteContext, target);
+        RLM_FavoriteService.ValidationContext favoriteContext =
+            RLM_FavoriteService.validateForQuote(quoteId, in0.favoriteDeveloperName);
+        RLM_FavoriteService.assertCapacity(favoriteContext, target);
+
+        if (in0.showTimerBanner == true) {
+            QuoteSessionTimerSeedService.seed(
+                quoteId,
+                in0.startLineCount,
+                target,
+                'Set Up Quote'
+            );
+        } else if (in0.showTimerBanner == false) {
+            QuoteSessionTimerSeedService.clearSeed(quoteId);
         }
 
-        if (quoteId != null) {
-            if (in0.showTimerBanner == true) {
-                QuoteSessionTimerSeedService.seed(
-                    quoteId,
-                    in0.startLineCount,
-                    target,
-                    'Set Up Quote'
-                );
-            } else if (in0.showTimerBanner == false) {
-                QuoteSessionTimerSeedService.clearSeed(quoteId);
-            }
-        }
-
-        RLM_FavoriteService.Recipe favoriteRecipe = favoriteContext != null
-            ? favoriteContext.recipe
-            : RLM_FavoriteService.resolveRecipe(in0.favoriteDeveloperName);
+        RLM_FavoriteService.Recipe favoriteRecipe = favoriteContext.recipe;
         RLM_FavoriteService.Allocation allocation = RLM_FavoriteService.allocate(target, favoriteRecipe);
         Map<String, Object> bundleMap = allocation.bundleIds;
         Map<String, Object> oneTimeMap = allocation.oneTimeIds;
