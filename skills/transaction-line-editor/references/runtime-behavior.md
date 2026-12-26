@@ -115,7 +115,7 @@ Measured traps:
   a large save still going after 30 minutes (the next run checks the line limit against a growing count); a queued run that starts
   after 30 minutes (both runs' lines can land); another save on the quote still pending (not checked: the platform decides, and a
   refusal ends Failed with the general message); a job stopped before it starts, by lost edit access, a deleted quote or an abort
-  (the row stays Running for 30 minutes); a quote in another currency than the recipe's (refused; a recipe certifies one currency)
+  (the row stays Running for 30 minutes); in a multi-currency org, a quote in another currency than the recipe's (refused; a recipe certifies one currency)
   [Repo: unpackaged/post_large_stx]. `RLM_LargeSalesTransaction` adds to a
   seller's Revenue Cloud access (this build assigns it with the Sales Representative persona) and cannot replace it: a user
   holding only that set cannot read `TransactionProcessingType`, `ProductRelatedComponent`, `PricebookEntry.IsDerived` or

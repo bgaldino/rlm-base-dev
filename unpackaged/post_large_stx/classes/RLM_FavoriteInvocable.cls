@@ -29,7 +29,8 @@
  *   aborted while queued): the row stays Running until it is RUN_STALE_MINUTES old;
  * - two requests on one quote where the first holds the row lock past the platform's wait:
  *   the second fails with the general message, not the refusal;
- * - a quote in another currency than the recipe's is refused; a recipe certifies one currency.
+ * - in a multi-currency org, a quote in another currency than the recipe's is refused; a
+ *   recipe certifies one currency.
  *
  * On the synchronous path (the invocable) a failure is thrown to the caller; a request that
  * does not handle it rolls back, the Failed write included, so the caller sees the error and
