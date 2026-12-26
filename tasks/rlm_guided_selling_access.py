@@ -69,7 +69,8 @@ class GrantGuidedSellingAccess(AssignOrgAccess):
             alias = f"{alias} ({user_id})" if alias in shared else alias
             before = self._holds(parts, user_id)
             if absent:
-                self._leave_out(alias, f"the org does not have {', '.join(absent)}", before, "Once the org has it")
+                self._leave_out(alias, f"the org does not have {', '.join(absent)}", before,
+                                "A wrong name, or one a release changed, looks the same: check it. Once the org has it")
                 continue
             lacking = [p for p in parts if p not in before]
             if not lacking:
@@ -77,7 +78,13 @@ class GrantGuidedSellingAccess(AssignOrgAccess):
                 self.return_values["already_complete"].append(alias)
                 continue
             refusal, no_seat = self._grant(alias, user_id, lacking)
-            after = self._holds(parts, user_id)
+            try:
+                after = self._holds(parts, user_id)
+            except Exception as exc:  # noqa: BLE001 - whatever stopped the read, say what became of the write
+                answer = f"refused the request ({refusal})" if refusal else "accepted the request"
+                raise CommandException(
+                    f"{alias}: the org {answer}, but the read-back failed, so what the user holds is not confirmed. "
+                    f"It is safe to run this task again: it gives only what is missing. {exc}") from None
             if refusal:
                 kept = [p["name"] for p in after if p not in before]
                 if kept:

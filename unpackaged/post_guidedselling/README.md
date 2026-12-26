@@ -23,7 +23,9 @@ An administrator can run the scripts after the build. A seller needs four things
 | The permission set `RLM_Guided_Selling_Seller`, from `unpackaged/post_guidedselling_access` | Reads the compiled script and the script player's settings |
 | Membership of the public group `RLM_Guided_Selling_Sellers`, from the same bundle | Its two sharing rules give the group Read on the guided selling scripts and on the assessment questions, both private by default |
 
-With `personas` and `guidedselling` on, `prepare_personas` step 19 (`grant_guided_selling_access`) gives all four to the build's sales rep user in one request. When the org has no free seat, or lacks the license or the platform's set, it gives nothing, logs a warning and passes, and **Guide Me** tells that user "No guidance is available yet". Free a seat and run it again. It writes nothing for a user who already has all four.
+With `personas` and `guidedselling` on, `prepare_personas` step 19 (`grant_guided_selling_access`) gives all four to the build's sales rep user in one request. When the org has no free seat, or lacks the license or the platform's set, it gives nothing, logs a warning and passes, and **Guide Me** tells that user "No guidance is available yet". Free a seat and run it again. A user who already had some of the four keeps them, and the warning names them. It writes nothing for a user who already has all four.
+
+The warning names the license it looked for. A wrong name in `-o license`, or a license that a release renamed, gives the same warning as an org without the license, so check the name first.
 
 To give another user the same access:
 
@@ -40,6 +42,8 @@ cci task run deploy_post_guidedselling_access --org <cci_alias>
 ```
 
 The access is a bundle of its own because an org refuses a sharing rule on a script type or usage type that no script in it has yet ("Picklist value does not exist"). Deploy the scripts first.
+
+**What the rules need.** A sharing rule can only open up what the organization-wide default keeps closed. The rules were deployed on orgs where the internal and external defaults of both objects (`OmniProcess` and `AssessmentQuestion`) are Private, as they are on a new Enterprise or Developer scratch org [Measured: 2026-12-26, 264; on Developer the deploy was only validated]. Not measured on an org where the default is public: the org may refuse the rules, and the deploy would then stop the build. Sellers can already read the records there, so they need no rule.
 
 **Products also need product search.** With `index_and_search` off, the default, the scripts open and save the answers but find no product, for an administrator too. A seller needs no access to the product fields that hold the answers (`RLM_Primary_Goal__c`, for example): the search matches on them anyway [Measured: 2026-12-26, 264, scratch, product search on].
 

@@ -160,6 +160,7 @@ class GrantTaskTest(unittest.TestCase):
                 text = self._run("WARNING")
                 self.assertIn("Guided selling is left out for rep", text)
                 self.assertIn("OmniLic" if missing == "license" else "PlatformSet", text)
+                self.assertIn("A wrong name, or one a release changed, looks the same", text)   # a typo passes too
                 self.assertNotIn("already had", text)
                 self.assertEqual((self.posts, self.held), ([], {}))
                 self.assertEqual(self.task.return_values["left_out"], ["rep"])
@@ -222,6 +223,24 @@ class GrantTaskTest(unittest.TestCase):
     def test_an_accepted_part_the_read_back_does_not_show_fails(self):
         self.lose = ("PermissionSetAssignment", "P2")
         with self.assertRaisesRegex(Exception, "read-back does not show.*SellerSet"):
+            self.task._run_task()
+
+    def test_a_failed_read_back_says_what_became_of_the_request(self):
+        read = self.task._query
+
+        def down(soql):
+            if self.posts and "FROM PermissionSetAssignment" in soql:
+                raise Exception("Query failed (503)")
+            return read(soql)
+
+        self.task._query = down
+        with self.assertRaisesRegex(Exception, "rep: the org accepted the request, but the read-back failed.*"
+                                               "safe to run this task again.*Query failed"):
+            self.task._run_task()
+        self.assertEqual(self.held, {"U1": ALL_FOUR})
+        self.held, self.posts = {}, []
+        self.refuse = {"U1": ("PermissionSetLicenseAssign", [LIMIT])}
+        with self.assertRaisesRegex(Exception, "refused the request .*LICENSE_LIMIT_EXCEEDED.*read-back failed"):
             self.task._run_task()
 
     def test_no_clear_answer_fails_as_in_doubt_and_is_not_sent_again(self):

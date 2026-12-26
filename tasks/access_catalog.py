@@ -27,6 +27,9 @@ ASSIGN_CLASSES = {
     "GrantGuidedSellingAccess": "permission_set",   # its license and public group are not in its api_names
 }
 
+# The one of them that gives its sets and a license together or not at all.
+GRANT_CLASS = "GrantGuidedSellingAccess"
+
 # `assign_org_access` takes its names from a set in the catalog (its `access_set` option), and
 # `recalculate_permission_set_groups` may too.
 SET_CLASS = "AssignOrgAccess"
@@ -143,6 +146,12 @@ def _task_kind(task_name, tasks) -> Optional[str]:
     return ASSIGN_TASKS.get(task_name)
 
 
+def _class_name(task_name, tasks) -> str:
+    definition = (tasks or {}).get(task_name)
+    class_path = definition.get("class_path") if isinstance(definition, dict) else None
+    return str(class_path or "").rsplit(".", 1)[-1]
+
+
 def _step_assigns(task_name, options, tasks, sets, where) -> Tuple[Optional[str], List[str]]:
     """The kind and names one task step assigns: from its catalog set, else from its `api_names`."""
     definition = (tasks or {}).get(task_name)
@@ -199,11 +208,13 @@ def collect_intent(flows: Dict[str, Any], root_flow: str, flags: Dict[str, Any],
             if not isinstance(aliases, (list, tuple)):
                 aliases = [] if aliases is None else [aliases]
             aliases = [part.strip() for item in aliases for part in str(item).split(",")]
+            grant = ({"license": str(options.get("license") or "").strip(), "sets": names}
+                     if _class_name(step.get("task"), tasks) == GRANT_CLASS else None)
             assignees = list(dict.fromkeys(a for a in aliases if a)) or [RUNNING_USER]
             for name in names:
                 for assignee in assignees:
                     entry = found.setdefault((kind, name, assignee), {
-                        "kind": kind, "name": name, "assignee": assignee, "runs": False, "steps": []})
+                        "kind": kind, "name": name, "assignee": assignee, "runs": False, "steps": [], "grant": grant})
                     entry["runs"] = _or([entry["runs"], state])
                     if f"{flow_name}/{number}" not in entry["steps"]:
                         entry["steps"].append(f"{flow_name}/{number}")
@@ -345,6 +356,11 @@ def _state(entry, snapshot, catalog):
     lacking = [holder for holder in assigned.get("each") or [assigned]
                if not any(key in holder[kind] for key in identities)]
 
+    if entry.get("grant"):
+        left_out = _grant_left_out(entry["grant"], lacking, snapshot["available"], catalog)
+        if left_out:
+            return left_out
+
     def blocked(holder):
         options = [[name]] if kind == "license" else [available[key].get("licenses") or () for key in identities]
         return all(any(_no_free_seat(seats.get(lic)) and lic not in holder["license"] for lic in needed)
@@ -355,6 +371,22 @@ def _state(entry, snapshot, catalog):
         tier = catalog[kind].get(name, {}).get("tier")
         return "skipped_no_seat" if tier == "when_available" else "no_seat"
     return "not_assigned"
+
+
+def _grant_left_out(grant, lacking, available, catalog) -> Optional[str]:
+    """Why the all-or-nothing task leaves these users out, as a state, or None when it would not.
+
+    It passes with a warning when the org lacks the license or a when_available set, or has no free seat.
+    So each of its sets reads as skipped then, not only the one that needs the license.
+    """
+    needed = grant["license"]
+    if needed not in available["license"] or any(
+            catalog["permission_set"].get(name, {}).get("tier") == "when_available"
+            and not resolve_name(name, available["permission_set"]) for name in grant["sets"]):
+        return "skipped_absent"
+    if _no_free_seat(available["license"][needed]) and all(needed not in holder["license"] for holder in lacking):
+        return "skipped_no_seat"
+    return None
 
 
 def _no_free_seat(seats) -> bool:

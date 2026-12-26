@@ -55,7 +55,7 @@ flow steps that assign it.
 
 | Tier | Meaning |
 |---|---|
-| `when_available` | A step assigns it, and an org without it is fine. Without this entry the name reads `missing` on such an org. Today these are the licenses, permission sets and groups that come with a Trialforce template org, the two promotions permission sets, the sales rep's Omnistudio permission set (the build leaves guided selling out for that user when no license seat is free; the report then still lists `RLM_Guided_Selling_Seller` as `not_assigned`), the AI Skills manager license and permission set (on the standard enterprise scratch shape; not measured on every edition), and the Unified Catalog admin group (its license has a single seat on the standard scratch shapes). |
+| `when_available` | A step assigns it, and an org without it is fine. Without this entry the name reads `missing` on such an org. Today these are the licenses, permission sets and groups that come with a Trialforce template org, the two promotions permission sets, the sales rep's Omnistudio permission set (see [Guided selling access for the sales rep](#guided-selling-access-for-the-sales-rep)), the AI Skills manager license and permission set (on the standard enterprise scratch shape; not measured on every edition), and the Unified Catalog admin group (its license has a single seat on the standard scratch shapes). |
 | `implied` | The user holds it although no step names it, because another assignment brings it. Kept out of the "offered but not named" list. |
 | `ignored` | Known and deliberately not assigned. Kept out of the same list. The `reason` says why. |
 
@@ -132,6 +132,20 @@ because with only some of them guided selling fails
 ([Access for sellers](../../unpackaged/post_guidedselling/README.md#access-for-sellers)). When the license
 is full, the only error besides the rolled-back rows is the license's `LICENSE_LIMIT_EXCEEDED`, and nothing
 is assigned. [Measured: 2026-12-26, 264, enterprise scratch shape, with another license that was full]
+
+The report follows the task: when the task leaves the user out, both sets read as skipped, not only the one that
+needs the license, and `-o strict true` without a baseline does not fail for them.
+
+| On the org | Both sets read |
+|---|---|
+| No free seat, and the user does not hold the license | `skipped_no_seat` |
+| No `OmniStudioDesigner`, or no `OmniStudioExecution` | `skipped_absent` |
+| Neither of these, and the user lacks a set | `not_assigned` for that set, which needs attention |
+
+`RLM_Guided_Selling_Seller` is this repository's to deploy, so an org without it reads `missing`. A license
+that a release renamed reads as absent too. A comparison with a baseline shows it: a set that is newly skipped, for
+either reason, is a difference, and with `-o strict true` a difference fails the report. The report does not read public groups, so it says nothing about the
+membership.
 
 ## Offered but not named, and baselines
 

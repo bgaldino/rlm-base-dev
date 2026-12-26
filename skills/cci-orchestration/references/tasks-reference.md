@@ -2851,7 +2851,7 @@
 
 ### `grant_guided_selling_access`
 
-**Description:** Give the sales-rep-user persona all that guided selling needs, or nothing: an OmniStudioDesigner license seat, the OmniStudioExecution and RLM_Guided_Selling_Seller permission sets, and membership of the public group RLM_Guided_Selling_Sellers. When the org has no free seat, or lacks the license or OmniStudioExecution, it logs a warning, assigns nothing and passes. Reads every assignment back. Safe to run again; use -o user_alias to give it to other users.
+**Description:** Give the sales-rep-user persona all that guided selling needs, or nothing: an OmniStudioDesigner license seat, the OmniStudioExecution and RLM_Guided_Selling_Seller permission sets, and membership of the public group RLM_Guided_Selling_Sellers. When the org has no free seat, or lacks the license or OmniStudioExecution, it logs a warning that names the license, assigns nothing and passes; a user who already had some of the four keeps them. Reads every assignment back. Safe to run again; use -o user_alias to give it to other users.
 
 **Class:** `tasks.rlm_guided_selling_access.GrantGuidedSellingAccess`
 

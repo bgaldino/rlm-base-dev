@@ -265,6 +265,41 @@ class BuildReport(unittest.TestCase):
         self.assertEqual(s[("permission_set", "SetA")], "no_seat")           # required: needs attention
         self.assertEqual(sorted(i["name"] for i in ac.attention(report) if i["state"] == "no_seat"), ["SetA"])
 
+    def grant_states(self, change=None, hold=()):
+        """The sales rep's states for a step that gives PlatformSet, SetA and the license OmniLic, or nothing."""
+        snap = snapshot()
+        snap["available"]["license"]["OmniLic"] = {"total": 20, "used": 1}
+        snap["available"]["permission_set"]["PlatformSet"]["licenses"] = ["OmniLic"]
+        snap["assigned"]["salesrep"]["license"] = list(hold)
+        if change:
+            change(snap["available"])
+        steps = {"r": {"steps": {1: {"task": "grant"}}}}
+        definition = {"grant": {"class_path": "tasks.x.GrantGuidedSellingAccess", "options": {
+            "api_names": ["PlatformSet", "SetA"], "license": "OmniLic", "user_alias": "salesrep"}}}
+        catalog = ac.load_catalog({"version": 1, "when_available": [
+            {"kind": "permission_set", "reason": "r", "names": ["PlatformSet"]}]})
+        report = ac.build_report(ac.collect_intent(steps, "r", {}, {}, definition), catalog, snap)
+        return {i["name"]: i["state"] for i in report["items"]}, [i["name"] for i in ac.attention(report)]
+
+    def test_both_sets_of_the_grant_are_skipped_when_the_task_leaves_the_user_out(self):
+        def full(available):
+            available["license"]["OmniLic"]["used"] = 20
+
+        both = ("PlatformSet", "SetA")
+        for change, state in (
+                (full, "skipped_no_seat"),
+                (lambda available: available["license"].pop("OmniLic"), "skipped_absent"),
+                (lambda available: available["permission_set"].pop("PlatformSet"), "skipped_absent")):
+            with self.subTest(state=state):
+                self.assertEqual(self.grant_states(change), (dict.fromkeys(both, state), []))
+        # The task would give these: a free seat, or a seat the user already has. So a miss needs attention.
+        for change, hold in ((None, ()), (full, ("OmniLic",))):
+            with self.subTest(hold=hold):
+                self.assertEqual(self.grant_states(change, hold), (dict.fromkeys(both, "not_assigned"), list(both)))
+        # The seller's own set is this repository's to deploy, so without it the task fails.
+        self.assertEqual(self.grant_states(lambda available: available["permission_set"].pop("SetA"))[0]["SetA"],
+                         "missing")
+
     def test_a_full_license_the_user_already_holds_is_not_why_a_set_is_unassigned(self):
         snap = self.seat_snapshot()
         for holder in snap["assigned"].values():                             # SetA is also assigned to salesrep
