@@ -265,7 +265,7 @@ class BuildReport(unittest.TestCase):
         self.assertEqual(s[("permission_set", "SetA")], "no_seat")           # required: needs attention
         self.assertEqual(sorted(i["name"] for i in ac.attention(report) if i["state"] == "no_seat"), ["SetA"])
 
-    def grant_states(self, change=None, hold=(), each=None, plain=None, **options):
+    def grant_states(self, change=None, hold=(), each=None, plain=None, plain_when=None, **options):
         """The sales rep's states for a step that gives PlatformSet, SetA and the license OmniLic, or nothing.
 
         `each` holds one list of licenses per user of the alias; `plain` is an ordinary step for SetA, before or after.
@@ -281,7 +281,7 @@ class BuildReport(unittest.TestCase):
                 {"license": list(held), "permission_set": [], "group": []} for held in each]
         steps = {"r": {"steps": {2: {"task": "grant", "when": options.pop("when", None)}}}}
         if plain:
-            steps["r"]["steps"][plain] = {"task": "assign_permission_sets",
+            steps["r"]["steps"][plain] = {"task": "assign_permission_sets", "when": plain_when,
                                           "options": {"api_names": ["SetA"], "user_alias": "salesrep"}}
             steps["r"]["steps"] = dict(sorted(steps["r"]["steps"].items()))
         definition = {"grant": {"class_path": "tasks.x.GrantGuidedSellingAccess", "options": {
@@ -310,10 +310,12 @@ class BuildReport(unittest.TestCase):
         self.assertEqual(self.grant_states(full, each=[[], ["OmniLic"]])[0]["SetA"], "not_assigned")
         self.assertEqual(self.grant_states(full, each=[[], []])[0]["SetA"], "skipped_no_seat")
         # An ordinary step would assign SetA whatever the grant does, before or after it, and with the grant off.
-        off = {"when": "project_config.project__custom__gs"}
-        for plain, options in ((1, {}), (3, {}), (3, off)):
+        off = "project_config.project__custom__gs"
+        for plain, options in ((1, {}), (3, {}), (3, {"when": off})):
             with self.subTest(plain=plain, options=options):
                 self.assertEqual(self.grant_states(full, plain=plain, **options)[0]["SetA"], "not_assigned")
+        # One that is off assigns nothing, so the grant decides.
+        self.assertEqual(self.grant_states(full, plain=1, plain_when=off)[0]["SetA"], "skipped_no_seat")
         # Without its license option the task fails, so nothing reads as skipped.
         self.assertEqual(self.grant_states(full, license=" ")[0]["SetA"], "not_assigned")
         # The seller's own set is this repository's to deploy, so without it the task fails.
