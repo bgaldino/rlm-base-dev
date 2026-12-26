@@ -91,7 +91,6 @@ The billing test sets the six filtered posting rules Inactive, as every load of 
 which sets them Active again. If you run that test on its own, or it fails in the flow, run that task by hand.
 After the tests, run `refresh_dt_dro`, and `rebuild_search_index` if the org has a search index, as after any load of `mfg-dro` and
 `mfg-guidedselling-products` by hand.
-Only `mfg-aaf` has an extract task (`extract_mfg_aaf_data`).
 
 Loading a plan twice is safe only where every object matches existing records and overwrites nothing that a later step set.
 `mfg-pcm`, `mfg-pricing`, `mfg-tax`, `mfg-billing`, `mfg-dro`, `mfg-aaf`, `mfg-rebates` and `mfg-guidedselling-products` are: loaded again, they kept the same records and Ids, and
@@ -132,3 +131,54 @@ posting rules Inactive again. The exceptions:
 The others are not safe to reload, or have not been tried:
 
 - `mfg-configflow` inserts its `ProductConfigurationFlow` without matching, so a second load adds a duplicate or is rejected.
+
+## Extracting
+
+Only `mfg-aaf` has an extract task, `extract_mfg_aaf_data` ([its README](en-US/mfg-aaf/README.md#extracting)). For the other plans that load
+data, give an extract task of another plan the plan's folder. It reads the org and writes files only:
+
+```bash
+cci task run extract_qb_pricing_data --org <org> -o pathtoexportjson datasets/sfdmu/mfg/en-US/mfg-billing -o referenceplandir none
+```
+
+The files are in `datasets/sfdmu/extractions/mfg-billing/<timestamp>/`. Its `processed/` folder has them with the plan's columns, and with the tax and
+billing policies, treatments and treatment items set to Draft, as the plan has them.
+
+**Keep `referenceplandir none`.** Without it the files get the columns of the qb plan of the same name. `mfg-billing` then loses the `Status` of its
+legal entity, and `mfg-guidedselling-products` all its guided selling fields.
+
+**The files are not ready to load or to copy into the plan.** Correct them by hand first:
+
+- **Rows of other data sets.** An extract does not filter by data set. It holds every record that the plan's queries find in the org: the qb and q3 ones, and your
+  own. Remove the rows that are not the plan's. Do not use `copy_to_plan`, which writes them all into the plan.
+- **Values set after the load.** The plan's own rows come out with the values they have in the org. In `mfg-billing` the six filtered posting rules
+  come out Active, and the plan loads them Inactive on purpose. The payment terms come out Active too, one of them as the default, and
+  the plan has them as Draft with no default.
+- **Records shared with qb.** These plans leave some records as they find them, so in an org that also holds the qb data they come out with qb's values: the company
+  name of the US legal entity in `mfg-tax`, and the description of the unit `EACH` in `mfg-pcm`. Keep the plan's values.
+- **Cleared fields.** Where the plan has `#N/A`, which clears the field on load, the extract has an empty cell, which leaves it alone. Put `#N/A` back.
+- **Fields that your user cannot read.** A field that the org lacks, or that your user has no access to, comes out as an empty column, and the task does not say so. If a column
+  is empty in every row and the plan has values in it, do not copy it. Extract `mfg-guidedselling-products` as a user who has the permission set
+  `RLM_MFG_Guided_Selling`.
+- **The assigned user.** In `mfg-dro` the steps come out with the name of the user they are assigned to, and `User.csv` with every user of the org. Put
+  `__DRO_ASSIGNED_TO_USER__` back in the steps, and keep the plan's own `User.csv`. Never commit the names.
+- **The later passes.** For `mfg-tax` and `mfg-billing` the task also writes `processed/objectset_source/`. Do not use those files; keep the plan's own.
+  They hold the extra rows too, and the tax and billing policies there have lost their default treatment.
+
+To see the rows that differ, compare each of the other files with the plan's. The `sed` leaves out the `#N/A` difference:
+
+```bash
+diff <(sed 's|#N/A||g' datasets/sfdmu/mfg/en-US/mfg-billing/PaymentTerm.csv | sort) <(sort datasets/sfdmu/extractions/mfg-billing/<timestamp>/processed/PaymentTerm.csv)
+```
+
+- Lines with `>` are in the extract only: a row of another data set, a row of your own, or the org's version of a row of the plan.
+- Lines with `<` are in the plan only: the plan's version of a row that differs, or a row that the org does not have.
+- A product description that has line breaks shows as several lines.
+- The workspace items of `mfg-dro` differ in their number (`FWI-…`), which each org gives them. An object with no records in the org has no file.
+
+**Measured** on scratch orgs that held the qb and mfg data (264, 2026-12-26): `mfg-pcm`, `mfg-pricing`, `mfg-tax`, `mfg-billing`, `mfg-dro` and
+`mfg-guidedselling-products` came out with every record of their files, and with the plan's values except as listed above. About two rows in three were not
+the plan's. The guided selling answers matched where the user could read the fields, and came out empty where the user could not.
+
+**Not shown:** `mfg-rebates` and `mfg-configflow`, because the org they were tried on had no rebate programs and no flow assignments to extract. No extract of a
+manufacturing plan has been loaded back into an org.
