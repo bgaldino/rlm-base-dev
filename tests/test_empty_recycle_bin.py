@@ -376,8 +376,23 @@ def test_an_option_given_twice_is_refused():
             code, _, err, asked = run_main(*args, *execute, org=org)
             assert code == 2 and f"{args[0]} is given more than once" in err, (args, execute, code, err)
             assert asked == [] and org.purge_calls == [], (args, execute)
+    for option in VALUE_OPTIONS:  # a second value that is blank is refused as blank
+        code, _, err, asked = run_main(option, "Account", option, "")
+        assert code == 2 and f"{option} is blank" in err and asked == [], (option, code, err)
     org = everything()
     assert run_main("--execute", "--execute", org=org)[0] == 0 and len(org.purge_calls) == 2, "--execute twice is harmless"
+
+
+def test_each_reading_of_the_options_starts_anew():
+    # The script gives no option a default and reads its options once, so no other test sees what this holds: that
+    # neither a default nor an earlier reading counts as a value given.
+    p = erb.argparse.ArgumentParser()
+    for option in VALUE_OPTIONS:
+        p.add_argument(option, action=erb.Once, default="mine")
+    names = [option[2:].replace("-", "_") for option in VALUE_OPTIONS]
+    readings = [vars(p.parse_args([word for option in VALUE_OPTIONS for word in (option, value)])) for value in ("one", "two")]
+    assert [[args[name] for name in names] for args in readings] == [["one"] * 4, ["two"] * 4], readings
+    assert all(args[f"_{name}_given"] is True for args in readings for name in names), readings
 
 
 def test_a_shortened_option_is_unknown():

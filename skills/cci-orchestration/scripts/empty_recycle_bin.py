@@ -362,14 +362,17 @@ def run(org: Org, objects: Optional[Sequence[str]], exclude: Iterable[str],
 class Once(argparse.Action):
     """Take an option's value. A blank one, as an unset shell variable gives, is refused: it would purge more than
     was asked for, or leave the org to the sf CLI. So is a second one: argparse would keep the last without a word,
-    and purge another org, or an object that the first --exclude named."""
+    and purge another org, or an object that the first --exclude named. The parsed options then carry a mark for
+    each option given, such as `_target_org_given`."""
 
     def __call__(self, parser, namespace, value, option_string=None):
         if not value.strip():
             parser.error(f"{self.option_strings[0]} is blank, as an unset shell variable gives; give a value, or "
                          "leave the option out")
-        if getattr(namespace, self.dest) is not None:
+        mark = f"_{self.dest}_given"
+        if hasattr(namespace, mark):
             parser.error(f"{self.option_strings[0]} is given more than once; give it once")
+        setattr(namespace, mark, True)
         setattr(namespace, self.dest, value)
 
 
