@@ -22,7 +22,8 @@ Read when output is blank, wrong, or generation errors. Run the Before generatio
 | Symptom | Cause | Fix |
 |---------|-------|-----|
 | All tokens blank | Extract failing (duplicates, NPE) | Check for duplicate object queries, null OutputObjectName |
-| Success with an empty (frame-only) PDF for one user while an admin's run is full | Cold data-mapper cache, and the user lacks Omnistudio runtime access [Measured: 2026-11-30, 264, fresh default scratch build] | Assign Omnistudio User with its licence; test cold ([quote-line-attributes-and-rep-access.md](quote-line-attributes-and-rep-access.md)) |
+| Success with an empty (frame-only) document for one user, and no administrator has generated from the same mappers since the build or the last mapper save | Not known | Workaround: an administrator generates once from a template that uses the same mappers. Omnistudio User helped in one case and not in another [Measured: 2026-11-30 and 2026-12-26, 264, scratch builds] ([When the first document is empty](quote-line-attributes-and-rep-access.md#when-the-first-document-is-empty)) |
+| Success with an empty document or blank fields for one user, still there after such an administrator's run | Can be a missing read on the source records or fields [Measured: 2026-11-26, 264, scratch] | Check the user's object and field reads, and grant what is missing ([A rep can't generate, or prints blanks](quote-line-attributes-and-rep-access.md#a-rep-cant-generate-or-prints-blanks)) |
 | `getOutputObjectName() is null` | Item missing OutputObjectName | Set `OutputObjectName: "json"` on all items |
 | "mandatory details missing" in UI | Same as above, or missing InputFieldName on object queries | Add required fields |
 | `[object Object]` for images | Org below Release 256 (DocGen 1.0) `[inferred: threshold not in the 264 snapshot]` | Upgrade org; or use RTB_ with HTML `<img>` as fallback |

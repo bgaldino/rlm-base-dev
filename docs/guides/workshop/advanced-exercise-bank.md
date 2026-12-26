@@ -1006,7 +1006,7 @@ Proof:   cite the files, tag each claim, mark anything inferred.
   only; deactivate before edits; two multi-record sequences at one level give an N by M
   product, so nest the child under its parent.
 - **Go further:** one user gets an empty frame-only PDF while an admin's run is full. The
-  skill records a measured cause (cold data-mapper cache, missing Omnistudio access).
+  skill records when it happens, what was tried and a workaround. The cause is not known.
 
 <a name="c3"></a>
 

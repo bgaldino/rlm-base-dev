@@ -186,10 +186,13 @@ not carry it by design, and a rep who generates documents needs a separately lic
 which the persona group adds). Without it `DocumentTemplate` is not visible. Do not move `DocGenRuntimeUser` into
 the rep set to "fix" this.
 
-A generating user also needs Omnistudio runtime access (Omnistudio User, `OmniStudioExecution`, with its
-licence) to read the data mapper when its definition is not cached. Without it the run reports Success with an
-empty PDF [Measured: 2026-11-30, 264, fresh default scratch build]. A warm cache hides this, so test cold:
-[quote-line-attributes-and-rep-access.md](references/quote-line-attributes-and-rep-access.md).
+A persona's document can come back with no values although the run reports Success, before any administrator has
+generated from the same data mappers and again after a mapper is saved. The cause is not known. Omnistudio User
+(`OmniStudioExecution`, with its licence) is not a general fix: it helped a billing persona on the invoice mappers,
+not a sales rep on the quote mappers in requests through the API
+[Measured: 2026-11-30 and 2026-12-26, 264, scratch builds]. Workaround: an administrator generates once first.
+That run also hides the fault, so test the persona before it:
+[When the first document is empty](references/quote-line-attributes-and-rep-access.md#when-the-first-document-is-empty).
 
 ### Formula Quick Reference
 
@@ -218,6 +221,8 @@ A complete Extract + Transform pipeline with all items, through the API: `refere
    Seq, InputFieldName, FilterValue, FilterGroup)
 5. **Re-toggle** both ODTs (`IsActive` false → true)
 6. **Upload** new `.docx` (deactivate template → replace file → reactivate)
+7. **Generate** as the target persona, then as an administrator, then as the persona again, and read all three
+   documents; only the last shows whether the persona can read the new field (*Runtime permissions*)
 
 ## Deployment & Repo Integration
 
