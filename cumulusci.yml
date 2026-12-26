@@ -160,7 +160,7 @@ project:
     mfg: false                # Manufacturing data (datasets/sfdmu/mfg): catalog, pricing, tax, billing, fulfillment, product images, the two constraint models (with constraints_data), and the manufacturing context mappings (with mfg_core). Alone or beside qb. With dro on it needs mfg_core, whose flows two of its fulfillment steps name
     mfg_docgen: false         # Manufacturing document templates (post_manufacturing_docgen): a sales proposal for a quote and a price contract, both with the Badger logo. Needs docgen: both use its template library, and the proposal its data mappers. The names print from the records, so it does not need mfg
     mfg_aaf: false            # Manufacturing account forecasting (post_manufacturing_aaf, and mfg-aaf in datasets/sfdmu/mfg): the forecast set RLM_MFG_CategoryForecastSet by product category and product, three forecast fields, the RLM_MFG_AAF permission set for the build user, and 200 sample forecast facts for the account Acme. Needs mfg and mfg_core
-    quantumbit: true          # QuantumBit brand: theme, logos, page layouts
+    quantumbit: true          # QuantumBit brand: theme, logos, the demo setup guide on the Home page
     badger: false             # Badger brand (post_badger): theme, logos, app header color. Turn quantumbit off with it: an org can have only one brand, and check_flag_rules stops a build with both on
     product_dataset: qb       # Default product dataset
     ux: true                  # Assemble and deploy dynamic UX (set false to skip prepare_ux entirely)

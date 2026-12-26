@@ -16,7 +16,7 @@ Read this when changing **`templates/`** UX sources, the **`scripts/ux/`** packa
 - **Purpose** — Merges base templates + YAML patches per feature flags, writes to `unpackaged/post_ux/`, optionally deploys.
 - **Options** — Filter by `metadata_type` (e.g. `flexipages`, `profiles`) or single `metadata_name` (full filename including `.flexipage-meta.xml`).
 - **App menus** — AppSwitcher / `appMenus` are **not** assembled here; launcher order is handled by **`reorder_app_launcher`** (Robot). The task **removes a stale `appMenus/`** directory if present from older runs.
-- **Python changes** — Logic lives in `scripts/ux/` (CCI-free); `tasks/rlm_ux_assembly.py` only maps CCI options, flags and the org onto it. Flexipage patch types live in one table, `scripts/ux/_patch_ops.py::FLEXIPAGE_OPS` (apply, reverse, describe, refresh); assembly and writeback both dispatch through it, so a new type is one entry there. `diff` calls `UxAssembler.assemble_flexipages` and assumes the assembled file layout.
+- **Python changes** — Logic lives in `scripts/ux/` (CCI-free); `tasks/rlm_ux_assembly.py` only maps CCI options, flags and the org onto it. Flexipage patch types live in one table, `scripts/ux/_patch_ops.py::FLEXIPAGE_OPS` (apply, reverse, describe, refresh); assembly and writeback both dispatch through it, so a new type is one entry there (and a line in `_patch_items` if it adds items). `diff` calls `UxAssembler.assemble_flexipages` and assumes the assembled file layout.
 
 ## Retrieve (`ux_tool.py retrieve`)
 

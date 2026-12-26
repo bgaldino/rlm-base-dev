@@ -1,5 +1,5 @@
 {
-  "assembled_at": "2026-12-24T16:44:11.463202Z",
+  "assembled_at": "2026-12-26T09:46:40.356075Z",
   "feature_flags": {
     "quantumbit": true,
     "billing": true,
@@ -37,7 +37,7 @@
       "type": "flexipage",
       "name": "RLM_Account_Record_Page.flexipage-meta.xml",
       "dest": "unpackaged/post_ux/flexipages/RLM_Account_Record_Page.flexipage-meta.xml",
-      "source": "templates/flexipages/standalone/quantumbit/RLM_Account_Record_Page.flexipage-meta.xml",
+      "source": "templates/flexipages/base/RLM_Account_Record_Page.flexipage-meta.xml",
       "patches": [
         {
           "feature": "utils",
@@ -50,32 +50,42 @@
           "description": "insert XML after <name>Facet-j73ebqrdv3</name>"
         },
         {
-          "feature": "utils_quantumbit",
+          "feature": "utils",
           "patch_type": "insert_action",
           "description": "insert actions: Account.RLM_Reset_Account"
         },
         {
-          "feature": "utils_quantumbit",
+          "feature": "utils",
           "patch_type": "add_component",
           "description": "add component: flexipage:tab"
         },
         {
-          "feature": "utils_quantumbit",
+          "feature": "utils",
           "patch_type": "add_component",
           "description": "add component: flexipage:tab"
         },
         {
-          "feature": "billing_quantumbit",
+          "feature": "billing",
           "patch_type": "insert_action",
           "description": "insert actions: GenerateStatementOfAccount"
         },
         {
-          "feature": "prm_pricing_quantumbit",
+          "feature": "payments",
+          "patch_type": "insert_after_xml",
+          "description": "insert XML after <name>Facet-19bf466d-250a-45f0-b692-f39b27f42f43</name>"
+        },
+        {
+          "feature": "payments",
+          "patch_type": "add_component",
+          "description": "add component: flexipage:tab"
+        },
+        {
+          "feature": "prm_pricing",
           "patch_type": "insert_after_xml",
           "description": "insert XML after <name>Facet-233dc5b6-35f9-467e-b1da-f02d79f91713</name>"
         },
         {
-          "feature": "prm_pricing_quantumbit",
+          "feature": "prm_pricing",
           "patch_type": "add_component",
           "description": "add component: flexipage:fieldSection"
         }
