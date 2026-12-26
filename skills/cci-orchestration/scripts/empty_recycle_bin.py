@@ -10,8 +10,10 @@ Nothing restores a purged record. Without --execute this only counts them (a pre
 Run it as one plain command, with nothing chained or piped: no `; echo`, no `&&`, no `| tail`. A permission
 rule that allows this command refuses a chain that contains it, and the output itself says what the run did.
 
-Without --objects it covers every object that has a Recycle Bin. A misspelled --exclude name is
-ignored, and that object IS purged: run the preview and read its list before you add --execute.
+Without --objects it covers every object that the org lists and that has a Recycle Bin. A name in --objects
+or --exclude that the org does not list is refused before anything is counted or purged, also in a preview.
+The org lists what the signed-in user can access, and less for an older --api-version. Letter case does not
+matter: account is Account, and the list of objects shows the org's own spelling.
 
 --objects and --exclude choose which objects' own deleted records are purged. A child deleted together with
 its parent, such as a contact of a deleted account, is lost when the parent is purged, and cannot be restored.
@@ -25,10 +27,12 @@ others can read it.
 There is no "empty the whole bin" API call, so this finds the deleted Ids and passes them to the
 SOAP `emptyRecycleBin` call:
 
-1. Discover the objects from the global describe: `queryable` and `undeletable`. Skipped with --objects.
+1. Read the global describe once, and look up the names in --objects and --exclude in it. Without --objects
+   it also gives the objects to cover: those that are `queryable` and `undeletable`.
 2. Count the deleted rows of each with `queryAll ... WHERE IsDeleted = true`, 25 objects per request.
 3. Collect the Ids of the objects that have any.
-4. Purge them, 200 Ids per call, and count what could not be purged, naming up to five records per object.
+4. Purge them, 200 Ids per call, and count what could not be purged. Up to five of those records per object
+   are named, once every call for that object is done.
 
 The purge takes what is in the bin at that moment, also objects that were not in the preview's list. If a
 call fails partway, what was purged before it stays purged, and the totals up to that call are printed.
@@ -49,10 +53,11 @@ Exit codes:
      list, and are not purged), an object asked for by name got any answer but a count or a code named
      under 2 (its status and code are printed), or an API or network call failed or gave an incomplete
      answer, also because of an --api-version the org does not have
-  2  bad input (an object asked for by name that the org refuses to count with HTTP 400 and INVALID_TYPE,
-     INVALID_FIELD, INVALID_TYPE_FOR_OPERATION or MALFORMED_QUERY; a name that is not a plain object name;
-     an empty name in a list; a blank value; an option with a value given twice; an unknown or shortened
-     option), an sf CLI that is missing or cannot be run, no sign-in to the org, or no `requests` package
+  2  bad input (a name in --objects or --exclude that the org does not list; an object asked for by name that
+     the org refuses to count with HTTP 400 and INVALID_TYPE, INVALID_FIELD, INVALID_TYPE_FOR_OPERATION or
+     MALFORMED_QUERY; a name that is not a plain object name; an empty name in a list; a blank value; an option
+     with a value given twice; an unknown or shortened option), an sf CLI that is missing or cannot be run, no
+     sign-in to the org, or no `requests` package
 """
 
 import argparse
@@ -81,12 +86,13 @@ finally:  # the CumulusCI task imports this module: its process keeps its own se
 
 BATCH_SIZE = 25  # composite/batch subrequest limit
 PURGE_CHUNK = 200  # emptyRecycleBin Id limit per call
-# The codes of an object that refuses the count, all with HTTP 400: the org has no such object, it has no
-# IsDeleted, or it takes no query, or none without a filter on an Id. Any other answer is a count that failed: a
-# query that timed out is an HTTP 400 too, and must not pass for an object with nothing to purge.
+# The codes, all with HTTP 400, of an object that the org lists but whose deleted records it refuses to count. Any
+# other answer is a count that failed: a query that timed out is an HTTP 400 too, and must not pass for an object
+# with nothing to purge.
 # [Measured: 2026-12-25, 264. MALFORMED_QUERY: for two of the objects the script finds, the same two on a bare
-# scratch org and on a full default build, and for names given by hand on the bare org. INVALID_TYPE,
-# INVALID_FIELD and INVALID_TYPE_FOR_OPERATION: only for names given by hand, on the bare org.]
+# scratch org and on a full default build, and, on the bare org, for listed objects without a Recycle Bin. INVALID_FIELD
+# and INVALID_TYPE_FOR_OPERATION: only for such objects, on the bare org. INVALID_TYPE: for no listed object on the
+# bare org, and for none with a Recycle Bin on the full build. It stays because no other kind of org was measured.]
 REFUSALS = {"INVALID_TYPE", "INVALID_FIELD", "INVALID_TYPE_FOR_OPERATION", "MALFORMED_QUERY"}
 TIMEOUT = 120
 
@@ -99,7 +105,8 @@ class RecycleBinError(RuntimeError):
 
 
 class ObjectNameError(RecycleBinError):
-    """The org refuses to count an object that was asked for by name, with one of the codes in REFUSALS."""
+    """A given name that the org does not list, or an object asked for by name that the org refuses to count, with
+    one of the codes in REFUSALS."""
 
 
 def chunked(items: Sequence, size: int) -> Iterable[Sequence]:
@@ -247,8 +254,11 @@ def count_deleted(org: Org, objects: Sequence[str], log=print,
             code = code if isinstance(code, str) else None
             answer = f"HTTP {status} {code or ('without a count' if status == 200 else '(no error code)')}"
             refused = status == 400 and code in REFUSALS
+            if strict and refused:  # the name is right, so do not say that it is wrong
+                raise ObjectNameError(f"The org lists {name} but refuses to count its deleted records: {answer}. "
+                                      "Nothing was purged")
             if strict:
-                raise (ObjectNameError if refused else RecycleBinError)(f"cannot count deleted {name}: {answer}")
+                raise RecycleBinError(f"cannot count deleted {name}: {answer}")
             log(f"  {'skip' if refused else 'NOT COUNTED'} {name}: {answer}")
             if not refused:
                 uncounted.append(name)
@@ -286,17 +296,25 @@ def purge(org: Org, ids: Sequence[str], tally: Dict[str, int]) -> List[dict]:
 
 def run(org: Org, objects: Optional[Sequence[str]], exclude: Iterable[str],
         execute: bool, log=print) -> int:
-    excluded = {e.lower() for e in exclude}
-    if objects:
-        first = {}
-        for name in objects:  # Account,account is one object; the first spelling stays
-            first.setdefault(name.lower(), name)
-        names = list(first.values())
+    sobjects = org.describe_global()
+    names = candidate_objects(sobjects)
+    if not names:  # every org has some, so this is a wrong answer: no empty bin, and no ground to refuse a name
+        raise RecycleBinError("The global describe lists no object with a Recycle Bin")
+    # Of 2,710 names that an org listed, no two differ only in letter case [Measured: 2026-12-25, 264, scratch org]. If
+    # two ever do, --objects takes the one listed last, whatever spelling was typed, and --exclude, compared in lower
+    # case, keeps both. So the script leaves an object in the bin rather than purge one too many.
+    listed = {s["name"].lower(): s["name"] for s in sobjects}
+    given = {"objects": list(objects or ()), "exclude": list(exclude)}
+    unknown = [f"{name} (in {option})" for option in given for name in given[option] if name.lower() not in listed]
+    unknown = list(dict.fromkeys(unknown))
+    if unknown:  # an --exclude that matches nothing would purge the object it was to keep
+        raise ObjectNameError(f"For this user and API version, the org lists no object named {', '.join(unknown)}. "
+                              "Nothing was purged")
+    if objects:  # in the org's own spelling, so Account,account is one object
+        names = list(dict.fromkeys(listed[name.lower()] for name in given["objects"]))
     else:
-        names = candidate_objects(org.describe_global())
-        if not names:  # every org has some, so this is no empty bin
-            raise RecycleBinError("The global describe lists no object with a Recycle Bin")
         log(f"Discovered {len(names)} objects with a Recycle Bin.")
+    excluded = {name.lower() for name in given["exclude"]}
     names = [n for n in names if n.lower() not in excluded]
     if not names:
         log("Every selected object is excluded. Nothing to do.")
@@ -383,7 +401,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     p.add_argument("--objects", action=Once,
                    help="Comma-separated sObjects to purge; default is every object with a Recycle Bin")
     p.add_argument("--exclude", action=Once,
-                   help="Comma-separated sObjects whose own deleted records to keep; a misspelled name is ignored")
+                   help="Comma-separated sObjects whose own deleted records to keep")
     p.add_argument("--api-version", action=Once, help="API version, e.g. 68.0 (default: org's latest)")
     p.add_argument("--execute", action="store_true", help="Actually purge; without it this only counts")
     args = p.parse_args(argv)

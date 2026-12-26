@@ -153,6 +153,17 @@ rules:
       The manufacturing templates go in the template library that docgen creates, and the proposal reads
       its quote with two data mappers that ship with docgen. Turn docgen on, or turn mfg_docgen off.
 
+  - id: mfg-aaf-needs-mfg
+    severity: error
+    when: {mfg_aaf: true}
+    needs: {mfg: true, mfg_core: true}
+    # Where it fails without mfg_core. Without mfg nothing fails: the org gets a forecast set with no data.
+    fails_at: prepare_manufacturing/deploy_post_manufacturing_aaf_fields
+    basis: derived
+    message: >-
+      Account forecasting is turned on, and its objects opened to the build user, by mfg_core. Its data
+      names products and categories that mfg loads. Turn mfg and mfg_core on, or turn mfg_aaf off.
+
   # ── Warnings: printed, and the build goes on ───────────────────────────────
   - id: portal-needs-billing
     severity: warning

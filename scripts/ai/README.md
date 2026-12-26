@@ -666,7 +666,7 @@ AGENTS.md text.
 | 1 post_ux | `unpackaged/post_ux/` equals a fresh `ux_tool.py assemble` of `templates/`, except the manifest's `assembled_at`. A hand edit fails, and so does a template change committed without its regenerated output. | `post_ux_generated` (needs PyYAML; selected by `templates/`, `unpackaged/post_ux/`, `scripts/ux/`, `cumulusci.yml`) |
 | 2 profiles | No `layoutAssignments` or `applicationVisibilities` in a `force-app/` profile. | `do_not_rules` (always runs) |
 | 3 objects | No `actionOverrides` in a `force-app/` object file. | `do_not_rules` |
-| 4 SFDMU | No object entry with `Insert` and `deleteOldData: true` unless its (plan, object) pair is in `APPROVED_INSERT_DELETE`. After the user approves one explicitly, add the pair there with the reason, so the approval is on the record. | `do_not_rules` |
+| 4 SFDMU | No object entry with `Insert` and `deleteOldData: true` unless its (plan, object) pair is in `APPROVED_INSERT_DELETE`. After the user approves one explicitly, add the pair there with the reason, so the approval is on the record. `tests/test_sfdmu_csv_expectation.py` reads the same list and refuses `deleteOldData` on any operation. | `do_not_rules` |
 | 5 access token | No `.py` or `.sh` line (comments aside) naming an access token together with a target org. `tests/` is not scanned. | `do_not_rules` |
 | 6 flexipages | No `<type>EmailTemplatePage</type>` under `templates/flexipages/`. | `do_not_rules` |
 | 7 network email | No email in an `rlm.network-meta.xml` but the placeholder `rlm-network-sender@example.com`. | `do_not_rules` |
@@ -871,7 +871,7 @@ repository file. The link and anchor check in `analyze_agent_tooling.py` also co
 
 Runs the mechanical checks a change actually needs, and reports the status of **every**
 check — including the ones it skipped, and why. One command instead of remembering which
-of fifty-six validators a given diff should have run.
+of fifty-seven validators a given diff should have run.
 
 ```bash
 python scripts/ai/pr_gate.py --base origin/main   # select from the diff vs a base ref
@@ -915,7 +915,7 @@ can live at `objectset_source/object-set-N/<Object>.csv`, an *alternative* to th
 pass only** — and only when the plan's top-level `useSeparatedCSVFiles` is `true`; pass 1 always reads
 the root regardless of the flag. Neither qualifier met, the root CSV is still owed. Both gates stay
 conditional on their own reason, so an `Upsert` object with no CSV anywhere still fails;
-`tests/test_sfdmu_csv_expectation.py` pins both directions in 242 cases. Two mechanisms make that
+`tests/test_sfdmu_csv_expectation.py` pins both directions in 247 cases. Two mechanisms make that
 pinning necessary rather than decorative. `_parse_object_configs` keeps only the *first* declaration,
 so reading the operation from the merged config would let a `Readonly` first pass silence a writable
 later pass. And the exemption has to be keyed on the **pass**, not the object: `BillingPolicy` in
@@ -1124,7 +1124,7 @@ it the violation, because on a correct file a working rule and a blind one retur
 answer. This file is densely commented precisely because each setting matters, which is what
 made the first version of three separate guards vacuous.
 
-A full `--all` run is 56 checks. With 49 it took about 100 seconds, of which the branch-scope *suite*
+A full `--all` run is 57 checks. With 49 it took about 100 seconds, of which the branch-scope *suite*
 (`tests/test_branch_scope.py`) is about 14. A typical docs-only selection is about 7 seconds, most
 of it the two checks that then ran on every change: `release_refs`, which reads every tracked text
 file (about 3), and `agent_tooling`. Measured 2026-10-11, with twenty-five checks then, on a workstation where every
@@ -1139,7 +1139,7 @@ tracked text file, line breaks joined) about 16 seconds (measured 2026-12-19),
 `docs_entry_paths` about one (measured 2026-12-19), and `helper_imports` (it parses every
 `.py` file) about three (measured 2026-12-24).
 
-Verified by `tests/test_pr_gate.py` (1001 checks, throwaway repos, no network; it passes in a
+Verified by `tests/test_pr_gate.py` (1004 checks, throwaway repos, no network; it passes in a
 detached worktree too, because `skill_manifest` resolves this repo to the checkout it runs in),
 which drives the verdict rather than the helpers. Every mutation below is confirmed to fail the
 suite: a prefix trigger loosened to a substring match, a two-dot diff, a runtime failure

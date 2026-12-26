@@ -503,7 +503,7 @@ Deploy the mock integrations (credentials and DRO integration providers) that th
 
 ### `prepare_manufacturing`
 
-Deploy the manufacturing core on the mfg_core flag: settings, then fields, Apex and access, then flows. One of the flows acts on every new contract that has a source quote. With the mfg flag on too, apply the manufacturing context mappings, and with mfg and dro load the fulfillment data, which names two of those flows. The other manufacturing data loads beside qb's. On the mfg_docgen flag, last, deploy and activate the manufacturing document templates. Nothing goes on a page.
+Deploy the manufacturing core on the mfg_core flag: settings, then fields, Apex and access, then flows. One of the flows acts on every new contract that has a source quote. With the mfg flag on too, apply the manufacturing context mappings, and with mfg and dro load the fulfillment data, which names two of those flows. The other manufacturing data loads beside qb's. On the mfg_docgen flag, deploy and activate the manufacturing document templates. Last, on the mfg_aaf flag, which needs mfg and mfg_core, deploy account forecasting and load its data. Nothing goes on a page.
 
 **Steps:**
 
@@ -523,6 +523,13 @@ Deploy the manufacturing core on the mfg_core flag: settings, then fields, Apex 
 10. **task** `fix_document_template_binaries`  `when: project_config.project__custom__mfg_docgen`
    - `templates_dir`: `unpackaged/post_manufacturing_docgen/documentTemplates`
 11. **task** `activate_mfg_docgen_templates`  `when: project_config.project__custom__mfg_docgen`
+12. **task** `deploy_post_manufacturing_aaf_fields`  `when: project_config.project__custom__mfg_aaf`
+13. **task** `deploy_post_manufacturing_aaf_permissions`  `when: project_config.project__custom__mfg_aaf`
+14. **task** `assign_permission_sets`  `when: project_config.project__custom__mfg_aaf`
+   - `api_names`: `['RLM_MFG_AAF']`
+15. **task** `deploy_post_manufacturing_aaf_dim_source`  `when: project_config.project__custom__mfg_aaf`
+16. **task** `deploy_post_manufacturing_aaf_forecast_set`  `when: project_config.project__custom__mfg_aaf`
+17. **task** `insert_mfg_aaf_data`  `when: project_config.project__custom__mfg_aaf and project_config.project__custom__mfg`
 
 ---
 

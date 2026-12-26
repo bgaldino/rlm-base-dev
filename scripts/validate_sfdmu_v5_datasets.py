@@ -138,14 +138,11 @@ class ValidationResult:
 class SFDMUValidator:
     """Validator for SFDMU v5 datasets."""
 
-    # Objects whose live `deleteOldData` is documented, one per declaration that still deletes
-    # (todo 216; re-checked 2026-12-24 against every tracked export.json). Each is set to go:
-    # todo 331 found none needs to stay (mfg-aaf: todo 327).
-    # Remove an entry when its delete goes, so a delete reintroduced later is reported.
-    DELETE_OLD_DATA_OBJECTS = {
-        "AdvAccountForecastFact",       # mfg-aaf
-        "AdvAcctForecastSetPartner",    # mfg-aaf
-    }
+    # Objects whose live `deleteOldData` is documented, one per declaration that still deletes.
+    # Empty since mfg-aaf, the last plan that deleted, moved to Upsert (2026-12-25).
+    # A delete that is not listed gets an Info finding only, and this validator still exits 0.
+    # What fails is tests/test_sfdmu_csv_expectation.py, on any plan that deletes.
+    DELETE_OLD_DATA_OBJECTS: Set[str] = set()
 
     # Objects declared `excluded` in some plan (re-checked 2026-11-05, todo 216).
     KNOWN_EXCLUDED_OBJECTS = {

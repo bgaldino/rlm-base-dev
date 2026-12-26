@@ -6,7 +6,7 @@
       "objects": [
         {
           "query": "SELECT Id, Name FROM Account ORDER BY Name",
-          "operation": "Readonly",
+          "operation": "Upsert",
           "externalId": "Name",
           "excluded": false
         },
@@ -36,16 +36,14 @@
         },
         {
           "query": "SELECT Id, Name, AccountId, AdvAccountForecastSetId, Status, Account.Name, AdvAccountForecastSet.DeveloperName FROM AdvAcctForecastSetPartner ORDER BY AdvAccountForecastSet.DeveloperName, Account.Name",
-          "operation": "Insert",
+          "operation": "Upsert",
           "externalId": "Name",
-          "deleteOldData": true,
           "excluded": false
         },
         {
-          "query": "SELECT Id, Name, AccountId, Status, AdvAcctForecastSetPartnerId, PeriodId, PeriodStartDate, ProductId, Category__c, Category__r.Code, SalesAgreementRevenue, SalesAgreementQuantity, OrderRevenue, OrderQuantity, OpportunityRevenue, OpportunityQuantity, LastYearOrderRevenue, LastYearOrderQuantity, ForecastedRevenue, ForecastedQuantity, Account_Manager_Forecasted_Revenue__c, Account_Manager_Forecasted_Quantity__c, AdvAcctForecastSetPartner.Name, AdvAcctForecastSetPartner.Account.Name, Period.StartDate, Period.Type, Product.StockKeepingUnit FROM AdvAccountForecastFact ORDER BY AdvAcctForecastSetPartner.Account.Name, Period.StartDate, Product.StockKeepingUnit NULLS LAST",
-          "operation": "Insert",
-          "externalId": "AdvAcctForecastSetPartner.Name;Period.FullyQualifiedLabel;Product.StockKeepingUnit;Category__r.Code;Account.Name",
-          "deleteOldData": true,
+          "query": "SELECT Id, Name, AccountId, Status, AdvAcctForecastSetPartnerId, PeriodId, PeriodStartDate, ProductId, RLM_MFG_Category__c, RLM_MFG_Category__r.Code, SalesAgreementRevenue, SalesAgreementQuantity, OrderRevenue, OrderQuantity, OpportunityRevenue, OpportunityQuantity, LastYearOrderRevenue, LastYearOrderQuantity, RLM_MFG_Acct_Mgr_Forecasted_Revenue__c, RLM_MFG_Acct_Mgr_Forecasted_Quantity__c, AdvAcctForecastSetPartner.Name, AdvAcctForecastSetPartner.Account.Name, Account.Name, Period.FullyQualifiedLabel, Period.StartDate, Period.Type, Product.StockKeepingUnit FROM AdvAccountForecastFact ORDER BY AdvAcctForecastSetPartner.Account.Name, Period.StartDate, Product.StockKeepingUnit NULLS LAST",
+          "operation": "Upsert",
+          "externalId": "AdvAcctForecastSetPartner.Name;Period.FullyQualifiedLabel;Product.StockKeepingUnit;RLM_MFG_Category__r.Code;Account.Name",
           "excluded": false
         }
       ]

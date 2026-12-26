@@ -259,7 +259,7 @@ alignment doesn't drop the extra key part.
 |---|---|---|
 | `delete_quantumbit_pricing_data`, `delete_q3_pricing_data` | manual full teardown only; no flow runs them | deletes every record of the plan's pricing types, org-wide, whichever shape loaded it. With `q3` or `mfg` on, reload every shape afterwards |
 | `delete_qb_rates_data`, `delete_q3_rates_data`, `delete_qb_rating_data`, `delete_q3_rating_data` | manual full teardown only; no flow runs them | Apex that deactivates Active records first, then deletes in dependency order. Also org-wide: with `q3` on, reload both shapes afterwards |
-| mfg plans | 3 `Insert` declarations: two in mfg-aaf, which also set `deleteOldData`, and one in mfg-configflow | converted with the mfg series (todo 327 for mfg-aaf). mfg-pricing's seven `Insert` declarations moved to `Upsert`, and mfg-dro dropped its unscoped `FulfillmentWorkspaceItem` delete (todo 111), as qb-dro had (todo 326) |
+| mfg plans | 1 `Insert` declaration, in mfg-configflow; no `deleteOldData` | converted with the mfg series. mfg-aaf's two and mfg-pricing's seven `Insert` declarations moved to `Upsert`, mfg-aaf's without their unscoped deletes, and mfg-dro dropped its unscoped `FulfillmentWorkspaceItem` delete, as qb-dro had |
 | qb/ja qb-pricing | 7 `Insert` declarations, 6 of them live (one is `excluded`) | brought up to the en-US plan in the qb/ja refresh (todo 212) |
 
 The rules for anything that stays destructive:
@@ -271,10 +271,8 @@ The rules for anything that stays destructive:
   can traverse to a parent, so a shape can delete only its own children: on a qb org, a
   `deleteQuery` on mfg's three fulfillment workspaces selected none of qb's 4 items,
   where the unscoped delete selected all 4 (SFDMU `--simulation`, todo 331).
-- **Neither of the two deletes left needs to stay** (todo 331). mfg-aaf's `AdvAcctForecastSetPartner` can move to Upsert
-  now, and `AdvAccountForecastFact` once its CSV drops the source-org Id columns (`PeriodId`,
-  `ProductId`, `Category__c`, `CategoryId`) beside its relationship keys (todo 327). Each change still needs owner approval
-  per object.
+- **No plan deletes any more.** The last two deletes, on mfg-aaf's `AdvAcctForecastSetPartner` and
+  `AdvAccountForecastFact`, went when both moved to Upsert (2026-12-25).
 - **Teardown tasks stay out of flows.** A flow reloads in place. A full teardown is a deliberate,
   manual step on a disposable org.
 - **A rejected row fails the load** (`fail_on_row_errors`, default on). A plan that rejects rows
@@ -314,3 +312,4 @@ The rules for anything that stays destructive:
 | mfg in the build's own flows, then the same flows again | a finished scratch org with qb data, 2026-12-25 | no qb value and no qb or mfg record Id changed, and qb's 314 products read the same through the catalog API. The four fulfillment workspace items of qb and nine of mfg are all present. The six filtered ledger rules ended Active, which the flow does itself. A qb order on an account with no earlier orders got the same fulfillment steps, and its invoice the same ledger entries, as before the load |
 | qb, q3 and mfg, in one full build | a new scratch org on the `ent-mfg` shape, with `mfg_core` and the Badger brand on and `quantumbit` off, 2026-12-25 | every value that the five mfg plans and qb's catalog, pricing, tax, billing and fulfillment plans load reads back the same as after the build's flows on the finished qb org (row above), and qb's 314 products read the same through the catalog API. mfg's billing load found qb's two US treatments and policies still Draft and changed nothing on them, as the values were already the same. All 15 billing treatments have their policy, and the 12 ledger rules were Active after the build. No rejected rows apart from the expected `ProrationPolicy` duplicate of each catalog load. All 15 `test_qb_*` idempotency tasks pass; no Id of the qb, q3 and mfg records compared changed. The billing one sets the six filtered ledger rules Inactive; they were Active again after `activate_ledger_rule_filters`. A qb order got the same fulfillment steps, and a qb invoice the same ledger entries, as on that org. An mfg order got its fulfillment steps, and its posted invoice its ledger entries |
 | mfg without qb, in a full build | a new scratch org built with the `ent-badger` profile, 2026-12-25 | every value the five mfg plans load read back as sent, except those a later step sets; no rejected rows apart from the expected `ProrationPolicy` duplicate |
+| mfg-aaf, loaded repeatedly through its task | a finished scratch org with qb, q3 and mfg data, 2026-12-25 | the facts (200 at the end), their partner and the account `Acme` kept their Ids, and the last load updated nothing. A partner and a fact made by hand, and the fields set by hand on `Acme`, were unchanged |

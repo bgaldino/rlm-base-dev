@@ -10,23 +10,90 @@
 
 | # | Object | Pass | Operation | External ID | Records |
 |---|--------|------|-----------|-------------|---------|
-| 1 | Account | 1 | Readonly | Name | 4 |
-| 2 | Product2 | 1 | Readonly | StockKeepingUnit | 316 |
-| 3 | ProductCategory | 1 | Readonly | Code | 29 |
-| 4 | Period | 1 | Readonly | FullyQualifiedLabel | 170 |
-| 5 | AdvAccountForecastSet | 1 | Readonly | DeveloperName | 3 |
-| 6 | AdvAcctForecastSetPartner | 1 | Insert | Name | 1 |
-| 7 | AdvAccountForecastFact | 1 | Insert | AdvAcctForecastSetPartner.Name;Period.FullyQualifiedLabel;Product.StockKeepingUnit;Category__r.Code;Account.Name | 80 |
+| 1 | Account | 1 | Upsert | Name | 1 |
+| 2 | Product2 | 1 | Readonly | StockKeepingUnit | — |
+| 3 | ProductCategory | 1 | Readonly | Code | — |
+| 4 | Period | 1 | Readonly | FullyQualifiedLabel | — |
+| 5 | AdvAccountForecastSet | 1 | Readonly | DeveloperName | — |
+| 6 | AdvAcctForecastSetPartner | 1 | Upsert | Name | 1 |
+| 7 | AdvAccountForecastFact | 1 | Upsert | AdvAcctForecastSetPartner.Name;Period.FullyQualifiedLabel;Product.StockKeepingUnit;RLM_MFG_Category__r.Code;Account.Name | 200 |
 
-## Files
+## Required source CSVs
+
+<!-- Only CSVs a live-writable declaration must load. A source-free declaration's CSV
+     is not required and is omitted here even if one ships: a Readonly/Delete object
+     resolves from the target org, and an excluded object is skipped entirely before
+     load. -->
 
 ```
-Account.csv                              # 4 records
-Product2.csv                             # 316 records
-ProductCategory.csv                      # 29 records
-Period.csv                               # 170 records
-AdvAccountForecastSet.csv                # 3 records
+Account.csv                              # 1 record
 AdvAcctForecastSetPartner.csv            # 1 record
-AdvAccountForecastFact.csv               # 80 records
+AdvAccountForecastFact.csv               # 200 records
 ```
 <!-- generate_plan_readme:end -->
+
+## What it loads
+
+One account forecast, `Acme Forecast`, on the forecast set `RLM_MFG_CategoryForecastSet`: 200 facts, for ten products in each of
+the twenty quarters `FQ1 FY 2025` to `FQ4 FY 2029`.
+
+`insert_mfg_aaf_data` loads it. A build with the `mfg_aaf` flag runs that task after the
+[metadata it needs](../../../../../unpackaged/post_manufacturing_aaf/README.md). The products come from `mfg-pcm`.
+
+**The figures for 2027 to 2029** come from the same product and quarter of the year before. Account manager, opportunity and
+sales agreement are that value plus 5%, rounded half up to a whole number. The previous year's orders are that year's orders,
+so they are filled for 2027 and empty after it. Orders are empty from 2027 on.
+
+**The dates are fixed.** The facts run out at the end of fiscal 2029, and the plan may stop loading on new orgs before that. It
+needs every one of its periods, from fiscal 2025 on. If a new org's periods start two years before the year it is created, one
+created in 2028 has none for fiscal 2025, and the task refuses the whole plan. That is inferred from one org, not measured.
+
+**The periods come with the org,** as its standard fiscal years; nothing in the build creates them. The one org checked had
+fiscal 2024 to 2030. `Period.csv` lists fiscal 2021 to 2030, from the org the plan was extracted from. It is not loaded: the
+task looks the periods up on the target org.
+
+**The account.** This plan creates `Acme`, with only a name, when the org has none, and uses the org's own when it has one.
+A load changes no other field of it. If two accounts are named `Acme`, the task stops before it loads anything.
+The [workshop quotes](../../../../df_workshop/workshop_quotes.json) and the plan [`mfg-rebates`](../mfg-rebates/README.md), which
+no task loads, also bring an account named `Acme`. On an org that has it, the forecast attaches to that account.
+
+**Missing parents.** The task also stops before loading when the org lacks a product, category, period or the forecast set
+that the plan names. SFDMU alone would load those facts with a blank lookup.
+
+## The forecasted revenue and quantity
+
+The plan does not send `ForecastedRevenue` or `ForecastedQuantity`, because the org sets both itself.
+
+**Measured** on a finished scratch org (264, 2026-12-25):
+
+- The org sets both fields whenever a fact is saved, whatever value is sent.
+- All 200 facts got the average of the account manager, opportunity and sales agreement figures.
+- A fact beyond the forecast set's range gets 0. The shipped set reaches the plan's last quarter:
+  [how far ahead it calculates](../../../../../unpackaged/post_manufacturing_aaf/README.md#how-far-ahead-it-calculates).
+- The forecast page opened with the grid in about two seconds. It showed the current quarter and the next six, and all twenty
+  with Show All Periods, scrolling sideways.
+
+A fact that holds 0 keeps it until it is saved again. Reloading the plan does not do that: the load finds nothing to update, so
+it does not save the fact. How to find such facts and save them:
+[step 5, and Reading it back](../../../../../unpackaged/post_manufacturing_aaf/README.md#an-org-that-already-has-the-set-with-another-range).
+
+## Reloading
+
+A reload matches the partner on its name and each fact on its five-part key. It deletes nothing. Loaded repeatedly into one
+org, it kept every record and Id, left a partner and a fact made by hand untouched, and put an amount changed by hand back to
+the plan's value. Loaded again with nothing changed, it updated no record in any quarter (264, 2026-12-25).
+
+A partner of your own named `Acme Forecast` would be taken as the plan's. If two have that name, the task
+stops before it loads anything: SFDMU alone moved every fact of the plan to the second one, and deleting that partner deleted
+the facts (264, 2026-12-25).
+
+## Extracting
+
+`extract_mfg_aaf_data` writes every forecast in the org, and all its accounts, to
+`datasets/sfdmu/extractions/mfg-aaf/<timestamp>/`. Keep only the plan's rows before copying any into the plan.
+`excludeIdsFromCSVFiles` is "true" so that those files carry no Ids of the org they came from.
+
+It stops when it finds no facts, and when any fact comes back without its category code, because the code is part of the
+fact's key. A forecast of your own that uses no categories stops it too: extract with a copy of the plan whose fact query
+leaves that forecast out, and give the output folder with `-o output_dir`, whose default is relative to the plan.
+With SFDMU 5.8.0 the code was filled on every fact (264, 2026-12-25).
