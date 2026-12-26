@@ -442,8 +442,8 @@ def test_a_listed_file_that_is_refused():
         ("a tool with the name of the skill's own script", {"scripts/tools/alpha_tool.py": ""}, ("scripts/tools/alpha_tool.py",), "the skill's own module"),
         ("a tool with the name of the skill's own package", {"scripts/tools/alpha_kit.py": ""}, ("scripts/tools/alpha_kit.py",), "the skill's own module"),
         ("a helper on the list", {}, ("scripts/toy_quote.py",), "is a helper"),
-        ("a file that is not there", {}, ("docs/nowhere.json",), "docs/nowhere.json"),
-        ("a folder", {}, ("docs",), "docs"),
+        ("a file that is not there", {}, ("docs/nowhere.json",), "docs/nowhere.json, which is not a regular file"),
+        ("a folder", {}, ("docs",), "docs, which is not a regular file"),
         ("a path with ..", {}, ("scripts/../docs/toy-data.json",), "scripts/../docs/toy-data.json"),
         ("a path with .", {}, ("docs/./toy-data.json",), "docs/./toy-data.json"),
         ("a path with a double slash", {}, ("docs//toy-data.json",), "docs//toy-data.json"),
@@ -451,6 +451,8 @@ def test_a_listed_file_that_is_refused():
         ("a file in skills/", {}, ("skills/README.md",), "skills/README.md"),
         ("two files of one name", {"scripts/toy-data.json": "{}"}, (data, "scripts/toy-data.json"), "toy-data.json"),
         ("two names that differ in letter case only", {"scripts/Toy-Data.json": "{}"}, (data, "scripts/Toy-Data.json"), "letter case"),
+        ("the same two the other way round", {"scripts/Toy-Data.json": "{}"}, ("scripts/Toy-Data.json", data), "letter case"),
+        ("a folder where the data belongs", {"skills/alpha/scripts/_shared/toy-data.json/x": ""}, (data,), "is a folder where a copy belongs"),
         ("a name that differs from a helper copy's in letter case only", {"docs/TOY_errors.py": ""}, ("docs/TOY_errors.py",), "letter case"),
     ]:
         with listing(files, {"alpha": listed}, sync=False) as root:
@@ -514,7 +516,7 @@ def test_the_copies_work():
 
 if __name__ == "__main__":
     old = sys.version_info < ssc.FLOOR
-    harness = Harness("sync skill copies", expected=2 if old else 192)
+    harness = Harness("sync skill copies", expected=2 if old else 196)
     check = harness.check
     if old:  # the generator refuses to run here, so that is all there is to check
         print("sync skill copies: needs Python {}.{}, so only the refusal is checked".format(*ssc.FLOOR))

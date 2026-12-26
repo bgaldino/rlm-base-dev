@@ -37,10 +37,10 @@ A symbolic link directly in `skills/`, in place of a skill's `scripts/`, or anyw
 stops the run, broken or not, tracked or not. So does a `scripts` or `_shared` that is not a folder.
 
 Reported, one line each: MISSING, DIFFERS (the copy or its source was edited) and NOT NEEDED (nothing
-imports it any more, or it is off the list). Without `--check` the first two are written, and a NOT NEEDED file is deleted if it
-starts with the generated line, even if somebody edited it. One that does not may be somebody's own work,
-so it stays and the run exits 1; so does a data file that is off the list. For the same reason a Python file
-without that line is never replaced.
+imports it any more, or it is off the list). Without `--check` the first two are written, and a NOT NEEDED
+file is deleted if it starts with the generated line, even if somebody edited it. One that does not may be
+somebody's own work, so it stays and the run exits 1; so does a data file that is off the list. For the same
+reason a Python file without that line is never replaced.
 
 Not seen: an import by a name built at run time or named in a string
 (`importlib.import_module("sf_errors")`), and a relative import (`from .x import y`).
@@ -158,7 +158,8 @@ def listed_copies(root, scripts, helpers, own_modules):
         if source.parent == root / "scripts":
             raise CopyError(f"LISTED has {name}, which is a helper; a script gets it by its import")
         # Python looks in _shared/ and in scripts/, so one of the two modules would hide the other.
-        for kind, names in (("a helper", helpers), ("a standard library module", sys.stdlib_module_names), ("an installed package", PACKAGES),
+        for kind, names in (("a helper", helpers), ("a standard library module", sys.stdlib_module_names),
+                            ("an installed package", PACKAGES),
                             ("the skill's own module", {p.stem for p in own_modules if p.parent == scripts})):
             if source.stem in names:
                 raise CopyError(f"{name} has the name of {kind}; rename it")
@@ -208,6 +209,8 @@ def expected(root, folders):
         copies.update(listed_copies(root, scripts, helpers, own_modules))
         spelled = {}
         for copy in copies:
+            if copy.is_dir():
+                raise CopyError(f"{copy.relative_to(root)} is a folder where a copy belongs; move or remove it")
             if copy.suffix == ".py" and copy.exists() and not is_marked(copy):
                 raise CopyError(f"{copy.relative_to(root)} has no generated line, so the generated copy "
                                 "does not replace it; move or remove it")
