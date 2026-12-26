@@ -22,7 +22,7 @@ Rules, most of them broken before, none of which gives an error at deploy time:
 - A screen asks for a number of terms only when a product is sold for a term, and for a start date only
   when one is sold for a term or billed until it is cancelled. The most terms it takes is the maximum
   of the Apex classes.
-- A flow offers no Previous after a quote is saved, and a second order date starts from empty lists and
+- No screen after a save offers Previous, and a second order date starts from empty lists and
   an empty choice of products.
 - The error screens of the fulfillment step flow offer no Finish. Finishing the flow completes the
   step, so a Finish there completed it with no service contract. After a failed read there is no
@@ -253,13 +253,31 @@ LOOKUPS = {
 }
 # The lookups that must give every record they find: a list that is looped over, shown or counted.
 ALL_RECORDS = [
+    "Add_QuoteLineItem_to_Quote.Get_Quote_Lines_After",
     "Create_Sales_Agreement_From_Quote.Get_Quote_Line_Items",
     "Create_Sales_Agreement_From_Quote.Get_Unpriced_Quote_Lines",
     "RCA_Create_Quote_From_Contract.Get_Evergreen_Selling_Models",
     "RCA_Create_Quote_From_Contract.Get_Term_Selling_Models",
+    "Quote_to_ServiceContract.get_Quote_Line_Entitlements",
     "RCA_Create_Quote_From_Contract.get_contract_line_items",
+    "RC_Create_Contract_From_Quote.GetQuoteLineItemsWithDiscount",
+    "RC_Create_Contract_From_Quote.GetQuoteLineItemsWithPrice",
     "Sales_Agreement_Order_Execution.Get_Term_Selling_Models",
     "Sales_Agreement_Order_Execution.get_SA_Product_Schedules",
+    "Service_Contract_Quoting.get_Assets",
+    "Service_Contract_Quoting.get_Pricebooks",
+    "Service_Contract_Quoting.get_Prod2_Service_Contract",
+]
+# The screens that come after a save. A Previous on one of them would lead to a second record.
+AFTER_SAVE = [
+    "Create_Sales_Agreement_From_Quote.Contract_Not_Created_Error",
+    "Create_Sales_Agreement_From_Quote.Open_Sales_Agreement_Error",
+    "Create_Sales_Agreement_From_Quote.Sales_Agreement_Incomplete_Error",
+    "Order_to_Svc_Contract_DRO_Task.Open_Service_Contract_Error",
+    "RCA_Create_Quote_From_Contract.Open_Quote_Error",
+    "RCA_Create_Quote_From_Contract.Pricing",
+    "Sales_Agreement_Order_Execution.Open_Order_Error",
+    "Service_Contract_Quoting.Open_Quote_Error",
 ]
 # The assignments that build or empty a list or a text, one item after the other. "Add" keeps what is
 # there and "Assign" replaces it. NoEntryIds is never set, so assigning it empties a list.
@@ -487,8 +505,9 @@ def test_lookups_and_values():
 
 def test_going_back():
     flows = load_flows()
-    check("after a quote is saved from a contract, no Previous leads to a second one",
-          text(named(flows["RCA_Create_Quote_From_Contract"], "Pricing"), "allowBack"), "false")
+    for key in AFTER_SAVE:
+        flow, name = key.split(".")
+        check(f"{key} comes after a save, so it offers no Previous", text(named(flows[flow], name), "allowBack"), "false")
     order = flows["Sales_Agreement_Order_Execution"]
     table = next((f for f in order.iter(NS + "fields") if text(f, "name") == "Products"), ET.Element("missing"))
     check("a second order date starts with no product chosen", text(table, "inputsOnNextNavToAssocScrn"), "ResetValues")

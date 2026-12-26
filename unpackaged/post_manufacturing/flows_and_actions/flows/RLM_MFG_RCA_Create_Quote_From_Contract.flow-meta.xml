@@ -133,7 +133,7 @@
         </rules>
     </decisions>
     <decisions>
-        <description>Without products there is no term to ask for.</description>
+        <description>Without products there is no start date or term to ask for.</description>
         <name>Has_Products</name>
         <label>Has Products?</label>
         <locationX>0</locationX>
@@ -556,7 +556,7 @@
         <storeOutputAutomatically>true</storeOutputAutomatically>
     </recordLookups>
     <recordLookups>
-        <description>The first product of the contract whose default selling model has a term. The new lines get that selling model, so only then does the screen ask for a start date and a number of terms.</description>
+        <description>The first product of the contract whose default selling model has a term. The new lines get that selling model, so only then does the screen ask for a number of terms. It asks for a start date for an evergreen product too.</description>
         <name>Get_Term_Product</name>
         <label>Get Term Product</label>
         <locationX>0</locationX>

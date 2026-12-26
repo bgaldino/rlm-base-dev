@@ -7,9 +7,9 @@
 public with sharing class RLM_MFG_QuoteLineGraph {
 
     // The most pricing terms a line can get, here and in RLM_MFG_SalesAgreementRLMOrder. The two screens
-    // that ask for the number refuse more too. 1,200 is 100 years of monthly terms, and 1,200 yearly
-    // terms still end before the last date of the platform. A much larger number times the pricing term
-    // would wrap round to a small one without an error.
+    // that ask for the number refuse more too. 1,200 is 100 years of terms of one month, and
+    // 1,200 terms of one year still end before the last date of the platform. A much larger number
+    // times the pricing term would wrap round to a small one without an error.
     public static final Integer MAX_NUMBER_OF_TERMS = 1200;
 
     @InvocableMethod(label='Build Quote Line Graph' description='Builds the Place Sales Transaction graph that adds one line for each product to a quote, on its default selling model and in the currency of the quote. Saves nothing. Takes one request per call.' category='Quote')
