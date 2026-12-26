@@ -16,6 +16,12 @@
         </faultConnector>
         <flowTransactionModel>CurrentTransaction</flowTransactionModel>
         <inputParameters>
+            <name>numberOfTerms</name>
+            <value>
+                <elementReference>NumberOfTerms</elementReference>
+            </value>
+        </inputParameters>
+        <inputParameters>
             <name>productId</name>
             <value>
                 <elementReference>ProductId</elementReference>
@@ -54,6 +60,10 @@
         <outputParameters>
             <assignToReference>LinesToAdd</assignToReference>
             <name>lineCount</name>
+        </outputParameters>
+        <outputParameters>
+            <assignToReference>ProductNames</assignToReference>
+            <name>productNames</name>
         </outputParameters>
     </actionCalls>
     <actionCalls>
@@ -202,14 +212,8 @@
             <label>Saved</label>
         </rules>
     </decisions>
-    <description>Adds one line for each product to an existing quote, in a single PlaceSalesTransaction call. A term product gets one pricing term from the start date.</description>
+    <description>Adds one line for each product to an existing quote, in a single PlaceSalesTransaction call. A product that is sold for a term needs a start date and a number of terms.</description>
     <environments>Default</environments>
-    <formulas>
-        <description>Calculate current date, the format is yyyy-mm-dd. If no StartDate input, the CurrentStartDate will be used in QuoteLineItem.</description>
-        <name>CurrentStartDate</name>
-        <dataType>String</dataType>
-        <expression>TEXT(Year({!$Flow.CurrentDate})) + &quot;-&quot; + TEXT(Month({!$Flow.CurrentDate})) + &quot;-&quot; + TEXT(Day({!$Flow.CurrentDate}))</expression>
-    </formulas>
     <formulas>
         <description>The number of lines the quote must have after the action, when every line was saved.</description>
         <name>ExpectedLineCount</name>
@@ -227,7 +231,7 @@
         <description>The message returned when the action refuses the line without a fault.</description>
         <name>RefusedMessageFormula</name>
         <dataType>String</dataType>
-        <expression>&quot;The quote did not accept &quot; + IF({!LinesToAdd} = 1, &quot;the product&quot;, &quot;all &quot; + TEXT({!LinesToAdd}) + &quot; products&quot;) + &quot;. Check the quantity, and the term and billing settings of the products.&quot;</expression>
+        <expression>&quot;The quote did not accept &quot; + IF({!LinesToAdd} = 1, &quot;the product &quot;, &quot;all of the products &quot;) + {!ProductNames} + &quot;. Check the quantity, and the term and billing settings of the products.&quot;</expression>
     </formulas>
     <interviewLabel>Add QuoteLineItem to Quote {!$Flow.CurrentDateTime}</interviewLabel>
     <label>RLM MFG - Add QuoteLineItem to Quote</label>
@@ -355,6 +359,23 @@
         </value>
     </variables>
     <variables>
+        <description>The names of the products in the graph, for the message when the action refuses them.</description>
+        <name>ProductNames</name>
+        <dataType>String</dataType>
+        <isCollection>false</isCollection>
+        <isInput>false</isInput>
+        <isOutput>false</isOutput>
+    </variables>
+    <variables>
+        <description>How many pricing terms each product that is sold for a term gets: 1 is one year for a yearly product and one month for a monthly one. Required when there is such a product.</description>
+        <name>NumberOfTerms</name>
+        <dataType>Number</dataType>
+        <isCollection>false</isCollection>
+        <isInput>true</isInput>
+        <isOutput>false</isOutput>
+        <scale>2</scale>
+    </variables>
+    <variables>
         <description>The quantity of the product to be added to the quote line. If no quantity is provided, default to 1.</description>
         <name>Quantity</name>
         <dataType>Number</dataType>
@@ -375,15 +396,12 @@
         <isOutput>false</isOutput>
     </variables>
     <variables>
-        <description>The optional user input startDate for subscription based products.</description>
+        <description>The start of the lines that have one, as yyyy-mm-dd. Required for a product that is sold for a term. For an evergreen product, today when blank.</description>
         <name>StartDate</name>
         <dataType>String</dataType>
         <isCollection>false</isCollection>
         <isInput>true</isInput>
         <isOutput>false</isOutput>
-        <value>
-            <elementReference>CurrentStartDate</elementReference>
-        </value>
     </variables>
     <variables>
         <description>True only when the PlaceSalesTransaction action completed without a fault and the quote has every new line. A calling flow must check it: a failed call no longer faults the caller.</description>

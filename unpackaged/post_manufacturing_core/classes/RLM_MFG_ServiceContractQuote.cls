@@ -16,15 +16,54 @@ public with sharing class RLM_MFG_ServiceContractQuote {
             return new List<String>();
         }
 
+        List<RevSalesTrxn.RecordWithReferenceRequest> records = quoteRecords(svcContractRequests[0]);
+        if (records.isEmpty()) {
+            return new List<String>();
+        }
+
+        // ── Execute Place Sales Transaction ───────────────────────────────────────
+        // RLM_SalesTransactionContext (QuoteEntitiesMapping, isDefault=true) is applied
+        // automatically by PST for Quote transactions. CoveredAsset__c registered as
+        // INPUTOUTPUT on SalesTransactionItem allows PST to preserve RLM_MFG_Covered_Asset__c.
+        RevSalesTrxn.ConfigurationOptionsInput configOptions = new RevSalesTrxn.ConfigurationOptionsInput();
+        configOptions.validateProductCatalog    = false;
+        configOptions.validateAmendRenewCancel  = false;
+        configOptions.executeConfigurationRules = false;
+        configOptions.addDefaultConfiguration  = false;
+
+        RevSalesTrxn.GraphRequest graph = new RevSalesTrxn.GraphRequest('svcContractGraph', records);
+
+        RevSalesTrxn.PlaceSalesTransactionResponse resp =
+            RevSalesTrxn.PlaceSalesTransactionExecutor.execute(
+                graph,
+                RevSalesTrxn.PricingPreferenceEnum.SYSTEM,
+                RevSalesTrxn.ConfigurationExecutionEnum.SKIP,
+                configOptions,
+                null
+            );
+
+        if (resp == null || !resp.isSuccess) {
+            String errDetail = (resp != null && resp.errorResponse != null)
+                ? String.valueOf(resp.errorResponse) : 'PST execution failed';
+            throw new RLM_MFG_ServiceContractQuoteException(errDetail);
+        }
+
+        return new List<String>{ resp.salesTransactionId };
+    }
+
+    // The quote, a line for each parent asset, the lines of the required components and their
+    // relationships. Empty when no asset is a parent. Separate from the execution, which a test cannot run.
+    @TestVisible
+    private static List<RevSalesTrxn.RecordWithReferenceRequest> quoteRecords(svcContractRequest req) {
         List<Id> myAssetIds = new List<Id>();
-        for (sObject myObject : svcContractRequests[0].assets) {
+        for (sObject myObject : req.assets) {
             myAssetIds.add(myObject.Id);
         }
 
         // Restrict to root (parent) assets only — child asset IDs are discarded
         List<Asset> myAssets = [SELECT Id, AccountId FROM Asset WHERE Id IN :myAssetIds AND ParentId = null WITH USER_MODE];
         if (myAssets.isEmpty()) {
-            return new List<String>();
+            return new List<RevSalesTrxn.RecordWithReferenceRequest>();
         }
 
         Id accountId = myAssets[0].AccountId;
@@ -43,10 +82,10 @@ public with sharing class RLM_MFG_ServiceContractQuote {
 
         // Validate the two inputs bound directly into SOQL Id filters below, so a
         // malformed value is a friendly, catchable error rather than a raw QueryException.
-        Id productId                   = toId(svcContractRequests[0].productId, 'product id');
-        Id priceBookId                 = toId(svcContractRequests[0].priceBookId, 'price book id');
-        String priceBookEntryId        = svcContractRequests[0].priceBookEntryId;
-        String productRelationshipTypeId = svcContractRequests[0].productRelationshipTypeId;
+        Id productId                   = toId(req.productId, 'product id');
+        Id priceBookId                 = toId(req.priceBookId, 'price book id');
+        String priceBookEntryId        = req.priceBookEntryId;
+        String productRelationshipTypeId = req.productRelationshipTypeId;
 
         // Required bundle components for the selected service contract product
         List<ProductRelatedComponent> options = requiredComponents(productId);
@@ -156,34 +195,7 @@ public with sharing class RLM_MFG_ServiceContractQuote {
             }
         }
 
-        // ── Execute Place Sales Transaction ───────────────────────────────────────
-        // RLM_SalesTransactionContext (QuoteEntitiesMapping, isDefault=true) is applied
-        // automatically by PST for Quote transactions. CoveredAsset__c registered as
-        // INPUTOUTPUT on SalesTransactionItem allows PST to preserve RLM_MFG_Covered_Asset__c.
-        RevSalesTrxn.ConfigurationOptionsInput configOptions = new RevSalesTrxn.ConfigurationOptionsInput();
-        configOptions.validateProductCatalog    = false;
-        configOptions.validateAmendRenewCancel  = false;
-        configOptions.executeConfigurationRules = false;
-        configOptions.addDefaultConfiguration  = false;
-
-        RevSalesTrxn.GraphRequest graph = new RevSalesTrxn.GraphRequest('svcContractGraph', listOfRecords);
-
-        RevSalesTrxn.PlaceSalesTransactionResponse resp =
-            RevSalesTrxn.PlaceSalesTransactionExecutor.execute(
-                graph,
-                RevSalesTrxn.PricingPreferenceEnum.SYSTEM,
-                RevSalesTrxn.ConfigurationExecutionEnum.SKIP,
-                configOptions,
-                null
-            );
-
-        if (resp == null || !resp.isSuccess) {
-            String errDetail = (resp != null && resp.errorResponse != null)
-                ? String.valueOf(resp.errorResponse) : 'PST execution failed';
-            throw new RLM_MFG_ServiceContractQuoteException(errDetail);
-        }
-
-        return new List<String>{ resp.salesTransactionId };
+        return listOfRecords;
     }
 
     public class svcContractRequest {
