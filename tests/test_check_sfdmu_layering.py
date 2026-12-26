@@ -350,7 +350,8 @@ PARENT_KEY_CASES = [
           "externalId": "Name"}]], {
          "RelatedObject.csv": "Name\nW\n", "UsageCmtAssetRelatedObj.csv": "Name\nG\n"})},
          "no Alpha, Beta relationship")),
-    ("a parent that is the child itself isn't checked", False, parent_keys(self_parent_plan())),
+    ("a parent that is the child itself gives no finding (it has its own key's relationships, so the "
+     "skip changes no result)", False, parent_keys(self_parent_plan())),
     ("the self-parent skip leaves another child of that parent checked", True,
      parent_keys(self_parent_plan(other_child=True), "child Gadget has no ParentProduct relationship")),
 ]

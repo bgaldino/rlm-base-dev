@@ -21,9 +21,11 @@ unseen.
   key but drops the parent prefix (upstream #1218), so it asks the child for a relationship it
   doesn't have ("Didn't understand relationship 'ProductClassification'") and the load stops. A
   parent with a direct field in its key or a single-field key, or a child that has every one of those relationships
-  (rate card entries and their tiers), loads. A child's relationships are those its query and
-  key use (with `SELECT all`, its CSV headers too; not those `excludedFields` drops), plus those
-  docs/erds/erd-data.json lists for it.
+  (rate card entries and their tiers), loads. A child uses the relationships its query and key
+  name, less those `excludedFields` drops (with a multiselect query such as `SELECT all`, its CSV
+  headers too). It has every relationship it names, whatever it excludes, those
+  docs/erds/erd-data.json lists for its object and, where that file is silent (an object it
+  lacks, a custom `__r`), those its CSV headers name.
 
 * `shared` (gating on change): a field of a record that more than one data shape writes,
   where the plans' final values aren't all the same. The shapes are qb, q3 and mfg (qb/ja is a
