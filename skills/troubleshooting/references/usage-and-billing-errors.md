@@ -140,13 +140,19 @@ payments and posted or void debit memos are expected, not a failure.
 
 ### BillingTreatment missing BillingPolicyId
 
-**Cause:** Data load ordering issue — BillingTreatment loaded before its
-parent BillingPolicy.
+**Cause:** The billing data was loaded into an org whose billing policies were
+already Active, with a `qb-billing` plan older than its fourth pass. That
+plan looked only at Draft policies, left the new treatments without one, cleared the
+policy of Draft treatments that had one, and still succeeded. A policy that is missing from the org has the same effect.
 
-**Fix:** Validate structure first:
+**Fix:** List the treatments without a policy (the task fails and names them):
 ```bash
 cci task run validate_billing_structure --org beta
 ```
-Then reload: delete billing data and re-run `insert_billing_data`, then
-`activate_ledger_rule_filters` (the load sets the filtered ledger rules Inactive).
+- **Draft treatments:** run `insert_billing_data` again (`insert_mfg_billing_data` in an org with only the manufacturing data), then
+  `activate_ledger_rule_filters` (the load sets the filtered ledger rules Inactive).
+- **Active treatments:** a load does not change them. Set `BillingPolicyId` by hand;
+  the platform accepts it on an Active treatment (264, 2026-12-25).
+
+Then run the validation again: it passes when none is left.
 

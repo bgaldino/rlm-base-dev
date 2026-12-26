@@ -77,14 +77,16 @@ invoice line posts twice until the step sets the old one Inactive.
 | 4 | PaymentTerm | 1 | Upsert | Name | 2 |
 | 5 | PaymentTermItem | 1 | Upsert | PaymentTerm.Name;Type | 2 |
 | 6 | BillingPolicy | 1 | Upsert | Name | 2 |
-| 7 | BillingPolicy | 3 | Update | Name | 2 |
-| 8 | BillingTreatment | 1 | Upsert | Name | 2 |
-| 9 | BillingTreatment | 3 | Update | Name | 2 |
-| 10 | BillingTreatmentItem | 1 | Upsert | Name;BillingTreatment.Name | 2 |
-| 11 | BillingTreatmentItem | 2 | Update | Name;BillingTreatment.Name | 2 |
-| 12 | Product2 | 1 | Update | StockKeepingUnit | 316 |
-| 13 | GeneralLedgerAccount | 1 | Upsert | AccountingCode | 36 |
-| 14 | GeneralLedgerAcctAsgntRule | 1 | Upsert | Name | 11 |
+| 7 | BillingPolicy | 3 | Readonly | Name | — |
+| 8 | BillingPolicy | 4 | Update | Name | 2 |
+| 9 | BillingTreatment | 1 | Upsert | Name | 2 |
+| 10 | BillingTreatment | 3 | Update | Name | 2 |
+| 11 | BillingTreatment | 4 | Readonly | Name | — |
+| 12 | BillingTreatmentItem | 1 | Upsert | Name;BillingTreatment.Name | 2 |
+| 13 | BillingTreatmentItem | 2 | Update | Name;BillingTreatment.Name | 2 |
+| 14 | Product2 | 1 | Update | StockKeepingUnit | 316 |
+| 15 | GeneralLedgerAccount | 1 | Upsert | AccountingCode | 36 |
+| 16 | GeneralLedgerAcctAsgntRule | 1 | Upsert | Name | 11 |
 
 ## Required source CSVs
 
@@ -99,7 +101,7 @@ LegalEntyAccountingPeriod.csv            # 84 records
 PaymentTerm.csv                          # 2 records
 PaymentTermItem.csv                      # 2 records
 BillingPolicy.csv                        # 2 records
-objectset_source/object-set-3/BillingPolicy.csv # 2 records
+objectset_source/object-set-4/BillingPolicy.csv # 2 records
 BillingTreatment.csv                     # 2 records
 objectset_source/object-set-3/BillingTreatment.csv # 2 records
 BillingTreatmentItem.csv                 # 2 records

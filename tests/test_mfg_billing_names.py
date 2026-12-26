@@ -173,11 +173,25 @@ print("Billing frequency")
 # False, the platform's default, refuses a line billed at another frequency than its pricing term. Pass 1
 # only creates, so pass 3 has to carry the field too for a Draft treatment an org already holds.
 for n, decl in passes(MFG / "mfg-billing", "BillingTreatment"):
+    if decl["operation"].lower() == "readonly":
+        continue  # looked up only
     path = MFG / "mfg-billing" / (f"objectset_source/object-set-{n}" if n > 1 else "") / "BillingTreatment.csv"
     check(f"pass {n} lets a line change its billing frequency on every treatment",
           ("CanChangeBillingFrequency" in decl["query"],
            {r["Name"]: r.get("CanChangeBillingFrequency") for r in rows(path)}),
           (True, {r["Name"]: "true" for r in created(MFG / "mfg-billing", "BillingTreatment")}))
+
+print("Parents of the later passes")
+# SFDMU finds a lookup's parent only among the records its own pass reads. A pass that reads only Draft
+# policies leaves a new treatment of an Active policy without one, and the load still succeeds.
+for plan in (MFG / "mfg-billing", REPO / "datasets/sfdmu/qb/en-US/qb-billing"):
+    for child, parent, field in (("BillingTreatment", "BillingPolicy", "BillingPolicyId"),
+                                 ("BillingPolicy", "BillingTreatment", "DefaultBillingTreatmentId")):
+        updates = [n for n, d in passes(plan, child) if d["operation"] == "Update" and field in d["query"]]
+        check(f"{plan.name}: one pass sets {child}.{field}", len(updates), 1)
+        check(f"{plan.name}: that pass reads every {parent}, whatever its status",
+              [(d["operation"], " WHERE " in d["query"].upper()) for n, d in passes(plan, parent) if n in updates],
+              [("Readonly", False)])
 
 print("Account names")
 # The platform builds a ledger account's Name from its code and accounting name and ignores the Name it is
@@ -205,7 +219,7 @@ for p in policies:
               c["filterField"] == "LegalEntityId" and c["filterValue"] in entities, True)
 
 print("Tax policy")
-defaults = {r["DefaultTaxTreatment.Name"] for r in rows(MFG / "mfg-tax/objectset_source/object-set-2/TaxPolicy.csv")}
+defaults = {r["DefaultTaxTreatment.Name"] for r in rows(MFG / "mfg-tax/objectset_source/object-set-3/TaxPolicy.csv")}
 treatments = {r["Name"] for r in rows(MFG / "mfg-tax/TaxTreatment.csv")}
 check("the policy's default treatment is one the plan creates", defaults <= treatments and bool(defaults), True)
 
@@ -245,6 +259,16 @@ check("mfg-billing only looks the legal entity up (mfg-tax writes it)",
 check("mfg-billing looks up legal entities mfg-tax creates",
       {r["Name"] for r in rows(MFG / "mfg-billing/LegalEntity.csv")}
       <= {r["Name"] for r in created(MFG / "mfg-tax", "LegalEntity")}, True)
+
+# SFDMU finds a lookup's parent only among the records its own pass reads. A pass that reads only Draft
+# treatments clears the default of a Draft policy whose treatment is Active, and the load can still succeed.
+setters = [n for n, d in passes(MFG / "mfg-tax", "TaxPolicy") if "DefaultTaxTreatmentId" in d["query"]]
+check("mfg-tax: one pass sets the policy's default treatment", len(setters), 1)
+check("mfg-tax: that pass reads every treatment, whatever its status",
+      [(d["operation"], " WHERE " in d["query"].upper())
+       for n, d in passes(MFG / "mfg-tax", "TaxTreatment") if n in setters], [("Readonly", False)])
+check("mfg-tax activates the treatments in an earlier pass",
+      [n < setters[0] for n, d in passes(MFG / "mfg-tax", "TaxTreatment") if d["operation"] == "Update"], [True])
 
 # The item's Name is an auto-number, so another org gives its items other names.
 check("mfg-dro matches a workspace item on its workspace and step group",

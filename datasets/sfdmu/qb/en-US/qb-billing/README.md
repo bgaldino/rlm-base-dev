@@ -1,6 +1,6 @@
 # qb-billing Data Plan
 
-SFDMU data plan for QuantumBit (QB) billing configuration. Creates accounting periods, legal entity accounting period mappings, payment terms, billing policies/treatments/items, general ledger accounts, GL assignment rules, sequence policies with selection conditions, and assigns billing policies to products. LegalEntity is owned by qb-tax (runs first) and resolved here as Readonly. Uses a 3-pass architecture with Apex activation for complex dependency ordering.
+SFDMU data plan for QuantumBit (QB) billing configuration. Creates accounting periods, legal entity accounting period mappings, payment terms, billing policies/treatments/items, general ledger accounts, GL assignment rules, sequence policies with selection conditions, and assigns billing policies to products. LegalEntity is owned by qb-tax (runs first) and resolved here as Readonly. Uses a 4-pass architecture with Apex activation for complex dependency ordering.
 
 ## CCI Integration
 
@@ -11,7 +11,7 @@ This plan is executed as **step 2** of the `prepare_billing` flow (when `billing
 | Step | Task                                    | When               | Description                                                                             |
 |------|-----------------------------------------|--------------------|-----------------------------------------------------------------------------------------|
 | 1    | `deploy_post_billing`                   | billing            | Deploys billing settings/metadata from `unpackaged/post_billing` — **must run first** to enable `SequenceService` and `BillingSettings` so SequencePolicy SObjects are accessible |
-| 2    | `insert_billing_data`                   | billing+qb+!refresh | Runs this SFDMU plan (3 passes)                                                         |
+| 2    | `insert_billing_data`                   | billing+qb+!refresh | Runs this SFDMU plan (4 passes)                                                         |
 | 3    | `insert_q3_billing_data`                | billing+tax+qb+q3+!refresh | Maps the q3 products onto this plan's policies                                          |
 | 4    | `insert_mfg_billing_data`               | billing+mfg+!refresh | Loads [mfg-billing](../../../mfg/en-US/mfg-billing/README.md) (off by default)            |
 | 5    | `create_sequence_policies`              | billing+qb+!refresh | Creates `SequencePolicy` and `SeqPolicySelectionCondition` records via the Connect API |
@@ -44,15 +44,14 @@ insert_billing_data:
 
 ## Data Plan Overview
 
-The plan uses **3 SFDMU passes** followed by **Apex activation**:
+The plan uses **4 SFDMU passes** followed by **Apex activation**:
 
 ```
-Pass 1 (SFDMU)           Pass 2 (SFDMU)          Pass 3 (SFDMU)           Apex Activation
-──────────────────       ─────────────────       ─────────────────        ─────────────────
-Insert all objects  ->   Activate BTI        ->  Activate BT          ->  activateDefaultPaymentTerm.apex
-in Draft status          (BillingTreatmentItem)  + set BillingPolicy       activateBillingRecords.apex
-+ assign BillingPolicy                            DefaultBillingTreatment  (BTI -> BT -> BP activation)
-to Product2
+Pass 1: create all objects in Draft status, and assign BillingPolicy to Product2
+   -> Pass 2: activate BillingTreatmentItem
+   -> Pass 3: set BillingPolicyId on Draft BillingTreatment records
+   -> Pass 4: set DefaultBillingTreatmentId on Draft BillingPolicy records
+   -> Apex: activateDefaultPaymentTerm.apex, activateBillingRecords.apex (BTI -> BT -> BP)
 ```
 
 ### Pass 1 — Insert/Upsert with Draft Status
@@ -89,14 +88,25 @@ to Product2
 
 Activates BillingTreatmentItem records that are still in Draft status.
 
-### Pass 3 — Activate BillingTreatment and Set BillingPolicy Defaults
+### Pass 3 — Set the Policy on BillingTreatment
 
 | # | Object           | Operation | External ID | Records |
 |---|------------------|-----------|-------------|---------|
-| 1 | BillingTreatment | Update    | `Name`      | (Draft) |
+| 1 | BillingPolicy    | Readonly  | `Name`      | (all)   |
+| 2 | BillingTreatment | Update    | `Name`      | (Draft) |
+
+Sets `BillingPolicyId` on treatments that are still Draft. They stay Draft; `activateBillingRecords.apex` activates them.
+
+### Pass 4 — Set BillingPolicy Defaults
+
+| # | Object           | Operation | External ID | Records |
+|---|------------------|-----------|-------------|---------|
+| 1 | BillingTreatment | Readonly  | `Name`      | (all)   |
 | 2 | BillingPolicy    | Update    | `Name`      | (Draft) |
 
-Activates BillingTreatment records and sets `DefaultBillingTreatmentId` on BillingPolicy. BillingPolicy.csv includes a `DefaultBillingTreatment.Name` traversal column so SFDMU can resolve the FK at load time.
+Sets `DefaultBillingTreatmentId` on policies that are still Draft. BillingPolicy.csv includes a `DefaultBillingTreatment.Name` traversal column so SFDMU can resolve the FK at load time.
+
+**Why two passes, each with a Readonly parent.** SFDMU finds a lookup's parent only among the records its own pass reads. When one pass updated both objects and read only the Draft ones, a new treatment whose policy was already Active got no policy, a Draft treatment that already had such a policy lost it, and the load still succeeded. With the parent read whatever its status, loading into an org whose two policies were Active gave all 15 treatments their policy, and a second load changed nothing (264, 2026-12-26).
 
 ## Sequence Policies (Connect API)
 
@@ -329,7 +339,7 @@ Step 17 of `prepare_billing` patches the `RLM_BillingContext` context definition
 
 ```
 qb-billing/
-├── export.json                          # SFDMU data plan (3 passes, 16 objects)
+├── export.json                          # SFDMU data plan (4 passes, 18 object entries)
 ├── README.md                            # This file
 │
 │  Source CSVs (Pass 1 - Draft status)
@@ -354,11 +364,15 @@ qb-billing/
 │   └── object-set-2/
 │       └── BillingTreatmentItem.csv     # BTI records (Status -> Active)
 │
-│  Source CSVs (Pass 3 - Activate BT + BP defaults)
+│  Source CSVs (Pass 3 - policy on each BT)
 ├── objectset_source/
 │   └── object-set-3/
-│       ├── BillingTreatment.csv         # BT records (Status -> Active)
-│       └── BillingPolicy.csv            # BP records (DefaultBillingTreatment + Status)
+│       └── BillingTreatment.csv         # BT records (BillingPolicy; Status stays Draft)
+│
+│  Source CSVs (Pass 4 - BP defaults)
+├── objectset_source/
+│   └── object-set-4/
+│       └── BillingPolicy.csv            # BP records (DefaultBillingTreatment; Status stays Draft)
 │
 │  SFDMU Runtime (gitignored)
 ├── source/                              # SFDMU-generated source snapshots
@@ -368,7 +382,7 @@ qb-billing/
 
 ## Idempotency
 
-Pass 1 uses `skipExistingRecords: true` on PaymentTerm, PaymentTermItem, BillingPolicy, BillingTreatment and BillingTreatmentItem, so re-runs skip those records when they exist. The other Pass 1 Upserts, GeneralLedgerAcctAsgntRule included, and the Product2 Update set matched records back to the CSV values, where the platform allows it. On a ledger rule it refuses to change the accounts while the rule is Active [Measured: 2026-12-24, 264, manufacturing scratch org, `mfg-billing` reload], and `LegalEntityId` and `TransactionType` are not updateable [Repo: scripts/erd/schema_diff/264-schema.json]. Passes 2 and 3 update Status and DefaultBillingTreatment fields with `WHERE Status = 'Draft'` filters, so they are no-ops on already-activated records.
+Pass 1 uses `skipExistingRecords: true` on PaymentTerm, PaymentTermItem, BillingPolicy, BillingTreatment and BillingTreatmentItem, so re-runs skip those records when they exist. The other Pass 1 Upserts, GeneralLedgerAcctAsgntRule included, and the Product2 Update set matched records back to the CSV values, where the platform allows it. On a ledger rule it refuses to change the accounts while the rule is Active [Measured: 2026-12-24, 264, manufacturing scratch org, `mfg-billing` reload], and `LegalEntityId` and `TransactionType` are not updateable [Repo: scripts/erd/schema_diff/264-schema.json]. Passes 2, 3 and 4 update only records with `Status = 'Draft'`: pass 2 activates the treatment items, pass 3 sets each treatment's policy and pass 4 each policy's default treatment. They are no-ops on already-activated records, so a treatment that is Active without a policy keeps none on a reload: set it by hand, which the platform accepts (264, 2026-12-25).
 
 The Apex activation scripts filter on `Status != 'Active'`, making them idempotent.
 
@@ -472,6 +486,6 @@ deals with and without the `LargeTransactionPilot` feature).
 
 ## Optimization Opportunities
 
-1. **Simplify activation**: The 3-pass SFDMU activation + 2 Apex activation scripts is complex — consider whether the Apex scripts alone could handle all activation, reducing to a simpler 1-pass SFDMU plan
+1. **Simplify activation**: The 4-pass SFDMU load + 2 Apex activation scripts is complex — consider whether the Apex scripts alone could handle all activation, reducing to a simpler 1-pass SFDMU plan
 2. **LegalEntity field gap**: Same missing geo/email fields as qb-tax — coordinate update across both plans
-3. **Corrections behind `skipExistingRecords`**: PaymentTerm, PaymentTermItem, BillingPolicy, BillingTreatment, and BillingTreatmentItem use `skipExistingRecords: true`. SFDMU skips only a CSV row that matches a record in the org, so a new row still loads [SFDMU 5.8.0 source, read 2026-12-24; not run with a new row in this plan]. A correction to a record that already exists does not land in Pass 1, so apply it another way.
+3. **Corrections behind `skipExistingRecords`**: PaymentTerm, PaymentTermItem, BillingPolicy, BillingTreatment, and BillingTreatmentItem use `skipExistingRecords: true`. SFDMU skips only a CSV row that matches a record in the org, so a new row still loads: on an org with two of the policies and treatments, a load added the other one and the other 13 (264, 2026-12-26). A correction to a record that already exists does not land in Pass 1, so apply it another way.

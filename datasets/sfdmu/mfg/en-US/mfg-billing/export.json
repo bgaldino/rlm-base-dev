@@ -91,11 +91,28 @@
       ]
     },
     {
-      "name": "Third Pass - Set DefaultBillingTreatmentId on BillingPolicy",
+      "name": "Third Pass - Set BillingPolicyId on BillingTreatment",
       "objects": [
+        {
+          "query": "SELECT Name FROM BillingPolicy",
+          "operation": "Readonly",
+          "externalId": "Name",
+          "excluded": false
+        },
         {
           "query": "SELECT BillingPolicyId, BillingPolicy.Name, CanChangeBillingFrequency, LegalEntityId, LegalEntity.Name, Name, Status FROM BillingTreatment WHERE Status = 'Draft'",
           "operation": "Update",
+          "externalId": "Name",
+          "excluded": false
+        }
+      ]
+    },
+    {
+      "name": "Fourth Pass - Set DefaultBillingTreatmentId on BillingPolicy",
+      "objects": [
+        {
+          "query": "SELECT Name FROM BillingTreatment",
+          "operation": "Readonly",
           "externalId": "Name",
           "excluded": false
         },
