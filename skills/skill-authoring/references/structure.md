@@ -122,9 +122,9 @@ stays under the top-level `scripts/`. Private modules of a larger tool go in a p
 
 | Rule | How it is checked |
 |---|---|
-| takes `--target-org <alias or username>` if it touches an org; has no argument whose name begins with `org`, whatever its dashes or case, or with `target-org` and goes on (`--target-orgs`), and no option for an access token or session id. argparse takes `--org` as short for `--organization`, so the old name would still work | Lint. It refuses a `dest` as it refuses an option's name: `dest="org"`, `dest="access_token"` |
+| takes `--target-org <alias or username>` if it touches an org; has no argument whose name begins with `org`, whatever its dashes or case, or with `target-org` and goes on (`--target-orgs`), and no option for an access token or session id. argparse takes `--org` as short for `--organization`, so the old name would still work. A short name goes into the same call, `add_argument("--target-org", "-o", ...)`; no other argument writes to its `dest` | Lint. It refuses a `dest` as it refuses an option's name: `dest="org"`, `dest="access_token"` |
 | if it needs a second org, such as a source and a target: calls the target `--target-org`, and the other a name that does not begin with `org`, such as `--source-org` | Lint: the name. Reviewer: which org is which, and that each of the two options refuses a second value |
-| if it works on one org: refuses a second `--target-org`, in any spelling, and a blank one, while argparse reads the options and before it calls anything: exit 2 and an error that names `--target-org`. (On the side of a subcommand that does not take the option, argparse refuses it with an error of its own.) argparse keeps the last one without a word, so the option needs an `action` of its own that refuses: `OneOrg` below. `allow_abbrev=False` alone lets the full name through twice. The option is in the main parser or in subcommands, not in both: a subcommand's default would replace the org given before it | `tests/test_check_script_contract.py`. The test tries the org twice in the usual spellings, in each place where argparse takes it. A script that handles its arguments in its own way is for the reviewer. A blank org on its own is tried only on the code below; for a script with another action, that is for the reviewer too |
+| if it works on one org: refuses a second `--target-org`, in any spelling, and a blank one, while argparse reads the options and before it calls anything: exit 2 and an error that names `--target-org`. (On the side of a subcommand that does not take the option, `parse_args` refuses it with an error of its own. `parse_known_args` hands it on without a word, and also one behind `--`; a script for one org that uses it is for the reviewer.) argparse keeps the last one without a word, so the option needs an `action` of its own that refuses: `OneOrg` below. `allow_abbrev=False` alone lets the full name through twice. The option is in the main parser or in subcommands, not in both: a subcommand's default would replace the org given before it | `tests/test_check_script_contract.py`. The test tries the org twice in the usual spellings, in each place where argparse takes it. A script that handles its arguments in its own way is for the reviewer. A blank org on its own is tried only on the code below; for a script with another action, that is for the reviewer too |
 | if it works on several orgs: takes `--target-org` more than once, `add_argument("--target-org", action="append")` | Lint: the name. Reviewer: it acts on every org it is given. A script for one org does not use `append` |
 | says once in its docstring `Org access: none.`, `Org access: reads.`, `Org access: writes.` or `Org access: deletes.`, on a line of its own: one word, the strongest that is true. `deletes` includes overwriting data that cannot be restored | Lint: it is there in one of these forms and agrees with the options and `writes_org`; without it, a script with `--target-org` has to meet the rules for one that deletes. Reviewer: it is true |
 | has `--dry-run`, `--preview`, `--confirm` or `--execute` if it writes or deletes. The last two are for a script that previews by default. An option with another name for this (`--apply`, `--yes`) is renamed when the script moves | Lint: it has one of the four. Reviewer: the preview sends no write |
@@ -133,7 +133,7 @@ stays under the top-level `scripts/`. Private modules of a larger tool go in a p
 | prints the org it acted on | Reviewer |
 | reads back what it wrote, names the read-back in its help, or writes an expected-state file for `verify_org_state.py` | Reviewer |
 | writes files under `skill_output_root` (`scripts/_output_root.py`), or to a path the caller gave | Checked by the reviewer, not by the lint: the run without a clone, below, shows where every file landed and that nothing was written outside the output folder |
-| when it is started, leaves no file in its skill's folder, Python's `__pycache__` included. (A process that imports the script may cache the script itself.) A script that imports a helper or a module of its skill does so at the top and not inside a function, with the lines below that switch the bytecode off and give the setting back | `tests/test_check_script_contract.py`, for what `--help` and, if the script is for one org, starts with one org and with two leave behind. It does not see code that these starts do not reach, such as an import inside a function. Reviewer: the setting is given back; the run without a clone, below, shows the rest |
+| when it is started, leaves its skill's folder as it was: nothing new, changed or deleted, Python's `__pycache__` included. (A process that imports the script may cache the script itself.) A script that imports a helper or a module of its skill does so at the top and not inside a function, with the lines below that switch the bytecode off and give the setting back | `tests/test_check_script_contract.py`, for what `--help` and, if the script is for one org, starts with one org and with two leave behind. It does not see code that these starts do not reach, such as an import inside a function. Reviewer: the setting is given back; the run without a clone, below, shows the rest |
 | reads no file outside its skill, or says "needs a clone" in its docstring | Checked by the reviewer, not by the lint: the run without a clone, below, finds a file that is missing there |
 | imports only the standard library, the skill's own modules, helpers from `scripts/` and listed packages; the skill names each package, and the script says so when one is missing, after it has read its options, so that `--help` works without the package | `sync_skill_copies.py`. Reviewer: the last part |
 | imports a helper by its plain name (`from sf_errors import ...`), never as `scripts.<helper>` | `check_helper_imports.py` |
@@ -143,13 +143,14 @@ stays under the top-level `scripts/`. Private modules of a larger tool go in a p
 
 `tests/test_check_script_contract.py` starts every script directly in `scripts/` in a copy of its skill: with
 `--help`, and a script for one org also with one org and with the org given twice. A script without `--target-org` is
-started with one, and has to refuse it. For these starts the test makes every other argument optional. There is a
-fake `sf`, no other program and no network. If a script needs more than that to answer, or the test says "cannot
-classify", change the script so that it reads its options before it does anything else and checks how they fit
-together only after argparse has read them. If that cannot be done, or the script is of another kind (a tool in a
-package folder, a script that is not Python), teach the test the new form in the same PR; there is no list of
-exceptions. If `--help` fails because a helper is missing, run `sync_skill_copies.py` first. The same test runs the
-code block below as it stands, in the main parser and in subcommands.
+started with one, and has to refuse it. For these starts the test makes every other argument optional. The only
+program that a script finds is a fake `sf`; any other one that is started in one of Python's usual ways is blocked,
+and so is the network. That guards against accidents. It is no sandbox. If a script needs more than that to answer,
+or the test says "cannot classify", change the script so that it reads its options before it does anything else and
+checks how they fit together only after argparse has read them. If that cannot be done, or the script is of another
+kind (a tool in a package folder, a script that is not Python), teach the test the new form in the same PR; there is
+no list of exceptions. If `--help` fails because a helper is missing, run `sync_skill_copies.py` first. The same test
+runs the code block below as it stands, in the main parser and in subcommands.
 
 **Required evidence in every PR that moves a script into a skill: the run without a clone.** Copy the skill's folder
 out alone, and run the script from there, started from an empty folder. A plugin install does not do: it is a copy of
@@ -190,15 +191,14 @@ finally:  # a process that imports this file, such as a CumulusCI task, keeps it
     sys.dont_write_bytecode = _no_bytecode
 
 
-class OneOrg(argparse.Action):  # it remembers a given org: build each parser inside main(), and read the options once
-    given = False
-
+class OneOrg(argparse.Action):  # the parsed options then carry a mark beside the org: _target_org_given
     def __call__(self, parser, namespace, value, option_string=None):
-        if self.given:
+        mark = f"_{self.dest}_given"
+        if hasattr(namespace, mark):
             parser.error("--target-org is given more than once; give it once")
         if not value.strip():
             parser.error("--target-org is blank, as an unset shell variable gives; name an org")
-        self.given = True
+        setattr(namespace, mark, True)
         setattr(namespace, self.dest, value)
 ```
 

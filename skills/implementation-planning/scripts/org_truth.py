@@ -322,17 +322,16 @@ def render(report):
 
 class OneOrg(argparse.Action):
     """Refuse a second --target-org. argparse would keep the last one without a word, and the report would be about
-    another org than the first one named. Refuse a blank one too: it would leave the org to the sf CLI. The action remembers a given org, so build the parser inside main() and
-    read the options once."""
-
-    given = False
+    another org than the first one named. Refuse a blank one too: it would leave the org to the sf CLI. The parsed
+    options then carry a mark beside the org, `_target_org_given`."""
 
     def __call__(self, parser, namespace, value, option_string=None):
-        if self.given:
+        mark = f"_{self.dest}_given"
+        if hasattr(namespace, mark):
             parser.error("--target-org is given more than once; give it once")
         if not value.strip():
             parser.error("--target-org is blank, as an unset shell variable gives; name an org")
-        self.given = True
+        setattr(namespace, mark, True)
         setattr(namespace, self.dest, value)
 
 
