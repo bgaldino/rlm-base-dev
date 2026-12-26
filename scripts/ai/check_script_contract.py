@@ -11,7 +11,8 @@ Every file:
   org-option     has no argument's name or dest that begins with org, whatever its dashes or case, or with
                  target-org and goes on, such as `--target-orgs`. argparse would take `--org` or `--target-org` as
                  short for these. The org option is `--target-org`, repeatable for several orgs. `--source-org` is
-                 allowed
+                 allowed. No other argument in the file writes to the destination of `--target-org`; a short name
+                 in the same call is allowed
   token-option   has no option whose last word is token, session, session id or sid
   option-names   calls `add_argument` directly, with the option's names and its `dest` as plain text, so that
                  the two rules above can read them. A `dest` is refused as an option's name is
@@ -52,6 +53,9 @@ What this does not check, and a reviewer has to:
 - A positional argument named `token` or `session_id`.
 - Whether a package that `python -m` starts finds its helpers; scripts that are not Python.
 
+Two rows of the contract need a run, so tests/test_check_script_contract.py checks them and not this: a start leaves the
+skill's folder as it was, and a script for one org refuses a second `--target-org`.
+
 What a script may import is the job of `sync_skill_copies.py`, and `scripts.<helper>` that of
 `check_helper_imports.py`.
 
@@ -87,6 +91,23 @@ def called(node):
 def text(node):
     """The value of a plain string in the source, else None."""
     return node.value if isinstance(node, ast.Constant) and isinstance(node.value, str) else None
+
+
+def add_argument_calls(tree):
+    return [n for n in ast.walk(tree) if isinstance(n, ast.Call) and called(n) == "add_argument"]
+
+
+def option_names(tree):
+    """The names of every argument that the file defines."""
+    return [text(arg) for n in add_argument_calls(tree) for arg in n.args]
+
+
+def destination(call):
+    """Where argparse puts the value: the `dest`, or the first long name, or else the first name."""
+    names = [text(arg) or "" for arg in call.args]
+    name = next((n for n in names if n.startswith("--")), names[0] if names else "")
+    own = name.lstrip("-").replace("-", "_") if name.startswith("-") else name
+    return next((text(k.value) for k in call.keywords if k.arg == "dest"), own)
 
 
 def has_path_lines_first(tree, names):
@@ -146,14 +167,17 @@ def script_findings(path, tree, options, skill_md):
 def file_findings(path, tree, skill, own, helpers, imports):
     """(rule, message) for each rule the file breaks."""
     calls = [n for n in ast.walk(tree) if isinstance(n, ast.Call)]
-    defined = [n for n in calls if called(n) == "add_argument"]
-    options = [text(arg) for n in defined for arg in n.args]
+    defined, options = add_argument_calls(tree), option_names(tree)
     dests = [text(k.value) for n in defined for k in n.keywords if k.arg == "dest"]
     names = options + [dest and "--" + dest for dest in dests]
     if any(ORG_NAME.match((name or "").lstrip("-").lower().replace("_", "-")) for name in names):
         yield "org-option", ("it has an argument or a dest that begins with org, or with target-org and goes on; the org "
                              'option is --target-org, and for several orgs it is repeatable (action="append"). '
                              "Rename it and change every caller")
+    ours = [n for n in defined if "--target-org" in map(text, n.args)]
+    if ({destination(n) for n in ours} & {destination(n) for n in defined if n not in ours}) - {None}:
+        yield "org-option", ("a second argument writes to the destination of --target-org, so it would replace the org without "
+                             "a word; take it out, or give a short name in the add_argument call of --target-org")
     if any(TOKEN_OPTION.fullmatch(name or "") for name in names):
         yield "token-option", "it takes an access token or session id; use --target-org"
     direct = {id(n.func) for n in calls}

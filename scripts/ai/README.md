@@ -739,7 +739,8 @@ read or a write, the exit is also 2, and copies written before it stay. The scri
 imports it does not see, such as relative ones, and has the full list of what stops the run. The list of
 standard library modules is that of the Python that runs it; CI runs 3.13.
 
-A script directly under a skill's `scripts/` needs two lines to find its helpers; the docstring has them.
+A script directly under a skill's `scripts/` needs two lines to find its helpers, and imports them without leaving bytecode;
+the [script contract](../../skills/skill-authoring/references/structure.md#the-script-contract) has the lines.
 This tool does not check that they are there: `check_script_contract.py`, below, does.
 
 Those you are most likely to meet, each with exit code 2 and a message that names the file. They fail the
@@ -775,7 +776,9 @@ Each finding is one line, `file: rule: what to do`. Exit 0 when clean, 1 on any 
 run.
 
 It is the `script_contract` pr_gate check, selected by `scripts/` and `skills/`. Tests:
-`tests/test_check_script_contract.py`.
+`tests/test_check_script_contract.py`. They also start every script directly in a skill's `scripts/`, in a copy with
+a fake `sf` and the network blocked, for two rows of the contract: a start leaves the skill as it was, and a script for one org
+refuses a second.
 
 ### `check_mirror_safety.py`
 

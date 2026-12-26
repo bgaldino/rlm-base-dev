@@ -18,6 +18,8 @@ read or printed. A section that cannot be read is reported as ``unreadable`` wit
 reason, never as zero, because an absent object or a permission gap would otherwise read as
 "the org has none".
 
+It reports on one org: a second ``--target-org`` is refused.
+
 Org access: reads.
 
 Exit codes: 0 = report printed (unreadable sections are in the report), 2 = usage error or
@@ -318,9 +320,24 @@ def render(report):
     return "\n".join(lines)
 
 
+class OneOrg(argparse.Action):
+    """Refuse a second --target-org. argparse would keep the last one without a word, and the report would be about
+    another org than the first one named. Refuse a blank one too: it would leave the org to the sf CLI. The parsed
+    options then carry a mark, `_target_org_given`, also in vars(args)."""
+
+    def __call__(self, parser, namespace, value, option_string=None):
+        mark = f"_{self.dest}_given"
+        if hasattr(namespace, mark):
+            parser.error("--target-org is given more than once; give it once")
+        if not value.strip():
+            parser.error("--target-org is blank, as an unset shell variable gives; name an org")
+        setattr(namespace, mark, True)
+        setattr(namespace, self.dest, value)
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--target-org", required=True, help="sf alias or username")
+    ap.add_argument("--target-org", action=OneOrg, required=True, help="sf alias or username")
     ap.add_argument("--json", action="store_true")
     ap.add_argument("--only", help="comma-separated sections: " + ", ".join(SECTIONS))
     a = ap.parse_args(argv)
