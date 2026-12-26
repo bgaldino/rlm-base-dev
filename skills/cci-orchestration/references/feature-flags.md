@@ -49,7 +49,7 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 | `mfg_aaf` | `False` | 6 flow step(s) |
 | `mfg_core` | `False` | 6 flow step(s) |
 | `mfg_docgen` | `False` | 3 flow step(s) |
-| `mfg_guidedselling` | `False` | 4 flow step(s) |
+| `mfg_guidedselling` | `False` | 5 flow step(s) |
 | `mfg_rebates` | `False` | 3 flow step(s) |
 | `payments` | `True` | 6 flow step(s) |
 | `pde` | `False` | — |
@@ -372,6 +372,7 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 - `prepare_guidedselling` step 7 → `assign_permission_sets`
 - `prepare_guidedselling` step 8 → `insert_mfg_guidedselling_products_data`
 - `prepare_guidedselling` step 9 → `configure_search_index`
+- `run_mfg_idempotency_tests` step 6 → `test_mfg_guidedselling_products_idempotency`
 
 ### `mfg_rebates` (default: `False`)
 

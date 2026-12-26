@@ -58,7 +58,7 @@ Run all QB data extract tasks (org → CSV). Use --org to specify source org.
 
 ### `run_mfg_idempotency_tests`
 
-Run the manufacturing data idempotency tests (load twice, assert no new records): mfg-pcm, mfg-pricing, mfg-tax, mfg-dro and mfg-rebates. Use --org to specify an org that holds the manufacturing data. Steps 3 to 5 run only with the flags that load their plans, so set the flags the org was built with. mfg-billing and mfg-aaf have no test yet.
+Run the manufacturing data idempotency tests (load twice, assert no new records): mfg-pcm, mfg-pricing, mfg-tax, mfg-dro, mfg-rebates and mfg-guidedselling-products. Use --org to specify an org that holds the manufacturing data. Steps 3 to 6 run only with the flags that load their plans, so set the flags the org was built with. mfg-billing and mfg-aaf have no test yet.
 
 **Steps:**
 
@@ -67,6 +67,7 @@ Run the manufacturing data idempotency tests (load twice, assert no new records)
 3. **task** `test_mfg_tax_idempotency`  `when: project_config.project__custom__tax and project_config.project__custom__mfg`
 4. **task** `test_mfg_dro_idempotency`  `when: project_config.project__custom__dro and project_config.project__custom__mfg`
 5. **task** `test_mfg_rebates_idempotency`  `when: project_config.project__custom__mfg_rebates`
+6. **task** `test_mfg_guidedselling_products_idempotency`  `when: project_config.project__custom__mfg_guidedselling`
 
 ---
 

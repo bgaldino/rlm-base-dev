@@ -3,7 +3,7 @@
 > **Auto-generated** by `scripts/ai/generate_cci_reference.py` from `cumulusci.yml`.  
 > Do not edit manually — re-run the script after changing `cumulusci.yml`.
 
-**323 tasks** across **8 groups**.
+**324 tasks** across **8 groups**.
 
 **Options** lists the defaults `cumulusci.yml` sets. Every option a task takes, and which are required: `cci task info <task>`.
 
@@ -482,7 +482,7 @@
 
 ## Data Management - Idempotency
 
-*28 task(s)*
+*29 task(s)*
 
 ### `test_mfg_dro_idempotency`
 
@@ -495,6 +495,19 @@
 - `pathtoexportjson`: `datasets/sfdmu/mfg/en-US/mfg-dro`
 - `use_extraction_roundtrip`: `False`
 - `dynamic_assigned_to_user`: `True`
+
+---
+
+### `test_mfg_guidedselling_products_idempotency`
+
+**Description:** Idempotency test for mfg-guidedselling-products (Product2 guided selling field updates). Needs mfg-pcm loaded, deploy_post_manufacturing_guidedselling, and a user with RLM_MFG_Guided_Selling. The plan only updates products, so no load can add one: the test fails when a load is refused or a row is rejected.
+
+**Class:** `tasks.rlm_sfdmu.TestSFDMUIdempotency`
+
+**Options:**
+
+- `pathtoexportjson`: `datasets/sfdmu/mfg/en-US/mfg-guidedselling-products`
+- `use_extraction_roundtrip`: `False`
 
 ---
 

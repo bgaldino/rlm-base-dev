@@ -3666,7 +3666,7 @@ tasks:
       use_extraction_roundtrip: false
 
   # Manufacturing idempotency tests: load each plan twice from source CSVs, assert no record-count increase. Run them on an
-  # org that holds the manufacturing data. mfg-billing and mfg-aaf have no test yet. Roundtrip is off: no plan here has an extract task.
+  # org that holds the manufacturing data. mfg-billing and mfg-aaf have no test yet. Roundtrip is off: none of the tested plans has an extract task.
   test_mfg_pcm_idempotency:
     group: Data Management - Idempotency
     description: Idempotency test for mfg-pcm (manufacturing product catalog). Loads twice from source, asserts no new records.
@@ -3713,6 +3713,17 @@ tasks:
     class_path: tasks.rlm_sfdmu.TestSFDMUIdempotency
     options:
       pathtoexportjson: *mfg_rebates_dataset
+      use_extraction_roundtrip: false
+
+  test_mfg_guidedselling_products_idempotency:
+    group: Data Management - Idempotency
+    description: >
+      Idempotency test for mfg-guidedselling-products (Product2 guided selling field updates). Needs mfg-pcm loaded,
+      deploy_post_manufacturing_guidedselling, and a user with RLM_MFG_Guided_Selling. The plan only updates products, so
+      no load can add one: the test fails when a load is refused or a row is rejected.
+    class_path: tasks.rlm_sfdmu.TestSFDMUIdempotency
+    options:
+      pathtoexportjson: *mfg_guidedselling_products_dataset
       use_extraction_roundtrip: false
 
 #------------------#
@@ -6141,8 +6152,8 @@ flows:
   run_mfg_idempotency_tests:
     group: Data Management - Idempotency
     description: >
-      Run the manufacturing data idempotency tests (load twice, assert no new records): mfg-pcm, mfg-pricing, mfg-tax, mfg-dro
-      and mfg-rebates. Use --org to specify an org that holds the manufacturing data. Steps 3 to 5 run only with the flags that
+      Run the manufacturing data idempotency tests (load twice, assert no new records): mfg-pcm, mfg-pricing, mfg-tax, mfg-dro,
+      mfg-rebates and mfg-guidedselling-products. Use --org to specify an org that holds the manufacturing data. Steps 3 to 6 run only with the flags that
       load their plans, so set the flags the org was built with. mfg-billing and mfg-aaf have no test yet.
     steps:
       1:
@@ -6158,6 +6169,9 @@ flows:
       5:
         task: test_mfg_rebates_idempotency
         when: project_config.project__custom__mfg_rebates
+      6:
+        task: test_mfg_guidedselling_products_idempotency
+        when: project_config.project__custom__mfg_guidedselling
 
   purge_recycle_bin:
     group: Data Maintenance
