@@ -346,8 +346,9 @@ class WaitForOrgReadiness(BaseSalesforceTask):
             self.logger.info(f"Waiting on the {len(expected)} decision tables {flow} names for these "
                              f"flags: {', '.join(expected)}")
             probe = decision_table_probe(expected)
-        # Saved by rebuild_search_index (step 27.5), or start_first_search_index, in the org config, so it reaches this task in the
-        # same flow run and in a separate `cci` command, as the build harness runs each step.
+        # Saved by rebuild_search_index (step 27.5) or start_first_search_index in the org config, so
+        # it reaches this task in the same flow run and in a separate `cci` command, as the build
+        # harness runs each step.
         requested_at = (getattr(self.org_config, "config", None) or {}).get(REQUESTED_AT_KEY)
         if requested_at:
             self.logger.info(f"Counting only index builds finished after rebuild_search_index's request at {requested_at}.")
