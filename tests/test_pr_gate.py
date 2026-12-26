@@ -26,6 +26,7 @@ sys.path.insert(0, os.path.join(REPO, "scripts", "ai"))
 
 import pr_gate  # noqa: E402
 import check_plan_readme_consistency  # noqa: E402
+import sync_skill_copies  # noqa: E402
 from _harness import Harness  # noqa: E402  (tests/ is on sys.path when run directly)
 
 # Run as if outside any git hook. A hook exports GIT_DIR and friends, which would aim every fixture
@@ -270,6 +271,7 @@ check("a cumulusci.yml change selects the CCI reference drift check",
       "cci_reference_drift" in sel, sel)
 sel = selected_names(["docs/erds/erd-data.json"])
 check("an ERD data change selects the ERD count check", "erd_doc_counts" in sel, sel)
+check("and the lookup that reads the data", "query_erd" in sel, sel)
 # tests/test_external_credentials.py (yaml_offline_suites) scans every file under force-app/,
 # templates/ and unpackaged/ for a committed 12-digit parameterValue (todo 481). Each probe sits
 # outside the narrower subtrees the check also lists, so trimming one of those three roots fails here.
@@ -310,6 +312,9 @@ for _forced in (".env.example", ".harness/README.md", "logs/probe.txt"):
 for _source in ("scripts/sf_errors.py", "skills/x/scripts/_shared/sf_errors.py", "skills/x/scripts/y.py"):
     check(f"a change to {_source} selects the check of the skill copies", "skill_copies" in selected_names([_source]),
           selected_names([_source]))
+for _source in sorted({name for names in sync_skill_copies.LISTED.values() for name in names}):
+    check(f"a change to the listed {_source} selects the check of the skill copies",
+          "skill_copies" in selected_names([_source]), selected_names([_source]))
 for _source in ("scripts/sf_errors.py", "skills/x/scripts/y.py", "skills/x/SKILL.md"):
     check(f"a change to {_source} selects the script contract check", "script_contract" in selected_names([_source]),
           selected_names([_source]))
@@ -5528,9 +5533,9 @@ check("pyproject.toml selects every pytest-driven check",
 # This suite runs the gate, so its probe path must not select a check that runs this suite
 # (infinite nesting) or one whose dependency CI would not have installed for the outer
 # selection (a MISSING-DEP failure that says nothing about the gate).
-# erd-data.json selects exactly one check, which needs no package and does not run this
-# suite. It replaced .claude/skill-manifest.yml, which stopped qualifying once a manifest
-# edit started (correctly) selecting the PyYAML-dependent suite that audits the manifest.
+# The checks that erd-data.json selects need no package and do not run this suite. It
+# replaced .claude/skill-manifest.yml, which stopped qualifying once a manifest edit started
+# (correctly) selecting the PyYAML-dependent suite that audits the manifest.
 PROBE_PATH = "docs/erds/erd-data.json"
 probe_selection = [c for c in pr_gate.CHECKS if pr_gate.selects(c, [PROBE_PATH])]
 nesting_fixture = changed_list("tests/test_branch_scope.py")
@@ -6476,7 +6481,7 @@ if ("exactly one job runs the gate", False) in harness.results:
 # fourth wave in a row to correct a hand-maintained figure. Pinned, so raising EXPECTED without
 # updating the sentence that quotes it is a failure rather than a reader's problem.
 README_COUNT = re.compile(r"Verified by `tests/test_pr_gate\.py` \((\d+) checks")
-EXPECTED = 1007
+EXPECTED = 1014
 _readme_text = pathlib.Path(os.path.join(REPO, "scripts/ai/README.md")).read_text()
 cited = README_COUNT.search(_readme_text)
 check("the check count quoted in scripts/ai/README.md matches EXPECTED, so the prose cannot drift "

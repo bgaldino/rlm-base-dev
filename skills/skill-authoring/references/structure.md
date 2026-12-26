@@ -115,7 +115,10 @@ narrative. Keep detailed reference material in linked sub-files.
 
 A tool that belongs to one skill lives in that skill's `scripts/` folder, so that it is there when the skill
 is installed alone. A tool that only works on this repository's own files (`templates/`, `docs/`, `datasets/`)
-stays under the top-level `scripts/`. Private modules of a larger tool go in a package folder,
+stays under the top-level `scripts/`. One exception: a tool there that imports only the standard library and that a
+skill's text tells people to run can go on the list in `sync_skill_copies.py`, together with the data files it reads. The skill
+gets generated copies, its text gives the command as `python3 "<skill_dir>/scripts/_shared/<tool>.py"`, and the tool meets the
+table below. Private modules of a larger tool go in a package folder,
 `scripts/<package>/`.
 
 **Each script:**
@@ -141,7 +144,7 @@ stays under the top-level `scripts/`. Private modules of a larger tool go in a p
 | if it is directly in `scripts/`: has an `if __name__ == "__main__":` block, or another file in the skill's `scripts/` imports it. An `__init__.py` needs neither. A skill's tests go in its `tests/` folder | Lint |
 | calls no model | Reviewer |
 
-`tests/test_check_script_contract.py` starts every script directly in `scripts/` in a copy of its skill: with
+`tests/test_check_script_contract.py` starts every script directly in `scripts/`, and each listed tool in `_shared/`, in a copy of its skill: with
 `--help`, and a script for one org also with one org and with the org given twice. A script without `--target-org` is
 started with one, and has to refuse it. For these starts the test makes every other argument optional. The only
 program that a script finds is a fake `sf`; any other one that is started in one of Python's usual ways is blocked,

@@ -5,7 +5,7 @@ rating policies, and consumption tracking — plus `RatingFrequencyPolicy`, whic
 ERD files under Rate Management but which is configured alongside these, and
 `BindingObjUsageRsrcPlcy`, which it files under Transaction Management.
 
-Verify this list with `python scripts/ai/query_erd.py domain Usage`.
+Verify this list with `python3 "<skill_dir>/scripts/_shared/query_erd.py" domain Usage`, where `<skill_dir>` is the folder of this skill's `SKILL.md`.
 
 ## Core Design-Time Objects
 
@@ -382,6 +382,8 @@ The pattern behind both plans is in [`skills/sfdmu-data-plans/references/reload-
 *Reload-Safe Status Objects and Child Lookups (qb-rating pattern)*.
 
 ## Tooling
+
+These work on an org and belong to the `usage-consumption` skill, which says when and how to run each. Read it first.
 
 | Tool | Purpose |
 |------|---------|

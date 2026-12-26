@@ -21,6 +21,9 @@ It combines `docs/erds/erd-data.json` with the separately sourced
 reference fields — see the "Reference Fields" line in `query_erd.py stats`.
 Avoids loading the schema JSON files directly into AI context.
 
+The `revenue-cloud-data-model` skill carries generated copies of the tool and its two data files, so it runs without a clone.
+Change the tool or the data here, then run `sync_skill_copies.py`, below.
+
 The integrated count is hardcoded prose and is checked against both source datasets
 and the checked-in viewer. The Revenue Cloud base counts remain documented in the
 data-model and ERD reference pages; this CLI describes the combined viewer model.
@@ -51,7 +54,10 @@ python scripts/ai/query_erd.py search "usage"             # fuzzy object/field s
 python scripts/ai/query_erd.py stats                      # domain counts summary
 ```
 
-**Data source:** `docs/erds/erd-data.json`
+It exits 0 with the answer, also when nothing was found, and 2 with a message on stderr for a wrong command or data it cannot read.
+A word such as `-x` is read as an option and refused, unless `--` stands before it: `search -- -x`.
+
+**Data source:** `docs/erds/erd-data.json` and `docs/erds/contracts-erd-data.json`
 **Used by:** `skills/revenue-cloud-data-model/SKILL.md`
 
 ### `generate_cci_reference.py`
@@ -725,6 +731,10 @@ This writes those copies. It reads the imports of each skill's scripts, follows 
 another helper, and copies exactly those. `PACKAGES` in the script lists the installed packages that a
 skill's scripts may import.
 
+`LISTED` names the few files that a skill gets although no script of it imports them: a tool whose command the
+skill's text gives, and the data the tool reads. Such a tool stays where it is, imports the standard library only,
+and meets the script contract. Its data is copied byte for byte.
+
 Never edit a copy. Change the source, run the script and commit both:
 
 ```bash
@@ -748,7 +758,10 @@ gate too:
 
 - An import that a skill installed alone would not have.
 - An import of a helper that has the name of a standard library module or of a package in `PACKAGES`.
-- A file in `_shared/` without the generated line, where a copy belongs.
+- A Python file in `_shared/` without the generated line, where a copy belongs. A data file has no such line, so one
+  that stands where a listed data file belongs is overwritten.
+- A path in `LISTED` that is not a plain path to a regular file, or a listed tool that imports more than the standard
+  library or has a name that is taken.
 - A symbolic link directly in `skills/` or anywhere under a skill's `scripts/` folder. An untracked one in
   your working checkout counts too, such as those in a virtual environment.
 
@@ -759,7 +772,7 @@ take one over as the skill's own module:
 2. Import it by that name.
 3. Run the script. It deletes the copy if nothing imports it any more.
 
-It is the `skill_copies` pr_gate check, selected by `scripts/` and `skills/`. Tests:
+It is the `skill_copies` pr_gate check, selected by `scripts/`, `skills/` and `docs/erds/`. Tests:
 `tests/test_sync_skill_copies.py`.
 
 ### `check_script_contract.py`
@@ -776,7 +789,7 @@ Each finding is one line, `file: rule: what to do`. Exit 0 when clean, 1 on any 
 run.
 
 It is the `script_contract` pr_gate check, selected by `scripts/` and `skills/`. Tests:
-`tests/test_check_script_contract.py`. They also start every script directly in a skill's `scripts/`, in a copy with
+`tests/test_check_script_contract.py`. They also start every script directly in a skill's `scripts/`, and each listed tool in `_shared/`, in a copy with
 a fake `sf` and the network blocked, for two rows of the contract: a start leaves the skill as it was, and a script for one org
 refuses a second.
 
@@ -874,7 +887,7 @@ repository file. The link and anchor check in `analyze_agent_tooling.py` also co
 
 Runs the mechanical checks a change actually needs, and reports the status of **every**
 check — including the ones it skipped, and why. One command instead of remembering which
-of fifty-eight validators a given diff should have run.
+of fifty-nine validators a given diff should have run.
 
 ```bash
 python scripts/ai/pr_gate.py --base origin/main   # select from the diff vs a base ref
@@ -1127,7 +1140,7 @@ it the violation, because on a correct file a working rule and a blind one retur
 answer. This file is densely commented precisely because each setting matters, which is what
 made the first version of three separate guards vacuous.
 
-A full `--all` run is 58 checks. With 49 it took about 100 seconds, of which the branch-scope *suite*
+A full `--all` run is 59 checks. With 49 it took about 100 seconds, of which the branch-scope *suite*
 (`tests/test_branch_scope.py`) is about 14. A typical docs-only selection is about 7 seconds, most
 of it the two checks that then ran on every change: `release_refs`, which reads every tracked text
 file (about 3), and `agent_tooling`. Measured 2026-10-11, with twenty-five checks then, on a workstation where every
@@ -1142,7 +1155,7 @@ tracked text file, line breaks joined) about 16 seconds (measured 2026-12-19),
 `docs_entry_paths` about one (measured 2026-12-19), and `helper_imports` (it parses every
 `.py` file) about three (measured 2026-12-24).
 
-Verified by `tests/test_pr_gate.py` (1007 checks, throwaway repos, no network; it passes in a
+Verified by `tests/test_pr_gate.py` (1014 checks, throwaway repos, no network; it passes in a
 detached worktree too, because `skill_manifest` resolves this repo to the checkout it runs in),
 which drives the verdict rather than the helpers. Every mutation below is confirmed to fail the
 suite: a prefix trigger loosened to a substring match, a two-dot diff, a runtime failure

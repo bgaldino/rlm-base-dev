@@ -3,7 +3,7 @@
 Each case builds a small repository with one skill in a temporary folder, changes one thing and runs the lint.
 
 The last part checks two rows of the contract that the lint leaves to it: a run leaves the skill's folder as
-it was, and a script for one org refuses a second one. It RUNS every script directly in a skill's scripts/ with `--help`, and
+it was, and a script for one org refuses a second one. It RUNS every script directly in a skill's scripts/, and each listed tool in _shared/, with `--help`, and
 those for one org also with one org and with the org given twice, in a copy of the skill and with nothing to reach an
 org with (`trial()`). A script without the option has to refuse it. Any other script fails, because this test cannot
 classify it. The contract's own code block is run too, in each place that the contract allows, also with a blank org.
@@ -422,8 +422,9 @@ def trial(script, guard=None):
     included), the `options` it defined, whether argparse `finished` reading them, and the paths that are new, `changed` or gone."""
     with tempfile.TemporaryDirectory() as tmp:
         tmp = Path(tmp).resolve()
-        work, logs, skill = tmp / "work", tmp / "guard", tmp / "work" / script.parents[1].name
-        shutil.copytree(script.parents[1], skill, ignore=shutil.ignore_patterns("__pycache__"))
+        source = next(folder.parent for folder in script.parents if folder.name == "scripts")
+        work, logs, skill = tmp / "work", tmp / "guard", tmp / "work" / source.name
+        shutil.copytree(source, skill, ignore=shutil.ignore_patterns("__pycache__"))
         for folder in (work / "empty", tmp / "home", logs / "bin"):
             folder.mkdir(parents=True)
         (logs / "sitecustomize.py").write_text(guard or GUARD, encoding="utf-8")
@@ -456,7 +457,7 @@ def trial(script, guard=None):
         start("-c", "")
         if not lines("sealed"):
             raise RuntimeError("the guard did not load, so no script is started")
-        yield lambda *args: start(str(skill / "scripts" / script.name), *args)
+        yield lambda *args: start(str(skill / script.relative_to(source)), *args)
 
 
 def is_main(path, tree):
@@ -476,7 +477,7 @@ def twice(names, others):
 
 
 def contract_problems(script):
-    """(kind, the problems) of one script directly in a skill's scripts/."""
+    """(kind, the problems) of one script directly in a skill's scripts/, or of a listed tool in its _shared/."""
     try:
         return problems_of(script)
     except subprocess.TimeoutExpired as exc:
@@ -845,6 +846,8 @@ def every_script(root):
         for path in lint.files_in(scripts):
             inside, name = path.relative_to(scripts).parts, path.relative_to(root).as_posix()
             if inside[0] == lint.SHARED:
+                if path in lint.listed_tools(scripts):
+                    kinds[name] = contract_problems(path)
                 continue
             if path.suffix != ".py":
                 if path.suffix not in DATA or path.read_bytes().startswith(b"#!"):
@@ -871,14 +874,50 @@ def test_scripts_that_are_not_run():
                   len(kinds) == count and all("cannot classify" in problems[0] for _, problems in kinds.values()), str(kinds))
 
 
+TOOL_COPY = "skills/toy/scripts/_shared/tool.py"
+
+
+def test_a_listed_tool():
+    """The copy of a tool on the list of sync_skill_copies.py is read and run like a script; every other copy is not."""
+    source = HEAD + "from pathlib import Path\n" + PARSER + 'p.add_argument("word", nargs="?")\n' + END
+    good = '"""A tool.\n\nOrg access: none.\nExit 0 when done, 2 for a wrong word.\n"""\n' + (
+        source.replace("ArgumentParser()", "ArgumentParser(description=__doc__)")) + 'if __name__ == "__main__":\n    pass\n'
+    for label, text, listed, rules, words in [
+        ("one that meets the contract", good, True, set(), ""),
+        ("one with an --org option", good.replace('"word", nargs="?"', '"--org"'), True, {"org-option"}, ""),
+        ("one that leaves a file", good.replace(END, END + 'Path(__file__).with_name("log.txt").write_text("")\n').replace(
+            END, 'Path(__file__).with_name("new.txt").write_text("")\n' + END), True, set(), "left or changed toy/scripts/_shared/new.txt"),
+        ("one without a docstring", source, True, {"help", "exit-codes", "org-access"}, ""),
+        ("one that reads its arguments by hand", "import sys\nif sys.argv[1:] != ['--help']:\n    sys.exit(2)\nprint('usage: x')\n", True,
+         {"help", "exit-codes", "org-access"}, ""),
+        ("a helper copy, which nobody starts", source, False, set(), ""),
+    ]:
+        with toy({TOOL_COPY: text}) as root, mock.patch.dict(lint.LISTED, {"toy": ("elsewhere/tool.py", "data.json")} if listed else {}):
+            found, kinds = run(root)[1], every_script(root)
+            check(f"a listed tool, read: {label}", found == {(TOOL_COPY, rule) for rule in rules}, str(found))
+            kind, problems = kinds.get(TOOL_COPY, (None, []))
+            check(f"a listed tool, run: {label}", kind == ("no org" if listed else None) and (
+                words in "\n".join(problems) if words else not problems), f"{kind}: {problems}")
+    with toy({TOOL_COPY: "import statistics\n" + good, "skills/toy/scripts/statistics.py": ""}) as root, mock.patch.dict(
+            lint.LISTED, {"toy": ("elsewhere/tool.py",)}):
+        check("an import in a listed tool is no use of the skill's own module", ("skills/toy/scripts/statistics.py", "main") in run(root)[1])
+    nested = {f"skills/toy/scripts/pkg/_shared/{name}.py": "import json\n" for name in ("tool", "helper")}
+    with toy({TOOL_COPY: good, **nested}) as root, mock.patch.dict(lint.LISTED, {"toy": ("elsewhere/tool.py",)}):
+        found = run(root)[1]
+        check("a helper in another folder named _shared is no listed tool, whatever its name", not found, str(found))
+    with toy() as root, mock.patch.dict(lint.LISTED, {"toy": ("elsewhere/tool.py",)}):
+        check("a listed tool whose copy is missing is for the other check", run(root)[0] == 0 and TOOL_COPY not in every_script(root))
+
+
 def test_every_script_in_skills_is_run():
     kinds = every_script(REPO)
     wrong = [f"{name}: {problem}" for name, (_, problems) in kinds.items() for problem in problems]
     check("a run leaves a skill as it was, and a script for one org refuses a second", not wrong, "\n".join(wrong))
+    check("so were the listed tools", "skills/revenue-cloud-data-model/scripts/_shared/query_erd.py" in kinds, str(kinds))
     check("scripts for one org were among them", "one org" in {kind for kind, _ in kinds.values()}, str(kinds))
 
 
 if __name__ == "__main__":
-    harness = Harness("script contract", expected=298)
+    harness = Harness("script contract", expected=314)
     check = harness.check
     sys.exit(harness.run_groups(globals()))

@@ -8,11 +8,16 @@ A skill can be installed without the rest of the repository, so a script in `ski
 cannot import a module from `scripts/`. It gets a copy instead. For each skill this reads the imports of
 every `.py` file under its `scripts/` folder. Each helper, a module directly under the repository's
 `scripts/`, that one of them imports by plain name (`from sf_errors import ...`), and each one that helper
-imports in turn, is copied to `skills/<skill>/scripts/_shared/`. Nobody keeps a list.
+imports in turn, is copied to `skills/<skill>/scripts/_shared/`. Nobody keeps a list of those.
 
-A copy starts with a line that names its source (after a `#!` line, if there is one). Only copies belong
-in `_shared/`. Hidden files are not looked at, except that a hidden symbolic link stops the run like any
-other.
+LISTED names the few other files that a skill gets there: a tool whose command the skill's text gives, and the
+data it reads. A listed tool imports the standard library only, and has a name that no helper, no standard library
+module, no package in PACKAGES and no module directly in the skill's `scripts/` has. A listed path is that of a regular file outside `skills/`,
+written plainly from the repository root. Two copies in one skill never differ in letter case only.
+
+A copy of a Python file starts with a line that names its source (after a `#!` line, if there is one). A data file
+is copied byte for byte, and whatever stands in its place is overwritten. Only copies belong in `_shared/`. Hidden
+files are not looked at, except that a hidden symbolic link stops the run like any other.
 
 A script directly in `scripts/` finds its helpers with these two lines before its other imports:
 
@@ -32,16 +37,17 @@ A symbolic link directly in `skills/`, in place of a skill's `scripts/`, or anyw
 stops the run, broken or not, tracked or not. So does a `scripts` or `_shared` that is not a folder.
 
 Reported, one line each: MISSING, DIFFERS (the copy or its source was edited) and NOT NEEDED (nothing
-imports it any more). Without `--check` the first two are written, and a NOT NEEDED file is deleted if it
-starts with the generated line, even if somebody edited it. One that does not may be somebody's own work,
-so it stays and the run exits 1. For the same reason a file without that line is never replaced.
+imports it any more, or it is off the list). Without `--check` the first two are written, and a NOT NEEDED
+file is deleted if it starts with the generated line, even if somebody edited it. One that does not may be
+somebody's own work, so it stays and the run exits 1; so does a data file that is off the list. For the same
+reason a Python file without that line is never replaced.
 
 Not seen: an import by a name built at run time or named in a string
 (`importlib.import_module("sf_errors")`), and a relative import (`from .x import y`).
 
 Exit 0 when the copies match or were written, 1 when `--check` finds a difference or a file is left for a
-person to remove, 2 when it cannot run: a script that does not parse, an import, a link or a file that is
-refused above, an import that could mean both a helper and the skill's own module, a standard library
+person to remove, 2 when it cannot run: a script that does not parse, an import, a link, a file or a
+listed path that is refused above, an import that could mean both a helper and the skill's own module, a standard library
 module or a package named in PACKAGES, a copy that would replace a file somebody wrote, a Python older than
 3.10. A refusal writes nothing. If the operating system refuses a read or a write, the exit is also 2, and
 copies written before it stay.
@@ -57,6 +63,11 @@ REPO = Path(__file__).resolve().parents[2]
 SHARED = "_shared"
 #: Installed packages a skill's scripts may import. The skill says that it needs them.
 PACKAGES = frozenset({"requests"})
+#: Files that a skill gets because its text gives their command: {skill: (path of the source, ...)}.
+LISTED = {
+    "revenue-cloud-data-model": (
+        "scripts/ai/query_erd.py", "docs/erds/erd-data.json", "docs/erds/contracts-erd-data.json"),
+}
 MARK = b"# GENERATED COPY of "
 FLOOR = (3, 10)  # sys.stdlib_module_names
 
@@ -65,10 +76,10 @@ class CopyError(Exception):
     """The copies cannot be worked out or written safely."""
 
 
-def rendered(source):
-    """The bytes of the copy of the helper at `source`: its own, with the generated line."""
+def rendered(source, root):
+    """The bytes of the copy of the Python file at `source`: its own, with the generated line."""
     data = source.read_bytes()
-    line = MARK + (f"scripts/{source.name}. Do not edit: change the source and run "
+    line = MARK + (f"{source.relative_to(root).as_posix()}. Do not edit: change the source and run "
                    "scripts/ai/sync_skill_copies.py.\n").encode()
     if data.startswith(b"#!"):
         first, _, rest = data.partition(b"\n")
@@ -122,10 +133,52 @@ def script_folders(root):
     return folders
 
 
+def listed_source(root, name):
+    """The file at `name`, a plain path from the repository root."""
+    path = root / name
+    parts = name.split("/")
+    if not all(parts) or any(part.startswith(".") for part in parts) or parts[0] == "skills":
+        raise CopyError(f"LISTED has {name}; name a file outside skills/ by its plain path from the repository root")
+    if any(folder.is_symlink() for folder in (path, *path.parents[:len(parts) - 1])) or not path.is_file():
+        raise CopyError(f"LISTED has {name}, which is not a regular file")
+    return path
+
+
+def listed_copies(root, scripts, helpers, own_modules):
+    """{path of a copy: its bytes} for the files that LISTED gives the skill."""
+    want = {}
+    for name in LISTED.get(scripts.parent.name, ()):
+        source = listed_source(root, name)
+        copy = scripts / SHARED / source.name
+        if copy in want:
+            raise CopyError(f"LISTED gives the skill {scripts.parent.name} two files named {source.name}")
+        if source.suffix != ".py":
+            want[copy] = source.read_bytes()
+            continue
+        if source.parent == root / "scripts":
+            raise CopyError(f"LISTED has {name}, which is a helper; a script gets it by its import")
+        # Python looks in _shared/ and in scripts/, so one of the two modules would hide the other.
+        for kind, names in (("a helper", helpers), ("a standard library module", sys.stdlib_module_names),
+                            ("an installed package", PACKAGES),
+                            ("the skill's own module", {p.stem for p in own_modules if p.parent == scripts})):
+            if source.stem in names:
+                raise CopyError(f"{name} has the name of {kind}; rename it")
+        tree = parsed(source)
+        if any(isinstance(node, ast.ImportFrom) and node.level for node in ast.walk(tree)):
+            raise CopyError(f"{name} has a relative import, which its copy in _shared/ cannot resolve")
+        for module in imported(tree):
+            if module not in sys.stdlib_module_names:
+                raise CopyError(f"{name} imports {module}; a listed tool may import the standard library only")
+        want[copy] = rendered(source, root)
+    return want
+
+
 def expected(root, folders):
     """{path of a copy: its bytes} for every copy the skills need."""
     helpers = {p.stem: p for p in (root / "scripts").glob("*.py")}
     want = {}
+    if wrong := set(LISTED) - {scripts.parent.name for scripts in folders if (scripts.parent / "SKILL.md").is_file()}:
+        raise CopyError(f"LISTED has a name that is no skill: {', '.join(sorted(wrong))}")
     for scripts in folders:
         own = {p for p in files_in(scripts) if p.suffix == ".py" and p.relative_to(scripts).parts[0] != SHARED}
         own_modules = own | {folder for p in own for folder in p.parents}
@@ -152,12 +205,20 @@ def expected(root, folders):
                     raise CopyError(f"{path.relative_to(root)} imports {name}, which the skill {scripts.parent.name} "
                                     "would not have when installed alone. Make it a helper directly under scripts/ or "
                                     "the skill's own module, or add an installed package to PACKAGES")
-        for name in needed:
-            copy = scripts / SHARED / f"{name}.py"
-            if copy.exists() and not is_marked(copy):
-                raise CopyError(f"{copy.relative_to(root)} has no generated line, so the copy of scripts/{name}.py "
+        copies = {scripts / SHARED / f"{name}.py": rendered(helpers[name], root) for name in needed}
+        copies.update(listed_copies(root, scripts, helpers, own_modules))
+        spelled = {}
+        for copy in copies:
+            if copy.is_dir():
+                raise CopyError(f"{copy.relative_to(root)} is a folder where a copy belongs; move or remove it")
+            if copy.suffix == ".py" and copy.exists() and not is_marked(copy):
+                raise CopyError(f"{copy.relative_to(root)} has no generated line, so the generated copy "
                                 "does not replace it; move or remove it")
-            want[copy] = rendered(helpers[name])
+            if other := spelled.get(copy.name.lower()):
+                raise CopyError(f"the skill {scripts.parent.name} would get {other} and {copy.name}, which differ in "
+                                "letter case only; rename one")
+            spelled[copy.name.lower()] = copy.name
+        want.update(copies)
     return want
 
 

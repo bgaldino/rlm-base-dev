@@ -443,9 +443,10 @@ CHECKS = [
         name="skill_copies",
         cmd=["python", "scripts/ai/sync_skill_copies.py", "--check"],
         # A skill's scripts import copies in their own _shared/ folder, written from the modules under
-        # scripts/. A source, a copy or a skill script's imports can put them out of step.
+        # scripts/ and from the files on its list. A source, a copy or a skill script's imports can put them out of step.
         # Triggers are prefixes, so scripts/ also selects it for files below that it does not read.
-        triggers=["scripts/", "skills/"],
+        # tests/test_pr_gate.py fails when a listed file is outside them.
+        triggers=["scripts/", "skills/", "docs/erds/"],
         # sys.stdlib_module_names needs 3.10.
         deps=[], min_python=(3, 10), gating=True,
     ),
@@ -661,6 +662,16 @@ CHECKS = [
         # Offline: ERD field metadata against the committed describe snapshot, the shard JSON
         # Schemas, the generated Mermaid files and the viewer payload check.
         triggers=["tests/_harness.py", "docs/erds/", "scripts/erd/", "tests/test_erd_field_gate.py"],
+        deps=[], gating=True,
+    ),
+    dict(
+        name="query_erd",
+        cmd=["python", "tests/test_query_erd.py"],
+        # Offline: the data model lookup on small fixtures, and on the real data from its source and
+        # from the skill's copy. Its own check, because the offline suites must not run on docs/erds/:
+        # tests/test_pr_gate.py runs the gate on a path in there.
+        triggers=["tests/_harness.py", "tests/test_query_erd.py", "scripts/ai/query_erd.py", "docs/erds/",
+                  "skills/revenue-cloud-data-model/scripts/"],
         deps=[], gating=True,
     ),
     dict(

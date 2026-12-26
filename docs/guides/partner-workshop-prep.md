@@ -63,9 +63,9 @@ folder with a `SKILL.md` and linked sub-files, readable on GitHub.
 - With a coding agent: install the skills without a clone (a zip, an installer, or in
   Claude Code or Codex a plugin), or clone the repository. The
   [install guide](agent-skill-discovery.md) has the commands, what each route carries
-  and what has been verified. A skills-only install has no scripts or data, so ask the
-  facilitators before relying on a skill that runs a script; the connected-agent path
-  needs a full checkout.
+  and what has been verified. A skills-only install has only the scripts and data inside the
+  skills' own folders, such as the data model lookup. Ask the facilitators before relying on a
+  skill that names a script or data anywhere else; the connected-agent path needs a full checkout.
 - To see what your setup can run, ask the agent to use the
   [`setup-tiers`](../../skills/setup-tiers/SKILL.md) skill.
 

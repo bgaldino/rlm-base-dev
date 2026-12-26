@@ -1,55 +1,78 @@
 #!/usr/bin/env python3
-"""Query the combined Revenue Cloud and Contracts CLM ERD data model.
+"""Look up objects, fields and relationships in the combined Revenue Cloud and Contracts CLM data model.
 
-Usage:
-    python scripts/ai/query_erd.py describe Product2
-    python scripts/ai/query_erd.py relationships Product2
-    python scripts/ai/query_erd.py domain Billing
-    python scripts/ai/query_erd.py path Product2 Invoice
-    python scripts/ai/query_erd.py search "usage"
-    python scripts/ai/query_erd.py stats
+    query_erd.py describe Product2         # fields, relationships, domain
+    query_erd.py relationships Product2    # all objects linked to and from it
+    query_erd.py domain Billing            # all objects in a domain
+    query_erd.py path Product2 Invoice     # relationship path between two objects
+    query_erd.py search usage              # objects and fields whose name contains the text
+    query_erd.py stats                     # counts for each domain
+    query_erd.py search -- -x              # after `--`, a word may start with a dash
+
+It reads `erd-data.json` and `contracts-erd-data.json`: the two beside this file, or else those in the
+repository's `docs/erds/`. The data describes one release and no org.
+
+Org access: none.
+Exit 0 with the answer, also when it is that nothing was found; 2 for a wrong command, or when a data file is
+missing or cannot be read.
 """
 
+import argparse
 import json
 import sys
 from collections import defaultdict
 from pathlib import Path
 
-ERD_PATH = Path(__file__).resolve().parent.parent.parent / "docs" / "erds" / "erd-data.json"
-CLM_ERD_PATH = ERD_PATH.with_name("contracts-erd-data.json")
+HERE = Path(__file__).resolve().parent
+NAMES = ("erd-data.json", "contracts-erd-data.json")
+#: How many words each command needs. More are part of the text for `domain` and `search`, and are ignored otherwise.
+COMMANDS = {"describe": 1, "relationships": 1, "domain": 1, "path": 2, "search": 1, "stats": 0}
+
+
+def load_file(path):
+    """One data file. A ValueError names it when it is not JSON or has not the shape that the commands rely on."""
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except ValueError as exc:
+        raise ValueError(f"{path} is not JSON: {exc}") from None
+
+    def table(value):
+        return isinstance(value, dict) and all(isinstance(row, dict) for row in value.values())
+
+    links = data.get("relationships", []) if isinstance(data, dict) else None
+    if not (isinstance(links, list) and all(isinstance(r, dict) and {"source", "target", "field"} <= set(r) for r in links)
+            and isinstance(data.get("metadata"), dict) and data.get("objects") and table(data["objects"])
+            and all(table(obj.get("fields", {})) for obj in data["objects"].values())):
+        raise ValueError(f"{path} does not hold objects with their fields and relationships")
+    return data
+
+
+def data_folder():
+    """The folder of the data: this file's own, or else the repository's `docs/erds/`."""
+    places = [HERE, *(root / "docs" / "erds" for root in list(HERE.parents)[1:2])]
+    for place in places:
+        if (place / NAMES[0]).exists():
+            return place
+    raise ValueError(f"there is no {NAMES[0]} in {' or '.join(map(str, places))}")
 
 
 def load_erd():
-    try:
-        with open(ERD_PATH) as f:
-            erd = json.load(f)
-        if CLM_ERD_PATH.exists():
-            with open(CLM_ERD_PATH) as f:
-                clm = json.load(f)
-            collisions = set(erd.get("objects", {})) & set(clm.get("objects", {}))
-            if collisions:
-                raise ValueError(f"CLM extension duplicates base objects: {sorted(collisions)}")
-            erd["objects"].update(clm.get("objects", {}))
-            seen = {(r["source"], r["target"], r["field"])
-                    for r in erd.get("relationships", [])}
-            for rel in clm.get("relationships", []):
-                key = (rel["source"], rel["target"], rel["field"])
-                if key not in seen:
-                    erd.setdefault("relationships", []).append(rel)
-                    seen.add(key)
-            erd["metadata"]["clmExtension"] = clm.get("metadata", {})
-            erd["metadata"]["viewerTitle"] = "Revenue Cloud + Contracts CLM"
-        return erd
-    except FileNotFoundError:
-        print(f"Error: ERD data file not found at {ERD_PATH}")
-        print("Ensure docs/erds/erd-data.json exists in the repository root.")
-        sys.exit(1)
-    except json.JSONDecodeError as e:
-        print(f"Error: Failed to parse {ERD_PATH}: {e}")
-        sys.exit(1)
-    except ValueError as e:
-        print(f"Error: Invalid ERD extension: {e}")
-        sys.exit(1)
+    """The two data files as one."""
+    folder = data_folder()
+    erd, clm = (load_file(folder / name) for name in NAMES)
+    collisions = set(erd.get("objects", {})) & set(clm.get("objects", {}))
+    if collisions:
+        raise ValueError(f"contracts-erd-data.json repeats objects of erd-data.json: {sorted(collisions)}")
+    erd["objects"].update(clm.get("objects", {}))
+    seen = {(r["source"], r["target"], r["field"]) for r in erd.get("relationships", [])}
+    for rel in clm.get("relationships", []):
+        key = (rel["source"], rel["target"], rel["field"])
+        if key not in seen:
+            erd.setdefault("relationships", []).append(rel)
+            seen.add(key)
+    erd["metadata"]["clmExtension"] = clm.get("metadata", {})
+    erd["metadata"]["viewerTitle"] = "Revenue Cloud + Contracts CLM"
+    return erd
 
 
 def get_domain_short(obj_data):
@@ -85,7 +108,7 @@ def build_relationship_index(erd):
 def cmd_describe(erd, obj_name):
     obj_name_match = find_object(erd, obj_name)
     if not obj_name_match:
-        print(f"Object '{obj_name}' not found. Try: python scripts/ai/query_erd.py search \"{obj_name}\"")
+        print(f"Object '{obj_name}' not found. Try the command: search \"{obj_name}\"")
         return
 
     obj_data = erd["objects"][obj_name_match]
@@ -332,30 +355,34 @@ def find_object(erd, name):
     return None
 
 
-def main():
-    if len(sys.argv) < 2:
-        print(__doc__)
-        sys.exit(1)
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("command", type=str.lower, choices=COMMANDS)
+    parser.add_argument("words", nargs="*", help="the object, the two objects of a path, the domain or the text")
+    args = parser.parse_args(argv)
+    command, words = args.command, args.words
+    if len(words) < COMMANDS[command]:
+        parser.error(f"{command} needs {COMMANDS[command]} name(s) after it")
+    try:
+        erd = load_erd()
+    except (OSError, ValueError) as exc:
+        print(f"query_erd: cannot read the data: {exc}", file=sys.stderr)
+        return 2
 
-    command = sys.argv[1].lower()
-    erd = load_erd()
-
-    if command == "describe" and len(sys.argv) >= 3:
-        cmd_describe(erd, sys.argv[2])
-    elif command == "relationships" and len(sys.argv) >= 3:
-        cmd_relationships(erd, sys.argv[2])
-    elif command == "domain" and len(sys.argv) >= 3:
-        cmd_domain(erd, " ".join(sys.argv[2:]))
-    elif command == "path" and len(sys.argv) >= 4:
-        cmd_path(erd, sys.argv[2], sys.argv[3])
-    elif command == "search" and len(sys.argv) >= 3:
-        cmd_search(erd, " ".join(sys.argv[2:]))
-    elif command == "stats":
-        cmd_stats(erd)
+    if command == "describe":
+        cmd_describe(erd, words[0])
+    elif command == "relationships":
+        cmd_relationships(erd, words[0])
+    elif command == "domain":
+        cmd_domain(erd, " ".join(words))
+    elif command == "path":
+        cmd_path(erd, words[0], words[1])
+    elif command == "search":
+        cmd_search(erd, " ".join(words))
     else:
-        print(__doc__)
-        sys.exit(1)
+        cmd_stats(erd)
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())
