@@ -9,7 +9,7 @@ from Cache. Each is off unless its option is true, and the task never turns one 
 index_and_search (todo 519) turns on Index and Search, and Partial Search with it.
 
 The page also holds the discover-products flow, which this task must not change. It reads that
-flow from the org's settings before and after the suite, because the page can show the field
+flow from the org's settings before and after the suite, a failed one included, because the page can show the field
 empty while a flow is stored, and fails when the two differ.
 
 Follows the same pattern as rlm_configure_revenue_settings.py.
@@ -169,19 +169,27 @@ class ConfigureProductDiscoverySettings(BaseSalesforceTask):
             capture_output=True,
             text=True,
         )
+        failures = []
         if result.returncode != 0:
             self.logger.error("Robot stdout: %s", result.stdout)
             self.logger.error("Robot stderr: %s", result.stderr)
-            raise RuntimeError(
+            failures.append(
                 f"Configure product discovery settings test failed (exit code {result.returncode}). "
                 f"Check {out_path / 'log.html'} for details."
             )
-        flow_after = discover_products_flow(org_name, str(repo_root))
-        if flow_after != flow_before:
-            raise CommandException(
+        # After a failed suite too: a retry would take a flow this run lost as the one to keep.
+        flow_after = None
+        try:
+            flow_after = discover_products_flow(org_name, str(repo_root))
+        except Exception as exc:
+            failures.append(f"Whether the discover-products flow is still {flow_before or 'empty'} is not known: {exc}")
+        if flow_after not in (None, flow_before):
+            failures.append(
                 "The discover-products flow in Product Discovery Settings changed while the Default Catalog was "
                 f"set: it was {flow_before or 'empty'} and is now {flow_after or 'empty'}. Set it back on the "
-                "Product Discovery Settings page in Setup.")
+                "Product Discovery Settings page in Setup before running this task again.")
+        if failures:
+            raise RuntimeError("\n".join(failures))
         self.logger.info(
             "Product Discovery Settings configured: Default Catalog set to '%s'; discover-products flow "
             "still %s.", catalog, flow_after or "empty"

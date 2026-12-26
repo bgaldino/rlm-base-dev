@@ -6,7 +6,7 @@ step and its two dependency rows go when the `RLM` Named Credential is missing, 
 plan (the billing chain, `Start Project`) is untouched, and a plan that has the credential is left
 byte-for-byte as tracked. A stale step on the org is reported. A plan that already lacks the step
 (a round-trip extract) loads when the credential is missing, but fails when the credential exists,
-so a renamed step cannot turn the guard into a no-op.
+so a renamed step cannot turn the guard into a no-op. The mfg-dro plan is run for its two steps.
 
 Run: `python tests/test_sfdmu_conditional_steps.py` (offline, no org).
 """

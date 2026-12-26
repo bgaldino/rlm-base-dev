@@ -130,7 +130,7 @@ With `ORG_ALIAS`, the suites log in through `sf org open --url-only`, whose fron
 
 The four optional toggles are available but off by default: no Settings metadata type exposes them, and builds leave them off. Partial Search applies only after a full index rebuild and only to Product Code and Product SKU when they are searchable, which the default index configuration doesn't set. Price Book Filtering hides catalog products with no entry in the transaction's price book. The cache needs Data Translation off. List Price from Cache needs the cache on and reads list prices from the cache instead of the pricing procedure. The suite never turns a toggle off.
 
-The CumulusCI task also reads the discover-products flow from the org's settings before and after the suite, and fails if it changed. A direct `robot` run does not check it.
+The CumulusCI task also reads the discover-products flow from the org's settings before and after the suite, a failed one included, and fails if it changed. A direct `robot` run does not check it.
 
 Index and Search is off by default too. With the `index_and_search` flag on, `prepare_pricing_discovery` also makes Product Code and SKU searchable (`datasets/search_index/productsearch.json`) before the build's index rebuild (its step 5). Product Discovery then reads the index, so until the index is rebuilt again, products loaded later don't appear and edited ones are found only by their old values. See `datasets/search_index/README.md`.
 

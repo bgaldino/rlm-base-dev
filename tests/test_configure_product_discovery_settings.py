@@ -75,7 +75,7 @@ for label, flow in (("a flow that stays", FLOW), ("no flow, before or after", ""
 
 for before, after in ((FLOW, ""), ("", FLOW), (FLOW, "Other_Flow")):
     error, _ = run([before, after])
-    check(f"{before or 'empty'} to {after or 'empty'}: fails", type(error), pd.CommandException)
+    check(f"{before or 'empty'} to {after or 'empty'}: fails", type(error), RuntimeError)
     check(f"{before or 'empty'} to {after or 'empty'}: names both values",
           f"was {before or 'empty'} and is now {after or 'empty'}" in str(error), True)
 
@@ -84,8 +84,14 @@ check("a failed first read says why and starts no browser", ("no such org" in st
 error, calls = run([...])
 check("a read without the settings file fails", (type(error), calls), (pd.CommandException, ["read"]))
 error, _ = run([FLOW, None])
-check("a failed second read fails", type(error), pd.CommandException)
+check("a failed second read fails and says why", (type(error), "no such org" in str(error)), (RuntimeError, True))
 error, _ = run([FLOW, FLOW], robot_rc=1)
-check("a failed suite is still reported", "exit code 1" in str(error), True)
+check("a failed suite is still reported, and only that", ("exit code 1" in str(error), "flow" in str(error)), (True, False))
+error, _ = run([FLOW, ""], robot_rc=1)
+check("a failed suite that lost the flow reports both",
+      ("exit code 1" in str(error), f"was {FLOW} and is now empty" in str(error)), (True, True))
+error, _ = run([FLOW, None], robot_rc=1)
+check("a failed suite and a failed second read report both",
+      ("exit code 1" in str(error), "no such org" in str(error)), (True, True))
 
 sys.exit(harness.finish())
