@@ -1,13 +1,13 @@
 """
 Schema validation for BRE Expression Set definitions and overlays.
 
-VENDORED COPY — the ``scripts/expression_sets/`` package's OWN validator.
-The canonical original lives at ``tasks/expression_set_schema.py`` and is
-imported by the CCI task (``tasks/rlm_expression_set_connect.py``). This
-standalone CLI toolkit must NOT share an import with a CCI task (the two run as
-independent programs), so the validator is duplicated here rather than imported.
-Both copies are stdlib-only and encode the same live-verified v67.0 schema
-truths; keep them in sync when the enums change, but neither imports the other.
+VENDORED COPY — the ``scripts/expression_sets/`` package's OWN validator, which
+the deploy task (``tasks/rlm_deploy_expression_sets.py``) imports too. The
+original is ``tasks/expression_set_schema.py``, used by the Connect tasks
+(``tasks/rlm_expression_set_connect.py``). Both are stdlib-only, hold the same
+code and do not import each other, so make every change in both files.
+``tests/test_expression_set_schema.py`` compares them and names each part that
+differs; only this docstring, comments and layout may.
 
 Dependency-free, pure-function validation used as a pre-flight by the
 Expression Set toolkit CLIs (and by ``scripts/ai/validate_expression_set.py``,
@@ -426,8 +426,9 @@ def _validate_sequence_numbers(
                 result.warn(
                     location,
                     f"{scope_label} sequenceNumbers are not contiguous 1..N "
-                    f"(missing {missing}, unexpected {extra}). The engine "
-                    "tolerates gaps but renumbering keeps exports stable.",
+                    f"(missing {missing}, unexpected {extra}). Renumber the "
+                    "steps: on 264 the org refused an apply that left a gap in the "
+                    "top-level numbers (\"The number N is missing from the sequence\").",
                 )
 
 
@@ -1006,40 +1007,68 @@ def validate_overlay_against_definition(
                     f"'{version.get('apiName')}'.",
                 )
 
-    _check_no_group_emptied(overlay, version, result)
+    _check_groups_stay_valid(overlay, version, result)
     _warn_unresolved_step_variable_refs(overlay, version, result)
     return result
 
 
-def _check_no_group_emptied(overlay: dict, version: dict, result: "ValidationResult") -> None:
-    """Reject a ``removeSteps`` that removes every child of a group.
+def _check_groups_stay_valid(overlay: dict, version: dict, result: "ValidationResult") -> None:
+    """Reject an overlay that breaks a group whose steps it changes.
 
-    The platform refuses it mid-PATCH ("<step> can't be the last step in a group")
-    and the version is left inactive, so catch it before any deactivation. Children
-    the same overlay adds to the group count as remaining.
+    The platform refuses the PATCH for each of these ``ListGroup`` cases, and the version
+    is left inactive, so catch it before any deactivation (its own words, measured on 264):
+
+    * no step left: "<group> can not be empty."
+    * no list filter: "Select list filter as the first element in list group."
+    * nothing but a list filter: "A <filter> can't be the last or the only step element
+      in a <group>."
+
+    Goes by the steps after the overlay: removed, added, or moved by the ``parentStep``
+    of ``updateSteps``. A group that the overlay does not touch, or adds itself, is not
+    judged, and neither is the position of the filter or a second one. If the type of a step cannot be
+    read, only the first rule applies to its group. The first rule also covers a parent of
+    another type (``ListBranch``): that was not measured and is a precaution.
     """
-    removed = {i.get("name") for i in overlay.get("removeSteps", []) or []
-               if isinstance(i, dict) and i.get("name")}
-    if not removed:
-        return
-    children: dict = {}
-    for st in version.get("steps", []) or []:
-        if isinstance(st, dict) and st.get("parentStep"):
-            children.setdefault(st["parentStep"], []).append(st.get("name"))
-    added = {}
-    for st in overlay.get("addSteps", []) or []:
-        if isinstance(st, dict) and st.get("parentStep"):
-            added.setdefault(st["parentStep"], []).append(st.get("name"))
-    for parent, names in children.items():
-        if parent in removed:
-            continue  # the group goes with its children
-        if all(n in removed for n in names) and not added.get(parent):
-            result.error(
-                "removeSteps",
-                f"removes every step of group '{parent}'; the platform rejects it "
-                f"(a group can't be left without a step) and leaves the version "
-                f"inactive. Remove the group '{parent}' too, or keep a child.",
-            )
+    def named(key):
+        items = overlay.get(key)
+        return [i for i in items if isinstance(i, dict) and i.get("name")] if isinstance(items, list) else []
+
+    before = {st["name"]: (st.get("parentStep"), st.get("stepType"))
+              for st in version.get("steps", []) or [] if isinstance(st, dict) and st.get("name")}
+    removed = {i["name"] for i in named("removeSteps")}
+    # The order in which the overlay is applied: remove, add, update.
+    after = {name: step for name, step in before.items() if name not in removed}
+    for i in named("addSteps"):  # a step already there is not added again
+        after.setdefault(i["name"], (i.get("parentStep"), i.get("stepType")))
+    for i in named("updateSteps"):
+        if i["name"] in after:
+            parent, kind = after[i["name"]]
+            after[i["name"]] = (i.get("parentStep", parent), i.get("stepType", kind))
+
+    def children(steps, group):
+        return {name: kind for name, (parent, kind) in steps.items() if parent == group}
+
+    for group, (_, kind) in before.items():
+        left = children(after, group)
+        if group in removed or left == children(before, group):
+            continue
+        filters = [k in ("AdvancedListFilter", "ListFilter") for k in left.values()]
+        if not left:
+            problem, words = "without a step", f"{group} can not be empty."
+        elif kind != "ListGroup" or not all(left.values()) or (any(filters) and not all(filters)):
+            continue
+        elif not any(filters):
+            problem, words = "without a list filter", "Select list filter as the first element in list group."
+        else:
+            problem, words = "with only a list filter", "can't be the last or the only step element"
+        need, why = "a list filter and a step after it", f'the platform rejects it ("{words}")'
+        if kind != "ListGroup":
+            need, why = "a step", "the platform rejects an empty list group"
+        result.error(
+            "steps after the overlay",
+            f"leaves group '{group}' {problem}; {why} and leaves the version inactive. "
+            f"Keep or move in {need}, or remove the group '{group}' too.",
+        )
 
 
 def _step_variable_refs(step: dict) -> "tuple[Set[str], Set[str]]":
