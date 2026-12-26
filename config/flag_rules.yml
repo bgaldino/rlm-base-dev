@@ -164,6 +164,26 @@ rules:
       Account forecasting is turned on, and its objects opened to the build user, by mfg_core. Its data
       names products and categories that mfg loads. Turn mfg and mfg_core on, or turn mfg_aaf off.
 
+  - id: mfg-rebates-needs-mfg-core
+    severity: error
+    when: {mfg_rebates: true}
+    needs: {mfg_core: true}
+    fails_at: prepare_manufacturing/deploy_post_manufacturing_rebates_inactive
+    basis: derived
+    message: >-
+      The Rebates setting and the build user's access to the rebate objects ship with mfg_core.
+      Turn mfg_core on, or turn mfg_rebates off.
+
+  - id: mfg-rebates-needs-analytics
+    severity: error
+    when: {mfg_rebates: true}
+    needs: {analytics: true}
+    fails_at: prepare_manufacturing/deploy_post_manufacturing_rebates_inactive
+    basis: decided
+    message: >-
+      The rebate calculation job runs on CRM Analytics and needs Data Pipelines, which analytics turns on.
+      Turn analytics on, or turn mfg_rebates off.
+
   # ── Warnings: printed, and the build goes on ───────────────────────────────
   - id: portal-needs-billing
     severity: warning

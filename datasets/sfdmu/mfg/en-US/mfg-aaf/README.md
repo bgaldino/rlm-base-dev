@@ -55,7 +55,7 @@ task looks the periods up on the target org.
 **The account.** This plan creates `Acme`, with only a name, when the org has none, and uses the org's own when it has one.
 A load changes no other field of it. If two accounts are named `Acme`, the task stops before it loads anything.
 The [workshop quotes](../../../../df_workshop/workshop_quotes.json) and the plan [`mfg-rebates`](../mfg-rebates/README.md), which
-no task loads, also bring an account named `Acme`. On an org that has it, the forecast attaches to that account.
+the `mfg_rebates` flag loads after this one, also bring an account named `Acme`. On an org that has it, the forecast attaches to that account.
 
 **Missing parents.** The task also stops before loading when the org lacks a product, category, period or the forecast set
 that the plan names. SFDMU alone would load those facts with a blank lookup.

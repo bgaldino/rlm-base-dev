@@ -3,7 +3,7 @@
 > **Auto-generated** by `scripts/ai/generate_cci_reference.py` from `cumulusci.yml`.  
 > Do not edit manually — re-run the script after changing `cumulusci.yml`.
 
-**52 feature flags**, **93 configuration values**, **29 YAML anchors** under `project.custom`.
+**53 feature flags**, **94 configuration values**, **29 YAML anchors** under `project.custom`.
 
 ---
 
@@ -49,6 +49,7 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 | `mfg_aaf` | `False` | 6 flow step(s) |
 | `mfg_core` | `False` | 6 flow step(s) |
 | `mfg_docgen` | `False` | 3 flow step(s) |
+| `mfg_rebates` | `False` | 3 flow step(s) |
 | `payments` | `True` | 6 flow step(s) |
 | `pde` | `False` | — |
 | `personas` | `True` | 13 flow step(s) |
@@ -358,6 +359,12 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 - `prepare_manufacturing` step 9 → `deploy_post_manufacturing_docgen`
 - `prepare_manufacturing` step 10 → `fix_document_template_binaries`
 - `prepare_manufacturing` step 11 → `activate_mfg_docgen_templates`
+
+### `mfg_rebates` (default: `False`)
+
+- `prepare_manufacturing` step 18 → `deploy_post_manufacturing_rebates_inactive`
+- `prepare_manufacturing` step 19 → `deploy_post_manufacturing_rebates`
+- `prepare_manufacturing` step 20 → `insert_mfg_rebates_data`
 
 ### `payments` (default: `True`)
 
@@ -681,6 +688,7 @@ Non-boolean scalar values under `project.custom` used as YAML anchors for contex
 | `mfg_dro_dataset` | `datasets/sfdmu/mfg/en-US/mfg-dro` |
 | `mfg_pcm_dataset` | `datasets/sfdmu/mfg/en-US/mfg-pcm` |
 | `mfg_pricing_dataset` | `datasets/sfdmu/mfg/en-US/mfg-pricing` |
+| `mfg_rebates_dataset` | `datasets/sfdmu/mfg/en-US/mfg-rebates` |
 | `mfg_tax_dataset` | `datasets/sfdmu/mfg/en-US/mfg-tax` |
 | `prm_pricing_procedure_plan_overlay` | `datasets/procedure_plan_overlays/prm_pricing.json` |
 | `prm_pricing_recipe_table_mappings` | `datasets/tooling/PricingRecipeTableMappings/prm_ngp_default.json` |

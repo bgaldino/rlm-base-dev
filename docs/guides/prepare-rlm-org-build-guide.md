@@ -64,6 +64,7 @@ The most commonly used flags and their defaults:
 - **mfg: false** — The manufacturing data, in place of the qb data or beside it. With `dro` on, it needs `mfg_core`
 - **mfg_docgen: false** — The manufacturing document templates; needs `docgen`
 - **mfg_aaf: false** — Manufacturing account forecasting, metadata and data; needs `mfg` and `mfg_core`
+- **mfg_rebates: false** — The rebate calculation job and one sample rebate program; needs `mfg_core` and `analytics`
 
 ---
 
@@ -252,6 +253,8 @@ To turn it on, set `quote_est_tax: true` together with `tax: true`. Help require
 - **It changes new contracts that have a source quote, with any brand.** The flow `RLM_MFG_Contracts_Add_Obligations` runs on every new contract that has a source quote. It gives the contract the quote's name and a 12-month term, copies the street, city, state and country of the billing and shipping addresses, and adds five sample obligations, three of which name "Badger Chemicals".
 - **Without `mfg`, the covered asset on a service contract quote is not kept.** The action **Create Service Contract Quote** relies on the `CoveredAsset__c` attribute of `RLM_SalesTransactionContext`, which only the plan in `datasets/context_plans/mfg` adds, and only a build with `mfg` on applies it. In an org test without the plan the covered asset stayed blank on the quote's lines [Measured: 2026-12-24, 264, ent-mfg scratch]; that the missing attribute is the cause has not been confirmed.
 
+**Manufacturing rebates** (Step 30, last in `prepare_manufacturing`, after account forecasting, `mfg_rebates` flag, off by default) — Deploys the rebate calculation job and the rebate field mappings (`unpackaged/post_manufacturing_rebates`), the job inactive first so that a second run works, then loads one sample rebate program (`insert_mfg_rebates_data`). It needs `mfg_core`, and `analytics` for the job; `check_flag_rules` stops a build without either. A new build shows a program with no calculated rebates until you [add a test journal and run the job](../../unpackaged/post_manufacturing_rebates/README.md#calculate-rebates-for-the-sample-program). No page shows rebates yet, and no build harness profile turns the flag on.
+
 <a id="manufacturing-data"></a>**Manufacturing data** (`mfg` flag, off by default) — Loads the "Badger Equipment" plans in `datasets/sfdmu/mfg`, alone (`qb` off) or beside the QuantumBit data, under any brand. It is not a step of its own. Products, prices, tax and billing load where qb's and q3's do, after them and before the records are activated. Fulfillment loads later, in step 30, after the flows it names:
 
 | Step | What `mfg` adds |
@@ -269,7 +272,7 @@ With `dro` on it needs `mfg_core`, because two fulfillment steps name flows that
 
 **Manufacturing document templates** (Step 30, in `prepare_manufacturing`, `mfg_docgen` flag, off by default) — Deploys `unpackaged/post_manufacturing_docgen` (a sales proposal for a quote, a price contract for a contract), checks the template files, and activates both templates. It needs `docgen` on, and no manufacturing flag or data: the documents print whatever the quote or contract holds, under the Badger logo. Keep `clm` on, its default: the price contract has the usage type `Contract_Lifecycle_Management` and was not tried with `clm` off, so the flag check warns. See the [bundle's README](../../unpackaged/post_manufacturing_docgen/README.md).
 
-**Manufacturing forecasting** (Step 30, last in `prepare_manufacturing`, `mfg_aaf` flag, off by default) — Deploys the Advanced Account Forecasting fields, permission set, dimension and forecast set from [`unpackaged/post_manufacturing_aaf`](../../unpackaged/post_manufacturing_aaf/README.md), assigns `RLM_MFG_AAF` to the running user, and loads one account forecast with 200 facts (`insert_mfg_aaf_data`). It needs `mfg` for the products and `mfg_core` for the setting and the access; `check_flag_rules` stops a build without them. The load creates the account `Acme` when the org has none. The flow's steps were run on a finished scratch org with qb, q3 and mfg data on 264 (2026-12-25), not yet in a build from nothing.
+**Manufacturing forecasting** (Step 30, in `prepare_manufacturing`, `mfg_aaf` flag, off by default) — Deploys the Advanced Account Forecasting fields, permission set, dimension and forecast set from [`unpackaged/post_manufacturing_aaf`](../../unpackaged/post_manufacturing_aaf/README.md), assigns `RLM_MFG_AAF` to the running user, and loads one account forecast with 200 facts (`insert_mfg_aaf_data`). It needs `mfg` for the products and `mfg_core` for the setting and the access; `check_flag_rules` stops a build without them. The load creates the account `Acme` when the org has none. The flow's steps were run on a finished scratch org with qb, q3 and mfg data on 264 (2026-12-25), not yet in a build from nothing.
 
 **UX assembly** (Step 31, `ux` flag) — Assembles and deploys the UX metadata (flexipages, layouts, applications, profiles, object bindings) via the UX assembler. Set `ux: false` to skip all UX assembly when testing feature deploys in isolation. See [Dynamic UX Assembly](../features/dynamic-ux-assembly.md).
 
