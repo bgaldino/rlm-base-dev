@@ -3,7 +3,7 @@
 > **Auto-generated** by `scripts/ai/generate_cci_reference.py` from `cumulusci.yml`.  
 > Do not edit manually — re-run the script after changing `cumulusci.yml`.
 
-**307 tasks** across **8 groups**.
+**327 tasks** across **8 groups**.
 
 **Options** lists the defaults `cumulusci.yml` sets. Every option a task takes, and which are required: `cci task info <task>`.
 
@@ -124,7 +124,7 @@
 
 ### `empty_recycle_bin`
 
-**Description:** Previews the org's Recycle Bin: counts the deleted records of every object that has one, and purges nothing. Pass -o execute true to purge them permanently (SOAP emptyRecycleBin via scripts/recycle_bin), -o objects/-o exclude to scope it. Non-fatal by default so a finished flow is never broken. The prepare_rlm_org step (flow purge_recycle_bin) passes execute and runs on scratch orgs only; on any other org run this task directly, preview first.
+**Description:** Previews the org's Recycle Bin: counts the deleted records of every object that has one, and purges nothing. Pass -o execute true to purge them permanently (SOAP emptyRecycleBin via the cci-orchestration skill's empty_recycle_bin.py), -o objects/-o exclude to scope it. Non-fatal by default so a finished flow is never broken. The prepare_rlm_org step (flow purge_recycle_bin) passes execute and runs on scratch orgs only; on any other org run this task directly, preview first.
 
 **Class:** `tasks.rlm_empty_recycle_bin.EmptyRecycleBin`
 
@@ -136,7 +136,7 @@
 
 ### `update_currency_rates`
 
-**Description:** Fetch live USD exchange rates from ExchangeRate-API (open.er-api.com, no auth required) and patch CurrencyType.ConversionRate for all active non-corporate currencies in a running org. Use iso_codes to restrict (e.g. 'EUR,GBP'). Use dry_run true to preview without updating.
+**Description:** Fetch live USD exchange rates from ExchangeRate-API (open.er-api.com, no auth required) and patch CurrencyType.ConversionRate for all active non-corporate currencies in a running org. Prices, costs and usage rates in the org do not follow; how to bring them in line is in skills/pricing-wiring/references/multicurrency-build.md. Use iso_codes to restrict (e.g. 'EUR,GBP'). Use dry_run true to preview without updating.
 
 **Class:** `tasks.rlm_currency.UpdateCurrencyRates`
 
@@ -144,7 +144,7 @@
 
 ### `update_currency_rates_csv`
 
-**Description:** Fetch live USD exchange rates from ExchangeRate-API (open.er-api.com, no auth required) and update CurrencyType.csv in the qb-pricing SFDMU plan. Commit the result so future scratch org builds use current rates. Use iso_codes to restrict (e.g. 'EUR,GBP'). Use dry_run true to preview without writing.
+**Description:** Fetch live USD exchange rates from ExchangeRate-API (open.er-api.com, no auth required) into the CurrencyType.csv of the qb, q3 and mfg pricing plans, and recalculate every converted price, cost, adjustment and usage rate in the plans. Writes every file or none, adds no row to q3 or mfg, and never touches the Japanese set or an org. Commit the result so future scratch org builds use current rates. Use iso_codes to restrict (e.g. 'EUR,GBP'), dry_run true to preview, fetch false to recalculate from the rates already in the files.
 
 **Class:** `tasks.rlm_currency.UpdateCurrencyRatesCsv`
 
@@ -152,7 +152,7 @@
 
 ## Data Management - Extract
 
-*26 task(s)*
+*27 task(s)*
 
 ### `export_bre_rule_library`
 
@@ -163,6 +163,18 @@
 **Options:**
 
 - `output_dir`: `datasets/bre/exports`
+
+---
+
+### `extract_mfg_aaf_data`
+
+**Description:** Extract mfg-aaf (manufacturing account forecast) from org to CSV. Output in datasets/sfdmu/extractions/mfg-aaf/<timestamp>. Runs post-process by default. Fails when there are no facts or one comes back without its category code.
+
+**Class:** `tasks.rlm_aaf_load.ExtractAAFData`
+
+**Options:**
+
+- `pathtoexportjson`: `datasets/sfdmu/mfg/en-US/mfg-aaf`
 
 ---
 
@@ -470,7 +482,100 @@
 
 ## Data Management - Idempotency
 
-*23 task(s)*
+*30 task(s)*
+
+### `test_mfg_billing_idempotency`
+
+**Description:** Idempotency test for mfg-billing (needs mfg-tax loaded). Loads twice from source, asserts no new records. The loads set the filtered ledger rules Inactive, qb's included: run activate_ledger_rule_filters afterwards (run_mfg_idempotency_tests does).
+
+**Class:** `tasks.rlm_sfdmu.TestSFDMUIdempotency`
+
+**Options:**
+
+- `pathtoexportjson`: `datasets/sfdmu/mfg/en-US/mfg-billing`
+- `use_extraction_roundtrip`: `False`
+
+---
+
+### `test_mfg_dro_idempotency`
+
+**Description:** Idempotency test for mfg-dro (AssignedTo resolved from target org, as insert_mfg_dro_data does). Needs mfg-pcm loaded and deploy_post_manufacturing_flows. Loads twice from source, asserts no new records.
+
+**Class:** `tasks.rlm_sfdmu.TestSFDMUIdempotency`
+
+**Options:**
+
+- `pathtoexportjson`: `datasets/sfdmu/mfg/en-US/mfg-dro`
+- `use_extraction_roundtrip`: `False`
+- `dynamic_assigned_to_user`: `True`
+
+---
+
+### `test_mfg_guidedselling_products_idempotency`
+
+**Description:** Idempotency test for mfg-guidedselling-products (Product2 guided selling field updates). Needs mfg-pcm loaded, deploy_post_manufacturing_guidedselling, and a user with RLM_MFG_Guided_Selling. The plan only updates products, so no load can add one: the test fails when a load is refused or a row is rejected.
+
+**Class:** `tasks.rlm_sfdmu.TestSFDMUIdempotency`
+
+**Options:**
+
+- `pathtoexportjson`: `datasets/sfdmu/mfg/en-US/mfg-guidedselling-products`
+- `use_extraction_roundtrip`: `False`
+
+---
+
+### `test_mfg_pcm_idempotency`
+
+**Description:** Idempotency test for mfg-pcm (manufacturing product catalog). Loads twice from source, asserts no new records.
+
+**Class:** `tasks.rlm_sfdmu.TestSFDMUIdempotency`
+
+**Options:**
+
+- `pathtoexportjson`: `datasets/sfdmu/mfg/en-US/mfg-pcm`
+- `ignore_row_errors_for`: `{'ProrationPolicy': 'duplicate value found'}`
+- `use_extraction_roundtrip`: `False`
+
+---
+
+### `test_mfg_pricing_idempotency`
+
+**Description:** Idempotency test for mfg-pricing (needs mfg-pcm loaded). Loads twice from source, asserts no new records.
+
+**Class:** `tasks.rlm_sfdmu.TestSFDMUIdempotency`
+
+**Options:**
+
+- `pathtoexportjson`: `datasets/sfdmu/mfg/en-US/mfg-pricing`
+- `use_extraction_roundtrip`: `False`
+
+---
+
+### `test_mfg_rebates_idempotency`
+
+**Description:** Idempotency test for mfg-rebates. Run insert_mfg_rebates_data first: this test does not make that task's checks before the load (the calculation job, two accounts or programs of one name). Loads twice from source, asserts no new records.
+
+**Class:** `tasks.rlm_sfdmu.TestSFDMUIdempotency`
+
+**Options:**
+
+- `pathtoexportjson`: `datasets/sfdmu/mfg/en-US/mfg-rebates`
+- `use_extraction_roundtrip`: `False`
+
+---
+
+### `test_mfg_tax_idempotency`
+
+**Description:** Idempotency test for mfg-tax (needs mfg-pcm loaded and the tax engine from create_tax_engine). Loads twice from source, asserts no new records.
+
+**Class:** `tasks.rlm_sfdmu.TestSFDMUIdempotency`
+
+**Options:**
+
+- `pathtoexportjson`: `datasets/sfdmu/mfg/en-US/mfg-tax`
+- `use_extraction_roundtrip`: `False`
+
+---
 
 ### `test_q3_billing_idempotency`
 
@@ -593,7 +698,7 @@
 
 ### `test_qb_billing_idempotency`
 
-**Description:** Idempotency test for qb-billing. Runs the 3-pass plan twice from source CSVs and asserts no record count increase. Extraction roundtrip is not used — Pass 2/3 filter on Status = 'Draft' so extracted CSVs would be empty after activation, breaking re-import. The loads set the filtered ledger rules Inactive: run activate_ledger_rule_filters afterwards.
+**Description:** Idempotency test for qb-billing. Runs the 4-pass plan twice from source CSVs and asserts no record count increase. Extraction roundtrip is not used — Passes 2 to 4 filter on Status = 'Draft' so extracted CSVs would be empty after activation, breaking re-import. The loads set the filtered ledger rules Inactive: run activate_ledger_rule_filters afterwards.
 
 **Class:** `tasks.rlm_sfdmu.TestSFDMUIdempotency`
 
@@ -853,7 +958,7 @@
 
 ## Revenue Lifecycle Management
 
-*220 task(s)*
+*232 task(s)*
 
 ### `activate_agents`
 
@@ -1575,6 +1680,18 @@
 
 ---
 
+### `create_test_rebate_journal`
+
+**Description:** Test data, in no flow: add one rebate journal (10 units, 1,000 USD, dated now) for the member of the sample program Global Incentive Program. Each run adds a journal. Needs insert_mfg_rebates_data, loaded with the calculation job on the org. It does not start the calculation job; unpackaged/post_manufacturing_rebates/README.md has that command.
+
+**Class:** `tasks.rlm_apex_file.FileBasedAnonymousApexTask`
+
+**Options:**
+
+- `path`: `scripts/apex/createTestRebateJournal.apex`
+
+---
+
 ### `deactivate_agents`
 
 **Description:** Deactivate the active BotVersion for each agent under unpackaged/post_agents/aiAuthoringBundles via `sf agent deactivate`. Like publish_agents/activate_agents, it skips EXCLUDED_BUNDLES (tasks/rlm_agents_common.py), so an excluded agent that an earlier build published stays active (todo 538). Supports idempotent re-runs — the platform rejects updates to an active agent version. Agents that are already inactive, or not yet deployed, are tolerated (no-op).
@@ -1957,6 +2074,18 @@
 
 ---
 
+### `deploy_post_guidedselling_access`
+
+**Description:** Deploy what gives sellers access to guided selling (unpackaged/post_guidedselling_access): a public group, two sharing rules and a permission set. Run after deploy_post_guidedselling, then run grant_guided_selling_access for each seller.
+
+**Class:** `cumulusci.tasks.salesforce.Deploy`
+
+**Options:**
+
+- `path`: `unpackaged/post_guidedselling_access`
+
+---
+
 ### `deploy_post_integrations`
 
 **Description:** Deploy the mock integrations the tax and DRO data and Contracts AI use (unpackaged/post_integrations): external and named credentials, the DRO integration provider definitions and the DRO_Integrations permission set. The SalesforceContractsExtCredentials AwsAccountId is a placeholder in the repo: the deploy sets it from the aws_account_id option or the RLM_AWS_ACCOUNT_ID environment variable (12 digits), and leaves the parameter out when neither is set. Repo files are never modified (the value goes into the deploy zip).
@@ -1993,6 +2122,54 @@
 
 ---
 
+### `deploy_post_manufacturing_aaf_dim_source`
+
+**Description:** Deploy the forecast dimension source RLM_MFG_Category (unpackaged/post_manufacturing_aaf/dim_source) after deploy_post_manufacturing_aaf_fields and before the forecast set that names it
+
+**Class:** `cumulusci.tasks.salesforce.Deploy`
+
+**Options:**
+
+- `path`: `unpackaged/post_manufacturing_aaf/dim_source`
+
+---
+
+### `deploy_post_manufacturing_aaf_fields`
+
+**Description:** Deploy the three custom fields on Advanced Account Forecast Fact and the label of the forecast partner object (unpackaged/post_manufacturing_aaf/fields). Needs Advanced Account Forecasting on, which deploy_post_manufacturing_settings does
+
+**Class:** `cumulusci.tasks.salesforce.Deploy`
+
+**Options:**
+
+- `path`: `unpackaged/post_manufacturing_aaf/fields`
+
+---
+
+### `deploy_post_manufacturing_aaf_forecast_set`
+
+**Description:** Deploy the active forecast set RLM_MFG_CategoryForecastSet (unpackaged/post_manufacturing_aaf/forecast_set) after deploy_post_manufacturing_aaf_dim_source
+
+**Class:** `cumulusci.tasks.salesforce.Deploy`
+
+**Options:**
+
+- `path`: `unpackaged/post_manufacturing_aaf/forecast_set`
+
+---
+
+### `deploy_post_manufacturing_aaf_permissions`
+
+**Description:** Deploy the permission set RLM_MFG_AAF (unpackaged/post_manufacturing_aaf/permissions) after deploy_post_manufacturing_aaf_fields. Assign it before loading the forecast data
+
+**Class:** `cumulusci.tasks.salesforce.Deploy`
+
+**Options:**
+
+- `path`: `unpackaged/post_manufacturing_aaf/permissions`
+
+---
+
 ### `deploy_post_manufacturing_core`
 
 **Description:** Deploy the manufacturing fields, Apex, Sales Agreement setting, permission set (RLM_MFG_RCA) and permission set group (RLM_MFG_scratch) from unpackaged/post_manufacturing_core
@@ -2026,6 +2203,31 @@
 **Options:**
 
 - `path`: `unpackaged/post_manufacturing/flows_and_actions`
+
+---
+
+### `deploy_post_manufacturing_guidedselling`
+
+**Description:** Deploy the manufacturing guided selling questions, scripts, product fields and permission set (unpackaged/post_manufacturing_guidedselling). Run after deploy_post_guidedselling: both scripts embed the integration script that it deploys.
+
+**Class:** `cumulusci.tasks.salesforce.Deploy`
+
+**Options:**
+
+- `path`: `unpackaged/post_manufacturing_guidedselling`
+
+---
+
+### `deploy_post_manufacturing_rebates`
+
+**Description:** Deploy the rebate field mappings, then the rebate calculation job (unpackaged/post_manufacturing_rebates). Leaves a job that is on the org as it is, with a warning when it differs from the file or is Inactive. To replace it, run this task with -o replace_when_different true: that deactivates an Active job for a moment, and if it fails or is interrupted, puts the org's own back and says what the org holds. Run after deploy_post_manufacturing_settings turns Rebates on; the running user needs RLM_MFG_scratch.
+
+**Class:** `tasks.rlm_dpe_definition.DeployDpeBundle`
+
+**Options:**
+
+- `path`: `unpackaged/post_manufacturing_rebates`
+- `replace_when_different`: `False`
 
 ---
 
@@ -2152,7 +2354,7 @@
 
 ### `deploy_post_prm_pricing_permissionsets`
 
-**Description:** Deploy PRM pricing permission sets (RLM_PRM_Pricing) from unpackaged/post_prm_pricing/permissionsets.
+**Description:** Deploy PRM pricing permission sets (RLM_PRM_Pricing, RLM_PRM_QuoteCreation) from unpackaged/post_prm_pricing/permissionsets.
 
 **Class:** `cumulusci.tasks.salesforce.Deploy`
 
@@ -2647,6 +2849,21 @@
 
 ---
 
+### `grant_guided_selling_access`
+
+**Description:** Give the sales-rep-user persona all that guided selling needs, or nothing: an OmniStudioDesigner license seat, the OmniStudioExecution and RLM_Guided_Selling_Seller permission sets, and membership of the public group RLM_Guided_Selling_Sellers. When the org has no free seat, or lacks the license or OmniStudioExecution, it logs a warning that names what is missing, assigns nothing and passes; a user who already had some of the four keeps them. Reads every assignment back. Safe to run again; use -o user_alias to give it to other users.
+
+**Class:** `tasks.rlm_guided_selling_access.GrantGuidedSellingAccess`
+
+**Options:**
+
+- `api_names`: `['OmniStudioExecution', 'RLM_Guided_Selling_Seller']`
+- `license`: `OmniStudioDesigner`
+- `public_group`: `RLM_Guided_Selling_Sellers`
+- `user_alias`: `salesrep`
+
+---
+
 ### `import_cml`
 
 **Description:** Import constraint model metadata, ESC associations, and ConstraintModel blob into org
@@ -2731,6 +2948,18 @@
 
 ---
 
+### `insert_mfg_aaf_data`
+
+**Description:** Insert the manufacturing account forecast data (mfg-aaf), then read back the account, the forecast partner and the facts and compare every value sent with the org. Run after insert_mfg_pcm_data and the deploy_post_manufacturing_aaf_* tasks. Moves the facts' quarters so that the last one with orders is the org's current quarter, or keeps the quarters they have when the org already holds them; last_orders_quarter picks another for a first load. Stops before loading anything when the org lacks a product, category, forecast set or fiscal period that the data names, or has two accounts named Acme or two forecast partners named Acme Forecast.
+
+**Class:** `tasks.rlm_aaf_load.LoadAAFData`
+
+**Options:**
+
+- `pathtoexportjson`: `datasets/sfdmu/mfg/en-US/mfg-aaf`
+
+---
+
 ### `insert_mfg_billing_data`
 
 **Description:** Insert manufacturing billing data (mfg-billing; run insert_mfg_tax_data first). Run activate_ledger_rule_filters after it: every load sets the filtered ledger rules Inactive, qb's included.
@@ -2756,6 +2985,18 @@
 
 ---
 
+### `insert_mfg_guidedselling_products_data`
+
+**Description:** Set the manufacturing guided selling fields on 27 products (mfg-guidedselling-products). Run after insert_mfg_pcm_data and deploy_post_manufacturing_guidedselling, as a user with RLM_MFG_Guided_Selling. On an org that has a search index, run rebuild_search_index after it.
+
+**Class:** `tasks.rlm_sfdmu.LoadSFDMUData`
+
+**Options:**
+
+- `pathtoexportjson`: `datasets/sfdmu/mfg/en-US/mfg-guidedselling-products`
+
+---
+
 ### `insert_mfg_pcm_data`
 
 **Description:** Insert manufacturing product catalog data (mfg-pcm)
@@ -2778,6 +3019,18 @@
 **Options:**
 
 - `pathtoexportjson`: `datasets/sfdmu/mfg/en-US/mfg-pricing`
+
+---
+
+### `insert_mfg_rebates_data`
+
+**Description:** Insert manufacturing rebate data (mfg-rebates): one program with its member, payout periods, rebate type and tiers. Run after deploy_post_manufacturing_rebates. Stops before loading anything when the org lacks the calculation job that the rebate type names, or has two accounts named Acme or two programs of the plan's name. Then compares each record with the org: every column that the plan's queries name, and the records it looks up, except the member's ship-to account, the type's unit of measure and the tier's product, which are blank in the plan. It loads no transaction journals; see create_test_rebate_journal.
+
+**Class:** `tasks.rlm_rebates_load.LoadRebatesData`
+
+**Options:**
+
+- `pathtoexportjson`: `datasets/sfdmu/mfg/en-US/mfg-rebates`
 
 ---
 
@@ -3584,7 +3837,7 @@
 
 ### `validate_billing_structure`
 
-**Description:** Validate that every BillingTreatment has BillingPolicyId set. Run after data load to verify structure before activation.
+**Description:** Fail and name every BillingTreatment that has no BillingPolicyId. prepare_billing runs it before activate_billing_records; run it yourself after a load by hand.
 
 **Class:** `cumulusci.tasks.apex.anon.AnonymousApexTask`
 

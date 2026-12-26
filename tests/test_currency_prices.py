@@ -31,9 +31,6 @@ AMOUNTS = {"PricebookEntry.csv": "UnitPrice", "CostBookEntry.csv": "Cost",
            "AttributeBasedAdjustment.csv": "AdjustmentValue", "BundleBasedAdjustment.csv": "AdjustmentValue"}
 # q3's own four currencies carry the exact product, not a rounded one.
 UNROUNDED = {("q3", c) for c in ("AED", "BRL", "INR", "SEK")}
-# Costs set by hand, 0.1 to 0.2 off the rate. Recalculating qb's rows brings them back to it: then remove them here.
-KNOWN_OFF = {("qb", "CostBookEntry.csv", "Standard Cost Book;QB-SUPP-2000;" + c): Decimal(cost)
-             for c, cost in (("AUD", "1544.6"), ("CAD", "1521.7"), ("CHF", "878.9"))}
 
 
 def rows(path):
@@ -91,10 +88,7 @@ for shape, plan in PLANS.items():
     compared, orphans, off = compare(shape, plan)
     check(f"{shape} has converted amounts", compared > 0, True)
     check(f"{shape}: every converted amount has a USD row", orphans, [])
-    check(f"{shape}: every converted amount is the USD amount x the rate, rounded",
-          {k: v for k, v in off.items() if KNOWN_OFF.get(k) != v}, {})
-    check(f"{shape}: every row in KNOWN_OFF is still off (remove one that a refresh recalculated)",
-          [k for k in KNOWN_OFF if k[0] == shape and k not in off], [])
+    check(f"{shape}: every converted amount is the USD amount x the rate, rounded", off, {})
     own = {r["IsoCode"]: r["ConversionRate"] for r in rows(plan / "CurrencyType.csv")}
     check(f"{shape}: qb's rate for every currency qb has", {c: own.get(c) for c in qb_rates}, qb_rates)
 

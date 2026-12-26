@@ -159,8 +159,8 @@ changes from v4.
 ### v5 Bugs — Bug 4 and upstream #1218 are live on the 5.6.4 floor
 
 On 5.6.4+, Upsert works: **do not** introduce `operation: Insert` + `deleteOldData: true`
-citing the fixed Bugs 1/2/3/5. Plans still carrying that pattern migrate only through the
-gated `sfdmu-v5-optimization` initiative (live verification + per-operation approval).
+citing the fixed Bugs 1/2/3/5. No tracked plan carries that pattern any more, and the gate fails
+if one does again.
 
 **Bug 4 (still present, 5.8.0):** a `$$` lookup column (e.g. `Pricebook2.$$Name$IsStandard`)
 resolves only when its parts are exactly the parent's `externalId` in the same pass;

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Activate or deactivate a BRE Expression Set version (MUTATING).
+r"""Activate or deactivate a BRE Expression Set version (MUTATING).
 
 Standalone activation control: flip an ``ExpressionSetVersion.IsActive`` on or
 off, with the referencing ``ProcedurePlanDefinitionVersion`` cascade (a live
@@ -19,8 +19,13 @@ set; pass ``--no-cascade`` to touch only the ES version.
 change and performs no write. Re-run with ``--confirm`` to apply.
 
 Auth is delegated to the ``sf`` CLI (see ``_client.py``) — no tokens handled
-here. ``--target-org`` is the *SF CLI* alias, never the CCI alias. Pinned to
-Release 262 / v67.0.
+here. ``--target-org`` is the *SF CLI* alias, never the CCI alias.
+
+Org access: writes.
+
+Exit codes: 0 done, already in that state, or previewed; 1 refused, a call failed, the org has no such set or
+version, or the wait ran out; 2 wrong options, no ``sf`` CLI, or no connection or sign-in to the org. A connection or
+sign-in lost after a write was sent gives 1.
 
 Usage
 -----
@@ -60,6 +65,7 @@ from scripts.expression_sets._client import (  # noqa: E402
     ExpressionSetClientError,
     Transport,
     eprint,
+    exit_code,
     soql_literal,
 )
 from scripts.expression_sets._guards import (  # noqa: E402
@@ -68,6 +74,7 @@ from scripts.expression_sets._guards import (  # noqa: E402
     null_rank_reactivation_refusal,
 )
 from scripts.expression_sets._lifecycle import LifecycleEngine, LifecycleError  # noqa: E402
+from scripts.expression_sets._options import OneOrg  # noqa: E402
 from scripts.expression_sets._resolve import (  # noqa: E402
     ResolveError,
     resolve_definition_id,
@@ -77,12 +84,10 @@ from scripts.expression_sets._resolve import (  # noqa: E402
 
 
 def main(argv=None) -> int:
-    parser = argparse.ArgumentParser(
-        description="Activate/deactivate a BRE Expression Set version (+ procedure-plan "
-                    "cascade). MUTATING (preview by default; --confirm to apply).",
-    )
+    parser = argparse.ArgumentParser(description=__doc__,
+                                     formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument(
-        "--target-org", required=True,
+        "--target-org", action=OneOrg, required=True,
         help="SF CLI alias/username (e.g. rlm-base__beta) — NOT the CCI alias.",
     )
     parser.add_argument("--expression-set", dest="es_api_name", required=True,
@@ -180,7 +185,7 @@ def main(argv=None) -> int:
 
     except (ExpressionSetClientError, ResolveError, LifecycleError) as exc:
         eprint(f"\nFAILED: {exc}")
-        return 1
+        return exit_code(exc, transport)
 
     if preview:
         eprint("\n[preview] No mutation performed. Re-run with --confirm to apply.")
@@ -231,7 +236,7 @@ def _wait(args) -> int:
                               "version": (esv or {}).get("ApiName"),
                               "versionId": (esv or {}).get("Id"),
                               "ok": False, "versionIsActive": state}, indent=2))
-        return 1
+        return exit_code(exc)
     if args.json:
         print(json.dumps({"action": "wait", "expressionSet": args.es_api_name,
                           "version": esv.get("ApiName"), "versionId": esv.get("Id"),

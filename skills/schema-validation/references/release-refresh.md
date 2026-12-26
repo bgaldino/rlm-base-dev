@@ -107,8 +107,10 @@ python scripts/erd/cleanup_orphan_erd_fields.py \
 # 6. Rewrite the whole `metadata` block (release, apiVersion, baseline*, source,
 #    lastRefreshedOn, note). Put the fields step 4b kept in the new `note`, with any
 #    earlier caveat that still applies. Then write the hand edits of 4b and 6 to the
-#    per-domain shards, and regenerate the HTML
+#    per-domain shards, bring the copy of the data in the revenue-cloud-data-model skill up to date, and
+#    regenerate the HTML
 python scripts/erd/erd_shards.py split
+python scripts/ai/sync_skill_copies.py
 python scripts/erd/build_erds.py
 
 # 7. Re-run step 4a WITHOUT --patch, to a second /tmp report. Done means: gaps 0, missing fields 0,

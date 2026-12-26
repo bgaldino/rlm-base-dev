@@ -61,6 +61,9 @@
         <connector>
             <targetReference>Check_for_Source_Quote</targetReference>
         </connector>
+        <faultConnector>
+            <targetReference>Contract_Details_Error</targetReference>
+        </faultConnector>
         <filterLogic>and</filterLogic>
         <filters>
             <field>Id</field>
@@ -96,6 +99,23 @@
         </fields>
         <showFooter>true</showFooter>
         <showHeader>false</showHeader>
+    </screens>
+    <screens>
+        <description>Shows why the contract could not be read.</description>
+        <name>Contract_Details_Error</name>
+        <label>Contract Details Error</label>
+        <locationX>0</locationX>
+        <locationY>0</locationY>
+        <allowBack>false</allowBack>
+        <allowFinish>true</allowFinish>
+        <allowPause>false</allowPause>
+        <fields>
+            <name>Contract_Details_Error_Message</name>
+            <fieldText>&lt;p&gt;&lt;strong&gt;The sales agreement was not created, because the contract could not be read.&lt;/strong&gt;&lt;/p&gt;&lt;p&gt;{!$Flow.FaultMessage}&lt;/p&gt;&lt;p&gt;Nothing was saved, so you can try again once the problem is fixed.&lt;/p&gt;</fieldText>
+            <fieldType>DisplayText</fieldType>
+        </fields>
+        <showFooter>true</showFooter>
+        <showHeader>true</showHeader>
     </screens>
     <start>
         <locationX>0</locationX>

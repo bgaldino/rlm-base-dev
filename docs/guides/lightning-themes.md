@@ -41,7 +41,7 @@ Badger is the manufacturing demo brand, off by default. `quantumbit` is on by de
 you turn `badger` on: `check_flag_rules` stops a build with both. `deploy_post_badger` (step 20 of
 `prepare_quantumbit`) deploys its theme, logos and the setting that activates the theme in one deploy, as
 `deploy_quantumbit` does. Deploying that bundle to a scratch org changed `activeThemeName` from
-QuantumBit's theme to `Badger` [Measured: 2026-12-24, 264, ent-mfg scratch]. In one full
+QuantumBit's theme to this one, then named `Badger` and now `RLM_MFG_Badger` [Measured: 2026-12-24, 264, ent-mfg scratch]. In one full
 build of the `ent-badger` profile, the Home page and the Revenue Cloud app both showed a white header with
 the Badger wordmark and red accents [Measured: 2026-12-24, 264, ent-mfg harness build].
 
@@ -57,7 +57,7 @@ them ship in the same bundle.
 
 1. Add the images as `ContentAsset` files (`<Name>.asset` holds the image bytes, and the meta file
    names the `sfdc_asset_company_assets` workspace), modeled on `post_quantumbit/contentassets/`.
-2. Add a `BrandingSet` named `LEXTHEMING<ThemeName>` whose `BRAND_IMAGE` and `BANNER_IMAGE` point at
+2. Add a `BrandingSet` (the QuantumBit ones are named `LEXTHEMING<ThemeName>`, the Badger one as its theme) whose `BRAND_IMAGE` and `BANNER_IMAGE` point at
    `/file-asset/<AssetName>?v=1`.
 3. Add a `LightningExperienceTheme` whose `defaultBrandingSet` is that branding set. Use the same
    `designSystemVersion` as the theme it replaces.
@@ -83,7 +83,7 @@ after showed that `activeThemeName` was the only change.
 
 The last deploy that includes `activeThemeName` wins. Rerunning `prepare_quantumbit` on an
 org deploys that setting again for the brand whose flag is on: QuantumBit SLDSv2 with `quantumbit`
-(as `deploy_quantumbit` does on its own), Badger with `badger`. A downstream project with its own
+(as `deploy_quantumbit` does on its own), `RLM_MFG_Badger` with `badger`. A downstream project with its own
 theme therefore has to deploy its settings file after any rebuild with this repo.
 
 ## Check and roll back

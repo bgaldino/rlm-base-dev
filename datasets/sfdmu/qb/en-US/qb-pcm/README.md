@@ -81,7 +81,7 @@ Upsert all 28 objects in dependency order
 | 27 | ProductCategoryQualification  | (default) | `Name`                                                                                                | 0       |
 | 28 | ProdtAttrScope                | (default) | `Name`                                                                                                | 3       |
 
-¹ ProductClassificationAttr: SFDMU v5 uses simplified external ID from composite.
+¹ ProductClassificationAttr is keyed on `Name` alone, not on its three relationships (`ProductClassification`, `AttributeDefinition`, `AttributeCategory`). Keyed on those three, it would stop the load of its child `ProductAttributeDefinition`, which has no `ProductClassification` relationship: SFDMU stops a child that lacks one of the relationships its parent's key is made of, when that key holds only relationship fields (upstream issue [#1218](../../../../../skills/sfdmu-data-plans/references/v5-bugs.md#1218--a-composite-parent-key-of-relationship-fields-only)).
 
 **Note:** Objects 19-20 and 24-27 have empty CSVs (0 data records) and serve as placeholders for future data. Objects 19-20 carry `"excluded": true` in `export.json`, so SFDMU does not process them (their CSVs are 0-byte). Objects 24-27 do not specify an `operation` in `export.json`, so SFDMU uses the default behavior.
 
@@ -226,7 +226,7 @@ Several objects use multi-field composite external IDs for idempotent matching:
 | Object                      | Composite Key                                                         | CSV `$$` Column |
 |-----------------------------|-----------------------------------------------------------------------|-----------------|
 | AttributeCategoryAttribute  | `AttributeCategory.Code;AttributeDefinition.Code`                     | Yes             |
-| ProductClassificationAttr   | `ProductClassification.Code;AttributeDefinition.Code;AttributeCategory.Code` | Yes      |
+| ProductClassificationAttr   | `Name`¹ (not composite)                                               | No              |
 | ProductAttributeDefinition  | `AttributeDefinition.Code;Product2.StockKeepingUnit`                  | Yes             |
 | ProductSellingModel         | `Name;SellingModelType`                                               | Yes             |
 | ProductSellingModelOption   | `Product2.StockKeepingUnit;ProductSellingModel.Name;ProductSellingModel.SellingModelType` | Yes |

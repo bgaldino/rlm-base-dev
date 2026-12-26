@@ -1,6 +1,6 @@
 # qb-billing Data Plan
 
-SFDMU data plan for QuantumBit (QB) billing configuration. Creates accounting periods, legal entity accounting period mappings, payment terms, billing policies/treatments/items, general ledger accounts, GL assignment rules, sequence policies with selection conditions, and assigns billing policies to products. LegalEntity is owned by qb-tax (runs first) and resolved here as Readonly. Uses a 3-pass architecture with Apex activation for complex dependency ordering.
+SFDMU data plan for QuantumBit (QB) billing configuration. Creates accounting periods, legal entity accounting period mappings, payment terms, billing policies/treatments/items, general ledger accounts, GL assignment rules, sequence policies with selection conditions, and assigns billing policies to products. LegalEntity is owned by qb-tax (runs first) and resolved here as Readonly. Uses a 4-pass architecture with Apex activation for complex dependency ordering.
 
 ## CCI Integration
 
@@ -11,27 +11,28 @@ This plan is executed as **step 2** of the `prepare_billing` flow (when `billing
 | Step | Task                                    | When               | Description                                                                             |
 |------|-----------------------------------------|--------------------|-----------------------------------------------------------------------------------------|
 | 1    | `deploy_post_billing`                   | billing            | Deploys billing settings/metadata from `unpackaged/post_billing` — **must run first** to enable `SequenceService` and `BillingSettings` so SequencePolicy SObjects are accessible |
-| 2    | `insert_billing_data`                   | billing+qb+!refresh | Runs this SFDMU plan (3 passes)                                                         |
+| 2    | `insert_billing_data`                   | billing+qb+!refresh | Runs this SFDMU plan (4 passes)                                                         |
 | 3    | `insert_q3_billing_data`                | billing+tax+qb+q3+!refresh | Maps the q3 products onto this plan's policies                                          |
 | 4    | `insert_mfg_billing_data`               | billing+mfg+!refresh | Loads [mfg-billing](../../../mfg/en-US/mfg-billing/README.md) (off by default)            |
 | 5    | `create_sequence_policies`              | billing+qb+!refresh | Creates `SequencePolicy` and `SeqPolicySelectionCondition` records via the Connect API |
 | 6    | `create_sequence_policies`              | billing+mfg+!refresh | Creates the policies in mfg-billing's `SequencePolicies.json`; skips any that step 5 made |
 | 7    | `activate_flow`                         | billing            | Activates `RLM_Order_to_Billing_Schedule_Flow`                                          |
 | 8    | `activate_default_payment_term`         | billing            | Runs `activateDefaultPaymentTerm.apex`                                                  |
-| 9    | `activate_billing_records`              | billing            | Runs `activateBillingRecords.apex` (BTI → BT → BP)                                     |
-| 10   | `enable_timeline`                       | billing_ui+!tso    | Enables industries_common:timeline (required before billing_ui flexipages). Skipped on TSO builds (Timeline enabled via metadata). |
-| 11   | `deploy_billing_id_settings`            | billing            | Deploys `post_billing_id_settings` — sets GL accounts, legal entity, treatment, tax IDs |
-| 12   | `deploy_billing_template_settings`      | billing            | Re-enables Invoice Email/PDF toggles (cycled off in step 11 to avoid template ID errors) |
-| 13   | `create_default_invoice_email_template` | billing            | Creates the Default Invoice Email Template, which Billing makes only from the Setup toggle (`createDefaultInvoiceEmailTemplate.apex`; skips if it exists) |
-| 14   | `deploy_billing_email_template_settings` | billing           | Selects it as Billing Settings' default email template (`post_billing_email_template_settings`) |
-| 15   | `deploy_post_billing_ui`                | billing_ui         | Deploys Billing UI LWC components, Apex, fields, permset from `unpackaged/post_billing_ui` |
-| 16   | `assign_permission_sets`                | billing_ui         | Assigns the `RLM_BillingUI`, `RLM_BillingUIAssetAttributes` and `RLM_CollectionsDashboard` permission sets to the running user |
-| 17   | `apply_context_billing_order`           | billing+billing_ui | Patches `RLM_BillingContext` Order node — maps `BillingArrangement__std` → `RLM_Billing_Arrangement__c` and `BillingProfile__std` → `RLM_Billing_Profile__c` |
-| 18   | `activate_ledger_rule_filters`          | billing + (qb or mfg) | Runs `activateLedgerRuleFilters.apex`: gives the six filtered ledger rules their filter rows, activates them and reads them back; see [General Ledger](#general-ledger-objects-10-11) |
-| 19   | `recalculate_billing_psg_after_settings` | billing           | Recalculates `RLM_RCB` after the billing settings add fields                            |
-| 20   | `create_invoice_schedulers`             | billing+!refresh   | Creates the inactive sample invoice schedulers in `InvoiceSchedulers.json` via the Connect API; see [Sample invoice schedulers](#sample-invoice-schedulers-connect-api) |
-| 21   | `seed_billing_arrangement_sample`       | billing+qb+tax+sample_data+!refresh | Runs `seedBillingArrangementSample.apex`: sample accounts, a 40/30/30 billing arrangement and three standalone schedules with custom invoice group keys; see [Split billing and invoice grouping samples](#split-billing-and-invoice-grouping-samples-apex-seed) |
-| 22   | `prepare_billing_portal` (flow)         | see that flow      | Self-Service Billing Portal steps, after the step 21 sample accounts its sample user needs |
+| 9    | `validate_billing_structure`            | billing+(qb or mfg)+!refresh | Fails and names any billing treatment that has no policy, before the next step activates it |
+| 10   | `activate_billing_records`              | billing            | Runs `activateBillingRecords.apex` (BTI → BT → BP)                                     |
+| 11   | `enable_timeline`                       | billing_ui+!tso    | Enables industries_common:timeline (required before billing_ui flexipages). Skipped on TSO builds (Timeline enabled via metadata). |
+| 12   | `deploy_billing_id_settings`            | billing            | Deploys `post_billing_id_settings` — sets GL accounts, legal entity, treatment, tax IDs |
+| 13   | `deploy_billing_template_settings`      | billing            | Re-enables Invoice Email/PDF toggles (cycled off in step 12 to avoid template ID errors) |
+| 14   | `create_default_invoice_email_template` | billing            | Creates the Default Invoice Email Template, which Billing makes only from the Setup toggle (`createDefaultInvoiceEmailTemplate.apex`; skips if it exists) |
+| 15   | `deploy_billing_email_template_settings` | billing           | Selects it as Billing Settings' default email template (`post_billing_email_template_settings`) |
+| 16   | `deploy_post_billing_ui`                | billing_ui         | Deploys Billing UI LWC components, Apex, fields, permset from `unpackaged/post_billing_ui` |
+| 17   | `assign_permission_sets`                | billing_ui         | Assigns the `RLM_BillingUI`, `RLM_BillingUIAssetAttributes` and `RLM_CollectionsDashboard` permission sets to the running user |
+| 18   | `apply_context_billing_order`           | billing+billing_ui | Patches `RLM_BillingContext` Order node — maps `BillingArrangement__std` → `RLM_Billing_Arrangement__c` and `BillingProfile__std` → `RLM_Billing_Profile__c` |
+| 19   | `activate_ledger_rule_filters`          | billing + (qb or mfg) | Runs `activateLedgerRuleFilters.apex`: gives the six filtered ledger rules their filter rows, activates them and reads them back; see [General Ledger](#general-ledger-objects-10-11) |
+| 20   | `recalculate_billing_psg_after_settings` | billing           | Recalculates `RLM_RCB` after the billing settings add fields                            |
+| 21   | `create_invoice_schedulers`             | billing+!refresh   | Creates the inactive sample invoice schedulers in `InvoiceSchedulers.json` via the Connect API; see [Sample invoice schedulers](#sample-invoice-schedulers-connect-api) |
+| 22   | `seed_billing_arrangement_sample`       | billing+qb+tax+sample_data+!refresh | Runs `seedBillingArrangementSample.apex`: sample accounts, a 40/30/30 billing arrangement and three standalone schedules with custom invoice group keys; see [Split billing and invoice grouping samples](#split-billing-and-invoice-grouping-samples-apex-seed) |
+| 23   | `prepare_billing_portal` (flow)         | see that flow      | Self-Service Billing Portal steps, after the step 22 sample accounts its sample user needs |
 
 ### Task Definition
 
@@ -44,15 +45,14 @@ insert_billing_data:
 
 ## Data Plan Overview
 
-The plan uses **3 SFDMU passes** followed by **Apex activation**:
+The plan uses **4 SFDMU passes** followed by **Apex activation**:
 
 ```
-Pass 1 (SFDMU)           Pass 2 (SFDMU)          Pass 3 (SFDMU)           Apex Activation
-──────────────────       ─────────────────       ─────────────────        ─────────────────
-Insert all objects  ->   Activate BTI        ->  Activate BT          ->  activateDefaultPaymentTerm.apex
-in Draft status          (BillingTreatmentItem)  + set BillingPolicy       activateBillingRecords.apex
-+ assign BillingPolicy                            DefaultBillingTreatment  (BTI -> BT -> BP activation)
-to Product2
+Pass 1: create all objects in Draft status, and assign BillingPolicy to Product2
+   -> Pass 2: activate BillingTreatmentItem
+   -> Pass 3: set BillingPolicyId on Draft BillingTreatment records
+   -> Pass 4: set DefaultBillingTreatmentId on Draft BillingPolicy records
+   -> Apex: activateDefaultPaymentTerm.apex, activateBillingRecords.apex (BTI -> BT -> BP)
 ```
 
 ### Pass 1 — Insert/Upsert with Draft Status
@@ -89,14 +89,25 @@ to Product2
 
 Activates BillingTreatmentItem records that are still in Draft status.
 
-### Pass 3 — Activate BillingTreatment and Set BillingPolicy Defaults
+### Pass 3 — Set the Policy on BillingTreatment
 
 | # | Object           | Operation | External ID | Records |
 |---|------------------|-----------|-------------|---------|
-| 1 | BillingTreatment | Update    | `Name`      | (Draft) |
+| 1 | BillingPolicy    | Readonly  | `Name`      | (all)   |
+| 2 | BillingTreatment | Update    | `Name`      | (Draft) |
+
+Sets `BillingPolicyId` on treatments that are still Draft. They stay Draft; `activateBillingRecords.apex` activates them.
+
+### Pass 4 — Set BillingPolicy Defaults
+
+| # | Object           | Operation | External ID | Records |
+|---|------------------|-----------|-------------|---------|
+| 1 | BillingTreatment | Readonly  | `Name`      | (all)   |
 | 2 | BillingPolicy    | Update    | `Name`      | (Draft) |
 
-Activates BillingTreatment records and sets `DefaultBillingTreatmentId` on BillingPolicy. BillingPolicy.csv includes a `DefaultBillingTreatment.Name` traversal column so SFDMU can resolve the FK at load time.
+Sets `DefaultBillingTreatmentId` on policies that are still Draft. BillingPolicy.csv includes a `DefaultBillingTreatment.Name` traversal column so SFDMU can resolve the FK at load time.
+
+**Why two passes, each with a Readonly parent.** SFDMU finds a lookup's parent only among the records its own pass reads. When one pass updated both objects and read only the Draft ones, a new treatment whose policy was already Active got no policy, a Draft treatment that already had such a policy lost it, and the load still succeeded. With the parent read whatever its status, loading into an org whose two policies were Active gave all 15 treatments their policy, and a second load changed nothing (264, 2026-12-26).
 
 ## Sequence Policies (Connect API)
 
@@ -116,7 +127,7 @@ The example policy is loaded **inactive**: every legal entity already has an act
 
 ## Sample Invoice Schedulers (Connect API)
 
-`create_invoice_schedulers` (`tasks.rlm_billing.CreateInvoiceSchedulers`, `prepare_billing` step 20) creates one invoice scheduler per 264 scheduler option from `InvoiceSchedulers.json`. `BillingBatchScheduler` and its `InvoiceBatchRunCriteria` are neither createable nor updateable through DML or a REST PATCH; `POST /commerce/invoicing/invoice-schedulers` creates both, and accepts the four options as request properties [Measured: 2026-11-28, 264, scratch, API 68.0].
+`create_invoice_schedulers` (`tasks.rlm_billing.CreateInvoiceSchedulers`, `prepare_billing` step 21) creates one invoice scheduler per 264 scheduler option from `InvoiceSchedulers.json`. `BillingBatchScheduler` and its `InvoiceBatchRunCriteria` are neither createable nor updateable through DML or a REST PATCH; `POST /commerce/invoicing/invoice-schedulers` creates both, and accepts the four options as request properties [Measured: 2026-11-28, 264, scratch, API 68.0].
 
 | Scheduler | Option shown | Stored on |
 |-----------|--------------|-----------|
@@ -136,7 +147,7 @@ The object reference names the two target-date fields `TargetDayOfMonth` and `Ta
 
 ## Split Billing and Invoice Grouping Samples (Apex seed)
 
-`seed_billing_arrangement_sample` (`scripts/apex/seedBillingArrangementSample.apex`, `prepare_billing` step 21) creates the setup a demo of split billing (Help: *Manage Billing Arrangements*) and of custom invoice grouping (Help: *Define Invoice Grouping on a Billing Schedule*) needs. It creates no invoice and starts no run.
+`seed_billing_arrangement_sample` (`scripts/apex/seedBillingArrangementSample.apex`, `prepare_billing` step 22) creates the setup a demo of split billing (Help: *Manage Billing Arrangements*) and of custom invoice grouping (Help: *Define Invoice Grouping on a Billing Schedule*) needs. It creates no invoice and starts no run.
 
 | Records | What the seed creates |
 |---------|-----------------------|
@@ -150,7 +161,7 @@ The object reference names the two target-date fields `TargetDayOfMonth` and `Ta
 - **Why new accounts.** The shared sample accounts load later in the build (`prepare_scratch`), and the transaction harness relies on Global Media having no billing account.
 - **Idempotent.** Accounts are found by name, contacts and billing accounts by account, the arrangement by name (an existing one is left as it is) and the schedules by their transaction reference (`SAMPLE-POLICY-…`). A rerun created nothing [Measured: 2026-11-28, 264, scratch].
 - **Group key format.** A key may hold only letters, digits, underscores and periods; a hyphen is refused [Measured: 2026-11-28, 264, scratch].
-- **Billing portal user.** With `billing_portal` and `billing_portal_deploy` on, as well as the flags this seed needs, `prepare_billing_portal` (`prepare_billing` step 22) makes the policyholder's bill-to contact a sample Self-Service Billing Portal user; see `unpackaged/post_billing_portal/README.md`.
+- **Billing portal user.** With `billing_portal` and `billing_portal_deploy` on, as well as the flags this seed needs, `prepare_billing_portal` (`prepare_billing` step 23) makes the policyholder's bill-to contact a sample Self-Service Billing Portal user; see `unpackaged/post_billing_portal/README.md`.
 
 ### Demo: split billing
 
@@ -263,7 +274,7 @@ Six of the rules split US invoice and credit memo lines by what the line sells. 
 
 The lowest matching priority number posts, so each line gets one debit and one credit. `USD Intercompany Revenue Rule` (priority 2, no filter) matches the same lines and posts nothing [Measured: 2026-12-24, 264, scratch].
 
-**The plan loads the six rules Inactive, and `prepare_billing` step 18 finishes them.** SFDMU can't load the filter rows (`BillingBatchFilterCriteria`): the object is not updateable, so SFDMU turns Upsert into Insert and adds the rows again on every load. `activate_ledger_rule_filters` adds only what is missing, then activates. **Don't activate one by hand without its filter row**: it would match every line.
+**The plan loads the six rules Inactive, and `prepare_billing` step 19 finishes them.** SFDMU can't load the filter rows (`BillingBatchFilterCriteria`): the object is not updateable, so SFDMU turns Upsert into Insert and adds the rows again on every load. `activate_ledger_rule_filters` adds only what is missing, then activates. **Don't activate one by hand without its filter row**: it would match every line.
 
 What the classes mean, what the example does not show (it is not revenue recognition) and how to put it on an org built earlier: [accounting.md](../../../../../skills/billing-payments/references/accounting.md#the-filtered-rules).
 
@@ -275,11 +286,11 @@ What the classes mean, what the example does not show (it is not revenue recogni
 
 ### Sample Invoice Schedulers (Connect-API task, not SFDMU)
 
-4 inactive `BillingBatchScheduler` records, each with its `InvoiceBatchRunCriteria`, created by `create_invoice_schedulers` (`prepare_billing` step 20) from `InvoiceSchedulers.json` — see [Sample Invoice Schedulers (Connect API)](#sample-invoice-schedulers-connect-api).
+4 inactive `BillingBatchScheduler` records, each with its `InvoiceBatchRunCriteria`, created by `create_invoice_schedulers` (`prepare_billing` step 21) from `InvoiceSchedulers.json` — see [Sample Invoice Schedulers (Connect API)](#sample-invoice-schedulers-connect-api).
 
 ### Split Billing and Invoice Grouping Samples (Apex seed, not SFDMU)
 
-4 sample accounts with contacts and billing accounts, 1 billing arrangement with 3 lines, and 3 standalone billing schedules with custom invoice group keys, created by `seed_billing_arrangement_sample` (`prepare_billing` step 21) — see [Split Billing and Invoice Grouping Samples](#split-billing-and-invoice-grouping-samples-apex-seed).
+4 sample accounts with contacts and billing accounts, 1 billing arrangement with 3 lines, and 3 standalone billing schedules with custom invoice group keys, created by `seed_billing_arrangement_sample` (`prepare_billing` step 22) — see [Split Billing and Invoice Grouping Samples](#split-billing-and-invoice-grouping-samples-apex-seed).
 
 ## Composite External IDs
 
@@ -303,7 +314,7 @@ All external IDs use portable, human-readable fields:
 
 ## Billing Context Plan (`apply_context_billing_order`)
 
-Step 17 of `prepare_billing` patches the `RLM_BillingContext` context definition using the plan at `datasets/context_plans/Billing/contexts/billing_order_attributes.json`. It adds two attribute mappings to the `OrderEntitiesMapping` mapping on the `BillingTransaction` node:
+Step 18 of `prepare_billing` patches the `RLM_BillingContext` context definition using the plan at `datasets/context_plans/Billing/contexts/billing_order_attributes.json`. It adds two attribute mappings to the `OrderEntitiesMapping` mapping on the `BillingTransaction` node:
 
 | Context Attribute         | sObject | sObjectField               | Purpose |
 |---------------------------|---------|----------------------------|---------|
@@ -313,7 +324,7 @@ Step 17 of `prepare_billing` patches the `RLM_BillingContext` context definition
 **Notes:**
 - `SavedPaymentMethod__std` is intentionally excluded — the platform already has an inherited mapping for this attribute; adding a custom one fails with `INVALID_INPUT: An Inherited mapping for ContextAttribute: SavedPaymentMethod already exists.`
 - Task verification logs `hasHydrationDetail: false` for both `__std` attributes — this is a **known false negative**. The Connect API GET does not expose hydration records for `__std` attributes in `contextAttrHydrationDetailList`; the records exist and are confirmed via Tooling API.
-- This patch is `prepare_billing` step 17 → `apply_context_billing_order` — build step **13.17** — and it is the step gated by `billing AND billing_ui`. It needs both because `RLM_Billing_Arrangement__c` and `RLM_Billing_Profile__c` are Order fields deployed two steps earlier at `prepare_billing` step 15 → `deploy_post_billing_ui` (build step 13.15), which `billing_ui` alone gates. (`prepare_billing` step 16 → `assign_permission_sets`, also `billing_ui` only.)
+- This patch is `prepare_billing` step 18 → `apply_context_billing_order` — build step **13.18** — and it is the step gated by `billing AND billing_ui`. It needs both because `RLM_Billing_Arrangement__c` and `RLM_Billing_Profile__c` are Order fields deployed two steps earlier at `prepare_billing` step 16 → `deploy_post_billing_ui` (build step 13.16), which `billing_ui` alone gates. (`prepare_billing` step 17 → `assign_permission_sets`, also `billing_ui` only.)
 
 ## Dependencies
 
@@ -329,7 +340,7 @@ Step 17 of `prepare_billing` patches the `RLM_BillingContext` context definition
 
 ```
 qb-billing/
-├── export.json                          # SFDMU data plan (3 passes, 16 objects)
+├── export.json                          # SFDMU data plan (4 passes, 18 object entries)
 ├── README.md                            # This file
 │
 │  Source CSVs (Pass 1 - Draft status)
@@ -354,11 +365,15 @@ qb-billing/
 │   └── object-set-2/
 │       └── BillingTreatmentItem.csv     # BTI records (Status -> Active)
 │
-│  Source CSVs (Pass 3 - Activate BT + BP defaults)
+│  Source CSVs (Pass 3 - policy on each BT)
 ├── objectset_source/
 │   └── object-set-3/
-│       ├── BillingTreatment.csv         # BT records (Status -> Active)
-│       └── BillingPolicy.csv            # BP records (DefaultBillingTreatment + Status)
+│       └── BillingTreatment.csv         # BT records (BillingPolicy; Status stays Draft)
+│
+│  Source CSVs (Pass 4 - BP defaults)
+├── objectset_source/
+│   └── object-set-4/
+│       └── BillingPolicy.csv            # BP records (DefaultBillingTreatment; Status stays Draft)
 │
 │  SFDMU Runtime (gitignored)
 ├── source/                              # SFDMU-generated source snapshots
@@ -368,7 +383,7 @@ qb-billing/
 
 ## Idempotency
 
-Pass 1 uses `skipExistingRecords: true` on PaymentTerm, PaymentTermItem, BillingPolicy, BillingTreatment and BillingTreatmentItem, so re-runs skip those records when they exist. The other Pass 1 Upserts, GeneralLedgerAcctAsgntRule included, and the Product2 Update set matched records back to the CSV values, where the platform allows it. On a ledger rule it refuses to change the accounts while the rule is Active [Measured: 2026-12-24, 264, manufacturing scratch org, `mfg-billing` reload], and `LegalEntityId` and `TransactionType` are not updateable [Repo: scripts/erd/schema_diff/264-schema.json]. Passes 2 and 3 update Status and DefaultBillingTreatment fields with `WHERE Status = 'Draft'` filters, so they are no-ops on already-activated records.
+Pass 1 uses `skipExistingRecords: true` on PaymentTerm, PaymentTermItem, BillingPolicy, BillingTreatment and BillingTreatmentItem, so re-runs skip those records when they exist. The other Pass 1 Upserts, GeneralLedgerAcctAsgntRule included, and the Product2 Update set matched records back to the CSV values, where the platform allows it. On a ledger rule it refuses to change the accounts while the rule is Active [Measured: 2026-12-24, 264, manufacturing scratch org, `mfg-billing` reload], and `LegalEntityId` and `TransactionType` are not updateable [Repo: scripts/erd/schema_diff/264-schema.json]. Passes 2, 3 and 4 update only records with `Status = 'Draft'`: pass 2 activates the treatment items, pass 3 sets each treatment's policy and pass 4 each policy's default treatment. They are no-ops on already-activated records, so a treatment that is Active without a policy keeps none on a reload: set it by hand, which the platform accepts (264, 2026-12-25).
 
 The Apex activation scripts filter on `Status != 'Active'`, making them idempotent.
 
@@ -472,6 +487,6 @@ deals with and without the `LargeTransactionPilot` feature).
 
 ## Optimization Opportunities
 
-1. **Simplify activation**: The 3-pass SFDMU activation + 2 Apex activation scripts is complex — consider whether the Apex scripts alone could handle all activation, reducing to a simpler 1-pass SFDMU plan
+1. **Simplify activation**: The 4-pass SFDMU load + 2 Apex activation scripts is complex — consider whether the Apex scripts alone could handle all activation, reducing to a simpler 1-pass SFDMU plan
 2. **LegalEntity field gap**: Same missing geo/email fields as qb-tax — coordinate update across both plans
-3. **Corrections behind `skipExistingRecords`**: PaymentTerm, PaymentTermItem, BillingPolicy, BillingTreatment, and BillingTreatmentItem use `skipExistingRecords: true`. SFDMU skips only a CSV row that matches a record in the org, so a new row still loads [SFDMU 5.8.0 source, read 2026-12-24; not run with a new row in this plan]. A correction to a record that already exists does not land in Pass 1, so apply it another way.
+3. **Corrections behind `skipExistingRecords`**: PaymentTerm, PaymentTermItem, BillingPolicy, BillingTreatment, and BillingTreatmentItem use `skipExistingRecords: true`. SFDMU skips only a CSV row that matches a record in the org, so a new row still loads: on an org with two of the policies and treatments, a load added the other one and the other 13 (264, 2026-12-26). A correction to a record that already exists does not land in Pass 1, so apply it another way.

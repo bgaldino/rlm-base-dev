@@ -15,33 +15,21 @@ liable summaries need, so a rerun repairs one an earlier failed run left Inactiv
 when the definition is missing, already patched and Active, or no longer carries the stock
 expression (Salesforce may have fixed it).
 """
-import re
-import subprocess
-import sys
 import tempfile
 from pathlib import Path
 
 # Import before CumulusCI: cumulusci's project_config does sys.modules.setdefault("tasks", <synthetic>) and then
 # sets tasks.__path__ = [], which empties the repo package's path, so a later `tasks.soql_utils` import fails.
+from tasks.rlm_dpe_definition import DEFINITION_FOLDER, CommandException, DpeDefinitionTask, TaskOptionsError
 from tasks.soql_utils import option_flag
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
-from sf_errors import sf_error_detail  # noqa: E402
-
-try:
-    from cumulusci.tasks.salesforce import BaseSalesforceTask
-    from cumulusci.core.exceptions import CommandException, TaskOptionsError
-except ImportError:
-    BaseSalesforceTask = object
-    CommandException = RuntimeError
-    TaskOptionsError = ValueError
 
 DEFINITION = "Create_Liable_Summary_v4"
 STOCK = "{OverageUnits} * (IF(ISNULL({CmtNetUnitRate}) , {NetUnitRate} , {CmtNetUnitRate}))"
 PATCHED = "{OverageUnits} * (IF({CmtNetUnitRate} != null , {CmtNetUnitRate} , {NetUnitRate}))"
-_STATUS = re.compile(r"<status>(\w+)</status>")
 
 
-class PatchLiableSummaryDpe(BaseSalesforceTask):
+class PatchLiableSummaryDpe(DpeDefinitionTask):
+    definition = DEFINITION
     task_docs = __doc__
     task_options = {
         "dry_run": {
@@ -52,10 +40,7 @@ class PatchLiableSummaryDpe(BaseSalesforceTask):
 
     def _run_task(self):
         dry_run = option_flag(self.options.get("dry_run"), "dry_run", TaskOptionsError)
-        username = getattr(self.org_config, "username", None)
-        if not username:
-            raise TaskOptionsError("No target org username available for the retrieve and deploy.")
-        self._username = username
+        self._require_username()
         with tempfile.TemporaryDirectory(prefix="liable-dpe-") as tmp:
             bundle = self._retrieve(Path(tmp) / "retrieved")
             if bundle is None:
@@ -101,37 +86,9 @@ class PatchLiableSummaryDpe(BaseSalesforceTask):
             self._verify(Path(tmp) / "check")
             self.logger.info(f"{DEFINITION}: overage amount uses != null (todo 047); status Active.")
 
-    def _sf(self, args):
-        return subprocess.run(["sf", *args, "--target-org", self._username, "--json"],
-                              capture_output=True, text=True)
-
-    def _retrieve(self, target: Path):
-        """The retrieved bundle directory (holding package.xml), or None when the org has no such definition."""
-        result = self._sf(["project", "retrieve", "start", "--metadata", f"BatchCalcJobDefinition:{DEFINITION}",
-                           "--target-metadata-dir", str(target), "--unzip", "--wait", "10"])
-        if result.returncode != 0:
-            raise CommandException(f"Retrieving {DEFINITION} failed: {sf_error_detail(result)}")
-        # A missing component is not a failure: sf exits 0 and writes only package.xml, with a
-        # "cannot be found" message [Measured: 2026-12-07, sf 2.160, 264 scratch org].
-        files = list(target.rglob(f"{DEFINITION}.batchCalcJobDefinition"))
-        return files[0].parent.parent if files else None
-
     @staticmethod
     def _definition_file(bundle: Path) -> Path:
-        return bundle / "batchCalcJobDefinitions" / f"{DEFINITION}.batchCalcJobDefinition"
-
-    @staticmethod
-    def _status(text: str) -> str:
-        found = _STATUS.findall(text)
-        if len(found) != 1:
-            raise CommandException(f"{DEFINITION}: expected one <status> element, found {len(found)}.")
-        return found[0]
-
-    def _deploy(self, bundle: Path, source: Path, text: str, step: str):
-        source.write_text(text, encoding="utf-8")
-        result = self._sf(["project", "deploy", "start", "--metadata-dir", str(bundle), "--wait", "10"])
-        if result.returncode != 0:
-            raise CommandException(f"{DEFINITION} {step} deploy failed: {sf_error_detail(result)}")
+        return bundle / DEFINITION_FOLDER / f"{DEFINITION}.batchCalcJobDefinition"
 
     def _restore(self, bundle: Path, source: Path, original: str):
         """Put the stock definition back, active, after the patch deploy failed on a deactivated definition."""

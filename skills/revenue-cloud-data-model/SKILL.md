@@ -10,7 +10,7 @@ metadata:
   area: knowledge
   title: "Revenue Cloud Data Model"
   router: "Understand RLM objects/relationships"
-  version: "2.2.2"
+  version: "2.3.0"
   min_door: "knowledge"
   full_doors: "workstation"
 ---
@@ -60,7 +60,7 @@ resource-wide default.
 
 ## Quick Rules
 
-1. Use `scripts/ai/query_erd.py` to query object details on demand.
+1. Look up object details on demand with the skill's own `query_erd.py` (**Querying the Data Model**).
 2. Load per-domain files (e.g., `references/domains/pricing.md`) for detailed field/relationship info.
 3. Cross-domain FKs are documented in `references/cross-domain-relationships.md`.
 4. Product2 is the central object — most domains reference it.
@@ -177,15 +177,16 @@ For cross-domain FK mappings: [cross-domain-relationships.md](references/cross-d
 
 ## Querying the Data Model
 
-Use `scripts/ai/query_erd.py` for targeted lookups across the Revenue Cloud baseline and Contracts CLM extension:
+The lookup and its data are in this skill's folder; it needs Python only, no org and no clone. `<skill_dir>` is the folder
+this `SKILL.md` is in. It covers the Revenue Cloud baseline and the Contracts CLM extension:
 
 ```bash
-python scripts/ai/query_erd.py describe Product2         # fields, relationships, domain
-python scripts/ai/query_erd.py relationships Product2     # all objects linked to/from Product2
-python scripts/ai/query_erd.py domain Billing             # all objects in a domain
-python scripts/ai/query_erd.py path Product2 Invoice      # relationship path between two objects
-python scripts/ai/query_erd.py search "usage"             # fuzzy object/field search
-python scripts/ai/query_erd.py stats                      # domain counts summary
+python3 "<skill_dir>/scripts/_shared/query_erd.py" describe Product2  # fields, relationships, domain
+python3 "<skill_dir>/scripts/_shared/query_erd.py" relationships Product2  # all objects linked to/from Product2
+python3 "<skill_dir>/scripts/_shared/query_erd.py" domain Billing  # all objects in a domain
+python3 "<skill_dir>/scripts/_shared/query_erd.py" path Product2 Invoice  # relationship path between two objects
+python3 "<skill_dir>/scripts/_shared/query_erd.py" search "usage"  # fuzzy object/field search
+python3 "<skill_dir>/scripts/_shared/query_erd.py" stats  # domain counts summary
 ```
 
 For live org introspection, use the Salesforce DX MCP `run_soql_query` tool.
@@ -209,12 +210,12 @@ This skill is read-only reference; it writes nothing to an org.
 
 - `python tests/test_erd_doc_counts.py` passes: the headline counts and every per-domain count in this
   skill and `references/domains/*.md` equal `docs/erds/erd-data.json`.
-- A named object or field resolves: `python scripts/ai/query_erd.py describe <Object>` lists it. A custom
+- A named object or field resolves: `query_erd.py describe <Object>` lists it. A custom
   `__c` field is never in the ERD; check it with `sf sobject describe --sobject <Object> --target-org <sf_alias_or_username>`.
 - Before writing SOQL or a data plan from this skill, describe the object in the target org: the
   ERD is the platform schema of one release and a feature-gated object may be absent.
 - A claim about a relationship cites the domain file or `references/cross-domain-relationships.md`, and a
-  count quoted in prose matches `python scripts/ai/query_erd.py stats` for the same scope.
+  count quoted in prose matches `query_erd.py stats` for the same scope.
 
 ## Source Data
 
@@ -230,7 +231,5 @@ This skill is read-only reference; it writes nothing to an org.
   absolute. `--patch` never deletes a field, so the ERD-side ones stay. Trust the generated report over
   any count quoted in prose.
 - `scripts/erd/schema_diff/{260,262,264}-schema.json` — fresh-org schema snapshots, **one committed per release**; 264 is the current one. Field metadata in these files is a **dict keyed by field name**, not a list — an accessor written for a list returns `None` for every field and any check built on it silently passes
-- ⚠ **The second-org cross-validation is not a committed artifact**, and the committed 2026-11-29 capture is one
-  build with no second-org check. To cross-validate it, extract a second org
-  **of the same release** with **neither** `--objects` nor `--all-objects`, and diff; steps and internal-only sources:
-  `references/release-history.md`
+- ⚠ The committed 2026-11-29 capture is one build with **no second-org check**. How to cross-validate it, and
+  internal-only sources: `references/release-history.md`

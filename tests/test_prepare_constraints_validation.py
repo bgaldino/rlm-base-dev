@@ -83,7 +83,20 @@ check("no other model folder is shipped for mfg", folders("mfg") == {"genSet", "
 check("only the two retained qb models are shipped",
       set(qb_models.values()) == {"Server2_V1", "QuantumBitBundle_V1"}, repr(qb_models))
 check("the two manufacturing models are shipped",
-      set(mfg_models.values()) == {"GeneratorSet_V1", "Fuel_Cell_V1"}, repr(mfg_models))
+      set(mfg_models.values()) == {"RLM_MFG_GeneratorSet_V1", "RLM_MFG_Fuel_Cell_V1"}, repr(mfg_models))
+
+# One folder, one model name. When the set's ApiName and the version's DeveloperName disagree, import_cml
+# writes the one and then can't find the other. The import doesn't read the other columns.
+NAME_COLUMNS = {"ExpressionSet.csv": "ApiName", "ExpressionSetConstraintObj.csv": "ExpressionSet.ApiName",
+                "ExpressionSetDefinitionContextDefinition.csv": "ExpressionSetApiName",
+                "ExpressionSetDefinitionVersion.csv": "ExpressionSetDefinition.DeveloperName"}
+for folder, version in {**qb_models, **mfg_models}.items():
+    names = {}
+    for name, column in NAME_COLUMNS.items():
+        with (REPO / folder / name).open(encoding="utf-8-sig", newline="") as handle:
+            names[name] = {row[column] for row in csv.DictReader(handle)}
+    check(f"{folder}: every file names the model of {version}",
+          all(found == {version.removesuffix("_V1")} for found in names.values()), repr(names))
 
 qb_steps = check_group("qb", QB, qb_models)
 mfg_steps = check_group("mfg", MFG, mfg_models)

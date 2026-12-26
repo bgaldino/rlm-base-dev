@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Pretty-print one BRE Expression Set: version → steps → params/variables (read-only).
+r"""Pretty-print one BRE Expression Set: version → steps → params/variables (read-only).
 
 Renders the Connect GET in **execution order** — steps sorted by their
 per-parent ``sequenceNumber``, children nested under their ``parentStep`` — NOT
@@ -23,7 +23,11 @@ labels*.
 
 Auth is delegated to the ``sf`` CLI (see ``_client.py``) — no tokens handled
 here. ``--target-org`` is the *SF CLI* alias, never the CCI alias. Read-only.
-Pinned to Release 262 / v67.0.
+
+Org access: reads.
+
+Exit codes: 0 printed, also when ``--labels`` could not read the labels, which a warning says; 1 another call failed,
+or the org has no such set or version; 2 wrong options, no ``sf`` CLI, or no connection or sign-in to the org.
 
 Usage
 -----
@@ -54,8 +58,10 @@ from scripts.expression_sets._client import (  # noqa: E402
     ExpressionSetClientError,
     Transport,
     eprint,
+    exit_code,
 )
 from scripts.expression_sets._guards import relabel_command, select_version  # noqa: E402
+from scripts.expression_sets._options import OneOrg  # noqa: E402
 from scripts.expression_sets._payload import unescape_value  # noqa: E402
 from scripts.expression_sets._resolve import (  # noqa: E402
     ResolveError,
@@ -137,7 +143,7 @@ def _order_steps(steps: List[dict]) -> List[dict]:
 
 def _fetch_labels(
     version: dict, es_id: str, target_org: str, api_version: str
-) -> Dict[str, Optional[str]]:
+) -> Optional[Dict[str, Optional[str]]]:
     """Join Tooling step labels for a version, keyed by step ``name``.
 
     Resolves the Tooling ``ExpressionSetDefinitionVersion`` by the **stable**
@@ -146,7 +152,7 @@ def _fetch_labels(
     rewrites in place, so a set that has ever been Connect-mutated (including one
     whose labels were just auto-restored) would otherwise resolve 0 rows. Falls back
     to the ``apiName``/``DeveloperName`` lookup only if the 9QA can't be resolved.
-    Returns ``{}`` (and warns) if the Tooling read fails — labels are an enrichment,
+    Returns ``None`` (and warns) if the Tooling read fails — labels are an enrichment,
     never a reason to fail a read-only describe.
     """
     transport = Transport(target_org=target_org, api_version=api_version, logger=eprint)
@@ -162,16 +168,16 @@ def _fetch_labels(
             if not version_api_name:
                 eprint(f"Warning: cannot resolve definition for labels ({exc}); "
                        "showing names only.")
-                return {}
+                return None
             eprint(f"Warning: falling back to unstable ApiName label lookup ({exc}).")
         esdv = resolve_esdv(
             transport, es_def_id=es_def_id, version_number=version_number,
             version_api_name=version_api_name,
         )
         metadata = fetch_metadata(transport, esdv["Id"])
-    except ToolingError as exc:
+    except (ExpressionSetClientError, ToolingError) as exc:
         eprint(f"Warning: could not read Tooling labels ({exc}); showing names only.")
-        return {}
+        return None
     return step_labels(metadata)
 
 
@@ -194,11 +200,10 @@ def _print_params(step: dict, indent: str):
 
 
 def main(argv=None) -> int:
-    parser = argparse.ArgumentParser(
-        description="Pretty-print a BRE Expression Set in execution order. Read-only.",
-    )
+    parser = argparse.ArgumentParser(description=__doc__,
+                                     formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument(
-        "--target-org", required=True,
+        "--target-org", action=OneOrg, required=True,
         help="SF CLI alias/username (e.g. rlm-base__beta) — NOT the CCI alias.",
     )
     ident = parser.add_mutually_exclusive_group(required=True)
@@ -234,7 +239,7 @@ def main(argv=None) -> int:
         version = _pick_version(definition, row)
     except (ExpressionSetClientError, ResolveError) as exc:
         eprint(f"Error: {exc}")
-        return 1
+        return exit_code(exc)
 
     steps = [s for s in (version.get("steps") or []) if isinstance(s, dict)]
     variables = [v for v in (version.get("variables") or []) if isinstance(v, dict)]
@@ -243,11 +248,14 @@ def main(argv=None) -> int:
     # Tooling label join (opt-in): the Connect GET has no `label`; enrich from
     # the Tooling Metadata. A step is "drift" when its label is missing or equals
     # the spaceless name (Connect-created / Connect-clobbered).
-    labels: Dict[str, Optional[str]] = {}
+    # Labels that could not be read say nothing about drift.
+    labels: Optional[Dict[str, Optional[str]]] = None
     if args.labels:
         labels = _fetch_labels(version, es_id, args.target_org, args.api_version)
 
     def _drift(step_name):
+        if labels is None:
+            return None
         label = labels.get(step_name)
         return not label or label == step_name
 
@@ -260,7 +268,7 @@ def main(argv=None) -> int:
                 {"sequenceNumber": s.get("sequenceNumber"), "name": s.get("name"),
                  "parentStep": s.get("parentStep"), "stepType": s.get("stepType"),
                  "actionType": _action_type(s), "depth": s.get("_depth", 0),
-                 **({"label": labels.get(s.get("name")),
+                 **({"label": (labels or {}).get(s.get("name")),
                      "labelDrift": _drift(s.get("name"))} if args.labels else {})}
                 for s in ordered
             ],
@@ -268,7 +276,8 @@ def main(argv=None) -> int:
                           for v in variables],
         }
         if args.labels:
-            payload["labelDriftCount"] = sum(1 for s in ordered if _drift(s.get("name")))
+            payload["labelDriftCount"] = (
+                None if labels is None else sum(1 for s in ordered if _drift(s.get("name"))))
         print(json.dumps(payload, indent=2))
         return 0
 
@@ -286,7 +295,7 @@ def main(argv=None) -> int:
         seq = s.get("sequenceNumber", "?")
         marker = "└─ " if depth else ""
         step_name = s.get("name")
-        if args.labels:
+        if labels is not None:
             label = labels.get(step_name)
             drift = " ⚠ no label" if _drift(step_name) else ""
             shown = label if (label and label != step_name) else step_name
@@ -299,7 +308,7 @@ def main(argv=None) -> int:
         if args.params:
             _print_params(s, indent)
 
-    if args.labels:
+    if labels is not None:
         drifted = [s.get("name") for s in ordered if _drift(s.get("name"))]
         if drifted:
             print(f"\n  ⚠ {len(drifted)} step(s) have no readable label "

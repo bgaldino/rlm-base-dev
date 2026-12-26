@@ -17,7 +17,7 @@ scratch_data (Account, Contact, BillingAccount)
             │       LegalEntity (Upsert on Name; qb-tax owns it), TaxPolicy, TaxTreatment, TaxEngine,
             │       TaxEngineProvider (NamedCredential Readonly)
             │       │
-            │       └──→ qb-billing (16 object entries, 3 passes)
+            │       └──→ qb-billing (18 object entries, 4 passes)
             │               AccountingPeriod, LegalEntity (Readonly, created by qb-tax), BillingPolicy,
             │               treatments, PaymentTerm, GL accounts and assignment rules,
             │               PaymentRetryRuleSet/Rule
@@ -93,5 +93,5 @@ LegalEntity sits under qb-tax, its owner, and goes after qb-billing, whose Legal
 | Family | Plans | Notes |
 |--------|-------|-------|
 | Q3 | q3-pcm, q3-pricing, q3-billing, q3-dro, q3-tax, q3-rating, q3-rating-entitlements, q3-rates | A second product line, loaded on top of qb when `qb` and `q3` are both on; mirrors qb plan shapes, and each plan runs after its qb counterpart (q3-multicurrency was split into q3-pcm + q3-pricing). q3-tax and q3-billing only map the q3 products onto qb-tax/qb-billing policies, and q3-dro only sets their decomposition scope (todo 210) |
-| Manufacturing | mfg-aaf, mfg-billing, mfg-configflow, mfg-dro, mfg-guidedselling, mfg-pcm, mfg-pricing, mfg-rebates, mfg-tax | **9 plans, 5 wired** — mfg-pcm, mfg-pricing, mfg-tax, mfg-billing and mfg-dro load with the `mfg` flag (off by default), after the qb and q3 plans of the same kind; no task loads the other four. `mfg-multicurrency` was removed for being unwired with zero-byte CSVs, and `mfg-constraints-p` and `mfg-constraints-prc` because the build imports the constraint models from `datasets/constraints/mfg/` |
+| Manufacturing | mfg-aaf, mfg-billing, mfg-configflow, mfg-dro, mfg-guidedselling, mfg-guidedselling-products, mfg-pcm, mfg-pricing, mfg-rebates, mfg-tax | **10 plans, 8 wired** — mfg-pcm, mfg-pricing, mfg-tax, mfg-billing and mfg-dro load with the `mfg` flag (off by default), after the qb and q3 plans of the same kind; mfg-guidedselling-products loads in step 25 with `mfg_guidedselling` (off by default, needs `guidedselling`, `mfg` and `index_and_search`), after mfg-pcm and before mfg-dro and the search index build; mfg-aaf then loads with the `mfg_aaf` flag (off by default); mfg-rebates loads last, with `mfg_rebates` (off by default, needs `mfg_core` and `analytics`), after the calculation job its rebate type looks up; no task loads the other two. `mfg-multicurrency` was removed for being unwired with zero-byte CSVs, and `mfg-constraints-p` and `mfg-constraints-prc` because the build imports the constraint models from `datasets/constraints/mfg/` |
 | Procedure Plans | procedure-plans | Depends on expression sets metadata, not on QB data |

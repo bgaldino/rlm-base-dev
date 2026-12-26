@@ -141,6 +141,11 @@ Never import one as `scripts.<name>`. Python then loads a second copy, and Cumul
 in one process, so `except SfTokenError` in one task misses the error the other copy of `sf_token`
 raises. `scripts/ai/check_helper_imports.py` fails the gate on the import forms its docstring lists.
 
+A task may import a script that lives in a skill (`skills/<skill>/scripts/`), as `rlm_empty_recycle_bin.py` does:
+put that folder on the path in the same way. The other direction is not allowed: a skill can be installed without
+`tasks/`. Such a script puts generated copies of its helpers first on the path. The process still holds one copy
+of each helper, the one imported first, and the gate keeps the copies equal to `scripts/`.
+
 ---
 
 ## Task Options
@@ -191,6 +196,9 @@ What the helpers do with each shape:
 | `option_text` | unset (`None`) | stripped | the value `"0"` | refused | a list, tuple, set or dict |
 | `option_flag` | `default` (False unless given) | stripped | False; any int is its truth value (`2` and `-1` True), as in `process_bool_arg` | refused | text outside CumulusCI's `process_bool_arg` words (true/false, yes/no, y/n, on/off, 1/0), e.g. `"maybe"` or `"2"` |
 | `requested_names` | no names (`[]`; so is `[]`) | each name stripped | refused | flattened, split on commas, de-duplicated | an int, an all-blank list, or a list item that is not a string (`- ~`, `- [A, B]`) |
+
+`empty_recycle_bin` does not read its `objects` and `exclude` with `requested_names`: it refuses a blank value and an
+empty list, because "no names" would purge every object, or keep none.
 
 Don't hand-roll a boolean parse (`str(v).lower() == "true"` misreads `" true "` and
 `["true"]`), and don't write an offline `process_bool_arg` fallback: `option_flag`
@@ -354,6 +362,9 @@ fails on any other read of `project__package__api_version` in `tasks/`.
 CCI and `sf` CLI use different org registries with different alias formats.
 Getting this wrong causes "org not found" or "auth failed" errors.
 
+**Never pass `access_token` to an `sf` CLI command:** it fails auth, and it leaks the secret through logs and shell
+history.
+
 ### Resolving the org for `sf` CLI subprocess calls
 
 ```python
@@ -479,6 +490,10 @@ tasks:
 
 | Module | Classes | Purpose |
 |--------|---------|---------|
+| `rlm_aaf_load.py` | `LoadAAFData` | Loads mfg-aaf: moves its quarters to the current one and resolves the parent records first, compares every value it sent with the org after |
+| | `ExtractAAFData` | Extracts mfg-aaf; stops when there are no facts or one has no category code |
+| `rlm_checked_load.py` | `CheckedLoadSFDMUData` | Base for a load that stops first on a missing or doubled name, and compares the columns the plan writes with the org after |
+| `rlm_rebates_load.py` | `LoadRebatesData` | Loads mfg-rebates with those checks: stops when the calculation job is not on the org |
 | `rlm_sfdmu.py` | `LoadSFDMUData`, `ExtractSFDMUData`, `DeleteSFDMUData`, `TestSFDMUIdempotency` | SFDMU data operations |
 | `rlm_extend_stdctx.py` | `ExtendStandardContext` | Extend standard context definitions |
 | `rlm_context_service.py` | `ManageContextDefinition` | Context definition management via Connect API |
@@ -491,7 +506,7 @@ tasks:
 | `rlm_configure_pricing_recipe_table_mappings.py` | `ConfigurePricingRecipeTableMappings` | PricingRecipeTableMapping ensure/list operations via Tooling API |
 | `rlm_ux_assembly.py` | `AssembleAndDeployUX` | Thin CCI wrapper over `scripts/ux/` (UX assembly + deploy; drift tooling is `scripts/ux/ux_tool.py`, not a task) |
 | `rlm_quote_to_cash.py` | `VerifyQuoteToCash` | Thin wrapper over `cli quote-to-cash` in the Transaction Data Harness (opt-in; writes records) |
-| `rlm_empty_recycle_bin.py` | `EmptyRecycleBin` | Thin wrapper over `scripts/recycle_bin/empty_recycle_bin.py` (Recycle Bin preview; purges only with `execute: true`, which the flow `purge_recycle_bin`, build step 35, passes; non-fatal by default) |
+| `rlm_empty_recycle_bin.py` | `EmptyRecycleBin` | Thin wrapper over `skills/cci-orchestration/scripts/empty_recycle_bin.py` (Recycle Bin preview; purges only with `execute: true`, which the flow `purge_recycle_bin`, build step 35, passes; non-fatal by default) |
 | `rlm_stamp_commit.py` | `StampGitCommit` | Git commit stamping into org |
 | `rlm_validate_setup.py` | `ValidateSetup` | Local environment validation |
 | `rlm_access_report.py` | `ReportOrgAccess` | Read-only: what the org offers and the users hold against what the flows assign (`report_org_access`; logic in `access_catalog.py`, guide `docs/references/org-access-report.md`) |
@@ -523,12 +538,13 @@ tasks:
 | `rlm_bre.py` | `ExportBRE` | BRE Rule Library export (SOQL → CSV + metadata retrieve) |
 | `rlm_manage_fulfillment_scope_cnfg.py` | `ManageFulfillmentScopeCnfg` | CustomFulfillmentScopeCnfg CRUD via Tooling API |
 | `rlm_billing.py` | `CreateSequencePolicies` | Create/configure billing sequence policies via Connect API |
-| `rlm_currency.py` | `UpdateCurrencyRatesCsv`, `UpdateCurrencyRates` | Fetch live USD rates and update the qb-pricing `CurrencyType.csv`, or patch `CurrencyType.ConversionRate` in a running org |
+| `rlm_currency.py` | `UpdateCurrencyRatesCsv`, `UpdateCurrencyRates` | Fetch live USD rates into the qb, q3 and mfg rate files and recalculate their converted amounts, or patch `CurrencyType.ConversionRate` in a running org |
 | `rlm_enable_timeline.py` | `EnableTimeline` | Enable Timeline for RLM objects |
 | `rlm_enable_clm_context_service.py` | `EnableClmContextService` | Robot wrapper: turn on Context Service for Salesforce Contracts (CLM General Settings) when `clm` is on |
 | `rlm_expression_set_connect.py` | `ExportExpressionSet`, `ApplyExpressionSetOverlay`, `ImportExpressionSet`, `DeleteExpressionSet`, `ValidateExpressionSet` | Expression set export, overlay, import, delete and validation via the BRE Connect API (`expression_set_schema.py` holds the validation types) |
 | `rlm_activate_agents.py`, `rlm_deactivate_agents.py`, `rlm_publish_agents.py`, `rlm_test_agents.py`, `rlm_agents_common.py` | `ActivateAgents`, `DeactivateAgents`, `PublishAgents`, `TestAgents` | Agentforce agent publish, activate, deactivate and CLI Testing Center runs through `sf agent`; `rlm_agents_common.py` holds the shared discovery and JSON-envelope helpers |
 | `rlm_activate_rates.py` | `ActivateRateCardEntries` | Activate rate card entries |
+| `rlm_dpe_definition.py` | `DpeDefinitionTask`, `DeployDpeBundle` | Base for a task that changes a Data Processing Engine definition, and the deploy of a bundle that holds one: leaves one on the org as it is and warns when it differs; on request replaces it, and puts the org's own back if that fails |
 | `rlm_patch_liable_summary_dpe.py` | `PatchLiableSummaryDpe` | Patch the org's `Create_Liable_Summary_v4` overage expression (deactivate, deploy, reactivate, read back) |
 | `rlm_configure_core_pricing_setup.py`, `rlm_configure_product_discovery_settings.py` | `ConfigureCorePricingSetup`, `ConfigureProductDiscoverySettings` | Robot wrappers for the Pricing Setup default procedure and the Product Discovery default catalog |
 | `rlm_configure_search_index.py`, `rlm_rebuild_search_index.py` | `ConfigureSearchIndex`, `RebuildSearchIndex`, `CheckSearchIndexReadiness` | PCM search index configure, rebuild and readiness check via the Connect API |

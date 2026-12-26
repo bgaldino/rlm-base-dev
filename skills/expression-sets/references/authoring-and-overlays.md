@@ -193,9 +193,9 @@ carry. Rule of thumb: if a name appears as a step's `output` param, it belongs
 
 `validate_overlay` enforces this: any `addVariables[].name` that collides
 with an `addSteps` step-output variable is a hard error, caught at authoring
-time instead of at apply. (This is one of the deliberate divergences the toolkit
-copy of the validator, `scripts/expression_sets/_schema.py`, carries over the
-frozen `tasks/` copy.)
+time instead of at apply. The toolkit, the CCI apply tasks,
+`activate_and_deploy_expression_sets` and the offline `validate_expression_set`
+all run this check.
 
 ---
 
@@ -262,7 +262,8 @@ relabel cycle and a final `IsActive=True` readback [Measured]. A removal the ser
 (`Assignment` leaves a `SetNetUnitPriceforLastTransactionPricing` as the last step of its
 `ListContainer`, INVALID_INPUT) on a version that was inactive beforehand ends with the version
 still inactive and a loud "not reactivated" banner, never a silently stale or half-active
-version [Measured].
+version [Measured]. The overlay pre-check now refuses that removal too, before any write: it
+leaves the group with only its list filter [Repo: `scripts/expression_sets/_schema.py`].
 
 Before removing a step: check what consumes its **outputs** and whether any
 **filter/`ListGroup` selecting its target subset** is left orphaned; if so,

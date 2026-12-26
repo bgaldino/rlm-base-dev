@@ -15,8 +15,8 @@ at::
 among the ACTIVE versions whose date window covers now, the highest ``Rank`` (264
 object reference); among null Ranks, the earliest created (measured on 264). The
 tool notes when the version that runs is not the highest-numbered one. Several versions can
-be active at once and only one runs, so editing any other changes no price (todo
-pack 175: a constant written into ``_V1`` of a four-version chain changed nothing;
+be active at once and only one runs, so editing any other changes no price (measured:
+a constant written into ``_V1`` of a four-version chain changed nothing;
 written into the version that ran it changed every price). ``--version-api-name``
 targets another version explicitly, with a warning when it is not the executing one.
 
@@ -35,7 +35,7 @@ a failed edit must not take a live procedure offline. An inactive target version
 stays inactive.
 
 **Checks.** ``ProcedurePlanDefinitionVersion.IsActive`` is read before and after
-the run (an inactive plan is silently skipped at pricing time — todo pack 170),
+the run (an inactive plan is silently skipped at pricing time),
 and the formula is read back after the run; a mismatch, or a plan the run left
 inactive, exits 1.
 
@@ -45,7 +45,13 @@ prints the change and the lifecycle it would run, and writes nothing.
 
 Quick Rule 8 — try it on a disposable clone first; edit a shipped procedure only
 as an intentional, approved change. ``--target-org`` is the *SF CLI* alias, never
-the CCI alias. Pinned to Release 264 / v68.0.
+the CCI alias.
+
+Org access: writes.
+
+Exit codes: 0 set, submitted (``--no-wait``), already so, shown or previewed; 1 refused, a call failed, the org has
+no such set, version or step, or the read-back does not match; 2 wrong options, no ``sf`` CLI, or no connection or
+sign-in to the org. A connection or sign-in lost after a write was sent gives 1.
 
 Usage
 -----
@@ -73,6 +79,7 @@ from scripts.expression_sets._client import (  # noqa: E402
     ExpressionSetClientError,
     Transport,
     eprint,
+    exit_code,
     soql_literal,
 )
 from scripts.expression_sets._lifecycle import LifecycleEngine, LifecycleError  # noqa: E402
@@ -81,6 +88,7 @@ from scripts.expression_sets._guards import (  # noqa: E402
     null_rank_reactivation_refusal,
     rank_order_warning,
 )
+from scripts.expression_sets._options import OneOrg  # noqa: E402
 from scripts.expression_sets._resolve import (  # noqa: E402
     ResolveError,
     list_versions,
@@ -285,12 +293,9 @@ def read_plan_states(engine: LifecycleEngine, es_def_id: str) -> Dict[str, Optio
 
 
 def main(argv=None) -> int:
-    parser = argparse.ArgumentParser(
-        description="Set one step's formula on one version of a BRE Expression Set "
-                    "via the Tooling Metadata PATCH. MUTATING (preview by default; "
-                    "--confirm to apply; --show to read only).",
-    )
-    parser.add_argument("--target-org", required=True,
+    parser = argparse.ArgumentParser(description=__doc__,
+                                     formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--target-org", action=OneOrg, required=True,
                         help="SF CLI alias/username (e.g. rlm-base__beta) — NOT the CCI alias.")
     parser.add_argument("--expression-set", dest="es_api_name", required=True,
                         help="ExpressionSetDefinition DeveloperName.")
@@ -423,7 +428,7 @@ def main(argv=None) -> int:
     except (ExpressionSetClientError, ResolveError, LifecycleError, ToolingError,
             StepFormulaError, ValueError) as exc:  # ValueError: an unreadable version date
         eprint(f"\nFAILED: {exc}")
-        return 1
+        return exit_code(exc, transport)
 
     if preview:
         eprint("\n[preview] No mutation performed. Re-run with --confirm to apply.")

@@ -153,6 +153,68 @@ rules:
       The manufacturing templates go in the template library that docgen creates, and the proposal reads
       its quote with two data mappers that ship with docgen. Turn docgen on, or turn mfg_docgen off.
 
+  - id: mfg-aaf-needs-mfg
+    severity: error
+    when: {mfg_aaf: true}
+    needs: {mfg: true, mfg_core: true}
+    # Where it fails without mfg_core. Without mfg nothing fails: the org gets a forecast set with no data.
+    fails_at: prepare_manufacturing/deploy_post_manufacturing_aaf_fields
+    basis: derived
+    message: >-
+      Account forecasting is turned on, and its objects opened to the build user, by mfg_core. Its data
+      names products and categories that mfg loads. Turn mfg and mfg_core on, or turn mfg_aaf off.
+
+  - id: mfg-rebates-needs-mfg-core
+    severity: error
+    when: {mfg_rebates: true}
+    needs: {mfg_core: true}
+    fails_at: prepare_manufacturing/deploy_post_manufacturing_rebates
+    basis: derived
+    message: >-
+      The Rebates setting and the build user's access to the rebate objects ship with mfg_core.
+      Turn mfg_core on, or turn mfg_rebates off.
+
+  - id: mfg-rebates-needs-analytics
+    severity: error
+    when: {mfg_rebates: true}
+    needs: {analytics: true}
+    fails_at: prepare_manufacturing/deploy_post_manufacturing_rebates
+    basis: decided
+    message: >-
+      The rebate calculation job runs on CRM Analytics and needs Data Pipelines, which analytics turns on.
+      Turn analytics on, or turn mfg_rebates off.
+
+  - id: mfg-guidedselling-needs-guidedselling
+    severity: error
+    when: {mfg_guidedselling: true}
+    needs: {guidedselling: true}
+    fails_at: prepare_guidedselling/deploy_post_manufacturing_guidedselling
+    basis: derived
+    message: >-
+      Both manufacturing guided selling scripts embed the integration script that guidedselling deploys.
+      Turn guidedselling on, or turn mfg_guidedselling off.
+
+  - id: mfg-guidedselling-needs-mfg
+    severity: error
+    when: {mfg_guidedselling: true}
+    needs: {mfg: true}
+    # Nothing fails there: without mfg the load finds none of its products, sets nothing and passes.
+    fails_at: prepare_guidedselling/insert_mfg_guidedselling_products_data
+    basis: derived
+    message: >-
+      The guided selling fields are set on generators and chemicals that mfg loads.
+      Turn mfg on, or turn mfg_guidedselling off.
+
+  - id: mfg-guidedselling-needs-search
+    severity: error
+    when: {mfg_guidedselling: true}
+    needs: {index_and_search: true}
+    fails_at: prepare_guidedselling/configure_search_index
+    basis: decided
+    message: >-
+      Guided selling reads product fields only with product search on, so every answer would find no product.
+      Turn index_and_search on, or turn mfg_guidedselling off.
+
   # ── Warnings: printed, and the build goes on ───────────────────────────────
   - id: portal-needs-billing
     severity: warning

@@ -120,7 +120,7 @@ foundations:
 
     - id: revenue-cloud-data-model
       path: skills/revenue-cloud-data-model/SKILL.md
-      version: "2.2.2"
+      version: "2.3.0"
       min_door: "knowledge"
       full_doors: "workstation"
       purpose: "Revenue Cloud object/field schema reference; backed by erd-data.json"
@@ -593,7 +593,7 @@ foundations:
 
     - id: cci-orchestration
       path: skills/cci-orchestration/SKILL.md
-      version: "2.2.0"
+      version: "2.3.0"
       min_door: "knowledge"
       full_doors: "build"
       purpose: "CumulusCI tasks/flows/feature-flag patterns"
@@ -603,6 +603,7 @@ foundations:
         - skills/cci-orchestration/references/custom-task-authoring.md
         - skills/cci-orchestration/references/org-cleanup.md
         - skills/cci-orchestration/references/project-configuration.md
+        - skills/cci-orchestration/references/recycle-bin.md
       provenance: hand-authored + auto-generated reference
       auto_generated_subfiles:
         - skills/cci-orchestration/references/tasks-reference.md

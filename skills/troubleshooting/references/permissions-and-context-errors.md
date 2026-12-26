@@ -43,7 +43,7 @@ user can't read, so a missing field there is not proof the field doesn't exist.
 **Fix:** a Description edit does NOT recalculate an Updated group. A component change
 does: `recalculate_permission_set_groups` with `force_recalc: true` adds and removes an
 empty probe permission set (`RLM_PSG_Recalc_Probe`) and, with `verify_fields`, fails if
-the fields are still absent. The build runs it for `RLM_RCB` as `prepare_billing` step 19
+the fields are still absent. The build runs it for `RLM_RCB` as `prepare_billing` step 20
 (`recalculate_billing_psg_after_settings`); on an older org, run that task once. The
 empty `RLM_PSG_Recalc_Probe` permission set it creates stays in the org by design: it
 grants nothing and is safe to leave (or delete; the task recreates it).

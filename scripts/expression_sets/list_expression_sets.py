@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""List BRE Expression Sets in an org, one row per set (read-only).
+r"""List BRE Expression Sets in an org, one row per set (read-only).
 
 Surfaces the Revenue Cloud **type taxonomy** for every expression set: the
 ``interfaceSourceType`` (PricingProcedure / DiscoveryProcedure / RatingProcedure
@@ -10,7 +10,12 @@ procedure is this, and which version is live?".
 
 Auth is delegated to the ``sf`` CLI (see ``_client.py``) — no tokens are handled
 here. ``--target-org`` is the *SF CLI* alias (e.g. ``rlm-base__beta``),
-never the CCI alias. Read-only: never mutates. Pinned to Release 262 / v67.0.
+never the CCI alias. Read-only: never mutates.
+
+Org access: reads.
+
+Exit codes: 0 listed, also when nothing matches; 1 a call failed; 2 wrong options, no ``sf`` CLI, or no connection or
+sign-in to the org.
 
 Usage
 -----
@@ -39,14 +44,16 @@ from scripts.expression_sets._client import (  # noqa: E402
     DEFAULT_API_VERSION,
     ExpressionSetClientError,
     eprint,
+    exit_code,
 )
+from scripts.expression_sets._options import OneOrg  # noqa: E402
 from scripts.expression_sets._resolve import (  # noqa: E402
     list_expression_sets,
     list_versions,
 )
 
 
-def _print_grouped(rows, show_versions, target_org, api_version):
+def _print_grouped(rows):
     if not rows:
         print("(no expression sets found)")
         return
@@ -62,27 +69,17 @@ def _print_grouped(rows, show_versions, target_org, api_version):
             usage = r.get("usageType") or "-"
             sub = f"/{r['usageSubtype']}" if r.get("usageSubtype") else ""
             print(f"    - {r.get('developerName')}   usage={usage}{sub}   id={r.get('id')}")
-            if show_versions:
-                try:
-                    versions = list_versions(
-                        r["id"], target_org=target_org, api_version=api_version
-                    )
-                except ExpressionSetClientError as exc:
-                    eprint(f"      (could not list versions: {exc})")
-                    versions = []
-                for v in versions:
-                    active = " [ACTIVE]" if v.get("IsActive") else ""
-                    print(f"        v{v.get('VersionNumber')}: {v.get('ApiName')}{active}")
+            for v in r.get("versions") or []:
+                active = " [ACTIVE]" if v.get("IsActive") else ""
+                print(f"        v{v.get('VersionNumber')}: {v.get('ApiName')}{active}")
         print()
 
 
 def main(argv=None) -> int:
-    parser = argparse.ArgumentParser(
-        description="List BRE Expression Sets with their Revenue Cloud type "
-                    "(interfaceSourceType) and active version. Read-only.",
-    )
+    parser = argparse.ArgumentParser(description=__doc__,
+                                     formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument(
-        "--target-org", required=True,
+        "--target-org", action=OneOrg, required=True,
         help="SF CLI alias/username (e.g. rlm-base__beta) — NOT the CCI alias.",
     )
     parser.add_argument(
@@ -109,7 +106,7 @@ def main(argv=None) -> int:
         )
     except ExpressionSetClientError as exc:
         eprint(f"Error: {exc}")
-        return 1
+        return exit_code(exc)
 
     if args.interface_type:
         want = args.interface_type.lower()
@@ -121,14 +118,15 @@ def main(argv=None) -> int:
                 r["versions"] = list_versions(
                     r["id"], target_org=args.target_org, api_version=args.api_version
                 )
-            except ExpressionSetClientError:
-                r["versions"] = []
+            except ExpressionSetClientError as exc:
+                eprint(f"Error: could not list the versions of {r.get('developerName')}: {exc}")
+                return exit_code(exc)
 
     if args.json:
         print(json.dumps(rows, indent=2))
         return 0
 
-    _print_grouped(rows, args.versions, args.target_org, args.api_version)
+    _print_grouped(rows)
     return 0
 
 

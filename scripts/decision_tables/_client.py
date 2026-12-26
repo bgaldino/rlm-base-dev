@@ -10,91 +10,37 @@ import base64
 import json
 import subprocess
 import sys
+from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional
 from urllib.parse import quote
 
-DEFAULT_API_VERSION = "68.0"
-_REQUEST_TIMEOUT = 120  # seconds — reads
-# A REST/Metadata mutation that (de)activates or rebuilds a table can take
-# minutes server-side; mirror the expression-set / context-service timeout.
-_MUTATION_TIMEOUT = 600  # seconds
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import sf_rest  # noqa: E402
+from sf_rest import eprint  # noqa: E402,F401
 
+DEFAULT_API_VERSION = "68.0"
 CONNECT_BASE = "connect/business-rules/decision-table"
 DEFINITIONS_PATH = f"{CONNECT_BASE}/definitions"
 
-class DecisionTableClientError(RuntimeError):
-    """Raised when a CLI call fails in a way the caller should surface.
 
-    Carries the parsed Salesforce ``error_codes`` (e.g. ``["INVALID_FIELD"]``)
-    and the raw response ``body`` so callers can surface them.
-    """
-
-    def __init__(self, message: str, *, error_codes: Optional[List[str]] = None,
-                 body: str = ""):
-        super().__init__(message)
-        self.error_codes = error_codes or []
-        self.body = body
+class DecisionTableClientError(sf_rest.SfRestError):
+    """Raised when a CLI call fails in a way the caller should surface."""
 
 
-def _extract_error_codes(text: str) -> List[str]:
-    """Pull Salesforce ``errorCode`` values from a CLI error payload."""
-    try:
-        data = json.loads(text)
-    except (ValueError, TypeError):
-        return []
-    if isinstance(data, list):
-        return [d["errorCode"] for d in data if isinstance(d, dict) and d.get("errorCode")]
-    if isinstance(data, dict) and data.get("errorCode"):
-        return [data["errorCode"]]
-    return []
+def _run_sf(args: List[str], *, input_text: Optional[str] = None,
+            timeout: int = sf_rest.READ_TIMEOUT) -> subprocess.CompletedProcess:
+    return sf_rest.run_sf(args, input_text=input_text, timeout=timeout, error=DecisionTableClientError,
+                          terse=True, log_file=True)
 
 
-def _run_sf(
-    args: List[str], *, input_text: Optional[str] = None, timeout: int = _REQUEST_TIMEOUT
-) -> subprocess.CompletedProcess:
-    try:
-        return subprocess.run(
-            ["sf", *args],
-            capture_output=True,
-            text=True,
-            input=input_text,
-            timeout=timeout,
-        )
-    except FileNotFoundError as exc:
-        raise DecisionTableClientError(
-            "The 'sf' CLI was not found on PATH. Install the Salesforce CLI and "
-            "authenticate to your org (`sf org login web --alias <alias>`)."
-        ) from exc
-    except subprocess.TimeoutExpired as exc:
-        raise DecisionTableClientError(
-            f"'sf {' '.join(args)}' timed out after {timeout}s."
-        ) from exc
+def _body_details(body: Dict[str, Any]) -> List[str]:
+    """How many rows each collection of a definition has, for the dry-run line."""
+    return [f"{name}={len(body[name])}" for name in ("parameters", "decisionTableParameters", "sourceCriteria",
+                                                     "decisionTableSourceCriterias") if isinstance(body.get(name), list)]
 
 
 def _summarize_body(body: Any) -> str:
-    """A compact one-line shape summary of a mutation body for dry-run logs.
-
-    A full Decision Table definition body (all columns + criteria inlined) can
-    run long; logging it verbatim buries the preview. Summarize instead: top-level
-    keys and per-collection counts when present. Small bodies (e.g.
-    ``{"Status": "Inactive"}``) are shown verbatim since they are already legible.
-    """
-    if body is None:
-        return ""
-    raw = json.dumps(body)
-    if len(raw) <= 200:
-        return raw
-    if isinstance(body, dict):
-        parts = [f"keys={sorted(body.keys())}"]
-        for coll in ("parameters", "decisionTableParameters", "sourceCriteria",
-                     "decisionTableSourceCriterias"):
-            val = body.get(coll)
-            if isinstance(val, list):
-                parts.append(f"{coll}={len(val)}")
-        return f"<{len(raw)} bytes> {'; '.join(parts)}"
-    if isinstance(body, list):
-        return f"<{len(raw)} bytes, list of {len(body)}>"
-    return f"<{len(raw)} bytes>"
+    return sf_rest.body_shape(body, _body_details)
 
 
 def connect_request(
@@ -123,59 +69,10 @@ def connect_request(
     Returns parsed JSON (``{}`` for an empty/204 response). Raises
     :class:`DecisionTableClientError` on a non-zero CLI exit.
     """
-    log = logger or eprint
-    method = method.upper()
-    full_path = f"/services/data/v{api_version}/{path.lstrip('/')}"
-
-    if dry_run and method not in ("GET", "HEAD"):
-        log(f"[dry-run] {method} {full_path} {_summarize_body(body)}")
-        return {}
-
-    args = ["api", "request", "rest", full_path, "-X", method, "--target-org", target_org]
-    input_text: Optional[str] = None
-    if body is not None:
-        args += ["-b", "-"]
-        input_text = json.dumps(body)
-    elif method not in ("GET", "HEAD"):
-        # `sf api request rest` rejects a bodiless mutating verb (notably DELETE)
-        # with "No 'mode' found in 'body' entry"; an empty stdin body satisfies it.
-        args += ["-b", "-"]
-        input_text = ""
-
-    if timeout is None:
-        timeout = _REQUEST_TIMEOUT if method in ("GET", "HEAD") else _MUTATION_TIMEOUT
-
-    result = _run_sf(args, input_text=input_text, timeout=timeout)
-    stdout = (result.stdout or "").strip()
-    if result.returncode != 0:
-        error_codes = _extract_error_codes(stdout)
-        detail = stdout or (result.stderr or "").strip()
-        if error_codes:
-            # Salesforce returned a structured platform error. Preserve it exactly;
-            # callers already know which action they attempted, and speculative auth
-            # advice only obscures the authoritative failure.
-            message = detail
-        else:
-            message = (
-                f"sf api request {method} '{path}' failed for org '{target_org}':\n"
-                f"{detail}\n\nConfirm the SF CLI alias is correct (this is the *sf* "
-                f"alias or username, not the CCI alias) and that you are "
-                f"authenticated (`sf org login web --alias {target_org}`)."
-            )
-        raise DecisionTableClientError(
-            message,
-            error_codes=error_codes,
-            body=stdout,
-        )
-    if not stdout:
-        return {}
-    try:
-        return json.loads(stdout)
-    except json.JSONDecodeError as exc:
-        raise DecisionTableClientError(
-            f"Could not parse JSON from 'sf api request rest {method} {path}': {exc}\n"
-            f"Raw output (truncated): {stdout[:400]}"
-        ) from exc
+    return sf_rest.request(
+        method, path, body, target_org=target_org, api_version=api_version, dry_run=dry_run, logger=logger,
+        timeout=timeout, run=_run_sf, shape=_summarize_body, error=DecisionTableClientError, terse=True,
+    )
 
 
 # --------------------------------------------------------------------------- #
@@ -382,29 +279,8 @@ def _paginated_query(
     (``/services/data/vXX.0/tooling/query/01g…``); strip the versioned prefix so
     ``connect_request`` rebuilds it, preserving the ``tooling/`` segment.
     """
-    resp = connect_request(
-        "GET", initial_path, None, target_org=target_org, api_version=api_version
-    )
-    records: List[Dict[str, Any]] = []
-    if isinstance(resp, dict):
-        records.extend(r for r in resp.get("records", []) if isinstance(r, dict))
-        while not resp.get("done", True) and resp.get("nextRecordsUrl"):
-            nurl = resp["nextRecordsUrl"]
-            marker = "/services/data/"
-            if nurl.startswith(marker):
-                # Drop "/services/data/vXX.0/" so connect_request rebuilds it;
-                # any remaining "tooling/" segment is preserved.
-                rel = nurl.split("/", 4)[-1]
-            else:
-                rel = nurl.lstrip("/")
-            resp = connect_request(
-                "GET", rel, None, target_org=target_org, api_version=api_version
-            )
-            if isinstance(resp, dict):
-                records.extend(r for r in resp.get("records", []) if isinstance(r, dict))
-            else:
-                break
-    return records
+    return sf_rest.records(initial_path, lambda path: connect_request(
+        "GET", path, None, target_org=target_org, api_version=api_version))
 
 
 def soql_query(
@@ -418,11 +294,6 @@ def soql_query(
     return _paginated_query(
         f"query?q={quote(soql)}", target_org=target_org, api_version=api_version
     )
-
-
-def eprint(*args, **kwargs):
-    """Print to stderr (so --json stdout stays clean)."""
-    print(*args, file=sys.stderr, **kwargs)
 
 
 def fail_json(as_json, message, summary=None, code=1):

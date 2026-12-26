@@ -639,7 +639,7 @@ when the target org has no unnamespaced `RLM` named credential record (it checks
 not that it answers). The two steps that depended on it then have no predecessor
 (checked on a fresh org with no `RLM` credential) [Measured: 2026-11-25, 264, scratch, one org], so they start with the plan [inferred; no order was run]. Details are in the
 [qb-dro README](../../../datasets/sfdmu/qb/en-US/qb-dro/README.md). A load never deletes the step from an org
-that already has it. `mfg-dro` has no conditions file, so a load carries both of its tenant steps, which have different names from qb-dro's. No `mfg-dro` scenario uses either step's group, so no manufacturing order runs them [Repo: datasets/sfdmu/mfg/en-US/mfg-dro/ProductFulfillmentScenario.csv].
+that already has it. `mfg-dro` has the same file for its own two tenant steps, which have different names from qb-dro's. No `mfg-dro` scenario uses either step's group, so no manufacturing order runs them [Repo: datasets/sfdmu/mfg/en-US/mfg-dro/ProductFulfillmentScenario.csv].
 
 **Mock provider for callout steps.** `DFOApexMockService` (definition in
 `unpackaged/post_integrations/integrationProviderDefinitions/`) returns success, response code 200, by default.

@@ -117,6 +117,9 @@
         <layout>AttributePicklist-RLM Attribute Picklist Layout</layout>
     </layoutAssignments>
     <layoutAssignments>
+        <layout>Contact-Contact Layout</layout>
+    </layoutAssignments>
+    <layoutAssignments>
         <layout>Contract-RLM Contract Layout</layout>
     </layoutAssignments>
     <layoutAssignments>
@@ -136,6 +139,9 @@
     </layoutAssignments>
     <layoutAssignments>
         <layout>OrderItem-RLM Order Product Layout</layout>
+    </layoutAssignments>
+    <layoutAssignments>
+        <layout>Pricebook2-Price Book Layout</layout>
     </layoutAssignments>
     <layoutAssignments>
         <layout>PricebookEntry-RLM Price Book Entry</layout>

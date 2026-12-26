@@ -2,11 +2,9 @@
 
 Which SObject lives in which data plan, its externalId, operation, and upstream dependencies.
 
-> **`Insert` + "Bug 3" rows below record the *current shipped plans*, not new-plan guidance.**
-> Those `Insert`/`deleteOldData` entries were pre-5.6.4 workarounds for the
+> **No shipped plan uses `Insert` + `deleteOldData` any more.** It was the pre-5.6.4 workaround for the
 > relationship-traversal Upsert bugs (Bugs 2/3/5), which are **fixed on the enforced
-> 5.6.4+ floor** — Upsert now matches on traversal externalIds. The plans still carry the
-> old operation until the gated `sfdmu-v5-optimization` migration. When authoring a *new*
+> 5.6.4+ floor** — Upsert now matches on traversal externalIds. When authoring a *new*
 > plan on 5.6.4+, use `Upsert` for traversal externalIds; of those bugs only Bug 4 (a `$$` lookup reference that's self-referential or doesn't match the parent's `externalId`) is live.
 
 ## qb-pcm (Product Catalog Management — 28 objects)
@@ -63,7 +61,7 @@ Which SObject lives in which data plan, its externalId, operation, and upstream 
 | PricebookEntryDerivedPrice | 7-field composite | Upsert | 0 rows today; no delete step (todo 298) |
 | CostBookEntry | 3-field composite | Upsert | Matches on the traversal key; no delete step (todo 298) |
 
-## qb-billing (3 passes)
+## qb-billing (4 passes)
 
 | SObject | externalId | Operation | Pass | Notes |
 |---------|-----------|-----------|------|-------|
@@ -81,8 +79,10 @@ Which SObject lives in which data plan, its externalId, operation, and upstream 
 | PaymentRetryRuleSet | `Name` | Upsert | 1 | |
 | PaymentRetryRule | `PaymentGatewayErrorCategory;PaymentRetryRuleSet.Name;RetryIntervalType` | Upsert | 1 | |
 | BillingTreatmentItem | — | Update | 2 | Activate |
-| BillingTreatment | — | Update | 3 | Activate |
-| BillingPolicy | — | Update | 3 | Set DefaultBillingTreatmentId |
+| BillingPolicy | `Name` | Readonly | 3 | Every status, so an Active policy is found |
+| BillingTreatment | `Name` | Update | 3 | Set BillingPolicyId on Draft records |
+| BillingTreatment | `Name` | Readonly | 4 | Every status |
+| BillingPolicy | `Name` | Update | 4 | Set DefaultBillingTreatmentId on Draft records |
 
 `SequencePolicy` and `SeqPolicySelectionCondition` are not SFDMU objects: `create_sequence_policies` creates them through the Connect API from `SequencePolicies.json` (15 policies: 14 active, 7 regions × Invoice/CreditMemo, and one inactive example). Keep that task. From API 67.0 the dev guide documents creating, updating and deleting both objects through the sObject API, so a data tool could move them [Dev guide: sforce-api-objects-sequencepolicy] [Dev guide: sforce-api-objects-seqpolicyselectioncondition]. The dev guide's field table still shows `DateStampFormat` and `IncrementByNumber` without Create, but on 264 the describe marks only `Prefix` and `Suffix` as not createable [Repo: scripts/erd/schema_diff/264-schema.json]. [Open: insert one policy and one condition that way, then post an invoice it should number]
 
@@ -190,6 +190,8 @@ Product2 guided-selling field values are loaded as a separate decorator plan aft
 | SObject | externalId | Operation | Notes |
 |---------|------------|-----------|-------|
 | Product2 | `StockKeepingUnit` | Update | Updates `RLM_Primary_Goal__c`, `RLM_Timeline__c`, and `RLM_Platform_Control__c` only; does not create products |
+
+`mfg-guidedselling-products` is the manufacturing counterpart: the same object, key and operation, on eight `RLM_MFG_` fields, after `mfg-pcm` and `deploy_post_manufacturing_guidedselling`.
 
 ## Standalone Plans
 

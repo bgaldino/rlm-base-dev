@@ -115,7 +115,10 @@ the Channel Program pages and the PRM pricing patches even though
   copies: review with `git diff templates/` and revert with git.
 - Never hand-edit `unpackaged/post_ux/`; change `templates/` and reassemble.
 - `writeback` is all-or-nothing: if any active patch cannot be reversed out of
-  the org page, it exits with an error before changing any template or patch file.
+  the org page, or the org moved something already on the page, or put something with
+  regions of its own, into a region a patch adds (see
+  [Patch YAML Auto-Update](../../docs/features/dynamic-ux-assembly.md#patch-yaml-auto-update)),
+  it exits with an error before changing any template or patch file.
   A page in the org but not in the active templates is saved as a new base
   template, unless an inactive standalone feature owns it: that is a flag
   mismatch, and writeback aborts the same way.

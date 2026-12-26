@@ -443,9 +443,10 @@ CHECKS = [
         name="skill_copies",
         cmd=["python", "scripts/ai/sync_skill_copies.py", "--check"],
         # A skill's scripts import copies in their own _shared/ folder, written from the modules under
-        # scripts/. A source, a copy or a skill script's imports can put them out of step.
+        # scripts/ and from the files on its list. A source, a copy or a skill script's imports can put them out of step.
         # Triggers are prefixes, so scripts/ also selects it for files below that it does not read.
-        triggers=["scripts/", "skills/"],
+        # tests/test_pr_gate.py fails when a listed file is outside them.
+        triggers=["scripts/", "skills/", "docs/erds/"],
         # sys.stdlib_module_names needs 3.10.
         deps=[], min_python=(3, 10), gating=True,
     ),
@@ -661,6 +662,16 @@ CHECKS = [
         # Offline: ERD field metadata against the committed describe snapshot, the shard JSON
         # Schemas, the generated Mermaid files and the viewer payload check.
         triggers=["tests/_harness.py", "docs/erds/", "scripts/erd/", "tests/test_erd_field_gate.py"],
+        deps=[], gating=True,
+    ),
+    dict(
+        name="query_erd",
+        cmd=["python", "tests/test_query_erd.py"],
+        # Offline: the data model lookup on small fixtures, and on the real data from its source and
+        # from the skill's copy. Its own check, because the offline suites must not run on docs/erds/:
+        # tests/test_pr_gate.py runs the gate on a path in there.
+        triggers=["tests/_harness.py", "tests/test_query_erd.py", "scripts/ai/query_erd.py", "docs/erds/",
+                  "skills/revenue-cloud-data-model/scripts/"],
         deps=[], gating=True,
     ),
     dict(
@@ -901,6 +912,34 @@ CHECKS = [
         deps=["cumulusci"], gating=True,
     ),
     dict(
+        name="aaf_tasks",
+        cmd=["python", "tests/test_aaf_tasks.py"],
+        # The mfg-aaf load resolves every parent before SFDMU loads anything and reads the facts
+        # back; the extraction refuses a fact without its category code. Runs the shipped plan.
+        triggers=["tests/_harness.py", "tasks/rlm_aaf_load.py", "tasks/rlm_checked_load.py", "tasks/rlm_sfdmu.py",
+                  "tasks/soql_utils.py", "scripts/sfdmu_id_lookups.py", "scripts/sfdmu_export.py",
+                  "scripts/sfdmu_conditional_steps.py",
+                  "scripts/post_process_extraction.py", "datasets/sfdmu/mfg/en-US/mfg-aaf/",
+                  # The task classes, plan path, permission set grants and forecast range are pinned.
+                  "cumulusci.yml", "unpackaged/post_manufacturing_aaf/",
+                  "tests/test_aaf_tasks.py"],
+        deps=["cumulusci"], gating=True,
+    ),
+    dict(
+        name="mfg_rebates",
+        cmd=["python", "tests/test_rebates.py"],
+        # The job deploy leaves a job on the org alone and puts the org's own back when a requested
+        # replacement fails; the load stops without that job and reads back what it wrote.
+        triggers=["tests/_harness.py", "tasks/rlm_dpe_definition.py", "tasks/rlm_checked_load.py",
+                  "tasks/rlm_rebates_load.py", "tasks/rlm_sfdmu.py", "tasks/soql_utils.py",
+                  "scripts/sf_errors.py", "scripts/sfdmu_id_lookups.py", "scripts/sfdmu_export.py",
+                  "scripts/sfdmu_conditional_steps.py",
+                  "datasets/sfdmu/mfg/en-US/mfg-rebates/", "unpackaged/post_manufacturing_rebates/",
+                  "scripts/apex/createTestRebateJournal.apex", "cumulusci.yml",
+                  "tests/test_rebates.py"],
+        deps=["cumulusci", "PyYAML"], gating=True,
+    ),
+    dict(
         name="context_node_mapping_merge",
         cmd=["python", "tests/test_context_service_node_mapping_merge.py"],
         # tasks/rlm_context_service.py imports cumulusci and requests unconditionally (as
@@ -992,6 +1031,15 @@ CHECKS = [
         deps=[], gating=True,
     ),
     dict(
+        name="task_class_loading",
+        cmd=["python", "tests/test_task_class_loading.py"],
+        # Offline: loads every task class of cumulusci.yml, and every module of two toolkits, as `cci`
+        # does. A class can stop loading by an edit to any module it imports, so both folders are inputs.
+        triggers=["tasks/", "scripts/", "skills/cci-orchestration/scripts/", "cumulusci.yml", "tests/_harness.py",
+                  "tests/test_task_class_loading.py"],
+        deps=["cumulusci", "PyYAML"], gating=True,
+    ),
+    dict(
         name="requests_offline_suites",
         cmd=None,  # expanded at runtime — see REQUESTS_SUITES
         # The modules these suites exercise, plus the non-code inputs they read and assert
@@ -1032,7 +1080,9 @@ CHECKS = [
                   "tasks/rlm_manage_transaction_processing_types.py",
                   "tasks/rlm_manage_fulfillment_scope_cnfg.py",
                   "tasks/expression_set_schema.py", "tasks/rlm_community.py",
-                  "scripts/expression_sets/", "scripts/recycle_bin/", "tasks/rlm_empty_recycle_bin.py",
+                  "scripts/expression_sets/", "skills/cci-orchestration/scripts/", "tasks/rlm_empty_recycle_bin.py",
+                  # tests/test_empty_recycle_bin.py checks this page's object names and refusal codes.
+                  "skills/cci-orchestration/references/recycle-bin.md",
                   "scripts/sf_token.py",
                   # todo 504: the shared sf --json error helper, and the scripts whose error
                   # branches tests/test_sf_cli.py imports and exercises: every changed site in
@@ -1113,6 +1163,7 @@ CHECKS = [
              "tests/test_external_credentials.py",
              "tests/test_rlm_stamp_commit.py",
              "tests/test_access_catalog.py",
+             "tests/test_guided_selling_access.py",
              "tests/test_brand_independence.py",
              "tests/test_flag_rules.py"],  # run in sequence
         # qb-dro because test_fulfillment_scope_tolerance.py reads its Product2.csv and
@@ -1141,6 +1192,8 @@ CHECKS = [
                   "tests/test_rlm_stamp_commit.py",
                   # test_access_catalog.py checks the shipped catalog and baseline against cumulusci.yml.
                   "config/", "tests/test_access_catalog.py",
+                  # test_guided_selling_access.py also reads the three guided selling bundles (unpackaged/).
+                  "tests/test_guided_selling_access.py",
                   # test_brand_independence.py scans every deployed folder, the page templates and the
                   # qb product plan for a name only the QuantumBit bundle ships, and compares the images
                   # the manufacturing product plan names with the bundle that ships them.
@@ -1149,6 +1202,8 @@ CHECKS = [
                   # test_flag_rules.py checks config/flag_rules.yml against every shipped scenario, and
                   # scans the deployed folders and the page templates as scripts/ux assembles them.
                   "scripts/build_harness/scenarios.json", "scripts/ux/", "tests/test_flag_rules.py",
+                  # It also compares the guided selling answers with the product values and the index fields.
+                  "datasets/sfdmu/mfg/en-US/mfg-guidedselling-products/", "datasets/search_index/",
                   # It also checks that this script names every manufacturing document template.
                   "scripts/apex/activateMfgDocgenTemplates.apex",
                   # The doc snapshot CLI reads presets.yaml through PyYAML; its offline
@@ -1392,11 +1447,14 @@ STDLIB_SUITES = [
     "tests/test_sfdmu_product_view.py",
     "tests/test_mfg_billing_names.py",
     "tests/test_mfg_flow_faults.py",
+    "tests/test_mfg_component_names.py",
     "tests/test_mfg_model_values.py",
+    "tests/test_new_quote_flow.py",
     "tests/test_check_classification_attrs.py",
     "tests/test_claude_hooks.py",
     "tests/test_cml_tool.py",
     "tests/test_commit_signatures.py",
+    "tests/test_configure_product_discovery_settings.py",
     "tests/test_configure_revenue_settings_guard.py",
     "tests/test_context_apply.py",
     "tests/test_context_delete.py",
@@ -1404,6 +1462,7 @@ STDLIB_SUITES = [
     "tests/test_context_plan_validator.py",
     "tests/test_context_runtime.py",
     "tests/test_currency_prices.py",
+    "tests/test_currency_refresh.py",
     "tests/test_decision_tables_client.py",
     "tests/test_decision_tables_toolkit.py",
     "tests/test_deploy_expression_sets.py",
@@ -1438,6 +1497,7 @@ STDLIB_SUITES = [
     "tests/test_robot_salesforce_api_auth.py",
     "tests/test_run_as_probe.py",
     "tests/test_script_soql_literal.py",
+    "tests/test_sf_rest.py",
     "tests/test_search_index_readiness.py",
     "tests/test_setup_ui.py",
     "tests/test_setup_workshop_pack.py",

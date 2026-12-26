@@ -22,39 +22,77 @@ public with sharing class RLM_MFG_OrderToServiceContract {
         Request req = requests[0];
         Id orderId = toId(req.orderId, 'order id');
 
-        // ── Order + account + quote context ───────────────────────────────────────
-        List<Order> orders = [
-            SELECT Id, AccountId, QuoteId, Pricebook2Id, Quote.ContactId,
-                   Account.BillingStreet, Account.BillingCity, Account.BillingState,
-                   Account.BillingPostalCode, Account.BillingCountry,
-                   Account.ShippingStreet, Account.ShippingCity, Account.ShippingState,
-                   Account.ShippingPostalCode, Account.ShippingCountry
-            FROM Order WHERE Id = :orderId WITH USER_MODE LIMIT 1
-        ];
-        if (orders.isEmpty()) {
-            throw new RLM_MFG_OrderToServiceContractException('Order not found: ' + orderId);
-        }
-        Order ord = orders[0];
+        Order ord = loadOrder(orderId);
         if (ord.QuoteId == null) {
             throw new RLM_MFG_OrderToServiceContractException('Order ' + orderId + ' has no related quote.');
         }
 
-        // ── All covered-asset service-contract parent quote lines for the quote ───
-        List<QuoteLineItem> parentQLs = [
+        List<QuoteLineItem> parentQLs = loadParentLines(ord.QuoteId);
+        if (parentQLs.isEmpty()) {
+            throw new RLM_MFG_OrderToServiceContractException(
+                'No service contract quote lines found on quote ' + ord.QuoteId + '.');
+        }
+        return createFromLines(req, ord, parentQLs, childLinesByParent(ord.QuoteId, parentQLs));
+    }
+
+    // The order with its account address and its quote's contact. CurrencyIsoCode exists only in an
+    // org with multiple currencies, so it is named only there.
+    @TestVisible
+    private static Order loadOrder(Id orderId) {
+        List<Order> orders = Database.queryWithBinds(
+            'SELECT Id, AccountId, QuoteId, Pricebook2Id, Quote.ContactId,'
+                + ' Account.BillingStreet, Account.BillingCity, Account.BillingState,'
+                + ' Account.BillingPostalCode, Account.BillingCountry,'
+                + ' Account.ShippingStreet, Account.ShippingCity, Account.ShippingState,'
+                + ' Account.ShippingPostalCode, Account.ShippingCountry'
+                + (UserInfo.isMultiCurrencyOrganization() ? ', CurrencyIsoCode' : '')
+                + ' FROM Order WHERE Id = :orderId LIMIT 1',
+            new Map<String, Object>{ 'orderId' => orderId }, AccessLevel.USER_MODE);
+        if (orders.isEmpty()) {
+            throw new RLM_MFG_OrderToServiceContractException('Order not found: ' + orderId);
+        }
+        return orders[0];
+    }
+
+    // All covered-asset service contract parent lines of the quote.
+    @TestVisible
+    private static List<QuoteLineItem> loadParentLines(Id quoteId) {
+        return [
             SELECT Id, QuoteId, Product2Id, ProductSellingModelId, StartDate, EndDate,
                    Quantity, ListPrice, NetUnitPrice,
                    RLM_MFG_Covered_Asset__c, RLM_MFG_Covered_Asset__r.Name,
                    RLM_MFG_Covered_Asset__r.Product2Id, RLM_MFG_Product_Name_formula__c
             FROM QuoteLineItem
-            WHERE QuoteId = :ord.QuoteId
+            WHERE QuoteId = :quoteId
               AND RLM_MFG_Product_Name_formula__c LIKE :('%' + SERVICE_CONTRACT_TOKEN + '%')
             WITH USER_MODE
         ];
-        if (parentQLs.isEmpty()) {
-            throw new RLM_MFG_OrderToServiceContractException(
-                'No service contract quote lines found on quote ' + ord.QuoteId + '.');
-        }
+    }
 
+    // Child entitlement quote lines, grouped by parent line.
+    private static Map<Id, List<QuoteLineItem>> childLinesByParent(Id quoteId, List<QuoteLineItem> parentQLs) {
+        Set<Id> parentIds = new Map<Id, QuoteLineItem>(parentQLs).keySet();
+        Map<Id, List<QuoteLineItem>> childrenByParent = new Map<Id, List<QuoteLineItem>>();
+        for (QuoteLineItem child : [
+            SELECT Id, ParentQuoteLineItemId, Quantity, StartDate, EndDate,
+                   RLM_MFG_Product_Name_formula__c
+            FROM QuoteLineItem
+            WHERE QuoteId = :quoteId AND ParentQuoteLineItemId IN :parentIds
+            WITH USER_MODE
+        ]) {
+            if (!childrenByParent.containsKey(child.ParentQuoteLineItemId)) {
+                childrenByParent.put(child.ParentQuoteLineItemId, new List<QuoteLineItem>());
+            }
+            childrenByParent.get(child.ParentQuoteLineItemId).add(child);
+        }
+        return childrenByParent;
+    }
+
+    // Checks the lines, then creates the records. Separate from the queries because Apex cannot
+    // write NetUnitPrice or ParentQuoteLineItemId: a test passes lines that carry them in memory.
+    @TestVisible
+    private static List<Result> createFromLines(Request req, Order ord, List<QuoteLineItem> parentQLs,
+            Map<Id, List<QuoteLineItem>> childrenByParent) {
         // The contract line item takes its required UnitPrice from NetUnitPrice. That is empty on
         // a line that has not been priced, and can be empty on a line that changes an existing
         // asset (a renewal, for example), where the platform can keep the price on
@@ -75,42 +113,48 @@ public with sharing class RLM_MFG_OrderToServiceContract {
                 + ' does not read; do not reprice that quote after its order is activated.');
         }
 
-        Set<Id> parentIds = new Set<Id>();
         Set<Id> parentProductIds = new Set<Id>();
         for (QuoteLineItem p : parentQLs) {
-            parentIds.add(p.Id);
             if (p.Product2Id != null) parentProductIds.add(p.Product2Id);
-        }
-
-        // ── Child entitlement quote lines, grouped by parent ──────────────────────
-        Map<Id, List<QuoteLineItem>> childrenByParent = new Map<Id, List<QuoteLineItem>>();
-        for (QuoteLineItem child : [
-            SELECT Id, ParentQuoteLineItemId, Quantity, StartDate, EndDate,
-                   RLM_MFG_Product_Name_formula__c
-            FROM QuoteLineItem
-            WHERE QuoteId = :ord.QuoteId AND ParentQuoteLineItemId IN :parentIds
-            WITH USER_MODE
-        ]) {
-            if (!childrenByParent.containsKey(child.ParentQuoteLineItemId)) {
-                childrenByParent.put(child.ParentQuoteLineItemId, new List<QuoteLineItem>());
-            }
-            childrenByParent.get(child.ParentQuoteLineItemId).add(child);
         }
 
         // ── Pricebook entries for the parent products (for the contract line item) ─
         // A product can have multiple PricebookEntries in one pricebook, one per selling
-        // model, so key by Product2Id + ProductSellingModelId to select the entry that
-        // matches the quote line's selling model rather than letting an arbitrary row win.
+        // model and currency, so read only the currency of the order and key by Product2Id +
+        // ProductSellingModelId to select the entry that matches the quote line's selling model
+        // rather than letting an arbitrary row win.
         Map<String, Id> pbeByProductAndModel = new Map<String, Id>();
         if (ord.Pricebook2Id != null && !parentProductIds.isEmpty()) {
-            for (PricebookEntry pbe : [
-                SELECT Id, Product2Id, ProductSellingModelId
-                FROM PricebookEntry
-                WHERE Pricebook2Id = :ord.Pricebook2Id AND Product2Id IN :parentProductIds
-                WITH USER_MODE
-            ]) {
+            String entrySoql = 'SELECT Id, Product2Id, ProductSellingModelId FROM PricebookEntry'
+                + ' WHERE Pricebook2Id = :priceBookId AND Product2Id IN :productIds AND IsActive = TRUE';
+            Map<String, Object> entryBinds = new Map<String, Object>{
+                'priceBookId' => ord.Pricebook2Id, 'productIds' => parentProductIds
+            };
+            if (UserInfo.isMultiCurrencyOrganization()) {
+                entrySoql += ' AND CurrencyIsoCode = :currencyCode';
+                entryBinds.put('currencyCode', ord.get('CurrencyIsoCode'));
+            }
+            List<PricebookEntry> entries = Database.queryWithBinds(entrySoql, entryBinds, AccessLevel.USER_MODE);
+            for (PricebookEntry pbe : entries) {
                 pbeByProductAndModel.put(pbeKey(pbe.Product2Id, pbe.ProductSellingModelId), pbe.Id);
             }
+        }
+
+        // PricebookEntryId is required on ContractLineItem; Product2Id and ListPrice are then derived
+        // from it by the platform. Check every line before anything is inserted, so a missing or inactive
+        // entry gives a friendly error rather than a raw REQUIRED_FIELD_MISSING after the contracts exist.
+        List<String> linesWithoutEntry = new List<String>();
+        for (QuoteLineItem p : parentQLs) {
+            if (!pbeByProductAndModel.containsKey(pbeKey(p.Product2Id, p.ProductSellingModelId))) {
+                linesWithoutEntry.add(p.RLM_MFG_Product_Name_formula__c + ' (' + p.Id + ')');
+            }
+        }
+        if (!linesWithoutEntry.isEmpty()) {
+            throw new RLM_MFG_OrderToServiceContractException(
+                'Service contract quote lines without an active price book entry in the order\'s price book: '
+                + String.join(linesWithoutEntry, ', ') + '. Nothing was created. The order needs a price book'
+                + ' that has an active entry for each of these products, with the selling model on the quote line and'
+                + ' in the currency of the order.');
         }
 
         Boolean single = parentQLs.size() == 1;
@@ -118,10 +162,6 @@ public with sharing class RLM_MFG_OrderToServiceContract {
         Id effContactId = req.contactId != null ? toId(req.contactId, 'contact id') : ord.Quote.ContactId;
 
         // ── Build service contracts (one per parent line) ─────────────────────────
-        // Retain each contract's effective start/end by parent QL so the contract line
-        // item can inherit the same dates instead of recomputing a divergent range.
-        Map<Id, Date> effStartByParent = new Map<Id, Date>();
-        Map<Id, Date> effEndByParent   = new Map<Id, Date>();
         List<ServiceContract> contracts = new List<ServiceContract>();
         for (QuoteLineItem p : parentQLs) {
             String assetName = (p.RLM_MFG_Covered_Asset__r != null && p.RLM_MFG_Covered_Asset__r.Name != null)
@@ -142,8 +182,6 @@ public with sharing class RLM_MFG_OrderToServiceContract {
                           : (p.EndDate != null ? p.EndDate : Date.today().addYears(1));
             sc.StartDate = effStart;
             sc.EndDate   = effEnd;
-            effStartByParent.put(p.Id, effStart);
-            effEndByParent.put(p.Id, effEnd);
 
             if (ord.Account != null) {
                 sc.BillingStreet     = ord.Account.BillingStreet;
@@ -157,63 +195,22 @@ public with sharing class RLM_MFG_OrderToServiceContract {
                 sc.ShippingPostalCode = ord.Account.ShippingPostalCode;
                 sc.ShippingCountry    = ord.Account.ShippingCountry;
             }
+            // Without it the contract takes the default currency of the user, and the platform
+            // refuses a contract line whose price book entry is in another one.
+            if (UserInfo.isMultiCurrencyOrganization()) {
+                sc.put('CurrencyIsoCode', ord.get('CurrencyIsoCode'));
+            }
             contracts.add(sc);
         }
-        insert as user contracts;
 
-        // Map parent QL -> its new service contract (positional, same order as parentQLs)
-        Map<Id, Id> contractByParent = new Map<Id, Id>();
-        for (Integer i = 0; i < parentQLs.size(); i++) {
-            contractByParent.put(parentQLs[i].Id, contracts[i].Id);
-        }
-
-        // ── Build entitlements (per child line; maintenance lines expand by qty) ──
-        List<Entitlement> entitlements = new List<Entitlement>();
-        for (QuoteLineItem p : parentQLs) {
-            Id contractId = contractByParent.get(p.Id);
-            List<QuoteLineItem> kids = childrenByParent.get(p.Id);
-            if (kids == null) continue;
-
-            for (QuoteLineItem child : kids) {
-                // Counter starts fresh for every child line (fixes never-reset bug)
-                Integer copies = copiesForChild(child);
-                for (Integer c = 0; c < copies; c++) {
-                    entitlements.add(buildEntitlement(child, contractId, effAccountId));
-                }
-            }
-        }
-        if (!entitlements.isEmpty()) {
-            insert as user entitlements;
-        }
-
-        // ── Build one contract line item per parent line ──────────────────────────
-        List<ContractLineItem> contractLines = new List<ContractLineItem>();
-        for (QuoteLineItem p : parentQLs) {
-            // PricebookEntryId is required on ContractLineItem; Product2Id and ListPrice
-            // are then derived from it by the platform. If the parent product has no
-            // PricebookEntry in the order's pricebook (or the order has no pricebook),
-            // fail with a friendly error rather than a raw REQUIRED_FIELD_MISSING on insert.
-            Id pbeId = pbeByProductAndModel.get(pbeKey(p.Product2Id, p.ProductSellingModelId));
-            if (pbeId == null) {
-                throw new RLM_MFG_OrderToServiceContractException(
-                    'No PricebookEntry found for product ' + p.Product2Id + ' (selling model '
-                    + p.ProductSellingModelId + ') in the order pricebook ' + ord.Pricebook2Id
-                    + '. A contract line item cannot be created without one.');
-            }
-            ContractLineItem cli = new ContractLineItem();
-            cli.ServiceContractId = contractByParent.get(p.Id);
-            // Inherit the parent service contract's effective dates so the line item
-            // cannot diverge from its contract (e.g. an overridden/future contract).
-            cli.StartDate = effStartByParent.get(p.Id);
-            cli.EndDate   = effEndByParent.get(p.Id);
-            cli.AssetId = p.RLM_MFG_Covered_Asset__c;
-            cli.Quantity = p.Quantity;
-            cli.UnitPrice = p.NetUnitPrice;
-            cli.PricebookEntryId = pbeId;
-            contractLines.add(cli);
-        }
-        if (!contractLines.isEmpty()) {
-            insert as user contractLines;
+        // All or nothing: an Apex caller that catches the error must not keep a contract without its
+        // entitlements or its line.
+        Savepoint beforeInserts = Database.setSavepoint();
+        try {
+            insertContracts(contracts, parentQLs, childrenByParent, pbeByProductAndModel);
+        } catch (Exception e) {
+            Database.rollback(beforeInserts);
+            throw e;
         }
 
         List<Result> results = new List<Result>();
@@ -225,6 +222,51 @@ public with sharing class RLM_MFG_OrderToServiceContract {
         r.primaryServiceContractId = contracts[0].Id;
         results.add(r);
         return results;
+    }
+
+    // Inserts the contracts, the entitlements of their child lines and one contract line item each.
+    // `contracts` has one contract for each parent line, in the same order.
+    private static void insertContracts(List<ServiceContract> contracts, List<QuoteLineItem> parentQLs,
+            Map<Id, List<QuoteLineItem>> childrenByParent, Map<String, Id> pbeByProductAndModel) {
+        insert as user contracts;
+
+        // ── Build entitlements (per child line; maintenance lines expand by qty) ──
+        List<Entitlement> entitlements = new List<Entitlement>();
+        for (Integer i = 0; i < parentQLs.size(); i++) {
+            List<QuoteLineItem> kids = childrenByParent.get(parentQLs[i].Id);
+            if (kids == null) continue;
+
+            for (QuoteLineItem child : kids) {
+                // Counter starts fresh for every child line (fixes never-reset bug)
+                Integer copies = copiesForChild(child);
+                for (Integer c = 0; c < copies; c++) {
+                    entitlements.add(buildEntitlement(child, contracts[i].Id, contracts[i].AccountId));
+                }
+            }
+        }
+        if (!entitlements.isEmpty()) {
+            insert as user entitlements;
+        }
+
+        // ── Build one contract line item per parent line ──────────────────────────
+        List<ContractLineItem> contractLines = new List<ContractLineItem>();
+        for (Integer i = 0; i < parentQLs.size(); i++) {
+            QuoteLineItem p = parentQLs[i];
+            ContractLineItem cli = new ContractLineItem();
+            cli.ServiceContractId = contracts[i].Id;
+            // Inherit the parent service contract's effective dates so the line item
+            // cannot diverge from its contract (e.g. an overridden/future contract).
+            cli.StartDate = contracts[i].StartDate;
+            cli.EndDate   = contracts[i].EndDate;
+            cli.AssetId = p.RLM_MFG_Covered_Asset__c;
+            cli.Quantity = p.Quantity;
+            cli.UnitPrice = p.NetUnitPrice;
+            cli.PricebookEntryId = pbeByProductAndModel.get(pbeKey(p.Product2Id, p.ProductSellingModelId));
+            contractLines.add(cli);
+        }
+        if (!contractLines.isEmpty()) {
+            insert as user contractLines;
+        }
     }
 
     // Composite key for the PricebookEntry lookup: a product may have one entry per

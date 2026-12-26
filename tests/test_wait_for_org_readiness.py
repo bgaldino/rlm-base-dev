@@ -724,7 +724,8 @@ class Polling(unittest.TestCase):
         started = names.index("rebuild_search_index")
         for task in ("insert_quantumbit_pcm_data", "insert_quantumbit_pricing_data",
                      "insert_mfg_pcm_data", "insert_mfg_pricing_data",
-                     "insert_qb_guidedselling_products_data", "configure_search_index",
+                     "insert_qb_guidedselling_products_data", "insert_mfg_guidedselling_products_data",
+                     "configure_search_index",
                      "configure_product_discovery_settings"):
             self.assertNotIn(task, names[started:])
             self.assertIn(task, names[:started])
@@ -737,6 +738,7 @@ class Polling(unittest.TestCase):
             "deploy_post_large_stx_settings", "deploy_post_large_stx", "seed_large_deal_billing_treatment",
             "set_personas_org_wide_defaults", "deploy_post_personas", "recalculate_personas_sales_rep_psg",
             "create_personas_sales_rep_user", "assign_personas_sales_rep_psg", "verify_personas_org_wide_defaults",
+            "grant_guided_selling_access",  # one user's license, sets and group; no product
             "deploy_post_manufacturing_settings", "deploy_post_manufacturing_core", "recalculate_permission_set_groups",
             "assign_org_access", "deploy_post_manufacturing_flows",
             # insert_mfg_dro_data changes only the products' decomposition fields, which the index
@@ -744,6 +746,11 @@ class Polling(unittest.TestCase):
             # Run on an org after its index build, it left Product Discovery's lists and search as they were.
             "apply_context_mfg", "insert_mfg_dro_data", "update_product_fulfillment_decomp_rules",
             "deploy_post_manufacturing_docgen", "fix_document_template_binaries", "activate_mfg_docgen_templates",
+            # Forecast metadata and records: the plan only reads products and categories.
+            "deploy_post_manufacturing_aaf_fields", "deploy_post_manufacturing_aaf_permissions",
+            "deploy_post_manufacturing_aaf_dim_source", "deploy_post_manufacturing_aaf_forecast_set",
+            "insert_mfg_aaf_data",
+            "deploy_post_manufacturing_rebates", "insert_mfg_rebates_data",  # an account and rebate records, no product
             "assemble_and_deploy_ux", "reorder_app_launcher", "insert_scratch_data", "sync_pricing_data",
             "empty_recycle_bin", "deploy_post_mcp", "deploy_post_mcp_custom", "configure_mcp_servers",
             "stamp_git_commit", "wait_for_org_readiness"])

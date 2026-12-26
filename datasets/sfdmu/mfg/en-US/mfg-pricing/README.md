@@ -50,3 +50,7 @@ PricebookEntryDerivedPrice.csv           # 1 record
 CostBookEntry.csv                        # 314 records
 ```
 <!-- generate_plan_readme:end -->
+
+## Exchange rates
+
+The six rates are qb-pricing's, and the 24 converted prices follow them. `cci task run update_currency_rates_csv` refreshes both with the other plans and adds no row; the steps are in [the pricing-wiring skill](../../../../../skills/pricing-wiring/references/multicurrency-build.md#refreshing-exchange-rates-in-the-plans).

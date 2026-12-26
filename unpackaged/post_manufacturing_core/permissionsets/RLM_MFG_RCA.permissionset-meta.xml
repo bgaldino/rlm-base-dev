@@ -5,6 +5,10 @@
         <enabled>true</enabled>
     </classAccesses>
     <classAccesses>
+        <apexClass>RLM_MFG_QuoteLineGraph</apexClass>
+        <enabled>true</enabled>
+    </classAccesses>
+    <classAccesses>
         <apexClass>RLM_MFG_SalesAgreementRLMOrder</apexClass>
         <enabled>true</enabled>
     </classAccesses>
@@ -12,6 +16,11 @@
         <apexClass>RLM_MFG_ServiceContractQuote</apexClass>
         <enabled>true</enabled>
     </classAccesses>
+    <fieldPermissions>
+        <editable>true</editable>
+        <field>Contract.ContractTerm</field>
+        <readable>true</readable>
+    </fieldPermissions>
     <fieldPermissions>
         <editable>true</editable>
         <field>Contract.SalesAgreementId</field>
@@ -114,7 +123,7 @@
     </fieldPermissions>
     <fieldPermissions>
         <editable>true</editable>
-        <field>SalesAgreementProduct.DiscountPercentage</field>
+        <field>SalesAgreementProduct.IsActualsCalculationProduct</field>
         <readable>true</readable>
     </fieldPermissions>
     <fieldPermissions>

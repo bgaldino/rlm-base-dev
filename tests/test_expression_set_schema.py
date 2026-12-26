@@ -9,14 +9,18 @@ convention). Run from the repo root with base Python:
 Exits 0 when all checks pass, 1 otherwise. Covers the validator's enum,
 required-key, duplicate-parameter, sequenceNumber, placement, and
 pricing-procedure-shape rules for both definitions and overlays, plus the
-overlay↔definition cross-check.
+overlay↔definition cross-check, and compares the module with the toolkit's copy.
 """
+import ast
 import json
 import os
 import sys
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, REPO_ROOT)
+TASK_COPY = os.path.join(REPO_ROOT, "tasks/expression_set_schema.py")
+# The toolkit's copy of it. The comparison reads both as files: if one moves, it needs only the new path here.
+TOOLKIT_COPY = os.path.join(REPO_ROOT, "scripts/expression_sets/_schema.py")
 from _harness import Harness  # noqa: E402  (tests/ is on sys.path when run directly)
 
 from tasks.expression_set_schema import (  # noqa: E402
@@ -3061,6 +3065,215 @@ def test_bool_options_read_through_option_flag_todo_488():
     waits._wait_for_version_state("9QM1", False)
     check("_wait_for_version_state polls with a non-default wait (10, 2), not a hardcoded 45",
           seen == {"max_wait": 10, "poll": 2})
+
+
+def _code_by_name(path):
+    """[(name, code)] of each top-level part of a module, in order: imports, constants, classes and
+    functions with their docstrings. The module docstring, comments and layout are left out."""
+    with open(path, encoding="utf-8") as f:
+        body = ast.parse(f.read()).body
+    if isinstance(body[0], ast.Expr) and isinstance(body[0].value, ast.Constant):
+        body = body[1:]
+    return [(getattr(node, "name", None) or ast.unparse(node).split("=")[0].split(":")[0].strip(),
+             ast.dump(node)) for node in body]
+
+
+def test_both_copies_hold_the_same_code():
+    """tasks/expression_set_schema.py and the toolkit's copy: only the module docstring, comments and
+    layout may differ."""
+    task, toolkit = _code_by_name(TASK_COPY), _code_by_name(TOOLKIT_COPY)
+    check("both copies were read", len(task) > 40 and len(toolkit) > 40)
+    differ = sorted({name for name, _ in set(task) ^ set(toolkit)}) or ["only the order"]
+    check("both copies hold the same code, in the same order", task == toolkit, "different: " + ", ".join(differ))
+
+
+def test_group_rules_match_the_org():
+    """Nine overlays that were applied to an org (264, API 68.0) with the validation off, by the letters of
+    the measurement. The expected result is the org's; after every refusal the version was left inactive."""
+    import scripts.expression_sets._schema as toolkit_copy
+    import tasks.expression_set_schema as task_copy
+
+    def step(name, kind="BusinessKnowledgeModel", parent=None, number=1):
+        return {"name": name, "stepType": kind, "sequenceNumber": number, **({"parentStep": parent} if parent else {})}
+
+    def move(name, parent, number):
+        return {"name": name, "parentStep": parent, "sequenceNumber": number}
+
+    def group(name, number):
+        return [step(name, "ListGroup", number=number), step(f"{name}Filter", "AdvancedListFilter", name, 1),
+                step(f"{name}Assign", parent=name, number=2)]
+
+    steps = [step("PricingSetting"), *group("Amount", 2), *group("Percent", 3), *group("Override", 4),
+             step("Spare", number=5), step("Distribution", number=6)]
+    clear = [{"name": "AmountFilter"}, {"name": "AmountAssign"}]
+    new_filter = step("NewFilter", "AdvancedListFilter", "Amount", 1)
+    spare_in = [move("Spare", "Amount", 1)]
+    empty, no_filter, only_filter = "can not be empty", "Select list filter as the first element", "last or the only step"
+
+    def errors(overlay, graph=steps):
+        definition = {"versions": [{"apiName": "V1", "steps": graph}]}
+        both = [[str(e.message) for e in copy.validate_overlay_against_definition(overlay, definition, "V1").errors]
+                for copy in (task_copy, toolkit_copy)]
+        return both[0] if both[0] == both[1] else ["the copies differ", *both]
+
+    for letter, label, overlay, expected in (
+            ("a", "removes both steps", {"removeSteps": clear}, empty),
+            ("b1", "and moves one plain step in, with a numbering gap",
+             {"removeSteps": clear, "updateSteps": spare_in}, no_filter),
+            ("b1r", "and moves one plain step in",
+             {"removeSteps": clear, "updateSteps": spare_in,
+              "reorderSteps": [{"name": "Distribution", "sequenceNumber": 5}]}, no_filter),
+            ("b2", "and moves another group's filter and step in, that group removed",
+             {"removeSteps": [*clear, {"name": "Override"}],
+              "updateSteps": [move("OverrideFilter", "Amount", 1), move("OverrideAssign", "Amount", 2)]}, None),
+            ("c", "removes the filter and moves the last step out",
+             {"removeSteps": clear[:1], "updateSteps": [move("AmountAssign", "Percent", 3)]}, empty),
+            ("c2", "moves both steps out",
+             {"updateSteps": [move("AmountFilter", "Percent", 2), move("PercentAssign", "Percent", 3),
+                              move("AmountAssign", "Percent", 4)]}, empty),
+            ("d", "removes both and adds a filter and a step",
+             {"removeSteps": clear, "addSteps": [new_filter, step("NewAssign", parent="Amount", number=2)]}, None),
+            ("d1", "removes both and adds a plain step",
+             {"removeSteps": clear, "addSteps": [step("NewAssign", parent="Amount")]}, no_filter),
+            ("e", "removes the plain step", {"removeSteps": clear[1:]}, only_filter)):
+        found = errors(overlay)
+        check(f"group rules, case {letter} ({label}): {'refused' if expected else 'accepted'}, as by the org",
+              (len(found) == 1 and expected in found[0] and "'Amount'" in found[0]) if expected else found == [], found)
+
+    bare = [step("Bare", "ListGroup", number=7), step("Plain", parent="Bare")]
+    untyped = [{k: v for k, v in s.items() if k != "stepType" or s["name"] != "AmountAssign"} for s in steps]
+    found = errors({"removeSteps": [{"name": "Spare"}],
+                    "updateSteps": [{"name": "AmountFilter", "stepType": "BusinessKnowledgeModel"}]})
+    check("group rules: a filter whose type the overlay changes no longer counts as one",
+          len(found) == 1 and no_filter in found[0], found)
+    found = errors({"addSteps": 5})
+    check("group rules: addSteps that is no list is reported, not raised", found == ["must be a list."], found)
+    # Measured for a ListGroup only; for any other parent just the empty case is refused, as a precaution.
+    branch = [step("Lanes", "ListBranch", number=7), step("Lane", parent="Lanes"), step("Lane2", parent="Lanes", number=2)]
+    found = errors({"removeSteps": [{"name": "Lane"}, {"name": "Lane2"}]}, steps + branch)
+    check("group rules: a parent that is no ListGroup may not be left empty either",
+          len(found) == 1 and "leaves group 'Lanes' without a step; the platform rejects an empty list group" in found[0],
+          found)
+    for label, overlay, graph in (
+            ("a group the overlay does not touch is not judged", {"removeSteps": [{"name": "Spare"}]}, steps + bare),
+            ("changing a step without moving it does not touch its group",
+             {"updateSteps": [{"name": "Plain", "sequenceNumber": 1}]}, steps + bare),
+            ("a group that the overlay adds is not judged",
+             {"addSteps": [{**bare[0], "placement": {"afterStep": "Distribution"}}, bare[1]]}, steps),
+            ("the filter rules do not apply to a parent that is no ListGroup",
+             {"removeSteps": [{"name": "Lane2"}]}, steps + branch),
+            ("a ListFilter counts as a filter",
+             {"removeSteps": clear, "addSteps": [{**new_filter, "stepType": "ListFilter"},
+                                                 step("NewAssign", parent="Amount", number=2)]}, steps),
+            ("a step without a readable type switches the two filter rules off", {"removeSteps": clear[:1]}, untyped)):
+        found = errors(overlay, graph)
+        check(f"group rules: {label}", found == [], found)
+
+
+def test_apply_refuses_overlays_the_org_would_reject():
+    """An overlay that breaks a group, or declares a variable one of its own steps produces, is refused
+    before any write. Without the check the run deactivates the version first."""
+    import logging
+    from copy import deepcopy
+    from tasks.rlm_expression_set_connect import TaskOptionsError
+
+    definition = {"apiName": "C", "name": "C", "usageType": "DefaultPricing", "versions": [
+        {"apiName": "C_V1", "name": "C V1", "id": "9QM1", "versionNumber": 1, "rank": 1, "variables": [],
+         "steps": [{"name": "PricingSetting", "sequenceNumber": 1, "stepType": "BusinessKnowledgeModel",
+                    "actionType": "PricingSettings"},
+                   {"name": "Group", "sequenceNumber": 2, "stepType": "ListGroup"},
+                   {"name": "A", "parentStep": "Group", "sequenceNumber": 1, "stepType": "AdvancedListFilter"},
+                   {"name": "B", "parentStep": "Group", "sequenceNumber": 2,
+                    "stepType": "BusinessKnowledgeModel"},
+                   {"name": "Other", "sequenceNumber": 3, "stepType": "ListGroup"},
+                   {"name": "C", "parentStep": "Other", "sequenceNumber": 1, "stepType": "AdvancedListFilter"},
+                   {"name": "D", "parentStep": "Other", "sequenceNumber": 2, "stepType": "BusinessKnowledgeModel"},
+                   {"name": "E", "parentStep": "Other", "sequenceNumber": 3,
+                    "stepType": "BusinessKnowledgeModel"}]}]}
+    row = {"Id": "9QM1", "ApiName": "C_V1", "Name": "C V1", "IsActive": True, "VersionNumber": 1, "Rank": 1}
+
+    def run(overlay, **options):
+        reads, writes = [], []
+
+        def read(value):
+            def stub(*args):
+                reads.append(value)
+                return deepcopy(value)
+            return stub
+
+        task = object.__new__(ApplyExpressionSetOverlay)
+        task.logger = logging.getLogger("test_apply_refuses_overlays")
+        task.logger.setLevel(logging.CRITICAL)
+        task.org_config = type("Org", (), {"username": "user@org.test"})()
+        task.options = {"overlay_file": "unused", **options}
+        task._load_overlay = lambda: {"expressionSetApiName": "C", **deepcopy(overlay)}
+        task._get_expression_set_id = read("9QLx")
+        task._get_expression_set_definition_id = read("9QAx")
+        task._resolve_version_by_es_id = read(row)
+        task._list_versions = read([row])
+        task._get_expression_set_via_connect = read(definition)
+        task._ensure_resource_initialization_type = lambda *a: writes.append("resourceInitializationType")
+        task._run_connect_mutation = lambda **kw: writes.append("mutation")
+        try:
+            task._run_task()
+            return "", len(reads), writes
+        except TaskOptionsError as exc:
+            return str(exc), len(reads), writes
+
+    both = {"removeSteps": [{"name": "A"}, {"name": "B"}]}
+    error, reads, writes = run(both)
+    empty = "leaves group 'Group' without a step"
+    check("apply: an overlay that removes every step of a group is refused, naming the group",
+          empty in error, error or "accepted")
+    check("apply: refused after the reads and before any write", reads > 0 and writes == [], (reads, writes))
+    child = {"name": "New", "parentStep": "Group", "sequenceNumber": 2, "stepType": "BusinessKnowledgeModel"}
+    new_filter = {**child, "name": "NewFilter", "sequenceNumber": 1, "stepType": "AdvancedListFilter"}
+    for label, says, overlay in (
+            ("moves every step out of a group", empty, {"updateSteps": [
+                {"name": "A", "parentStep": "Other", "sequenceNumber": 4},
+                {"name": "B", "parentStep": "Other", "sequenceNumber": 5}]}),
+            ("removes one step of a group and moves the last one to the top level", empty, {
+                "removeSteps": [{"name": "A"}],
+                "updateSteps": [{"name": "B", "parentStep": None, "sequenceNumber": 4}]}),
+            ("leaves a group without its list filter", "leaves group 'Group' without a list filter",
+             {**both, "addSteps": [{**child, "sequenceNumber": 1}]}),
+            ("leaves a group with only its list filter", "leaves group 'Group' with only a list filter",
+             {"removeSteps": [{"name": "B"}]})):
+        error, _, writes = run(overlay)
+        check(f"apply: an overlay that {label} is refused before any write",
+              says in error and writes == [], error or writes)
+    produces = {"name": "Sum", "stepType": "BusinessKnowledgeModel", "placement": {"afterStep": "Group"},
+                "customElement": {"parameters": [{"name": "section-0-output", "type": "Parameter",
+                                                  "value": "Total", "input": False, "output": True}]}}
+    declared = {"addSteps": [produces],
+                "addVariables": [{"name": "Total", "type": "Constant", "dataType": "Numeric"}]}
+    error, reads, writes = run(declared)
+    check("apply: an overlay that declares a variable its own step produces is refused, naming it",
+          "variable 'Total' is already produced as a step output" in error, error or "accepted")
+    check("apply: refused before any request to the org", reads == 0 and writes == [], (reads, writes))
+
+    applied = ["resourceInitializationType", "mutation"]
+    for label, overlay in (
+            ("removing one of two plain steps", {"removeSteps": [{"name": "D"}],
+                                                 "updateSteps": [{"name": "E", "sequenceNumber": 2}]}),
+            ("removing the group with its steps", {"removeSteps": [{"name": "Group"}, *both["removeSteps"]]}),
+            ("removing every step and adding a filter and a step", {**both, "addSteps": [new_filter, child]}),
+            ("removing every step and moving another group's filter and step in, that group removed",
+             {"removeSteps": [*both["removeSteps"], {"name": "Other"}, {"name": "E"}],
+              "updateSteps": [{"name": "C", "parentStep": "Group"}, {"name": "D", "parentStep": "Group"}]}),
+            ("removing one plain step and adding the other again, already there and without its parent",
+             {"removeSteps": [{"name": "D"}], "addSteps": [{"name": "E", "stepType": "BusinessKnowledgeModel"}]}),
+            ("removing the group with its steps and adding a plain step under the group's name",
+             {"removeSteps": [{"name": "Group"}, *both["removeSteps"]],
+              "addSteps": [{"name": "Group", "stepType": "BusinessKnowledgeModel",
+                            "placement": {"afterStep": "PricingSetting"}}]}),
+            ("the step's output with no declaration", {"addSteps": [produces]}),
+            ("a declared variable no added step produces",
+             {"addSteps": [produces], "addVariables": [{"name": "Rate", "type": "Constant", "dataType": "Numeric"}]})):
+        error, _, writes = run(overlay)
+        check(f"apply: {label} still goes on", error == "" and writes == applied, error or writes)
+    error, _, writes = run(both, skip_validation=True)
+    check("apply: skip_validation still switches the check off", error == "" and writes == applied, error or writes)
 
 
 def main():

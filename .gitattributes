@@ -42,3 +42,5 @@ docs/salesforce/*/dev-guide-contracts/index.md linguist-generated=true
 docs/salesforce/*/dev-guide-industries/articles/** linguist-generated=true
 docs/salesforce/*/dev-guide-industries/manifest.json linguist-generated=true
 docs/salesforce/*/dev-guide-industries/index.md linguist-generated=true
+# Data files that scripts/ai/sync_skill_copies.py copies byte for byte into skills; review the source.
+skills/*/scripts/_shared/*.json linguist-generated=true

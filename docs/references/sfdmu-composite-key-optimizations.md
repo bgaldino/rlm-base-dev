@@ -18,9 +18,8 @@ before reloading existing data.
 > The `deleteOldData: true`
 > adjustments below were **pre-5.6.4 workarounds** for the relationship-traversal
 > Upsert bugs (Bugs 2/3/5), which are **fixed on the enforced 5.6.4+ floor** — Upsert
-> now matches on traversal externalIds. These objects still carry the workaround in the
-> shipped plans; migrating them back to Upsert is the separate, gated
-> `sfdmu-v5-optimization` initiative (needs live verification + approval). Do **not**
+> now matches on traversal externalIds. No shipped plan has carried the workaround
+> since 2026-12-25. Do **not**
 > apply the patterns below when authoring *new* plans on 5.6.4+; author them as `Upsert`.
 > Two kinds of simplification remain live guidance: for Bug 4 (a `$$` lookup reference that's self-referential, or doesn't match the parent's `externalId`),
 > and for upstream issue #1218 (a parent with a composite key of relationship fields only, one of which its child lacks, such as `ProductClassificationAttr`;
@@ -31,7 +30,7 @@ before reloading existing data.
 | v4 Behavior | v5 Change | Impact |
 |-------------|-----------|--------|
 | Nested relationship paths in parent `externalId` (e.g. `Pricebook2.Name`) resolved correctly when a child references that parent | pre-5.6.3: v5 flattened the parent's externalId fields into the child's SOQL query, causing `Didn't understand relationship` errors when the field path is not valid on the child object — **the SOQL-flattening error was fixed in 5.6.3** (a related extract-side residue remains; see Bug 2) | pre-5.6.3 the parent externalIds were simplified to fields valid on the parent itself; on the 5.6.4+ floor this is needed only when the parent's composite key has only relationship fields and the child lacks one of them: 5.8.0 still stops with that error (upstream #1218) |
-| `$$` composite key columns in CSVs used for source-to-target record matching | pre-5.6.4: v5 could not reliably match target records when `externalId` contained only relationship paths (e.g. `Parent.Name;OtherParent.Code`) — **fixed in the 5.6.4 release (commit `50be987`)** | pre-5.6.4 these objects used `deleteOldData: true`; on the 5.6.4+ floor use `Upsert` (matching works). Shipped plans still carry the old operation pending the gated migration |
+| `$$` composite key columns in CSVs used for source-to-target record matching | pre-5.6.4: v5 could not reliably match target records when `externalId` contained only relationship paths (e.g. `Parent.Name;OtherParent.Code`) — **fixed in the 5.6.4 release (commit `50be987`)** | pre-5.6.4 these objects used `deleteOldData: true`; on the 5.6.4+ floor use `Upsert` (matching works). No shipped plan carries the old operation any more |
 | `$$` notation in `externalId` definitions (e.g. `$$Field1$Field2`) recognized as composite keys | v5 does not recognize `$$` in externalId definitions; requires `;`-delimited format | All `externalId` definitions use `Field1;Field2` format |
 
 ### Changes by dataset
@@ -107,7 +106,7 @@ Consult each plan's `export.json` and README for its full object list and load s
 | Strategy | Objects |
 |----------|---------|
 | Upsert without `deleteOldData` (keys vary) | Examples: UnitOfMeasure (`UnitCode`), UsageResource (`Code`) and ProductUsageResource (`Product.StockKeepingUnit;UsageResource.Code`) in qb-rating; ProductUsageResourcePolicy and ProductUsageGrant (`ProductUsageResourceId`, resolved per org) in qb-rating-entitlements; FulfillmentWorkspace (`Name`) and FulfillmentWorkspaceItem (`FulfillmentWorkspace.Name;FulfillmentStepDefinitionGroup.Name`) in qb-dro; every qb-pricing adjustment, entry and cost object; PriceBookRateCard, RateCardEntry and RateAdjustmentByTier in qb-rates |
-| Upsert with `deleteOldData: true` (deletes before loading) | None in the qb plans, nor in mfg-dro (todo 111) |
+| Upsert with `deleteOldData: true` (deletes before loading) | None |
 
 ### Known limitations (v5)
 
@@ -123,7 +122,7 @@ and its README before deciding which objects need separate handling.
 
 ### Bug 5 — Composite `externalId` with traversal fields failed for upsert matching (discovered 2026-04-02; FIXED in 5.6.4)
 
-> **Fixed on the enforced 5.6.4+ floor** (the 5.6.4 release, commit `50be987`, `_getNestedRecordFieldValue`; source-verified). Upsert now matches on all-traversal composite externalIds. The section below is the **pre-5.6.4 behavior** and the workaround the shipped plans still carry until the gated `sfdmu-v5-optimization` migration. **For new plans on 5.6.4+, use `Upsert` — do not add `deleteOldData: true` for this reason.**
+> **Fixed on the enforced 5.6.4+ floor** (the 5.6.4 release, commit `50be987`, `_getNestedRecordFieldValue`; source-verified). Upsert now matches on all-traversal composite externalIds. The section below is the **pre-5.6.4 behavior** and the workaround used then; no shipped plan carries it now. **For new plans on 5.6.4+, use `Upsert` — do not add `deleteOldData: true` for this reason.**
 
 **Problem (pre-5.6.4):** When `externalId` used `;`-delimited traversal fields (e.g. `FulfillmentWorkspace.Name;FulfillmentStepDefinitionGroup.Name`), SFDMU could not match source CSV rows to existing target records for upsert. Each run inserted new records instead of updating existing ones, even when:
 - The traversal fields were included in the SOQL query

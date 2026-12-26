@@ -1,0 +1,12 @@
+{
+  "steps": [
+    {
+      "name": "Stage New Tenant for Provisioning",
+      "requires": {"namedCredential": "RLM"}
+    },
+    {
+      "name": "Stage New Tenant for Provisioning (Standard)",
+      "requires": {"namedCredential": "RLM"}
+    }
+  ]
+}

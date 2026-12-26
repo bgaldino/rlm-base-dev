@@ -21,6 +21,9 @@ It combines `docs/erds/erd-data.json` with the separately sourced
 reference fields — see the "Reference Fields" line in `query_erd.py stats`.
 Avoids loading the schema JSON files directly into AI context.
 
+The `revenue-cloud-data-model` skill carries generated copies of the tool and its two data files, so it runs without a clone.
+Change the tool or the data here, then run `sync_skill_copies.py`, below.
+
 The integrated count is hardcoded prose and is checked against both source datasets
 and the checked-in viewer. The Revenue Cloud base counts remain documented in the
 data-model and ERD reference pages; this CLI describes the combined viewer model.
@@ -51,7 +54,10 @@ python scripts/ai/query_erd.py search "usage"             # fuzzy object/field s
 python scripts/ai/query_erd.py stats                      # domain counts summary
 ```
 
-**Data source:** `docs/erds/erd-data.json`
+It exits 0 with the answer, also when nothing was found, and 2 with a message on stderr for a wrong command or data it cannot read.
+A word such as `-x` is read as an option and refused, unless `--` stands before it: `search -- -x`.
+
+**Data source:** `docs/erds/erd-data.json` and `docs/erds/contracts-erd-data.json`
 **Used by:** `skills/revenue-cloud-data-model/SKILL.md`
 
 ### `generate_cci_reference.py`
@@ -480,7 +486,9 @@ python scripts/ai/check_sfdmu_layering.py --list   # also print every shared and
   because the load never sends the column, is listed in `KNOWN_UNRESOLVED_LOOKUPS`.
 - **`parent-key`:** a parent whose composite key has only relationship fields, with a child in the same
   pass that lacks one of those relationships. SFDMU 5.8.0 can't query that child (upstream #1218) and the
-  load stops. It covers standard parent objects only. The object's relationships come from the plan and from `docs/erds/erd-data.json`.
+  load stops. It covers standard parent objects only. A child's relationships are those its query and key name
+  (its CSV headers too for a multiselect query), those `docs/erds/erd-data.json` lists for its object, and,
+  where that file is silent (an object it lacks, a custom `__r`), those its CSV headers name.
 - **`shared`:** a field of a record two shapes write with different values, so the last load
   wins. Each plan's last pass and `sourceRecordsFilter` are taken into account. The known ones
   are in `KNOWN_SHARED_CONFLICTS`, one per record, field and pair of shapes that disagree, with
@@ -666,7 +674,7 @@ AGENTS.md text.
 | 1 post_ux | `unpackaged/post_ux/` equals a fresh `ux_tool.py assemble` of `templates/`, except the manifest's `assembled_at`. A hand edit fails, and so does a template change committed without its regenerated output. | `post_ux_generated` (needs PyYAML; selected by `templates/`, `unpackaged/post_ux/`, `scripts/ux/`, `cumulusci.yml`) |
 | 2 profiles | No `layoutAssignments` or `applicationVisibilities` in a `force-app/` profile. | `do_not_rules` (always runs) |
 | 3 objects | No `actionOverrides` in a `force-app/` object file. | `do_not_rules` |
-| 4 SFDMU | No object entry with `Insert` and `deleteOldData: true` unless its (plan, object) pair is in `APPROVED_INSERT_DELETE`. After the user approves one explicitly, add the pair there with the reason, so the approval is on the record. | `do_not_rules` |
+| 4 SFDMU | No object entry with `Insert` and `deleteOldData: true` unless its (plan, object) pair is in `APPROVED_INSERT_DELETE`. After the user approves one explicitly, add the pair there with the reason, so the approval is on the record. `tests/test_sfdmu_csv_expectation.py` reads the same list and refuses `deleteOldData` on any operation. | `do_not_rules` |
 | 5 access token | No `.py` or `.sh` line (comments aside) naming an access token together with a target org. `tests/` is not scanned. | `do_not_rules` |
 | 6 flexipages | No `<type>EmailTemplatePage</type>` under `templates/flexipages/`. | `do_not_rules` |
 | 7 network email | No email in an `rlm.network-meta.xml` but the placeholder `rlm-network-sender@example.com`. | `do_not_rules` |
@@ -725,6 +733,10 @@ This writes those copies. It reads the imports of each skill's scripts, follows 
 another helper, and copies exactly those. `PACKAGES` in the script lists the installed packages that a
 skill's scripts may import.
 
+`LISTED` names the few files that a skill gets although no script of it imports them: a tool whose command the
+skill's text gives, and the data the tool reads. Such a tool stays where it is, imports the standard library only,
+and meets the script contract. Its data is copied byte for byte.
+
 Never edit a copy. Change the source, run the script and commit both:
 
 ```bash
@@ -739,7 +751,8 @@ read or a write, the exit is also 2, and copies written before it stay. The scri
 imports it does not see, such as relative ones, and has the full list of what stops the run. The list of
 standard library modules is that of the Python that runs it; CI runs 3.13.
 
-A script directly under a skill's `scripts/` needs two lines to find its helpers; the docstring has them.
+A script directly under a skill's `scripts/` needs two lines to find its helpers, and imports them without leaving bytecode;
+the [script contract](../../skills/skill-authoring/references/structure.md#the-script-contract) has the lines.
 This tool does not check that they are there: `check_script_contract.py`, below, does.
 
 Those you are most likely to meet, each with exit code 2 and a message that names the file. They fail the
@@ -747,7 +760,10 @@ gate too:
 
 - An import that a skill installed alone would not have.
 - An import of a helper that has the name of a standard library module or of a package in `PACKAGES`.
-- A file in `_shared/` without the generated line, where a copy belongs.
+- A Python file in `_shared/` without the generated line, where a copy belongs. A data file has no such line, so one
+  that stands where a listed data file belongs is overwritten.
+- A path in `LISTED` that is not a plain path to a regular file, or a listed tool that imports more than the standard
+  library or has a name that is taken.
 - A symbolic link directly in `skills/` or anywhere under a skill's `scripts/` folder. An untracked one in
   your working checkout counts too, such as those in a virtual environment.
 
@@ -758,7 +774,7 @@ take one over as the skill's own module:
 2. Import it by that name.
 3. Run the script. It deletes the copy if nothing imports it any more.
 
-It is the `skill_copies` pr_gate check, selected by `scripts/` and `skills/`. Tests:
+It is the `skill_copies` pr_gate check, selected by `scripts/`, `skills/` and `docs/erds/`. Tests:
 `tests/test_sync_skill_copies.py`.
 
 ### `check_script_contract.py`
@@ -775,7 +791,9 @@ Each finding is one line, `file: rule: what to do`. Exit 0 when clean, 1 on any 
 run.
 
 It is the `script_contract` pr_gate check, selected by `scripts/` and `skills/`. Tests:
-`tests/test_check_script_contract.py`.
+`tests/test_check_script_contract.py`. They also start every script directly in a skill's `scripts/`, and each listed tool in `_shared/`, in a copy with
+a fake `sf` and the network blocked, for two rows of the contract: a start leaves the skill as it was, and a script for one org
+refuses a second.
 
 ### `check_mirror_safety.py`
 
@@ -871,7 +889,7 @@ repository file. The link and anchor check in `analyze_agent_tooling.py` also co
 
 Runs the mechanical checks a change actually needs, and reports the status of **every**
 check — including the ones it skipped, and why. One command instead of remembering which
-of fifty-six validators a given diff should have run.
+of sixty validators a given diff should have run.
 
 ```bash
 python scripts/ai/pr_gate.py --base origin/main   # select from the diff vs a base ref
@@ -915,11 +933,11 @@ can live at `objectset_source/object-set-N/<Object>.csv`, an *alternative* to th
 pass only** — and only when the plan's top-level `useSeparatedCSVFiles` is `true`; pass 1 always reads
 the root regardless of the flag. Neither qualifier met, the root CSV is still owed. Both gates stay
 conditional on their own reason, so an `Upsert` object with no CSV anywhere still fails;
-`tests/test_sfdmu_csv_expectation.py` pins both directions in 242 cases. Two mechanisms make that
+`tests/test_sfdmu_csv_expectation.py` pins both directions in 247 cases. Two mechanisms make that
 pinning necessary rather than decorative. `_parse_object_configs` keeps only the *first* declaration,
 so reading the operation from the merged config would let a `Readonly` first pass silence a writable
 later pass. And the exemption has to be keyed on the **pass**, not the object: `BillingPolicy` in
-`qb-billing` is `Upsert` in pass 1 and `Update` in pass 3 with an override only for pass 3, so a
+`qb-billing` is `Upsert` in pass 1 and `Update` in pass 4 with an override only for pass 4, so a
 name-keyed exemption stops checking the root CSV that pass 1 reads — 16 objects across 7 scanned plans
 have that shape (11 in the 5 that `cumulusci.yml` wires), against exactly one of the 17 objects
 carrying an override (`procedure-plans/ProcedurePlanOption`) declared in a single pass. Repo-wide 399
@@ -1124,7 +1142,7 @@ it the violation, because on a correct file a working rule and a blind one retur
 answer. This file is densely commented precisely because each setting matters, which is what
 made the first version of three separate guards vacuous.
 
-A full `--all` run is 56 checks. With 49 it took about 100 seconds, of which the branch-scope *suite*
+A full `--all` run is 60 checks. With 49 it took about 100 seconds, of which the branch-scope *suite*
 (`tests/test_branch_scope.py`) is about 14. A typical docs-only selection is about 7 seconds, most
 of it the two checks that then ran on every change: `release_refs`, which reads every tracked text
 file (about 3), and `agent_tooling`. Measured 2026-10-11, with twenty-five checks then, on a workstation where every
@@ -1139,7 +1157,7 @@ tracked text file, line breaks joined) about 16 seconds (measured 2026-12-19),
 `docs_entry_paths` about one (measured 2026-12-19), and `helper_imports` (it parses every
 `.py` file) about three (measured 2026-12-24).
 
-Verified by `tests/test_pr_gate.py` (1001 checks, throwaway repos, no network; it passes in a
+Verified by `tests/test_pr_gate.py` (1017 checks, throwaway repos, no network; it passes in a
 detached worktree too, because `skill_manifest` resolves this repo to the checkout it runs in),
 which drives the verdict rather than the helpers. Every mutation below is confirmed to fail the
 suite: a prefix trigger loosened to a substring match, a two-dot diff, a runtime failure

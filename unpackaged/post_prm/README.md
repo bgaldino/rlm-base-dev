@@ -32,14 +32,14 @@ through the `prm_pricing` feature path.
 
 ### PRM Pricing Extension
 
-The optional `prm_pricing` feature contributes the pricing-specific metadata
-that used to be described here:
+The optional `prm_pricing` feature contributes the pricing-specific metadata,
+described in [its own README](../post_prm_pricing/README.md):
 
 - Account, Quote, and QuoteLineItem distributor pricing fields
 - `RLM_Create_New_Quote` and `RLM_Update_Channel_Program_Member`
 - `RLM_Channel_Program_Level_Partner`
 - `RLM_PRM_DISTI_Pricing_Procedure`
-- `RLM_PRM_Pricing`
+- `RLM_PRM_Pricing` and `RLM_PRM_QuoteCreation`
 - additive PRM pricing context mappings and Tooling API recipe table mappings
 
 See `unpackaged/post_prm_pricing/README.md` for the deployment path and

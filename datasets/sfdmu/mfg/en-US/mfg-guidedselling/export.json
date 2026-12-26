@@ -6,7 +6,7 @@
       "name": "First Pass - Insert/Upsert with Draft Status",
       "objects": [
         {
-          "$comment": "Excluded: these eight links between a question and a script step cannot load as they stand. The lookup to the question version, which is required, is blank in every row (the key column still names the question), and three name the script GuidedSelling_Chemcials_English_1, which the metadata to come spells Chemicals. The questions and scripts are metadata, not data. The rows stay until both scripts have been run as a user, which shows whether the links are needed at all.",
+          "$comment": "Excluded: these eight links between a question and a script step cannot load as they stand. The lookup to the question version, which is required, is blank in every row (the key column still names the question), and every row uses old script and question names, one of them for a question that no longer exists. The metadata is in unpackaged/post_manufacturing_guidedselling. The questions and scripts are metadata, not data. The rows are not needed: deploying the metadata creates a link for each of its own eight questions, and both scripts ran to the end without these rows (264, 2026-12-26).",
           "query": "SELECT AssessmentQuestionVersionId, IsPrefill, OmniProcessElementId, OmniProcessId, AssessmentQuestionVersion.Name, OmniProcessElement.Name FROM OmniProcessAsmtQuestionVer",
           "operation": "Upsert",
           "externalId": "AssessmentQuestionVersion.Name;OmniProcessElement.Name",

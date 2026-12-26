@@ -1288,10 +1288,11 @@ class ApplyExpressionSetOverlay(ExpressionSetConnectBase):
         label_esv = self._resolve_label_version(esv, version_api_name, all_versions)
 
         # Simulate the merge on the preflight snapshot and validate the merged
-        # graph BEFORE deactivation. The cross-check only catches typo'd
-        # targets; structural local failures (e.g. removing a ListGroup parent
-        # but not its children, leaving a dangling parentStep) can still raise
-        # only inside the post-deactivation mutate(). Catching them here means
+        # graph BEFORE deactivation. The cross-check catches typo'd targets and
+        # groups left without the steps they need; other structural local
+        # failures (e.g. removing a ListGroup parent but not its children,
+        # leaving a dangling parentStep) would otherwise raise only inside the
+        # post-deactivation mutate(). Catching them here means
         # a purely local validation failure never leaves the version or its
         # cascaded procedure plans deactivated. The inner mutate() keeps its
         # own validation as a last guard against drift between this preflight

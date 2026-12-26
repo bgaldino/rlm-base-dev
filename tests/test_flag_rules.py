@@ -7,12 +7,14 @@ rule is still needed, and that no rule is missing. No org needed. The scan reads
 see a Setup page, a license, a record a data plan needs or what Apex does at run time.
 """
 import collections
+import csv
 import json
 import random
 import re
 import sys
 import tempfile
 import unittest
+import xml.etree.ElementTree as ET
 import zipfile
 from pathlib import Path
 
@@ -107,6 +109,13 @@ class Check(unittest.TestCase):
                     flags = {**CUSTOM, "constraints": False, "constraints_data": data, "qb": qb, "mfg": mfg}
                     found = [name for name in ids(fr.check(flags).warnings) if "constraint-models" in name]
                     self.assertEqual(found, wanted if data else [])
+
+    def test_account_forecasting_needs_the_manufacturing_core_and_data(self):
+        aaf = {**CUSTOM, "mfg": True, "mfg_core": True, "mfg_aaf": True, "dro": False}
+        self.assertEqual(fr.report(fr.check(aaf)), "")
+        for flag in ("mfg", "mfg_core"):
+            with self.subTest(flag):
+                self.assertEqual(ids(fr.check({**aaf, flag: False}).errors), ["mfg-aaf-needs-mfg"])
 
     def test_product_search_without_product_data_gives_a_warning(self):
         flags = {**CUSTOM, "qb": False, "mfg": False, "index_and_search": True}
@@ -229,10 +238,12 @@ class Wiring(unittest.TestCase):
                                     ["update_product_fulfillment_decomp_rules"]),
         }
         own = {*slots, "deploy_post_mfg_images", "apply_context_mfg"}
+        rebates = {"insert_mfg_rebates_data"}  # on its own flag: the next test but one
         plans = {name for name, task in CCI["tasks"].items()
-                 if "/mfg/" in str((task.get("options") or {}).get("pathtoexportjson"))}
-        self.assertEqual(plans, set(slots))
-        for load in slots:  # insert_mfg_pcm_data loads mfg-pcm
+                 if "/mfg/" in str((task.get("options") or {}).get("pathtoexportjson")) and name.startswith("insert_")}
+        guided = {"insert_mfg_guidedselling_products_data"}  # on its own flag too
+        self.assertEqual(plans, {*slots, *rebates, *guided, "insert_mfg_aaf_data"})
+        for load in plans:  # insert_mfg_pcm_data loads mfg-pcm
             options = CCI["tasks"][load]["options"]
             self.assertEqual(Path(options["pathtoexportjson"]).name, load[7:-5].replace("_", "-"))
         self.assertIs(CCI["tasks"]["insert_mfg_dro_data"]["options"]["dynamic_assigned_to_user"], True)
@@ -242,7 +253,7 @@ class Wiring(unittest.TestCase):
         models = ["validate_cml", "import_cml", "import_cml", "manage_expression_sets", "manage_expression_sets"]
 
         def for_mfg_models(options):
-            return any(name in str(options) for name in ("datasets/constraints/mfg/", "GeneratorSet_V1", "Fuel_Cell_V1"))
+            return any(name in str(options) for name in ("datasets/constraints/mfg/", "RLM_MFG_GeneratorSet_V1", "RLM_MFG_Fuel_Cell_V1"))
 
         def build(**flags):
             return [(task, options) for task, when, options in steps()
@@ -313,7 +324,158 @@ class Wiring(unittest.TestCase):
         self.assertEqual([o["index_and_search"] for t, o in ran if t == "configure_product_discovery_settings"],
                          ["$project_config.project__custom__index_and_search"])
 
-    def test_the_manufacturing_templates_deploy_last_and_only_on_their_flag(self):
+    def test_rebates_add_their_own_steps_last_and_change_no_other_build(self):
+        own = ["deploy_post_manufacturing_rebates", "insert_mfg_rebates_data"]
+
+        def build(**flags):
+            return [(task, options) for task, when, options in steps() if runs(when, {**CUSTOM, **flags})]
+
+        self.assertIs(CUSTOM["mfg_rebates"], False)
+        base = {**CUSTOM, "mfg_core": True, "mfg": True}
+        del base["mfg_rebates"]
+        for name in [None, *(f for f in FLAGS if f != "mfg_rebates")]:
+            flags = {**base, **({name: not base[name]} if name else {})}
+            with self.subTest(flipped=name):
+                off, on = build(mfg_rebates=False, **flags), build(mfg_rebates=True, **flags)
+                self.assertFalse(set(own) & {task for task, _ in off})
+                self.assertEqual([step for step in on if step[0] not in own], off, "it only adds steps")
+                self.assertEqual([task for task, _ in on if task in own], own, "the job before the data that names it")
+        order = [task for task, _ in build(mfg=True, mfg_core=True, mfg_rebates=True)]
+        for task in ("deploy_post_manufacturing_settings", "deploy_post_manufacturing_core", "insert_mfg_dro_data"):
+            self.assertLess(order.index(task), order.index(own[0]), task)
+        both = [task for task, _ in build(mfg=True, mfg_core=True, mfg_aaf=True, mfg_rebates=True)]
+        self.assertLess(both.index("insert_mfg_aaf_data"), both.index(own[0]), "forecasting creates the account")
+        self.assertEqual(both[both.index(own[0]):][:2], own)
+        last = max(i for i, (task, options) in enumerate(build(mfg=True, mfg_core=True, mfg_rebates=True))
+                   if options.get("access_set") == "mfg_core_groups")
+        self.assertLess(last, order.index(own[0]), "the running user needs the rebate objects")
+        self.assertNotIn("create_test_rebate_journal", {task for task, _, _ in steps()}, "test data, run by hand")
+
+    def test_rebates_need_the_core_and_analytics(self):
+        on = {**CUSTOM, "mfg_core": True, "mfg_rebates": True}
+        self.assertEqual(fr.report(fr.check(on)), "")
+        for flag, rule in (("mfg_core", "mfg-rebates-needs-mfg-core"), ("analytics", "mfg-rebates-needs-analytics")):
+            self.assertEqual(ids(fr.check({**on, flag: False}).errors), [rule])
+            self.assertNotIn(rule, ids(fr.check({**CUSTOM, flag: False}).errors), "only with rebates on")
+
+    def test_manufacturing_guided_selling_only_adds_its_steps_in_order(self):
+        index = "datasets/search_index/mfg_guidedselling.json"
+        own = ["deploy_post_manufacturing_guidedselling", ["RLM_MFG_Guided_Selling"],
+               "insert_mfg_guidedselling_products_data", index]
+
+        def build(**flags):  # each step as the file or permission sets it applies, else as its task
+            ran = [(task, options) for task, when, options in steps() if runs(when, {**CUSTOM, "mfg": True, **flags})]
+            return [options.get("api_names") if task == "assign_permission_sets" else
+                    options["path"] if task == "configure_search_index" else task for task, options in ran], ran
+
+        self.assertIs(CUSTOM["mfg_guidedselling"], False)
+        for name in [None, *(f for f in FLAGS if f not in ("mfg", "mfg_guidedselling"))]:
+            flags = {name: not CUSTOM[name]} if name else {}
+            with self.subTest(flipped=name):
+                off, on = build(**flags)[1], build(mfg_guidedselling=True, **flags)[1]
+                at = [task for task, _ in on].index(own[0])
+                self.assertEqual(on[:at] + on[at + 4:], off, "it only adds four steps")
+        order = build(mfg_guidedselling=True, index_and_search=True)[0]
+        at = order.index(own[0])
+        self.assertEqual(order[at:at + 4], own)
+        for task in ("insert_mfg_pcm_data", "insert_mfg_tax_data", "insert_mfg_billing_data", "deploy_post_guidedselling"):
+            self.assertLess(order.index(task), at, task)
+        self.assertLess(order.index(index), order.index("rebuild_search_index"))
+
+        on = {**CUSTOM, "mfg": True, "mfg_core": True, "mfg_guidedselling": True, "index_and_search": True}
+        self.assertEqual(ids(fr.check(on).errors), [])
+        for flag, need in (("guidedselling", "guidedselling"), ("mfg", "mfg"), ("index_and_search", "search")):
+            rule = f"mfg-guidedselling-needs-{need}"
+            self.assertEqual(ids(fr.check({**on, flag: False}).errors), [rule])
+            self.assertNotIn(rule, ids(fr.check({**CUSTOM, flag: False}).errors), "only with the flag on")
+        # QuantumBit's guided selling finds nothing without product search either, and that build goes on.
+        self.assertEqual((CUSTOM["guidedselling"], CUSTOM["index_and_search"]), (True, False))
+
+    def test_each_manufacturing_script_asks_its_questions_word_for_word(self):
+        bundle = REPO / "unpackaged/post_manufacturing_guidedselling"
+        ns = {"m": "http://soap.sforce.com/2006/04/metadata"}
+        questions = {}
+        for path in bundle.glob("AssessmentQuestions/*.aq-meta.xml"):
+            root = ET.parse(path).getroot()
+            name = root.findtext("m:developerName", None, ns)
+            self.assertEqual(path.name, f"{name}.aq-meta.xml")
+            version = "m:assessmentQuestionVersion/m:"
+            questions[name] = (root.findtext("m:dataType", None, ns), root.findtext(version + "questionText", None, ns),
+                               root.findtext(version + "responseValues", None, ns).split("\n"))
+        shared = {path.name.removesuffix("_1.os-meta.xml").replace("_", "|")
+                  for path in (REPO / "unpackaged/post_guidedselling/omniScripts").glob("*.os-meta.xml")}
+        asked = {}
+        for path in bundle.glob("omniScripts/*.os-meta.xml"):
+            script = ET.parse(path).getroot()
+            parts = [script.findtext(f"m:{part}", None, ns) for part in ("type", "subType", "language")]
+            named = "_".join([*parts, str(int(float(script.findtext("m:versionNumber", None, ns))))])
+            self.assertEqual((path.name, script.findtext("m:uniqueName", None, ns)), (f"{named}.os-meta.xml", named),
+                             "the platform names a script from what is in the file")
+            embedded = [key.text for key in script.iter(f"{{{ns['m']}}}embeddedOmniScriptKey")]
+            self.assertEqual(embedded, ["ProductGuidedSelection|Integration|English"], "it saves the answers")
+            self.assertLessEqual(set(embedded), shared, "guidedselling deploys it")
+            for element in script.iter(f"{{{ns['m']}}}childElements"):
+                index = element.findtext("m:uniqueIndex", None, ns)  # what the platform finds the question by
+                if index is None:
+                    continue
+                shown = json.loads(element.findtext("m:propertySetConfig", None, ns))
+                self.assertEqual(element.findtext("m:name", None, ns), index)
+                self.assertNotIn(index, asked)
+                asked[index] = (element.findtext("m:type", None, ns).replace("-", ""), shown["label"],  # Multi-select
+                                [option["value"] for option in shown["options"]])
+                self.assertEqual([option["name"] for option in shown["options"]], asked[index][2])
+        self.assertEqual(len(asked), 8)
+        self.assertEqual(asked, questions)
+
+    def test_each_guided_selling_field_holds_its_question_s_answers(self):
+        bundle = REPO / "unpackaged/post_manufacturing_guidedselling"
+        ns = {"m": "http://soap.sforce.com/2006/04/metadata"}
+        answers = {}
+        for path in bundle.glob("AssessmentQuestions/*.aq-meta.xml"):
+            text = ET.parse(path).getroot().findtext("m:assessmentQuestionVersion/m:responseValues", None, ns)
+            answers[path.name.split(".")[0] + "__c"] = text.split("\n")
+        fields = {}
+        for path in bundle.glob("objects/Product2/fields/*.field-meta.xml"):
+            root = ET.parse(path).getroot()
+            self.assertEqual(path.name.split(".")[0], root.findtext("m:fullName", None, ns))
+            self.assertEqual(root.findtext("m:type", None, ns), "MultiselectPicklist", f"{path.name}: a product fits several")
+            self.assertEqual(root.findtext("m:valueSet/m:restricted", None, ns), "true", f"{path.name}: only the answers")
+            choices = root.findall("m:valueSet/m:valueSetDefinition/m:value", ns)
+            for choice in choices:
+                answer = choice.findtext("m:fullName", None, ns)
+                self.assertEqual(choice.findtext("m:label", None, ns), answer, path.name)
+                self.assertNotEqual(choice.findtext("m:isActive", None, ns), "false", f"{path.name}: {answer}")
+            fields[path.name.split(".")[0]] = [choice.findtext("m:fullName", None, ns) for choice in choices]
+        self.assertEqual(fields, answers)
+
+        granted = ET.parse(bundle / "permissionsets/RLM_MFG_Guided_Selling.permissionset-meta.xml").getroot()
+        self.assertLessEqual({child.tag.split("}")[1] for child in granted},
+                             {"description", "fieldPermissions", "hasActivationRequired", "label", "license",
+                              "objectPermissions"}, "it grants the fields and their object, nothing else")
+        objects = [{item.tag.split("}")[1]: item.text for item in grant}
+                   for grant in granted.findall("m:objectPermissions", ns)]
+        self.assertEqual([{key for key, value in grant.items() if value != "false"} for grant in objects],
+                         [{"object", "allowRead", "allowEdit"}])
+        self.assertEqual(objects[0]["object"], "Product2")
+        editable = {grant.findtext("m:field", None, ns) for grant in granted.findall("m:fieldPermissions", ns)
+                    if grant.findtext("m:editable", None, ns) == "true"}
+        self.assertEqual(editable, {f"Product2.{field}" for field in fields})
+        searched = json.loads((REPO / "datasets/search_index/mfg_guidedselling.json").read_text(encoding="utf-8"))
+        self.assertEqual({entry["name"] for entry in searched["indexConfigurations"] if entry["isSearchable"]}, set(fields))
+
+        catalog = REPO / "datasets/sfdmu/mfg/en-US/mfg-pcm/Product2.csv"
+        values = REPO / "datasets/sfdmu/mfg/en-US/mfg-guidedselling-products/Product2.csv"
+        with catalog.open(encoding="utf-8", newline="") as file:
+            products = {row["StockKeepingUnit"] for row in csv.DictReader(file)}
+        with values.open(encoding="utf-8", newline="") as file:
+            rows = list(csv.DictReader(file))
+        self.assertEqual(set(rows[0]), {"StockKeepingUnit", *fields})
+        self.assertLessEqual({row["StockKeepingUnit"] for row in rows}, products)
+        for field, allowed in fields.items():
+            used = {answer for row in rows if row[field] != "#N/A" for answer in row[field].split(";")}
+            self.assertEqual(used, set(allowed), f"{field}: each answer is on a product, and nothing else is")
+
+    def test_the_manufacturing_templates_deploy_in_order_and_only_on_their_flag(self):
         folder = "unpackaged/post_manufacturing_docgen"
         own = [("deploy_post_manufacturing_docgen", folder),
                ("fix_document_template_binaries", f"{folder}/documentTemplates"),
@@ -333,6 +495,7 @@ class Wiring(unittest.TestCase):
                 earlier = [task for task, _ in on[:at]]
                 self.assertIn("deploy_post_docgen", earlier)
                 self.assertIn("activate_docgen_templates", earlier)
+                # Rebates come later still, on their own flag, which is off here.
                 self.assertFalse([task for task, _ in on[at:] if task.startswith("insert_mfg_")])
         for name in set(FLAGS) - {"mfg_docgen"}:
             self.assertFalse(set(own) & set(build(**{name: not CUSTOM[name]})), name)
@@ -480,6 +643,37 @@ class Wiring(unittest.TestCase):
         self.assertEqual(mapped(transform), sorted(
             (name, name, "Currency" if name == "Items:Price" else "") for name, _, _ in fields))
 
+    def test_account_forecasting_only_adds_its_steps_in_order_after_what_they_need(self):
+        forecast = [  # the forecast set names the dimension and the fields; the load needs all of it
+            ("deploy_post_manufacturing_aaf_fields", None), ("deploy_post_manufacturing_aaf_permissions", None),
+            ("assign_permission_sets", ["RLM_MFG_AAF"]), ("deploy_post_manufacturing_aaf_dim_source", None),
+            ("deploy_post_manufacturing_aaf_forecast_set", None), ("insert_mfg_aaf_data", None)]
+
+        def build(**flags):
+            return [(task, options.get("api_names"), options.get("access_set")) for task, when, options in steps()
+                    if runs(when, {**CUSTOM, **flags})]
+        for qb in (False, True):
+            with self.subTest(qb=qb):
+                flags = {"mfg": True, "mfg_core": True, "qb": qb}
+                without, ran = build(**flags), build(**flags, mfg_aaf=True)
+                added = [step for step in ran if step[:2] in forecast]
+                self.assertEqual([step[:2] for step in added], forecast)
+                self.assertEqual([step for step in ran if step not in added], without)
+                order = [(task, access) for task, _, access in ran]
+                for earlier in (("deploy_post_manufacturing_settings", None), ("assign_org_access", "mfg_core_groups"),
+                                ("insert_mfg_pcm_data", None)):
+                    self.assertLess(order.index(earlier), order.index((forecast[0][0], None)), earlier)
+        # Built past the rule: without the products there is nothing the load could attach to.
+        flags = {"mfg": False, "mfg_core": True, "mfg_aaf": True}
+        self.assertEqual([step[:2] for step in build(**flags) if step[:2] in forecast], forecast[:-1])
+        self.assertEqual(RULES["mfg-aaf-needs-mfg"]["fails_at"], f"prepare_manufacturing/{forecast[0][0]}")
+        for name in (None, *(flag for flag in FLAGS if flag != "mfg_aaf")):
+            flags = {"mfg": True, "mfg_core": True, **({name: not CUSTOM[name]} if name else {})}
+            self.assertFalse([step for step in build(**flags) if step[:2] in forecast], f"{name} flipped")
+        folders = [CCI["tasks"][task]["options"]["path"] for task, _ in forecast if task.startswith("deploy_")]
+        self.assertEqual(sorted(folders), sorted(str(folder.relative_to(REPO)) for folder in
+                                                 (REPO / "unpackaged/post_manufacturing_aaf").iterdir() if folder.is_dir()))
+
     def test_data_pipelines_follow_the_analytics_flag_alone(self):
         """Every brand gets the setting. An earlier build with analytics off was refused it."""
         task = "deploy_post_analytics_settings"
@@ -549,6 +743,12 @@ NOT_SCANNED = {
     "sample-data-needs-data": "the sample accounts' currencies are records of the pricing data",
     "mfg-docgen-needs-docgen": "the library is made by a task, and the scan does not read document templates",
     "mfg-needs-mfg-core": "the plan names the flows in its CSV files, which the scan does not read",
+    "mfg-aaf-needs-mfg": "the forecast objects are the platform's, and the product codes are in the plan's CSV files",
+    "mfg-rebates-needs-mfg-core": "the bundle and the plan name rebate objects the platform adds: no file here ships them",
+    "mfg-rebates-needs-analytics": "a decision: only the job needs Data Pipelines, and no build step runs it",
+    "mfg-guidedselling-needs-guidedselling": "a script names the one it embeds by type, and the scan reads no scripts",
+    "mfg-guidedselling-needs-search": "a decision: the build finishes, but no answer finds a product",
+    "mfg-guidedselling-needs-mfg": "the plan names the products in its CSV file, which the scan does not read",
     "q3-needs-qb": "a decision about what q3 means; nothing fails",
     "badger-without-quantumbit": "a choice of one brand; both bundles deploy, and the second one's logos do not show",
     "billing-ui-needs-billing": "Dispute, the object the pages lack, is the platform's: no file here ships it",
@@ -575,6 +775,8 @@ def runs(when, flags):
 def provided(path):
     """The name other metadata uses for the component this file is, or None."""
     parts = path.parts
+    if path.parent.name == "objects":
+        return None  # a stray file, such as .DS_Store: an object's own files are one folder down
     if "objects" in parts:
         sobject, rest = parts[parts.index("objects") + 1], parts[parts.index("objects") + 2]
         if rest == "fields":
@@ -675,6 +877,13 @@ class Scan(unittest.TestCase):
         moved = [str(f) for f in self.templates if not f.is_dir() and f.parent not in optional]
         self.assertEqual(moved, [], "a template folder moved: follow it here")
         self.assertGreater(len(self.known), 400)
+
+    def test_a_file_directly_under_objects_is_no_component(self):
+        folder = Path("unpackaged/x/objects")
+        self.assertIsNone(provided(folder / ".DS_Store"))
+        self.assertIsNone(provided(folder / "A__c" / ".DS_Store"))
+        self.assertEqual(provided(folder / "A__c" / "A__c.object-meta.xml"), "A__c")
+        self.assertEqual(provided(folder / "A__c" / "fields" / "B__c.field-meta.xml"), "A__c.B__c")
 
     def test_every_error_rule_is_scanned_or_says_why_not(self):
         self.assertEqual(ERRORS, {*SCANNED, *NOT_SCANNED})

@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomField xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>RLM_MFG_Emission_Certification__c</fullName>
+    <description>Answers to the guided selling question RLM_MFG_Emission_Certification that should find this product. The values are that question&apos;s answers, word for word.</description>
+    <inlineHelpText>Used by guided selling to match products to the customer&apos;s answers.</inlineHelpText>
+    <label>Emission Certification</label>
+    <required>false</required>
+    <trackHistory>false</trackHistory>
+    <type>MultiselectPicklist</type>
+    <valueSet>
+        <restricted>true</restricted>
+        <valueSetDefinition>
+            <sorted>false</sorted>
+            <value>
+                <fullName>Install-US-Stat</fullName>
+                <default>false</default>
+                <label>Install-US-Stat</label>
+            </value>
+            <value>
+                <fullName>Install-OutsideUS</fullName>
+                <default>false</default>
+                <label>Install-OutsideUS</label>
+            </value>
+        </valueSetDefinition>
+    </valueSet>
+    <visibleLines>4</visibleLines>
+</CustomField>

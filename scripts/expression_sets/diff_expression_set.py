@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Diff two BRE Expression Set definitions: steps + variables (read-only).
+r"""Diff two BRE Expression Set definitions: steps + variables (read-only).
 
 Compares a *left* and *right* definition and reports added / removed / changed
 steps and variables. Each side is either a live org (``--developer-name`` +
@@ -21,7 +21,13 @@ distinctly from content changes.
 
 Auth is delegated to the ``sf`` CLI (see ``_client.py``) — no tokens handled
 here. ``--target-org`` / ``--right-org`` are *SF CLI* aliases, never CCI aliases.
-Read-only. Pinned to Release 262 / v67.0.
+Read-only.
+
+Org access: reads.
+
+Exit codes: 0 compared, whether or not the sides differ; 1 a call failed, a side has no such set or version, or a
+file has several versions and no option names one; 2 wrong options, a file that cannot be read or holds no version,
+no ``sf`` CLI, or no connection or sign-in to the org.
 
 Usage
 -----
@@ -51,8 +57,10 @@ from scripts.expression_sets._client import (  # noqa: E402
     DEFAULT_API_VERSION,
     ExpressionSetClientError,
     eprint,
+    exit_code,
 )
 from scripts.expression_sets._guards import select_version  # noqa: E402
+from scripts.expression_sets._options import OneOrg  # noqa: E402
 from scripts.expression_sets._payload import unescape_value  # noqa: E402
 from scripts.expression_sets._resolve import (  # noqa: E402
     ResolveError,
@@ -79,6 +87,8 @@ def _load_side(name: str, *, dev_name, org, file, api_version, version=None) -> 
         if isinstance(data, list):
             data = data[0] if data else {}
         versions = (data.get("versions") or []) if isinstance(data, dict) else []
+        if not versions:
+            raise ValueError(f"{name} file {file} holds no version.")
         block = select_version(versions, version)
         if block is None:
             raise ExpressionSetClientError(
@@ -181,15 +191,13 @@ def _print_diff(d: dict, left_label: str, right_label: str):
 
 
 def main(argv=None) -> int:
-    parser = argparse.ArgumentParser(
-        description="Diff two BRE Expression Set definitions (steps + variables). "
-                    "Read-only.",
-    )
+    parser = argparse.ArgumentParser(description=__doc__,
+                                     formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--developer-name",
                         help="ExpressionSetDefinition DeveloperName (used for org sides).")
-    parser.add_argument("--target-org",
+    parser.add_argument("--target-org", action=OneOrg,
                         help="LEFT-side SF CLI alias (with --developer-name).")
-    parser.add_argument("--right-org",
+    parser.add_argument("--right-org", action=OneOrg,
                         help="RIGHT-side SF CLI alias (defaults to --target-org).")
     parser.add_argument("--left-file", help="LEFT side from a JSON export file instead of an org.")
     parser.add_argument("--right-file", help="RIGHT side from a JSON export file instead of an org.")
@@ -220,9 +228,12 @@ def main(argv=None) -> int:
                            org=args.right_org or args.target_org,
                            file=args.right_file, api_version=args.api_version,
                            version=args.right_version)
-    except (ExpressionSetClientError, ResolveError, ValueError, OSError) as exc:
+    except (ExpressionSetClientError, ResolveError) as exc:
         eprint(f"Error: {exc}")
-        return 1
+        return exit_code(exc)
+    except (ValueError, OSError) as exc:  # a side's file
+        eprint(f"Error: {exc}")
+        return 2
 
     result = diff_versions(left, right)
     left_label = args.left_file or f"{args.developer_name}@{args.target_org}"

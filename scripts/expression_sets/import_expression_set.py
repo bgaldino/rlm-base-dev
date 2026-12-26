@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Create or replace a whole BRE Expression Set from a JSON file (MUTATING).
+r"""Create or replace a whole BRE Expression Set from a JSON file (MUTATING).
 
 The write half of the export→import round trip. Reads a definition JSON (the
 shape ``export_expression_set.py`` writes), auto-detects **create vs replace**
@@ -18,7 +18,7 @@ via ``_lifecycle.LifecycleEngine``:
   carries exactly one version, it is the version the import targets, and no other
   version shares its label; anything else is **refused before any write**
   (``_guards.import_target_refusal``, the shape measured to succeed on 264,
-  2026-11-24; todo pack 172). To change one step's formula on such a set use
+  2026-11-24). To change one step's formula on such a set use
   ``set_step_formula.py``.
 * **create** (the set is new) → Connect **POST**. The version-level ``id`` is
   STRIPPED (a source-org id makes the server reject/mis-bind the new version);
@@ -33,8 +33,17 @@ Quick Rule 8 — never mutate a shipped procedure. Import into a disposable clon
 production expression set.
 
 Auth is delegated to the ``sf`` CLI (see ``_client.py``) — no tokens handled
-here. ``--target-org`` is the *SF CLI* alias, never the CCI alias. Pinned to
-Release 262 / v67.0.
+here. ``--target-org`` is the *SF CLI* alias, never the CCI alias.
+
+Org access: deletes.
+(A replace overwrites the whole set, and no copy is kept.)
+
+Exit codes: 0 imported, submitted (``--no-wait``) or previewed, also when the labels before the change could not be
+read, which a line on stderr says; 1 refused, a check or another call failed, or restoring the labels it had read
+failed; 2 wrong options, an input file that cannot be read, is no JSON object or names no set, no ``sf`` CLI, or no
+connection or sign-in to the org. A connection or sign-in lost after a write was sent gives 1. With ``--no-activate``
+or ``--no-wait`` the labels of the version that it switches are left for a later relabel, which a line on stderr
+says; that is no failure.
 
 Usage
 -----
@@ -58,8 +67,10 @@ from scripts.expression_sets._client import (  # noqa: E402
     ExpressionSetClientError,
     Transport,
     eprint,
+    exit_code,
 )
 from scripts.expression_sets._lifecycle import LifecycleEngine, LifecycleError  # noqa: E402
+from scripts.expression_sets._options import OneOrg  # noqa: E402
 from scripts.expression_sets._payload import (  # noqa: E402
     normalize_html_entities,
     payload_labels,
@@ -95,12 +106,10 @@ def _developer_name(payload: dict) -> str:
 
 
 def main(argv=None) -> int:
-    parser = argparse.ArgumentParser(
-        description="Create or replace a whole BRE Expression Set from JSON. MUTATING "
-                    "(preview by default; --confirm to apply).",
-    )
+    parser = argparse.ArgumentParser(description=__doc__,
+                                     formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument(
-        "--target-org", required=True,
+        "--target-org", action=OneOrg, required=True,
         help="SF CLI alias/username (e.g. rlm-base__beta) — NOT the CCI alias.",
     )
     parser.add_argument("--input-file", required=True,
@@ -136,6 +145,9 @@ def main(argv=None) -> int:
         payload = json.loads(input_path.read_text(encoding="utf-8"))
     except (ValueError, OSError) as exc:
         eprint(f"Error: could not read input JSON: {exc}")
+        return 2
+    if not isinstance(payload, dict):
+        eprint("Error: the input must be a JSON object.")
         return 2
 
     try:
@@ -331,7 +343,7 @@ def main(argv=None) -> int:
 
     except (ExpressionSetClientError, ResolveError, LifecycleError) as exc:
         eprint(f"\nFAILED: {exc}")
-        return 1
+        return exit_code(exc, transport)
 
     restore_ok = restore_result.get("ok", True)
     result["labelRestore"] = restore_result

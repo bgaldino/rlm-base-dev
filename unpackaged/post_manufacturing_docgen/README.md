@@ -1,11 +1,13 @@
 # Manufacturing Document Templates
 
-Two server-side document templates for the manufacturing (Badger) demo, deployed and activated by the last steps of `prepare_manufacturing` when the `mfg_docgen` flag is on. The flag is off by default and needs `docgen`. Keep `clm` on, its default: the price contract has the usage type `Contract_Lifecycle_Management` and was not tried with `clm` off, so the flag check warns.
+Two server-side document templates for the manufacturing (Badger) demo, deployed and activated by steps 9 to 11 of `prepare_manufacturing` when the `mfg_docgen` flag is on. The flag is off by default and needs `docgen`. Keep `clm` on, its default: the price contract has the usage type `Contract_Lifecycle_Management` and was not tried with `clm` off, so the flag check warns.
 
 | Template | Built from | Extract | Transform |
 |---|---|---|---|
 | `RLM_MFG_Sales_Proposal_Document` | a quote | `RLMQuoteProposalExtract` (shared) | `RLMQuoteProposalTransform` (shared) |
 | `RLM_MFG_Price_Contract` | a contract and its `ContractItemPrice` rows | `RLMMFGPriceContractExtract` (here) | `RLMMFGPriceContractTransform` (here) |
+
+The two mappers here start with `RLMMFG`, not `RLM_MFG_` like the other manufacturing components: the platform refuses an underscore in a data mapper's name ("Enter an alphanumeric value with no spaces or underscores.") [Measured: 2026-12-25, 264, scratch, check-only deploy].
 
 ## Deploy order
 
@@ -42,7 +44,7 @@ The quote's Create Proposal action runs a flow that lists every Active template 
 python scripts/docgen/docgen_template_generate.py --record-id <contract id> --template-id <Id of the Active RLM_MFG_Price_Contract version> --org <sf_alias_or_username>
 ```
 
-Only the build user has generated these documents so far. The mappers read with the generating user's field access, and [a field that user cannot read prints blank with no error](../../docs/guides/docgen-setup.md). The sales rep persona that `prepare_personas` creates can read the contract, its `ContractItemPrice` rows and the fields printed here, through its permission set group [Measured: 2026-12-25, 264, scratch org]. It cannot read the data mappers themselves, so its first document can come out empty, as with the shared templates: see [Runtime permissions](../../skills/document-generation/SKILL.md#runtime-permissions-owner-decision-2026-11-25).
+The build user and the sales rep have generated both documents; for the sales rep they came back empty until the build user had generated once with the same mappers [Measured: 2026-12-25, 264, Enterprise scratch build]. The mappers read with the generating user's field access, and [a field that user cannot read prints blank with no error](../../docs/guides/docgen-setup.md). The sales rep persona that `prepare_personas` creates can read the contract, its `ContractItemPrice` rows and the fields printed here, through its permission set group [Measured: 2026-12-25, 264, scratch org]. Its first document can come out empty until an administrator has generated one with the same data mappers, as with the shared templates; the cause is not known: see [When the first document is empty](../../skills/document-generation/references/quote-line-attributes-and-rep-access.md#when-the-first-document-is-empty).
 
 ## Logo
 

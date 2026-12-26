@@ -17,14 +17,47 @@ public with sharing class RLM_MFG_SalesAgreementRLMOrder {
             return new List<String>();
         }
 
-        List<SalesAgreementProductSchedule> schedules =
-            (List<SalesAgreementProductSchedule>) saProducts[0].salesagreementProductSchedules;
+        // ── Execute Place Sales Transaction ───────────────────────────────────────
+        RevSalesTrxn.ConfigurationOptionsInput configOptions =
+            new RevSalesTrxn.ConfigurationOptionsInput();
+        configOptions.validateProductCatalog    = false;
+        configOptions.validateAmendRenewCancel  = false;
+        configOptions.executeConfigurationRules = false;
+        configOptions.addDefaultConfiguration  = false;
 
-        Id accountId    = toId(saProducts[0].customerAcctId, 'customer account id');
-        String pbId     = saProducts[0].priceBookId;
-        String saId     = saProducts[0].salesAgreementId;
-        String ctrId    = saProducts[0].contractId;
-        String orderDateStr = String.valueOf(saProducts[0].orderDate);
+        RevSalesTrxn.GraphRequest graph =
+            new RevSalesTrxn.GraphRequest('salesAgreementOrderGraph', orderRecords(saProducts[0]));
+
+        RevSalesTrxn.PlaceSalesTransactionResponse resp =
+            RevSalesTrxn.PlaceSalesTransactionExecutor.execute(
+                graph,
+                RevSalesTrxn.PricingPreferenceEnum.SYSTEM,
+                RevSalesTrxn.ConfigurationExecutionEnum.SKIP,
+                configOptions,
+                null
+            );
+
+        if (resp == null || !resp.isSuccess) {
+            String errDetail = (resp != null && resp.errorResponse != null)
+                ? String.valueOf(resp.errorResponse) : 'PST order execution failed';
+            throw new RLM_MFG_SalesAgreementOrderException(errDetail);
+        }
+
+        return new List<String>{ resp.salesTransactionId };
+    }
+
+    // The order, its app usage and one order product for each schedule. Separate from the execution,
+    // which a test cannot run.
+    @TestVisible
+    private static List<RevSalesTrxn.RecordWithReferenceRequest> orderRecords(saProductListEntries req) {
+        List<SalesAgreementProductSchedule> schedules =
+            (List<SalesAgreementProductSchedule>) req.salesagreementProductSchedules;
+
+        Id accountId    = toId(req.customerAcctId, 'customer account id');
+        String pbId     = req.priceBookId;
+        String saId     = req.salesAgreementId;
+        String ctrId    = req.contractId;
+        String orderDateStr = String.valueOf(req.orderDate);
 
         // Resolve account address for billing and shipping population
         List<Account> accounts = [
@@ -49,6 +82,11 @@ public with sharing class RLM_MFG_SalesAgreementRLMOrder {
         orderFields.put('SalesAgreementId', saId);
         orderFields.put('Status',          'Draft');
 
+        // Without a currency the order takes the default one of the user, and the platform then
+        // refuses the price book entries of an agreement in another currency.
+        if (String.isNotBlank(req.currencyIsoCode)) {
+            orderFields.put('CurrencyIsoCode', req.currencyIsoCode);
+        }
         if (ctrId != null) {
             orderFields.put('ContractId', ctrId);
         }
@@ -84,6 +122,7 @@ public with sharing class RLM_MFG_SalesAgreementRLMOrder {
         listOfRecords.add(new RevSalesTrxn.RecordWithReferenceRequest('refAppUsage', auaRecord));
 
         // ── One OrderItem per selected product schedule ───────────────────────────
+        Map<Id, ProductSellingModel> models = periodModelsByEntry(schedules);
         Integer counter = 0;
         for (SalesAgreementProductSchedule schedule : schedules) {
             counter++;
@@ -95,38 +134,63 @@ public with sharing class RLM_MFG_SalesAgreementRLMOrder {
             oiFields.put('PricebookEntryId', schedule.RLM_MFG_PricebookEntryId__c);
             oiFields.put('Quantity',         schedule.PlannedQuantity);
             oiFields.put('UnitPrice',        schedule.SalesPrice);
+            if (schedule.RLM_MFG_PricebookEntryId__c != null) {
+                oiFields.putAll(periodFields(
+                    models.get(schedule.RLM_MFG_PricebookEntryId__c), orderDateStr, req.numberOfTerms));
+            }
             oiRecord.fieldValues = oiFields;
             listOfRecords.add(new RevSalesTrxn.RecordWithReferenceRequest(
                 'refOrderItem_' + counter, oiRecord));
         }
 
-        // ── Execute Place Sales Transaction ───────────────────────────────────────
-        RevSalesTrxn.ConfigurationOptionsInput configOptions =
-            new RevSalesTrxn.ConfigurationOptionsInput();
-        configOptions.validateProductCatalog    = false;
-        configOptions.validateAmendRenewCancel  = false;
-        configOptions.executeConfigurationRules = false;
-        configOptions.addDefaultConfiguration  = false;
+        return listOfRecords;
+    }
 
-        RevSalesTrxn.GraphRequest graph =
-            new RevSalesTrxn.GraphRequest('salesAgreementOrderGraph', listOfRecords);
-
-        RevSalesTrxn.PlaceSalesTransactionResponse resp =
-            RevSalesTrxn.PlaceSalesTransactionExecutor.execute(
-                graph,
-                RevSalesTrxn.PricingPreferenceEnum.SYSTEM,
-                RevSalesTrxn.ConfigurationExecutionEnum.SKIP,
-                configOptions,
-                null
-            );
-
-        if (resp == null || !resp.isSuccess) {
-            String errDetail = (resp != null && resp.errorResponse != null)
-                ? String.valueOf(resp.errorResponse) : 'PST order execution failed';
-            throw new RLM_MFG_SalesAgreementOrderException(errDetail);
+    // The selling model of each entry that is sold for a term or billed until it is cancelled.
+    private static Map<Id, ProductSellingModel> periodModelsByEntry(List<SalesAgreementProductSchedule> schedules) {
+        Set<Id> entryIds = new Set<Id>();
+        for (SalesAgreementProductSchedule schedule : schedules) {
+            entryIds.add(schedule.RLM_MFG_PricebookEntryId__c);
         }
+        Map<Id, ProductSellingModel> modelByEntry = new Map<Id, ProductSellingModel>();
+        for (PricebookEntry entry : [
+            SELECT ProductSellingModel.SellingModelType, ProductSellingModel.PricingTerm,
+                   ProductSellingModel.PricingTermUnit
+            FROM PricebookEntry
+            WHERE Id IN :entryIds AND ProductSellingModel.SellingModelType IN ('TermDefined', 'Evergreen')
+            WITH USER_MODE
+        ]) {
+            modelByEntry.put(entry.Id, entry.ProductSellingModel);
+        }
+        return modelByEntry;
+    }
 
-        return new List<String>{ resp.salesTransactionId };
+    // A term line starts on the order date and runs for the given number of pricing terms of its own
+    // selling model: the agreed price is the price of one. An evergreen line starts on that date too, but
+    // has no term. The platform refuses both without a start date and a billing frequency, and would cut a
+    // fraction off a number of terms without an error. A one-time line has no period.
+    @TestVisible
+    private static Map<String, Object> periodFields(
+            ProductSellingModel model, String orderDate, Decimal numberOfTerms) {
+        Map<String, Object> fields = new Map<String, Object>();
+        if (model == null) {
+            return fields;
+        }
+        String unit = model.PricingTermUnit;
+        fields.put('ServiceDate',       orderDate);
+        fields.put('PeriodBoundary',    'Anniversary');
+        fields.put('BillingFrequency2', unit == 'Months' ? 'Monthly' : unit);
+        if (model.SellingModelType == 'TermDefined') {
+            if (!RLM_MFG_QuoteLineGraph.isNumberOfTerms(numberOfTerms)) {
+                throw new RLM_MFG_SalesAgreementOrderException(
+                    'The number of terms must be a whole number from 1 to '
+                    + RLM_MFG_QuoteLineGraph.MAX_NUMBER_OF_TERMS.format()
+                    + ', because the order has a product that is sold for a term.');
+            }
+            Integer pricingTerm = model.PricingTerm == null ? 1 : Integer.valueOf(model.PricingTerm);
+            fields.put('SubscriptionTerm', numberOfTerms.intValue() * pricingTerm);
+        }
+        return fields;
     }
 
     public class saProductListEntries {
@@ -147,6 +211,15 @@ public with sharing class RLM_MFG_SalesAgreementRLMOrder {
 
         @InvocableVariable(required=false)
         public String contractId;
+
+        // The currency of the sales agreement. Leave it empty in an org with a single currency.
+        @InvocableVariable(required=false)
+        public String currencyIsoCode;
+
+        // How many pricing terms of its own selling model each product that is sold for a term gets.
+        // Required when there is one, and at most RLM_MFG_QuoteLineGraph.MAX_NUMBER_OF_TERMS.
+        @InvocableVariable(required=false)
+        public Decimal numberOfTerms;
     }
 
     // Validates a String invocable input as an Id, converting a malformed value into a

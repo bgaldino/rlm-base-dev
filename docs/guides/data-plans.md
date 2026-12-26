@@ -98,7 +98,7 @@ datasets/sfdmu/
 └── extractions/       # extract output: <plan-name>/<timestamp>/ and .../processed/
 ```
 
-**Examples:** `datasets/sfdmu/qb/en-US/qb-pcm`, `datasets/sfdmu/mfg/en-US/mfg-pcm`. The `mfg` plans load with the `mfg` flag, off by default, alone or on top of the qb plans: `mfg-pcm`, `mfg-pricing`, `mfg-tax` (needs `tax`), `mfg-billing` (`billing`) and `mfg-dro` (`dro` and `mfg_core`); the tax and billing loads skip on `refresh`. No task loads the other `mfg` plans; the build imports the [constraint models](#constraint-model-data-plans) from `datasets/constraints/mfg/` (see [`datasets/sfdmu/mfg/README.md`](../../datasets/sfdmu/mfg/README.md)). The `q3-*` plans (`q3-pcm`, `q3-pricing`, `q3-tax`, `q3-billing`, `q3-dro`, `q3-rating`, `q3-rating-entitlements`, `q3-rates`) load on top of the qb plans, when both `qb` and `q3` are on (defaults `qb: true`, `q3: false`); most also need their feature flags (`q3-tax`: `tax`; `q3-billing`: `billing` and `tax`; `q3-dro`: `dro`; `q3-rating` and `q3-rating-entitlements`: `rating`; `q3-rates`: `rating` and `rates`); the tax, billing, rating and rates loads also skip on `refresh`. The q3 `extract_*` tasks and most of the qb ones do not filter by data set, so from an org with both data sets keep only the rows of the plan you are refreshing.
+**Examples:** `datasets/sfdmu/qb/en-US/qb-pcm`, `datasets/sfdmu/mfg/en-US/mfg-pcm`. The `mfg` plans load with the `mfg` flag, off by default, alone or on top of the qb plans: `mfg-pcm`, `mfg-pricing`, `mfg-tax` (needs `tax`), `mfg-billing` (`billing`) and `mfg-dro` (`dro` and `mfg_core`); the tax and billing loads skip on `refresh`. `mfg-aaf` loads with the `mfg_aaf` flag, also off by default, which needs `mfg` and `mfg_core`. `mfg-rebates` loads with its own flag, `mfg_rebates` (needs `mfg_core` and `analytics`), and `mfg-guidedselling-products` with `mfg_guidedselling` (needs `guidedselling`, `mfg` and `index_and_search`). No task loads the other `mfg` plans; the build imports the [constraint models](#constraint-model-data-plans) from `datasets/constraints/mfg/` (see [`datasets/sfdmu/mfg/README.md`](../../datasets/sfdmu/mfg/README.md)). The `q3-*` plans (`q3-pcm`, `q3-pricing`, `q3-tax`, `q3-billing`, `q3-dro`, `q3-rating`, `q3-rating-entitlements`, `q3-rates`) load on top of the qb plans, when both `qb` and `q3` are on (defaults `qb: true`, `q3: false`); most also need their feature flags (`q3-tax`: `tax`; `q3-billing`: `billing` and `tax`; `q3-dro`: `dro`; `q3-rating` and `q3-rating-entitlements`: `rating`; `q3-rates`: `rating` and `rates`); the tax, billing, rating and rates loads also skip on `refresh`. The q3 `extract_*` tasks and most of the qb ones do not filter by data set, so from an org with both data sets keep only the rows of the plan you are refreshing.
 For this standard shape/locale/plan layout, `ExtractSFDMUData` defaults to
 `datasets/sfdmu/extractions/<plan-name>/<timestamp>/`, with post-processed CSVs
 under `processed/`. The default base is derived from the plan's directory depth:
@@ -156,7 +156,7 @@ there is no `datasets/sfdmu/_archived/` directory to browse:
 - `qb-constraints-component` -- replaced by CML utility
 - `qb-constraints-consolidated` -- replaced by CML utility
 - `qb-constraints-prc-aisummit` -- replaced by CML utility
-- `mfg-constraints-p`, `mfg-constraints-prc` -- held part of the `GeneratorSet` model; the build imports it from `datasets/constraints/mfg/`
+- `mfg-constraints-p`, `mfg-constraints-prc` -- held part of the `RLM_MFG_GeneratorSet` model; the build imports it from `datasets/constraints/mfg/`
 
 ### Constraint Model Data Plans
 
@@ -166,8 +166,8 @@ Constraint model data is managed by the Python-based CML utility (`tasks/rlm_cml
 |-------|-----------|-------------|-------------------------------------|
 | QuantumBitBundle | `datasets/constraints/qb/QuantumBitBundle/` | 61 | **yes** — the QuantumBit model |
 | Server2 | `datasets/constraints/qb/Server2/` | 81 | **yes** — hardware model, not part of the QuantumBit family |
-| GeneratorSet | `datasets/constraints/mfg/genSet/` | 467 | with `mfg` — generator set and switchgear |
-| Fuel_Cell | `datasets/constraints/mfg/fuelCell/` | 29 | with `mfg` — fuel cell |
+| RLM_MFG_GeneratorSet | `datasets/constraints/mfg/genSet/` | 467 | with `mfg` — generator set and switchgear |
+| RLM_MFG_Fuel_Cell | `datasets/constraints/mfg/fuelCell/` | 29 | with `mfg` — fuel cell |
 
 Exactly one QuantumBit model may be active at a time; the others are separate models and
 are active alongside it.

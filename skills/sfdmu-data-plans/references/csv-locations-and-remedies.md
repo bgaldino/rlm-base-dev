@@ -28,7 +28,7 @@ twice for a platform reason (for example PCM's classification-attribute second p
 second object set.
 
 An object declared in several passes needs a file for **each** writable pass. `BillingPolicy` in
-`qb-billing` is `Upsert` in pass 1 and `Update` in pass 3 with an override for pass 3 only, so it
+`qb-billing` is `Upsert` in pass 1 and `Update` in pass 4 with an override for pass 4 only, so it
 needs *both* its root CSV and its per-pass one — 16 objects across 7 plans have that shape. A CSV
 placed in an `object-set-N/` whose pass does not declare the object is **never read**; the validator
 reports it (High) rather than loading it.

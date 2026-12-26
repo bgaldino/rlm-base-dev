@@ -42,17 +42,18 @@
   findable (or no longer findable), and compare the result with what you intended; a result from before the
   rebuild finished proves nothing.
 - Up to 25 index languages; a full rebuild applies a language change. [Help: `ind.product_catalog_index_settings`]
-- Fuzzy matching tolerates typos, so extra results come back for values with spaces; assessment answers
-  tagged to custom-field values should use exact values without spaces, and values must be populated
-  before the rebuild. [inferred]
+- Populate the field values before the rebuild. An answer may contain spaces: each of 36 answers, most of them with
+  spaces, found exactly the products whose field held it. When no product fits every answer, the result is not empty:
+  it lists products that match any of the words, so two answers that share no product return many. Overlapping API
+  calls returned another call's products in 2 of 184 calls, so test one at a time. [Measured: 2026-12-26, Release 264, scratch org]
 - **Display gap:** the standard Guide Me result page does not show Display Fields; those apply to the Browse
   list. Show custom fields by editing the assessment OmniScript (the data mapper output and result layout), or
   by a custom flow or component that calls the Search Products with Guided Selection invocable, which accepts
   `additionalFields` and returns them per product. [Dev guide: `actions-obj-search-products-with-guided-selection`]
   [Platform behaviour, traced]
-- [Open: add a custom Product2 picklist, make it searchable and filterable, populate it, rebuild, map an
-  assessment answer tag to a value and run Guide Me; control: a standard-field tag. Then call the invocable
-  with `additionalFields` and confirm the custom field returns per product.]
+- [Open: run Guide Me with a standard-field tag as a control, and with a custom picklist also marked filterable
+  (custom multi-select fields marked searchable work). Then call the invocable with `additionalFields` and
+  confirm the custom field returns per product.]
 - **Full or Partial rebuild:** a Full rebuild is needed for search configuration changes (Manage Fields &
   Attributes, Index Settings, Data Translation settings), product specification type or record type
   changes, attribute definition picklist value changes, and deleting a price book entry. Product field

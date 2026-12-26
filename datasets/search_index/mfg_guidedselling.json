@@ -1,0 +1,12 @@
+{
+  "indexConfigurations": [
+    {"name": "RLM_MFG_Generator_Application__c", "isSearchable": true, "isFacetable": false},
+    {"name": "RLM_MFG_Emission_Certification__c", "isSearchable": true, "isFacetable": false},
+    {"name": "RLM_MFG_Seismic_Certification__c", "isSearchable": true, "isFacetable": false},
+    {"name": "RLM_MFG_Special_Application__c", "isSearchable": true, "isFacetable": false},
+    {"name": "RLM_MFG_Standards_and_Compliance__c", "isSearchable": true, "isFacetable": false},
+    {"name": "RLM_MFG_Customer_Industry__c", "isSearchable": true, "isFacetable": false},
+    {"name": "RLM_MFG_Chemical_Application__c", "isSearchable": true, "isFacetable": false},
+    {"name": "RLM_MFG_Chemical_Performance__c", "isSearchable": true, "isFacetable": false}
+  ]
+}

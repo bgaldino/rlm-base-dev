@@ -32,9 +32,9 @@ Step 5 runs with `constraints_data`; steps 6-10 also require `qb`, and steps 11-
 | 9 | `manage_expression_sets` (deactivate) | Deactivate Bundle and Server2 versions |
 | 10 | `manage_expression_sets` (activate) | Activate both versions to rebuild their runtimes |
 | 11 | `validate_cml` | Validate the two manufacturing model blobs the same way |
-| 12 | `import_cml` (GeneratorSet) | Import the generator set and switchgear model |
-| 13 | `import_cml` (Fuel_Cell) | Import the fuel cell model |
-| 14 | `manage_expression_sets` (deactivate) | Deactivate the GeneratorSet and Fuel_Cell versions |
+| 12 | `import_cml` (RLM_MFG_GeneratorSet) | Import the generator set and switchgear model |
+| 13 | `import_cml` (RLM_MFG_Fuel_Cell) | Import the fuel cell model |
+| 14 | `manage_expression_sets` (deactivate) | Deactivate the RLM_MFG_GeneratorSet and RLM_MFG_Fuel_Cell versions |
 | 15 | `manage_expression_sets` (activate) | Activate both versions |
 
 The CML utility imports the models directly. Every version is cycled on rerun:
@@ -198,4 +198,4 @@ checked in. Their names are listed for migration context, not as available paths
 - `mfg-constraints-p`
 - `mfg-constraints-prc`
 
-The qb plans were early attempts at loading constraint data via SFDMU that could not handle the polymorphic `ReferenceObjectId` field on `ExpressionSetConstraintObj`. The two manufacturing plans held part of the `GeneratorSet` model, and no build loaded them. All have been replaced by the [CML utility and current plans](../../datasets/constraints/README.md); the build imports the manufacturing models from `datasets/constraints/mfg/`.
+The qb plans were early attempts at loading constraint data via SFDMU that could not handle the polymorphic `ReferenceObjectId` field on `ExpressionSetConstraintObj`. The two manufacturing plans held part of the `RLM_MFG_GeneratorSet` model, and no build loaded them. All have been replaced by the [CML utility and current plans](../../datasets/constraints/README.md); the build imports the manufacturing models from `datasets/constraints/mfg/`.

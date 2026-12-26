@@ -293,7 +293,7 @@ What it does and does not show:
   shows no sign of it [Measured: 2026-12-24, 264, scratch]. The task below checks for the field first.
 
 **After every load of a billing plan (`qb-billing` or `mfg-billing`), run the step again.** The plan loads the six rules Inactive, because SFDMU cannot load their filter rows. Until
-`cci task run activate_ledger_rule_filters --org <cci_alias>` has run, their lines post to 4100. `prepare_billing` runs it as step 18, after both plans, with `billing` and either `qb` or `mfg` on. After a load by hand, run the step yourself.
+`cci task run activate_ledger_rule_filters --org <cci_alias>` has run, their lines post to 4100. `prepare_billing` runs it as step 19, after both plans, with `billing` and either `qb` or `mfg` on. After a load by hand, run the step yourself.
 A second run changes nothing. After it writes, it reads the rules it handled and their filter rows back, and fails if one is not as intended. With
 `-o param1 check` it only reports, and `check_org_readiness` includes that report when `billing` and either `qb` or `mfg` are on. **Read its output:** a rule that is missing, or has another priority or other filter rows, is
 reported as needing attention and left alone, and the run still succeeds. `-o param1 check,strict` fails on it.

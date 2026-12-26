@@ -28,7 +28,6 @@ rlm-base-dev/
 │   ├── flexipages/             # See docs/features/dynamic-ux-assembly.md
 │   │   ├── base/               # Base flexipages, including RLM_Order_Record_Page (moved from force-app)
 │   │   ├── standalone/         # One canonical version per page, one feature dir per page
-│   │   │   ├── quantumbit/     # The QuantumBit Account page
 │   │   │   ├── billing/        # Billing + usage/rating object pages (assembled when billing=true)
 │   │   │   └── ...             # billing_ui, collections, constraints, payments, prm_pricing
 │   │   └── patches/            # YAML semantic patch files per feature (additive component changes)
@@ -56,7 +55,7 @@ rlm-base-dev/
 │   ├── post_approvals/         # Approvals metadata
 │   ├── post_badger/            # Badger theme and logos, the manufacturing demo brand (badger flag)
 │   ├── post_billing/           # Billing metadata (objects, flows, settings, quickActions)
-│   ├── post_billing_email_template_settings/ # Selects the Default Invoice Email Template (prepare_billing step 14)
+│   ├── post_billing_email_template_settings/ # Selects the Default Invoice Email Template (prepare_billing step 15)
 │   ├── post_billing_id_settings/ # Billing settings with org-specific record IDs (XPath transforms)
 │   ├── post_billing_template_settings/ # Re-enable invoice toggles (preview/document template auto-creation, cycle step 3)
 │   ├── post_billing_ui/        # Billing UI components, controllers, actions, and permissions
@@ -66,10 +65,14 @@ rlm-base-dev/
 │   ├── post_constraints/       # Constraints metadata
 │   ├── post_docgen/            # Document Generation metadata
 │   ├── post_guidedselling/     # Guided Selling metadata
+│   ├── post_guidedselling_access/ # Guided Selling for sellers: public group, sharing rules, permission set (guidedselling flag)
 │   ├── post_integrations/      # Mock integrations: credentials, DRO integration providers
 │   ├── post_manufacturing/     # Manufacturing flows and quick actions (mfg_core flag); core_assets and tso_perms: no build step deploys them
+│   ├── post_manufacturing_aaf/ # Manufacturing account forecasting: fields, permission set, dimension, forecast set (mfg_aaf flag)
 │   ├── post_manufacturing_core/ # Manufacturing fields, Apex, permission set and group (mfg_core flag)
 │   ├── post_manufacturing_docgen/ # Manufacturing document templates: sales proposal and price contract (mfg_docgen flag)
+│   ├── post_manufacturing_guidedselling/ # Manufacturing guided selling questions, scripts and product fields (mfg_guidedselling flag)
+│   ├── post_manufacturing_rebates/ # Rebate calculation job and field mappings (mfg_rebates flag)
 │   ├── post_manufacturing_settings/ # Manufacturing, Sales Agreement and Rebate settings, deployed first (mfg_core flag)
 │   ├── post_mfg_images/        # Product images the manufacturing data names (mfg flag)
 │   ├── post_payments/          # Payments webhook site (prepare_payments)

@@ -3,7 +3,7 @@
 > **Auto-generated** by `scripts/ai/generate_cci_reference.py` from `cumulusci.yml`.  
 > Do not edit manually — re-run the script after changing `cumulusci.yml`.
 
-**54 flows** across **6 groups**.
+**55 flows** across **6 groups**.
 
 ---
 
@@ -55,6 +55,23 @@ Run all QB data extract tasks (org → CSV). Use --org to specify source org.
 ---
 
 ## Data Management - Idempotency
+
+### `run_mfg_idempotency_tests`
+
+Run the manufacturing data idempotency tests (load twice, assert no new records): mfg-pcm, mfg-pricing, mfg-tax, mfg-billing, mfg-dro, mfg-rebates and mfg-guidedselling-products. Use --org to specify an org that holds the manufacturing data. Steps 3 to 8 run only with the flags that load their plans, so set the flags the org was built with. Step 5 sets the filtered ledger rules Active again after the billing test; if that test fails, the flow stops before it, so run activate_ledger_rule_filters by hand. mfg-aaf has no test yet.
+
+**Steps:**
+
+1. **task** `test_mfg_pcm_idempotency`
+2. **task** `test_mfg_pricing_idempotency`
+3. **task** `test_mfg_tax_idempotency`  `when: project_config.project__custom__tax and project_config.project__custom__mfg`
+4. **task** `test_mfg_billing_idempotency`  `when: project_config.project__custom__billing and project_config.project__custom__mfg`
+5. **task** `activate_ledger_rule_filters`  `when: project_config.project__custom__billing and project_config.project__custom__mfg`
+6. **task** `test_mfg_dro_idempotency`  `when: project_config.project__custom__dro and project_config.project__custom__mfg`
+7. **task** `test_mfg_rebates_idempotency`  `when: project_config.project__custom__mfg_rebates`
+8. **task** `test_mfg_guidedselling_products_idempotency`  `when: project_config.project__custom__mfg_guidedselling`
+
+---
 
 ### `run_q3_idempotency_tests`
 
@@ -277,21 +294,22 @@ Add the approval context tags and pricing steps to an org that is already built.
 7. **task** `activate_flow`  `when: project_config.project__custom__billing`
    - `developer_names`: `RLM_Order_to_Billing_Schedule_Flow`
 8. **task** `activate_default_payment_term`  `when: project_config.project__custom__billing`
-9. **task** `activate_billing_records`  `when: project_config.project__custom__billing`
-10. **task** `enable_timeline`  `when: project_config.project__custom__billing_ui and not project_config.project__custom__tso`
-11. **task** `deploy_billing_id_settings`  `when: project_config.project__custom__billing`
-12. **task** `deploy_billing_template_settings`  `when: project_config.project__custom__billing`
-13. **task** `create_default_invoice_email_template`  `when: project_config.project__custom__billing`
-14. **task** `deploy_billing_email_template_settings`  `when: project_config.project__custom__billing`
-15. **task** `deploy_post_billing_ui`  `when: project_config.project__custom__billing_ui`
-16. **task** `assign_permission_sets`  `when: project_config.project__custom__billing_ui`
+9. **task** `validate_billing_structure`  `when: project_config.project__custom__billing and not project_config.project__custom__refresh and (project_config.project__custom__qb or project_config.project__custom__mfg)`
+10. **task** `activate_billing_records`  `when: project_config.project__custom__billing`
+11. **task** `enable_timeline`  `when: project_config.project__custom__billing_ui and not project_config.project__custom__tso`
+12. **task** `deploy_billing_id_settings`  `when: project_config.project__custom__billing`
+13. **task** `deploy_billing_template_settings`  `when: project_config.project__custom__billing`
+14. **task** `create_default_invoice_email_template`  `when: project_config.project__custom__billing`
+15. **task** `deploy_billing_email_template_settings`  `when: project_config.project__custom__billing`
+16. **task** `deploy_post_billing_ui`  `when: project_config.project__custom__billing_ui`
+17. **task** `assign_permission_sets`  `when: project_config.project__custom__billing_ui`
    - `api_names`: `['RLM_BillingUI', 'RLM_BillingUIAssetAttributes', 'RLM_CollectionsDashboard']`
-17. **task** `apply_context_billing_order`  `when: project_config.project__custom__billing and project_config.project__custom__billing_ui`
-18. **task** `activate_ledger_rule_filters`  `when: project_config.project__custom__billing and (project_config.project__custom__qb or project_config.project__custom__mfg)`
-19. **task** `recalculate_billing_psg_after_settings`  `when: project_config.project__custom__billing`
-20. **task** `create_invoice_schedulers`  `when: project_config.project__custom__billing and not project_config.project__custom__refresh`
-21. **task** `seed_billing_arrangement_sample`  `when: project_config.project__custom__billing and project_config.project__custom__qb and project_config.project__custom__tax and project_config.project__custom__sample_data and not project_config.project__custom__refresh`
-22. **flow** `prepare_billing_portal`
+18. **task** `apply_context_billing_order`  `when: project_config.project__custom__billing and project_config.project__custom__billing_ui`
+19. **task** `activate_ledger_rule_filters`  `when: project_config.project__custom__billing and (project_config.project__custom__qb or project_config.project__custom__mfg)`
+20. **task** `recalculate_billing_psg_after_settings`  `when: project_config.project__custom__billing`
+21. **task** `create_invoice_schedulers`  `when: project_config.project__custom__billing and not project_config.project__custom__refresh`
+22. **task** `seed_billing_arrangement_sample`  `when: project_config.project__custom__billing and project_config.project__custom__qb and project_config.project__custom__tax and project_config.project__custom__sample_data and not project_config.project__custom__refresh`
+23. **flow** `prepare_billing_portal`
 
 ---
 
@@ -369,10 +387,10 @@ Create Self-Service Billing Portal community and optionally deploy site content.
    - `data_dir`: `datasets/constraints/mfg/fuelCell`
 14. **task** `manage_expression_sets`  `when: project_config.project__custom__constraints_data and project_config.project__custom__mfg`
    - `operation`: `deactivate_versions`
-   - `version_full_names`: `GeneratorSet_V1,Fuel_Cell_V1`
+   - `version_full_names`: `RLM_MFG_GeneratorSet_V1,RLM_MFG_Fuel_Cell_V1`
 15. **task** `manage_expression_sets`  `when: project_config.project__custom__constraints_data and project_config.project__custom__mfg`
    - `operation`: `activate_versions`
-   - `version_full_names`: `GeneratorSet_V1,Fuel_Cell_V1`
+   - `version_full_names`: `RLM_MFG_GeneratorSet_V1,RLM_MFG_Fuel_Cell_V1`
 
 ---
 
@@ -474,6 +492,13 @@ Create Self-Service Billing Portal community and optionally deploy site content.
 4. **task** `insert_qb_guidedselling_products_data`  `when: project_config.project__custom__guidedselling and project_config.project__custom__qb`
 5. **task** `configure_search_index`  `when: project_config.project__custom__guidedselling`
    - `path`: `datasets/search_index/guidedselling.json`
+6. **task** `deploy_post_manufacturing_guidedselling`  `when: project_config.project__custom__mfg_guidedselling`
+7. **task** `assign_permission_sets`  `when: project_config.project__custom__mfg_guidedselling`
+   - `api_names`: `['RLM_MFG_Guided_Selling']`
+8. **task** `insert_mfg_guidedselling_products_data`  `when: project_config.project__custom__mfg_guidedselling`
+9. **task** `configure_search_index`  `when: project_config.project__custom__mfg_guidedselling`
+   - `path`: `datasets/search_index/mfg_guidedselling.json`
+10. **task** `deploy_post_guidedselling_access`  `when: project_config.project__custom__guidedselling`
 
 ---
 
@@ -503,7 +528,7 @@ Deploy the mock integrations (credentials and DRO integration providers) that th
 
 ### `prepare_manufacturing`
 
-Deploy the manufacturing core on the mfg_core flag: settings, then fields, Apex and access, then flows. One of the flows acts on every new contract that has a source quote. With the mfg flag on too, apply the manufacturing context mappings, and with mfg and dro load the fulfillment data, which names two of those flows. The other manufacturing data loads beside qb's. On the mfg_docgen flag, last, deploy and activate the manufacturing document templates. Nothing goes on a page.
+Deploy the manufacturing core on the mfg_core flag: settings, then fields, Apex and access, then flows. One of the flows acts on every new contract that has a source quote. With the mfg flag on too, apply the manufacturing context mappings, and with mfg and dro load the fulfillment data, which names two of those flows. The other manufacturing data loads beside qb's. On the mfg_docgen flag, deploy and activate the manufacturing document templates. On the mfg_aaf flag, which needs mfg and mfg_core, deploy account forecasting and load its data. Last, on the mfg_rebates flag, deploy the rebate metadata and load the sample rebate program. Nothing goes on a page.
 
 **Steps:**
 
@@ -523,6 +548,15 @@ Deploy the manufacturing core on the mfg_core flag: settings, then fields, Apex 
 10. **task** `fix_document_template_binaries`  `when: project_config.project__custom__mfg_docgen`
    - `templates_dir`: `unpackaged/post_manufacturing_docgen/documentTemplates`
 11. **task** `activate_mfg_docgen_templates`  `when: project_config.project__custom__mfg_docgen`
+12. **task** `deploy_post_manufacturing_aaf_fields`  `when: project_config.project__custom__mfg_aaf`
+13. **task** `deploy_post_manufacturing_aaf_permissions`  `when: project_config.project__custom__mfg_aaf`
+14. **task** `assign_permission_sets`  `when: project_config.project__custom__mfg_aaf`
+   - `api_names`: `['RLM_MFG_AAF']`
+15. **task** `deploy_post_manufacturing_aaf_dim_source`  `when: project_config.project__custom__mfg_aaf`
+16. **task** `deploy_post_manufacturing_aaf_forecast_set`  `when: project_config.project__custom__mfg_aaf`
+17. **task** `insert_mfg_aaf_data`  `when: project_config.project__custom__mfg_aaf and project_config.project__custom__mfg`
+18. **task** `deploy_post_manufacturing_rebates`  `when: project_config.project__custom__mfg_rebates`
+19. **task** `insert_mfg_rebates_data`  `when: project_config.project__custom__mfg_rebates`
 
 ---
 
@@ -601,6 +635,10 @@ Deploy persona metadata (profiles, permission set groups, permission sets) and a
 17. **task** `assign_permission_sets`  `when: project_config.project__custom__personas and project_config.project__custom__docgen`
    - `api_names`: `['RLM_DocGen']`
    - `user_alias`: `salesrep`
+18. **task** `assign_permission_sets`  `when: project_config.project__custom__personas and project_config.project__custom__prm and project_config.project__custom__prm_pricing`
+   - `api_names`: `['RLM_PRM_QuoteCreation']`
+   - `user_alias`: `salesrep`
+19. **task** `grant_guided_selling_access`  `when: project_config.project__custom__personas and project_config.project__custom__guidedselling`
 
 ---
 

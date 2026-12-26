@@ -336,6 +336,9 @@
         <connector>
             <targetReference>SetQuoteLineItemsRecordsCountForDiscount</targetReference>
         </connector>
+        <faultConnector>
+            <targetReference>SetErrorMessage</targetReference>
+        </faultConnector>
         <filterLogic>1 AND (2 OR 3)</filterLogic>
         <filters>
             <field>QuoteId</field>
@@ -373,6 +376,9 @@
         <connector>
             <targetReference>SetQuoteLineItemsRecordsCountForPrice</targetReference>
         </connector>
+        <faultConnector>
+            <targetReference>SetErrorMessage</targetReference>
+        </faultConnector>
         <filterLogic>and</filterLogic>
         <filters>
             <field>QuoteId</field>
@@ -404,6 +410,7 @@
         </connector>
     </recordRollbacks>
     <recordUpdates>
+        <description>Also clears the contract term. The flow that adds the obligations sets 12 months on every contract made from a quote, and the platform refuses to link a contract that ends later than its sales agreement.</description>
         <name>Update_Contract_SalesAgreementId_Field</name>
         <label>Update Contract SalesAgreementId Field</label>
         <locationX>0</locationX>
@@ -419,6 +426,12 @@
                 <elementReference>outputContractId</elementReference>
             </value>
         </filters>
+        <inputAssignments>
+            <field>ContractTerm</field>
+            <value>
+                <elementReference>noContractTerm</elementReference>
+            </value>
+        </inputAssignments>
         <inputAssignments>
             <field>SalesAgreementId</field>
             <value>
@@ -651,6 +664,15 @@
         <value>
             <booleanValue>false</booleanValue>
         </value>
+    </variables>
+    <variables>
+        <description>Always empty: assigned to the term of a contract that is linked to a sales agreement.</description>
+        <name>noContractTerm</name>
+        <dataType>Number</dataType>
+        <isCollection>false</isCollection>
+        <isInput>false</isInput>
+        <isOutput>false</isOutput>
+        <scale>0</scale>
     </variables>
     <variables>
         <description>$Label.CreateCntrFromQuoteFlow.Variable_OutputContractId_Description</description>

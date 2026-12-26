@@ -16,8 +16,9 @@ builder's `Sync` button. Moved from [SKILL.md](../SKILL.md#known-gaps) unchanged
   Never write back text read from the constraint-version GET: it is HTML-escaped.
 - **No passive signal distinguishes "stored" from "deployed".** Run a configurator
   `configure` POST (Validation check 7).
-- **`import_cml` still half-applies on failure.** Both failure modes raise (outside
-  `dry_run`) and neither uploads the blob, but rows already created stay. A clean rerun
+- **`import_cml` still half-applies on failure.** Every failure raises (outside
+  `dry_run`), but what was written before it stays, ESC rows included
+  ([what each leaves](import-and-deploy.md#sequence-is-part-of-the-composite-key)). A clean rerun
   clears the mix; a failing rerun layers another partial generation. Staging the writes is
   the real fix.
 - **The builder's `Sync` button is uninvestigated.**

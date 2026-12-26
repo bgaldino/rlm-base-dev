@@ -74,7 +74,7 @@ placeholder Id only has to be internally consistent, and mnemonic ones are conve
 
 With `qb` on, the 264 build imports and activates `QuantumBitBundle` and `Server2`, from their
 respective directories under `datasets/constraints/qb/`. With `mfg` on, it does the same for
-`GeneratorSet` and `Fuel_Cell` under `datasets/constraints/mfg/`. Discover live state
+`RLM_MFG_GeneratorSet` and `RLM_MFG_Fuel_Cell` under `datasets/constraints/mfg/`. Discover live state
 with the queries above; the blob and flow inventories supersede this snapshot.
 
 ## A missing `Type` association
@@ -112,10 +112,10 @@ than a bundle component, so it has no Port either.
 
 Check 3 asks a dry run to resolve new rows to real org Ids.
 A dry run can't do this for a model the org doesn't have yet: it creates no
-`ExpressionSet`, so it stops at "Could not find ExpressionSetDefinitionVersion for
-<name>" before resolving any row (measured 2026-11-11, fresh 264 `ent-sb0` scratch org).
-The task logs that at error level and returns without raising
-(`tasks/rlm_cml.py`), so read the log, not the exit code. For a new model the first
+`ExpressionSet`, so it stops before resolving any row (measured 2026-11-11, fresh 264
+`ent-sb0` scratch org) and logs "Could not find ExpressionSetDefinitionVersion for <name>"
+at error level. A dry run never raises for what it finds, a missing model file or context
+definition included (`tasks/rlm_cml.py`), so read the log, not the exit code. For a new model the first
 import is a real run: read its resolution warnings, then query the ESC rows
 (check 6).
 

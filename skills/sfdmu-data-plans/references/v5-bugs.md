@@ -53,8 +53,7 @@ With **v5.6.4+ as the required floor**, the historical Upsert-matching bugs are
 fixed. Of those numbered bugs, **only Bug 4 is still live**; #1218, above, is live too. On a 5.6.4+ plugin, author traversal
 externalId plans as `Upsert` — do not add `Insert` + `deleteOldData: true`
 citing Bugs 1/2/3/5. (See the **Bug 4** section above;
-existing plans still carrying Insert+deleteOldData migrate under the gated
-`sfdmu-v5-optimization` initiative.)
+no shipped plan carries that pattern any more.)
 
 <details>
 <summary>Bugs 1/2/3/5 — fixed at or below the 5.6.4 floor (history; do NOT apply their workarounds on 5.6.4+)</summary>

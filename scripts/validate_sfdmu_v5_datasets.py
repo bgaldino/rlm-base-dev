@@ -138,14 +138,11 @@ class ValidationResult:
 class SFDMUValidator:
     """Validator for SFDMU v5 datasets."""
 
-    # Objects whose live `deleteOldData` is documented, one per declaration that still deletes
-    # (todo 216; re-checked 2026-12-24 against every tracked export.json). Each is set to go:
-    # todo 331 found none needs to stay (mfg-aaf: todo 327).
-    # Remove an entry when its delete goes, so a delete reintroduced later is reported.
-    DELETE_OLD_DATA_OBJECTS = {
-        "AdvAccountForecastFact",       # mfg-aaf
-        "AdvAcctForecastSetPartner",    # mfg-aaf
-    }
+    # Objects whose live `deleteOldData` is documented, one per declaration that still deletes.
+    # Empty since mfg-aaf, the last plan that deleted, moved to Upsert (2026-12-25).
+    # A delete that is not listed gets an Info finding only, and this validator still exits 0.
+    # What fails is tests/test_sfdmu_csv_expectation.py, on any plan that deletes.
+    DELETE_OLD_DATA_OBJECTS: Set[str] = set()
 
     # Objects declared `excluded` in some plan (re-checked 2026-11-05, todo 216).
     KNOWN_EXCLUDED_OBJECTS = {
@@ -1341,7 +1338,7 @@ class SFDMUValidator:
         and not on the object name for the same reason.
 
         Keying on the name is a live false negative, not a hypothetical one: `BillingPolicy` in
-        `qb/en-US/qb-billing` is `Upsert` in pass 1 and `Update` in pass 3, and only pass 3 has an
+        `qb/en-US/qb-billing` is `Upsert` in pass 1 and `Update` in pass 4, and only pass 4 has an
         override. Exempting the object because *an* override exists means pass 1 — which reads the
         root file — stops being checked, and deleting that file leaves the plan reporting PASS.
         Sixteen objects across seven scanned plans have this shape. Of the

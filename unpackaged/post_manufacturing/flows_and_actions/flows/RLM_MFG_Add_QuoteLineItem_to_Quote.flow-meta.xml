@@ -1,6 +1,72 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <Flow xmlns="http://soap.sforce.com/2006/04/metadata">
     <actionCalls>
+        <description>Finds the default selling model and price book entry of every product, and builds the graph for the PlaceSalesTransaction action. Saves nothing. A product that has no price is refused here by name.</description>
+        <name>Build_Quote_Line_Graph</name>
+        <label>Build Quote Line Graph</label>
+        <locationX>0</locationX>
+        <locationY>0</locationY>
+        <actionName>RLM_MFG_QuoteLineGraph</actionName>
+        <actionType>apex</actionType>
+        <connector>
+            <targetReference>PlaceSalesTransactionIA</targetReference>
+        </connector>
+        <faultConnector>
+            <targetReference>Populate_Error_Message</targetReference>
+        </faultConnector>
+        <flowTransactionModel>CurrentTransaction</flowTransactionModel>
+        <inputParameters>
+            <name>numberOfTerms</name>
+            <value>
+                <elementReference>NumberOfTerms</elementReference>
+            </value>
+        </inputParameters>
+        <inputParameters>
+            <name>productId</name>
+            <value>
+                <elementReference>ProductId</elementReference>
+            </value>
+        </inputParameters>
+        <inputParameters>
+            <name>productIds</name>
+            <value>
+                <elementReference>ProductIds</elementReference>
+            </value>
+        </inputParameters>
+        <inputParameters>
+            <name>quantity</name>
+            <value>
+                <elementReference>Quantity</elementReference>
+            </value>
+        </inputParameters>
+        <inputParameters>
+            <name>quoteId</name>
+            <value>
+                <elementReference>QuoteId</elementReference>
+            </value>
+        </inputParameters>
+        <inputParameters>
+            <name>startDate</name>
+            <value>
+                <elementReference>StartDate</elementReference>
+            </value>
+        </inputParameters>
+        <nameSegment>RLM_MFG_QuoteLineGraph</nameSegment>
+        <offset>0</offset>
+        <outputParameters>
+            <assignToReference>Graph</assignToReference>
+            <name>graph</name>
+        </outputParameters>
+        <outputParameters>
+            <assignToReference>LinesToAdd</assignToReference>
+            <name>lineCount</name>
+        </outputParameters>
+        <outputParameters>
+            <assignToReference>ProductNames</assignToReference>
+            <name>productNames</name>
+        </outputParameters>
+    </actionCalls>
+    <actionCalls>
         <description>Call the PlaceSalesTransaction Invocable Action in order to create a quote.</description>
         <name>PlaceSalesTransactionIA</name>
         <label>PlaceSalesTransaction IA</label>
@@ -27,263 +93,6 @@
     <apiVersion>68.0</apiVersion>
     <areMetricsLoggedToDataCloud>false</areMetricsLoggedToDataCloud>
     <assignments>
-        <description>Assign all quote fields by populating the RecordMapWrappers, to be used within the Graph Apex-defined type, as an input to the PlaceSalesTransaction IA.</description>
-        <name>Assign_QuoteLineItem_Fields</name>
-        <label>Assign QuoteLineItem Fields</label>
-        <locationX>314</locationX>
-        <locationY>974</locationY>
-        <assignmentItems>
-            <assignToReference>QuoteIdRMW.key</assignToReference>
-            <operator>Assign</operator>
-            <value>
-                <stringValue>QuoteId</stringValue>
-            </value>
-        </assignmentItems>
-        <assignmentItems>
-            <assignToReference>QuoteIdRMW.obj</assignToReference>
-            <operator>Assign</operator>
-            <value>
-                <elementReference>Get_Quote_Details.Id</elementReference>
-            </value>
-        </assignmentItems>
-        <assignmentItems>
-            <assignToReference>ProductRMW.key</assignToReference>
-            <operator>Assign</operator>
-            <value>
-                <stringValue>Product2Id</stringValue>
-            </value>
-        </assignmentItems>
-        <assignmentItems>
-            <assignToReference>ProductRMW.obj</assignToReference>
-            <operator>Assign</operator>
-            <value>
-                <elementReference>ProductId</elementReference>
-            </value>
-        </assignmentItems>
-        <assignmentItems>
-            <assignToReference>PricebookEntryRMW.key</assignToReference>
-            <operator>Assign</operator>
-            <value>
-                <stringValue>PricebookEntryId</stringValue>
-            </value>
-        </assignmentItems>
-        <assignmentItems>
-            <assignToReference>PricebookEntryRMW.obj</assignToReference>
-            <operator>Assign</operator>
-            <value>
-                <elementReference>Get_Price_Book_Entry.Id</elementReference>
-            </value>
-        </assignmentItems>
-        <assignmentItems>
-            <assignToReference>QuantityRMW.key</assignToReference>
-            <operator>Assign</operator>
-            <value>
-                <stringValue>Quantity</stringValue>
-            </value>
-        </assignmentItems>
-        <assignmentItems>
-            <assignToReference>QuantityRMW.obj</assignToReference>
-            <operator>Assign</operator>
-            <value>
-                <elementReference>Quantity</elementReference>
-            </value>
-        </assignmentItems>
-        <assignmentItems>
-            <assignToReference>PricebookIdRMW.key</assignToReference>
-            <operator>Assign</operator>
-            <value>
-                <stringValue>Pricebook2Id</stringValue>
-            </value>
-        </assignmentItems>
-        <assignmentItems>
-            <assignToReference>PricebookIdRMW.obj</assignToReference>
-            <operator>Assign</operator>
-            <value>
-                <elementReference>PricebookId</elementReference>
-            </value>
-        </assignmentItems>
-        <connector>
-            <targetReference>Create_QuoteLine_Record_Reference</targetReference>
-        </connector>
-    </assignments>
-    <assignments>
-        <description>For evergreen products, assign QuoteLineItem StartDate and PeriodBoundary field values by populating the RecordMapWrappers.</description>
-        <name>Assign_Start_Date_and_Period_Boundary</name>
-        <label>Assign Start Date and Period Boundary</label>
-        <locationX>182</locationX>
-        <locationY>1298</locationY>
-        <assignmentItems>
-            <assignToReference>StartDateRMW.key</assignToReference>
-            <operator>Assign</operator>
-            <value>
-                <stringValue>StartDate</stringValue>
-            </value>
-        </assignmentItems>
-        <assignmentItems>
-            <assignToReference>StartDateRMW.obj</assignToReference>
-            <operator>Assign</operator>
-            <value>
-                <elementReference>StartDate</elementReference>
-            </value>
-        </assignmentItems>
-        <assignmentItems>
-            <assignToReference>QuoteLineRecordReference.record.fieldValues</assignToReference>
-            <operator>Add</operator>
-            <value>
-                <elementReference>StartDateRMW</elementReference>
-            </value>
-        </assignmentItems>
-        <assignmentItems>
-            <assignToReference>PeriodBoundaryRMW.key</assignToReference>
-            <operator>Assign</operator>
-            <value>
-                <stringValue>PeriodBoundary</stringValue>
-            </value>
-        </assignmentItems>
-        <assignmentItems>
-            <assignToReference>PeriodBoundaryRMW.obj</assignToReference>
-            <operator>Assign</operator>
-            <value>
-                <stringValue>Anniversary</stringValue>
-            </value>
-        </assignmentItems>
-        <assignmentItems>
-            <assignToReference>QuoteLineRecordReference.record.fieldValues</assignToReference>
-            <operator>Add</operator>
-            <value>
-                <elementReference>PeriodBoundaryRMW</elementReference>
-            </value>
-        </assignmentItems>
-        <connector>
-            <targetReference>Create_Graph</targetReference>
-        </connector>
-    </assignments>
-    <assignments>
-        <description>Assign values for the Graph Apex-defined type as an input to the PlaceSalesTransaction IA.</description>
-        <name>Create_Graph</name>
-        <label>Create Graph</label>
-        <locationX>314</locationX>
-        <locationY>1490</locationY>
-        <assignmentItems>
-            <assignToReference>Graph.graphId</assignToReference>
-            <operator>Assign</operator>
-            <value>
-                <stringValue>placeholder</stringValue>
-            </value>
-        </assignmentItems>
-        <assignmentItems>
-            <assignToReference>Graph.records</assignToReference>
-            <operator>Add</operator>
-            <value>
-                <elementReference>QuoteRecordReference</elementReference>
-            </value>
-        </assignmentItems>
-        <assignmentItems>
-            <assignToReference>Graph.records</assignToReference>
-            <operator>Add</operator>
-            <value>
-                <elementReference>QuoteLineRecordReference</elementReference>
-            </value>
-        </assignmentItems>
-        <connector>
-            <targetReference>PlaceSalesTransactionIA</targetReference>
-        </connector>
-    </assignments>
-    <assignments>
-        <description>Assign values for the QuoteLineItem RecordReference Apex-defined type to be used within the Graph Apex-defined type, as an input to the PlaceSalesTransaction IA.</description>
-        <name>Create_QuoteLine_Record_Reference</name>
-        <label>Create QuoteLine Record Reference</label>
-        <locationX>314</locationX>
-        <locationY>1082</locationY>
-        <assignmentItems>
-            <assignToReference>QuoteRecordReference.referenceId</assignToReference>
-            <operator>Assign</operator>
-            <value>
-                <elementReference>Get_Quote_Details.Id</elementReference>
-            </value>
-        </assignmentItems>
-        <assignmentItems>
-            <assignToReference>QuoteRecordReference.record.id</assignToReference>
-            <operator>Assign</operator>
-            <value>
-                <elementReference>Get_Quote_Details.Id</elementReference>
-            </value>
-        </assignmentItems>
-        <assignmentItems>
-            <assignToReference>QuoteRecordReference.record.type</assignToReference>
-            <operator>Assign</operator>
-            <value>
-                <stringValue>Quote</stringValue>
-            </value>
-        </assignmentItems>
-        <assignmentItems>
-            <assignToReference>QuoteRecordReference.record.method</assignToReference>
-            <operator>Assign</operator>
-            <value>
-                <stringValue>PATCH</stringValue>
-            </value>
-        </assignmentItems>
-        <assignmentItems>
-            <assignToReference>QuoteLineRecordReference.referenceId</assignToReference>
-            <operator>Assign</operator>
-            <value>
-                <stringValue>placeholder</stringValue>
-            </value>
-        </assignmentItems>
-        <assignmentItems>
-            <assignToReference>QuoteLineRecordReference.record.type</assignToReference>
-            <operator>Assign</operator>
-            <value>
-                <stringValue>QuoteLineItem</stringValue>
-            </value>
-        </assignmentItems>
-        <assignmentItems>
-            <assignToReference>QuoteLineRecordReference.record.method</assignToReference>
-            <operator>Assign</operator>
-            <value>
-                <stringValue>POST</stringValue>
-            </value>
-        </assignmentItems>
-        <assignmentItems>
-            <assignToReference>QuoteLineRecordReference.record.fieldValues</assignToReference>
-            <operator>Add</operator>
-            <value>
-                <elementReference>QuoteIdRMW</elementReference>
-            </value>
-        </assignmentItems>
-        <assignmentItems>
-            <assignToReference>QuoteLineRecordReference.record.fieldValues</assignToReference>
-            <operator>Add</operator>
-            <value>
-                <elementReference>PricebookEntryRMW</elementReference>
-            </value>
-        </assignmentItems>
-        <assignmentItems>
-            <assignToReference>QuoteLineRecordReference.record.fieldValues</assignToReference>
-            <operator>Add</operator>
-            <value>
-                <elementReference>ProductRMW</elementReference>
-            </value>
-        </assignmentItems>
-        <assignmentItems>
-            <assignToReference>QuoteLineRecordReference.record.fieldValues</assignToReference>
-            <operator>Add</operator>
-            <value>
-                <elementReference>QuantityRMW</elementReference>
-            </value>
-        </assignmentItems>
-        <assignmentItems>
-            <assignToReference>QuoteRecordReference.record.fieldValues</assignToReference>
-            <operator>Add</operator>
-            <value>
-                <elementReference>PricebookIdRMW</elementReference>
-            </value>
-        </assignmentItems>
-        <connector>
-            <targetReference>Check_Product_Type</targetReference>
-        </connector>
-    </assignments>
-    <assignments>
         <description>Indicate the success of the action with a descriptive message.</description>
         <name>Populate_Output_Message</name>
         <label>Populate Output Message</label>
@@ -305,41 +114,7 @@
         </assignmentItems>
     </assignments>
     <assignments>
-        <description>Since the opportunity has a price book assigned, we will use it to create the new quote line item.</description>
-        <name>Use_Opportunity_Pricebook</name>
-        <label>Use Opportunity Pricebook</label>
-        <locationX>314</locationX>
-        <locationY>350</locationY>
-        <assignmentItems>
-            <assignToReference>PricebookId</assignToReference>
-            <operator>Assign</operator>
-            <value>
-                <elementReference>Get_Quote_Details.Opportunity.Pricebook2Id</elementReference>
-            </value>
-        </assignmentItems>
-        <connector>
-            <targetReference>GetProduct</targetReference>
-        </connector>
-    </assignments>
-    <assignments>
-        <description>Since the quote has a price book assigned, we will use it to create the new quote line item.</description>
-        <name>Use_Quote_Pricebook</name>
-        <label>Use Quote Pricebook</label>
-        <locationX>50</locationX>
-        <locationY>350</locationY>
-        <assignmentItems>
-            <assignToReference>PricebookId</assignToReference>
-            <operator>Assign</operator>
-            <value>
-                <elementReference>Get_Quote_Details.Pricebook2Id</elementReference>
-            </value>
-        </assignmentItems>
-        <connector>
-            <targetReference>GetProduct</targetReference>
-        </connector>
-    </assignments>
-    <assignments>
-        <description>Reports a failed PlaceSalesTransaction call to the calling flow instead of faulting it. An autolaunched flow cannot show an error or roll back records, so the caller must check isSuccess and undo its own work.</description>
+        <description>Reports a failed read, a failed graph or a failed PlaceSalesTransaction call to the calling flow instead of faulting it. An autolaunched flow cannot show an error or roll back records, so the caller must check isSuccess and undo its own work.</description>
         <name>Populate_Error_Message</name>
         <label>Populate Error Message</label>
         <locationX>0</locationX>
@@ -348,7 +123,7 @@
             <assignToReference>OutputMessage</assignToReference>
             <operator>Assign</operator>
             <value>
-                <stringValue>The quote line item was not added.</stringValue>
+                <stringValue>The quote line items were not added.</stringValue>
             </value>
         </assignmentItems>
         <assignmentItems>
@@ -393,7 +168,7 @@
             <assignToReference>OutputMessage</assignToReference>
             <operator>Assign</operator>
             <value>
-                <stringValue>The quote line item was not added.</stringValue>
+                <stringValue>The quote line items were not added.</stringValue>
             </value>
         </assignmentItems>
         <assignmentItems>
@@ -412,74 +187,7 @@
         </assignmentItems>
     </assignments>
     <decisions>
-        <description>Check the type of the Product2 record to determine what information is needed to add it to the quote.</description>
-        <name>Check_Product_Type</name>
-        <label>Check Product Type</label>
-        <locationX>314</locationX>
-        <locationY>1190</locationY>
-        <defaultConnector>
-            <targetReference>Create_Graph</targetReference>
-        </defaultConnector>
-        <defaultConnectorLabel>Not Evergreen Product</defaultConnectorLabel>
-        <rules>
-            <name>Is_Evergreen_Product</name>
-            <conditionLogic>and</conditionLogic>
-            <conditions>
-                <leftValueReference>Get_Product_Selling_Model.SellingModelType</leftValueReference>
-                <operator>EqualTo</operator>
-                <rightValue>
-                    <stringValue>Evergreen</stringValue>
-                </rightValue>
-            </conditions>
-            <connector>
-                <targetReference>Assign_Start_Date_and_Period_Boundary</targetReference>
-            </connector>
-            <label>Is Evergreen Product</label>
-        </rules>
-    </decisions>
-    <decisions>
-        <description>Identify whether there is a price book assigned to the quote or opportunity that we can use to add a quote line item. If not, we can use the Standard Price book.</description>
-        <name>Decision_1</name>
-        <label>Check for Quote Pricebook</label>
-        <locationX>314</locationX>
-        <locationY>242</locationY>
-        <defaultConnector>
-            <targetReference>Get_Standard_PricebookId</targetReference>
-        </defaultConnector>
-        <defaultConnectorLabel>No Pricebook Set</defaultConnectorLabel>
-        <rules>
-            <name>Outcome_1_of_Decision_1</name>
-            <conditionLogic>and</conditionLogic>
-            <conditions>
-                <leftValueReference>Get_Quote_Details.Pricebook2Id</leftValueReference>
-                <operator>IsNull</operator>
-                <rightValue>
-                    <booleanValue>false</booleanValue>
-                </rightValue>
-            </conditions>
-            <connector>
-                <targetReference>Use_Quote_Pricebook</targetReference>
-            </connector>
-            <label>Quote Has Pricebook Specified</label>
-        </rules>
-        <rules>
-            <name>Outcome_2_of_Decision_1</name>
-            <conditionLogic>and</conditionLogic>
-            <conditions>
-                <leftValueReference>Get_Quote_Details.Opportunity.Pricebook2Id</leftValueReference>
-                <operator>IsNull</operator>
-                <rightValue>
-                    <booleanValue>false</booleanValue>
-                </rightValue>
-            </conditions>
-            <connector>
-                <targetReference>Use_Opportunity_Pricebook</targetReference>
-            </connector>
-            <label>Opportunity Has Pricebook Specified</label>
-        </rules>
-    </decisions>
-    <decisions>
-        <description>The PlaceSalesTransaction action can refuse a line without a fault, and none of its outputs says so. Compare the number of lines on the quote with the number before the action.</description>
+        <description>The PlaceSalesTransaction action can refuse a line without a fault, and none of its outputs says so. Compare the number of lines on the quote with the number before the action plus the lines asked for. A bundle can add more.</description>
         <name>Was_Quote_Line_Saved</name>
         <label>Was Quote Line Saved?</label>
         <locationX>0</locationX>
@@ -493,9 +201,9 @@
             <conditionLogic>and</conditionLogic>
             <conditions>
                 <leftValueReference>QuoteLinesAfter</leftValueReference>
-                <operator>GreaterThan</operator>
+                <operator>GreaterThanOrEqualTo</operator>
                 <rightValue>
-                    <elementReference>Get_Quote_Details.LineItemCount</elementReference>
+                    <elementReference>ExpectedLineCount</elementReference>
                 </rightValue>
             </conditions>
             <connector>
@@ -504,25 +212,26 @@
             <label>Saved</label>
         </rules>
     </decisions>
-    <description>This action creates a new QuoteLineItem record and adds it to an existing Quote.</description>
+    <description>Adds one line for each product to an existing quote, in a single PlaceSalesTransaction call. A product that is sold for a term needs a start date and a number of terms.</description>
     <environments>Default</environments>
     <formulas>
-        <description>Calculate current date, the format is yyyy-mm-dd. If no StartDate input, the CurrentStartDate will be used in QuoteLineItem.</description>
-        <name>CurrentStartDate</name>
-        <dataType>String</dataType>
-        <expression>TEXT(Year({!$Flow.CurrentDate})) + &quot;-&quot; + TEXT(Month({!$Flow.CurrentDate})) + &quot;-&quot; + TEXT(Day({!$Flow.CurrentDate}))</expression>
+        <description>The number of lines the quote must have after the action, when every line was saved.</description>
+        <name>ExpectedLineCount</name>
+        <dataType>Number</dataType>
+        <expression>BLANKVALUE({!Get_Quote_Details.LineItemCount}, 0) + {!LinesToAdd}</expression>
+        <scale>0</scale>
     </formulas>
     <formulas>
         <description>Defines the output message based on the new QuoteLineItem and updated Quote subtotal.</description>
         <name>OutputMessageFormula</name>
         <dataType>String</dataType>
-        <expression>&quot;Quote Line Item Added to &quot; + {!Get_Quote_Details.Name} + &quot;.&quot;</expression>
+        <expression>IF({!LinesToAdd} = 1, &quot;Quote Line Item&quot;, TEXT({!LinesToAdd}) + &quot; Quote Line Items&quot;) + &quot; Added to &quot; + {!Get_Quote_Details.Name} + &quot;.&quot;</expression>
     </formulas>
     <formulas>
         <description>The message returned when the action refuses the line without a fault.</description>
         <name>RefusedMessageFormula</name>
         <dataType>String</dataType>
-        <expression>&quot;The quote did not accept the product &quot; + {!GetProduct.Name} + &quot;. Check its quantity, that the price book has an active entry for its default selling model, and that the product is not sold for a term: this flow does not set a term.&quot;</expression>
+        <expression>&quot;The quote did not accept &quot; + IF({!LinesToAdd} = 1, &quot;the product &quot;, &quot;all of the products &quot;) + {!ProductNames} + &quot;. Check the quantity, and the term and billing settings of the products.&quot;</expression>
     </formulas>
     <interviewLabel>Add QuoteLineItem to Quote {!$Flow.CurrentDateTime}</interviewLabel>
     <label>RLM MFG - Add QuoteLineItem to Quote</label>
@@ -546,64 +255,6 @@
     </processMetadataValues>
     <processType>AutoLaunchedFlow</processType>
     <recordLookups>
-        <description>Identify the price book entry associated with the product and the product selling model.</description>
-        <name>Get_Price_Book_Entry</name>
-        <label>Get Price Book Entry</label>
-        <locationX>314</locationX>
-        <locationY>866</locationY>
-        <assignNullValuesIfNoRecordsFound>false</assignNullValuesIfNoRecordsFound>
-        <connector>
-            <targetReference>Assign_QuoteLineItem_Fields</targetReference>
-        </connector>
-        <filterLogic>and</filterLogic>
-        <filters>
-            <field>Pricebook2Id</field>
-            <operator>EqualTo</operator>
-            <value>
-                <elementReference>PricebookId</elementReference>
-            </value>
-        </filters>
-        <filters>
-            <field>Product2Id</field>
-            <operator>EqualTo</operator>
-            <value>
-                <elementReference>ProductId</elementReference>
-            </value>
-        </filters>
-        <filters>
-            <field>ProductSellingModelId</field>
-            <operator>EqualTo</operator>
-            <value>
-                <elementReference>Get_Product_Selling_Model.Id</elementReference>
-            </value>
-        </filters>
-        <getFirstRecordOnly>true</getFirstRecordOnly>
-        <object>PricebookEntry</object>
-        <storeOutputAutomatically>true</storeOutputAutomatically>
-    </recordLookups>
-    <recordLookups>
-        <description>Identify the product selling model associated with the default product selling model option.</description>
-        <name>Get_Product_Selling_Model</name>
-        <label>Get Product Selling Model</label>
-        <locationX>314</locationX>
-        <locationY>758</locationY>
-        <assignNullValuesIfNoRecordsFound>false</assignNullValuesIfNoRecordsFound>
-        <connector>
-            <targetReference>Get_Price_Book_Entry</targetReference>
-        </connector>
-        <filterLogic>and</filterLogic>
-        <filters>
-            <field>Id</field>
-            <operator>EqualTo</operator>
-            <value>
-                <elementReference>Get_Records_5.ProductSellingModelId</elementReference>
-            </value>
-        </filters>
-        <getFirstRecordOnly>true</getFirstRecordOnly>
-        <object>ProductSellingModel</object>
-        <storeOutputAutomatically>true</storeOutputAutomatically>
-    </recordLookups>
-    <recordLookups>
         <description>Used to retrieve Quote record from the input QuoteId.</description>
         <name>Get_Quote_Details</name>
         <label>Get Quote Details</label>
@@ -611,8 +262,11 @@
         <locationY>134</locationY>
         <assignNullValuesIfNoRecordsFound>false</assignNullValuesIfNoRecordsFound>
         <connector>
-            <targetReference>Decision_1</targetReference>
+            <targetReference>Build_Quote_Line_Graph</targetReference>
         </connector>
+        <faultConnector>
+            <targetReference>Populate_Error_Message</targetReference>
+        </faultConnector>
         <filterLogic>and</filterLogic>
         <filters>
             <field>Id</field>
@@ -626,81 +280,6 @@
         <storeOutputAutomatically>true</storeOutputAutomatically>
     </recordLookups>
     <recordLookups>
-        <description>Identify the default product selling model option for the product to use for adding the quote line item.</description>
-        <name>Get_Records_5</name>
-        <label>Get Default Product Selling Model Option</label>
-        <locationX>314</locationX>
-        <locationY>650</locationY>
-        <assignNullValuesIfNoRecordsFound>false</assignNullValuesIfNoRecordsFound>
-        <connector>
-            <targetReference>Get_Product_Selling_Model</targetReference>
-        </connector>
-        <filterLogic>and</filterLogic>
-        <filters>
-            <field>Product2Id</field>
-            <operator>EqualTo</operator>
-            <value>
-                <elementReference>GetProduct.Id</elementReference>
-            </value>
-        </filters>
-        <filters>
-            <field>IsDefault</field>
-            <operator>EqualTo</operator>
-            <value>
-                <booleanValue>true</booleanValue>
-            </value>
-        </filters>
-        <getFirstRecordOnly>true</getFirstRecordOnly>
-        <object>ProductSellingModelOption</object>
-        <storeOutputAutomatically>true</storeOutputAutomatically>
-    </recordLookups>
-    <recordLookups>
-        <description>Since both quote and opportunity do not have a price book assigned, we will use the standard price book, by first retrieving the</description>
-        <name>Get_Standard_PricebookId</name>
-        <label>Get Standard Pricebook Id</label>
-        <locationX>578</locationX>
-        <locationY>350</locationY>
-        <assignNullValuesIfNoRecordsFound>false</assignNullValuesIfNoRecordsFound>
-        <connector>
-            <targetReference>GetProduct</targetReference>
-        </connector>
-        <filterLogic>and</filterLogic>
-        <filters>
-            <field>IsStandard</field>
-            <operator>EqualTo</operator>
-            <value>
-                <booleanValue>true</booleanValue>
-            </value>
-        </filters>
-        <object>Pricebook2</object>
-        <outputAssignments>
-            <assignToReference>PricebookId</assignToReference>
-            <field>Id</field>
-        </outputAssignments>
-    </recordLookups>
-    <recordLookups>
-        <description>Identify the Product2 record from the input Product2Id.</description>
-        <name>GetProduct</name>
-        <label>GetProduct</label>
-        <locationX>314</locationX>
-        <locationY>542</locationY>
-        <assignNullValuesIfNoRecordsFound>false</assignNullValuesIfNoRecordsFound>
-        <connector>
-            <targetReference>Get_Records_5</targetReference>
-        </connector>
-        <filterLogic>and</filterLogic>
-        <filters>
-            <field>Id</field>
-            <operator>EqualTo</operator>
-            <value>
-                <elementReference>ProductId</elementReference>
-            </value>
-        </filters>
-        <getFirstRecordOnly>true</getFirstRecordOnly>
-        <object>Product2</object>
-        <storeOutputAutomatically>true</storeOutputAutomatically>
-    </recordLookups>
-    <recordLookups>
         <description>The lines on the quote, to tell whether the action adds one.</description>
         <name>Get_Quote_Lines_After</name>
         <label>Get Quote Lines After</label>
@@ -710,6 +289,9 @@
         <connector>
             <targetReference>Count_Quote_Lines_After</targetReference>
         </connector>
+        <faultConnector>
+            <targetReference>Populate_Error_Message</targetReference>
+        </faultConnector>
         <filterLogic>and</filterLogic>
         <filters>
             <field>QuoteId</field>
@@ -749,42 +331,7 @@
         <isOutput>true</isOutput>
     </variables>
     <variables>
-        <description>RecordMapWrapper Apex-defined type to specify QuoteLineItem.PeriodBoundary field name (key) and value (obj) for the new quote. Used to construct the Graph Apex-defined type input for the PlaceSalesTransaction Invokable Action.</description>
-        <name>PeriodBoundaryRMW</name>
-        <apexClass>RevSalesTrxn__RecordMapWrapper</apexClass>
-        <dataType>Apex</dataType>
-        <isCollection>false</isCollection>
-        <isInput>false</isInput>
-        <isOutput>false</isOutput>
-    </variables>
-    <variables>
-        <description>RecordMapWrapper Apex-defined type to specify QuoteLineItem.PricebookEntry field name (key) and value (obj) for the new quote. Used to construct the Graph Apex-defined type input for the PlaceSalesTransaction Invokable Action.</description>
-        <name>PricebookEntryRMW</name>
-        <apexClass>RevSalesTrxn__RecordMapWrapper</apexClass>
-        <dataType>Apex</dataType>
-        <isCollection>false</isCollection>
-        <isInput>false</isInput>
-        <isOutput>false</isOutput>
-    </variables>
-    <variables>
-        <description>Used to define the pricebook that will be used to add a QuoteLineItem. Defaults to the standard pricebook if there is no pricebook on the Quote or Opportunity.</description>
-        <name>PricebookId</name>
-        <dataType>String</dataType>
-        <isCollection>false</isCollection>
-        <isInput>false</isInput>
-        <isOutput>false</isOutput>
-    </variables>
-    <variables>
-        <description>RecordMapWrapper Apex-defined type to specify QuoteLineItem.Pricebook2Id field name (key) and value (obj) for the new quote. Used to construct the Graph Apex-defined type input for the PlaceSalesTransaction Invokable Action.</description>
-        <name>PricebookIdRMW</name>
-        <apexClass>RevSalesTrxn__RecordMapWrapper</apexClass>
-        <dataType>Apex</dataType>
-        <isCollection>false</isCollection>
-        <isInput>false</isInput>
-        <isOutput>false</isOutput>
-    </variables>
-    <variables>
-        <description>The Product2Id for the product to be added to the quote.</description>
+        <description>A single product to add to the quote. Use ProductIds for more than one.</description>
         <name>ProductId</name>
         <dataType>String</dataType>
         <isCollection>false</isCollection>
@@ -792,13 +339,41 @@
         <isOutput>false</isOutput>
     </variables>
     <variables>
-        <description>RecordMapWrapper Apex-defined type to specify QuoteLineItem.Product2 field name (key) and value (obj) for the new quote. Used to construct the Graph Apex-defined type input for the PlaceSalesTransaction Invokable Action.</description>
-        <name>ProductRMW</name>
-        <apexClass>RevSalesTrxn__RecordMapWrapper</apexClass>
-        <dataType>Apex</dataType>
+        <description>The products to add to the quote, one line for each id. An id that is there twice gets two lines.</description>
+        <name>ProductIds</name>
+        <dataType>String</dataType>
+        <isCollection>true</isCollection>
+        <isInput>true</isInput>
+        <isOutput>false</isOutput>
+    </variables>
+    <variables>
+        <description>The number of lines in the graph.</description>
+        <name>LinesToAdd</name>
+        <dataType>Number</dataType>
         <isCollection>false</isCollection>
         <isInput>false</isInput>
         <isOutput>false</isOutput>
+        <scale>0</scale>
+        <value>
+            <numberValue>0.0</numberValue>
+        </value>
+    </variables>
+    <variables>
+        <description>The names of the products in the graph, for the message when the action refuses them.</description>
+        <name>ProductNames</name>
+        <dataType>String</dataType>
+        <isCollection>false</isCollection>
+        <isInput>false</isInput>
+        <isOutput>false</isOutput>
+    </variables>
+    <variables>
+        <description>How many pricing terms each product that is sold for a term gets: 1 is one year for a yearly product and one month for a monthly one. Required when there is such a product.</description>
+        <name>NumberOfTerms</name>
+        <dataType>Number</dataType>
+        <isCollection>false</isCollection>
+        <isInput>true</isInput>
+        <isOutput>false</isOutput>
+        <scale>2</scale>
     </variables>
     <variables>
         <description>The quantity of the product to be added to the quote line. If no quantity is provided, default to 1.</description>
@@ -813,15 +388,6 @@
         </value>
     </variables>
     <variables>
-        <description>RecordMapWrapper Apex-defined type to specify QuoteLineItem.Quantity field name (key) and value (obj) for the new quote. Used to construct the Graph Apex-defined type input for the PlaceSalesTransaction Invokable Action.</description>
-        <name>QuantityRMW</name>
-        <apexClass>RevSalesTrxn__RecordMapWrapper</apexClass>
-        <dataType>Apex</dataType>
-        <isCollection>false</isCollection>
-        <isInput>false</isInput>
-        <isOutput>false</isOutput>
-    </variables>
-    <variables>
         <description>The quote Id of the quote record to be modified.</description>
         <name>QuoteId</name>
         <dataType>String</dataType>
@@ -830,54 +396,15 @@
         <isOutput>false</isOutput>
     </variables>
     <variables>
-        <description>RecordMapWrapper Apex-defined type to specify QuoteLineItem.QuoteId field name (key) and value (obj) for the new quote. Used to construct the Graph Apex-defined type input for the PlaceSalesTransaction Invokable Action.</description>
-        <name>QuoteIdRMW</name>
-        <apexClass>RevSalesTrxn__RecordMapWrapper</apexClass>
-        <dataType>Apex</dataType>
-        <isCollection>false</isCollection>
-        <isInput>false</isInput>
-        <isOutput>false</isOutput>
-    </variables>
-    <variables>
-        <description>RecordReference for QuoteLineItem to be created. Used to construct the Graph Apex-defined type input for the PlaceSalesTransaction Invokable Action.</description>
-        <name>QuoteLineRecordReference</name>
-        <apexClass>RevSalesTrxn__RecordReference</apexClass>
-        <dataType>Apex</dataType>
-        <isCollection>false</isCollection>
-        <isInput>false</isInput>
-        <isOutput>false</isOutput>
-    </variables>
-    <variables>
-        <description>RecordReference for Quote to be modified. Used to construct the Graph Apex-defined type input for the PlaceSalesTransaction Invokable Action.</description>
-        <name>QuoteRecordReference</name>
-        <apexClass>RevSalesTrxn__RecordReference</apexClass>
-        <dataType>Apex</dataType>
-        <isCollection>false</isCollection>
-        <isInput>false</isInput>
-        <isOutput>false</isOutput>
-    </variables>
-    <variables>
-        <description>The optional user input startDate for subscription based products.</description>
+        <description>The start of the lines that have one, as yyyy-mm-dd. Required for a product that is sold for a term. For an evergreen product, today when blank.</description>
         <name>StartDate</name>
         <dataType>String</dataType>
         <isCollection>false</isCollection>
         <isInput>true</isInput>
         <isOutput>false</isOutput>
-        <value>
-            <elementReference>CurrentStartDate</elementReference>
-        </value>
     </variables>
     <variables>
-        <description>RecordMapWrapper Apex-defined type to specify QuoteLineItem.StartDate field name (key) and value (obj) for the new quote. Used to construct the Graph Apex-defined type input for the PlaceSalesTransaction Invokable Action.</description>
-        <name>StartDateRMW</name>
-        <apexClass>RevSalesTrxn__RecordMapWrapper</apexClass>
-        <dataType>Apex</dataType>
-        <isCollection>false</isCollection>
-        <isInput>false</isInput>
-        <isOutput>false</isOutput>
-    </variables>
-    <variables>
-        <description>True only when the PlaceSalesTransaction action completed without a fault and the quote has a new line. A calling flow must check it: a failed call no longer faults the caller.</description>
+        <description>True only when the PlaceSalesTransaction action completed without a fault and the quote has every new line. A calling flow must check it: a failed call no longer faults the caller.</description>
         <name>isSuccess</name>
         <dataType>Boolean</dataType>
         <isCollection>false</isCollection>
