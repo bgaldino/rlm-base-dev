@@ -188,6 +188,7 @@ private class RLM_MFG_QuoteLineGraphTest {
         Assert.isFalse(lines[0].containsKey('SubscriptionTerm'), 'A one-time line has no term.');
         Assert.areEqual(START, lines[1].get('StartDate'), 'The evergreen line starts on the given date.');
         Assert.areEqual('Anniversary', lines[1].get('PeriodBoundary'), 'The evergreen line counts from its start.');
+        Assert.areEqual('Monthly', lines[1].get('BillingFrequency'), 'The evergreen line is billed by its model.');
         Assert.isFalse(lines[1].containsKey('SubscriptionTerm'), 'An evergreen line has no term.');
         Assert.areEqual(START, lines[2].get('StartDate'), 'The term line starts on the given date.');
         Assert.areEqual('Anniversary', lines[2].get('PeriodBoundary'), 'The term line counts from its start.');

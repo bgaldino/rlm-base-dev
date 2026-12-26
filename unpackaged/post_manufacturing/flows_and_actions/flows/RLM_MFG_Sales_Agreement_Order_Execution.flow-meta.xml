@@ -312,7 +312,7 @@
         <storeOutputAutomatically>true</storeOutputAutomatically>
     </recordLookups>
     <recordLookups>
-        <description>The first price of these products that is for a term. Only then does the screen ask for a number of terms. It runs for a date without products too, and then finds nothing, so that the answer for an earlier date does not stay.</description>
+        <description>The first price of these products that is for a term. Only then does the screen ask for a number of terms. It runs for a date without products too, so that the answer for an earlier date does not stay. The lists are then empty: In on an empty list finds no record and does not fault. The same holds in an org with no such selling model.</description>
         <name>Get_Term_Entry</name>
         <label>Get Term Entry</label>
         <locationX>0</locationX>

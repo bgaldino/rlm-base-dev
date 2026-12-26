@@ -600,6 +600,10 @@ def test_term_fields():
               "FLOOR({!Number_of_Terms}) = {!Number_of_Terms})")
         check(f"{flow}: the message gives the same maximum",
               f"from 1 to {int(maximum):,}." in (text(terms, "validationRule/errorMessage") or ""), True)
+        for name in [n for n in ("Order_Date", "Line_Start_Date", "Number_of_Terms") if n in fields]:
+            check(f"{flow}: {name} is kept after Previous", text(fields[name], "inputsOnNextNavToAssocScrn"), "UseStoredValues")
+    passed_on = named(flows["Add_QuoteLineItem_to_Quote"], "NumberOfTerms")
+    check("the subflow does not round the number of terms before Apex checks it", text(passed_on, "scale"), "2")
     dates = {text(f, "name"): f for f in flows["RCA_Create_Quote_From_Contract"].iter(NS + "fields")}
     check("the start date starts at today", value(dates.get("Line_Start_Date", ET.Element("missing")), "defaultValue"),
           "$Flow.CurrentDate")

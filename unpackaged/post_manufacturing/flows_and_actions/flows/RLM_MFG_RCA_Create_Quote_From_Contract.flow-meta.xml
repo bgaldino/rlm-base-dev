@@ -556,7 +556,7 @@
         <storeOutputAutomatically>true</storeOutputAutomatically>
     </recordLookups>
     <recordLookups>
-        <description>The first product of the contract whose default selling model has a term. The new lines get that selling model, so only then does the screen ask for a number of terms. It asks for a start date for an evergreen product too.</description>
+        <description>The first product of the contract whose default selling model has a term. The new lines get that selling model, so only then does the screen ask for a number of terms. It asks for a start date for an evergreen product too. In an org with no such selling model the list is empty: In on an empty list finds no record and does not fault.</description>
         <name>Get_Term_Product</name>
         <label>Get Term Product</label>
         <locationX>0</locationX>
@@ -596,7 +596,7 @@
         <storeOutputAutomatically>true</storeOutputAutomatically>
     </recordLookups>
     <recordLookups>
-        <description>The first product of the contract whose default selling model is evergreen. It needs a start date too, but no number of terms.</description>
+        <description>The first product of the contract whose default selling model is evergreen. It needs a start date too, but no number of terms. In an org with no such selling model the list is empty: In on an empty list finds no record and does not fault.</description>
         <name>Get_Evergreen_Product</name>
         <label>Get Evergreen Product</label>
         <locationX>0</locationX>

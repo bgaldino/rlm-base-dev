@@ -366,7 +366,7 @@ private class RLM_MFG_OrderToServiceContractTest {
         Integer dmlUsed = Limits.getDmlStatements();
         Test.stopTest();
 
-        Assert.isNotNull(message, 'A line without a price book entry must be refused with the class exception');
+        Assert.isNotNull(message, 'A line without an active price book entry must be refused with the class exception');
         Assert.isTrue(message.contains('without an active price book entry'), 'Unexpected message: ' + message);
         for (QuoteLineItem line : lines) {
             Assert.isTrue(message.contains(line.Id), 'The message names every line: ' + message);
