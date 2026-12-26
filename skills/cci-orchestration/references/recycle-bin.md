@@ -59,13 +59,12 @@ allows this command refuses a chain that contains it, and the output itself says
   error code, and the exit code is 1. An answer without a number is not a count either (`HTTP 200 without a
   count`). The deleted records of that object are not in the list and are not purged: run the preview again before
   you purge. An object that you named stops the run instead, and nothing is purged.
-- **A `skip` line is not a failure.** The org refused that count with HTTP 400 and one of these codes:
-  `MALFORMED_QUERY` (the object takes no query without a filter on an Id), `INVALID_TYPE_FOR_OPERATION` (it takes
-  no query), `INVALID_FIELD` (it has no `IsDeleted` field) or `INVALID_TYPE` (the org does not have it). On a bare
-  org and on a full default build two objects do so, `IdeaComment` and `NetworkUserHistoryRecent`
-  [Measured: 2026-12-25, 264].
-- **An object that you name** with `--objects`, that the org lists, but whose count it refuses with one of these
-  four codes is exit code 2. Any other answer that is not a count is exit code 1, with the status and code printed.
+- **A `skip` line is not a failure.** The org lists the object but refuses to count its deleted records, with HTTP 400
+  and one of these codes: `MALFORMED_QUERY`, `INVALID_TYPE_FOR_OPERATION`, `INVALID_FIELD` or `INVALID_TYPE`. Without
+  `--objects` the object is skipped, the line names it with the code, and the exit code stays 0. On a bare org and on a
+  full default build two objects do so, `IdeaComment` and `NetworkUserHistoryRecent` [Measured: 2026-12-25, 264].
+- **An object that you name** with `--objects` and whose count the org refuses with one of these four codes is exit
+  code 2, although the name is right: the message says so, with the code. Any other answer that is not a count is exit code 1, with the status and code printed.
 - **Another kind of org** (a template org, a Developer Edition org that is not a scratch org, an org with other
   products) may refuse with a code that the script does not know. The object then gets a `NOT COUNTED` line at
   every run, and on a scratch org step 35 of a build logs a warning. That is not a failed purge: the other

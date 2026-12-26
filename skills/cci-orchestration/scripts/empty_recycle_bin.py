@@ -85,12 +85,13 @@ finally:  # the CumulusCI task imports this module: its process keeps its own se
 
 BATCH_SIZE = 25  # composite/batch subrequest limit
 PURGE_CHUNK = 200  # emptyRecycleBin Id limit per call
-# The codes of an object that refuses the count, all with HTTP 400: the org has no such object, it has no
-# IsDeleted, or it takes no query, or none without a filter on an Id. Any other answer is a count that failed: a
-# query that timed out is an HTTP 400 too, and must not pass for an object with nothing to purge.
+# The codes, all with HTTP 400, of an object that the org lists but whose deleted records it refuses to count. Any
+# other answer is a count that failed: a query that timed out is an HTTP 400 too, and must not pass for an object
+# with nothing to purge.
 # [Measured: 2026-12-25, 264. MALFORMED_QUERY: for two of the objects the script finds, the same two on a bare
-# scratch org and on a full default build, and for names given by hand on the bare org. INVALID_TYPE,
-# INVALID_FIELD and INVALID_TYPE_FOR_OPERATION: only for names given by hand, on the bare org.]
+# scratch org and on a full default build, and, on the bare org, for listed objects without a Recycle Bin. INVALID_FIELD
+# and INVALID_TYPE_FOR_OPERATION: only for such objects, on the bare org. INVALID_TYPE: for no listed object on the
+# bare org, and for none with a Recycle Bin on the full build; no other kind of org was measured.]
 REFUSALS = {"INVALID_TYPE", "INVALID_FIELD", "INVALID_TYPE_FOR_OPERATION", "MALFORMED_QUERY"}
 TIMEOUT = 120
 
@@ -252,8 +253,11 @@ def count_deleted(org: Org, objects: Sequence[str], log=print,
             code = code if isinstance(code, str) else None
             answer = f"HTTP {status} {code or ('without a count' if status == 200 else '(no error code)')}"
             refused = status == 400 and code in REFUSALS
+            if strict and refused:  # the name is right, so do not say that it is wrong
+                raise ObjectNameError(f"The org lists {name} but refuses to count its deleted records: {answer}. "
+                                      "Nothing was purged")
             if strict:
-                raise (ObjectNameError if refused else RecycleBinError)(f"cannot count deleted {name}: {answer}")
+                raise RecycleBinError(f"cannot count deleted {name}: {answer}")
             log(f"  {'skip' if refused else 'NOT COUNTED'} {name}: {answer}")
             if not refused:
                 uncounted.append(name)

@@ -654,7 +654,9 @@ def test_only_a_known_refusal_is_not_a_failed_count():
         # asked for by name
         org = failing(everything(), Quote=given)
         rc, _, err, _ = run_main("--objects", "Account,Quote", "--execute", org=org)
-        assert rc == (2 if given in REFUSED else 1) and f"cannot count deleted Quote: {said}" in err, (given, rc, err)
+        want = (2, f"ERROR: The org lists Quote but refuses to count its deleted records: {said}. Nothing was purged\n") if given in REFUSED \
+            else (1, f"ERROR: cannot count deleted Quote: {said}\n")
+        assert (rc, err) == want, (given, rc, err)
         assert org.purge_calls == [], given
         # found by the script
         org = failing(everything(), Quote=given)
@@ -709,7 +711,7 @@ def test_a_named_object_exits_2_for_a_listed_code_only():
         for answer, want in (((400, "INVALID_TYPE_FOR_OPERATION"), 2), ((400, "A_CODE_NOBODY_LISTED"), 1), ((403, "INVALID_TYPE"), 1)):
             org = failing(everything(), Quote=answer)
             code, _, err, _ = run_main("--objects", "Account,Quote", *execute, org=org)
-            assert code == want and f"cannot count deleted Quote: HTTP {answer[0]} {answer[1]}" in err, (answer, code, err)
+            assert code == want and f": HTTP {answer[0]} {answer[1]}" in err and "no object named" not in err, (answer, code, err)
             assert org.purge_calls == [], (answer, execute)
 
 
