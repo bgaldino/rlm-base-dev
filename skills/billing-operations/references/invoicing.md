@@ -279,23 +279,23 @@ Documented or traced; no recovery was run here.
   start; Standard User is not recommended for a billing persona. An
   admin can set a stalled `DocGenerationBatchProcess` to `Canceled`; the run then reads Canceled.
   Batch files are created and owned by the org's admin user and shared to the invoice as Viewer,
-  and a Standard User persona opened one.
+  and a Standard User persona opened one [Measured: 2026-11-30, 264 scratch org, Login As persona].
   On-demand generation works on Minimum Access [Measured: 2026-11-26, 264, scratch, Login As
   persona, UI buttons]. That run did not control for an earlier run by an administrator (next bullet). Bisection table and sets:
   [docs/references/revenue-cloud-permissions.md → Billing personas and invoice documents](../../../docs/references/revenue-cloud-permissions.md#billing-personas-and-invoice-documents).
 - **A persona's first PDF can be empty.** A Standard User persona's PDF came out as the template frame only, with
   Success status, before any administrator had generated an invoice document on the build, and again after the
   Extract data mapper was edited. Each time its PDF was complete after an administrator had generated one
-  [Measured: 2026-11-30, 264 scratch org, Login As persona, on demand]. The cause is not known; what was seen is in
+  [Measured: 2026-11-30, 264 scratch org, Login As persona, on demand, UI button]. The cause is not known; what was seen is in
   [When the first document is empty](../../document-generation/references/quote-line-attributes-and-rep-access.md#when-the-first-document-is-empty).
   - Workaround, not a fix: after the build, and after a data mapper is saved, an administrator generates once from
     a template that uses the same data mappers and checks that the PDF has its values.
   - If that PDF is full, the persona generates again. If the persona's PDF is still empty or has no addresses, check the
     persona's reads (`RLM_BillingInvoiceDocuments`, in the reference linked in the bullet above).
   - If the administrator's PDF is empty too, the persona's access is not the reason: generate again later. This was not seen on
-    invoices. On one new org quote documents were empty for an administrator as well, and full 13 hours later with nothing
-    changed [Measured: 2026-11-26, 264, fresh scratch build].
-  - With Omnistudio User and the OmniStudio license, assigned next to the group, this persona's PDF was complete right after
+    invoices. On one new org quote documents were empty for an administrator as well, and full 13 hours later with no
+    change to the repository or the org's document generation setup [Measured: 2026-11-26, 264, fresh scratch build].
+  - With Omnistudio User and the OmniStudio license, assigned next to `RLM_Billing_Admin`, this persona's PDF was complete right after
     an edit of the Extract data mapper (same runs as above). For a sales rep on the quote data mappers, in requests through the
     API, the same set did not help [Measured: 2026-12-26, 264, Enterprise scratch build].
 - **Fetching an invoice PDF through the API.** [Measured: 2026-10-15, 264, harness build, API 68.0]
