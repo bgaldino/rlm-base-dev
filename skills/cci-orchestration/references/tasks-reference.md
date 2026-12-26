@@ -2237,7 +2237,7 @@
 
 ### `deploy_post_prm_pricing_permissionsets`
 
-**Description:** Deploy PRM pricing permission sets (RLM_PRM_Pricing) from unpackaged/post_prm_pricing/permissionsets.
+**Description:** Deploy PRM pricing permission sets (RLM_PRM_Pricing, RLM_PRM_QuoteCreation) from unpackaged/post_prm_pricing/permissionsets.
 
 **Class:** `cumulusci.tasks.salesforce.Deploy`
 
