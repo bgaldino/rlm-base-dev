@@ -21,6 +21,9 @@ It combines `docs/erds/erd-data.json` with the separately sourced
 reference fields — see the "Reference Fields" line in `query_erd.py stats`.
 Avoids loading the schema JSON files directly into AI context.
 
+The `revenue-cloud-data-model` skill carries generated copies of the tool and its two data files, so it runs without a clone.
+Change the tool or the data here, then run `sync_skill_copies.py`, below.
+
 The integrated count is hardcoded prose and is checked against both source datasets
 and the checked-in viewer. The Revenue Cloud base counts remain documented in the
 data-model and ERD reference pages; this CLI describes the combined viewer model.
@@ -51,7 +54,9 @@ python scripts/ai/query_erd.py search "usage"             # fuzzy object/field s
 python scripts/ai/query_erd.py stats                      # domain counts summary
 ```
 
-**Data source:** `docs/erds/erd-data.json`
+It exits 0 with the answer, also when nothing was found, and 2 for a wrong command or data it cannot read.
+
+**Data source:** `docs/erds/erd-data.json` and `docs/erds/contracts-erd-data.json`
 **Used by:** `skills/revenue-cloud-data-model/SKILL.md`
 
 ### `generate_cci_reference.py`
@@ -725,6 +730,10 @@ This writes those copies. It reads the imports of each skill's scripts, follows 
 another helper, and copies exactly those. `PACKAGES` in the script lists the installed packages that a
 skill's scripts may import.
 
+`LISTED` names the few files that a skill gets although no script of it imports them: a tool whose command the
+skill's text gives, and the data the tool reads. Such a tool stays where it is, imports the standard library only,
+and meets the script contract. Its data is copied byte for byte.
+
 Never edit a copy. Change the source, run the script and commit both:
 
 ```bash
@@ -748,7 +757,10 @@ gate too:
 
 - An import that a skill installed alone would not have.
 - An import of a helper that has the name of a standard library module or of a package in `PACKAGES`.
-- A file in `_shared/` without the generated line, where a copy belongs.
+- A Python file in `_shared/` without the generated line, where a copy belongs. A data file has no such line, so one
+  that stands where a listed data file belongs is overwritten.
+- A path in `LISTED` that is not a plain path to a regular file, or a listed tool that imports more than the standard
+  library or has a name that is taken.
 - A symbolic link directly in `skills/` or anywhere under a skill's `scripts/` folder. An untracked one in
   your working checkout counts too, such as those in a virtual environment.
 
@@ -759,7 +771,7 @@ take one over as the skill's own module:
 2. Import it by that name.
 3. Run the script. It deletes the copy if nothing imports it any more.
 
-It is the `skill_copies` pr_gate check, selected by `scripts/` and `skills/`. Tests:
+It is the `skill_copies` pr_gate check, selected by `scripts/`, `skills/` and `docs/erds/`. Tests:
 `tests/test_sync_skill_copies.py`.
 
 ### `check_script_contract.py`

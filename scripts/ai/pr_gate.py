@@ -443,9 +443,10 @@ CHECKS = [
         name="skill_copies",
         cmd=["python", "scripts/ai/sync_skill_copies.py", "--check"],
         # A skill's scripts import copies in their own _shared/ folder, written from the modules under
-        # scripts/. A source, a copy or a skill script's imports can put them out of step.
+        # scripts/ and of the files on its list. A source, a copy or a skill script's imports can put them out of step.
         # Triggers are prefixes, so scripts/ also selects it for files below that it does not read.
-        triggers=["scripts/", "skills/"],
+        # tests/test_pr_gate.py fails when a listed file is outside them.
+        triggers=["scripts/", "skills/", "docs/erds/"],
         # sys.stdlib_module_names needs 3.10.
         deps=[], min_python=(3, 10), gating=True,
     ),
@@ -1460,6 +1461,7 @@ STDLIB_SUITES = [
     "tests/test_qb_multicurrency_data.py",
     "tests/test_qb_usage_orchestrate.py",
     "tests/test_qb_usage_report.py",
+    "tests/test_query_erd.py",
     "tests/test_record_action_helper.py",
     "tests/test_renewal_bucket_planner.py",
     "tests/test_rlm_apex_file.py",

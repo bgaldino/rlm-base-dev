@@ -115,7 +115,10 @@ narrative. Keep detailed reference material in linked sub-files.
 
 A tool that belongs to one skill lives in that skill's `scripts/` folder, so that it is there when the skill
 is installed alone. A tool that only works on this repository's own files (`templates/`, `docs/`, `datasets/`)
-stays under the top-level `scripts/`. Private modules of a larger tool go in a package folder,
+stays under the top-level `scripts/`. One exception: a tool there that imports only the standard library and that a
+skill's text tells people to run can go on the list in `sync_skill_copies.py`, together with the data files it reads. The skill
+gets generated copies, its text gives the command as `python3 "<skill_dir>/scripts/_shared/<tool>.py"`, and the tool meets the
+table below. Private modules of a larger tool go in a package folder,
 `scripts/<package>/`.
 
 **Each script:**

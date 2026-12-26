@@ -4,8 +4,9 @@
     python scripts/ai/check_script_contract.py
 
 The contract is the table in skills/skill-authoring/references/structure.md ("The script contract"). This
-reads the source of every `.py` file under each skill's `scripts/` folder and runs nothing. Generated copies
-in `_shared/` and hidden files are left out.
+reads the source of every `.py` file under each skill's `scripts/` folder and runs nothing. Of the generated copies
+in `_shared/` it reads the tools that `sync_skill_copies.py` has on its list, because a person runs those; a finding
+is put right in the tool's source. The other copies and hidden files are left out.
 
 Every file:
   org-option     has no argument's name or dest that begins with org, whatever its dashes or case, or with
@@ -72,7 +73,7 @@ import sys
 from pathlib import Path
 
 from generate_skill_manifest import _content_lines, skill_metadata
-from sync_skill_copies import SHARED, CopyError, files_in, imported, parsed, script_folders
+from sync_skill_copies import LISTED, SHARED, CopyError, files_in, imported, parsed, script_folders
 
 REPO = Path(__file__).resolve().parents[2]
 PATH_LINES = [ast.dump(line) for line in ast.parse(
@@ -196,15 +197,21 @@ def file_findings(path, tree, skill, own, helpers, imports):
         yield from script_findings(path, tree, options, skill / "SKILL.md")
 
 
+def listed_tools(scripts):
+    """The copies of the tools that `sync_skill_copies.py` has on its list for this skill."""
+    return [scripts / SHARED / Path(name).name for name in LISTED.get(scripts.parent.name, ()) if name.endswith(".py")]
+
+
 def findings(root):
     """(number of files, one line of text per finding)."""
     helpers = {p.stem for p in (root / "scripts").glob("*.py")}
     count, out = 0, []
     for scripts in script_folders(root):
         own = [p for p in files_in(scripts) if p.suffix == ".py" and p.relative_to(scripts).parts[0] != SHARED]
-        trees = {p: parsed(p) for p in own}
+        tools = [p for p in listed_tools(scripts) if p.exists()]  # a missing one is for sync_skill_copies.py
+        trees = {p: parsed(p) for p in own + tools}
         imports = {p: set(imported(tree)) for p, tree in trees.items()}
-        count += len(own)
+        count += len(trees)
         for path, tree in trees.items():
             rel = path.relative_to(root).as_posix()
             out += [f"{rel}: {rule}: {message}"

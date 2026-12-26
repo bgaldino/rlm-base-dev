@@ -225,6 +225,10 @@ Cost of keeping both forms: `docs/erds/` carries about 1 MB more (the shards, 1.
 viewer's fetch read the single composed file unchanged, while review diffs are per domain and each
 shard carries its own provenance stamp.
 
+The `revenue-cloud-data-model` skill carries generated copies of `erd-data.json` and `contracts-erd-data.json`, so that its
+lookup works without a clone. After either file changes, run `python scripts/ai/sync_skill_copies.py` and commit the copies
+with it; the `skill_copies` gate check fails on a stale one.
+
 Detailed workflow at `skills/schema-validation/SKILL.md`.
 
 ---

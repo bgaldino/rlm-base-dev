@@ -26,6 +26,7 @@ sys.path.insert(0, os.path.join(REPO, "scripts", "ai"))
 
 import pr_gate  # noqa: E402
 import check_plan_readme_consistency  # noqa: E402
+import sync_skill_copies  # noqa: E402
 from _harness import Harness  # noqa: E402  (tests/ is on sys.path when run directly)
 
 # Run as if outside any git hook. A hook exports GIT_DIR and friends, which would aim every fixture
@@ -310,6 +311,9 @@ for _forced in (".env.example", ".harness/README.md", "logs/probe.txt"):
 for _source in ("scripts/sf_errors.py", "skills/x/scripts/_shared/sf_errors.py", "skills/x/scripts/y.py"):
     check(f"a change to {_source} selects the check of the skill copies", "skill_copies" in selected_names([_source]),
           selected_names([_source]))
+for _source in sorted({name for names in sync_skill_copies.LISTED.values() for name in names}):
+    check(f"a change to the listed {_source} selects the check of the skill copies",
+          "skill_copies" in selected_names([_source]), selected_names([_source]))
 for _source in ("scripts/sf_errors.py", "skills/x/scripts/y.py", "skills/x/SKILL.md"):
     check(f"a change to {_source} selects the script contract check", "script_contract" in selected_names([_source]),
           selected_names([_source]))
