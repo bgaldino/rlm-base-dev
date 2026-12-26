@@ -343,7 +343,7 @@ PARENT_KEY_CASES = [
      == ["Name", "Alpha__r.Code"]
      and L.written_columns({"query": "SELECT Name, Alpha__c FROM X", "excludedFields": ["Alpha__c"]},
                            ["Name", "Alpha__r.Code"]) == ["Name"]),
-    ("a polymorphic relationship's object comes from the map, not the ERD data's list", True,
+    ("a polymorphic relationship's object isn't the ERD data's list: it falls back past it", True,
      parent_keys({"qb/en-US/p": ([[
          decl("RelatedObject", "Alpha.Code;Beta.Code"),
          {"query": "SELECT Name, RelatedObjectId FROM UsageCmtAssetRelatedObj", "operation": "Upsert",
