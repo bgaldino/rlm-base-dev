@@ -18,9 +18,9 @@ schedule Id via ``find_replace`` token resolution — ``… WHERE name = 'Standa
 …' LIMIT 1``.)
 
 **Idempotent & re-runnable.** Existing generated-currency rows are stripped and
-regenerated from the base rows, so you can re-run this after
-``cci task run update_currency_rates_csv`` to refresh converted prices to the
-current rates. USD base rows are preserved byte-for-byte; only generated rows
+regenerated from the base rows. ``cci task run update_currency_rates_csv`` runs
+this with the right options for the qb, q3 and mfg plans; add ``-o fetch false``
+to recalculate after a changed USD row, at the rates in the files. USD base rows are preserved byte-for-byte; only generated rows
 are (re)written.
 
 **``--existing-only``** adds and removes no row: it recalculates the amounts of the
@@ -36,6 +36,7 @@ Conversion rules
   ``ConversionRate[USD] == 1``), rounded
   to the nearest ``--round`` step (default ``0.50``). Currencies whose
   ``CurrencyType.DecimalPlaces == 0`` (e.g. JPY) round to a whole number.
+  ``--round exact`` keeps the unrounded product, as q3-pricing's own four currencies do.
 * **Percentage / formula / bound** values (BundleBasedAdjustment %,
   PriceAdjustmentTier %, PricebookEntryDerivedPrice formulas) are copied
   unchanged — only the currency changes.
@@ -105,11 +106,14 @@ def load_currency_table(plan):
 
 
 def round_amount(base_val, ccy, base, rates, whole, step):
-    step_q = Decimal("1") if ccy in whole else step
+    """`step` None keeps the exact product, whole-number currencies included."""
     # base_val is denominated in `base`; ConversionRates are corporate-relative,
     # so the base->target cross-rate is rates[ccy] / rates[base] (rates[USD]=1.0,
     # so a USD base reduces to base_val * rates[ccy]).
     converted = base_val * rates[ccy] / rates[base]
+    if step is None:
+        return converted
+    step_q = Decimal("1") if ccy in whole else step
     n = (converted / step_q).quantize(Decimal("1"), rounding=ROUND_HALF_UP)
     return n * step_q
 
@@ -257,7 +261,7 @@ def main(argv=None):
     ap.add_argument("--currencies", default=DEFAULT_CURRENCIES,
                     help=f"Comma-separated target currencies (default: {DEFAULT_CURRENCIES})")
     ap.add_argument("--round", dest="step", default=DEFAULT_ROUND,
-                    help=f"Rounding step for non-whole currencies (default: {DEFAULT_ROUND})")
+                    help=f"Rounding step for non-whole currencies, or 'exact' for none (default: {DEFAULT_ROUND})")
     ap.add_argument("--existing-only", action="store_true",
                     help="Recalculate the converted rows the plan already holds; add and remove none")
     ap.add_argument("--apply", action="store_true", help="Write changes (default: dry-run)")
@@ -269,10 +273,10 @@ def main(argv=None):
     # so 0 (or a non-numeric / non-finite value) would raise DivisionByZero / corrupt
     # output on the first monetary row. Fail fast with a clear message instead.
     try:
-        step = Decimal(args.step)
+        step = None if args.step == "exact" else Decimal(args.step)
     except (InvalidOperation, ValueError):
         sys.exit(f"error: --round {args.step!r} is not a valid number")
-    if not step.is_finite() or step <= 0:
+    if step is not None and (not step.is_finite() or step <= 0):
         sys.exit(f"error: --round must be a positive, finite number (got {args.step!r})")
     # Fail fast on inputs that would silently corrupt the CSVs under --apply:
     # a target equal to the base drops every base row (see process(): `if ccy in
@@ -293,7 +297,7 @@ def main(argv=None):
 
     print(f"Plan: {args.plan}")
     print("Rates: " + ", ".join(f"{c}={rates[c]}{' [whole]' if c in whole else ''}" for c in targets))
-    print(f"{'APPLYING' if args.apply else 'DRY-RUN'} (base={base}, round={step}):")
+    print(f"{'APPLYING' if args.apply else 'DRY-RUN'} (base={base}, round={args.step}):")
     work = reprice_existing if args.existing_only else process
     pending = {}
     total = sum(
