@@ -724,7 +724,7 @@ private class RLM_FavoriteInvocableTest {
             RLM_FavoriteInvocable.beginRun(Id.valueOf(quoteIdText));
             System.assert(false, 'Expected the committed row to refuse a second insert.');
         } catch (RLM_FavoriteService.FavoriteConfigurationException expected) {
-            System.assert(expected.getMessage().contains('already running'), expected.getMessage());
+            System.assert(expected.getMessage().contains('may still be adding lines'), expected.getMessage());
         }
         // The committed row was not taken over.
         System.assertEquals(
@@ -742,7 +742,7 @@ private class RLM_FavoriteInvocableTest {
             RLM_FavoriteInvocable.beginRun(Id.valueOf(quoteIdText));
             System.assert(false, 'Expected an Accepted run whose save may still be adding lines to refuse the run.');
         } catch (RLM_FavoriteService.FavoriteConfigurationException expected) {
-            System.assert(expected.getMessage().contains('already running'), expected.getMessage());
+            System.assert(expected.getMessage().contains('may still be adding lines'), expected.getMessage());
         }
         RLM_Add_Products_Run__c row = runRow(Id.valueOf(quoteIdText));
         System.assertEquals('Accepted', row.RLM_Status__c);
@@ -1045,7 +1045,7 @@ private class RLM_FavoriteInvocableTest {
             RLM_FavoriteInvocable.beginRun(Id.valueOf(quoteIdText));
             System.assert(false, 'Expected the active run to block a second one.');
         } catch (RLM_FavoriteService.FavoriteConfigurationException expected) {
-            System.assert(expected.getMessage().contains('already running'));
+            System.assert(expected.getMessage().contains('may still be adding lines'));
         }
     }
 

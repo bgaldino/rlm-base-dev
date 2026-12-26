@@ -2,10 +2,10 @@
  * Adds a certified Favorite's products to a quote through one Place Sales Transaction call.
  *
  * The run row is system-owned: only RunRowStore writes it, in system mode, for a quote the
- * running user may edit. The object is Private; RLM_LargeSalesTransaction grants read only,
- * so a row's owner (the user who first ran a Favorite on its quote) reads it and an
- * administrator with View All Data reads every row. A finished row is replaced in place by the next run's data; rows are never
- * deleted here.
+ * running user may edit. The object is Private; RLM_LargeSalesTransaction grants read only.
+ * A row's owner (the user who first ran a Favorite on its quote) reads it if they hold that set;
+ * View All Data opens every row, but its status and reason fields only to a holder of the set.
+ * A finished row is replaced in place by the next run's data; rows are never deleted here.
  *
  * Run status: Running (the run holds the lock), Completed (a standard quote: the platform
  * call returned without error), Accepted (a Large Deal quote: the platform took the request
@@ -14,12 +14,22 @@
  * platform call failed; RLM_Last_Error__c says why).
  *
  * Known limits: a Running or Accepted row newer than RUN_STALE_MINUTES holds the lock, so a
- * second run on the quote in that time is refused even when the first one's background save
- * failed; an administrator can delete the row to clear it. An older row is taken over. A
- * queued run that waits longer than that before it starts loses its lock, and a second run
- * may then check the line limit against the same line count. A run that lost its lock
- * cannot overwrite its successor: it writes its final state only while the row still
- * carries the run's token.
+ * second run on the quote in that time is refused, whether the first one's background save
+ * succeeded, failed or is still going; an administrator can delete the row to clear it. An
+ * older row is taken over, and keeps its first owner, so a second user cannot read the state
+ * of their own run. A run that lost its lock cannot overwrite its successor: it writes its
+ * final state only while the row still carries the run's token. Not handled, by design:
+ * - a large save still going after RUN_STALE_MINUTES: the next run checks the line limit
+ *   against a count that is still growing;
+ * - a queued run that waits longer than that before it starts: it loses its lock but still
+ *   adds its lines, so both runs' lines can land;
+ * - another save on the quote still pending (the wizard's, say): not checked; the platform
+ *   decides, and its refusal ends Failed with the general message;
+ * - a job that stops before its finalizer is attached (edit access lost, quote deleted, job
+ *   aborted while queued): the row stays Running until it is RUN_STALE_MINUTES old;
+ * - two requests on one quote where the first holds the row lock past the platform's wait:
+ *   the second fails with the general message, not the refusal;
+ * - a quote in another currency than the recipe's is refused; a recipe certifies one currency.
  *
  * On the synchronous path (the invocable) a failure is thrown to the caller; a request that
  * does not handle it rolls back, the Failed write included, so the caller sees the error and
@@ -30,7 +40,8 @@ public with sharing class RLM_FavoriteInvocable {
     private static final String ADD_PRODUCTS_FAILED_MESSAGE =
         'Add Products failed. Ask an administrator to check the debug log.';
     private static final String ALREADY_RUNNING_MESSAGE =
-        'A Favorite is already running on this quote. Wait for it to finish, then run it again.';
+        'A Favorite ran on this quote less than ' + RUN_STALE_MINUTES + ' minutes ago and may still be adding lines. '
+        + 'Run it again after that, or ask an administrator to clear the quote\'s run.';
 
     /** The outcome of the platform save, reduced to what a run needs. */
     public class PstOutcome {

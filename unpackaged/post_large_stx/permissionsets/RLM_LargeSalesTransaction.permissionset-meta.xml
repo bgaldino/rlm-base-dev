@@ -27,8 +27,11 @@
     </customMetadataTypeAccesses>
     <!-- This set adds to a seller's Revenue Cloud access; it does not replace it. Objects and
          fields that need a Revenue Cloud license (ProductRelatedComponent, TransactionProcessingType,
-         PricebookEntry.IsDerived, Quote.CalculationStatus, OrderItem.BillingTreatmentId) cannot be
-         granted by an unlicensed set; the seller's standard Revenue Cloud permission sets grant them.
+         PricebookEntry.IsDerived) are not listed; the seller's standard Revenue Cloud permission sets
+         grant them. Quote.CalculationStatus and OrderItem.BillingTreatmentId stay listed below: the
+         org stores both grants, and the bundle's quote set-up and order pre-process code reads
+         them. Even so, a user holding only this set could not read them in a measured 264 build,
+         so a seller needs their Revenue Cloud sets for these too.
          Object CRUD the feature exercises in user mode (WITH USER_MODE / as user).
          Non-permissionable fields (Status, Name, lookups, Quantity, UnitPrice…)
          are governed by these object grants; only permissionable fields get FLS.
@@ -146,8 +149,9 @@
     </objectPermissions>
     <objectPermissions>
         <!-- Read only. The object is Private: a row's owner (the user who first ran a Favorite
-             on its quote) reads it, and an administrator with View All Data reads every row. Only the run
-             code writes these rows, in system mode. The run token is not granted. -->
+             on its quote) reads it. View All Data opens every row, but the status and reason
+             fields below only to a holder of this set. Only the run code writes these rows, in
+             system mode. The run token is not granted. -->
         <allowCreate>false</allowCreate>
         <allowDelete>false</allowDelete>
         <allowEdit>false</allowEdit>

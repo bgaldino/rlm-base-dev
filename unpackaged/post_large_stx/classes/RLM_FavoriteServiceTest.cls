@@ -589,7 +589,7 @@ private class RLM_FavoriteServiceTest {
 
         System.assertEquals(false, result.get('success'));
         System.assert(
-            String.valueOf(result.get('errorMessage')).contains('already running'),
+            String.valueOf(result.get('errorMessage')).contains('may still be adding lines'),
             String.valueOf(result.get('errorMessage'))
         );
         // The Price Book default set before the refusal is rolled back.

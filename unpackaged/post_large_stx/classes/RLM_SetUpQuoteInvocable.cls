@@ -1,6 +1,6 @@
 /**
  * Invocable for "Set Up Quote" flow: create or modify quote, set Large Deal,
- * create top-level + nested groups (max 5 levels), add products per group (RLM_FavoriteInvocable product set).
+ * create top-level + nested groups (max 5 levels), add products per group (the RLM_DemoProductCodes rotation).
  * Modify + empty hierarchyJson parents + csvImportLineItemsJson: add CSV lines only (no QuoteLineGroup; flat QuoteLineItems).
  */
 public with sharing class RLM_SetUpQuoteInvocable {
@@ -244,6 +244,8 @@ public with sharing class RLM_SetUpQuoteInvocable {
             // in ReferenceEntityId (the failedAsyncCount query below relies on the same),
             // so a broader CreatedById/JobType clause only risks counting unrelated PST
             // jobs from the user's other transactions and hanging the poller.
+            // AsyncOperationTracker cannot be created in a test, so these two status
+            // lists have no unit test.
             Integer pendingAsyncCount = [
                 SELECT COUNT()
                 FROM AsyncOperationTracker
@@ -745,7 +747,7 @@ public with sharing class RLM_SetUpQuoteInvocable {
         }
     }
 
-    /** Demo product rotation (same order as RLM_FavoriteInvocable singles), resolved for the given price book. */
+    /** Demo product rotation (RLM_DemoProductCodes order), resolved for the given price book. */
     private static List<PricebookEntry> loadDemoRotationPricebookEntries(Id pricebook2Id) {
         List<String> order = RLM_DemoProductCodes.orderedDemoProductIdentifiers();
         Map<String, PricebookEntry> m = RLM_ProductCatalogPbeService.resolveProductsToPBEMap(order, pricebook2Id);
