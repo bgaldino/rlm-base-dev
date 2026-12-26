@@ -15,8 +15,10 @@ Needs CumulusCI, whose own loader is used. No org, no network.
 """
 import importlib.util
 import json
+import site
 import subprocess
 import sys
+import sysconfig
 import tempfile
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -33,6 +35,9 @@ check = harness.check
 #: (the folder of a package that tasks use or can use, the folder that has to be on the path for it)
 TOOLKITS = (("scripts/decision_tables", ""),
             ("skills/expression-sets/scripts/expression_sets", "skills/expression-sets/scripts"))
+#: Where this interpreter keeps the standard library and the installed packages.
+INSTALLED = tuple(dict.fromkeys(Path(folder).resolve() for folder in (
+    *(sysconfig.get_path(kind) for kind in ("stdlib", "platstdlib", "purelib", "platlib")), *site.getsitepackages())))
 #: How `scripts/ai/sync_skill_copies.py` begins the line that it adds to a copy.
 MARK = b"# GENERATED COPY of "
 
@@ -84,11 +89,16 @@ def task_classes():
                               if str(task.get("class_path", "")).startswith("tasks.")))
 
 
-def folders_in(path, repo):
-    """The folders of the repository on a sys.path, in its order."""
+def folders_in(path, repo, installed=INSTALLED):
+    """The folders of the repository on a sys.path, in its order.
+
+    The interpreter's own folders are left out: a virtual environment can lie inside the checkout, and what is
+    installed there is not the repository's. Every other folder counts, wherever a task finds it, so a clash between
+    two skills is never left out: no skill lies in an interpreter's folder."""
     root = Path(repo).resolve()
     found = (Path(entry).resolve() for entry in path)
-    return list(dict.fromkeys(f for f in found if f.is_dir() and (f == root or root in f.parents)))
+    return list(dict.fromkeys(f for f in found if f.is_dir() and (f == root or root in f.parents)
+                              and not any(own == f or own in f.parents for own in installed)))
 
 
 def code(path):
@@ -197,6 +207,32 @@ def test_which_names_hide():
         check("a folder that holds only __pycache__ is none", not names_that_hide([one, two]))
         (two / "kit.py").write_bytes(b"")
         check("a module and a package of one name are a clash", list(names_that_hide([one, two])) == ["kit"])
+
+
+def test_which_folders_count():
+    """A virtual environment inside the checkout is the interpreter's, not the repository's; all else on the path counts."""
+    check("an installed package is found to be this interpreter's",
+          any(folder in Path(yaml.__file__).resolve().parents for folder in INSTALLED), INSTALLED)
+    with tempfile.TemporaryDirectory() as folder:
+        repo = Path(folder).resolve()
+        packages = repo / "any-name/lib/site-packages"
+        one, two = repo / "skills/one/scripts", repo / "skills/two/scripts"
+        vendored = packages / "setuptools/_vendor"  # an installed package can add a folder of its own
+        for path in (one, two, vendored, packages / "robot", repo / "robot/resources", repo / "tasks", repo / "scripts"):
+            path.mkdir(parents=True)
+        for path in (packages / "robot/__init__.py", vendored / "helper.py", repo / "robot/resources/keywords.py",
+                     repo / "tasks/one.py", repo / "scripts/__init__.py", one / "helper.py"):
+            path.write_text("VALUE = 1\n")
+        path = [str(f) for f in (one, two, repo / "scripts", packages, vendored, repo)]
+
+        def hidden():
+            return sorted(names_that_hide(folders_in(path, repo, installed=(packages,))))
+        check("packages installed inside the repository hide none of its names", hidden() == [], hidden())
+        for name, what in (("helper", "a module of another skill"), ("robot", "a folder of the repository's root"),
+                           ("tasks", "the folder of the tasks"), ("scripts", "a package of the repository's root")):
+            (two / f"{name}.py").write_text("VALUE = 2\n")
+            check(f"a skill's module with the name of {what} is still a clash", hidden() == [name], hidden())
+            (two / f"{name}.py").unlink()
 
 
 def test_a_left_over_folder_hides_nothing():
