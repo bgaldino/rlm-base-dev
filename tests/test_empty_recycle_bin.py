@@ -421,7 +421,7 @@ def test_a_name_the_org_does_not_list_is_refused():
             org = everything()
             org.composite_batch = mock.Mock(side_effect=AssertionError("counted"))
             code, out, err, _ = run_main(*args, *execute, org=org)
-            assert code == 2 and err == f"ERROR: The org lists no object named {said}. Nothing was purged\n", (args, execute, code, err)
+            assert code == 2 and err == f"ERROR: For this user and API version, the org lists no object named {said}. Nothing was purged\n", (args, execute, code, err)
             assert out == "Org: an-org (https://x.example)\n" and org.purge_calls == [], (args, execute, out)
 
 
@@ -481,7 +481,7 @@ def test_the_task_refuses_a_name_the_org_does_not_list():
                     except Exception as exc:
                         error = str(exc)
                 name = value if isinstance(value, str) else value[-1]
-                said = f"The org lists no object named {name} (in {option}). Nothing was purged"
+                said = f"For this user and API version, the org lists no object named {name} (in {option}). Nothing was purged"
                 assert (error, warnings) == ((f"Recycle Bin {action} failed: {said}", []) if fatal else
                                              (None, [f"Recycle Bin {action} failed (non-fatal): {said}"])), (option, value, fatal, error, warnings)
                 assert org.purge_calls == [], (option, value, execute, fatal)
@@ -628,14 +628,14 @@ def test_exit_codes():
         ("a record could not be purged", 1, purge, dict(org=FakeOrg({"Account": ["001A"]}, reject={"001A"}))),
         ("the API failed", 1, purge, dict(org=broken(erb.RecycleBinError("GET x -> 500")))),
         ("the network failed", 1, purge, dict(org=broken(erb.requests.ConnectionError("no route")))),
-        ("a name the org rejects", 2, ("--objects", "Account,NoIsDeleted", "--execute"), dict(org=FakeOrg({"Account": ["001A"]}))),
+        ("a listed object refuses the count", 2, ("--objects", "Account,NoIsDeleted", "--execute"), dict(org=FakeOrg({"Account": ["001A"]}))),
         ("no sf", 2, purge, dict(auth=FileNotFoundError(2, "No such file or directory", "sf"))),
         ("no sign-in", 2, purge, dict(auth=erb.SfTokenError("no such org"))),
     ):
         code, out, err, _ = run_main(*args, **given)
         assert code == want, (label, code, out, err)
-        assert ("ERROR: " in err) == (label in ("the API failed", "the network failed", "a name the org rejects", "no sf", "no sign-in")), (label, err)
-        if label in ("previewed", "nothing to do", "a name the org rejects"):
+        assert ("ERROR: " in err) == (label in ("the API failed", "the network failed", "a listed object refuses the count", "no sf", "no sign-in")), (label, err)
+        if label in ("previewed", "nothing to do", "a listed object refuses the count"):
             assert given["org"].purge_calls == [], label
         if label == "previewed":
             assert out.endswith("Dry run. Re-run with --execute to permanently purge them.\n"), out

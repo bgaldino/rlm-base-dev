@@ -10,9 +10,10 @@ Nothing restores a purged record. Without --execute this only counts them (a pre
 Run it as one plain command, with nothing chained or piped: no `; echo`, no `&&`, no `| tail`. A permission
 rule that allows this command refuses a chain that contains it, and the output itself says what the run did.
 
-Without --objects it covers every object that has a Recycle Bin. A name in --objects or --exclude that the
-org does not list is refused before anything is counted or purged, also in a preview. Letter case does not
-matter: account is Account, and the output shows the org's own spelling.
+Without --objects it covers every object that the org lists and that has a Recycle Bin. A name in --objects
+or --exclude that the org does not list is refused before anything is counted or purged, also in a preview.
+The org lists what the signed-in user can access, and less for an older --api-version. Letter case does not
+matter: account is Account, and the list of objects shows the org's own spelling.
 
 --objects and --exclude choose which objects' own deleted records are purged. A child deleted together with
 its parent, such as a contact of a deleted account, is lost when the parent is purged, and cannot be restored.
@@ -303,7 +304,8 @@ def run(org: Org, objects: Optional[Sequence[str]], exclude: Iterable[str],
     given = {"objects": list(objects or ()), "exclude": list(exclude)}
     unknown = [f"{name} (in {option})" for option in given for name in given[option] if name.lower() not in listed]
     if unknown:  # an --exclude that matches nothing would purge the object it was to keep
-        raise ObjectNameError(f"The org lists no object named {', '.join(unknown)}. Nothing was purged")
+        raise ObjectNameError(f"For this user and API version, the org lists no object named {', '.join(unknown)}. "
+                              "Nothing was purged")
     if objects:  # in the org's own spelling, so Account,account is one object
         names = list(dict.fromkeys(listed[name.lower()] for name in given["objects"]))
     else:

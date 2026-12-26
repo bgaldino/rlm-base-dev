@@ -36,11 +36,13 @@ allows this command refuses a chain that contains it, and the output itself says
 - **A name in `--objects` or `--exclude` that the org does not list is refused**, also in a preview: the script exits
   with 2, and the task purges nothing and logs a warning, or fails with `-o fatal true`. The message names every such
   name. The list is the org's global describe, read once per run.
-- **An older `--api-version` lists fewer objects**, so it can refuse a name that is spelled right. On one org,
-  version 50.0 listed 1,210 objects and 68.0 listed 2,710 [Measured: 2026-12-25, 264, scratch org].
+- **A name that is spelled right can be refused too.** The describe lists only objects that the signed-in user can
+  access [Dev guide: REST API, Get a List of Objects], and an older `--api-version` lists fewer: 1,210 objects at 50.0
+  and 2,710 at 68.0 on one org [Measured: 2026-12-25, 264, scratch org]. Without `--objects`, the script does not
+  cover what is not listed.
 - **An object that the org lists, but that has no Recycle Bin**, passes this check. In `--exclude` without `--objects`
   it changes nothing. In `--objects`, its count may still be refused, see below.
-- **Letter case does not matter:** `--objects account` is Account. The output shows the org's own spelling, not yours.
+- **Letter case does not matter:** `--objects account` is Account. The list of objects shows the org's own spelling.
 - **`--objects` and `--exclude` choose which objects' own deleted records are purged.** A child deleted together
   with its parent, such as a contact of a deleted account, is lost when the parent is purged, and cannot be
   restored. After a purge with `--exclude Contact`, and also after one with `--objects Account`, the contact of a
@@ -61,10 +63,13 @@ allows this command refuses a chain that contains it, and the output itself says
   you purge. An object that you named stops the run instead, and nothing is purged.
 - **A `skip` line is not a failure.** The org lists the object but refuses to count its deleted records, with HTTP 400
   and one of these codes: `MALFORMED_QUERY`, `INVALID_TYPE_FOR_OPERATION`, `INVALID_FIELD` or `INVALID_TYPE`. Without
-  `--objects` the object is skipped, the line names it with the code, and the exit code stays 0. On a bare org and on a
-  full default build two objects do so, `IdeaComment` and `NetworkUserHistoryRecent` [Measured: 2026-12-25, 264].
+  `--objects` the object is skipped, the line names it with the code, and the exit code stays 0. Its deleted
+  records, if it has any, are not purged. On a bare org and on a full default build two objects are skipped,
+  `IdeaComment` and `NetworkUserHistoryRecent`, both with `MALFORMED_QUERY`; no object was skipped there with another
+  code [Measured: 2026-12-25, 264].
 - **An object that you name** with `--objects` and whose count the org refuses with one of these four codes is exit
-  code 2, although the name is right: the message says so, with the code. Any other answer that is not a count is exit code 1, with the status and code printed.
+  code 2, although the name is right: the message says so, with the code. Any other answer that is not a count is
+  exit code 1, with the status and code printed.
 - **Another kind of org** (a template org, a Developer Edition org that is not a scratch org, an org with other
   products) may refuse with a code that the script does not know. The object then gets a `NOT COUNTED` line at
   every run, and on a scratch org step 35 of a build logs a warning. That is not a failed purge: the other
