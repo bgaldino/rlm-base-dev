@@ -178,6 +178,23 @@
             <targetReference>Dupe_check</targetReference>
         </connector>
     </assignments>
+    <assignments>
+        <description>Adds the product name to the list for the message.</description>
+        <name>Add_Unpriced_Line</name>
+        <label>Add Unpriced Line</label>
+        <locationX>0</locationX>
+        <locationY>0</locationY>
+        <assignmentItems>
+            <assignToReference>unpricedLineNames</assignToReference>
+            <operator>Assign</operator>
+            <value>
+                <elementReference>UnpricedLineNamesNext</elementReference>
+            </value>
+        </assignmentItems>
+        <connector>
+            <targetReference>Name_Unpriced_Lines</targetReference>
+        </connector>
+    </assignments>
     <choices>
         <name>defaultFrequencyChoice</name>
         <choiceText>&lt;span style=&quot;background-color: rgb(255, 255, 255); color: rgb(68, 68, 68);&quot;&gt;{!defaultScheduleFrequency.Label}&lt;/span&gt;</choiceText>
@@ -310,15 +327,15 @@
         <locationX>0</locationX>
         <locationY>0</locationY>
         <defaultConnector>
-            <targetReference>Quote_Not_Priced_Error</targetReference>
+            <targetReference>Name_Unpriced_Lines</targetReference>
         </defaultConnector>
         <defaultConnectorLabel>Unpriced Line</defaultConnectorLabel>
         <rules>
             <name>Every_Line_Priced</name>
             <conditionLogic>and</conditionLogic>
             <conditions>
-                <leftValueReference>Get_Unpriced_Quote_Line</leftValueReference>
-                <operator>IsNull</operator>
+                <leftValueReference>Get_Unpriced_Quote_Lines</leftValueReference>
+                <operator>IsEmpty</operator>
                 <rightValue>
                     <booleanValue>true</booleanValue>
                 </rightValue>
@@ -441,6 +458,12 @@
         </outputAssignments>
     </dynamicChoiceSets>
     <environments>Default</environments>
+    <formulas>
+        <description>The names so far and the one of this line.</description>
+        <name>UnpricedLineNamesNext</name>
+        <dataType>String</dataType>
+        <expression>IF(ISBLANK({!unpricedLineNames}), &quot;&quot;, {!unpricedLineNames} + &quot;, &quot;) + {!Name_Unpriced_Lines.RLM_MFG_Product_Name_formula__c}</expression>
+    </formulas>
     <interviewLabel>*Create Sales Agreement From Quote {!$Flow.CurrentDateTime}</interviewLabel>
     <label>RLM MFG - Create Sales Agreement from RLM Quote</label>
     <loops>
@@ -470,6 +493,21 @@
         </nextValueConnector>
         <noMoreValuesConnector>
             <targetReference>Insert_SA_Products</targetReference>
+        </noMoreValuesConnector>
+    </loops>
+    <loops>
+        <description>Lists every quote line without a price for the message.</description>
+        <name>Name_Unpriced_Lines</name>
+        <label>Name Unpriced Lines</label>
+        <locationX>0</locationX>
+        <locationY>0</locationY>
+        <collectionReference>Get_Unpriced_Quote_Lines</collectionReference>
+        <iterationOrder>Asc</iterationOrder>
+        <nextValueConnector>
+            <targetReference>Add_Unpriced_Line</targetReference>
+        </nextValueConnector>
+        <noMoreValuesConnector>
+            <targetReference>Quote_Not_Priced_Error</targetReference>
         </noMoreValuesConnector>
     </loops>
     <processMetadataValues>
@@ -610,7 +648,7 @@
         <locationY>0</locationY>
         <assignNullValuesIfNoRecordsFound>false</assignNullValuesIfNoRecordsFound>
         <connector>
-            <targetReference>Get_Unpriced_Quote_Line</targetReference>
+            <targetReference>Get_Unpriced_Quote_Lines</targetReference>
         </connector>
         <faultConnector>
             <targetReference>Sales_Agreement_Creation_Error</targetReference>
@@ -654,9 +692,9 @@
         <storeOutputAutomatically>true</storeOutputAutomatically>
     </recordLookups>
     <recordLookups>
-        <description>A quote line without a net unit price. The agreement product would silently get the list price instead.</description>
-        <name>Get_Unpriced_Quote_Line</name>
-        <label>Get Unpriced Quote Line</label>
+        <description>The quote lines without a net unit price. Their agreement products would silently get the list price instead.</description>
+        <name>Get_Unpriced_Quote_Lines</name>
+        <label>Get Unpriced Quote Lines</label>
         <locationX>0</locationX>
         <locationY>0</locationY>
         <assignNullValuesIfNoRecordsFound>false</assignNullValuesIfNoRecordsFound>
@@ -681,7 +719,7 @@
                 <booleanValue>true</booleanValue>
             </value>
         </filters>
-        <getFirstRecordOnly>true</getFirstRecordOnly>
+        <getFirstRecordOnly>false</getFirstRecordOnly>
         <object>QuoteLineItem</object>
         <sortField>LineNumber</sortField>
         <sortOrder>Asc</sortOrder>
@@ -935,7 +973,7 @@
         <showHeader>true</showHeader>
     </screens>
     <screens>
-        <description>Shows which quote line has no price, before anything is saved.</description>
+        <description>Shows which quote lines have no price, before anything is saved.</description>
         <name>Quote_Not_Priced_Error</name>
         <label>Quote Not Priced Error</label>
         <locationX>0</locationX>
@@ -945,7 +983,7 @@
         <allowPause>false</allowPause>
         <fields>
             <name>Quote_Not_Priced_Error_Message</name>
-            <fieldText>&lt;p&gt;&lt;strong&gt;The sales agreement was not created, because a quote line is not priced.&lt;/strong&gt;&lt;/p&gt;&lt;p&gt;The quote line {!Get_Unpriced_Quote_Line.RLM_MFG_Product_Name_formula__c} has no net unit price. Nothing was saved. If this is a new sale, price the quote and try again. If the line renews or changes an existing asset, its price may be on the quote line details, which this flow does not read; do not reprice that quote after its order is activated.&lt;/p&gt;</fieldText>
+            <fieldText>&lt;p&gt;&lt;strong&gt;The sales agreement was not created, because not every quote line is priced.&lt;/strong&gt;&lt;/p&gt;&lt;p&gt;Quote lines without a net unit price: {!unpricedLineNames}. Nothing was saved. If this is a new sale, price the quote and try again. If a line renews or changes an existing asset, its price may be on the quote line details, which this flow does not read; do not reprice that quote after its order is activated.&lt;/p&gt;</fieldText>
             <fieldType>DisplayText</fieldType>
         </fields>
         <showFooter>true</showFooter>
@@ -1036,6 +1074,14 @@
         </inputAssignments>
         <storeOutputAutomatically>true</storeOutputAutomatically>
     </subflows>
+    <variables>
+        <description>The products of the quote lines without a price, for the message.</description>
+        <name>unpricedLineNames</name>
+        <dataType>String</dataType>
+        <isCollection>false</isCollection>
+        <isInput>false</isInput>
+        <isOutput>false</isOutput>
+    </variables>
     <variables>
         <name>contractedPricingExists</name>
         <dataType>Boolean</dataType>
