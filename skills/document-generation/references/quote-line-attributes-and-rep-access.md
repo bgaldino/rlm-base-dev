@@ -108,7 +108,8 @@ Whether the cache also expires by itself was not measured either, so a persona c
    has, for example `Description`. Then generate as the persona before any administrator does,
    for example with Login As and the quote's Create Proposal action. This shows whether the
    persona meets the fault; a persona that passed only after an administrator's run has not been tested for it.
-2. Generate as an administrator, then again as the persona. This shows the persona's own access: if the document is still
+2. Generate as an administrator and check that this document is full; if it is empty too, the persona's access is not the
+   reason. Then generate again as the persona. This shows the persona's own access: if the document is still
    empty or has blanks, check the persona's object and field reads on the source records. Missing Product2 and
    UnitOfMeasure reads gave an empty invoice with status Success too [Measured: 2026-11-26, 264, scratch].
 

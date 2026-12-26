@@ -189,7 +189,8 @@ the rep set to "fix" this.
 A persona's document can come back with no values although the run reports Success, before any administrator has
 generated from the same data mappers and again after a mapper is saved. The cause is not known. Omnistudio User
 (`OmniStudioExecution`, with its licence) is not a general fix: it helped a billing persona on the invoice mappers,
-not a sales rep on the quote mappers in requests through the API. Workaround: an administrator generates once first.
+not a sales rep on the quote mappers in requests through the API
+[Measured: 2026-11-30 and 2026-12-26, 264, scratch builds]. Workaround: an administrator generates once first.
 That run also hides the fault, so test the persona before it:
 [When the first document is empty](references/quote-line-attributes-and-rep-access.md#when-the-first-document-is-empty).
 
