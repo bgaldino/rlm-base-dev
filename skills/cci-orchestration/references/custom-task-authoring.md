@@ -359,6 +359,9 @@ fails on any other read of `project__package__api_version` in `tasks/`.
 CCI and `sf` CLI use different org registries with different alias formats.
 Getting this wrong causes "org not found" or "auth failed" errors.
 
+**Never pass `access_token` to an `sf` CLI command:** it fails auth, and it leaks the secret through logs and shell
+history.
+
 ### Resolving the org for `sf` CLI subprocess calls
 
 ```python

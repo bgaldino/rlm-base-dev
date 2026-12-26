@@ -50,8 +50,8 @@ concepts, CLI usage, and this project's specific configuration.
   flow runs unconditionally. `tests/test_cumulusci_when_guards.py` fails on this
 - **DO NOT** purge a Recycle Bin (`empty_recycle_bin.py --execute`, the task `empty_recycle_bin` with
   `-o execute true`, or the flow `purge_recycle_bin` outside a build) without the user's yes for that org: nothing
-  restores a purged record. Preview first and read its list. A misspelled `--exclude` name is ignored, and that object
-  **is** purged. The task takes a blank `objects` or `exclude` as not given.
+  restores a purged record. Preview first and read its list. The yes must name the read-back too: it is a second purge.
+  Without it, report "unverified: human must read back". A misspelled `--exclude` name is ignored: that object **is** purged.
   Neither `--objects` nor `--exclude` protects a record deleted together with a parent that is purged
 
 ---

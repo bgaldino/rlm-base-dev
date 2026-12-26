@@ -14,9 +14,20 @@ python3 "<skill_dir>/scripts/empty_recycle_bin.py" --target-org <sf_alias_or_use
 ```
 
 1. Run the preview, and read the list of objects and counts.
-2. Get the user's yes for that org.
+2. Get the user's yes for that org, for two runs in one question: the purge, and its [read-back](#read-back). Say
+   that the read-back is the same purge once more, so it also purges what was deleted in between, with no preview.
 3. Run the same command with `--execute`. Name the objects with `--objects` when you do not want the whole bin.
+4. Run the read-back. If the user allowed only the first run, skip it, and report the purge as "unverified: human must
+   read back", never as done.
 
+- **The purge takes what is in the bin at that moment**, also records and objects that were not in the previewed
+  list. `--objects` limits it to the objects that you name.
+- **When a call fails partway**, the line `Stopped at <object>: purged N, already purged M, failed K before the
+  failure.` gives the totals so far, and the exit code is 1. The objects before that one are already purged, and
+  part of that one may be. The records of the call that failed, up to 200, are in none of the numbers: they may be
+  purged or not.
+- **The first line of the output** names the org and its URL, so you see which org the alias stands for. Leave that
+  line out when you paste the output where others can read it.
 - **A misspelled `--exclude` name is ignored, and that object is purged.** The preview shows it in the list, so
   read the list before you add `--execute`.
 - **`--objects` and `--exclude` choose which objects' own deleted records are purged.** A child deleted together
@@ -26,12 +37,15 @@ python3 "<skill_dir>/scripts/empty_recycle_bin.py" --target-org <sf_alias_or_use
   [Measured: 2026-12-25, 264, scratch org].
 - **A name that is not a plain object name is refused** (a letter, then letters, digits or underscores). With a
   space for a comma, `"Account Contact"`, Salesforce would read Account.
-- **A blank `--objects` or `--exclude` is refused**, also in a preview, because an unset shell variable gives
-  one. Leave the option out to cover every object, or to exclude nothing.
+- **A blank value is refused** for every option, and so is an empty name in a list, such as `",Quote"` or
+  `"Account,"`, also in a preview: an unset shell variable gives them. Leave `--objects` out to cover every object,
+  and `--exclude` to exclude nothing. White space around a name does no harm.
+- **Write every option in full.** `--exe` is not `--execute`: a shortened option is unknown, and refused.
+- **An object named twice** in `--objects`, in any letter case, is counted and purged once.
 - **The script takes one org.** A second `--target-org` is refused, and so is any other option with a value given
   twice. Run it once per org. Give several objects in one `--objects`, separated by commas.
 - **An object that could not be counted**, without `--objects`, gets a `NOT COUNTED` line with the status and
-  error code, and the exit code is 1. Its deleted records are not in the list and are not purged: run the
+  error code, and the exit code is 1. An answer without a number is not a count either (`HTTP 200 without a count`). Its deleted records are not in the list and are not purged: run the
   preview again before you purge. An object that you named stops the run instead, and nothing is purged.
 - **A `skip` line is not a failure.** The org refused that count with HTTP 400 and one of these codes:
   `MALFORMED_QUERY` (the object takes no query without a filter on an Id), `INVALID_TYPE_FOR_OPERATION` (it takes
@@ -52,8 +66,8 @@ python3 "<skill_dir>/scripts/empty_recycle_bin.py" --target-org <sf_alias_or_use
   deploy instead.
 
 Exit codes: 0 previewed, purged or nothing to do; 1 some records could not be purged, some objects could
-not be counted, or an API or network call failed; 2 bad input, one of the four codes above for an object that
-you name, an `sf` CLI that is missing or cannot be run, no sign-in, or no `requests` package.
+not be counted, or an API or network call failed or gave an incomplete answer; 2 bad input, one of the four
+codes above for an object that you name, an `sf` CLI that is missing or cannot be run, no sign-in, or no `requests` package.
 
 ## With CumulusCI
 
@@ -64,9 +78,9 @@ cci task run empty_recycle_bin --org <cci_alias>                                
 cci task run empty_recycle_bin --org <cci_alias> -o objects Account,Quote -o execute true   # purge
 ```
 
-For the task, a blank `objects` means every object, and a blank `exclude` excludes nothing. A bad
-option value, such as a name that is not a plain object name, fails the task before any request. The task logs
-any later failure as a warning, unless you pass `-o fatal true`.
+The task refuses the same values as the script. A blank `objects` or `exclude`, an empty name in a list, or a name
+that is not a plain object name fails the task before any request. Leave the option out, or set it to null in YAML,
+for every object or for no exclusion. The task logs any later failure as a warning, unless you pass `-o fatal true`.
 
 Step 35 of `prepare_rlm_org` purges the whole bin of a scratch org through the flow `purge_recycle_bin`,
 without a preview. That flow is for the build. To purge by hand, use the script or the task.
@@ -78,7 +92,8 @@ removes them, so neither a query nor the preview can tell a purged record from o
 accounts were purged, the preview still counted three [Measured: 2026-12-25, 264, Developer Edition scratch org].
 
 - **Query:** the same command again, with `--execute`. **This is a purge run:** it also purges what was deleted
-  since the first one.
+  since the first one, with no preview. The user's yes must name it. Without that yes, do not run it, and report the
+  purge as "unverified: human must read back".
 - **Wait for:** none; the purge is synchronous.
 - **Compare:** for each object, the number "already purged" with what the first run called "purged" and
   "already purged" together; none may have failed. The number can be lower, or the object gone from the
