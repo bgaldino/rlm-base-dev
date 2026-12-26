@@ -33,6 +33,7 @@ import sys
 import tempfile
 import types
 import unittest
+import warnings
 import xml.etree.ElementTree as ET
 import zipfile
 import zlib
@@ -51,7 +52,9 @@ def _load(name, path):
 
 
 scanner = _load("check_robot_session_urls", REPO / "scripts" / "ai" / "check_robot_session_urls.py")
-guard = _load("session_url_guard_under_test", REPO / "robot" / "rlm-base" / "resources" / "SessionUrlGuard.py")
+# The redaction and the sf call are in the module SessionUrlGuard.py shares with the Playwright and
+# Selenium helpers; the Robot runs below exercise the library itself.
+guard = _load("session_url_under_test", REPO / "scripts" / "session_url.py")
 
 SID = "00DSENTINELORGID0001!SENTINEL-SESSION-ID"
 OTP = "SENTINELONETIMEPASSWORD"
@@ -238,6 +241,9 @@ class RobotRunMixin:
         tree = self.root / name
         shutil.copytree(REPO / "robot" / "rlm-base", tree / "robot" / "rlm-base",
                         ignore=shutil.ignore_patterns("results", "__pycache__"))
+        (tree / "scripts").mkdir()
+        for name in ("session_url.py", "sf_errors.py"):  # what SessionUrlGuard.py loads from scripts/
+            shutil.copy(REPO / "scripts" / name, tree / "scripts" / name)
         if mutate:
             guard_py = tree / "robot" / "rlm-base" / "resources" / "SessionUrlGuard.py"
             source = guard_py.read_text()
@@ -463,9 +469,11 @@ class PerRunResultsTest(RobotRunMixin, unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.build_workspace()
-        # The wrappers import these two by name; load them before cumulusci shadows ``tasks``.
+        os.environ.pop("RLM_SETUP_UI_PYTHON", None)  # these runs are the Robot ones: no Playwright here
+        # The wrappers import these by name; load them before cumulusci shadows ``tasks``.
         sys.path.insert(0, str(REPO))
         import tasks.robot_utils  # noqa: F401
+        import tasks.setup_ui_utils  # noqa: F401
         import tasks.soql_utils  # noqa: F401
 
     @classmethod
@@ -492,7 +500,8 @@ class PerRunResultsTest(RobotRunMixin, unittest.TestCase):
             with self.subTest(module_name):
                 root = self.root / module_name
                 module, task = self.make_task(module_name, root)
-                suite = root / module.DEFAULT_SUITE
+                # A task whose default is a Playwright script runs this one when Playwright is absent.
+                suite = root / getattr(module, "ROBOT_SUITE", module.DEFAULT_SUITE)
                 suite.parent.mkdir(parents=True)
                 suite.write_text("")
                 runs = []
@@ -597,10 +606,17 @@ class RedactionTest(unittest.TestCase):
         for text in [
             "sid=00D000000000000AA!AAAAAAAA; oid=00D000000000000",  # cookie string, starts with sid=
             "Cookie: foo=1; sid=abc", "'sid=abc'", "(otp=abc)", "a,sid=abc",
+            "[sid=abc", "{otp=abc", ".sid=abc", "/sid=abc", "?cshc=abc", "cshc=abc", "line\\nsid=abc",
+            "a\\u0026otp=abc", "a\\x26otp=abc", "p\\u003Fsid=abc",
             "https%253A%252F%252Fh%252Fp%253Fsid%253Dabc", "a%2526otp%253Dabc", "h/secur%252Ffrontdoor.jsp",
         ]:
             self.assertTrue(guard.SESSION_URL_PATTERN.search(text), text)
             self.assertTrue(scanner.SESSION_URL_PATTERN.search(text), text)
+
+    def test_a_longer_name_that_ends_the_same_is_not_a_match(self):
+        for text in ["ORACLE_SID=x", "resid=1", "hotp=1", "2sid=1"]:
+            self.assertFalse(guard.SESSION_URL_PATTERN.search(text), text)
+            self.assertFalse(scanner.SESSION_URL_PATTERN.search(text), text)
 
     def test_pattern_matches_a_raw_session_id(self):
         # Shape inferred from Salesforce session ids: 00D + 12-15 org-id chars, '!', 20+ token chars.
@@ -677,7 +693,7 @@ class RedactionTest(unittest.TestCase):
         guard.subprocess.run, guard.shutil.which = (lambda *a, **k: Result()), (lambda name: "/bin/sf")
         try:
             with self.assertRaises(RuntimeError) as ctx:
-                guard._fetch_url("x", "/p")
+                guard.fetch_session_url("x", "/p")
         finally:
             guard.subprocess.run, guard.shutil.which = real_run, real_which
         return str(ctx.exception)
@@ -812,6 +828,16 @@ class ScannerTest(unittest.TestCase):
                 with zipfile.ZipFile(Path(d) / name, "w", zipfile.ZIP_DEFLATED) as archive:
                     archive.writestr("a.txt", "x" * size)
             self.assertEqual([p.name for p in scanner.scan_paths([d])], ["over-cap.zip"])
+
+    def test_archive_members_that_share_a_name_are_all_searched(self):
+        with tempfile.TemporaryDirectory() as d, warnings.catch_warnings():
+            warnings.simplefilter("ignore")  # zipfile warns about the duplicate it is asked to write
+            for name, bodies in (("first.zip", (FRONTDOOR, "fine")), ("last.zip", ("fine", FRONTDOOR)),
+                                 ("clean.zip", ("fine", "fine"))):
+                with zipfile.ZipFile(Path(d) / name, "w", zipfile.ZIP_DEFLATED) as archive:
+                    for body in bodies:
+                        archive.writestr("trace.network", body)
+            self.assertEqual([p.name for p in scanner.scan_paths([d])], ["first.zip", "last.zip"])
 
     def test_default_paths_cover_every_harness_layout(self):
         # CLI harness: .harness/runs/<run>/scenarios/<id>/robot_results; TUI:

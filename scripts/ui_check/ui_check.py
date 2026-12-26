@@ -28,8 +28,6 @@ import argparse
 import importlib.util
 import json
 import os
-import re
-import subprocess
 import sys
 import time
 import urllib.error
@@ -39,7 +37,7 @@ from pathlib import Path
 from urllib.parse import urlparse
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from sf_errors import sf_error_detail  # noqa: E402
+from session_url import fetch_session_url, redact_session_urls  # noqa: E402
 from sf_token import org_auth  # noqa: E402
 
 # tasks/soql_utils.py is stdlib-only; load it by path because tasks/__init__ pulls in CumulusCI.
@@ -48,10 +46,6 @@ _spec = importlib.util.spec_from_file_location(
 _soql_utils = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(_soql_utils)
 soql_quote = _soql_utils.soql_quote
-
-# The same sid/otp/cshc pattern as robot/rlm-base/resources/SessionUrlGuard.py, duplicated
-# because that module imports Robot Framework and this helper must run with Selenium alone.
-_SECRET = re.compile(r"(sid|otp|cshc)=[^&\s\"']+", re.I)
 
 # Collects visible text through open shadow roots; LWC synthetic shadow needs no
 # special handling because its elements are ordinary light-DOM nodes.
@@ -69,24 +63,6 @@ const walk = (root) => {
 walk(document);
 return Array.from(new Set(out));
 """
-
-
-def _scrub(text):
-    return _SECRET.sub(r"\1=<redacted>", str(text))
-
-
-def _frontdoor_url(org, path="/lightning/page/home"):
-    """The one-time frontdoor URL, landing on ``path``, from `sf org open --url-only -p`; never printed."""
-    proc = subprocess.run(
-        ["sf", "org", "open", "--url-only", "-p", path, "--json", "--target-org", org],
-        capture_output=True, text=True, timeout=120,
-    )
-    try:
-        return json.loads(proc.stdout)["result"]["url"]
-    except (ValueError, KeyError, TypeError):
-        detail = sf_error_detail(proc)  # the JSON error on either stream, never an update notice
-        raise SystemExit("sf org open --url-only returned no URL (exit %s): %s"
-                         % (proc.returncode, _scrub(detail) or "no detail"))
 
 
 def make_driver():
@@ -108,11 +84,14 @@ def make_driver():
 
 def frontdoor_login(driver, org, path="/lightning/page/home"):
     """Log the sf user in and land on ``path``. The URL never leaves this function."""
-    url = _frontdoor_url(org, path)
+    try:
+        url = fetch_session_url(org, path)
+    except RuntimeError as exc:  # already redacted
+        raise SystemExit(str(exc)) from None
     try:
         driver.get(url)
     except Exception as exc:  # selenium messages can echo the URL
-        raise SystemExit("frontdoor navigation failed: " + _scrub(str(exc).replace(url, "<url>")))
+        raise SystemExit("frontdoor navigation failed: " + redact_session_urls(exc, url)) from None
 
 
 def wait_ready(driver, seconds=40):
@@ -135,7 +114,7 @@ def _save(driver, out, want_text):
     print("path:", urlparse(driver.current_url).path)
     if want_text:
         for line in page_text(driver)[:150]:
-            print("  ", _scrub(line))
+            print("  ", redact_session_urls(line))
 
 
 def cmd_shot(args):
@@ -158,7 +137,8 @@ def _rest(instance, token, method, path, body=None):
             raw = resp.read()
             return json.loads(raw) if raw else {}
     except urllib.error.HTTPError as exc:
-        raise SystemExit("REST %s %s failed: HTTP %s %s" % (method, path, exc.code, _scrub(exc.read()[:300])))
+        raise SystemExit("REST %s %s failed: HTTP %s %s"
+                         % (method, path, exc.code, redact_session_urls(exc.read()[:300].decode("utf-8", "replace"))))
 
 
 def _password(args):

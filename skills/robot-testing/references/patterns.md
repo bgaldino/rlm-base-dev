@@ -73,7 +73,7 @@ robot/rlm-base/
 | `configure_product_discovery_settings` | `ConfigureProductDiscoverySettings` | `robot/rlm-base/tests/setup/configure_product_discovery_settings.robot` |
 | `enable_analytics_replication` | `EnableAnalyticsReplication` | `robot/rlm-base/tests/setup/enable_analytics.robot` (clicks "Enable CRM Analytics" on `InsightsSetupGettingStarted/home` via in-page JS that walks shadow roots; legacy `InsightsSetupSettings` VF iframe removed in 262+) |
 | `enable_clm_context_service` | `EnableClmContextService` | `robot/rlm-base/tests/setup/enable_clm_context_service.robot` (runs when `clm` is on, as step 1 of `extend_context_definitions`) |
-| `enable_document_builder_toggle` | `EnableDocumentBuilderToggle` | `robot/rlm-base/tests/setup/enable_document_builder.robot` |
+| `enable_document_builder_toggle` | `EnableDocumentBuilderToggle` | `scripts/setup_ui/enable_document_builder.py` (Playwright), or `robot/rlm-base/tests/setup/enable_document_builder.robot` when Playwright isn't installed; see [setup-ui-playwright.md](setup-ui-playwright.md) |
 | `enable_constraints_settings` | `EnableConstraintsSettings` | `robot/rlm-base/tests/setup/enable_constraints_settings.robot` |
 | `enable_timeline` | `EnableTimeline` | `robot/rlm-base/tests/setup/enable_timeline.robot` |
 | `reorder_app_launcher` | `ReorderAppLauncher` | `robot/rlm-base/tests/setup/reorder_app_launcher.robot` |

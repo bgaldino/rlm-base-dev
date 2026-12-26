@@ -2384,13 +2384,13 @@
 
 ### `enable_document_builder_toggle`
 
-**Description:** Enable the Document Builder toggle on Revenue Settings (Robot test with sf org open). Run before deploy_post_docgen when the org does not have Document Builder enabled via metadata.
+**Description:** Turn on Document Builder (Revenue Settings), Design Document Templates and Document Templates Export (General Settings) in a browser. Run before deploy_post_docgen when the org does not have them on via metadata. Runs the Playwright script when .venv-ui is set up (cci task run validate_setup -o auto_fix_ui true); without it, warns and runs the Robot suite. A failed Playwright run fails the task and never falls back. Pass a .robot path as suite to choose Robot.
 
 **Class:** `tasks.rlm_enable_document_builder_toggle.EnableDocumentBuilderToggle`
 
 **Options:**
 
-- `suite`: `robot/rlm-base/tests/setup/enable_document_builder.robot`
+- `suite`: `scripts/setup_ui/enable_document_builder.py`
 - `outputdir`: `robot/rlm-base/results`
 
 ---
@@ -3739,7 +3739,7 @@
 
 ### `validate_setup`
 
-**Description:** Validate the local developer setup for rlm-base-dev. Checks Python, CumulusCI, Salesforce CLI, SFDMU plugin version (v5.6.4+ required), Node.js, Robot Framework, SeleniumLibrary, webdriver-manager, Chrome/Chromium, ChromeDriver, urllib3, and the pr_gate.py gate interpreter (warning only). When auto_fix=true the SFDMU plugin is automatically installed or updated to the required version; when auto_fix_robot=true (the default) missing Robot packages, or selenium below 4.10, are installed from robot/requirements.txt with pipx runpip. Pass -o auto_fix false -o auto_fix_robot false to only check. Run without an org: cci task run validate_setup
+**Description:** Validate the local developer setup for rlm-base-dev. Checks Python, CumulusCI, Salesforce CLI, SFDMU plugin version (v5.6.4+ required), Node.js, Robot Framework, SeleniumLibrary, webdriver-manager, Chrome/Chromium, ChromeDriver, urllib3, and, as warnings only, Playwright for the browser setup scripts (.venv-ui) and the pr_gate.py gate interpreter. When auto_fix=true the SFDMU plugin is automatically installed or updated to the required version; when auto_fix_robot=true (the default) missing Robot packages, or selenium below 4.10, are installed from robot/requirements.txt with pipx runpip. auto_fix_ui=true creates .venv-ui with Playwright and its browser (default false), and fails when that does not work. Pass -o auto_fix false -o auto_fix_robot false to only check. Run without an org: cci task run validate_setup
 
 **Class:** `tasks.rlm_validate_setup.ValidateSetup`
 
@@ -3747,6 +3747,7 @@
 
 - `auto_fix`: `True`
 - `auto_fix_robot`: `True`
+- `auto_fix_ui`: `False`
 - `required_sfdmu_version`: `5.6.4`
 - `fail_on_error`: `True`
 

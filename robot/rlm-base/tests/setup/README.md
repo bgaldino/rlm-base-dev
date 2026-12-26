@@ -6,7 +6,7 @@ Robot Framework tests that configure Salesforce Setup page options in the browse
 
 | Suite | CCI Task | Description |
 |-------|----------|-------------|
-| `enable_document_builder.robot` | `enable_document_builder_toggle` | Enable Document Builder on Revenue Settings, then Design Document Templates in Salesforce and Document Templates Export on General Settings (Design must run before Export — it is a prerequisite) |
+| `enable_document_builder.robot` | `enable_document_builder_toggle` | Enable Document Builder on Revenue Settings, then Design Document Templates in Salesforce and Document Templates Export on General Settings (Design must run before Export — it is a prerequisite). The task runs the Playwright script `scripts/setup_ui/enable_document_builder.py` when Playwright is installed, and this suite otherwise; see [below](#document-builder-runs-with-playwright) |
 | `enable_clm_context_service.robot` | `enable_clm_context_service` | Turn on Context Service for Salesforce Contracts on Contract Lifecycle Management > General Settings (`input[name="CLMContextServiceOrgPref"]`), then reload the page and wait for it to read on |
 | `enable_constraints_settings.robot` | `enable_constraints_settings` | Set Default Transaction Type, Asset Context picklist, and enable Constraints Engine toggle |
 | `configure_revenue_settings.robot` | `configure_revenue_settings` | Set Pricing Procedure, Usage Rating Procedure, enable Instant Pricing toggle, and configure Revenue Settings flow API names |
@@ -73,6 +73,16 @@ robot -v ORG_ALIAS:my-scratch robot/rlm-base/tests/setup/configure_product_disco
 ```
 
 If you don't set `ORG_ALIAS` and the browser opens on a Salesforce login page, log in within the configured wait (default 90s); the test will then reload the target Setup page. With `ORG_ALIAS`, a login page gets one fresh session instead. Either way, a page that is still a login page fails the suite.
+
+## Document Builder runs with Playwright
+
+`enable_document_builder_toggle` is the first setup task that runs a Playwright script (`scripts/setup_ui/`) instead of its Robot suite. Playwright is optional and has its own environment, `.venv-ui`, so it can't affect CumulusCI. Install it once per clone:
+
+```bash
+cci task run validate_setup -o auto_fix_ui true
+```
+
+Without it, the task warns and runs the Robot suite, which sets the same three controls. If the Playwright script itself fails, the task fails and does not try Robot. The reason and what was on the page are in `result.json` in the run's results folder, next to a screenshot. [How it works, and how to read a failure](../../../../skills/robot-testing/references/setup-ui-playwright.md).
 
 ## Session URLs are never logged
 
@@ -175,7 +185,7 @@ All tests detect current state before making changes:
 
 | Task | Flow | Step |
 |------|------|------|
-| `enable_document_builder_toggle` | `prepare_docgen` | Step 2 |
+| `enable_document_builder_toggle` (Playwright, or Robot when it isn't installed) | `prepare_docgen` | Step 2 |
 | `enable_clm_context_service` | `extend_context_definitions` (`prepare_core` step 13) | Step 1 (when `clm` is true), before the context creates |
 | `enable_constraints_settings` | `prepare_constraints` | Step 5 (when `constraints_data` is true) |
 | `configure_revenue_settings` | `prepare_rlm_org` | Step 26 (via `prepare_revenue_settings`) |
@@ -184,4 +194,4 @@ All tests detect current state before making changes:
 
 ## Generated Output
 
-Each setup task above writes a run's log and report files to a new `robot/rlm-base/results/<suite>_<timestamp>/` folder, stamped in local time (its `outputdir` option sets the parent). A direct `robot` run, and the generic `robot` CCI task, write straight into their output folder and replace what the last run left there. On failure, screenshots are saved automatically. This directory is in `.gitignore`; do not commit its contents. To remove local run artifacts: `rm -rf robot/rlm-base/results/*`.
+Each setup task above writes a run's log and report files to a new `robot/rlm-base/results/<suite>_<timestamp>/` folder, stamped in local time (its `outputdir` option sets the parent). A direct `robot` run, and the generic `robot` CCI task, write straight into their output folder and replace what the last run left there. On failure, screenshots are saved automatically. A Playwright run writes `result.json` and `timeline.jsonl` there instead. This directory is in `.gitignore`; do not commit its contents. To remove local run artifacts: `rm -rf robot/rlm-base/results/*`.

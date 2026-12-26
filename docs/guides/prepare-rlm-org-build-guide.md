@@ -161,7 +161,7 @@ Never commit the value. If the file holds anything other than the placeholder (f
 
 **Why it matters:** This is where the org goes from having a product catalog to being able to actually *do things* with it — generate quotes with documents, calculate taxes, create billing schedules, rate usage, and orchestrate fulfillment.
 
-**Document Generation** (Step 10, `docgen` flag) — Creates the DocGen template library, enables the Document Builder toggle via Robot Framework (this is one of those settings with no API), deploys document templates and seller fields, and activates templates. DocGen allows users to generate PDF quotes and contracts directly from Salesforce.
+**Document Generation** (Step 10, `docgen` flag) — Creates the DocGen template library, turns on Document Builder and two related document controls in a browser, with Playwright when it is installed and Robot Framework otherwise (Document Builder has no API), deploys document templates and seller fields, and activates templates. DocGen allows users to generate PDF quotes and contracts directly from Salesforce.
 
 **Dynamic Revenue Orchestration** (Step 11, `dro` flag) — Loads fulfillment plan data that defines how orders are decomposed and routed for fulfillment. DRO data includes dynamic user assignment — the build queries the target org for the running user and injects that user's Name into the data, because fulfillment assignments are user-specific.
 

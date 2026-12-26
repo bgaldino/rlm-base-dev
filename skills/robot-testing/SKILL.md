@@ -49,7 +49,7 @@ Use this skill when writing, modifying, or debugging Robot Framework tests.
 - `REVENUE_SETTINGS_URL` has no default (no committed org host): pass it only for a run without `ORG_ALIAS`. It, like an explicit `url=` argument, is logged as given: it must be a plain page URL, never a frontdoor/`sid=`/`otp=` one.
 - Check with `python tests/test_robot_session_url_logging.py` (no org; gated by `pr_gate.py`), and run `python scripts/ai/check_robot_session_urls.py [results dir ...]` on the results of every live run you cite as verification.
 
-**Read [`session-urls.md`](references/session-urls.md) before you** add or change a navigation, URL-reading or log-level keyword, or when either check fails: the full list of forbidden keywords, what the test flags and cannot see, and why `Set Log Level NONE` in a suite is not enough.
+**Read [`session-urls.md`](references/session-urls.md) before you** add or change a navigation, URL-reading or log-level keyword, or turn on browser tracing, and when either check fails: the full list of forbidden keywords, what the test flags and cannot see, and why `Set Log Level NONE` is not enough.
 
 ## Verification — dryrun is not enough
 
@@ -105,7 +105,7 @@ org, state that explicitly and mark the change **unverified** (PR label
 | `configure_product_discovery_settings` | Default Catalog, optional search and cache toggles | Shadow DOM controls. The Default Catalog's settings field holds an org-specific record Id; no settings field was found for four of the toggles, and Index and Search was not checked |
 | `enable_analytics` | CRM Analytics + Data Sync toggle | "Enable CRM Analytics" button on `InsightsSetupGettingStarted/home`, found and clicked by in-page shadow-DOM JavaScript only (VF iframe removed in 262+), no API |
 | `enable_clm_context_service` | Context Service for Salesforce Contracts (CLM General Settings) | lightning-input switch, no Metadata API field |
-| `enable_document_builder` | Document Builder toggle | Shadow DOM, no API |
+| `enable_document_builder` | Three DocGen toggles | No API except Design Document Templates. Runs [Playwright](references/setup-ui-playwright.md) if installed, else this suite |
 | `enable_constraints_settings` | Transaction Type, Asset Context, Constraints Engine | Shadow DOM, no API |
 | `enable_timeline` | Timeline feature toggle (Feature Settings → Timeline); needed before the billing_ui flexipages that use the timeline component deploy, and can't be turned off again | Aura toggle; skipped on TSO builds, whose template is expected to set `Industries.settings` `enableTimelinePref` |
 | `reorder_app_launcher` | App Launcher ordering | SortOrder is platform read-only |
@@ -147,13 +147,11 @@ cci task run robot_e2e_debug --org beta -o pause_for_recording true  # with paus
 to `CHROME_BIN`) for the browser and `CHROMEDRIVER_PATH` for the driver. Both are unset by
 default. Set them as a matching pair, e.g. Chrome for Testing on managed workstations where
 stock Chrome's renderer crashes on Setup pages; see
-`docs/guides/local-installation.md` → Chrome for Testing. `validate_setup` reports both and
-flags a major-version mismatch (FAIL when the browser is overridden, WARN otherwise), plus a
-browser override with no driver set (WARN: webdriver-manager sizes its driver for stock Chrome),
-and an override that exists but does not run cleanly, e.g. a wrong-architecture build or a
-nonzero `--version` exit (FAIL).
+`docs/guides/local-installation.md` → Chrome for Testing. `validate_setup` reports both. It flags
+a major-version mismatch (FAIL when the browser is overridden, WARN otherwise), a browser override
+with no driver set (WARN) and an override that does not run cleanly (FAIL).
 
-**ChromeDriver 158+ and LWC synthetic shadow (2026-11).** ChromeDriver 158 (verified through 159) checks element reachability against its own saved copy of `window.ShadowRoot`; Lightning replaces that global with LWC's synthetic shadow, so every element inside a synthetic shadow tree reads as detached and any WebDriver XPath lookup (or script return) that includes one raises `StaleElementReferenceException`. The browser version does not matter, and no 158 or 159 driver fixes it. Every browser the resources open calls `Allow Synthetic Shadow Element References` (`ChromeOptionsHelper.py`) right after `Create Webdriver`; it registers a script for each new document that points ChromeDriver back at the page's `window.ShadowRoot`. A new browser-open keyword must call it too (`tests/test_validate_setup_chrome.py` sweeps `E2ECommon.robot` and `SetupToggles.robot` for it). No Chrome pin is needed.
+**ChromeDriver 158+ and LWC synthetic shadow (2026-11).** ChromeDriver 158 (verified through 159) checks elements against its own saved copy of `window.ShadowRoot`, which Lightning replaces, so any WebDriver XPath lookup (or script return) that includes an element in a synthetic shadow tree raises `StaleElementReferenceException`. The browser version does not matter. Every browser the resources open calls `Allow Synthetic Shadow Element References` (`ChromeOptionsHelper.py`) right after `Create Webdriver`; it registers a script for each new document that points ChromeDriver back at the page's `window.ShadowRoot`. A new browser-open keyword must call it too (`tests/test_validate_setup_chrome.py` sweeps `E2ECommon.robot` and `SetupToggles.robot` for it). No Chrome pin is needed.
 
 ---
 
@@ -172,6 +170,7 @@ assignment). A sandboxed agent also needs `toolchain/references/sandboxed-agents
 - [`setup-ui-shadow-dom.md`](references/setup-ui-shadow-dom.md): read before adding a Setup-page keyword.
 - [`session-urls.md`](references/session-urls.md): read before touching navigation, URL-reading or log-level keywords.
 - [`live-ui-checks.md`](references/live-ui-checks.md): read when checking a page without a suite.
+- [`setup-ui-playwright.md`](references/setup-ui-playwright.md): read before changing or debugging `enable_document_builder_toggle`.
 
 ## Validation Checks
 

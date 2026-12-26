@@ -97,7 +97,7 @@ and why not to hand-edit `unpackaged/post_ux/`, read
 |-------------|-----------|---------|
 | Deploy declarative metadata | Metadata API deploy | `force-app/` or `unpackaged/post_*/` |
 | Set an org setting (Settings XML) | Settings metadata | `unpackaged/pre/2_settings/` |
-| Toggle a Setup page control (no API) | Robot Framework setup test | `enable_document_builder.robot` |
+| Toggle a Setup page control (no API) | Robot Framework setup test | `enable_clm_context_service.robot` |
 | Load bulk records | SFDMU data plan | `datasets/sfdmu/qb/en-US/qb-pricing/` |
 | Create context definition attributes | Connect API (Python task) | `tasks/rlm_context_service.py` |
 | Create email templates (no Metadata API) | REST API sidecar task | `tasks/rlm_create_approval_email_templates.py` |

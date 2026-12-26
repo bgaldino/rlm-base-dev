@@ -148,6 +148,7 @@ rlm-base-dev/
 │   ├── apex/                   # Anonymous Apex scripts
 │   ├── ux/                     # CCI-free UX assembly + drift tooling (ux_tool.py: assemble, retrieve, diff, writeback)
 │   ├── bash/                   # Bash scripts
+│   ├── setup_ui/               # Playwright scripts for Setup pages, run in .venv-ui by a CCI task
 │   ├── sync_appmenu_from_user.py  # Retrieve running user's App Launcher order into templates/appMenus/base/ (no deploy)
 │   ├── post_process_extraction.py # Add $$ composite key columns after SFDMU extract
 │   ├── expand_currency_pricing_data.py # Regenerate per-currency pricing rows (qb, q3, mfg)
