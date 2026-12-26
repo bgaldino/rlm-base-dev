@@ -1452,10 +1452,6 @@ def test_tables_use_the_compound_gates():
     patches = {d: g for g, d in FLEXIPAGE_PATCH_ORDER}
     assert patches["approvals"] == APPROVALS_GATE
     assert patches["prm_pricing"] == PRM_PRICING_GATE
-    # The Account page differs with quantumbit, so each of these has one patch per layout.
-    for name, gate in (("prm_pricing", PRM_PRICING_GATE), ("billing", ("billing",))):
-        assert patches[f"{name}_standard"] == gate + ("!quantumbit",)
-        assert patches[f"{name}_quantumbit"] == gate + ("quantumbit",)
     assert patches["asset_lifecycle_actions"] == _flags.ASSET_LIFECYCLE_ACTIONS_GATE
     assert patches["utils"] == dict(_STANDALONE_ORDER)["utils"] == _flags.UTILS_GATE
     assert {d: g for g, d in APP_PATCH_ORDER}["prm_pricing"] == PRM_PRICING_GATE
@@ -1580,7 +1576,7 @@ def test_only_utils_patches_name_a_post_utils_component():
     outside a patch gated on utils makes prepare_ux fail on a build with utils off."""
     found, inside = _template_mentions(_post_utils_mentions, _patch_dirs_gated_on("utils"))
     assert found == {}
-    assert inside == {"utils", "utils_payments", "utils_quantumbit"}   # and the scan does see the components the utils patches place
+    assert inside == {"utils"}   # and the scan does see the components the utils patches place
 
 
 UTILS_VARIANTS = [(), ("payments=false",), ("quantumbit=false",), ("quantumbit=false", "payments=false"),
@@ -1598,17 +1594,13 @@ def test_utils_off_assembles_no_post_utils_component(tmp_path, extra):
     assert found == {}
 
 
-@pytest.mark.parametrize("extra, reset, usage", [
-    ((), 1, 1),                                              # quantumbit page
-    (("quantumbit=false",), 1, 1),                           # payments page
-    (("quantumbit=false", "payments=false"), 0, 1),          # base page: no Reset action
-])
-def test_utils_on_reaches_every_account_page(tmp_path, extra, reset, usage):
+@pytest.mark.parametrize("extra", [(), ("quantumbit=false",), ("quantumbit=false", "payments=false")])
+def test_utils_on_reaches_the_account_page_of_every_brand(tmp_path, extra):
     out = _assemble_with(tmp_path, "utils=true", *extra)
     text = (out / "flexipages" / "RLM_Account_Record_Page.flexipage-meta.xml").read_text(encoding="utf-8")
     assert text.count("Account.RLM_QuickQuote") == 1
-    assert text.count("Account.RLM_Reset_Account") == reset
-    assert len(re.findall(r"<componentName>(?:c:)?rlmUsageUploader<", text)) == usage
+    assert text.count("Account.RLM_Reset_Account") == 1
+    assert len(re.findall(r"<componentName>(?:c:)?rlmUsageUploader<", text)) == 1
 
 
 @pytest.mark.parametrize("extra", [(), ("quantumbit=false",), ("quantumbit=false", "payments=false")])
@@ -1667,7 +1659,7 @@ def _component_names(path):
 @pytest.mark.parametrize("extra", [(), ("quantumbit=false",), ("quantumbit=false", "payments=false")])
 def test_billing_without_billing_ui_gets_the_core_components(tmp_path, extra):
     """billing_ui=false: each page gets the platform's component once, and no rlm* billing one,
-    on every variant of the Account page (quantumbit, payments, base)."""
+    whatever the brand and with payments on or off."""
     out = _assemble_with(tmp_path, "billing=true", "collections=true", "billing_ui=false", *extra)
     for page, components in CORE_BILLING_COMPONENTS.items():
         names = _component_names(out / "flexipages" / f"{page}.flexipage-meta.xml")
@@ -2316,21 +2308,52 @@ def test_the_dangling_check_sees_a_missing_page_and_facet(tmp_path):
         ("RLM_Account_Record_Page", facet), ("RLM_Revenue_Cloud", "RLM_Home_Page_Default")}
 
 
-@pytest.mark.parametrize("extra, tab, after", [
-    ((), "feedTabContent", "flexipage_fieldSection2"),
-    (("quantumbit=false",), "detailTabContent", "flexipage_fieldSection6"),
-    (("quantumbit=false", "payments=false"), "detailTabContent", "flexipage_fieldSection6"),
-])
-def test_every_account_page_gets_partner_info_and_the_statement_action(tmp_path, extra, tab, after):
-    out = _assemble_with(tmp_path, *extra)
-    path = out / "flexipages" / "RLM_Account_Record_Page.flexipage-meta.xml"
+ACCOUNT_PAGE = "RLM_Account_Record_Page.flexipage-meta.xml"
+
+
+@pytest.mark.parametrize("extra", [(), ("quantumbit=false",), ("quantumbit=false", "payments=false")])
+def test_the_account_page_gets_partner_info_and_the_statement_action(tmp_path, extra):
+    path = _assemble_with(tmp_path, *extra) / "flexipages" / ACCOUNT_PAGE
     text = path.read_text(encoding="utf-8")
     assert text.count("<value>GenerateStatementOfAccount</value>") == 1
     assert text.count("<fieldItem>Record.RLM_Primary_Reseller__c</fieldItem>") == 1
     region = next(r for r in ET.parse(path).getroot().iter(f"{{{NS}}}flexiPageRegions")
-                  if r.findtext(f"{{{NS}}}name") == tab)
+                  if r.findtext(f"{{{NS}}}name") == "feedTabContent")
     ids = [i.text for i in region.iter(f"{{{NS}}}identifier")]
-    assert ids.index("flexipage_fieldSection_partner_info") == ids.index(after) + 1
+    assert ids.index("flexipage_fieldSection_partner_info") == ids.index("flexipage_fieldSection2") + 1
+
+
+def test_the_account_page_has_one_source():
+    assert [p.parent.name for p in (REPO_ROOT / "templates" / "flexipages").rglob(ACCOUNT_PAGE)] == ["base"]
+
+
+@pytest.mark.parametrize("changes", [
+    (), ("badger=true",), ("payments=false",), ("billing_ui=false",), ("utils=false",), ("prm_pricing=false",),
+    ("large_stx=true",), ("payments=false", "billing_ui=false", "utils=false"),
+], ids=lambda c: ",".join(c) or "defaults")
+def test_every_brand_gets_the_same_account_page(tmp_path, changes):
+    """The quantumbit flag is the brand only, and nothing on this page is part of it."""
+    pages = [(_assemble_with(tmp_path / brand, f"quantumbit={brand}", *changes) / "flexipages" / ACCOUNT_PAGE)
+             .read_bytes() for brand in ("true", "false")]
+    assert pages[0] == pages[1]
+
+
+@pytest.mark.parametrize("quantumbit", ["true", "false"])
+def test_the_account_pages_payments_tab_needs_payments(tmp_path, quantumbit):
+    titles = {}
+    for value in ("true", "false"):
+        page = _assemble_with(tmp_path / value, f"quantumbit={quantumbit}", f"payments={value}") / "flexipages" / ACCOUNT_PAGE
+        titles[value] = [t for t, _ in _tabs_and_components(page, "Facet-18f1cfe0-87f9-4da4-ad41-68ced4e4b95d")]
+        assert ("runtime_payments:savedPaymentMethod" in _component_names(page)) == (value == "true")
+        assert ("<value>SavedPaymentMethods</value>" in page.read_text(encoding="utf-8")) == (value == "true")
+    assert titles == {"true": ["Invoices", "Payments"], "false": ["Invoices"]}
+
+
+def test_the_sales_representative_profile_has_a_layout_for_price_books_and_contacts(tmp_path):
+    """Without one, a flow's lookup to either shows the user an error."""
+    profile = _assemble_with(tmp_path, "personas=true") / "profiles" / "RLM Sales Representative.profile-meta.xml"
+    layouts = {e.text for e in ET.parse(profile).getroot().iter(f"{{{NS}}}layout")}
+    assert {"Pricebook2-Price Book Layout", "Contact-Contact Layout"} <= layouts
 
 
 def _tabs_and_components(page, facet):
@@ -2346,29 +2369,13 @@ def _tabs_and_components(page, facet):
 
 
 @pytest.mark.parametrize("utils", ["true", "false"])
-def test_the_no_brand_account_page_has_the_brand_pages_usage_tabs(tmp_path, utils):
-    """The same sub-tabs with the same components; the two tool tabs only with utils."""
-    pages = {}
-    for brand in ("true", "false"):
-        out = _assemble_with(tmp_path / brand, f"quantumbit={brand}", f"utils={utils}")
-        page = out / "flexipages" / "RLM_Account_Record_Page.flexipage-meta.xml"
-        assert "Usage" in [title for title, _ in _tabs_and_components(page, "maintabs")]
-        pages[brand] = _tabs_and_components(page, "Facet-b6e1b7dc-8d41-4f78-9daf-82e6d2a73892")
-    assert pages["false"] == pages["true"]
+def test_the_account_pages_usage_tabs(tmp_path, utils):
+    """The two tool tabs only with utils."""
+    page = _assemble_with(tmp_path, "quantumbit=false", f"utils={utils}") / "flexipages" / ACCOUNT_PAGE
+    assert "Usage" in [title for title, _ in _tabs_and_components(page, "maintabs")]
     tools = ["Add Usage", "View Usage"] if utils == "true" else []
-    assert [title for title, _ in pages["false"]] == ["Wallets", "Rates & Grants", "Policies"] + tools
-
-
-def test_the_two_partner_info_patches_add_the_same_facets():
-    """Only the anchors and the tab differ between the layouts."""
-    from scripts.ux._flags import load_yaml
-
-    added = []
-    for name in ("prm_pricing_standard", "prm_pricing_quantumbit"):
-        path = REPO_ROOT / "templates/flexipages/patches" / name / "RLM_Account_Record_Page.yml"
-        facets, section = load_yaml(path)["patches"]
-        added.append((facets["xml"], section["component"], section["identifier"], section["properties"]))
-    assert added[0] == added[1]
+    titles = [t for t, _ in _tabs_and_components(page, "Facet-b6e1b7dc-8d41-4f78-9daf-82e6d2a73892")]
+    assert titles == ["Wallets", "Rates & Grants", "Policies"] + tools
 
 
 def test_the_app_opens_the_same_quote_page_with_and_without_quantumbit(tmp_path):

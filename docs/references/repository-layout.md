@@ -28,7 +28,6 @@ rlm-base-dev/
 │   ├── flexipages/             # See docs/features/dynamic-ux-assembly.md
 │   │   ├── base/               # Base flexipages, including RLM_Order_Record_Page (moved from force-app)
 │   │   ├── standalone/         # One canonical version per page, one feature dir per page
-│   │   │   ├── quantumbit/     # The QuantumBit Account page
 │   │   │   ├── billing/        # Billing + usage/rating object pages (assembled when billing=true)
 │   │   │   └── ...             # billing_ui, collections, constraints, payments, prm_pricing
 │   │   └── patches/            # YAML semantic patch files per feature (additive component changes)

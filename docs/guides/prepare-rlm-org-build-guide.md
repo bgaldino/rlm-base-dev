@@ -58,7 +58,7 @@ The most commonly used flags and their defaults:
 - **docgen: true** — Document Generation templates
 - **constraints: true** — Constraint Builder / product configuration rules
 - **tso: false** — Trialforce Source Org mode (off by default for dev orgs)
-- **quantumbit: true** — The QuantumBit brand: theme, logos, page layouts
+- **quantumbit: true** — The QuantumBit brand: theme, logos, the demo setup guide on the Home page
 - **badger: false** — The Badger brand (manufacturing demo). Turn `quantumbit` off with it: an org can have one brand
 - **mfg_core: false** — The manufacturing core; needs `constraints` and the `ent-mfg` scratch shape, which has multiple currencies
 - **mfg: false** — The manufacturing data, in place of the qb data or beside it. With `dro` on, it needs `mfg_core`

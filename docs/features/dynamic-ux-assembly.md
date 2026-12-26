@@ -69,36 +69,27 @@ templates/
 │   │   ├── billing_ui/                 # 9 pages for the custom billing console (billing_ui=true; the Collections Dashboard page ships in unpackaged/post_billing_ui with its tab)
 │   │   ├── collections/                # 3 collections pages
 │   │   ├── constraints/                # RLM_Asset_Action_Source_Record_Page
-│   │   ├── payments/                   # RLM_Account_Record_Page (payments override) + 2 others
-│   │   ├── prm_pricing/                # 2 Channel Program record pages
-│   │   └── quantumbit/                 # RLM_Account_Record_Page (its own layout, quantumbit=true)
+│   │   ├── payments/                   # 2 payments pages (payment, and the invoice page's payments override)
+│   │   └── prm_pricing/                # 2 Channel Program record pages
 │   └── patches/                        # YAML patch files for additive/positional changes
 │       ├── approvals/                  # RLM_Quote_Record_Page
 │       ├── asset_lifecycle_actions/    # Asset, Opportunity and Quote record pages
-│       ├── billing/                    # RLM_Billing_Account_Record_Page
-│       ├── billing_standard/           # RLM_Account_Record_Page, billing=true and quantumbit=false
-│       ├── billing_quantumbit/         # RLM_Account_Record_Page, billing=true and quantumbit=true
+│       ├── billing/                    # RLM_Account_Record_Page, RLM_Billing_Account_Record_Page
 │       ├── billing_ui/                 # 3 pages (billing account, collections account, order)
-│       ├── billing_core/               # 2 pages (billing schedule group, collections account): the platform's billing
+│       ├── billing_core/               # 3 pages (account, billing schedule group, collections account): the platform's billing
 │       │                               #   components, when billing=true and billing_ui=false
-│       ├── billing_core_standard/      # RLM_Account_Record_Page, same gate and quantumbit=false
-│       ├── billing_core_quantumbit/    # RLM_Account_Record_Page, same gate and quantumbit=true
 │       ├── constraints/                # RLM_Product_Record_Page
 │       ├── docgen/                     # RLM_Quote_Record_Page
 │       ├── guidedselling/              # RLM_Product_Record_Page
 │       ├── large_stx/                  # Order and Quote record pages
 │       ├── large_stx_utils/            # RLM_Account_Record_Page, utils=true (after the QuickQuote action)
 │       ├── large_stx_no_utils/         # RLM_Account_Record_Page, utils=false
+│       ├── payments/                   # RLM_Account_Record_Page (the Billing tab's Payments sub-tab)
 │       ├── personas/                   # RLM_Quote_Record_Page
-│       ├── prm_pricing/                # RLM_Quote_Record_Page
-│       ├── prm_pricing_standard/       # RLM_Account_Record_Page, same gate and quantumbit=false
-│       ├── prm_pricing_quantumbit/     # RLM_Account_Record_Page, same gate and quantumbit=true
+│       ├── prm_pricing/                # Account and Quote record pages
 │       ├── quantumbit/                 # RLM_Home_Page_Default
 │       ├── tso/                        # RLM_Billing_Home_Page, RLM_Collections_Account_Record_Page
-│       ├── utils/                      # 5 pages: Account, Asset, Opportunity and Quote record pages, Home page
-│       ├── utils_standard/             # RLM_Account_Record_Page, base and payments pages (quantumbit=false)
-│       ├── utils_payments/             # RLM_Account_Record_Page, payments page (payments=true, quantumbit=false)
-│       └── utils_quantumbit/           # RLM_Account_Record_Page, quantumbit page (quantumbit=true)
+│       └── utils/                      # 5 pages: Account, Asset, Opportunity and Quote record pages, Home page
 ├── layouts/
 │   ├── base/                           # 18 base layouts (moved from force-app/main/default/layouts/)
 │   ├── billing/                        # 3 billing-specific layouts
@@ -154,12 +145,12 @@ application template.
 **Source resolution** (last write wins):
 1. Base pages from `templates/flexipages/base/`
 2. Feature standalone overrides applied in deploy order:
-   `payments → billing → billing_ui → quantumbit → tso → constraints → utils → docgen → approvals → collections → prm_pricing`
-   (only tiers whose directory exists under `templates/flexipages/standalone/` contribute: today `payments`, `billing`, `billing_ui`, `quantumbit`, `constraints`, `collections`, `prm_pricing`)
+   `payments → billing → billing_ui → tso → constraints → utils → docgen → approvals → collections → prm_pricing`
+   (only tiers whose directory exists under `templates/flexipages/standalone/` contribute: today `payments`, `billing`, `billing_ui`, `constraints`, `collections`, `prm_pricing`)
    *(Canonical order defined in `scripts/ux/_flags._STANDALONE_ORDER`; assembly, retrieve, diff and writeback all use this shared constant)*
 
 **Patch application** (additive, in deploy order):
-`quantumbit → utils → utils_standard → utils_payments → utils_quantumbit → asset_lifecycle_actions → guidedselling → billing → billing_standard → billing_quantumbit → billing_ui → billing_core → billing_core_standard → billing_core_quantumbit → payments → approvals → docgen → tso → constraints → large_stx → large_stx_utils → large_stx_no_utils → collections → personas → prm_pricing → prm_pricing_standard → prm_pricing_quantumbit`
+`quantumbit → utils → asset_lifecycle_actions → guidedselling → billing → billing_ui → billing_core → payments → approvals → docgen → tso → constraints → large_stx → large_stx_utils → large_stx_no_utils → collections → personas → prm_pricing`
 *(Canonical order defined in `scripts/ux/_flags.FLEXIPAGE_PATCH_ORDER`)*
 
 `billing_core` is the alternative to `billing_ui`, not an addition: its gate is `billing` on and
@@ -167,22 +158,27 @@ application template.
 uses the `billing_ui` pages and their custom `rlm*` components. With it off, the pages a build
 still has get the components the platform ships: Billing Schedule Details on
 `RLM_Billing_Schedule_Group`, Invoice Aging and Billing Schedule Groups Overview on the Billing tab
-of `RLM_Account_Record_Page`, and Invoice Aging on `RLM_Collections_Account_Record_Page`. The
-Account page has two patches because its Billing tab is laid out differently with `quantumbit` on:
-`billing_core_quantumbit` puts the components above that page's sub-tabs, `billing_core_standard`
-before the first related list of the base and payments pages.
+of `RLM_Account_Record_Page`, and Invoice Aging on `RLM_Collections_Account_Record_Page`.
 
 Only the `utils` patches place a component `unpackaged/post_utils` ships: no template outside them
 names one, so a build with `utils` off assembles pages that need none of them
-(`tests/test_ux_tool.py` checks both). The Account page has three more patch directories because its
-base, payments and quantumbit sources are laid out differently: `utils_standard` adds the Add Usage
-and View Usage sub-tabs of the base and payments pages, `utils_payments` the payments page's Reset
-Account action, and `utils_quantumbit` both on the quantumbit page. The facets those sub-tabs show
-are the same on every layout, so the `utils` patch adds them once. The Usage tab's other sub-tabs
-(wallets, rates and grants, policies) are platform components, in every layout whatever the flags.
+(`tests/test_ux_tool.py` checks both).
 
-For the same reason the statement action (`billing_standard`, `billing_quantumbit`) and the Partner
-Info section (`prm_pricing_standard`, `prm_pricing_quantumbit`) each have one Account patch per layout.
+**One Account page for every brand.** `RLM_Account_Record_Page` has one source, in `base/`, and the
+same flags give the same page whether `quantumbit` is on or off. Nothing on it is part of a brand.
+What a feature adds comes from that feature's patch:
+
+| Flag | On the Account page |
+|---|---|
+| `billing` | The Generate Statement of Account action |
+| `billing` on, `billing_ui` off | Invoice Aging and Billing Schedule Groups Overview, on the Billing tab |
+| `payments` | The Billing tab's Payments sub-tab |
+| `utils` | The QuickQuote and Reset Account actions; the Usage tab's Add Usage and View Usage sub-tabs |
+| `large_stx` | The Set Up Quote action |
+| `prm` and `prm_pricing` | The Partner Info section |
+
+The rest is on the page whatever the flags: platform fields, actions and components, and the New
+Opportunity action from `force-app/`.
 
 A build with `quantumbit` off gets every page the app opens: the Home, Transaction Journal and
 Usage Summary pages are base pages, and only the demo setup guide on the Home page comes from the
@@ -199,7 +195,6 @@ deploy. Most gates are the tier's own flag; these mirror more than one flag:
 | Tier | Gate | Deploy steps it mirrors |
 |---|---|---|
 | `prm_pricing` (standalone, patch, `RLM_Revenue_Cloud` app patch) | `prm and prm_pricing` | `deploy_post_prm_pricing` |
-| `prm_pricing_standard`, `prm_pricing_quantumbit` (patches) | the same, and `quantumbit` off or on | `deploy_post_prm_pricing`; the Account page's layout |
 | `badger` (`RLM_Revenue_Cloud` app patch) | `badger`, and `quantumbit` off | `deploy_post_badger`; the base app |
 | `asset_lifecycle_actions` (patch) | `quantumbit and asset_lifecycle_actions` | `prepare_quantumbit` → `deploy_post_asset_lifecycle_actions` |
 
@@ -527,7 +522,7 @@ before assembly). Do not hand-edit files here; edit the templates instead.
 unpackaged/post_ux/
 ├── assembly_manifest.json     # Assembly run metadata: timestamp, flags, all items
 ├── drift_report.json          # Drift analysis output (git-ignored)
-├── flexipages/                # assembled flexipages (62 in the committed output; EmailTemplatePage types excluded)
+├── flexipages/                # assembled flexipages (61 in the committed output; EmailTemplatePage types excluded)
 ├── layouts/                   # assembled layouts (21 committed: 18 base + 3 billing; constraints overrides replace two base files)
 ├── applications/              # RLM_Revenue_Cloud plus the conditional apps for active flags
 ├── objects/                   # object UX bindings, compactLayouts + listViews organized by object

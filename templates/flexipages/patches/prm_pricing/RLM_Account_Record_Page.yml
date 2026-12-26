@@ -1,12 +1,10 @@
-feature: prm_pricing_standard
+feature: prm_pricing
 feature_flag: prm_pricing
-# Adds the Partner Info field section for PRM pricing to the base and payments Account pages
-# (quantumbit=false), after the Detail section. The quantumbit page has its own patch in
-# prm_pricing_quantumbit; keep the fields the same in both.
+# Adds the Partner Info field section for PRM pricing to the Account page's Details tab.
 patches:
   - type: insert_after_xml
     anchor: |-
-      <name>Facet-589eca76-c6b8-4b59-b6fd-7ee4f1ef2e0a</name>
+      <name>Facet-233dc5b6-35f9-467e-b1da-f02d79f91713</name>
               <type>Facet</type>
           </flexiPageRegions>
     xml: |2
@@ -94,8 +92,8 @@ patches:
           </flexiPageRegions>
 
   - type: add_component
-    region: detailTabContent
-    after_identifier: flexipage_fieldSection6
+    region: feedTabContent
+    after_identifier: flexipage_fieldSection2
     component: flexipage:fieldSection
     identifier: flexipage_fieldSection_partner_info
     properties:
