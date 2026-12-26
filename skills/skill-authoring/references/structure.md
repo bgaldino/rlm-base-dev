@@ -124,7 +124,7 @@ stays under the top-level `scripts/`. Private modules of a larger tool go in a p
 |---|---|
 | takes `--target-org <alias or username>` if it touches an org; has no argument whose name begins with `org`, whatever its dashes or case, or with `target-org` and goes on (`--target-orgs`), and no option for an access token or session id. argparse takes `--org` as short for `--organization`, so the old name would still work | Lint. It refuses a `dest` as it refuses an option's name: `dest="org"`, `dest="access_token"` |
 | if it needs a second org, such as a source and a target: calls the target `--target-org`, and the other a name that does not begin with `org`, such as `--source-org` | Lint: the name. Reviewer: which org is which, and that each of the two options refuses a second value |
-| if it works on one org: refuses a second `--target-org`, in any spelling, while argparse reads the options and before it calls anything: exit 2 and an error that names `--target-org`. argparse keeps the last one without a word, so the option needs an `action` of its own that refuses, such as `OneOrg` below, and no `default=`, not from the environment either. `allow_abbrev=False` alone lets the full name through twice | `tests/test_check_script_contract.py` |
+| if it works on one org: refuses a second `--target-org`, in any spelling, while argparse reads the options and before it calls anything: exit 2 and an error that names `--target-org`. argparse keeps the last one without a word, so the option needs an `action` of its own that refuses: `OneOrg` below. `allow_abbrev=False` alone lets the full name through twice. The option may be in the main parser, in subcommands, or in both | `tests/test_check_script_contract.py`. The test tries the org twice in the usual spellings, in each place where argparse takes it. A script that handles its arguments in its own way is for the reviewer |
 | if it works on several orgs: takes `--target-org` more than once, `add_argument("--target-org", action="append")` | Lint: the name. Reviewer: it acts on every org it is given. A script for one org does not use `append` |
 | says once in its docstring `Org access: none.`, `Org access: reads.`, `Org access: writes.` or `Org access: deletes.`, on a line of its own: one word, the strongest that is true. `deletes` includes overwriting data that cannot be restored | Lint: it is there in one of these forms and agrees with the options and `writes_org`; without it, a script with `--target-org` has to meet the rules for one that deletes. Reviewer: it is true |
 | has `--dry-run`, `--preview`, `--confirm` or `--execute` if it writes or deletes. The last two are for a script that previews by default. An option with another name for this (`--apply`, `--yes`) is renamed when the script moves | Lint: it has one of the four. Reviewer: the preview sends no write |
@@ -145,10 +145,10 @@ stays under the top-level `scripts/`. Private modules of a larger tool go in a p
 `--help`, and a script for one org also with one org and with the org given twice. For these starts the test makes
 every other argument optional. There is a fake `sf`, no other program and no network. If a script needs more than
 that to answer, or the test says "cannot classify", change the script so that it reads its options before it does
-anything else, checks how they fit together only after argparse has read them, and defines `--target-org` once and
-not in a subcommand. If that cannot be done, or the script is of another kind (a tool in a package folder, a script
-that is not Python), teach the test the new form in the same PR; there is no list of exceptions. If `--help` fails
-because a helper is missing, run `sync_skill_copies.py` first.
+anything else and checks how they fit together only after argparse has read them. If that cannot be done, or the
+script is of another kind (a tool in a package folder, a script that is not Python), teach the test the new form in
+the same PR; there is no list of exceptions. If `--help` fails because a helper is missing, run
+`sync_skill_copies.py` first.
 
 **Required evidence in every PR that moves a script into a skill: the run without a clone.** Copy the skill's folder
 out alone, and run the script from there, started from an empty folder. A plugin install does not do: it is a copy of
@@ -189,10 +189,13 @@ finally:  # a process that imports this file, such as a CumulusCI task, keeps it
     sys.dont_write_bytecode = _no_bytecode
 
 
-class OneOrg(argparse.Action):  # give the option no default=: it would count as a first org
+class OneOrg(argparse.Action):  # it remembers that it was used, so build the parser inside main()
+    given = False
+
     def __call__(self, parser, namespace, value, option_string=None):
-        if getattr(namespace, self.dest) is not None:
+        if self.given:
             parser.error("--target-org is given more than once; give it once")
+        self.given = True
         setattr(namespace, self.dest, value)
 ```
 

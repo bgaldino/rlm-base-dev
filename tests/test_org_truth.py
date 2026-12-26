@@ -519,6 +519,14 @@ class Filtering(unittest.TestCase):
                 self.assertEqual(mod.main(args + ["--only", "org"]), 0)
             self.assertEqual(set(asked), {"one"}, args)
 
+    def test_a_second_run_in_the_same_process_takes_its_own_org(self):
+        for org in ("one", "two"):
+            asked = []
+            with unittest.mock.patch.object(mod, "collect", lambda org, *a, **k: asked.append(org) or {"org": {}}), \
+                 contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(mod.main(["--target-org", org, "--only", "org"]), 0)
+            self.assertEqual(set(asked), {org})
+
     def test_empty_snapshots_list_is_zero_but_malformed_responses_raise(self):
         with self._snapshots({"snapshots": []}):
             self.assertEqual(mod.sec_search_index("org")["snapshots"], 0)

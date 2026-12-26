@@ -322,11 +322,14 @@ def render(report):
 
 class OneOrg(argparse.Action):
     """Refuse a second --target-org. argparse would keep the last one without a word, and the report would be about
-    another org than the first one named."""
+    another org than the first one named. It remembers that it was used, so build the parser inside main()."""
+
+    given = False
 
     def __call__(self, parser, namespace, value, option_string=None):
-        if getattr(namespace, self.dest) is not None:
+        if self.given:
             parser.error("--target-org is given more than once; give it once")
+        self.given = True
         setattr(namespace, self.dest, value)
 
 
