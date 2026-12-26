@@ -25,7 +25,11 @@
         <enabled>true</enabled>
         <name>RLM_Favorite__mdt</name>
     </customMetadataTypeAccesses>
-    <!-- Object CRUD the feature exercises in user mode (WITH USER_MODE / as user).
+    <!-- This set adds to a seller's Revenue Cloud access; it does not replace it. Objects and
+         fields that need a Revenue Cloud license (ProductRelatedComponent, TransactionProcessingType,
+         PricebookEntry.IsDerived, Quote.CalculationStatus, OrderItem.BillingTreatmentId) cannot be
+         granted by an unlicensed set; the seller's standard Revenue Cloud permission sets grant them.
+         Object CRUD the feature exercises in user mode (WITH USER_MODE / as user).
          Non-permissionable fields (Status, Name, lookups, Quantity, UnitPrice…)
          are governed by these object grants; only permissionable fields get FLS.
          NOTE: OrderItem, QuoteLineGroup, and QuoteLineItem are intentionally NOT
@@ -140,6 +144,28 @@
         <object>Contact</object>
         <viewAllRecords>false</viewAllRecords>
     </objectPermissions>
+    <objectPermissions>
+        <!-- Read only, so a user can see how their own Favorite runs ended (the object is
+             Private) and an administrator with View All Data sees every run. Only the run
+             code writes these rows, in system mode. The run token is not granted. -->
+        <allowCreate>false</allowCreate>
+        <allowDelete>false</allowDelete>
+        <allowEdit>false</allowEdit>
+        <allowRead>true</allowRead>
+        <modifyAllRecords>false</modifyAllRecords>
+        <object>RLM_Add_Products_Run__c</object>
+        <viewAllRecords>false</viewAllRecords>
+    </objectPermissions>
+    <fieldPermissions>
+        <editable>false</editable>
+        <field>RLM_Add_Products_Run__c.RLM_Status__c</field>
+        <readable>true</readable>
+    </fieldPermissions>
+    <fieldPermissions>
+        <editable>false</editable>
+        <field>RLM_Add_Products_Run__c.RLM_Last_Error__c</field>
+        <readable>true</readable>
+    </fieldPermissions>
     <fieldPermissions>
         <!-- System-managed preprocessing bitmask (read-only); surfaced in System Information. -->
         <editable>false</editable>

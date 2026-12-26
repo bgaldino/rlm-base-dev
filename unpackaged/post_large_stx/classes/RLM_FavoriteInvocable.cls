@@ -1,25 +1,25 @@
 /**
  * Adds a certified Favorite's products to a quote through one Place Sales Transaction call.
  *
- * Known limit: a quote's run row is the lock that keeps two runs from overlapping, and a
- * Running row older than RUN_STALE_MINUTES counts as abandoned, so the next run takes it
- * over. A queued run that waits longer than that in the queue before it starts loses its
- * lock: a second run may start meanwhile, and both then check the line limit against the
- * same line count. A run that lost its lock cannot overwrite its successor: it writes its
- * final state only while the row still carries the run's token.
+ * The run row is system-owned: only RunRowStore writes it, in system mode, for a quote the
+ * running user may edit. The object is Private; RLM_LargeSalesTransaction grants read only,
+ * so a user reads the rows of their own runs and an administrator with View All Data reads
+ * every row. A finished row is replaced in place by the next run's data; rows are never
+ * deleted here.
  *
- * The run row is system-owned: the object is Private and no permission set grants it, and
- * only RunRowStore reads or writes it, for a quote the running user may edit. A finished
- * row is replaced in place by the next run's data; rows are never deleted here.
+ * Run status: Running (the run holds the lock), Completed (a standard quote: the platform
+ * call returned without error), Accepted (a Large Deal quote: the platform took the request
+ * and saves and prices its lines in the background; the row is not updated after that, so
+ * the outcome is the quote's calculation status and line count), Failed (the run or the
+ * platform call failed; RLM_Last_Error__c says why).
  *
- * Run status: Running (the run holds the lock), Accepted (the platform took the save; its
- * lines may still be saving), Completed (the save finished: none of the run's platform
- * trackers is pending or failed, and the quote's calculation is neither in progress nor
- * failed), Failed (the run or the platform's save failed; RLM_Last_Error__c says why).
- * The platform answers a save as soon as it accepts it, so an Accepted run is followed by
- * SaveOutcomeCheck jobs that settle it to Completed or Failed, or leave it Accepted with a
- * note when the save is still pending after the last check. Until then the Accepted row
- * holds the lock like a Running one.
+ * Known limits: a Running or Accepted row newer than RUN_STALE_MINUTES holds the lock, so a
+ * second run on the quote in that time is refused even when the first one's background save
+ * failed; an administrator can delete the row to clear it. An older row is taken over. A
+ * queued run that waits longer than that before it starts loses its lock, and a second run
+ * may then check the line limit against the same line count. A run that lost its lock
+ * cannot overwrite its successor: it writes its final state only while the row still
+ * carries the run's token.
  *
  * On the synchronous path (the invocable) a failure is thrown to the caller; a request that
  * does not handle it rolls back, the Failed write included, so the caller sees the error and
@@ -31,31 +31,6 @@ public with sharing class RLM_FavoriteInvocable {
         'Add Products failed. Ask an administrator to check the debug log.';
     private static final String ALREADY_RUNNING_MESSAGE =
         'A Favorite is already running on this quote. Wait for it to finish, then run it again.';
-    private static final String NO_OUTCOME_MESSAGE =
-        'The platform had not finished saving at the last check. ' +
-        'The quote\'s calculation status and its error log show the outcome.';
-    // AsyncOperationTracker statuses: finished (no longer running) and the finished-without-success subset.
-    private static final Set<String> TRACKER_FINISHED_STATUSES = new Set<String>{
-        'Completed', 'CompletedWithFailures', 'Failed', 'Failure', 'Canceled', 'Cancelled'
-    };
-    private static final Set<String> TRACKER_FAILED_STATUSES = new Set<String>{
-        'CompletedWithFailures', 'Failed', 'Failure', 'Canceled', 'Cancelled'
-    };
-    // Quote.CalculationStatus buckets; a partial save counts as failed.
-    private static final Set<String> CALCULATION_IN_PROGRESS_STATUSES = new Set<String>{
-        'NotStarted', 'ContextHydrationInProgress', 'QueuedForConfiguration',
-        'ConfigurationInProgress', 'QueuedForPricing', 'QueuedForPricingAndSaving',
-        'PriceCalculationInProgress', 'TaxCalculationWaiting', 'QueuedForSaving',
-        'Saving', 'ReconciliationInProgress'
-    };
-    private static final Set<String> CALCULATION_FAILED_STATUSES = new Set<String>{
-        'PstBaseStepFailed', 'ConfigurationFailed', 'GroupRampConfigurationFailed',
-        'PriceCalculationFailed', 'TaxCalculationFailed', 'SaveFailedOrIncomplete',
-        'ReconciliationFailed', 'OrderRequestFailed',
-        'OrderRequestPartiallySaved', 'PartialSaveSuccess'
-    };
-    // Minutes to wait before each outcome check; the first waits so a background save can record its tracker.
-    private static final List<Integer> OUTCOME_CHECK_DELAYS = new List<Integer>{ 1, 2, 4, 6, 10 };
 
     /** The outcome of the platform save, reduced to what a run needs. */
     public class PstOutcome {
@@ -89,13 +64,6 @@ public with sharing class RLM_FavoriteInvocable {
     @TestVisible private static Boolean ignoreExistingRunRow = false;
     /** Test seam: replaces RUN_STALE_MINUTES (a row's LastModifiedDate cannot be set in a test). */
     @TestVisible private static Integer staleMinutesOverride;
-    /** Test seam: replaces the count of the quote's pending platform trackers (a tracker cannot be inserted in a test). */
-    @TestVisible private static Integer pendingTrackerCountOverride;
-    /** Test seam: collects outcome checks instead of enqueuing them, so a run's status stays Accepted. */
-    @TestVisible private static Boolean captureOutcomeChecks = Test.isRunningTest();
-    @TestVisible private static List<SaveOutcomeCheck> scheduledChecks = new List<SaveOutcomeCheck>();
-    /** Test seam: replaces the read of the platform save's outcome. */
-    @TestVisible private static SaveOutcome saveOutcomeOverride;
     /** Quotes whose edit access this transaction has confirmed for the running user; filled only by requireEditAccess. */
     @TestVisible private static Set<Id> checkedQuotes = new Set<Id>();
 
@@ -114,31 +82,6 @@ public with sharing class RLM_FavoriteInvocable {
 
         /** Set by the run that holds the quote's run row; not part of the flow's input. */
         public String runToken;
-        public Datetime runStartedAt;
-    }
-
-    /** The lock a run holds: its token and the time it started. */
-    @TestVisible
-    public class RunLease {
-        public String token;
-        public Datetime startedAt;
-
-        public RunLease(String token, Datetime startedAt) {
-            this.token = token;
-            this.startedAt = startedAt;
-        }
-    }
-
-    /** What the platform save did: 'pending', 'failed' or 'completed', and the reason for a failure. */
-    @TestVisible
-    public class SaveOutcome {
-        public String state;
-        public String reason;
-
-        public SaveOutcome(String state, String reason) {
-            this.state = state;
-            this.reason = reason;
-        }
     }
 
     /**
@@ -163,15 +106,20 @@ public with sharing class RLM_FavoriteInvocable {
         // An uncaught throw rolls the whole request back, so a Price Book filled in here
         // does not outlive a refused run.
         String favoriteName = RLM_FavoriteService.normalizeFavoriteName(in0.favoriteDeveloperName);
-        RLM_FavoriteService.prepareMissingQuoteContext(quoteId, favoriteName);
+        try {
+            RLM_FavoriteService.prepareMissingQuoteContext(quoteId, favoriteName);
+        } catch (RLM_FavoriteService.FavoriteConfigurationException e) {
+            throw e;
+        } catch (Exception e) {
+            System.debug(LoggingLevel.ERROR, 'Add Products could not start: ' + e.getMessage() + '\n' + e.getStackTraceString());
+            throw new RLM_FavoriteService.FavoriteConfigurationException(ADD_PRODUCTS_FAILED_MESSAGE);
+        }
         // The quote is checked before the run row is written: a caller may pass any Id, and
         // an Id that is not a quote it can edit must not leave that quote marked Running or
         // Failed. The run re-validates once it holds the lock, because another run may have
         // changed the line count meanwhile.
         validateBeforeRun(quoteId, in0.targetCount, favoriteName);
-        RunLease lease = beginRun(quoteId);
-        in0.runToken = lease.token;
-        in0.runStartedAt = lease.startedAt;
+        in0.runToken = beginRun(quoteId);
         runAddProductsSync(in0, true);
     }
 
@@ -217,9 +165,7 @@ public with sharing class RLM_FavoriteInvocable {
         in0.targetCount = targetCount;
         in0.favoriteDeveloperName = favoriteDeveloperName;
         requireEditAccess(quoteId);
-        RunLease lease = beginRun(quoteId);
-        in0.runToken = lease.token;
-        in0.runStartedAt = lease.startedAt;
+        in0.runToken = beginRun(quoteId);
 
         return System.enqueueJob(new AddProductsQueueable(in0));
     }
@@ -237,8 +183,7 @@ public with sharing class RLM_FavoriteInvocable {
             System.attachFinalizer(
                 new AddProductsFinalizer(
                     payload == null ? null : payload.headerId,
-                    payload == null ? null : payload.runToken,
-                    payload == null ? null : payload.runStartedAt
+                    payload == null ? null : payload.runToken
                 )
             );
             runAddProductsSync(payload, false);
@@ -250,17 +195,16 @@ public with sharing class RLM_FavoriteInvocable {
      * runAddProductsSync, which would leave the run marked Running until it goes stale.
      * The finalizer runs after the job ends and marks such a run Failed. When the job
      * succeeded but its own final write did not land, the row is still Running with this
-     * run's token, and the finalizer settles it Accepted and schedules its outcome check.
+     * run's token, and the finalizer settles it Accepted: the platform took the request,
+     * and the finalizer does not know whether the quote is a Large Deal.
      */
     public class AddProductsFinalizer implements Finalizer {
         private final String headerId;
         private final String runToken;
-        private final Datetime startedAt;
 
-        public AddProductsFinalizer(String headerId, String runToken, Datetime startedAt) {
+        public AddProductsFinalizer(String headerId, String runToken) {
             this.headerId = headerId;
             this.runToken = runToken;
-            this.startedAt = startedAt;
         }
 
         public void execute(FinalizerContext context) {
@@ -272,9 +216,7 @@ public with sharing class RLM_FavoriteInvocable {
                 return;
             }
             if (context.getResult() == ParentJobResult.SUCCESS) {
-                if (finishRun(quoteId, runToken, 'Accepted', null, 'Running')) {
-                    scheduleOutcomeCheck(quoteId, runToken, startedAt, 0);
-                }
+                finishRun(quoteId, runToken, 'Accepted', null, 'Running');
                 return;
             }
             System.debug(LoggingLevel.ERROR, 'Add Products job ended before it finished: ' + context.getException());
@@ -332,9 +274,7 @@ public with sharing class RLM_FavoriteInvocable {
         payload.headerId = String.valueOf(quoteId);
         payload.targetCount = targetCount;
         payload.favoriteDeveloperName = favoriteDeveloperName;
-        RunLease lease = beginRun(quoteId);
-        payload.runToken = lease.token;
-        payload.runStartedAt = lease.startedAt;
+        payload.runToken = beginRun(quoteId);
         runAddProductsSync(payload, true);
     }
 
@@ -345,11 +285,10 @@ public with sharing class RLM_FavoriteInvocable {
     private static void runAddProductsSync(Input in0, Boolean rethrowFailure) {
         Id quoteId = parseQuoteId(in0 == null ? null : in0.headerId);
         String runToken = in0 == null ? null : in0.runToken;
-        Boolean accepted = false;
         try {
-            runAddProductsSyncUnsafe(in0);
-            // Accepted: the platform took the save. Its lines may still be saving.
-            accepted = finishRun(quoteId, runToken, 'Accepted', null, null);
+            Boolean largeDeal = runAddProductsSyncUnsafe(in0);
+            // A Large Deal quote saves its lines in the background: Accepted is all the run knows.
+            finishRun(quoteId, runToken, largeDeal ? 'Accepted' : 'Completed', null, null);
         } catch (Exception e) {
             Boolean failedWritten = false;
             if (quoteId != null) {
@@ -376,12 +315,10 @@ public with sharing class RLM_FavoriteInvocable {
                 throw e;
             }
         }
-        if (accepted) {
-            scheduleOutcomeCheck(quoteId, runToken, in0.runStartedAt, 0);
-        }
     }
 
-    private static void runAddProductsSyncUnsafe(Input in0) {
+    /** Places the Favorite's lines; returns whether the quote is a Large Deal. */
+    private static Boolean runAddProductsSyncUnsafe(Input in0) {
         Integer target = in0 == null ? null : in0.targetCount;
         RLM_FavoriteService.validateRequestedCount(target);
 
@@ -442,26 +379,20 @@ public with sharing class RLM_FavoriteInvocable {
                 'Ask an administrator to check the debug log for the rejected request.'
             );
         }
+        return favoriteContext.isLargeDeal == true;
     }
 
     /**
-     * Marks this quote's run as Running, or refuses when another run started in the last
-     * RUN_STALE_MINUTES minutes. A quote whose platform save is still pending also refuses:
-     * that save may still be adding lines; this check runs as the user, before the row is
-     * touched. The row logic lives in RunRowStore. Returns the lease: the token that
-     * identifies this run on the row and the time the run started.
+     * Marks this quote's run as Running, or refuses when another run holds the lock (see
+     * RunRowStore.markRunning). Returns the token that identifies this run on the row.
      */
     @TestVisible
-    private static RunLease beginRun(Id quoteId) {
+    private static String beginRun(Id quoteId) {
         try {
             Integer staleMinutes = staleMinutesOverride == null ? RUN_STALE_MINUTES : staleMinutesOverride;
-            if (pendingTrackerCount(quoteId) > 0) {
-                throw new RLM_FavoriteService.FavoriteConfigurationException(ALREADY_RUNNING_MESSAGE);
-            }
             String runToken = String.valueOf(Crypto.getRandomLong());
-            Datetime startedAt = Datetime.now();
             new RunRowStore().markRunning(quoteId, runToken, staleMinutes);
-            return new RunLease(runToken, startedAt);
+            return runToken;
         } catch (RLM_FavoriteService.FavoriteConfigurationException e) {
             throw e;
         } catch (RunStoreException e) {
@@ -476,180 +407,6 @@ public with sharing class RLM_FavoriteInvocable {
             System.debug(LoggingLevel.ERROR, 'Unable to record the run state: ' + e.getMessage());
             throw new RLM_FavoriteService.FavoriteConfigurationException(ADD_PRODUCTS_FAILED_MESSAGE);
         }
-    }
-
-    /** Platform trackers of this quote that have not finished; PST trackers carry the quote in ReferenceEntityId. */
-    private static Integer pendingTrackerCount(Id quoteId) {
-        if (pendingTrackerCountOverride != null) {
-            return pendingTrackerCountOverride;
-        }
-        return [
-            SELECT COUNT()
-            FROM AsyncOperationTracker
-            WHERE ReferenceEntityId = :quoteId
-            AND Status NOT IN :TRACKER_FINISHED_STATUSES
-            WITH USER_MODE
-        ];
-    }
-
-    /** Waits for the platform save: schedules check number `attempt`, or notes that no outcome was seen. */
-    @TestVisible
-    private static void scheduleOutcomeCheck(Id quoteId, String runToken, Datetime startedAt, Integer attempt) {
-        SaveOutcomeCheck check = new SaveOutcomeCheck(quoteId, runToken, startedAt, attempt);
-        if (captureOutcomeChecks == true) {
-            scheduledChecks.add(check);
-            return;
-        }
-        try {
-            System.enqueueJob(check, OUTCOME_CHECK_DELAYS[attempt]);
-        } catch (Exception e) {
-            System.debug(LoggingLevel.WARN, 'Outcome check not scheduled: ' + e.getMessage());
-            finishRun(quoteId, runToken, 'Accepted', NO_OUTCOME_MESSAGE, 'Accepted');
-        }
-    }
-
-    /**
-     * Settles an Accepted run once the platform save ends: Completed, or Failed with the
-     * platform's reason. Checks run on a delay; when the save is still pending after the
-     * last one, the run stays Accepted with a note. Writes only while the row is Accepted
-     * and carries this run's token.
-     */
-    public class SaveOutcomeCheck implements Queueable {
-        public Id quoteId;
-        public String token;
-        public Datetime startedAt;
-        public Integer attempt;
-
-        public SaveOutcomeCheck(Id quoteId, String token, Datetime startedAt, Integer attempt) {
-            this.quoteId = quoteId;
-            this.token = token;
-            this.startedAt = startedAt;
-            this.attempt = attempt;
-        }
-
-        public void execute(QueueableContext context) {
-            try {
-                requireEditAccess(quoteId);
-            } catch (Exception e) {
-                System.debug(LoggingLevel.WARN, 'Run state not written: the running user cannot edit the quote.');
-                return;
-            }
-            SaveOutcome outcome;
-            try {
-                outcome = readSaveOutcome(quoteId, startedAt);
-            } catch (Exception e) {
-                System.debug(LoggingLevel.WARN, 'The platform save outcome could not be read: ' + e.getMessage());
-                finishRun(quoteId, token, 'Accepted', NO_OUTCOME_MESSAGE, 'Accepted');
-                return;
-            }
-            if (outcome.state == 'failed') {
-                finishRun(quoteId, token, 'Failed', outcome.reason, 'Accepted');
-            } else if (outcome.state == 'pending') {
-                if (attempt + 1 < OUTCOME_CHECK_DELAYS.size()) {
-                    scheduleOutcomeCheck(quoteId, token, startedAt, attempt + 1);
-                } else {
-                    finishRun(quoteId, token, 'Accepted', NO_OUTCOME_MESSAGE, 'Accepted');
-                }
-            } else {
-                finishRun(quoteId, token, 'Completed', null, 'Accepted');
-            }
-        }
-    }
-
-    /**
-     * 'failed' when a tracker ended without success or the quote's calculation failed or
-     * saved partially; else 'pending' when a tracker has not finished or the calculation is
-     * in progress; else 'completed'. A null calculation status is not in progress.
-     */
-    @TestVisible
-    private static String classifySaveOutcome(List<String> trackerStatuses, String calculationStatus) {
-        return classifySaveOutcome(trackerStatuses, calculationStatus, false);
-    }
-
-    /**
-     * As above. A Large Deal quote saves in the background, so until that save has recorded
-     * a tracker the quote's calculation status may still be an earlier save's: 'pending'.
-     */
-    @TestVisible
-    private static String classifySaveOutcome(List<String> trackerStatuses, String calculationStatus, Boolean largeDeal) {
-        if (largeDeal == true && (trackerStatuses == null || trackerStatuses.isEmpty())) {
-            return 'pending';
-        }
-        Boolean pending = calculationStatus != null && CALCULATION_IN_PROGRESS_STATUSES.contains(calculationStatus);
-        Boolean failed = calculationStatus != null && CALCULATION_FAILED_STATUSES.contains(calculationStatus);
-        if (trackerStatuses != null) {
-            for (String status : trackerStatuses) {
-                if (status == null || !TRACKER_FINISHED_STATUSES.contains(status)) {
-                    pending = true;
-                } else if (TRACKER_FAILED_STATUSES.contains(status)) {
-                    failed = true;
-                }
-            }
-        }
-        return failed ? 'failed' : (pending ? 'pending' : 'completed');
-    }
-
-    /** Reads, as the user, the trackers this run's save created and the quote's calculation status. */
-    private static SaveOutcome readSaveOutcome(Id quoteId, Datetime startedAt) {
-        if (saveOutcomeOverride != null) {
-            return saveOutcomeOverride;
-        }
-        // CreatedDate has whole-second precision.
-        Datetime since = (startedAt == null ? Datetime.now().addMinutes(-RUN_STALE_MINUTES) : startedAt).addSeconds(-1);
-        List<String> trackerStatuses = new List<String>();
-        for (AsyncOperationTracker tracker : [
-            SELECT Status
-            FROM AsyncOperationTracker
-            WHERE ReferenceEntityId = :quoteId
-            AND CreatedDate >= :since
-            WITH USER_MODE
-        ]) {
-            trackerStatuses.add(tracker.Status);
-        }
-        // IsLargeDeal exists only where large transactions are enabled; Schema keys are lower-case.
-        Boolean hasLargeDealField = Schema.SObjectType.Quote.fields.getMap().containsKey('islargedeal');
-        String quoteSoql = 'SELECT CalculationStatus' + (hasLargeDealField ? ', IsLargeDeal' : '') +
-            ' FROM Quote WHERE Id = :quoteId WITH USER_MODE LIMIT 1';
-        String calculationStatus;
-        Boolean largeDeal = false;
-        for (Quote quoteRow : (List<Quote>) Database.query(quoteSoql)) {
-            calculationStatus = quoteRow.CalculationStatus;
-            largeDeal = hasLargeDealField && quoteRow.get('IsLargeDeal') == true;
-        }
-        String state = classifySaveOutcome(trackerStatuses, calculationStatus, largeDeal);
-        if (state != 'failed') {
-            return new SaveOutcome(state, null);
-        }
-        List<String> logLines = new List<String>();
-        Boolean logReadable = true;
-        try {
-            for (RevenueTransactionErrorLog entry : [
-                SELECT ErrorCode, ErrorMessage
-                FROM RevenueTransactionErrorLog
-                WHERE PrimaryRecordId = :quoteId
-                AND CreatedDate >= :since
-                WITH USER_MODE
-                ORDER BY CreatedDate DESC
-                LIMIT 3
-            ]) {
-                logLines.add(entry.ErrorCode + ': ' + entry.ErrorMessage);
-            }
-        } catch (Exception e) {
-            logReadable = false;
-        }
-        return new SaveOutcome(state, failureReason(calculationStatus, logLines, logReadable));
-    }
-
-    @TestVisible
-    private static String failureReason(String calculationStatus, List<String> logLines, Boolean logReadable) {
-        String reason = 'The platform did not save this Favorite\'s lines (calculation status ' + calculationStatus + ').';
-        for (String line : logLines) {
-            reason += ' ' + line;
-        }
-        if (logReadable != true) {
-            reason += ' The quote\'s error log has the reason.';
-        }
-        return reason.abbreviate(32000);
     }
 
     /**
@@ -675,18 +432,17 @@ public with sharing class RLM_FavoriteInvocable {
     }
 
     /**
-     * The only code that reads or writes the run row, in system mode. It runs without
-     * sharing because the row is bookkeeping for the run lock: the object is Private and
-     * ungranted, so no user reads or edits another user's run state, and the store acts
+     * The only code that writes the run row. Every query and write names system mode (record
+     * sharing and field access are both lifted), because the permission set grants the row
+     * read only and the running user may not own the row an earlier run wrote. The store acts
      * only for a quote the caller's own user-mode check has passed in this transaction.
      */
     @TestVisible
     private without sharing class RunRowStore {
         /**
-         * Marks the quote's run Running, or refuses when a Running row, or an Accepted row
-         * whose outcome checks have not finished (no note yet), is newer than the stale
-         * cutoff: a Large Deal save may still be adding lines after Accepted. FOR UPDATE makes a second request wait until the first commits, so
-         * it sees Running. On a quote with no row yet the query locks nothing, so the first
+         * Marks the quote's run Running, or refuses when a Running or Accepted row is newer
+         * than the stale cutoff: a Large Deal save may still be adding lines after Accepted.
+         * FOR UPDATE makes a second request wait until the first commits, so it sees Running. On a quote with no row yet the query locks nothing, so the first
          * row is inserted, never upserted: a second request that finds no row fails on the
          * unique RLM_Quote_Id__c, even if the first has committed, rather than taking that
          * row over. An existing row is updated in place. A row with no status means no run.
@@ -700,15 +456,15 @@ public with sharing class RLM_FavoriteInvocable {
             List<RLM_Add_Products_Run__c> existingRows = new List<RLM_Add_Products_Run__c>();
             if (ignoreExistingRunRow != true) {
                 existingRows = [
-                    SELECT Id, RLM_Status__c, RLM_Last_Error__c, LastModifiedDate
+                    SELECT Id, RLM_Status__c, LastModifiedDate
                     FROM RLM_Add_Products_Run__c
                     WHERE RLM_Quote_Id__c = :quoteIdText
+                    WITH SYSTEM_MODE
                     FOR UPDATE
                 ];
             }
             for (RLM_Add_Products_Run__c row : existingRows) {
-                Boolean holdsLock = row.RLM_Status__c == 'Running' ||
-                    (row.RLM_Status__c == 'Accepted' && String.isBlank(row.RLM_Last_Error__c));
+                Boolean holdsLock = row.RLM_Status__c == 'Running' || row.RLM_Status__c == 'Accepted';
                 if (holdsLock && row.LastModifiedDate > cutoff) {
                     throw new RLM_FavoriteService.FavoriteConfigurationException(ALREADY_RUNNING_MESSAGE);
                 }
@@ -721,10 +477,10 @@ public with sharing class RLM_FavoriteInvocable {
             );
             if (lockedRowId == null) {
                 running.RLM_Quote_Id__c = quoteIdText;
-                insert running;
+                insert as system running;
             } else {
                 running.Id = lockedRowId;
-                update running;
+                update as system running;
             }
         }
 
@@ -740,6 +496,7 @@ public with sharing class RLM_FavoriteInvocable {
                 SELECT Id, RLM_Status__c, RLM_Run_Token__c
                 FROM RLM_Add_Products_Run__c
                 WHERE RLM_Quote_Id__c = :quoteIdText
+                WITH SYSTEM_MODE
                 LIMIT 1
                 FOR UPDATE
             ];
@@ -750,7 +507,7 @@ public with sharing class RLM_FavoriteInvocable {
             if (requiredStatus != null && rows[0].RLM_Status__c != requiredStatus) {
                 return false;
             }
-            update new RLM_Add_Products_Run__c(Id = rows[0].Id, RLM_Status__c = status, RLM_Last_Error__c = error);
+            update as system new RLM_Add_Products_Run__c(Id = rows[0].Id, RLM_Status__c = status, RLM_Last_Error__c = error);
             return true;
         }
     }

@@ -3,7 +3,7 @@
     <allowInChatterGroups>false</allowInChatterGroups>
     <compactLayoutAssignment>SYSTEM</compactLayoutAssignment>
     <deploymentStatus>Deployed</deploymentStatus>
-    <description>Run state of the latest Favorite on each quote: one row per quote, used to refuse a second run while one is Running and to report how the last run ended. Rows are written only by the Favorite run code and are not granted to users. An administrator with View All Data sees them, with the user who first created the row as owner.</description>
+    <description>Run state of the latest Favorite on each quote: one row per quote, used to refuse a second run while one is Running or Accepted and to report how the last run ended. Rows are written only by the Favorite run code. The Large Sales Transaction permission set grants read only, so a user reads the rows of their own runs and an administrator with View All Data reads all of them. An administrator can delete a row to clear its lock.</description>
     <enableActivities>false</enableActivities>
     <enableBulkApi>true</enableBulkApi>
     <enableFeeds>false</enableFeeds>

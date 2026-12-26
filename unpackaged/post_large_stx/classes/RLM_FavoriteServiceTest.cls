@@ -494,7 +494,7 @@ private class RLM_FavoriteServiceTest {
         String quoteIdText = String.valueOf(quoteRow.Id);
         System.assertEquals(
             0,
-            [SELECT COUNT() FROM RLM_Add_Products_Run__c WHERE RLM_Quote_Id__c = :quoteIdText]
+            [SELECT COUNT() FROM RLM_Add_Products_Run__c WHERE RLM_Quote_Id__c = :quoteIdText WITH SYSTEM_MODE]
         );
     }
 
@@ -577,7 +577,7 @@ private class RLM_FavoriteServiceTest {
         );
         insert quoteRow;
         String quoteIdText = String.valueOf(quoteRow.Id);
-        insert new RLM_Add_Products_Run__c(RLM_Quote_Id__c = quoteIdText, RLM_Status__c = 'Running');
+        insert as system new RLM_Add_Products_Run__c(RLM_Quote_Id__c = quoteIdText, RLM_Status__c = 'Running');
         RLM_FavoriteService.recipeOverrides.put(
             'RefusedTest',
             makeValidRecipe(priceBookId, pbe.Id)
@@ -600,7 +600,7 @@ private class RLM_FavoriteServiceTest {
         System.assertEquals(0, Limits.getQueueableJobs());
         System.assertEquals(
             'Running',
-            [SELECT RLM_Status__c FROM RLM_Add_Products_Run__c WHERE RLM_Quote_Id__c = :quoteIdText].RLM_Status__c
+            [SELECT RLM_Status__c FROM RLM_Add_Products_Run__c WHERE RLM_Quote_Id__c = :quoteIdText WITH SYSTEM_MODE].RLM_Status__c
         );
     }
 

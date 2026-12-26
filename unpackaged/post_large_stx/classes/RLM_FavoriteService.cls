@@ -14,6 +14,8 @@ public with sharing class RLM_FavoriteService {
     private static final String LARGE_DEAL_QUOTE_LINE_LIMIT_TEXT = '15,000';
     private static final String REVALIDATE_MESSAGE =
         'Favorite configuration is missing or stale. Re-certify it with the seed_large_stx_favorites task before trying again.';
+    private static final String UNREADABLE_ENTRIES_MESSAGE =
+        'The Favorite\'s price book entries could not be read. Check that you can read its products and price book; if you can, ask an administrator to re-certify the Favorite with the seed_large_stx_favorites task.';
     // The seed task certifies Standard Price Book recipes only; it writes no Product Set recipe.
     private static final String REVALIDATE_PRODUCT_SET_MESSAGE =
         'Product Set configuration is missing or stale. Check the Product Set codes, members, sequence and quantities on the Favorite recipe against the catalog, then ask an administrator to update the Favorite record. The seed_large_stx_favorites task does not write Product Set recipes.';
@@ -774,8 +776,10 @@ public with sharing class RLM_FavoriteService {
     private static Map<String, PricebookEntry> queryPbes(Set<String> requiredPbeIds) {
         Map<String, PricebookEntry> result = new Map<String, PricebookEntry>();
         if (requiredPbeIds.isEmpty()) return result;
+        // IsDerived is left out: it cannot change after an entry is created, the seed task
+        // certifies non-derived entries only, and a user without a pricing license cannot read it.
         String pbeSoql =
-            'SELECT Id, Pricebook2Id, IsActive, IsDerived, Product2Id, Product2.IsActive, ' +
+            'SELECT Id, Pricebook2Id, IsActive, Product2Id, Product2.IsActive, ' +
             'ProductSellingModelId';
         if (pbeHasCurrency()) {
             pbeSoql += ', CurrencyIsoCode';
@@ -785,9 +789,9 @@ public with sharing class RLM_FavoriteService {
         try {
             rows = Database.query(pbeSoql);
         } catch (QueryException e) {
-            // A malformed entry Id in the Favorite, or no access to a field read here.
+            // No access to an object or field this query reads.
             System.debug(LoggingLevel.ERROR, 'Unable to read the Favorite price book entries: ' + e.getMessage());
-            throw new FavoriteConfigurationException(REVALIDATE_MESSAGE);
+            throw new FavoriteConfigurationException(UNREADABLE_ENTRIES_MESSAGE);
         }
         for (PricebookEntry pbe : rows) {
             result.put(String.valueOf(pbe.Id), pbe);
@@ -799,7 +803,7 @@ public with sharing class RLM_FavoriteService {
         return hasField(Schema.SObjectType.PricebookEntry.fields.getMap(), 'CurrencyIsoCode');
     }
 
-    /** The entries of this recipe that are usable: active, not derived, on its price book and currency. */
+    /** The entries of this recipe that are usable: active, on its price book and currency (the seed certified them non-derived). */
     private static Map<String, PricebookEntry> filterValidPbes(
         Recipe recipe,
         Map<String, PricebookEntry> pbeRows
@@ -816,7 +820,6 @@ public with sharing class RLM_FavoriteService {
                     recipe.currencyCode;
             if (
                 pbe.IsActive == true &&
-                pbe.IsDerived != true &&
                 pbe.Product2.IsActive == true &&
                 String.valueOf(pbe.Pricebook2Id) == recipe.priceBookId &&
                 currencyMatches

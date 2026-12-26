@@ -104,13 +104,19 @@ Measured traps:
   60,000 at most [Platform behaviour, traced]. Large transactions need the Product Catalog Management cache, so the org can't use data
   translation, field-level and record-level security aren't supported in them, and the pricing procedure may use only Advanced decision
   tables [Help: ind.product_catalog_product_catalog_management_limits].
-  On a Large Deal quote the Favorite run is Accepted while the platform saves in the background, then ends Completed or Failed
-  when that save ends, or stays Accepted with a note if the save is still pending about 23 minutes later. A Failed row carries
-  the platform's reason; an administrator sees run rows, users do not [Repo: unpackaged/post_large_stx]. With the shipped
-  default pricing procedure a large-deal Favorite cannot price: the platform's background pricing fails with `SF-Pricing-00010`
-  and the quote keeps no lines [Measured: 2026-12-26, 264, scratch build, Favorite runs of 1,001 and 2,000 lines on Large Deal
-  quotes], so the run ends Failed with that reason. What to change is the same as for any large deal above: removing that
-  element alone isn't enough; a ListPrice-only procedure could price.
+  On a Large Deal quote the Favorite run ends Accepted, which means only that the platform took the save; the run row is not
+  updated after that, so the outcome is the quote's calculation status and line count. On a standard quote it ends Completed
+  when the platform call returns without error. Either run ends Failed, with the reason, when it fails before or during the call. A
+  Running or Accepted row holds the quote's lock for 30 minutes, even when the background save has already failed; an
+  administrator can delete the row to clear it sooner. Users read the status and reason on the rows of their own runs, and an
+  administrator with View All Data reads all of them [Repo: unpackaged/post_large_stx]. `RLM_LargeSalesTransaction` adds to a
+  seller's Revenue Cloud access (this build assigns it with the Sales Representative persona) and cannot replace it: a user
+  holding only that set cannot read `TransactionProcessingType`, `ProductRelatedComponent`, `PricebookEntry.IsDerived` or
+  `Quote.CalculationStatus` [Measured: 2026-12-26, 264, scratch build, Apex tests run as a Minimum Access user]. With the shipped default pricing
+  procedure a large-deal Favorite cannot price: the platform's background pricing fails with `SF-Pricing-00010` and the quote
+  keeps no lines [Measured: 2026-12-26, 264, scratch build, Favorite runs of 1,001 and 2,000 lines on Large Deal quotes]. What
+  to change is the same as for any large deal above: removing that element alone isn't enough; a ListPrice-only procedure could
+  price.
   [Open: start a renewal from an asset sold on a large transaction and record whether large-transaction processing is refused]
 
 ## 3. Line groups
