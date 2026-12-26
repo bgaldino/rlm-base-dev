@@ -37,7 +37,8 @@ the fetched rates are per 1 USD.
 2. Run `python tests/test_currency_prices.py` and `python tests/test_qb_multicurrency_data.py`: every amount in another
    currency must follow the USD amount and the rate. No test reads the rates that documents quote: search the repository
    for each old rate (`git grep -n -F <old rate>`), and recalculate the example amounts beside it and those in the plan READMEs.
-6. To bring a built org in line, reload the regenerated plans (`CurrencyType` and `PricebookEntry` are
+   `docs/guides/qb-consumption-demo-scenarios.md` quotes rates rounded, which that search misses.
+3. To bring a built org in line, reload the regenerated pricing plans (`CurrencyType` and `PricebookEntry` are
    `Upsert`, so the rows update in place), then refresh the pricing decision tables:
    `cci task run refresh_dt_default_pricing --org <cci_alias>` and
    `cci task run refresh_dt_pricing_discovery --org <cci_alias>` (or `cci flow run
@@ -48,6 +49,12 @@ the fetched rates are per 1 USD.
    <cci_alias>`: no pricing table should be Stale (a "Not comparable" table isn't a failure). `cci task run update_currency_rates` changes only the org's
    `CurrencyType` rates (fetched live again, not read from the CSV) and leaves its prices stale; without
    `-o iso_codes` it patches every active non-corporate currency, q3's own included.
+
+   **A reload does not bring new usage rates.** On a built org `insert_qb_rates_data` fails on the changed rows, because an
+   Active or Inactive rate card entry accepts only a Status change and a tier adjustment under an Active entry can't be
+   edited, so the org keeps the old rates [Measured: 2026-11-02 and 2026-12-14, 264, scratch]. What to do instead is in
+   [the `qb-rates` README](../../../datasets/sfdmu/qb/en-US/qb-rates/README.md#reloading-rates-outside-a-full-build--refresh-the-decision-tables).
+   After that change, run `refresh_dt_rating` and `refresh_dt_rating_discovery`.
 
 Amounts in a currency follow its rate, so never change one without the other. After adding or changing a USD
 row, run `cci task run update_currency_rates_csv -o fetch false`: it recalculates every plan at the rates already in the
