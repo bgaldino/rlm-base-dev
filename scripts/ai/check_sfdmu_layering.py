@@ -22,7 +22,8 @@ unseen.
   doesn't have ("Didn't understand relationship 'ProductClassification'") and the load stops. A
   parent with a direct field in its key or a single-field key, or a child that has every one of those relationships
   (rate card entries and their tiers), loads. A child's relationships are those its query and
-  key use (with `SELECT all`, its CSV headers too), plus those docs/erds/erd-data.json lists for it.
+  key use (with `SELECT all`, its CSV headers too; not those `excludedFields` drops), plus those
+  docs/erds/erd-data.json lists for it.
 
 * `shared` (gating on change): a field of a record that more than one data shape writes,
   where the plans' final values aren't all the same. The shapes are qb, q3 and mfg (qb/ja is a
@@ -415,7 +416,7 @@ def lookup_findings(root: Path = SFDMU, allowed=None) -> Tuple[List[str], Set[tu
 # ---- parent-key check ---------------------------------------------------------------------
 def relationships(decl: dict, headers: List[str]) -> Set[str]:
     """The relationship names a declaration uses: `Product` for `ProductId` or `Product.x`,
-    `Custom__r` for `Custom__c` or `Custom__r.x`."""
+    `Custom__r` for `Custom__c` or `Custom__r.x`. A lookup in `excludedFields` isn't used."""
     out = set()
     fields = sfdmu_export.parse_select_fields(decl.get("query", ""))
     for field in [*fields, *key_parts(decl.get("externalId", "")), *headers]:
@@ -428,7 +429,18 @@ def relationships(decl: dict, headers: List[str]) -> Set[str]:
             out.add(head[:-2])
         elif head.endswith("__c"):
             out.add(head[:-3] + "__r")
-    return out
+    excluded = excluded_fields(decl)
+    return {r for r in out if (r[:-3] + "__c" if r.endswith("__r") else r + "Id") not in excluded}
+
+
+def excluded_fields(decl: dict) -> Set[str]:
+    """The declaration's `excludedFields`, a list or a `;`-separated string; SFDMU ignores any
+    other value, and any item that isn't a string."""
+    excluded = decl.get("excludedFields") or []
+    if isinstance(excluded, str):
+        excluded = excluded.split(";")
+    return ({e.strip() for e in excluded if isinstance(e, str)}
+            if isinstance(excluded, (list, tuple)) else set())
 
 
 def parent_key_findings(root: Path = SFDMU) -> List[str]:
@@ -437,12 +449,13 @@ def parent_key_findings(root: Path = SFDMU) -> List[str]:
     relationship's object comes from the ERD data, else RELATIONSHIP_PARENT, else its own name,
     so a custom `Parent__r` on an object the ERD data lacks is not traced to its object.
 
-    A child uses or has a relationship when its query or key names it; it also has those the ERD
-    data lists. A CSV column alone doesn't count: SFDMU queries the declared fields, not the
-    file's. `SELECT all` queries every field, so there the CSV headers count too. A parent that
+    A child uses or has a relationship when its query or key names it, unless `excludedFields`
+    drops it; it also has those the ERD data lists. A CSV column alone doesn't count: SFDMU
+    queries the declared fields, not the file's. With `SELECT all` the CSV headers count too, as
+    `written_columns` reads them. A parent that
     is the child itself needs no skip: its key parts are the child's own key, so it has them."""
     schema = json.loads(ERD_DATA.read_text(encoding="utf-8"))["objects"]
-    findings = []
+    findings: Set[str] = set()  # two relationships to one parent give one finding
     for plan in plan_dirs(root):
         rel = plan.relative_to(root).as_posix()
         export = json.loads((plan / "export.json").read_text(encoding="utf-8"))
@@ -475,12 +488,12 @@ def parent_key_findings(root: Path = SFDMU) -> List[str]:
                     continue
                 lacking = sorted({untyped(p).split(".")[0] for p in parts} - have)
                 if lacking:
-                    findings.append(
+                    findings.add(
                         f"{rel} pass {pass_idx + 1}: {parent} has a composite key of relationship fields only "
                         f"({';'.join(parts)}) and its child {obj} has no {', '.join(lacking)} "
                         f"relationship, so SFDMU can't query {obj} (upstream #1218); key {parent} "
                         f"on a unique direct field")
-    return findings
+    return sorted(findings)
 
 
 # ---- shared-record check ------------------------------------------------------------------
@@ -533,12 +546,7 @@ def written_columns(decl: dict, headers: List[str]) -> List[str]:
     # field is `Field`, and a traversal keeps its tail (`Who.Name`).
     selected = [untyped(f) for f in sfdmu_export.parse_select_fields(decl.get("query", ""))]
     key = set(key_parts(decl.get("externalId", "")))  # SFDMU adds the key fields to the query
-    excluded = decl.get("excludedFields") or []
-    if isinstance(excluded, str):  # SFDMU also accepts a `;`-separated string
-        excluded = excluded.split(";")
-    # SFDMU ignores any other value, and any item that isn't a string.
-    excluded = ({e.strip() for e in excluded if isinstance(e, str)}
-                if isinstance(excluded, (list, tuple)) else set())
+    excluded = excluded_fields(decl)
     if any(f.lower() == "all" for f in selected):
         keep = {untyped(h) for h in headers}
     else:
