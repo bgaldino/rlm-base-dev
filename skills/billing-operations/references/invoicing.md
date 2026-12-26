@@ -285,13 +285,14 @@ Documented or traced; no recovery was run here.
   Extract data mapper was edited. Each time its PDF was complete after an administrator had generated one
   [Measured: 2026-11-30, 264 scratch org, Login As persona, on demand]. The cause is not known.
   Workaround, not a fix: after the build, and after a data mapper is saved, an administrator generates once from
-  a template that uses the same data mappers and checks that the PDF has its values; then the persona generates again. See
+  a template that uses the same data mappers and checks that the PDF has its values; then the persona generates again.
+  If its PDF is still empty or has no addresses, check its reads (`RLM_BillingInvoiceDocuments`, in the reference linked below). See
   [When the first document is empty](../../document-generation/references/quote-line-attributes-and-rep-access.md#when-the-first-document-is-empty).
   With Omnistudio User and the OmniStudio license, assigned next to the group, this persona's PDF was complete right after
-  such an edit (same runs); for a sales rep on the quote data mappers the same set did not help
+  such an edit (same runs); for a sales rep on the quote data mappers, in requests through the API, the same set did not help
   [Measured: 2026-12-26, 264, Enterprise scratch build]. The probe results, and what is inferred, are in the reference linked below.
   On-demand generation works on Minimum Access [Measured: 2026-11-26, 264, scratch, Login As
-  persona, UI buttons]. That run did not control for the data mapper cache (todo 556). Bisection table and sets:
+  persona, UI buttons]. That run did not control for an earlier run by an administrator (above). Bisection table and sets:
   [docs/references/revenue-cloud-permissions.md → Billing personas and invoice documents](../../../docs/references/revenue-cloud-permissions.md#billing-personas-and-invoice-documents).
 - **Fetching an invoice PDF through the API.** [Measured: 2026-10-15, 264, harness build, API 68.0]
   [Measured: 2026-11-24, 264, fresh ent-sb0 scratch org, API 68.0]
