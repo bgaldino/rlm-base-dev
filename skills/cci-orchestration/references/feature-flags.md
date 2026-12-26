@@ -38,19 +38,19 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 | `constraints` | `True` | 4 flow step(s) |
 | `constraints_data` | `True` | 12 flow step(s) |
 | `docgen` | `True` | 11 flow step(s) |
-| `dro` | `True` | 14 flow step(s) |
+| `dro` | `True` | 15 flow step(s) |
 | `einstein` | `True` | 3 flow step(s) |
 | `guidedselling` | `True` | 5 flow step(s) |
 | `index_and_search` | `False` | 1 flow step(s) |
 | `large_stx` | `False` | 6 flow step(s) |
 | `mcp` | `False` | 4 flow step(s) |
 | `mcp_custom_server` | `True` | 2 flow step(s) |
-| `mfg` | `False` | 22 flow step(s) |
+| `mfg` | `False` | 24 flow step(s) |
 | `mfg_aaf` | `False` | 6 flow step(s) |
 | `mfg_core` | `False` | 6 flow step(s) |
 | `mfg_docgen` | `False` | 3 flow step(s) |
-| `mfg_guidedselling` | `False` | 4 flow step(s) |
-| `mfg_rebates` | `False` | 2 flow step(s) |
+| `mfg_guidedselling` | `False` | 5 flow step(s) |
+| `mfg_rebates` | `False` | 3 flow step(s) |
 | `payments` | `True` | 6 flow step(s) |
 | `pde` | `False` | — |
 | `personas` | `True` | 14 flow step(s) |
@@ -69,7 +69,7 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 | `rating` | `True` | 14 flow step(s) |
 | `refresh` | `False` | 20 flow step(s) |
 | `sample_data` | `True` | 5 flow step(s) |
-| `tax` | `True` | 15 flow step(s) |
+| `tax` | `True` | 16 flow step(s) |
 | `trial` | `False` | — |
 | `tso` | `False` | 9 flow step(s) |
 | `utils` | `True` | 5 flow step(s) |
@@ -274,6 +274,7 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 - `prepare_dro` step 6 → `enable_dro_fallout_jeopardy`
 - `prepare_dro` step 7 → `refresh_dt_dro`
 - `refresh_all_decision_tables` step 9 → `refresh_dt_dro`
+- `run_mfg_idempotency_tests` step 4 → `test_mfg_dro_idempotency`
 
 ### `einstein` (default: `True`)
 
@@ -338,6 +339,8 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 - `prepare_pricing_discovery` step 2 → `configure_product_discovery_settings`
 - `prepare_pricing_discovery` step 3 → `configure_product_discovery_settings`
 - `prepare_pricing_discovery` step 4 → `configure_search_index`
+- `run_mfg_idempotency_tests` step 3 → `test_mfg_tax_idempotency`
+- `run_mfg_idempotency_tests` step 4 → `test_mfg_dro_idempotency`
 
 ### `mfg_aaf` (default: `False`)
 
@@ -369,11 +372,13 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 - `prepare_guidedselling` step 7 → `assign_permission_sets`
 - `prepare_guidedselling` step 8 → `insert_mfg_guidedselling_products_data`
 - `prepare_guidedselling` step 9 → `configure_search_index`
+- `run_mfg_idempotency_tests` step 6 → `test_mfg_guidedselling_products_idempotency`
 
 ### `mfg_rebates` (default: `False`)
 
 - `prepare_manufacturing` step 18 → `deploy_post_manufacturing_rebates`
 - `prepare_manufacturing` step 19 → `insert_mfg_rebates_data`
+- `run_mfg_idempotency_tests` step 5 → `test_mfg_rebates_idempotency`
 
 ### `payments` (default: `True`)
 
@@ -619,6 +624,7 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 - `run_qb_idempotency_tests` step 11 → `test_qb_tax_idempotency`
 - `run_q3_idempotency_tests` step 7 → `test_q3_tax_idempotency`
 - `run_q3_idempotency_tests` step 8 → `test_q3_billing_idempotency`
+- `run_mfg_idempotency_tests` step 3 → `test_mfg_tax_idempotency`
 
 ### `tso` (default: `False`)
 

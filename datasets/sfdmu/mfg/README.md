@@ -79,7 +79,15 @@ Payment terms load as Draft too. This deploy does not read them, but a build run
 
 ## Reloading
 
-Only `mfg-aaf` has an extract task (`extract_mfg_aaf_data`), and none has an idempotency task: to test a reload, load twice and compare the records.
+Six plans have an idempotency test, which loads the plan twice and fails when the second load adds records: `test_mfg_pcm_idempotency`,
+`test_mfg_pricing_idempotency`, `test_mfg_tax_idempotency`, `test_mfg_dro_idempotency`, `test_mfg_rebates_idempotency` and
+`test_mfg_guidedselling_products_idempotency`. The last plan only updates products, so its test can find rejected rows but never added records.
+`run_mfg_idempotency_tests` runs them in that order. Run it only on an org that already holds the data, with the flags that org was built
+with: with a plan's flags off it skips the tax, fulfillment, rebates or guided selling test and still passes. The tests write to the org, as any reload
+does, and compare record counts only, not values. `mfg-billing` and `mfg-aaf` have none: load them twice and compare the records.
+After the tests, run `refresh_dt_dro`, and `rebuild_search_index` if the org has a search index, as after any load of `mfg-dro` and
+`mfg-guidedselling-products` by hand.
+Only `mfg-aaf` has an extract task (`extract_mfg_aaf_data`).
 
 Loading a plan twice is safe only where every object matches existing records and overwrites nothing that a later step set.
 `mfg-pcm`, `mfg-pricing`, `mfg-tax`, `mfg-billing`, `mfg-dro`, `mfg-aaf`, `mfg-rebates` and `mfg-guidedselling-products` are: loaded again, they kept the same records and Ids, and
