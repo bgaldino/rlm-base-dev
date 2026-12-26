@@ -513,8 +513,8 @@ one it deliberately doesn't:
   **all internal users**. On a cold constraint solver, the first configuration-rules run redeploys
   the models as the running user, so a non-admin needs to see these rows. Pricing procedures and
   other Expression Sets stay Private, as does access for external (Experience Cloud) users.
-- Two criteria sharing rules in `unpackaged/post_guidedselling/sharingRules/`, deployed by
-  `prepare_guidedselling` step 2 when `guidedselling` is on, share guided selling with the public group
+- Two criteria sharing rules in `unpackaged/post_guidedselling_access/sharingRules/`, deployed by
+  `prepare_guidedselling` step 10 when `guidedselling` is on, share guided selling with the public group
   `RLM_Guided_Selling_Sellers`, Read. `RLM_Guided_Selling_Scripts_Read` covers the guided selling OmniScripts,
   and `RLM_Guided_Selling_Questions_Read` covers **every** `AssessmentQuestion`, because no field marks one as
   guided selling. Both objects are Private by default. The build adds only the sales rep persona user to the

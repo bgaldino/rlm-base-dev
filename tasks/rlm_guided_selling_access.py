@@ -137,8 +137,7 @@ class GrantGuidedSellingAccess(AssignOrgAccess):
             missing.append(f"the public group {group_name}")
         if missing:
             raise CommandException(f"The org does not have {', '.join(missing)}. Nothing was assigned. "
-                                   "A build deploys it with deploy_post_guidedselling. On an org already in use, deploy "
-                                   "only what unpackaged/post_guidedselling/README.md lists under Access for sellers.")
+                                   "Run deploy_post_guidedselling_access first.")
         return parts, absent
 
     def _holds(self, parts, user_id):

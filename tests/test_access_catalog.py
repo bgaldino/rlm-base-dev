@@ -997,10 +997,13 @@ class ShippedSetsTest(unittest.TestCase):
         RLM_Guided_Selling, which lets its holder edit products' answers, stays with the running user."""
         steps = list(self._build_steps())
         at = {name: [i for i, (task, _, _) in enumerate(steps) if task == name]
-              for name in ("deploy_post_guidedselling", "create_personas_sales_rep_user", "grant_guided_selling_access")}
-        self.assertEqual([len(v) for v in at.values()], [1, 1, 1])
-        step = at["grant_guided_selling_access"][0]
-        self.assertLess(max(at["deploy_post_guidedselling"] + at["create_personas_sales_rep_user"]), step)
+              for name in ("deploy_post_guidedselling", "deploy_post_guidedselling_access",
+                           "create_personas_sales_rep_user", "grant_guided_selling_access")}
+        self.assertEqual([len(v) for v in at.values()], [1, 1, 1, 1])
+        step, shipped = at["grant_guided_selling_access"][0], at["deploy_post_guidedselling_access"][0]
+        self.assertLess(max(shipped, *at["create_personas_sales_rep_user"]), step)
+        # The scripts first: the org refuses a rule on a value that no script in it has yet.
+        self.assertLess(at["deploy_post_guidedselling"][0], shipped)
         given = {}
         for i, (task, options, _) in enumerate(steps):
             own = (self.cci["tasks"].get(task) or {}).get("options") or {}
@@ -1019,6 +1022,8 @@ class ShippedSetsTest(unittest.TestCase):
             flags = dict(zip(names, values))
             self.assertEqual(runs(step, flags), all(flags[n] for n in needed), flags)
             if runs(step, flags):
+                self.assertTrue(runs(shipped, flags), flags)
+            if runs(shipped, flags):
                 self.assertTrue(runs(at["deploy_post_guidedselling"][0], flags), flags)
 
     def test_the_build_support_bundle_deploys_on_every_build_and_post_utils_once(self):

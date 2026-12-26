@@ -496,6 +496,7 @@ Create Self-Service Billing Portal community and optionally deploy site content.
 8. **task** `insert_mfg_guidedselling_products_data`  `when: project_config.project__custom__mfg_guidedselling`
 9. **task** `configure_search_index`  `when: project_config.project__custom__mfg_guidedselling`
    - `path`: `datasets/search_index/mfg_guidedselling.json`
+10. **task** `deploy_post_guidedselling_access`  `when: project_config.project__custom__guidedselling`
 
 ---
 

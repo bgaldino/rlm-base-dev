@@ -20,8 +20,8 @@ An administrator can run the scripts after the build. A seller needs four things
 |---|---|
 | A seat of the license `OmniStudioDesigner` (its label is "OmniStudio") | `OmniStudioExecution` needs it |
 | The permission set `OmniStudioExecution` (label "Omnistudio User"), which comes with the org | Runs OmniScripts |
-| The permission set `RLM_Guided_Selling_Seller`, from this bundle | Reads the compiled script and the script player's settings |
-| Membership of the public group `RLM_Guided_Selling_Sellers`, from this bundle | Two sharing rules give the group Read on the guided selling scripts and on the assessment questions, both private by default |
+| The permission set `RLM_Guided_Selling_Seller`, from `unpackaged/post_guidedselling_access` | Reads the compiled script and the script player's settings |
+| Membership of the public group `RLM_Guided_Selling_Sellers`, from the same bundle | Its two sharing rules give the group Read on the guided selling scripts and on the assessment questions, both private by default |
 
 With `personas` and `guidedselling` on, `prepare_personas` step 19 (`grant_guided_selling_access`) gives all four to the build's sales rep user in one request. When the org has no free seat, or lacks the license or the platform's set, it gives nothing, logs a warning and passes, and **Guide Me** tells that user "No guidance is available yet". Free a seat and run it again. It writes nothing for a user who already has all four.
 
@@ -33,11 +33,13 @@ cci task run grant_guided_selling_access --org <cci_alias> -o user_alias <alias>
 
 The user also needs the quote and product access that `RLM_Sales_Representative` and `RLM_QuantumBit_Sales_Representative` give the build's sales rep.
 
-On an org built before this was added, deploy the group, the rules and the set first, then run the task:
+On an org built before this was added, deploy the group, the rules and the set first, then run the task. This deploy leaves your scripts and questions as they are:
 
 ```bash
-sf project deploy start --source-dir unpackaged/post_guidedselling/groups --source-dir unpackaged/post_guidedselling/sharingRules --source-dir unpackaged/post_guidedselling/permissionsets/RLM_Guided_Selling_Seller.permissionset-meta.xml --target-org <sf_alias>
+cci task run deploy_post_guidedselling_access --org <cci_alias>
 ```
+
+The access is a bundle of its own because an org refuses a sharing rule on a script type or usage type that no script in it has yet ("Picklist value does not exist"). Deploy the scripts first.
 
 **Products also need product search.** With `index_and_search` off, the default, the scripts open and save the answers but find no product, for an administrator too.
 

@@ -3,7 +3,7 @@
 > **Auto-generated** by `scripts/ai/generate_cci_reference.py` from `cumulusci.yml`.  
 > Do not edit manually — re-run the script after changing `cumulusci.yml`.
 
-**325 tasks** across **8 groups**.
+**326 tasks** across **8 groups**.
 
 **Options** lists the defaults `cumulusci.yml` sets. Every option a task takes, and which are required: `cci task info <task>`.
 
@@ -945,7 +945,7 @@
 
 ## Revenue Lifecycle Management
 
-*231 task(s)*
+*232 task(s)*
 
 ### `activate_agents`
 
@@ -2058,6 +2058,18 @@
 **Options:**
 
 - `path`: `unpackaged/post_guidedselling`
+
+---
+
+### `deploy_post_guidedselling_access`
+
+**Description:** Deploy what gives sellers access to guided selling (unpackaged/post_guidedselling_access): a public group, two sharing rules and a permission set. Run after deploy_post_guidedselling, then run grant_guided_selling_access for each seller.
+
+**Class:** `cumulusci.tasks.salesforce.Deploy`
+
+**Options:**
+
+- `path`: `unpackaged/post_guidedselling_access`
 
 ---
 

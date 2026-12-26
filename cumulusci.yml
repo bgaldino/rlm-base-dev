@@ -272,7 +272,7 @@ project:
 
     ps_guidedselling_persona: &ps_guidedselling_persona
       # What the salesrep persona needs to run guided selling: the platform's set, which needs an
-      # OmniStudioDesigner seat, and the seller set deployed with unpackaged/post_guidedselling.
+      # OmniStudioDesigner seat, and the seller set deployed with unpackaged/post_guidedselling_access.
       # Assigned only by grant_guided_selling_access, together with that seat and the public group.
       - OmniStudioExecution
       - RLM_Guided_Selling_Seller
@@ -1891,6 +1891,15 @@ tasks:
     class_path: cumulusci.tasks.salesforce.Deploy
     options:
       path: unpackaged/post_guidedselling
+
+  deploy_post_guidedselling_access:
+    group: Revenue Lifecycle Management
+    description: >
+      Deploy what gives sellers access to guided selling (unpackaged/post_guidedselling_access): a public group, two
+      sharing rules and a permission set. Run after deploy_post_guidedselling, then run grant_guided_selling_access for each seller.
+    class_path: cumulusci.tasks.salesforce.Deploy
+    options:
+      path: unpackaged/post_guidedselling_access
 
   deploy_post_manufacturing_guidedselling:
     group: Revenue Lifecycle Management
@@ -5739,6 +5748,11 @@ flows:
         when: project_config.project__custom__mfg_guidedselling
         options:
           path: datasets/search_index/mfg_guidedselling.json
+      10:
+        # A deploy of its own, after step 2: the org refuses a sharing rule on a script type or
+        # usage type that no script in it has yet, and one deploy handles the rules first.
+        task: deploy_post_guidedselling_access
+        when: project_config.project__custom__guidedselling
 
   prepare_analytics:
     group: Revenue Lifecycle Management
@@ -6068,7 +6082,7 @@ flows:
         #
         # Gated on guidedselling, which gates the bundle that ships the set, the group and the
         # sharing rules. The flags are checked, not whether they landed: running prepare_personas
-        # on its own needs deploy_post_guidedselling run first (prepare_rlm_org runs it in
+        # on its own needs prepare_guidedselling's deploys run first (prepare_rlm_org runs them in
         # prepare_guidedselling, before prepare_personas).
         task: grant_guided_selling_access
         when: project_config.project__custom__personas and project_config.project__custom__guidedselling

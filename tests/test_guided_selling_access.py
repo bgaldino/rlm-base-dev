@@ -2,7 +2,7 @@
 
     python tests/test_guided_selling_access.py
 
-The task against a faked org, and the files post_guidedselling ships for sellers: the public group, the two
+The task against a faked org, and the files post_guidedselling_access ships for sellers: the public group, the two
 sharing rules and the seller's permission set. No org, no network. The flow step is checked in
 tests/test_access_catalog.py.
 """
@@ -22,7 +22,8 @@ sys.path.insert(0, str(REPO))
 
 from tasks import rlm_guided_selling_access as gs  # noqa: E402
 
-BUNDLE = REPO / "unpackaged" / "post_guidedselling"
+BUNDLE = REPO / "unpackaged" / "post_guidedselling_access"
+QB_BUNDLE = REPO / "unpackaged" / "post_guidedselling"
 MFG_BUNDLE = REPO / "unpackaged" / "post_manufacturing_guidedselling"
 GROUP = "RLM_Guided_Selling_Sellers"
 SELLER_SET = "RLM_Guided_Selling_Seller"
@@ -261,7 +262,7 @@ def _file(path):
 
 
 class ShippedFilesTest(unittest.TestCase):
-    """The group, the two rules and the seller's set that post_guidedselling ships."""
+    """The group, the two rules and the seller's set that post_guidedselling_access ships."""
 
     def _rule(self, name):
         rules = _file(BUNDLE / "sharingRules" / f"{name}.sharingRules-meta.xml")
@@ -294,7 +295,7 @@ class ShippedFilesTest(unittest.TestCase):
     def test_every_script_and_question_of_both_bundles_meets_its_rule(self):
         """A script the rule misses is not listed for the seller; a question it misses loses its answer silently."""
         scripts, questions = self._rule("OmniProcess"), self._rule("AssessmentQuestion")
-        for bundle in (BUNDLE, MFG_BUNDLE):
+        for bundle in (QB_BUNDLE, MFG_BUNDLE):
             for folder, rule, fields in (
                     ("omniScripts", scripts, {"DiscoveryFrameworkUsageType": "discoveryFrameworkUsageType", "Type": "type"}),
                     ("AssessmentQuestions", questions, {"DeveloperName": "developerName"})):
@@ -306,6 +307,17 @@ class ShippedFilesTest(unittest.TestCase):
                     with self.subTest(file=path.name):
                         self.assertTrue(self._matches(rule, values), values)
         self.assertFalse(self._matches(scripts, {"DiscoveryFrameworkUsageType": "Default", "Type": "Other"}))
+
+    def test_the_rules_ship_apart_from_the_scripts_whose_values_they_name(self):
+        """In one deploy the org refuses them ("Picklist value does not exist"), and the whole bundle with them:
+        sharing rules deploy before OmniScripts, and these values exist only once a script has them."""
+        for bundle in (QB_BUNDLE, MFG_BUNDLE):
+            self.assertEqual(list(bundle.rglob("*.sharingRules-meta.xml")), [], bundle.name)
+        self.assertEqual(sorted(p.name for p in BUNDLE.iterdir()), ["groups", "permissionsets", "sharingRules"])
+        used = [_file(p) for p in (QB_BUNDLE / "omniScripts").glob("*-meta.xml")]
+        for item in self._rule("OmniProcess")["criteriaItems"]:
+            tag = item["field"][0][0].lower() + item["field"][0][1:]
+            self.assertIn(item["value"], [script.get(tag) for script in used], "a value the scripts bring")
 
     def test_the_sellers_set_reads_what_a_script_needs_and_nothing_else(self):
         body = _file(BUNDLE / "permissionsets" / f"{SELLER_SET}.permissionset-meta.xml")

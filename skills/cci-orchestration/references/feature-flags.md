@@ -40,7 +40,7 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 | `docgen` | `True` | 11 flow step(s) |
 | `dro` | `True` | 15 flow step(s) |
 | `einstein` | `True` | 3 flow step(s) |
-| `guidedselling` | `True` | 6 flow step(s) |
+| `guidedselling` | `True` | 7 flow step(s) |
 | `index_and_search` | `False` | 1 flow step(s) |
 | `large_stx` | `False` | 6 flow step(s) |
 | `mcp` | `False` | 4 flow step(s) |
@@ -289,6 +289,7 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 - `prepare_guidedselling` step 3 → `assign_permission_sets`
 - `prepare_guidedselling` step 4 → `insert_qb_guidedselling_products_data`
 - `prepare_guidedselling` step 5 → `configure_search_index`
+- `prepare_guidedselling` step 10 → `deploy_post_guidedselling_access`
 - `prepare_personas` step 19 → `grant_guided_selling_access`
 
 ### `index_and_search` (default: `False`)
