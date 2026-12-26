@@ -94,7 +94,7 @@ Runtime errors [Platform behaviour, traced]: Advanced supports line scope only (
 
 None (no `PromotionExecution`, `GPMPromotionExecution` or `AdvancedPromotionExecution`
 step in the shipped procedures). Discover live:
-`python scripts/expression_sets/describe_expression_set.py --target-org <sf_alias> --developer-name <name> --params`
+`python3 skills/expression-sets/scripts/describe_expression_set.py --target-org <sf_alias> --developer-name <name> --params`
 
 ## Verify
 

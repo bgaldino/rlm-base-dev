@@ -338,7 +338,7 @@ def build_rules() -> list[Rule]:
             name="python",
             probe='API_VERSION = "v{ver}"',
             description="Python defaults/fallbacks (any vNN.0 literal; floors untouched)",
-            roots=("tasks", "scripts", "robot"),
+            roots=("tasks", "scripts", "robot", "skills"),
             suffixes=(".py",),
             # Any two-digit version, for the reason spelled out on
             # python-service-path below: this rule used to be capped at 6[67],
@@ -374,7 +374,7 @@ def build_rules() -> list[Rule]:
             name="python-service-path",
             probe='url = "/services/data/v{ver}/sobjects/Account"',
             description="Hardcoded /services/data/vNN.0/ paths embedded in Python strings",
-            roots=("tasks", "scripts", "robot"),
+            roots=("tasks", "scripts", "robot", "skills"),
             suffixes=(".py",),
             # The "python" rule above requires the version to be the *entire*
             # quoted literal, so a version embedded in a longer string is

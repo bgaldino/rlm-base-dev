@@ -109,15 +109,15 @@ Before you plan a change:
 
 ```bash
 # Every pricing procedure; --versions marks the [ACTIVE] one
-python scripts/expression_sets/list_expression_sets.py --target-org <sf_alias> \
+python3 skills/expression-sets/scripts/list_expression_sets.py --target-org <sf_alias> \
     --type PricingProcedure --versions
 
 # The step tree in execution order. Add --params only to read parameters (about 5x the output)
-python scripts/expression_sets/describe_expression_set.py --target-org <sf_alias> \
+python3 skills/expression-sets/scripts/describe_expression_set.py --target-org <sf_alias> \
     --developer-name <PRICING_PROCEDURE>
 
 # Who writes and who reads a tag
-python scripts/expression_sets/trace_expression_set.py --target-org <sf_alias> \
+python3 skills/expression-sets/scripts/trace_expression_set.py --target-org <sf_alias> \
     --developer-name <PRICING_PROCEDURE> --variable <Tag>
 ```
 
@@ -232,8 +232,8 @@ read-back. Simulate reads the procedure; only a priced record proves what was st
   deploy or a record update [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build], and none for a
   Builder clone [inferred]; an overlay's or import's Connect reactivation is asynchronous, so use
   `expression-sets` -> **Org read-back**. Run
-  `python scripts/expression_sets/list_expression_sets.py --target-org <sf_alias_or_username> --developer-name <procedure> --versions`
-  and `python scripts/expression_sets/describe_expression_set.py --target-org <sf_alias_or_username> --developer-name <procedure> --params`.
+  `python3 skills/expression-sets/scripts/list_expression_sets.py --target-org <sf_alias_or_username> --developer-name <procedure> --versions`
+  and `python3 skills/expression-sets/scripts/describe_expression_set.py --target-org <sf_alias_or_username> --developer-name <procedure> --params`.
   The version you meant exists and the one meant to run is Active, and its step order and
   lookup parameters equal the clone, overlay or metadata you applied. A version you meant to run that
   deployed but is not the executing one is a failure; an Inactive N+1 deploy or a Draft version is not

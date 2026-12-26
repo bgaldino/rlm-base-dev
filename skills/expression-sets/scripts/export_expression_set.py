@@ -27,13 +27,13 @@ options, no ``sf`` CLI, or no connection or sign-in to the org.
 Usage
 -----
     # faithful snapshot to a file
-    python scripts/expression_sets/export_expression_set.py \
+    python3 "<skill_dir>/scripts/export_expression_set.py" \
         --target-org rlm-base__beta \
         --developer-name RLM_DefaultPricingProcedure \
         --out /tmp/pricing.json
 
     # import-ready (stripped + HTML-unescaped) to stdout
-    python scripts/expression_sets/export_expression_set.py \
+    python3 "<skill_dir>/scripts/export_expression_set.py" \
         --target-org rlm-base__beta \
         --developer-name RLM_DefaultPricingProcedure --for-import
 """
@@ -43,27 +43,33 @@ import json
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from scripts.expression_sets._client import (  # noqa: E402
-    CONNECT_BASE,
-    DEFAULT_API_VERSION,
-    ExpressionSetClientError,
-    Transport,
-    connect_get,
-    eprint,
-    exit_code,
-)
-from scripts.expression_sets._options import OneOrg  # noqa: E402
-from scripts.expression_sets._payload import (  # noqa: E402
-    normalize_html_entities,
-    strip_readonly_fields,
-)
-from scripts.expression_sets._resolve import (  # noqa: E402
-    ResolveError,
-    resolve_definition_id,
-    resolve_expression_set_id,
-)
-from scripts.expression_sets._tooling import capture_labels  # noqa: E402
+HERE = Path(__file__).resolve().parent
+sys.path[:0] = [str(HERE), str(HERE / "_shared")]
+_no_bytecode = sys.dont_write_bytecode
+sys.dont_write_bytecode = True  # a run leaves no __pycache__ in the skill's folder
+try:
+    from expression_sets._client import (  # noqa: E402
+        CONNECT_BASE,
+        DEFAULT_API_VERSION,
+        ExpressionSetClientError,
+        Transport,
+        connect_get,
+        eprint,
+        exit_code,
+    )
+    from expression_sets._options import OneOrg  # noqa: E402
+    from expression_sets._payload import (  # noqa: E402
+        normalize_html_entities,
+        strip_readonly_fields,
+    )
+    from expression_sets._resolve import (  # noqa: E402
+        ResolveError,
+        resolve_definition_id,
+        resolve_expression_set_id,
+    )
+    from expression_sets._tooling import capture_labels  # noqa: E402
+finally:
+    sys.dont_write_bytecode = _no_bytecode
 
 
 def fetch_definition(es_id, target_org, api_version):

@@ -56,12 +56,12 @@ sign-in to the org. A connection or sign-in lost after a write was sent gives 1.
 Usage
 -----
     # read the formula the executing version runs
-    python scripts/expression_sets/set_step_formula.py --target-org rlm-base__beta \\
+    python3 "<skill_dir>/scripts/set_step_formula.py" --target-org rlm-base__beta \\
         --expression-set RLM_DefaultPricingProcedure \\
         --parent-step Applyupliftstorampedsubscriptionsitemsduringamendment --show
 
     # preview, then apply, a new formula
-    python scripts/expression_sets/set_step_formula.py --target-org rlm-base__beta \\
+    python3 "<skill_dir>/scripts/set_step_formula.py" --target-org rlm-base__beta \\
         --expression-set RLM_MyClone --step Calculatetotalcostandmargin \\
         --formula 'ItemUnitCost__std * LineItemQuantity' [--confirm]
 """
@@ -73,34 +73,40 @@ from copy import deepcopy
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from scripts.expression_sets._client import (  # noqa: E402
-    DEFAULT_API_VERSION,
-    ExpressionSetClientError,
-    Transport,
-    eprint,
-    exit_code,
-    soql_literal,
-)
-from scripts.expression_sets._lifecycle import LifecycleEngine, LifecycleError  # noqa: E402
-from scripts.expression_sets._guards import (  # noqa: E402
-    executing_version,
-    null_rank_reactivation_refusal,
-    rank_order_warning,
-)
-from scripts.expression_sets._options import OneOrg  # noqa: E402
-from scripts.expression_sets._resolve import (  # noqa: E402
-    ResolveError,
-    list_versions,
-    resolve_definition_id,
-    resolve_expression_set_id,
-)
-from scripts.expression_sets._tooling import (  # noqa: E402
-    ToolingError,
-    fetch_metadata,
-    patch_metadata,
-    resolve_esdv,
-)
+HERE = Path(__file__).resolve().parent
+sys.path[:0] = [str(HERE), str(HERE / "_shared")]
+_no_bytecode = sys.dont_write_bytecode
+sys.dont_write_bytecode = True  # a run leaves no __pycache__ in the skill's folder
+try:
+    from expression_sets._client import (  # noqa: E402
+        DEFAULT_API_VERSION,
+        ExpressionSetClientError,
+        Transport,
+        eprint,
+        exit_code,
+        soql_literal,
+    )
+    from expression_sets._lifecycle import LifecycleEngine, LifecycleError  # noqa: E402
+    from expression_sets._guards import (  # noqa: E402
+        executing_version,
+        null_rank_reactivation_refusal,
+        rank_order_warning,
+    )
+    from expression_sets._options import OneOrg  # noqa: E402
+    from expression_sets._resolve import (  # noqa: E402
+        ResolveError,
+        list_versions,
+        resolve_definition_id,
+        resolve_expression_set_id,
+    )
+    from expression_sets._tooling import (  # noqa: E402
+        ToolingError,
+        fetch_metadata,
+        patch_metadata,
+        resolve_esdv,
+    )
+finally:
+    sys.dont_write_bytecode = _no_bytecode
 
 
 class StepFormulaError(RuntimeError):

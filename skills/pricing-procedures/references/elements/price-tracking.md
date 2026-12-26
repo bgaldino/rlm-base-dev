@@ -97,7 +97,7 @@ Decision table work: `../../../decision-tables/SKILL.md`.
 ## Shipped in this repo (snapshot)
 
 None. Discover live:
-`python scripts/expression_sets/describe_expression_set.py --target-org <sf_alias> --developer-name <name> --params`
+`python3 skills/expression-sets/scripts/describe_expression_set.py --target-org <sf_alias> --developer-name <name> --params`
 
 ## Verify
 
@@ -182,7 +182,7 @@ None. Discover live:
     cause is [inferred] from these orgs. Check which of the two is active and pass it.
     `skipDiscovery` true was tried on one One Time line only. Skipping discovery also skips the procedure that gathers the products and assets for derived price [Help], so a line with a derived price could lose it with no error [inferred].
   - **Turning tracking on changed none of this.** On the org in the first column, all five calls gave the same results,
-    the two failures included, right after minimum tracking was turned on. `scripts/expression_sets/run_headless_pricing.py`,
+    the two failures included, right after minimum tracking was turned on. `skills/expression-sets/scripts/run_headless_pricing.py`,
     which sends `skipDiscovery` true, priced the line, and a quantity change saved in the line editor priced the quote.
     The five calls gave the same results once more after tracking was turned off again.
     That org already had the active Salesforce discovery procedure, and turning tracking on created no other

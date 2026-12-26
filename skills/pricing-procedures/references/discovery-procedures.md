@@ -190,7 +190,7 @@ are in the article, not reproduced here).
 | `RLM_DefaultRatingDiscoveryProcedure` | rating discovery (not pricing) | out of scope |
 
 Discover live state:
-`python scripts/expression_sets/describe_expression_set.py --target-org <sf_alias> --developer-name <name> --params`
+`python3 skills/expression-sets/scripts/describe_expression_set.py --target-org <sf_alias> --developer-name <name> --params`
 
 ## Verify
 

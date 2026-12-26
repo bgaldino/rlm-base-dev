@@ -135,7 +135,7 @@ Cost = `RLM_CostBookEntries`. Seq is within the parent (or top level).
 | RLM_ProductDiscoveryPricingProcedure | `PriceBookEntries` | 2 | top level | PBE v2 | false | `UnitPrice` |
 
 `RLM_Price_Distribution_Procedure` has no `ListPrice` step. Snapshot. Discover with
-`python scripts/expression_sets/describe_expression_set.py --target-org <sf_alias> --developer-name <name> --params`
+`python3 skills/expression-sets/scripts/describe_expression_set.py --target-org <sf_alias> --developer-name <name> --params`
 
 ## Verify
 

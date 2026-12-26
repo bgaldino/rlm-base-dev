@@ -51,6 +51,7 @@ carries HTML entities (i.e. un-normalized GET output). Pass
 """
 import html
 import json
+import sys
 import tempfile
 import time
 from copy import deepcopy
@@ -81,15 +82,16 @@ from tasks.expression_set_schema import (
     validate_overlay,
     validate_overlay_against_definition,
 )
-# Stdlib-only modules shared with the standalone toolkit (no CumulusCI import): the
+# Stdlib-only modules shared with the expression-sets skill's commands (no CumulusCI import): the
 # version guards and the one deactivate → mutate → recover engine.
-from scripts.expression_sets._engine import (
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "skills" / "expression-sets" / "scripts"))
+from expression_sets._engine import (  # noqa: E402
     ROW_LOCK,
     ROW_LOCK_ATTEMPTS,
     LifecycleCore,
     row_lock_backoff,
 )
-from scripts.expression_sets._guards import (
+from expression_sets._guards import (  # noqa: E402
     NO_ACTIVATION_CCI_APPLY,
     NO_ACTIVATION_CCI_IMPORT,
     VERSION_FIELDS,
@@ -457,7 +459,7 @@ class ExpressionSetConnectBase(BaseSalesforceTask):
         The field is immutable once set: if it already holds a value, this only
         raises on a conflict (before _run_connect_mutation deactivates anything)
         and never rewrites it. The logic is the shared engine's
-        (``scripts/expression_sets/_engine.py``).
+        (``_engine.py`` in the expression-sets skill).
         """
         self._lifecycle(dry_run).ensure_resource_initialization_type_impl(es_id, desired)
 
@@ -692,7 +694,7 @@ class ExpressionSetConnectBase(BaseSalesforceTask):
         when both happen) so the caller surfaces it.
 
         The state machine is the shared engine's
-        (``scripts/expression_sets/_engine.py``, ``LifecycleCore.run_mutation``);
+        (``_engine.py`` in the expression-sets skill, ``LifecycleCore.run_mutation``);
         it reaches the org through this task's methods (see ``_TaskLifecycle``).
         """
         self._lifecycle(dry_run).run_mutation(
@@ -708,7 +710,7 @@ class ExpressionSetConnectBase(BaseSalesforceTask):
     # live only on the Tooling ExpressionSetDefinitionVersion
     # Metadata.steps[].label, so the Connect mutators snapshot them before the
     # PATCH and write them back afterwards (wired in _run_connect_mutation).
-    # scripts/expression_sets/_tooling.py is the standalone toolkit's copy.
+    # The expression-sets skill's _tooling.py is the standalone toolkit's copy.
 
     _ESDV_SOBJECT = "ExpressionSetDefinitionVersion"
 

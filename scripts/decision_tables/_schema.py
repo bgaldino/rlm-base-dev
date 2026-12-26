@@ -111,7 +111,7 @@ SETUP_OBJECT_PREFIXES = {
 
 
 # --------------------------------------------------------------------------- #
-# ValidationResult (mirrors scripts/expression_sets/_schema.py)
+# ValidationResult (mirrors the expression-sets skill's _schema.py)
 # --------------------------------------------------------------------------- #
 
 class Severity(Enum):

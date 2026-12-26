@@ -11,22 +11,30 @@ Auth is delegated to the **`sf` CLI** (`sf api request rest --target-org …`), 
 **SF CLI alias** (e.g. `rlm-base__beta`), **never** the CCI alias.
 Pinned to Release 264 / API v68.0.
 
-Full guidance lives in the **expression-sets skill**:
-`skills/expression-sets/SKILL.md` (+ `authoring-and-overlays.md`,
-`metadata-vs-connect.md`), with the exhaustive object/ID/enum/error reference in
-`docs/references/expression-set-connect-api-reference.md`.
+The commands are in this skill's `scripts/` folder and need Python 3.10 or later and the `sf` CLI, no clone.
+`<skill_dir>` in an example is the folder that holds the skill's `SKILL.md`. What to use when is in
+[`SKILL.md`](../SKILL.md), [`authoring-and-overlays.md`](authoring-and-overlays.md) and
+[`metadata-vs-connect.md`](metadata-vs-connect.md); the exhaustive object/ID/enum/error reference is
+`docs/references/expression-set-connect-api-reference.md` in the repository.
 
 ## Independent of CumulusCI
 
 This package imports **nothing** from `tasks/`; the toolkit is its own program over
-the `sf` CLI. Two modules are shared with the CCI task
-`tasks/rlm_expression_set_connect.py`, which imports them (both are stdlib-only, no
-CumulusCI): `_engine.py`, the one deactivate → mutate → recover state machine both
-sides run, and `_guards.py`, so both importers apply one multi-version rule.
+the `sf` CLI. Its modules are the package `skills/expression-sets/scripts/expression_sets/`. Two CCI tasks
+import some of them (all are stdlib-only, no CumulusCI), so a change to one of these
+changes the build too:
+
+| Module | `tasks/rlm_expression_set_connect.py` | `tasks/rlm_deploy_expression_sets.py` |
+|---|---|---|
+| `_engine.py` | the one deactivate → mutate → recover state machine that both sides run | - |
+| `_guards.py` | one multi-version rule for both importers | which version executes, and the paths in the commands it prints |
+| `_overlay.py` | - | merges the approval steps into the procedure it deploys |
+| `_schema.py` | - | checks that overlay first |
+
 Everything else is separate; the validator is **vendored** here as `_schema.py` (a
 mirror of `tasks/expression_set_schema.py`) rather than imported.
 
-**Known, deliberate differences between the two adapters.** The engine runs the same
+**Known, deliberate differences between the toolkit and the Connect task.** The engine runs the same
 state machine for both, but two behaviours differ by design:
 
 - **Failure recovery for a non-definition mutation.** The toolkit's Tooling
@@ -81,13 +89,13 @@ exploration and updates on a **disposable clone**, never a shipped procedure
 | `relabel_expression_set.py` | **Mutates** | Set readable step **labels** via the Tooling `Metadata` PATCH (the ONLY place labels live — Connect has no `label` and clobbers it on every PATCH). Label source: `--auto` (lossy derive for drift steps), `--labels-file` (`{name: label}` JSON), `--set NAME=LABEL` (repeatable), or **`--from-metadata <file>`** (read the authoritative `{name: label}` map straight from a `*.expressionSetDefinition-meta.xml` — the source-controlled `force-app/…/expressionSetDefinition/` files, or a target-org retrieve). Runs the same deactivate→PATCH→reactivate lifecycle. The Connect mutators now auto-restore labels, so this is mainly for a manual fix or a bulk relabel from the repo XML. |
 | `delete_expression_set.py` | **Destructive** | Delete a whole set (Connect DELETE + cascade) or one version (`--version`). `--confirm` REQUIRED (absence of `--confirm` IS the preview). |
 
-**Shared modules (imported by the CLIs, not run directly):**
+**Shared modules (in that package, imported by the CLIs, not run directly):**
 
 | Module | Purpose |
 |--------|---------|
-| `_client.py` | The toolkit's `sf api request rest` calls, sent by `scripts/sf_rest.py`; Connect base `connect/business-rules/expression-set/{9QL}`; SOQL with `nextRecordsUrl` paging; the injectable `Transport` seam (binds `target_org` / `api_version` / `dry_run` / `logger`, short-circuits mutating verbs under dry-run). |
+| `_client.py` | The toolkit's `sf api request rest` calls, sent by `_shared/sf_rest.py` (a generated copy of the repository's `scripts/sf_rest.py`); Connect base `connect/business-rules/expression-set/{9QL}`; SOQL with `nextRecordsUrl` paging; the injectable `Transport` seam (binds `target_org` / `api_version` / `dry_run` / `logger`, short-circuits mutating verbs under dry-run). |
 | `_resolve.py` | api-name → `ExpressionSetDefinition` (9QA) / `ExpressionSet` (9QL) / `ExpressionSetVersion`. The mutators' default version (`resolve_version_by_es_id`) is the executing one from `_guards.executing_version` (then the highest-numbered active, then the highest-numbered), with a warning when several are active. |
-| `_guards.py` | Pure, stdlib-only version guards, also imported by the CCI task: `executing_version` (the highest `Rank` among active versions whose date window covers now; earliest created among null Ranks; measured on 264), `rank_order_warning`, `target_version_warning`, `VERSION_FIELDS` (the fields every caller selects for it), `import_target_refusal` (the measured multi-version import rule), `version_name_collision_refusal` and `other_active_versions_refusal` (the overlay's multi-version refusals), and `null_rank_reactivation_refusal` / `null_rank_delete_refusal` (a version with no Rank cannot be reactivated). |
+| `_guards.py` | Pure, stdlib-only version guards, also imported by the two CCI tasks: `executing_version` (the highest `Rank` among active versions whose date window covers now; earliest created among null Ranks; measured on 264), `rank_order_warning`, `target_version_warning`, `VERSION_FIELDS` (the fields every caller selects for it), `import_target_refusal` (the measured multi-version import rule), `version_name_collision_refusal` and `other_active_versions_refusal` (the overlay's multi-version refusals), and `null_rank_reactivation_refusal` / `null_rank_delete_refusal` (a version with no Rank cannot be reactivated). |
 | `_schema.py` | **Vendored** validator + enums (mirror of `tasks/expression_set_schema.py`): `validate_definition` / `validate_overlay` / `validate_overlay_against_definition`, `_step_variable_refs` / `_step_all_refs`, `_is_custom_ref`, `INTERFACE_SOURCE_TYPES` / `USAGE_TYPES`. Stdlib-only. |
 | `_payload.py` | Verb-specific field rules (strip top-level `id`; keep-and-rewrite vs strip version `id`); HTML-entity normalization (`unescape_value` / `normalize_html_entities`). Pure. |
 | `_overlay.py` | Declarative step / variable merge (`add_steps` / `remove_steps` / `update_steps` / `reorder_steps` / `add_variables` / `remove_variables` / `renumber_top_level_steps`) + `overlay_labels` (harvest the `{name: label}` map an overlay carries — top-level `labels` block and/or per-`addSteps` or `updateSteps` `label`, per-step wins) + `OVERLAY_ONLY_STEP_KEYS` (`placement` / `label` — stripped from a step before the Connect send). Pure. |
@@ -96,7 +104,7 @@ exploration and updates on a **disposable clone**, never a shipped procedure
 | `_engine.py` | `LifecycleCore`, the one deactivate → mutate → recover state machine, shared with the CCI task: the `ProcedurePlanDefinitionVersion` cascade (with rollback), version-state transitions and polling, `ResourceInitializationType` alignment, failure recovery with the health report, and delete-with-rollback. Stdlib-only; an adapter supplies I/O, logging, the error class and the dry-run style. A failed PATCH leaves the version **DEACTIVATED** and re-raises (never reactivated over a half-mutated definition). |
 | `_lifecycle.py` | `LifecycleEngine`, the toolkit's adapter over `_engine.LifecycleCore`: every call on the `Transport` seam, `LifecycleError`, the transport's dry-run, plus the Connect GET/PATCH/POST/DELETE. Drives both the Connect and the Tooling-`Metadata` (relabel, `set_step_formula`) mutations. |
 
-**Tests:** `tests/test_expression_sets_toolkit.py` — offline unit tests (no org,
+**Tests (in the repository):** `tests/test_expression_sets_toolkit.py` — offline unit tests (no org,
 no `sf`, no pytest) for `_graph` / `_payload` / `_overlay` / `_tooling` (incl. the
 label-preservation trio `capture_labels` / `relabel_version` /
 `restore_labels_after_clobber`, `labels_from_metadata_xml`, and `overlay_labels`) /
@@ -111,38 +119,38 @@ label-preservation trio `capture_labels` / `relabel_version` /
 ORG=rlm-base__beta
 
 # 1. See what's in the org, grouped by Revenue Cloud type.
-python scripts/expression_sets/list_expression_sets.py --target-org $ORG
+python3 "<skill_dir>/scripts/list_expression_sets.py" --target-org $ORG
 
 # 2. Export a procedure to a local JSON file (import-ready).
 #    Works for Pricing, Rating, RatingDiscovery, Qualification procedures.
-python scripts/expression_sets/export_expression_set.py --target-org $ORG \
+python3 "<skill_dir>/scripts/export_expression_set.py" --target-org $ORG \
     --developer-name RLM_DefaultPricingProcedure --for-import --out /tmp/pp.json
 
 # 2b. Export a Rating procedure (same toolkit, same flags).
-python scripts/expression_sets/export_expression_set.py --target-org $ORG \
+python3 "<skill_dir>/scripts/export_expression_set.py" --target-org $ORG \
     --developer-name RLM_DefaultRatingProcedure --for-import --out /tmp/rating.json
 
 # 3. Trace a variable — who produces it, who consumes it (safe-removal view).
-python scripts/expression_sets/trace_expression_set.py --target-org $ORG \
+python3 "<skill_dir>/scripts/trace_expression_set.py" --target-org $ORG \
     --developer-name RLM_DefaultPricingProcedure --variable NetUnitPrice
 
 # 3a. Trace orphans (consumed-with-no-producer, candidate for removal).
-python scripts/expression_sets/trace_expression_set.py --target-org $ORG \
+python3 "<skill_dir>/scripts/trace_expression_set.py" --target-org $ORG \
     --developer-name RLM_DefaultRatingProcedure --orphans
 
 # 3b. Draw it — a Mermaid dependency diagram (scope-colored) or execution-flow
 #     chart. --out writes a .mmd file; --step scopes the deps view to one step.
-python scripts/expression_sets/trace_expression_set.py --target-org $ORG \
+python3 "<skill_dir>/scripts/trace_expression_set.py" --target-org $ORG \
     --developer-name RLM_DefaultPricingProcedure --mermaid deps \
     --out /tmp/pricing.deps.mmd
 
 # 4. Slice a step into a validated overlay (three scopes pre-classified).
-python scripts/expression_sets/export_expression_set_overlay.py --target-org $ORG \
+python3 "<skill_dir>/scripts/export_expression_set_overlay.py" --target-org $ORG \
     --developer-name RLM_DefaultPricingProcedure --step "Apply Discount" \
     --out /tmp/apply_discount.overlay.json
 
 # 5. Preview applying that overlay to a DISPOSABLE CLONE (no --confirm = no write).
-python scripts/expression_sets/apply_expression_set_overlay.py --target-org $ORG \
+python3 "<skill_dir>/scripts/apply_expression_set_overlay.py" --target-org $ORG \
     --expression-set RLM_MyClone --overlay /tmp/apply_discount.overlay.json
 
 # 6. Apply it for real. Step labels are auto-preserved: the surviving steps' labels
@@ -150,14 +158,15 @@ python scripts/expression_sets/apply_expression_set_overlay.py --target-org $ORG
 #    deactivate→relabel→reactivate cycle); a NEW step keeps its label if the overlay
 #    carries one (top-level "labels" block, or export --with-labels). --no-preserve-labels
 #    opts out.
-python scripts/expression_sets/apply_expression_set_overlay.py --target-org $ORG \
+python3 "<skill_dir>/scripts/apply_expression_set_overlay.py" --target-org $ORG \
     --expression-set RLM_MyClone --overlay /tmp/apply_discount.overlay.json --confirm
 
 # 7. (Optional) Manual relabel — only if you skipped preservation (--no-preserve-labels),
-#    a restore failed, or you want to bulk-apply the authoritative labels from the repo XML.
-python scripts/expression_sets/describe_expression_set.py --target-org $ORG \
+#    a restore failed, or you want to bulk-apply the authoritative labels from the repo XML
+#    (--from-metadata below names a file of the repository: run it from a clone's root).
+python3 "<skill_dir>/scripts/describe_expression_set.py" --target-org $ORG \
     --developer-name RLM_MyClone --labels          # shows label==name drift
-python scripts/expression_sets/relabel_expression_set.py --target-org $ORG \
+python3 "<skill_dir>/scripts/relabel_expression_set.py" --target-org $ORG \
     --expression-set RLM_MyClone \
     --from-metadata force-app/main/default/expressionSetDefinition/RLM_DefaultPricingProcedure.expressionSetDefinition-meta.xml \
     --confirm
@@ -213,8 +222,8 @@ to a leaf-ish step or use the full `deps` view with a renderer that pans/zooms.
 ### Constraint (CML) Type Support
 
 Constraint expression sets are authored in **CML** (Constraint Modeling Language) via the
-Configurator Constraint Builder, not as step graphs. The Connect-overlay toolkit in this
-directory works with step-graph-based procedures (Pricing, Rating, RatingDiscovery,
+Configurator Constraint Builder, not as step graphs. This Connect-overlay toolkit
+works with step-graph-based procedures (Pricing, Rating, RatingDiscovery,
 Qualification). For Constraint sets:
 
 - **list** — shows `interfaceSourceType=Constraint` and basic metadata
@@ -427,7 +436,7 @@ expected behavior; the outputs are not dead code.
   — feed it to `relabel_expression_set.py --from-metadata` for a bulk manual fix.
   `--auto` is best-effort/lossy; prefer an explicit map (`--from-metadata` / `--labels-file`)
   when the true labels are known. See
-  `skills/expression-sets/references/metadata-vs-connect.md` → *Step names vs. labels*.
+  [`metadata-vs-connect.md`](metadata-vs-connect.md) → *Step names vs. labels*.
 - **`--target-org` is the SF CLI alias**, never the CCI alias. CCI alias `beta`
   → SF CLI alias `rlm-base__beta`.
 

@@ -39,7 +39,7 @@ The guarantees (live-verified on 262 / v67.0 and 264 / v68.0) are documented on
 import time
 from typing import Any, Callable, Dict, List, Optional
 
-from ._guards import null_rank_reactivation_refusal
+from ._guards import null_rank_reactivation_refusal, script_path
 
 # The platform's rejection of an update to an enabled version; proves it is active.
 ALREADY_ENABLED = "An enabled Expression Set Version cannot be updated"
@@ -432,7 +432,7 @@ class LifecycleCore:
         name = (name or (self.definition_name(es_def_id) if es_def_id else None)
                 or "<expression set>")
         org = self.command_target_org() or "<sf alias>"
-        cmd = (f"python scripts/expression_sets/activate_expression_set.py "
+        cmd = (f"python3 {script_path('activate_expression_set.py')} "
                f"--target-org {org} --expression-set {name} "
                f"--version {esv.get('ApiName') or esv['Id']} --wait --timeout 600")
         self.pending_wait = {"versionId": esv["Id"], "version": esv.get("ApiName"),

@@ -252,6 +252,6 @@ only with a rounding step after the ramp uplift, see `compound-uplift.md`).
 ## Headless toolkit (in development)
 
 A dependency-free `scripts/ramp_deals/` toolkit (schedule math, payload builders, status polling, read-back
-invariants) mirroring `scripts/expression_sets/` is being built on branch `feat/ramp-deals-core`, not yet merged to
+invariants) mirroring `skills/expression-sets/scripts/` is being built on branch `feat/ramp-deals-core`, not yet merged to
 `main`. Until it lands, use the raw Connect calls in this file; when it merges, wire its
 CLIs into this skill's routing.

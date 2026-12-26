@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Pure payload-shaping for BRE Expression Set Connect mutations.
 
-Part of the self-contained ``scripts/expression_sets/`` toolkit (imports nothing
+Part of the expression-sets skill's own toolkit (imports nothing
 from ``tasks/``). Transport-agnostic, dependency-free (no ``requests``, no
 CumulusCI, no ``sf`` CLI): the exact verb-specific field rules and HTML-entity
 normalization the Connect API demands. It mirrors the rules the CCI task

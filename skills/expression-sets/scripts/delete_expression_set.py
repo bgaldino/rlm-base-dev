@@ -32,15 +32,15 @@ no ``sf`` CLI, or no connection or sign-in to the org. A connection or sign-in l
 Usage
 -----
     # preview deleting a whole clone
-    python scripts/expression_sets/delete_expression_set.py \
+    python3 "<skill_dir>/scripts/delete_expression_set.py" \
         --target-org rlm-base__beta --expression-set RLM_MyClone
 
     # actually delete it
-    python scripts/expression_sets/delete_expression_set.py \
+    python3 "<skill_dir>/scripts/delete_expression_set.py" \
         --target-org rlm-base__beta --expression-set RLM_MyClone --confirm
 
     # delete one old version, keep the set
-    python scripts/expression_sets/delete_expression_set.py \
+    python3 "<skill_dir>/scripts/delete_expression_set.py" \
         --target-org rlm-base__beta \
         --expression-set RLM_MyClone --version RLM_MyClone_V1 --confirm
 """
@@ -50,23 +50,29 @@ import json
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from scripts.expression_sets._client import (  # noqa: E402
-    DEFAULT_API_VERSION,
-    ExpressionSetClientError,
-    Transport,
-    eprint,
-    exit_code,
-)
-from scripts.expression_sets._guards import null_rank_delete_refusal  # noqa: E402
-from scripts.expression_sets._lifecycle import LifecycleEngine, LifecycleError  # noqa: E402
-from scripts.expression_sets._options import OneOrg  # noqa: E402
-from scripts.expression_sets._resolve import (  # noqa: E402
-    ResolveError,
-    resolve_definition_id,
-    resolve_expression_set_id,
-    resolve_version_by_es_id,
-)
+HERE = Path(__file__).resolve().parent
+sys.path[:0] = [str(HERE), str(HERE / "_shared")]
+_no_bytecode = sys.dont_write_bytecode
+sys.dont_write_bytecode = True  # a run leaves no __pycache__ in the skill's folder
+try:
+    from expression_sets._client import (  # noqa: E402
+        DEFAULT_API_VERSION,
+        ExpressionSetClientError,
+        Transport,
+        eprint,
+        exit_code,
+    )
+    from expression_sets._guards import null_rank_delete_refusal  # noqa: E402
+    from expression_sets._lifecycle import LifecycleEngine, LifecycleError  # noqa: E402
+    from expression_sets._options import OneOrg  # noqa: E402
+    from expression_sets._resolve import (  # noqa: E402
+        ResolveError,
+        resolve_definition_id,
+        resolve_expression_set_id,
+        resolve_version_by_es_id,
+    )
+finally:
+    sys.dont_write_bytecode = _no_bytecode
 
 
 def main(argv=None) -> int:

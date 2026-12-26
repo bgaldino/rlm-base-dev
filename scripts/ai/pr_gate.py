@@ -785,6 +785,7 @@ CHECKS = [
         # the next version. The repo-wide pin check is the always-run api_version_pins. Triggers
         # are the script, its suite, cumulusci.yml (the target it reads), and the files whose lines it asserts on.
         triggers=["tests/_harness.py", "scripts/ai/bump_api_version.py", "tests/test_bump_api_version.py", "cumulusci.yml",
+                  "skills/expression-sets/scripts/expression_sets/_client.py",
                   "scripts/context_service/examples/contextServiceLifecycle.apex",
                   "unpackaged/post_build_support/classes/RLM_DecisionTableManagerController.cls",
                   "unpackaged/post_mcp_custom/classes/RLM_CloneSalesTransaction.cls",
@@ -1036,9 +1037,10 @@ CHECKS = [
         name="task_class_loading",
         cmd=["python", "tests/test_task_class_loading.py"],
         # Offline: loads every task class of cumulusci.yml, and every module of two toolkits, as `cci`
-        # does. A class can stop loading by an edit to any module it imports, so both folders are inputs.
-        triggers=["tasks/", "scripts/", "skills/cci-orchestration/scripts/", "cumulusci.yml", "tests/_harness.py",
-                  "tests/test_task_class_loading.py"],
+        # does. A class can stop loading by an edit to any module it imports, so those folders are inputs. The
+        # suite fails when a skill whose scripts a task uses is missing here.
+        triggers=["tasks/", "scripts/", "skills/cci-orchestration/scripts/", "skills/expression-sets/scripts/",
+                  "cumulusci.yml", "tests/_harness.py", "tests/test_task_class_loading.py"],
         deps=["cumulusci", "PyYAML"], gating=True,
     ),
     dict(
@@ -1082,7 +1084,7 @@ CHECKS = [
                   "tasks/rlm_manage_transaction_processing_types.py",
                   "tasks/rlm_manage_fulfillment_scope_cnfg.py",
                   "tasks/expression_set_schema.py", "tasks/rlm_community.py",
-                  "scripts/expression_sets/", "skills/cci-orchestration/scripts/", "tasks/rlm_empty_recycle_bin.py",
+                  "skills/expression-sets/scripts/", "skills/cci-orchestration/scripts/", "tasks/rlm_empty_recycle_bin.py",
                   # tests/test_empty_recycle_bin.py checks this page's object names and refusal codes.
                   "skills/cci-orchestration/references/recycle-bin.md",
                   "scripts/sf_token.py",

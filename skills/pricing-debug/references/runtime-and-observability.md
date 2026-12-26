@@ -23,7 +23,7 @@ returns `contextId`), `POST /connect/core-pricing/price-contexts/{contextId}` wi
 `POST /connect/contexts/query-tags` with `{"contextId","tags":[...]}` to read results. Naming a
 procedure bypasses the procedure plan. Waterfall needs the waterfall setting on (below). This
 multi-call chain is not exercised in this repo; the single-call action below was run by hand
-on 2026-11-10 and recorded, and `scripts/expression_sets/run_headless_pricing.py` calls it.
+on 2026-11-10 and recorded, and `skills/expression-sets/scripts/run_headless_pricing.py` calls it.
 
 The `contextId` is **request-scoped** by default: each HTTP call is a separate Salesforce
 request, so running these calls one after another from a script does **not** keep the context
@@ -382,9 +382,9 @@ in scientific notation; stored trailing zeros are returned at full precision.
 - End date = start + term - 1 day. A full-year end date counts one term too many (a term count of 2 for a 1-year term).
 - Date-times, not bare dates; `PeriodBoundary` Anniversary; a per-line `SalesTransactionItemSource`; a root `SalesTransaction` with a `SalesTransactionItem` array and no `id` keys.
 
-`python scripts/expression_sets/run_headless_pricing.py --target-org <sf_alias> --procedure <name> --request <file> --pricebook <id>`
+`python3 skills/expression-sets/scripts/run_headless_pricing.py --target-org <sf_alias> --procedure <name> --request <file> --pricebook <id>`
 fills these in, runs one request (nothing saved) and prints each line's `ListPrice`, `NetUnitPrice`,
-`NetTotalPrice` and `PricingTermCount` [Repo: `scripts/expression_sets/run_headless_pricing.py`]. `--print-request` shows the body.
+`NetTotalPrice` and `PricingTermCount` [Repo: `skills/expression-sets/scripts/run_headless_pricing.py`]. `--print-request` shows the body.
 It looks up the context definition `RLM_SalesTransactionContext` and its quote mapping; where an org names
 them otherwise, pass `--context-definition-id` and `--context-mapping-id`.
 
@@ -393,7 +393,7 @@ prices to `NetTotalPrice=15000.0` and an empty `PricingTermCount`; the action re
 `pricingProcessErrors`, and `END_DATE_MISSING` appears only in the line's `PriceWaterFall` value [Measured: 2026-12-24, 264, Enterprise scratch build].
 Parse `outputValues.pricingResult` and each `PriceWaterFall[].value` (both come back as JSON strings): `success` is false for that line. The script
 exits 1 on such an entry, naming the line by the waterfall's `lineItemId` (the line's `SalesTransactionItemSource`) and the error code, with or without `--json`; the same line with a
-2-year term returned `success` true and exit 0 [Repo: `scripts/expression_sets/run_headless_pricing.py`; Measured: 2026-12-24, 264, Enterprise scratch build].
+2-year term returned `success` true and exit 0 [Repo: `skills/expression-sets/scripts/run_headless_pricing.py`; Measured: 2026-12-24, 264, Enterprise scratch build].
 It also fails a value that carries an `error` whatever its `success` says, and an entry with `isSuccess` false or `errors`; neither shape was seen live, and the
 developer guide's success sample has `error: null` [Dev guide: connect-responses-line-item-waterfall-response]; an empty error object is not counted. The request sends `isSkipWaterfall: true`, which generates the waterfall for this action (above).
 When a response has no readable waterfall, or one that names fewer lines than were priced, the script prints a `WARNING:` line on stderr, also when another line failed, and keeps its exit code:

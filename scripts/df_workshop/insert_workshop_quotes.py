@@ -861,8 +861,9 @@ def apply_config(org, dry_run=False):
         else:
             incomplete.append(
                 f"ExpressionSet {es['Name']} ({es['Id']}) has an active version "
-                f"(v{active.get('VersionNumber')}) -- deactivate it via scripts/expression_sets/ "
-                "(deactivate, don't delete); auto-deactivation is not wired in yet")
+                f"(v{active.get('VersionNumber')}) -- deactivate it with "
+                "skills/expression-sets/scripts/activate_expression_set.py --deactivate --confirm "
+                "(don't delete it); auto-deactivation is not wired in yet")
 
     if incomplete:
         raise InsertError("--apply-config could not establish bucket B: "

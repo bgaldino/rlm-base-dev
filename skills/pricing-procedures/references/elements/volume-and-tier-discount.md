@@ -318,7 +318,7 @@ Know before adopting it:
 | same | `...volume...without contract or last trxn pricing` (VolumeDiscount, seq 2) | Standard schedule tiers (`Price_Adjustment_Tier_Decision_Table`) |
 | any | `VolumeTierDiscount` | none shipped |
 
-Snapshot only. Discover live: `python scripts/expression_sets/describe_expression_set.py --target-org <sf_alias> --developer-name <name> --params`
+Snapshot only. Discover live: `python3 skills/expression-sets/scripts/describe_expression_set.py --target-org <sf_alias> --developer-name <name> --params`
 
 ## Verify
 - Simulate in Builder with quantity inside and outside each band; waterfall shows the

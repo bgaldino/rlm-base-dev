@@ -212,7 +212,7 @@ the pricing context until mapped to a record field (`../../../context-service/SK
 | `RLM_PRM_DISTI_Pricing_Procedure`, `RLM_Revenue_Management_Recalc_Procedure` | same three | same | same |
 
 All use `RollUpPrice=false`. Snapshot only. Discover live:
-`python scripts/expression_sets/describe_expression_set.py --target-org <sf_alias> --developer-name <name> --params`
+`python3 skills/expression-sets/scripts/describe_expression_set.py --target-org <sf_alias> --developer-name <name> --params`
 
 ## Verify
 

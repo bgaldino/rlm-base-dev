@@ -30,15 +30,15 @@ sign-in lost after a write was sent gives 1.
 Usage
 -----
     # deactivate (preview, then confirm)
-    python scripts/expression_sets/activate_expression_set.py \
+    python3 "<skill_dir>/scripts/activate_expression_set.py" \
         --target-org rlm-base__beta \
         --expression-set RLM_MyClone --deactivate
-    python scripts/expression_sets/activate_expression_set.py \
+    python3 "<skill_dir>/scripts/activate_expression_set.py" \
         --target-org rlm-base__beta \
         --expression-set RLM_MyClone --deactivate --confirm
 
     # reactivate a version left off by a failed apply
-    python scripts/expression_sets/activate_expression_set.py \
+    python3 "<skill_dir>/scripts/activate_expression_set.py" \
         --target-org rlm-base__beta \
         --expression-set RLM_MyClone --activate --confirm
 
@@ -49,7 +49,7 @@ or ``--timeout`` seconds pass. It writes nothing (the submit already reactivated
 cascaded plans), needs no ``--confirm``, is safe to repeat, and exits 1 with the
 state reached on a timeout.
 
-    python scripts/expression_sets/activate_expression_set.py \
+    python3 "<skill_dir>/scripts/activate_expression_set.py" \
         --target-org rlm-base__beta --expression-set RLM_MyClone \
         --version RLM_MyClone_V1 --wait --timeout 600
 """
@@ -59,28 +59,34 @@ import json
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from scripts.expression_sets._client import (  # noqa: E402
-    DEFAULT_API_VERSION,
-    ExpressionSetClientError,
-    Transport,
-    eprint,
-    exit_code,
-    soql_literal,
-)
-from scripts.expression_sets._guards import (  # noqa: E402
-    MEASURED_1125,
-    VERSION_FIELDS,
-    null_rank_reactivation_refusal,
-)
-from scripts.expression_sets._lifecycle import LifecycleEngine, LifecycleError  # noqa: E402
-from scripts.expression_sets._options import OneOrg  # noqa: E402
-from scripts.expression_sets._resolve import (  # noqa: E402
-    ResolveError,
-    resolve_definition_id,
-    resolve_expression_set_id,
-    resolve_version_by_es_id,
-)
+HERE = Path(__file__).resolve().parent
+sys.path[:0] = [str(HERE), str(HERE / "_shared")]
+_no_bytecode = sys.dont_write_bytecode
+sys.dont_write_bytecode = True  # a run leaves no __pycache__ in the skill's folder
+try:
+    from expression_sets._client import (  # noqa: E402
+        DEFAULT_API_VERSION,
+        ExpressionSetClientError,
+        Transport,
+        eprint,
+        exit_code,
+        soql_literal,
+    )
+    from expression_sets._guards import (  # noqa: E402
+        MEASURED_1125,
+        VERSION_FIELDS,
+        null_rank_reactivation_refusal,
+    )
+    from expression_sets._lifecycle import LifecycleEngine, LifecycleError  # noqa: E402
+    from expression_sets._options import OneOrg  # noqa: E402
+    from expression_sets._resolve import (  # noqa: E402
+        ResolveError,
+        resolve_definition_id,
+        resolve_expression_set_id,
+        resolve_version_by_es_id,
+    )
+finally:
+    sys.dont_write_bytecode = _no_bytecode
 
 
 def main(argv=None) -> int:
