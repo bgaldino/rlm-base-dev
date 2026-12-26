@@ -59,6 +59,7 @@ import argparse
 import re
 import sys
 import xml.etree.ElementTree as ET
+from collections import Counter
 from pathlib import Path
 from typing import Dict, Iterable, List, Optional, Sequence, Tuple
 from urllib.parse import quote
@@ -237,7 +238,7 @@ def count_deleted(org: Org, objects: Sequence[str], log=print,
         for name, item in zip(group, items):
             status, result = item.get("statusCode"), item.get("result")
             total = result.get("totalSize") if status == 200 and isinstance(result, dict) else None
-            if type(total) is int:  # nothing else is a count, and none is not zero
+            if type(total) is int and total >= 0:  # nothing else is a count, and none is not zero
                 if total:
                     counts[name] = total
                 continue
@@ -264,19 +265,22 @@ ALREADY_PURGED = "no recycle bin entry found"
 
 def purge(org: Org, ids: Sequence[str], tally: Dict[str, int]) -> List[dict]:
     """Purge Ids in 200-Id chunks and return the failures. `tally` (purged, already, failed) is kept up to date
-    after each chunk, so it holds when a later one raises. An Id is purged only if its own result says so."""
+    after each chunk, so it holds when a later one raises. An answer must hold exactly one result for each Id sent:
+    with one missing, doubled or for another Id, nothing in it is counted, and the call has failed."""
     failures = []
     for group in chunked(list(ids), PURGE_CHUNK):
-        results = {res["id"]: res for res in org.empty_recycle_bin(group)}
-        for i in group:
-            res = results.get(i) or {"success": False, "errors": ["the API gave no result for this record"]}
+        results = org.empty_recycle_bin(group)
+        if Counter(res["id"] for res in results) != Counter(group):
+            raise RecycleBinError(f"emptyRecycleBin gave {len(results)} result(s) that are not one for each of the "
+                                  f"{len(group)} records sent")
+        for res in results:
             if res["success"]:
                 tally["purged"] += 1
             elif res["errors"] and all(ALREADY_PURGED in e.lower() for e in res["errors"]):
                 tally["already"] += 1
             else:
                 tally["failed"] += 1
-                failures.append({"id": i, "errors": res["errors"] or ["the API gave no reason"]})
+                failures.append({"id": res["id"], "errors": res["errors"] or ["the API gave no reason"]})
     return failures
 
 

@@ -75,6 +75,18 @@ Exit codes: 0 previewed, purged or nothing to do; 1 some records could not be pu
 not be counted, or an API or network call failed or gave an incomplete answer; 2 bad input, one of the four
 codes above for an object that you name, an `sf` CLI that is missing or cannot be run, no sign-in, or no `requests` package.
 
+## When an answer is not complete
+
+Each of these is a failure with exit code 1, never an empty bin or a purge that went well:
+
+- **A purge call that does not give exactly one result for each record it was sent**: one is missing, there twice, or
+  for another record. That call has failed. None of its records is counted, although some may be purged, and the
+  `Stopped at` line gives the totals of the calls before it.
+- **A describe that lists no object with a Recycle Bin.** Every org has some, so this is not an empty bin.
+- **A count that is not a whole number of zero or more**, or fewer or more counts than objects.
+
+When a later call for the same object fails, the records that failed earlier are counted, but not named.
+
 ## With CumulusCI
 
 In a clone, the task `empty_recycle_bin` (`tasks/rlm_empty_recycle_bin.py`) runs the same code. It previews too:
@@ -84,8 +96,8 @@ cci task run empty_recycle_bin --org <cci_alias>                                
 cci task run empty_recycle_bin --org <cci_alias> -o objects Account,Quote -o execute true   # purge
 ```
 
-A blank `objects` or `exclude`, an empty name in a list, or a name that is not a plain object name fails the task
-before any request. So does a `$project_config` value that is not set, which CumulusCI turns into the name `None`. The
+A blank `objects` or `exclude`, an empty list (`objects: []`), an empty name in a list, or a name that is not a plain
+object name fails the task before any request. So does a `$project_config` value that is not set, which CumulusCI turns into the name `None`. The
 task logs any later failure as a warning, unless you pass `-o fatal true`. Three things the task cannot see:
 
 - **`exclude:` or `objects:` with nothing after it in YAML** is null, and counts as left out: no exclusion, or every

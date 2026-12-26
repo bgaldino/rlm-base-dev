@@ -184,16 +184,77 @@ def test_a_record_with_another_error_is_not_already_purged():
     assert len(erb.purge(org, ["A1"], done)) == 1 and done == tally(failed=1), done
 
 
-def test_a_record_is_purged_only_if_its_own_result_says_so():
-    good = {"id": "A1", "success": True, "errors": []}
-    for results in ([good], [good, {**good, "id": "B9"}], [good, {**good, "id": None}], [good, good],
-                    [good, {"id": "A2", "success": False, "errors": []}]):
-        org = FakeOrg({"Account": ["A1", "A2"]})
-        org.empty_recycle_bin = lambda ids: results
-        logs = []
-        assert erb.run(org, ["Account"], [], True, logs.append) == 1, results
-        assert logs[-1] == "Purged 1 record(s); 0 already purged; 1 could not be purged.", (results, logs)
-        assert any(line.startswith("  FAILED Account A2: the API gave no re") for line in logs), (results, logs)
+def result(i, success=True, *errors):
+    return {"id": i, "success": success, "errors": list(errors)}
+
+
+def test_a_failed_record_without_a_reason_is_a_failure():
+    org = FakeOrg({"Account": ["A1", "A2"]})
+    org.empty_recycle_bin = lambda ids: [result("A1"), result("A2", False)]
+    logs = []
+    assert erb.run(org, ["Account"], [], True, logs.append) == 1
+    assert logs[-3:] == ["  FAILED Account A2: the API gave no reason", "  Account: purged 1, already purged 0, failed 1",
+                         "Purged 1 record(s); 0 already purged; 1 could not be purged."], logs
+
+
+def test_the_order_of_the_results_does_not_matter():
+    org = FakeOrg({"Account": ["A1", "A2", "A3"]}, reject={"A2"}, gone={"A3"})
+    whole, done = org.empty_recycle_bin, tally()
+    org.empty_recycle_bin = lambda ids: whole(ids)[::-1]
+    assert erb.purge(org, ["A1", "A2", "A3"], done) == [{"id": "A2", "errors": ["INSUFFICIENT_ACCESS"]}]
+    assert done == tally(purged=1, already=1, failed=1), done
+
+
+def test_an_answer_without_one_result_for_each_record_is_a_failed_call():
+    ok, no, gone = result("A2"), result("A2", False, "INSUFFICIENT_ACCESS"), "no recycle bin entry found"
+    a1, a3 = result("A1"), result("A3")
+    odd = {
+        "a duplicate, refused first": [a1, no, ok, a3], "a duplicate, refused last": [a1, ok, no, a3],
+        "the same twice": [a1, ok, ok, a3], "a duplicate for a missing one": [a1, ok, ok],
+        "one missing": [a1, ok], "only one": [a1],
+        "another Id, purged": [a1, ok, a3, result("B9")], "another Id, refused": [a1, ok, a3, result("B9", False, "why")],
+        "another Id, already purged": [a1, ok, a3, result("B9", False, gone)], "another Id for a missing one": [a1, ok, result("B9")],
+        "no Id, purged": [a1, ok, a3, result(None)], "no Id, refused": [a1, ok, a3, result(None, False, "why")],
+        "no Id for a missing one": [a1, ok, result(None)], "an empty Id": [a1, ok, a3, result("")],
+    }
+    for name, results in odd.items():
+        # The call for AAA is whole: what it purged stays in the totals, the bad answer adds nothing.
+        org = FakeOrg({"Account": ["A1", "A2", "A3"], "AAA": ["C1", "C2"]}, gone={"C2"})
+        whole = org.empty_recycle_bin
+        org.empty_recycle_bin = lambda ids: results if ids[0] == "A1" else whole(ids)
+        code, out, err, _ = run_main("--objects", "AAA,Account", "--execute", org=org)
+        assert code == 1 and "gave %d result(s) that are not one for each of the 3 records sent" % len(results) in err, (name, code, err)
+        assert out.rstrip().endswith("Stopped at Account: purged 1, already purged 1, failed 0 before the failure."), (name, out)
+        assert "FAILED" not in out and "  Account: purged" not in out, (name, out)
+
+
+def test_a_malformed_answer_in_a_later_call_adds_nothing():
+    org = FakeOrg({"Account": [f"A{i}" for i in range(450)]}, reject={"A3"})
+    whole = org.empty_recycle_bin
+    org.empty_recycle_bin = lambda ids: whole(ids)[1:] if ids[0] == "A200" else whole(ids)
+    code, out, err, _ = run_main("--objects", "Account", "--execute", org=org)
+    assert code == 1 and "gave 199 result(s)" in err and len(org.purge_calls) == 2, (code, err, len(org.purge_calls))
+    assert out.rstrip().endswith("Stopped at Account: purged 199, already purged 0, failed 1 before the failure."), out
+
+
+def test_a_lost_connection_prints_the_totals_too():
+    from tasks import rlm_empty_recycle_bin as wrapper
+    for exc in (erb.requests.Timeout("timed out"), erb.requests.ConnectionError("reset")):
+        for name in ("query_all", "empty_recycle_bin"):
+            def stopping():
+                org = FakeOrg({"Account": ["A1"], "Quote": ["Q1"]})
+                whole = getattr(org, name)
+                setattr(org, name, lambda arg: (_ for _ in ()).throw(exc) if "Quote" in arg or arg == ["Q1"] else whole(arg))
+                return org
+            said = "Stopped at Quote: purged 1, already purged 0, failed 0 before the failure."
+            code, out, err, _ = run_main("--objects", "Account,Quote", "--execute", org=stopping())
+            assert code == 1 and out.rstrip().endswith(said) and err == f"ERROR: {exc}\n", (name, exc, out, err)
+            infos, task = [], wrapper.EmptyRecycleBin.__new__(wrapper.EmptyRecycleBin)
+            task.options = {"objects": "Account,Quote", "execute": True}
+            task.org_config, task.logger = mock.Mock(), mock.Mock(info=infos.append)
+            with mock.patch.object(wrapper.erb, "Org", lambda *a: stopping()):
+                task._run_task()
+            assert infos[-1] == said and task.logger.warning.call_count == 1, infos
 
 
 def test_a_failure_partway_prints_what_is_already_purged():
@@ -671,9 +732,9 @@ def test_an_answer_in_another_shape_is_a_failed_call():
         raises_recycle_error(lambda: org_answering(http(200, versions), api_version=None), match="GET /services/data/ gave")
 
 
-def test_only_an_integer_total_is_a_count():
+def test_only_an_integer_of_zero_or_more_is_a_count():
     odd = [{"statusCode": 200, "result": r} for r in (None, {}, [], "3", 3, {"totalSize": None}, {"totalSize": "3"},
-                                                     {"totalSize": 1.0}, {"totalSize": True}, [{"totalSize": 1}])]
+                                                     {"totalSize": 1.0}, {"totalSize": True}, {"totalSize": -1}, [{"totalSize": 1}])]
     odd += [{"statusCode": 200}, {}, {"statusCode": 204, "result": {"totalSize": 1}}, {"statusCode": 400, "result": None},
             {"statusCode": 400, "result": ["INVALID_TYPE"]}, {"statusCode": 400, "result": [{"errorCode": ["INVALID_TYPE"]}]},
             {"statusCode": 400, "result": {"errorCode": "INVALID_TYPE"}}]

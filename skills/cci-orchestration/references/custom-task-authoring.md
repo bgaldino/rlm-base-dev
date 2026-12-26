@@ -197,6 +197,9 @@ What the helpers do with each shape:
 | `option_flag` | `default` (False unless given) | stripped | False; any int is its truth value (`2` and `-1` True), as in `process_bool_arg` | refused | text outside CumulusCI's `process_bool_arg` words (true/false, yes/no, y/n, on/off, 1/0), e.g. `"maybe"` or `"2"` |
 | `requested_names` | no names (`[]`; so is `[]`) | each name stripped | refused | flattened, split on commas, de-duplicated | an int, an all-blank list, or a list item that is not a string (`- ~`, `- [A, B]`) |
 
+`empty_recycle_bin` does not read its `objects` and `exclude` with `requested_names`: it refuses a blank value and an
+empty list, because "no names" would purge every object, or keep none.
+
 Don't hand-roll a boolean parse (`str(v).lower() == "true"` misreads `" true "` and
 `["true"]`), and don't write an offline `process_bool_arg` fallback: `option_flag`
 needs no CumulusCI and matches its vocabulary (`tests/test_soql_option_hardening.py`
