@@ -438,7 +438,11 @@ class ManageExpressionSets(BaseSalesforceTask):
         return deduped
 
     def _set_version_status_for_names(self, version_names: List[str], status: str):
-        """Set the status for each version name and continue on individual failures."""
+        """Set the status for each version name, then fail if any could not be set.
+
+        A version the org lacks fails an activation: the step exists to leave it running. When
+        deactivating it is skipped, since a first build deactivates versions it has yet to create.
+        """
         failures = []
         self.logger.info(
             f"Setting status '{status}' for {len(version_names)} expression set version(s)."
@@ -452,7 +456,7 @@ class ManageExpressionSets(BaseSalesforceTask):
                 )
             except Exception as exc:
                 error_text = str(exc)
-                if "not found by ApiName" in error_text:
+                if status != "Active" and "not found by ApiName" in error_text:
                     self.logger.warning(
                         f"⚠️ Skipping '{version_full_name}': version not present in this org."
                     )

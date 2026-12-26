@@ -32,11 +32,15 @@ the blob".
 These assert on the decision, not on an exit code -- the old behaviour exited 0,
 so an exit-code test would have passed against the bug.
 """
+import json
 import sys
+import tempfile
+import types
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
+from tasks import rlm_cml  # noqa: E402
 from tasks.rlm_cml import (  # noqa: E402
     MAX_INLINE_UNRESOLVED_TAGS,
     ImportCML,
@@ -160,6 +164,13 @@ class _Recorder:
         return True
 
 
+#: Holds the model file the esdv below names, so a run that gets to step 7 uploads it.
+_BLOB_TMP = tempfile.TemporaryDirectory()
+BLOB_DIR = Path(_BLOB_TMP.name)
+ESDV_ROW = {"DeveloperName": "QuantumBitComplete_V1", "VersionNumber": "1"}
+(BLOB_DIR / rlm_cml.expected_blob_filename(ESDV_ROW)).write_text("type A;\n")
+
+
 def run_finalize(**overrides):
     """Drive ImportCML._finalize_esc_import against a recorder. Returns (rec, raised)."""
     rec = _Recorder()
@@ -170,11 +181,9 @@ def run_finalize(**overrides):
         created_count=57,
         existing_esc_ids=["1JE000000000001", "1JE000000000002"],
         dry_run=False,
-        esdv={"VersionNumber": "1"},
+        esdv=ESDV_ROW,
         devname="QuantumBitComplete_V1",
-        # A path that cannot exist, so upload_blob is only reached when the code
-        # decides to -- the "Blob file not found" branch still proves we got there.
-        blob_dir="/nonexistent-blob-dir",
+        blob_dir=str(BLOB_DIR),
         esdv_id="9QB000000000001",
     )
     kwargs.update(overrides)
@@ -187,8 +196,8 @@ def run_finalize(**overrides):
 
 
 def reached_blob_step(rec):
-    """True if execution got as far as step 7 (upload or the not-found warning)."""
-    return bool(rec.uploaded) or any("Blob file not found" in m for _, m in rec.messages)
+    """True if execution got as far as step 7."""
+    return bool(rec.uploaded)
 
 
 print("Success -- deletes the old rows and proceeds to the blob step")
@@ -277,5 +286,191 @@ rec, raised = run_finalize(dry_run=True)
 check("no raise", raised is None, repr(raised))
 check("deletes nothing", not rec.deleted, repr(rec.deleted))
 check("uploads nothing", not rec.uploaded, repr(rec.uploaded))
+
+print()
+print("=" * 70)
+print("WHOLE RUN -- _run_task against a fake org that refuses one request")
+print("=" * 70)
+print("""
+Every one of these used to log an error (or nothing) and return, so CumulusCI
+reported the step as passed. A build then went on without the constraint model.
+""".strip())
+print()
+
+ESDV_ID, ESDCD_ID, SET_ID, BLOB_TEXT = "9QB01", "11O01", "9QL01", "type A;\n"
+
+
+class _Response:
+    def __init__(self, status_code, body=None):
+        self.status_code = status_code
+        self._body = body
+        self.text = json.dumps(body)
+
+    def json(self):
+        return self._body
+
+
+class _FakeOrg:
+    """Stands in for `requests` in tasks.rlm_cml: answers by object, records every write.
+
+    `refuse` holds (method, object) pairs answered with HTTP 400; `absent` holds objects whose
+    query finds no row.
+    """
+
+    ROWS = {
+        "ExpressionSet": [{"Id": SET_ID}],
+        "ExpressionSetDefinitionVersion": [{"Id": ESDV_ID}],
+        "ContextDefinition": [{"Id": "11O00"}],
+        "ExpressionSetDefinition": [{"Id": "9QA01"}],
+        "ExpressionSetDefinitionContextDefinition": [{"Id": ESDCD_ID}],
+        "ExpressionSetConstraintObj": [{"Id": "1JEold1"}, {"Id": "1JEold2"}],
+        "Product2": [{"Id": "01tnew", "Name": "Alpha"}],
+    }
+
+    def __init__(self, refuse=(), absent=()):
+        self.refuse, self.absent, self.writes = set(refuse), set(absent), []
+
+    def get(self, url, headers=None, params=None):
+        obj = params["q"].split(" FROM ")[1].split()[0]
+        if ("get", obj) in self.refuse:
+            return _Response(400, [{"errorCode": "SERVER_UNAVAILABLE"}])
+        return _Response(200, {"done": True, "records": [] if obj in self.absent else self.ROWS.get(obj, [])})
+
+    def _write(self, method, url, body=None):
+        obj = url.split("/sobjects/")[1].split("/")[0]
+        if method == "patch" and "ConstraintModel" in (body or {}):
+            obj = "ConstraintModel"
+        self.writes.append((method, obj))
+        if (method, obj) in self.refuse:
+            return _Response(400, [{"errorCode": "FIELD_INTEGRITY_EXCEPTION"}])
+        return _Response(201 if method == "post" else 204, {"id": "new01"})
+
+    def post(self, url, headers=None, json=None):
+        return self._write("post", url, json)
+
+    def patch(self, url, headers=None, json=None):
+        return self._write("patch", url, json)
+
+    def delete(self, url, headers=None):
+        return self._write("delete", url)
+
+
+def write_dataset(folder, *, blob=True, context="Ctx"):
+    """A one-product constraint dataset in the shape export_cml writes."""
+    files = {
+        "ExpressionSet.csv": "Id,ApiName,Name,UsageType\n9QLsrc,Alpha,Alpha,Constraint\n",
+        "ExpressionSetDefinitionVersion.csv": "DeveloperName,VersionNumber\nAlpha_V1,1\n",
+        "ExpressionSetDefinitionContextDefinition.csv": f"Id,ContextDefinitionApiName\n11Osrc,{context}\n",
+        "ExpressionSetConstraintObj.csv":
+            "Id,ReferenceObjectId,ConstraintModelTag,ConstraintModelTagType\n1JEsrc,01tsrc,A,Type\n",
+        "Product2.csv": "Id,Name\n01tsrc,Alpha\n",
+    }
+    for name, text in files.items():
+        (folder / name).write_text(text)
+    if blob:
+        (folder / "blobs").mkdir()
+        (folder / "blobs" / rlm_cml.expected_blob_filename(
+            {"DeveloperName": "Alpha_V1", "VersionNumber": "1"})).write_text(BLOB_TEXT)
+
+
+def run_import(*, refuse=(), absent=(), dry_run=False, **dataset):
+    """Run ImportCML._run_task on a temp dataset. Returns (org, recorder, raised)."""
+    org, rec = _FakeOrg(refuse, absent), _Recorder()
+    task = ImportCML.__new__(ImportCML)
+    task.logger = rec
+    task.org_config = types.SimpleNamespace(access_token="t", instance_url="https://example.my.salesforce.com")
+    task.project_config = types.SimpleNamespace(project__package__api_version="68.0")
+    saved, raised = rlm_cml.requests, None
+    with tempfile.TemporaryDirectory() as tmp:
+        write_dataset(Path(tmp), **dataset)
+        task.options = {"data_dir": tmp, "dry_run": dry_run}
+        rlm_cml.requests = org
+        try:
+            task._run_task()
+        except Exception as exc:  # noqa: BLE001 -- the message is asserted by the caller
+            raised = exc
+        finally:
+            rlm_cml.requests = saved
+    return org, rec, raised
+
+
+def said(rec, text):
+    return any(text in m for _, m in rec.messages)
+
+
+UPLOAD = ("patch", "ConstraintModel")
+DELETE = ("delete", "ExpressionSetConstraintObj")
+
+print("The unharmed run writes everything in order")
+org, rec, raised = run_import()
+check("does not raise", raised is None, repr(raised))
+check("set, context link, new row, old rows, then the model text", org.writes == [
+    ("patch", "ExpressionSet"), ("patch", "ExpressionSetDefinitionContextDefinition"),
+    ("post", "ExpressionSetConstraintObj"), DELETE, DELETE, UPLOAD], repr(org.writes))
+check("logs Import complete", said(rec, "Import complete"), repr(rec.messages))
+
+print()
+print("What the dataset or the org lacks is found before the first write")
+for label, kwargs, needle in (
+    ("no model file", dict(blob=False), "ESDV_Alpha_V1.ffxblob"),
+    ("no context definition name", dict(context=""), "ContextDefinitionApiName"),
+    ("a context definition the org lacks", dict(absent=["ContextDefinition"]), "'Ctx'"),
+):
+    org, rec, raised = run_import(**kwargs)
+    check(f"{label}: raises", raised is not None, "returned as if imported")
+    check(f"{label}: names what is missing", needle in str(raised), str(raised))
+    check(f"{label}: names the model", "Alpha" in str(raised), str(raised))
+    check(f"{label}: writes nothing", org.writes == [], repr(org.writes))
+
+print()
+print("A refused write, or a record the first write should have made, stops the run there")
+for label, kwargs, last in (
+    ("set update refused", dict(refuse=[("patch", "ExpressionSet")]), ("patch", "ExpressionSet")),
+    ("set create refused", dict(absent=["ExpressionSet"], refuse=[("post", "ExpressionSet")]),
+     ("post", "ExpressionSet")),
+    ("no version after the set was written", dict(absent=["ExpressionSetDefinitionVersion"]),
+     ("patch", "ExpressionSet")),
+    ("no definition after the set was written", dict(absent=["ExpressionSetDefinition"]),
+     ("patch", "ExpressionSet")),
+    ("context link update refused", dict(refuse=[("patch", "ExpressionSetDefinitionContextDefinition")]),
+     ("patch", "ExpressionSetDefinitionContextDefinition")),
+    ("context link create refused",
+     dict(absent=["ExpressionSetDefinitionContextDefinition"],
+          refuse=[("post", "ExpressionSetDefinitionContextDefinition")]),
+     ("post", "ExpressionSetDefinitionContextDefinition")),
+    ("old rows not deleted", dict(refuse=[DELETE]), DELETE),
+    ("model text refused", dict(refuse=[UPLOAD]), UPLOAD),
+):
+    org, rec, raised = run_import(**kwargs)
+    check(f"{label}: raises", raised is not None, "returned as if imported")
+    check(f"{label}: names the model", "Alpha" in str(raised), str(raised))
+    check(f"{label}: nothing is written after it", bool(org.writes) and org.writes[-1] == last, repr(org.writes))
+    check(f"{label}: does not log Import complete", not said(rec, "Import complete"), repr(rec.messages[-2:]))
+
+print()
+print("A failed read is not an empty answer")
+for obj in ("ExpressionSet", "ContextDefinition", "ExpressionSetConstraintObj", "Product2"):
+    org, rec, raised = run_import(refuse=[("get", obj)])
+    check(f"{obj} read refused: raises", raised is not None, "read as 'no rows'")
+    check(f"{obj} read refused: says the query failed", "query" in str(raised).lower(), str(raised))
+    check(f"{obj} read refused: no row deleted, no model text", not {DELETE, UPLOAD} & set(org.writes),
+          repr(org.writes))
+
+print()
+print("A dry run reports the same faults, raises on none and writes nothing")
+for label, kwargs in (
+    ("nothing wrong", {}),
+    ("no model file", dict(blob=False)),
+    ("no context definition name", dict(context="")),
+    ("no context definition", dict(absent=["ContextDefinition"])),
+    ("a new org, no set yet", dict(absent=["ExpressionSet", "ExpressionSetDefinitionVersion"])),
+    ("a failed read", dict(refuse=[("get", "ExpressionSetConstraintObj")])),
+):
+    org, rec, raised = run_import(dry_run=True, **kwargs)
+    check(f"dry run, {label}: does not raise", raised is None, repr(raised))
+    check(f"dry run, {label}: writes nothing", org.writes == [], repr(org.writes))
+    if kwargs:
+        check(f"dry run, {label}: logs it", any(lvl in ("error", "warning") for lvl, _ in rec.messages),
+              repr(rec.messages))
 
 sys.exit(harness.finish())

@@ -181,9 +181,42 @@ finally:
 check("two PATCHes", len(fake.patches) == 2, repr(fake.patches))
 check("returns True after the retry", result is True, repr(result))
 
-print("a missing version still reports 'not found by ApiName' (the bulk path skips on that text)")
+print("a missing version still reports 'not found by ApiName' (deactivating a list skips on that text)")
 fake, result = run(None, "Active")
 check("raises with the skip text", isinstance(result, Exception) and "not found by ApiName" in str(result),
       repr(result))
+
+
+def run_names(names, status, absent):
+    """Call _set_version_status_for_names with _update_version_status stubbed; return (tried, exception, log)."""
+    task = ManageExpressionSets.__new__(ManageExpressionSets)
+    log, tried = [], []
+    task.logger = types.SimpleNamespace(info=log.append, warning=log.append, error=log.append)
+
+    def update(name, wanted):
+        tried.append(name)
+        if name in absent:
+            raise RuntimeError(f"Version '{name}' not found by ApiName")
+
+    task._update_version_status = update
+    try:
+        task._set_version_status_for_names(names, status)
+    except Exception as exc:
+        return tried, exc, log
+    return tried, None, log
+
+
+print("activating a list: a version the org lacks fails the step, after the others were tried")
+tried, raised, log = run_names(["Absent_V1", "Present_V1"], "Active", {"Absent_V1"})
+check("raises", raised is not None, "the step ends green without the model")
+check("names the absent version only", "Absent_V1" in str(raised) and "Present_V1" not in str(raised), str(raised))
+check("the version after it is still activated", tried == ["Absent_V1", "Present_V1"], repr(tried))
+check("the log says why", any("'Absent_V1' not found by ApiName" in m for m in log), repr(log))
+
+print("deactivating a list: a version the org lacks is skipped (a first build has none yet)")
+tried, raised, log = run_names(["Absent_V1", "Present_V1"], "Inactive", {"Absent_V1"})
+check("does not raise", raised is None, repr(raised))
+check("the version after it is still deactivated", tried == ["Absent_V1", "Present_V1"], repr(tried))
+check("the log says it was skipped", any("Skipping 'Absent_V1'" in m for m in log), repr(log))
 
 sys.exit(harness.finish())

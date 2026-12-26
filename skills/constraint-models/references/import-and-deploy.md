@@ -20,11 +20,11 @@ deactivate, import, activate cycle, and moving a model between orgs.
 SFDMU plan's PRC rows:
 
 1. **Legacy Id → composite key**, built from the **constraint dir's own**
-   `ProductRelatedComponent.csv` (`tasks/rlm_cml.py:842-854`), as
+   `ProductRelatedComponent.csv` (`_build_legacy_maps` in `tasks/rlm_cml.py`), as
    `ParentProduct.Name | ChildProduct.Name | ChildProductClassification.Name |
    ProductRelationshipType.Name | Sequence`.
 2. **Composite key → real Id**, matched against `ProductRelatedComponent` records
-   **queried from the target org** (`tasks/rlm_cml.py:868-892`).
+   **queried from the target org** (`_resolve_prc_composite_map` in `tasks/rlm_cml.py`).
 
 `dataset_dirs` contributes only candidate *names* — products, classifications and PRC
 parents — and those merely scope the org lookups, here as
@@ -46,18 +46,23 @@ time a failure is diagnosed the rows that *did* resolve are already in the org. 
 rows is still there too. The task says so itself: *"Import had errors -- skipping deletion
 of old ESC records. Target org may contain a mix of old and new constraints."*
 
-**Two failure modes. Both now fail loudly** — they did not always:
+**Every failure raises outside a `dry_run`**; not all of them always did:
 
 | Failure | Raises? | Org left holding |
 |---|---|---|
+| The model file, the context definition's name in the CSV, or that definition in the org is missing | **yes** (not in `dry_run`) | what it held before: this is checked before the first write |
+| The org refuses the `ExpressionSet` or its context definition link, or has no definition or version of that name | **yes** (not in `dry_run`) | every pre-existing ESC row; the `ExpressionSet` may be created or updated |
 | A reference will not resolve (bad `Sequence`, missing product) | **yes** (not in `dry_run`) | every pre-existing ESC row, plus whatever was created before the failure; blob **not** uploaded |
 | `create_record()` fails but every reference resolved | **yes** (not in `dry_run`) | same |
+| An old ESC row cannot be deleted | **yes** (not in `dry_run`) | every new row, plus the old rows it could not delete; blob **not** uploaded |
+| The blob upload is refused | **yes** (not in `dry_run`) | the new ESC rows with the **previous** model text (none on a first import) |
+| A query is refused | **yes** (not in `dry_run`) | whatever the steps before it wrote |
 
-Usually that means a *mix* of old and new — but not always: if every create failed there
+For the two ESC row failures that usually means a *mix* of old and new — but not always: if every create failed there
 are no new rows, and on a model with no prior rows there is no old generation to mix with.
 Query the ESC set rather than assuming.
 
-Both converge on `describe_esc_import_failure()` in `tasks/rlm_cml.py`, and steps 6-7 run
+Those two converge on `describe_esc_import_failure()` in `tasks/rlm_cml.py`, and steps 6-7 run
 through `_finalize_esc_import()`. The raise happens *after* the "skipping deletion of old
 ESC records" warning and *before* the blob upload, so the model is never uploaded over a
 partial ESC set. **A `dry_run` logs the same diagnosis at error level and does not raise** —
@@ -66,10 +71,11 @@ it wrote nothing, so nothing is left behind.
 > ⚠️ **Before this fix, the second mode exited 0.** `unresolved_tags` was empty so the raise
 > never fired: the blob uploaded, `Import complete` logged, and the task returned success
 > over a partial set. `prepare_constraints` runs `import_cml`, so a build could go green
-> carrying a partial constraint model. If you are reading logs from an older build, an
-> `Import complete` there does **not** mean every ESC row landed.
+> carrying a partial constraint model. The failures the table lists around those two also ended
+> green once, some of them after `Import complete`. If you are reading logs from an older build,
+> an `Import complete` there does **not** mean every ESC row, or the model text, landed.
 
-**A clean rerun cleans up after either failure.** The existing-ESC snapshot is taken fresh
+**A clean rerun cleans up after any of these failures.** The existing-ESC snapshot is taken fresh
 at the top of every run (`WHERE ExpressionSetId = …`, unfiltered otherwise), so it captures
 the old generation *and* the partial rows left by the failed run; a pass that resolves and
 creates everything then deletes the whole snapshot. Fix the cause and rerun — you do not

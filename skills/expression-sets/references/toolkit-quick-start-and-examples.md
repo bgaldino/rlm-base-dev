@@ -158,7 +158,7 @@ Except for the operations of `manage_expression_sets` that only read, these writ
 
 | Task | What it writes |
 |---|---|
-| `manage_expression_sets` | Lists by default (`operation: list`; `query` and `list_versions` also only read). With `-o operation activate_version`, `deactivate_version`, `activate_versions` or `deactivate_versions` it changes versions. The two bulk operations take every version in `metadata_path` when `version_full_names` is not set. |
+| `manage_expression_sets` | Lists by default (`operation: list`; `query` and `list_versions` also only read). With `-o operation activate_version`, `deactivate_version`, `activate_versions` or `deactivate_versions` it changes versions. The two bulk operations take every version in `metadata_path` when `version_full_names` is not set. A version the org lacks fails `activate_versions`, after the others were tried; `deactivate_versions` skips it. |
 | `activate_expression_sets`, `deactivate_expression_sets` | Activate or deactivate the versions in `force-app/main/default/expressionSetDefinition`. |
 | `activate_prm_expression_sets`, `deactivate_prm_expression_sets` | The same for `unpackaged/post_prm_pricing/expressionSetDefinition`. |
 | `activate_procedure_plan_expression_sets` | Activates `RLM_Price_Distribution_Procedure_V1`. |
