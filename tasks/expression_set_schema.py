@@ -1007,33 +1007,31 @@ def validate_overlay_against_definition(
 
 
 def _check_no_group_emptied(overlay: dict, version: dict, result: "ValidationResult") -> None:
-    """Reject a ``removeSteps`` that removes every child of a group.
+    """Reject an overlay that leaves a group without a step.
 
-    The platform refuses it mid-PATCH ("<step> can't be the last step in a group")
-    and the version is left inactive, so catch it before any deactivation. Children
-    the same overlay adds to the group count as remaining.
+    The platform refuses the PATCH ("<group> can not be empty") and the version is
+    left inactive, so catch it before any deactivation. It decides by the graph after
+    the overlay: a step that ``updateSteps`` moves out by its ``parentStep`` no longer
+    counts, one that is moved in or added does.
     """
-    removed = {i.get("name") for i in overlay.get("removeSteps", []) or []
-               if isinstance(i, dict) and i.get("name")}
-    if not removed:
-        return
-    children: dict = {}
-    for st in version.get("steps", []) or []:
-        if isinstance(st, dict) and st.get("parentStep"):
-            children.setdefault(st["parentStep"], []).append(st.get("name"))
-    added = {}
-    for st in overlay.get("addSteps", []) or []:
-        if isinstance(st, dict) and st.get("parentStep"):
-            added.setdefault(st["parentStep"], []).append(st.get("name"))
-    for parent, names in children.items():
-        if parent in removed:
-            continue  # the group goes with its children
-        if all(n in removed for n in names) and not added.get(parent):
+    def named(key):
+        return [i for i in overlay.get(key, []) or [] if isinstance(i, dict) and i.get("name")]
+
+    before = {st["name"]: st.get("parentStep") for st in version.get("steps", []) or []
+              if isinstance(st, dict) and st.get("name")}
+    removed = {i["name"] for i in named("removeSteps")}
+    # The order in which the overlay is applied: remove, add, update.
+    after = {name: parent for name, parent in before.items() if name not in removed}
+    after.update({i["name"]: i.get("parentStep") for i in named("addSteps")})
+    after.update({i["name"]: i["parentStep"] for i in named("updateSteps")
+                  if "parentStep" in i and i["name"] in after})
+    for group in dict.fromkeys(p for p in before.values() if p):
+        if group in after and group not in after.values():
             result.error(
-                "removeSteps",
-                f"removes every step of group '{parent}'; the platform rejects it "
-                f"(a group can't be left without a step) and leaves the version "
-                f"inactive. Remove the group '{parent}' too, or keep a child.",
+                "removeSteps" if removed else "updateSteps",
+                f"leaves group '{group}' without a step; the platform rejects it "
+                f"and leaves the version inactive. Remove the group '{group}' too, "
+                f"or keep a step in it.",
             )
 
 

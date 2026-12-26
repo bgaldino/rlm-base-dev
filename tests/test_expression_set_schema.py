@@ -3079,7 +3079,8 @@ def _code_by_name(path):
 
 
 def test_both_copies_hold_the_same_code():
-    """tasks/expression_set_schema.py and the toolkit's copy: only the module docstring may differ."""
+    """tasks/expression_set_schema.py and the toolkit's copy: only the module docstring, comments and
+    layout may differ."""
     task, toolkit = _code_by_name(TASK_COPY), _code_by_name(TOOLKIT_COPY)
     check("both copies were read", len(task) > 40 and len(toolkit) > 40)
     differ = sorted({name for name, _ in set(task) ^ set(toolkit)}) or ["only the order"]
@@ -3087,7 +3088,7 @@ def test_both_copies_hold_the_same_code():
 
 
 def test_apply_refuses_two_overlays_the_org_would_reject():
-    """An overlay that empties a group, or declares a variable one of its own steps produces, is
+    """An overlay that leaves a group empty, or declares a variable one of its own steps produces, is
     refused before any write. Without the check the run deactivates the version first."""
     import logging
     from copy import deepcopy
@@ -3100,7 +3101,10 @@ def test_apply_refuses_two_overlays_the_org_would_reject():
                    {"name": "Group", "sequenceNumber": 2, "stepType": "ListGroup"},
                    {"name": "A", "parentStep": "Group", "sequenceNumber": 1, "stepType": "BusinessKnowledgeModel"},
                    {"name": "B", "parentStep": "Group", "sequenceNumber": 2,
-                    "stepType": "BusinessKnowledgeModel"}]}]}
+                    "stepType": "BusinessKnowledgeModel"},
+                   {"name": "Other", "sequenceNumber": 3, "stepType": "ListGroup"},
+                   {"name": "C", "parentStep": "Other", "sequenceNumber": 1, "stepType": "BusinessKnowledgeModel"},
+                   {"name": "D", "parentStep": "Other", "sequenceNumber": 2, "stepType": "BusinessKnowledgeModel"}]}]}
     row = {"Id": "9QM1", "ApiName": "C_V1", "Name": "C V1", "IsActive": True, "VersionNumber": 1, "Rank": 1}
 
     def run(overlay, **options):
@@ -3133,9 +3137,20 @@ def test_apply_refuses_two_overlays_the_org_would_reject():
 
     both = {"removeSteps": [{"name": "A"}, {"name": "B"}]}
     error, reads, writes = run(both)
+    empty = "leaves group 'Group' without a step"
     check("apply: an overlay that removes every step of a group is refused, naming the group",
-          "removes every step of group 'Group'" in error, error or "accepted")
+          empty in error, error or "accepted")
     check("apply: refused after the reads and before any write", reads > 0 and writes == [], (reads, writes))
+    for label, overlay in (
+            ("moves every step out of a group", {"updateSteps": [
+                {"name": "A", "parentStep": "Other", "sequenceNumber": 3},
+                {"name": "B", "parentStep": "Other", "sequenceNumber": 4}]}),
+            ("removes one step of a group and moves the last one to the top level", {
+                "removeSteps": [{"name": "A"}],
+                "updateSteps": [{"name": "B", "parentStep": None, "sequenceNumber": 4}]})):
+        error, _, writes = run(overlay)
+        check(f"apply: an overlay that {label} is refused before any write",
+              empty in error and writes == [], error or writes)
     produces = {"name": "Sum", "stepType": "BusinessKnowledgeModel", "placement": {"afterStep": "Group"},
                 "customElement": {"parameters": [{"name": "section-0-output", "type": "Parameter",
                                                   "value": "Total", "input": False, "output": True}]}}
@@ -3152,6 +3167,10 @@ def test_apply_refuses_two_overlays_the_org_would_reject():
             ("removing one step of the group", {"removeSteps": [{"name": "A"}]}),
             ("removing the group with its steps", {"removeSteps": [{"name": "Group"}, *both["removeSteps"]]}),
             ("removing every step and adding one to the group", {**both, "addSteps": [child]}),
+            ("removing every step and moving another group's step in",
+             {**both, "updateSteps": [{"name": "C", "parentStep": "Group", "sequenceNumber": 1}]}),
+            ("removing one step and changing the other without moving it",
+             {"removeSteps": [{"name": "A"}], "updateSteps": [{"name": "B", "sequenceNumber": 1}]}),
             ("the step's output with no declaration", {"addSteps": [produces]}),
             ("a declared variable no added step produces",
              {"addSteps": [produces], "addVariables": [{"name": "Rate", "type": "Constant", "dataType": "Numeric"}]})):
