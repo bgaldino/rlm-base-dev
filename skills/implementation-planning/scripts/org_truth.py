@@ -323,7 +323,7 @@ def render(report):
 class OneOrg(argparse.Action):
     """Refuse a second --target-org. argparse would keep the last one without a word, and the report would be about
     another org than the first one named. Refuse a blank one too: it would leave the org to the sf CLI. The parsed
-    options then carry a mark beside the org, `_target_org_given`."""
+    options then carry a mark, `_target_org_given`, also in vars(args)."""
 
     def __call__(self, parser, namespace, value, option_string=None):
         mark = f"_{self.dest}_given"

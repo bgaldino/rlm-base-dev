@@ -10,8 +10,8 @@ classify it. The contract's own code block is run too, in each place that the co
 
 It proves what these starts leave behind. It does not see code that these starts do not reach, such as an import inside
 a function. The test tries the org twice in the usual spellings, in each place where argparse takes it. A script that
-handles its arguments in its own way is for the reviewer. Four parts of `trial()` have no check of their own: the blocks
-on fork and on name lookups, the closed stdin, and that the copy leaves `__pycache__` out.
+handles its arguments in its own way is for the reviewer. Some parts of `trial()` have no check of their own, among them
+the blocks on fork and on most name lookups, the closed stdin, and that the copy leaves `__pycache__` out.
 
 Run: python tests/test_check_script_contract.py   (stdlib only; no org, no network)
 """
@@ -152,9 +152,9 @@ def test_what_passes():
             "skills/toy/SKILL.md": changed("## DO NOT\n", "## DO NOT\n\n### Purge\n", SKILL)}),
         ("--source-org beside --target-org", {TOOL: changed('"toy"', '"--source-org"')}),
         ("a repeatable --target-org", {TOOL: changed("required=True", 'action="append"', READS)}),
-        *((f"the dest {dest}", {TOOL: changed('"toy"', f'"--toy", dest="{dest}"')}) for dest in ("source_org",)),
-        ("a short name for --target-org in the same call", {TOOL: changed('"-t", "--target-org"', '"-u", "--target-org"')}),
-        ("--target-org in two subcommands", {TOOL: changed('"toy"', '"--target-org"')}),
+        ("the dest source_org", {TOOL: changed('"toy"', '"--toy", dest="source_org"')}),
+        ("a positional target-org, which argparse keeps with its dash", {TOOL: changed('"toy"', '"target-org"')}),
+        ("two arguments named --target-org, as two subcommands have", {TOOL: changed('"toy"', '"--target-org"')}),
         ("the exit codes in a list right below the line", {
             TOOL: changed("Exit 0 when done, 1 when a toy stays,\n2 for", "Exit codes:\n  0  done\n  2  for")}),
         ("an __init__.py that nothing imports", {"skills/toy/scripts/__init__.py": ""}),
@@ -194,6 +194,8 @@ def test_what_is_found():
         ("a dest that begins with org", "org-option", {TOOL: changed('"toy"', '"-o", dest="org_alias"')}),
         ("a dest that names a token", "token-option", {TOOL: changed('"toy"', '"--key", dest="access_token"')}),
         ("a dest in a variable", "option-names", {TOOL: changed('"toy"', '"--toy", dest=NAME')}),
+        ("two of them, one for the org", "option-names", {
+            TOOL: changed('"-t", "--target-org"', '"-t", "--target-org", dest=NAME').replace('"toy"', '"--toy", dest=OTHER')}),
         ("a dest that stands for --target-org", "org-access", {TOOL: changed('"--target-org"', '"-o", dest="target_org"', READS)}),
         ("an --access-token option", "token-option", {TOOL: changed('"toy"', '"--access-token"')}),
         ("a --token option", "token-option", {TOOL: changed('"toy"', '"--token"')}),
@@ -877,6 +879,6 @@ def test_every_script_in_skills_is_run():
 
 
 if __name__ == "__main__":
-    harness = Harness("script contract", expected=297)
+    harness = Harness("script contract", expected=298)
     check = harness.check
     sys.exit(harness.run_groups(globals()))

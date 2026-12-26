@@ -106,7 +106,8 @@ def destination(call):
     """Where argparse puts the value: the `dest`, or the first long name, or else the first name."""
     names = [text(arg) or "" for arg in call.args]
     name = next((n for n in names if n.startswith("--")), names[0] if names else "")
-    return next((text(k.value) for k in call.keywords if k.arg == "dest"), name.lstrip("-").replace("-", "_"))
+    own = name.lstrip("-").replace("-", "_") if name.startswith("-") else name
+    return next((text(k.value) for k in call.keywords if k.arg == "dest"), own)
 
 
 def has_path_lines_first(tree, names):
@@ -174,7 +175,7 @@ def file_findings(path, tree, skill, own, helpers, imports):
                              'option is --target-org, and for several orgs it is repeatable (action="append"). '
                              "Rename it and change every caller")
     ours = [n for n in defined if "--target-org" in map(text, n.args)]
-    if {destination(n) for n in ours} & {destination(n) for n in defined if n not in ours}:
+    if ({destination(n) for n in ours} & {destination(n) for n in defined if n not in ours}) - {None}:
         yield "org-option", ("a second argument writes to the destination of --target-org, so it would replace the org without "
                              "a word; take it out, or give a short name in the add_argument call of --target-org")
     if any(TOKEN_OPTION.fullmatch(name or "") for name in names):
