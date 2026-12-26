@@ -775,7 +775,8 @@ Each finding is one line, `file: rule: what to do`. Exit 0 when clean, 1 on any 
 run.
 
 It is the `script_contract` pr_gate check, selected by `scripts/` and `skills/`. Tests:
-`tests/test_check_script_contract.py`.
+`tests/test_check_script_contract.py`. They also run every script in a skill, in a copy with a fake `sf` and no network,
+for two rows of the contract: no file is left in the skill, and a script for one org refuses a second.
 
 ### `check_mirror_safety.py`
 

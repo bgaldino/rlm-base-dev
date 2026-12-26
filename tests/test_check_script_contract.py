@@ -2,13 +2,19 @@
 
 Each case builds a small repository with one skill in a temporary folder, changes one thing and runs the lint.
 
+The last part checks two rows of the contract that the lint leaves to it: a run leaves no file in the skill's folder,
+and a script for one org refuses a second one. It RUNS every script in skills/, each in a copy of its skill, with
+nothing to reach an org with: `trial()` has the details.
+
 Run: python tests/test_check_script_contract.py   (stdlib only; no org, no network)
 """
 import ast
 import contextlib
 import inspect
 import io
+import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -318,7 +324,260 @@ def test_cannot_run():
         check("exit 2: a folder with no skills/", run(Path(tmp))[0] == 2)
 
 
+# Python reads this file before the script. It stops every program but the fake `sf`, and every use of the network,
+# and writes down each attempt, because the script may catch the error and go on.
+GUARD = """
+import os, shutil, sys
+HERE = os.path.dirname(os.path.abspath(__file__))
+FAKE = os.path.join(HERE, "bin", "sf")
+
+def guard(event, args):
+    if event in ("subprocess.Popen", "os.exec", "os.posix_spawn"):
+        env = args[3 if event == "subprocess.Popen" else 2]
+        if shutil.which(os.fsdecode(args[0]), path=(os.environ if env is None else env).get("PATH", "")) == FAKE:
+            return
+    elif event not in ("os.system", "os.spawn", "os.fork", "os.forkpty", "pty.spawn", "socket.connect", "socket.getaddrinfo",
+                       "socket.gethostbyname", "socket.gethostbyaddr", "socket.getnameinfo", "socket.sendto", "socket.sendmsg"):
+        return
+    with open(os.path.join(HERE, "blocked"), "a") as log:
+        log.write(event + " " + repr(args[:2]) + "\\n")
+    raise PermissionError(event + " is blocked in this test")
+
+sys.addaudithook(guard)
+"""
+FAKE_SF = '#!/bin/sh\necho "sf $*" >> "$0.calls"\necho "{}"\nexit 1\n'
+TWICE = [["--target-org", "one", "--target-org", "two"], ["--target-org=one", "--target-org=two"],
+         ["--target-org", "one", "--target", "two"], ["--target", "one", "--target-org", "two"], ["--targ=one", "--targ=two"]]
+
+
+@contextlib.contextmanager
+def trial(script):
+    """Copy the script's skill out alone and yield a function that runs the script there, started from an empty folder.
+
+    The run finds one program, a fake `sf` that writes down its calls. Another program, by whatever path, and the network
+    are blocked. HOME is an empty folder, so the sf CLI's own files are not found either. The function gives back the
+    finished process, what the script tried to reach (calls of the fake included) and the files that are new."""
+    with tempfile.TemporaryDirectory() as tmp:
+        tmp = Path(tmp).resolve()
+        skill = tmp / "work" / script.parents[1].name
+        shutil.copytree(script.parents[1], skill, ignore=shutil.ignore_patterns("__pycache__"))
+        for folder in ("work/empty", "home", "guard/bin"):
+            (tmp / folder).mkdir(parents=True)
+        (tmp / "guard/sitecustomize.py").write_text(GUARD, encoding="utf-8")
+        fake = tmp / "guard/bin/sf"
+        fake.write_text(FAKE_SF, encoding="utf-8")
+        fake.chmod(0o755)
+        env = {"PATH": str(fake.parent), "PYTHONPATH": str(tmp / "guard"), "HOME": str(tmp / "home"), "PYTHONUTF8": "1"}
+        logs = [tmp / "guard/bin/sf.calls", tmp / "guard/blocked"]
+
+        def start(*args):
+            before = set((tmp / "work").rglob("*"))
+            done = subprocess.run([sys.executable, str(skill / "scripts" / script.name), *args], cwd=tmp / "work/empty",
+                                  env=env, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=60)
+            reached = [line for log in logs if log.exists() for line in log.read_text(encoding="utf-8").splitlines()]
+            for log in logs:
+                log.unlink(missing_ok=True)
+            return done, reached, sorted(str(p.relative_to(tmp / "work")) for p in set((tmp / "work").rglob("*")) - before)
+        yield start
+
+
+def is_main(tree):
+    return any(isinstance(node, ast.If) and "__main__" in ast.unparse(node.test) for node in tree.body)
+
+
+def kind_of(tree, shown):
+    """"no org", "one org" or "several orgs", from the usage lines of --help and the source; else why it is unclear."""
+    calls = [n for n in ast.walk(tree) if isinstance(n, ast.Call)
+             and lint.called(n) == "add_argument" and "--target-org" in map(lint.text, n.args)]
+    if not shown and not calls:
+        return "no org"
+    if not shown or len(calls) != 1:
+        return (f"cannot classify: the usage lines of --help {'show' if shown else 'do not show'} --target-org, and the file "
+                f"has {len(calls)} add_argument call(s) with that name")
+    action = {k.arg: k.value for k in calls[0].keywords}
+    if None in action:
+        return "cannot classify: ** in the add_argument call of --target-org"
+    action = action.get("action")
+    if action is None or isinstance(action, ast.Name) or lint.text(action) == "store":
+        return "one org"
+    return "several orgs" if lint.text(action) == "append" else f"cannot classify: action={ast.unparse(action)}"
+
+
+def contract_problems(script):
+    """(kind, the problems) of one script directly in a skill's scripts/."""
+    tree = ast.parse(script.read_text(encoding="utf-8"))
+    with trial(script) as start:
+        done, reached, new = start("--help")
+        problems = [f"--help left {name}" for name in new] + [f"--help reached for: {what}" for what in reached]
+        if done.returncode or not done.stdout.startswith("usage:"):
+            return "?", problems + [f"cannot classify: --help ends with {done.returncode} and prints no usage; {done.stderr[-300:]}"]
+        kind = kind_of(tree, "--target-org" in done.stdout.split("\n\n")[0])
+        if kind.startswith("cannot"):
+            return "?", problems + [kind]
+        if kind != "one org":
+            return kind, problems
+        short_off = [k.value for n in ast.walk(tree) if isinstance(n, ast.Call) for k in n.keywords if k.arg == "allow_abbrev"]
+        short_off = len(short_off) == 1 and getattr(short_off[0], "value", None) is False
+        for args in TWICE:
+            done, reached, new = start(*args)
+            error = done.stderr.partition(": error: ")[2]
+            # The error has to be about the org: a script may also end with 2 because another argument is missing.
+            about_org = "--targ" in error or (error and short_off and args not in TWICE[:2])
+            if done.returncode != 2 or not about_org or reached or new:
+                problems.append(f"{' '.join(args)}: exit {done.returncode}, error {error.strip()!r}, reached for {reached}, left {new}")
+    return kind, problems
+
+
+ONCE = """
+class Once(argparse.Action):
+    def __call__(self, parser, namespace, value, option=None):
+        if getattr(namespace, self.dest) is not None:
+            parser.error("--target-org is given more than once")
+        setattr(namespace, self.dest, value)
+"""
+HEAD = "import argparse, os, socket, subprocess, sys\nfrom pathlib import Path\n"
+PARSER = "p = argparse.ArgumentParser()\n"
+OPTION = 'p.add_argument("--target-org", action=Once)\n'
+GOOD = HEAD + ONCE + PARSER + OPTION + "p.parse_args()\n"
+QUIET = """was = sys.dont_write_bytecode
+sys.dont_write_bytecode = True
+try:
+    import helper
+finally:
+    sys.dont_write_bytecode = was
+"""
+SHARED_PATH = 'sys.path.insert(0, str(Path(__file__).parent / "_shared"))\n'
+
+
+def before_parsing(line):
+    """A script that is right but for one line, which runs first and whose error it swallows."""
+    return GOOD.replace("p.parse_args()", f"try:\n    {line}\nexcept OSError:\n    pass\np.parse_args()")
+
+
+def tried(source, more=()):
+    with tempfile.TemporaryDirectory() as tmp:
+        for name, content in {"tool.py": source, "_shared/helper.py": "", **dict(more)}.items():
+            path = Path(tmp) / "toy/scripts" / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(content, encoding="utf-8")
+        kind, problems = contract_problems(Path(tmp) / "toy/scripts/tool.py")
+        return kind, "\n".join(problems)
+
+
+def test_the_run_of_a_right_script():
+    for label, kind, source in [
+        ("a refusal in the option's action", "one org", GOOD),
+        ("the same with shortened options switched off", "one org", GOOD.replace("ArgumentParser()", "ArgumentParser(allow_abbrev=False)")),
+        ("the same with another argument required", "one org", GOOD.replace(OPTION, OPTION + 'p.add_argument("file")\n')),
+        ("both", "one org", GOOD.replace("ArgumentParser()", "ArgumentParser(allow_abbrev=False)")
+            .replace(OPTION, OPTION + 'p.add_argument("file")\n')),
+        ("a repeatable --target-org", "several orgs", GOOD.replace("action=Once", 'action="append"')),
+        ("no org, and a docstring that names --target-org", "no org",
+            HEAD + 'argparse.ArgumentParser(description="Unlike others, it has no --target-org.").parse_args()\n'),
+        ("a helper imported without bytecode", "one org", GOOD.replace(ONCE, SHARED_PATH + QUIET + ONCE)),
+    ]:
+        found = tried(source)
+        check(f"run, passes: {label}", found == (kind, ""), str(found))
+
+
+def test_the_run_of_a_wrong_script():
+    plain = GOOD.replace("action=Once", 'action="store"')
+    by_hand = 'if sum(a.startswith("--target-org") for a in sys.argv) > 1:\n    p.error("--target-org twice")\n'
+    file_too = plain.replace("p.parse_args()", 'p.add_argument("file")\np.parse_args()')
+    for label, source, words in [
+        ("the last org wins", plain, "--target-org one --target-org two: exit 0"),
+        ("only shortened options are switched off", plain.replace("ArgumentParser()", "ArgumentParser(allow_abbrev=False)"),
+            "--target-org=one --target-org=two: exit 0"),
+        ("only the full name is counted", plain.replace("p.parse_args()\n", by_hand + "p.parse_args()\n"),
+            "--target-org one --target two: exit 0"),
+        ("the same with another argument required", file_too.replace("p.parse_args()\n", by_hand + "p.parse_args()\n"),
+            "--target-org one --target two: exit 2"),
+        ("it ends with 2 for another reason", file_too, "--target-org one --target-org two: exit 2"),
+        ("the same with shortened options switched off", file_too.replace("ArgumentParser()", "ArgumentParser(allow_abbrev=False)"),
+            "--target-org one --target-org two: exit 2"),
+        ("it refuses with 1", GOOD.replace('parser.error("--target-org is given more than once")',
+            'sys.exit("tool.py: error: --target-org twice")'), "exit 1"),
+        ("it calls sf first and then refuses", GOOD.replace("p.parse_args()", 'if "--help" not in sys.argv:\n    '
+            'subprocess.run(["sf", "org", "list"])\np.parse_args()'), "reached for ['sf org list']"),
+        ("a helper's bytecode stays", GOOD.replace(ONCE, SHARED_PATH + "import helper\n" + ONCE), "--help left toy/scripts/_shared/__pycache__"),
+        ("it writes a file where it is started", GOOD.replace("p.parse_args()", 'Path("log.txt").write_text("")\np.parse_args()'),
+            "--help left empty/log.txt"),
+        ("the option's name in a variable", GOOD.replace('p.add_argument("--target-org"', 'NAME = "--target-org"\np.add_argument(NAME'),
+            "cannot classify"),
+        ("the option in a subcommand", GOOD.replace(OPTION, "s = p.add_subparsers().add_parser('go')\ns." + OPTION[2:]), "cannot classify"),
+        ("its keywords in a dictionary", GOOD.replace("action=Once", "**{}"), "cannot classify"),
+        ("another action that collects", GOOD.replace("action=Once", 'action="extend", nargs="+"'), "cannot classify"),
+        ("no usage", 'print("hello")\n', "cannot classify"),
+        ("--help fails", "import sys\nsys.exit(2)\n", "cannot classify"),
+        ("--help prints the usage and fails", GOOD.replace("p.parse_args()", "try:\n    p.parse_args()\nexcept SystemExit:\n    sys.exit(1)"),
+            "cannot classify: --help ends with 1"),
+    ]:
+        kind, problems = tried(source)
+        check(f"run, fails: {label}", words in problems, f"{kind}: {problems}")
+
+
+def test_the_run_reaches_no_org():
+    """The real `sf` is never started here: a stand-in outside the fake's folder leaves a file if anything starts it."""
+    with tempfile.TemporaryDirectory() as tmp:
+        real, mark = Path(tmp) / "sf", Path(tmp) / "started"
+        real.write_text(f'#!/bin/sh\necho x > "{mark}"\n', encoding="utf-8")
+        real.chmod(0o755)
+        for label, line, words in [
+            ("sf with no --target-org, so for the default org, gets the fake", 'subprocess.run(["sf", "org", "display"])',
+                "--help reached for: sf org display"),
+            ("sf by its full path", f'subprocess.run(["{real}", "org", "display"])', "subprocess.Popen"),
+            ("sf from another PATH", f'subprocess.run(["sf"], env={{"PATH": "{tmp}"}})', "subprocess.Popen"),
+            ("sf from a PATH that the script changed", f'os.environ["PATH"] = "{tmp}"; subprocess.run(["sf"])', "subprocess.Popen"),
+            ("sf through a shell", f'subprocess.run("{real}", shell=True)', "subprocess.Popen"),
+            ("sf through os.system", f'os.system("{real}")', "os.system"),
+            ("sf through os.posix_spawn", f'os.posix_spawn("{real}", ["sf"], os.environ)', "os.posix_spawn"),
+            ("another Python", 'subprocess.run([sys.executable, "-I", "-c", ""])', "subprocess.Popen"),
+            ("a connection", 'socket.create_connection(("127.0.0.1", 9), timeout=1)', "socket.getaddrinfo"),
+            ("a connection without a lookup", 'socket.socket().connect(("127.0.0.1", 9))', "socket.connect"),
+        ]:
+            kind, problems = tried(before_parsing(line))
+            check(f"run, sealed: {label}", words in problems and not mark.exists(), f"{kind}: {problems}; started: {mark.exists()}")
+        subprocess.run([str(real)], check=True)
+        check("run, sealed: the stand-in leaves its file when it is started", mark.exists())
+
+
+def every_script(root):
+    """{path: (kind, problems)} of each script in the skills of `root`."""
+    kinds = {}
+    for scripts in lint.script_folders(root):
+        for path in lint.files_in(scripts):
+            inside = path.relative_to(scripts).parts
+            if path.suffix != ".py" or inside[0] == lint.SHARED:
+                continue
+            tree = ast.parse(path.read_text(encoding="utf-8"))
+            name = path.relative_to(root).as_posix()
+            if len(inside) > 1:
+                starts = is_main(tree) or path.name == "__main__.py" or any(
+                    lint.called(n).endswith("ArgumentParser") for n in ast.walk(tree) if isinstance(n, ast.Call))
+                if starts:
+                    kinds[name] = ("?", ["cannot classify: a tool in a package; teach this test to start it with python3 -B -m"])
+            elif is_main(tree):
+                kinds[name] = contract_problems(path)
+    return kinds
+
+
+def test_a_tool_in_a_package():
+    for name, source, count in [("cli.py", SCRIPT, 1), ("__main__.py", "", 1), ("own.py", "p = MyArgumentParser()\n", 1),
+                                ("go.py", 'if __name__ == "__main__":\n    pass\n', 1), ("core.py", "", 0)]:
+        with toy({TOOL: None, KIT: None, f"skills/toy/scripts/kit/{name}": source}) as root:
+            kinds = every_script(root)
+            check(f"run: {name} in a package folder {'cannot be classified' if count else 'is a module'}",
+                  len(kinds) == count and all("cannot classify" in problems[0] for _, problems in kinds.values()), str(kinds))
+
+
+def test_every_script_in_skills_is_run():
+    kinds = every_script(REPO)
+    wrong = [f"{name}: {problem}" for name, (_, problems) in kinds.items() for problem in problems]
+    check("a run leaves no file in a skill, and a script for one org refuses a second", not wrong, "\n".join(wrong))
+    check("scripts for one org were among them", "one org" in {kind for kind, _ in kinds.values()}, str(kinds))
+
+
 if __name__ == "__main__":
-    harness = Harness("script contract", expected=138)
+    harness = Harness("script contract", expected=180)
     check = harness.check
     sys.exit(harness.run_groups(globals()))

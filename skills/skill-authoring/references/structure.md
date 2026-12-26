@@ -124,6 +124,7 @@ stays under the top-level `scripts/`. Private modules of a larger tool go in a p
 |---|---|
 | takes `--target-org <alias or username>` if it touches an org; has no argument whose name begins with `org`, whatever its dashes or case, or with `target-org` and goes on (`--target-orgs`), and no option for an access token or session id. argparse takes `--org` as short for `--organization`, so the old name would still work | Lint. It refuses a `dest` as it refuses an option's name: `dest="org"`, `dest="access_token"` |
 | if it needs a second org, such as a source and a target: calls the target `--target-org`, and the other a name that does not begin with `org`, such as `--source-org` | Lint: the name. Reviewer: which org is which |
+| if it works on one org: refuses a second `--target-org` with exit 2 before it calls anything, also when one of the two is shortened (`--target`) or written with `=`. argparse keeps the last one without a word, so the option needs an `action` of its own that refuses, as in `org_truth.py`. `allow_abbrev=False` alone lets the full name through twice | `tests/test_check_script_contract.py` |
 | if it works on several orgs: takes `--target-org` more than once, `add_argument("--target-org", action="append")` | Lint: the name |
 | says once in its docstring `Org access: none.`, `Org access: reads.`, `Org access: writes.` or `Org access: deletes.`, on a line of its own: one word, the strongest that is true. `deletes` includes overwriting data that cannot be restored | Lint: it is there in one of these forms and agrees with the options and `writes_org`; without it, a script with `--target-org` has to meet the rules for one that deletes. Reviewer: it is true |
 | has `--dry-run`, `--preview`, `--confirm` or `--execute` if it writes or deletes. The last two are for a script that previews by default. An option with another name for this (`--apply`, `--yes`) is renamed when the script moves | Lint: it has one of the four. Reviewer: the preview sends no write |
@@ -132,12 +133,19 @@ stays under the top-level `scripts/`. Private modules of a larger tool go in a p
 | prints the org it acted on | Reviewer |
 | reads back what it wrote, names the read-back in its help, or writes an expected-state file for `verify_org_state.py` | Reviewer |
 | writes files under `skill_output_root` (`scripts/_output_root.py`), or to a path the caller gave | Checked by the reviewer, not by the lint: the run without a clone, below, shows where every file landed and that nothing was written outside the output folder |
+| leaves no file in its skill's folder, Python's `__pycache__` included. A script that imports a helper or a module of its skill does so at the top, inside the lines below that switch the bytecode off and give the setting back | `tests/test_check_script_contract.py`, for what `--help` runs. Reviewer: the setting is given back; the run without a clone, below, shows the rest |
 | reads no file outside its skill, or says "needs a clone" in its docstring | Checked by the reviewer, not by the lint: the run without a clone, below, finds a file that is missing there |
 | imports only the standard library, the skill's own modules, helpers from `scripts/` and listed packages; the skill names each package, and the script says so when one is missing | `sync_skill_copies.py`. Reviewer: the last part |
 | imports a helper by its plain name (`from sf_errors import ...`), never as `scripts.<helper>` | `check_helper_imports.py` |
 | if it is directly in `scripts/`: has the two lines below before it imports a helper, and also when a script imports a module of its own skill, because that module may import a helper | Lint |
 | if it is directly in `scripts/`: has an `if __name__ == "__main__":` block, or another file in the skill's `scripts/` imports it. An `__init__.py` needs neither. A skill's tests go in its `tests/` folder | Lint |
 | calls no model | Reviewer |
+
+`tests/test_check_script_contract.py` runs every script in a copy of its skill, with `--help` and with the org given
+twice. The run has a fake `sf`, no other program and no network. If a script needs more than that to do these two
+things, or the test says "cannot classify", change the script so that it reads its options first, with one plain
+`add_argument("--target-org", ...)`. If that cannot be done, teach the test the new form in the same PR; there is no
+list of exceptions.
 
 **Required evidence in every PR that moves a script into a skill: the run without a clone.** Copy the skill's
 folder out alone, and run the script from there, started from an empty folder. A plugin install does not do:
@@ -162,11 +170,17 @@ has two limits to know about when a script moves. The changes to `ledger.py` and
   settles it.
 - The lint accepts a positional argument named `token`.
 
-The two path lines:
+The two path lines, and the import of a helper (here `sf_token`) that leaves no bytecode:
 
 ```python
 HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE), str(HERE / "_shared")]
+_no_bytecode = sys.dont_write_bytecode
+sys.dont_write_bytecode = True
+try:
+    from sf_token import org_auth
+finally:  # a process that imports this file, such as a CumulusCI task, keeps its own setting
+    sys.dont_write_bytecode = _no_bytecode
 ```
 
 The lint is `scripts/ai/check_script_contract.py`; its docstring lists each rule and what it does not see. A
@@ -183,7 +197,8 @@ renames it changes every caller: tasks, tests, documents, other scripts. The old
 
 - Its own script: `python3 "<skill_dir>/scripts/<tool>.py"`. `SKILL.md` says once that `<skill_dir>` is the
   absolute path of the folder that holds it. A tool started as a module, which finds its helpers through
-  the second folder: `PYTHONPATH="<skill_dir>/scripts:<skill_dir>/scripts/_shared" python3 -m <package>.cli`.
+  the second folder: `PYTHONPATH="<skill_dir>/scripts:<skill_dir>/scripts/_shared" python3 -B -m <package>.cli`.
+  `-B` keeps Python from writing bytecode into the skill.
 - A path that starts with `scripts/`, `tasks/`, `docs/` or another top-level folder is relative to the
   repository root. For a script it also tells the reader that the step needs the whole repository.
 - Another skill's script: name that skill and give no command. `setup` is an exception, because it runs the

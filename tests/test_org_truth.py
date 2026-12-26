@@ -499,6 +499,26 @@ class Filtering(unittest.TestCase):
         self.assertEqual(report["catalogs"]["catalogs"], 3)
         self.assertNotIn("unreadable", report["org"])
 
+    def test_a_second_org_is_refused_before_any_call(self):
+        calls = []
+        for first in (["--target-org", "one"], ["--target-org=one"], ["--targ", "one"], ["--target-org", ""]):
+            for second in (["--target-org", "two"], ["--target-org=two"], ["--target", "two"], ["--target-org", "one"]):
+                err = io.StringIO()
+                with unittest.mock.patch.object(mod.subprocess, "run", calls.append), contextlib.redirect_stderr(err), \
+                     self.assertRaises(SystemExit, msg=first + second) as stop:
+                    mod.main(first + second)
+                self.assertEqual(stop.exception.code, 2)
+                self.assertIn("--target-org is given more than once; give it once", err.getvalue())
+        self.assertEqual(calls, [])
+
+    def test_one_org_is_read_in_every_spelling(self):
+        for args in (["--target-org", "one"], ["--target-org=one"], ["--targ", "one"]):
+            asked = []
+            with unittest.mock.patch.object(mod, "collect", lambda org, *a, **k: asked.append(org) or {"org": {}}), \
+                 contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(mod.main(args + ["--only", "org"]), 0)
+            self.assertEqual(set(asked), {"one"}, args)
+
     def test_empty_snapshots_list_is_zero_but_malformed_responses_raise(self):
         with self._snapshots({"snapshots": []}):
             self.assertEqual(mod.sec_search_index("org")["snapshots"], 0)
