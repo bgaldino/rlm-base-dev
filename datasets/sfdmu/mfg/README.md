@@ -20,15 +20,12 @@ In one build of a new org with all three sets (264, 2026-12-25), the values of t
 were the same as after adding these plans to a finished qb org. A build runs the ledger step itself.
 
 **Load qb first.** The other order was run once, with manufacturing's billing records already Active (264, 2026-12-25). The shared
-values and the record Ids came out as planned, but qb's billing load left 12 of its billing treatments with no billing policy: Advance
-and Arrears for the six regions other than the US. `activate_billing_records` then made them Active. This is a defect in the
-`qb-billing` plan, with or without these plans: its last pass sets the policy, and cannot find one that is already Active. The load
-still succeeds, and loading qb again does not help.
+values and the record Ids came out as planned. An org loaded that way with an older `qb-billing` has 12 billing treatments with no
+billing policy, Advance and Arrears for the six regions other than the US; today's plan sets it (264, 2026-12-26). To find them, run
+`cci task run validate_billing_structure --org <cci_alias>`. On a treatment that is still Draft, loading qb's billing data again sets the
+policy. On an Active one, set `Billing Policy - Advance` or `Billing Policy - Arrears` by hand; the platform accepts that (tried on one).
 
-If manufacturing is already in the org, run `cci task run validate_billing_structure --org <cci_alias>` after qb's billing load. It
-fails and names the treatments; ignore its advice to load again. Set `Billing Policy - Advance` on the Advance ones and
-`Billing Policy - Arrears` on the Arrears ones by hand, which the platform accepts on an Active treatment (tried on one), and run it
-again: it passes when none is left. Then run the ledger step, because qb's billing load sets the six ledger rules Inactive too.
+After qb's billing load, run the ledger step, because that load sets the six ledger rules Inactive too.
 
 `python scripts/ai/check_sfdmu_layering.py --list` prints any field on which two sets differ.
 

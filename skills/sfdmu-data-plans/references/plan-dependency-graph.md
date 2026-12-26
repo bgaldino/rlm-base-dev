@@ -17,7 +17,7 @@ scratch_data (Account, Contact, BillingAccount)
             │       LegalEntity (Upsert on Name; qb-tax owns it), TaxPolicy, TaxTreatment, TaxEngine,
             │       TaxEngineProvider (NamedCredential Readonly)
             │       │
-            │       └──→ qb-billing (16 object entries, 3 passes)
+            │       └──→ qb-billing (18 object entries, 4 passes)
             │               AccountingPeriod, LegalEntity (Readonly, created by qb-tax), BillingPolicy,
             │               treatments, PaymentTerm, GL accounts and assignment rules,
             │               PaymentRetryRuleSet/Rule

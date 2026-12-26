@@ -173,11 +173,25 @@ print("Billing frequency")
 # False, the platform's default, refuses a line billed at another frequency than its pricing term. Pass 1
 # only creates, so pass 3 has to carry the field too for a Draft treatment an org already holds.
 for n, decl in passes(MFG / "mfg-billing", "BillingTreatment"):
+    if decl["operation"].lower() == "readonly":
+        continue  # looked up only
     path = MFG / "mfg-billing" / (f"objectset_source/object-set-{n}" if n > 1 else "") / "BillingTreatment.csv"
     check(f"pass {n} lets a line change its billing frequency on every treatment",
           ("CanChangeBillingFrequency" in decl["query"],
            {r["Name"]: r.get("CanChangeBillingFrequency") for r in rows(path)}),
           (True, {r["Name"]: "true" for r in created(MFG / "mfg-billing", "BillingTreatment")}))
+
+print("Parents of the later passes")
+# SFDMU finds a lookup's parent only among the records its own pass reads. A pass that reads only Draft
+# policies leaves a new treatment of an Active policy without one, and the load still succeeds.
+for plan in (MFG / "mfg-billing", REPO / "datasets/sfdmu/qb/en-US/qb-billing"):
+    for child, parent, field in (("BillingTreatment", "BillingPolicy", "BillingPolicyId"),
+                                 ("BillingPolicy", "BillingTreatment", "DefaultBillingTreatmentId")):
+        updates = [n for n, d in passes(plan, child) if d["operation"] == "Update" and field in d["query"]]
+        check(f"{plan.name}: one pass sets {child}.{field}", len(updates), 1)
+        check(f"{plan.name}: that pass reads every {parent}, whatever its status",
+              [(d["operation"], " WHERE " in d["query"].upper()) for n, d in passes(plan, parent) if n in updates],
+              [("Readonly", False)])
 
 print("Account names")
 # The platform builds a ledger account's Name from its code and accounting name and ignores the Name it is

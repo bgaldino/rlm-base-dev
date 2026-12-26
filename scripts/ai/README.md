@@ -937,7 +937,7 @@ conditional on their own reason, so an `Upsert` object with no CSV anywhere stil
 pinning necessary rather than decorative. `_parse_object_configs` keeps only the *first* declaration,
 so reading the operation from the merged config would let a `Readonly` first pass silence a writable
 later pass. And the exemption has to be keyed on the **pass**, not the object: `BillingPolicy` in
-`qb-billing` is `Upsert` in pass 1 and `Update` in pass 3 with an override only for pass 3, so a
+`qb-billing` is `Upsert` in pass 1 and `Update` in pass 4 with an override only for pass 4, so a
 name-keyed exemption stops checking the root CSV that pass 1 reads — 16 objects across 7 scanned plans
 have that shape (11 in the 5 that `cumulusci.yml` wires), against exactly one of the 17 objects
 carrying an override (`procedure-plans/ProcedurePlanOption`) declared in a single pass. Repo-wide 399

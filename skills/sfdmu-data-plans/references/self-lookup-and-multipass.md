@@ -54,7 +54,12 @@ Some plans use multiple objectSets (passes) to handle circular dependencies or a
 - **Pass 2**: Update records to Active status (after dependencies exist)
 - **Pass 3**: Set cross-references that require both ends to exist
 
-Example: `qb-billing` uses 3 passes: draft insert → activate treatment items → activate treatments and set BillingPolicy.DefaultBillingTreatmentId.
+Example: `qb-billing` uses 4 passes: draft insert → activate treatment items → set `BillingTreatment.BillingPolicyId` → set `BillingPolicy.DefaultBillingTreatmentId`.
+
+**Declare the parent in the pass that sets the lookup, without a status filter.** SFDMU finds a parent only among the records that pass
+reads. When the parent is declared with `WHERE Status = 'Draft'`, one that is already Active is not found, the lookup stays empty, and the
+load still succeeds (264, 2026-12-25). Add a `Readonly` declaration of the parent, and if the same pass also updates that parent,
+move the update to a pass of its own.
 
 **Splitting one object's rows across passes.** When some rows of an object need others loaded first
 (a FreeTrial ramp segment after its Yearly one; a custom price book's entry after its Standard one),
