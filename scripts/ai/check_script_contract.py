@@ -52,7 +52,7 @@ What this does not check, and a reviewer has to:
 - A positional argument named `token` or `session_id`.
 - Whether a package that `python -m` starts finds its helpers; scripts that are not Python.
 
-Two rows of the contract need a run, so tests/test_check_script_contract.py checks them and not this: `--help` leaves no
+Two rows of the contract need a run, so tests/test_check_script_contract.py checks them and not this: a start leaves no
 file in the skill's folder, and a script for one org refuses a second `--target-org`.
 
 What a script may import is the job of `sync_skill_copies.py`, and `scripts.<helper>` that of

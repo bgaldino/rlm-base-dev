@@ -777,7 +777,7 @@ run.
 
 It is the `script_contract` pr_gate check, selected by `scripts/` and `skills/`. Tests:
 `tests/test_check_script_contract.py`. They also start every script directly in a skill's `scripts/`, in a copy with
-a fake `sf` and no network, for two rows of the contract: `--help` leaves no file in the skill, and a script for one org
+a fake `sf` and no network, for two rows of the contract: a start leaves no file in the skill, and a script for one org
 refuses a second.
 
 ### `check_mirror_safety.py`

@@ -365,8 +365,10 @@ sys.addaudithook(guard)
 note("sealed", "")
 """
 FAKE_SF = '#!/bin/sh\necho "{}"\nexit 1\n'
+LIMIT = 60  # seconds for one run
+DATA = {".csv", ".json", ".md", ".toml", ".txt", ".yaml", ".yml"}
 WANTED = ("wanted, with the org given twice: exit 2, nothing called, and an argparse error that names --target-org. Give the option "
-          "an action that refuses, as in org_truth.py")
+          "an action that refuses, as in org_truth.py, on the main parser and not in a subcommand or a parents= parser")
 
 
 @contextlib.contextmanager
@@ -402,7 +404,7 @@ def trial(script):
         def start(*args):
             before = files()
             done = subprocess.run([sys.executable, *args], cwd=work / "empty", env=env, stdin=subprocess.DEVNULL,
-                                  capture_output=True, text=True, timeout=60)
+                                  capture_output=True, text=True, timeout=LIMIT)
             done.reached, done.options = lines("reached"), [json.loads(line) for line in lines("options")]
             done.changed = sorted(name for name, content in files().items() if before.get(name) != content)
             return done
@@ -430,6 +432,13 @@ def twice(names):
 
 def contract_problems(script):
     """(kind, the problems) of one script directly in a skill's scripts/."""
+    try:
+        return problems_of(script)
+    except subprocess.TimeoutExpired as exc:
+        return "?", [f"cannot classify: still running after {LIMIT} seconds with {' '.join(exc.cmd[2:])}"]
+
+
+def problems_of(script):
     tree = ast.parse(script.read_text(encoding="utf-8"))
     with trial(script) as start:
         done = start("--help")
@@ -447,14 +456,16 @@ def contract_problems(script):
             return unclear("--target-org is in the source, but --help ends before it is defined") if written else ("no org", problems)
         names, action, prog, _ = orgs[0]
         if len(orgs) > 1 or " " in prog:
-            return unclear("--target-org is defined more than once, or in a subcommand")
+            return unclear(f"--target-org is defined {len(orgs)} time(s), and the first is for {prog!r}: define it once, not in a subcommand")
         if action == "_AppendAction":
             return "several orgs", problems
         if action not in ("_StoreAction", "its own"):
             return unclear(f"--target-org has the action {action}")
 
         done = start("--target-org", "one")
-        if done.stderr.startswith("usage:") and "--target-org" in done.stderr.partition(": error: ")[2]:
+        # Started in an empty folder, it may write there; what it says after a call is not about the option.
+        problems += [f"--target-org one: left or changed {name}" for name in done.changed if not name.startswith("empty/")]
+        if not done.reached and done.stderr.startswith("usage:") and "--target-org" in done.stderr.partition(": error: ")[2]:
             problems.append(f"--target-org one: refused, though it is given once: {done.stderr.partition(': error: ')[2].strip()}")
         no_short = all(allowed is False for option, _, _, allowed in done.options if "--help" in option)
         wrong = []
@@ -522,6 +533,9 @@ def test_the_run_of_a_right_script():
         ("a repeatable --target-org", "several orgs", GOOD.replace("action=Once", 'action="append"'), {}),
         ("no org, and a docstring that names --target-org", "no org",
             HEAD + 'argparse.ArgumentParser(description="Unlike others, it has no --target-org.").parse_args()\n', {}),
+        ("it writes where it is started, once it has its org", "one org", GOOD + 'Path("report.txt").write_text("")\n', {}),
+        ("a sign-in that fails, said by argparse", "one org",
+            GOOD + 'if subprocess.run(["sf", "org", "display"]).returncode: p.error("cannot sign in to --target-org")\n', {}),
         ("a helper imported without bytecode", "one org", GOOD.replace(ONCE, MODULES + "import helper\n" + ONCE), {}),
     ]:
         found = tried(source, more)
@@ -548,6 +562,10 @@ def test_the_run_of_a_wrong_script():
         ("a helper's bytecode stays", GOOD.replace(ONCE, MODULES.replace("True", "False") + "import helper\n" + ONCE), "left or changed toy/scripts/_shared/__pycache__"),
         ("it writes a file where it is started", also('Path("log.txt").write_text("")'), "--help left or changed empty/log.txt"),
         ("it changes a file of its skill", also('Path(__file__).with_name("data.txt").write_text("new")'), "--help left or changed toy/scripts/data.txt"),
+        ("a helper imported after the options are read", GOOD + MODULES.replace("True", "False") + "import helper\n",
+            "--target-org one: left or changed toy/scripts/_shared/__pycache__"),
+        ("it writes in its skill, once it has its org", GOOD + 'Path(__file__).with_name("receipt.json").write_text("")\n',
+            "--target-org one: left or changed toy/scripts/receipt.json"),
         ("the option in a subcommand", GOOD.replace(OPTION, SUB + OPTION[1:]), "cannot classify"),
         ("the option in a group of a subcommand", GOOD.replace(OPTION, SUB + '.add_argument_group("org")' + OPTION[1:]), "--target-org one --target-org two: exit 2"),
         ("the option twice", also(SUB + OPTION[1:]), "cannot classify"),
@@ -559,6 +577,9 @@ def test_the_run_of_a_wrong_script():
     ]:
         kind, problems = tried(source)
         check(f"run, fails: {label}", words in problems, f"{kind}: {problems}")
+    with mock.patch.dict(globals(), LIMIT=1):
+        kind, problems = tried(also("import time\ntime.sleep(30)"))
+    check("run, fails: it does not end", "cannot classify: still running after 1 seconds with" in problems, f"{kind}: {problems}")
     kind, problems = tried(IN_MODULE.replace("kit.add(p)", f"kit.add({SUB})"), {"kit.py": HEAD + ONCE + "def add(p):\n    " + OPTION})
     check("run, fails: a module adds the option to a subcommand", "cannot classify" in problems, f"{kind}: {problems}")
 
@@ -607,8 +628,8 @@ def every_script(root):
             if inside[0] == lint.SHARED:
                 continue
             if path.suffix != ".py":
-                if os.access(path, os.X_OK) or path.read_bytes().startswith(b"#!"):
-                    kinds[name] = ("?", ["cannot classify: not a Python file; teach this test to start it"])
+                if path.suffix not in DATA or path.read_bytes().startswith(b"#!"):
+                    kinds[name] = ("?", ["cannot classify: neither Python nor a data file; teach this test to start it"])
                 continue
             tree = ast.parse(path.read_text(encoding="utf-8"))
             if len(inside) == 1 and is_main(path, tree):
@@ -623,7 +644,7 @@ def test_scripts_that_are_not_run():
     for name, source, count in [
         ("kit/cli.py", SCRIPT, 1), ("kit/__main__.py", "", 1), ("kit/own.py", "p = MyArgumentParser()\n", 1),
         ("kit/go.py", 'if __name__ == "__main__":\n    pass\n', 1), ("kit/core.py", "", 0), ("__main__.py", "", 1),
-        ("purge.sh", '#!/bin/sh\nsf org delete "$@"\n', 1), ("words.txt", "one\n", 0),
+        ("purge.sh", 'sf org delete "$@"\n', 1), ("count.mjs", "", 1), ("purge", "", 1), ("words.txt", "one\n", 0), ("words.md", "#!/bin/sh\n", 1),
     ]:
         with toy({TOOL: None, KIT: None, f"skills/toy/scripts/{name}": source}) as root:
             kinds = every_script(root)
@@ -639,6 +660,6 @@ def test_every_script_in_skills_is_run():
 
 
 if __name__ == "__main__":
-    harness = Harness("script contract", expected=196)
+    harness = Harness("script contract", expected=204)
     check = harness.check
     sys.exit(harness.run_groups(globals()))
