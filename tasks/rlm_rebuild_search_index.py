@@ -166,7 +166,8 @@ class RebuildSearchIndex(BaseSalesforceApiTask):
     only initiates it and reports the snapshot id, mirroring the
     ``rlmRebuildSearchIndex`` LWC. Run it after the catalog data and the index
     configuration are in place (in ``prepare_rlm_org`` it is the last step of
-    ``prepare_pricing_discovery``, step 27.5).
+    ``prepare_pricing_discovery``, step 27.5). With ``index_and_search`` on, a build also runs it
+    earlier, as ``start_first_search_index``: Index and Search needs an active index first.
 
     A request that fails (no response or a non-2xx one) fails the task by default:
     ``prepare_rlm_org``'s last step, ``wait_for_org_readiness``, waits for the build this task
