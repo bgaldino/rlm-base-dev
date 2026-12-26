@@ -56,7 +56,7 @@ rlm-base-dev/
 │   ├── post_approvals/         # Approvals metadata
 │   ├── post_badger/            # Badger theme and logos, the manufacturing demo brand (badger flag)
 │   ├── post_billing/           # Billing metadata (objects, flows, settings, quickActions)
-│   ├── post_billing_email_template_settings/ # Selects the Default Invoice Email Template (prepare_billing step 14)
+│   ├── post_billing_email_template_settings/ # Selects the Default Invoice Email Template (prepare_billing step 15)
 │   ├── post_billing_id_settings/ # Billing settings with org-specific record IDs (XPath transforms)
 │   ├── post_billing_template_settings/ # Re-enable invoice toggles (preview/document template auto-creation, cycle step 3)
 │   ├── post_billing_ui/        # Billing UI components, controllers, actions, and permissions

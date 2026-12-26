@@ -277,21 +277,22 @@ Add the approval context tags and pricing steps to an org that is already built.
 7. **task** `activate_flow`  `when: project_config.project__custom__billing`
    - `developer_names`: `RLM_Order_to_Billing_Schedule_Flow`
 8. **task** `activate_default_payment_term`  `when: project_config.project__custom__billing`
-9. **task** `activate_billing_records`  `when: project_config.project__custom__billing`
-10. **task** `enable_timeline`  `when: project_config.project__custom__billing_ui and not project_config.project__custom__tso`
-11. **task** `deploy_billing_id_settings`  `when: project_config.project__custom__billing`
-12. **task** `deploy_billing_template_settings`  `when: project_config.project__custom__billing`
-13. **task** `create_default_invoice_email_template`  `when: project_config.project__custom__billing`
-14. **task** `deploy_billing_email_template_settings`  `when: project_config.project__custom__billing`
-15. **task** `deploy_post_billing_ui`  `when: project_config.project__custom__billing_ui`
-16. **task** `assign_permission_sets`  `when: project_config.project__custom__billing_ui`
+9. **task** `validate_billing_structure`  `when: project_config.project__custom__billing and not project_config.project__custom__refresh and (project_config.project__custom__qb or project_config.project__custom__mfg)`
+10. **task** `activate_billing_records`  `when: project_config.project__custom__billing`
+11. **task** `enable_timeline`  `when: project_config.project__custom__billing_ui and not project_config.project__custom__tso`
+12. **task** `deploy_billing_id_settings`  `when: project_config.project__custom__billing`
+13. **task** `deploy_billing_template_settings`  `when: project_config.project__custom__billing`
+14. **task** `create_default_invoice_email_template`  `when: project_config.project__custom__billing`
+15. **task** `deploy_billing_email_template_settings`  `when: project_config.project__custom__billing`
+16. **task** `deploy_post_billing_ui`  `when: project_config.project__custom__billing_ui`
+17. **task** `assign_permission_sets`  `when: project_config.project__custom__billing_ui`
    - `api_names`: `['RLM_BillingUI', 'RLM_BillingUIAssetAttributes', 'RLM_CollectionsDashboard']`
-17. **task** `apply_context_billing_order`  `when: project_config.project__custom__billing and project_config.project__custom__billing_ui`
-18. **task** `activate_ledger_rule_filters`  `when: project_config.project__custom__billing and (project_config.project__custom__qb or project_config.project__custom__mfg)`
-19. **task** `recalculate_billing_psg_after_settings`  `when: project_config.project__custom__billing`
-20. **task** `create_invoice_schedulers`  `when: project_config.project__custom__billing and not project_config.project__custom__refresh`
-21. **task** `seed_billing_arrangement_sample`  `when: project_config.project__custom__billing and project_config.project__custom__qb and project_config.project__custom__tax and project_config.project__custom__sample_data and not project_config.project__custom__refresh`
-22. **flow** `prepare_billing_portal`
+18. **task** `apply_context_billing_order`  `when: project_config.project__custom__billing and project_config.project__custom__billing_ui`
+19. **task** `activate_ledger_rule_filters`  `when: project_config.project__custom__billing and (project_config.project__custom__qb or project_config.project__custom__mfg)`
+20. **task** `recalculate_billing_psg_after_settings`  `when: project_config.project__custom__billing`
+21. **task** `create_invoice_schedulers`  `when: project_config.project__custom__billing and not project_config.project__custom__refresh`
+22. **task** `seed_billing_arrangement_sample`  `when: project_config.project__custom__billing and project_config.project__custom__qb and project_config.project__custom__tax and project_config.project__custom__sample_data and not project_config.project__custom__refresh`
+23. **flow** `prepare_billing_portal`
 
 ---
 

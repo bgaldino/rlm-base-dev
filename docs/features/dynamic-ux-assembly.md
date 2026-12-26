@@ -316,7 +316,7 @@ tab and a mapping in tab-name order; entries already there are skipped. `billing
 Collections Dashboard tab (shipped in `unpackaged/post_billing_ui`) to `standard__CollectionConsole`,
 so the tab is named only in a build that has both `collections` and `billing_ui`.
 
-The tab itself deploys with `deploy_post_billing_ui` (`prepare_billing`, step 15), before the UX step
+The tab itself deploys with `deploy_post_billing_ui` (`prepare_billing`, step 16), before the UX step
 (31) in `prepare_rlm_org`. On an existing org, deploy the `billing_ui` bundle before running
 `assemble_and_deploy_ux` with `billing_ui` on, as most `billing_ui` pages already require (7 of the 9
 place components from that bundle): an app naming a tab the org does not have fails to deploy.
