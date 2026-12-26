@@ -1,0 +1,667 @@
+@IsTest
+private class RLM_FavoriteInvocableTest {
+    /** Stands in for the platform save, which a test cannot run. */
+    private class StubGateway implements RLM_FavoriteInvocable.PstGateway {
+        public Boolean succeed = true;
+        public Boolean throwError = false;
+        public Integer calls = 0;
+        public RLM_PSTAddPayloadRequest last;
+
+        public RLM_FavoriteInvocable.PstOutcome place(RLM_PSTAddPayloadRequest request) {
+            calls++;
+            last = request;
+            if (throwError) {
+                throw new CalloutException('simulated platform failure');
+            }
+            return new RLM_FavoriteInvocable.PstOutcome(succeed, succeed ? null : 'rejected by the platform');
+        }
+    }
+
+    /** A FinalizerContext the test controls; a finalizer's context cannot be built any other way. */
+    private class StubFinalizerContext implements System.FinalizerContext {
+        private final ParentJobResult result;
+
+        public StubFinalizerContext(ParentJobResult result) {
+            this.result = result;
+        }
+        public Id getAsyncApexJobId() { return null; }
+        public Exception getException() { return null; }
+        public String getRequestId() { return null; }
+        public ParentJobResult getResult() { return result; }
+    }
+
+    private class Fixture {
+        public Quote quote;
+        public PricebookEntry pbe;
+        public String favorite;
+    }
+
+    /**
+     * A quote on the Standard Price Book, one price book entry, and a Favorite recipe that
+     * names them in the running user's currency.
+     */
+    private static Fixture buildFixture(String favorite, Boolean largeDeal) {
+        Id priceBookId = Test.getStandardPricebookId();
+        Product2 product = new Product2(Name = favorite + ' Product', ProductCode = favorite, IsActive = true);
+        insert product;
+        PricebookEntry pbe = new PricebookEntry(
+            Pricebook2Id = priceBookId,
+            Product2Id = product.Id,
+            UnitPrice = 1,
+            IsActive = true
+        );
+        insert pbe;
+        Account account = new Account(Name = favorite + ' Account');
+        insert account;
+        Opportunity opportunity = new Opportunity(
+            Name = favorite + ' Opportunity',
+            AccountId = account.Id,
+            StageName = 'Prospecting',
+            CloseDate = Date.today().addDays(30),
+            Pricebook2Id = priceBookId
+        );
+        insert opportunity;
+        Quote quoteRow = new Quote(
+            Name = favorite + ' Quote',
+            Pricebook2Id = priceBookId,
+            OpportunityId = opportunity.Id,
+            Status = 'Draft'
+        );
+        insert quoteRow;
+        if (largeDeal) {
+            quoteRow.put('IsLargeDeal', true);
+            update quoteRow;
+        }
+
+        RLM_FavoriteService.Recipe recipe = new RLM_FavoriteService.Recipe();
+        recipe.version = 1;
+        recipe.priceBookId = String.valueOf(priceBookId);
+        recipe.currencyCode = UserInfo.getDefaultCurrency();
+        RLM_FavoriteService.SingleRule single = new RLM_FavoriteService.SingleRule();
+        single.pbeId = String.valueOf(pbe.Id);
+        single.sellingModel = 'OneTime';
+        recipe.singleProducts = new List<RLM_FavoriteService.SingleRule>{ single };
+        RLM_FavoriteService.recipeOverrides.put(favorite, recipe);
+
+        Fixture result = new Fixture();
+        result.quote = quoteRow;
+        result.pbe = pbe;
+        result.favorite = favorite;
+        return result;
+    }
+
+    private static RLM_FavoriteInvocable.Input inputFor(Id quoteId, Integer count, String favorite) {
+        RLM_FavoriteInvocable.Input input = new RLM_FavoriteInvocable.Input();
+        input.headerId = String.valueOf(quoteId);
+        input.targetCount = count;
+        input.favoriteDeveloperName = favorite;
+        return input;
+    }
+
+    private static Integer runRows(Id quoteId) {
+        String quoteIdText = String.valueOf(quoteId);
+        return [SELECT COUNT() FROM RLM_Add_Products_Run__c WHERE RLM_Quote_Id__c = :quoteIdText];
+    }
+
+    private static RLM_Add_Products_Run__c runRow(Id quoteId) {
+        String quoteIdText = String.valueOf(quoteId);
+        return [
+            SELECT RLM_Status__c, RLM_Last_Error__c, RLM_State_JSON__c
+            FROM RLM_Add_Products_Run__c
+            WHERE RLM_Quote_Id__c = :quoteIdText
+        ];
+    }
+
+    @IsTest
+    static void emptyInputDoesNothing() {
+        Test.startTest();
+        RLM_FavoriteInvocable.addProducts(new List<RLM_FavoriteInvocable.Input>());
+        System.assertEquals(0, Limits.getQueueableJobs());
+        Test.stopTest();
+        System.assertEquals(0, [SELECT COUNT() FROM RLM_Add_Products_Run__c]);
+    }
+
+    @IsTest
+    static void invalidInputIsRefusedBeforeAnyRun() {
+        Map<String, String> expectedByCase = new Map<String, String>{
+            'blank|5000' => 'valid quote Id',
+            '0Q0000000000006CAA|0' => 'between 1 and 5000',
+            '0Q0000000000006CAA|5001' => 'between 1 and 5000',
+            '0Q0000000000006CAA|null' => 'between 1 and 5000'
+        };
+        Test.startTest();
+        for (String key : expectedByCase.keySet()) {
+            List<String> parts = key.split('\\|');
+            RLM_FavoriteInvocable.Input input = new RLM_FavoriteInvocable.Input();
+            input.headerId = parts[0] == 'blank' ? '' : parts[0];
+            input.targetCount = parts[1] == 'null' ? null : Integer.valueOf(parts[1]);
+            try {
+                RLM_FavoriteInvocable.addProducts(new List<RLM_FavoriteInvocable.Input>{ input });
+                System.assert(false, 'Expected ' + key + ' to be refused.');
+            } catch (RLM_FavoriteService.FavoriteConfigurationException expected) {
+                System.assert(
+                    expected.getMessage().contains(expectedByCase.get(key)),
+                    key + ': ' + expected.getMessage()
+                );
+            }
+        }
+        System.assertEquals(0, Limits.getQueueableJobs());
+        Test.stopTest();
+        System.assertEquals(0, [SELECT COUNT() FROM RLM_Add_Products_Run__c]);
+    }
+
+    @IsTest
+    static void synchronousFailureIsSurfacedToFlow() {
+        // A recipe that resolves, so the failure comes from the missing quote and not from
+        // a missing Favorite.
+        RLM_FavoriteService.Recipe recipe = new RLM_FavoriteService.Recipe();
+        recipe.priceBookId = '01s000000000001AAA';
+        recipe.currencyCode = UserInfo.getDefaultCurrency();
+        RLM_FavoriteService.SingleRule single = new RLM_FavoriteService.SingleRule();
+        single.pbeId = '01u000000000001AAA';
+        single.sellingModel = 'OneTime';
+        recipe.singleProducts = new List<RLM_FavoriteService.SingleRule>{ single };
+        RLM_FavoriteService.recipeOverrides.put('FlowFailureTest', recipe);
+
+        String missingQuoteId = '0Q0000000000001CAA';
+        RLM_FavoriteInvocable.Input input = new RLM_FavoriteInvocable.Input();
+        input.headerId = missingQuoteId;
+        input.targetCount = 1;
+        input.favoriteDeveloperName = 'FlowFailureTest';
+
+        try {
+            RLM_FavoriteInvocable.addProducts(new List<RLM_FavoriteInvocable.Input>{ input });
+            System.assert(false, 'Expected quote validation to fail.');
+        } catch (RLM_FavoriteService.FavoriteConfigurationException expected) {
+            System.assert(expected.getMessage().contains('do not have access to this quote'), expected.getMessage());
+        }
+        // The quote is checked before the run row is written, so a refused quote leaves none.
+        System.assertEquals(0, runRows(Id.valueOf(missingQuoteId)));
+    }
+
+    @IsTest
+    static void unfinishedQueueableRunIsMarkedFailed() {
+        String quoteIdText = '0Q0000000000007CAA';
+        insert new RLM_Add_Products_Run__c(RLM_Quote_Id__c = quoteIdText, RLM_Status__c = 'Running');
+
+        RLM_FavoriteInvocable.markUnfinishedRunFailed(Id.valueOf(quoteIdText));
+        RLM_FavoriteInvocable.markUnfinishedRunFailed(null);
+
+        RLM_Add_Products_Run__c row = [
+            SELECT RLM_Status__c, RLM_Last_Error__c
+            FROM RLM_Add_Products_Run__c
+            WHERE RLM_Quote_Id__c = :quoteIdText
+        ];
+        System.assertEquals('Failed', row.RLM_Status__c);
+        System.assert(row.RLM_Last_Error__c.startsWith('Add Products failed.'));
+        System.assertEquals(1, [SELECT COUNT() FROM RLM_Add_Products_Run__c]);
+    }
+
+    @IsTest
+    static void queueableFailureCommitsForStatusPolling() {
+        Account account = new Account(Name = 'Queue Failure Account');
+        insert account;
+        Opportunity opportunity = new Opportunity(
+            Name = 'Queue Failure Opportunity',
+            AccountId = account.Id,
+            StageName = 'Prospecting',
+            CloseDate = Date.today().addDays(30)
+        );
+        insert opportunity;
+        Quote quoteRow = new Quote(
+            Name = 'Queue Failure Quote',
+            Pricebook2Id = Test.getStandardPricebookId(),
+            OpportunityId = opportunity.Id,
+            Status = 'Draft'
+        );
+        insert quoteRow;
+
+        RLM_FavoriteInvocable.Input input = new RLM_FavoriteInvocable.Input();
+        input.headerId = String.valueOf(quoteRow.Id);
+        input.targetCount = 1;
+        input.favoriteDeveloperName = 'MissingFavorite';
+
+        Test.startTest();
+        System.enqueueJob(new RLM_FavoriteInvocable.AddProductsQueueable(input));
+        Test.stopTest();
+
+        RLM_Add_Products_Run__c failedRun = [
+            SELECT RLM_Status__c, RLM_Last_Error__c
+            FROM RLM_Add_Products_Run__c
+            WHERE RLM_Quote_Id__c = :input.headerId
+            LIMIT 1
+        ];
+        System.assertEquals('Failed', failedRun.RLM_Status__c);
+        System.assert(failedRun.RLM_Last_Error__c.contains('seed_large_stx_favorites'));
+    }
+
+    // ---- a refused quote leaves no run row ----
+
+    @IsTest
+    static void aNonQuoteIdLeavesNoRunRow() {
+        Account account = new Account(Name = 'Favorite Not A Quote');
+        insert account;
+        RLM_FavoriteInvocable.Input input = inputFor(account.Id, 1, 'Gold');
+
+        try {
+            RLM_FavoriteInvocable.addProducts(new List<RLM_FavoriteInvocable.Input>{ input });
+            System.assert(false, 'Expected an Account Id to be refused.');
+        } catch (RLM_FavoriteService.FavoriteConfigurationException expected) {
+            System.assert(expected.getMessage().contains('valid quote Id'), expected.getMessage());
+        }
+        try {
+            RLM_FavoriteInvocable.executeValidatedFavoriteNow(account.Id, 1, 0, 'Gold');
+            System.assert(false, 'Expected an Account Id to be refused.');
+        } catch (RLM_FavoriteService.FavoriteConfigurationException expected) {
+            System.assert(expected.getMessage().contains('valid quote Id'), expected.getMessage());
+        }
+        try {
+            RLM_FavoriteInvocable.kickoffFavoriteAsync(account.Id, 1, 0, 'Gold');
+            System.assert(false, 'Expected an Account Id to be refused.');
+        } catch (AuraHandledException expected) {
+            System.assert(expected.getMessage().contains('valid quote Id'), expected.getMessage());
+        }
+        System.assertEquals(0, [SELECT COUNT() FROM RLM_Add_Products_Run__c]);
+    }
+
+    @IsTest
+    static void aQuoteTheUserCannotReadLeavesNoRunRow() {
+        List<Profile> profiles = [SELECT Id FROM Profile WHERE Name = 'Minimum Access - Salesforce' LIMIT 1];
+        if (profiles.isEmpty()) {
+            return; // no profile without Quote access in this org
+        }
+        Fixture f = buildFixture('InvNoAccess', false);
+        User reader = new User(
+            Alias = 'rlmnoac',
+            Email = 'rlm.inv.no.access@example.com',
+            EmailEncodingKey = 'UTF-8',
+            LastName = 'Inv No Access',
+            LanguageLocaleKey = 'en_US',
+            LocaleSidKey = 'en_US',
+            ProfileId = profiles[0].Id,
+            TimeZoneSidKey = 'America/Los_Angeles',
+            Username = 'rlm.inv.no.access.' + String.valueOf(Crypto.getRandomInteger()) + '@example.com'
+        );
+        System.runAs(new User(Id = UserInfo.getUserId())) {
+            insert reader;
+        }
+
+        System.runAs(reader) {
+            try {
+                RLM_FavoriteInvocable.addProducts(new List<RLM_FavoriteInvocable.Input>{
+                    inputFor(f.quote.Id, 1, f.favorite)
+                });
+                System.assert(false, 'Expected a quote the user cannot read to be refused.');
+            } catch (RLM_FavoriteService.FavoriteConfigurationException expected) {
+                System.assertEquals('You do not have access to this quote.', expected.getMessage());
+            }
+        }
+        System.assertEquals(0, runRows(f.quote.Id));
+    }
+
+    @IsTest
+    static void aFavoriteThatCannotBeResolvedLeavesNoRunRow() {
+        Fixture f = buildFixture('InvUnknown', false);
+        try {
+            RLM_FavoriteInvocable.addProducts(new List<RLM_FavoriteInvocable.Input>{
+                inputFor(f.quote.Id, 1, 'NoSuchFavorite')
+            });
+            System.assert(false, 'Expected an unknown Favorite to be refused.');
+        } catch (RLM_FavoriteService.FavoriteConfigurationException expected) {
+            System.assert(expected.getMessage().contains('seed_large_stx_favorites'), expected.getMessage());
+        }
+        System.assertEquals(0, runRows(f.quote.Id));
+    }
+
+    @IsTest
+    static void aCountOverTheStandardCeilingLeavesNoRunRow() {
+        Fixture f = buildFixture('InvCeiling', false);
+        try {
+            RLM_FavoriteInvocable.addProducts(new List<RLM_FavoriteInvocable.Input>{
+                inputFor(f.quote.Id, RLM_FavoriteService.STANDARD_QUOTE_LINE_LIMIT + 1, f.favorite)
+            });
+            System.assert(false, 'Expected 1,001 lines on a standard quote to be refused.');
+        } catch (RLM_FavoriteService.FavoriteConfigurationException expected) {
+            System.assert(expected.getMessage().contains('1,000-line standard quote limit'), expected.getMessage());
+        }
+        System.assertEquals(0, runRows(f.quote.Id));
+    }
+
+    // ---- a run, end to end, with the platform save stubbed ----
+
+    @IsTest
+    static void aRunPlacesTheRecipeLinesAndCompletes() {
+        Fixture f = buildFixture('InvRunOk', false);
+        StubGateway gateway = new StubGateway();
+        RLM_FavoriteInvocable.pstGateway = gateway;
+
+        RLM_FavoriteInvocable.addProducts(new List<RLM_FavoriteInvocable.Input>{
+            inputFor(f.quote.Id, 3, f.favorite)
+        });
+
+        System.assertEquals(1, gateway.calls);
+        System.assertEquals(String.valueOf(f.quote.Id), gateway.last.headerId);
+        System.assertEquals(UserInfo.getDefaultCurrency(), gateway.last.currencyCode);
+        System.assertEquals(3, gateway.last.oneTimeIds.get(String.valueOf(f.pbe.Id)));
+        RLM_Add_Products_Run__c row = runRow(f.quote.Id);
+        System.assertEquals('Completed', row.RLM_Status__c);
+        System.assertEquals(null, row.RLM_Last_Error__c);
+    }
+
+    @IsTest
+    static void aLargeDealQuoteIsNotHeldToTheStandardCeiling() {
+        if (!Schema.SObjectType.Quote.fields.getMap().containsKey('islargedeal')) {
+            return; // an org without the Large Deal field has no flag to read
+        }
+        Fixture f = buildFixture('InvLarge', true);
+        StubGateway gateway = new StubGateway();
+        RLM_FavoriteInvocable.pstGateway = gateway;
+
+        RLM_FavoriteInvocable.addProducts(new List<RLM_FavoriteInvocable.Input>{
+            inputFor(f.quote.Id, RLM_FavoriteService.STANDARD_QUOTE_LINE_LIMIT + 1, f.favorite)
+        });
+
+        System.assertEquals(1, gateway.calls);
+        System.assertEquals('Completed', runRow(f.quote.Id).RLM_Status__c);
+    }
+
+    @IsTest
+    static void aQueuedRunCompletes() {
+        Fixture f = buildFixture('InvQueued', false);
+        StubGateway gateway = new StubGateway();
+        RLM_FavoriteInvocable.pstGateway = gateway;
+
+        Test.startTest();
+        RLM_FavoriteInvocable.enqueueValidatedFavorite(f.quote.Id, 2, 0, f.favorite);
+        Test.stopTest();
+
+        System.assertEquals(1, gateway.calls);
+        System.assertEquals('Completed', runRow(f.quote.Id).RLM_Status__c);
+    }
+
+    @IsTest
+    static void aPlatformSaveThatReportsFailureMarksTheRunFailed() {
+        Fixture f = buildFixture('InvRejected', false);
+        StubGateway gateway = new StubGateway();
+        gateway.succeed = false;
+        RLM_FavoriteInvocable.pstGateway = gateway;
+
+        try {
+            RLM_FavoriteInvocable.addProducts(new List<RLM_FavoriteInvocable.Input>{
+                inputFor(f.quote.Id, 1, f.favorite)
+            });
+            System.assert(false, 'Expected the rejected save to be reported.');
+        } catch (RLM_FavoriteService.FavoriteConfigurationException expected) {
+            System.assert(expected.getMessage().contains('platform did not add'), expected.getMessage());
+        }
+
+        RLM_Add_Products_Run__c row = runRow(f.quote.Id);
+        System.assertEquals('Failed', row.RLM_Status__c);
+        System.assert(row.RLM_Last_Error__c.contains('platform did not add'), row.RLM_Last_Error__c);
+    }
+
+    @IsTest
+    static void aQueuedRunThatFailsInTheJobIsLeftFailedWithItsError() {
+        Fixture f = buildFixture('InvQueuedFail', false);
+        StubGateway gateway = new StubGateway();
+        gateway.throwError = true;
+        RLM_FavoriteInvocable.pstGateway = gateway;
+
+        Test.startTest();
+        RLM_FavoriteInvocable.enqueueValidatedFavorite(f.quote.Id, 1, 0, f.favorite);
+        Test.stopTest();
+
+        RLM_Add_Products_Run__c row = runRow(f.quote.Id);
+        System.assertEquals('Failed', row.RLM_Status__c);
+        // An unexpected exception is reported generically; its text stays in the debug log.
+        System.assert(row.RLM_Last_Error__c.startsWith('Add Products failed.'), row.RLM_Last_Error__c);
+    }
+
+    // ---- the finalizer ----
+
+    @IsTest
+    static void theFinalizerMarksAJobThatEndedEarlyFailed() {
+        String quoteIdText = '0Q0000000000009CAA';
+        insert new RLM_Add_Products_Run__c(RLM_Quote_Id__c = quoteIdText, RLM_Status__c = 'Running');
+
+        new RLM_FavoriteInvocable.AddProductsFinalizer(quoteIdText)
+            .execute(new StubFinalizerContext(ParentJobResult.UNHANDLED_EXCEPTION));
+
+        RLM_Add_Products_Run__c row = [
+            SELECT RLM_Status__c, RLM_Last_Error__c
+            FROM RLM_Add_Products_Run__c
+            WHERE RLM_Quote_Id__c = :quoteIdText
+        ];
+        System.assertEquals('Failed', row.RLM_Status__c);
+        System.assert(row.RLM_Last_Error__c.startsWith('Add Products failed.'));
+    }
+
+    @IsTest
+    static void theFinalizerLeavesAJobThatSucceededAlone() {
+        String quoteIdText = '0Q0000000000009CAA';
+        insert new RLM_Add_Products_Run__c(RLM_Quote_Id__c = quoteIdText, RLM_Status__c = 'Completed');
+
+        new RLM_FavoriteInvocable.AddProductsFinalizer(quoteIdText)
+            .execute(new StubFinalizerContext(ParentJobResult.SUCCESS));
+
+        System.assertEquals(
+            'Completed',
+            [SELECT RLM_Status__c FROM RLM_Add_Products_Run__c WHERE RLM_Quote_Id__c = :quoteIdText].RLM_Status__c
+        );
+    }
+
+    // ---- the lock ----
+
+    @IsTest
+    static void aRunningRowThatWentStaleIsTakenOver() {
+        String quoteIdText = '0Q0000000000010CAA';
+        insert new RLM_Add_Products_Run__c(
+            RLM_Quote_Id__c = quoteIdText,
+            RLM_Status__c = 'Running',
+            RLM_Last_Error__c = 'old error',
+            RLM_State_JSON__c = '{"old":true}'
+        );
+        // A row's LastModifiedDate cannot be set in a test, so the stale window is set to
+        // a negative length: every Running row is already older than its cutoff.
+        RLM_FavoriteInvocable.staleMinutesOverride = -1;
+
+        RLM_FavoriteInvocable.beginRun(Id.valueOf(quoteIdText));
+
+        RLM_Add_Products_Run__c row = [
+            SELECT RLM_Status__c, RLM_Last_Error__c, RLM_State_JSON__c
+            FROM RLM_Add_Products_Run__c
+            WHERE RLM_Quote_Id__c = :quoteIdText
+        ];
+        System.assertEquals('Running', row.RLM_Status__c);
+        System.assertEquals(null, row.RLM_Last_Error__c);
+        System.assertEquals(null, row.RLM_State_JSON__c);
+        System.assertEquals(1, [SELECT COUNT() FROM RLM_Add_Products_Run__c WHERE RLM_Quote_Id__c = :quoteIdText]);
+    }
+
+    @IsTest
+    static void aFirstRowThatAnotherRequestCommittedFirstIsReportedAsAlreadyRunning() {
+        // beginRun found no row, and another request committed the first one before this
+        // write: the insert fails on the unique quote id and is reported as a run in progress.
+        String quoteIdText = '0Q0000000000011CAA';
+        insert new RLM_Add_Products_Run__c(RLM_Quote_Id__c = quoteIdText, RLM_Status__c = 'Completed');
+        RLM_FavoriteInvocable.ignoreExistingRunRow = true;
+
+        try {
+            RLM_FavoriteInvocable.beginRun(Id.valueOf(quoteIdText));
+            System.assert(false, 'Expected the committed row to refuse a second insert.');
+        } catch (RLM_FavoriteService.FavoriteConfigurationException expected) {
+            System.assert(expected.getMessage().contains('already running'), expected.getMessage());
+        }
+        // The committed row was not taken over.
+        System.assertEquals(
+            'Completed',
+            [SELECT RLM_Status__c FROM RLM_Add_Products_Run__c WHERE RLM_Quote_Id__c = :quoteIdText].RLM_Status__c
+        );
+    }
+
+    // ---- as a user holding the real permission set ----
+
+    @IsTest
+    static void aUserWithOnlyTheLargeSalesTransactionSetCanRunAFavorite() {
+        Fixture f = buildFixture('InvRealSet', false);
+        StubGateway gateway = new StubGateway();
+        RLM_FavoriteInvocable.pstGateway = gateway;
+        User runner = runnerWithRunAccess();
+        // The runner must be able to edit the quote, so the quote is shared by being theirs.
+        System.runAs(new User(Id = UserInfo.getUserId())) {
+            f.quote.OwnerId = runner.Id;
+            update f.quote;
+        }
+
+        System.runAs(runner) {
+            RLM_FavoriteInvocable.addProducts(new List<RLM_FavoriteInvocable.Input>{
+                inputFor(f.quote.Id, 2, f.favorite)
+            });
+        }
+
+        System.assertEquals(1, gateway.calls);
+        System.assertEquals('Completed', runRow(f.quote.Id).RLM_Status__c);
+    }
+
+    @IsTest
+    static void beginRunReplacesAnotherUsersFinishedRun() {
+        String quoteIdText = '0Q0000000000002CAA';
+        User runner = runnerWithRunAccess();
+        insert new RLM_Add_Products_Run__c(
+            RLM_Quote_Id__c = quoteIdText,
+            RLM_Status__c = 'Failed',
+            RLM_Last_Error__c = 'old error',
+            RLM_State_JSON__c = '{"old":true}'
+        );
+
+        System.runAs(runner) {
+            RLM_FavoriteInvocable.beginRun(Id.valueOf(quoteIdText));
+        }
+
+        RLM_Add_Products_Run__c row = [
+            SELECT RLM_Status__c, RLM_Last_Error__c, RLM_State_JSON__c
+            FROM RLM_Add_Products_Run__c
+            WHERE RLM_Quote_Id__c = :quoteIdText
+        ];
+        System.assertEquals('Running', row.RLM_Status__c);
+        System.assertEquals(null, row.RLM_Last_Error__c);
+        System.assertEquals(null, row.RLM_State_JSON__c);
+    }
+
+    @IsTest
+    static void beginRunCreatesTheFirstRunRow() {
+        String quoteIdText = '0Q0000000000006CAA';
+        User runner = runnerWithRunAccess();
+
+        System.runAs(runner) {
+            RLM_FavoriteInvocable.beginRun(Id.valueOf(quoteIdText));
+        }
+
+        RLM_Add_Products_Run__c row = [
+            SELECT RLM_Status__c, RLM_Last_Error__c, RLM_State_JSON__c
+            FROM RLM_Add_Products_Run__c
+            WHERE RLM_Quote_Id__c = :quoteIdText
+        ];
+        System.assertEquals('Running', row.RLM_Status__c);
+        System.assertEquals(null, row.RLM_Last_Error__c);
+        System.assertEquals(null, row.RLM_State_JSON__c);
+    }
+
+    @IsTest
+    static void firstRunRowIsInsertedNeverTakenOver() {
+        // The case beginRun cannot see: it found no row, and another request committed the
+        // first one before this write. The write must fail on the unique quote id, not
+        // update that Running row.
+        String quoteIdText = '0Q0000000000007CAA';
+        insert new RLM_Add_Products_Run__c(RLM_Quote_Id__c = quoteIdText, RLM_Status__c = 'Running');
+
+        try {
+            RLM_FavoriteInvocable.writeRunningRow(quoteIdText, null);
+            System.assert(false, 'Expected the committed first row to refuse a second insert.');
+        } catch (DmlException expected) {
+            System.assertEquals(StatusCode.DUPLICATE_VALUE, expected.getDmlType(0));
+        }
+    }
+
+    @IsTest
+    static void beginRunRefusesWhileAnotherRunIsActive() {
+        String quoteIdText = '0Q0000000000003CAA';
+        insert new RLM_Add_Products_Run__c(RLM_Quote_Id__c = quoteIdText, RLM_Status__c = 'Running');
+
+        try {
+            RLM_FavoriteInvocable.beginRun(Id.valueOf(quoteIdText));
+            System.assert(false, 'Expected the active run to block a second one.');
+        } catch (RLM_FavoriteService.FavoriteConfigurationException expected) {
+            System.assert(expected.getMessage().contains('already running'));
+        }
+    }
+
+    @IsTest
+    static void kickoffRejectsCountOutsideRange() {
+        for (Integer badCount : new List<Integer>{ 0, 5001 }) {
+            try {
+                RLM_FavoriteInvocable.kickoffAddProductsAsync(
+                    '0Q0000000000004CAA',
+                    badCount,
+                    0
+                );
+                System.assert(false, 'Expected a count of ' + badCount + ' to be refused.');
+            } catch (AuraHandledException expected) {
+                System.assert(String.isNotBlank(expected.getMessage()));
+                System.assertNotEquals('Script-thrown exception', expected.getMessage());
+            }
+        }
+    }
+
+    @IsTest
+    static void invocableRejectsMoreThanOneInput() {
+        RLM_FavoriteInvocable.Input input = new RLM_FavoriteInvocable.Input();
+        input.headerId = '0Q0000000000005CAA';
+        input.targetCount = 1;
+        try {
+            RLM_FavoriteInvocable.addProducts(new List<RLM_FavoriteInvocable.Input>{ input, input });
+            System.assert(false, 'Expected a batch of two to be refused.');
+        } catch (RLM_FavoriteService.FavoriteConfigurationException expected) {
+            System.assert(expected.getMessage().contains('one quote'));
+        }
+    }
+
+    /**
+     * A user on a minimal profile holding only the shipped RLM_LargeSalesTransaction
+     * permission set, so the tests run as the access this bundle actually grants.
+     */
+    private static User runnerWithRunAccess() {
+        List<Profile> profiles = [
+            SELECT Id
+            FROM Profile
+            WHERE Name IN ('Standard User', 'Minimum Access - Salesforce')
+            ORDER BY Name DESC
+            LIMIT 1
+        ];
+        List<PermissionSet> shipped = [
+            SELECT Id
+            FROM PermissionSet
+            WHERE Name = 'RLM_LargeSalesTransaction'
+            LIMIT 1
+        ];
+        System.assertEquals(1, shipped.size(), 'The RLM_LargeSalesTransaction permission set must be deployed with these classes.');
+        User runner = new User(
+            Alias = 'rlmrst',
+            Email = 'rlm.reset.runner@example.com',
+            EmailEncodingKey = 'UTF-8',
+            LastName = 'Reset Runner',
+            LanguageLocaleKey = 'en_US',
+            LocaleSidKey = 'en_US',
+            ProfileId = profiles[0].Id,
+            TimeZoneSidKey = 'America/Los_Angeles',
+            Username = 'rlm.reset.runner.' + String.valueOf(Crypto.getRandomInteger()) + '@example.com'
+        );
+        // Setup objects cannot share a transaction with the run row unless the setup DML
+        // runs in its own user context.
+        System.runAs(new User(Id = UserInfo.getUserId())) {
+            insert runner;
+            insert new PermissionSetAssignment(AssigneeId = runner.Id, PermissionSetId = shipped[0].Id);
+        }
+        return runner;
+    }
+}

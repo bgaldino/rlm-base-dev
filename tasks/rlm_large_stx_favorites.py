@@ -149,14 +149,14 @@ def measured_expansion(recipe: dict) -> int:
 
 def record_matches(row: dict, favorite: dict, recipe: dict) -> bool:
     """Whether a queried RLM_Favorite__mdt row already holds this favorite's recipe, active."""
-    if not row or row.get("Active__c") is not True or row.get("Display_Name__c") != favorite["displayName"]:
+    if not row or row.get("RLM_Active__c") is not True or row.get("RLM_Display_Name__c") != favorite["displayName"]:
         return False
     if row.get("MasterLabel") != favorite["displayName"]:
         return False
-    if (row.get("Measured_Bundle_Expansion__c") or 0) != measured_expansion(recipe):
+    if (row.get("RLM_Measured_Bundle_Expansion__c") or 0) != measured_expansion(recipe):
         return False
     try:
-        return json.loads(row.get("Recipe_JSON__c") or "") == recipe
+        return json.loads(row.get("RLM_Recipe_JSON__c") or "") == recipe
     except ValueError:
         return False
 
@@ -168,10 +168,10 @@ def record_xml(favorite: dict, recipe: dict) -> str:
 <CustomMetadata xmlns="http://soap.sforce.com/2006/04/metadata" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema">
     <label>{label}</label>
     <protected>false</protected>
-    <values><field>Active__c</field><value xsi:type="xsd:boolean">true</value></values>
-    <values><field>Display_Name__c</field><value xsi:type="xsd:string">{label}</value></values>
-    <values><field>Measured_Bundle_Expansion__c</field><value xsi:type="xsd:double">{measured_expansion(recipe)}</value></values>
-    <values><field>Recipe_JSON__c</field><value xsi:type="xsd:string">{escape(recipe_json)}</value></values>
+    <values><field>RLM_Active__c</field><value xsi:type="xsd:boolean">true</value></values>
+    <values><field>RLM_Display_Name__c</field><value xsi:type="xsd:string">{label}</value></values>
+    <values><field>RLM_Measured_Bundle_Expansion__c</field><value xsi:type="xsd:double">{measured_expansion(recipe)}</value></values>
+    <values><field>RLM_Recipe_JSON__c</field><value xsi:type="xsd:string">{escape(recipe_json)}</value></values>
 </CustomMetadata>
 """
 
@@ -278,7 +278,7 @@ class SeedLargeStxFavorites(BaseSalesforceTask):
     def _read_records(self, names: list) -> dict:
         """developerName -> its RLM_Favorite__mdt row, or None when the org has none."""
         rows = self._query(
-            "SELECT DeveloperName, MasterLabel, Active__c, Display_Name__c, Measured_Bundle_Expansion__c, "
-            f"Recipe_JSON__c FROM {METADATA_TYPE}__mdt WHERE DeveloperName IN ({', '.join(soql_quote(n) for n in names)})")
+            "SELECT DeveloperName, MasterLabel, RLM_Active__c, RLM_Display_Name__c, RLM_Measured_Bundle_Expansion__c, "
+            f"RLM_Recipe_JSON__c FROM {METADATA_TYPE}__mdt WHERE DeveloperName IN ({', '.join(soql_quote(n) for n in names)})")
         found = {row.get("DeveloperName"): row for row in rows}
         return {n: found.get(n) for n in names}

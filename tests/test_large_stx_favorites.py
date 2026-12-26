@@ -135,7 +135,7 @@ def run(org, options=None):
 
 
 def stored_recipe(org, name="Gold"):
-    return json.loads(org.records[name]["Recipe_JSON__c"])
+    return json.loads(org.records[name]["RLM_Recipe_JSON__c"])
 
 
 def test_shipped_file_names_gold_with_both_bundles_and_three_selling_models():
@@ -149,8 +149,8 @@ def test_first_run_deploys_gold_and_every_id_resolves_to_its_product_and_model()
     run(org)
     assert len(org.deploys) == 1 and set(org.deploys[0]) == {"Gold"}
     row, recipe = org.records["Gold"], stored_recipe(org)
-    assert row["Active__c"] is True and row["Display_Name__c"] == "Gold" and row["MasterLabel"] == "Gold"
-    assert row["Measured_Bundle_Expansion__c"] == 7
+    assert row["RLM_Active__c"] is True and row["RLM_Display_Name__c"] == "Gold" and row["MasterLabel"] == "Gold"
+    assert row["RLM_Measured_Bundle_Expansion__c"] == 7
     by_id = {e["Id"]: e for e in org.entries}
     gold = SHIPPED[0]
     for role in mod.BUNDLE_ROLES:
@@ -181,7 +181,7 @@ def test_a_record_with_other_ids_is_rewritten():
     run(org)
     stale = stored_recipe(org)
     stale["singleProducts"][0]["pbeId"] = "01uxx9999999999999"
-    org.records["Gold"]["Recipe_JSON__c"] = json.dumps(stale)
+    org.records["Gold"]["RLM_Recipe_JSON__c"] = json.dumps(stale)
     run(org)
     assert len(org.deploys) == 2
     assert stored_recipe(org)["singleProducts"][0]["pbeId"] == org.entries[2]["Id"]
@@ -190,9 +190,9 @@ def test_a_record_with_other_ids_is_rewritten():
 def test_an_inactive_record_is_reactivated():
     org = FakeOrg(catalog())
     run(org)
-    org.records["Gold"]["Active__c"] = False
+    org.records["Gold"]["RLM_Active__c"] = False
     run(org)
-    assert len(org.deploys) == 2 and org.records["Gold"]["Active__c"] is True
+    assert len(org.deploys) == 2 and org.records["Gold"]["RLM_Active__c"] is True
 
 
 def test_a_missing_product_stops_before_any_deploy_and_is_named():

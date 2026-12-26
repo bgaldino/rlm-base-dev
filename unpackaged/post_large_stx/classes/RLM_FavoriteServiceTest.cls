@@ -1,12 +1,17 @@
 @IsTest
 private class RLM_FavoriteServiceTest {
+    /** The currency a recipe is certified in: the running user's, which is what a quote created here defaults to. */
+    private static String testCurrency() {
+        return UserInfo.getDefaultCurrency();
+    }
+
     private static RLM_FavoriteService.Recipe makeRecipe() {
         RLM_FavoriteService.Recipe recipe = new RLM_FavoriteService.Recipe();
         recipe.version = 1;
         recipe.displayName = 'Gold';
         recipe.priceBookId = '01s000000000001AAA';
         recipe.priceBookName = 'Standard Price Book';
-        recipe.currencyCode = 'USD';
+        recipe.currencyCode = testCurrency();
 
         recipe.bulkBundle = new RLM_FavoriteService.BundleRule();
         recipe.bulkBundle.pbeId = '01u000000000001AAA';
@@ -60,7 +65,7 @@ private class RLM_FavoriteServiceTest {
         recipe.displayName = 'Back-to-School Essentials';
         recipe.priceBookId = String.valueOf(priceBookId);
         recipe.priceBookName = 'Standard Price Book';
-        recipe.currencyCode = 'USD';
+        recipe.currencyCode = testCurrency();
         recipe.productSetCode = productSetCode;
         recipe.singleProducts = new List<RLM_FavoriteService.SingleRule>();
         RLM_FavoriteService.SingleRule single =
@@ -126,7 +131,7 @@ private class RLM_FavoriteServiceTest {
         recipe.version = 1;
         recipe.displayName = 'Back-to-School Essentials';
         recipe.priceBookId = '01s000000000001AAA';
-        recipe.currencyCode = 'USD';
+        recipe.currencyCode = testCurrency();
         recipe.productSetCode = 'SUQ-SET-ESSENTIALS';
         recipe.singleProducts = new List<RLM_FavoriteService.SingleRule>();
         for (Integer index = 0; index < 3; index++) {
@@ -186,7 +191,7 @@ private class RLM_FavoriteServiceTest {
     @IsTest
     static void runFavoriteReturnsOperatorFacingValidationError() {
         Map<String, Object> result = (Map<String, Object>) JSON.deserializeUntyped(
-            RLM_FavoriteService.runFavorite(null, 'Gold', 5001, 0, false)
+            RLM_FavoriteService.runFavorite(null, 'Gold', 5001, 0)
         );
 
         System.assertEquals(false, result.get('success'));
@@ -234,8 +239,7 @@ private class RLM_FavoriteServiceTest {
                 quoteRow.Id,
                 'DirectShellTest',
                 1,
-                null,
-                false
+                null
             )
         );
 
@@ -406,8 +410,7 @@ private class RLM_FavoriteServiceTest {
                     null,
                     'GoldOnlyTest',
                     100,
-                    0,
-                    false
+                    0
                 )
             );
 
@@ -431,7 +434,7 @@ private class RLM_FavoriteServiceTest {
     }
 
     @IsTest
-    static void runFavoriteRejectsProjectedStandardTotalAboveTwoThousand() {
+    static void runFavoriteRejectsProjectedStandardTotalAboveOneThousand() {
         Id priceBookId = Test.getStandardPricebookId();
         Product2 product = new Product2(
             Name = 'Favorite Standard Guard Product',
@@ -478,16 +481,15 @@ private class RLM_FavoriteServiceTest {
                 RLM_FavoriteService.runFavorite(
                     quoteRow.Id,
                     'StandardGuardTest',
-                    2000,
-                    null,
-                    false
+                    1000,
+                    null
                 )
             );
 
         System.assertEquals(false, result.get('success'));
         System.assert(
             String.valueOf(result.get('errorMessage')).contains(
-                '2,000-line standard quote limit'
+                '1,000-line standard quote limit'
             )
         );
         // Nothing was enqueued: the validation failed before the Add Products job.
@@ -495,7 +497,7 @@ private class RLM_FavoriteServiceTest {
         String quoteIdText = String.valueOf(quoteRow.Id);
         System.assertEquals(
             0,
-            [SELECT COUNT() FROM RLM_Add_Products_Run__c WHERE Quote_Id__c = :quoteIdText]
+            [SELECT COUNT() FROM RLM_Add_Products_Run__c WHERE RLM_Quote_Id__c = :quoteIdText]
         );
     }
 
@@ -578,14 +580,14 @@ private class RLM_FavoriteServiceTest {
         );
         insert quoteRow;
         String quoteIdText = String.valueOf(quoteRow.Id);
-        insert new RLM_Add_Products_Run__c(Quote_Id__c = quoteIdText, Status__c = 'Running');
+        insert new RLM_Add_Products_Run__c(RLM_Quote_Id__c = quoteIdText, RLM_Status__c = 'Running');
         RLM_FavoriteService.recipeOverrides.put(
             'RefusedTest',
             makeValidRecipe(priceBookId, pbe.Id)
         );
 
         Map<String, Object> result = (Map<String, Object>) JSON.deserializeUntyped(
-            RLM_FavoriteService.runFavorite(quoteRow.Id, 'RefusedTest', 1, null, false)
+            RLM_FavoriteService.runFavorite(quoteRow.Id, 'RefusedTest', 1, null)
         );
 
         System.assertEquals(false, result.get('success'));
@@ -601,7 +603,7 @@ private class RLM_FavoriteServiceTest {
         System.assertEquals(0, Limits.getQueueableJobs());
         System.assertEquals(
             'Running',
-            [SELECT Status__c FROM RLM_Add_Products_Run__c WHERE Quote_Id__c = :quoteIdText].Status__c
+            [SELECT RLM_Status__c FROM RLM_Add_Products_Run__c WHERE RLM_Quote_Id__c = :quoteIdText].RLM_Status__c
         );
     }
 
@@ -672,6 +674,11 @@ private class RLM_FavoriteServiceTest {
         System.assert(
             String.valueOf(result.get('errorMessage')).contains('different Price Book')
         );
+        // The seed task certifies the Standard Price Book only, so it is not offered as the fix.
+        System.assert(
+            !String.valueOf(result.get('errorMessage')).contains('Re-certify it with'),
+            String.valueOf(result.get('errorMessage'))
+        );
         System.assertEquals(
             otherPriceBook.Id,
             [SELECT Pricebook2Id FROM Quote WHERE Id = :quoteRow.Id].Pricebook2Id
@@ -710,7 +717,7 @@ private class RLM_FavoriteServiceTest {
     static void productSetEntryPointsReportAnUnknownSetWithoutThrowing() {
         Id quoteId = '0Q0000000000008CAA';
         Map<String, Object> run = (Map<String, Object>) JSON.deserializeUntyped(
-            RLM_FavoriteService.runProductSet(quoteId, 'NoSuchProductSet', 0, null, false)
+            RLM_FavoriteService.runProductSet(quoteId, 'NoSuchProductSet', 0, null)
         );
         System.assertEquals(false, run.get('success'));
         System.assert(String.isNotBlank(String.valueOf(run.get('errorMessage'))));
@@ -756,6 +763,277 @@ private class RLM_FavoriteServiceTest {
         System.assertEquals(String.valueOf(priceBookId), resolved.priceBookId);
         System.assertEquals(String.valueOf(pbe.Id), resolved.bulkBundle.pbeId);
         System.assertEquals(String.valueOf(pbe.Id), resolved.singleProducts[0].pbeId);
+    }
+
+    private static RLM_FavoriteService.ValidationContext contextWith(Integer existingLines, Boolean largeDeal) {
+        RLM_FavoriteService.ValidationContext context = new RLM_FavoriteService.ValidationContext();
+        context.existingLineCount = existingLines;
+        context.isLargeDeal = largeDeal;
+        return context;
+    }
+
+    private static String refusalFor(RLM_FavoriteService.ValidationContext context, Integer target) {
+        try {
+            RLM_FavoriteService.assertCapacity(context, target);
+        } catch (RLM_FavoriteService.FavoriteConfigurationException refused) {
+            return refused.getMessage();
+        }
+        return null;
+    }
+
+    @IsTest
+    static void standardQuoteCeilingIsOneThousandLines() {
+        System.assertEquals(1000, RLM_FavoriteService.STANDARD_QUOTE_LINE_LIMIT);
+        System.assertEquals(null, refusalFor(contextWith(900, false), 100));
+        String refused = refusalFor(contextWith(900, false), 101);
+        System.assert(refused != null && refused.contains('1,000-line standard quote limit'), refused);
+        System.assertEquals(null, refusalFor(contextWith(0, false), 1000));
+        System.assert(refusalFor(contextWith(0, false), 1001) != null);
+    }
+
+    @IsTest
+    static void largeDealCeilingIsFifteenThousandLines() {
+        System.assertEquals(15000, RLM_FavoriteService.LARGE_DEAL_QUOTE_LINE_LIMIT);
+        // Far above the standard ceiling and still allowed.
+        System.assertEquals(null, refusalFor(contextWith(14000, true), 1000));
+        String refused = refusalFor(contextWith(14000, true), 1001);
+        System.assert(refused != null && refused.contains('15000-line Large Deal'), refused);
+    }
+
+    @IsTest
+    static void fieldLookupIsCaseInsensitiveBecauseSchemaKeysAreLowercase() {
+        Map<String, Schema.SObjectField> fields = new Map<String, Schema.SObjectField>{ 'islargedeal' => null };
+        System.assertEquals(true, RLM_FavoriteService.hasField(fields, 'IsLargeDeal'));
+        System.assertEquals(false, RLM_FavoriteService.hasField(fields, 'NotAField'));
+        // The real describe map is lowercase, which is what made the mixed-case check miss.
+        Map<String, Schema.SObjectField> quoteFields = Schema.SObjectType.Quote.fields.getMap();
+        System.assertEquals(true, RLM_FavoriteService.hasField(quoteFields, 'Pricebook2Id'));
+    }
+
+    private static Quote insertQuote(Id priceBookId, String name) {
+        Account account = new Account(Name = name + ' Account');
+        insert account;
+        Opportunity opportunity = new Opportunity(
+            Name = name + ' Opportunity',
+            AccountId = account.Id,
+            StageName = 'Prospecting',
+            CloseDate = Date.today().addDays(30),
+            Pricebook2Id = priceBookId
+        );
+        insert opportunity;
+        Quote quoteRow = new Quote(
+            Name = name,
+            Pricebook2Id = priceBookId,
+            OpportunityId = opportunity.Id,
+            Status = 'Draft'
+        );
+        insert quoteRow;
+        return quoteRow;
+    }
+
+    private static PricebookEntry insertEntry(Id priceBookId, String code) {
+        Product2 product = new Product2(Name = code, ProductCode = code, IsActive = true);
+        insert product;
+        PricebookEntry pbe = new PricebookEntry(
+            Pricebook2Id = priceBookId,
+            Product2Id = product.Id,
+            UnitPrice = 1,
+            IsActive = true
+        );
+        insert pbe;
+        return pbe;
+    }
+
+    @IsTest
+    static void largeDealFlagOnTheQuoteIsReadFromTheLowercaseDescribeKey() {
+        if (!Schema.SObjectType.Quote.fields.getMap().containsKey('islargedeal')) {
+            return; // an org without the Large Deal field has no flag to read
+        }
+        Id priceBookId = Test.getStandardPricebookId();
+        PricebookEntry pbe = insertEntry(priceBookId, 'FAVORITE-LARGE-FLAG');
+        Quote quoteRow = insertQuote(priceBookId, 'Favorite Large Flag Quote');
+        quoteRow.put('IsLargeDeal', true);
+        update quoteRow;
+        RLM_FavoriteService.recipeOverrides.put('LargeFlagTest', makeValidRecipe(priceBookId, pbe.Id));
+
+        RLM_FavoriteService.ValidationContext context =
+            RLM_FavoriteService.validateForQuote(quoteRow.Id, 'LargeFlagTest');
+
+        System.assertEquals(true, context.isLargeDeal);
+    }
+
+    @IsTest
+    static void aNonQuoteIdIsRefused() {
+        Account account = new Account(Name = 'Not A Quote');
+        insert account;
+        try {
+            RLM_FavoriteService.validateForQuote(account.Id, 'Gold');
+            System.assert(false, 'Expected an Account Id to be refused.');
+        } catch (RLM_FavoriteService.FavoriteConfigurationException expected) {
+            System.assert(expected.getMessage().contains('valid quote Id'), expected.getMessage());
+        }
+    }
+
+    @IsTest
+    static void aQuoteTheUserCannotReadGetsAnAccessMessageNotACertificationMessage() {
+        List<Profile> profiles = [SELECT Id FROM Profile WHERE Name = 'Minimum Access - Salesforce' LIMIT 1];
+        if (profiles.isEmpty()) {
+            return; // no profile without Quote access in this org
+        }
+        Id priceBookId = Test.getStandardPricebookId();
+        PricebookEntry pbe = insertEntry(priceBookId, 'FAVORITE-NO-ACCESS');
+        Quote quoteRow = insertQuote(priceBookId, 'Favorite No Access Quote');
+        RLM_FavoriteService.recipeOverrides.put('NoAccessTest', makeValidRecipe(priceBookId, pbe.Id));
+        User reader = new User(
+            Alias = 'rlmnoac',
+            Email = 'rlm.no.access@example.com',
+            EmailEncodingKey = 'UTF-8',
+            LastName = 'No Access',
+            LanguageLocaleKey = 'en_US',
+            LocaleSidKey = 'en_US',
+            ProfileId = profiles[0].Id,
+            TimeZoneSidKey = 'America/Los_Angeles',
+            Username = 'rlm.no.access.' + String.valueOf(Crypto.getRandomInteger()) + '@example.com'
+        );
+        System.runAs(new User(Id = UserInfo.getUserId())) {
+            insert reader;
+        }
+
+        String message;
+        System.runAs(reader) {
+            Map<String, Object> result = (Map<String, Object>) JSON.deserializeUntyped(
+                RLM_FavoriteService.runFavorite(quoteRow.Id, 'NoAccessTest', 1, null)
+            );
+            System.assertEquals(false, result.get('success'));
+            message = String.valueOf(result.get('errorMessage'));
+        }
+        System.assertEquals('You do not have access to this quote.', message);
+    }
+
+    @IsTest
+    static void aProductSetRecipeThatNoLongerMatchesDoesNotSendTheOperatorToTheSeedTask() {
+        Id priceBookId = Test.getStandardPricebookId();
+        Product2 setProduct = new Product2(
+            Name = 'Stale Set',
+            ProductCode = 'STALE-SET',
+            Type = 'Set',
+            IsActive = true
+        );
+        insert setProduct;
+        PricebookEntry pbe = insertEntry(priceBookId, 'STALE-SET-MEMBER');
+        Quote quoteRow = insertQuote(priceBookId, 'Stale Set Quote');
+        // The set has no members, so the recipe's member does not match the catalog.
+        RLM_FavoriteService.recipeOverrides.put(
+            'StaleSetTest',
+            makeProductSetRecipe(priceBookId, pbe.Id, 'STALE-SET', 'STALE-SET-MEMBER')
+        );
+
+        try {
+            RLM_FavoriteService.validateForQuote(quoteRow.Id, 'StaleSetTest');
+            System.assert(false, 'Expected the stale Product Set to be refused.');
+        } catch (RLM_FavoriteService.FavoriteConfigurationException expected) {
+            System.assert(expected.getMessage().contains('Product Set codes'), expected.getMessage());
+            System.assert(!expected.getMessage().contains('Re-certify it with'), expected.getMessage());
+            System.assert(expected.getMessage().contains('does not write Product Set recipes'), expected.getMessage());
+        }
+    }
+
+    @IsTest
+    static void aQuoteOnAnotherPriceBookIsNotToldToUseTheSeedTaskToFixIt() {
+        Id certifiedPriceBookId = Test.getStandardPricebookId();
+        Pricebook2 otherPriceBook = new Pricebook2(Name = 'Other Validate Price Book', IsActive = true);
+        insert otherPriceBook;
+        PricebookEntry certifiedPbe = insertEntry(certifiedPriceBookId, 'FAVORITE-OTHER-BOOK');
+        Quote quoteRow = insertQuote(otherPriceBook.Id, 'Favorite Other Book Quote');
+        RLM_FavoriteService.recipeOverrides.put(
+            'OtherBookTest',
+            makeValidRecipe(certifiedPriceBookId, certifiedPbe.Id)
+        );
+
+        try {
+            RLM_FavoriteService.validateForQuote(quoteRow.Id, 'OtherBookTest');
+            System.assert(false, 'Expected a quote on another Price Book to be refused.');
+        } catch (RLM_FavoriteService.FavoriteConfigurationException expected) {
+            System.assert(expected.getMessage().contains('different Price Book'), expected.getMessage());
+            System.assert(!expected.getMessage().contains('Re-certify it with'), expected.getMessage());
+            System.assert(expected.getMessage().contains('Standard Price Book only'), expected.getMessage());
+        }
+    }
+
+    @IsTest
+    static void productSetListQueriesOncePerObjectNoMatterHowManyFavorites() {
+        Id priceBookId = Test.getStandardPricebookId();
+        Product2 setProduct = new Product2(
+            Name = 'Many Set',
+            ProductCode = 'MANY-SET',
+            Type = 'Set',
+            IsActive = true
+        );
+        insert setProduct;
+        PricebookEntry pbe = insertEntry(priceBookId, 'MANY-SET-MEMBER');
+        ProductRelationshipType relationshipType = new ProductRelationshipType(
+            Name = 'Many Set to Set Component Relationship',
+            MainProductRoleCat = 'Set',
+            AssociatedProductRoleCat = 'SetComponent'
+        );
+        insert relationshipType;
+        insert new ProductRelatedComponent(
+            ParentProductId = setProduct.Id,
+            ChildProductId = pbe.Product2Id,
+            ProductRelationshipTypeId = relationshipType.Id,
+            Quantity = 2,
+            Sequence = 1,
+            IsComponentRequired = false,
+            IsDefaultComponent = true,
+            IsQuantityEditable = false
+        );
+
+        // More than 34 Favorites: the earlier code ran three queries each and passed the
+        // 100-query limit at 34. Custom metadata cannot be inserted, so the rows are in memory.
+        Integer favoriteCount = 40;
+        List<RLM_Favorite__mdt> rows = new List<RLM_Favorite__mdt>();
+        for (Integer i = 0; i < favoriteCount; i++) {
+            rows.add(new RLM_Favorite__mdt(
+                DeveloperName = 'ManySet' + i,
+                RLM_Display_Name__c = 'Many ' + i,
+                RLM_Active__c = true,
+                RLM_Recipe_JSON__c = JSON.serialize(
+                    makeProductSetRecipe(priceBookId, pbe.Id, 'MANY-SET', 'MANY-SET-MEMBER')
+                )
+            ));
+        }
+        // One whose set is not in the catalog is left out, and does not cost the others.
+        rows.add(new RLM_Favorite__mdt(
+            DeveloperName = 'ManySetGone',
+            RLM_Display_Name__c = 'Many Gone',
+            RLM_Active__c = true,
+            RLM_Recipe_JSON__c = JSON.serialize(
+                makeProductSetRecipe(priceBookId, pbe.Id, 'NO-SUCH-SET', 'MANY-SET-MEMBER')
+            )
+        ));
+        // One that is not a Product Set recipe is not a Product Set option.
+        rows.add(new RLM_Favorite__mdt(
+            DeveloperName = 'ManyGold',
+            RLM_Display_Name__c = 'Many Gold',
+            RLM_Active__c = true,
+            RLM_Recipe_JSON__c = JSON.serialize(makeValidRecipe(priceBookId, pbe.Id))
+        ));
+        RLM_FavoriteService.activeRowOverrides = rows;
+
+        Integer queriesBefore = Limits.getQueries();
+        List<Object> options = (List<Object>) JSON.deserializeUntyped(
+            RLM_FavoriteService.getActiveProductSets()
+        );
+        Integer queriesUsed = Limits.getQueries() - queriesBefore;
+
+        System.assertEquals(favoriteCount, options.size());
+        System.assert(queriesUsed <= 3, 'Expected at most one query per object, used ' + queriesUsed);
+        Set<String> values = new Set<String>();
+        for (Object option : options) {
+            values.add(String.valueOf(((Map<String, Object>) option).get('value')));
+        }
+        System.assert(!values.contains('ManySetGone'));
+        System.assert(!values.contains('ManyGold'));
     }
 
     private static Integer sum(Map<String, Object> values) {

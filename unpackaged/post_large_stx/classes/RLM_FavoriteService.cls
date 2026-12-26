@@ -6,14 +6,21 @@ public with sharing class RLM_FavoriteService {
     public static final String DEFAULT_FAVORITE = 'Gold';
     public static final Integer MIN_COUNT = 1;
     public static final Integer MAX_COUNT = 5000;
-    public static final Integer LARGE_DEAL_COUNT_THRESHOLD = 2000;
+    /** Lines a quote not marked Large Deal can hold (Help: Quote Line Items up to 1,000 per quote). */
+    public static final Integer STANDARD_QUOTE_LINE_LIMIT = 1000;
     public static final Integer LARGE_DEAL_QUOTE_LINE_LIMIT = 15000;
     private static final String REVALIDATE_MESSAGE =
         'Favorite configuration is missing or stale. Re-certify it with the seed_large_stx_favorites task before trying again.';
+    // The seed task certifies Standard Price Book recipes only; it writes no Product Set recipe.
     private static final String REVALIDATE_PRODUCT_SET_MESSAGE =
-        'Product Set configuration is missing or stale. Check the Product Set codes on the Favorite recipe, then re-certify it with the seed_large_stx_favorites task.';
+        'Product Set configuration is missing or stale. Check the Product Set codes, members, sequence and quantities on the Favorite recipe against the catalog, then ask an administrator to update the Favorite record. The seed_large_stx_favorites task does not write Product Set recipes.';
+    private static final String DIFFERENT_PRICE_BOOK_MESSAGE =
+        'This Favorite is certified for a different Price Book than this quote uses. Use a quote on the Favorite\'s Price Book, or ask an administrator for a Favorite certified for this quote\'s Price Book. The seed_large_stx_favorites task certifies the Standard Price Book only.';
+    private static final String NO_QUOTE_ACCESS_MESSAGE = 'You do not have access to this quote.';
 
     @TestVisible private static Map<String, Recipe> recipeOverrides = new Map<String, Recipe>();
+    /** Test seam: Favorite rows are custom metadata, which a test cannot insert; when set, these stand in for the active rows. */
+    @TestVisible private static List<RLM_Favorite__mdt> activeRowOverrides;
 
     public class FavoriteConfigurationException extends Exception {}
 
@@ -77,41 +84,109 @@ public with sharing class RLM_FavoriteService {
         return JSON.serialize(activeRecipeOptions(true));
     }
 
+    private static List<RLM_Favorite__mdt> loadActiveRows() {
+        if (Test.isRunningTest() && activeRowOverrides != null) {
+            return activeRowOverrides;
+        }
+        return [
+            SELECT DeveloperName, RLM_Display_Name__c, RLM_Recipe_JSON__c
+            FROM RLM_Favorite__mdt
+            WHERE RLM_Active__c = true
+            WITH USER_MODE
+            ORDER BY RLM_Display_Name__c
+        ];
+    }
+
+    /**
+     * The active Favorites of one kind, as picklist options. A recipe that does not parse
+     * or no longer matches the catalog is left out and logged. Product Set recipes are
+     * checked against the catalog with one query per object for all of them, never one
+     * set of queries per recipe: the list must not hit the query limit as Favorites grow.
+     */
     private static List<Map<String, Object>> activeRecipeOptions(
         Boolean productSetsOnly
     ) {
         List<Map<String, Object>> result = new List<Map<String, Object>>();
-        for (RLM_Favorite__mdt row : [
-            SELECT DeveloperName, Display_Name__c, Recipe_JSON__c
-            FROM RLM_Favorite__mdt
-            WHERE Active__c = true
-            WITH USER_MODE
-            ORDER BY Display_Name__c
-        ]) {
-            Integer memberCount;
+        List<RLM_Favorite__mdt> keptRows = new List<RLM_Favorite__mdt>();
+        List<Recipe> keptRecipes = new List<Recipe>();
+        Set<String> pbeIds = new Set<String>();
+        Set<String> setCodes = new Set<String>();
+        for (RLM_Favorite__mdt row : loadActiveRows()) {
             try {
                 Recipe recipe = (Recipe) JSON.deserialize(
-                    row.Recipe_JSON__c,
+                    row.RLM_Recipe_JSON__c,
                     Recipe.class
                 );
                 Boolean isProductSet = String.isNotBlank(recipe.productSetCode);
                 if (isProductSet != productSetsOnly) continue;
                 validateRecipeShape(recipe);
                 if (isProductSet) {
-                    validateProductSetCatalog(recipe, loadValidPbes(recipe));
-                    memberCount = recipe.singleProducts.size();
+                    for (String pbeId : collectPbeIds(recipe)) {
+                        // A malformed Id would fail the one shared query for every recipe.
+                        Id.valueOf(pbeId);
+                        pbeIds.add(pbeId);
+                    }
+                    setCodes.add(recipe.productSetCode);
                 }
-            } catch (Exception ignoredInvalidRecipe) {
-                continue;
+                keptRows.add(row);
+                keptRecipes.add(recipe);
+            } catch (Exception invalidRecipe) {
+                logLeftOut(row, invalidRecipe);
+            }
+        }
+        if (keptRows.isEmpty()) return result;
+
+        Map<String, PricebookEntry> pbeRows = new Map<String, PricebookEntry>();
+        Map<String, List<Product2>> setsByCode = new Map<String, List<Product2>>();
+        Map<Id, List<ProductRelatedComponent>> membersBySet =
+            new Map<Id, List<ProductRelatedComponent>>();
+        if (productSetsOnly) {
+            try {
+                pbeRows = queryPbes(pbeIds);
+                setsByCode = queryProductSets(setCodes);
+                Set<Id> setIds = new Set<Id>();
+                for (List<Product2> sets : setsByCode.values()) {
+                    for (Product2 setProduct : sets) setIds.add(setProduct.Id);
+                }
+                membersBySet = queryMembers(setIds);
+            } catch (Exception unreadableCatalog) {
+                System.debug(LoggingLevel.WARN, 'Product Set Favorites left out of the list; the catalog could not be read: ' + unreadableCatalog.getMessage());
+                return result;
+            }
+        }
+
+        for (Integer index = 0; index < keptRows.size(); index++) {
+            RLM_Favorite__mdt row = keptRows[index];
+            Recipe recipe = keptRecipes[index];
+            Integer memberCount;
+            if (productSetsOnly) {
+                try {
+                    List<Product2> sets = setsByCode.containsKey(recipe.productSetCode)
+                        ? setsByCode.get(recipe.productSetCode)
+                        : new List<Product2>();
+                    List<ProductRelatedComponent> members = new List<ProductRelatedComponent>();
+                    if (sets.size() == 1 && membersBySet.containsKey(sets[0].Id)) {
+                        members = membersBySet.get(sets[0].Id);
+                    }
+                    checkProductSet(recipe, filterValidPbes(recipe, pbeRows), sets, members);
+                    memberCount = recipe.singleProducts.size();
+                } catch (Exception invalidRecipe) {
+                    logLeftOut(row, invalidRecipe);
+                    continue;
+                }
             }
             Map<String, Object> option = new Map<String, Object>{
                 'value' => row.DeveloperName,
-                'label' => String.isBlank(row.Display_Name__c) ? row.DeveloperName : row.Display_Name__c
+                'label' => String.isBlank(row.RLM_Display_Name__c) ? row.DeveloperName : row.RLM_Display_Name__c
             };
             if (productSetsOnly) option.put('memberCount', memberCount);
             result.add(option);
         }
         return result;
+    }
+
+    private static void logLeftOut(RLM_Favorite__mdt row, Exception reason) {
+        System.debug(LoggingLevel.WARN, 'Favorite ' + row.DeveloperName + ' left out of the list: ' + reason.getMessage());
     }
 
     @AuraEnabled
@@ -138,8 +213,7 @@ public with sharing class RLM_FavoriteService {
         Id quoteId,
         String productSetDeveloperName,
         Integer targetCount,
-        Integer startLineCount,
-        Boolean showTimerBanner
+        Integer startLineCount
     ) {
         try {
             Recipe recipe = requireProductSetRecipe(productSetDeveloperName);
@@ -147,8 +221,7 @@ public with sharing class RLM_FavoriteService {
                 quoteId,
                 productSetDeveloperName,
                 productSetTargetCount(recipe, targetCount),
-                startLineCount,
-                showTimerBanner
+                startLineCount
             );
         } catch (FavoriteConfigurationException e) {
             return JSON.serialize(new Map<String, Object>{
@@ -248,6 +321,9 @@ public with sharing class RLM_FavoriteService {
         if (quoteId == null) {
             throw new FavoriteConfigurationException('Quote Id is required.');
         }
+        // Read access first: the read below runs in user mode and would fail with a
+        // message that sends the operator to an administrator.
+        assertCanRead(quoteId);
         Recipe recipe = resolveRecipe(favoriteDeveloperName);
         Map<String, Schema.SObjectField> quoteFields =
             Schema.SObjectType.Quote.fields.getMap();
@@ -296,7 +372,7 @@ public with sharing class RLM_FavoriteService {
                 recipe.currencyCode;
         if (currencyMissingOrDifferent) {
             if (
-                !quoteFields.get('CurrencyIsoCode').getDescribe().isUpdateable()
+                !quoteFields.get('currencyisocode').getDescribe().isUpdateable()
             ) {
                 throw new FavoriteConfigurationException(
                     'The running user cannot set the certified currency.'
@@ -308,7 +384,7 @@ public with sharing class RLM_FavoriteService {
     }
 
     /**
-     * UI entry point. A quote not marked Large Deal holds at most 2,000 lines; a
+     * UI entry point. A quote not marked Large Deal holds at most 1,000 lines; a
      * Large Deal quote holds at most LARGE_DEAL_QUOTE_LINE_LIMIT lines.
      * The existing Add Products queueable remains the execution engine.
      */
@@ -317,8 +393,7 @@ public with sharing class RLM_FavoriteService {
         Id quoteId,
         String favoriteDeveloperName,
         Integer targetCount,
-        Integer startLineCount,
-        Boolean showTimerBanner
+        Integer startLineCount
     ) {
         // This method returns its errors instead of throwing them, so the transaction
         // commits; the rollback keeps a refused or failed start from leaving the run
@@ -333,11 +408,10 @@ public with sharing class RLM_FavoriteService {
 
             Integer effectiveStartLineCount =
                 startLineCount == null ? context.existingLineCount : startLineCount;
-            RLM_DemoInvocableAction.enqueueValidatedFavorite(
+            RLM_FavoriteInvocable.enqueueValidatedFavorite(
                 quoteId,
                 targetCount,
                 effectiveStartLineCount,
-                showTimerBanner,
                 favoriteName
             );
 
@@ -367,14 +441,14 @@ public with sharing class RLM_FavoriteService {
         }
     }
 
-    /** One place for the line ceilings: 2,000 standard, the certified limit for a Large Deal quote. */
+    /** One place for the line ceilings: 1,000 standard, the certified limit for a Large Deal quote. */
     public static void assertCapacity(ValidationContext context, Integer targetCount) {
         if (
             context.isLargeDeal != true &&
-            context.existingLineCount + targetCount > LARGE_DEAL_COUNT_THRESHOLD
+            context.existingLineCount + targetCount > STANDARD_QUOTE_LINE_LIMIT
         ) {
             throw new FavoriteConfigurationException(
-                'Favorite would exceed the 2,000-line standard quote limit. ' +
+                'Favorite would exceed the 1,000-line standard quote limit. ' +
                 'Mark the quote as Large Deal in the Set Up Quote builder, then run this Favorite again. ' +
                 'Current lines: ' + context.existingLineCount +
                 ', requested: ' + targetCount + '.'
@@ -400,6 +474,7 @@ public with sharing class RLM_FavoriteService {
         if (quoteId == null) {
             throw new FavoriteConfigurationException('Quote Id is required.');
         }
+        assertCanRead(quoteId);
         Recipe recipe = resolveRecipe(favoriteDeveloperName);
         Set<String> requiredPbeIds = collectPbeIds(recipe);
         if (requiredPbeIds.isEmpty()) {
@@ -408,7 +483,8 @@ public with sharing class RLM_FavoriteService {
 
         Map<String, Schema.SObjectField> quoteFields = Schema.SObjectType.Quote.fields.getMap();
         String quoteSoql = 'SELECT Pricebook2Id, LineItemCount';
-        if (quoteFields.containsKey('IsLargeDeal')) quoteSoql += ', IsLargeDeal';
+        Boolean hasLargeDealField = hasField(quoteFields, 'IsLargeDeal');
+        if (hasLargeDealField) quoteSoql += ', IsLargeDeal';
         if (UserInfo.isMultiCurrencyOrganization()) quoteSoql += ', CurrencyIsoCode';
         quoteSoql += ' FROM Quote WHERE Id = :quoteId WITH USER_MODE LIMIT 1';
         Quote quoteRow;
@@ -422,9 +498,7 @@ public with sharing class RLM_FavoriteService {
         assertCanEdit(quoteId);
 
         if (String.isBlank(recipe.priceBookId) || String.valueOf(quoteRow.Pricebook2Id) != recipe.priceBookId) {
-            throw new FavoriteConfigurationException(
-                'This Favorite is certified for a different Price Book. Re-certify it with the seed_large_stx_favorites task.'
-            );
+            throw new FavoriteConfigurationException(DIFFERENT_PRICE_BOOK_MESSAGE);
         }
         if (
             UserInfo.isMultiCurrencyOrganization() &&
@@ -448,8 +522,34 @@ public with sharing class RLM_FavoriteService {
         result.recipe = recipe;
         result.existingLineCount = quoteRow.LineItemCount == null ? 0 : Integer.valueOf(quoteRow.LineItemCount);
         result.isLargeDeal =
-            quoteFields.containsKey('IsLargeDeal') && quoteRow.get('IsLargeDeal') == true;
+            hasLargeDealField && quoteRow.get('IsLargeDeal') == true;
         return result;
+    }
+
+    /** True when the object has the field; Schema getMap keys are lowercase, so compare lowercased. */
+    @TestVisible
+    private static Boolean hasField(Map<String, Schema.SObjectField> fields, String apiName) {
+        return fields.containsKey(apiName.toLowerCase());
+    }
+
+    /**
+     * The Id must be a quote the running user can read. UserRecordAccess answers for the
+     * running user and takes no USER_MODE clause; it returns no row for a record that does
+     * not exist or that the user cannot see.
+     */
+    private static void assertCanRead(Id quoteId) {
+        if (quoteId.getSObjectType() != Quote.SObjectType) {
+            throw new FavoriteConfigurationException('A valid quote Id is required.');
+        }
+        List<UserRecordAccess> access = [
+            SELECT RecordId, HasReadAccess
+            FROM UserRecordAccess
+            WHERE UserId = :UserInfo.getUserId() AND RecordId = :quoteId
+            LIMIT 1
+        ];
+        if (access.isEmpty() || access[0].HasReadAccess != true) {
+            throw new FavoriteConfigurationException(NO_QUOTE_ACCESS_MESSAGE);
+        }
     }
 
     /**
@@ -482,19 +582,19 @@ public with sharing class RLM_FavoriteService {
         // Custom Metadata static accessors truncate Long Text Area values. Use SOQL so the
         // complete JSON recipe is available at runtime.
         List<RLM_Favorite__mdt> rows = [
-            SELECT Active__c, Display_Name__c, Recipe_JSON__c
+            SELECT RLM_Active__c, RLM_Display_Name__c, RLM_Recipe_JSON__c
             FROM RLM_Favorite__mdt
             WHERE DeveloperName = :favoriteName
             WITH USER_MODE
             LIMIT 1
         ];
         RLM_Favorite__mdt row = rows.isEmpty() ? null : rows[0];
-        if (row == null || row.Active__c != true || String.isBlank(row.Recipe_JSON__c)) {
+        if (row == null || row.RLM_Active__c != true || String.isBlank(row.RLM_Recipe_JSON__c)) {
             throw new FavoriteConfigurationException(REVALIDATE_MESSAGE);
         }
         try {
-            Recipe recipe = (Recipe) JSON.deserialize(row.Recipe_JSON__c, Recipe.class);
-            if (String.isBlank(recipe.displayName)) recipe.displayName = row.Display_Name__c;
+            Recipe recipe = (Recipe) JSON.deserialize(row.RLM_Recipe_JSON__c, Recipe.class);
+            if (String.isBlank(recipe.displayName)) recipe.displayName = row.RLM_Display_Name__c;
             validateRecipeShape(recipe);
             return recipe;
         } catch (FavoriteConfigurationException e) {
@@ -670,15 +770,17 @@ public with sharing class RLM_FavoriteService {
     }
 
     private static Map<String, PricebookEntry> loadValidPbes(Recipe recipe) {
-        Set<String> requiredPbeIds = collectPbeIds(recipe);
+        return filterValidPbes(recipe, queryPbes(collectPbeIds(recipe)));
+    }
+
+    /** One query for the entries of any number of recipes, keyed by Id. */
+    private static Map<String, PricebookEntry> queryPbes(Set<String> requiredPbeIds) {
         Map<String, PricebookEntry> result = new Map<String, PricebookEntry>();
         if (requiredPbeIds.isEmpty()) return result;
-        Map<String, Schema.SObjectField> pbeFields =
-            Schema.SObjectType.PricebookEntry.fields.getMap();
         String pbeSoql =
             'SELECT Id, Pricebook2Id, IsActive, IsDerived, Product2Id, Product2.IsActive, ' +
             'ProductSellingModelId';
-        if (pbeFields.containsKey('CurrencyIsoCode')) {
+        if (pbeHasCurrency()) {
             pbeSoql += ', CurrencyIsoCode';
         }
         pbeSoql += ' FROM PricebookEntry WHERE Id IN :requiredPbeIds WITH USER_MODE';
@@ -691,8 +793,27 @@ public with sharing class RLM_FavoriteService {
             throw new FavoriteConfigurationException(REVALIDATE_MESSAGE);
         }
         for (PricebookEntry pbe : rows) {
+            result.put(String.valueOf(pbe.Id), pbe);
+        }
+        return result;
+    }
+
+    private static Boolean pbeHasCurrency() {
+        return hasField(Schema.SObjectType.PricebookEntry.fields.getMap(), 'CurrencyIsoCode');
+    }
+
+    /** The entries of this recipe that are usable: active, not derived, on its price book and currency. */
+    private static Map<String, PricebookEntry> filterValidPbes(
+        Recipe recipe,
+        Map<String, PricebookEntry> pbeRows
+    ) {
+        Map<String, PricebookEntry> result = new Map<String, PricebookEntry>();
+        Boolean hasCurrency = pbeHasCurrency();
+        for (String pbeId : collectPbeIds(recipe)) {
+            PricebookEntry pbe = pbeRows.get(pbeId);
+            if (pbe == null) continue;
             Boolean currencyMatches =
-                !pbeFields.containsKey('CurrencyIsoCode') ||
+                !hasCurrency ||
                 String.isBlank(recipe.currencyCode) ||
                 String.valueOf(pbe.get('CurrencyIsoCode')) ==
                     recipe.currencyCode;
@@ -709,17 +830,68 @@ public with sharing class RLM_FavoriteService {
         return result;
     }
 
+    /** One query for the Product Sets of any number of recipes, grouped by product code. */
+    private static Map<String, List<Product2>> queryProductSets(Set<String> codes) {
+        Map<String, List<Product2>> result = new Map<String, List<Product2>>();
+        if (codes.isEmpty()) return result;
+        for (Product2 setProduct : [
+            SELECT Id, ProductCode, IsActive, Type, ProductClass
+            FROM Product2
+            WHERE ProductCode IN :codes
+            WITH USER_MODE
+        ]) {
+            if (!result.containsKey(setProduct.ProductCode)) {
+                result.put(setProduct.ProductCode, new List<Product2>());
+            }
+            result.get(setProduct.ProductCode).add(setProduct);
+        }
+        return result;
+    }
+
+    /** One query for the members of any number of Product Sets, grouped by set, in member order. */
+    private static Map<Id, List<ProductRelatedComponent>> queryMembers(Set<Id> setIds) {
+        Map<Id, List<ProductRelatedComponent>> result = new Map<Id, List<ProductRelatedComponent>>();
+        if (setIds.isEmpty()) return result;
+        for (ProductRelatedComponent member : [
+            SELECT ParentProductId, ChildProductId, ChildProduct.ProductCode,
+                ChildProduct.IsActive, ChildSellingModelId, Quantity, Sequence
+            FROM ProductRelatedComponent
+            WHERE ParentProductId IN :setIds
+            AND IsComponentRequired = false
+            AND IsDefaultComponent = true
+            WITH USER_MODE
+            ORDER BY Sequence, ChildProduct.ProductCode
+        ]) {
+            if (!result.containsKey(member.ParentProductId)) {
+                result.put(member.ParentProductId, new List<ProductRelatedComponent>());
+            }
+            result.get(member.ParentProductId).add(member);
+        }
+        return result;
+    }
+
     private static void validateProductSetCatalog(
         Recipe recipe,
         Map<String, PricebookEntry> pbeById
     ) {
-        List<Product2> sets = [
-            SELECT Id, ProductCode, IsActive, Type, ProductClass
-            FROM Product2
-            WHERE ProductCode = :recipe.productSetCode
-            WITH USER_MODE
-            LIMIT 2
-        ];
+        List<Product2> sets = queryProductSets(new Set<String>{ recipe.productSetCode })
+            .get(recipe.productSetCode);
+        if (sets == null) sets = new List<Product2>();
+        List<ProductRelatedComponent> members = new List<ProductRelatedComponent>();
+        if (sets.size() == 1) {
+            Map<Id, List<ProductRelatedComponent>> bySet = queryMembers(new Set<Id>{ sets[0].Id });
+            if (bySet.containsKey(sets[0].Id)) members = bySet.get(sets[0].Id);
+        }
+        checkProductSet(recipe, pbeById, sets, members);
+    }
+
+    /** Pure check of one recipe against the sets found for its code and the members of its set. */
+    private static void checkProductSet(
+        Recipe recipe,
+        Map<String, PricebookEntry> pbeById,
+        List<Product2> sets,
+        List<ProductRelatedComponent> members
+    ) {
         if (
             sets.size() != 1 ||
             sets[0].IsActive != true ||
@@ -730,16 +902,6 @@ public with sharing class RLM_FavoriteService {
                 REVALIDATE_PRODUCT_SET_MESSAGE
             );
         }
-        List<ProductRelatedComponent> members = [
-            SELECT ChildProductId, ChildProduct.ProductCode,
-                ChildProduct.IsActive, ChildSellingModelId, Quantity, Sequence
-            FROM ProductRelatedComponent
-            WHERE ParentProductId = :sets[0].Id
-            AND IsComponentRequired = false
-            AND IsDefaultComponent = true
-            WITH USER_MODE
-            ORDER BY Sequence, ChildProduct.ProductCode
-        ];
         if (members.size() != recipe.singleProducts.size()) {
             throw new FavoriteConfigurationException(
                 REVALIDATE_PRODUCT_SET_MESSAGE

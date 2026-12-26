@@ -4,13 +4,18 @@ public with sharing class RLM_PSTCreatePayloadAndRun {
     public static List<Map<String, Object>> TERMED_PRODUCTS;
     public static List<Map<String, Object>> BUNDLE_PRODUCTS;
     public static List<Map<String, Object>> EVERGREEN_PRODUCTS;
-    public static List<String> ACCOUNT_IDS;
-    public static List<String> OPPORTUNITY_IDS;
-    public static String STANDARD_PRICEBOOK_ID;
-    public static List<String> ATTRIBUTE_DEFINITION_IDS;
 
-    /** Quantity on every one-time line this builder creates; a Product Set recipe must match it. */
+    /**
+     * Quantity on every line this builder creates, by role. A Favorite recipe names entries
+     * and how many lines to add, not a quantity per line, so the quantity is fixed here;
+     * a project that wants other quantities changes these four constants. Every line is
+     * priced at its price book entry's UnitPrice, not at a constant.
+     * A Product Set recipe must carry ONE_TIME_LINE_QUANTITY for each member.
+     */
     public static final Integer ONE_TIME_LINE_QUANTITY = 2;
+    public static final Integer TERMED_LINE_QUANTITY = 5;
+    public static final Integer BUNDLE_LINE_QUANTITY = 1;
+    public static final Integer EVERGREEN_LINE_QUANTITY = 15;
     public static Map<String, Object> specifiedOneTimeIds;
     public static Map<String, Object> specifiedEvergreenIds;
     public static Map<String, Object> specifiedTermedIds;
@@ -31,28 +36,7 @@ public with sharing class RLM_PSTCreatePayloadAndRun {
     };
 
     public static RevSalesTrxn.PlaceSalesTransactionResponse createPayloadAndCallPST(RLM_PSTAddPayloadRequest request) {
-        specifiedOneTimeIds = request.oneTimeIds;
-        specifiedEvergreenIds = request.evergreenIds;
-        specifiedTermedIds = request.termedIds;
-        specifiedBundleIds = request.bundleIds;
-        CURRENCY_CODE = request.currencyCode;
-        namedEntriesOnly = hasEntries(specifiedOneTimeIds) ||
-            hasEntries(specifiedEvergreenIds) ||
-            hasEntries(specifiedTermedIds) ||
-            hasEntries(specifiedBundleIds);
-        ONE_TIME_PRODUCTS = getOneTimeProducts();
-        TERMED_PRODUCTS = getTermedProducts();
-        EVERGREEN_PRODUCTS = getEverGreenProducts();
-        BUNDLE_PRODUCTS = getBundleProducts();
-        // Only a new header uses the sampled account or opportunity and the Standard Price Book.
-        Boolean newHeader = String.isBlank(request.headerId);
-        ACCOUNT_IDS = newHeader ? getAccounts() : new List<String>();
-        OPPORTUNITY_IDS = newHeader ? getOpportunities() : new List<String>();
-        STANDARD_PRICEBOOK_ID = newHeader ? getStandardPricebookId() : null;
-        ATTRIBUTE_DEFINITION_IDS = getAttributes();
-
-        Boolean isUpdateRequest = !String.isBlank(request.headerId);
-        Boolean isQuote = request.headerType == RLM_PSTAddPayloadRequest.HeaderType.Quote;
+        List<RevSalesTrxn.RecordWithReferenceRequest> listOfRecords = buildRecords(request);
         RevSalesTrxn.PricingPreferenceEnum pricingPrefEnum;
         RevSalesTrxn.ConfigurationExecutionEnum configurationExecutionEnum;
         RevSalesTrxn.TaxPreferenceEnum taxPrefEnum;
@@ -78,41 +62,53 @@ public with sharing class RLM_PSTCreatePayloadAndRun {
             persistPrefEnum = RevSalesTrxn.PersistPreferenceEnum.SKIP;
         }
 
+        RevSalesTrxn.GraphRequest graph = new RevSalesTrxn.GraphRequest('PSTApexRequest', listOfRecords);
+        RevSalesTrxn.PlaceSalesTransactionResponse resp;
+        if (!String.isBlank(request.contextId)) {
+            resp = RevSalesTrxn.PlaceSalesTransactionExecutor.execute(graph, pricingPrefEnum, configurationExecutionEnum, new RevSalesTrxn.ConfigurationOptionsInput(), request.contextId, null, taxPrefEnum, persistPrefEnum);
+        } else {
+            resp = RevSalesTrxn.PlaceSalesTransactionExecutor.execute(graph, pricingPrefEnum, configurationExecutionEnum, new RevSalesTrxn.ConfigurationOptionsInput(), null, null, taxPrefEnum, persistPrefEnum);
+        }
+
+        System.debug('Graph Request Size: ' + listOfRecords.size());
+        return resp;
+    }
+
+    /**
+     * The graph of records the platform save receives: the header, then the lines of each
+     * role. Separate from the call so the payload can be checked without a platform save.
+     */
+    @TestVisible
+    private static List<RevSalesTrxn.RecordWithReferenceRequest> buildRecords(RLM_PSTAddPayloadRequest request) {
+        // Lines are always added to an existing quote or order; this class creates no header.
+        if (String.isBlank(request.headerId)) {
+            throw new RLM_PSTAddPayloadRequest.PSTAddPayloadRequestException('A header id is required.');
+        }
+        specifiedOneTimeIds = request.oneTimeIds;
+        specifiedEvergreenIds = request.evergreenIds;
+        specifiedTermedIds = request.termedIds;
+        specifiedBundleIds = request.bundleIds;
+        CURRENCY_CODE = request.currencyCode;
+        namedEntriesOnly = hasEntries(specifiedOneTimeIds) ||
+            hasEntries(specifiedEvergreenIds) ||
+            hasEntries(specifiedTermedIds) ||
+            hasEntries(specifiedBundleIds);
+        ONE_TIME_PRODUCTS = getOneTimeProducts();
+        TERMED_PRODUCTS = getTermedProducts();
+        EVERGREEN_PRODUCTS = getEverGreenProducts();
+        BUNDLE_PRODUCTS = getBundleProducts();
+        Boolean isQuote = request.headerType == RLM_PSTAddPayloadRequest.HeaderType.Quote;
 
         // list of records to pass
         List<RevSalesTrxn.RecordWithReferenceRequest> listOfRecords = new List<RevSalesTrxn.RecordWithReferenceRequest>();
 
         // create the header record
-        createHeader(request, listOfRecords, isUpdateRequest);
+        createHeader(request, listOfRecords);
 
-        if (isUpdateRequest) {
-            List<String> lineItemsIDs;
-            List<String> groupIds;
-            List<String> attributeIds;
-
-            // Existing lines and groups are read only when the request deletes or updates them.
-            Boolean editsExisting = request.numberLinesDelete > 0 ||
-                request.numberGroupsDelete > 0 ||
-                request.itemFieldsToUpdate != null;
-            if (editsExisting && isQuote) {
-                lineItemsIDs = getQuoteLineItemIds(request.headerId);
-                groupIds = getGroupIds(request.headerId);
-            } else if (editsExisting) {
-                lineItemsIDs = getOrderItemIds(request.headerId);
-                groupIds = getOrderGroupIds(request.headerId);
-            }
-
-            if (request.numberLinesDelete > 0) {
-                deleteLineItems(listOfRecords, lineItemsIDs, request.numberLinesDelete, isQuote);
-            }
-
-            if (request.numberGroupsDelete > 0) {
-                deleteGroups(listOfRecords, groupIds, request.numberGroupsDelete, isQuote);
-            }
-
-            if (request.itemFieldsToUpdate != null) {
-                updateLineItems(listOfRecords, lineItemsIDs, 'refLineItem', request.itemFieldsToUpdate, isQuote);
-            }
+        // Existing lines are read only when the request updates them.
+        if (request.itemFieldsToUpdate != null) {
+            List<String> lineItemsIDs = isQuote ? getQuoteLineItemIds(request.headerId) : getOrderItemIds(request.headerId);
+            updateLineItems(listOfRecords, lineItemsIDs, 'refLineItem', request.itemFieldsToUpdate, isQuote);
         }
 
         Integer oneTimeCount = request.oneTimeCount;
@@ -122,88 +118,37 @@ public with sharing class RLM_PSTCreatePayloadAndRun {
         Integer numberofGroups = request.numberOfGroups;
         Boolean nestedGroups = request.nestedGroups;
 
-        List<Map<String,Object>> oneTimeFields = createProductFields(isQuote, false, false, ONE_TIME_PRODUCTS, 10.99, ONE_TIME_LINE_QUANTITY, specifiedOneTimeIds.isEmpty());
-        List<Map<String,Object>> termedFields = createProductFields(isQuote, true, false, TERMED_PRODUCTS, 49.99, 5, specifiedTermedIds.isEmpty());
-        List<Map<String,Object>> bundleFields = createProductFields(isQuote, false, false, BUNDLE_PRODUCTS, 200.99, 1, specifiedBundleIds.isEmpty());
-        List<Map<String,Object>> evergreenFields = createProductFields(isQuote, false, true, EVERGREEN_PRODUCTS, 150.99, 15, specifiedEvergreenIds.isEmpty());
-
-        List<String> oneTimeIds;
-        List<String> termedIds;
-        List<String> bundleIds;
-        List<String> evergreenIds;
+        List<Map<String,Object>> oneTimeFields = createProductFields(isQuote, false, false, ONE_TIME_PRODUCTS, ONE_TIME_LINE_QUANTITY, specifiedOneTimeIds.isEmpty());
+        List<Map<String,Object>> termedFields = createProductFields(isQuote, true, false, TERMED_PRODUCTS, TERMED_LINE_QUANTITY, specifiedTermedIds.isEmpty());
+        List<Map<String,Object>> bundleFields = createProductFields(isQuote, false, false, BUNDLE_PRODUCTS, BUNDLE_LINE_QUANTITY, specifiedBundleIds.isEmpty());
+        List<Map<String,Object>> evergreenFields = createProductFields(isQuote, false, true, EVERGREEN_PRODUCTS, EVERGREEN_LINE_QUANTITY, specifiedEvergreenIds.isEmpty());
 
         if (numberofGroups > 0 ) {
             List<String> groupsIds = addGroups(listOfRecords, 'refGroup', '@{refHeader.id}', 'Group', numberofGroups, isQuote, nestedGroups);
 
-            oneTimeIds = addGroupsToQuoteLineItems(listOfRecords, groupsIds, 'refOneTime', oneTimeFields, oneTimeCount, isQuote, specifiedOneTimeIds.isEmpty());
-            termedIds = addGroupsToQuoteLineItems(listOfRecords, groupsIds, 'refTermed', termedFields, termedCount, isQuote, specifiedTermedIds.isEmpty());
-            bundleIds = addGroupsToQuoteLineItems(listOfRecords, groupsIds, 'refBundle', bundleFields, bundleCount, isQuote, specifiedBundleIds.isEmpty());
-            evergreenIds = addGroupsToQuoteLineItems(listOfRecords, groupsIds, 'refEvergreen', evergreenFields, evergreenCount, isQuote, specifiedEvergreenIds.isEmpty());
+            addGroupsToQuoteLineItems(listOfRecords, groupsIds, 'refOneTime', oneTimeFields, oneTimeCount, isQuote, specifiedOneTimeIds.isEmpty());
+            addGroupsToQuoteLineItems(listOfRecords, groupsIds, 'refTermed', termedFields, termedCount, isQuote, specifiedTermedIds.isEmpty());
+            addGroupsToQuoteLineItems(listOfRecords, groupsIds, 'refBundle', bundleFields, bundleCount, isQuote, specifiedBundleIds.isEmpty());
+            addGroupsToQuoteLineItems(listOfRecords, groupsIds, 'refEvergreen', evergreenFields, evergreenCount, isQuote, specifiedEvergreenIds.isEmpty());
         } else {
-            oneTimeIds = addLineItems(listOfRecords, 'refOneTime', oneTimeFields, oneTimeCount, isQuote, specifiedOneTimeIds.isEmpty());
-            termedIds = addLineItems(listOfRecords, 'refTermed', termedFields, termedCount, isQuote, specifiedTermedIds.isEmpty());
-            bundleIds = addLineItems(listOfRecords, 'refBundle', bundleFields, bundleCount, isQuote, specifiedBundleIds.isEmpty());
-            evergreenIds = addLineItems(listOfRecords, 'refEvergreen', evergreenFields, evergreenCount, isQuote, specifiedEvergreenIds.isEmpty());
+            addLineItems(listOfRecords, 'refOneTime', oneTimeFields, oneTimeCount, isQuote, specifiedOneTimeIds.isEmpty());
+            addLineItems(listOfRecords, 'refTermed', termedFields, termedCount, isQuote, specifiedTermedIds.isEmpty());
+            addLineItems(listOfRecords, 'refBundle', bundleFields, bundleCount, isQuote, specifiedBundleIds.isEmpty());
+            addLineItems(listOfRecords, 'refEvergreen', evergreenFields, evergreenCount, isQuote, specifiedEvergreenIds.isEmpty());
         }
-
-        if (request.withAttributes) {
-            addAttributes(listOfRecords, 'refAttributeOneTime', oneTimeIds, getRandomElement(ATTRIBUTE_DEFINITION_IDS), isQuote);
-            addAttributes(listOfRecords, 'refAttributeTermed', termedIds, getRandomElement(ATTRIBUTE_DEFINITION_IDS), isQuote);
-            addAttributes(listOfRecords, 'refAttributeBundle', bundleIds, getRandomElement(ATTRIBUTE_DEFINITION_IDS), isQuote);
-            addAttributes(listOfRecords, 'refAttributeEvergreen', evergreenIds, getRandomElement(ATTRIBUTE_DEFINITION_IDS), isQuote);
-        }
-
-
-        RevSalesTrxn.GraphRequest graph = new RevSalesTrxn.GraphRequest('PSTApexRequest', listOfRecords);
-        RevSalesTrxn.PlaceSalesTransactionResponse resp;
-        if (!String.isBlank(request.contextId)) {
-            resp = RevSalesTrxn.PlaceSalesTransactionExecutor.execute(graph, pricingPrefEnum, configurationExecutionEnum, new RevSalesTrxn.ConfigurationOptionsInput(), request.contextId, null, taxPrefEnum, persistPrefEnum);
-        } else {
-            resp = RevSalesTrxn.PlaceSalesTransactionExecutor.execute(graph, pricingPrefEnum, configurationExecutionEnum, new RevSalesTrxn.ConfigurationOptionsInput(), null, null, taxPrefEnum, persistPrefEnum);
-        }
-
-
-        System.debug('Graph Request Size: ' + listOfRecords.size());
-        return resp;
+        return listOfRecords;
     }
 
 
-    public static void createHeader(RLM_PSTAddPayloadRequest request, List<RevSalesTrxn.RecordWithReferenceRequest> listOfRecords, Boolean isUpdate) {
+    public static void createHeader(RLM_PSTAddPayloadRequest request, List<RevSalesTrxn.RecordWithReferenceRequest> listOfRecords) {
         RLM_PSTAddPayloadRequest.HeaderType headerType = request.headerType;
-        RevSalesTrxn.RecordResource headerRecord;
-        Schema.SObjectType headerTypeObject;
-
-
-        if (headerType == RLM_PSTAddPayloadRequest.HeaderType.Quote) {
-            headerTypeObject = Quote.getSObjectType();
-        } else {
-            headerTypeObject = Order.getSObjectType();
-        }
-        if (isUpdate) {
-            headerRecord = new RevSalesTrxn.RecordResource(headerTypeObject, 'PATCH', request.headerId);
-        } else {
-            headerRecord = new RevSalesTrxn.RecordResource(headerTypeObject, 'POST');
-        }
-
-        Map<String, Object> recordFields = new Map<String, Object>();
-        if (!isUpdate) {
-            recordFields.put('Name', request.salesTransactionName);
-            recordFields.put('Pricebook2Id', STANDARD_PRICEBOOK_ID);
-
-            if (headerType == RLM_PSTAddPayloadRequest.HeaderType.Order) {
-                recordFields.put('AccountId', getRandomElement(ACCOUNT_IDS));
-                recordFields.put('EffectiveDate', '2025-10-29');
-                recordFields.put('Status', 'Draft');
-            } else {
-                recordFields.put('OpportunityId', getRandomElement(OPPORTUNITY_IDS));
-            }
-        }
+        Schema.SObjectType headerTypeObject = headerType == RLM_PSTAddPayloadRequest.HeaderType.Quote
+            ? Quote.getSObjectType()
+            : Order.getSObjectType();
+        RevSalesTrxn.RecordResource headerRecord = new RevSalesTrxn.RecordResource(headerTypeObject, 'PATCH', request.headerId);
 
         if (!String.isBlank(request.transactionProcessingType)) {
-            recordFields.put('TransactionType', request.transactionProcessingType);
-        }
-        if (!recordFields.isEmpty()) {
-            headerRecord.fieldValues = recordFields;
+            headerRecord.fieldValues = new Map<String, Object>{ 'TransactionType' => request.transactionProcessingType };
         }
 
         RevSalesTrxn.RecordWithReferenceRequest quoteReference = new RevSalesTrxn.RecordWithReferenceRequest('refHeader', headerRecord);
@@ -250,7 +195,8 @@ public with sharing class RLM_PSTCreatePayloadAndRun {
             .formatGmt('yyyy-MM-dd\'T\'HH:mm:ss.SSS\'Z\'');
     }
 
-    public static List<Map<String,Object>> createProductFields(Boolean isQuote, Boolean isTermed, Boolean isEvergreen, List<Map<String, Object>> products, Decimal price, Integer quantity, Boolean withRandomProducts) {
+    /** Each line carries its price book entry's UnitPrice (read in getProducts) and the role's fixed quantity. */
+    public static List<Map<String,Object>> createProductFields(Boolean isQuote, Boolean isTermed, Boolean isEvergreen, List<Map<String, Object>> products, Integer quantity, Boolean withRandomProducts) {
 
         List<Map<String, Object>> listProductFieldValues = new List<Map<String, Object>>();
 
@@ -259,7 +205,7 @@ public with sharing class RLM_PSTCreatePayloadAndRun {
             productFieldValues.put('Product2Id', productIds.get('Product2Id'));
             productFieldValues.put('PricebookEntryId', productIds.get('PricebookEntryId'));
             productFieldValues.put('Quantity', quantity);
-            productFieldValues.put('UnitPrice', price);
+            productFieldValues.put('UnitPrice', productIds.get('UnitPrice'));
 
             if(!withRandomProducts) {
                 productFieldValues.put('QuantityToAdd', productIds.get('QuantityToAdd'));
@@ -408,73 +354,6 @@ public with sharing class RLM_PSTCreatePayloadAndRun {
     }
 
 
-    public static List<String> addAttributes(List<RevSalesTrxn.RecordWithReferenceRequest> listOfRecords, String referenceIdPrefix, List<String> qliIds, String attributeDefinitionId, Boolean isQuote) {
-        List<String> refQaIds = new List<String>();
-
-        Integer recordRefCounter = 0;
-        for (String qliId : qliIds) {
-            RevSalesTrxn.RecordResource qaRecord = new RevSalesTrxn.RecordResource(isQuote ? QuoteLineItemAttribute.getSObjectType() : OrderItemAttribute.getSObjectType(), 'POST');
-
-            Map<String, Object> qAFieldValues = new Map<String, Object>();
-            qAFieldValues.put(isQuote ? 'QuoteLineItemId' : 'OrderItemId', qliId);
-            qAFieldValues.put('AttributeDefinitionId', attributeDefinitionId);
-            qaRecord.fieldValues = qAFieldValues;
-            RevSalesTrxn.RecordWithReferenceRequest qaRecordReference = new RevSalesTrxn.RecordWithReferenceRequest(referenceIdPrefix + recordRefCounter, qaRecord);
-            listOfRecords.add(qaRecordReference);
-            refQaIds.add('@{'+ referenceIdPrefix + recordRefCounter + '.id}');
-            recordRefCounter++;
-        }
-
-        return refQaIds;
-    }
-
-    public static void deleteLineItems(List<RevSalesTrxn.RecordWithReferenceRequest> listOfRecords, List<String> qliIds, Integer linesToDelete, Boolean isQuote) {
-        for (Integer i = 0; i < linesToDelete; i++) {
-            String qliId = qliIds.get(i);
-
-            SObjectType lineItemType = isQuote ? QuoteLineItem.getSObjectType() : OrderItem.getSObjectType();
-
-            RevSalesTrxn.RecordResource quoteLineItemRecord = new RevSalesTrxn.RecordResource(lineItemType, 'DELETE', qliId);
-
-            RevSalesTrxn.RecordWithReferenceRequest quoteLineItemReference = new RevSalesTrxn.RecordWithReferenceRequest('delete_' + qliId, quoteLineItemRecord);
-
-            listOfRecords.add(quoteLineItemReference);
-        }
-    }
-
-    public static void deleteGroups(List<RevSalesTrxn.RecordWithReferenceRequest> listOfRecords, List<String> groupIds, Integer groupsToDelete, Boolean isQuote) {
-        for (Integer i = 0; i < groupsToDelete; i++) {
-            String groupId = groupIds.get(i);
-
-            List<String> childGroups;
-            if (isQuote) {
-                childGroups = getGroupChildIds(groupId);
-            } else {
-                childGroups = getOrderGroupChildIds(groupId);
-            }
-
-            if (childGroups.size() > 0) {
-                deleteGroups(listOfRecords, childGroups, childGroups.size(), isQuote);
-            }
-
-            List<String> childItems;
-            if (isQuote) {
-                childItems = getQuoteLineItemIdsInGroup(groupId);
-            } else {
-                childItems = getOrderItemIdsInGroup(groupId);
-            }
-
-            deleteLineItems(listOfRecords, childItems, childItems.size(), isQuote);
-
-            SObjectType groupType = isQuote ? QuoteLineGroup.getSObjectType() : OrderItemGroup.getSObjectType();
-
-            RevSalesTrxn.RecordResource groupRecord = new RevSalesTrxn.RecordResource(groupType, 'DELETE', groupId);
-            RevSalesTrxn.RecordWithReferenceRequest groupReference = new RevSalesTrxn.RecordWithReferenceRequest('delete_' + groupId, groupRecord);
-
-            listOfRecords.add(groupReference);
-        }
-    }
-
     public static void updateLineItems(List<RevSalesTrxn.RecordWithReferenceRequest> listOfRecords, List<String> qliIds, String referenceIdPrefix, Map<String, Object> fieldsToUpdate, Boolean isQuote) {
         Integer recordRefCounter = 0;
         for (String qli : qliIds) {
@@ -550,7 +429,7 @@ public with sharing class RLM_PSTCreatePayloadAndRun {
         // Append Currency Filter (Assuming CURRENCY_CODE is a class constant)
         if (
                 String.isNotBlank(CURRENCY_CODE) &&
-                Schema.SObjectType.PricebookEntry.fields.getMap().containsKey('CurrencyIsoCode')
+                Schema.SObjectType.PricebookEntry.fields.getMap().containsKey('currencyisocode')
         ) {
             soqlQuery += 'AND CurrencyIsoCode = :CURRENCY_CODE ';
         }
@@ -628,48 +507,6 @@ public with sharing class RLM_PSTCreatePayloadAndRun {
         return getProducts(true, 'OneTime', specifiedBundleIds);
     }
 
-    /**
-     * @description Retrieves a list of Account IDs.
-     * @return A list of Account record IDs.
-     */
-    public static List<String> getAccounts() {
-        List<String> accountIds = new List<String>();
-        // Sample of Account Ids for a new Order. No IsPartner filter: that field exists only
-        // where partner accounts are enabled, and a static reference would not compile elsewhere.
-        for (Account acc : [SELECT Id FROM Account WHERE IsDeleted = FALSE AND Type = NULL WITH USER_MODE LIMIT 200]) {
-            accountIds.add(acc.Id);
-        }
-        return accountIds;
-    }
-
-    /**
-     * @description Retrieves a list of Opportunity IDs.
-     * @return A list of Opportunity record IDs.
-     */
-    public static List<String> getOpportunities() {
-        List<String> opportunityIds = new List<String>();
-        // Simple query to fetch a sample of Opportunity Ids
-        for (Opportunity opp : [SELECT Id FROM Opportunity WITH USER_MODE LIMIT 200]) {
-            opportunityIds.add(opp.Id);
-        }
-        return opportunityIds;
-    }
-
-
-    /**
-     * @description Retrieves a list of Attribute IDs.
-     * @return A list of Attribute record IDs.
-     */
-    public static List<String> getAttributes() {
-        List<String> attributeIds = new List<String>();
-        // Query to fetch a sample of AttributeDefinition Ids
-        for (AttributeDefinition att : [SELECT Id FROM AttributeDefinition WHERE PicklistId = null WITH USER_MODE LIMIT 200]) {
-            attributeIds.add(att.Id);
-        }
-        return attributeIds;
-    }
-
-
     public static List<String> getQuoteLineItemIds(String quoteId) {
         List<QuoteLineItem> existingQlisToUpdate = [
         SELECT Id FROM QuoteLineItem
@@ -685,86 +522,6 @@ public with sharing class RLM_PSTCreatePayloadAndRun {
         return qliIds;
     }
 
-    public static List<String> getGroupIds(String quoteId) {
-
-        List<QuoteLineGroup> existingGroupsToUpdate = [
-        SELECT Id FROM QuoteLineGroup
-        WHERE QuoteId = :quoteId AND ParentQuoteLineGroupId = null WITH USER_MODE
-        ];
-
-        List<String> groupIds = new List<String>();
-
-        for (QuoteLineGroup groupToUpdate : existingGroupsToUpdate) {
-            groupIds.add(groupToUpdate.Id);
-        }
-
-        return groupIds;
-    }
-
-    public static List<String> getQuoteLineItemIdsInGroup(String groupId) {
-        List<QuoteLineItem> qlis = [
-        SELECT Id FROM QuoteLineItem
-        WHERE QuoteLineGroupId = :groupId WITH USER_MODE LIMIT 5000
-        ];
-
-        List<String> qliIds = new List<String>();
-
-        for (QuoteLineItem qli : qlis) {
-            qliIds.add(qli.Id);
-        }
-
-        return qliIds;
-    }
-
-    public static List<String> getOrderItemIdsInGroup(String groupId) {
-        List<OrderItem> ois = [
-        SELECT Id FROM OrderItem
-        WHERE OrderItemGroupId = :groupId WITH USER_MODE LIMIT 5000
-        ];
-
-        List<String> oiIds = new List<String>();
-
-        for (OrderItem oi : ois) {
-            oiIds.add(oi.Id);
-        }
-
-        return oiIds;
-    }
-
-    public static List<String> getGroupChildIds(String groupId) {
-
-        List<QuoteLineGroup> existingGroupsToUpdate = [
-        SELECT Id FROM QuoteLineGroup
-        WHERE ParentQuoteLineGroupId = :groupId WITH USER_MODE
-        ];
-
-        List<String> groupIds = new List<String>();
-
-        for (QuoteLineGroup groupToUpdate : existingGroupsToUpdate) {
-            groupIds.add(groupToUpdate.Id);
-        }
-
-        return groupIds;
-    }
-
-
-    public static List<String> getAttributeIds(List<String> qliIds) {
-        List<QuoteLineItemAttribute> existingQaToUpdate = [
-        SELECT Id FROM QuoteLineItemAttribute
-        WHERE QuoteLineItemId In :qliIds WITH USER_MODE
-        ];
-
-        List<String> qaIds = new List<String>();
-
-        for (QuoteLineItemAttribute qa : existingQaToUpdate) {
-            qaIds.add(qa.Id);
-        }
-
-        return qaIds;
-
-    }
-
-
     public static List<String> getOrderItemIds(String orderId) {
         List<OrderItem> existingOIisToUpdate = [
         SELECT Id FROM OrderItem
@@ -779,56 +536,6 @@ public with sharing class RLM_PSTCreatePayloadAndRun {
 
         return oiIds;
     }
-
-    public static List<String> getOrderGroupIds(String orderId) {
-
-        List<OrderItemGroup> existingOrderGroupsToUpdate = [
-        SELECT Id FROM OrderItemGroup
-        WHERE OrderId = :orderId AND ParentOrderItemGroupId = null WITH USER_MODE
-        ];
-
-        List<String> orderGroupIds = new List<String>();
-
-        for (OrderItemGroup groupToUpdate : existingOrderGroupsToUpdate) {
-            orderGroupIds.add(groupToUpdate.Id);
-        }
-
-        return orderGroupIds;
-    }
-
-    public static List<String> getOrderGroupChildIds(String groupId) {
-
-        List<OrderItemGroup> existingOrderGroupsToUpdate = [
-        SELECT Id FROM OrderItemGroup
-        WHERE ParentOrderItemGroupId = :groupId WITH USER_MODE
-        ];
-
-        List<String> orderGroupIds = new List<String>();
-
-        for (OrderItemGroup groupToUpdate : existingOrderGroupsToUpdate) {
-            orderGroupIds.add(groupToUpdate.Id);
-        }
-
-        return orderGroupIds;
-    }
-
-
-    public static List<String> getOrderAttributeIds(List<String> oiIds) {
-        List<OrderItemAttribute> existingOaToUpdate = [
-        SELECT Id FROM OrderItemAttribute
-        WHERE OrderItemId In :oiIds WITH USER_MODE
-        ];
-
-        List<String> oiaIds = new List<String>();
-
-        for (OrderItemAttribute oa : existingOaToUpdate) {
-            oiaIds.add(oa.Id);
-        }
-
-        return oiaIds;
-
-    }
-
 
     public static Map<String,Object> getRandomElement(List<Map<String,Object>> elementList) {
         if (elementList == null || elementList.isEmpty()) {

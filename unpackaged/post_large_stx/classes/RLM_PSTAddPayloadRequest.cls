@@ -20,9 +20,6 @@ public inherited sharing class RLM_PSTAddPayloadRequest {
     @AuraEnabled public Boolean runPersist { get; private set; }
     @AuraEnabled public Boolean runTax { get; private set; }
     @AuraEnabled public String salesTransactionName { get; private set; }
-    @AuraEnabled public Boolean withAttributes { get; private set; }
-    @AuraEnabled public Integer numberLinesDelete { get; private set; }
-    @AuraEnabled public Integer numberGroupsDelete { get; private set; }
     @AuraEnabled public Map<String, Object> itemFieldsToUpdate { get; private set; }
     @AuraEnabled public String transactionProcessingType { get; private set; }
     @AuraEnabled public String currencyCode { get; private set; }
@@ -50,9 +47,6 @@ public inherited sharing class RLM_PSTAddPayloadRequest {
         this.runPersist = builder.runPersist;
         this.runTax = builder.runTax;
         this.salesTransactionName = builder.salesTransactionName;
-        this.withAttributes = builder.withAttributes;
-        this.numberLinesDelete = builder.numberLinesDelete;
-        this.numberGroupsDelete = builder.numberGroupsDelete;
         this.itemFieldsToUpdate = builder.itemFieldsToUpdate;
         this.transactionProcessingType = builder.transactionProcessingType;
         this.currencyCode = builder.currencyCode;
@@ -85,14 +79,11 @@ public inherited sharing class RLM_PSTAddPayloadRequest {
         public Integer evergreenCount = 0;
         public Integer bundleCount = 0;
         public Integer numberOfGroups = 0;
-        public Boolean withAttributes = false;
         public Boolean runConfig = true;
         public Boolean runPricing = true;
         public Boolean runPersist = true;
         public Boolean runTax = true;
         public String salesTransactionName;
-        public Integer numberLinesDelete;
-        public Integer numberGroupsDelete;
         public String transactionProcessingType;
         public Map<String, Object> itemFieldsToUpdate;
         public String currencyCode;
@@ -116,9 +107,6 @@ public inherited sharing class RLM_PSTAddPayloadRequest {
         public Builder withRunPersist(Boolean runPersist) { this.runPersist = runPersist; return this; }
         public Builder withRunTax(Boolean runTax) { this.runTax = runTax; return this; }
         public Builder withSalesTransactionName(String name) { this.salesTransactionName = name; return this; }
-        public Builder withAttributes(Boolean withAttributes) { this.withAttributes = withAttributes; return this; }
-        public Builder withLinesDelete(Integer withLinesDelete) { this.numberLinesDelete = withLinesDelete; return this; }
-        public Builder withGroupsDelete(Integer withGroupsDelete) { this.numberGroupsDelete = withGroupsDelete; return this; }
         public Builder withItemFieldsToUpdate(Map<String, Object> withItemFieldsToUpdate)  { this.itemFieldsToUpdate = withItemFieldsToUpdate; return this; }
         public Builder withTransactionProcessingType(String withTransactionProcessingType) { this.transactionProcessingType = withTransactionProcessingType; return this;}
         public Builder withCurrencyCode(String withCurrencyCode) {this.currencyCode = withCurrencyCode; return this;}
