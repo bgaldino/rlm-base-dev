@@ -122,6 +122,9 @@
         <connector>
             <targetReference>get_Quote_Details</targetReference>
         </connector>
+        <faultConnector>
+            <targetReference>Order_Details_Error</targetReference>
+        </faultConnector>
         <filterLogic>and</filterLogic>
         <filters>
             <field>Id</field>
@@ -143,6 +146,9 @@
         <connector>
             <targetReference>get_Svc_Contract_Parent_QL</targetReference>
         </connector>
+        <faultConnector>
+            <targetReference>Order_Details_Error</targetReference>
+        </faultConnector>
         <filterLogic>and</filterLogic>
         <filters>
             <field>Id</field>
@@ -164,6 +170,9 @@
         <connector>
             <targetReference>Service_Contract_Details</targetReference>
         </connector>
+        <faultConnector>
+            <targetReference>Order_Details_Error</targetReference>
+        </faultConnector>
         <filterLogic>and</filterLogic>
         <filters>
             <field>QuoteId</field>
@@ -418,6 +427,23 @@
             <fieldType>DisplayText</fieldType>
         </fields>
         <showFooter>true</showFooter>
+        <showHeader>true</showHeader>
+    </screens>
+    <screens>
+        <description>Shows why the order or its quote could not be read. The footer is hidden, so it has no buttons: there is no earlier screen to go back to, and finishing this flow would complete the fulfillment step with no service contract. Previous is allowed only because a screen may not turn off both.</description>
+        <name>Order_Details_Error</name>
+        <label>Order Details Error</label>
+        <locationX>704</locationX>
+        <locationY>242</locationY>
+        <allowBack>true</allowBack>
+        <allowFinish>false</allowFinish>
+        <allowPause>false</allowPause>
+        <fields>
+            <name>Order_Details_Error_Message</name>
+            <fieldText>&lt;p&gt;&lt;strong&gt;The service contract was not created, because the order details could not be read.&lt;/strong&gt;&lt;/p&gt;&lt;p&gt;{!$Flow.FaultMessage}&lt;/p&gt;&lt;p&gt;Nothing was saved, and the fulfillment step is still open. Close this window, and open the step again once the problem is fixed.&lt;/p&gt;</fieldText>
+            <fieldType>DisplayText</fieldType>
+        </fields>
+        <showFooter>false</showFooter>
         <showHeader>true</showHeader>
     </screens>
     <start>

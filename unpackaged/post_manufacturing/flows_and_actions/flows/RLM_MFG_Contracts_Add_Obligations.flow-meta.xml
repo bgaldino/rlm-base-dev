@@ -39,15 +39,15 @@
     </processMetadataValues>
     <processType>AutoLaunchedFlow</processType>
     <recordCreates>
-        <name>Copy_1_of_Product_Conformance</name>
-        <label>Regulatory Compliance and SDS Obligation</label>
+        <name>Regulatory_Compliance_Obligation</name>
+        <label>Regulatory Compliance Obligation</label>
         <locationX>0</locationX>
         <locationY>0</locationY>
         <connector>
-            <targetReference>Copy_2_of_Regulatory_Compliance_and_SDS_Obligation</targetReference>
+            <targetReference>Safe_Handling_and_Use_Obligation</targetReference>
         </connector>
         <faultConnector>
-            <targetReference>Copy_2_of_Regulatory_Compliance_and_SDS_Obligation</targetReference>
+            <targetReference>Safe_Handling_and_Use_Obligation</targetReference>
         </faultConnector>
         <inputAssignments>
             <field>AssigneeUserId</field>
@@ -58,13 +58,13 @@
         <inputAssignments>
             <field>Description</field>
             <value>
-                <stringValue>Badger Chemicals commits to producing and transporting the chemical in full compliance with all relevant health, safety, and environmental laws ($\text{e.g., TSCA, REACH}$), and provides the current Safety Data Sheet (SDS) to the buyer upon shipment.</stringValue>
+                <stringValue>Badger will produce and deliver the products in this contract in compliance with the laws and standards that apply to them.</stringValue>
             </value>
         </inputAssignments>
         <inputAssignments>
             <field>Name</field>
             <value>
-                <stringValue>Regulatory Compliance and SDS Obligation</stringValue>
+                <stringValue>Regulatory Compliance Obligation</stringValue>
             </value>
         </inputAssignments>
         <inputAssignments>
@@ -95,15 +95,15 @@
         <storeOutputAutomatically>true</storeOutputAutomatically>
     </recordCreates>
     <recordCreates>
-        <name>Copy_2_of_Regulatory_Compliance_and_SDS_Obligation</name>
-        <label>Safety, Handling, and Compliance Obligation</label>
+        <name>Safe_Handling_and_Use_Obligation</name>
+        <label>Safe Handling and Use Obligation</label>
         <locationX>0</locationX>
         <locationY>0</locationY>
         <connector>
-            <targetReference>Copy_2_of_Safety_Handling_and_Compliance</targetReference>
+            <targetReference>Payment_and_Acceptance_Obligation</targetReference>
         </connector>
         <faultConnector>
-            <targetReference>Copy_2_of_Safety_Handling_and_Compliance</targetReference>
+            <targetReference>Payment_and_Acceptance_Obligation</targetReference>
         </faultConnector>
         <inputAssignments>
             <field>AssigneeUserId</field>
@@ -114,13 +114,13 @@
         <inputAssignments>
             <field>Description</field>
             <value>
-                <stringValue>The Customer commits to handle, store, and use the Products in a manner that strictly complies with all applicable laws, regulations, permits, and, critically, the Manufacturer&apos;s Safety Data Sheet (SDS).</stringValue>
+                <stringValue>The customer will handle, store and use the products in this contract in compliance with the laws, regulations and permits that apply, and according to the documentation supplied with them.</stringValue>
             </value>
         </inputAssignments>
         <inputAssignments>
             <field>Name</field>
             <value>
-                <stringValue>Safety, Handling, and Compliance Obligation</stringValue>
+                <stringValue>Safe Handling and Use Obligation</stringValue>
             </value>
         </inputAssignments>
         <inputAssignments>
@@ -151,7 +151,7 @@
         <storeOutputAutomatically>true</storeOutputAutomatically>
     </recordCreates>
     <recordCreates>
-        <name>Copy_2_of_Safety_Handling_and_Compliance</name>
+        <name>Payment_and_Acceptance_Obligation</name>
         <label>Payment and Acceptance Obligation</label>
         <locationX>0</locationX>
         <locationY>0</locationY>
@@ -167,13 +167,13 @@
         <inputAssignments>
             <field>Description</field>
             <value>
-                <stringValue>The Customer commits to pay the manufacturer the full agreed-upon price for the Products, in the currency and according to the payment terms specified in the contract. The Customer is also obligated to accept delivery of conforming goods.</stringValue>
+                <stringValue>The customer will pay the full agreed price for the products in this contract, in the currency and on the payment terms that the contract specifies, and will accept delivery of products that conform to it.</stringValue>
             </value>
         </inputAssignments>
         <inputAssignments>
             <field>Name</field>
             <value>
-                <stringValue>Payment and Acceptance</stringValue>
+                <stringValue>Payment and Acceptance Obligation</stringValue>
             </value>
         </inputAssignments>
         <inputAssignments>
@@ -204,15 +204,15 @@
         <storeOutputAutomatically>true</storeOutputAutomatically>
     </recordCreates>
     <recordCreates>
-        <name>Product_Conformance</name>
+        <name>Product_Conformance_Obligation</name>
         <label>Product Conformance Obligation</label>
         <locationX>0</locationX>
         <locationY>0</locationY>
         <connector>
-            <targetReference>Copy_1_of_Product_Conformance</targetReference>
+            <targetReference>Regulatory_Compliance_Obligation</targetReference>
         </connector>
         <faultConnector>
-            <targetReference>Copy_1_of_Product_Conformance</targetReference>
+            <targetReference>Regulatory_Compliance_Obligation</targetReference>
         </faultConnector>
         <inputAssignments>
             <field>AssigneeUserId</field>
@@ -223,13 +223,13 @@
         <inputAssignments>
             <field>Description</field>
             <value>
-                <stringValue>Badger Chemicals commits to ensuring every batch of the chemical product strictly meets the agreed-upon technical specifications as verified and documented by a Certificate of Analysis (CoA) provided with each shipment.</stringValue>
+                <stringValue>Badger will ensure that the products in this contract meet the agreed specifications.</stringValue>
             </value>
         </inputAssignments>
         <inputAssignments>
             <field>Name</field>
             <value>
-                <stringValue>Product Conformance Commitment</stringValue>
+                <stringValue>Product Conformance Obligation</stringValue>
             </value>
         </inputAssignments>
         <inputAssignments>
@@ -260,15 +260,15 @@
         <storeOutputAutomatically>true</storeOutputAutomatically>
     </recordCreates>
     <recordCreates>
-        <name>Service_Availability_Commitment</name>
-        <label>Delivery Date Obligation</label>
+        <name>On_Time_Delivery_Obligation</name>
+        <label>On-Time Delivery Obligation</label>
         <locationX>0</locationX>
         <locationY>0</locationY>
         <connector>
-            <targetReference>Product_Conformance</targetReference>
+            <targetReference>Product_Conformance_Obligation</targetReference>
         </connector>
         <faultConnector>
-            <targetReference>Product_Conformance</targetReference>
+            <targetReference>Product_Conformance_Obligation</targetReference>
         </faultConnector>
         <inputAssignments>
             <field>AssigneeUserId</field>
@@ -279,13 +279,13 @@
         <inputAssignments>
             <field>Description</field>
             <value>
-                <stringValue>Badger Chemicals will ensure 95% on-time delivery of the products in this contract..</stringValue>
+                <stringValue>Badger will ensure 95% on-time delivery of the products in this contract.</stringValue>
             </value>
         </inputAssignments>
         <inputAssignments>
             <field>Name</field>
             <value>
-                <stringValue>Delivery Date Comittment</stringValue>
+                <stringValue>On-Time Delivery Obligation</stringValue>
             </value>
         </inputAssignments>
         <inputAssignments>
@@ -322,10 +322,10 @@
         <locationX>0</locationX>
         <locationY>0</locationY>
         <connector>
-            <targetReference>Service_Availability_Commitment</targetReference>
+            <targetReference>On_Time_Delivery_Obligation</targetReference>
         </connector>
         <faultConnector>
-            <targetReference>Service_Availability_Commitment</targetReference>
+            <targetReference>On_Time_Delivery_Obligation</targetReference>
         </faultConnector>
         <inputAssignments>
             <field>BillingCity</field>

@@ -25,9 +25,21 @@
             </value>
         </inputParameters>
         <inputParameters>
+            <name>currencyIsoCode</name>
+            <value>
+                <elementReference>get_Sales_Agreement_details.CurrencyIsoCode</elementReference>
+            </value>
+        </inputParameters>
+        <inputParameters>
             <name>customerAcctId</name>
             <value>
                 <elementReference>get_Sales_Agreement_details.AccountId</elementReference>
+            </value>
+        </inputParameters>
+        <inputParameters>
+            <name>numberOfTerms</name>
+            <value>
+                <elementReference>Number_of_Terms</elementReference>
             </value>
         </inputParameters>
         <inputParameters>
@@ -84,6 +96,64 @@
     </actionCalls>
     <apiVersion>68.0</apiVersion>
     <areMetricsLoggedToDataCloud>false</areMetricsLoggedToDataCloud>
+    <assignments>
+        <description>Empties the lists. After Previous and another order date, they would still hold what the first date put in them.</description>
+        <name>Start_Entry_List</name>
+        <label>Start Lists</label>
+        <locationX>0</locationX>
+        <locationY>0</locationY>
+        <assignmentItems>
+            <assignToReference>ScheduleEntryIds</assignToReference>
+            <operator>Assign</operator>
+            <value>
+                <elementReference>NoEntryIds</elementReference>
+            </value>
+        </assignmentItems>
+        <assignmentItems>
+            <assignToReference>TermSellingModelIds</assignToReference>
+            <operator>Assign</operator>
+            <value>
+                <elementReference>NoEntryIds</elementReference>
+            </value>
+        </assignmentItems>
+        <connector>
+            <targetReference>each_Product_Schedule</targetReference>
+        </connector>
+    </assignments>
+    <assignments>
+        <description>Only collects the id, so the number of queries stays the same.</description>
+        <name>Collect_Price_Book_Entry</name>
+        <label>Collect Price Book Entry</label>
+        <locationX>0</locationX>
+        <locationY>0</locationY>
+        <assignmentItems>
+            <assignToReference>ScheduleEntryIds</assignToReference>
+            <operator>Add</operator>
+            <value>
+                <elementReference>each_Product_Schedule.RLM_MFG_PricebookEntryId__c</elementReference>
+            </value>
+        </assignmentItems>
+        <connector>
+            <targetReference>each_Product_Schedule</targetReference>
+        </connector>
+    </assignments>
+    <assignments>
+        <description>Only collects the id, so the number of queries stays the same.</description>
+        <name>Collect_Term_Selling_Model</name>
+        <label>Collect Term Selling Model</label>
+        <locationX>0</locationX>
+        <locationY>0</locationY>
+        <assignmentItems>
+            <assignToReference>TermSellingModelIds</assignToReference>
+            <operator>Add</operator>
+            <value>
+                <elementReference>each_Term_Selling_Model.Id</elementReference>
+            </value>
+        </assignmentItems>
+        <connector>
+            <targetReference>each_Term_Selling_Model</targetReference>
+        </connector>
+    </assignments>
     <customProperties>
         <name>ScreenProgressIndicator</name>
         <value>
@@ -104,6 +174,36 @@
     </formulas>
     <interviewLabel>RLM - Sales Agreement Order Execution {!$Flow.CurrentDateTime}</interviewLabel>
     <label>RLM MFG - Sales Agreement Order Execution</label>
+    <loops>
+        <description>Collects the price book entries of the products, to tell whether one is sold for a term.</description>
+        <name>each_Product_Schedule</name>
+        <label>each Product Schedule</label>
+        <locationX>0</locationX>
+        <locationY>0</locationY>
+        <collectionReference>get_SA_Product_Schedules</collectionReference>
+        <iterationOrder>Asc</iterationOrder>
+        <nextValueConnector>
+            <targetReference>Collect_Price_Book_Entry</targetReference>
+        </nextValueConnector>
+        <noMoreValuesConnector>
+            <targetReference>Get_Term_Selling_Models</targetReference>
+        </noMoreValuesConnector>
+    </loops>
+    <loops>
+        <description>Collects the ids for the next lookup.</description>
+        <name>each_Term_Selling_Model</name>
+        <label>each Term Selling Model</label>
+        <locationX>0</locationX>
+        <locationY>0</locationY>
+        <collectionReference>Get_Term_Selling_Models</collectionReference>
+        <iterationOrder>Asc</iterationOrder>
+        <nextValueConnector>
+            <targetReference>Collect_Term_Selling_Model</targetReference>
+        </nextValueConnector>
+        <noMoreValuesConnector>
+            <targetReference>Get_Term_Entry</targetReference>
+        </noMoreValuesConnector>
+    </loops>
     <processMetadataValues>
         <name>BuilderType</name>
         <value>
@@ -130,8 +230,11 @@
         <locationY>350</locationY>
         <assignNullValuesIfNoRecordsFound>false</assignNullValuesIfNoRecordsFound>
         <connector>
-            <targetReference>Select_Products</targetReference>
+            <targetReference>Start_Entry_List</targetReference>
         </connector>
+        <faultConnector>
+            <targetReference>Order_Creation_Error</targetReference>
+        </faultConnector>
         <filterLogic>and</filterLogic>
         <filters>
             <field>StartDate</field>
@@ -167,6 +270,9 @@
         <connector>
             <targetReference>Select_an_Order_Date</targetReference>
         </connector>
+        <faultConnector>
+            <targetReference>Order_Creation_Error</targetReference>
+        </faultConnector>
         <filterLogic>and</filterLogic>
         <filters>
             <field>Id</field>
@@ -177,6 +283,65 @@
         </filters>
         <getFirstRecordOnly>true</getFirstRecordOnly>
         <object>SalesAgreement</object>
+        <storeOutputAutomatically>true</storeOutputAutomatically>
+    </recordLookups>
+    <recordLookups>
+        <description>The selling models of products that are sold for a term. An org has few of them.</description>
+        <name>Get_Term_Selling_Models</name>
+        <label>Get Term Selling Models</label>
+        <locationX>0</locationX>
+        <locationY>0</locationY>
+        <assignNullValuesIfNoRecordsFound>false</assignNullValuesIfNoRecordsFound>
+        <connector>
+            <targetReference>each_Term_Selling_Model</targetReference>
+        </connector>
+        <faultConnector>
+            <targetReference>Order_Creation_Error</targetReference>
+        </faultConnector>
+        <filterLogic>and</filterLogic>
+        <filters>
+            <field>SellingModelType</field>
+            <operator>EqualTo</operator>
+            <value>
+                <stringValue>TermDefined</stringValue>
+            </value>
+        </filters>
+        <getFirstRecordOnly>false</getFirstRecordOnly>
+        <object>ProductSellingModel</object>
+        <queriedFields>Id</queriedFields>
+        <storeOutputAutomatically>true</storeOutputAutomatically>
+    </recordLookups>
+    <recordLookups>
+        <description>The first price of these products that is for a term. Only then does the screen ask for a number of terms. It runs for a date without products too, so that the answer for an earlier date does not stay. The list of price book entries is then empty: In on an empty list finds no record and does not fault. The same holds in an org with no such selling model.</description>
+        <name>Get_Term_Entry</name>
+        <label>Get Term Entry</label>
+        <locationX>0</locationX>
+        <locationY>0</locationY>
+        <assignNullValuesIfNoRecordsFound>false</assignNullValuesIfNoRecordsFound>
+        <connector>
+            <targetReference>Select_Products</targetReference>
+        </connector>
+        <faultConnector>
+            <targetReference>Order_Creation_Error</targetReference>
+        </faultConnector>
+        <filterLogic>and</filterLogic>
+        <filters>
+            <field>Id</field>
+            <operator>In</operator>
+            <value>
+                <elementReference>ScheduleEntryIds</elementReference>
+            </value>
+        </filters>
+        <filters>
+            <field>ProductSellingModelId</field>
+            <operator>In</operator>
+            <value>
+                <elementReference>TermSellingModelIds</elementReference>
+            </value>
+        </filters>
+        <getFirstRecordOnly>true</getFirstRecordOnly>
+        <object>PricebookEntry</object>
+        <queriedFields>Id</queriedFields>
         <storeOutputAutomatically>true</storeOutputAutomatically>
     </recordLookups>
     <screens>
@@ -277,7 +442,7 @@
                     <stringValue>[{&quot;apiName&quot;:&quot;RLM_MFG_Product_Name__c&quot;,&quot;guid&quot;:&quot;column-535d&quot;,&quot;editable&quot;:false,&quot;hasCustomHeaderLabel&quot;:false,&quot;customHeaderLabel&quot;:&quot;&quot;,&quot;wrapText&quot;:true,&quot;order&quot;:0,&quot;label&quot;:&quot;Product Name&quot;,&quot;type&quot;:&quot;customRichText&quot;},{&quot;apiName&quot;:&quot;PlannedQuantity&quot;,&quot;guid&quot;:&quot;column-8f60&quot;,&quot;editable&quot;:false,&quot;hasCustomHeaderLabel&quot;:false,&quot;customHeaderLabel&quot;:&quot;&quot;,&quot;wrapText&quot;:true,&quot;order&quot;:1,&quot;label&quot;:&quot;Planned Quantity&quot;,&quot;type&quot;:&quot;customRichText&quot;},{&quot;apiName&quot;:&quot;SalesPrice&quot;,&quot;guid&quot;:&quot;column-1624&quot;,&quot;editable&quot;:false,&quot;hasCustomHeaderLabel&quot;:false,&quot;customHeaderLabel&quot;:&quot;&quot;,&quot;wrapText&quot;:true,&quot;order&quot;:2,&quot;label&quot;:&quot;Sales Price&quot;,&quot;type&quot;:&quot;currency&quot;}]</stringValue>
                 </value>
             </inputParameters>
-            <inputsOnNextNavToAssocScrn>UseStoredValues</inputsOnNextNavToAssocScrn>
+            <inputsOnNextNavToAssocScrn>ResetValues</inputsOnNextNavToAssocScrn>
             <isRequired>true</isRequired>
             <storeOutputAutomatically>true</storeOutputAutomatically>
             <styleProperties>
@@ -288,6 +453,63 @@
                     <stringValue>12</stringValue>
                 </width>
             </styleProperties>
+        </fields>
+        <fields>
+            <name>Term_Text</name>
+            <fieldText>&lt;p&gt;Some of these products are sold for a term. Each of them starts on the order date and is ordered for the number of terms below, counted in its own term: 1 is one year for a yearly product and one month for a monthly one.&lt;/p&gt;</fieldText>
+            <fieldType>DisplayText</fieldType>
+            <styleProperties>
+                <verticalAlignment>
+                    <stringValue>top</stringValue>
+                </verticalAlignment>
+                <width>
+                    <stringValue>12</stringValue>
+                </width>
+            </styleProperties>
+            <visibilityRule>
+                <conditionLogic>and</conditionLogic>
+                <conditions>
+                    <leftValueReference>Get_Term_Entry.Id</leftValueReference>
+                    <operator>IsNull</operator>
+                    <rightValue>
+                        <booleanValue>false</booleanValue>
+                    </rightValue>
+                </conditions>
+            </visibilityRule>
+        </fields>
+        <fields>
+            <name>Number_of_Terms</name>
+            <dataType>Number</dataType>
+            <defaultValue>
+                <numberValue>1.0</numberValue>
+            </defaultValue>
+            <fieldText>Number of Terms</fieldText>
+            <fieldType>InputField</fieldType>
+            <inputsOnNextNavToAssocScrn>UseStoredValues</inputsOnNextNavToAssocScrn>
+            <isRequired>true</isRequired>
+            <scale>2</scale>
+            <styleProperties>
+                <verticalAlignment>
+                    <stringValue>top</stringValue>
+                </verticalAlignment>
+                <width>
+                    <stringValue>12</stringValue>
+                </width>
+            </styleProperties>
+            <validationRule>
+                <errorMessage>&lt;p&gt;Enter a whole number from 1 to 1,200.&lt;/p&gt;</errorMessage>
+                <formulaExpression>AND({!Number_of_Terms} &gt;= 1, {!Number_of_Terms} &lt;= 1200, FLOOR({!Number_of_Terms}) = {!Number_of_Terms})</formulaExpression>
+            </validationRule>
+            <visibilityRule>
+                <conditionLogic>and</conditionLogic>
+                <conditions>
+                    <leftValueReference>Get_Term_Entry.Id</leftValueReference>
+                    <operator>IsNull</operator>
+                    <rightValue>
+                        <booleanValue>false</booleanValue>
+                    </rightValue>
+                </conditions>
+            </visibilityRule>
         </fields>
         <showFooter>true</showFooter>
         <showHeader>true</showHeader>
@@ -321,6 +543,30 @@
         <name>orderId</name>
         <dataType>String</dataType>
         <isCollection>false</isCollection>
+        <isInput>false</isInput>
+        <isOutput>false</isOutput>
+    </variables>
+    <variables>
+        <description>Always empty: assigned to a list to empty it.</description>
+        <name>NoEntryIds</name>
+        <dataType>String</dataType>
+        <isCollection>true</isCollection>
+        <isInput>false</isInput>
+        <isOutput>false</isOutput>
+    </variables>
+    <variables>
+        <description>The price book entries of the products to choose from.</description>
+        <name>ScheduleEntryIds</name>
+        <dataType>String</dataType>
+        <isCollection>true</isCollection>
+        <isInput>false</isInput>
+        <isOutput>false</isOutput>
+    </variables>
+    <variables>
+        <description>The selling models of products that are sold for a term.</description>
+        <name>TermSellingModelIds</name>
+        <dataType>String</dataType>
+        <isCollection>true</isCollection>
         <isInput>false</isInput>
         <isOutput>false</isOutput>
     </variables>
