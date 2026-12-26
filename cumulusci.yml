@@ -3805,6 +3805,18 @@ tasks:
     description: Rebuild the Product Catalog (PCM) search index via Connect API (FULL, IMMEDIATE). Asynchronous - initiates the build, logs the snapshot id and saves the request time in the CCI org config for wait_for_org_readiness. Fails if the request fails, since wait_for_org_readiness (prepare_rlm_org's last step) waits for this build; set raise_on_failure false to warn and continue.
     class_path: tasks.rlm_rebuild_search_index.RebuildSearchIndex
 
+  start_first_search_index:
+    group: Revenue Lifecycle Management
+    description: >
+      Start the first Product Catalog search index of a build with index_and_search on, as soon
+      as the products and prices are loaded, and return. Product Discovery Settings refuses Index
+      and Search until an index is active; wait_for_search_index waits for this one. A request
+      the org refuses only warns: on an org that has an index, a full rebuild soon after another
+      can be refused, and that must not stop a data load. rebuild_search_index still runs later.
+    class_path: tasks.rlm_rebuild_search_index.RebuildSearchIndex
+    options:
+      raise_on_failure: false
+
   check_search_index_readiness:
     group: Revenue Lifecycle Management
     description: >
@@ -3852,6 +3864,21 @@ tasks:
     class_path: tasks.rlm_wait_for_org_readiness.WaitForOrgReadiness
     options:
       refresh_flow: prepare_snapshot_org
+
+  wait_for_search_index:
+    group: Revenue Lifecycle Management
+    description: >
+      Wait until the Product Catalog search index is ready: no build in flight, and the newest
+      build finished in this org completed and is on the active snapshot (read from the build
+      logs, as wait_for_org_readiness does; no decision table is read). Returns at once when it
+      is. Fails at once on a failed index build, after two minutes if no index build is running
+      or finished, and after timeout_seconds (900 here), saying what it read and what to run.
+      Runs before configure_product_discovery_settings when index_and_search is on. Changes nothing.
+    class_path: tasks.rlm_wait_for_org_readiness.WaitForOrgReadiness
+    options:
+      search_index_only: true
+      # The slowest first build measured took 7 min 14 s, and the slowest of any 8 min 21 s.
+      timeout_seconds: 900
 
   fix_scratch_org_identity:
     group: Revenue Lifecycle Management
@@ -4584,6 +4611,11 @@ flows:
       4:
         task: insert_mfg_pricing_data
         when: project_config.project__custom__mfg
+      5:
+        # Early, so that it is active long before prepare_pricing_discovery (step 27) turns on
+        # Index and Search, which the org refuses without an active index.
+        task: start_first_search_index
+        when: (project_config.project__custom__qb or project_config.project__custom__mfg) and project_config.project__custom__index_and_search
 
   prepare_scratch:
     group: Revenue Lifecycle Management
@@ -5807,6 +5839,11 @@ flows:
   prepare_pricing_discovery:
     group: Revenue Lifecycle Management
     steps:
+      0:
+        # Step 2 or 3 turns on Index and Search, which the org refuses without an active index.
+        # prepare_pricing_data started one, so this normally returns at once.
+        task: wait_for_search_index
+        when: (project_config.project__custom__qb or project_config.project__custom__mfg) and project_config.project__custom__index_and_search
       1:
         task: reconfigure_pricing_discovery
       2:

@@ -3,7 +3,7 @@
 > **Auto-generated** by `scripts/ai/generate_cci_reference.py` from `cumulusci.yml`.  
 > Do not edit manually — re-run the script after changing `cumulusci.yml`.
 
-**324 tasks** across **8 groups**.
+**326 tasks** across **8 groups**.
 
 **Options** lists the defaults `cumulusci.yml` sets. Every option a task takes, and which are required: `cci task info <task>`.
 
@@ -945,7 +945,7 @@
 
 ## Revenue Lifecycle Management
 
-*230 task(s)*
+*232 task(s)*
 
 ### `activate_agents`
 
@@ -3751,6 +3751,18 @@
 
 ---
 
+### `start_first_search_index`
+
+**Description:** Start the first Product Catalog search index of a build with index_and_search on, as soon as the products and prices are loaded, and return. Product Discovery Settings refuses Index and Search until an index is active; wait_for_search_index waits for this one. A request the org refuses only warns: on an org that has an index, a full rebuild soon after another can be refused, and that must not stop a data load. rebuild_search_index still runs later.
+
+**Class:** `tasks.rlm_rebuild_search_index.RebuildSearchIndex`
+
+**Options:**
+
+- `raise_on_failure`: `False`
+
+---
+
 ### `sync_pricing_data`
 
 **Description:** Sync Pricing Data
@@ -3881,6 +3893,19 @@
 **Description:** Wait until the decision table refreshes and the Product Catalog search index build that prepare_rlm_org queued have finished, polling every poll_seconds (default 10). Until both finish the catalog cannot be browsed and Place Sales Transaction refuses products with "Could not find product with ID". Waits on the tables named in the refresh_dt_* steps of refresh_all_decision_tables for the current flags (read from the flow and its when: conditions). Its sync_pricing_data step names no tables, so a table only that step refreshes (one you mapped to a pricing recipe yourself) is not waited on until you add it to the list of a refresh_dt_* step that runs for your flags. A table missing from the org or not Active is logged and skipped, as the refresh skips it, and if none is left the task fails. Done when, in the same check, every one of those tables is built in this org with no refresh running and none Stale or Failed, and the search index has no build in flight and its newest build finished in this org completed and is on the active snapshot (one completed on a snapshot not active yet is waited on). Only builds finished after rebuild_search_index's last request count (it saves the time in the CCI org config), so on a rerun an earlier build neither passes nor fails the wait. Fails at once on a failed index build, after two minutes if no index build is running or finished, after five minutes if tables are still pending with no refresh running and nothing changing, and after timeout_seconds (default 1200) naming what is still pending. A refresh status it does not recognise counts as running. Retries connection errors and HTTP 5xx. Changes nothing. Last step of prepare_rlm_org, on every build: it reads RLM_DecisionTableManagerController, which deploy_post_build_support deploys.
 
 **Class:** `tasks.rlm_wait_for_org_readiness.WaitForOrgReadiness`
+
+---
+
+### `wait_for_search_index`
+
+**Description:** Wait until the Product Catalog search index is ready: no build in flight, and the newest build finished in this org completed and is on the active snapshot (read from the build logs, as wait_for_org_readiness does; no decision table is read). Returns at once when it is. Fails at once on a failed index build, after two minutes if no index build is running or finished, and after timeout_seconds (900 here), saying what it read and what to run. Runs before configure_product_discovery_settings when index_and_search is on. Changes nothing.
+
+**Class:** `tasks.rlm_wait_for_org_readiness.WaitForOrgReadiness`
+
+**Options:**
+
+- `search_index_only`: `True`
+- `timeout_seconds`: `900`
 
 ---
 

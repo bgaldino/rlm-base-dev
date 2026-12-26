@@ -654,6 +654,7 @@ Deploy persona metadata (profiles, permission set groups, permission sets) and a
 2. **task** `insert_q3_pricing_data`  `when: project_config.project__custom__qb and project_config.project__custom__q3`
 3. **task** `insert_qb_price_revision_data`  `when: project_config.project__custom__qb`
 4. **task** `insert_mfg_pricing_data`  `when: project_config.project__custom__mfg`
+5. **task** `start_first_search_index`  `when: (project_config.project__custom__qb or project_config.project__custom__mfg) and project_config.project__custom__index_and_search`
 
 ---
 
@@ -661,6 +662,7 @@ Deploy persona metadata (profiles, permission set groups, permission sets) and a
 
 **Steps:**
 
+0. **task** `wait_for_search_index`  `when: (project_config.project__custom__qb or project_config.project__custom__mfg) and project_config.project__custom__index_and_search`
 1. **task** `reconfigure_pricing_discovery`
 2. **task** `configure_product_discovery_settings`  `when: project_config.project__custom__qb and not (project_config.project__custom__mfg and project_config.project__custom__badger)`
    - `index_and_search`: `$project_config.project__custom__index_and_search`

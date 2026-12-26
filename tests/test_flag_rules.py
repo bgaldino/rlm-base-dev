@@ -391,6 +391,46 @@ class Wiring(unittest.TestCase):
         # QuantumBit's guided selling finds nothing without product search either, and that build goes on.
         self.assertEqual((CUSTOM["guidedselling"], CUSTOM["index_and_search"]), (True, False))
 
+    def test_a_first_search_index_is_built_before_the_setting_that_needs_one(self):
+        """Product Discovery Settings refuses Index and Search while the org has no active index."""
+        first, wait, setting, last = ("start_first_search_index", "wait_for_search_index",
+                                      "configure_product_discovery_settings", "rebuild_search_index")
+
+        def build(**flags):
+            return [(task, options) for task, when, options in steps() if runs(when, {**CUSTOM, **flags})]
+
+        def names(ran):
+            return [task for task, _ in ran]
+
+        self.assertIs(CUSTOM["index_and_search"], False)
+        self.assertEqual(CCI["tasks"][first]["class_path"], CCI["tasks"][last]["class_path"])
+        # A refusal (a rebuild too soon after another) must not stop a data load; the wait stops the build.
+        self.assertIs(CCI["tasks"][first]["options"]["raise_on_failure"], False)
+        for data in ({"qb": True}, {"qb": False, "mfg": True}, {"qb": True, "mfg": True},
+                     {"qb": True, "q3": True}, {"qb": True, "mfg": True, "badger": True, "quantumbit": False}):
+            with self.subTest(**data):
+                order = names(build(index_and_search=True, **data))
+                self.assertEqual([order.count(t) for t in (first, wait, setting, last)], [1, 1, 1, 1])
+                self.assertLess(order.index(first), order.index(wait))
+                self.assertEqual(order[order.index(wait) + 1:][:2], ["reconfigure_pricing_discovery", setting])
+                self.assertLess(order.index("configure_search_index", order.index(wait)), order.index(last))
+                loads = [order.index(t) for flow in ("prepare_product_data", "prepare_pricing_data")
+                         for t, _, _ in steps(flow) if t.startswith("insert_") and t in order]
+                self.assertTrue(loads)
+                self.assertLess(max(loads), order.index(first), "the first index holds the products and prices")
+                # The flag adds the three steps and nothing else; the setting itself is an option.
+                off = names(build(**data))
+                added = [first, wait, "configure_search_index"]
+                at = [order.index(first), order.index(wait), order.index(setting) + 1]
+                self.assertEqual([order[i] for i in at], added)
+                self.assertEqual([t for i, t in enumerate(order) if i not in at], off)
+        # Without the flag, or without data, no flag set has either step.
+        for name in [None, *(f for f in FLAGS if f != "index_and_search")]:
+            for flags in ({}, {"mfg": True, "mfg_core": True}):
+                ran = names(build(**flags, **({name: not {**CUSTOM, **flags}[name]} if name not in (None, *flags) else {})))
+                self.assertFalse({first, wait} & set(ran), name)
+        self.assertFalse({first, wait} & set(names(build(index_and_search=True, qb=False, mfg=False))))
+
     def test_each_manufacturing_script_asks_its_questions_word_for_word(self):
         bundle = REPO / "unpackaged/post_manufacturing_guidedselling"
         ns = {"m": "http://soap.sforce.com/2006/04/metadata"}

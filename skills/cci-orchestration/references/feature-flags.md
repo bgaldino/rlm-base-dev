@@ -41,11 +41,11 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 | `dro` | `True` | 15 flow step(s) |
 | `einstein` | `True` | 3 flow step(s) |
 | `guidedselling` | `True` | 5 flow step(s) |
-| `index_and_search` | `False` | 1 flow step(s) |
+| `index_and_search` | `False` | 3 flow step(s) |
 | `large_stx` | `False` | 6 flow step(s) |
 | `mcp` | `False` | 4 flow step(s) |
 | `mcp_custom_server` | `True` | 2 flow step(s) |
-| `mfg` | `False` | 24 flow step(s) |
+| `mfg` | `False` | 26 flow step(s) |
 | `mfg_aaf` | `False` | 6 flow step(s) |
 | `mfg_core` | `False` | 6 flow step(s) |
 | `mfg_docgen` | `False` | 3 flow step(s) |
@@ -61,7 +61,7 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 | `procedureplans` | `True` | 6 flow step(s) |
 | `procedureplans_active` | `False` | 1 flow step(s) |
 | `q3` | `False` | 11 flow step(s) |
-| `qb` | `True` | 52 flow step(s) |
+| `qb` | `True` | 54 flow step(s) |
 | `qbrix` | `False` | — |
 | `quantumbit` | `True` | 8 flow step(s) |
 | `quote_est_tax` | `False` | — |
@@ -292,6 +292,8 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 
 ### `index_and_search` (default: `False`)
 
+- `prepare_pricing_data` step 5 → `start_first_search_index`
+- `prepare_pricing_discovery` step 0 → `wait_for_search_index`
 - `prepare_pricing_discovery` step 4 → `configure_search_index`
 
 ### `large_stx` (default: `False`)
@@ -320,6 +322,7 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 - `prepare_product_data` step 5 → `deploy_post_mfg_images`
 - `prepare_product_data` step 6 → `insert_mfg_pcm_data`
 - `prepare_pricing_data` step 4 → `insert_mfg_pricing_data`
+- `prepare_pricing_data` step 5 → `start_first_search_index`
 - `prepare_manufacturing` step 6 → `apply_context_mfg`
 - `prepare_manufacturing` step 7 → `insert_mfg_dro_data`
 - `prepare_manufacturing` step 8 → `update_product_fulfillment_decomp_rules`
@@ -336,6 +339,7 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 - `prepare_constraints` step 14 → `manage_expression_sets`
 - `prepare_constraints` step 15 → `manage_expression_sets`
 - `prepare_approvals` step 4 → `insert_qb_approvals_data`
+- `prepare_pricing_discovery` step 0 → `wait_for_search_index`
 - `prepare_pricing_discovery` step 2 → `configure_product_discovery_settings`
 - `prepare_pricing_discovery` step 3 → `configure_product_discovery_settings`
 - `prepare_pricing_discovery` step 4 → `configure_search_index`
@@ -494,6 +498,7 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 - `prepare_pricing_data` step 1 → `insert_quantumbit_pricing_data`
 - `prepare_pricing_data` step 2 → `insert_q3_pricing_data`
 - `prepare_pricing_data` step 3 → `insert_qb_price_revision_data`
+- `prepare_pricing_data` step 5 → `start_first_search_index`
 - `prepare_dro` step 2 → `insert_qb_dro_data`
 - `prepare_dro` step 3 → `insert_q3_dro_data_scratch`
 - `prepare_dro` step 4 → `insert_q3_dro_data_prod`
@@ -527,6 +532,7 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 - `prepare_partner_workshop` step 2 → `seed_workshop_practice_entry`
 - `prepare_partner_workshop` step 4 → `rebuild_search_index`
 - `prepare_guidedselling` step 4 → `insert_qb_guidedselling_products_data`
+- `prepare_pricing_discovery` step 0 → `wait_for_search_index`
 - `prepare_pricing_discovery` step 2 → `configure_product_discovery_settings`
 - `prepare_pricing_discovery` step 3 → `configure_product_discovery_settings`
 - `prepare_pricing_discovery` step 4 → `configure_search_index`
