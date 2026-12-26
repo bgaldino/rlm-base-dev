@@ -100,10 +100,12 @@ Search for "Asset" in the HTML viewer; nodes directly connected are immediate de
 
 ## Regenerating ERDs
 
-If `erd-data.json` changes, regenerate the HTML viewer:
+If `erd-data.json` or `contracts-erd-data.json` changes, regenerate the HTML viewer and the copies in the
+`revenue-cloud-data-model` skill:
 
 ```bash
 python3 scripts/erd/build_erds.py
+python3 scripts/ai/sync_skill_copies.py
 ```
 
 This rebuilds `revenue-cloud-erd.html` from `erd-data.json` plus the optional `contracts-erd-data.json` extension. The Revenue Cloud baseline remains separate from the CLM schema snapshot. The Mermaid `.mermaid` files are relationship-focused summaries that may need manual updates if domain structure shifts significantly.
