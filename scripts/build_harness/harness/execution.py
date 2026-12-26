@@ -77,6 +77,38 @@ def _stop_command_before_leaving(process: "subprocess.Popen[str]") -> Iterator[N
         raise
 
 
+_PASSWORD_REDACTED = "<redacted>"
+# A row of the table `cci org info` prints: the name in bold, a gap, the value.
+_TABLE_ROW = re.compile(r"^(?P<start>\s+(?P<bold>\x1b\[1m)?(?P<name>\w+)(?:[^\w\s]\S*)?\s{2,})(?P<value>\S.*)$")
+
+
+class _OrgPasswordRedactor:
+    """Replaces the value in the ``password`` row of CumulusCI's org table, line by line.
+
+    CumulusCI has no option to leave the row out, and the value is the working password that it
+    generated for the org's administrator.
+
+    CumulusCI fits the table to the terminal, so a narrow one folds a long cell onto the next rows:
+    the end of the value, below 40 columns the escape code after the name, below about 30 the name
+    itself. So a bold name that is only the start of ``password`` counts too (no other name in the
+    table starts that way), and the rows after it are redacted whole until the next name or an empty line.
+    """
+
+    def __init__(self) -> None:
+        self._in_folded_value = False
+
+    def __call__(self, line: str) -> str:
+        row = _TABLE_ROW.match(line)
+        if row and (row["name"] == "password" or (row["bold"] and "password".startswith(row["name"]))):
+            self._in_folded_value = bool(row["bold"])
+            return row["start"] + _PASSWORD_REDACTED
+        if self._in_folded_value and (not line.strip() or "\x1b[1m" in line):
+            self._in_folded_value = False
+        if self._in_folded_value:
+            return line[: len(line) - len(line.lstrip())] + _PASSWORD_REDACTED
+        return line
+
+
 def run_command_stream(
     command: Sequence[str],
     *,
@@ -85,7 +117,11 @@ def run_command_stream(
     on_line: Optional[Callable[[str], None]] = None,
     on_detached: Optional[Callable[[], None]] = None,
 ) -> Dict[str, Any]:
-    """Run a command, streaming output lines to callbacks while collecting tail."""
+    """Run a command, streaming output lines to callbacks while collecting tail.
+
+    The one place where the harness and the TUI read a build's output, so the org password is
+    redacted here, before a line reaches a log, a terminal, the tail or a failure signature.
+    """
     started = time.monotonic()
     tail = deque(maxlen=250)
     command_list = list(command)
@@ -117,9 +153,10 @@ def run_command_stream(
     last_output_at = time.monotonic()
 
     def _read_stdout() -> None:
+        redact = _OrgPasswordRedactor()
         try:
             for raw_line in process.stdout:
-                line_queue.put(raw_line.rstrip("\n"))
+                line_queue.put(redact(raw_line.rstrip("\n")))
         finally:
             reader_done.set()
 

@@ -396,7 +396,7 @@ Each run writes:
 - `scenarios/<scenario_id>/step_results.jsonl`
 - `scenarios/<scenario_id>/checkpoint.json`
 - `scenarios/<scenario_id>/build_provenance.json`
-- `scenarios/<scenario_id>/scenario.log`
+- `scenarios/<scenario_id>/scenario.log` - the output of every command; the `password` row of CumulusCI's org table is written as `<redacted>`, here and in the TUI's logs
 - `scenarios/<scenario_id>/robot_results/` - Robot output of the scenario, one `<suite>_<timestamp>/` folder per setup-suite run, retries included (kept when the workspace is removed)
 
 `build_provenance.json` includes:
