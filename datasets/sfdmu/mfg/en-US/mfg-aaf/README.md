@@ -69,6 +69,10 @@ A dry run (`-o simulation true`) prints the same line and writes nothing.
 **A second load moves nothing.** When the org already has the facts, they keep the quarters of the first load, whatever the date.
 The task sees that by comparing their figures with the files. If some are gone, it adds them where the first load had put them.
 
+**Measured** on a scratch org (264, 2026-12-26): a load placed in `FQ1 FY 2027` with `last_orders_quarter` wrote all 200 facts one
+quarter on. A second load without the option left every record unchanged, and after 40 facts were deleted, a third put them back in
+their quarters. Loads on both sides of a real change of quarter have not been run; the tests cover them.
+
 **To choose the quarter,** for example for a guide that names quarters, set `last_orders_quarter`:
 
 | Value | The last quarter with orders is loaded in |
