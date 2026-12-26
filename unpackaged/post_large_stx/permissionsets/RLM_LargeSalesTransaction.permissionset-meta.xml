@@ -326,7 +326,7 @@
     </fieldPermissions>
     <fieldPermissions>
         <editable>true</editable>
-        <field>RLM_Add_Products_Run__c.RLM_State_JSON__c</field>
+        <field>RLM_Add_Products_Run__c.RLM_Run_Token__c</field>
         <readable>true</readable>
     </fieldPermissions>
     <fieldPermissions>

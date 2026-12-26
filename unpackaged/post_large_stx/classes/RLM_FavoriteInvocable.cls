@@ -5,7 +5,8 @@
  * Running row older than RUN_STALE_MINUTES counts as abandoned, so the next run takes it
  * over. A queued run that waits longer than that in the queue before it starts loses its
  * lock: a second run may start meanwhile, and both then check the line limit against the
- * same line count.
+ * same line count. A run that lost its lock cannot overwrite its successor: it writes its
+ * final state only while the row still carries the run's token.
  */
 public with sharing class RLM_FavoriteInvocable {
     private static final Integer RUN_STALE_MINUTES = 30;
@@ -46,6 +47,8 @@ public with sharing class RLM_FavoriteInvocable {
     @TestVisible private static Boolean ignoreExistingRunRow = false;
     /** Test seam: replaces RUN_STALE_MINUTES (a row's LastModifiedDate cannot be set in a test). */
     @TestVisible private static Integer staleMinutesOverride;
+    /** Test seam: replaces the count of the quote's pending platform trackers (a tracker cannot be inserted in a test). */
+    @TestVisible private static Integer pendingTrackerCountOverride;
 
     public class Input {
         @InvocableVariable(required=true)
@@ -55,10 +58,10 @@ public with sharing class RLM_FavoriteInvocable {
         public Integer targetCount;
 
         @InvocableVariable(required=false)
-        public Integer startLineCount;
-
-        @InvocableVariable(required=false)
         public String favoriteDeveloperName;
+
+        /** Set by the run that holds the quote's run row; not part of the flow's input. */
+        public String runToken;
     }
 
     /**
@@ -85,7 +88,7 @@ public with sharing class RLM_FavoriteInvocable {
         // Failed. The run re-validates once it holds the lock, because another run may have
         // changed the line count meanwhile.
         validateBeforeRun(quoteId, in0.targetCount, in0.favoriteDeveloperName);
-        beginRun(quoteId);
+        in0.runToken = beginRun(quoteId);
         runAddProductsSync(in0, true);
     }
 
@@ -93,14 +96,13 @@ public with sharing class RLM_FavoriteInvocable {
      * Aura/LWC entry: one queueable keeps browser request short; queueable still runs one full-target PST.
      */
     @AuraEnabled
-    public static void kickoffAddProductsAsync(Id quoteId, Integer targetCount, Integer startLineCount) {
-        kickoffFavoriteAsync(quoteId, targetCount, startLineCount, RLM_FavoriteService.DEFAULT_FAVORITE);
+    public static void kickoffAddProductsAsync(Id quoteId, Integer targetCount) {
+        kickoffFavoriteAsync(quoteId, targetCount, RLM_FavoriteService.DEFAULT_FAVORITE);
     }
 
     public static void kickoffFavoriteAsync(
         Id quoteId,
         Integer targetCount,
-        Integer startLineCount,
         String favoriteDeveloperName
     ) {
         if (quoteId == null) {
@@ -109,12 +111,7 @@ public with sharing class RLM_FavoriteInvocable {
         try {
             RLM_FavoriteService.validateRequestedCount(targetCount);
             validateBeforeRun(quoteId, targetCount, favoriteDeveloperName);
-            enqueueValidatedFavorite(
-                quoteId,
-                targetCount,
-                startLineCount,
-                favoriteDeveloperName
-            );
+            enqueueValidatedFavorite(quoteId, targetCount, favoriteDeveloperName);
         } catch (RLM_FavoriteService.FavoriteConfigurationException e) {
             throw handled(e.getMessage());
         } catch (Exception e) {
@@ -126,15 +123,13 @@ public with sharing class RLM_FavoriteInvocable {
     public static Id enqueueValidatedFavorite(
         Id quoteId,
         Integer targetCount,
-        Integer startLineCount,
         String favoriteDeveloperName
     ) {
-        beginRun(quoteId);
         Input in0 = new Input();
         in0.headerId = (String) quoteId;
         in0.targetCount = targetCount;
-        in0.startLineCount = startLineCount;
         in0.favoriteDeveloperName = favoriteDeveloperName;
+        in0.runToken = beginRun(quoteId);
 
         return System.enqueueJob(new AddProductsQueueable(in0));
     }
@@ -147,7 +142,12 @@ public with sharing class RLM_FavoriteInvocable {
         }
 
         public void execute(QueueableContext context) {
-            System.attachFinalizer(new AddProductsFinalizer(payload == null ? null : payload.headerId));
+            System.attachFinalizer(
+                new AddProductsFinalizer(
+                    payload == null ? null : payload.headerId,
+                    payload == null ? null : payload.runToken
+                )
+            );
             runAddProductsSync(payload, false);
         }
     }
@@ -155,60 +155,98 @@ public with sharing class RLM_FavoriteInvocable {
     /**
      * A governor limit (CPU, heap) ends the job without reaching the catch in
      * runAddProductsSync, which would leave the run marked Running until it goes stale.
-     * The finalizer runs after the job ends and marks such a run Failed.
+     * The finalizer runs after the job ends and marks such a run Failed. When the job
+     * succeeded but its own final write did not land, the row is still Running with this
+     * run's token, and the finalizer settles it Accepted.
      */
     public class AddProductsFinalizer implements Finalizer {
         private final String headerId;
+        private final String runToken;
 
-        public AddProductsFinalizer(String headerId) {
+        public AddProductsFinalizer(String headerId, String runToken) {
             this.headerId = headerId;
+            this.runToken = runToken;
         }
 
         public void execute(FinalizerContext context) {
+            Id quoteId = parseQuoteId(headerId);
             if (context.getResult() == ParentJobResult.SUCCESS) {
+                finishRun(quoteId, runToken, 'Accepted', null, true);
                 return;
             }
             System.debug(LoggingLevel.ERROR, 'Add Products job ended before it finished: ' + context.getException());
-            markUnfinishedRunFailed(parseQuoteId(headerId));
+            markUnfinishedRunFailed(quoteId, runToken);
         }
     }
 
     @TestVisible
-    private static void markUnfinishedRunFailed(Id quoteId) {
-        if (quoteId == null) {
+    private static void markUnfinishedRunFailed(Id quoteId, String runToken) {
+        finishRun(quoteId, runToken, 'Failed', ADD_PRODUCTS_FAILED_MESSAGE, true);
+    }
+
+    /**
+     * Writes a run's final state, only while the quote's row still carries the run's
+     * token: a run that lost its lock must not overwrite the run that took it over. With
+     * onlyIfRunning the row must also still be Running, so a settled row is left as it is.
+     * A failed write is logged, not thrown; a null token (a caller that never held the
+     * lock) writes nothing.
+     */
+    @TestVisible
+    private static void finishRun(
+        Id quoteId,
+        String runToken,
+        String status,
+        String error,
+        Boolean onlyIfRunning
+    ) {
+        if (quoteId == null || String.isBlank(runToken)) {
             return;
         }
         try {
-            RLM_Add_Products_Run__c row = new RLM_Add_Products_Run__c(
-                RLM_Quote_Id__c = String.valueOf(quoteId),
-                RLM_Status__c = 'Failed',
-                RLM_Last_Error__c = ADD_PRODUCTS_FAILED_MESSAGE
+            String quoteIdText = String.valueOf(quoteId);
+            List<RLM_Add_Products_Run__c> rows = [
+                SELECT Id, RLM_Status__c, RLM_Run_Token__c
+                FROM RLM_Add_Products_Run__c
+                WHERE RLM_Quote_Id__c = :quoteIdText
+                WITH USER_MODE
+                LIMIT 1
+                FOR UPDATE
+            ];
+            if (rows.isEmpty() || rows[0].RLM_Run_Token__c != runToken) {
+                System.debug(LoggingLevel.WARN, 'Run state not written: the quote\'s run row belongs to another run.');
+                return;
+            }
+            if (onlyIfRunning == true && rows[0].RLM_Status__c != 'Running') {
+                return;
+            }
+            RLM_Add_Products_Run__c settled = new RLM_Add_Products_Run__c(
+                Id = rows[0].Id,
+                RLM_Status__c = status,
+                RLM_Last_Error__c = error
             );
-            upsert as user row RLM_Add_Products_Run__c.RLM_Quote_Id__c;
+            update as user settled;
         } catch (Exception ignored) {
-            System.debug(LoggingLevel.WARN, 'Unable to mark an unfinished run Failed: ' + ignored.getMessage());
+            System.debug(LoggingLevel.WARN, 'Unable to write the run state ' + status + ': ' + ignored.getMessage());
         }
     }
 
     /**
-     * Runs one validated Favorite inside the shared Setup Quote Queueable.
+     * Runs one validated Favorite inside the caller's transaction.
      * The caller owns orchestration and settlement, so this method does not
      * enqueue a nested job.
      */
     public static void executeValidatedFavoriteNow(
         Id quoteId,
         Integer targetCount,
-        Integer startLineCount,
         String favoriteDeveloperName
     ) {
         RLM_FavoriteService.validateRequestedCount(targetCount);
         validateBeforeRun(quoteId, targetCount, favoriteDeveloperName);
-        beginRun(quoteId);
         Input payload = new Input();
         payload.headerId = String.valueOf(quoteId);
         payload.targetCount = targetCount;
-        payload.startLineCount = startLineCount;
         payload.favoriteDeveloperName = favoriteDeveloperName;
+        payload.runToken = beginRun(quoteId);
         runAddProductsSync(payload, true);
     }
 
@@ -217,34 +255,23 @@ public with sharing class RLM_FavoriteInvocable {
      */
     private static void runAddProductsSync(Input in0, Boolean rethrowFailure) {
         Id quoteId = parseQuoteId(in0 == null ? null : in0.headerId);
+        String runToken = in0 == null ? null : in0.runToken;
         try {
             runAddProductsSyncUnsafe(in0);
-            if (quoteId != null) {
-                try {
-                    RLM_Add_Products_Run__c row = new RLM_Add_Products_Run__c(
-                        RLM_Quote_Id__c = String.valueOf(quoteId),
-                        RLM_Status__c = 'Completed'
-                    );
-                    upsert as user row RLM_Add_Products_Run__c.RLM_Quote_Id__c;
-                } catch (Exception ignored) {
-                    System.debug(LoggingLevel.WARN, 'Unable to persist Setup Quote completion: ' + ignored.getMessage());
-                }
-            }
+            // Accepted: the platform took the save. Its lines may still be saving.
+            finishRun(quoteId, runToken, 'Accepted', null, false);
         } catch (Exception e) {
             if (quoteId != null) {
-                System.debug(LoggingLevel.ERROR, 'Setup Quote Add Products failed: ' + e.getMessage() + '\n' + e.getStackTraceString());
-                try {
-                    RLM_Add_Products_Run__c row = new RLM_Add_Products_Run__c(
-                        RLM_Quote_Id__c = String.valueOf(quoteId),
-                        RLM_Status__c = 'Failed',
-                        RLM_Last_Error__c = e instanceof RLM_FavoriteService.FavoriteConfigurationException
-                            ? e.getMessage()
-                            : ADD_PRODUCTS_FAILED_MESSAGE
-                    );
-                    upsert as user row RLM_Add_Products_Run__c.RLM_Quote_Id__c;
-                } catch (Exception ignored) {
-                    System.debug(LoggingLevel.WARN, 'Unable to persist Setup Quote failure: ' + ignored.getMessage());
-                }
+                System.debug(LoggingLevel.ERROR, 'Add Products failed: ' + e.getMessage() + '\n' + e.getStackTraceString());
+                finishRun(
+                    quoteId,
+                    runToken,
+                    'Failed',
+                    e instanceof RLM_FavoriteService.FavoriteConfigurationException
+                        ? e.getMessage()
+                        : ADD_PRODUCTS_FAILED_MESSAGE,
+                    false
+                );
             }
             if (rethrowFailure == true) {
                 if (e instanceof RLM_FavoriteService.FavoriteConfigurationException) {
@@ -328,10 +355,12 @@ public with sharing class RLM_FavoriteInvocable {
      * rather than taking that row over; both are reported the same way. An existing row is
      * updated, not deleted: the object is Public Read/Write, so any user who can run a
      * Favorite can edit a row another user's run left behind, but only its owner could
-     * delete it. A row with no status means no run.
+     * delete it. A row with no status means no run. A quote whose platform save is still
+     * pending also refuses: that save may still be adding lines. Returns the token that
+     * identifies this run on the row.
      */
     @TestVisible
-    private static void beginRun(Id quoteId) {
+    private static String beginRun(Id quoteId) {
         try {
             String quoteIdText = String.valueOf(quoteId);
             Integer staleMinutes = staleMinutesOverride == null ? RUN_STALE_MINUTES : staleMinutesOverride;
@@ -353,7 +382,12 @@ public with sharing class RLM_FavoriteInvocable {
                 }
                 lockedRowId = row.Id;
             }
-            writeRunningRow(quoteIdText, lockedRowId);
+            if (pendingTrackerCount(quoteId) > 0) {
+                throw new RLM_FavoriteService.FavoriteConfigurationException(ALREADY_RUNNING_MESSAGE);
+            }
+            String runToken = String.valueOf(Crypto.getRandomLong());
+            writeRunningRow(quoteIdText, lockedRowId, runToken);
+            return runToken;
         } catch (RLM_FavoriteService.FavoriteConfigurationException e) {
             throw e;
         } catch (DmlException e) {
@@ -368,17 +402,31 @@ public with sharing class RLM_FavoriteInvocable {
         }
     }
 
+    /** Platform trackers of this quote that have not finished; PST trackers carry the quote in ReferenceEntityId. */
+    private static Integer pendingTrackerCount(Id quoteId) {
+        if (pendingTrackerCountOverride != null) {
+            return pendingTrackerCountOverride;
+        }
+        return [
+            SELECT COUNT()
+            FROM AsyncOperationTracker
+            WHERE ReferenceEntityId = :quoteId
+            AND Status NOT IN ('Completed', 'Failed', 'Failure', 'Canceled')
+            WITH USER_MODE
+        ];
+    }
+
     /**
      * Marks the quote's run Running: updates the row beginRun locked, or inserts the first
      * row when it locked none, so a row another request committed in between fails with
      * DUPLICATE_VALUE instead of being taken over.
      */
     @TestVisible
-    private static void writeRunningRow(String quoteIdText, Id lockedRowId) {
+    private static void writeRunningRow(String quoteIdText, Id lockedRowId, String runToken) {
         RLM_Add_Products_Run__c row = new RLM_Add_Products_Run__c(
             RLM_Status__c = 'Running',
             RLM_Last_Error__c = null,
-            RLM_State_JSON__c = null
+            RLM_Run_Token__c = runToken
         );
         if (lockedRowId == null) {
             row.RLM_Quote_Id__c = quoteIdText;
