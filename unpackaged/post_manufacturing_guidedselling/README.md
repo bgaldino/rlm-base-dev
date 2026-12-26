@@ -27,7 +27,7 @@ The `mfg_guidedselling` flag, off by default, runs the last four steps of `prepa
 1. `deploy_post_manufacturing_guidedselling` deploys this bundle.
 2. `RLM_MFG_Guided_Selling` is assigned to the running user, who needs it to load the fields. Nobody else gets it, as with QuantumBit's `RLM_Guided_Selling`.
 3. `insert_mfg_guidedselling_products_data` sets the fields on 27 products ([the plan](../../datasets/sfdmu/mfg/en-US/mfg-guidedselling-products/README.md) says which and why). The values are sample data, and about half the answers [rest on a judgement](../../datasets/sfdmu/mfg/en-US/mfg-guidedselling-products/README.md#matches-that-rest-on-a-judgement).
-4. `configure_search_index` makes the fields searchable (`datasets/search_index/mfg_guidedselling.json`). The build starts the index later, in `prepare_pricing_discovery`.
+4. `configure_search_index` makes the fields searchable (`datasets/search_index/mfg_guidedselling.json`). The build rebuilds the index later, in `prepare_pricing_discovery`.
 
 The flag also needs `mfg`, whose products the questions are about, and `guidedselling`. The flag check stops a build without either.
 

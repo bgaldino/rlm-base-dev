@@ -59,10 +59,11 @@ Once the practice entry is staled, this check cannot pass, and that is the lab s
 `Price_Book_Entry_Decision_Table_v2` is one of the flow's tables and stays Stale with no refresh
 running, so after about five minutes the task exits 1 with `No refresh running (stale:
 Price_Book_Entry_Decision_Table_v2)`, while its `Search index:` lines read the build completed
-[Measured: 2026-12-19, 264, scratch, one org]. No `wait_for_org_readiness` option leaves the
-tables out. To check the index alone from then on, run
-`cci task run check_search_index_readiness --org <alias> -o strict true`, which reads no
-decision tables. It reads Ready once any build has completed since the org was created, so it
+[Measured: 2026-12-19, 264, scratch, one org]. To wait for the index
+alone from then on, run `cci task run wait_for_search_index --org <alias>`, which reads no
+decision tables and counts only a build finished after the last `rebuild_search_index` request.
+`cci task run check_search_index_readiness --org <alias> -o strict true` reads it without
+waiting. It reads Ready once any build has completed since the org was created, so it
 can't tell whether a later rebuild has finished; before staling, while the flow's rebuild may
 still be running, it reads Ready too soon after an earlier build [Measured: 2026-12-19, 264,
 scratch, one org]. On a spun org it reads either Not built in this org (the template's build

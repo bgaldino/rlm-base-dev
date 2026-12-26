@@ -10,7 +10,7 @@ A value is a question's answer, word for word. The questions and the fields ship
 
 ## Load it
 
-`insert_mfg_guidedselling_products_data` runs in `prepare_guidedselling` on the `mfg_guidedselling` flag, after the fields are deployed and `RLM_MFG_Guided_Selling` is assigned, and before the build starts the search index. In an org that already has an index, run `rebuild_search_index` after a load: guided selling reads the index.
+`insert_mfg_guidedselling_products_data` runs in `prepare_guidedselling` on the `mfg_guidedselling` flag, after the fields are deployed and `RLM_MFG_Guided_Selling` is assigned, and before the build's final index rebuild. In an org that already has an index, run `rebuild_search_index` after a load: guided selling reads the index.
 
 `mfg-pcm`, `mfg-tax`, `mfg-billing` and `mfg-dro` also write `Product2`. No field here is in their queries, and none of theirs is in this one except the key, `StockKeepingUnit`. A plan sends only the fields its query names, so no load clears another's.
 
