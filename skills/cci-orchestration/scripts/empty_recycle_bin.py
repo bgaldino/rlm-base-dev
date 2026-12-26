@@ -92,7 +92,7 @@ PURGE_CHUNK = 200  # emptyRecycleBin Id limit per call
 # [Measured: 2026-12-25, 264. MALFORMED_QUERY: for two of the objects the script finds, the same two on a bare
 # scratch org and on a full default build, and, on the bare org, for listed objects without a Recycle Bin. INVALID_FIELD
 # and INVALID_TYPE_FOR_OPERATION: only for such objects, on the bare org. INVALID_TYPE: for no listed object on the
-# bare org, and for none with a Recycle Bin on the full build; no other kind of org was measured.]
+# bare org, and for none with a Recycle Bin on the full build. It stays because no other kind of org was measured.]
 REFUSALS = {"INVALID_TYPE", "INVALID_FIELD", "INVALID_TYPE_FOR_OPERATION", "MALFORMED_QUERY"}
 TIMEOUT = 120
 

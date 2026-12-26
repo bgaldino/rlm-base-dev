@@ -93,8 +93,8 @@ Each of these is a failure with exit code 1, never an empty bin or a purge that 
 - **A purge call that does not give exactly one result for each record it was sent**: one is missing, there twice, or
   for another record. That call has failed. None of its records is counted, although some may be purged, and the
   `Stopped at` line gives the totals of the calls before it.
-- **A describe that fails, or that lists no object with a Recycle Bin.** Every org has some, so this is not an empty
-  bin, and it says nothing about the names that you gave.
+- **A describe that fails, or that lists no object with a Recycle Bin.** Every org has some, so an empty list is a
+  wrong answer, not an empty bin. Neither case says anything about the names that you gave.
 - **A count that is not a whole number of zero or more**, or fewer or more counts than objects.
 
 When a later call for the same object fails, the records that failed earlier are counted, but not named.
