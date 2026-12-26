@@ -905,13 +905,26 @@ CHECKS = [
         cmd=["python", "tests/test_aaf_tasks.py"],
         # The mfg-aaf load resolves every parent before SFDMU loads anything and reads the facts
         # back; the extraction refuses a fact without its category code. Runs the shipped plan.
-        triggers=["tests/_harness.py", "tasks/rlm_aaf_load.py", "tasks/rlm_sfdmu.py",
+        triggers=["tests/_harness.py", "tasks/rlm_aaf_load.py", "tasks/rlm_checked_load.py", "tasks/rlm_sfdmu.py",
                   "tasks/soql_utils.py", "scripts/sfdmu_id_lookups.py", "scripts/sfdmu_export.py",
                   "scripts/post_process_extraction.py", "datasets/sfdmu/mfg/en-US/mfg-aaf/",
                   # The task classes, plan path, permission set grants and forecast range are pinned.
                   "cumulusci.yml", "unpackaged/post_manufacturing_aaf/",
                   "tests/test_aaf_tasks.py"],
         deps=["cumulusci"], gating=True,
+    ),
+    dict(
+        name="mfg_rebates",
+        cmd=["python", "tests/test_rebates.py"],
+        # The job deploy leaves an equal Active job alone and puts the org's own back when a
+        # replacement fails; the load stops without that job and reads back every value.
+        triggers=["tests/_harness.py", "tasks/rlm_dpe_definition.py", "tasks/rlm_checked_load.py",
+                  "tasks/rlm_rebates_load.py", "tasks/rlm_sfdmu.py", "tasks/soql_utils.py",
+                  "scripts/sf_errors.py", "scripts/sfdmu_id_lookups.py", "scripts/sfdmu_export.py",
+                  "datasets/sfdmu/mfg/en-US/mfg-rebates/", "unpackaged/post_manufacturing_rebates/",
+                  "scripts/apex/createTestRebateJournal.apex", "cumulusci.yml",
+                  "tests/test_rebates.py"],
+        deps=["cumulusci", "PyYAML"], gating=True,
     ),
     dict(
         name="context_node_mapping_merge",

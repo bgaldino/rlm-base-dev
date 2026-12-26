@@ -79,7 +79,7 @@ def run(org, options=None, username=USER):
     capture = Capture()
     task.logger.addHandler(capture)
     error = None
-    with mock.patch.object(mod.subprocess, "run", side_effect=org.run):
+    with mock.patch.object(subprocess, "run", side_effect=org.run):
         try:
             task._run_task()
         except Exception as exc:  # noqa: BLE001

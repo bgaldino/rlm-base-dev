@@ -3,7 +3,7 @@
 > **Auto-generated** by `scripts/ai/generate_cci_reference.py` from `cumulusci.yml`.  
 > Do not edit manually — re-run the script after changing `cumulusci.yml`.
 
-**317 tasks** across **8 groups**.
+**316 tasks** across **8 groups**.
 
 **Options** lists the defaults `cumulusci.yml` sets. Every option a task takes, and which are required: `cci task info <task>`.
 
@@ -865,7 +865,7 @@
 
 ## Revenue Lifecycle Management
 
-*229 task(s)*
+*228 task(s)*
 
 ### `activate_agents`
 
@@ -1589,7 +1589,7 @@
 
 ### `create_test_rebate_journal`
 
-**Description:** Test data, in no flow: add one rebate journal (10 units, 1,000 USD, dated now) for the member of the sample program Global Incentive Program. Each run adds a journal. Needs insert_mfg_rebates_data. It does not start the calculation job; unpackaged/post_manufacturing_rebates/README.md has that command.
+**Description:** Test data, in no flow: add one rebate journal (10 units, 1,000 USD, dated now) for the member of the sample program Global Incentive Program. Each run adds a journal. Needs insert_mfg_rebates_data, loaded with the calculation job on the org. It does not start the calculation job; unpackaged/post_manufacturing_rebates/README.md has that command.
 
 **Class:** `tasks.rlm_apex_file.FileBasedAnonymousApexTask`
 
@@ -2103,26 +2103,13 @@
 
 ### `deploy_post_manufacturing_rebates`
 
-**Description:** Deploy the rebate calculation job and the rebate field mappings (unpackaged/post_manufacturing_rebates) after deploy_post_manufacturing_settings turns Rebates on and the running user holds RLM_MFG_scratch
+**Description:** Deploy the rebate field mappings, then the rebate calculation job (unpackaged/post_manufacturing_rebates). Leaves a job alone that is Active and equal to the file. Replaces one that differs; if that fails and the org's own was Active, puts it back Active. Run after deploy_post_manufacturing_settings turns Rebates on; the running user needs RLM_MFG_scratch.
 
-**Class:** `cumulusci.tasks.salesforce.Deploy`
-
-**Options:**
-
-- `path`: `unpackaged/post_manufacturing_rebates`
-
----
-
-### `deploy_post_manufacturing_rebates_inactive`
-
-**Description:** Deploy unpackaged/post_manufacturing_rebates with the rebate calculation job inactive, just before deploy_post_manufacturing_rebates activates it. The org refuses a deploy over an active job, so without this step a second run would fail.
-
-**Class:** `cumulusci.tasks.salesforce.Deploy`
+**Class:** `tasks.rlm_dpe_definition.DeployDpeBundle`
 
 **Options:**
 
 - `path`: `unpackaged/post_manufacturing_rebates`
-- `transforms`: `[{'transform': 'find_replace', 'options': {'patterns': [{'xpath': '/BatchCalcJobDefinition/status', 'replace': 'Inact...`
 
 ---
 
@@ -2892,9 +2879,9 @@
 
 ### `insert_mfg_rebates_data`
 
-**Description:** Insert manufacturing rebate data (mfg-rebates): one program with its member, payout periods, rebate type and tiers. Run after deploy_post_manufacturing_rebates, whose calculation job the rebate type names. It loads no transaction journals; see create_test_rebate_journal.
+**Description:** Insert manufacturing rebate data (mfg-rebates): one program with its member, payout periods, rebate type and tiers. Run after deploy_post_manufacturing_rebates. Stops before loading anything when the org lacks the calculation job that the rebate type names, or has two accounts named Acme or two programs of the plan's name. Then compares every value sent with the org. It loads no transaction journals; see create_test_rebate_journal.
 
-**Class:** `tasks.rlm_sfdmu.LoadSFDMUData`
+**Class:** `tasks.rlm_rebates_load.LoadRebatesData`
 
 **Options:**
 

@@ -1,9 +1,8 @@
 # Manufacturing Rebates Metadata
 
 Rebate Management metadata for the manufacturing build. With the `mfg_rebates` flag on (off by default; it needs `mfg_core` and `analytics`),
-`prepare_manufacturing` deploys it twice, first with the job inactive (`deploy_post_manufacturing_rebates_inactive`), then as it is
-(`deploy_post_manufacturing_rebates`), and loads the sample program (`insert_mfg_rebates_data`). The first deploy is for a second run: the org
-refuses a deploy over an active job.
+`prepare_manufacturing` deploys it (`deploy_post_manufacturing_rebates`, step 18) and loads the sample program (`insert_mfg_rebates_data`, step 19).
+[Running it again](#running-it-again) leaves a job alone that equals the file.
 **A new build shows a program with no calculated rebates** until you [add a journal and run the job](#calculate-rebates-for-the-sample-program).
 
 ## Contents
@@ -77,14 +76,57 @@ For a test or a demo; no build step does this. The job needs Data Pipelines ([ab
 
 Deploy this bundle before loading `datasets/sfdmu/mfg/en-US/mfg-rebates`. That plan reads the definition by its developer name and links its rebate type to it.
 
+## Running it again
+
+`deploy_post_manufacturing_rebates` deploys the four mappings on every run. What it does with the job depends on the org:
+
+| The job on the org | What the task does |
+|---|---|
+| Not there | Creates it Active, in one deploy |
+| Active and equal to the file | Nothing, and says so in the log. The job is never deactivated |
+| Inactive | Deploys the file, which activates it |
+| Active and different from the file | Logs what differs, deactivates the job with the org's own content, deploys the file as Active, and reads it back |
+
+**An edit made in the org to this job is overwritten when it differs from the file,** as with every component the build deploys. Copy the job
+under another name to change it, and point your rebate type at the copy.
+
+If replacing an Active job fails, the task puts the org's own job back Active and reads it back. Every failure of the job's deploy says what the
+org holds now. If that is not an Active job as you want it, run the task again. After a deploy the job's writeback user is the user who ran the task.
+
+The platform is the reason for the steps. An Active job takes only a change of status: a deploy that sends anything as Active is refused ("You can't
+edit an active Data Processing Engine definition"), also the same content, and a deploy that sends a changed body as Inactive succeeds, deactivates
+the job and drops the change without a message [Measured: 2026-12-26, 264, ent-mfg scratch].
+
+The load reads back too. It stops before it writes anything when the org lacks the job, or has two accounts named `Acme` or two programs named
+`Global Incentive Program`. After it, it compares every value the plan sends with the org.
+
+## Read it back
+
+Both tasks read back what they wrote and fail when it differs, except the four mappings. Nothing here is asynchronous, so there is nothing to wait for.
+
+- **The job:** the one line `"status": "Active",`. The status is in the definition's metadata, not a column.
+
+  ```bash
+  sf data query --use-tooling-api -q "SELECT Metadata FROM BatchCalcJobDefinition WHERE DeveloperName = 'RLM_MFG_Aggregate_by_Member_Rebates'" --target-org <sf_alias_or_username> --json | grep '"status": "'
+  ```
+
+- **The mappings:** the retrieved files hold every value of the four files in `ObjectHierarchyRelationship/`, with lookup fields by
+  relationship name (`Member` for `MemberId`).
+
+  ```bash
+  sf project retrieve start --metadata "ObjectHierarchyRelationship:RLM_MFG_*" --target-org <sf_alias_or_username> --target-metadata-dir <scratch_dir> --unzip
+  ```
+
+- **The load:** one row, whose `CalcObject.DeveloperName` is the job's name. With another name there, this job does not total the rebate type.
+
+  ```bash
+  sf data query -q "SELECT Name, Status, RebateProgram.Name, CalcObject.DeveloperName FROM ProgramRebateType WHERE RebateProgram.Name = 'Global Incentive Program'" --target-org <sf_alias_or_username>
+  ```
+
 ## An org that has the old names
 
-The job and the four mappings had no `RLM_MFG_` prefix at first (`Aggregate_by_Member_Rebates`, `ObjectHierarchyRelationshipOpp` and so on). On an org
-that has them, run these three in order. Nothing has to be deactivated first.
-
-```bash
-cci task run deploy_post_manufacturing_rebates_inactive --org <cci_alias>
-```
+Before this bundle reached `main`, the job and the four mappings had no `RLM_MFG_` prefix (`Aggregate_by_Member_Rebates`,
+`ObjectHierarchyRelationshipOpp` and so on). Only an org built from one of those unmerged branches has them. On such an org, run these two in order.
 
 ```bash
 cci task run deploy_post_manufacturing_rebates --org <cci_alias>
@@ -96,7 +138,8 @@ cci task run insert_mfg_rebates_data --org <cci_alias>
 
 The new job and mappings are added beside the old ones, and the load moves the rebate type `Vol Qty` to the new job. **From then on, run only the
 new job:** the old one still completes, but no longer totals anything. A rebate type of your own stays on the old job until you change its calculation job.
-The old job and mappings stay in the org. The rebates card may find both sets of mappings; that was not checked. Removing the old ones was not tried.
+The old and new mappings have the same labels: in Setup, tell them apart by developer name, which starts with `RLM_MFG_` on the new ones.
+The rebates card may find both sets; that was not checked. Removing the old job and mappings was not run.
 
 ## Writeback user
 
@@ -108,17 +151,20 @@ again, `sonicEnabled` was turned on, and the job ran for the same user, who then
 
 ## Checked on an org
 
-On a Release 264 scratch org built with the manufacturing data and the Badger brand (2026-12-25):
+On Release 264 scratch orgs built with the manufacturing data (2026-12-25, or as dated):
 
 - **Deploy:** the definition is Active and every value in the files is there. The org adds defaults, and it returns lookup fields by relationship name (`Member` for `MemberId`). It also filled in `parentRelationshipFieldName` as `SalesAgreement` on the sales agreement mapping, which leaves that value out.
-- **First run on an org without the job** (a second scratch org): the three steps ran through `prepare_manufacturing`. The first deploy created the
-  job Inactive, the second made it Active under the same Id. The same three steps then ran again with the job Active, and passed.
-- **Beside the old names** (a third scratch org): the platform accepted the new job and a second mapping for the same objects. The rebate type kept its
+- **The job's deploy, each case** (2026-12-26): created Active in one deploy on an org without it; left alone, with the same last modified date, when
+  equal; replaced after an edit in the org (Active, Inactive, Active, same Id, about 15 seconds); activated when it was Inactive. With a file that
+  the org refuses, the task failed and the org's edited job was Active again.
+- **The load's checks** (2026-12-26): refused without the job, and with a second account named `Acme`; nothing was loaded either time. One tier's value,
+  changed on the org before the comparison, was reported.
+- **Both steps through `prepare_manufacturing`, after account forecasting** (2026-12-26, `mfg_aaf` and `mfg_rebates` on, the job already on the org): passed twice,
+  and the job stayed Active throughout. The rebate member is on the one `Acme`, which the forecast load had created, and the forecast's 200 facts were unchanged.
+- **Beside the old names:** the platform accepted the new job and a second mapping for the same objects. The rebate type kept its
   Id and moved to the new job, which updated the existing total. The old job, run once more, completed and changed nothing.
-- **With account forecasting in the same run** (`mfg_aaf` and `mfg_rebates` on; a fourth scratch org, without the job): the forecasting steps and then
-  these three passed, twice. The rebate member is on the one `Acme`, which the forecast load had created, and the forecast's 200 facts were unchanged.
-- **Second run:** the plain deploy over the active job was refused ("You can't edit an active Data Processing Engine definition"). With the inactive deploy before it, both succeeded, twice in a row; the job kept its Id and ended Active.
-- **Job:** with one journal, it wrote one aggregate for `Acme`, `Vol Qty` and `FQ4 FY 2026`, with 10 units and an amount of 1,000. After a second journal, the next run updated the same record to 20 and 2,000.
+- **Job:** with one journal, it wrote one aggregate for `Acme`, `Vol Qty` and `FQ4 FY 2026`, with 10 units and an amount of 1,000. After a second journal, the next run updated the same record to 20 and 2,000. The job reads the day of `ActivityDate` in GMT: a
+  journal of 2027-01-01 03:00 GMT, still 2026 in the org's time zone, was counted in `FQ1 FY 2027`.
 - The job totals transactions. It does not work out what is paid, and it created no `RebatePayment`.
 
 Not checked yet:

@@ -492,6 +492,8 @@ tasks:
 |--------|---------|---------|
 | `rlm_aaf_load.py` | `LoadAAFData` | Loads mfg-aaf: resolves the parent records first, compares every value it sent with the org after |
 | | `ExtractAAFData` | Extracts mfg-aaf; stops when there are no facts or one has no category code |
+| `rlm_checked_load.py` | `CheckedLoadSFDMUData` | Base for a load that stops first on a missing or doubled name, and compares every value it sent with the org after |
+| `rlm_rebates_load.py` | `LoadRebatesData` | Loads mfg-rebates with those checks: stops when the calculation job is not on the org |
 | `rlm_sfdmu.py` | `LoadSFDMUData`, `ExtractSFDMUData`, `DeleteSFDMUData`, `TestSFDMUIdempotency` | SFDMU data operations |
 | `rlm_extend_stdctx.py` | `ExtendStandardContext` | Extend standard context definitions |
 | `rlm_context_service.py` | `ManageContextDefinition` | Context definition management via Connect API |
@@ -542,6 +544,7 @@ tasks:
 | `rlm_expression_set_connect.py` | `ExportExpressionSet`, `ApplyExpressionSetOverlay`, `ImportExpressionSet`, `DeleteExpressionSet`, `ValidateExpressionSet` | Expression set export, overlay, import, delete and validation via the BRE Connect API (`expression_set_schema.py` holds the validation types) |
 | `rlm_activate_agents.py`, `rlm_deactivate_agents.py`, `rlm_publish_agents.py`, `rlm_test_agents.py`, `rlm_agents_common.py` | `ActivateAgents`, `DeactivateAgents`, `PublishAgents`, `TestAgents` | Agentforce agent publish, activate, deactivate and CLI Testing Center runs through `sf agent`; `rlm_agents_common.py` holds the shared discovery and JSON-envelope helpers |
 | `rlm_activate_rates.py` | `ActivateRateCardEntries` | Activate rate card entries |
+| `rlm_dpe_definition.py` | `DpeDefinitionTask`, `DeployDpeBundle` | Base for a task that changes a Data Processing Engine definition, and the deploy of a bundle that holds one: leaves an equal Active job alone, replaces a different one, puts the org's own back if that fails |
 | `rlm_patch_liable_summary_dpe.py` | `PatchLiableSummaryDpe` | Patch the org's `Create_Liable_Summary_v4` overage expression (deactivate, deploy, reactivate, read back) |
 | `rlm_configure_core_pricing_setup.py`, `rlm_configure_product_discovery_settings.py` | `ConfigureCorePricingSetup`, `ConfigureProductDiscoverySettings` | Robot wrappers for the Pricing Setup default procedure and the Product Discovery default catalog |
 | `rlm_configure_search_index.py`, `rlm_rebuild_search_index.py` | `ConfigureSearchIndex`, `RebuildSearchIndex`, `CheckSearchIndexReadiness` | PCM search index configure, rebuild and readiness check via the Connect API |

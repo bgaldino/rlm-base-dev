@@ -530,9 +530,8 @@ Deploy the manufacturing core on the mfg_core flag: settings, then fields, Apex 
 15. **task** `deploy_post_manufacturing_aaf_dim_source`  `when: project_config.project__custom__mfg_aaf`
 16. **task** `deploy_post_manufacturing_aaf_forecast_set`  `when: project_config.project__custom__mfg_aaf`
 17. **task** `insert_mfg_aaf_data`  `when: project_config.project__custom__mfg_aaf and project_config.project__custom__mfg`
-18. **task** `deploy_post_manufacturing_rebates_inactive`  `when: project_config.project__custom__mfg_rebates`
-19. **task** `deploy_post_manufacturing_rebates`  `when: project_config.project__custom__mfg_rebates`
-20. **task** `insert_mfg_rebates_data`  `when: project_config.project__custom__mfg_rebates`
+18. **task** `deploy_post_manufacturing_rebates`  `when: project_config.project__custom__mfg_rebates`
+19. **task** `insert_mfg_rebates_data`  `when: project_config.project__custom__mfg_rebates`
 
 ---
 

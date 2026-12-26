@@ -49,7 +49,7 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 | `mfg_aaf` | `False` | 6 flow step(s) |
 | `mfg_core` | `False` | 6 flow step(s) |
 | `mfg_docgen` | `False` | 3 flow step(s) |
-| `mfg_rebates` | `False` | 3 flow step(s) |
+| `mfg_rebates` | `False` | 2 flow step(s) |
 | `payments` | `True` | 6 flow step(s) |
 | `pde` | `False` | — |
 | `personas` | `True` | 13 flow step(s) |
@@ -362,9 +362,8 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 
 ### `mfg_rebates` (default: `False`)
 
-- `prepare_manufacturing` step 18 → `deploy_post_manufacturing_rebates_inactive`
-- `prepare_manufacturing` step 19 → `deploy_post_manufacturing_rebates`
-- `prepare_manufacturing` step 20 → `insert_mfg_rebates_data`
+- `prepare_manufacturing` step 18 → `deploy_post_manufacturing_rebates`
+- `prepare_manufacturing` step 19 → `insert_mfg_rebates_data`
 
 ### `payments` (default: `True`)
 

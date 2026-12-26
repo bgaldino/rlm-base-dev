@@ -2353,9 +2353,11 @@ tasks:
     group: Revenue Lifecycle Management
     description: >
       Insert manufacturing rebate data (mfg-rebates): one program with its member, payout periods, rebate type
-      and tiers. Run after deploy_post_manufacturing_rebates, whose calculation job the rebate type names.
-      It loads no transaction journals; see create_test_rebate_journal.
-    class_path: tasks.rlm_sfdmu.LoadSFDMUData
+      and tiers. Run after deploy_post_manufacturing_rebates. Stops before loading anything when the org lacks the
+      calculation job that the rebate type names, or has two accounts named Acme or two programs of the plan's
+      name. Then compares every value sent with the org. It loads no transaction journals; see
+      create_test_rebate_journal.
+    class_path: tasks.rlm_rebates_load.LoadRebatesData
     options:
       pathtoexportjson: *mfg_rebates_dataset
 
@@ -2579,32 +2581,21 @@ tasks:
 
   deploy_post_manufacturing_rebates:
     group: Revenue Lifecycle Management
-    description: Deploy the rebate calculation job and the rebate field mappings (unpackaged/post_manufacturing_rebates) after deploy_post_manufacturing_settings turns Rebates on and the running user holds RLM_MFG_scratch
-    class_path: cumulusci.tasks.salesforce.Deploy
-    options:
-      path: unpackaged/post_manufacturing_rebates
-
-  deploy_post_manufacturing_rebates_inactive:
-    group: Revenue Lifecycle Management
     description: >
-      Deploy unpackaged/post_manufacturing_rebates with the rebate calculation job inactive, just before
-      deploy_post_manufacturing_rebates activates it. The org refuses a deploy over an active job, so
-      without this step a second run would fail.
-    class_path: cumulusci.tasks.salesforce.Deploy
+      Deploy the rebate field mappings, then the rebate calculation job (unpackaged/post_manufacturing_rebates).
+      Leaves a job alone that is Active and equal to the file. Replaces one that differs; if that fails and the org's own was
+      Active, puts it back Active. Run after deploy_post_manufacturing_settings turns Rebates on; the running user needs
+      RLM_MFG_scratch.
+    class_path: tasks.rlm_dpe_definition.DeployDpeBundle
     options:
       path: unpackaged/post_manufacturing_rebates
-      transforms:
-        - transform: find_replace
-          options:
-            patterns:
-              - xpath: /BatchCalcJobDefinition/status
-                replace: Inactive
 
   create_test_rebate_journal:
     group: Revenue Lifecycle Management
     description: >
       Test data, in no flow: add one rebate journal (10 units, 1,000 USD, dated now) for the member of the
-      sample program Global Incentive Program. Each run adds a journal. Needs insert_mfg_rebates_data. It does
+      sample program Global Incentive Program. Each run adds a journal. Needs insert_mfg_rebates_data, loaded with
+      the calculation job on the org. It does
       not start the calculation job; unpackaged/post_manufacturing_rebates/README.md has that command.
     class_path: tasks.rlm_apex_file.FileBasedAnonymousApexTask
     options:
@@ -4755,14 +4746,10 @@ flows:
         task: insert_mfg_aaf_data
         when: project_config.project__custom__mfg_aaf and project_config.project__custom__mfg
       18:
-        # For a second run: the org refuses a deploy over an active job, and step 19 leaves it active.
-        task: deploy_post_manufacturing_rebates_inactive
-        when: project_config.project__custom__mfg_rebates
-      19:
         task: deploy_post_manufacturing_rebates
         when: project_config.project__custom__mfg_rebates
-      20:
-        # After step 19: the rebate type looks up the job that step deploys.
+      19:
+        # After step 18: the rebate type looks up the job that step deploys.
         task: insert_mfg_rebates_data
         when: project_config.project__custom__mfg_rebates
 

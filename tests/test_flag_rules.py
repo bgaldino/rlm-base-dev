@@ -322,7 +322,7 @@ class Wiring(unittest.TestCase):
                          ["$project_config.project__custom__index_and_search"])
 
     def test_rebates_add_their_own_steps_last_and_change_no_other_build(self):
-        own = ["deploy_post_manufacturing_rebates_inactive", "deploy_post_manufacturing_rebates", "insert_mfg_rebates_data"]
+        own = ["deploy_post_manufacturing_rebates", "insert_mfg_rebates_data"]
 
         def build(**flags):
             return [(task, options) for task, when, options in steps() if runs(when, {**CUSTOM, **flags})]
@@ -342,18 +342,10 @@ class Wiring(unittest.TestCase):
             self.assertLess(order.index(task), order.index(own[0]), task)
         both = [task for task, _ in build(mfg=True, mfg_core=True, mfg_aaf=True, mfg_rebates=True)]
         self.assertLess(both.index("insert_mfg_aaf_data"), both.index(own[0]), "forecasting creates the account")
-        self.assertEqual(both[both.index(own[0]):][:3], own)
+        self.assertEqual(both[both.index(own[0]):][:2], own)
         last = max(i for i, (task, options) in enumerate(build(mfg=True, mfg_core=True, mfg_rebates=True))
                    if options.get("access_set") == "mfg_core_groups")
         self.assertLess(last, order.index(own[0]), "the running user needs the rebate objects")
-        # The org refuses a deploy over an active job: the first deploy sets the same bundle's job inactive.
-        first, second = (CCI["tasks"][task]["options"] for task in own[:2])
-        self.assertEqual(first["path"], second["path"])
-        [transform] = first["transforms"]
-        self.assertEqual(transform["options"]["patterns"], [{"xpath": "/BatchCalcJobDefinition/status", "replace": "Inactive"}])
-        [job] = (REPO / second["path"]).rglob("*.batchCalcJobDefinition-meta.xml")
-        self.assertIn("<status>Active</status>", job.read_text())
-        self.assertNotIn("transforms", second)
         self.assertNotIn("create_test_rebate_journal", {task for task, _, _ in steps()}, "test data, run by hand")
 
     def test_rebates_need_the_core_and_analytics(self):

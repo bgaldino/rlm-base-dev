@@ -45,7 +45,12 @@ deploys the calculation job the rebate type looks up. The [set's README](../../R
 
 **The account.** Like [`mfg-aaf`](../mfg-aaf/README.md), this plan matches `Acme` by name: it creates the account, with only a name, when the
 org has none, and uses the org's own when it has one. In a build with both flags on, `mfg-aaf` loads first and creates it, and
-this plan uses the same one. If an org already has two accounts named `Acme`, `mfg-aaf` stops, but this plan does not: rename one first.
+this plan uses the same one. If an org already has two accounts named `Acme`, both loads stop: rename one first.
+
+**What the load checks.** It stops before writing anything when the org has two accounts named `Acme` or two programs named
+`Global Incentive Program`, or lacks the calculation job. Without the job, the org would refuse the rebate type with only "This is a
+required field", after the program and its periods were written [Measured: 2026-12-26, 264, an existing rebate type]. After loading, it compares every value the plan sends with the org, and fails on a
+difference. A run with `-o simulation true` skips the comparison.
 
 **The program has no calculated rebates after a load.** The plan holds no transaction journals, because they are transactions and not
 setup. To see a calculated total, [add a test journal and run the job](../../../../../unpackaged/post_manufacturing_rebates/README.md#calculate-rebates-for-the-sample-program).
