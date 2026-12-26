@@ -227,11 +227,11 @@ def retoggle_odt(odt_id, target_org):
         subprocess.run(cmd, shell=True, capture_output=True, text=True)
 ```
 
-The cache is also an access trap. A cold mapper is loaded as the generating user, and a user without
-Omnistudio runtime access gets a Success with an empty PDF. Editing the mapper record drops the cache, so
-after editing it (a re-toggle is an edit), generate as the target persona before any admin run
-([quote-line-attributes-and-rep-access.md](quote-line-attributes-and-rep-access.md)) [Measured: 2026-11-30,
-264, fresh default scratch build].
+The cache is also a trap for personas. After a mapper record is saved, even unchanged, a persona's document can
+come back with no values and status Success until an administrator has generated once [Measured: 2026-12-26, 264,
+Enterprise scratch build]. So after editing a mapper (a re-toggle is an edit), generate as the target persona before
+any administrator does, then generate once as an administrator. The cause is not known:
+[When the first document is empty](quote-line-attributes-and-rep-access.md#when-the-first-document-is-empty).
 
 ---
 

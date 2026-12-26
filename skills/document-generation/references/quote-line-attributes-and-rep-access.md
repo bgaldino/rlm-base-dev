@@ -59,17 +59,45 @@ Several access layers apply. The shipped seeded rep lacks the first two for the 
 | Every generation fails: "contentVersion ... user does not have access" | The rep can't read the template's `ContentDocument` | Share it with the rep, or add the rep to the library that holds it. Sharing one template's document turned three failures into three successes; the shipped-template control failed the same way until shared |
 | Generation succeeds but a field prints blank, no error | No field-level security on a printed field | Grant read on every printed field in a permission set. Granting it gave full parity with the admin's output |
 | `DocumentTemplate` not visible, or `DocGenRuntimeUser` can't be granted | The separately licensed DocGen set is missing | See Runtime permissions in [SKILL.md](../SKILL.md) |
-| Generation reports Success but the PDF is empty (the template frame only), no error | The data mapper's definition was not cached, and the user can't read `OmniDataTransform` and `OmniDataTransformItem` (no Omnistudio runtime access) [Measured: 2026-11-30, 264, fresh default scratch build] | Assign the Omnistudio User permission set (`OmniStudioExecution`) and its licence. See the cold-cache note below |
-
-Cold data-mapper cache [Measured: 2026-11-30, 264, fresh default scratch build]. When a data mapper's
-definition is not cached, server-side generation loads `OmniDataTransform` and `OmniDataTransformItem` as the
-generating user. A user without Omnistudio runtime access then gets a Success with an empty PDF instead of an
-error. Any earlier run by a user who can read those objects, such as an admin, warms the cache and hides the
-gap. Editing the data mapper record drops the cache. To test a persona's access, edit the data mapper record
-and generate as the persona before any admin run. A persona that passed on a warm cache has not been tested.
+| Generation reports Success but the document is empty (the template frame only), no error, while an administrator's is full | The data mapper's definition was not cached. What the persona lacks is not known | No access fix is known for a sales rep. Workaround: an administrator generates once. See [When the first document is empty](#when-the-first-document-is-empty) |
 
 Which library membership a persona should hold is [Open: add the rep to the library holding the template, then generate as that rep and confirm no content-access error].
 Child row order can vary between runs of the same quote [Open: generate the same quote three times and diff the child row order].
+
+### When the first document is empty
+
+A persona's first document from a template that uses data mappers can come back with no values, with status
+Success and no error, until an administrator has generated once from a template that uses the same mappers.
+
+**What was seen**
+
+- On an org where nobody had generated a document, the build's sales rep got an empty document twice in a row from the
+  shipped sales proposal. An administrator's document of the same quote was full, and so was the rep's next one. The
+  administrator's run did not help a second template that uses other mappers: that one stayed empty for the rep until an
+  administrator had generated from it too [Measured: 2026-12-26, 264, Enterprise scratch build].
+- The Context Service template `RLM_QuoteProposal_CS` uses no data mapper, and the rep's first document from it had its
+  values (same run).
+- Saving the mapper records, even unchanged, brings the empty document back (same run). Editing the Extract mapper's
+  description did the same for invoice documents [Measured: 2026-11-30, 264, fresh default scratch build]. The
+  administrator's run is taken to cache the mapper's definition, and the save to drop it `[inferred]`.
+
+**The cause is not known.** Access that was tried, each time after a mapper record had been saved:
+
+| Access added | Persona and mappers | First document |
+|---|---|---|
+| Omnistudio User (`OmniStudioExecution`) with its licence | billing persona, invoice mappers, UI button | full, twice [Measured: 2026-11-30, 264, fresh default scratch build] |
+| the same | sales rep, quote mappers, request through the API | **empty**, four times [Measured: 2026-12-26, 264, Enterprise scratch build] |
+| the same, and Read on both mapper records | sales rep, quote mappers, request through the API | **empty**, one run [Measured: 2026-12-26, 264, Enterprise scratch build] |
+
+The two personas also differ in their other permission sets and in how the document was requested, and which difference
+matters is not known [Open: as a sales rep holding Omnistudio User, generate from the UI button just after a mapper is saved].
+
+**Workaround, not a fix:** after the build, and after any mapper is saved, an administrator generates one document from
+a template of each mapper pair. Whether the cache also expires by itself was not measured, so a persona can meet the
+empty document again. `RLM_QuoteProposal_CS` avoids it for quotes.
+
+**Testing a persona:** save the mapper records, then generate as the persona before any administrator does. A persona
+that passed after an administrator's run has not been tested. Read the document, not the status.
 
 ## Blank paragraphs and locked sections
 
