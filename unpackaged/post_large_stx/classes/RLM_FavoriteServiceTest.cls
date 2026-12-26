@@ -609,8 +609,11 @@ private class RLM_FavoriteServiceTest {
         );
     }
 
+    // Favorite rows are custom metadata, which a test cannot insert, and none ship with
+    // these classes; these two tests check the JSON parses and, once Favorites are
+    // seeded, that each option carries its keys.
     @IsTest
-    static void getActiveFavoritesReturnsJsonArray() {
+    static void getActiveFavoritesReturnsParseableOptions() {
         List<Object> favorites = (List<Object>) JSON.deserializeUntyped(
             RLM_FavoriteService.getActiveFavorites()
         );
@@ -623,7 +626,7 @@ private class RLM_FavoriteServiceTest {
     }
 
     @IsTest
-    static void getActiveProductSetsReturnsJsonArray() {
+    static void getActiveProductSetsReturnsParseableOptions() {
         List<Object> productSets = (List<Object>) JSON.deserializeUntyped(
             RLM_FavoriteService.getActiveProductSets()
         );

@@ -10,12 +10,29 @@ private class DemoInvocableActionTest {
     }
 
     @IsTest
-    static void invalidInputDoesNothing() {
-        DemoInvocableAction.Input input = new DemoInvocableAction.Input();
-        input.headerId = null;
-        input.targetCount = 5000;
+    static void invalidInputIsRefusedBeforeAnyRun() {
+        Map<String, String> expectedByCase = new Map<String, String>{
+            'blank|5000' => 'valid quote Id',
+            '0Q0000000000006CAA|0' => 'between 1 and 5000',
+            '0Q0000000000006CAA|5001' => 'between 1 and 5000',
+            '0Q0000000000006CAA|null' => 'between 1 and 5000'
+        };
         Test.startTest();
-        DemoInvocableAction.addProducts(new List<DemoInvocableAction.Input>{ input });
+        for (String key : expectedByCase.keySet()) {
+            List<String> parts = key.split('\\|');
+            DemoInvocableAction.Input input = new DemoInvocableAction.Input();
+            input.headerId = parts[0] == 'blank' ? '' : parts[0];
+            input.targetCount = parts[1] == 'null' ? null : Integer.valueOf(parts[1]);
+            try {
+                DemoInvocableAction.addProducts(new List<DemoInvocableAction.Input>{ input });
+                System.assert(false, 'Expected ' + key + ' to be refused.');
+            } catch (RLM_FavoriteService.FavoriteConfigurationException expected) {
+                System.assert(
+                    expected.getMessage().contains(expectedByCase.get(key)),
+                    key + ': ' + expected.getMessage()
+                );
+            }
+        }
         System.assertEquals(0, Limits.getQueueableJobs());
         Test.stopTest();
         System.assertEquals(0, [SELECT COUNT() FROM Add_Products_Run__c]);
@@ -23,17 +40,54 @@ private class DemoInvocableActionTest {
 
     @IsTest
     static void synchronousFailureIsSurfacedToFlow() {
+        // A recipe that resolves, so the failure comes from the missing quote and not from
+        // a missing Favorite.
+        RLM_FavoriteService.Recipe recipe = new RLM_FavoriteService.Recipe();
+        recipe.priceBookId = '01s000000000001AAA';
+        recipe.currencyCode = 'USD';
+        RLM_FavoriteService.SingleRule single = new RLM_FavoriteService.SingleRule();
+        single.pbeId = '01u000000000001AAA';
+        single.sellingModel = 'OneTime';
+        recipe.singleProducts = new List<RLM_FavoriteService.SingleRule>{ single };
+        RLM_FavoriteService.recipeOverrides.put('FlowFailureTest', recipe);
+
         String missingQuoteId = '0Q0000000000001CAA';
         DemoInvocableAction.Input input = new DemoInvocableAction.Input();
         input.headerId = missingQuoteId;
         input.targetCount = 1;
+        input.favoriteDeveloperName = 'FlowFailureTest';
 
         try {
             DemoInvocableAction.addProducts(new List<DemoInvocableAction.Input>{ input });
             System.assert(false, 'Expected quote validation to fail.');
         } catch (RLM_FavoriteService.FavoriteConfigurationException expected) {
-            System.assert(String.isNotBlank(expected.getMessage()));
+            System.assert(expected.getMessage().contains('Unable to read this quote'), expected.getMessage());
         }
+        Add_Products_Run__c run = [
+            SELECT Status__c, Last_Error__c
+            FROM Add_Products_Run__c
+            WHERE Quote_Id__c = :missingQuoteId
+        ];
+        System.assertEquals('Failed', run.Status__c);
+        System.assert(run.Last_Error__c.contains('Unable to read this quote'));
+    }
+
+    @IsTest
+    static void unfinishedQueueableRunIsMarkedFailed() {
+        String quoteIdText = '0Q0000000000007CAA';
+        insert new Add_Products_Run__c(Quote_Id__c = quoteIdText, Status__c = 'Running');
+
+        DemoInvocableAction.markUnfinishedRunFailed(Id.valueOf(quoteIdText));
+        DemoInvocableAction.markUnfinishedRunFailed(null);
+
+        Add_Products_Run__c row = [
+            SELECT Status__c, Last_Error__c
+            FROM Add_Products_Run__c
+            WHERE Quote_Id__c = :quoteIdText
+        ];
+        System.assertEquals('Failed', row.Status__c);
+        System.assert(row.Last_Error__c.startsWith('Add Products failed.'));
+        System.assertEquals(1, [SELECT COUNT() FROM Add_Products_Run__c]);
     }
 
     @IsTest

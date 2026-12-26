@@ -2,6 +2,8 @@ public with sharing class DemoInvocableAction {
     private static final Integer RUN_STALE_MINUTES = 30;
     private static final String ADD_PRODUCTS_FAILED_MESSAGE =
         'Add Products failed. Ask an administrator to check the debug log.';
+    private static final String ALREADY_RUNNING_MESSAGE =
+        'A Favorite is already running on this quote. Wait for it to finish, then run it again.';
 
     public class Input {
         @InvocableVariable(required=true)
@@ -36,13 +38,11 @@ public with sharing class DemoInvocableAction {
             );
         }
         Input in0 = inputs[0];
-        if (String.isBlank(in0.headerId) || in0.targetCount == null || in0.targetCount <= 0) {
-            return;
-        }
         Id quoteId = parseQuoteId(in0.headerId);
         if (quoteId == null) {
             throw new RLM_FavoriteService.FavoriteConfigurationException('A valid quote Id is required.');
         }
+        RLM_FavoriteService.validateRequestedCount(in0.targetCount);
         beginRun(quoteId);
         runAddProductsSync(in0, true);
     }
@@ -52,23 +52,21 @@ public with sharing class DemoInvocableAction {
      */
     @AuraEnabled
     public static void kickoffAddProductsAsync(Id quoteId, Integer targetCount, Integer startLineCount, Boolean showTimerBanner) {
-        kickoffAddProductsAsync(quoteId, targetCount, startLineCount, showTimerBanner, RLM_FavoriteService.DEFAULT_FAVORITE);
+        kickoffFavoriteAsync(quoteId, targetCount, startLineCount, showTimerBanner, RLM_FavoriteService.DEFAULT_FAVORITE);
     }
 
-    public static void kickoffAddProductsAsync(
+    public static void kickoffFavoriteAsync(
         Id quoteId,
         Integer targetCount,
         Integer startLineCount,
         Boolean showTimerBanner,
         String favoriteDeveloperName
     ) {
-        if (quoteId == null || targetCount == null || targetCount <= 0) {
-            throw handled('quoteId and targetCount are required.');
-        }
-        if (targetCount > RLM_FavoriteService.MAX_COUNT) {
-            throw handled('Favorite count must be between 1 and ' + RLM_FavoriteService.MAX_COUNT + '.');
+        if (quoteId == null) {
+            throw handled('A valid quote Id is required.');
         }
         try {
+            RLM_FavoriteService.validateRequestedCount(targetCount);
             RLM_FavoriteService.ValidationContext context =
                 RLM_FavoriteService.validateForQuote(quoteId, favoriteDeveloperName);
             RLM_FavoriteService.assertCapacity(context, targetCount);
@@ -114,7 +112,50 @@ public with sharing class DemoInvocableAction {
         }
 
         public void execute(QueueableContext context) {
+            System.attachFinalizer(new AddProductsFinalizer(payload == null ? null : payload.headerId));
             runAddProductsSync(payload, false);
+        }
+    }
+
+    /**
+     * A governor limit (CPU, heap) ends the job without reaching the catch in
+     * runAddProductsSync, which would leave the run marked Running until it goes stale.
+     * The finalizer runs after the job ends and marks such a run Failed.
+     */
+    public class AddProductsFinalizer implements Finalizer {
+        private final String headerId;
+
+        public AddProductsFinalizer(String headerId) {
+            this.headerId = headerId;
+        }
+
+        public void execute(FinalizerContext context) {
+            if (context.getResult() == ParentJobResult.SUCCESS) {
+                return;
+            }
+            System.debug(LoggingLevel.ERROR, 'Add Products job ended before it finished: ' + context.getException());
+            markUnfinishedRunFailed(parseQuoteId(headerId));
+        }
+    }
+
+    @TestVisible
+    private static void markUnfinishedRunFailed(Id quoteId) {
+        if (quoteId == null) {
+            return;
+        }
+        try {
+            QuoteSessionTimerSeedService.clearSeed(quoteId);
+        } catch (Exception ignored) {
+            System.debug(LoggingLevel.WARN, 'Unable to clear the timer seed of an unfinished run: ' + ignored.getMessage());
+        }
+        try {
+            upsert as user new Add_Products_Run__c(
+                Quote_Id__c = String.valueOf(quoteId),
+                Status__c = 'Failed',
+                Last_Error__c = ADD_PRODUCTS_FAILED_MESSAGE
+            ) Quote_Id__c;
+        } catch (Exception ignored) {
+            System.debug(LoggingLevel.WARN, 'Unable to mark an unfinished run Failed: ' + ignored.getMessage());
         }
     }
 
@@ -188,12 +229,8 @@ public with sharing class DemoInvocableAction {
     }
 
     private static void runAddProductsSyncUnsafe(Input in0) {
-        Integer target = in0.targetCount;
-        if (target == null || String.isBlank(in0.headerId)) {
-            return;
-        }
-
-        target = Math.max(1, Math.min(target, RLM_FavoriteService.MAX_COUNT));
+        Integer target = in0 == null ? null : in0.targetCount;
+        RLM_FavoriteService.validateRequestedCount(target);
 
         Id quoteId = parseQuoteId(in0.headerId);
         if (quoteId == null) {
@@ -275,9 +312,12 @@ public with sharing class DemoInvocableAction {
     /**
      * Marks this quote's run as Running, or refuses when another run started in the last
      * RUN_STALE_MINUTES minutes: two requests at once would each pass the line-limit check
-     * against the same line count. The row is upserted, not deleted: the object is Public
-     * Read/Write, so any user who can run a Favorite can edit a row another user's run left
-     * behind, but only its owner could delete it. A row with no status means no run.
+     * against the same line count. FOR UPDATE makes a second request wait until the first
+     * commits, so it sees Running; on a quote with no row yet, the unique Quote_Id__c makes
+     * the second insert fail, which is reported the same way. The row is upserted, not
+     * deleted: the object is Public Read/Write, so any user who can run a Favorite can edit
+     * a row another user's run left behind, but only its owner could delete it. A row with
+     * no status means no run.
      */
     @TestVisible
     private static void beginRun(Id quoteId) {
@@ -289,11 +329,10 @@ public with sharing class DemoInvocableAction {
                 FROM Add_Products_Run__c
                 WHERE Quote_Id__c = :quoteIdText
                 WITH USER_MODE
+                FOR UPDATE
             ]) {
                 if (row.Status__c == 'Running' && row.LastModifiedDate > cutoff) {
-                    throw new RLM_FavoriteService.FavoriteConfigurationException(
-                        'A Favorite is already running on this quote. Wait for it to finish, then run it again.'
-                    );
+                    throw new RLM_FavoriteService.FavoriteConfigurationException(ALREADY_RUNNING_MESSAGE);
                 }
             }
             upsert as user new Add_Products_Run__c(
@@ -304,6 +343,12 @@ public with sharing class DemoInvocableAction {
             ) Quote_Id__c;
         } catch (RLM_FavoriteService.FavoriteConfigurationException e) {
             throw e;
+        } catch (DmlException e) {
+            if (e.getDmlType(0) == StatusCode.DUPLICATE_VALUE) {
+                throw new RLM_FavoriteService.FavoriteConfigurationException(ALREADY_RUNNING_MESSAGE);
+            }
+            System.debug(LoggingLevel.ERROR, 'Unable to record the run state: ' + e.getMessage());
+            throw new RLM_FavoriteService.FavoriteConfigurationException(ADD_PRODUCTS_FAILED_MESSAGE);
         } catch (Exception e) {
             System.debug(LoggingLevel.ERROR, 'Unable to record the run state: ' + e.getMessage());
             throw new RLM_FavoriteService.FavoriteConfigurationException(ADD_PRODUCTS_FAILED_MESSAGE);

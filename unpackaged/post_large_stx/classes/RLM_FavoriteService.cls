@@ -252,6 +252,7 @@ public with sharing class RLM_FavoriteService {
         if (quoteRow.Pricebook2Id != null) {
             return;
         }
+        assertCanEdit(quoteId);
 
         Integer persistedLines = [
             SELECT COUNT()
@@ -404,20 +405,7 @@ public with sharing class RLM_FavoriteService {
             throw new FavoriteConfigurationException('Unable to read this quote. Check that you can view it, then run the Favorite again.');
         }
 
-        // The platform save that adds the lines runs with full access rights, so confirm
-        // the running user may edit this quote; read access alone is not enough.
-        // UserRecordAccess answers for the running user and takes no USER_MODE clause.
-        List<UserRecordAccess> access = [
-            SELECT HasEditAccess
-            FROM UserRecordAccess
-            WHERE UserId = :UserInfo.getUserId() AND RecordId = :quoteId
-            LIMIT 1
-        ];
-        if (access.isEmpty() || access[0].HasEditAccess != true) {
-            throw new FavoriteConfigurationException(
-                'You need edit access to this quote to add Favorite products.'
-            );
-        }
+        assertCanEdit(quoteId);
 
         if (String.isBlank(recipe.priceBookId) || String.valueOf(quoteRow.Pricebook2Id) != recipe.priceBookId) {
             throw new FavoriteConfigurationException(
@@ -448,6 +436,25 @@ public with sharing class RLM_FavoriteService {
         result.isLargeDeal =
             quoteFields.containsKey('IsLargeDeal') && quoteRow.get('IsLargeDeal') == true;
         return result;
+    }
+
+    /**
+     * The platform save that adds the lines runs with full access rights, so confirm the
+     * running user may edit this quote; read access alone is not enough.
+     * UserRecordAccess answers for the running user and takes no USER_MODE clause.
+     */
+    private static void assertCanEdit(Id quoteId) {
+        List<UserRecordAccess> access = [
+            SELECT HasEditAccess
+            FROM UserRecordAccess
+            WHERE UserId = :UserInfo.getUserId() AND RecordId = :quoteId
+            LIMIT 1
+        ];
+        if (access.isEmpty() || access[0].HasEditAccess != true) {
+            throw new FavoriteConfigurationException(
+                'You need edit access to this quote to add Favorite products.'
+            );
+        }
     }
 
     public static Recipe resolveRecipe(String favoriteDeveloperName) {
@@ -749,7 +756,7 @@ public with sharing class RLM_FavoriteService {
         );
     }
 
-    private static void validateRequestedCount(Integer targetCount) {
+    public static void validateRequestedCount(Integer targetCount) {
         if (targetCount == null || targetCount < MIN_COUNT || targetCount > MAX_COUNT) {
             throw new FavoriteConfigurationException('Favorite count must be between 1 and 5000.');
         }
