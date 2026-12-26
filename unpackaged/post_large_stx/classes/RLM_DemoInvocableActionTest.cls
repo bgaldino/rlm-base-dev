@@ -151,8 +151,11 @@ private class RLM_DemoInvocableActionTest {
     @IsTest
     static void beginRunCreatesTheFirstRunRow() {
         String quoteIdText = '0Q0000000000006CAA';
+        User runner = runnerWithRunAccess();
 
-        RLM_DemoInvocableAction.beginRun(Id.valueOf(quoteIdText));
+        System.runAs(runner) {
+            RLM_DemoInvocableAction.beginRun(Id.valueOf(quoteIdText));
+        }
 
         RLM_Add_Products_Run__c row = [
             SELECT Status__c, Last_Error__c, State_JSON__c
