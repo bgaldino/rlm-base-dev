@@ -85,6 +85,8 @@ Six plans have an idempotency test, which loads the plan twice and fails when th
 `run_mfg_idempotency_tests` runs them in that order. Run it only on an org that already holds the data, with the flags that org was built
 with: with a plan's flags off it skips the tax, fulfillment, rebates or guided selling test and still passes. The tests write to the org, as any reload
 does, and compare record counts only, not values. `mfg-billing` and `mfg-aaf` have none: load them twice and compare the records.
+After the tests, run `refresh_dt_dro`, and `rebuild_search_index` if the org has a search index, as after any load of `mfg-dro` and
+`mfg-guidedselling-products` by hand.
 Only `mfg-aaf` has an extract task (`extract_mfg_aaf_data`).
 
 Loading a plan twice is safe only where every object matches existing records and overwrites nothing that a later step set.
