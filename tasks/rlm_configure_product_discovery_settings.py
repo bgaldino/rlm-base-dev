@@ -48,9 +48,13 @@ OPTIONAL_TOGGLES = {
 }
 
 FLOW_FIELD = "discoverProductsFlowNameOrgValue"
+# The last line of the error when the flow is lost or not known. The build harness classes a failure by its last
+# line with a word such as "error", and retries by itself one that reads like a timeout (or holds "429", as a path
+# can). A retry would take the lost flow as the one to keep, so this line stays short, to survive wrapping.
+FLOW_NOT_KEPT = "Error: discover-products flow lost or unknown. Restore it, then rerun."
 
 
-def discover_products_flow(username: str, cwd: str) -> str:
+def discover_products_flow(username: str, cwd: str, when: str) -> str:
     """The discover-products flow in the org's Product Discovery settings, or "" when none is set."""
     with tempfile.TemporaryDirectory(prefix="product-discovery-") as tmp:
         result = subprocess.run(
@@ -58,11 +62,11 @@ def discover_products_flow(username: str, cwd: str) -> str:
              "--target-org", username, "--target-metadata-dir", tmp, "--unzip", "--wait", "10", "--json"],
             cwd=cwd, capture_output=True, text=True)
         if result.returncode != 0:
-            raise CommandException(f"Reading the Product Discovery settings failed: {sf_error_detail(result)}")
+            raise CommandException(f"Reading the Product Discovery settings {when} the suite failed: {sf_error_detail(result)}")
         # sf exits 0 for a component it cannot find and writes no file for it.
         files = list(Path(tmp).rglob("ProductDiscovery.settings"))
         if len(files) != 1:
-            raise CommandException(f"Expected one ProductDiscovery.settings in the retrieve, found {len(files)}.")
+            raise CommandException(f"Expected one ProductDiscovery.settings in the retrieve {when} the suite, found {len(files)}.")
         return (ET.parse(files[0]).getroot().findtext(f"{{*}}{FLOW_FIELD}") or "").strip()
 
 
@@ -141,7 +145,7 @@ class ConfigureProductDiscoverySettings(BaseSalesforceTask):
             on = option_flag(self.options.get(option), option, TaskOptionsError)
             toggle_vars += ["--variable", f"{variable}:{'true' if on else 'false'}"]
 
-        flow_before = discover_products_flow(org_name, str(repo_root))
+        flow_before = discover_products_flow(org_name, str(repo_root), "before")
         # After every option and the flow are read, so a failure there leaves no empty folder.
         out_path = robot_results_dir(repo_root / outputdir, suite_path)
         cmd = [
@@ -178,17 +182,21 @@ class ConfigureProductDiscoverySettings(BaseSalesforceTask):
                 f"Check {out_path / 'log.html'} for details."
             )
         # After a failed suite too: a retry would take a flow this run lost as the one to keep.
-        flow_after = None
+        flow_after, kept = None, False
         try:
-            flow_after = discover_products_flow(org_name, str(repo_root))
+            flow_after = discover_products_flow(org_name, str(repo_root), "after")
         except Exception as exc:
             failures.append(f"Whether the discover-products flow is still {flow_before or 'empty'} is not known: {exc}")
-        if flow_after not in (None, flow_before):
+        else:
+            kept = flow_after == flow_before
+        if flow_after is not None and not kept:
             failures.append(
                 "The discover-products flow in Product Discovery Settings changed while the Default Catalog was "
                 f"set: it was {flow_before or 'empty'} and is now {flow_after or 'empty'}. Before running "
                 "this task again, deploy a settings file with the flow you want: "
                 "skills/product-catalog-loading/references/browsing-setup.md, Select the flow and the procedure.")
+        if not kept:
+            failures.append(FLOW_NOT_KEPT)
         if failures:
             raise RuntimeError("\n".join(failures))
         self.logger.info(

@@ -19,6 +19,7 @@ sys.path.insert(0, str(REPO))
 
 import tasks.robot_utils, tasks.soql_utils  # noqa: E402,F401  (load before cumulusci shadows the tasks namespace)
 import tasks.rlm_configure_product_discovery_settings as pd  # noqa: E402
+from scripts.build_harness.harness.failure import classify_signature, infer_failure_signature  # noqa: E402
 from _harness import Harness  # noqa: E402  (tests/ is on sys.path when run directly)
 
 harness = Harness("configure product discovery settings")
@@ -32,7 +33,7 @@ def settings(flow):
             f'xmlns="http://soap.sforce.com/2006/04/metadata">{field}</ProductDiscoverySettings>')
 
 
-def run(reads, robot_rc=0):
+def run(reads, robot_rc=0, message="no such org"):
     """(what the task raised or None, the order of calls). `reads`: the flow each retrieve finds,
     None for a failed retrieve, Ellipsis for one that returns no settings file."""
     reads, calls = iter(reads), []
@@ -44,7 +45,7 @@ def run(reads, robot_rc=0):
         calls.append("read")
         flow = next(reads)
         if flow is None:
-            return subprocess.CompletedProcess(cmd, 1, json.dumps({"status": 1, "message": "no such org"}), "")
+            return subprocess.CompletedProcess(cmd, 1, json.dumps({"status": 1, "message": message}), "")
         if flow is not ...:
             folder = pathlib.Path(cmd[cmd.index("--target-metadata-dir") + 1]) / "unpackaged" / "settings"
             folder.mkdir(parents=True)
@@ -93,5 +94,14 @@ check("a failed suite that lost the flow reports both",
 error, _ = run([FLOW, None], robot_rc=1)
 check("a failed suite and a failed second read report both",
       ("exit code 1" in str(error), "no such org" in str(error)), (True, True))
+
+print("the build harness must not retry a lost flow by itself")
+for label, reads, rc in (("changed", [FLOW, ""], 0), ("changed, suite failed", [FLOW, ""], 1),
+                         ("second read timed out", [FLOW, None], 0), ("both", [FLOW, None], 1)):
+    error, _ = run(reads, rc, message="Request timed out, results_20261226_142955")
+    signature = infer_failure_signature([*str(error).splitlines(), "Run this command: cci error --help"])
+    check(f"{label}: the signature names the flow and is not transient",
+          (signature, classify_signature(signature)), (pd.FLOW_NOT_KEPT, "unknown"))
+check("the line survives an 80 column log", len(pd.FLOW_NOT_KEPT) < 80, True)
 
 sys.exit(harness.finish())
