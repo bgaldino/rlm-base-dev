@@ -147,7 +147,7 @@
         "date": "2026-12-25",
         "commit": "963f864e1"
       },
-      "notes": "The Badger brand, the manufacturing core (settings, fields, Apex, flows, access) and the manufacturing data in place of the qb samples, on the manufacturing shape. No manufacturing pages."
+      "notes": "The Badger brand, the manufacturing core (settings, fields, Apex, flows, access) and the manufacturing data in place of the qb samples, on the manufacturing shape, with the manufacturing parts of the pages and the Sales Agreement page (both newer than the tested commit)."
     }
   ]
 }

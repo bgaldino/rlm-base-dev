@@ -846,7 +846,7 @@ class Scan(unittest.TestCase):
         apps = [(("tso",), "tso"), (("quantumbit", "!tso"), "quantumbit"), (("!quantumbit", "!tso"), "base"),
                 (ux.BILLING_CORE_GATE, "conditional/billing"), (("billing_ui",), "conditional/billing_ui"),
                 (("collections",), "conditional/collections")]
-        apps += [((*gate, "!tso"), f"patches/{folder}") for gate, folder in ux.APP_PATCH_ORDER]
+        apps += [(gate, f"patches/{folder}") for gate, folder in ux.APP_PATCH_ORDER]
         pages += [(gate, APPS / folder) for gate, folder in apps]
         other = REPO / "templates"
         pages += [(gate, other / "layouts" / tier) for tier, gate in ux.LAYOUT_TIERS]

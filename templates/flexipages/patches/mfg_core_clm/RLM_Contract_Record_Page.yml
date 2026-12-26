@@ -1,0 +1,30 @@
+feature: mfg_core_clm
+feature_flag: mfg_core
+# Adds the tab with the contract's document, right after Details. Contract Lifecycle Management
+# provides the component, so this applies only when clm is on too.
+patches:
+  - type: insert_after_xml
+    anchor: |-
+      <name>assetTabContent</name>
+              <type>Facet</type>
+          </flexiPageRegions>
+    xml: |2
+          <flexiPageRegions>
+              <itemInstances>
+                  <componentInstance>
+                      <componentName>runtime_industries_clm:contractDocument</componentName>
+                      <identifier>runtime_industries_clm_contractDocument</identifier>
+                  </componentInstance>
+              </itemInstances>
+              <name>Facet-c3d7e0b4-61f8-4a2b-8e95-7b1d4c9f0a22</name>
+              <type>Facet</type>
+          </flexiPageRegions>
+
+  - type: add_component
+    region: maintabs
+    after_identifier: detailTab
+    component: flexipage:tab
+    identifier: flexipage_tab_contract_document
+    properties:
+      body: Facet-c3d7e0b4-61f8-4a2b-8e95-7b1d4c9f0a22
+      title: Contract
