@@ -179,11 +179,12 @@ public with sharing class RLM_FavoriteInvocable {
             return;
         }
         try {
-            upsert as user new RLM_Add_Products_Run__c(
+            RLM_Add_Products_Run__c row = new RLM_Add_Products_Run__c(
                 RLM_Quote_Id__c = String.valueOf(quoteId),
                 RLM_Status__c = 'Failed',
                 RLM_Last_Error__c = ADD_PRODUCTS_FAILED_MESSAGE
-            ) RLM_Quote_Id__c;
+            );
+            upsert as user row RLM_Add_Products_Run__c.RLM_Quote_Id__c;
         } catch (Exception ignored) {
             System.debug(LoggingLevel.WARN, 'Unable to mark an unfinished run Failed: ' + ignored.getMessage());
         }
@@ -220,10 +221,11 @@ public with sharing class RLM_FavoriteInvocable {
             runAddProductsSyncUnsafe(in0);
             if (quoteId != null) {
                 try {
-                    upsert as user new RLM_Add_Products_Run__c(
+                    RLM_Add_Products_Run__c row = new RLM_Add_Products_Run__c(
                         RLM_Quote_Id__c = String.valueOf(quoteId),
                         RLM_Status__c = 'Completed'
-                    ) RLM_Quote_Id__c;
+                    );
+                    upsert as user row RLM_Add_Products_Run__c.RLM_Quote_Id__c;
                 } catch (Exception ignored) {
                     System.debug(LoggingLevel.WARN, 'Unable to persist Setup Quote completion: ' + ignored.getMessage());
                 }
@@ -232,13 +234,14 @@ public with sharing class RLM_FavoriteInvocable {
             if (quoteId != null) {
                 System.debug(LoggingLevel.ERROR, 'Setup Quote Add Products failed: ' + e.getMessage() + '\n' + e.getStackTraceString());
                 try {
-                    upsert as user new RLM_Add_Products_Run__c(
+                    RLM_Add_Products_Run__c row = new RLM_Add_Products_Run__c(
                         RLM_Quote_Id__c = String.valueOf(quoteId),
                         RLM_Status__c = 'Failed',
                         RLM_Last_Error__c = e instanceof RLM_FavoriteService.FavoriteConfigurationException
                             ? e.getMessage()
                             : ADD_PRODUCTS_FAILED_MESSAGE
-                    ) RLM_Quote_Id__c;
+                    );
+                    upsert as user row RLM_Add_Products_Run__c.RLM_Quote_Id__c;
                 } catch (Exception ignored) {
                     System.debug(LoggingLevel.WARN, 'Unable to persist Setup Quote failure: ' + ignored.getMessage());
                 }
