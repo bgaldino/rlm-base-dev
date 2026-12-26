@@ -57,8 +57,8 @@ Some plans use multiple objectSets (passes) to handle circular dependencies or a
 Example: `qb-billing` uses 4 passes: draft insert → activate treatment items → set `BillingTreatment.BillingPolicyId` → set `BillingPolicy.DefaultBillingTreatmentId`.
 
 **Declare the parent in the pass that sets the lookup, without a status filter.** SFDMU finds a parent only among the records that pass
-reads. When the parent is declared with `WHERE Status = 'Draft'`, one that is already Active is not found, the lookup stays empty, and the
-load still succeeds (264, 2026-12-25). Add a `Readonly` declaration of the parent, and if the same pass also updates that parent,
+reads. When the parent is declared with `WHERE Status = 'Draft'`, one that is already Active is not found, SFDMU sends the lookup empty, which
+also clears a value the record already had, and the load still succeeds (264, 2026-12-26). Add a `Readonly` declaration of the parent, and if the same pass also updates that parent,
 move the update to a pass of its own.
 
 **Splitting one object's rows across passes.** When some rows of an object need others loaded first

@@ -106,7 +106,7 @@ Sets `BillingPolicyId` on treatments that are still Draft. They stay Draft; `act
 
 Sets `DefaultBillingTreatmentId` on policies that are still Draft. BillingPolicy.csv includes a `DefaultBillingTreatment.Name` traversal column so SFDMU can resolve the FK at load time.
 
-**Why two passes, each with a Readonly parent.** SFDMU finds a lookup's parent only among the records its own pass reads. When one pass updated both objects and read only the Draft ones, a new treatment whose policy was already Active got no policy, and the load still succeeded. With the parent read whatever its status, loading into an org whose two policies were Active gave all 15 treatments their policy, and a second load changed nothing (264, 2026-12-26).
+**Why two passes, each with a Readonly parent.** SFDMU finds a lookup's parent only among the records its own pass reads. When one pass updated both objects and read only the Draft ones, a new treatment whose policy was already Active got no policy, a Draft treatment that already had such a policy lost it, and the load still succeeded. With the parent read whatever its status, loading into an org whose two policies were Active gave all 15 treatments their policy, and a second load changed nothing (264, 2026-12-26).
 
 ## Sequence Policies (Connect API)
 
