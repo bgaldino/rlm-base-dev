@@ -5,8 +5,8 @@ Each case builds a small repository with one skill in a temporary folder, change
 The last part checks two rows of the contract that the lint leaves to it: a run leaves no file in the skill's folder,
 and a script for one org refuses a second one. It RUNS every script directly in a skill's scripts/ with `--help`, and
 those for one org also with one org and with the org given twice, in a copy of the skill and with nothing to reach an
-org with (`trial()`). A script without the option has to refuse it. Any other script fails,
-because this test cannot classify it. The contract's own code block is run too, in each place that the contract allows.
+org with (`trial()`). A script without the option has to refuse it. Any other script fails, because this test cannot
+classify it. The contract's own code block is run too, in each place that the contract allows, also with a blank org.
 
 It proves what these starts leave behind. It does not see code that these starts do not reach, such as an import inside
 a function. The test tries the org twice in the usual spellings, in each place where argparse takes it. A script that
@@ -718,8 +718,10 @@ def block_script(shape, settings=""):
 def test_the_block_of_the_contract():
     one = [["--target-org", "one"], ["--target-org=one"], ["--t", "one"], ["--t=one"], ["--json", "--target-org", "one", "file"]]
     two = [[*first, *between, *second] for between in ([], ["--json"], ["file"])
-           for first in (["--target-org", "one"], ["--target-org=one"], ["--t", "one"], ["--target-org", ""])
+           for first in (["--target-org", "one"], ["--target-org=one"], ["--t", "one"])
            for second in (["--target-org", "two"], ["--t=two"], ["--target-org", "one"])]
+    blank = [["--target-org", ""], ["--target-org", " "], ["--target-org="], ["--t="], ["--target-org", "", "--target-org", "two"],
+             ["--target-org", "one", "--target-org", ""]]
 
     def run_of(case):
         (shape, (places, source)), (settings, without) = case
@@ -749,7 +751,7 @@ def test_the_block_of_the_contract():
                     expect(place, without)
                     for args in one + short[:2]:
                         expect([*place, *args], "one")
-                    for args in (two if shape == "the main parser" else two[::5]) + short[2:]:
+                    for args in (two if shape == "the main parser" else two[::5]) + short[2:] + blank + ([["-o", ""]] if short else []):
                         expect([*place, *args], None)
                 if places[0]:
                     done = start("--target-org", "one", *places[0])
@@ -767,7 +769,7 @@ def test_the_block_of_the_contract():
     with ThreadPoolExecutor(4) as pool:
         for ((shape, _), (settings, _)), (wrong, twice_in_one, kind, problems) in zip(cases, pool.map(run_of, cases)):
             label = f"the contract's block, in {shape}{settings}"
-            check(f"{label}: one org arrives and two are refused", not wrong, "\n".join(wrong))
+            check(f"{label}: one org arrives, and two or a blank one are refused", not wrong, "\n".join(wrong))
             check(f"{label}: a second run of main() takes its own org, and the bytecode setting is given back", twice_in_one == "org=one\norg=two\nFalse\n", twice_in_one)
             check(f"{label}: the run of a script passes it", (kind, problems) == ("one org", []), f"{kind}: {problems}")
     helpers = {f"_shared/{name}": (REPO / "scripts" / name).read_text(encoding="utf-8") for name in ("sf_token.py", "sf_errors.py")}

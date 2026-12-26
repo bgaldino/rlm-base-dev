@@ -501,7 +501,7 @@ class Filtering(unittest.TestCase):
 
     def test_a_second_org_is_refused_before_any_call(self):
         calls = []
-        for first in (["--target-org", "one"], ["--target-org=one"], ["--targ", "one"], ["--target-org", ""]):
+        for first in (["--target-org", "one"], ["--target-org=one"], ["--targ", "one"]):
             for second in (["--target-org", "two"], ["--target-org=two"], ["--target", "two"], ["--target-org", "one"]):
                 err = io.StringIO()
                 with unittest.mock.patch.object(mod.subprocess, "run", calls.append), contextlib.redirect_stderr(err), \
@@ -509,6 +509,20 @@ class Filtering(unittest.TestCase):
                     mod.main(first + second)
                 self.assertEqual(stop.exception.code, 2)
                 self.assertIn("--target-org is given more than once; give it once", err.getvalue())
+        self.assertEqual(calls, [])
+
+    def test_a_blank_org_is_refused_before_any_call(self):
+        calls = []
+        blank = "--target-org is blank, as an unset shell variable gives; name an org"
+        for args, message in ((["--target-org", ""], blank), (["--target-org", "  "], blank), (["--target-org="], blank), (["--targ="], blank),
+                              (["--target-org", "", "--target-org", "two"], blank),
+                              (["--target-org", "one", "--target-org", ""], "--target-org is given more than once; give it once")):
+            err = io.StringIO()
+            with unittest.mock.patch.object(mod.subprocess, "run", calls.append), contextlib.redirect_stderr(err), \
+                 self.assertRaises(SystemExit, msg=args) as stop:
+                mod.main(args)
+            self.assertEqual(stop.exception.code, 2)
+            self.assertIn(message, err.getvalue(), args)
         self.assertEqual(calls, [])
 
     def test_one_org_is_read_in_every_spelling(self):
