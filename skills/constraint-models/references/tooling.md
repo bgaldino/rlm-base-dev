@@ -1,8 +1,8 @@
 # Writing and checking models from a script
 
 `scripts/constraint_models/cml_tool.py` is a small CLI over the same REST routes the
-constraint tasks use. It takes `--target-org <sf_alias_or_username>`, goes through the
-sf CLI transport of `scripts/expression_sets/_client.py`, and holds no org ids.
+constraint tasks use. It takes `--target-org <sf_alias_or_username>`, sends every request
+through the sf CLI with `scripts/sf_rest.py`, and holds no org ids.
 
 | Command | Does | Writes? |
 |---|---|---|
