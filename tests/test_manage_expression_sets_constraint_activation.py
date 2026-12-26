@@ -16,6 +16,7 @@ failed deploy as HTTP 200 with success: false, the body has to be checked. Other
 keep the sObject update.
 """
 import json
+import os
 import sys
 import types
 from pathlib import Path
@@ -187,8 +188,8 @@ check("raises with the skip text", isinstance(result, Exception) and "not found 
       repr(result))
 
 
-def run_names(names, status, absent):
-    """Call _set_version_status_for_names with _update_version_status stubbed; return (tried, exception, log)."""
+def run_names(names, status, absent, metadata_path=None):
+    """Run activate_versions or deactivate_versions with the org call stubbed; return (tried, exception, log)."""
     task = ManageExpressionSets.__new__(ManageExpressionSets)
     log, tried = [], []
     task.logger = types.SimpleNamespace(info=log.append, warning=log.append, error=log.append)
@@ -199,8 +200,9 @@ def run_names(names, status, absent):
             raise RuntimeError(f"Version '{name}' not found by ApiName")
 
     task._update_version_status = update
+    task.options = {"version_full_names": names, "metadata_path": metadata_path}
     try:
-        task._set_version_status_for_names(names, status)
+        task._activate_versions() if status == "Active" else task._deactivate_versions()
     except Exception as exc:
         return tried, exc, log
     return tried, None, log
@@ -212,6 +214,20 @@ check("raises", raised is not None, "the step ends green without the model")
 check("names the absent version only", "Absent_V1" in str(raised) and "Present_V1" not in str(raised), str(raised))
 check("the version after it is still activated", tried == ["Absent_V1", "Present_V1"], repr(tried))
 check("the log says why", any("'Absent_V1' not found by ApiName" in m for m in log), repr(log))
+
+print("activating by metadata path: only a definition .forceignore keeps out of the org may be absent")
+shipped = "force-app/main/default/expressionSetDefinition"
+ignored = "Salesforce_Pricing_Discovery_Procedure_V1"
+os.chdir(REPO)  # as CumulusCI runs a task; the default metadata_path is relative
+tried, raised, log = run_names(None, "Active", {ignored}, metadata_path=shipped)
+check("a definition no deploy sends does not fail the step", raised is None, repr(raised))
+check("it was tried, with the others", ignored in tried and len(tried) > 1, repr(tried))
+check("the log says it was skipped", any(f"Skipping '{ignored}'" in m for m in log), repr(log))
+tried, raised, log = run_names(None, "Active", {ignored, "RLM_DefaultPricingProcedure_V1"}, metadata_path=shipped)
+check("a deployed definition the org lacks still fails it",
+      "RLM_DefaultPricingProcedure_V1" in str(raised) and ignored not in str(raised), repr(raised))
+tried, raised, log = run_names([ignored], "Active", {ignored})
+check("naming the undeployed version asks for it, so its absence fails", raised is not None, repr(raised))
 
 print("deactivating a list: a version the org lacks is skipped (a first build has none yet)")
 tried, raised, log = run_names(["Absent_V1", "Present_V1"], "Inactive", {"Absent_V1"})

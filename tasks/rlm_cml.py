@@ -1182,7 +1182,7 @@ class ValidateCML(BaseTask):
                 if expected not in present:
                     problems.append(
                         f"{os.path.join(blob_dir, expected)} not found: import_cml would "
-                        f"upload no model (present: {', '.join(present) or 'none'})"
+                        f"stop before its first write (present: {', '.join(present) or 'none'})"
                     )
                     continue
                 unexpected = [name for name in present if name != expected]
