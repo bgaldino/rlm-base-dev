@@ -3,7 +3,7 @@
 > **Auto-generated** by `scripts/ai/generate_cci_reference.py` from `cumulusci.yml`.  
 > Do not edit manually — re-run the script after changing `cumulusci.yml`.
 
-**54 feature flags**, **95 configuration values**, **31 YAML anchors** under `project.custom`.
+**54 feature flags**, **95 configuration values**, **32 YAML anchors** under `project.custom`.
 
 ---
 
@@ -40,7 +40,7 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 | `docgen` | `True` | 11 flow step(s) |
 | `dro` | `True` | 15 flow step(s) |
 | `einstein` | `True` | 3 flow step(s) |
-| `guidedselling` | `True` | 5 flow step(s) |
+| `guidedselling` | `True` | 7 flow step(s) |
 | `index_and_search` | `False` | 1 flow step(s) |
 | `large_stx` | `False` | 6 flow step(s) |
 | `mcp` | `False` | 4 flow step(s) |
@@ -53,7 +53,7 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 | `mfg_rebates` | `False` | 3 flow step(s) |
 | `payments` | `True` | 6 flow step(s) |
 | `pde` | `False` | — |
-| `personas` | `True` | 14 flow step(s) |
+| `personas` | `True` | 15 flow step(s) |
 | `prm` | `True` | 25 flow step(s) |
 | `prm_exp_bundle` | `False` | 2 flow step(s) |
 | `prm_pricing` | `True` | 17 flow step(s) |
@@ -291,6 +291,8 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 - `prepare_guidedselling` step 3 → `assign_permission_sets`
 - `prepare_guidedselling` step 4 → `insert_qb_guidedselling_products_data`
 - `prepare_guidedselling` step 5 → `configure_search_index`
+- `prepare_guidedselling` step 10 → `deploy_post_guidedselling_access`
+- `prepare_personas` step 19 → `grant_guided_selling_access`
 
 ### `index_and_search` (default: `False`)
 
@@ -409,6 +411,7 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 - `prepare_personas` step 16 → `assign_permission_sets`
 - `prepare_personas` step 17 → `assign_permission_sets`
 - `prepare_personas` step 18 → `assign_permission_sets`
+- `prepare_personas` step 19 → `grant_guided_selling_access`
 
 ### `prm` (default: `True`)
 
@@ -951,6 +954,13 @@ These `project.custom` entries are YAML anchors (lists or maps) reused throughou
 *1 items:*
 
 - `RLM_Guided_Selling`
+
+### `ps_guidedselling_persona`
+
+*2 items:*
+
+- `OmniStudioExecution`
+- `RLM_Guided_Selling_Seller`
 
 ### `ps_large_stx`
 

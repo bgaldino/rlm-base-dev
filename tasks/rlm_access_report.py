@@ -37,8 +37,8 @@ CONNECTION_ATTEMPTS = 3
 DEFAULT_CATALOG = "config/access_catalog.yml"
 STATE_TEXT = {
     "assigned": "assigned",
-    "skipped_absent": "skipped: not on this org (when available)",
-    "skipped_no_seat": "skipped: no free seat on this org (when available)",
+    "skipped_absent": "skipped: it, or what its step gives with it, is not on this org",
+    "skipped_no_seat": "skipped: no free seat on this org",
     "flag_off": "not run: its step's flag is off",
     "undetermined": "could not tell whether its step runs",
     "missing": "MISSING: its step runs, and the org does not have it",

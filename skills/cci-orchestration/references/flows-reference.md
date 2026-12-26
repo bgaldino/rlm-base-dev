@@ -498,6 +498,7 @@ Create Self-Service Billing Portal community and optionally deploy site content.
 8. **task** `insert_mfg_guidedselling_products_data`  `when: project_config.project__custom__mfg_guidedselling`
 9. **task** `configure_search_index`  `when: project_config.project__custom__mfg_guidedselling`
    - `path`: `datasets/search_index/mfg_guidedselling.json`
+10. **task** `deploy_post_guidedselling_access`  `when: project_config.project__custom__guidedselling`
 
 ---
 
@@ -637,6 +638,7 @@ Deploy persona metadata (profiles, permission set groups, permission sets) and a
 18. **task** `assign_permission_sets`  `when: project_config.project__custom__personas and project_config.project__custom__prm and project_config.project__custom__prm_pricing`
    - `api_names`: `['RLM_PRM_QuoteCreation']`
    - `user_alias`: `salesrep`
+19. **task** `grant_guided_selling_access`  `when: project_config.project__custom__personas and project_config.project__custom__guidedselling`
 
 ---
 

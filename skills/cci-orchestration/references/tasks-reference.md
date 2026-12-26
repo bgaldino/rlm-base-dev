@@ -3,7 +3,7 @@
 > **Auto-generated** by `scripts/ai/generate_cci_reference.py` from `cumulusci.yml`.  
 > Do not edit manually — re-run the script after changing `cumulusci.yml`.
 
-**325 tasks** across **8 groups**.
+**327 tasks** across **8 groups**.
 
 **Options** lists the defaults `cumulusci.yml` sets. Every option a task takes, and which are required: `cci task info <task>`.
 
@@ -958,7 +958,7 @@
 
 ## Revenue Lifecycle Management
 
-*230 task(s)*
+*232 task(s)*
 
 ### `activate_agents`
 
@@ -2074,6 +2074,18 @@
 
 ---
 
+### `deploy_post_guidedselling_access`
+
+**Description:** Deploy what gives sellers access to guided selling (unpackaged/post_guidedselling_access): a public group, two sharing rules and a permission set. Run after deploy_post_guidedselling, then run grant_guided_selling_access for each seller.
+
+**Class:** `cumulusci.tasks.salesforce.Deploy`
+
+**Options:**
+
+- `path`: `unpackaged/post_guidedselling_access`
+
+---
+
 ### `deploy_post_integrations`
 
 **Description:** Deploy the mock integrations the tax and DRO data and Contracts AI use (unpackaged/post_integrations): external and named credentials, the DRO integration provider definitions and the DRO_Integrations permission set. The SalesforceContractsExtCredentials AwsAccountId is a placeholder in the repo: the deploy sets it from the aws_account_id option or the RLM_AWS_ACCOUNT_ID environment variable (12 digits), and leaves the parameter out when neither is set. Repo files are never modified (the value goes into the deploy zip).
@@ -2834,6 +2846,21 @@
 **Description:** Repair scratch-org identity in the local SF CLI auth file. Works around an SF CLI bug where Enterprise-Edition scratch orgs created via the DevHub API get isScratch=false in ~/.sfdx/<username>.json, making scratch-only commands (sf org create user, sf org generate password) fail with NonScratchOrgError. Sets isScratch=true (when false or missing) only when a devHubUsername is present. Idempotent; warns and continues on failure unless raise_on_failure is set.
 
 **Class:** `tasks.rlm_fix_scratch_identity.FixScratchOrgIdentity`
+
+---
+
+### `grant_guided_selling_access`
+
+**Description:** Give the sales-rep-user persona all that guided selling needs, or nothing: an OmniStudioDesigner license seat, the OmniStudioExecution and RLM_Guided_Selling_Seller permission sets, and membership of the public group RLM_Guided_Selling_Sellers. When the org has no free seat, or lacks the license or OmniStudioExecution, it logs a warning that names what is missing, assigns nothing and passes; a user who already had some of the four keeps them. Reads every assignment back. Safe to run again; use -o user_alias to give it to other users.
+
+**Class:** `tasks.rlm_guided_selling_access.GrantGuidedSellingAccess`
+
+**Options:**
+
+- `api_names`: `['OmniStudioExecution', 'RLM_Guided_Selling_Seller']`
+- `license`: `OmniStudioDesigner`
+- `public_group`: `RLM_Guided_Selling_Sellers`
+- `user_alias`: `salesrep`
 
 ---
 

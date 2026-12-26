@@ -18,14 +18,14 @@ With product search on, these things change for every product in the org, not on
 - **The power management script gives the same product whatever is answered:** `FESBA-FRD`, the one generator with the five attributes the questions ask about. The exception is `Emergency Standby Power (ESP)`, which also finds `CUGR-FRD`, on a judgement.
 - **No answer finds the generators `AMEL-FRD` and `GAMD-FRD`.** The catalog gives a power range for the first, and low power and low fuel consumption for the second. No question asks about either, and neither product has any of the five attributes. Certifications were not made up for them.
 - **When no product fits every answer, the list is not empty.** The search then shows the products that match any of the words. `PCB cleaning` with `Durable`, for example, lists eleven chemicals.
-- **The build's seller user cannot open the scripts.** **Guide Me** tells them "No guidance is available yet", for these two scripts and for QuantumBit's. OmniScript records are private in the org, and the build shares none of them. Administrators can use them.
+- **A seller needs more than this bundle gives.** With `personas` on, the build's sales rep gets it. Any other seller needs [the four things for sellers](../post_guidedselling/README.md#access-for-sellers), the same as for QuantumBit's scripts; without them **Guide Me** says "No guidance is available yet".
 
 ## Deploy
 
-The `mfg_guidedselling` flag, off by default, runs the last four steps of `prepare_guidedselling`:
+The `mfg_guidedselling` flag, off by default, runs steps 6 to 9 of `prepare_guidedselling`:
 
 1. `deploy_post_manufacturing_guidedselling` deploys this bundle.
-2. `RLM_MFG_Guided_Selling` is assigned to the running user, who needs it to load the fields. Nobody else gets it, as with QuantumBit's `RLM_Guided_Selling`.
+2. `RLM_MFG_Guided_Selling` is assigned to the running user, who needs it to load the fields. Nobody else gets it, as with QuantumBit's `RLM_Guided_Selling`, and a seller does not need it: the search finds the products without the seller's having access to the fields.
 3. `insert_mfg_guidedselling_products_data` sets the fields on 27 products ([the plan](../../datasets/sfdmu/mfg/en-US/mfg-guidedselling-products/README.md) says which and why). The values are sample data, and about half the answers [rest on a judgement](../../datasets/sfdmu/mfg/en-US/mfg-guidedselling-products/README.md#matches-that-rest-on-a-judgement).
 4. `configure_search_index` makes the fields searchable (`datasets/search_index/mfg_guidedselling.json`). The build starts the index later, in `prepare_pricing_discovery`.
 
@@ -60,6 +60,7 @@ On a Release 264 scratch org with product search on and the index rebuilt (2026-
 
 - Each of the 36 answers alone finds exactly the products the plan gives it.
 - An administrator answered both scripts to the end on a quote. The right products were listed, and every answer was saved as an `AssessmentQuestionResponse`.
+- The build's sales rep did the same, with one set of answers for each script. The answers were saved, and the products and their order were the administrator's.
 - A second run of `prepare_guidedselling` and `prepare_pricing_discovery` changed no product value and added no question, version, script or link.
 - The deploy creates the eight `OmniProcessAsmtQuestionVer` records that link each question to its script, so those links need no data rows.
 

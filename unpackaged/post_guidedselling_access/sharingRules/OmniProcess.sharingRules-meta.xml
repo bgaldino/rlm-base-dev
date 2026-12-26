@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<SharingRules xmlns="http://soap.sforce.com/2006/04/metadata">
+    <sharingCriteriaRules>
+        <fullName>RLM_Guided_Selling_Scripts_Read</fullName>
+        <accessLevel>Read</accessLevel>
+        <description>Gives the sellers in RLM_Guided_Selling_Sellers Read on every guided selling script (Discovery Framework usage GsUsageType) and on ProductGuidedSelection, the step each of them embeds to save the answers. OmniScript records are private by default, and without Read on them Guide Me lists no script.</description>
+        <label>RLM Guided Selling Scripts Read</label>
+        <sharedTo>
+            <group>RLM_Guided_Selling_Sellers</group>
+        </sharedTo>
+        <booleanFilter>1 OR 2</booleanFilter>
+        <criteriaItems>
+            <field>DiscoveryFrameworkUsageType</field>
+            <operation>equals</operation>
+            <value>GsUsageType</value>
+        </criteriaItems>
+        <criteriaItems>
+            <field>Type</field>
+            <operation>equals</operation>
+            <value>ProductGuidedSelection</value>
+        </criteriaItems>
+        <includeRecordsOwnedByAll>true</includeRecordsOwnedByAll>
+    </sharingCriteriaRules>
+</SharingRules>

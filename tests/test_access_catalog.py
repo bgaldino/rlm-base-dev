@@ -265,6 +265,65 @@ class BuildReport(unittest.TestCase):
         self.assertEqual(s[("permission_set", "SetA")], "no_seat")           # required: needs attention
         self.assertEqual(sorted(i["name"] for i in ac.attention(report) if i["state"] == "no_seat"), ["SetA"])
 
+    def grant_states(self, change=None, hold=(), each=None, plain=None, plain_when=None, task="GrantGuidedSellingAccess", **options):
+        """The sales rep's states for a step that gives PlatformSet, SetA and the license OmniLic, or nothing.
+
+        `each` holds one list of licenses per user of the alias; `plain` is an ordinary step for SetA, before or after.
+        """
+        snap = snapshot()
+        snap["available"]["license"]["OmniLic"] = {"total": 20, "used": 1}
+        snap["available"]["permission_set"]["PlatformSet"]["licenses"] = ["OmniLic"]
+        snap["assigned"]["salesrep"]["license"] = list(hold)
+        if change:
+            change(snap["available"])
+        if each:
+            snap["assigned"]["salesrep"]["each"] = [
+                {"license": list(held), "permission_set": [], "group": []} for held in each]
+        steps = {"r": {"steps": {2: {"task": "grant", "when": options.pop("when", None)}}}}
+        if plain:
+            steps["r"]["steps"][plain] = {"task": "assign_permission_sets", "when": plain_when,
+                                          "options": {"api_names": ["SetA"], "user_alias": "salesrep"}}
+            steps["r"]["steps"] = dict(sorted(steps["r"]["steps"].items()))
+        definition = {"grant": {"class_path": f"tasks.x.{task}", "options": {
+            "api_names": ["PlatformSet", "SetA"], "license": "OmniLic", "user_alias": "salesrep", **options}}}
+        catalog = ac.load_catalog({"version": 1, "when_available": [
+            {"kind": "permission_set", "reason": "r", "names": ["PlatformSet"]}]})
+        report = ac.build_report(ac.collect_intent(steps, "r", {"gs": False}, {}, definition), catalog, snap)
+        return {i["name"]: i["state"] for i in report["items"]}, [i["name"] for i in ac.attention(report)]
+
+    def test_both_sets_of_the_grant_are_skipped_when_the_task_leaves_the_user_out(self):
+        def full(available):
+            available["license"]["OmniLic"]["used"] = 20
+
+        both = ("PlatformSet", "SetA")
+        for change, state in (
+                (full, "skipped_no_seat"),
+                (lambda available: available["license"].pop("OmniLic"), "skipped_absent"),
+                (lambda available: available["permission_set"].pop("PlatformSet"), "skipped_absent")):
+            with self.subTest(state=state):
+                self.assertEqual(self.grant_states(change), (dict.fromkeys(both, state), []))
+        # The task would give these: a free seat, or a seat the user already has. So a miss needs attention.
+        for change, hold in ((None, ()), (full, ("OmniLic",))):
+            with self.subTest(hold=hold):
+                self.assertEqual(self.grant_states(change, hold), (dict.fromkeys(both, "not_assigned"), list(both)))
+        # Of two users with the alias, one who holds the seat could be given the rest.
+        self.assertEqual(self.grant_states(full, each=[[], ["OmniLic"]])[0]["SetA"], "not_assigned")
+        self.assertEqual(self.grant_states(full, each=[[], []])[0]["SetA"], "skipped_no_seat")
+        # An ordinary step would assign SetA whatever the grant does, before or after it, and with the grant off.
+        off = "project_config.project__custom__gs"
+        for plain, options in ((1, {}), (3, {}), (3, {"when": off})):
+            with self.subTest(plain=plain, options=options):
+                self.assertEqual(self.grant_states(full, plain=plain, **options)[0]["SetA"], "not_assigned")
+        # One that is off assigns nothing, so the grant decides.
+        self.assertEqual(self.grant_states(full, plain=1, plain_when=off)[0]["SetA"], "skipped_no_seat")
+        # Only this task is all or nothing: another one with a license option assigns what it can.
+        self.assertEqual(self.grant_states(full, task="AssignPermissionSets")[0]["SetA"], "not_assigned")
+        # Without its license option the task fails, so nothing reads as skipped.
+        self.assertEqual(self.grant_states(full, license=" ")[0]["SetA"], "not_assigned")
+        # The seller's own set is this repository's to deploy, so without it the task fails.
+        self.assertEqual(self.grant_states(lambda available: available["permission_set"].pop("SetA"))[0],
+                         {"PlatformSet": "not_assigned", "SetA": "missing"})
+
     def test_a_full_license_the_user_already_holds_is_not_why_a_set_is_unassigned(self):
         snap = self.seat_snapshot()
         for holder in snap["assigned"].values():                             # SetA is also assigned to salesrep
@@ -991,6 +1050,42 @@ class ShippedSetsTest(unittest.TestCase):
             self.assertEqual(runs(step, flags), all(flags[n] for n in needed), flags)
             if runs(step, flags):
                 self.assertTrue(runs(at["deploy_post_prm_pricing_permissionsets"][0], flags), flags)
+
+    def test_the_sales_rep_persona_gets_guided_selling_exactly_when_both_flags_are_on(self):
+        """One step gives the license, the two sets and the group, because any part alone is no use.
+        RLM_Guided_Selling, which lets its holder edit products' answers, stays with the running user."""
+        steps = list(self._build_steps())
+        at = {name: [i for i, (task, _, _) in enumerate(steps) if task == name]
+              for name in ("deploy_post_guidedselling", "deploy_post_guidedselling_access",
+                           "deploy_post_manufacturing_guidedselling",
+                           "create_personas_sales_rep_user", "grant_guided_selling_access")}
+        self.assertEqual([len(v) for v in at.values()], [1] * 5)
+        step, shipped = at["grant_guided_selling_access"][0], at["deploy_post_guidedselling_access"][0]
+        self.assertLess(max(shipped, *at["create_personas_sales_rep_user"]), step)
+        # The scripts first: the org refuses a rule on a value that no script in it has yet.
+        self.assertLess(max(at["deploy_post_guidedselling"] + at["deploy_post_manufacturing_guidedselling"]), shipped)
+        given = {}
+        for i, (task, options, _) in enumerate(steps):
+            own = (self.cci["tasks"].get(task) or {}).get("options") or {}
+            if {**own, **options}.get("user_alias") == "salesrep":
+                for name in ac._step_assigns(task, {**own, **options}, self.cci["tasks"], self.sets, task)[1]:
+                    given.setdefault(name, []).append(i)
+        self.assertEqual({n: given.get(n) for n in ("OmniStudioExecution", "RLM_Guided_Selling_Seller")},
+                         {"OmniStudioExecution": [step], "RLM_Guided_Selling_Seller": [step]})
+        self.assertEqual({"OmniStudioAdmin", "RLM_Guided_Selling", "RLM_MFG_Guided_Selling"} & set(given), set())
+
+        def runs(index, flags):
+            return ac.evaluate_when(steps[index][2], {**self.cci["project"]["custom"], **flags}, ORG) is True
+        needed = {"personas", "guidedselling"}
+        names = sorted(set(re.findall(r"project__custom__(\w+)", steps[step][2] or "")) | needed)
+        for values in itertools.product((False, True), repeat=len(names)):
+            flags = dict(zip(names, values))
+            self.assertEqual(runs(step, flags), all(flags[n] for n in needed), flags)
+            if runs(step, flags):
+                self.assertTrue(runs(shipped, flags), flags)
+            self.assertEqual(runs(shipped, flags), flags["guidedselling"], flags)
+            if runs(shipped, flags):
+                self.assertTrue(runs(at["deploy_post_guidedselling"][0], flags), flags)
 
     def test_the_build_support_bundle_deploys_on_every_build_and_post_utils_once(self):
         where = [(f, n, s.get("when")) for f, flow in self.cci["flows"].items()
