@@ -41,7 +41,7 @@ cci task run deploy_post_guidedselling_access --org <cci_alias>
 
 The access is a bundle of its own because an org refuses a sharing rule on a script type or usage type that no script in it has yet ("Picklist value does not exist"). Deploy the scripts first.
 
-**Products also need product search.** With `index_and_search` off, the default, the scripts open and save the answers but find no product, for an administrator too.
+**Products also need product search.** With `index_and_search` off, the default, the scripts open and save the answers but find no product, for an administrator too. A seller needs no access to the product fields that hold the answers (`RLM_Primary_Goal__c`, for example): the search matches on them anyway [Measured: 2026-12-26, 264, scratch, product search on].
 
 **What the rules share.** A script counts as guided selling when its Discovery Framework usage type is `GsUsageType`, so your own scripts are shared too. The rule also names the type `ProductGuidedSelection`, the step every such script embeds to save its answers. The question rule shares every assessment question in the org, because no field marks a question as guided selling and a script silently drops the answer to a question its user cannot read. If the org uses assessments for something its sellers must not read, narrow that rule.
 
