@@ -307,7 +307,6 @@ private class RLM_FavoriteServiceTest {
             Name = 'Back-to-School Essentials',
             ProductCode = 'SUQ-SET-ESSENTIALS',
             Type = 'Set',
-            ProductClass = 'Set',
             IsActive = true
         );
         Product2 memberProduct = new Product2(

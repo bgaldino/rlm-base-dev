@@ -459,7 +459,7 @@ public with sharing class RLM_FavoriteService {
      */
     private static void assertCanEdit(Id quoteId) {
         List<UserRecordAccess> access = [
-            SELECT HasEditAccess
+            SELECT RecordId, HasEditAccess
             FROM UserRecordAccess
             WHERE UserId = :UserInfo.getUserId() AND RecordId = :quoteId
             LIMIT 1

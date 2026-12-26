@@ -149,6 +149,38 @@ private class RLM_DemoInvocableActionTest {
     }
 
     @IsTest
+    static void beginRunCreatesTheFirstRunRow() {
+        String quoteIdText = '0Q0000000000006CAA';
+
+        RLM_DemoInvocableAction.beginRun(Id.valueOf(quoteIdText));
+
+        RLM_Add_Products_Run__c row = [
+            SELECT Status__c, Last_Error__c, State_JSON__c
+            FROM RLM_Add_Products_Run__c
+            WHERE Quote_Id__c = :quoteIdText
+        ];
+        System.assertEquals('Running', row.Status__c);
+        System.assertEquals(null, row.Last_Error__c);
+        System.assertEquals(null, row.State_JSON__c);
+    }
+
+    @IsTest
+    static void firstRunRowIsInsertedNeverTakenOver() {
+        // The case beginRun cannot see: it found no row, and another request committed the
+        // first one before this write. The write must fail on the unique quote id, not
+        // update that Running row.
+        String quoteIdText = '0Q0000000000007CAA';
+        insert new RLM_Add_Products_Run__c(Quote_Id__c = quoteIdText, Status__c = 'Running');
+
+        try {
+            RLM_DemoInvocableAction.writeRunningRow(quoteIdText, null);
+            System.assert(false, 'Expected the committed first row to refuse a second insert.');
+        } catch (DmlException expected) {
+            System.assertEquals(StatusCode.DUPLICATE_VALUE, expected.getDmlType(0));
+        }
+    }
+
+    @IsTest
     static void beginRunRefusesWhileAnotherRunIsActive() {
         String quoteIdText = '0Q0000000000003CAA';
         insert new RLM_Add_Products_Run__c(Quote_Id__c = quoteIdText, Status__c = 'Running');

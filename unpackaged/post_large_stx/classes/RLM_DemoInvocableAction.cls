@@ -303,19 +303,22 @@ public with sharing class RLM_DemoInvocableAction {
      * Marks this quote's run as Running, or refuses when another run started in the last
      * RUN_STALE_MINUTES minutes: two requests at once would each pass the line-limit check
      * against the same line count. FOR UPDATE makes a second request wait until the first
-     * commits, so it sees Running; on a quote with no row yet, the unique Quote_Id__c makes
-     * the second insert fail, which is reported the same way. The row is upserted, not
-     * deleted: the object is Public Read/Write, so any user who can run a Favorite can edit
-     * a row another user's run left behind, but only its owner could delete it. A row with
-     * no status means no run.
+     * commits, so it sees Running. On a quote with no row yet the query locks nothing, so
+     * the first row is inserted, never upserted: a second request that finds no row either
+     * fails on the unique Quote_Id__c or, if the first has committed, still fails there
+     * rather than taking that row over; both are reported the same way. An existing row is
+     * updated, not deleted: the object is Public Read/Write, so any user who can run a
+     * Favorite can edit a row another user's run left behind, but only its owner could
+     * delete it. A row with no status means no run.
      */
     @TestVisible
     private static void beginRun(Id quoteId) {
         try {
             String quoteIdText = String.valueOf(quoteId);
             Datetime cutoff = Datetime.now().addMinutes(-RUN_STALE_MINUTES);
+            Id lockedRowId = null;
             for (RLM_Add_Products_Run__c row : [
-                SELECT Status__c, LastModifiedDate
+                SELECT Id, Status__c, LastModifiedDate
                 FROM RLM_Add_Products_Run__c
                 WHERE Quote_Id__c = :quoteIdText
                 WITH USER_MODE
@@ -324,13 +327,9 @@ public with sharing class RLM_DemoInvocableAction {
                 if (row.Status__c == 'Running' && row.LastModifiedDate > cutoff) {
                     throw new RLM_FavoriteService.FavoriteConfigurationException(ALREADY_RUNNING_MESSAGE);
                 }
+                lockedRowId = row.Id;
             }
-            upsert as user new RLM_Add_Products_Run__c(
-                Quote_Id__c = quoteIdText,
-                Status__c = 'Running',
-                Last_Error__c = null,
-                State_JSON__c = null
-            ) Quote_Id__c;
+            writeRunningRow(quoteIdText, lockedRowId);
         } catch (RLM_FavoriteService.FavoriteConfigurationException e) {
             throw e;
         } catch (DmlException e) {
@@ -342,6 +341,27 @@ public with sharing class RLM_DemoInvocableAction {
         } catch (Exception e) {
             System.debug(LoggingLevel.ERROR, 'Unable to record the run state: ' + e.getMessage());
             throw new RLM_FavoriteService.FavoriteConfigurationException(ADD_PRODUCTS_FAILED_MESSAGE);
+        }
+    }
+
+    /**
+     * Marks the quote's run Running: updates the row beginRun locked, or inserts the first
+     * row when it locked none, so a row another request committed in between fails with
+     * DUPLICATE_VALUE instead of being taken over.
+     */
+    @TestVisible
+    private static void writeRunningRow(String quoteIdText, Id lockedRowId) {
+        RLM_Add_Products_Run__c row = new RLM_Add_Products_Run__c(
+            Status__c = 'Running',
+            Last_Error__c = null,
+            State_JSON__c = null
+        );
+        if (lockedRowId == null) {
+            row.Quote_Id__c = quoteIdText;
+            insert as user row;
+        } else {
+            row.Id = lockedRowId;
+            update as user row;
         }
     }
 
