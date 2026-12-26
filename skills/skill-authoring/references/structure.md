@@ -225,7 +225,9 @@ renames it changes every caller: tasks, tests, documents, other scripts. The old
 - A path that starts with `scripts/`, `tasks/`, `docs/` or another top-level folder is relative to the
   repository root. For a script it also tells the reader that the step needs the whole repository.
 - Another skill's script: name that skill and give no command. `setup` is an exception, because it runs the
-  detector in `setup-tiers`.
+  detector in `setup-tiers`. The `expression-sets` commands are another: other skills' pages give them from the
+  repository root, as `python3 skills/expression-sets/scripts/<command>.py`, and such a step needs the whole
+  repository.
 - Files outside `skills/` use the path from the repository root. Markdown links stay relative to their file.
 
 `analyze_agent_tooling.py check` fails a `<skill_dir>` path or a `scripts/` path that does not exist.
