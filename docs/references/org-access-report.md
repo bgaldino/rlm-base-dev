@@ -68,7 +68,7 @@ until you run the report with `-o flow prepare_promotions`, and they are not cal
 ## Assigning from the catalog
 
 The platform's licenses, permission sets and groups are assigned by `assign_org_access`, one step per
-set of the catalog's `sets`:
+set of the catalog's `sets`. One exception: [the sales rep's guided selling access](#guided-selling-access-for-the-sales-rep).
 
 ```yaml
 # config/access_catalog.yml
@@ -108,6 +108,7 @@ the others are not assigned on top.
 
 The permission sets this repository deploys keep their own `assign_permission_sets` steps and
 `api_names` lists in `cumulusci.yml`: each is deployed by the step before it, so it does not vary by org.
+`RLM_Guided_Selling_Seller` is the exception below.
 A set in the catalog cannot hold a name the catalog calls `implied` or `ignored`, and
 `tests/test_access_catalog.py` fails when a step names a set the catalog lacks or a set is named by no step.
 
@@ -122,6 +123,15 @@ warning's reason. The report reads seats from the permission set license of each
 group's permission sets; a refusal for a license it cannot see that way shows as `not_assigned`. Assigning a permission set
 takes a seat of its license for the user when one is free. [Measured: 2026-12-21, 264, enterprise scratch
 shape, a one-seat license held by another user]
+
+### Guided selling access for the sales rep
+
+`grant_guided_selling_access` gives the sales rep `OmniStudioDesigner`, `OmniStudioExecution`,
+`RLM_Guided_Selling_Seller` and the public group `RLM_Guided_Selling_Sellers` in one all-or-none request,
+because with only some of them guided selling fails
+([Access for sellers](../../unpackaged/post_guidedselling/README.md#access-for-sellers)). When the license
+is full, the only error besides the rolled-back rows is the license's `LICENSE_LIMIT_EXCEEDED`, and nothing
+is assigned. [Measured: 2026-12-26, 264, enterprise scratch shape, with another license that was full]
 
 ## Offered but not named, and baselines
 
