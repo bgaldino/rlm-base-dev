@@ -157,7 +157,7 @@ project:
     q3: false                 # Q3 data, loaded on top of the qb data. Its steps run only with qb on, and check_flag_rules stops a build with qb off
     mfg: false                # Manufacturing data (datasets/sfdmu/mfg): catalog, pricing, tax, billing, fulfillment, product images, the two constraint models (with constraints_data), and the manufacturing context mappings (with mfg_core). Alone or beside qb. With dro on it needs mfg_core, whose flows two of its fulfillment steps name
     mfg_docgen: false         # Manufacturing document templates (post_manufacturing_docgen): a sales proposal for a quote and a price contract, both with the Badger logo. Needs docgen: both use its template library, and the proposal its data mappers. The names print from the records, so it does not need mfg
-    mfg_aaf: false            # Manufacturing account forecasting (post_manufacturing_aaf, and mfg-aaf in datasets/sfdmu/mfg): the forecast set CategoryForecastSet by product category and product, three forecast fields, the MFG_AAF permission set for the build user, and 200 sample forecast facts for the account Acme. Needs mfg and mfg_core
+    mfg_aaf: false            # Manufacturing account forecasting (post_manufacturing_aaf, and mfg-aaf in datasets/sfdmu/mfg): the forecast set RLM_MFG_CategoryForecastSet by product category and product, three forecast fields, the RLM_MFG_AAF permission set for the build user, and 200 sample forecast facts for the account Acme. Needs mfg and mfg_core
     quantumbit: true          # QuantumBit brand: theme, logos, page layouts
     badger: false             # Badger brand (post_badger): theme, logos, app header color. Turn quantumbit off with it: an org can have only one brand, and check_flag_rules stops a build with both on
     product_dataset: qb       # Default product dataset
@@ -315,7 +315,7 @@ project:
 
     ps_mfg_aaf: &ps_mfg_aaf
       # Manufacturing account forecasting permission sets
-      - MFG_AAF
+      - RLM_MFG_AAF
 
 #-----------------#
 # DECISION TABLES #
@@ -2545,21 +2545,21 @@ tasks:
 
   deploy_post_manufacturing_aaf_permissions:
     group: Revenue Lifecycle Management
-    description: Deploy the permission set MFG_AAF (unpackaged/post_manufacturing_aaf/permissions) after deploy_post_manufacturing_aaf_fields. Assign it before loading the forecast data
+    description: Deploy the permission set RLM_MFG_AAF (unpackaged/post_manufacturing_aaf/permissions) after deploy_post_manufacturing_aaf_fields. Assign it before loading the forecast data
     class_path: cumulusci.tasks.salesforce.Deploy
     options:
       path: unpackaged/post_manufacturing_aaf/permissions
 
   deploy_post_manufacturing_aaf_dim_source:
     group: Revenue Lifecycle Management
-    description: Deploy the forecast dimension source Category (unpackaged/post_manufacturing_aaf/dim_source) after deploy_post_manufacturing_aaf_fields and before the forecast set that names it
+    description: Deploy the forecast dimension source RLM_MFG_Category (unpackaged/post_manufacturing_aaf/dim_source) after deploy_post_manufacturing_aaf_fields and before the forecast set that names it
     class_path: cumulusci.tasks.salesforce.Deploy
     options:
       path: unpackaged/post_manufacturing_aaf/dim_source
 
   deploy_post_manufacturing_aaf_forecast_set:
     group: Revenue Lifecycle Management
-    description: Deploy the active forecast set CategoryForecastSet (unpackaged/post_manufacturing_aaf/forecast_set) after deploy_post_manufacturing_aaf_dim_source
+    description: Deploy the active forecast set RLM_MFG_CategoryForecastSet (unpackaged/post_manufacturing_aaf/forecast_set) after deploy_post_manufacturing_aaf_dim_source
     class_path: cumulusci.tasks.salesforce.Deploy
     options:
       path: unpackaged/post_manufacturing_aaf/forecast_set

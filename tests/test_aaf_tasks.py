@@ -197,7 +197,7 @@ def test_the_build_uses_these_tasks():
 def test_the_added_years_follow_the_rule():
     """The year before plus 5%, rounded half up; the previous year's orders are its orders; no orders yet."""
     forecast = [f"{who}{what}" for who in ("SalesAgreement", "Opportunity") for what in ("Revenue", "Quantity")]
-    forecast += [f"Account_Manager_Forecasted_{what}__c" for what in ("Revenue", "Quantity")]
+    forecast += [f"RLM_MFG_Acct_Mgr_Forecasted_{what}__c" for what in ("Revenue", "Quantity")]
     by_key = {(r["Product.StockKeepingUnit"], r["Period.FullyQualifiedLabel"]): r for r in FACTS}
     check("ten products in each quarter of fiscal 2025 to 2029", Counter(period for _, period in by_key),
           {f"FQ{quarter} FY {year}": 10 for year in range(2025, 2030) for quarter in range(1, 5)})
@@ -218,7 +218,7 @@ def test_the_first_two_years_are_the_sources():
     rows = sorted(sorted(row.items()) for row in FACTS if row["Period.FullyQualifiedLabel"][-4:] in ("2025", "2026"))
     check("the 80 facts of fiscal 2025 and 2026 are unchanged",
           (len(rows), hashlib.sha256(json.dumps(rows).encode()).hexdigest()),
-          (80, "2e0d4b802da4e227092dd9f7f6811e0fd42e81493a4cd72726fbb442aadf7787"))
+          (80, "203f948b1d0040e0494af72cb1872d4c990284fb8500c02804c79390c0f7a80d"))
 
 
 def test_the_plan_deletes_nothing_and_exports_no_ids():
@@ -232,22 +232,32 @@ def test_the_plan_deletes_nothing_and_exports_no_ids():
 def test_the_forecast_set_averages_up_to_the_last_fact():
     """Period 1 was FQ2 FY 2025 when the plan was written. A fact beyond the range gets a forecast of 0."""
     path = REPO / ("unpackaged/post_manufacturing_aaf/forecast_set/AdvAccountForecastSet/"
-                   "CategoryForecastSet.advAccountForecastSet-meta.xml")
+                   "RLM_MFG_CategoryForecastSet.advAccountForecastSet-meta.xml")
     root = ET.parse(path).getroot()
     texts = lambda name: [" ".join(node.text.split()) for node in root.iter() if node.tag.endswith("}" + name)]
     ends = [int(end) for end in texts("endPeriod")]
     check("both formulas start at period 1", texts("startPeriod"), ["1", "1"])
     check("the set is Active", texts("status"), ["Active"])
     check("each forecast is the average of the three figures", dict(zip(texts("formulaType"), texts("formulaExpression"))),
-          {what.upper(): f"(Account_Manager_Forecasted_{what}__c + Opportunity{what} + SalesAgreement{what})/3"
+          {what.upper(): f"(RLM_MFG_Acct_Mgr_Forecasted_{what}__c + Opportunity{what} + SalesAgreement{what})/3"
            for what in ("Revenue", "Quantity")})
     quarters = sorted({r["Period.FullyQualifiedLabel"] for r in FACTS}, key=lambda q: (q[-4:], q[:3]))
     check("both formulas end at the plan's last quarter", ends, [len(quarters[quarters.index("FQ2 FY 2025"):])] * 2)
 
 
+def test_our_own_names_carry_the_prefix():
+    """Object folders and the translation name platform objects; the page's words (labels, measures) have no prefix."""
+    bundle = REPO / "unpackaged/post_manufacturing_aaf"
+    names = [path.name.split(".")[0] for path in bundle.rglob("*-meta.xml") if "objectTranslations" not in path.parts]
+    names += [node.text for path in bundle.rglob("*.field-meta.xml") for node in ET.parse(path).iter()
+              if node.tag.endswith("}relationshipName")]
+    check("three fields, their relationship, permission set, dimension source and forecast set", len(names), 7)
+    check("each name starts with RLM_MFG_", [name for name in names if not name.startswith("RLM_MFG_")], [])
+
+
 def test_the_permission_set_grants_no_delete():
     """A reload updates in place, so nothing here needs to delete a fact."""
-    path = REPO / "unpackaged/post_manufacturing_aaf/permissions/permissionsets/MFG_AAF.permissionset-meta.xml"
+    path = REPO / "unpackaged/post_manufacturing_aaf/permissions/permissionsets/RLM_MFG_AAF.permissionset-meta.xml"
     root = ET.parse(path).getroot()
     tag = lambda node: node.tag.rpartition("}")[2]
     grants = [{tag(child): child.text for child in node} for node in root if tag(node) == "objectPermissions"]
@@ -256,8 +266,8 @@ def test_the_permission_set_grants_no_delete():
           [(FACT, ["allowCreate", "allowEdit", "allowRead"])])
     fields = [{tag(child): child.text for child in node} for node in root if tag(node) == "fieldPermissions"]
     check("the three custom fields are editable", sorted((f["field"].partition(".")[2], f["editable"]) for f in fields),
-          [("Account_Manager_Forecasted_Quantity__c", "true"), ("Account_Manager_Forecasted_Revenue__c", "true"),
-           ("Category__c", "true")])
+          [("RLM_MFG_Acct_Mgr_Forecasted_Quantity__c", "true"), ("RLM_MFG_Acct_Mgr_Forecasted_Revenue__c", "true"),
+           ("RLM_MFG_Category__c", "true")])
 
 
 def test_load_resolves_parents():
@@ -270,7 +280,7 @@ def test_load_resolves_parents():
     for child, column, parent, key in (
             (FACT, "PeriodId", "Period", "Period.FullyQualifiedLabel"),
             (FACT, "ProductId", "Product2", "Product.StockKeepingUnit"),
-            (FACT, "Category__c", "ProductCategory", "Category__r.Code"),
+            (FACT, "RLM_MFG_Category__c", "ProductCategory", "RLM_MFG_Category__r.Code"),
             (PARTNER, "AdvAccountForecastSetId", "AdvAccountForecastSet", "AdvAccountForecastSet.DeveloperName")):
         check(f"{child}.{column} holds the target org's Id", [r[column] for r in loaded[child]],
               [ids[parent][r[key]] for r in loaded[child]])
@@ -283,7 +293,7 @@ def test_load_resolves_parents():
 
 
 def test_a_parent_gap_stops_before_sfdmu():
-    used = {"AdvAccountForecastSet": "CategoryForecastSet", "Period": "FQ1 FY 2025",
+    used = {"AdvAccountForecastSet": "RLM_MFG_CategoryForecastSet", "Period": "FQ1 FY 2025",
             "Product2": "ACET-50-200L", "ProductCategory": "Base Chemicals"}
     for name, value in used.items():
         key = PARENT_KEYS[name]
@@ -380,7 +390,7 @@ def test_read_back():
     run = Load(org, options={"fail_on_row_errors": "false"})
     check("fail_on_row_errors false: a warning", (run.error, any(f"1 of {len(FACTS)} missing" in m for m in run.logs)), (None, True))
     org = full_org()
-    org[FACT][0]["Category__r"] = None
+    org[FACT][0]["RLM_MFG_Category__r"] = None
     check("a fact with a blank lookup counts as missing", f"1 of {len(FACTS)} missing" in str(Load(org).error), True)
     org = full_org()
     org[FACT].append(org[FACT][0])
@@ -417,7 +427,7 @@ def test_the_plans_own_lookups_win():
 def extract(codes):
     """One ExtractAAFData run in which SFDMU writes one fact per code, or no file for none; (error, processed rows)."""
     root = pathlib.Path(tempfile.mkdtemp())
-    facts = [{**row, "Category__r.Code": code} for row, code in zip(FACTS, codes)]
+    facts = [{**row, "RLM_MFG_Category__r.Code": code} for row, code in zip(FACTS, codes)]
     for row in facts:
         del row[next(column for column in row if column.startswith("$$"))]  # not a field, so never extracted
 
@@ -442,7 +452,7 @@ def extract(codes):
 
 
 def test_extraction_needs_every_category_code():
-    codes = [row["Category__r.Code"] for row in FACTS]
+    codes = [row["RLM_MFG_Category__r.Code"] for row in FACTS]
     error, rows = extract(codes)
     check("every code filled: post-processed", (error, len(rows or [])), (None, len(FACTS)))
     check("and the key column is the plan's", [next(iter(r.values())) for r in rows or []],
@@ -451,7 +461,7 @@ def test_extraction_needs_every_category_code():
         error, rows = extract(codes[:-1] + [blank])
         check(f"one code {label}: refused, with the fact and what to look at",
               (type(error).__name__, [text in str(error) for text in
-                                      (f"1 of {len(FACTS)}", FACTS[-1]["Name"], "Category__c", "SFDMU")]),
+                                      (f"1 of {len(FACTS)}", FACTS[-1]["Name"], "RLM_MFG_Category__c", "SFDMU")]),
               ("CommandException", [True] * 4))
         check(f"one code {label}: nothing to load is written", rows, None)
     error, rows = extract([])

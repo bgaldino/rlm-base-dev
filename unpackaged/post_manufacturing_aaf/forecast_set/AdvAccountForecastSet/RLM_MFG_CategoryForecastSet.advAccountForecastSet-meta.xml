@@ -4,8 +4,8 @@
     <calculationFrequency>Quarterly</calculationFrequency>
     <dimensions>
         <advAcctForecastDimName>Category</advAcctForecastDimName>
-        <dimensionFieldName>Category__c</dimensionFieldName>
-        <dimensionSourceName>Category</dimensionSourceName>
+        <dimensionFieldName>RLM_MFG_Category__c</dimensionFieldName>
+        <dimensionSourceName>RLM_MFG_Category</dimensionSourceName>
         <hierarchySequenceNumber>1</hierarchySequenceNumber>
     </dimensions>
     <dimensions>
@@ -138,13 +138,13 @@
     <forecastFactObjectName>AdvAccountForecastFact</forecastFactObjectName>
     <forecastFormulas>
         <endPeriod>19</endPeriod>
-        <formulaExpression>(Account_Manager_Forecasted_Revenue__c +  OpportunityRevenue +  SalesAgreementRevenue)/3</formulaExpression>
+        <formulaExpression>(RLM_MFG_Acct_Mgr_Forecasted_Revenue__c +  OpportunityRevenue +  SalesAgreementRevenue)/3</formulaExpression>
         <formulaType>REVENUE</formulaType>
         <startPeriod>1</startPeriod>
     </forecastFormulas>
     <forecastFormulas>
         <endPeriod>19</endPeriod>
-        <formulaExpression>(Account_Manager_Forecasted_Quantity__c +  OpportunityQuantity +  SalesAgreementQuantity)/3</formulaExpression>
+        <formulaExpression>(RLM_MFG_Acct_Mgr_Forecasted_Quantity__c +  OpportunityQuantity +  SalesAgreementQuantity)/3</formulaExpression>
         <formulaType>QUANTITY</formulaType>
         <startPeriod>1</startPeriod>
     </forecastFormulas>
@@ -152,13 +152,13 @@
     <forecastQuantityFieldName>ForecastedQuantity</forecastQuantityFieldName>
     <forecastRevenueFieldName>ForecastedRevenue</forecastRevenueFieldName>
     <forecastSetFieldName>AdvAcctForecastSetPartnerId</forecastSetFieldName>
-    <forecastSetName>CategoryForecastSet</forecastSetName>
+    <forecastSetName>RLM_MFG_CategoryForecastSet</forecastSetName>
     <forecastStatusFieldName>Status</forecastStatusFieldName>
     <measureDefinitions>
         <advAcctForecastMeasureDefName>Account Manager Revenue Forecast</advAcctForecastMeasureDefName>
         <aggregationType>SUM</aggregationType>
         <computationMethod>CUSTOM</computationMethod>
-        <forecastDataMeasureName>Account_Manager_Forecasted_Revenue__c</forecastDataMeasureName>
+        <forecastDataMeasureName>RLM_MFG_Acct_Mgr_Forecasted_Revenue__c</forecastDataMeasureName>
         <forecastMeasureName>Account Manager Revenue Forecast</forecastMeasureName>
         <forecastMeasureType>REVENUE</forecastMeasureType>
         <isAdjustmentTracked>true</isAdjustmentTracked>
@@ -185,7 +185,7 @@
         <advAcctForecastMeasureDefName>Account Manager Qty Forecast</advAcctForecastMeasureDefName>
         <aggregationType>SUM</aggregationType>
         <computationMethod>CUSTOM</computationMethod>
-        <forecastDataMeasureName>Account_Manager_Forecasted_Quantity__c</forecastDataMeasureName>
+        <forecastDataMeasureName>RLM_MFG_Acct_Mgr_Forecasted_Quantity__c</forecastDataMeasureName>
         <forecastMeasureName>Account Manager Qty Forecast</forecastMeasureName>
         <forecastMeasureType>QUANTITY</forecastMeasureType>
         <isAdjustmentTracked>true</isAdjustmentTracked>

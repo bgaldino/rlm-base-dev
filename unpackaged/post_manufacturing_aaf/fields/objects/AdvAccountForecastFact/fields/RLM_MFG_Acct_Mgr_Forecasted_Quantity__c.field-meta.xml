@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <CustomField xmlns="http://soap.sforce.com/2006/04/metadata">
-    <fullName>Account_Manager_Forecasted_Quantity__c</fullName>
+    <fullName>RLM_MFG_Acct_Mgr_Forecasted_Quantity__c</fullName>
     <externalId>false</externalId>
     <label>Account Manager Forecasted Quantity</label>
     <precision>18</precision>

@@ -27,7 +27,7 @@ from cumulusci.core.exceptions import CommandException, TaskOptionsError
 FACT = "AdvAccountForecastFact"
 PARTNER = "AdvAcctForecastSetPartner"
 PARTNER_NAME = f"{PARTNER}.Name"
-CATEGORY_CODE = "Category__r.Code"
+CATEGORY_CODE = "RLM_MFG_Category__r.Code"
 # The fact's natural key: the plan's externalId.
 FACT_KEY = (PARTNER_NAME, "Period.FullyQualifiedLabel", "Product.StockKeepingUnit", CATEGORY_CODE,
             "Account.Name")
@@ -44,7 +44,7 @@ AAF_LOOKUPS = {"lookups": [
             (PARTNER, "AdvAccountForecastSetId", "AdvAccountForecastSet.DeveloperName")),
     _lookup("Period", "FullyQualifiedLabel", (FACT, "PeriodId", "Period.FullyQualifiedLabel")),
     _lookup("Product2", "StockKeepingUnit", (FACT, "ProductId", "Product.StockKeepingUnit")),
-    _lookup("ProductCategory", "Code", (FACT, "Category__c", CATEGORY_CODE)),
+    _lookup("ProductCategory", "Code", (FACT, "RLM_MFG_Category__c", CATEGORY_CODE)),
 ]}
 
 
@@ -137,7 +137,7 @@ class ExtractAAFData(ExtractSFDMUData):
         if blank:
             raise CommandException(
                 f"{CATEGORY_CODE} is empty on {len(blank)} of {len(rows)} fact(s) in {path}, e.g. "
-                f"{blank[0]!r}. Look at Category__c on those facts in the org. If it is set, SFDMU did not "
+                f"{blank[0]!r}. Look at RLM_MFG_Category__c on those facts in the org. If it is set, SFDMU did not "
                 "export the code: check its version. If it is empty and the fact is the plan's, set it. If it "
                 "is another forecast's, leave it, and extract with a copy of the plan (pathtoexportjson) "
                 "whose fact query leaves that forecast out. "

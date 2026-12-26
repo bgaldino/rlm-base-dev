@@ -2007,7 +2007,7 @@
 
 ### `deploy_post_manufacturing_aaf_dim_source`
 
-**Description:** Deploy the forecast dimension source Category (unpackaged/post_manufacturing_aaf/dim_source) after deploy_post_manufacturing_aaf_fields and before the forecast set that names it
+**Description:** Deploy the forecast dimension source RLM_MFG_Category (unpackaged/post_manufacturing_aaf/dim_source) after deploy_post_manufacturing_aaf_fields and before the forecast set that names it
 
 **Class:** `cumulusci.tasks.salesforce.Deploy`
 
@@ -2031,7 +2031,7 @@
 
 ### `deploy_post_manufacturing_aaf_forecast_set`
 
-**Description:** Deploy the active forecast set CategoryForecastSet (unpackaged/post_manufacturing_aaf/forecast_set) after deploy_post_manufacturing_aaf_dim_source
+**Description:** Deploy the active forecast set RLM_MFG_CategoryForecastSet (unpackaged/post_manufacturing_aaf/forecast_set) after deploy_post_manufacturing_aaf_dim_source
 
 **Class:** `cumulusci.tasks.salesforce.Deploy`
 
@@ -2043,7 +2043,7 @@
 
 ### `deploy_post_manufacturing_aaf_permissions`
 
-**Description:** Deploy the permission set MFG_AAF (unpackaged/post_manufacturing_aaf/permissions) after deploy_post_manufacturing_aaf_fields. Assign it before loading the forecast data
+**Description:** Deploy the permission set RLM_MFG_AAF (unpackaged/post_manufacturing_aaf/permissions) after deploy_post_manufacturing_aaf_fields. Assign it before loading the forecast data
 
 **Class:** `cumulusci.tasks.salesforce.Deploy`
 

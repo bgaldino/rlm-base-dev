@@ -490,7 +490,7 @@ class Wiring(unittest.TestCase):
     def test_account_forecasting_only_adds_its_steps_in_order_after_what_they_need(self):
         forecast = [  # the forecast set names the dimension and the fields; the load needs all of it
             ("deploy_post_manufacturing_aaf_fields", None), ("deploy_post_manufacturing_aaf_permissions", None),
-            ("assign_permission_sets", ["MFG_AAF"]), ("deploy_post_manufacturing_aaf_dim_source", None),
+            ("assign_permission_sets", ["RLM_MFG_AAF"]), ("deploy_post_manufacturing_aaf_dim_source", None),
             ("deploy_post_manufacturing_aaf_forecast_set", None), ("insert_mfg_aaf_data", None)]
 
         def build(**flags):

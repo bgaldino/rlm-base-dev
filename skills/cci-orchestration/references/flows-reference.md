@@ -526,7 +526,7 @@ Deploy the manufacturing core on the mfg_core flag: settings, then fields, Apex 
 12. **task** `deploy_post_manufacturing_aaf_fields`  `when: project_config.project__custom__mfg_aaf`
 13. **task** `deploy_post_manufacturing_aaf_permissions`  `when: project_config.project__custom__mfg_aaf`
 14. **task** `assign_permission_sets`  `when: project_config.project__custom__mfg_aaf`
-   - `api_names`: `['MFG_AAF']`
+   - `api_names`: `['RLM_MFG_AAF']`
 15. **task** `deploy_post_manufacturing_aaf_dim_source`  `when: project_config.project__custom__mfg_aaf`
 16. **task** `deploy_post_manufacturing_aaf_forecast_set`  `when: project_config.project__custom__mfg_aaf`
 17. **task** `insert_mfg_aaf_data`  `when: project_config.project__custom__mfg_aaf and project_config.project__custom__mfg`

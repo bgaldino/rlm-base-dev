@@ -929,7 +929,7 @@ These `project.custom` entries are YAML anchors (lists or maps) reused throughou
 
 *1 items:*
 
-- `MFG_AAF`
+- `RLM_MFG_AAF`
 
 ### `ps_persona_sales_rep`
 

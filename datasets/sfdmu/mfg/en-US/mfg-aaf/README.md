@@ -16,7 +16,7 @@
 | 4 | Period | 1 | Readonly | FullyQualifiedLabel | — |
 | 5 | AdvAccountForecastSet | 1 | Readonly | DeveloperName | — |
 | 6 | AdvAcctForecastSetPartner | 1 | Upsert | Name | 1 |
-| 7 | AdvAccountForecastFact | 1 | Upsert | AdvAcctForecastSetPartner.Name;Period.FullyQualifiedLabel;Product.StockKeepingUnit;Category__r.Code;Account.Name | 200 |
+| 7 | AdvAccountForecastFact | 1 | Upsert | AdvAcctForecastSetPartner.Name;Period.FullyQualifiedLabel;Product.StockKeepingUnit;RLM_MFG_Category__r.Code;Account.Name | 200 |
 
 ## Required source CSVs
 
@@ -34,7 +34,7 @@ AdvAccountForecastFact.csv               # 200 records
 
 ## What it loads
 
-One account forecast, `Acme Forecast`, on the forecast set `CategoryForecastSet`: 200 facts, for ten products in each of
+One account forecast, `Acme Forecast`, on the forecast set `RLM_MFG_CategoryForecastSet`: 200 facts, for ten products in each of
 the twenty quarters `FQ1 FY 2025` to `FQ4 FY 2029`.
 
 `insert_mfg_aaf_data` loads it. A build with the `mfg_aaf` flag runs that task after the

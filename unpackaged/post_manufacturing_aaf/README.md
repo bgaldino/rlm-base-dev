@@ -4,12 +4,12 @@ A forecast by product category and product for Manufacturing accounts, with two 
 
 The flow deploys the four folders one at a time, in this order:
 
-1. `fields` (`deploy_post_manufacturing_aaf_fields`): three custom fields on `AdvAccountForecastFact` (`Category__c` and the account manager's quantity and revenue), and the label "Advanced Forecast" for `AdvAcctForecastSetPartner`.
-2. `permissions` (`deploy_post_manufacturing_aaf_permissions`): `MFG_AAF`, which grants those fields, and read, create and edit on the object. It grants no delete, because the plan deletes nothing. A user with `RLM_MFG_scratch` can delete facts all the same: on a scratch org, `ObjectPermissions` showed delete on the object for that group (264, 2026-12-25). It comes from the platform's sets in the group, not from a file here. The flow then assigns `MFG_AAF` to the running user.
-3. `dim_source` (`deploy_post_manufacturing_aaf_dim_source`): the `Category` dimension, read from `ProductCategory`.
-4. `forecast_set` (`deploy_post_manufacturing_aaf_forecast_set`): `CategoryForecastSet`, an active quarterly set that uses the dimension and the custom fields. It also names the platform's `DefaultForecastPeriodGroup` and `DefaultForecastDimensionSource`.
+1. `fields` (`deploy_post_manufacturing_aaf_fields`): three custom fields on `AdvAccountForecastFact` (`RLM_MFG_Category__c` and the account manager's quantity and revenue), and the label "Advanced Forecast" for `AdvAcctForecastSetPartner`.
+2. `permissions` (`deploy_post_manufacturing_aaf_permissions`): `RLM_MFG_AAF`, which grants those fields, and read, create and edit on the object. It grants no delete, because the plan deletes nothing. A user with `RLM_MFG_scratch` can delete facts all the same: on a scratch org, `ObjectPermissions` showed delete on the object for that group (264, 2026-12-25). It comes from the platform's sets in the group, not from a file here. The flow then assigns `RLM_MFG_AAF` to the running user.
+3. `dim_source` (`deploy_post_manufacturing_aaf_dim_source`): the `RLM_MFG_Category` dimension source, read from `ProductCategory`.
+4. `forecast_set` (`deploy_post_manufacturing_aaf_forecast_set`): `RLM_MFG_CategoryForecastSet`, an active quarterly set that uses the dimension and the custom fields. It also names the platform's `DefaultForecastPeriodGroup` and `DefaultForecastDimensionSource`.
 
-`CategoryForecastSet` calculates the forecasted revenue and quantity of each fact as the average of the account manager, opportunity and sales agreement figures.
+`RLM_MFG_CategoryForecastSet` calculates the forecasted revenue and quantity of each fact as the average of the account manager, opportunity and sales agreement figures.
 
 ## How far ahead it calculates
 
@@ -64,7 +64,7 @@ All five were run in this order on a scratch org whose set had 8 periods (264, 2
 After step 3, the set must be Active:
 
 ```bash
-sf data query --target-org <sf alias> -q "SELECT Status FROM AdvAccountForecastSet WHERE DeveloperName = 'CategoryForecastSet'"
+sf data query --target-org <sf alias> -q "SELECT Status FROM AdvAccountForecastSet WHERE DeveloperName = 'RLM_MFG_CategoryForecastSet'"
 ```
 
 After step 5, no fact may hold 0. Before it, this counts the facts to save:
