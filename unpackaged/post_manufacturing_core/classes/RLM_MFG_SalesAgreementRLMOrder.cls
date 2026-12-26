@@ -122,7 +122,7 @@ public with sharing class RLM_MFG_SalesAgreementRLMOrder {
         listOfRecords.add(new RevSalesTrxn.RecordWithReferenceRequest('refAppUsage', auaRecord));
 
         // ── One OrderItem per selected product schedule ───────────────────────────
-        Map<Id, ProductSellingModel> termModels = termModelsByEntry(schedules);
+        Map<Id, ProductSellingModel> models = periodModelsByEntry(schedules);
         Integer counter = 0;
         for (SalesAgreementProductSchedule schedule : schedules) {
             counter++;
@@ -135,8 +135,8 @@ public with sharing class RLM_MFG_SalesAgreementRLMOrder {
             oiFields.put('Quantity',         schedule.PlannedQuantity);
             oiFields.put('UnitPrice',        schedule.SalesPrice);
             if (schedule.RLM_MFG_PricebookEntryId__c != null) {
-                oiFields.putAll(termFields(
-                    termModels.get(schedule.RLM_MFG_PricebookEntryId__c), orderDateStr, req.numberOfTerms));
+                oiFields.putAll(periodFields(
+                    models.get(schedule.RLM_MFG_PricebookEntryId__c), orderDateStr, req.numberOfTerms));
             }
             oiRecord.fieldValues = oiFields;
             listOfRecords.add(new RevSalesTrxn.RecordWithReferenceRequest(
@@ -146,8 +146,8 @@ public with sharing class RLM_MFG_SalesAgreementRLMOrder {
         return listOfRecords;
     }
 
-    // The selling model of each entry that is sold for a term.
-    private static Map<Id, ProductSellingModel> termModelsByEntry(List<SalesAgreementProductSchedule> schedules) {
+    // The selling model of each entry that is sold for a term or billed until it is cancelled.
+    private static Map<Id, ProductSellingModel> periodModelsByEntry(List<SalesAgreementProductSchedule> schedules) {
         Set<Id> entryIds = new Set<Id>();
         for (SalesAgreementProductSchedule schedule : schedules) {
             entryIds.add(schedule.RLM_MFG_PricebookEntryId__c);
@@ -157,7 +157,7 @@ public with sharing class RLM_MFG_SalesAgreementRLMOrder {
             SELECT ProductSellingModel.SellingModelType, ProductSellingModel.PricingTerm,
                    ProductSellingModel.PricingTermUnit
             FROM PricebookEntry
-            WHERE Id IN :entryIds AND ProductSellingModel.SellingModelType = 'TermDefined'
+            WHERE Id IN :entryIds AND ProductSellingModel.SellingModelType IN ('TermDefined', 'Evergreen')
             WITH USER_MODE
         ]) {
             modelByEntry.put(entry.Id, entry.ProductSellingModel);
@@ -166,26 +166,30 @@ public with sharing class RLM_MFG_SalesAgreementRLMOrder {
     }
 
     // A term line starts on the order date and runs for the given number of pricing terms of its own
-    // selling model: the agreed price is the price of one. The platform refuses the line without them,
-    // and would cut a fraction off a number of terms without an error. The other lines need no term.
+    // selling model: the agreed price is the price of one. An evergreen line starts on that date too, but
+    // has no term. The platform refuses both without a start date and a billing frequency, and would cut a
+    // fraction off a number of terms without an error. A one-time line has no period.
     @TestVisible
-    private static Map<String, Object> termFields(
-            ProductSellingModel termModel, String orderDate, Decimal numberOfTerms) {
+    private static Map<String, Object> periodFields(
+            ProductSellingModel model, String orderDate, Decimal numberOfTerms) {
         Map<String, Object> fields = new Map<String, Object>();
-        if (termModel == null) {
+        if (model == null) {
             return fields;
         }
-        if (numberOfTerms == null || numberOfTerms < 1 || numberOfTerms != numberOfTerms.intValue()) {
-            throw new RLM_MFG_SalesAgreementOrderException(
-                'The number of terms must be a whole number of 1 or more, because the order has a product'
-                + ' that is sold for a term.');
-        }
-        Integer pricingTerm = termModel.PricingTerm == null ? 1 : Integer.valueOf(termModel.PricingTerm);
-        String unit = termModel.PricingTermUnit;
+        String unit = model.PricingTermUnit;
         fields.put('ServiceDate',       orderDate);
-        fields.put('SubscriptionTerm',  numberOfTerms.intValue() * pricingTerm);
         fields.put('PeriodBoundary',    'Anniversary');
         fields.put('BillingFrequency2', unit == 'Months' ? 'Monthly' : unit);
+        if (model.SellingModelType == 'TermDefined') {
+            if (!RLM_MFG_QuoteLineGraph.isNumberOfTerms(numberOfTerms)) {
+                throw new RLM_MFG_SalesAgreementOrderException(
+                    'The number of terms must be a whole number from 1 to '
+                    + RLM_MFG_QuoteLineGraph.MAX_NUMBER_OF_TERMS.format()
+                    + ', because the order has a product that is sold for a term.');
+            }
+            Integer pricingTerm = model.PricingTerm == null ? 1 : Integer.valueOf(model.PricingTerm);
+            fields.put('SubscriptionTerm', numberOfTerms.intValue() * pricingTerm);
+        }
         return fields;
     }
 
@@ -213,7 +217,7 @@ public with sharing class RLM_MFG_SalesAgreementRLMOrder {
         public String currencyIsoCode;
 
         // How many pricing terms of its own selling model each product that is sold for a term gets.
-        // Required when there is one.
+        // Required when there is one, and at most RLM_MFG_QuoteLineGraph.MAX_NUMBER_OF_TERMS.
         @InvocableVariable(required=false)
         public Decimal numberOfTerms;
     }

@@ -6,6 +6,12 @@
  */
 public with sharing class RLM_MFG_QuoteLineGraph {
 
+    // The most pricing terms a line can get, here and in RLM_MFG_SalesAgreementRLMOrder. The two screens
+    // that ask for the number refuse more too. 1,200 is 100 years of monthly terms, and 1,200 yearly
+    // terms still end before the last date of the platform. A much larger number times the pricing term
+    // would wrap round to a small one without an error.
+    public static final Integer MAX_NUMBER_OF_TERMS = 1200;
+
     @InvocableMethod(label='Build Quote Line Graph' description='Builds the Place Sales Transaction graph that adds one line for each product to a quote, on its default selling model and in the currency of the quote. Saves nothing. Takes one request per call.' category='Quote')
     public static List<Result> build(List<Request> requests) {
         // One request per call, on purpose: the caller is a flow that adds all its products at once.
@@ -96,10 +102,10 @@ public with sharing class RLM_MFG_QuoteLineGraph {
             throw new RLM_MFG_QuoteLineGraphException(
                 'A start date is needed, because the quote gets a product that is sold for a term.');
         }
-        if (isTerm && (numberOfTerms == null || numberOfTerms < 1 || numberOfTerms != numberOfTerms.intValue())) {
+        if (isTerm && !isNumberOfTerms(numberOfTerms)) {
             throw new RLM_MFG_QuoteLineGraphException(
-                'The number of terms must be a whole number of 1 or more, because the quote gets a product'
-                + ' that is sold for a term.');
+                'The number of terms must be a whole number from 1 to ' + MAX_NUMBER_OF_TERMS.format()
+                + ', because the quote gets a product that is sold for a term.');
         }
         Date startDate = toDate(startDateText);
         fields.add(field('StartDate', String.valueOf(startDate)));
@@ -111,6 +117,10 @@ public with sharing class RLM_MFG_QuoteLineGraph {
             fields.add(field('SubscriptionTerm', String.valueOf(numberOfTerms.intValue() * pricingTerm)));
         }
         return fields;
+    }
+
+    public static Boolean isNumberOfTerms(Decimal value) {
+        return value != null && value >= 1 && value <= MAX_NUMBER_OF_TERMS && value == value.intValue();
     }
 
     private static List<Id> requestedProducts(Request req) {
@@ -241,7 +251,7 @@ public with sharing class RLM_MFG_QuoteLineGraph {
         @InvocableVariable(label='Start Date' description='Start of the evergreen and term lines, as yyyy-mm-dd. Required for a product that is sold for a term. For an evergreen one, today when empty.')
         public String startDate;
 
-        @InvocableVariable(label='Number of Terms' description='How many pricing terms of its own selling model each term line gets: 1 is one year for a yearly product and one month for a monthly one. Required for a product that is sold for a term, not used for the others.')
+        @InvocableVariable(label='Number of Terms' description='How many pricing terms of its own selling model each term line gets: 1 is one year for a yearly product and one month for a monthly one. At most 1,200. Required for a product that is sold for a term, not used for the others.')
         public Decimal numberOfTerms;
     }
 

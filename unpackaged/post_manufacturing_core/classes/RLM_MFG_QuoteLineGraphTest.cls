@@ -235,10 +235,11 @@ private class RLM_MFG_QuoteLineGraphTest {
             String message = periodError(term, blank, 1);
             Assert.isTrue(message != null && message.contains('start date is needed'), 'No start date: ' + message);
         }
-        for (Decimal wrong : new List<Decimal>{ null, 0, -1, 0.5, 1.5 }) {
+        for (Decimal wrong : new List<Decimal>{ null, 0, -1, 0.5, 1.5, 1201, 357913942 }) {
             String message = periodError(term, START, wrong);
-            Assert.isTrue(message != null && message.contains('whole number of 1 or more'), wrong + ' terms: ' + message);
+            Assert.isTrue(message != null && message.contains('whole number from 1 to 1'), wrong + ' terms: ' + message);
         }
+        Assert.areEqual('1200', period(term, START, 1200).get('SubscriptionTerm'), 'The most terms');
     }
 
     // A flow turns a Date into display text when it passes it to a Text variable.

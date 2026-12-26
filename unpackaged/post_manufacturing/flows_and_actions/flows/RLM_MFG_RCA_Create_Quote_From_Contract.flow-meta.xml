@@ -24,7 +24,7 @@
     <apiVersion>68.0</apiVersion>
     <areMetricsLoggedToDataCloud>false</areMetricsLoggedToDataCloud>
     <assignments>
-        <description>Only collects the product, so the number of queries does not grow with the number of contract items. It runs before the first screen, which needs to know whether a product is sold for a term.</description>
+        <description>Only collects the product, so the number of queries does not grow with the number of contract items. It runs before the first screen, which needs to know whether a product is sold for a term or billed until it is cancelled.</description>
         <name>Collect_Product</name>
         <label>Collect Product</label>
         <locationX>0</locationX>
@@ -55,6 +55,23 @@
         </assignmentItems>
         <connector>
             <targetReference>each_Term_Selling_Model</targetReference>
+        </connector>
+    </assignments>
+    <assignments>
+        <description>Only collects the id, so the number of queries stays the same.</description>
+        <name>Collect_Evergreen_Selling_Model</name>
+        <label>Collect Evergreen Selling Model</label>
+        <locationX>0</locationX>
+        <locationY>0</locationY>
+        <assignmentItems>
+            <assignToReference>EvergreenSellingModelIds</assignToReference>
+            <operator>Add</operator>
+            <value>
+                <elementReference>each_Evergreen_Selling_Model.Id</elementReference>
+            </value>
+        </assignmentItems>
+        <connector>
+            <targetReference>each_Evergreen_Selling_Model</targetReference>
         </connector>
     </assignments>
     <customProperties>
@@ -214,6 +231,21 @@
         </nextValueConnector>
         <noMoreValuesConnector>
             <targetReference>Get_Term_Product</targetReference>
+        </noMoreValuesConnector>
+    </loops>
+    <loops>
+        <description>Collects the ids for the next lookup.</description>
+        <name>each_Evergreen_Selling_Model</name>
+        <label>each Evergreen Selling Model</label>
+        <locationX>0</locationX>
+        <locationY>0</locationY>
+        <collectionReference>Get_Evergreen_Selling_Models</collectionReference>
+        <iterationOrder>Asc</iterationOrder>
+        <nextValueConnector>
+            <targetReference>Collect_Evergreen_Selling_Model</targetReference>
+        </nextValueConnector>
+        <noMoreValuesConnector>
+            <targetReference>Get_Evergreen_Product</targetReference>
         </noMoreValuesConnector>
     </loops>
     <processMetadataValues>
@@ -498,9 +530,75 @@
         <storeOutputAutomatically>true</storeOutputAutomatically>
     </recordLookups>
     <recordLookups>
+        <description>The selling models of products that are billed until they are cancelled. An org has few of them.</description>
+        <name>Get_Evergreen_Selling_Models</name>
+        <label>Get Evergreen Selling Models</label>
+        <locationX>0</locationX>
+        <locationY>0</locationY>
+        <assignNullValuesIfNoRecordsFound>false</assignNullValuesIfNoRecordsFound>
+        <connector>
+            <targetReference>each_Evergreen_Selling_Model</targetReference>
+        </connector>
+        <faultConnector>
+            <targetReference>Quote_Creation_Error</targetReference>
+        </faultConnector>
+        <filterLogic>and</filterLogic>
+        <filters>
+            <field>SellingModelType</field>
+            <operator>EqualTo</operator>
+            <value>
+                <stringValue>Evergreen</stringValue>
+            </value>
+        </filters>
+        <getFirstRecordOnly>false</getFirstRecordOnly>
+        <object>ProductSellingModel</object>
+        <queriedFields>Id</queriedFields>
+        <storeOutputAutomatically>true</storeOutputAutomatically>
+    </recordLookups>
+    <recordLookups>
         <description>The first product of the contract whose default selling model has a term. The new lines get that selling model, so only then does the screen ask for a start date and a number of terms.</description>
         <name>Get_Term_Product</name>
         <label>Get Term Product</label>
+        <locationX>0</locationX>
+        <locationY>0</locationY>
+        <assignNullValuesIfNoRecordsFound>false</assignNullValuesIfNoRecordsFound>
+        <connector>
+            <targetReference>Get_Evergreen_Selling_Models</targetReference>
+        </connector>
+        <faultConnector>
+            <targetReference>Quote_Creation_Error</targetReference>
+        </faultConnector>
+        <filterLogic>and</filterLogic>
+        <filters>
+            <field>Product2Id</field>
+            <operator>In</operator>
+            <value>
+                <elementReference>ContractProductIds</elementReference>
+            </value>
+        </filters>
+        <filters>
+            <field>IsDefault</field>
+            <operator>EqualTo</operator>
+            <value>
+                <booleanValue>true</booleanValue>
+            </value>
+        </filters>
+        <filters>
+            <field>ProductSellingModelId</field>
+            <operator>In</operator>
+            <value>
+                <elementReference>TermSellingModelIds</elementReference>
+            </value>
+        </filters>
+        <getFirstRecordOnly>true</getFirstRecordOnly>
+        <object>ProductSellingModelOption</object>
+        <queriedFields>Id</queriedFields>
+        <storeOutputAutomatically>true</storeOutputAutomatically>
+    </recordLookups>
+    <recordLookups>
+        <description>The first product of the contract whose default selling model is evergreen. It needs a start date too, but no number of terms.</description>
+        <name>Get_Evergreen_Product</name>
+        <label>Get Evergreen Product</label>
         <locationX>0</locationX>
         <locationY>0</locationY>
         <assignNullValuesIfNoRecordsFound>false</assignNullValuesIfNoRecordsFound>
@@ -529,7 +627,7 @@
             <field>ProductSellingModelId</field>
             <operator>In</operator>
             <value>
-                <elementReference>TermSellingModelIds</elementReference>
+                <elementReference>EvergreenSellingModelIds</elementReference>
             </value>
         </filters>
         <getFirstRecordOnly>true</getFirstRecordOnly>
@@ -685,9 +783,16 @@
                 </width>
             </styleProperties>
             <visibilityRule>
-                <conditionLogic>and</conditionLogic>
+                <conditionLogic>or</conditionLogic>
                 <conditions>
                     <leftValueReference>Get_Term_Product.Id</leftValueReference>
+                    <operator>IsNull</operator>
+                    <rightValue>
+                        <booleanValue>false</booleanValue>
+                    </rightValue>
+                </conditions>
+                <conditions>
+                    <leftValueReference>Get_Evergreen_Product.Id</leftValueReference>
                     <operator>IsNull</operator>
                     <rightValue>
                         <booleanValue>false</booleanValue>
@@ -715,8 +820,8 @@
                 </width>
             </styleProperties>
             <validationRule>
-                <errorMessage>&lt;p&gt;Enter a whole number of 1 or more.&lt;/p&gt;</errorMessage>
-                <formulaExpression>AND({!Number_of_Terms} &gt;= 1, FLOOR({!Number_of_Terms}) = {!Number_of_Terms})</formulaExpression>
+                <errorMessage>&lt;p&gt;Enter a whole number from 1 to 1,200.&lt;/p&gt;</errorMessage>
+                <formulaExpression>AND({!Number_of_Terms} &gt;= 1, {!Number_of_Terms} &lt;= 1200, FLOOR({!Number_of_Terms}) = {!Number_of_Terms})</formulaExpression>
             </validationRule>
             <visibilityRule>
                 <conditionLogic>and</conditionLogic>
@@ -733,11 +838,12 @@
         <showHeader>true</showHeader>
     </screens>
     <screens>
+        <description>The quote is saved here. There is no Previous: it would lead to a second quote.</description>
         <name>Pricing</name>
         <label>Pricing</label>
         <locationX>0</locationX>
         <locationY>0</locationY>
-        <allowBack>true</allowBack>
+        <allowBack>false</allowBack>
         <allowFinish>true</allowFinish>
         <allowPause>true</allowPause>
         <connector>
@@ -870,6 +976,14 @@
     <variables>
         <description>The selling models of products that are sold for a term.</description>
         <name>TermSellingModelIds</name>
+        <dataType>String</dataType>
+        <isCollection>true</isCollection>
+        <isInput>false</isInput>
+        <isOutput>false</isOutput>
+    </variables>
+    <variables>
+        <description>The selling models of products that are billed until they are cancelled.</description>
+        <name>EvergreenSellingModelIds</name>
         <dataType>String</dataType>
         <isCollection>true</isCollection>
         <isInput>false</isInput>

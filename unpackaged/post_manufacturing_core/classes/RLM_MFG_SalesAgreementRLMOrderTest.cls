@@ -44,7 +44,7 @@ private class RLM_MFG_SalesAgreementRLMOrderTest {
     }
 
     @isTest
-    static void orderRecords_giveATermOnlyToATermProduct() {
+    static void orderRecords_giveEachLineThePeriodOfItsSellingModel() {
         Account acct = new Account(Name = 'Test Account', BillingCity = 'San Francisco');
         insert acct;
         List<SObject> schedules = new List<SalesAgreementProductSchedule>{
@@ -69,15 +69,15 @@ private class RLM_MFG_SalesAgreementRLMOrderTest {
             Assert.areEqual(row.SalesPrice, fieldsAt(records, i + 2).get('UnitPrice'), 'The agreed price of line ' + i);
             Assert.areEqual(row.PlannedQuantity, fieldsAt(records, i + 2).get('Quantity'), 'The quantity of line ' + i);
         }
-        for (Integer i : new List<Integer>{ 2, 3 }) {
-            for (String name : new List<String>{ 'ServiceDate', 'SubscriptionTerm', 'PeriodBoundary', 'BillingFrequency2' }) {
-                Assert.isFalse(fieldsAt(records, i).containsKey(name), 'A line without a term gets no ' + name);
-            }
+        for (String name : new List<String>{ 'ServiceDate', 'SubscriptionTerm', 'PeriodBoundary', 'BillingFrequency2' }) {
+            Assert.isFalse(fieldsAt(records, 2).containsKey(name), 'A one-time line gets no ' + name);
         }
-        for (Integer i : new List<Integer>{ 4, 5 }) {
-            Assert.areEqual('2027-01-31', fieldsAt(records, i).get('ServiceDate'), 'A term line starts on the order date');
+        for (Integer i : new List<Integer>{ 3, 4, 5 }) {
+            Assert.areEqual('2027-01-31', fieldsAt(records, i).get('ServiceDate'), 'Line ' + i + ' starts on the order date');
             Assert.areEqual('Anniversary', fieldsAt(records, i).get('PeriodBoundary'), 'And counts from it');
         }
+        Assert.isFalse(fieldsAt(records, 3).containsKey('SubscriptionTerm'), 'An evergreen line has no term');
+        Assert.areEqual('Monthly', fieldsAt(records, 3).get('BillingFrequency2'), 'But is billed each month');
         Assert.areEqual(3, fieldsAt(records, 4).get('SubscriptionTerm'), 'Three terms of one year');
         Assert.areEqual('Annual', fieldsAt(records, 4).get('BillingFrequency2'), 'Billed each year');
         Assert.areEqual(3, fieldsAt(records, 5).get('SubscriptionTerm'), 'Three terms of one month');
@@ -102,20 +102,25 @@ private class RLM_MFG_SalesAgreementRLMOrderTest {
     static void termProduct_needsAWholeNumberOfTerms() {
         ProductSellingModel term = new ProductSellingModel(
             SellingModelType = 'TermDefined', PricingTerm = 1, PricingTermUnit = 'Annual');
-        for (Decimal wrong : new List<Decimal>{ null, 0, -1, 1.5 }) {
+        for (Decimal wrong : new List<Decimal>{ null, 0, -1, 1.5, 1201, 357913942 }) {
             String message;
             try {
-                RLM_MFG_SalesAgreementRLMOrder.termFields(term, '2027-01-31', wrong);
+                RLM_MFG_SalesAgreementRLMOrder.periodFields(term, '2027-01-31', wrong);
             } catch (RLM_MFG_SalesAgreementRLMOrder.RLM_MFG_SalesAgreementOrderException ex) {
                 message = ex.getMessage();
             }
-            Assert.isTrue(message != null && message.contains('whole number of 1 or more'), wrong + ' terms: ' + message);
+            Assert.isTrue(message != null && message.contains('whole number from 1 to 1'), wrong + ' terms: ' + message);
         }
         term.PricingTerm = 2;
-        Assert.areEqual(6, RLM_MFG_SalesAgreementRLMOrder.termFields(term, '2027-01-31', 3).get('SubscriptionTerm'),
+        Assert.areEqual(6, RLM_MFG_SalesAgreementRLMOrder.periodFields(term, '2027-01-31', 3).get('SubscriptionTerm'),
             'Three terms of two years');
-        Assert.areEqual(new Map<String, Object>(), RLM_MFG_SalesAgreementRLMOrder.termFields(null, '2027-01-31', null),
-            'Without a term product no number of terms is needed');
+        Assert.areEqual(new Map<String, Object>(), RLM_MFG_SalesAgreementRLMOrder.periodFields(null, '2027-01-31', null),
+            'A one-time line needs no number of terms');
+        ProductSellingModel evergreen = new ProductSellingModel(
+            SellingModelType = 'Evergreen', PricingTerm = 1, PricingTermUnit = 'Annual');
+        Assert.areEqual('Annual',
+            RLM_MFG_SalesAgreementRLMOrder.periodFields(evergreen, '2027-01-31', null).get('BillingFrequency2'),
+            'Nor does an evergreen one');
     }
 
     @isTest

@@ -304,16 +304,15 @@ private class RLM_MFG_OrderToServiceContractTest {
         Map<Id, List<QuoteLineItem>> children = new Map<Id, List<QuoteLineItem>>{
             lines[0].Id => new List<QuoteLineItem>{ fakeChild('Inspection Report', 1, null, null) }
         };
-        // The platform refuses a contract line on an inactive entry.
-        update new PricebookEntry(
-            Id = [SELECT Id FROM PricebookEntry WHERE Product2Id = :lines[0].Product2Id].Id, IsActive = false);
+        // More digits than the quantity of a contract line can have.
+        lines[0].Quantity = 100000000000L;
 
         Test.startTest();
         DmlException error = insertError(ord, lines, children);
         Test.stopTest();
 
         Assert.isNotNull(error, 'The error of the third insert reaches the caller');
-        Assert.areEqual(new List<String>{ 'PricebookEntryId' }, error.getDmlFieldNames(0), 'The contract line was refused');
+        Assert.areEqual(new List<String>{ 'Quantity' }, error.getDmlFieldNames(0), 'The contract line was refused');
         assertNothingWritten();
     }
 
@@ -368,11 +367,35 @@ private class RLM_MFG_OrderToServiceContractTest {
         Test.stopTest();
 
         Assert.isNotNull(message, 'A line without a price book entry must be refused with the class exception');
-        Assert.isTrue(message.contains('without a price book entry'), 'Unexpected message: ' + message);
+        Assert.isTrue(message.contains('without an active price book entry'), 'Unexpected message: ' + message);
         for (QuoteLineItem line : lines) {
             Assert.isTrue(message.contains(line.Id), 'The message names every line: ' + message);
         }
         Assert.areEqual(0, dmlUsed, 'The refusal comes before any insert');
+        assertNothingWritten();
+    }
+
+    // Without this check the platform refuses the contract line, with an error that names no line.
+    @isTest
+    static void lineWithInactivePriceBookEntry_isRefusedAndWritesNothing() {
+        Order ord = RLM_MFG_OrderToServiceContract.loadOrder(buildScenario(1));
+        List<QuoteLineItem> lines = pricedLines(ord.QuoteId, new List<Decimal>{ 80 });
+        update new PricebookEntry(
+            Id = [SELECT Id FROM PricebookEntry WHERE Product2Id = :lines[0].Product2Id].Id, IsActive = false);
+
+        String message;
+        Test.startTest();
+        try {
+            RLM_MFG_OrderToServiceContract.createFromLines(
+                makeRequest(ord.Id), ord, lines, new Map<Id, List<QuoteLineItem>>());
+        } catch (RLM_MFG_OrderToServiceContract.RLM_MFG_OrderToServiceContractException e) {
+            message = e.getMessage();
+        }
+        Test.stopTest();
+
+        Assert.isNotNull(message, 'An inactive entry must be refused with the class exception');
+        Assert.isTrue(message.contains('without an active price book entry'), 'Unexpected message: ' + message);
+        Assert.isTrue(message.contains(lines[0].Id), 'The message names the line: ' + message);
         assertNothingWritten();
     }
 

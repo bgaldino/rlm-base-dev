@@ -179,7 +179,7 @@
         </connector>
     </assignments>
     <assignments>
-        <description>Adds the product name to the list for the message.</description>
+        <description>Adds the product name and the line number to the list for the message. A product can be on more than one line.</description>
         <name>Add_Unpriced_Line</name>
         <label>Add Unpriced Line</label>
         <locationX>0</locationX>
@@ -462,7 +462,7 @@
         <description>The names so far and the one of this line.</description>
         <name>UnpricedLineNamesNext</name>
         <dataType>String</dataType>
-        <expression>IF(ISBLANK({!unpricedLineNames}), &quot;&quot;, {!unpricedLineNames} + &quot;, &quot;) + {!Name_Unpriced_Lines.RLM_MFG_Product_Name_formula__c}</expression>
+        <expression>IF(ISBLANK({!unpricedLineNames}), &quot;&quot;, {!unpricedLineNames} + &quot;, &quot;) + {!Name_Unpriced_Lines.RLM_MFG_Product_Name_formula__c} + &quot; (line &quot; + {!Name_Unpriced_Lines.LineNumber} + &quot;)&quot;</expression>
     </formulas>
     <interviewLabel>*Create Sales Agreement From Quote {!$Flow.CurrentDateTime}</interviewLabel>
     <label>RLM MFG - Create Sales Agreement from RLM Quote</label>
@@ -1098,14 +1098,6 @@
         <isCollection>false</isCollection>
         <isInput>true</isInput>
         <isOutput>false</isOutput>
-    </variables>
-    <variables>
-        <name>loopQuoteProduct</name>
-        <dataType>SObject</dataType>
-        <isCollection>false</isCollection>
-        <isInput>false</isInput>
-        <isOutput>false</isOutput>
-        <objectType>QuoteLineItem</objectType>
     </variables>
     <variables>
         <name>loopSAProduct</name>

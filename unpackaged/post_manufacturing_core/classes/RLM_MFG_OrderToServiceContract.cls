@@ -126,7 +126,7 @@ public with sharing class RLM_MFG_OrderToServiceContract {
         Map<String, Id> pbeByProductAndModel = new Map<String, Id>();
         if (ord.Pricebook2Id != null && !parentProductIds.isEmpty()) {
             String entrySoql = 'SELECT Id, Product2Id, ProductSellingModelId FROM PricebookEntry'
-                + ' WHERE Pricebook2Id = :priceBookId AND Product2Id IN :productIds';
+                + ' WHERE Pricebook2Id = :priceBookId AND Product2Id IN :productIds AND IsActive = TRUE';
             Map<String, Object> entryBinds = new Map<String, Object>{
                 'priceBookId' => ord.Pricebook2Id, 'productIds' => parentProductIds
             };
@@ -141,8 +141,8 @@ public with sharing class RLM_MFG_OrderToServiceContract {
         }
 
         // PricebookEntryId is required on ContractLineItem; Product2Id and ListPrice are then derived
-        // from it by the platform. Check every line before anything is inserted, so a missing entry
-        // gives a friendly error rather than a raw REQUIRED_FIELD_MISSING after the contracts exist.
+        // from it by the platform. Check every line before anything is inserted, so a missing or inactive
+        // entry gives a friendly error rather than a raw REQUIRED_FIELD_MISSING after the contracts exist.
         List<String> linesWithoutEntry = new List<String>();
         for (QuoteLineItem p : parentQLs) {
             if (!pbeByProductAndModel.containsKey(pbeKey(p.Product2Id, p.ProductSellingModelId))) {
@@ -151,9 +151,9 @@ public with sharing class RLM_MFG_OrderToServiceContract {
         }
         if (!linesWithoutEntry.isEmpty()) {
             throw new RLM_MFG_OrderToServiceContractException(
-                'Service contract quote lines without a price book entry in the order\'s price book: '
+                'Service contract quote lines without an active price book entry in the order\'s price book: '
                 + String.join(linesWithoutEntry, ', ') + '. Nothing was created. The order needs a price book'
-                + ' that has an entry for each of these products, with the selling model on the quote line and'
+                + ' that has an active entry for each of these products, with the selling model on the quote line and'
                 + ' in the currency of the order.');
         }
 

@@ -19,7 +19,11 @@ Rules, most of them broken before, none of which gives an error at deploy time:
 - The values a refactoring could drop with no deploy error are in VALUES, and the lookup filters and
   sorts that decide which records are used are in LOOKUPS.
 - The sample obligations of a new contract have the names and texts in OBLIGATIONS.
-- A screen asks for a start date and a number of terms only when a product is sold for a term.
+- A screen asks for a number of terms only when a product is sold for a term, and for a start date only
+  when one is sold for a term or billed until it is cancelled. The most terms it takes is the maximum
+  of the Apex classes.
+- A flow offers no Previous after a quote is saved, and a second order date starts from empty lists and
+  an empty choice of products.
 - The error screens of the fulfillment step flow offer no Finish. Finishing the flow completes the
   step, so a Finish there completed it with no service contract. After a failed read there is no
   screen to go back to either, so that one has no footer.
@@ -94,6 +98,8 @@ FAULT_ROUTES = {
     "RCA_Create_Quote_From_Contract.get_Account": "Quote_Creation_Error",
     "RCA_Create_Quote_From_Contract.Get_Term_Selling_Models": "Quote_Creation_Error",
     "RCA_Create_Quote_From_Contract.Get_Term_Product": "Quote_Creation_Error",
+    "RCA_Create_Quote_From_Contract.Get_Evergreen_Selling_Models": "Quote_Creation_Error",
+    "RCA_Create_Quote_From_Contract.Get_Evergreen_Product": "Quote_Creation_Error",
     "RCA_Create_Quote_From_Contract.Create_Quote": "Quote_Creation_Error",
     "RCA_Create_Quote_From_Contract.open_Quote": "Open_Quote_Error",
     "RC_Create_Contract_From_Quote.GetQuoteLineItemsWithPrice": CONTRACT_READ_FAULT,
@@ -136,11 +142,13 @@ AFTER_ROUTES = {
     "RCA_Create_Quote_From_Contract.add_QL_Items":
         "Were_Lines_Added (add_QL_Items.isSuccess EqualTo true: Pricing > open_Quote; "
         "else: Roll_Back_Quote > Quote_Line_Error)",
-    # The products are read before the first screen, which asks for a term only if one needs it.
+    # The products are read before the first screen, which asks for a start date and a term only if one needs them.
     "RCA_Create_Quote_From_Contract.each_Contract_Item":
         "Has_Products (ContractProductIds IsEmpty false: Get_Term_Selling_Models; else: New_Quote > Create_Quote)",
     "RCA_Create_Quote_From_Contract.each_Term_Selling_Model": "Get_Term_Product",
-    "RCA_Create_Quote_From_Contract.Get_Term_Product": "New_Quote > Create_Quote",
+    "RCA_Create_Quote_From_Contract.Get_Term_Product": "Get_Evergreen_Selling_Models",
+    "RCA_Create_Quote_From_Contract.each_Evergreen_Selling_Model": "Get_Evergreen_Product",
+    "RCA_Create_Quote_From_Contract.Get_Evergreen_Product": "New_Quote > Create_Quote",
     "RCA_Create_Quote_From_Contract.Create_Quote":
         "Were_Products_Found (ContractProductIds IsEmpty false: add_QL_Items; else: Pricing > open_Quote)",
     "Quote_to_ServiceContract.get_Svc_Contract_Parent_QL":
@@ -148,8 +156,8 @@ AFTER_ROUTES = {
         "else: Is_Line_Priced (get_Svc_Contract_Parent_QL.NetUnitPrice IsNull true: Line_Not_Priced_Error; "
         "else: get_Quote_Line_Entitlements))",
     "Sales_Agreement_Order_Execution.get_SA_Product_Schedules": "Start_Entry_List > each_Product_Schedule",
-    "Sales_Agreement_Order_Execution.each_Product_Schedule":
-        "Has_Schedules (ScheduleEntryIds IsEmpty false: Get_Term_Selling_Models; else: Select_Products > create_Order)",
+    # With no way round Get_Term_Entry, a date without products cannot keep the answer for an earlier date.
+    "Sales_Agreement_Order_Execution.each_Product_Schedule": "Get_Term_Selling_Models",
     "Sales_Agreement_Order_Execution.each_Term_Selling_Model": "Get_Term_Entry",
     "Sales_Agreement_Order_Execution.Get_Term_Entry": "Select_Products > create_Order",
     "Create_Sales_Agreement_From_Quote.Name_Unpriced_Lines": "Quote_Not_Priced_Error",
@@ -171,8 +179,17 @@ AFTER_ROUTES = {
         "Create_Contract_w_agreement.isSuccess EqualTo false: Contract_Not_Created_Error > Open_new_Sales_Agreement; "
         "else: Open_new_Sales_Agreement)",
 }
-# The path for each item of a loop that finds repeated products.
+# The path for each item of a loop that finds something out.
 EACH_ROUTES = {
+    "Create_Sales_Agreement_From_Quote.Name_Unpriced_Lines": "Add_Unpriced_Line > Name_Unpriced_Lines",
+    "RCA_Create_Quote_From_Contract.each_Contract_Item":
+        "Is_Item_a_Product (each_Contract_Item.ItemId StartsWith 01t: Collect_Product > each_Contract_Item; "
+        "else: each_Contract_Item)",
+    "RCA_Create_Quote_From_Contract.each_Term_Selling_Model": "Collect_Term_Selling_Model > each_Term_Selling_Model",
+    "RCA_Create_Quote_From_Contract.each_Evergreen_Selling_Model":
+        "Collect_Evergreen_Selling_Model > each_Evergreen_Selling_Model",
+    "Sales_Agreement_Order_Execution.each_Product_Schedule": "Collect_Price_Book_Entry > each_Product_Schedule",
+    "Sales_Agreement_Order_Execution.each_Term_Selling_Model": "Collect_Term_Selling_Model > each_Term_Selling_Model",
     "Create_Sales_Agreement_From_Quote.Find_Repeated_Products":
         "Is_Product_Repeated (seenProductIds Contains Find_Repeated_Products.Product2Id: "
         "Note_Repeated_Product > Find_Repeated_Products; else: Note_Product > Find_Repeated_Products)",
@@ -220,6 +237,12 @@ LOOKUPS = {
     "RCA_Create_Quote_From_Contract.Get_Term_Selling_Models": ["SellingModelType EqualTo TermDefined"],
     "RCA_Create_Quote_From_Contract.Get_Term_Product":
         ["IsDefault EqualTo true", "Product2Id In ContractProductIds", "ProductSellingModelId In TermSellingModelIds"],
+    "RCA_Create_Quote_From_Contract.Get_Evergreen_Selling_Models": ["SellingModelType EqualTo Evergreen"],
+    "RCA_Create_Quote_From_Contract.Get_Evergreen_Product":
+        ["IsDefault EqualTo true", "Product2Id In ContractProductIds", "ProductSellingModelId In EvergreenSellingModelIds"],
+    "Sales_Agreement_Order_Execution.get_SA_Product_Schedules":
+        ["EndDate GreaterThan Order_Date", "RLM_MFG_SalesAgreementId__c EqualTo salesagreementIdLEFT",
+         "StartDate LessThanOrEqualTo Order_Date"],
     "Sales_Agreement_Order_Execution.Get_Term_Selling_Models": ["SellingModelType EqualTo TermDefined"],
     "Sales_Agreement_Order_Execution.Get_Term_Entry":
         ["Id In ScheduleEntryIds", "ProductSellingModelId In TermSellingModelIds"],
@@ -227,6 +250,38 @@ LOOKUPS = {
         ["CurrencyIsoCode EqualTo get_Running_User.DefaultCurrencyIsoCode", "IsActive EqualTo true",
          "Pricebook2Id EqualTo SelectPricebook2.firstSelectedRow.Id",
          "Product2Id EqualTo ServiceContracts.firstSelectedRow.Id"],
+}
+# The lookups that must give every record they find: a list that is looped over, shown or counted.
+ALL_RECORDS = [
+    "Create_Sales_Agreement_From_Quote.Get_Quote_Line_Items",
+    "Create_Sales_Agreement_From_Quote.Get_Unpriced_Quote_Lines",
+    "RCA_Create_Quote_From_Contract.Get_Evergreen_Selling_Models",
+    "RCA_Create_Quote_From_Contract.Get_Term_Selling_Models",
+    "RCA_Create_Quote_From_Contract.get_contract_line_items",
+    "Sales_Agreement_Order_Execution.Get_Term_Selling_Models",
+    "Sales_Agreement_Order_Execution.get_SA_Product_Schedules",
+]
+# The assignments that build or empty a list or a text, one item after the other. "Add" keeps what is
+# there and "Assign" replaces it. NoEntryIds is never set, so assigning it empties a list.
+ASSIGNMENTS = {
+    "Create_Sales_Agreement_From_Quote.Add_Unpriced_Line": ["unpricedLineNames Assign UnpricedLineNamesNext"],
+    "RCA_Create_Quote_From_Contract.Collect_Product": ["ContractProductIds Add each_Contract_Item.ItemId"],
+    "RCA_Create_Quote_From_Contract.Collect_Term_Selling_Model": ["TermSellingModelIds Add each_Term_Selling_Model.Id"],
+    "RCA_Create_Quote_From_Contract.Collect_Evergreen_Selling_Model":
+        ["EvergreenSellingModelIds Add each_Evergreen_Selling_Model.Id"],
+    "Sales_Agreement_Order_Execution.Start_Entry_List":
+        ["ScheduleEntryIds Assign NoEntryIds", "TermSellingModelIds Assign NoEntryIds"],
+    "Sales_Agreement_Order_Execution.Collect_Price_Book_Entry":
+        ["ScheduleEntryIds Add each_Product_Schedule.RLM_MFG_PricebookEntryId__c"],
+    "Sales_Agreement_Order_Execution.Collect_Term_Selling_Model": ["TermSellingModelIds Add each_Term_Selling_Model.Id"],
+}
+# Formulas whose value goes into a message or a saved record.
+FORMULAS = {
+    # Every name so far, then this one, with the line number: a product can be on two unpriced lines.
+    "Create_Sales_Agreement_From_Quote.UnpricedLineNamesNext":
+        'IF(ISBLANK({!unpricedLineNames}), "", {!unpricedLineNames} + ", ") + '
+        '{!Name_Unpriced_Lines.RLM_MFG_Product_Name_formula__c} + " (line " + {!Name_Unpriced_Lines.LineNumber} + ")"',
+    "RCA_Create_Quote_From_Contract.LineStartDate": 'IF(ISNULL({!Line_Start_Date}), "", TEXT({!Line_Start_Date}))',
 }
 # What an element sets or passes on, by field, input or variable name.
 VALUES = {
@@ -244,8 +299,8 @@ VALUES = {
     "RCA_Create_Quote_From_Contract.add_QL_Items.ProductIds": "ContractProductIds",
     "RCA_Create_Quote_From_Contract.add_QL_Items.StartDate": "LineStartDate",
     "Sales_Agreement_Order_Execution.create_Order.numberOfTerms": "Number_of_Terms",
-    # NoEntryIds is never set, so this empties the list.
-    "Sales_Agreement_Order_Execution.Start_Entry_List.ScheduleEntryIds": "NoEntryIds",
+    "Sales_Agreement_Order_Execution.create_Order.orderDate": "Order_Date",
+    "Sales_Agreement_Order_Execution.create_Order.salesagreementProductSchedules": "Products.selectedRows",
 }
 # The decision in each flow that stops an unpriced quote, and where its outcomes go.
 PRICE_GATES = {
@@ -257,11 +312,16 @@ PRICE_GATES = {
         "Is_Line_Priced (get_Svc_Contract_Parent_QL.NetUnitPrice IsNull true: Line_Not_Priced_Error; "
         "else: get_Quote_Line_Entitlements)",
 }
-# The fields that appear only for a product sold for a term, and the lookup that finds one.
+# The fields that appear only for some products, and the lookups of which one must have found a product.
 TERM_FIELDS = {
-    "RCA_Create_Quote_From_Contract": ("Get_Term_Product.Id", ["Term_Text", "Line_Start_Date", "Number_of_Terms"]),
-    "Sales_Agreement_Order_Execution": ("Get_Term_Entry.Id", ["Term_Text", "Number_of_Terms"]),
+    "RCA_Create_Quote_From_Contract": {
+        "Term_Text": ["Get_Term_Product.Id"],
+        "Line_Start_Date": ["Get_Term_Product.Id", "Get_Evergreen_Product.Id"],
+        "Number_of_Terms": ["Get_Term_Product.Id"]},
+    "Sales_Agreement_Order_Execution": {
+        "Term_Text": ["Get_Term_Entry.Id"], "Number_of_Terms": ["Get_Term_Entry.Id"]},
 }
+GRAPH_CLASS = REPO / "unpackaged/post_manufacturing_core/classes/RLM_MFG_QuoteLineGraph.cls"
 APEX_CLASSES = ["RLM_MFG_OrderToServiceContract", "RLM_MFG_QuoteLineGraph", "RLM_MFG_SalesAgreementRLMOrder",
                 "RLM_MFG_ServiceContractQuote"]
 READ = {"Contract": ("SourceQuoteId",), "SalesAgreementProductSchedule": ("PlannedQuantity", "SalesPrice")}
@@ -411,6 +471,27 @@ def test_lookups_and_values():
         got = [value(i, "value") for i in named(flows[flow], name) if field in (
             text(i, "field"), text(i, "name"), (text(i, "assignToReference") or "").split(".")[-1])]
         check(f"{key} is set as in VALUES", got, [expected])
+    for key in ALL_RECORDS:
+        flow, name = key.split(".")
+        check(f"{key} gives every record, not the first one",
+              text(named(flows[flow], name), "getFirstRecordOnly"), "false")
+    for key, expected in ASSIGNMENTS.items():
+        flow, name = key.split(".")
+        got = [f"{text(i, 'assignToReference')} {text(i, 'operator')} {value(i, 'value')}"
+               for i in named(flows[flow], name).findall(NS + "assignmentItems")]
+        check(f"{key} assigns as in ASSIGNMENTS", got, expected)
+    for key, expected in FORMULAS.items():
+        flow, name = key.split(".")
+        check(f"{key} is the formula in FORMULAS", text(named(flows[flow], name), "expression"), expected)
+
+
+def test_going_back():
+    flows = load_flows()
+    check("after a quote is saved from a contract, no Previous leads to a second one",
+          text(named(flows["RCA_Create_Quote_From_Contract"], "Pricing"), "allowBack"), "false")
+    order = flows["Sales_Agreement_Order_Execution"]
+    table = next((f for f in order.iter(NS + "fields") if text(f, "name") == "Products"), ET.Element("missing"))
+    check("a second order date starts with no product chosen", text(table, "inputsOnNextNavToAssocScrn"), "ResetValues")
 
 
 def test_sample_obligations():
@@ -451,22 +532,30 @@ def test_price_gates():
 
 def test_term_fields():
     flows = load_flows()
-    for flow, (reference, names) in TERM_FIELDS.items():
+    maximum = GRAPH_CLASS.read_text(encoding="utf-8").split("MAX_NUMBER_OF_TERMS = ")[1].split(";")[0]
+    for flow, names in TERM_FIELDS.items():
         fields = {text(f, "name"): f for f in flows[flow].iter(NS + "fields")}
-        for name in names:
+        for name, references in names.items():
             field = fields.get(name, ET.Element("missing"))
             shown = [(text(c, "leftValueReference"), text(c, "operator"), value(c, "rightValue"))
                      for c in field.iter(NS + "conditions")]
-            check(f"{flow}: {name} shows only with a product sold for a term", shown, [(reference, "IsNull", "false")])
+            check(f"{flow}: {name} shows only with a product that needs it", shown,
+                  [(reference, "IsNull", "false") for reference in references])
+            if len(references) > 1:
+                check(f"{flow}: one such product is enough to show {name}",
+                      text(field, "visibilityRule/conditionLogic"), "or")
             if text(field, "fieldType") == "InputField":
                 check(f"{flow}: {name} is required", text(field, "isRequired"), "true")
         terms = fields.get("Number_of_Terms", ET.Element("missing"))
         check(f"{flow}: the number of terms starts at 1", value(terms, "defaultValue"), "1.0")
         # With no decimals the screen rounds 1.5 to 2 before the rule sees it.
         check(f"{flow}: the number of terms takes decimals, so the rule can refuse them", text(terms, "scale"), "2")
-        check(f"{flow}: the number of terms is a whole number of 1 or more",
+        check(f"{flow}: the number of terms is a whole number from 1 to the maximum of the Apex classes",
               text(terms, "validationRule/formulaExpression"),
-              "AND({!Number_of_Terms} >= 1, FLOOR({!Number_of_Terms}) = {!Number_of_Terms})")
+              f"AND({{!Number_of_Terms}} >= 1, {{!Number_of_Terms}} <= {maximum}, "
+              "FLOOR({!Number_of_Terms}) = {!Number_of_Terms})")
+        check(f"{flow}: the message gives the same maximum",
+              f"from 1 to {int(maximum):,}." in (text(terms, "validationRule/errorMessage") or ""), True)
     dates = {text(f, "name"): f for f in flows["RCA_Create_Quote_From_Contract"].iter(NS + "fields")}
     check("the start date starts at today", value(dates.get("Line_Start_Date", ET.Element("missing")), "defaultValue"),
           "$Flow.CurrentDate")
