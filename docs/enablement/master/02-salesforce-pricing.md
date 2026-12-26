@@ -632,11 +632,8 @@ For Infinitech: their finance team requires audit trails on all price modificati
 
 ### What's now packageable
 
-- Pricing recipes
-- Decision tables
-- Context definitions
-- Pricing procedures
-- **Procedure Plans (NEW IN 260)**
+- Pricing recipes, decision tables, context definitions and pricing procedures. Exporting a recipe packages the decision tables and discovery procedures mapped to it [Help: `ind.pricing_considerations_for_importing_and_exporting_pricing_data.htm`]
+- **Procedure Plans (NEW IN 260)**, as a Procedure Plan Definition component [Help: `ind.pricing_export_and_import_procedure_plans.htm`]
 
 ### Walkthrough
 
