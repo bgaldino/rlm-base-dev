@@ -4,7 +4,7 @@ Nine SFDMU v5 plans under `en-US/` for a manufacturing demo catalog, "Badger Equ
 **without** the qb plans, so it carries its own currencies, price book rows, legal entity, tax, billing and accounts.
 
 **The `mfg` flag loads plans 1 to 5** (off by default; [what it adds, step by step](../../../docs/guides/prepare-rlm-org-build-guide.md#manufacturing-data)).
-With `dro` on it needs `mfg_core`. `ent-badger`, a [build harness profile](../../../docs/guides/build-harness.md#profiles), builds it without the qb data. To load one plan into an org, run its task:
+With `dro` on it needs `mfg_core`. `ent-badger`, a [build harness profile](../../../docs/guides/build-harness.md#profiles), builds it without the qb data and loads `mfg-rebates`, `mfg-aaf` and `mfg-guidedselling-products` too. To load one plan into an org, run its task:
 `insert_mfg_pcm_data`, `insert_mfg_pricing_data`, `insert_mfg_tax_data`, `insert_mfg_billing_data` or `insert_mfg_dro_data`, in that order, after what each one needs.
 The `mfg_rebates` flag (off by default; it needs `mfg_core` and `analytics`) loads plan 6, with `insert_mfg_rebates_data`.
 The `mfg_aaf` flag, also off by default, loads plan 7 (`insert_mfg_aaf_data`); it needs `mfg` and `mfg_core`.
