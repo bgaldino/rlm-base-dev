@@ -27,6 +27,10 @@ SETUP_GUIDE = REPO / "unpackaged" / "post_setup_guide"  # deployed only with qua
 PLACEHOLDERS = REPO / "unpackaged" / "post_brand_placeholders"
 IMAGES = REPO / "unpackaged" / "post_qb_images"
 MFG_IMAGES = REPO / "unpackaged" / "post_mfg_images"
+# What the Badger bundle shipped before its names started with RLM_MFG_. The theme was named just "Badger", which is also
+# the word in labels, so only its activation is matched.
+OLD_BADGER_NAMES = {"LEXTHEMINGBadger", "BadgerEquipmentprimarylogocolor1", "BadgerEquipmentprimarylogocolor2"}
+OLD_BADGER_THEME = "<activeThemeName>Badger<"
 NEUTRAL = {"RLM_Brand_Logo", "RLM_Brand_Logo_Square"}
 TEXT = {".xml", ".yml", ".cls", ".js", ".html", ".page", ".json"}  # files that can name a component
 
@@ -110,9 +114,12 @@ class BrandIndependence(unittest.TestCase):
             self.assertIn(f"<{tag}>", text)
 
     def test_no_file_outside_badger_names_its_theme_or_logos(self):
+        """Neither the names it ships now nor the ones it shipped before."""
         names = {n for _, n in shipped(BADGER)} - NEUTRAL
         self.assertIn("RLM_MFG_Badger", names)
-        pattern = re.compile(rf"\b(?:{'|'.join(sorted(names))})\b")
+        self.assertEqual(names & OLD_BADGER_NAMES, set())
+        names |= OLD_BADGER_NAMES
+        pattern = re.compile(rf"\b(?:{'|'.join(sorted(names))})\b|{OLD_BADGER_THEME}")
         found = [str(p.relative_to(REPO)) for root in ("force-app", "unpackaged", "templates")
                  for p in (REPO / root).rglob("*") if p.suffix in TEXT and BADGER not in p.parents
                  and "staticresources" not in p.parts
