@@ -481,7 +481,7 @@ def check_plan(plan_dir: str):
         # pass the object actually has — otherwise fall back to every variant (the
         # pre-existing ANY-variant match, used only when the row has no Pass cell at
         # all). Without this, a multi-pass object whose operation differs per pass
-        # (e.g. Upsert in Pass 1, Update in Pass 3 — common in this repo: BillingPolicy,
+        # (e.g. Upsert in Pass 1, Update in a later pass — common in this repo: BillingPolicy,
         # TaxPolicy, etc.) had its Pass column parsed but never compared: operation/
         # externalId matched against the union of every pass regardless of which pass
         # the row claimed, so two rows with their Pass numbers swapped (or corrupted by

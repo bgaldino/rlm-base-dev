@@ -371,7 +371,7 @@ CASES = [
 
     # ---- the shape that shipped broken, and the reason it shipped: nothing modelled a writable
     # pass with no override. This is `BillingPolicy` in qb/en-US/qb-billing (Upsert in pass 1,
-    # Update in pass 3, override only for pass 3) and 15 other objects across 7 scanned plans — 11 of
+    # Update in pass 4, override only for pass 4) and 15 other objects across 7 scanned plans — 11 of
     # them in the 5 plans cumulusci.yml wires.
     # Keyed on the object name, pass 1's root CSV stops being checked and the plan reports PASS
     # with it deleted — verified against the real plan, not only here.

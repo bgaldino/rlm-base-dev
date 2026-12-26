@@ -182,9 +182,9 @@ that remain*, and [the mfg README](../../datasets/sfdmu/mfg/README.md#reloading)
 yield. Checked offline by `check_sfdmu_layering.py`, and live by loading them onto finished qb
 orgs, twice (see *Verification record*). One thing needs a step afterwards: the billing load sets the six
 filtered ledger rules Inactive, qb's included, so run `activate_ledger_rule_filters`. With q3 in the same org, q3's load changed no
-value of mfg's, and two more mfg loads changed none of q3's. Load qb first: with mfg first and its billing records
-Active, `qb-billing` left 12 of qb's billing treatments without a policy and reported no error. With both
-flags on, the build loads qb first; a new org built with qb, q3 and mfg ended with every treatment on its policy.
+value of mfg's, and two more mfg loads changed none of q3's. With mfg first and its billing records
+Active, an older `qb-billing` left 12 of qb's billing treatments without a policy and reported no error; today's gives all 15 their
+policy (264, 2026-12-26). With both flags on, the build loads qb first; a new org built with qb, q3 and mfg ended with every treatment on its policy.
 
 **qb/ja** with another shape is not safe. Where shapes differ on a shared record, the second load changes the first
 shape's data: qb/ja changes, for example, the currency rates, the corporate currency and the price adjustment

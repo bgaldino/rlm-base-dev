@@ -19,8 +19,8 @@ q3 was then loaded into the same org, and these plans twice more: no value of q3
 In one build of a new org with all three sets (264, 2026-12-25), the values of these plans and of qb's five matching plans
 were the same as after adding these plans to a finished qb org. A build runs the ledger step itself.
 
-**Load qb first.** The other order was run once, with manufacturing's billing records already Active (264, 2026-12-25). The shared
-values and the record Ids came out as planned. An org loaded that way with an older `qb-billing` has 12 billing treatments with no
+**Load qb first where you can:** a build does, and that order has been run most. The other order works too: it was run once, with
+manufacturing's billing records already Active, and the shared values and the record Ids came out as planned (264, 2026-12-25). An org loaded that way with an older `qb-billing` has 12 billing treatments with no
 billing policy, Advance and Arrears for the six regions other than the US; today's plan sets it (264, 2026-12-26). To find them, run
 `cci task run validate_billing_structure --org <cci_alias>`. On a treatment that is still Draft, loading qb's billing data again sets the
 policy. On an Active one, set `Billing Policy - Advance` or `Billing Policy - Arrears` by hand; the platform accepts that (tried on one).
