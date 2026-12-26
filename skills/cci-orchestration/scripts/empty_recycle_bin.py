@@ -7,6 +7,9 @@ Nothing restores a purged record. Without --execute this only counts them (a pre
     python3 "<skill_dir>/scripts/empty_recycle_bin.py" --target-org <sf_alias>
     python3 "<skill_dir>/scripts/empty_recycle_bin.py" --target-org <sf_alias> --objects Account,Quote --execute
 
+Run it as one plain command, with nothing chained or piped: no `; echo`, no `&&`, no `| tail`. A permission
+rule that allows this command refuses a chain that contains it, and the output itself says what the run did.
+
 Without --objects it covers every object that has a Recycle Bin. A misspelled --exclude name is
 ignored, and that object IS purged: run the preview and read its list before you add --execute.
 

@@ -748,6 +748,15 @@ def test_a_failed_version_lookup_obeys_fatal_in_the_task():
                                      (None, [f"Recycle Bin purge {said.replace('failed', 'failed (non-fatal)', 1)}"])), (error, warnings)
 
 
+def test_help_and_page_say_to_run_one_plain_command():
+    # Agents add `; echo "exit=$?"`, and a strict allowlist then refuses the whole chain.
+    page = (SCRIPT.parent.parent / "references" / "recycle-bin.md").read_text().split("## Preview, then purge")[1].split("\n1. ")[0]
+    said = ("Run it as one plain command, with nothing chained or piped: no `; echo`, no `&&`, no `| tail`. A permission rule "
+            "that allows this command refuses a chain that contains it, and the output itself says what the run did.")
+    for text in (erb.__doc__, page):
+        assert said in " ".join(text.split()), text
+
+
 def test_the_access_line():
     assert [line for line in erb.__doc__.splitlines() if line.startswith("Org access:")] == ["Org access: deletes."]
 

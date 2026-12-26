@@ -13,6 +13,9 @@ python3 "<skill_dir>/scripts/empty_recycle_bin.py" --target-org <sf_alias_or_use
 python3 "<skill_dir>/scripts/empty_recycle_bin.py" --target-org <sf_alias_or_username> --objects Account,Quote --execute   # purge
 ```
 
+Run it as one plain command, with nothing chained or piped: no `; echo`, no `&&`, no `| tail`. A permission rule that
+allows this command refuses a chain that contains it, and the output itself says what the run did.
+
 1. Run the preview, and read the list of objects and counts. If an object is `NOT COUNTED`, the list is not complete:
    run it once more. If the same object stays so, tell the user with step 2; it is not purged.
 2. Show the user the org, the objects and the counts, and get their yes for that org, for two runs in one question:

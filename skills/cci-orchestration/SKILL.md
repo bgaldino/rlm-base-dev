@@ -48,10 +48,10 @@ concepts, CLI usage, and this project's specific configuration.
 - **DO NOT** add steps to `prepare_rlm_org` before their dependencies are deployed
 - **DO NOT** put `when:` on a `flow:` step — CCI silently discards it and the child
   flow runs unconditionally. `tests/test_cumulusci_when_guards.py` fails on this
-- **DO NOT** purge a Recycle Bin (the script or the task with `execute`, or the flow `purge_recycle_bin` outside a
-  build) without the user's yes for that org: nothing restores a purged record. Preview first and read its list. The
-  yes must name the read-back too: it is a second purge. Without it, report "unverified: human must read back".
-  `--exclude` and `--objects` do not protect every record you leave out: read `references/recycle-bin.md` first
+- **DO NOT** purge a Recycle Bin (`empty_recycle_bin.py` or its task with `execute`, or the flow `purge_recycle_bin`
+  outside a build) without the user's yes for that org: nothing restores a purged record. Preview first, read its list.
+  The yes must name the read-back too: it is a second purge. Without it, report "unverified: human must read back".
+  `--exclude` and `--objects` do not protect all that you leave out: read `references/recycle-bin.md` first
 
 ---
 
