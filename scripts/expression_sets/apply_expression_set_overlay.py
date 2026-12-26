@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Apply a declarative overlay to a live BRE Expression Set (MUTATING).
+r"""Apply a declarative overlay to a live BRE Expression Set (MUTATING).
 
 Merges an overlay (``addSteps`` / ``removeSteps`` / ``updateSteps`` /
 ``reorderSteps`` / ``addVariables`` / ``removeVariables``) into a live expression
@@ -27,8 +27,17 @@ written. Re-run with ``--confirm`` to apply.
 Quick Rule 8 — apply to a disposable clone, never a shipped procedure.
 
 Auth is delegated to the ``sf`` CLI (see ``_client.py``) — no tokens handled
-here. ``--target-org`` is the *SF CLI* alias, never the CCI alias. Pinned to
-Release 262 / v67.0.
+here. ``--target-org`` is the *SF CLI* alias, never the CCI alias.
+
+Org access: deletes.
+(A step or variable that the overlay removes or changes is overwritten, and no copy is kept.)
+
+Exit codes: 0 applied, submitted (``--no-wait``) or previewed, also when the labels before the change or the
+version's final state could not be read, which a line on stderr says; 1 refused, a check or another call failed, the
+org has no such set or version, or restoring the version or the labels it had read failed; 2 wrong options, an
+overlay file that cannot be read or is no JSON object, no ``sf`` CLI, or no connection or sign-in to the org. A
+connection or sign-in lost after a write was sent gives 1. With ``--no-activate`` or ``--no-wait`` the labels of the
+version that it switches are left for a later relabel, which a line on stderr says; that is no failure.
 
 Usage
 -----
@@ -54,6 +63,7 @@ from scripts.expression_sets._client import (  # noqa: E402
     ExpressionSetClientError,
     Transport,
     eprint,
+    exit_code,
 )
 from scripts.expression_sets._guards import (  # noqa: E402
     NO_ACTIVATION_CLI,
@@ -68,6 +78,7 @@ from scripts.expression_sets._overlay import (  # noqa: E402
     overlay_labels,
     find_version,
 )
+from scripts.expression_sets._options import OneOrg  # noqa: E402
 from scripts.expression_sets._payload import (  # noqa: E402
     normalize_html_entities,
     strip_readonly_fields,
@@ -100,14 +111,10 @@ def _report(result, label):
 
 
 def main(argv=None) -> int:
-    parser = argparse.ArgumentParser(
-        description="Apply a declarative overlay to a live BRE Expression Set. "
-                    "MUTATING (preview by default; --confirm to apply). "
-                    "addSteps accepts only absent or matching steps; use updateSteps "
-                    "to change an existing step.",
-    )
+    parser = argparse.ArgumentParser(description=__doc__,
+                                     formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument(
-        "--target-org", required=True,
+        "--target-org", action=OneOrg, required=True,
         help="SF CLI alias/username (e.g. rlm-base__beta) — NOT the CCI alias.",
     )
     parser.add_argument("--overlay", required=True, help="Overlay JSON file.")
@@ -148,6 +155,9 @@ def main(argv=None) -> int:
         overlay = json.loads(overlay_path.read_text(encoding="utf-8"))
     except (ValueError, OSError) as exc:
         eprint(f"Error: could not read overlay JSON: {exc}")
+        return 2
+    if not isinstance(overlay, dict):
+        eprint("Error: the overlay must be a JSON object.")
         return 2
 
     es_api_name = args.es_api_name or overlay.get("expressionSetApiName")
@@ -319,7 +329,7 @@ def main(argv=None) -> int:
 
     except (ExpressionSetClientError, ResolveError, LifecycleError, OverlayError) as exc:
         eprint(f"\nFAILED: {exc}")
-        return 1
+        return exit_code(exc, transport)
 
     restore_ok = restore_result.get("ok", True)
     final_active = None

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Price lines through one pricing procedure with no quote record (read-only).
+r"""Price lines through one pricing procedure with no quote record (read-only).
 
 Wraps ``runSalesforceHeadlessPricing``: builds the ``pricingData`` the action
 needs from a small request file, adds the inputs the procedure fails or prices
@@ -29,12 +29,14 @@ Auth is the ``sf`` CLI (``--target-org`` is the SF alias, never the CCI alias).
         --procedure <PricingProcedureApiName> --request lines.json \
         --pricebook <Pricebook2 Id> --currency USD --start-date 2026-11-26
 
-Exit codes: 0 no failure found (read any ``WARNING:`` lines); 1 the sign-in or call failed, the action reported
-a failure, or the price waterfall reports a failed line (the ``FAILED:`` lines on
-stderr say which); 2 a request file that is unreadable or not the documented shape (a ``header`` object and
-a ``lines`` list of objects, a numeric ``SubscriptionTerm``), or bad arguments. ``WARNING:``
-lines on stderr (printed whether or not a line failed; exit unchanged) mean the waterfall was missing or named fewer lines than were
-priced, so a failure inside it could not be checked for those lines.
+Org access: reads.
+
+Exit codes: 0 no failure found (read any ``WARNING:`` lines); 1 a call failed, the org has no such context definition
+or mapping, the action reported a failure, or the price waterfall reports a failed line (the ``FAILED:`` lines on
+stderr say which); 2 a request file that is unreadable or not the documented shape (a ``header`` object and a
+``lines`` list of objects, a numeric ``SubscriptionTerm``), bad arguments, no ``sf`` CLI, or no connection or sign-in
+to the org. ``WARNING:`` lines on stderr (printed whether or not a line failed; exit unchanged) mean the waterfall
+was missing or named fewer lines than were priced, so a failure inside it could not be checked for those lines.
 """
 
 import argparse
@@ -50,8 +52,10 @@ from scripts.expression_sets._client import (  # noqa: E402
     ExpressionSetClientError,
     Transport,
     eprint,
+    exit_code,
     soql_literal,
 )
+from scripts.expression_sets._options import OneOrg  # noqa: E402
 
 CONTEXT_DEFINITION = "RLM_SalesTransactionContext"
 MAPPING_TITLE = "quoteentitiesmapping"
@@ -342,9 +346,9 @@ def response_problems(response: Any) -> List[str]:
 
 
 def main(argv=None) -> int:
-    p = argparse.ArgumentParser(description="Price lines through one pricing procedure "
-                                "headless (read-only; nothing is saved).")
-    p.add_argument("--target-org", required=True, help="SF CLI alias/username.")
+    p = argparse.ArgumentParser(description=__doc__,
+                                formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument("--target-org", action=OneOrg, required=True, help="SF CLI alias/username.")
     p.add_argument("--procedure", required=True, help="Pricing procedure API name.")
     p.add_argument("--request", required=True, help="JSON file: {header, lines}.")
     p.add_argument("--pricebook", help="Pricebook2 Id for the header and every line.")
@@ -381,7 +385,7 @@ def main(argv=None) -> int:
         response = t.connect("POST", "actions/standard/runSalesforceHeadlessPricing", body)
     except ExpressionSetClientError as exc:
         eprint(f"FAILED: {exc}")
-        return 1
+        return exit_code(exc)
     problems = response_problems(response)
     if args.json:
         print(json.dumps(response, indent=2))
