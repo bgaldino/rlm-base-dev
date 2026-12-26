@@ -499,6 +499,14 @@ def test_numbers_at_the_fields_scale():
         check(f"{sent!r} sent, {held!r} held at scale {scale}", load._same(sent, held, scale), same)
 
 
+def test_the_scale_is_the_orgs():
+    def decimals(plan):
+        write(plan / f"{FACT}.csv", [{**FACTS[0], "SalesAgreementRevenue": "7200.55"}, *FACTS[1:]])
+    for held, passes in ((7200.55, True), (7201.0, False)):
+        run = Load(edit=decimals, spoil=lambda org, held=held: org[FACT][0].update(SalesAgreementRevenue=held))
+        check(f"7200.55 sent, {held} held in a field with six decimals", run.error is None, passes)
+
+
 def test_a_column_the_query_leaves_out_is_not_compared():
     def add(plan):
         write(plan / f"{FACT}.csv", [{**row, "Notes": "x", "ForecastedRevenue": "0"} for row in read(plan / f"{FACT}.csv")])

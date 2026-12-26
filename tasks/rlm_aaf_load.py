@@ -72,7 +72,7 @@ def _same(sent, held, scale) -> bool:
 
 
 class LoadAAFData(LoadSFDMUData):
-    """`LoadSFDMUData` for mfg-aaf: parents resolved first, forecast facts read back after."""
+    """`LoadSFDMUData` for mfg-aaf: parents resolved first, what was written read back after."""
 
     def _apply_parent_id_lookups(self) -> None:
         if not os.path.isfile(os.path.join(self.pathtoexportjson, EXPORT_JSON_FILENAME)):
