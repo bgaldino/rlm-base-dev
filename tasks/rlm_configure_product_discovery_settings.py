@@ -186,8 +186,9 @@ class ConfigureProductDiscoverySettings(BaseSalesforceTask):
         if flow_after not in (None, flow_before):
             failures.append(
                 "The discover-products flow in Product Discovery Settings changed while the Default Catalog was "
-                f"set: it was {flow_before or 'empty'} and is now {flow_after or 'empty'}. Set it back on the "
-                "Product Discovery Settings page in Setup before running this task again.")
+                f"set: it was {flow_before or 'empty'} and is now {flow_after or 'empty'}. Before running "
+                "this task again, deploy a settings file with the flow you want: "
+                "skills/product-catalog-loading/references/browsing-setup.md, Select the flow and the procedure.")
         if failures:
             raise RuntimeError("\n".join(failures))
         self.logger.info(

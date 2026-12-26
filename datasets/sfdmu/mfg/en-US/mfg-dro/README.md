@@ -54,13 +54,14 @@ FulfillmentTaskAssignmentRule.csv        # 0 records
 
 ## Usage type
 
-Every step and step group has `UsageType` `Fulfillment`, the platform's default and what `qb-dro` sends. Keep it on new ones: the
+Every step and step group in this plan has `UsageType` `Fulfillment`, the platform's default and what `qb-dro` sends. Keep it on new ones: the
 platform refuses a dependency between two steps of different usage types, and the load then stops with only `An unexpected error
 occurred` (264, 2026-12-25).
 
 **Over an older version of this plan,** whose steps and groups had no usage type, a load needs nothing first. It was run on an org that held
-all 24 older steps and their 19 dependencies: the platform accepted the new usage type on all of them, every record kept its Id, and a second
-load changed nothing (264, 2026-12-26).
+all 24 older steps and their 19 dependencies. With all 24 steps in the load, the platform accepted the new usage type on every one. Without the
+two steps that the next section describes, those two kept their empty usage type and the other 22 got the new one. Each time every record kept
+its Id, all 19 dependencies stayed and no row was rejected (264, 2026-12-26).
 
 ## Steps that need a named credential
 
@@ -69,7 +70,7 @@ repo does not ship. `conditional_steps.json` leaves them out of a load by `inser
 does with its own step. **That load has 22 steps and 18 dependencies**, not the 24 and 19 that the table above counts in the files: the
 first step has one dependency. No scenario of this plan or of `qb-dro` uses either step's group.
 
-A load never deletes. An org that already holds the two steps keeps them, and the task's log says so.
+A load never deletes. An org that already holds the two steps keeps them as they are, and the task's log says so.
 
 ## After a load
 
