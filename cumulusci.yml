@@ -3665,6 +3665,56 @@ tasks:
       pathtoexportjson: *q3_billing_dataset
       use_extraction_roundtrip: false
 
+  # Manufacturing idempotency tests: load each plan twice from source CSVs, assert no record-count increase. Run them on an
+  # org that holds the manufacturing data. mfg-billing and mfg-aaf have no test yet. Roundtrip is off: no plan here has an extract task.
+  test_mfg_pcm_idempotency:
+    group: Data Management - Idempotency
+    description: Idempotency test for mfg-pcm (manufacturing product catalog). Loads twice from source, asserts no new records.
+    class_path: tasks.rlm_sfdmu.TestSFDMUIdempotency
+    options:
+      pathtoexportjson: *mfg_pcm_dataset
+      # Expected rejection (ProrationPolicy is create-only), as on insert_mfg_pcm_data. See test_q3_pcm_idempotency.
+      ignore_row_errors_for:
+        ProrationPolicy: "duplicate value found"
+      use_extraction_roundtrip: false
+
+  test_mfg_pricing_idempotency:
+    group: Data Management - Idempotency
+    description: Idempotency test for mfg-pricing (needs mfg-pcm loaded). Loads twice from source, asserts no new records.
+    class_path: tasks.rlm_sfdmu.TestSFDMUIdempotency
+    options:
+      pathtoexportjson: *mfg_pricing_dataset
+      use_extraction_roundtrip: false
+
+  test_mfg_tax_idempotency:
+    group: Data Management - Idempotency
+    description: Idempotency test for mfg-tax (needs mfg-pcm loaded and the tax engine from create_tax_engine). Loads twice from source, asserts no new records.
+    class_path: tasks.rlm_sfdmu.TestSFDMUIdempotency
+    options:
+      pathtoexportjson: *mfg_tax_dataset
+      use_extraction_roundtrip: false
+
+  test_mfg_dro_idempotency:
+    group: Data Management - Idempotency
+    description: >
+      Idempotency test for mfg-dro (AssignedTo resolved from target org, as insert_mfg_dro_data does). Needs mfg-pcm
+      loaded and deploy_post_manufacturing_flows. Loads twice from source, asserts no new records.
+    class_path: tasks.rlm_sfdmu.TestSFDMUIdempotency
+    options:
+      pathtoexportjson: *mfg_dro_dataset
+      use_extraction_roundtrip: false
+      dynamic_assigned_to_user: true
+
+  test_mfg_rebates_idempotency:
+    group: Data Management - Idempotency
+    description: >
+      Idempotency test for mfg-rebates. Run insert_mfg_rebates_data first: this test does not make that task's checks
+      before the load (the calculation job, two accounts or programs of one name). Loads twice from source, asserts no new records.
+    class_path: tasks.rlm_sfdmu.TestSFDMUIdempotency
+    options:
+      pathtoexportjson: *mfg_rebates_dataset
+      use_extraction_roundtrip: false
+
 #------------------#
 # PYTHON CCI TASKS #
 #------------------#
@@ -6087,6 +6137,27 @@ flows:
       8:
         task: test_q3_billing_idempotency
         when: project_config.project__custom__billing and project_config.project__custom__tax and project_config.project__custom__q3
+
+  run_mfg_idempotency_tests:
+    group: Data Management - Idempotency
+    description: >
+      Run the manufacturing data idempotency tests (load twice, assert no new records): mfg-pcm, mfg-pricing, mfg-tax, mfg-dro
+      and mfg-rebates. Use --org to specify an org that holds the manufacturing data. Steps 3 to 5 run only with the flags that
+      load their plans, so set the flags the org was built with. mfg-billing and mfg-aaf have no test yet.
+    steps:
+      1:
+        task: test_mfg_pcm_idempotency
+      2:
+        task: test_mfg_pricing_idempotency
+      3:
+        task: test_mfg_tax_idempotency
+        when: project_config.project__custom__tax and project_config.project__custom__mfg
+      4:
+        task: test_mfg_dro_idempotency
+        when: project_config.project__custom__dro and project_config.project__custom__mfg
+      5:
+        task: test_mfg_rebates_idempotency
+        when: project_config.project__custom__mfg_rebates
 
   purge_recycle_bin:
     group: Data Maintenance
