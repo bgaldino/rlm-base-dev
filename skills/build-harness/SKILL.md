@@ -173,10 +173,11 @@ class behind it (`transient`, `deterministic`, `unknown`) is heuristic: [what ea
 
 ### Resumable UI flakes on fresh orgs
 
-Two Robot-backed steps have failed on a freshly created `ent-sb0` org and then passed on `resume` with no change:
+Two Robot-backed steps have failed on a new `ent-sb0` org, then passed on `resume` unchanged:
 `enable_document_builder_toggle` and `configure_product_discovery_settings`. **When a Robot-backed step fails, first
 compare its symptom with [the known cases](references/run-artifacts-and-flakes.md#resumable-ui-flakes-on-fresh-orgs).**
-For those, resume once before investigating, unless the error also says that the discover-products flow is lost or unknown: restore it first. If the same step fails again, open its Robot log and treat it as a real failure.
+For those, resume once (restore the discover-products flow first if the error says it is lost or unknown).
+A second failure is real: open its Robot log.
 Exit 252 with `ParseError: not well-formed` after the tests passed is not a flake: two runs wrote the same `output.xml`.
 
 ---
