@@ -59,12 +59,11 @@ from pathlib import Path
 from typing import Any, Dict, Iterable, List, Optional, Tuple
 
 REPO = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(REPO))
 sys.path.insert(0, str(REPO / "scripts"))
 sys.path.insert(0, str(REPO / "scripts" / "ai"))
 import check_sfdmu_layering as layering  # noqa: E402
 import sfdmu_export  # noqa: E402
-from scripts.decision_tables._client import DecisionTableClientError, connect_request  # noqa: E402
+from sf_rest import SfRestError, request  # noqa: E402
 
 SFDMU = REPO / "datasets" / "sfdmu"
 SCHEMA_DIR = REPO / "scripts" / "erd" / "schema_diff"
@@ -275,10 +274,10 @@ def describe_org(target_org: str, objects: List[str], workers: int = 8,
 
     def one(obj: str):
         try:
-            return obj, compact_describe(connect_request(
+            return obj, compact_describe(request(
                 "GET", f"sobjects/{obj}/describe", target_org=target_org,
-                api_version=api_version))
-        except DecisionTableClientError as exc:
+                api_version=api_version, terse=True, log_file=True))
+        except SfRestError as exc:
             if "NOT_FOUND" in exc.error_codes or "INVALID_TYPE" in exc.error_codes:
                 return obj, None
             raise
@@ -904,7 +903,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         diff_path = args.release_diff or default_release_diff(release)
         diff = _load_json(diff_path) if diff_path and diff_path.exists() else None
         result = audit(snapshot, args.root, args.plans, diff)
-    except (OSError, ValueError, csv.Error, DecisionTableClientError) as exc:
+    except (OSError, ValueError, csv.Error, SfRestError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
     except (AttributeError, TypeError, KeyError) as exc:

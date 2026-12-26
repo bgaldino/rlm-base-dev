@@ -1,6 +1,6 @@
 # Expression Set helper scripts
 
-A self-contained, full-lifecycle toolkit for Salesforce Revenue Cloud **BRE
+A full-lifecycle toolkit for Salesforce Revenue Cloud **BRE
 Expression Sets** — pricing / discovery / rating / rating-discovery /
 qualification procedures and constraint rules. It covers the whole lifecycle:
 **inspect / export / trace / diff** (read-only), and the guarded
@@ -85,7 +85,7 @@ exploration and updates on a **disposable clone**, never a shipped procedure
 
 | Module | Purpose |
 |--------|---------|
-| `_client.py` | The `sf api request rest` wrapper; Connect base `connect/business-rules/expression-set/{9QL}`; SOQL with `nextRecordsUrl` paging; the injectable `Transport` seam (binds `target_org` / `api_version` / `dry_run` / `logger`, short-circuits mutating verbs under dry-run). |
+| `_client.py` | The toolkit's `sf api request rest` calls, sent by `scripts/sf_rest.py`; Connect base `connect/business-rules/expression-set/{9QL}`; SOQL with `nextRecordsUrl` paging; the injectable `Transport` seam (binds `target_org` / `api_version` / `dry_run` / `logger`, short-circuits mutating verbs under dry-run). |
 | `_resolve.py` | api-name → `ExpressionSetDefinition` (9QA) / `ExpressionSet` (9QL) / `ExpressionSetVersion`. The mutators' default version (`resolve_version_by_es_id`) is the executing one from `_guards.executing_version` (then the highest-numbered active, then the highest-numbered), with a warning when several are active. |
 | `_guards.py` | Pure, stdlib-only version guards, also imported by the CCI task: `executing_version` (the highest `Rank` among active versions whose date window covers now; earliest created among null Ranks; measured on 264), `rank_order_warning`, `target_version_warning`, `VERSION_FIELDS` (the fields every caller selects for it), `import_target_refusal` (the measured multi-version import rule), `version_name_collision_refusal` and `other_active_versions_refusal` (the overlay's multi-version refusals), and `null_rank_reactivation_refusal` / `null_rank_delete_refusal` (a version with no Rank cannot be reactivated). |
 | `_schema.py` | **Vendored** validator + enums (mirror of `tasks/expression_set_schema.py`): `validate_definition` / `validate_overlay` / `validate_overlay_against_definition`, `_step_variable_refs` / `_step_all_refs`, `_is_custom_ref`, `INTERFACE_SOURCE_TYPES` / `USAGE_TYPES`. Stdlib-only. |

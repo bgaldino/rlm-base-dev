@@ -1033,6 +1033,15 @@ CHECKS = [
         deps=[], gating=True,
     ),
     dict(
+        name="task_class_loading",
+        cmd=["python", "tests/test_task_class_loading.py"],
+        # Offline: loads every task class of cumulusci.yml, and every module of two toolkits, as `cci`
+        # does. A class can stop loading by an edit to any module it imports, so both folders are inputs.
+        triggers=["tasks/", "scripts/", "skills/cci-orchestration/scripts/", "cumulusci.yml", "tests/_harness.py",
+                  "tests/test_task_class_loading.py"],
+        deps=["cumulusci", "PyYAML"], gating=True,
+    ),
+    dict(
         name="requests_offline_suites",
         cmd=None,  # expanded at runtime — see REQUESTS_SUITES
         # The modules these suites exercise, plus the non-code inputs they read and assert
@@ -1482,6 +1491,7 @@ STDLIB_SUITES = [
     "tests/test_robot_salesforce_api_auth.py",
     "tests/test_run_as_probe.py",
     "tests/test_script_soql_literal.py",
+    "tests/test_sf_rest.py",
     "tests/test_search_index_readiness.py",
     "tests/test_setup_workshop_pack.py",
     "tests/test_sfdmu_id_lookups.py",
