@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <LightningExperienceTheme xmlns="http://soap.sforce.com/2006/04/metadata">
-    <defaultBrandingSet>LEXTHEMINGBadger</defaultBrandingSet>
+    <defaultBrandingSet>RLM_MFG_Badger</defaultBrandingSet>
     <designSystemVersion>SLDS_v2</designSystemVersion>
     <masterLabel>Badger</masterLabel>
     <shouldOverrideLoadingImage>false</shouldOverrideLoadingImage>

@@ -110,11 +110,9 @@ class BrandIndependence(unittest.TestCase):
             self.assertIn(f"<{tag}>", text)
 
     def test_no_file_outside_badger_names_its_theme_or_logos(self):
-        """The theme is named just "Badger", which is also the word in labels and an unused image archive
-        in post_manufacturing/core_assets, so only its activation is matched."""
-        names = {n for _, n in shipped(BADGER)} - NEUTRAL - {"Badger"}
-        self.assertIn("LEXTHEMINGBadger", names)
-        pattern = re.compile(rf"\b(?:{'|'.join(sorted(names))})\b|<activeThemeName>Badger<")
+        names = {n for _, n in shipped(BADGER)} - NEUTRAL
+        self.assertIn("RLM_MFG_Badger", names)
+        pattern = re.compile(rf"\b(?:{'|'.join(sorted(names))})\b")
         found = [str(p.relative_to(REPO)) for root in ("force-app", "unpackaged", "templates")
                  for p in (REPO / root).rglob("*") if p.suffix in TEXT and BADGER not in p.parents
                  and "staticresources" not in p.parts
