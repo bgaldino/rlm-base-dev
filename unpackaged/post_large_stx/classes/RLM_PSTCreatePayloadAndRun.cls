@@ -1,4 +1,4 @@
-public with sharing class PSTCreatePayloadAndRun {
+public with sharing class RLM_PSTCreatePayloadAndRun {
 
     public static List<Map<String, Object>> ONE_TIME_PRODUCTS;
     public static List<Map<String, Object>> TERMED_PRODUCTS;
@@ -30,7 +30,7 @@ public with sharing class PSTCreatePayloadAndRun {
                 'Semi-Annual' => 'Semi-Annual'
     };
 
-    public static RevSalesTrxn.PlaceSalesTransactionResponse createPayloadAndCallPST(PSTAddPayloadRequest request) {
+    public static RevSalesTrxn.PlaceSalesTransactionResponse createPayloadAndCallPST(RLM_PSTAddPayloadRequest request) {
         specifiedOneTimeIds = request.oneTimeIds;
         specifiedEvergreenIds = request.evergreenIds;
         specifiedTermedIds = request.termedIds;
@@ -52,7 +52,7 @@ public with sharing class PSTCreatePayloadAndRun {
         ATTRIBUTE_DEFINITION_IDS = getAttributes();
 
         Boolean isUpdateRequest = !String.isBlank(request.headerId);
-        Boolean isQuote = request.headerType == PSTAddPayloadRequest.HeaderType.Quote;
+        Boolean isQuote = request.headerType == RLM_PSTAddPayloadRequest.HeaderType.Quote;
         RevSalesTrxn.PricingPreferenceEnum pricingPrefEnum;
         RevSalesTrxn.ConfigurationExecutionEnum configurationExecutionEnum;
         RevSalesTrxn.TaxPreferenceEnum taxPrefEnum;
@@ -168,13 +168,13 @@ public with sharing class PSTCreatePayloadAndRun {
     }
 
 
-    public static void createHeader(PSTAddPayloadRequest request, List<RevSalesTrxn.RecordWithReferenceRequest> listOfRecords, Boolean isUpdate) {
-        PSTAddPayloadRequest.HeaderType headerType = request.headerType;
+    public static void createHeader(RLM_PSTAddPayloadRequest request, List<RevSalesTrxn.RecordWithReferenceRequest> listOfRecords, Boolean isUpdate) {
+        RLM_PSTAddPayloadRequest.HeaderType headerType = request.headerType;
         RevSalesTrxn.RecordResource headerRecord;
         Schema.SObjectType headerTypeObject;
 
 
-        if (headerType == PSTAddPayloadRequest.HeaderType.Quote) {
+        if (headerType == RLM_PSTAddPayloadRequest.HeaderType.Quote) {
             headerTypeObject = Quote.getSObjectType();
         } else {
             headerTypeObject = Order.getSObjectType();
@@ -190,7 +190,7 @@ public with sharing class PSTCreatePayloadAndRun {
             recordFields.put('Name', request.salesTransactionName);
             recordFields.put('Pricebook2Id', STANDARD_PRICEBOOK_ID);
 
-            if (headerType == PSTAddPayloadRequest.HeaderType.Order) {
+            if (headerType == RLM_PSTAddPayloadRequest.HeaderType.Order) {
                 recordFields.put('AccountId', getRandomElement(ACCOUNT_IDS));
                 recordFields.put('EffectiveDate', '2025-10-29');
                 recordFields.put('Status', 'Draft');

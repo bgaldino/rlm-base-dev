@@ -1,12 +1,12 @@
 @IsTest
-private class DemoInvocableActionTest {
+private class RLM_DemoInvocableActionTest {
     @IsTest
     static void emptyInputDoesNothing() {
         Test.startTest();
-        DemoInvocableAction.addProducts(new List<DemoInvocableAction.Input>());
+        RLM_DemoInvocableAction.addProducts(new List<RLM_DemoInvocableAction.Input>());
         System.assertEquals(0, Limits.getQueueableJobs());
         Test.stopTest();
-        System.assertEquals(0, [SELECT COUNT() FROM Add_Products_Run__c]);
+        System.assertEquals(0, [SELECT COUNT() FROM RLM_Add_Products_Run__c]);
     }
 
     @IsTest
@@ -20,11 +20,11 @@ private class DemoInvocableActionTest {
         Test.startTest();
         for (String key : expectedByCase.keySet()) {
             List<String> parts = key.split('\\|');
-            DemoInvocableAction.Input input = new DemoInvocableAction.Input();
+            RLM_DemoInvocableAction.Input input = new RLM_DemoInvocableAction.Input();
             input.headerId = parts[0] == 'blank' ? '' : parts[0];
             input.targetCount = parts[1] == 'null' ? null : Integer.valueOf(parts[1]);
             try {
-                DemoInvocableAction.addProducts(new List<DemoInvocableAction.Input>{ input });
+                RLM_DemoInvocableAction.addProducts(new List<RLM_DemoInvocableAction.Input>{ input });
                 System.assert(false, 'Expected ' + key + ' to be refused.');
             } catch (RLM_FavoriteService.FavoriteConfigurationException expected) {
                 System.assert(
@@ -35,7 +35,7 @@ private class DemoInvocableActionTest {
         }
         System.assertEquals(0, Limits.getQueueableJobs());
         Test.stopTest();
-        System.assertEquals(0, [SELECT COUNT() FROM Add_Products_Run__c]);
+        System.assertEquals(0, [SELECT COUNT() FROM RLM_Add_Products_Run__c]);
     }
 
     @IsTest
@@ -52,13 +52,13 @@ private class DemoInvocableActionTest {
         RLM_FavoriteService.recipeOverrides.put('FlowFailureTest', recipe);
 
         String missingQuoteId = '0Q0000000000001CAA';
-        DemoInvocableAction.Input input = new DemoInvocableAction.Input();
+        RLM_DemoInvocableAction.Input input = new RLM_DemoInvocableAction.Input();
         input.headerId = missingQuoteId;
         input.targetCount = 1;
         input.favoriteDeveloperName = 'FlowFailureTest';
 
         try {
-            DemoInvocableAction.addProducts(new List<DemoInvocableAction.Input>{ input });
+            RLM_DemoInvocableAction.addProducts(new List<RLM_DemoInvocableAction.Input>{ input });
             System.assert(false, 'Expected quote validation to fail.');
         } catch (RLM_FavoriteService.FavoriteConfigurationException expected) {
             System.assert(expected.getMessage().contains('Unable to read this quote'), expected.getMessage());
@@ -70,19 +70,19 @@ private class DemoInvocableActionTest {
     @IsTest
     static void unfinishedQueueableRunIsMarkedFailed() {
         String quoteIdText = '0Q0000000000007CAA';
-        insert new Add_Products_Run__c(Quote_Id__c = quoteIdText, Status__c = 'Running');
+        insert new RLM_Add_Products_Run__c(Quote_Id__c = quoteIdText, Status__c = 'Running');
 
-        DemoInvocableAction.markUnfinishedRunFailed(Id.valueOf(quoteIdText));
-        DemoInvocableAction.markUnfinishedRunFailed(null);
+        RLM_DemoInvocableAction.markUnfinishedRunFailed(Id.valueOf(quoteIdText));
+        RLM_DemoInvocableAction.markUnfinishedRunFailed(null);
 
-        Add_Products_Run__c row = [
+        RLM_Add_Products_Run__c row = [
             SELECT Status__c, Last_Error__c
-            FROM Add_Products_Run__c
+            FROM RLM_Add_Products_Run__c
             WHERE Quote_Id__c = :quoteIdText
         ];
         System.assertEquals('Failed', row.Status__c);
         System.assert(row.Last_Error__c.startsWith('Add Products failed.'));
-        System.assertEquals(1, [SELECT COUNT() FROM Add_Products_Run__c]);
+        System.assertEquals(1, [SELECT COUNT() FROM RLM_Add_Products_Run__c]);
     }
 
     @IsTest
@@ -104,18 +104,18 @@ private class DemoInvocableActionTest {
         );
         insert quoteRow;
 
-        DemoInvocableAction.Input input = new DemoInvocableAction.Input();
+        RLM_DemoInvocableAction.Input input = new RLM_DemoInvocableAction.Input();
         input.headerId = String.valueOf(quoteRow.Id);
         input.targetCount = 1;
         input.favoriteDeveloperName = 'MissingFavorite';
 
         Test.startTest();
-        System.enqueueJob(new DemoInvocableAction.AddProductsQueueable(input));
+        System.enqueueJob(new RLM_DemoInvocableAction.AddProductsQueueable(input));
         Test.stopTest();
 
-        Add_Products_Run__c failedRun = [
+        RLM_Add_Products_Run__c failedRun = [
             SELECT Status__c, Last_Error__c
-            FROM Add_Products_Run__c
+            FROM RLM_Add_Products_Run__c
             WHERE Quote_Id__c = :input.headerId
             LIMIT 1
         ];
@@ -127,7 +127,7 @@ private class DemoInvocableActionTest {
     static void beginRunReplacesAnotherUsersFinishedRun() {
         String quoteIdText = '0Q0000000000002CAA';
         User runner = runnerWithRunAccess();
-        insert new Add_Products_Run__c(
+        insert new RLM_Add_Products_Run__c(
             Quote_Id__c = quoteIdText,
             Status__c = 'Failed',
             Last_Error__c = 'old error',
@@ -135,12 +135,12 @@ private class DemoInvocableActionTest {
         );
 
         System.runAs(runner) {
-            DemoInvocableAction.beginRun(Id.valueOf(quoteIdText));
+            RLM_DemoInvocableAction.beginRun(Id.valueOf(quoteIdText));
         }
 
-        Add_Products_Run__c row = [
+        RLM_Add_Products_Run__c row = [
             SELECT Status__c, Last_Error__c, State_JSON__c
-            FROM Add_Products_Run__c
+            FROM RLM_Add_Products_Run__c
             WHERE Quote_Id__c = :quoteIdText
         ];
         System.assertEquals('Running', row.Status__c);
@@ -151,10 +151,10 @@ private class DemoInvocableActionTest {
     @IsTest
     static void beginRunRefusesWhileAnotherRunIsActive() {
         String quoteIdText = '0Q0000000000003CAA';
-        insert new Add_Products_Run__c(Quote_Id__c = quoteIdText, Status__c = 'Running');
+        insert new RLM_Add_Products_Run__c(Quote_Id__c = quoteIdText, Status__c = 'Running');
 
         try {
-            DemoInvocableAction.beginRun(Id.valueOf(quoteIdText));
+            RLM_DemoInvocableAction.beginRun(Id.valueOf(quoteIdText));
             System.assert(false, 'Expected the active run to block a second one.');
         } catch (RLM_FavoriteService.FavoriteConfigurationException expected) {
             System.assert(expected.getMessage().contains('already running'));
@@ -165,7 +165,7 @@ private class DemoInvocableActionTest {
     static void kickoffRejectsCountOutsideRange() {
         for (Integer badCount : new List<Integer>{ 0, 5001 }) {
             try {
-                DemoInvocableAction.kickoffAddProductsAsync(
+                RLM_DemoInvocableAction.kickoffAddProductsAsync(
                     '0Q0000000000004CAA',
                     badCount,
                     0,
@@ -181,11 +181,11 @@ private class DemoInvocableActionTest {
 
     @IsTest
     static void invocableRejectsMoreThanOneInput() {
-        DemoInvocableAction.Input input = new DemoInvocableAction.Input();
+        RLM_DemoInvocableAction.Input input = new RLM_DemoInvocableAction.Input();
         input.headerId = '0Q0000000000005CAA';
         input.targetCount = 1;
         try {
-            DemoInvocableAction.addProducts(new List<DemoInvocableAction.Input>{ input, input });
+            RLM_DemoInvocableAction.addProducts(new List<RLM_DemoInvocableAction.Input>{ input, input });
             System.assert(false, 'Expected a batch of two to be refused.');
         } catch (RLM_FavoriteService.FavoriteConfigurationException expected) {
             System.assert(expected.getMessage().contains('one quote'));
@@ -223,7 +223,7 @@ private class DemoInvocableActionTest {
             insert grants;
             insert new ObjectPermissions(
                 ParentId = grants.Id,
-                SobjectType = 'Add_Products_Run__c',
+                SobjectType = 'RLM_Add_Products_Run__c',
                 PermissionsRead = true,
                 PermissionsCreate = true,
                 PermissionsEdit = true
@@ -232,8 +232,8 @@ private class DemoInvocableActionTest {
             for (String field : new List<String>{ 'Status__c', 'Last_Error__c', 'State_JSON__c' }) {
                 fields.add(new FieldPermissions(
                     ParentId = grants.Id,
-                    SobjectType = 'Add_Products_Run__c',
-                    Field = 'Add_Products_Run__c.' + field,
+                    SobjectType = 'RLM_Add_Products_Run__c',
+                    Field = 'RLM_Add_Products_Run__c.' + field,
                     PermissionsRead = true,
                     PermissionsEdit = true
                 ));

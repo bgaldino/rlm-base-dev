@@ -13,7 +13,7 @@
         <enabled>true</enabled>
     </classAccesses>
     <classAccesses>
-        <apexClass>DemoInvocableAction</apexClass>
+        <apexClass>RLM_DemoInvocableAction</apexClass>
         <enabled>true</enabled>
     </classAccesses>
     <classAccesses>
@@ -21,7 +21,7 @@
         <enabled>true</enabled>
     </classAccesses>
     <classAccesses>
-        <apexClass>QuoteSessionTimerSeedService</apexClass>
+        <apexClass>RLM_QuoteSessionTimerSeedService</apexClass>
         <enabled>true</enabled>
     </classAccesses>
     <customMetadataTypeAccesses>
@@ -187,7 +187,7 @@
         <allowEdit>true</allowEdit>
         <allowRead>true</allowRead>
         <modifyAllRecords>false</modifyAllRecords>
-        <object>Add_Products_Run__c</object>
+        <object>RLM_Add_Products_Run__c</object>
         <viewAllRecords>false</viewAllRecords>
     </objectPermissions>
     <objectPermissions>
@@ -342,17 +342,17 @@
     </fieldPermissions>
     <fieldPermissions>
         <editable>true</editable>
-        <field>Add_Products_Run__c.Last_Error__c</field>
+        <field>RLM_Add_Products_Run__c.Last_Error__c</field>
         <readable>true</readable>
     </fieldPermissions>
     <fieldPermissions>
         <editable>true</editable>
-        <field>Add_Products_Run__c.State_JSON__c</field>
+        <field>RLM_Add_Products_Run__c.State_JSON__c</field>
         <readable>true</readable>
     </fieldPermissions>
     <fieldPermissions>
         <editable>true</editable>
-        <field>Add_Products_Run__c.Status__c</field>
+        <field>RLM_Add_Products_Run__c.Status__c</field>
         <readable>true</readable>
     </fieldPermissions>
     <hasActivationRequired>false</hasActivationRequired>

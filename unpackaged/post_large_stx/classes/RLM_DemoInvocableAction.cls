@@ -1,4 +1,4 @@
-public with sharing class DemoInvocableAction {
+public with sharing class RLM_DemoInvocableAction {
     private static final Integer RUN_STALE_MINUTES = 30;
     private static final String ADD_PRODUCTS_FAILED_MESSAGE =
         'Add Products failed. Ask an administrator to check the debug log.';
@@ -141,12 +141,12 @@ public with sharing class DemoInvocableAction {
             return;
         }
         try {
-            QuoteSessionTimerSeedService.clearSeed(quoteId);
+            RLM_QuoteSessionTimerSeedService.clearSeed(quoteId);
         } catch (Exception ignored) {
             System.debug(LoggingLevel.WARN, 'Unable to clear the timer seed of an unfinished run: ' + ignored.getMessage());
         }
         try {
-            upsert as user new Add_Products_Run__c(
+            upsert as user new RLM_Add_Products_Run__c(
                 Quote_Id__c = String.valueOf(quoteId),
                 Status__c = 'Failed',
                 Last_Error__c = ADD_PRODUCTS_FAILED_MESSAGE
@@ -187,7 +187,7 @@ public with sharing class DemoInvocableAction {
             runAddProductsSyncUnsafe(in0);
             if (quoteId != null) {
                 try {
-                    upsert as user new Add_Products_Run__c(
+                    upsert as user new RLM_Add_Products_Run__c(
                         Quote_Id__c = String.valueOf(quoteId),
                         Status__c = 'Completed'
                     ) Quote_Id__c;
@@ -198,13 +198,13 @@ public with sharing class DemoInvocableAction {
         } catch (Exception e) {
             if (quoteId != null) {
                 try {
-                    QuoteSessionTimerSeedService.clearSeed(quoteId);
+                    RLM_QuoteSessionTimerSeedService.clearSeed(quoteId);
                 } catch (Exception ignored) {
                     System.debug(LoggingLevel.WARN, 'Unable to clear failed Setup Quote timer seed: ' + ignored.getMessage());
                 }
                 System.debug(LoggingLevel.ERROR, 'Setup Quote Add Products failed: ' + e.getMessage() + '\n' + e.getStackTraceString());
                 try {
-                    upsert as user new Add_Products_Run__c(
+                    upsert as user new RLM_Add_Products_Run__c(
                         Quote_Id__c = String.valueOf(quoteId),
                         Status__c = 'Failed',
                         Last_Error__c = e instanceof RLM_FavoriteService.FavoriteConfigurationException
@@ -238,14 +238,14 @@ public with sharing class DemoInvocableAction {
         RLM_FavoriteService.assertCapacity(favoriteContext, target);
 
         if (in0.showTimerBanner == true) {
-            QuoteSessionTimerSeedService.seed(
+            RLM_QuoteSessionTimerSeedService.seed(
                 quoteId,
                 in0.startLineCount,
                 target,
                 'Set Up Quote'
             );
         } else if (in0.showTimerBanner == false) {
-            QuoteSessionTimerSeedService.clearSeed(quoteId);
+            RLM_QuoteSessionTimerSeedService.clearSeed(quoteId);
         }
 
         RLM_FavoriteService.Recipe favoriteRecipe = favoriteContext.recipe;
@@ -257,7 +257,7 @@ public with sharing class DemoInvocableAction {
 
         System.debug(
             LoggingLevel.INFO,
-            'DemoInvocableAction.runAddProductsSync|target=' +
+            'RLM_DemoInvocableAction.runAddProductsSync|target=' +
                 target +
                 '|bundleKeys=' +
                 bundleMap.size() +
@@ -269,8 +269,8 @@ public with sharing class DemoInvocableAction {
                 termedMap.size()
         );
 
-        PSTAddPayloadRequest requestPayload = PSTAddPayloadRequest.builder()
-            .withHeaderType(PSTAddPayloadRequest.HeaderType.Quote)
+        RLM_PSTAddPayloadRequest requestPayload = RLM_PSTAddPayloadRequest.builder()
+            .withHeaderType(RLM_PSTAddPayloadRequest.HeaderType.Quote)
             .withHeaderId(in0.headerId)
             .withOneTimeIds(oneTimeMap)
             .withEvergreenIds(evergreenMap)
@@ -281,12 +281,12 @@ public with sharing class DemoInvocableAction {
             .withCurrencyCode(favoriteRecipe.currencyCode)
             .build();
 
-        RevSalesTrxn.PlaceSalesTransactionResponse resp = PSTCreatePayloadAndRun.createPayloadAndCallPST(requestPayload);
+        RevSalesTrxn.PlaceSalesTransactionResponse resp = RLM_PSTCreatePayloadAndRun.createPayloadAndCallPST(requestPayload);
         Boolean succeeded = resp != null && resp.isSuccess == true;
 
         System.debug(
             succeeded ? LoggingLevel.INFO : LoggingLevel.ERROR,
-            'DemoInvocableAction.runAddProductsSync:PST_OUTCOME|ok=' +
+            'RLM_DemoInvocableAction.runAddProductsSync:PST_OUTCOME|ok=' +
                 succeeded +
                 '|err=' +
                 (resp == null ? 'null' : String.valueOf(resp.errorResponse).abbreviate(1800))
@@ -314,9 +314,9 @@ public with sharing class DemoInvocableAction {
         try {
             String quoteIdText = String.valueOf(quoteId);
             Datetime cutoff = Datetime.now().addMinutes(-RUN_STALE_MINUTES);
-            for (Add_Products_Run__c row : [
+            for (RLM_Add_Products_Run__c row : [
                 SELECT Status__c, LastModifiedDate
-                FROM Add_Products_Run__c
+                FROM RLM_Add_Products_Run__c
                 WHERE Quote_Id__c = :quoteIdText
                 WITH USER_MODE
                 FOR UPDATE
@@ -325,7 +325,7 @@ public with sharing class DemoInvocableAction {
                     throw new RLM_FavoriteService.FavoriteConfigurationException(ALREADY_RUNNING_MESSAGE);
                 }
             }
-            upsert as user new Add_Products_Run__c(
+            upsert as user new RLM_Add_Products_Run__c(
                 Quote_Id__c = quoteIdText,
                 Status__c = 'Running',
                 Last_Error__c = null,

@@ -1,6 +1,6 @@
 /**
  * Invocable for "Set Up Quote" flow: create or modify quote, set Large Deal,
- * create top-level + nested groups (max 5 levels), add products per group (DemoInvocableAction product set).
+ * create top-level + nested groups (max 5 levels), add products per group (RLM_DemoInvocableAction product set).
  * Modify + empty hierarchyJson parents + csvImportLineItemsJson: add CSV lines only (no QuoteLineGroup; flat QuoteLineItems).
  */
 public with sharing class RLM_SetUpQuoteInvocable {
@@ -745,7 +745,7 @@ public with sharing class RLM_SetUpQuoteInvocable {
         }
     }
 
-    /** Demo product rotation (same order as DemoInvocableAction singles), resolved for the given price book. */
+    /** Demo product rotation (same order as RLM_DemoInvocableAction singles), resolved for the given price book. */
     private static List<PricebookEntry> loadDemoRotationPricebookEntries(Id pricebook2Id) {
         List<String> order = RLM_DemoProductCodes.orderedDemoProductIdentifiers();
         Map<String, PricebookEntry> m = RLM_ProductCatalogPbeService.resolveProductsToPBEMap(order, pricebook2Id);

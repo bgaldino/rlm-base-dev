@@ -1,4 +1,4 @@
-public with sharing class QuoteSessionTimerSeedService {
+public with sharing class RLM_QuoteSessionTimerSeedService {
     public class TimerSeed {
         @AuraEnabled public String profileMode; // seed(add-products) | backend
         @AuraEnabled public String actionName;

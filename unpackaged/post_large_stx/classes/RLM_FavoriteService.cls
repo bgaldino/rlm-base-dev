@@ -333,7 +333,7 @@ public with sharing class RLM_FavoriteService {
 
             Integer effectiveStartLineCount =
                 startLineCount == null ? context.existingLineCount : startLineCount;
-            DemoInvocableAction.enqueueValidatedFavorite(
+            RLM_DemoInvocableAction.enqueueValidatedFavorite(
                 quoteId,
                 targetCount,
                 effectiveStartLineCount,
@@ -636,7 +636,7 @@ public with sharing class RLM_FavoriteService {
                     single.sequence == null ||
                     single.sequence < 1 ||
                     single.quantity == null ||
-                    single.quantity != PSTCreatePayloadAndRun.ONE_TIME_LINE_QUANTITY
+                    single.quantity != RLM_PSTCreatePayloadAndRun.ONE_TIME_LINE_QUANTITY
                 )
             ) {
                 throw new FavoriteConfigurationException(

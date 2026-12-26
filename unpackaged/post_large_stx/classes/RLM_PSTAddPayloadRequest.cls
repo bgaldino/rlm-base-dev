@@ -2,7 +2,7 @@
  * @description Represents the payload for a PST Add request. This class is
  * designed to be immutable and should be constructed using the provided Builder pattern.
  */
-public inherited sharing class PSTAddPayloadRequest {
+public inherited sharing class RLM_PSTAddPayloadRequest {
 
     public enum HeaderType { Order, Quote }
     // Properties are publicly accessible for reading, but can only be set
@@ -36,7 +36,7 @@ public inherited sharing class PSTAddPayloadRequest {
      * @description Private constructor to enforce object creation via the Builder.
      * @param builder The builder instance containing the configuration.
      */
-    private PSTAddPayloadRequest(Builder builder) {
+    private RLM_PSTAddPayloadRequest(Builder builder) {
         this.contextId = builder.contextId;
         this.headerId = builder.headerId;
         this.headerType = builder.headerType;
@@ -73,7 +73,7 @@ public inherited sharing class PSTAddPayloadRequest {
     }
 
     /**
-     * @description Builder class for constructing PSTAddPayloadRequest instances fluently.
+     * @description Builder class for constructing RLM_PSTAddPayloadRequest instances fluently.
      */
     public class Builder {
         // Public properties to be set during the build process
@@ -128,11 +128,11 @@ public inherited sharing class PSTAddPayloadRequest {
         public Builder withBundleIds(Map<String, Object> bundleIds) {this.bundleIds = bundleIds; return this;}
         public Builder withNestedGroups(Boolean nestedGroups) {this.nestedGroups = nestedGroups; return this;}
         /**
-         * @description Constructs the PSTAddPayloadRequest from the builder state; it does not validate it.
-         * @return A new, immutable PSTAddPayloadRequest instance.
+         * @description Constructs the RLM_PSTAddPayloadRequest from the builder state; it does not validate it.
+         * @return A new, immutable RLM_PSTAddPayloadRequest instance.
          */
-        public PSTAddPayloadRequest build() {
-            return new PSTAddPayloadRequest(this);
+        public RLM_PSTAddPayloadRequest build() {
+            return new RLM_PSTAddPayloadRequest(this);
         }
 
     }
