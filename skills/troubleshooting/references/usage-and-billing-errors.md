@@ -155,6 +155,6 @@ cci task run validate_billing_structure --org beta
   the platform accepts it on an Active treatment (264, 2026-12-25).
 
 Then run the validation again: it passes when none is left. If it stopped `prepare_billing`
-(step 9), run that flow again: its later steps have not run, and the load has set the filtered
-ledger rules Inactive.
+(step 9), its later steps have not run, and the load has set the filtered ledger rules
+Inactive: resume a full build with the build harness, or run the flow again if you ran it alone.
 
