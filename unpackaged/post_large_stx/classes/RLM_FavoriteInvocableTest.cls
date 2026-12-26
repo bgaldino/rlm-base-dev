@@ -395,6 +395,8 @@ private class RLM_FavoriteInvocableTest {
             System.assert(expected.getMessage().contains('platform did not add'), expected.getMessage());
         }
 
+        // The exception is caught here, so the Failed row survives. Uncaught on the
+        // synchronous invocable path, it rolls the Failed write back with the transaction.
         RLM_Add_Products_Run__c row = runRow(f.quote.Id);
         System.assertEquals('Failed', row.RLM_Status__c);
         System.assert(row.RLM_Last_Error__c.contains('platform did not add'), row.RLM_Last_Error__c);
@@ -645,6 +647,7 @@ private class RLM_FavoriteInvocableTest {
             LIMIT 1
         ];
         System.assertEquals(1, shipped.size(), 'The RLM_LargeSalesTransaction permission set must be deployed with these classes.');
+        System.assert(!profiles.isEmpty(), 'runnerWithRunAccess needs a Standard User or Minimum Access - Salesforce profile.');
         User runner = new User(
             Alias = 'rlmrst',
             Email = 'rlm.reset.runner@example.com',
