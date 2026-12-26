@@ -337,8 +337,8 @@ def main(argv=None):
         parser.error(f"{command} needs {COMMANDS[command]} name(s) after it")
     try:
         erd = load_erd()
-    except (OSError, ValueError) as exc:  # a file that is not JSON is a ValueError
-        print(f"query_erd: cannot read the data: {exc}", file=sys.stderr)
+    except (OSError, ValueError, LookupError, TypeError, AttributeError) as exc:  # not there, not JSON, or not this data
+        print(f"query_erd: cannot read the data: {type(exc).__name__}: {exc}", file=sys.stderr)
         return 2
 
     if command == "describe":

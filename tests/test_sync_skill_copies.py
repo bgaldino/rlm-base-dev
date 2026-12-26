@@ -395,6 +395,10 @@ def listing(files=(), listed=LOOKUP, sync=True):
 def test_listed_files():
     data, tool = "skills/alpha/scripts/_shared/toy-data.json", "skills/alpha/scripts/_shared/toy_lookup.py"
     with listing() as root:
+        odd = b'{"x": "found"}\r\n\xff'
+        (root / "docs/toy-data.json").write_bytes(odd)
+        check("also with other line ends and bytes that are no text", run(root)[0] == 0 and (root / data).read_bytes() == odd)
+    with listing() as root:
         after = tree(root)
         check("a listed tool and its data are copied, beside the helpers", LOOKUP_COPIES | COPIES <= set(after), sorted(after))
         check("a data file is copied byte for byte", after[data] == after["docs/toy-data.json"])
@@ -523,7 +527,7 @@ def test_the_copies_work():
 
 if __name__ == "__main__":
     old = sys.version_info < ssc.FLOOR
-    harness = Harness("sync skill copies", expected=2 if old else 201)
+    harness = Harness("sync skill copies", expected=2 if old else 203)
     check = harness.check
     if old:  # the generator refuses to run here, so that is all there is to check
         print("sync skill copies: needs Python {}.{}, so only the refusal is checked".format(*ssc.FLOOR))

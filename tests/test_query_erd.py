@@ -49,7 +49,7 @@ def ask(tool, *args):
 
 
 def main():
-    h = Harness("query erd", expected=26)
+    h = Harness("query erd", expected=31)
     check = h.check
     with tempfile.TemporaryDirectory() as tmp:
         tmp = Path(tmp).resolve()
@@ -70,6 +70,8 @@ def main():
             check(f"{label}: a relationship in both files counts once", "Total Relationships: 2 " in out, out)
         for args in (["search", "toy", "name"], ["search", "TOY"], ["stats"], ["STATS"]):
             check(f"{args} is answered", ask(repo, *args)[0] == 0 and ask(repo, *args)[1])
+        for command in ("domain", "search"):
+            check(f"{command} takes several words as one text", "'toy name'" in ask(repo, command, "toy", "name")[1])
         code, out, err = ask(repo, "describe", "Nope")
         check("an unknown object is an answer, exit 0, and names the search command without a path",
               code == 0 and "not found" in out and 'search "Nope"' in out and "scripts/" not in out, out + err)
@@ -84,6 +86,8 @@ def main():
         place(repo.parent, {**BASE, "objects": {"Beside": obj("Toys")}})
         check("data beside the tool is read before docs/erds/", "not found" not in ask(repo, "describe", "Beside")[1])
         for label, files in (("no first file", (None, MORE)), ("no second file", (BASE, None)), ("a file that is not JSON", (BASE, "{")),
+                             ("a file with no metadata", ({"objects": {}}, MORE)), ("a file that is a list", ([], MORE)),
+                             ("a list where the objects belong", ({**BASE, "objects": []}, MORE)),
                              ("an object in both files", (BASE, {**MORE, "objects": BASE["objects"]}))):
             bare = tmp / label.replace(" ", "-") / "query_erd.py"
             place(bare.parent, *files)

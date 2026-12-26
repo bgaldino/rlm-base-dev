@@ -144,7 +144,7 @@ table below. Private modules of a larger tool go in a package folder,
 | if it is directly in `scripts/`: has an `if __name__ == "__main__":` block, or another file in the skill's `scripts/` imports it. An `__init__.py` needs neither. A skill's tests go in its `tests/` folder | Lint |
 | calls no model | Reviewer |
 
-`tests/test_check_script_contract.py` starts every script directly in `scripts/` in a copy of its skill: with
+`tests/test_check_script_contract.py` starts every script directly in `scripts/`, and each listed tool in `_shared/`, in a copy of its skill: with
 `--help`, and a script for one org also with one org and with the org given twice. A script without `--target-org` is
 started with one, and has to refuse it. For these starts the test makes every other argument optional. The only
 program that a script finds is a fake `sf`; any other one that is started in one of Python's usual ways is blocked,

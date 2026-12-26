@@ -3,7 +3,7 @@
 Each case builds a small repository with one skill in a temporary folder, changes one thing and runs the lint.
 
 The last part checks two rows of the contract that the lint leaves to it: a run leaves the skill's folder as
-it was, and a script for one org refuses a second one. It RUNS every script directly in a skill's scripts/ with `--help`, and
+it was, and a script for one org refuses a second one. It RUNS every script directly in a skill's scripts/, and each listed tool in _shared/, with `--help`, and
 those for one org also with one org and with the org given twice, in a copy of the skill and with nothing to reach an
 org with (`trial()`). A script without the option has to refuse it. Any other script fails, because this test cannot
 classify it. The contract's own code block is run too, in each place that the contract allows, also with a blank org.

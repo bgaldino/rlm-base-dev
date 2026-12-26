@@ -17,7 +17,7 @@ Three avoid a clone.
 - **Claude Code or Codex:** the plugin. It is the one route that brings the scripts without
   a clone.
 - **You need the scripts on another client:** clone.
-- **Skills only, any client:** the zip (about 1.6 MB) or the installer.
+- **Skills only, any client:** the zip (about 2.1 MB) or the installer.
 
 Which routes have been tried in which client is in [What was verified](#what-was-verified).
 
