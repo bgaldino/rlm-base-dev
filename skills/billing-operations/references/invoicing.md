@@ -319,14 +319,13 @@ Documented or traced; no recovery was run here.
     re-encoded and the file came out larger than the real PDF.
   - Check the file: PDF magic bytes, size equal to `ContentSize`, title equal to the invoice's
     document number. These do not show that the PDF has the invoice's values.
-  - Then read the PDF's text and look for values the template prints: the document number, the name of a charge line and the total.
+  - Then read the PDF's text and look for the invoice's own values: its document number, the name of an `InvoiceLine` with `Type` =
+    `Charge`, and the total. If none of them is there, the PDF is the template frame only: see *A persona's first PDF can be empty*, above.
     Open the file or use a PDF text tool, not a plain search of the file: in two full quote PDFs the text was compressed, and a
     byte search found none of the values [Measured: 2026-12-26, 264, Enterprise scratch build].
-    By the repository's reference copy of the Extract data mapper, the lines are the `InvoiceLine` records with `Type` = `Charge`, and
-    the printed Total is `Invoice.Balance`, so compare it with the balance at generation: it is lower than the invoice's total
-    when a payment or credit was applied before
-    [Repo: unpackaged/post_docgen/omniDataTransforms/BillingDocumentGenerationGetInvoiceDetails_1.rpt-meta.xml].
-    If the values are missing, see *A persona's first PDF can be empty*, above.
+  - Which amount is printed as the total depends on the template, so a different amount is not by itself a fault. By the repository's files,
+    `RLM_InvoiceTemplate` prints `Invoice.Balance` as its Total
+    [Repo: unpackaged/post_docgen/documentTemplates/RLM_InvoiceTemplate_1.dt; unpackaged/post_docgen/omniDataTransforms/BillingDocumentGenerationGetInvoiceDetails_1.rpt-meta.xml].
   - Why the text: a PDF that is the template frame only can pass the three checks. On four saved quote PDFs, two of them the frame
     only, all four passed them (the title was the one the request set). The quote's own values in the text told them apart, 0 of 3
     against 3 of 3. File size alone did not: each empty PDF was smaller than the full one from the same template, but one was larger than

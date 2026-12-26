@@ -238,6 +238,6 @@ is a failure to investigate. Exceptions and unmeasured cases (merged lines, part
   `SELECT ChargeAmount, BillingSchedule.BillingPeriodAmount FROM BillingForecast WHERE InvoiceBatchRunId = '<run>'`, each
   `ChargeAmount` its `BillingPeriodAmount`, to the currency's precision, and the forecast schedules read `Forecasted`; 0 lines with any pending is not success.
 - **Invoice document.** Wait for: `SELECT Status FROM DocumentGenerationProcess WHERE Id = '<id>'` to read `Success`
-  (stop at `Failure`, `Blocked` or five minutes). Then download the `ContentVersion` file and apply the checks in [invoicing.md](references/invoicing.md): its text must have the invoice's values.
+  (stop at `Failure`, `Blocked` or five minutes). Then download the `ContentVersion` file and apply the checks in [invoicing.md](references/invoicing.md): the PDF's text must have the invoice's values.
 - **Tax.** No tested read-back: label the result "unverified: human must read back" unless you query `InvoiceLineTax` and compare it with what you intended.
 - **Payments, credits, refunds, write-offs, debit memos, period close, ledger:** [billing-payments](../billing-payments/SKILL.md#org-read-back).
