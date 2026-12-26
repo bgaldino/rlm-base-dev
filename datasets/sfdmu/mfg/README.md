@@ -1,6 +1,6 @@
 # Manufacturing (mfg) SFDMU data plans
 
-Nine SFDMU v5 plans under `en-US/` for a manufacturing demo catalog, "Badger Equipment". The set has to load
+Ten SFDMU v5 plans under `en-US/` for a manufacturing demo catalog, "Badger Equipment". The set has to load
 **without** the qb plans, so it carries its own currencies, price book rows, legal entity, tax, billing and accounts.
 
 **The `mfg` flag loads plans 1 to 5** (off by default; [what it adds, step by step](../../../docs/guides/prepare-rlm-org-build-guide.md#manufacturing-data)).
@@ -8,6 +8,7 @@ With `dro` on it needs `mfg_core`. `ent-badger`, a [build harness profile](../..
 `insert_mfg_pcm_data`, `insert_mfg_pricing_data`, `insert_mfg_tax_data`, `insert_mfg_billing_data` or `insert_mfg_dro_data`, in that order, after what each one needs.
 The `mfg_rebates` flag (off by default; it needs `mfg_core` and `analytics`) loads plan 7, with `insert_mfg_rebates_data`.
 The `mfg_aaf` flag, also off by default, loads plan 8 (`insert_mfg_aaf_data`); it needs `mfg` and `mfg_core`.
+The `mfg_guidedselling` flag, off by default too, loads plan 10 (`insert_mfg_guidedselling_products_data`); it needs `mfg`, `guidedselling` and `index_and_search`.
 No task loads the others: plan 9 has not been loaded, and plan 6 loads nothing. The constraint models are not data plans:
 a build with `mfg` and `constraints_data` imports them from [`datasets/constraints/mfg/`](../../constraints/README.md) (step 24).
 
@@ -49,10 +50,11 @@ Objects, operations, keys and record counts are in each plan's README.
 | 3 | [`mfg-tax`](en-US/mfg-tax/README.md) | US legal entity, tax policy and treatment; products' tax policy | `mfg-pcm`, and the tax engine from `create_tax_engine`: this plan sends only the engine's name and status, not the provider and credential a new one requires. That task needs the named credential `RLM_MockTax` (`unpackaged/post_integrations/`) and the Apex class `RLM_MockTaxAdapter` (`unpackaged/pre/4_tax/`) |
 | 4 | [`mfg-billing`](en-US/mfg-billing/README.md) | Accounting periods, payment terms, billing policies and treatments, accounts and posting rules; products' billing policy | `mfg-pcm`, and `mfg-tax` for the legal entity, which this plan only looks up. After every load, [run the ledger step](en-US/mfg-billing/README.md#ledger-rules). The numbering policies and Billing Settings (below) also need the billing context (`extend_context_billing`), then `deploy_post_billing` |
 | 5 | [`mfg-dro`](en-US/mfg-dro/README.md) | Fulfillment workspaces, steps, dependencies and product decomposition rules | `mfg-pcm`; the flows its steps name, two of which ship only in `unpackaged/post_manufacturing/flows_and_actions/`; the four integration providers in `unpackaged/post_integrations/`. Its CSVs hold the placeholder `__DRO_ASSIGNED_TO_USER__`, which only the load task replaces, so a plain `sf sfdmu run` leaves those steps without a user. After a load by hand, run `refresh_dt_dro` ([why, and one more case](en-US/mfg-dro/README.md#after-a-load)) |
-| 6 | [`mfg-guidedselling`](en-US/mfg-guidedselling/README.md) | Nothing today. It keeps eight links between guided selling questions and script steps, excluded from the load | Nothing. The questions and scripts are metadata, which this repository does not ship yet. [The plan README](en-US/mfg-guidedselling/README.md) says why the links are kept |
+| 6 | [`mfg-guidedselling`](en-US/mfg-guidedselling/README.md) | Nothing today. It keeps eight links between guided selling questions and script steps, excluded from the load | Nothing. The questions and the two scripts are metadata, in [`unpackaged/post_manufacturing_guidedselling/`](../../../unpackaged/post_manufacturing_guidedselling/README.md), whose deploy creates a link for each of its own eight questions. [The plan README](en-US/mfg-guidedselling/README.md) says why the rows are not needed |
 | 7 | [`mfg-rebates`](en-US/mfg-rebates/README.md) | Rebate programs, members, types and payout periods | Rebate Management turned on, and a loading user who holds its permission set (without it the rebate objects are not visible); `mfg_core` does both. It also looks up the calculation job `RLM_MFG_Aggregate_by_Member_Rebates`, which `deploy_post_manufacturing_rebates` deploys. It holds no transactions, so the program has [no calculated rebates](../../../unpackaged/post_manufacturing_rebates/README.md#calculate-rebates-for-the-sample-program) after a load |
 | 8 | [`mfg-aaf`](en-US/mfg-aaf/README.md) | Account forecast partners and facts | `mfg-pcm`, `mfg_core`, and the metadata in [`unpackaged/post_manufacturing_aaf/`](../../../unpackaged/post_manufacturing_aaf/README.md). It creates the account `Acme` if the org has none. It looks up the org's fiscal periods by label: its 200 facts use the twenty quarters `FQ1 FY 2025` to `FQ4 FY 2029` |
 | 9 | [`mfg-configflow`](en-US/mfg-configflow/README.md) | The 3D configurator flow and the product classification that uses it | `mfg-pcm`, and the flow `RenderDraw_Product_Configurator_Flow`, which this repository does not ship |
+| 10 | [`mfg-guidedselling-products`](en-US/mfg-guidedselling-products/README.md) | The guided selling answers that 2 generators and 25 chemicals fit, in eight fields | `mfg-pcm`, and the fields and permission set in [`unpackaged/post_manufacturing_guidedselling/`](../../../unpackaged/post_manufacturing_guidedselling/README.md) |
 
 ## Names the billing setup looks up
 
@@ -80,8 +82,8 @@ before `activate_billing_records`, so do the same.
 Only `mfg-aaf` has an extract task (`extract_mfg_aaf_data`), and none has an idempotency task: to test a reload, load twice and compare the records.
 
 Loading a plan twice is safe only where every object matches existing records and overwrites nothing that a later step set.
-`mfg-pcm`, `mfg-pricing`, `mfg-tax`, `mfg-billing`, `mfg-dro`, `mfg-aaf` and `mfg-rebates` are: loaded again, they kept the same records and Ids, and
-`mfg-billing` left activated treatments Active (264, 2026-12-24; `mfg-aaf` and `mfg-rebates` 2026-12-25). If an earlier version of `mfg-dro` was loaded more than once into the
+`mfg-pcm`, `mfg-pricing`, `mfg-tax`, `mfg-billing`, `mfg-dro`, `mfg-aaf`, `mfg-rebates` and `mfg-guidedselling-products` are: loaded again, they kept the same records and Ids, and
+`mfg-billing` left activated treatments Active (264, 2026-12-24; `mfg-aaf` and `mfg-rebates` 2026-12-25, `mfg-guidedselling-products` 2026-12-26). If an earlier version of `mfg-dro` was loaded more than once into the
 org, run `update_product_fulfillment_decomp_rules` once ([why](en-US/mfg-dro/README.md#after-a-load)).
 
 A reload sends each plan's values again, so a field you changed goes back to the plan's value where the platform allows it. That

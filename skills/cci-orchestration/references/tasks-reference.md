@@ -3,7 +3,7 @@
 > **Auto-generated** by `scripts/ai/generate_cci_reference.py` from `cumulusci.yml`.  
 > Do not edit manually — re-run the script after changing `cumulusci.yml`.
 
-**316 tasks** across **8 groups**.
+**318 tasks** across **8 groups**.
 
 **Options** lists the defaults `cumulusci.yml` sets. Every option a task takes, and which are required: `cci task info <task>`.
 
@@ -865,7 +865,7 @@
 
 ## Revenue Lifecycle Management
 
-*228 task(s)*
+*230 task(s)*
 
 ### `activate_agents`
 
@@ -2101,6 +2101,18 @@
 
 ---
 
+### `deploy_post_manufacturing_guidedselling`
+
+**Description:** Deploy the manufacturing guided selling questions, scripts, product fields and permission set (unpackaged/post_manufacturing_guidedselling). Run after deploy_post_guidedselling: both scripts embed the integration script that it deploys.
+
+**Class:** `cumulusci.tasks.salesforce.Deploy`
+
+**Options:**
+
+- `path`: `unpackaged/post_manufacturing_guidedselling`
+
+---
+
 ### `deploy_post_manufacturing_rebates`
 
 **Description:** Deploy the rebate field mappings, then the rebate calculation job (unpackaged/post_manufacturing_rebates). Leaves a job that is on the org as it is, with a warning when it differs from the file or is Inactive. To replace it, run this task with -o replace_when_different true: that deactivates an Active job for a moment, and if it fails or is interrupted, puts the org's own back and says what the org holds. Run after deploy_post_manufacturing_settings turns Rebates on; the running user needs RLM_MFG_scratch.
@@ -2850,6 +2862,18 @@
 
 - `pathtoexportjson`: `datasets/sfdmu/mfg/en-US/mfg-dro`
 - `dynamic_assigned_to_user`: `True`
+
+---
+
+### `insert_mfg_guidedselling_products_data`
+
+**Description:** Set the manufacturing guided selling fields on 27 products (mfg-guidedselling-products). Run after insert_mfg_pcm_data and deploy_post_manufacturing_guidedselling, as a user with RLM_MFG_Guided_Selling. On an org that has a search index, run rebuild_search_index after it.
+
+**Class:** `tasks.rlm_sfdmu.LoadSFDMUData`
+
+**Options:**
+
+- `pathtoexportjson`: `datasets/sfdmu/mfg/en-US/mfg-guidedselling-products`
 
 ---
 

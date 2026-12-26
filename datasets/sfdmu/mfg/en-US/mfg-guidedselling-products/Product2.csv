@@ -1,0 +1,28 @@
+StockKeepingUnit,RLM_MFG_Generator_Application__c,RLM_MFG_Emission_Certification__c,RLM_MFG_Seismic_Certification__c,RLM_MFG_Special_Application__c,RLM_MFG_Standards_and_Compliance__c,RLM_MFG_Customer_Industry__c,RLM_MFG_Chemical_Application__c,RLM_MFG_Chemical_Performance__c
+ACET-50-200L,#N/A,#N/A,#N/A,#N/A,#N/A,Electronics;Automotive,PCB cleaning;Paint Preparation and Parts Cleaning,Fast Evaporating
+ACET-50-20L,#N/A,#N/A,#N/A,#N/A,#N/A,Electronics;Automotive,PCB cleaning;Paint Preparation and Parts Cleaning,Fast Evaporating
+AO-1000-25KG,#N/A,#N/A,#N/A,#N/A,#N/A,Food & Beverage,Preventing Product Degradation,#N/A
+AO-1000-50KG,#N/A,#N/A,#N/A,#N/A,#N/A,Food & Beverage,Preventing Product Degradation,#N/A
+AR-300-1000KG,#N/A,#N/A,#N/A,#N/A,#N/A,Automotive,Protective Topcoat,Coatings-Grade
+AR-300-200KG-DR,#N/A,#N/A,#N/A,#N/A,#N/A,Automotive,Protective Topcoat,Coatings-Grade
+CI-3000-200L,#N/A,#N/A,#N/A,#N/A,#N/A,Automotive,Coolant System Protection,#N/A
+CI-3000-20L,#N/A,#N/A,#N/A,#N/A,#N/A,Automotive,Coolant System Protection,#N/A
+CUGR-FRD,Emergency Standby Power (ESP),#N/A,#N/A,#N/A,#N/A,#N/A,#N/A,#N/A
+DF-4000-200L,#N/A,#N/A,#N/A,#N/A,#N/A,Food & Beverage,Foam Control During Processing,#N/A
+DF-4000-20L,#N/A,#N/A,#N/A,#N/A,#N/A,Food & Beverage,Foam Control During Processing,#N/A
+EPX-500-200KG,#N/A,#N/A,#N/A,#N/A,#N/A,Electronics,Component Encapsulation,Durable;High-Strength
+EPX-500-20KG,#N/A,#N/A,#N/A,#N/A,#N/A,Electronics,Component Encapsulation,Durable;High-Strength
+FESBA-FRD,Prime Power (PRP);Emergency Standby Power (ESP);Continuous Power (COP);Data Center Continuous (DCC),Install-US-Stat;Install-OutsideUS,IBC Seismic Certification;OSHPD Seismic Certification,None - Standard;Motor Starting,Certification-CSA;Listing-UL 2200,#N/A,#N/A,#N/A
+H2SO4-1000L-IBC,#N/A,#N/A,#N/A,#N/A,#N/A,Electronics;Pharmaceutical,pH Adjustment and Synthesis;Semiconductor Etching and Cleaning,#N/A
+H2SO4-200L-DR,#N/A,#N/A,#N/A,#N/A,#N/A,Electronics;Pharmaceutical,pH Adjustment and Synthesis;Semiconductor Etching and Cleaning,#N/A
+NH3-CYL,#N/A,#N/A,#N/A,#N/A,#N/A,Pharmaceutical,pH Adjustment and Synthesis,#N/A
+NaOH-25KG,#N/A,#N/A,#N/A,#N/A,#N/A,Food & Beverage;Pharmaceutical,pH Adjustment and Sanitizing;Cleaning-In-Place (CIP),#N/A
+NaOH-50KG,#N/A,#N/A,#N/A,#N/A,#N/A,Food & Beverage;Pharmaceutical,pH Adjustment and Sanitizing;Cleaning-In-Place (CIP),#N/A
+PE-1000-25KG,#N/A,#N/A,#N/A,#N/A,#N/A,Food & Beverage,Durable Container Molding,Durable
+TOL-100-1000L,#N/A,#N/A,#N/A,#N/A,#N/A,Automotive,Paint and Thinner Formulation,#N/A
+TOL-100-200L,#N/A,#N/A,#N/A,#N/A,#N/A,Automotive,Paint and Thinner Formulation,#N/A
+TiO2-500-1000KG,#N/A,#N/A,#N/A,#N/A,#N/A,Pharmaceutical,Tablet Coating and Opacifier,High-Opacity
+TiO2-500-25KG,#N/A,#N/A,#N/A,#N/A,#N/A,Pharmaceutical,Tablet Coating and Opacifier,High-Opacity
+UV-2000-25KG,#N/A,#N/A,#N/A,#N/A,#N/A,Automotive,Plastic Component and Coating Protection,#N/A
+XYL-200-1000L,#N/A,#N/A,#N/A,#N/A,#N/A,Automotive,Paint and Thinner Formulation;Paint Preparation and Parts Cleaning,#N/A
+XYL-200-200L,#N/A,#N/A,#N/A,#N/A,#N/A,Automotive,Paint and Thinner Formulation;Paint Preparation and Parts Cleaning,#N/A

@@ -22,6 +22,9 @@ PREFIX = "RLM_MFG_"
 OTHER_PREFIX = {
     # A data mapper takes no underscore: "Enter an alphanumeric value with no spaces or underscores."
     "omniDataTransforms": "RLMMFG",
+    # A script's name starts with its type: "Enter a value that starts with a letter and contains only alphanumeric
+    # characters without spaces or underscores."
+    "omniScripts": "RLMMFG",
     # A Lightning web component starts with a lowercase letter: "The folder name must start with a lowercase character".
     # After that an underscore is allowed; rlmMfg is how this repository's own components are written (rlmDateOnly).
     "lwc": "rlmMfg",
@@ -106,6 +109,12 @@ class ManufacturingNames(unittest.TestCase):
             "flows/MFG_AAF.flow", "fields/RLM_MFG_Category__c.field",
             "omniDataTransforms/RLMMFGPriceContractExtract_1.rpt"))),
             (6, ["Category__c", "MFG_AAF", "RLM_Logo", "getContract_1"]))
+
+    def test_a_script_has_its_own_prefix(self):
+        self.assertEqual(self.wrong("post_mfg_x/omniScripts/RLMMFGGuidedSelling_Chemicals_English_1.os",
+                                    "post_mfg_x/omniScripts/GuidedSelling_RLMMFGChemicals_English_1.os",
+                                    "post_mfg_x/AssessmentQuestions/RLMMFGIndustry.aq"),
+                         (3, ["GuidedSelling_RLMMFGChemicals_English_1", "RLMMFGIndustry"]))
 
     def test_a_lightning_web_component_has_its_own_prefix(self):
         self.assertEqual(self.wrong("post_mfg_x/lwc/rlmMfgViewer/rlmMfgViewer.js", "post_mfg_x/lwc/viewer/viewer.js",

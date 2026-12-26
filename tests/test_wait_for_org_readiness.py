@@ -724,7 +724,8 @@ class Polling(unittest.TestCase):
         started = names.index("rebuild_search_index")
         for task in ("insert_quantumbit_pcm_data", "insert_quantumbit_pricing_data",
                      "insert_mfg_pcm_data", "insert_mfg_pricing_data",
-                     "insert_qb_guidedselling_products_data", "configure_search_index",
+                     "insert_qb_guidedselling_products_data", "insert_mfg_guidedselling_products_data",
+                     "configure_search_index",
                      "configure_product_discovery_settings"):
             self.assertNotIn(task, names[started:])
             self.assertIn(task, names[:started])

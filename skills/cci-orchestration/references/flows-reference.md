@@ -474,6 +474,12 @@ Create Self-Service Billing Portal community and optionally deploy site content.
 4. **task** `insert_qb_guidedselling_products_data`  `when: project_config.project__custom__guidedselling and project_config.project__custom__qb`
 5. **task** `configure_search_index`  `when: project_config.project__custom__guidedselling`
    - `path`: `datasets/search_index/guidedselling.json`
+6. **task** `deploy_post_manufacturing_guidedselling`  `when: project_config.project__custom__mfg_guidedselling`
+7. **task** `assign_permission_sets`  `when: project_config.project__custom__mfg_guidedselling`
+   - `api_names`: `['RLM_MFG_Guided_Selling']`
+8. **task** `insert_mfg_guidedselling_products_data`  `when: project_config.project__custom__mfg_guidedselling`
+9. **task** `configure_search_index`  `when: project_config.project__custom__mfg_guidedselling`
+   - `path`: `datasets/search_index/mfg_guidedselling.json`
 
 ---
 

@@ -118,6 +118,7 @@ project:
     large_stx: false          # Large Sales Transaction
     mfg_core: false           # Manufacturing core (post_manufacturing_settings, post_manufacturing_core, the flows in post_manufacturing): Sales Agreement settings, fields, Apex, flows and the permission set group for the build user. Needs constraints, and an org with the Manufacturing Cloud licenses (scratch shape ent-mfg). No theme, logos, pages or data (mfg loads the data). One flow adds sample obligations, three naming Badger as the party, to every new contract that has a source quote
     mfg_rebates: false        # Manufacturing rebates (post_manufacturing_rebates): the rebate calculation job, the rebate field mappings, and one sample rebate program (datasets/sfdmu/mfg/en-US/mfg-rebates). Needs mfg_core and analytics. The program has no calculated rebates until a rebate journal exists and the job has run (create_test_rebate_journal)
+    mfg_guidedselling: false  # Manufacturing guided selling (post_manufacturing_guidedselling, and mfg-guidedselling-products in datasets/sfdmu/mfg): eight questions, two scripts, and eight product fields that hold the answers each product fits. Needs guidedselling, mfg and index_and_search: guided selling reads the product fields only with product search on
 
     # ── Revenue Orchestration ──────────────────────────────────────────────────
     dro: true                 # Dynamic Revenue Orchestration
@@ -268,6 +269,10 @@ project:
     ps_guidedselling_metadata: &ps_guidedselling_metadata
       # Guided Selling permission sets deployed with unpackaged/post_guidedselling
       - RLM_Guided_Selling
+
+    ps_mfg_guidedselling: &ps_mfg_guidedselling
+      # Deployed with unpackaged/post_manufacturing_guidedselling
+      - RLM_MFG_Guided_Selling
 
     ps_calmdelete: &ps_calmdelete
       # CALM Delete-specific permission sets
@@ -556,6 +561,7 @@ project:
     mfg_dro_dataset: &mfg_dro_dataset "datasets/sfdmu/mfg/en-US/mfg-dro"                                             # Manufacturing DRO data
     mfg_aaf_dataset: &mfg_aaf_dataset "datasets/sfdmu/mfg/en-US/mfg-aaf"                                             # Manufacturing account forecast data
     mfg_rebates_dataset: &mfg_rebates_dataset "datasets/sfdmu/mfg/en-US/mfg-rebates"                                 # Manufacturing rebate program data
+    mfg_guidedselling_products_dataset: &mfg_guidedselling_products_dataset "datasets/sfdmu/mfg/en-US/mfg-guidedselling-products"   # Manufacturing guided selling Product2 field values
 
     q3_pcm_dataset: &q3_pcm_dataset "datasets/sfdmu/q3/en-US/q3-pcm"                                                 # Q3 product catalog data (split from former q3-multicurrency)
     q3_pricing_dataset: &q3_pricing_dataset "datasets/sfdmu/q3/en-US/q3-pricing"                                     # Q3 pricing data (split from former q3-multicurrency)
@@ -1864,6 +1870,15 @@ tasks:
     options:
       path: unpackaged/post_guidedselling
 
+  deploy_post_manufacturing_guidedselling:
+    group: Revenue Lifecycle Management
+    description: >
+      Deploy the manufacturing guided selling questions, scripts, product fields and permission set
+      (unpackaged/post_manufacturing_guidedselling). Run after deploy_post_guidedselling: both scripts embed the integration script that it deploys.
+    class_path: cumulusci.tasks.salesforce.Deploy
+    options:
+      path: unpackaged/post_manufacturing_guidedselling
+
   assemble_and_deploy_ux:
     group: UX Personalization
     description: >
@@ -2353,6 +2368,16 @@ tasks:
     class_path: tasks.rlm_aaf_load.LoadAAFData
     options:
       pathtoexportjson: *mfg_aaf_dataset
+
+  insert_mfg_guidedselling_products_data:
+    group: Revenue Lifecycle Management
+    description: >
+      Set the manufacturing guided selling fields on 27 products (mfg-guidedselling-products). Run after
+      insert_mfg_pcm_data and deploy_post_manufacturing_guidedselling, as a user with RLM_MFG_Guided_Selling.
+      On an org that has a search index, run rebuild_search_index after it.
+    class_path: tasks.rlm_sfdmu.LoadSFDMUData
+    options:
+      pathtoexportjson: *mfg_guidedselling_products_dataset
 
   insert_mfg_rebates_data:
     group: Revenue Lifecycle Management
@@ -5602,6 +5627,24 @@ flows:
         when: project_config.project__custom__guidedselling
         options:
           path: datasets/search_index/guidedselling.json
+      6:
+        # After step 2: both scripts embed the integration script that it deploys.
+        task: deploy_post_manufacturing_guidedselling
+        when: project_config.project__custom__mfg_guidedselling
+      7:
+        # Before the load: without it the running user cannot see the fields.
+        task: assign_permission_sets
+        when: project_config.project__custom__mfg_guidedselling
+        options:
+          api_names: *ps_mfg_guidedselling
+      8:
+        task: insert_mfg_guidedselling_products_data
+        when: project_config.project__custom__mfg_guidedselling
+      9:
+        task: configure_search_index
+        when: project_config.project__custom__mfg_guidedselling
+        options:
+          path: datasets/search_index/mfg_guidedselling.json
 
   prepare_analytics:
     group: Revenue Lifecycle Management

@@ -1,0 +1,92 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomField xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>RLM_MFG_Chemical_Application__c</fullName>
+    <description>Answers to the guided selling question RLM_MFG_Chemical_Application that should find this product. The values are that question&apos;s answers, word for word.</description>
+    <inlineHelpText>Used by guided selling to match products to the customer&apos;s answers.</inlineHelpText>
+    <label>Chemical Application</label>
+    <required>false</required>
+    <trackHistory>false</trackHistory>
+    <type>MultiselectPicklist</type>
+    <valueSet>
+        <restricted>true</restricted>
+        <valueSetDefinition>
+            <sorted>false</sorted>
+            <value>
+                <fullName>PCB cleaning</fullName>
+                <default>false</default>
+                <label>PCB cleaning</label>
+            </value>
+            <value>
+                <fullName>Protective Topcoat</fullName>
+                <default>false</default>
+                <label>Protective Topcoat</label>
+            </value>
+            <value>
+                <fullName>pH Adjustment and Sanitizing</fullName>
+                <default>false</default>
+                <label>pH Adjustment and Sanitizing</label>
+            </value>
+            <value>
+                <fullName>Preventing Product Degradation</fullName>
+                <default>false</default>
+                <label>Preventing Product Degradation</label>
+            </value>
+            <value>
+                <fullName>Coolant System Protection</fullName>
+                <default>false</default>
+                <label>Coolant System Protection</label>
+            </value>
+            <value>
+                <fullName>Foam Control During Processing</fullName>
+                <default>false</default>
+                <label>Foam Control During Processing</label>
+            </value>
+            <value>
+                <fullName>Component Encapsulation</fullName>
+                <default>false</default>
+                <label>Component Encapsulation</label>
+            </value>
+            <value>
+                <fullName>Durable Container Molding</fullName>
+                <default>false</default>
+                <label>Durable Container Molding</label>
+            </value>
+            <value>
+                <fullName>pH Adjustment and Synthesis</fullName>
+                <default>false</default>
+                <label>pH Adjustment and Synthesis</label>
+            </value>
+            <value>
+                <fullName>Cleaning-In-Place (CIP)</fullName>
+                <default>false</default>
+                <label>Cleaning-In-Place (CIP)</label>
+            </value>
+            <value>
+                <fullName>Semiconductor Etching and Cleaning</fullName>
+                <default>false</default>
+                <label>Semiconductor Etching and Cleaning</label>
+            </value>
+            <value>
+                <fullName>Tablet Coating and Opacifier</fullName>
+                <default>false</default>
+                <label>Tablet Coating and Opacifier</label>
+            </value>
+            <value>
+                <fullName>Paint and Thinner Formulation</fullName>
+                <default>false</default>
+                <label>Paint and Thinner Formulation</label>
+            </value>
+            <value>
+                <fullName>Plastic Component and Coating Protection</fullName>
+                <default>false</default>
+                <label>Plastic Component and Coating Protection</label>
+            </value>
+            <value>
+                <fullName>Paint Preparation and Parts Cleaning</fullName>
+                <default>false</default>
+                <label>Paint Preparation and Parts Cleaning</label>
+            </value>
+        </valueSetDefinition>
+    </valueSet>
+    <visibleLines>4</visibleLines>
+</CustomField>

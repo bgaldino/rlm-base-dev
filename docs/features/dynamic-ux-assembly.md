@@ -303,7 +303,7 @@ of the app, so the org's active theme decides the colors people see wherever it 
 same red as its brand color, and a white header background. In one full build of the `ent-badger` scenario, on the
 manufacturing scratch shape, the app's header was white [Measured: 2026-12-24, 264, ent-mfg harness build].
 
-The `mfg_core` flag is known to the assembler, but no page, layout or app depends on it yet. The `mfg` flag adds data only, and the assembler does not read it. It does not read `mfg_rebates` either: that flag adds a job, field mappings and data, and nothing on a page.
+The `mfg_core` flag is known to the assembler, but no page, layout or app depends on it yet. The `mfg` flag adds data only, and the assembler does not read it. It does not read `mfg_rebates` either: that flag adds a job, field mappings and data, and nothing on a page. Nor `mfg_guidedselling`, which adds questions, scripts and product fields, and puts none of them on a page.
 
 **Conditional standalone apps** (copied when their flag is active):
 - `standard__BillingConsole` — when `billing=true` (`conditional/billing/`) or `billing_ui=true` (`conditional/billing_ui/`)
