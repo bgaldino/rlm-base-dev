@@ -96,7 +96,7 @@ toolchain (the `toolchain` skill), and includes `workstation`.
 | Write or review Apex classes and tests (sharing, Id validation, bulk safety) | Apex Authoring | knowledge → workstation | [apex-authoring/SKILL.md](apex-authoring/SKILL.md) |
 | Harden Apex CRUD/FLS (USER_MODE) + permission-set self-sufficiency | Apex Security Hardening | knowledge → workstation | [apex-security-hardening/SKILL.md](apex-security-hardening/SKILL.md) |
 | Run build harness profiles/resume/report | Build Harness | build | [build-harness/SKILL.md](build-harness/SKILL.md) |
-| Work with CCI tasks/flows/CLI, or clean expired orgs and stale SF auth; write a Python CCI task class (`cci-orchestration/references/custom-task-authoring.md`) | CCI Orchestration | knowledge → build | [cci-orchestration/SKILL.md](cci-orchestration/SKILL.md) |
+| Work with CCI tasks/flows/CLI, or clean expired orgs and stale SF auth; preview or empty an org's Recycle Bin (`cci-orchestration/references/recycle-bin.md`); write a Python CCI task class (`cci-orchestration/references/custom-task-authoring.md`) | CCI Orchestration | knowledge → build | [cci-orchestration/SKILL.md](cci-orchestration/SKILL.md) |
 | Run Apex or sf CLI against repo-built orgs from a runner with no repo checkout (refresh decision tables, default app, Einstein and Agentforce enablement) | Headless Org Operations | knowledge → workstation | [headless-org-operations/SKILL.md](headless-org-operations/SKILL.md) |
 | Write or review Lightning Web Components (bindings, ARIA, Jest, lint) | LWC Authoring | knowledge → workstation | [lwc-authoring/SKILL.md](lwc-authoring/SKILL.md) |
 | Reach an org through the Salesforce MCP Server connector (`references/mcp-door.md`), or stand up / inspect / debug the build's MCP surface (hosted + custom servers, ECA, proxy) | MCP Integration | knowledge → build | [mcp-integration/SKILL.md](mcp-integration/SKILL.md) |
@@ -158,7 +158,8 @@ Read it rather than guessing flags:
 | `scripts/decision_tables/*` | `decision-tables` |
 | `scripts/mcp/*` | `mcp-integration` |
 | `scripts/txn_data_harness/*` | `txn-data-harness` |
-| `scripts/recycle_bin/*` | `cci-orchestration` → `custom-task-authoring.md` |
+| `tasks/rlm_empty_recycle_bin.py` | `cci-orchestration` → `recycle-bin.md` |
+| `skills/cci-orchestration/scripts/*` | `cci-orchestration` → `recycle-bin.md` |
 | `scripts/run_as_probe.py` | `apex-security-hardening` |
 | `scripts/verify_org_state.py` | `skill-authoring` (Org read-back) |
 | `scripts/ai/build_skills_zip.py`, `check_script_contract.py`, `check_skill_coverage.py`, `check_skill_packaging.py`, `sync_skill_copies.py` | `skill-authoring` |
