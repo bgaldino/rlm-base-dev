@@ -3486,7 +3486,7 @@ def test_headless_context_id_overrides():
 
 
 def test_overlay_group_emptied_precheck():
-    """An overlay may not remove every child of a group unless the group goes too."""
+    """An overlay may not take the last step out of a group unless the group goes too."""
     print("test_overlay_group_emptied_precheck")
     from scripts.expression_sets._schema import validate_overlay_against_definition
     version = {"apiName": "V1", "steps": [
