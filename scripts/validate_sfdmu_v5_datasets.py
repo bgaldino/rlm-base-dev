@@ -150,7 +150,6 @@ class SFDMUValidator:
         "ProductDecompEnrichmentRule",
         "ProductComponentGrpOverride",
         "ProductRelComponentOverride",
-        "OmniProcessAsmtQuestionVer",   # mfg-guidedselling: its $comment says why
         "UnitOfMeasureClass",           # mfg-pcm: none of its units has a class
     }
 
