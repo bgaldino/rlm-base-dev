@@ -781,6 +781,60 @@ private class RLM_FavoriteInvocableTest {
         System.assertEquals(token, row.RLM_Run_Token__c);
     }
 
+    @IsTest
+    static void anAcceptedRunStillBeingCheckedRefusesASecondRun() {
+        String quoteIdText = '0Q0000000000030CAA';
+        insertAcceptedRun(quoteIdText, 'old-token');
+        RLM_FavoriteInvocable.pendingTrackerCountOverride = 0;
+
+        try {
+            RLM_FavoriteInvocable.beginRun(Id.valueOf(quoteIdText));
+            System.assert(false, 'Expected an Accepted run whose save may still be adding lines to refuse the run.');
+        } catch (RLM_FavoriteService.FavoriteConfigurationException expected) {
+            System.assert(expected.getMessage().contains('already running'), expected.getMessage());
+        }
+        RLM_Add_Products_Run__c row = runRow(Id.valueOf(quoteIdText));
+        System.assertEquals('Accepted', row.RLM_Status__c);
+        System.assertEquals('old-token', row.RLM_Run_Token__c);
+    }
+
+    @IsTest
+    static void aSettledOrGivenUpRunLetsTheNextRunStart() {
+        RLM_FavoriteInvocable.pendingTrackerCountOverride = 0;
+        Map<String, List<String>> rowsByQuote = new Map<String, List<String>>{
+            '0Q0000000000031CAA' => new List<String>{ 'Completed', null },
+            '0Q0000000000032CAA' => new List<String>{ 'Failed', 'failed' },
+            '0Q0000000000033CAA' => new List<String>{ 'Accepted', 'The platform had not finished saving at the last check.' }
+        };
+        for (String quoteIdText : rowsByQuote.keySet()) {
+            markChecked(quoteIdText);
+            insert new RLM_Add_Products_Run__c(
+                RLM_Quote_Id__c = quoteIdText,
+                RLM_Status__c = rowsByQuote.get(quoteIdText)[0],
+                RLM_Last_Error__c = rowsByQuote.get(quoteIdText)[1],
+                RLM_Run_Token__c = 'old-token'
+            );
+        }
+        for (String quoteIdText : rowsByQuote.keySet()) {
+            RLM_FavoriteInvocable.RunLease lease = RLM_FavoriteInvocable.beginRun(Id.valueOf(quoteIdText));
+            RLM_Add_Products_Run__c row = runRow(Id.valueOf(quoteIdText));
+            System.assertEquals('Running', row.RLM_Status__c, quoteIdText);
+            System.assertEquals(lease.token, row.RLM_Run_Token__c, quoteIdText);
+        }
+    }
+
+    @IsTest
+    static void aStaleAcceptedRunLetsTheNextRunStart() {
+        String quoteIdText = '0Q0000000000034CAA';
+        insertAcceptedRun(quoteIdText, 'old-token');
+        RLM_FavoriteInvocable.pendingTrackerCountOverride = 0;
+        RLM_FavoriteInvocable.staleMinutesOverride = -1;
+
+        RLM_FavoriteInvocable.RunLease lease = RLM_FavoriteInvocable.beginRun(Id.valueOf(quoteIdText));
+
+        System.assertEquals(lease.token, runRow(Id.valueOf(quoteIdText)).RLM_Run_Token__c);
+    }
+
     // ---- the outcome of the platform save ----
 
     @IsTest

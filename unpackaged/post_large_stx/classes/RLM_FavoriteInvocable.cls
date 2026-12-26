@@ -17,7 +17,13 @@
  * trackers is pending or failed, and the quote's calculation is neither in progress nor
  * failed), Failed (the run or the platform's save failed; RLM_Last_Error__c says why).
  * The platform answers a save as soon as it accepts it, so an Accepted run is followed by
- * SaveOutcomeCheck jobs that settle it to Completed or Failed.
+ * SaveOutcomeCheck jobs that settle it to Completed or Failed, or leave it Accepted with a
+ * note when the save is still pending after the last check. Until then the Accepted row
+ * holds the lock like a Running one.
+ *
+ * On the synchronous path (the invocable) a failure is thrown to the caller; a request that
+ * does not handle it rolls back, the Failed write included, so the caller sees the error and
+ * the row may not.
  */
 public with sharing class RLM_FavoriteInvocable {
     private static final Integer RUN_STALE_MINUTES = 30;
@@ -677,8 +683,9 @@ public with sharing class RLM_FavoriteInvocable {
     @TestVisible
     private without sharing class RunRowStore {
         /**
-         * Marks the quote's run Running, or refuses when a Running row is newer than the
-         * stale cutoff. FOR UPDATE makes a second request wait until the first commits, so
+         * Marks the quote's run Running, or refuses when a Running row, or an Accepted row
+         * whose outcome checks have not finished (no note yet), is newer than the stale
+         * cutoff: a Large Deal save may still be adding lines after Accepted. FOR UPDATE makes a second request wait until the first commits, so
          * it sees Running. On a quote with no row yet the query locks nothing, so the first
          * row is inserted, never upserted: a second request that finds no row fails on the
          * unique RLM_Quote_Id__c, even if the first has committed, rather than taking that
@@ -693,14 +700,16 @@ public with sharing class RLM_FavoriteInvocable {
             List<RLM_Add_Products_Run__c> existingRows = new List<RLM_Add_Products_Run__c>();
             if (ignoreExistingRunRow != true) {
                 existingRows = [
-                    SELECT Id, RLM_Status__c, LastModifiedDate
+                    SELECT Id, RLM_Status__c, RLM_Last_Error__c, LastModifiedDate
                     FROM RLM_Add_Products_Run__c
                     WHERE RLM_Quote_Id__c = :quoteIdText
                     FOR UPDATE
                 ];
             }
             for (RLM_Add_Products_Run__c row : existingRows) {
-                if (row.RLM_Status__c == 'Running' && row.LastModifiedDate > cutoff) {
+                Boolean holdsLock = row.RLM_Status__c == 'Running' ||
+                    (row.RLM_Status__c == 'Accepted' && String.isBlank(row.RLM_Last_Error__c));
+                if (holdsLock && row.LastModifiedDate > cutoff) {
                     throw new RLM_FavoriteService.FavoriteConfigurationException(ALREADY_RUNNING_MESSAGE);
                 }
                 lockedRowId = row.Id;
