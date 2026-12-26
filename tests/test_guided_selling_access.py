@@ -27,7 +27,7 @@ QB_BUNDLE = REPO / "unpackaged" / "post_guidedselling"
 MFG_BUNDLE = REPO / "unpackaged" / "post_manufacturing_guidedselling"
 GROUP = "RLM_Guided_Selling_Sellers"
 SELLER_SET = "RLM_Guided_Selling_Seller"
-LIMIT = {"statusCode": "LICENSE_LIMIT_EXCEEDED", "message": "all in use"}
+LIMIT = {"statusCode": "LICENSE_LIMIT_EXCEEDED", "message": "All seats are in use."}
 ROLLED_BACK = {"statusCode": "ALL_OR_NONE_OPERATION_ROLLED_BACK", "message": "rolled back"}
 ALL_FOUR = {("PermissionSetLicenseAssign", "L1"), ("PermissionSetAssignment", "P1"),
             ("PermissionSetAssignment", "P2"), ("GroupMember", "G1")}
@@ -148,7 +148,8 @@ class GrantTaskTest(unittest.TestCase):
     def test_the_warning_names_what_a_seller_without_a_seat_already_had(self):
         self.held = {"U1": {("GroupMember", "G1")}}
         self.refuse = {"U1": ("PermissionSetLicenseAssign", [LIMIT])}
-        self.assertIn("already had, and keeps: Sellers", self._run("WARNING"))
+        text = self._run("WARNING")
+        self.assertIn("All seats are in use. Nothing was assigned. What the user already had, and keeps: Sellers.", text)
         self.assertEqual(self.held, {"U1": {("GroupMember", "G1")}})
 
     def test_an_org_without_the_license_or_the_platform_set_is_left_out_before_any_write(self):

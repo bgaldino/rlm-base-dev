@@ -191,4 +191,4 @@ class GrantGuidedSellingAccess(AssignOrgAccess):
                 if error.get("statusCode") != ROLLED_BACK:
                     codes.add(str(error.get("statusCode")))
                     reasons.append(f"{part['name']}: {error.get('statusCode')}: {error.get('message')}")
-        return "; ".join(reasons) or "no reason given", codes == {SEAT_LIMIT}
+        return "; ".join(reasons).rstrip(".") or "no reason given", codes == {SEAT_LIMIT}
