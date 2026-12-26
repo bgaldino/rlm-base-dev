@@ -99,6 +99,45 @@ private class RLM_MFG_QuoteLineGraphTest {
     }
 
     @isTest
+    static void productOnTwoSellingModels_takesTheDefaultOne() {
+        ProductSellingModel annual = sellingModel('Graph Term Annual', 'TermDefined', 1, 'Annual');
+        ProductSellingModel monthly = sellingModel('Graph Term Monthly', 'TermDefined', 1, 'Months');
+        // One product defaults to the model that was made first, the other to the one made last.
+        Product2 yearlyProduct = productsOn(annual, 1, true)[0];
+        Product2 monthlyProduct = productsOn(monthly, 1, true)[0];
+        Id standardPriceBookId = Test.getStandardPricebookId();
+        insert new List<ProductSellingModelOption>{
+            new ProductSellingModelOption(
+                Product2Id = yearlyProduct.Id, ProductSellingModelId = monthly.Id, IsDefault = false),
+            new ProductSellingModelOption(
+                Product2Id = monthlyProduct.Id, ProductSellingModelId = annual.Id, IsDefault = false)
+        };
+        insert new List<PricebookEntry>{
+            new PricebookEntry(Pricebook2Id = standardPriceBookId, Product2Id = yearlyProduct.Id,
+                ProductSellingModelId = monthly.Id, UnitPrice = 10, IsActive = true),
+            new PricebookEntry(Pricebook2Id = standardPriceBookId, Product2Id = monthlyProduct.Id,
+                ProductSellingModelId = annual.Id, UnitPrice = 1000, IsActive = true)
+        };
+        Map<Id, Id> defaultEntries = new Map<Id, Id>();
+        for (PricebookEntry entry : [SELECT Id, Product2Id FROM PricebookEntry
+                                     WHERE Product2Id IN (:yearlyProduct.Id, :monthlyProduct.Id) AND UnitPrice = 100]) {
+            defaultEntries.put(entry.Product2Id, entry.Id);
+        }
+
+        RLM_MFG_QuoteLineGraph.Result result = build(request(newQuote(standardPriceBookId).Id,
+            new List<Product2>{ yearlyProduct, monthlyProduct }));
+
+        Map<String, String> yearly = fieldsOf(result.graph.records[1]);
+        Map<String, String> perMonth = fieldsOf(result.graph.records[2]);
+        Assert.areEqual(String.valueOf(defaultEntries.get(yearlyProduct.Id)), yearly.get('PricebookEntryId'),
+            'The price of the default selling model, not of the other one.');
+        Assert.areEqual('Annual', yearly.get('BillingFrequency'), 'The default selling model is yearly.');
+        Assert.areEqual(String.valueOf(defaultEntries.get(monthlyProduct.Id)), perMonth.get('PricebookEntryId'),
+            'The same for a product whose default is the other selling model.');
+        Assert.areEqual('Monthly', perMonth.get('BillingFrequency'), 'The default selling model is monthly.');
+    }
+
+    @isTest
     static void oneLineForEachProduct_withTheFieldsOfItsSellingModel() {
         Product2 oneTime = productsOn(sellingModel('Graph One Time', 'OneTime', null, null), 1, true)[0];
         Product2 evergreen = productsOn(sellingModel('Graph Evergreen', 'Evergreen', 1, 'Months'), 1, true)[0];

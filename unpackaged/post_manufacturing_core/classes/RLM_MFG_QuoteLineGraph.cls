@@ -182,7 +182,8 @@ public with sharing class RLM_MFG_QuoteLineGraph {
                 + String.join(unknownIds, ', ') + '.';
         }
         return 'No active price was found for: ' + String.join(names, ', ') + '. The price book of the quote needs an'
-            + ' active entry for the default selling model of each product'
+            + ' active entry for the default selling model of each product, and a product with selling models needs a'
+            + ' default one'
             + (UserInfo.isMultiCurrencyOrganization() ? ', in ' + quote.get('CurrencyIsoCode') : '') + '.';
     }
 

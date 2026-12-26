@@ -250,7 +250,8 @@ private class RLM_MFG_ServiceContractQuoteTest {
             period('Evergreen', 'Months'), 'An evergreen line has no end date');
     }
 
-    // A bundle with one required component for each name, whose price it includes or not. A component
+    // A bundle with one component for each name, whose price it includes or not. Each is required, except
+    // one named Optional. A component
     // without a selling model gets no option.
     private static Product2 bundle(Map<String, Boolean> includedByName, Map<String, ProductSellingModel> modelByName) {
         Product2 bundle = new Product2(Name = 'Bundle', IsActive = true, Type = 'Bundle', ConfigureDuringSale = 'Allowed');
@@ -268,7 +269,7 @@ private class RLM_MFG_ServiceContractQuoteTest {
                     ? new Map<ProductSellingModel, Boolean>{ modelByName.get(name) => true }
                     : new Map<ProductSellingModel, Boolean>()).Id,
                 ProductComponentGroupId = componentGroup.Id, ProductRelationshipTypeId = bundleType.Id, Quantity = 1,
-                IsComponentRequired = true, IsDefaultComponent = true,
+                IsComponentRequired = name != 'Optional', IsDefaultComponent = true,
                 DoesBundlePriceIncludeChild = includedByName.get(name)));
         }
         insert rows;
@@ -283,6 +284,19 @@ private class RLM_MFG_ServiceContractQuoteTest {
             pricing.put(row.ChildProduct.Name, RLM_MFG_ServiceContractQuote.componentPricing(row));
         }
         return pricing;
+    }
+
+    @isTest
+    static void requiredComponents_leavesOutTheOptionalOnes() {
+        Product2 bundle = bundle(new Map<String, Boolean>{ 'Required' => true, 'Optional' => true },
+            new Map<String, ProductSellingModel>());
+        Assert.areEqual(2, [SELECT COUNT() FROM ProductRelatedComponent WHERE ParentProductId = :bundle.Id],
+            'The bundle has both components.');
+
+        List<ProductRelatedComponent> rows = RLM_MFG_ServiceContractQuote.requiredComponents(bundle.Id);
+
+        Assert.areEqual(1, rows.size(), 'Only the required component is quoted.');
+        Assert.areEqual('Required', rows[0].ChildProduct.Name, 'The required one.');
     }
 
     @isTest
