@@ -136,7 +136,7 @@
 
 ### `update_currency_rates`
 
-**Description:** Fetch live USD exchange rates from ExchangeRate-API (open.er-api.com, no auth required) and patch CurrencyType.ConversionRate for all active non-corporate currencies in a running org. Use iso_codes to restrict (e.g. 'EUR,GBP'). Use dry_run true to preview without updating.
+**Description:** Fetch live USD exchange rates from ExchangeRate-API (open.er-api.com, no auth required) and patch CurrencyType.ConversionRate for all active non-corporate currencies in a running org. Prices, costs and usage rates in the org do not follow; how to bring them in line is in skills/pricing-wiring/references/multicurrency-build.md. Use iso_codes to restrict (e.g. 'EUR,GBP'). Use dry_run true to preview without updating.
 
 **Class:** `tasks.rlm_currency.UpdateCurrencyRates`
 
@@ -144,7 +144,7 @@
 
 ### `update_currency_rates_csv`
 
-**Description:** Fetch live USD exchange rates from ExchangeRate-API (open.er-api.com, no auth required) and update CurrencyType.csv in the qb-pricing SFDMU plan. Commit the result so future scratch org builds use current rates. Use iso_codes to restrict (e.g. 'EUR,GBP'). Use dry_run true to preview without writing.
+**Description:** Fetch live USD exchange rates from ExchangeRate-API (open.er-api.com, no auth required) into the CurrencyType.csv of the qb, q3 and mfg pricing plans, and recalculate every converted price, cost, adjustment and usage rate in the plans. Writes every file or none, adds no row to q3 or mfg, and never touches the Japanese set or an org. Commit the result so future scratch org builds use current rates. Use iso_codes to restrict (e.g. 'EUR,GBP'), dry_run true to preview, fetch false to recalculate from the rates already in the files.
 
 **Class:** `tasks.rlm_currency.UpdateCurrencyRatesCsv`
 
