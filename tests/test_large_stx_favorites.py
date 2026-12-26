@@ -283,6 +283,8 @@ def test_recipe_keys_are_fields_of_the_apex_recipe():
 
 MALFORMED = [
     ({}, "not a favorites file"),
+    ({"favorites": [{"developerName": "A", "displayName": "x" * 41, "currencyCode": "USD",
+                     "singleProducts": [{"productCode": "X", "sellingModel": "One-Time"}]}]}, "over 40 characters"),
     ({"favorites": [{"developerName": "Gold__x", "displayName": "A", "currencyCode": "USD",
                      "singleProducts": [{"productCode": "X", "sellingModel": "One-Time"}]}]}, "valid API name"),
     ({"favorites": []}, "at least one entry"),

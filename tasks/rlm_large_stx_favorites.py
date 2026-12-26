@@ -57,6 +57,9 @@ def load_favorites(path: Path) -> list:
         for key in ("displayName", "currencyCode", "singleProducts"):
             if not favorite.get(key):
                 raise TaskOptionsError(f"{path}: favorite {name} has no {key}.")
+        if len(favorite["displayName"]) > 40:
+            # It is also the record's label, which custom metadata caps at 40 characters.
+            raise TaskOptionsError(f"{path}: favorite {name} displayName is over 40 characters.")
         for role in BUNDLE_ROLES:
             if role in favorite:
                 missing = [k for k in ("productCode", "sellingModel", *BUNDLE_KEYS[role]) if k not in favorite[role]]
