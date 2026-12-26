@@ -128,7 +128,7 @@ class Shell:
         self.today = today
         self.org, self.sfdmu_exit, self.query_exit = json.loads(json.dumps(org)), sfdmu_exit, query_exit
         self.spoil = spoil
-        self.queries, self.loads = [], []
+        self.queries, self.loads, self.made = [], [], 0
 
     def __call__(self, cmd, **_kwargs):
         if isinstance(cmd, list):
@@ -146,7 +146,8 @@ class Shell:
                                  key=lambda r: r["StartDate"], reverse="ORDER BY StartDate" not in soql)
             partners = re.search(rf"WHERE {PARTNER}\.Name IN \((.+)\)", soql) if name == FACT else None
             if partners:
-                records = [r for r in records if f"'{r[PARTNER]['Name']}'" in partners[1]]
+                orphans = f"OR {PARTNER}.Name = null" in soql
+                records = [r for r in records if (f"'{r[PARTNER]['Name']}'" in partners[1] if r[PARTNER] else orphans)]
             return Result(json.dumps({"status": 0, "result": {"records": [
                 nested({c: rs.sfdmu_id_lookups._record_value(record, c) for c in columns}, columns)
                 for record in records]}}))
@@ -155,12 +156,19 @@ class Shell:
         for name in ("Account", PARTNER):
             rows = [nested(row, [c for c in row if not c.endswith("Id")]) for row in self.loads[-1][name]]
             names = {row["Name"] for row in rows}
-            self.org[name] = [r for r in self.org[name] if r["Name"] not in names] + rows
+            ids = {r["Name"]: r["Id"] for r in self.org[name] if "Id" in r}
+            self.org[name] = [r for r in self.org[name] if r["Name"] not in names] + [
+                {**row, **({"Id": ids[row["Name"]]} if row["Name"] in ids else {})} for row in rows]
         key = lambda record: tuple(rs.sfdmu_id_lookups._record_value(record, c) for c in load.FACT_KEY)
         there = {key(record) for record in self.org[FACT]}
         self.org[FACT] += [record for record in map(held, self.loads[-1][FACT]) if key(record) not in there]
         if self.spoil:
             self.spoil(self.org)
+        for name in ("Account", PARTNER, FACT):
+            for record in self.org[name]:
+                if "Id" not in record:
+                    self.made += 1
+                    record["Id"] = f"new{self.made:012d}AAA"
         return Result(returncode=self.sfdmu_exit)
 
 
@@ -185,9 +193,9 @@ def call(task, shell):
 
 
 class Load:
-    """One LoadAAFData run on a copy of the shipped plan."""
+    """One LoadAAFData run (or one of a subclass) on a copy of the shipped plan."""
 
-    def __init__(self, org=None, options=None, org_config=SCRATCH, edit=None, **shell):
+    def __init__(self, org=None, options=None, org_config=SCRATCH, edit=None, cls=load.LoadAAFData, **shell):
         work = pathlib.Path(tempfile.mkdtemp())
         plan = work / "plan"
         shutil.copytree(PLAN, plan)
@@ -195,7 +203,7 @@ class Load:
             edit(plan)
         before = {p.name: p.read_bytes() for p in plan.iterdir()}
         self.shell, self.logs = Shell(org or full_org(), **shell), []
-        task = make_task(load.LoadAAFData, org_config, {"pathtoexportjson": str(plan), **(options or {})}, self.logs)
+        task = make_task(cls, org_config, {"pathtoexportjson": str(plan), **(options or {})}, self.logs)
         task._load_keychain = lambda: None
         self.error = call(task, self.shell)
         self.unchanged = before == {p.name: p.read_bytes() for p in plan.iterdir()}
@@ -225,7 +233,8 @@ def test_lookups_match_the_plan():
 def test_the_build_uses_these_tasks():
     """The plain load and extract tasks would run too, without any of the checks below."""
     config = yaml.safe_load((REPO / "cumulusci.yml").read_text(encoding="utf-8"))["tasks"]
-    for name, cls in (("insert_mfg_aaf_data", load.LoadAAFData), ("extract_mfg_aaf_data", load.ExtractAAFData)):
+    for name, cls in (("insert_mfg_aaf_data", load.LoadAAFData), ("extract_mfg_aaf_data", load.ExtractAAFData),
+                      ("test_mfg_aaf_idempotency", load.TestAAFIdempotency)):
         check(f"{name}: class and plan", (config[name]["class_path"], config[name]["options"]["pathtoexportjson"]),
               (f"{cls.__module__}.{cls.__name__}", str(PLAN.relative_to(REPO))))
 
@@ -751,6 +760,113 @@ def test_the_option():
     run = pick("FQ1 FY 2027")
     dry = first_load(options={"last_orders_quarter": "FQ1 FY 2027", "simulation": "true"})
     check("a dry run prints the same line and reads nothing back", (quarters_line(dry), dry.fact_queries), (quarters_line(run), []))
+
+
+def reload_test(**kwargs):
+    return first_load(cls=load.TestAAFIdempotency, **kwargs)
+
+
+def on_second_load(change):
+    """A spoil that leaves the first load alone."""
+    loads = []
+
+    def spoil(org):
+        loads.append(1)
+        if len(loads) == 2:
+            change(org)
+    return spoil
+
+
+def test_the_reload_test_passes():
+    for label, options, distance in (("the default", {}, 0), ("a quarter for the first load", {"last_orders_quarter": "FQ1 FY 2027"}, 1)):
+        run = reload_test(options=options)
+        check(f"{label}: two loads, both in the first one's quarters, no fact added",
+              (run.error, len(run.shell.loads), moved_by(run), len(run.shell.org[FACT])), (None, 2, {distance}, len(FACTS)))
+        lines = [line for line in run.logs if line.startswith("Quarters: ")]
+        check(f"{label}: only the second load goes by the facts", ["where the org already has it" in line for line in lines],
+              [False, True])
+        check(f"{label}: the log says what was kept", any(
+            line.startswith(f"Idempotent: the second load kept 1 Account, 1 {PARTNER}, {len(FACTS)} {FACT}") for line in run.logs), True)
+        check(f"{label}: the tracked plan is unchanged, the temp copy is removed", (run.unchanged, run.temp_removed), (True, True))
+    held_already = after(first_load(today="2026-12-26"))
+    run = Load(held_already, cls=load.TestAAFIdempotency, today="2027-01-01")
+    check("an org that got the forecast in an earlier quarter keeps it there", (run.error, moved_by(run), len(run.shell.org[FACT])),
+          (None, {0}, len(FACTS)))
+
+
+def test_the_reload_test_of_a_plan_without_quarters():
+    def rename(plan):
+        write(plan / f"{FACT}.csv", [{**row, **{c: row[c].replace("FQ4 FY 2029", "Custom P1") for c in (PERIOD, KEY, "Name")}}
+                                     for row in FACTS])
+    org = full_org()
+    org["Period"].append({"Id": "001000000009999AAA", "FullyQualifiedLabel": "Custom P1", "Type": "Year",
+                          "StartDate": "2029-10-01", "EndDate": "2029-12-31"})
+    for spoil, wanted in ((None, None), (on_second_load(lambda org: org[FACT][0].update(Id="other")), "1 added")):
+        run = reload_test(org=json.loads(json.dumps(org)), edit=rename, options={"last_orders_quarter": "file"}, spoil=spoil)
+        check(f"periods that are not quarters, with file: {'fails on a changed Id' if wanted else 'passes'}",
+              (len(run.shell.loads), wanted in str(run.error) if wanted else run.error), (2, True if wanted else None))
+
+
+def test_the_reload_test_fails():
+    def copy(org):
+        extra = json.loads(json.dumps(org[FACT][0]))
+        extra["Period"]["FullyQualifiedLabel"] = "FQ4 FY 2030"
+        org[FACT].append({**extra, "Id": "extra"})
+
+    def orphan(org):
+        org[FACT].append({**json.loads(json.dumps(org[FACT][0])), PARTNER: None, "Id": "orphan"})
+
+    def replace(org):
+        org[FACT][0]["Id"] = "replaced"
+
+    def overwrite(org):
+        """What the org does and the stub does not: an upsert replaces the figures of the facts it finds."""
+        sent = {(row[PERIOD], row["Product.StockKeepingUnit"]): row for row in FACTS}
+        for fact in org[FACT]:
+            row = sent.get((fact["Period"]["FullyQualifiedLabel"], fact["Product"]["StockKeepingUnit"]))
+            fact.update(held(row) if row else {})
+
+    def move(org):
+        copy(org)
+        org[FACT][-1]["Id"], org[FACT][0]["Id"] = org[FACT][0]["Id"], "swapped"
+    for label, change, wanted in (
+            ("a fact added in a quarter the plan does not send", copy, ["1 added, e.g. Acme Forecast;FQ4 FY 2030"]),
+            ("a fact added without a partner", orphan, ["1 added, e.g. ;FQ1 FY 2025"]),
+            ("a fact deleted and made again", replace, ["1 added", "1 gone"]),
+            ("a fact that changed its quarter", move, ["1 under another key", "-> Acme Forecast;FQ4 FY 2030"])):
+        run = reload_test(spoil=on_second_load(change))
+        check(f"{label}: fails and says so", (type(run.error).__name__, [text for text in wanted if text not in str(run.error)]),
+              ("CommandException", []))
+    run = reload_test(spoil=on_second_load(lambda org: org[PARTNER][0].update(Id="other")))
+    check("a partner made again: fails", f"{PARTNER}: 1 added" in str(run.error), True)
+    run = reload_test(spoil=on_second_load(lambda org: org[FACT][0].update(OrderRevenue=1.0)))
+    check("a value the second load left wrong: its own read-back fails", "with other values" in str(run.error), True)
+
+    # Two ways to lose the recognition: the facts are not seen at all, or the wrong move is found.
+    real = load.LoadAAFData._distance_on_the_org
+    try:
+        load.LoadAAFData._distance_on_the_org = staticmethod(lambda *args: (None, 0, ""))
+        run = reload_test()
+        check("facts placed by the date are not a pass, although they land in the same quarters",
+              (len(run.shell.org[FACT]), "did not recognise the facts" in str(run.error)), (len(FACTS), True))
+        load.LoadAAFData._distance_on_the_org = staticmethod(lambda org, *args: (None, real(org, *args)[1], ""))
+        run = reload_test()
+        check("facts seen but not recognised: the second load stops, and the message says that the first was written",
+              (len(run.shell.loads), [text for text in ("the first load was written", "do not say which quarters") if text not in str(run.error)]),
+              (1, []))
+        load.LoadAAFData._distance_on_the_org = staticmethod(lambda *args: (None, 0, ""))
+        run = reload_test(options={"last_orders_quarter": "FQ1 FY 2027"}, spoil=on_second_load(overwrite))
+        check("and after a first load in another quarter the added facts are named too",
+              [text for text in ("did not recognise the facts", f"{FACT}: 10 added, e.g. Acme Forecast;FQ1 FY 2025") if text not in str(run.error)], [])
+    finally:
+        load.LoadAAFData._distance_on_the_org = staticmethod(real)
+
+
+def test_a_first_load_that_fails_ends_the_reload_test():
+    run = reload_test(sfdmu_exit=1)
+    check("one load, and no second", (type(run.error).__name__, len(run.shell.loads)), ("CommandException", 1))
+    options = load.TestAAFIdempotency.task_options
+    check("no option can turn a check off", sorted(options), ["last_orders_quarter", "pathtoexportjson"])
 
 
 def test_every_column_with_a_date_is_moved():

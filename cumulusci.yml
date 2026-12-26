@@ -3704,7 +3704,8 @@ tasks:
       use_extraction_roundtrip: false
 
   # Manufacturing idempotency tests: load each plan twice from source CSVs, assert no record-count increase. Run them on an
-  # org that holds the manufacturing data. mfg-aaf has no test yet. Roundtrip is off: none of the tested plans has an extract task.
+  # org that holds the manufacturing data. Roundtrip is off: only mfg-aaf has an extract task, and its test, a task of its own
+  # that also compares Ids, quarters and values, does not use it.
   test_mfg_pcm_idempotency:
     group: Data Management - Idempotency
     description: Idempotency test for mfg-pcm (manufacturing product catalog). Loads twice from source, asserts no new records.
@@ -3773,6 +3774,16 @@ tasks:
     options:
       pathtoexportjson: *mfg_guidedselling_products_dataset
       use_extraction_roundtrip: false
+
+  test_mfg_aaf_idempotency:
+    group: Data Management - Idempotency
+    description: >
+      Idempotency test for mfg-aaf (the account forecast). Needs mfg-pcm loaded and the deploy_post_manufacturing_aaf_* tasks. Runs
+      the load of insert_mfg_aaf_data twice. The second load must recognise the facts of the first and keep every record's Id and
+      quarter. On an org without the forecast, last_orders_quarter picks the first load's quarter.
+    class_path: tasks.rlm_aaf_load.TestAAFIdempotency
+    options:
+      pathtoexportjson: *mfg_aaf_dataset
 
 #------------------#
 # PYTHON CCI TASKS #
@@ -6221,9 +6232,9 @@ flows:
     group: Data Management - Idempotency
     description: >
       Run the manufacturing data idempotency tests (load twice, assert no new records): mfg-pcm, mfg-pricing, mfg-tax, mfg-billing,
-      mfg-dro, mfg-rebates and mfg-guidedselling-products. Use --org to specify an org that holds the manufacturing data. Steps 3 to 8 run only with the
+      mfg-dro, mfg-rebates, mfg-guidedselling-products and mfg-aaf. Use --org to specify an org that holds the manufacturing data. Steps 3 to 9 run only with the
       flags that load their plans, so set the flags the org was built with. Step 5 sets the filtered ledger rules Active again after the billing test; if that
-      test fails, the flow stops before it, so run activate_ledger_rule_filters by hand. mfg-aaf has no test yet.
+      test fails, the flow stops before it, so run activate_ledger_rule_filters by hand.
     steps:
       1:
         task: test_mfg_pcm_idempotency
@@ -6248,6 +6259,9 @@ flows:
       8:
         task: test_mfg_guidedselling_products_idempotency
         when: project_config.project__custom__mfg_guidedselling
+      9:
+        task: test_mfg_aaf_idempotency
+        when: project_config.project__custom__mfg_aaf and project_config.project__custom__mfg
 
   purge_recycle_bin:
     group: Data Maintenance
