@@ -892,7 +892,7 @@ class ImportCML(CMLBaseTask):
                 f"empty on a first import. Fix the cause and re-run."
             )
 
-        self.logger.info("Import complete")
+        self.logger.info("Dry run finished: nothing was written" if dry_run else "Import complete")
 
     # -- Import helpers ------------------------------------------------
 
@@ -916,7 +916,7 @@ class ImportCML(CMLBaseTask):
             return None
         records = self.soql_query(f"SELECT Id FROM ContextDefinition WHERE DeveloperName = {soql_quote(cd_apiname)}")
         if not records:
-            self._cannot_import(devname, f"the org has no ContextDefinition '{cd_apiname}'", dry_run)
+            self._cannot_import(devname, f"no ContextDefinition '{cd_apiname}' was found in the org", dry_run)
             return None
         return records[0]["Id"]
 

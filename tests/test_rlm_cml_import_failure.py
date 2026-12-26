@@ -313,8 +313,8 @@ class _Response:
 class _FakeOrg:
     """Stands in for `requests` in tasks.rlm_cml: answers by object, records every write.
 
-    `refuse` holds (method, object) pairs answered with HTTP 400; `absent` holds objects whose
-    query finds no row.
+    `refuse` holds (method, object) pairs answered with HTTP 400, "next" for the second page of a
+    query; `absent` holds objects whose query finds no row.
     """
 
     ROWS = {
@@ -331,7 +331,11 @@ class _FakeOrg:
         self.refuse, self.absent, self.writes = set(refuse), set(absent), []
 
     def get(self, url, headers=None, params=None):
+        if params is None:
+            return _Response(400, [{"errorCode": "INVALID_QUERY_LOCATOR"}])
         obj = params["q"].split(" FROM ")[1].split()[0]
+        if ("next", obj) in self.refuse:
+            return _Response(200, {"done": False, "records": self.ROWS[obj], "nextRecordsUrl": "/next"})
         if ("get", obj) in self.refuse:
             return _Response(400, [{"errorCode": "SERVER_UNAVAILABLE"}])
         return _Response(200, {"done": True, "records": [] if obj in self.absent else self.ROWS.get(obj, [])})
@@ -456,6 +460,11 @@ for obj in ("ExpressionSet", "ContextDefinition", "ExpressionSetConstraintObj", 
     check(f"{obj} read refused: no row deleted, no model text", not {DELETE, UPLOAD} & set(org.writes),
           repr(org.writes))
 
+org, rec, raised = run_import(refuse=[("next", "ExpressionSetConstraintObj")])
+check("a refused second page: raises", raised is not None, "a part of the old rows read as all of them")
+check("a refused second page: no row deleted, no model text", not {DELETE, UPLOAD} & set(org.writes),
+      repr(org.writes))
+
 print()
 print("A dry run reports the same faults, raises on none and writes nothing")
 for label, kwargs in (
@@ -469,6 +478,7 @@ for label, kwargs in (
     org, rec, raised = run_import(dry_run=True, **kwargs)
     check(f"dry run, {label}: does not raise", raised is None, repr(raised))
     check(f"dry run, {label}: writes nothing", org.writes == [], repr(org.writes))
+    check(f"dry run, {label}: does not log Import complete", not said(rec, "Import complete"), repr(rec.messages))
     if kwargs:
         check(f"dry run, {label}: logs it", any(lvl in ("error", "warning") for lvl, _ in rec.messages),
               repr(rec.messages))
