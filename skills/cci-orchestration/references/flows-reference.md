@@ -58,16 +58,18 @@ Run all QB data extract tasks (org → CSV). Use --org to specify source org.
 
 ### `run_mfg_idempotency_tests`
 
-Run the manufacturing data idempotency tests (load twice, assert no new records): mfg-pcm, mfg-pricing, mfg-tax, mfg-dro, mfg-rebates and mfg-guidedselling-products. Use --org to specify an org that holds the manufacturing data. Steps 3 to 6 run only with the flags that load their plans, so set the flags the org was built with. mfg-billing and mfg-aaf have no test yet.
+Run the manufacturing data idempotency tests (load twice, assert no new records): mfg-pcm, mfg-pricing, mfg-tax, mfg-billing, mfg-dro, mfg-rebates and mfg-guidedselling-products. Use --org to specify an org that holds the manufacturing data. Steps 3 to 8 run only with the flags that load their plans, so set the flags the org was built with. Step 5 sets the filtered ledger rules Active again after the billing test; if that test fails, the flow stops before it, so run activate_ledger_rule_filters by hand. mfg-aaf has no test yet.
 
 **Steps:**
 
 1. **task** `test_mfg_pcm_idempotency`
 2. **task** `test_mfg_pricing_idempotency`
 3. **task** `test_mfg_tax_idempotency`  `when: project_config.project__custom__tax and project_config.project__custom__mfg`
-4. **task** `test_mfg_dro_idempotency`  `when: project_config.project__custom__dro and project_config.project__custom__mfg`
-5. **task** `test_mfg_rebates_idempotency`  `when: project_config.project__custom__mfg_rebates`
-6. **task** `test_mfg_guidedselling_products_idempotency`  `when: project_config.project__custom__mfg_guidedselling`
+4. **task** `test_mfg_billing_idempotency`  `when: project_config.project__custom__billing and project_config.project__custom__mfg`
+5. **task** `activate_ledger_rule_filters`  `when: project_config.project__custom__billing and project_config.project__custom__mfg`
+6. **task** `test_mfg_dro_idempotency`  `when: project_config.project__custom__dro and project_config.project__custom__mfg`
+7. **task** `test_mfg_rebates_idempotency`  `when: project_config.project__custom__mfg_rebates`
+8. **task** `test_mfg_guidedselling_products_idempotency`  `when: project_config.project__custom__mfg_guidedselling`
 
 ---
 
@@ -496,6 +498,7 @@ Create Self-Service Billing Portal community and optionally deploy site content.
 8. **task** `insert_mfg_guidedselling_products_data`  `when: project_config.project__custom__mfg_guidedselling`
 9. **task** `configure_search_index`  `when: project_config.project__custom__mfg_guidedselling`
    - `path`: `datasets/search_index/mfg_guidedselling.json`
+10. **task** `deploy_post_guidedselling_access`  `when: project_config.project__custom__guidedselling`
 
 ---
 
@@ -635,6 +638,7 @@ Deploy persona metadata (profiles, permission set groups, permission sets) and a
 18. **task** `assign_permission_sets`  `when: project_config.project__custom__personas and project_config.project__custom__prm and project_config.project__custom__prm_pricing`
    - `api_names`: `['RLM_PRM_QuoteCreation']`
    - `user_alias`: `salesrep`
+19. **task** `grant_guided_selling_access`  `when: project_config.project__custom__personas and project_config.project__custom__guidedselling`
 
 ---
 

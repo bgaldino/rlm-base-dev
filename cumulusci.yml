@@ -270,6 +270,13 @@ project:
       # Guided Selling permission sets deployed with unpackaged/post_guidedselling
       - RLM_Guided_Selling
 
+    ps_guidedselling_persona: &ps_guidedselling_persona
+      # What the salesrep persona needs to run guided selling: the platform's set, which needs an
+      # OmniStudioDesigner seat, and the seller set deployed with unpackaged/post_guidedselling_access.
+      # Assigned only by grant_guided_selling_access, together with that seat and the public group.
+      - OmniStudioExecution
+      - RLM_Guided_Selling_Seller
+
     ps_mfg_guidedselling: &ps_mfg_guidedselling
       # Deployed with unpackaged/post_manufacturing_guidedselling
       - RLM_MFG_Guided_Selling
@@ -1531,6 +1538,22 @@ tasks:
         - RLM_Sales_Representative
       user_alias: salesrep
 
+  grant_guided_selling_access:
+    group: Revenue Lifecycle Management
+    description: >
+      Give the sales-rep-user persona all that guided selling needs, or nothing: an OmniStudioDesigner
+      license seat, the OmniStudioExecution and RLM_Guided_Selling_Seller permission sets, and membership of
+      the public group RLM_Guided_Selling_Sellers. When the org has no free seat, or lacks the license or
+      OmniStudioExecution, it logs a warning that names what is missing, assigns nothing and passes; a user who
+      already had some of the four keeps them. Reads every assignment back.
+      Safe to run again; use -o user_alias to give it to other users.
+    class_path: tasks.rlm_guided_selling_access.GrantGuidedSellingAccess
+    options:
+      api_names: *ps_guidedselling_persona
+      license: OmniStudioDesigner
+      public_group: RLM_Guided_Selling_Sellers
+      user_alias: salesrep
+
   deploy_post_approvals:
     description: >
       Deploy Advanced Approvals metadata: Quote/QuoteLineItem/OrderItem fields, RLM_Payment_Terms GVS,
@@ -1869,6 +1892,15 @@ tasks:
     class_path: cumulusci.tasks.salesforce.Deploy
     options:
       path: unpackaged/post_guidedselling
+
+  deploy_post_guidedselling_access:
+    group: Revenue Lifecycle Management
+    description: >
+      Deploy what gives sellers access to guided selling (unpackaged/post_guidedselling_access): a public group, two
+      sharing rules and a permission set. Run after deploy_post_guidedselling, then run grant_guided_selling_access for each seller.
+    class_path: cumulusci.tasks.salesforce.Deploy
+    options:
+      path: unpackaged/post_guidedselling_access
 
   deploy_post_manufacturing_guidedselling:
     group: Revenue Lifecycle Management
@@ -3672,7 +3704,7 @@ tasks:
       use_extraction_roundtrip: false
 
   # Manufacturing idempotency tests: load each plan twice from source CSVs, assert no record-count increase. Run them on an
-  # org that holds the manufacturing data. mfg-billing and mfg-aaf have no test yet. Roundtrip is off: none of the tested plans has an extract task.
+  # org that holds the manufacturing data. mfg-aaf has no test yet. Roundtrip is off: none of the tested plans has an extract task.
   test_mfg_pcm_idempotency:
     group: Data Management - Idempotency
     description: Idempotency test for mfg-pcm (manufacturing product catalog). Loads twice from source, asserts no new records.
@@ -3698,6 +3730,16 @@ tasks:
     class_path: tasks.rlm_sfdmu.TestSFDMUIdempotency
     options:
       pathtoexportjson: *mfg_tax_dataset
+      use_extraction_roundtrip: false
+
+  test_mfg_billing_idempotency:
+    group: Data Management - Idempotency
+    description: >
+      Idempotency test for mfg-billing (needs mfg-tax loaded). Loads twice from source, asserts no new records. The loads set the
+      filtered ledger rules Inactive, qb's included: run activate_ledger_rule_filters afterwards (run_mfg_idempotency_tests does).
+    class_path: tasks.rlm_sfdmu.TestSFDMUIdempotency
+    options:
+      pathtoexportjson: *mfg_billing_dataset
       use_extraction_roundtrip: false
 
   test_mfg_dro_idempotency:
@@ -5750,6 +5792,11 @@ flows:
         when: project_config.project__custom__mfg_guidedselling
         options:
           path: datasets/search_index/mfg_guidedselling.json
+      10:
+        # A deploy of its own, after step 2: the org refuses a sharing rule on a script type or
+        # usage type that no script in it has yet, and one deploy handles the rules first.
+        task: deploy_post_guidedselling_access
+        when: project_config.project__custom__guidedselling
 
   prepare_analytics:
     group: Revenue Lifecycle Management
@@ -6074,6 +6121,21 @@ flows:
         options:
           api_names: *ps_prm_pricing_persona
           user_alias: salesrep
+      19:
+        # Guide Me on a quote. The persona needs a license seat, two permission sets and a public
+        # group the scripts and questions are shared with. With some of them only, a script opens
+        # and then fails, or loses the answers without an error, so one task gives all or nothing.
+        # With no free seat it warns and passes, and the build goes on without it.
+        #
+        # RLM_Guided_Selling_Seller, not RLM_Guided_Selling: that set also lets its holder change
+        # the answers stored on products.
+        #
+        # Gated on guidedselling, which gates the bundle that ships the set, the group and the
+        # sharing rules. The flags are checked, not whether they landed: running prepare_personas
+        # on its own needs prepare_guidedselling's deploys run first (prepare_rlm_org runs them in
+        # prepare_guidedselling, before prepare_personas).
+        task: grant_guided_selling_access
+        when: project_config.project__custom__personas and project_config.project__custom__guidedselling
 
   run_qb_extracts:
     group: Data Management - Extract
@@ -6197,9 +6259,10 @@ flows:
   run_mfg_idempotency_tests:
     group: Data Management - Idempotency
     description: >
-      Run the manufacturing data idempotency tests (load twice, assert no new records): mfg-pcm, mfg-pricing, mfg-tax, mfg-dro,
-      mfg-rebates and mfg-guidedselling-products. Use --org to specify an org that holds the manufacturing data. Steps 3 to 6 run only with the flags that
-      load their plans, so set the flags the org was built with. mfg-billing and mfg-aaf have no test yet.
+      Run the manufacturing data idempotency tests (load twice, assert no new records): mfg-pcm, mfg-pricing, mfg-tax, mfg-billing,
+      mfg-dro, mfg-rebates and mfg-guidedselling-products. Use --org to specify an org that holds the manufacturing data. Steps 3 to 8 run only with the
+      flags that load their plans, so set the flags the org was built with. Step 5 sets the filtered ledger rules Active again after the billing test; if that
+      test fails, the flow stops before it, so run activate_ledger_rule_filters by hand. mfg-aaf has no test yet.
     steps:
       1:
         task: test_mfg_pcm_idempotency
@@ -6209,12 +6272,19 @@ flows:
         task: test_mfg_tax_idempotency
         when: project_config.project__custom__tax and project_config.project__custom__mfg
       4:
+        task: test_mfg_billing_idempotency
+        when: project_config.project__custom__billing and project_config.project__custom__mfg
+      5:
+        # The billing test loads the filtered ledger rules Inactive, as every load of mfg-billing does.
+        task: activate_ledger_rule_filters
+        when: project_config.project__custom__billing and project_config.project__custom__mfg
+      6:
         task: test_mfg_dro_idempotency
         when: project_config.project__custom__dro and project_config.project__custom__mfg
-      5:
+      7:
         task: test_mfg_rebates_idempotency
         when: project_config.project__custom__mfg_rebates
-      6:
+      8:
         task: test_mfg_guidedselling_products_idempotency
         when: project_config.project__custom__mfg_guidedselling
 
