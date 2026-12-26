@@ -159,9 +159,12 @@ class GrantGuidedSellingAccess(AssignOrgAccess):
         return [p for p in parts if (p["object"], p["id"]) in held]
 
     def _seats(self, license_name):
-        """The seat count for a message. The org's refusal has already decided."""
-        row = self._query("SELECT MasterLabel, TotalLicenses, UsedLicenses FROM PermissionSetLicense "
-                          f"WHERE DeveloperName = {soql_quote(license_name)}")[0]
+        """The seat count for a message. The org's refusal has already decided, so a failed read only costs the count."""
+        try:
+            row = self._query("SELECT MasterLabel, TotalLicenses, UsedLicenses FROM PermissionSetLicense "
+                              f"WHERE DeveloperName = {soql_quote(license_name)}")[0]
+        except Exception as exc:  # noqa: BLE001
+            return f"{license_name}: the seat count could not be read: {exc}"
         return f"{row['MasterLabel']}, {license_name}: {row['UsedLicenses']} of {row['TotalLicenses']} used"
 
     def _grant(self, alias, user_id, parts):

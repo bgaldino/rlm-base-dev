@@ -37,12 +37,12 @@ Every name a step assigns gets one state per user:
 |---|---|---|
 | `assigned` | The user holds it. | |
 | `flag_off` | No step that assigns it runs with these flags. | |
-| `skipped_absent` | Its step runs, the org does not have it, and the catalog lists it as `when_available`. | |
+| `skipped_absent` | Its step runs, the org does not have it, and the catalog lists it as `when_available`. Also a set of the [guided selling step](#guided-selling-access-for-the-sales-rep) when the org lacks something that step gives with it. | |
 | `undetermined` | The task could not tell whether a step runs: its `when:` reads a flag or org attribute the task does not have, or uses something other than `and`, `or`, `not`, `==`, `!=` and literals. | |
 | `missing` | Its step runs and the org does not have it. | yes |
 | `not_assigned` | Its step runs, the org has it, the user does not hold it. | yes |
 | `no_seat` | As `not_assigned`, and the license has no free seat: the license itself, or one a permission set or group needs that the user does not already hold. A name that stands for several packaged items counts only when every one of them needs such a license. It is judged per user: where several share an alias, every user who lacks the name must be blocked this way, and one who could still be assigned makes it `not_assigned`. | yes |
-| `skipped_no_seat` | Its step runs, the org has it, the user does not hold it, and it is a `when_available` name whose license has no free seat (as for `no_seat`), which the build skips. | |
+| `skipped_no_seat` | Its step runs, the org has it, the user does not hold it, and it is a `when_available` name whose license has no free seat (as for `no_seat`), which the build skips. Also either set of the guided selling step when its license is full. | |
 | `no_such_user` | The step names a persona alias no active user has. | yes |
 
 The task logs a count per state and a warning line for each name that needs attention, with the
@@ -162,7 +162,7 @@ scratch shape. With `-o baseline <path>` the task reports only the differences:
 |---|---|
 | New on the org, in no step or catalog entry | A release added a license, permission set or group, or the shape gained a feature. Decide for each: assign it (add it to a set in the catalog), or add it to the catalog as `ignored` with the reason. |
 | In the baseline, now gone from the org or named | The release or shape dropped it, or a step now assigns it. |
-| Now skipped as absent / no longer skipped | A `when_available` name appeared on or disappeared from this shape. |
+| Now skipped as absent / no longer skipped | A `when_available` name appeared on or disappeared from this shape. One that disappears takes the other set of the guided selling step with it. |
 | Now skipped for want of a free seat / no longer | A seat count changed, a step now assigns a second user the same one-seat license, or something else took the seat. A baseline saved before this list existed has no `skipped_no_seat` key, and nothing is compared for it. |
 
 After deciding, save the new state with `-o write_baseline <path>`, read the diff of the file, and

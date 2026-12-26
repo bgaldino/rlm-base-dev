@@ -208,14 +208,17 @@ def collect_intent(flows: Dict[str, Any], root_flow: str, flags: Dict[str, Any],
             if not isinstance(aliases, (list, tuple)):
                 aliases = [] if aliases is None else [aliases]
             aliases = [part.strip() for item in aliases for part in str(item).split(",")]
-            grant = ({"license": str(options.get("license") or "").strip(), "sets": names}
-                     if _class_name(step.get("task"), tasks) == GRANT_CLASS else None)
+            needed = str(options.get("license") or "").strip()   # without one the task fails, so nothing is left out
+            grant = ({"license": needed, "sets": names}
+                     if needed and _class_name(step.get("task"), tasks) == GRANT_CLASS else None)
             assignees = list(dict.fromkeys(a for a in aliases if a)) or [RUNNING_USER]
             for name in names:
                 for assignee in assignees:
                     entry = found.setdefault((kind, name, assignee), {
-                        "kind": kind, "name": name, "assignee": assignee, "runs": False, "steps": [], "grant": grant})
+                        "kind": kind, "name": name, "assignee": assignee, "runs": False, "steps": [], "grants": []})
                     entry["runs"] = _or([entry["runs"], state])
+                    if state is not False:
+                        entry["grants"].append(grant)
                     if f"{flow_name}/{number}" not in entry["steps"]:
                         entry["steps"].append(f"{flow_name}/{number}")
     walk(root_flow, ())
@@ -356,10 +359,11 @@ def _state(entry, snapshot, catalog):
     lacking = [holder for holder in assigned.get("each") or [assigned]
                if not any(key in holder[kind] for key in identities)]
 
-    if entry.get("grant"):
-        left_out = _grant_left_out(entry["grant"], lacking, snapshot["available"], catalog)
-        if left_out:
-            return left_out
+    # Left out only when every step that runs for the name leaves the users out: a plain step would assign it.
+    left_out = [grant and _grant_left_out(grant, lacking, snapshot["available"], catalog)
+                for grant in entry.get("grants") or ()]
+    if left_out and all(left_out):
+        return left_out[0]
 
     def blocked(holder):
         options = [[name]] if kind == "license" else [available[key].get("licenses") or () for key in identities]

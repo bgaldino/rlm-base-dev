@@ -25,7 +25,7 @@ An administrator can run the scripts after the build. A seller needs four things
 
 With `personas` and `guidedselling` on, `prepare_personas` step 19 (`grant_guided_selling_access`) gives all four to the build's sales rep user in one request. When the org has no free seat, or lacks the license or the platform's set, it gives nothing, logs a warning and passes, and **Guide Me** tells that user "No guidance is available yet". Free a seat and run it again. A user who already had some of the four keeps them, and the warning names them. It writes nothing for a user who already has all four.
 
-The warning names the license it looked for. A wrong name in `-o license`, or a license that a release renamed, gives the same warning as an org without the license, so check the name first.
+The warning names what the org lacks, or the license that is full. A wrong name in `-o license`, or a license that a release renamed, gives the same warning as an org without the license, so check the name first.
 
 To give another user the same access:
 

@@ -243,6 +243,20 @@ class GrantTaskTest(unittest.TestCase):
         with self.assertRaisesRegex(Exception, "refused the request .*LICENSE_LIMIT_EXCEEDED.*read-back failed"):
             self.task._run_task()
 
+    def test_a_seat_count_that_cannot_be_read_does_not_hide_the_refusal(self):
+        read = self.task._query
+
+        def down(soql):
+            if "UsedLicenses" in soql:
+                raise Exception("Query failed (503)")
+            return read(soql)
+
+        self.task._query = down
+        self.refuse = {"U1": ("PermissionSetLicenseAssign", [LIMIT])}
+        text = self._run("WARNING")
+        self.assertIn("no free license seat (OmniLic: the seat count could not be read: Query failed", text)
+        self.assertIn("LICENSE_LIMIT_EXCEEDED", text)
+
     def test_no_clear_answer_fails_as_in_doubt_and_is_not_sent_again(self):
         def no_answer(*_, **__):
             raise ConnectionError("reset")
