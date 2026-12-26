@@ -114,7 +114,7 @@ reads it back. Any edit made in the org is overwritten. To keep a changed job, c
 After a warning the build goes on, and the load works: the plan's rebate type finds the job by its developer name. The org's own job then totals the
 rebates, so its logic may be older than this repository's, and while it is Inactive nothing is totalled.
 
-The four mappings are deployed in every case. They feed the rebates card and the job does not read them, so they do not depend on its version.
+The four mappings are deployed in every case but one: when the org's job cannot be read at the start, nothing is deployed. They feed the rebates card and the job does not read them, so they do not depend on its version.
 
 **Equal** means that the org holds each element of the file with the same value, and as many of each repeated element. The task does not notice these
 edits in the org, so on their own they give no warning, and a replacement drops them without naming them:
@@ -126,7 +126,17 @@ edits in the org, so on their own they give no warning, and a replacement drops 
 
 If the replacement of an Active job fails or is interrupted, the task deploys the org's own job again, Inactive and then Active, and reads the org once. The
 message says what the org holds, or that it could not be read, and whether a deploy may still be running. If you interrupt that too, the last
-message in the log says that the job may be Inactive: run the task again. If one read fails after a good deploy, the task reads once more before it puts anything back.
+message in the log says that the job may be Inactive: run the command above again. If one read fails after a good deploy, the task reads once more before it puts anything back.
+
+Limits of this:
+
+- **A job that a build created, and that the org stored Inactive or changed,** makes that build fail. The next build finds a job on the org, so it leaves
+  it with the warning; the command above repairs it. This was not seen: every job created read back Active and equal to the file.
+- **"Not there" rests on two readings:** a retrieve that returns no file and a query that finds no job. If both are wrong, the task sends the job as a
+  new one. The platform refuses that when the job is Active, and accepts it when it is Inactive.
+- **With `replace_when_different` true, a job that was never changed can end Inactive:** when its deactivation is refused, the task still puts the org's own
+  job back, Inactive and then Active, and the org can accept the first and refuse the second. The message then says that the job is Inactive.
+- **A deploy that finishes after the last read** makes the state in the message out of date. The message says when a deploy may still be running.
 
 The platform is the reason for the steps. An Active job takes only a change of status: a deploy that sends anything as Active is refused ("You can't
 edit an active Data Processing Engine definition"), also the same content, and a deploy that sends a changed body as Inactive succeeds, deactivates

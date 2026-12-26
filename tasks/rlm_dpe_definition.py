@@ -40,7 +40,9 @@ FOLDER_TYPES = {DEFINITION_FOLDER: "BatchCalcJobDefinition",
                 "ObjectHierarchyRelationship": "ObjectHierarchyRelationship"}
 # A number as XML writes one. A leading zero makes it a code, not a number.
 _NUMBER = re.compile(r"-?(0|[1-9]\d*)(\.\d+)?")
-_MAY_CHANGE = "A deploy may still be running on the org and change this: run this task again in some minutes."
+_MAY_CHANGE = "A deploy may still be running on the org and change this: look again in some minutes."
+_RERUN = ("Another run of this task leaves a definition that is on the org as it is, and warns. "
+          "To replace it with the file, set replace_when_different to true.")
 _WRITEBACK_USER = re.compile(r"<writebackUser>[^<]*</writebackUser>")
 
 
@@ -66,6 +68,10 @@ def _value(text) -> str:
     if text.lower() in ("true", "false"):
         return text.lower()
     return format(Decimal(text).normalize() + 0, "f") if _NUMBER.fullmatch(text) else text
+
+
+def _short(text: str) -> str:
+    return text if len(text) <= 80 else f"{text[:80]}... ({len(text)} characters)"
 
 
 def _listed(first: str, lines: list) -> str:
@@ -101,7 +107,8 @@ def _pair(ours: list, theirs: list, path: str) -> tuple:
 def _differences(ours, theirs, path: str) -> list:
     if not len(ours):
         mine, held = _value(ours.text), _value(theirs.text)
-        return [] if mine == held else [f"{path}: the file has {mine or 'nothing'}, the org {held or 'nothing'}"]
+        return [] if mine == held else [
+            f"{path}: the file has {_short(mine) or 'nothing'}, the org {_short(held) or 'nothing'}"]
     lines, org = [], _by_name(theirs)
     for name, mine in _by_name(ours).items():
         here = f"{path}/{name}"
@@ -204,6 +211,8 @@ class DeployDpeBundle(DpeDefinitionTask):
             tmp = Path(tmp)
             try:
                 held = self._held(tmp / "before")
+                if held is not None and replace:
+                    self._status(held)  # the steps depend on it
             except Exception as exc:
                 raise CommandException(f"Reading {self.definition} from the org failed: {exc}\n"
                                        "Nothing was deployed.") from exc
@@ -212,7 +221,8 @@ class DeployDpeBundle(DpeDefinitionTask):
                 try:
                     self._deploy_bundle(self._bundle(tmp / "others", others), f"{folder.name}: the other components'")
                 except CommandException as exc:
-                    raise CommandException(f"{exc}\n{self.definition} was not touched. {_MAY_CHANGE}") from exc
+                    raise CommandException(f"{exc}\n{self.definition} was not touched. A deploy may "
+                                           "still be running on the org: run this task again in some minutes.") from exc
                 self.logger.info(f"Deployed {len(others)} other component(s) of {folder.name}.")
             if self._needs_deploy(wanted, held, replace):
                 self._put(tmp, self._bundle(tmp / "definition", [found[0]]), wanted, held)
@@ -229,13 +239,19 @@ class DeployDpeBundle(DpeDefinitionTask):
         if replace:
             self.logger.info(f"{listed}\nThe file replaces it. An Active one is deactivated for a moment.")
         else:
-            # The task that deploys a bundle is named after its folder. `cci task run` does not tell a task its name.
-            task, org = f"deploy_{Path(self.options['path']).name}", self.org_config.name
-            self.logger.warning(f"{listed}\nIt was left as it is. To replace it with the file, run the command below. "
+            self.logger.warning(f"{listed}\nIt was left as it is. To replace it with the file, "
+                                f"{self._replace_command()}\n"
                                 "That deactivates an Active one for a moment; if it fails, the task puts the org's own "
-                                "back and says what the org holds.\n"
-                                f"cci task run {task} --org {org} -o replace_when_different true")
+                                "back and says what the org holds.")
         return replace
+
+    def _replace_command(self) -> str:
+        """The command, when a task of the project deploys this bundle; `cci task run` does not tell a task its name."""
+        for name, task in (self.project_config.tasks or {}).items():
+            path = (task.get("options") or {}).get("path")
+            if str(task.get("class_path")).endswith(f".{type(self).__name__}") and path == str(self.options["path"]):
+                return f"run:\ncci task run {name} --org {self.org_config.name} -o replace_when_different true"
+        return "run this task again with the same options and replace_when_different true."
 
     def _deploy_bundle(self, bundle: Path, what: str):
         before, self._unsure = self._unsure, True
@@ -284,6 +300,7 @@ class DeployDpeBundle(DpeDefinitionTask):
             said.append(f"{name} may be Inactive: the org could not be read ({exc}). {self.while_inactive}")
         if self._unsure:
             said.append(_MAY_CHANGE)
+        said.append(_RERUN)
         return "\n".join(said)
 
     def _state(self, now, wanted: str, own) -> str:
@@ -295,19 +312,34 @@ class DeployDpeBundle(DpeDefinitionTask):
             return f"The org holds {name} as it was before this run, Active (read back)."
         if self._status(now) != "Active":
             return f"{name} is now {self._status(now)}. {self.while_inactive}"
-        return f"{name} is now Active, " + ("with other content than the file and than before this run."
-                                            if definition_differences(wanted, now) else "equal to the file.")
+        if not definition_differences(wanted, now):
+            return f"{name} is now Active, equal to the file."
+        return f"{name} is now Active, with other content than the file{' and than before this run' if own else ''}."
 
     def _held(self, target: Path):
-        """The org's copy, or None when a query finds none either: a retrieve without a file is not proof."""
+        """The org's copy, or None when a query finds none either: a retrieve without a file is not proof.
+
+        A copy that does not parse and an answer without a list of records are failed reads."""
         bundle = self._retrieve(target)
         if bundle:
-            return self._definition_file(bundle).read_text(encoding="utf-8")
+            text = self._definition_file(bundle).read_text(encoding="utf-8")
+            try:
+                ET.fromstring(text.encode("utf-8"))
+            except ET.ParseError as exc:
+                raise CommandException(f"the org's copy of {self.definition} is not valid XML: {exc}") from exc
+            return text
         result = self._sf(["data", "query", "--query",
                            f"SELECT Id FROM BatchCalcJobDefinition WHERE DeveloperName = {soql_quote(self.definition)}"])
         if result.returncode != 0:
             raise CommandException(f"the retrieve returned no file, and the query failed: {sf_error_detail(result)}")
-        if json.loads(result.stdout)["result"]["records"]:
+        try:
+            records = json.loads(result.stdout)["result"]["records"]
+        except (ValueError, KeyError, TypeError):
+            records = None
+        if not isinstance(records, list):
+            raise CommandException(f"the retrieve returned no file for {self.definition}, and the answer to the query "
+                                   "for it could not be read.")
+        if records:
             raise CommandException(f"{self.definition} is on the org, but the retrieve returned no file for it.")
         return None
 

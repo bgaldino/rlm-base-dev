@@ -4,6 +4,7 @@
 
 Needs CumulusCI and PyYAML. Run: python tests/test_rebates.py
 """
+import contextlib
 import csv
 import itertools
 import json
@@ -76,7 +77,7 @@ class FakeOrg:
     `faults` maps ("deploy", n) or ("read", n), counted from 1, to what goes wrong there:
     deploy: "refused" (exit 1), "broken" (`sf` cannot start), "queued" (exit 1) and "unfinished" (exit 69), which land
     when the next deploy starts, "interrupted" (Ctrl-C after it landed), "cut" (Ctrl-C, and it lands like "queued").
-    read: "refused", "empty" (exit 0 without a file), "broken", "interrupted".
+    read: "refused", "empty" (exit 0 without a file), "garbled" (cut short), "broken", "interrupted".
     """
 
     def __init__(self, text, faults=None, query="", after=None):
@@ -101,7 +102,8 @@ class FakeOrg:
             if self.text is not None and fault != "empty":
                 folder = Path(argv[argv.index("--target-metadata-dir") + 1]) / "unpackaged/batchCalcJobDefinitions"
                 folder.mkdir(parents=True)
-                (folder / f"{JOB}.batchCalcJobDefinition").write_text(self.text, encoding="utf-8")
+                (folder / f"{JOB}.batchCalcJobDefinition").write_text(
+                    self.text[:-9] if fault == "garbled" else self.text, encoding="utf-8")
             return answer(0)
         assert argv[1:3] == ["project", "deploy"], argv
         bundle = Path(argv[argv.index("--metadata-dir") + 1])
@@ -153,10 +155,11 @@ BACK = f"The org holds {JOB} as it was before this run, Active (read back)."
 MAY_CHANGE = "A deploy may still be running on the org"
 
 
-def deploy(org, path=BUNDLE, replace=True):
+def deploy(org, path=BUNDLE, replace=True, tasks=None):
     task = dpe.DeployDpeBundle.__new__(dpe.DeployDpeBundle)
     task.org_config = types.SimpleNamespace(username=USER, name="my-org", access_token="00Dxx0000000001!TOKEN")
-    task.project_config = types.SimpleNamespace(project__package__api_version="68.0")
+    task.project_config = types.SimpleNamespace(project__package__api_version="68.0", tasks=tasks or {
+        "deploy_it": {"class_path": "tasks.rlm_dpe_definition.DeployDpeBundle", "options": {"path": str(path)}}})
     task.options, messages = {"path": str(path), "replace_when_different": replace}, []
     if replace is None:
         del task.options["replace_when_different"]
@@ -227,22 +230,39 @@ def test_a_job_on_the_org_is_left_alone_with_a_warning_by_default():
             warning = log[log.index("WARNING"):]
             assert named in warning and " in all):" in warning and "It was left as it is" in warning
             assert "deactivates an Active one for a moment" in warning and "puts the org's own back" in warning
-            assert warning.endswith("\ncci task run deploy_post_manufacturing_rebates --org my-org "
-                                    "-o replace_when_different true")
+            assert "\ncci task run deploy_it --org my-org -o replace_when_different true\n" in warning
 
 
 def test_the_command_in_the_warning_runs():
     """Built as `cci task run` builds it, which gives the task no name."""
     name = "deploy_post_manufacturing_rebates"
     org_config = ScratchOrgConfig({"username": USER}, "my-org")
-    task = dpe.DeployDpeBundle(types.SimpleNamespace(project__package__api_version="68.0"), TaskConfig(
-        {"options": {**CCI["tasks"][name]["options"], "path": str(BUNDLE)}}), org_config)
+    project_config = types.SimpleNamespace(project__package__api_version="68.0", tasks=CCI["tasks"])
+    task = dpe.DeployDpeBundle(project_config, TaskConfig({"options": dict(CCI["tasks"][name]["options"])}), org_config)
     said = []
     task.logger = types.SimpleNamespace(info=lambda text: None, warning=said.append)
-    with mock.patch.object(subprocess, "run", side_effect=FakeOrg(as_the_org_returns_it(EDITED)).run):
+    with mock.patch.object(subprocess, "run", side_effect=FakeOrg(as_the_org_returns_it(EDITED)).run), \
+            contextlib.chdir(REPO):
         task._run_task()
-    assert said[0].splitlines()[-1] == f"cci task run {name} --org my-org -o replace_when_different true"
+    assert f"cci task run {name} --org my-org -o replace_when_different true" in said[0].splitlines()
     assert name in CCI["tasks"] and "replace_when_different" in dpe.DeployDpeBundle.task_options
+
+
+def test_no_command_is_printed_when_no_task_has_this_path():
+    held = as_the_org_returns_it(EDITED)
+    shipped = {"path": "unpackaged/post_manufacturing_rebates"}
+    for others in ({"deploy_it": {"class_path": "tasks.rlm_dpe_definition.DeployDpeBundle", "options": shipped}},
+                   {"deploy_it": {"class_path": "tasks.other.Other", "options": {"path": str(BUNDLE)}}},
+                   {"deploy_it": {"class_path": "tasks.rlm_dpe_definition.DeployDpeBundle"}}):
+        log = deploy(FakeOrg(held), replace=False, tasks=others)[1]
+        assert "cci task run" not in log
+        assert "run this task again with the same options and replace_when_different true" in log
+
+
+def test_a_long_value_is_cut_in_the_log():
+    held = FILE.replace("<label>Program Rebate Type</label>", f"<label>{'x' * 5000}</label>")
+    [line] = dpe.definition_differences(FILE, held)
+    assert "the file has Program Rebate Type, the org xxx" in line and "(5000 characters)" in line and len(line) < 300
 
 
 def test_the_warning_names_the_first_differences_and_their_number():
@@ -261,7 +281,7 @@ def test_a_build_leaves_a_job_on_the_org_alone():
 
 
 def test_one_failed_read_does_not_undo_a_good_deploy():
-    for fault in ("refused", "empty", "broken"):
+    for fault in ("refused", "empty", "broken", "garbled"):
         org = FakeOrg(as_the_org_returns_it(EDITED), {("read", 2): fault})
         error, log = deploy(org)
         assert error is None and org.text == FILE and len(org.sent) == 2 and org.reads == 3, (fault, error)
@@ -348,7 +368,8 @@ def test_a_job_that_was_not_active_fails_with_its_end_state():
         assert "deploy refused" in str(error) and f"is now {state}" in str(error) and len(org.sent) == 1, error
         org = FakeOrg(held, after=spoil)
         error, _ = deploy(org)
-        assert "reads back different" in str(error) and "is now Active, with other content" in str(error), error
+        assert "reads back different" in str(error) and "is now Active, with other content than the file." in str(error), error
+        assert "than before" not in str(error) and "set replace_when_different to true" in str(error), error
         assert len(org.sent) == 1, "there is nothing to put back"
 
 
@@ -363,7 +384,8 @@ def test_the_message_is_true_after_every_fault():
     runs = 0
     faults = [(("deploy", n), kind) for n in range(1, 5)
               for kind in ("refused", "broken", "queued", "unfinished", "interrupted", "cut")]
-    faults += [(("read", n), kind) for n in range(1, 5) for kind in ("refused", "empty", "broken", "interrupted")]
+    faults += [(("read", n), kind) for n in range(1, 5)
+               for kind in ("refused", "empty", "garbled", "broken", "interrupted")]
     for held in (edited, edited.replace(ACTIVE, INACTIVE), None):
         for one, other in itertools.combinations_with_replacement(faults, 2):
             for after in (None, spoil):
@@ -391,7 +413,7 @@ def test_the_message_is_true_after_every_fault():
                     # Only Ctrl-C while the org's own copy is being put back leaves it Inactive, and the log says so.
                     assert ACTIVE in org.text or "is now Inactive" in said or (
                         isinstance(error, KeyboardInterrupt) and "may be Inactive" in log), case
-    assert runs == 4920
+    assert runs == 5940
     folder.cleanup()
 
 
@@ -409,14 +431,24 @@ def test_an_unread_job_stops_the_run_before_any_deploy():
     edited = as_the_org_returns_it(EDITED)
     for held in (edited, edited.replace(ACTIVE, INACTIVE)):
         for fault, said in (("refused", "retrieve refused"), ("broken", "sf is gone"),
-                            ("empty", "is on the org, but the retrieve returned no file")):
+                            ("empty", "is on the org, but the retrieve returned no file"),
+                            ("garbled", f"the org's copy of {JOB} is not valid XML")):
             org = FakeOrg(held, {("read", 1): fault})
-            error, log = deploy(org)
+            error, log = deploy(org, replace=fault != "garbled")
             assert said in str(error) and "Nothing was deployed" in str(error) and "creating" not in log, error
             assert org.sent == org.others == [] and org.text == held
-    for answer, said in (("fails", "query refused"), ("not json", "Reading"), ("{}", "Reading")):
+        for statuses in ("", ACTIVE + ACTIVE):
+            org = FakeOrg(re.sub(r"<status>\w+</status>", statuses, held))
+            error, _ = deploy(org)
+            assert "expected one <status>" in str(error) and "Nothing was deployed" in str(error), error
+            assert org.others == org.sent == []
+    unread = f"no file for {JOB}, and the answer to the query for it could not be read"
+    for answer, said in (("fails", "query refused"), ("not json", unread), ("{}", unread), ("null", unread),
+                         ('{"result": null}', unread), ('{"result": {}}', unread), ('{"result": []}', unread),
+                         ('{"result": {"records": null}}', unread), ('{"result": {"records": {}}}', unread)):
         org = FakeOrg(None, query=answer)
-        error, _ = deploy(org)
+        error, log = deploy(org, replace=False)
+        assert "creating" not in log and org.others == org.sent == [], (answer, error)
         assert isinstance(error, dpe.CommandException) and "Nothing was deployed" in str(error), error
         assert said in str(error), error
         assert org.sent == org.others == []
