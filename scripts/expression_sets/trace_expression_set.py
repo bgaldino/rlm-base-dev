@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Trace the variable producer→consumer graph of a BRE Expression Set (read-only).
+r"""Trace the variable producer→consumer graph of a BRE Expression Set (read-only).
 
 The flagship inspector. It answers the two hardest questions the expression-sets
 skill turns on:
@@ -33,7 +33,12 @@ function names and dotted-path segments can appear as phantom consumers. Treat
 
 Auth is delegated to the ``sf`` CLI (see ``_client.py``) — no tokens handled
 here. ``--target-org`` is the *SF CLI* alias, never the CCI alias. Read-only.
-Pinned to Release 262 / v67.0; re-verify the GET shape if the platform changes.
+
+Org access: reads.
+
+Exit codes: 0 printed, whatever the trace finds, also when ``--labels`` could not read the labels, which a warning
+says; 1 another call failed, the org has no such set or version, or the ``--out`` file cannot be written; 2 wrong
+options, no ``sf`` CLI, or no connection or sign-in to the org.
 
 Usage
 -----
@@ -83,10 +88,12 @@ from scripts.expression_sets._client import (  # noqa: E402
     DEFAULT_API_VERSION,
     ExpressionSetClientError,
     eprint,
+    exit_code,
 )
 from scripts.expression_sets._client import Transport  # noqa: E402
 from scripts.expression_sets._graph import ExpressionSetGraph  # noqa: E402
 from scripts.expression_sets._guards import select_version  # noqa: E402
+from scripts.expression_sets._options import OneOrg  # noqa: E402
 from scripts.expression_sets._resolve import (  # noqa: E402
     ResolveError,
     resolve_definition_id_by_es_id,
@@ -153,7 +160,7 @@ def _fetch_labels(
             version_api_name=version_api_name,
         )
         metadata = fetch_metadata(transport, esdv["Id"])
-    except ToolingError as exc:
+    except (ExpressionSetClientError, ToolingError) as exc:
         eprint(f"Warning: could not read Tooling labels ({exc}); showing names only.")
         return {}
     return step_labels(metadata)
@@ -253,12 +260,10 @@ def _print_orphans(graph: ExpressionSetGraph):
 
 
 def main(argv=None) -> int:
-    parser = argparse.ArgumentParser(
-        description="Trace the variable producer→consumer graph of a BRE Expression "
-                    "Set (safe-removal + three-scope dependency capture). Read-only.",
-    )
+    parser = argparse.ArgumentParser(description=__doc__,
+                                     formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument(
-        "--target-org", required=True,
+        "--target-org", action=OneOrg, required=True,
         help="SF CLI alias/username (e.g. rlm-base__beta) — NOT the CCI alias.",
     )
     ident = parser.add_mutually_exclusive_group(required=True)
@@ -320,7 +325,7 @@ def main(argv=None) -> int:
                 "in the definition.")
     except (ExpressionSetClientError, ResolveError) as exc:
         eprint(f"Error: {exc}")
-        return 1
+        return exit_code(exc)
 
     # Exactly the block found by number (a stale name could repeat another's).
     graph = ExpressionSetGraph(dict(definition, versions=[block]))

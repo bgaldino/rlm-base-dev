@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Slice step(s) from a live Expression Set into a validated addSteps overlay (read-only).
+r"""Slice step(s) from a live Expression Set into a validated addSteps overlay (read-only).
 
 Bridges ``trace`` and ``apply_expression_set_overlay``: given one or more step names in a live
 procedure, it emits an ``addSteps`` overlay carrying those steps verbatim, with
@@ -21,7 +21,14 @@ proceed past warnings). The result is ready for
 
 Auth is delegated to the ``sf`` CLI (see ``_client.py``) — no tokens handled
 here. ``--target-org`` is the *SF CLI* alias, never the CCI alias. Read-only
-(reads the source org; writes only a local file). Pinned to Release 262 / v67.0.
+(reads the source org; writes only a local file).
+
+Org access: reads.
+
+Exit codes: 0 the overlay is written, also when ``--with-labels`` found the set's definition but could not read its
+labels (a line on stderr says so); 1 another call failed, the org has no such set, version or step, the overlay did
+not pass its validation (a warning counts without ``--allow-warnings``), or the ``--out`` file cannot be written; 2
+wrong options, no ``sf`` CLI, or no connection or sign-in to the org.
 
 Usage
 -----
@@ -51,9 +58,11 @@ from scripts.expression_sets._client import (  # noqa: E402
     ExpressionSetClientError,
     Transport,
     eprint,
+    exit_code,
 )
 from scripts.expression_sets._graph import ExpressionSetGraph  # noqa: E402
 from scripts.expression_sets._guards import select_version  # noqa: E402
+from scripts.expression_sets._options import OneOrg  # noqa: E402
 from scripts.expression_sets._payload import unescape_value  # noqa: E402
 from scripts.expression_sets._resolve import (  # noqa: E402
     ResolveError,
@@ -145,12 +154,10 @@ def build_overlay(
 
 
 def main(argv=None) -> int:
-    parser = argparse.ArgumentParser(
-        description="Slice step(s) from a live Expression Set into a validated "
-                    "addSteps overlay with scoped dependencies. Read-only.",
-    )
+    parser = argparse.ArgumentParser(description=__doc__,
+                                     formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument(
-        "--target-org", required=True,
+        "--target-org", action=OneOrg, required=True,
         help="SF CLI alias/username (e.g. rlm-base__beta) — NOT the CCI alias.",
     )
     ident = parser.add_mutually_exclusive_group(required=True)
@@ -236,7 +243,7 @@ def main(argv=None) -> int:
                 overlay["labels"] = labels
     except (ExpressionSetClientError, ResolveError) as exc:
         eprint(f"Error: {exc}")
-        return 1
+        return exit_code(exc)
 
     validation = validate_overlay(overlay)
     if not validation.passed:
