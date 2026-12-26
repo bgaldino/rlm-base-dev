@@ -60,7 +60,7 @@ Several access layers apply. The seeded rep lacked the first two for the shipped
 | Every generation fails: "contentVersion ... user does not have access" | The rep can't read the template's `ContentDocument` | Share it with the rep, or add the rep to the library that holds it. Sharing one template's document turned three failures into three successes; the shipped-template control failed the same way until shared |
 | Generation succeeds but a field prints blank, no error | No field-level security on a printed field | Grant read on every printed field in a permission set. Granting it gave full parity with the admin's output |
 | `DocumentTemplate` not visible, or `DocGenRuntimeUser` can't be granted | The separately licensed DocGen set is missing | See Runtime permissions in [SKILL.md](../SKILL.md) |
-| Generation reports Success but the document is empty (the template frame only), no error, while an administrator's is full | Not known. Seen before any administrator has generated from the same data mappers, and after a mapper is saved | No access fix is known for a sales rep. Workaround: an administrator generates once from a template that uses the same mappers. If it is still empty after that, check the persona's reads on the source records. See [When the first document is empty](#when-the-first-document-is-empty) |
+| Generation reports Success but the document is empty (the template frame only), no error, while an administrator's is full | Not known. Seen before any administrator has generated from the same data mappers, and after a mapper is saved | No access fix is known for a sales rep; Omnistudio User helped a billing persona on the invoice mappers. Workaround: an administrator generates once from a template that uses the same mappers. If it is still empty after that, check the persona's reads on the source records. See [When the first document is empty](#when-the-first-document-is-empty) |
 
 The build makes all internal users members of the template library through a public group; `docs/guides/docgen-setup.md` has the records and why.
 Child row order can vary between runs of the same quote [Open: generate the same quote three times and diff the child row order].
@@ -75,10 +75,15 @@ Success and no error, until an administrator has generated once from a template 
 - On an org where nobody had generated a document, the build's sales rep got an empty document twice in a row from the
   shipped sales proposal. An administrator's document of the same quote was full, and so was the rep's next one. The
   administrator's run did not help a second template that uses other mappers: that one stayed empty for the rep until an
-  administrator had generated from it too [Measured: 2026-12-26, 264, Enterprise scratch build].
+  administrator had generated from it too. These were requests through the API [Measured: 2026-12-26, 264, Enterprise
+  scratch build].
 - The Context Service template `RLM_QuoteProposal_CS` uses no data mapper, and the rep's first document from it had its
   values (same run).
-- Saving the mapper records, even unchanged, brings the empty document back (same run). Editing the Extract mapper's
+- The same happened on a second route, on a manufacturing build: the sales rep, without Omnistudio User, was signed in
+  through the org's Login link and used the quote's Create Proposal button. With the mappers just saved, the manufacturing
+  and the shared sales proposal were empty. After an administrator's run both were full [Measured: 2026-12-25, 264,
+  Enterprise scratch build].
+- Saving the mapper records, even unchanged, brings the empty document back (both builds above). Editing the Extract mapper's
   description did the same for invoice documents [Measured: 2026-11-30, 264, fresh default scratch build]. The
   administrator's run is taken to cache the mapper's definition, and the save to drop it `[inferred]`.
 - One case does not fit: on a new org `RLM_QuoteProposal` and `RLM_Sales_Proposal_Document` came out empty, for an administrator
@@ -94,7 +99,8 @@ Success and no error, until an administrator has generated once from a template 
 | the same, and a Read share on both mapper records, which the rep could then query | sales rep, quote mappers, request through the API | **empty**, one run [Measured: 2026-12-26, 264, Enterprise scratch build] |
 
 The two personas also differ in their other permission sets and in how the document was requested, and which difference
-matters is not known [Open: as a sales rep holding Omnistudio User, generate from the UI button just after a mapper is saved].
+matters is not known. A sales rep has used the button only without the set [Open: assign Omnistudio User to a sales rep, save
+the mappers, then generate with the Create Proposal button].
 
 **Workaround, not a fix:** after the build, and after any mapper is saved, an administrator generates one document from
 a template of each mapper pair in use, and reads it to see that it has its values. Do the same after the mappers are
@@ -109,8 +115,8 @@ OmniDataTransform documents" in `docs/guides/docgen-setup.md`.
    has, for example `Description`. Then generate as the persona before any administrator does,
    for example with Login As and the quote's Create Proposal action. This shows whether the
    persona meets the fault; a persona that passed only after an administrator's run has not been tested for it.
-2. Generate as an administrator and check that this document is full; if it is empty too, the persona's access is not the
-   reason. Then generate again as the persona. This shows the persona's own access: if the document is still
+2. Generate as an administrator and check that this document is full. If it is empty too, the persona's access is not the
+   reason: stop, and follow the "One-time blank" row named above. Otherwise generate again as the persona. This shows the persona's own access: if the document is still
    empty or has blanks, check the persona's object and field reads on the source records. Missing Product2 and
    UnitOfMeasure reads gave an empty invoice with status Success too [Measured: 2026-11-26, 264, scratch].
 
