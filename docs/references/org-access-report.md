@@ -42,7 +42,7 @@ Every name a step assigns gets one state per user:
 | `missing` | Its step runs and the org does not have it. | yes |
 | `not_assigned` | Its step runs, the org has it, the user does not hold it. | yes |
 | `no_seat` | As `not_assigned`, and the license has no free seat: the license itself, or one a permission set or group needs that the user does not already hold. A name that stands for several packaged items counts only when every one of them needs such a license. It is judged per user: where several share an alias, every user who lacks the name must be blocked this way, and one who could still be assigned makes it `not_assigned`. | yes |
-| `skipped_no_seat` | Its step runs, the org has it, the user does not hold it, and it is a `when_available` name whose license has no free seat (as for `no_seat`), which the build skips. Also either set of the guided selling step when its license is full. | |
+| `skipped_no_seat` | Its step runs, the org has it, the user does not hold it, and it is a `when_available` name whose license has no free seat (as for `no_seat`), which the build skips. Also a set of the guided selling step that the user lacks, when its license is full and the user does not hold it. | |
 | `no_such_user` | The step names a persona alias no active user has. | yes |
 
 The task logs a count per state and a warning line for each name that needs attention, with the
@@ -133,14 +133,14 @@ because with only some of them guided selling fails
 is full, the only error besides the rolled-back rows is the license's `LICENSE_LIMIT_EXCEEDED`, and nothing
 is assigned. [Measured: 2026-12-26, 264, enterprise scratch shape, with another license that was full]
 
-The report follows the task: when the task leaves the user out, both sets read as skipped, not only the one that
+The report follows the task: when the task leaves the user out, each of the two sets that the user lacks reads as skipped, not only the one that
 needs the license, and `-o strict true` without a baseline does not fail for them.
 
-| On the org | Both sets read |
+| On the org | A set the user lacks reads |
 |---|---|
 | No free seat, and the user does not hold the license | `skipped_no_seat` |
 | No `OmniStudioDesigner`, or no `OmniStudioExecution` | `skipped_absent` |
-| Neither of these, and the user lacks a set | `not_assigned` for that set, which needs attention |
+| Neither of these | `not_assigned`, which needs attention |
 
 `RLM_Guided_Selling_Seller` is this repository's to deploy, so an org without it reads `missing`. A license
 that a release renamed reads as absent too. A comparison with a baseline shows it: a set that is newly skipped, for

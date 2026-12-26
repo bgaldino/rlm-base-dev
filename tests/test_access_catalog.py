@@ -265,7 +265,7 @@ class BuildReport(unittest.TestCase):
         self.assertEqual(s[("permission_set", "SetA")], "no_seat")           # required: needs attention
         self.assertEqual(sorted(i["name"] for i in ac.attention(report) if i["state"] == "no_seat"), ["SetA"])
 
-    def grant_states(self, change=None, hold=(), each=None, plain=None, plain_when=None, **options):
+    def grant_states(self, change=None, hold=(), each=None, plain=None, plain_when=None, task="GrantGuidedSellingAccess", **options):
         """The sales rep's states for a step that gives PlatformSet, SetA and the license OmniLic, or nothing.
 
         `each` holds one list of licenses per user of the alias; `plain` is an ordinary step for SetA, before or after.
@@ -284,7 +284,7 @@ class BuildReport(unittest.TestCase):
             steps["r"]["steps"][plain] = {"task": "assign_permission_sets", "when": plain_when,
                                           "options": {"api_names": ["SetA"], "user_alias": "salesrep"}}
             steps["r"]["steps"] = dict(sorted(steps["r"]["steps"].items()))
-        definition = {"grant": {"class_path": "tasks.x.GrantGuidedSellingAccess", "options": {
+        definition = {"grant": {"class_path": f"tasks.x.{task}", "options": {
             "api_names": ["PlatformSet", "SetA"], "license": "OmniLic", "user_alias": "salesrep", **options}}}
         catalog = ac.load_catalog({"version": 1, "when_available": [
             {"kind": "permission_set", "reason": "r", "names": ["PlatformSet"]}]})
@@ -316,6 +316,8 @@ class BuildReport(unittest.TestCase):
                 self.assertEqual(self.grant_states(full, plain=plain, **options)[0]["SetA"], "not_assigned")
         # One that is off assigns nothing, so the grant decides.
         self.assertEqual(self.grant_states(full, plain=1, plain_when=off)[0]["SetA"], "skipped_no_seat")
+        # Only this task is all or nothing: another one with a license option assigns what it can.
+        self.assertEqual(self.grant_states(full, task="AssignPermissionSets")[0]["SetA"], "not_assigned")
         # Without its license option the task fails, so nothing reads as skipped.
         self.assertEqual(self.grant_states(full, license=" ")[0]["SetA"], "not_assigned")
         # The seller's own set is this repository's to deploy, so without it the task fails.
