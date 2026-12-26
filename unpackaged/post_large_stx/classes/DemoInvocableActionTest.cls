@@ -75,18 +75,84 @@ private class DemoInvocableActionTest {
     }
 
     @IsTest
-    static void resetRunStateClearsAnotherUsersRow() {
+    static void beginRunReplacesAnotherUsersFinishedRun() {
         String quoteIdText = '0Q0000000000002CAA';
+        User runner = runnerWithRunAccess();
+        insert new Add_Products_Run__c(
+            Quote_Id__c = quoteIdText,
+            Status__c = 'Failed',
+            Last_Error__c = 'old error',
+            State_JSON__c = '{"old":true}'
+        );
+
+        System.runAs(runner) {
+            DemoInvocableAction.beginRun(Id.valueOf(quoteIdText));
+        }
+
+        Add_Products_Run__c row = [
+            SELECT Status__c, Last_Error__c, State_JSON__c
+            FROM Add_Products_Run__c
+            WHERE Quote_Id__c = :quoteIdText
+        ];
+        System.assertEquals('Running', row.Status__c);
+        System.assertEquals(null, row.Last_Error__c);
+        System.assertEquals(null, row.State_JSON__c);
+    }
+
+    @IsTest
+    static void beginRunRefusesWhileAnotherRunIsActive() {
+        String quoteIdText = '0Q0000000000003CAA';
+        insert new Add_Products_Run__c(Quote_Id__c = quoteIdText, Status__c = 'Running');
+
+        try {
+            DemoInvocableAction.beginRun(Id.valueOf(quoteIdText));
+            System.assert(false, 'Expected the active run to block a second one.');
+        } catch (RLM_FavoriteService.FavoriteConfigurationException expected) {
+            System.assert(expected.getMessage().contains('already running'));
+        }
+    }
+
+    @IsTest
+    static void kickoffRejectsCountOutsideRange() {
+        for (Integer badCount : new List<Integer>{ 0, 5001 }) {
+            try {
+                DemoInvocableAction.kickoffAddProductsAsync(
+                    '0Q0000000000004CAA',
+                    badCount,
+                    0,
+                    false
+                );
+                System.assert(false, 'Expected a count of ' + badCount + ' to be refused.');
+            } catch (AuraHandledException expected) {
+                System.assert(String.isNotBlank(expected.getMessage()));
+                System.assertNotEquals('Script-thrown exception', expected.getMessage());
+            }
+        }
+    }
+
+    @IsTest
+    static void invocableRejectsMoreThanOneInput() {
+        DemoInvocableAction.Input input = new DemoInvocableAction.Input();
+        input.headerId = '0Q0000000000005CAA';
+        input.targetCount = 1;
+        try {
+            DemoInvocableAction.addProducts(new List<DemoInvocableAction.Input>{ input, input });
+            System.assert(false, 'Expected a batch of two to be refused.');
+        } catch (RLM_FavoriteService.FavoriteConfigurationException expected) {
+            System.assert(expected.getMessage().contains('one quote'));
+        }
+    }
+
+    /**
+     * A user holding only a throwaway permission set for the run object, so the test shows a
+     * second user can reset a row the first user owns without relying on a license-gated set.
+     */
+    private static User runnerWithRunAccess() {
         List<Profile> profiles = [
             SELECT Id
             FROM Profile
             WHERE Name IN ('Standard User', 'Minimum Access - Salesforce')
-            LIMIT 1
-        ];
-        PermissionSet grants = [
-            SELECT Id
-            FROM PermissionSet
-            WHERE Name = 'RLM_LargeSalesTransaction'
+            ORDER BY Name DESC
             LIMIT 1
         ];
         User runner = new User(
@@ -100,33 +166,32 @@ private class DemoInvocableActionTest {
             TimeZoneSidKey = 'America/Los_Angeles',
             Username = 'rlm.reset.runner.' + String.valueOf(Crypto.getRandomInteger()) + '@example.com'
         );
-        // Setup objects (User, PermissionSetAssignment) cannot share a transaction with
-        // the run row unless the setup DML runs in its own user context.
+        // Setup objects cannot share a transaction with the run row unless the setup DML
+        // runs in its own user context.
         System.runAs(new User(Id = UserInfo.getUserId())) {
             insert runner;
-            insert new PermissionSetAssignment(
-                AssigneeId = runner.Id,
-                PermissionSetId = grants.Id
+            PermissionSet grants = new PermissionSet(Name = 'RLM_Test_Run_Access', Label = 'RLM Test Run Access');
+            insert grants;
+            insert new ObjectPermissions(
+                ParentId = grants.Id,
+                SobjectType = 'Add_Products_Run__c',
+                PermissionsRead = true,
+                PermissionsCreate = true,
+                PermissionsEdit = true
             );
+            List<FieldPermissions> fields = new List<FieldPermissions>();
+            for (String field : new List<String>{ 'Status__c', 'Last_Error__c', 'State_JSON__c' }) {
+                fields.add(new FieldPermissions(
+                    ParentId = grants.Id,
+                    SobjectType = 'Add_Products_Run__c',
+                    Field = 'Add_Products_Run__c.' + field,
+                    PermissionsRead = true,
+                    PermissionsEdit = true
+                ));
+            }
+            insert fields;
+            insert new PermissionSetAssignment(AssigneeId = runner.Id, PermissionSetId = grants.Id);
         }
-        insert new Add_Products_Run__c(
-            Quote_Id__c = quoteIdText,
-            Status__c = 'Failed',
-            Last_Error__c = 'old error',
-            State_JSON__c = '{"old":true}'
-        );
-
-        System.runAs(runner) {
-            DemoInvocableAction.resetRunState(Id.valueOf(quoteIdText));
-        }
-
-        Add_Products_Run__c row = [
-            SELECT Status__c, Last_Error__c, State_JSON__c
-            FROM Add_Products_Run__c
-            WHERE Quote_Id__c = :quoteIdText
-        ];
-        System.assertEquals(null, row.Status__c);
-        System.assertEquals(null, row.Last_Error__c);
-        System.assertEquals(null, row.State_JSON__c);
+        return runner;
     }
 }

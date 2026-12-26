@@ -634,6 +634,58 @@ private class RLM_FavoriteServiceTest {
         }
     }
 
+    @IsTest
+    static void productSetEntryPointsReportAnUnknownSetWithoutThrowing() {
+        Id quoteId = '0Q0000000000008CAA';
+        Map<String, Object> run = (Map<String, Object>) JSON.deserializeUntyped(
+            RLM_FavoriteService.runProductSet(quoteId, 'NoSuchProductSet', 0, null, false)
+        );
+        System.assertEquals(false, run.get('success'));
+        System.assert(String.isNotBlank(String.valueOf(run.get('errorMessage'))));
+        Map<String, Object> prepared = (Map<String, Object>) JSON.deserializeUntyped(
+            RLM_FavoriteService.prepareNewProductSetQuote(quoteId, 'NoSuchProductSet')
+        );
+        System.assertEquals(false, prepared.get('success'));
+        try {
+            RLM_FavoriteService.resolveProductSetTargetCount('NoSuchProductSet', 0);
+            System.assert(false, 'Expected an unknown Product Set to be refused.');
+        } catch (AuraHandledException expected) {
+            System.assert(String.isNotBlank(expected.getMessage()));
+        }
+    }
+
+    @IsTest
+    static void recipeIdsInFifteenCharacterFormAreMatchedToEighteen() {
+        Id priceBookId = Test.getStandardPricebookId();
+        Product2 product = new Product2(
+            Name = 'Favorite Short Id Product',
+            ProductCode = 'FAVORITE-SHORT-ID',
+            IsActive = true
+        );
+        insert product;
+        PricebookEntry pbe = new PricebookEntry(
+            Pricebook2Id = priceBookId,
+            Product2Id = product.Id,
+            UnitPrice = 1,
+            IsActive = true
+        );
+        insert pbe;
+        RLM_FavoriteService.Recipe recipe = makeValidRecipe(priceBookId, pbe.Id);
+        recipe.priceBookId = String.valueOf(priceBookId).left(15);
+        recipe.bulkBundle.pbeId = String.valueOf(pbe.Id).left(15);
+        recipe.largeBundle.pbeId = String.valueOf(pbe.Id).left(15);
+        for (RLM_FavoriteService.SingleRule single : recipe.singleProducts) {
+            single.pbeId = String.valueOf(pbe.Id).left(15);
+        }
+        RLM_FavoriteService.recipeOverrides.put('ShortIdTest', recipe);
+
+        RLM_FavoriteService.Recipe resolved = RLM_FavoriteService.resolveRecipe('ShortIdTest');
+
+        System.assertEquals(String.valueOf(priceBookId), resolved.priceBookId);
+        System.assertEquals(String.valueOf(pbe.Id), resolved.bulkBundle.pbeId);
+        System.assertEquals(String.valueOf(pbe.Id), resolved.singleProducts[0].pbeId);
+    }
+
     private static Integer sum(Map<String, Object> values) {
         Integer result = 0;
         for (Object value : values.values()) result += (Integer) value;

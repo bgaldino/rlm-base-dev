@@ -316,31 +316,7 @@ public with sharing class RLM_FavoriteService {
             validateRequestedCount(targetCount);
             prepareMissingQuoteContext(quoteId, favoriteName);
             ValidationContext context = validateForQuote(quoteId, favoriteName);
-            if (
-                context.isLargeDeal != true &&
-                context.existingLineCount + targetCount > LARGE_DEAL_COUNT_THRESHOLD
-            ) {
-                throw new FavoriteConfigurationException(
-                    'Favorite would exceed the 2,000-line standard quote limit. ' +
-                    'Mark the quote as Large Deal in the Set Up Quote builder, then run this Favorite again. ' +
-                    'Current lines: ' + context.existingLineCount +
-                    ', requested: ' + targetCount + '.'
-                );
-            }
-            if (
-                context.isLargeDeal == true &&
-                context.existingLineCount + targetCount > LARGE_DEAL_QUOTE_LINE_LIMIT
-            ) {
-                throw new FavoriteConfigurationException(
-                    'Favorite would exceed the certified ' +
-                    LARGE_DEAL_QUOTE_LINE_LIMIT +
-                    '-line Large Deal quote capacity. Current lines: ' +
-                    context.existingLineCount +
-                    ', requested: ' +
-                    targetCount +
-                    '. Request fewer lines or use a different quote.'
-                );
-            }
+            assertCapacity(context, targetCount);
 
             Integer effectiveStartLineCount =
                 startLineCount == null ? context.existingLineCount : startLineCount;
@@ -376,6 +352,35 @@ public with sharing class RLM_FavoriteService {
         }
     }
 
+    /** One place for the line ceilings: 2,000 standard, the certified limit for a Large Deal quote. */
+    public static void assertCapacity(ValidationContext context, Integer targetCount) {
+        if (
+            context.isLargeDeal != true &&
+            context.existingLineCount + targetCount > LARGE_DEAL_COUNT_THRESHOLD
+        ) {
+            throw new FavoriteConfigurationException(
+                'Favorite would exceed the 2,000-line standard quote limit. ' +
+                'Mark the quote as Large Deal in the Set Up Quote builder, then run this Favorite again. ' +
+                'Current lines: ' + context.existingLineCount +
+                ', requested: ' + targetCount + '.'
+            );
+        }
+        if (
+            context.isLargeDeal == true &&
+            context.existingLineCount + targetCount > LARGE_DEAL_QUOTE_LINE_LIMIT
+        ) {
+            throw new FavoriteConfigurationException(
+                'Favorite would exceed the certified ' +
+                LARGE_DEAL_QUOTE_LINE_LIMIT +
+                '-line Large Deal quote capacity. Current lines: ' +
+                context.existingLineCount +
+                ', requested: ' +
+                targetCount +
+                '. Request fewer lines or use a different quote.'
+            );
+        }
+    }
+
     public static ValidationContext validateForQuote(Id quoteId, String favoriteDeveloperName) {
         if (quoteId == null) {
             throw new FavoriteConfigurationException('Quote Id is required.');
@@ -397,6 +402,21 @@ public with sharing class RLM_FavoriteService {
         } catch (Exception e) {
             System.debug(LoggingLevel.ERROR, 'Unable to validate the quote for Favorites: ' + e.getMessage());
             throw new FavoriteConfigurationException('Unable to read this quote. Check that you can view it, then run the Favorite again.');
+        }
+
+        // The platform save that adds the lines runs with full access rights, so confirm
+        // the running user may edit this quote; read access alone is not enough.
+        // UserRecordAccess answers for the running user and takes no USER_MODE clause.
+        List<UserRecordAccess> access = [
+            SELECT HasEditAccess
+            FROM UserRecordAccess
+            WHERE UserId = :UserInfo.getUserId() AND RecordId = :quoteId
+            LIMIT 1
+        ];
+        if (access.isEmpty() || access[0].HasEditAccess != true) {
+            throw new FavoriteConfigurationException(
+                'You need edit access to this quote to add Favorite products.'
+            );
         }
 
         if (String.isBlank(recipe.priceBookId) || String.valueOf(quoteRow.Pricebook2Id) != recipe.priceBookId) {
@@ -551,6 +571,18 @@ public with sharing class RLM_FavoriteService {
         return result;
     }
 
+    /** Records and maps are keyed by 18-character Ids; a recipe may carry the 15-character form. */
+    private static String fullId(String value) {
+        if (String.isNotBlank(value) && value.length() == 15) {
+            try {
+                return String.valueOf(Id.valueOf(value));
+            } catch (Exception notAnId) {
+                return value;
+            }
+        }
+        return value;
+    }
+
     private static void validateRecipeShape(Recipe recipe) {
         if (
             recipe == null ||
@@ -561,7 +593,11 @@ public with sharing class RLM_FavoriteService {
         ) {
             throw new FavoriteConfigurationException(REVALIDATE_MESSAGE);
         }
+        recipe.priceBookId = fullId(recipe.priceBookId);
+        if (recipe.bulkBundle != null) recipe.bulkBundle.pbeId = fullId(recipe.bulkBundle.pbeId);
+        if (recipe.largeBundle != null) recipe.largeBundle.pbeId = fullId(recipe.largeBundle.pbeId);
         for (SingleRule single : recipe.singleProducts) {
+            if (single != null) single.pbeId = fullId(single.pbeId);
             if (
                 single == null ||
                 String.isBlank(single.pbeId) ||

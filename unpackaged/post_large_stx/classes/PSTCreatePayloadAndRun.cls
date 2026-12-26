@@ -149,7 +149,6 @@ public with sharing class PSTCreatePayloadAndRun {
 
 
         System.debug('Graph Request Size: ' + listOfRecords.size());
-        System.debug(resp);
         return resp;
     }
 

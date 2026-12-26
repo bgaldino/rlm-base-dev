@@ -1,4 +1,5 @@
 public with sharing class DemoInvocableAction {
+    private static final Integer RUN_STALE_MINUTES = 30;
     private static final String ADD_PRODUCTS_FAILED_MESSAGE =
         'Add Products failed. Ask an administrator to check the debug log.';
 
@@ -42,7 +43,7 @@ public with sharing class DemoInvocableAction {
         if (quoteId == null) {
             throw new RLM_FavoriteService.FavoriteConfigurationException('A valid quote Id is required.');
         }
-        resetRunState(quoteId);
+        beginRun(quoteId);
         runAddProductsSync(in0, true);
     }
 
@@ -68,7 +69,9 @@ public with sharing class DemoInvocableAction {
             throw handled('Favorite count must be between 1 and ' + RLM_FavoriteService.MAX_COUNT + '.');
         }
         try {
-            RLM_FavoriteService.validateForQuote(quoteId, favoriteDeveloperName);
+            RLM_FavoriteService.ValidationContext context =
+                RLM_FavoriteService.validateForQuote(quoteId, favoriteDeveloperName);
+            RLM_FavoriteService.assertCapacity(context, targetCount);
             enqueueValidatedFavorite(
                 quoteId,
                 targetCount,
@@ -91,7 +94,7 @@ public with sharing class DemoInvocableAction {
         Boolean showTimerBanner,
         String favoriteDeveloperName
     ) {
-        resetRunState(quoteId);
+        beginRun(quoteId);
         Input in0 = new Input();
         in0.headerId = (String) quoteId;
         in0.targetCount = targetCount;
@@ -127,7 +130,7 @@ public with sharing class DemoInvocableAction {
         Boolean showTimerBanner,
         String favoriteDeveloperName
     ) {
-        resetRunState(quoteId);
+        beginRun(quoteId);
         Input payload = new Input();
         payload.headerId = String.valueOf(quoteId);
         payload.targetCount = targetCount;
@@ -145,6 +148,16 @@ public with sharing class DemoInvocableAction {
         Id quoteId = parseQuoteId(in0 == null ? null : in0.headerId);
         try {
             runAddProductsSyncUnsafe(in0);
+            if (quoteId != null) {
+                try {
+                    upsert as user new Add_Products_Run__c(
+                        Quote_Id__c = String.valueOf(quoteId),
+                        Status__c = 'Completed'
+                    ) Quote_Id__c;
+                } catch (Exception ignored) {
+                    System.debug(LoggingLevel.WARN, 'Unable to persist Setup Quote completion: ' + ignored.getMessage());
+                }
+            }
         } catch (Exception e) {
             if (quoteId != null) {
                 try {
@@ -190,33 +203,7 @@ public with sharing class DemoInvocableAction {
         RLM_FavoriteService.ValidationContext favoriteContext;
         if (quoteId != null) {
             favoriteContext = RLM_FavoriteService.validateForQuote(quoteId, in0.favoriteDeveloperName);
-            Integer existingLineCount = favoriteContext.existingLineCount;
-            Boolean isLargeDeal = favoriteContext.isLargeDeal;
-            if (
-                existingLineCount + target > RLM_FavoriteService.LARGE_DEAL_COUNT_THRESHOLD &&
-                isLargeDeal != true
-            ) {
-                throw new RLM_FavoriteService.FavoriteConfigurationException(
-                    'Favorite would exceed the 2,000-line standard quote limit. ' +
-                    'Mark the quote as Large Deal in the Set Up Quote builder, then run this Favorite again. ' +
-                    'Current lines: ' + existingLineCount +
-                    ', requested: ' + target + '.'
-                );
-            }
-            if (
-                isLargeDeal == true &&
-                existingLineCount + target > RLM_FavoriteService.LARGE_DEAL_QUOTE_LINE_LIMIT
-            ) {
-                throw new RLM_FavoriteService.FavoriteConfigurationException(
-                    'Favorite would exceed the certified ' +
-                    RLM_FavoriteService.LARGE_DEAL_QUOTE_LINE_LIMIT +
-                    '-line Large Deal quote capacity. Current lines: ' +
-                    existingLineCount +
-                    ', requested: ' +
-                    target +
-                    '. Request fewer lines or use a different quote.'
-                );
-            }
+            RLM_FavoriteService.assertCapacity(favoriteContext, target);
         }
 
         if (quoteId != null) {
@@ -286,30 +273,41 @@ public with sharing class DemoInvocableAction {
     }
 
     /**
-     * Clears the status of an earlier run on this quote so a status poll does not
-     * report it for the new run. The row is updated, not deleted: the object is
-     * Public Read/Write, so any user who can run a Favorite can edit a row another
-     * user's run left behind, but only its owner could delete it.
-     * A row with no status means no run is in progress.
+     * Marks this quote's run as Running, or refuses when another run started in the last
+     * RUN_STALE_MINUTES minutes: two requests at once would each pass the line-limit check
+     * against the same line count. The row is upserted, not deleted: the object is Public
+     * Read/Write, so any user who can run a Favorite can edit a row another user's run left
+     * behind, but only its owner could delete it. A row with no status means no run.
      */
     @TestVisible
-    private static void resetRunState(Id quoteId) {
-        String quoteIdText = String.valueOf(quoteId);
-        List<Add_Products_Run__c> rows = [
-            SELECT Id
-            FROM Add_Products_Run__c
-            WHERE Quote_Id__c = :quoteIdText
-            WITH USER_MODE
-        ];
-        if (rows.isEmpty()) {
-            return;
+    private static void beginRun(Id quoteId) {
+        try {
+            String quoteIdText = String.valueOf(quoteId);
+            Datetime cutoff = Datetime.now().addMinutes(-RUN_STALE_MINUTES);
+            for (Add_Products_Run__c row : [
+                SELECT Status__c, LastModifiedDate
+                FROM Add_Products_Run__c
+                WHERE Quote_Id__c = :quoteIdText
+                WITH USER_MODE
+            ]) {
+                if (row.Status__c == 'Running' && row.LastModifiedDate > cutoff) {
+                    throw new RLM_FavoriteService.FavoriteConfigurationException(
+                        'A Favorite is already running on this quote. Wait for it to finish, then run it again.'
+                    );
+                }
+            }
+            upsert as user new Add_Products_Run__c(
+                Quote_Id__c = quoteIdText,
+                Status__c = 'Running',
+                Last_Error__c = null,
+                State_JSON__c = null
+            ) Quote_Id__c;
+        } catch (RLM_FavoriteService.FavoriteConfigurationException e) {
+            throw e;
+        } catch (Exception e) {
+            System.debug(LoggingLevel.ERROR, 'Unable to record the run state: ' + e.getMessage());
+            throw new RLM_FavoriteService.FavoriteConfigurationException(ADD_PRODUCTS_FAILED_MESSAGE);
         }
-        for (Add_Products_Run__c row : rows) {
-            row.Status__c = null;
-            row.Last_Error__c = null;
-            row.State_JSON__c = null;
-        }
-        update as user rows;
     }
 
     private static AuraHandledException handled(String message) {
