@@ -262,12 +262,20 @@ class CMLBaseTask(BaseSalesforceTask):
 
     # -- REST helpers --------------------------------------------------
 
+    #: What to do when a query is refused: log it and return what was read so far, or raise.
+    _stop_on_failed_query = False
+
+    def _query_failed(self, message: str) -> None:
+        self.logger.error(message)
+        if self._stop_on_failed_query:
+            raise CumulusCIFailure(message)
+
     def soql_query(self, soql: str) -> List[dict]:
         """Execute a SOQL query and return all records (handles pagination)."""
         records = []
         resp = requests.get(self._query_url, headers=self._headers, params={"q": soql})
         if resp.status_code != 200:
-            self.logger.error(f"SOQL query failed ({resp.status_code}): {resp.text}")
+            self._query_failed(f"SOQL query failed ({resp.status_code}): {resp.text}")
             return records
         body = resp.json()
         records.extend(body.get("records", []))
@@ -275,7 +283,7 @@ class CMLBaseTask(BaseSalesforceTask):
             url = f"{self._instance_url}{body['nextRecordsUrl']}"
             resp = requests.get(url, headers=self._headers)
             if resp.status_code != 200:
-                self.logger.error(f"SOQL pagination failed ({resp.status_code}): {resp.text}")
+                self._query_failed(f"SOQL query failed on a later page ({resp.status_code}): {resp.text}")
                 break
             body = resp.json()
             records.extend(body.get("records", []))
@@ -631,6 +639,9 @@ class ImportCML(CMLBaseTask):
       5. Create ExpressionSetConstraintObj records
       6. Delete old ESC records (only if all new ones succeeded)
       7. Upload ConstraintModel blob via PATCH
+
+    A run that cannot finish raises CumulusCIFailure: before step 1 when the model file or the
+    context definition is missing, else at the first step the org refuses. A dry run only logs.
     """
 
     task_options = {
@@ -656,6 +667,9 @@ class ImportCML(CMLBaseTask):
         # unparseable dry_run is a TaskOptionsError naming the option.
         dataset_dirs = requested_names(self.options.get("dataset_dirs"), "dataset_dirs", TaskOptionsError)
         dry_run = option_flag(self.options.get("dry_run"), "dry_run", TaskOptionsError)
+        # An empty answer to a refused query would read as "no such record" and, for the old ESC
+        # rows, leave them in place beside the new ones.
+        self._stop_on_failed_query = not dry_run
         blob_dir = os.path.join(data_dir, "blobs")
 
         self.logger.info(f"Importing CML data from {data_dir} (dry_run={dry_run})")
@@ -677,6 +691,13 @@ class ImportCML(CMLBaseTask):
             esc_list = self.read_csv(os.path.join(data_dir, "ExpressionSetConstraintObj.csv"))
             self.logger.info(f"Loaded {len(esc_list)} ESC records from {data_dir}")
 
+        # Before any write: what the later steps need from the dataset and the org.
+        devname = esdv["DeveloperName"]
+        blob_file = os.path.join(blob_dir, expected_blob_filename(esdv))
+        if not os.path.exists(blob_file):
+            self._cannot_import(devname, f"model file not found: {blob_file}", dry_run)
+        cd_id = self._resolve_context_definition(devname, esdcd, dry_run)
+
         # Step 1: Upsert ExpressionSet.
         # NOTE: creating an ExpressionSet with UsageType=Constraint causes the platform
         # to auto-provision the backing ExpressionSetDefinition + a V1
@@ -687,22 +708,28 @@ class ImportCML(CMLBaseTask):
         ess.pop("Id", None)
         ess_id = self._upsert_expression_set(ess, dry_run)
         if not ess_id:
-            self.logger.error("Could not create or update ExpressionSet. Aborting.")
+            self._cannot_import(
+                devname, "its ExpressionSet could not be created or updated (see the error above)", dry_run
+            )
             return
 
         # Step 2: Resolve ESDV (auto-provisioned by the ExpressionSet upsert in Step 1).
-        devname = esdv["DeveloperName"]
         esdv_records = self.soql_query(
             f"SELECT Id FROM ExpressionSetDefinitionVersion WHERE DeveloperName = {soql_quote(devname)}"
         )
         if not esdv_records:
-            self.logger.error(f"Could not find ExpressionSetDefinitionVersion for {devname}")
-            return
+            if dry_run:
+                self.logger.error(
+                    f"Could not find ExpressionSetDefinitionVersion for {devname}. On an org without the model "
+                    f"this is expected: a real run creates it in step 1. No association row was checked."
+                )
+                return
+            self._cannot_import(devname, "the org has no ExpressionSetDefinitionVersion of that name", dry_run)
         esdv_id = esdv_records[0]["Id"]
         self.logger.info(f"Resolved ESDV '{devname}' -> {esdv_id}")
 
         # Step 3: Upsert ESDCD
-        self._upsert_esdcd(esdcd, ess, dry_run)
+        self._upsert_esdcd(devname, cd_id, ess, dry_run)
 
         # Step 4: Build polymorphic maps
         legacy_to_uk, product_names, classification_names, prc_parent_names = (
@@ -817,8 +844,14 @@ class ImportCML(CMLBaseTask):
         # Step 6: Delete old ESC records
         if not import_failed and not dry_run:
             self.logger.info(f"Deleting {len(existing_esc_ids)} old ESC records...")
-            for eid in existing_esc_ids:
-                self.delete_record("ExpressionSetConstraintObj", eid)
+            kept = [eid for eid in existing_esc_ids if not self.delete_record("ExpressionSetConstraintObj", eid)]
+            if kept:
+                raise CumulusCIFailure(
+                    f"Constraint model {devname}: {len(kept)} of {len(existing_esc_ids)} old ESC record(s) could "
+                    f"not be deleted (see the errors above), so the org holds them alongside the new ones. The "
+                    f"ConstraintModel blob was NOT uploaded. Fix the cause and re-run: a clean pass clears it "
+                    f"by itself."
+                )
             self.logger.info("Old ESC records deleted")
         elif import_failed and not dry_run:
             self.logger.warning(
@@ -849,17 +882,43 @@ class ImportCML(CMLBaseTask):
 
         # Step 7: Upload blob
         blob_file = os.path.join(blob_dir, expected_blob_filename(esdv))
-        if os.path.exists(blob_file):
-            if dry_run:
+        if dry_run:
+            if os.path.exists(blob_file):
                 self.logger.info(f"[DRY RUN] Would upload blob {blob_file} to ESDV {esdv_id}")
-            else:
-                self.upload_blob("ExpressionSetDefinitionVersion", esdv_id, "ConstraintModel", blob_file)
-        else:
-            self.logger.warning(f"Blob file not found: {blob_file}")
+        elif not self.upload_blob("ExpressionSetDefinitionVersion", esdv_id, "ConstraintModel", blob_file):
+            raise CumulusCIFailure(
+                f"Constraint model {devname}: the ConstraintModel blob was not accepted (see the error above). "
+                f"The ESC records are the new ones, but the stored model text is still the previous one, or "
+                f"empty on a first import. Fix the cause and re-run."
+            )
 
-        self.logger.info("Import complete")
+        self.logger.info("Dry run finished: nothing was written" if dry_run else "Import complete")
 
     # -- Import helpers ------------------------------------------------
+
+    def _cannot_import(self, devname: str, reason: str, dry_run: bool) -> None:
+        """Log why the model cannot be imported; outside a dry run, fail the task."""
+        message = f"Constraint model {devname} cannot be imported: {reason}"
+        self.logger.error(message)
+        if not dry_run:
+            raise CumulusCIFailure(message)
+
+    def _resolve_context_definition(self, devname: str, esdcd: dict, dry_run: bool) -> Optional[str]:
+        """Id of the ContextDefinition the dataset names (None only in a dry run)."""
+        cd_apiname = (esdcd.get("ContextDefinitionApiName") or "").strip()
+        if not cd_apiname:
+            self._cannot_import(
+                devname,
+                "ExpressionSetDefinitionContextDefinition.csv has no ContextDefinitionApiName. "
+                "Ensure your CML uses a custom Context Definition.",
+                dry_run,
+            )
+            return None
+        records = self.soql_query(f"SELECT Id FROM ContextDefinition WHERE DeveloperName = {soql_quote(cd_apiname)}")
+        if not records:
+            self._cannot_import(devname, f"no ContextDefinition '{cd_apiname}' was found in the org", dry_run)
+            return None
+        return records[0]["Id"]
 
     def _upsert_expression_set(self, record: dict, dry_run: bool) -> Optional[str]:
         """Upsert an ExpressionSet by ApiName. Returns the record Id."""
@@ -887,25 +946,16 @@ class ImportCML(CMLBaseTask):
                 return "DRY_RUN_ID"
             return self.create_record("ExpressionSet", record)
 
-    def _upsert_esdcd(self, esdcd: dict, ess: dict, dry_run: bool):
-        """Upsert ExpressionSetDefinitionContextDefinition."""
+    def _upsert_esdcd(self, devname: str, cd_id: Optional[str], ess: dict, dry_run: bool):
+        """Upsert ExpressionSetDefinitionContextDefinition, linking the set to context definition cd_id."""
+        if not cd_id:
+            return  # A dry run that already logged the missing context definition.
         api_name = ess.get("ApiName", "")
-        cd_apiname = esdcd.get("ContextDefinitionApiName", "").strip()
-        if not cd_apiname:
-            self.logger.error("ESDCD missing ContextDefinitionApiName. Ensure your CML uses a custom Context Definition.")
-            return
-
-        # Resolve ContextDefinition by DeveloperName
-        cd_records = self.soql_query(f"SELECT Id FROM ContextDefinition WHERE DeveloperName = {soql_quote(cd_apiname)}")
-        if not cd_records:
-            self.logger.error(f"Could not find ContextDefinition for '{cd_apiname}'")
-            return
-        cd_id = cd_records[0]["Id"]
 
         # Resolve ExpressionSetDefinition by DeveloperName
         esd_records = self.soql_query(f"SELECT Id FROM ExpressionSetDefinition WHERE DeveloperName = {soql_quote(api_name)}")
         if not esd_records:
-            self.logger.error(f"Could not find ExpressionSetDefinition for '{api_name}'")
+            self._cannot_import(devname, f"the org has no ExpressionSetDefinition '{api_name}'", dry_run)
             return
         esd_id = esd_records[0]["Id"]
 
@@ -918,15 +968,20 @@ class ImportCML(CMLBaseTask):
             record_id = existing[0]["Id"]
             if dry_run:
                 self.logger.info(f"[DRY RUN] Would update ESDCD {record_id} with ContextDefinitionId={cd_id}")
-            else:
-                self.update_record("ExpressionSetDefinitionContextDefinition", record_id, {"ContextDefinitionId": cd_id})
+                return
+            linked = self.update_record(
+                "ExpressionSetDefinitionContextDefinition", record_id, {"ContextDefinitionId": cd_id}
+            )
+            if linked:
                 self.logger.info(f"Updated ESDCD -> {record_id}")
         else:
             payload = {"ContextDefinitionId": cd_id, "ExpressionSetDefinitionId": esd_id}
             if dry_run:
                 self.logger.info(f"[DRY RUN] Would create ESDCD for ESD={esd_id}, CD={cd_id}")
-            else:
-                self.create_record("ExpressionSetDefinitionContextDefinition", payload)
+                return
+            linked = self.create_record("ExpressionSetDefinitionContextDefinition", payload)
+        if not linked:
+            self._cannot_import(devname, "its context definition link was refused (see the error above)", dry_run)
 
     # ``describe_esc_import_failure`` lives at module scope -- see below.
 
@@ -1131,7 +1186,7 @@ class ValidateCML(BaseTask):
                 if expected not in present:
                     problems.append(
                         f"{os.path.join(blob_dir, expected)} not found: import_cml would "
-                        f"upload no model (present: {', '.join(present) or 'none'})"
+                        f"stop before its first write (present: {', '.join(present) or 'none'})"
                     )
                     continue
                 unexpected = [name for name in present if name != expected]

@@ -122,9 +122,10 @@ Remove `-o dry_run true` to apply. Import:
 3. Resolves polymorphic references and creates the new ESC associations.
 4. Deletes old ESC rows and uploads the blob **only when the new association set succeeds**.
 
-A failed non-dry-run import raises before uploading the blob. Association creation
-is not atomic: a failed run can leave new rows beside old ones. Fix the resolution
-or creation error and rerun; a clean import replaces the complete previous set.
+A non-dry-run import that cannot finish raises. A missing blob file or context definition is
+found before the first write; after that the run stops at the first step the org refuses.
+Association creation is not atomic: a failed run can leave new rows beside old ones. Fix the
+error and rerun; a clean import replaces the complete previous set.
 
 For an active-version rerun, cycle the imported version:
 

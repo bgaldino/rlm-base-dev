@@ -5476,7 +5476,7 @@ flows:
           # rebuilt model. For constraint models manage_expression_sets cycles through the
           # /industries/constraints/{set}/versions/{version} resource, which deploys to the
           # solver; an ExpressionSetVersion.IsActive update alone never did (todo 064).
-          # manage_expression_sets only toggles the versions it is given
+          # deactivate_versions only toggles the versions it is given
           # and safely skips versions that are already inactive or absent. Every version
           # step 10 activates must be deactivated here. See
           # skills/constraint-models/SKILL.md.
