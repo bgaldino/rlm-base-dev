@@ -1915,9 +1915,9 @@ HEADER_ONLY_CSV_REPORTED = [
     # Four mfg files were exempt by path until the last of them went (todo 162).
     ("no plan location is exempt: a header-only CSV under mfg fires HIGH too",
      True, [i for i in issues_at(
-         "mfg/en-US/mfg-guidedselling",
-         [[{"query": "SELECT Id, Name FROM AssessmentQuestionSet", "operation": "Upsert",
-            "externalId": "Name"}]], {"AssessmentQuestionSet.csv": "Id,Name\n"},
+         "mfg/en-US/mfg-pcm",
+         [[{"query": "SELECT Id, Name FROM UnitOfMeasureClass", "operation": "Upsert",
+            "externalId": "Name"}]], {"UnitOfMeasureClass.csv": "Id,Name\n"},
          severity=V.Severity.HIGH)
          if "header row but 0 data rows" in i]),
 ]
