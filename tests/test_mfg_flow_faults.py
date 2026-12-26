@@ -18,6 +18,7 @@ Rules, most of them broken before, none of which gives an error at deploy time:
 - Nothing is saved, and no action runs, before a flow has checked that the quote lines are priced.
 - The values a refactoring could drop with no deploy error are in VALUES, and the lookup filters and
   sorts that decide which records are used are in LOOKUPS.
+- The sample obligations of a new contract have the names and texts in OBLIGATIONS.
 - A screen asks for a start date and a number of terms only when a product is sold for a term.
 - The error screens of the fulfillment step flow offer no Finish. Finishing the flow completes the
   step, so a Finish there completed it with no service contract. After a failed read there is no
@@ -59,13 +60,13 @@ FAULT_ROUTES = {
     "Add_QuoteLineItem_to_Quote.Get_Quote_Lines_After": "Populate_Error_Message [isSuccess = false]",
     "Add_QuoteLineItem_to_Quote.PlaceSalesTransactionIA": "Populate_Error_Message [isSuccess = false]",
     # After a contract is saved: each fault goes on to the next element, so the contract is kept.
-    "Contracts_Add_Obligations.Update_Contract_Fields": "Service_Availability_Commitment",
-    "Contracts_Add_Obligations.Service_Availability_Commitment": "Product_Conformance",
-    "Contracts_Add_Obligations.Product_Conformance": "Copy_1_of_Product_Conformance",
-    "Contracts_Add_Obligations.Copy_1_of_Product_Conformance": "Copy_2_of_Regulatory_Compliance_and_SDS_Obligation",
-    "Contracts_Add_Obligations.Copy_2_of_Regulatory_Compliance_and_SDS_Obligation":
-        "Copy_2_of_Safety_Handling_and_Compliance",
-    "Contracts_Add_Obligations.Copy_2_of_Safety_Handling_and_Compliance": "Absorb_Obligation_Fault",
+    "Contracts_Add_Obligations.Update_Contract_Fields": "On_Time_Delivery_Obligation",
+    "Contracts_Add_Obligations.On_Time_Delivery_Obligation": "Product_Conformance_Obligation",
+    "Contracts_Add_Obligations.Product_Conformance_Obligation": "Regulatory_Compliance_Obligation",
+    "Contracts_Add_Obligations.Regulatory_Compliance_Obligation": "Safe_Handling_and_Use_Obligation",
+    "Contracts_Add_Obligations.Safe_Handling_and_Use_Obligation":
+        "Payment_and_Acceptance_Obligation",
+    "Contracts_Add_Obligations.Payment_and_Acceptance_Obligation": "Absorb_Obligation_Fault",
     "Create_Sales_Agreement_From_Quote.Get_Quote": "Sales_Agreement_Creation_Error",
     "Create_Sales_Agreement_From_Quote.Get_Unpriced_Quote_Lines": "Sales_Agreement_Creation_Error",
     "Create_Sales_Agreement_From_Quote.Get_Quote_Line_Items": "Sales_Agreement_Creation_Error",
@@ -118,6 +119,12 @@ FAULT_ROUTES = {
 # The path after an element that decides what is reported: a subflow that reports isSuccess, the
 # actions that set it, and the loop and save on the way to the report of a missing contract.
 AFTER_ROUTES = {
+    "Contracts_Add_Obligations.Update_Contract_Fields": "On_Time_Delivery_Obligation",
+    "Contracts_Add_Obligations.On_Time_Delivery_Obligation": "Product_Conformance_Obligation",
+    "Contracts_Add_Obligations.Product_Conformance_Obligation": "Regulatory_Compliance_Obligation",
+    "Contracts_Add_Obligations.Regulatory_Compliance_Obligation": "Safe_Handling_and_Use_Obligation",
+    "Contracts_Add_Obligations.Safe_Handling_and_Use_Obligation": "Payment_and_Acceptance_Obligation",
+    "Contracts_Add_Obligations.Payment_and_Acceptance_Obligation": "end",
     "Add_QuoteLineItem_to_Quote.PlaceSalesTransactionIA": "Get_Quote_Lines_After",
     "Add_QuoteLineItem_to_Quote.Get_Quote_Lines_After":
         "Count_Quote_Lines_After > Was_Quote_Line_Saved "
@@ -170,6 +177,22 @@ EACH_ROUTES = {
         "Is_Product_Repeated (seenProductIds Contains Find_Repeated_Products.Product2Id: "
         "Note_Repeated_Product > Find_Repeated_Products; else: Note_Product > Find_Repeated_Products)",
 }
+# The sample obligations of a new contract, in the owner's words: element, name, party and text.
+OBLIGATIONS = [
+    ("On_Time_Delivery_Obligation", "On-Time Delivery Obligation", "FIRST_PARTY",
+     "Badger will ensure 95% on-time delivery of the products in this contract."),
+    ("Product_Conformance_Obligation", "Product Conformance Obligation", "FIRST_PARTY",
+     "Badger will ensure that the products in this contract meet the agreed specifications."),
+    ("Regulatory_Compliance_Obligation", "Regulatory Compliance Obligation", "FIRST_PARTY",
+     "Badger will produce and deliver the products in this contract in compliance with the laws and standards that "
+     "apply to them."),
+    ("Safe_Handling_and_Use_Obligation", "Safe Handling and Use Obligation", "OTHER_PARTY",
+     "The customer will handle, store and use the products in this contract in compliance with the laws, regulations "
+     "and permits that apply, and according to the documentation supplied with them."),
+    ("Payment_and_Acceptance_Obligation", "Payment and Acceptance Obligation", "OTHER_PARTY",
+     "The customer will pay the full agreed price for the products in this contract, in the currency and on the "
+     "payment terms that the contract specifies, and will accept delivery of products that conform to it."),
+]
 EDIT = {
     "Contract": ("ContractTerm", "SalesAgreementId"),
     "ContractLineItem": ("AssetId", "EndDate", "StartDate"),
@@ -388,6 +411,18 @@ def test_lookups_and_values():
         got = [value(i, "value") for i in named(flows[flow], name) if field in (
             text(i, "field"), text(i, "name"), (text(i, "assignToReference") or "").split(".")[-1])]
         check(f"{key} is set as in VALUES", got, [expected])
+
+
+def test_sample_obligations():
+    creates = load_flows()["Contracts_Add_Obligations"].findall(NS + "recordCreates")
+    got = []
+    for element in creates:
+        values = {text(i, "field"): value(i, "value") for i in element.findall(NS + "inputAssignments")}
+        got.append((text(element, "name"), values.get("Name"), values.get("Party"), values.get("Description")))
+        check(f"{text(element, 'name')} belongs to the contract, starts with it and is Compliant",
+              (text(element, "object"), values.get("ReferenceObjectId"), values.get("StartDate"), values.get("Status")),
+              ("Obligation", "$Record.Id", "$Record.StartDate", "Compliant"))
+    check("the sample obligations are the five in OBLIGATIONS, word for word", sorted(got), sorted(OBLIGATIONS))
 
 
 def test_discount_is_not_copied():
