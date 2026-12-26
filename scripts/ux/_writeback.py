@@ -36,6 +36,7 @@ from scripts.ux._patch_ops import (
     REMOVED,
     PagePair,
     describe_patch,
+    put_into_patch,
     refresh_patch,
     reverse_patch,
 )
@@ -162,9 +163,18 @@ def _writeback_page(
         for patch in load_yaml(patch_file).get("patches", [])
     ]
 
+    failed: List[str] = []
+    # On the page as the org has it: a reversal takes its patch's items off
+    # wherever they are, and this would not see them any more.
+    for feature, patch in patches:
+        added = put_into_patch(root, patch, [p for _, p in patches if p is not patch], template_root)
+        if added:
+            failed.append(f"{feature}: {', '.join(sorted(added))} put into its region ({describe_patch(patch)})")
+            logger.error(f"    FAILED: the org moved or added {', '.join(sorted(added))} in a region "
+                         f"the {feature} patch adds")
+
     # Last-applied patch is reversed first.
     reversed_count = absent_count = 0
-    failed: List[str] = []
     for feature, patch in reversed(patches):
         result = reverse_patch(root, patch, template_root, logger)
         if result == REMOVED:
@@ -177,7 +187,7 @@ def _writeback_page(
             failed.append(f"{feature}: {describe_patch(patch)}")
             logger.error(
                 f"    FAILED to reverse {patch.get('type')} from "
-                f"{feature} — element not found in org XML"
+                f"{feature} — element moved, renamed or changed in the org"
             )
 
     logger.info(

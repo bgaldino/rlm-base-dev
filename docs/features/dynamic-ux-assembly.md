@@ -69,7 +69,7 @@ templates/
 │   │   ├── billing_ui/                 # 9 pages for the custom billing console (billing_ui=true; the Collections Dashboard page ships in unpackaged/post_billing_ui with its tab)
 │   │   ├── collections/                # 3 collections pages
 │   │   ├── constraints/                # RLM_Asset_Action_Source_Record_Page
-│   │   ├── payments/                   # 2 payments pages (payment, and the invoice page's payments override)
+│   │   ├── payments/                   # 2 payments pages (payment, and an invoice page that the billing tier's replaces)
 │   │   └── prm_pricing/                # 2 Channel Program record pages
 │   └── patches/                        # YAML patch files for additive/positional changes
 │       ├── approvals/                  # RLM_Quote_Record_Page
@@ -494,10 +494,48 @@ are applied with oversight.
 ### Patch YAML Auto-Update
 
 During writeback, the task also updates YAML patch files to reflect the current
-org state. For `insert_after_xml` patches, it uses a sync marker algorithm to
-locate where base content resumes after inserted patch content, then extracts
-the current patch XML from the org. Patches whose content no longer exists in
-the org are removed from the YAML file.
+org state. An `insert_after_xml` patch that holds page regions is looked up by
+their names, and its anchor moves to the region before them when the org removed
+the one it named. If the template lost that region while the patch's flag was off,
+the assembler warns and puts the patch's regions after the last one. If the tab set
+that shows them is gone too, they are on the page and nothing shows them. For any other
+`insert_after_xml` patch, it uses a sync marker algorithm to locate where base
+content resumes after inserted patch content, then extracts the current patch XML
+from the org. Patches whose content no longer exists in the org are removed from the
+YAML file.
+
+The write-back stops, and changes nothing, when it sees that an edit would mix the
+content of two features, or that a patch has no place for the edit. The log names the
+patch. The usual causes:
+
+- a component that an `add_component` patch adds was moved to another tab or section,
+  given a new identifier, or given a visibility rule
+- a component or field was moved out of a region that a patch adds
+- something already on the page was moved into a tab or section that a patch adds
+- something with regions of its own (tabs, an accordion, a field section, a column) was
+  put into such a tab or section
+
+Edit the patch file by hand then, or write back the other pages one at a time with
+`writeback --name <file> --apply`. An `add_component` entry cannot hold a visibility
+rule: take the rule off in the org.
+
+It does not see everything. After each write-back, read the diff of `templates/`, and
+compare the reassembled page with the page in the org:
+
+- An item from the template, or from a region that a patch adds, that was deleted and
+  added again counts as a new one. It is written where it now is: into the template, or
+  into the patch whose tab or section holds it.
+- The place of an `add_component` component in its tab or section is not written back.
+  When the item its entry names is gone, the component comes last.
+- An `add_facet_field` field goes back to its place in the patch, without a visibility
+  rule or a required or read-only setting the org gave it. The diff of `templates/` does
+  not show such a setting; only the comparison with the org's page does.
+- An `insert_after_xml` patch of single items (Order and Product pages) can lose an item
+  when the org moved it, or added, moved, changed or removed one beside it. The entry is
+  then removed or cut short: restore it from git.
+- After you restore or edit an entry, reassemble. A warning about an anchor means that
+  the entry's content is not on the page, or that its regions come last: give the entry a
+  new anchor.
 
 ### XML Serialization
 
@@ -732,5 +770,6 @@ python scripts/ux/ux_tool.py apply-drift --fail-on-drift
 
 A new patch **type** is one `PatchOp` entry in `FLEXIPAGE_OPS`
 (`scripts/ux/_patch_ops.py`): its apply, reverse, describe and refresh functions.
-Assembly, writeback and the patch-file refresh all dispatch through that table, so
-nothing else needs to change.
+Assembly, writeback and the patch-file refresh all dispatch through that table. A type
+that adds items also needs a line in `_patch_items` in the same file, so that writeback
+sees when the org moved one into another patch's tab or section.
