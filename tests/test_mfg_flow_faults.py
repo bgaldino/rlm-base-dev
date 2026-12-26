@@ -12,8 +12,13 @@ Rules, most of them broken before, none of which gives an error at deploy time:
   classes. Some losses are silent when the grant is missing: an order saved at a unit price of 0,
   a discounted quote's agreement saved at list price, entitlements saved without their
   contract. So the list is kept whole, at the level measured on an org.
-- A flow that creates a record or looks up a price takes the currency from the record it starts from,
-  as CURRENCY gives it. Without it the default currency of the user applies, with no error.
+- Where a flow names a currency, it is the one CURRENCY gives: of the record it starts from, except in
+  the service contract quote, which takes the default currency of the user. The test reads the
+  references. It cannot tell that a create or a lookup which names no currency needs one.
+- Nothing is saved, and no action runs, before a flow has checked that the quote lines are priced.
+- The values a refactoring could drop with no deploy error are in VALUES, and the lookup filters and
+  sorts that decide which records are used are in LOOKUPS.
+- A screen asks for a start date and a number of terms only when a product is sold for a term.
 - The error screens of the fulfillment step flow offer no Finish. Finishing the flow completes the
   step, so a Finish there completed it with no service contract. After a failed read there is no
   screen to go back to either, so that one has no footer.
@@ -62,7 +67,7 @@ FAULT_ROUTES = {
         "Copy_2_of_Safety_Handling_and_Compliance",
     "Contracts_Add_Obligations.Copy_2_of_Safety_Handling_and_Compliance": "Absorb_Obligation_Fault",
     "Create_Sales_Agreement_From_Quote.Get_Quote": "Sales_Agreement_Creation_Error",
-    "Create_Sales_Agreement_From_Quote.Get_Unpriced_Quote_Line": "Sales_Agreement_Creation_Error",
+    "Create_Sales_Agreement_From_Quote.Get_Unpriced_Quote_Lines": "Sales_Agreement_Creation_Error",
     "Create_Sales_Agreement_From_Quote.Get_Quote_Line_Items": "Sales_Agreement_Creation_Error",
     "Create_Sales_Agreement_From_Quote.defaultScheduleFrequency": "Sales_Agreement_Creation_Error",
     "Create_Sales_Agreement_From_Quote.Update_QuoteAccountId": "Sales_Agreement_Creation_Error",
@@ -86,6 +91,8 @@ FAULT_ROUTES = {
     "RCA_Create_Quote_From_Contract.get_contract_line_items": "Quote_Creation_Error",
     "RCA_Create_Quote_From_Contract.get_First_Contact_From_Account": "Quote_Creation_Error",
     "RCA_Create_Quote_From_Contract.get_Account": "Quote_Creation_Error",
+    "RCA_Create_Quote_From_Contract.Get_Term_Selling_Models": "Quote_Creation_Error",
+    "RCA_Create_Quote_From_Contract.Get_Term_Product": "Quote_Creation_Error",
     "RCA_Create_Quote_From_Contract.Create_Quote": "Quote_Creation_Error",
     "RCA_Create_Quote_From_Contract.open_Quote": "Open_Quote_Error",
     "RC_Create_Contract_From_Quote.GetQuoteLineItemsWithPrice": CONTRACT_READ_FAULT,
@@ -95,6 +102,8 @@ FAULT_ROUTES = {
     "RC_Create_Sales_Agreement_From_Contract.get_Contract": "Contract_Details_Error",
     "Sales_Agreement_Order_Execution.get_Sales_Agreement_details": "Order_Creation_Error",
     "Sales_Agreement_Order_Execution.get_SA_Product_Schedules": "Order_Creation_Error",
+    "Sales_Agreement_Order_Execution.Get_Term_Selling_Models": "Order_Creation_Error",
+    "Sales_Agreement_Order_Execution.Get_Term_Entry": "Order_Creation_Error",
     "Sales_Agreement_Order_Execution.create_Order": "Order_Creation_Error",
     "Sales_Agreement_Order_Execution.open_Order": "Open_Order_Error",
     "Service_Contract_Quoting.get_Assets": "Quote_Creation_Error",
@@ -120,6 +129,18 @@ AFTER_ROUTES = {
     "RCA_Create_Quote_From_Contract.add_QL_Items":
         "Were_Lines_Added (add_QL_Items.isSuccess EqualTo true: Pricing > open_Quote; "
         "else: Roll_Back_Quote > Quote_Line_Error)",
+    # The products are read before the first screen, which asks for a term only if one needs it.
+    "RCA_Create_Quote_From_Contract.each_Contract_Item":
+        "Has_Products (ContractProductIds IsEmpty false: Get_Term_Selling_Models; else: New_Quote > Create_Quote)",
+    "RCA_Create_Quote_From_Contract.each_Term_Selling_Model": "Get_Term_Product",
+    "RCA_Create_Quote_From_Contract.Get_Term_Product": "New_Quote > Create_Quote",
+    "RCA_Create_Quote_From_Contract.Create_Quote":
+        "Were_Products_Found (ContractProductIds IsEmpty false: add_QL_Items; else: Pricing > open_Quote)",
+    "Sales_Agreement_Order_Execution.each_Product_Schedule":
+        "Has_Schedules (ScheduleEntryIds IsEmpty false: Get_Term_Selling_Models; else: Select_Products > create_Order)",
+    "Sales_Agreement_Order_Execution.each_Term_Selling_Model": "Get_Term_Entry",
+    "Sales_Agreement_Order_Execution.Get_Term_Entry": "Select_Products > create_Order",
+    "Create_Sales_Agreement_From_Quote.Name_Unpriced_Lines": "Quote_Not_Priced_Error",
     "Create_Sales_Agreement_From_Quote.Create_Contract_w_agreement":
         "Was_Contract_Created (Create_Contract_w_agreement.isSuccess EqualTo true: Update_Contract_Id_on_Agreement; "
         "else: Loop_through_Quote_Products)",
@@ -156,6 +177,53 @@ CURRENCY = {
     "Sales_Agreement_Order_Execution": ["get_Sales_Agreement_details.CurrencyIsoCode"],
     "Service_Contract_Quoting": ["get_Running_User.DefaultCurrencyIsoCode"],
 }
+# For each lookup, the filters and sort that decide which records it gives. Without IsActive the
+# service contract quote takes an inactive price; without the sort the lines change order.
+LOOKUPS = {
+    "Create_Sales_Agreement_From_Quote.Get_Quote_Line_Items": ["QuoteId EqualTo recordId", "sort LineNumber Asc"],
+    "Create_Sales_Agreement_From_Quote.Get_Unpriced_Quote_Lines":
+        ["NetUnitPrice IsNull true", "QuoteId EqualTo recordId", "sort LineNumber Asc"],
+    "RCA_Create_Quote_From_Contract.Get_Term_Selling_Models": ["SellingModelType EqualTo TermDefined"],
+    "RCA_Create_Quote_From_Contract.Get_Term_Product":
+        ["IsDefault EqualTo true", "Product2Id In ContractProductIds", "ProductSellingModelId In TermSellingModelIds"],
+    "Sales_Agreement_Order_Execution.Get_Term_Selling_Models": ["SellingModelType EqualTo TermDefined"],
+    "Sales_Agreement_Order_Execution.Get_Term_Entry":
+        ["Id In ScheduleEntryIds", "ProductSellingModelId In TermSellingModelIds"],
+    "Service_Contract_Quoting.get_PB_Entry_for_Service_Contract":
+        ["CurrencyIsoCode EqualTo get_Running_User.DefaultCurrencyIsoCode", "IsActive EqualTo true",
+         "Pricebook2Id EqualTo SelectPricebook2.firstSelectedRow.Id",
+         "Product2Id EqualTo ServiceContracts.firstSelectedRow.Id"],
+}
+# What an element sets or passes on, by field or input name.
+VALUES = {
+    "Add_QuoteLineItem_to_Quote.Build_Quote_Line_Graph.numberOfTerms": "NumberOfTerms",
+    "Add_QuoteLineItem_to_Quote.Build_Quote_Line_Graph.productIds": "ProductIds",
+    "Add_QuoteLineItem_to_Quote.Build_Quote_Line_Graph.startDate": "StartDate",
+    "Contracts_Add_Obligations.Update_Contract_Fields.ContractTerm": "12.0",
+    # noContractTerm is never set, so this clears the term.
+    "RC_Create_Contract_From_Quote.Update_Contract_SalesAgreementId_Field.ContractTerm": "noContractTerm",
+    "RCA_Create_Quote_From_Contract.add_QL_Items.NumberOfTerms": "Number_of_Terms",
+    "RCA_Create_Quote_From_Contract.add_QL_Items.ProductIds": "ContractProductIds",
+    "RCA_Create_Quote_From_Contract.add_QL_Items.StartDate": "LineStartDate",
+    "Sales_Agreement_Order_Execution.create_Order.numberOfTerms": "Number_of_Terms",
+}
+# The decision in each flow that stops an unpriced quote, and where its outcomes go.
+PRICE_GATES = {
+    "Create_Sales_Agreement_From_Quote.Is_Quote_Priced":
+        "Is_Quote_Priced (Get_Unpriced_Quote_Lines IsEmpty true: Check_if_AccountId_Is_Null "
+        "(Get_Quote.QuoteAccountId IsNull true: Update_QuoteAccountId; else: Get_Quote_Line_Items); "
+        "else: Name_Unpriced_Lines)",
+    "Quote_to_ServiceContract.Is_Line_Priced":
+        "Is_Line_Priced (get_Svc_Contract_Parent_QL.NetUnitPrice IsNull true: Line_Not_Priced_Error; "
+        "else: get_Quote_Line_Entitlements)",
+}
+# The fields that appear only for a product sold for a term, and the lookup that finds one.
+TERM_FIELDS = {
+    "RCA_Create_Quote_From_Contract": ("Get_Term_Product.Id", ["Term_Text", "Line_Start_Date", "Number_of_Terms"]),
+    "Sales_Agreement_Order_Execution": ("Get_Term_Entry.Id", ["Term_Text", "Number_of_Terms"]),
+}
+APEX_CLASSES = ["RLM_MFG_OrderToServiceContract", "RLM_MFG_QuoteLineGraph", "RLM_MFG_SalesAgreementRLMOrder",
+                "RLM_MFG_ServiceContractQuote"]
 READ = {"Contract": ("SourceQuoteId",), "SalesAgreementProductSchedule": ("PlannedQuantity", "SalesPrice")}
 
 
@@ -256,12 +324,95 @@ def test_seller_field_access():
     for fields, level in ((EDIT, ("true", "true")), (READ, ("true", "false"))):
         for name in (f"{obj}.{f}" for obj, fs in fields.items() for f in fs):
             check(f"RLM_MFG_RCA grants {name} (readable, editable)", granted.get(name), level)
+    classes = sorted(text(e, "apexClass") for e in ET.parse(RCA).getroot().findall(NS + "classAccesses")
+                     if text(e, "enabled") == "true")
+    check("RLM_MFG_RCA gives access to the Apex classes of the flows", classes, APEX_CLASSES)
 
 
 def test_currency_is_carried():
     for flow, root in load_flows().items():
         used = [e.text for e in root.iter(NS + "elementReference") if (e.text or "").endswith("CurrencyIsoCode")]
         check(f"{flow} takes the currency from the record it starts from", used, CURRENCY.get(flow, []))
+
+
+def named(root, name):
+    return next((e for e in root if text(e, "name") == name), ET.Element("missing"))
+
+
+def test_error_screens_show_the_error():
+    for flow, root in load_flows().items():
+        screens = {text(s, "name"): s for s in root.findall(NS + "screens")}
+        formulas = {text(f, "name"): text(f, "expression") for f in root.findall(NS + "formulas")}
+        for element in root:
+            target = text(element, "faultConnector/targetReference")
+            for name in [n for n in screens if target and n in route(root, target)]:
+                shown = "".join(screens[name].itertext())
+                shown += "".join(e or "" for n, e in formulas.items() if "{!" + n + "}" in shown)
+                kept = any("$Flow.FaultMessage" in "".join(a.itertext()) for a in root.findall(NS + "assignments"))
+                check(f"{flow}.{text(element, 'name')}: the screen {name} shows the error",
+                      "$Flow.FaultMessage" in shown or (kept and "essage}" in shown), True)
+
+
+def test_lookups_and_values():
+    flows = load_flows()
+    for key, expected in LOOKUPS.items():
+        flow, name = key.split(".")
+        element = named(flows[flow], name)
+        got = sorted(f"{text(f, 'field')} {text(f, 'operator')} {value(f, 'value')}" for f in element.findall(NS + "filters"))
+        if text(element, "sortField"):
+            got.append(f"sort {text(element, 'sortField')} {text(element, 'sortOrder')}")
+        check(f"{key} uses the filters and sort in LOOKUPS", (text(element, "filterLogic"), got), ("and", expected))
+    for key, expected in VALUES.items():
+        flow, name, field = key.split(".")
+        got = [value(i, "value") for i in named(flows[flow], name) if field in (text(i, "field"), text(i, "name"))]
+        check(f"{key} is set as in VALUES", got, [expected])
+
+
+def test_discount_is_not_copied():
+    source = (FLOWS / "RLM_MFG_Create_Sales_Agreement_From_Quote.flow-meta.xml").read_text(encoding="utf-8")
+    check("the agreement flow does not write the discount: the net price already has it",
+          "DiscountPercentage" in source, False)
+
+
+def test_price_gates():
+    flows = load_flows()
+    for key, expected in PRICE_GATES.items():
+        flow, gate = key.split(".")
+        root = flows[flow]
+        check(f"{key} has the outcomes in PRICE_GATES", route(root, gate), expected)
+        reached, todo = set(), [text(root.find(NS + "start"), "connector/targetReference")]
+        while todo:
+            name = todo.pop()
+            if name in reached or name == gate or name is None:
+                continue
+            reached.add(name)
+            todo += [t.text for t in named(root, name).iter(NS + "targetReference")]
+        saves = [n for n in sorted(reached) if named(root, n).tag.removeprefix(NS) in
+                 ("recordCreates", "recordUpdates", "recordDeletes", "actionCalls", "subflows")]
+        check(f"{key}: nothing saves or acts before it", saves, [])
+
+
+def test_term_fields():
+    flows = load_flows()
+    for flow, (reference, names) in TERM_FIELDS.items():
+        fields = {text(f, "name"): f for f in flows[flow].iter(NS + "fields")}
+        for name in names:
+            field = fields.get(name, ET.Element("missing"))
+            shown = [(text(c, "leftValueReference"), text(c, "operator"), value(c, "rightValue"))
+                     for c in field.iter(NS + "conditions")]
+            check(f"{flow}: {name} shows only with a product sold for a term", shown, [(reference, "IsNull", "false")])
+            if text(field, "fieldType") == "InputField":
+                check(f"{flow}: {name} is required", text(field, "isRequired"), "true")
+        terms = fields.get("Number_of_Terms", ET.Element("missing"))
+        check(f"{flow}: the number of terms starts at 1", value(terms, "defaultValue"), "1.0")
+        # With no decimals the screen rounds 1.5 to 2 before the rule sees it.
+        check(f"{flow}: the number of terms takes decimals, so the rule can refuse them", text(terms, "scale"), "2")
+        check(f"{flow}: the number of terms is a whole number of 1 or more",
+              text(terms, "validationRule/formulaExpression"),
+              "AND({!Number_of_Terms} >= 1, FLOOR({!Number_of_Terms}) = {!Number_of_Terms})")
+    dates = {text(f, "name"): f for f in flows["RCA_Create_Quote_From_Contract"].iter(NS + "fields")}
+    check("the start date starts at today", value(dates.get("Line_Start_Date", ET.Element("missing")), "defaultValue"),
+          "$Flow.CurrentDate")
 
 
 def test_step_error_screen():
