@@ -3,7 +3,7 @@
 > **Auto-generated** by `scripts/ai/generate_cci_reference.py` from `cumulusci.yml`.  
 > Do not edit manually — re-run the script after changing `cumulusci.yml`.
 
-**307 tasks** across **8 groups**.
+**313 tasks** across **8 groups**.
 
 **Options** lists the defaults `cumulusci.yml` sets. Every option a task takes, and which are required: `cci task info <task>`.
 
@@ -152,7 +152,7 @@
 
 ## Data Management - Extract
 
-*26 task(s)*
+*27 task(s)*
 
 ### `export_bre_rule_library`
 
@@ -163,6 +163,18 @@
 **Options:**
 
 - `output_dir`: `datasets/bre/exports`
+
+---
+
+### `extract_mfg_aaf_data`
+
+**Description:** Extract mfg-aaf (manufacturing account forecast) from org to CSV. Output in datasets/sfdmu/extractions/mfg-aaf/<timestamp>. Runs post-process by default. Fails when there are no facts or one comes back without its category code.
+
+**Class:** `tasks.rlm_aaf_load.ExtractAAFData`
+
+**Options:**
+
+- `pathtoexportjson`: `datasets/sfdmu/mfg/en-US/mfg-aaf`
 
 ---
 
@@ -853,7 +865,7 @@
 
 ## Revenue Lifecycle Management
 
-*220 task(s)*
+*225 task(s)*
 
 ### `activate_agents`
 
@@ -1993,6 +2005,54 @@
 
 ---
 
+### `deploy_post_manufacturing_aaf_dim_source`
+
+**Description:** Deploy the forecast dimension source RLM_MFG_Category (unpackaged/post_manufacturing_aaf/dim_source) after deploy_post_manufacturing_aaf_fields and before the forecast set that names it
+
+**Class:** `cumulusci.tasks.salesforce.Deploy`
+
+**Options:**
+
+- `path`: `unpackaged/post_manufacturing_aaf/dim_source`
+
+---
+
+### `deploy_post_manufacturing_aaf_fields`
+
+**Description:** Deploy the three custom fields on Advanced Account Forecast Fact and the label of the forecast partner object (unpackaged/post_manufacturing_aaf/fields). Needs Advanced Account Forecasting on, which deploy_post_manufacturing_settings does
+
+**Class:** `cumulusci.tasks.salesforce.Deploy`
+
+**Options:**
+
+- `path`: `unpackaged/post_manufacturing_aaf/fields`
+
+---
+
+### `deploy_post_manufacturing_aaf_forecast_set`
+
+**Description:** Deploy the active forecast set RLM_MFG_CategoryForecastSet (unpackaged/post_manufacturing_aaf/forecast_set) after deploy_post_manufacturing_aaf_dim_source
+
+**Class:** `cumulusci.tasks.salesforce.Deploy`
+
+**Options:**
+
+- `path`: `unpackaged/post_manufacturing_aaf/forecast_set`
+
+---
+
+### `deploy_post_manufacturing_aaf_permissions`
+
+**Description:** Deploy the permission set RLM_MFG_AAF (unpackaged/post_manufacturing_aaf/permissions) after deploy_post_manufacturing_aaf_fields. Assign it before loading the forecast data
+
+**Class:** `cumulusci.tasks.salesforce.Deploy`
+
+**Options:**
+
+- `path`: `unpackaged/post_manufacturing_aaf/permissions`
+
+---
+
 ### `deploy_post_manufacturing_core`
 
 **Description:** Deploy the manufacturing fields, Apex, Sales Agreement setting, permission set (RLM_MFG_RCA) and permission set group (RLM_MFG_scratch) from unpackaged/post_manufacturing_core
@@ -2728,6 +2788,18 @@
 **Options:**
 
 - `pathtoexportjson`: `datasets/sfdmu/configurator-flow`
+
+---
+
+### `insert_mfg_aaf_data`
+
+**Description:** Insert the manufacturing account forecast data (mfg-aaf), then read back the account, the forecast partner and the facts and compare every value sent with the org. Run after insert_mfg_pcm_data and the deploy_post_manufacturing_aaf_* tasks. Stops before loading anything when the org lacks a product, category, forecast set or fiscal period that the data names, or has two accounts named Acme or two forecast partners named Acme Forecast.
+
+**Class:** `tasks.rlm_aaf_load.LoadAAFData`
+
+**Options:**
+
+- `pathtoexportjson`: `datasets/sfdmu/mfg/en-US/mfg-aaf`
 
 ---
 

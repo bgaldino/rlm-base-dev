@@ -68,6 +68,7 @@ rlm-base-dev/
 │   ├── post_guidedselling/     # Guided Selling metadata
 │   ├── post_integrations/      # Mock integrations: credentials, DRO integration providers
 │   ├── post_manufacturing/     # Manufacturing flows and quick actions (mfg_core flag); core_assets and tso_perms: no build step deploys them
+│   ├── post_manufacturing_aaf/ # Manufacturing account forecasting: fields, permission set, dimension, forecast set (mfg_aaf flag)
 │   ├── post_manufacturing_core/ # Manufacturing fields, Apex, permission set and group (mfg_core flag)
 │   ├── post_manufacturing_docgen/ # Manufacturing document templates: sales proposal and price contract (mfg_docgen flag)
 │   ├── post_manufacturing_settings/ # Manufacturing, Sales Agreement and Rebate settings, deployed first (mfg_core flag)
