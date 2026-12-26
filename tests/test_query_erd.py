@@ -49,7 +49,7 @@ def ask(tool, *args):
 
 
 def main():
-    h = Harness("query erd", expected=32)
+    h = Harness("query erd", expected=39)
     check = h.check
     with tempfile.TemporaryDirectory() as tmp:
         tmp = Path(tmp).resolve()
@@ -85,17 +85,23 @@ def main():
         # The data beside the tool wins, so a skill's copy never reads another folder's files.
         place(repo.parent, {**BASE, "objects": {"Beside": obj("Toys")}})
         check("data beside the tool is read before docs/erds/", "not found" not in ask(repo, "describe", "Beside")[1])
-        for label, files in (("no first file", (None, MORE)), ("no second file", (BASE, None)), ("a file that is not JSON", (BASE, "{")),
-                             ("a file with no metadata", ({"objects": {}}, MORE)), ("a file that is a list", ([], MORE)),
-                             ("links that are no records", ({**BASE, "relationships": ["x"]}, MORE)),
-                             ("a list where the objects belong", ({**BASE, "objects": []}, MORE)),
-                             ("an object in both files", (BASE, {**MORE, "objects": BASE["objects"]}))):
+        toy = BASE["objects"]["Toy"]
+        for label, base, more, name in (
+                ("no first file", None, MORE, ERD), ("no second file", BASE, None, CLM), ("not JSON", BASE, "{", CLM),
+                ("a list", [], MORE, ERD), ("no metadata", {"objects": BASE["objects"]}, MORE, ERD), ("empty", BASE, {}, CLM),
+                ("no object in it", BASE, {**MORE, "objects": {}}, CLM), ("a list of objects", {**BASE, "objects": ["Toy"]}, MORE, ERD),
+                ("an object that is a list", {**BASE, "objects": {"Toy": []}}, MORE, ERD),
+                ("fields that are a list", {**BASE, "objects": {"Toy": {**toy, "fields": ["Name"]}}}, MORE, ERD),
+                ("a field that is a text", {**BASE, "objects": {"Toy": {**toy, "fields": {"Name": "string"}}}}, MORE, ERD),
+                ("links that are no list", BASE, {**MORE, "relationships": "x"}, CLM), ("links that are numbers", BASE, {**MORE, "relationships": [1]}, CLM),
+                ("a link without its field", {**BASE, "relationships": [{"source": "Toy", "target": "Box"}]}, MORE, ERD),
+                ("an object in both files", BASE, {**MORE, "objects": BASE["objects"]}, CLM)):
             bare = tmp / label.replace(" ", "-") / "query_erd.py"
-            place(bare.parent, *files)
+            place(bare.parent, base, more)
             shutil.copy(TOOL, bare)
             code, out, err = ask(bare, "stats")
-            check(f"{label}: exit 2 with one message on stderr", code == 2 and not out and "cannot read the data" in err
-                  and "Traceback" not in err and len(err.splitlines()) == 1, out + err)
+            check(f"{label}: exit 2 with one message on stderr that names the file", code == 2 and not out and "cannot read the data" in err
+                  and name in err and (name == CLM or CLM not in err) and "Traceback" not in err and len(err.splitlines()) == 1, out + err)
     return h.finish()
 
 

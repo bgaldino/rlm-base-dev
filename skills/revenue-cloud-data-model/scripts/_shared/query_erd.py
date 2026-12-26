@@ -29,10 +29,28 @@ NAMES = ("erd-data.json", "contracts-erd-data.json")
 COMMANDS = {"describe": 1, "relationships": 1, "domain": 1, "path": 2, "search": 1, "stats": 0}
 
 
+def load_file(path):
+    """One data file. A ValueError names it when it is not JSON or has not the shape that the commands rely on."""
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except ValueError as exc:
+        raise ValueError(f"{path} is not JSON: {exc}") from None
+
+    def table(value):
+        return isinstance(value, dict) and all(isinstance(row, dict) for row in value.values())
+
+    links = data.get("relationships", []) if isinstance(data, dict) else None
+    if not (isinstance(links, list) and all(isinstance(r, dict) and {"source", "target", "field"} <= set(r) for r in links)
+            and isinstance(data.get("metadata"), dict) and data.get("objects") and table(data["objects"])
+            and all(table(obj.get("fields", {})) for obj in data["objects"].values())):
+        raise ValueError(f"{path} does not hold objects with their fields and relationships")
+    return data
+
+
 def load_erd():
     """The two data files as one."""
     folder = HERE if (HERE / NAMES[0]).exists() else HERE.parents[1] / "docs" / "erds"
-    erd, clm = (json.loads((folder / name).read_text(encoding="utf-8")) for name in NAMES)
+    erd, clm = (load_file(folder / name) for name in NAMES)
     collisions = set(erd.get("objects", {})) & set(clm.get("objects", {}))
     if collisions:
         raise ValueError(f"contracts-erd-data.json repeats objects of erd-data.json: {sorted(collisions)}")
@@ -338,8 +356,8 @@ def main(argv=None):
         parser.error(f"{command} needs {COMMANDS[command]} name(s) after it")
     try:
         erd = load_erd()
-    except (OSError, ValueError, LookupError, TypeError, AttributeError) as exc:  # not there, not JSON, or not this data
-        print(f"query_erd: cannot read the data: {type(exc).__name__}: {exc}", file=sys.stderr)
+    except (OSError, ValueError) as exc:
+        print(f"query_erd: cannot read the data: {exc}", file=sys.stderr)
         return 2
 
     if command == "describe":
