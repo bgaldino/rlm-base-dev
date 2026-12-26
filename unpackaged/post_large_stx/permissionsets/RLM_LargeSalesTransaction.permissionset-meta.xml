@@ -12,6 +12,14 @@
         <apexClass>RLM_SetUpQuoteLinePreview</apexClass>
         <enabled>true</enabled>
     </classAccesses>
+    <classAccesses>
+        <apexClass>DemoInvocableAction</apexClass>
+        <enabled>true</enabled>
+    </classAccesses>
+    <classAccesses>
+        <apexClass>RLM_FavoriteService</apexClass>
+        <enabled>true</enabled>
+    </classAccesses>
     <!-- Object CRUD the feature exercises in user mode (WITH USER_MODE / as user).
          Non-permissionable fields (Status, Name, lookups, Quantity, UnitPrice…)
          are governed by these object grants; only permissionable fields get FLS.
@@ -162,6 +170,17 @@
         <object>TransactionProcessingType</object>
         <viewAllRecords>false</viewAllRecords>
     </objectPermissions>
+    <objectPermissions>
+        <!-- Transient state for one exact Add Products request; the Favorite run reads, writes and
+             deletes it as the running user. -->
+        <allowCreate>true</allowCreate>
+        <allowDelete>true</allowDelete>
+        <allowEdit>true</allowEdit>
+        <allowRead>true</allowRead>
+        <modifyAllRecords>false</modifyAllRecords>
+        <object>Add_Products_Run__c</object>
+        <viewAllRecords>false</viewAllRecords>
+    </objectPermissions>
     <fieldPermissions>
         <editable>true</editable>
         <field>Order.IsLargeDeal</field>
@@ -293,6 +312,21 @@
              toggling org-wide UI behavior is an admin/setup concern, so keep it read-only here. -->
         <editable>false</editable>
         <field>RLM_Set_Up_Quote_Settings__c.RLM_Show_Product_Set_Selector__c</field>
+        <readable>true</readable>
+    </fieldPermissions>
+    <fieldPermissions>
+        <editable>true</editable>
+        <field>Add_Products_Run__c.Last_Error__c</field>
+        <readable>true</readable>
+    </fieldPermissions>
+    <fieldPermissions>
+        <editable>true</editable>
+        <field>Add_Products_Run__c.State_JSON__c</field>
+        <readable>true</readable>
+    </fieldPermissions>
+    <fieldPermissions>
+        <editable>true</editable>
+        <field>Add_Products_Run__c.Status__c</field>
         <readable>true</readable>
     </fieldPermissions>
     <hasActivationRequired>false</hasActivationRequired>
