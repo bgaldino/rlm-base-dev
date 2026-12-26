@@ -486,7 +486,9 @@ python scripts/ai/check_sfdmu_layering.py --list   # also print every shared and
   because the load never sends the column, is listed in `KNOWN_UNRESOLVED_LOOKUPS`.
 - **`parent-key`:** a parent whose composite key has only relationship fields, with a child in the same
   pass that lacks one of those relationships. SFDMU 5.8.0 can't query that child (upstream #1218) and the
-  load stops. It covers standard parent objects only. The object's relationships come from the plan and from `docs/erds/erd-data.json`.
+  load stops. It covers standard parent objects only. A child's relationships are those its query and key name
+  (its CSV headers too for a multiselect query), those `docs/erds/erd-data.json` lists for its object, and,
+  where that file is silent (an object it lacks, a custom `__r`), those its CSV headers name.
 - **`shared`:** a field of a record two shapes write with different values, so the last load
   wins. Each plan's last pass and `sourceRecordsFilter` are taken into account. The known ones
   are in `KNOWN_SHARED_CONFLICTS`, one per record, field and pair of shapes that disagree, with
