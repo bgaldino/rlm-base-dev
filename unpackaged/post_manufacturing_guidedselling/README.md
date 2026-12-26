@@ -22,7 +22,7 @@ With product search on, these things change for every product in the org, not on
 
 ## Deploy
 
-The `mfg_guidedselling` flag, off by default, runs the last four steps of `prepare_guidedselling`:
+The `mfg_guidedselling` flag, off by default, runs steps 6 to 9 of `prepare_guidedselling`:
 
 1. `deploy_post_manufacturing_guidedselling` deploys this bundle.
 2. `RLM_MFG_Guided_Selling` is assigned to the running user, who needs it to load the fields. Nobody else gets it, as with QuantumBit's `RLM_Guided_Selling`, and a seller does not need it: the search finds the products without the seller's having access to the fields.

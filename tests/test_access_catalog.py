@@ -998,12 +998,13 @@ class ShippedSetsTest(unittest.TestCase):
         steps = list(self._build_steps())
         at = {name: [i for i, (task, _, _) in enumerate(steps) if task == name]
               for name in ("deploy_post_guidedselling", "deploy_post_guidedselling_access",
+                           "deploy_post_manufacturing_guidedselling",
                            "create_personas_sales_rep_user", "grant_guided_selling_access")}
-        self.assertEqual([len(v) for v in at.values()], [1, 1, 1, 1])
+        self.assertEqual([len(v) for v in at.values()], [1] * 5)
         step, shipped = at["grant_guided_selling_access"][0], at["deploy_post_guidedselling_access"][0]
         self.assertLess(max(shipped, *at["create_personas_sales_rep_user"]), step)
         # The scripts first: the org refuses a rule on a value that no script in it has yet.
-        self.assertLess(at["deploy_post_guidedselling"][0], shipped)
+        self.assertLess(max(at["deploy_post_guidedselling"] + at["deploy_post_manufacturing_guidedselling"]), shipped)
         given = {}
         for i, (task, options, _) in enumerate(steps):
             own = (self.cci["tasks"].get(task) or {}).get("options") or {}
@@ -1023,6 +1024,7 @@ class ShippedSetsTest(unittest.TestCase):
             self.assertEqual(runs(step, flags), all(flags[n] for n in needed), flags)
             if runs(step, flags):
                 self.assertTrue(runs(shipped, flags), flags)
+            self.assertEqual(runs(shipped, flags), flags["guidedselling"], flags)
             if runs(shipped, flags):
                 self.assertTrue(runs(at["deploy_post_guidedselling"][0], flags), flags)
 

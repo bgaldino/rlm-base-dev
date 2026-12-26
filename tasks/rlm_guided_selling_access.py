@@ -69,7 +69,7 @@ class GrantGuidedSellingAccess(AssignOrgAccess):
             alias = f"{alias} ({user_id})" if alias in shared else alias
             before = self._holds(parts, user_id)
             if absent:
-                self._leave_out(alias, f"the org does not have {', '.join(absent)}", before)
+                self._leave_out(alias, f"the org does not have {', '.join(absent)}", before, "Once the org has it")
                 continue
             lacking = [p for p in parts if p not in before]
             if not lacking:
@@ -102,10 +102,10 @@ class GrantGuidedSellingAccess(AssignOrgAccess):
             raise TaskOptionsError(f"{option} is required")
         return value
 
-    def _leave_out(self, alias, why, held):
+    def _leave_out(self, alias, why, held, then="With a seat free"):
         kept = f" What the user already had, and keeps: {', '.join(p['name'] for p in held)}." if held else ""
         self.logger.warning(f"Guided selling is left out for {alias}: {why}. Nothing was assigned.{kept} "
-                            "Free a seat or add the license, and run this task again.")
+                            f"{then}, run this task again.")
         self.return_values["left_out"].append(alias)
 
     # --- the org ---
