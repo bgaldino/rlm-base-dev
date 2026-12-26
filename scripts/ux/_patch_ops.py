@@ -308,13 +308,15 @@ def refresh_insert_action(patch: Patch, page: PagePair) -> Optional[Patch]:
     org_items: Dict[str, ET.Element] = {item_value(item): item for item in items}
     if anchor and vlist is not None and anchor not in org_items:
         # The org dropped the anchor: re-anchor after the nearest action before
-        # the first inserted one that the patch does not own.
+        # the first inserted one that the patch does not own. One of the template's
+        # own comes first: another patch's can be missing in a build, or added later.
         values = [item_value(item) for item in items]
         first = min(i for i, v in enumerate(values) if v in names)
         preceding = [v for v in values[:first] if v and v not in names]
         if not preceding:
             return patch  # nothing to anchor to; diff reports the drift
-        patch = {**patch, "after": preceding[-1]}
+        own = set(_all_values(page.base_root, "actionNames"))
+        patch = {**patch, "after": ([v for v in preceding if v in own] or preceding)[-1]}
     refreshed = []
     for action in actions:
         name = _action_name(action)
@@ -711,7 +713,7 @@ def _reverse_add_component(root, patch, template_root, logger) -> str:
 
 def _refresh_add_component(patch: Patch, page: PagePair) -> Optional[Patch]:
     """Drop the patch if the component is gone; otherwise carry the org's
-    property values, when they are all plain name/value pairs the patch can hold."""
+    plain name/value properties."""
     identifier = _patch_identifier(patch)
     ci = next(
         (ci for ci in page.org_root.iter(f"{SF_NS_TAG}componentInstance")
@@ -723,12 +725,92 @@ def _refresh_add_component(patch: Patch, page: PagePair) -> Optional[Patch]:
     org_props = {}
     for prop in findall_elem(ci, "componentInstanceProperties"):
         if find_elem(prop, "valueList") is not None:
-            return patch  # structured property: not representable in the patch
+            continue  # an add_component_property patch holds it, or _reverse_add_component had failed
         org_props[child_text(prop, "name")] = child_text(prop, "value") or ""
     old_props = {k: "" if v is None else str(v) for k, v in patch.get("properties", {}).items()}
     if org_props == old_props:
         return patch
     return {**patch, "properties": org_props}
+
+
+# ---------------------------------------------------------------------------
+# add_component_property
+# ---------------------------------------------------------------------------
+
+
+def _component(root: Optional[ET.Element], patch: Patch) -> Optional[ET.Element]:
+    """The page's component an add_component_property patch names; None if absent."""
+    return next((ci for ci in (root.iter(f"{SF_NS_TAG}componentInstance") if root is not None else ())
+                 if child_text(ci, "identifier") == patch.get("component_identifier")), None)
+
+
+def _component_property(ci: Optional[ET.Element], patch: Patch) -> Optional[ET.Element]:
+    return next((prop for prop in (findall_elem(ci, "componentInstanceProperties") if ci is not None else ())
+                 if child_text(prop, "name") == patch.get("property")), None)
+
+
+def _apply_add_component_property(root: ET.Element, patch: Patch, logger) -> None:
+    """Give a component a list property it does not have, in name order: an org returns them so, and an
+    unchanged one then shows no drift. The patch owns the whole property: one the component already has
+    is left alone, with a warning unless it is the same."""
+    if not all(patch.get(key) for key in ("component_identifier", "property", "values")):
+        raise UxError(f"add_component_property patch missing 'component_identifier', 'property' or 'values': {patch}")
+    if not isinstance(patch["values"], list):  # a dash left out: each letter would become a value
+        raise UxError(f"add_component_property patch needs a list of 'values': {patch}")
+    ci = _component(root, patch)
+    if ci is None:
+        logger.warning(f"add_component_property: component '{patch['component_identifier']}' not found")
+        return
+    existing = _component_property(ci, patch)
+    if existing is not None:
+        vlist = find_elem(existing, "valueList")
+        if vlist is None or list_values(vlist) != patch["values"]:
+            logger.warning(f"add_component_property: '{patch['component_identifier']}' already has '{patch['property']}'")
+        return
+    prop = make_elem("componentInstanceProperties")
+    sub_elem(prop, "name", patch["property"])
+    vlist = sub_elem(prop, "valueList")
+    for value in patch["values"]:
+        vlist.append(make_value_item(value))
+    names = [child_text(p, "name") or "" for p in findall_elem(ci, "componentInstanceProperties")]
+    ci.insert(next((i for i, name in enumerate(names) if name > patch["property"]), len(names)), prop)
+
+
+def _reverse_add_component_property(root, patch, template_root, logger) -> str:
+    """Take the property off, whatever its values: _refresh_add_component_property keeps the org's. One
+    the template has itself stays: the patch did not add it. It FAILS where the org's property cannot go
+    back into the patch, or its component was renamed; a deleted component is ABSENT."""
+    ci, own = _component(root, patch), _component(template_root, patch)
+    if ci is None:
+        if own is None:
+            return ABSENT
+        name = child_text(own, "componentName")
+        left, had = (sum(child_text(c, "componentName") == name for c in tree.iter(f"{SF_NS_TAG}componentInstance"))
+                     for tree in (root, template_root))
+        return ABSENT if left < had else FAILED
+    if _component_property(own, patch) is not None:
+        return ABSENT
+    prop = _component_property(ci, patch)
+    if prop is None:
+        return ABSENT
+    vlist = find_elem(prop, "valueList")
+    if vlist is None or any(len(item) != 1 for item in value_items(vlist)):
+        return FAILED  # a single value, or a value with a visibility rule
+    ci.remove(prop)
+    return REMOVED
+
+
+def _refresh_add_component_property(patch: Patch, page: PagePair) -> Optional[Patch]:
+    """Carry the org's values; drop the patch when the org has no such property, or an empty one. A
+    property the template has itself is the template's to change, so the patch stays as it is."""
+    if _component_property(_component(page.base_root, patch), patch) is not None:
+        return patch
+    prop = _component_property(_component(page.org_root, patch), patch)
+    vlist = find_elem(prop, "valueList") if prop is not None else None
+    values = list_values(vlist) if vlist is not None else []
+    if not values:
+        return None
+    return patch if values == patch["values"] else {**patch, "values": values}
 
 
 # ---------------------------------------------------------------------------
@@ -1158,6 +1240,11 @@ FLEXIPAGE_OPS: Dict[str, PatchOp] = {
     "add_component": PatchOp(
         _apply_add_component, _reverse_add_component,
         lambda p: f"add component: {p.get('component', '?')}", _refresh_add_component,
+    ),
+    "add_component_property": PatchOp(
+        _apply_add_component_property, _reverse_add_component_property,
+        lambda p: f"add property {p.get('property', '?')} to {p.get('component_identifier', '?')}",
+        _refresh_add_component_property,
     ),
     "insert_after_xml": PatchOp(
         _apply_insert_after_xml, _reverse_insert_after_xml,

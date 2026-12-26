@@ -8,7 +8,8 @@ Deploying is a separate step (``scripts/ux/_deploy.py``).
 
 Supported metadata types:
   flexipages   — patch-based XML assembly (insert_action, add_display_field,
-                  add_facet_field, add_component, raw insert_after_xml)
+                  add_sales_txn_line_editor_field, add_facet_field, add_component,
+                  add_component_property, raw insert_after_xml)
   layouts      — copy base + conditional overrides (billing, constraints)
   applications — copy from versioned templates based on active features
   profiles     — strip-and-build: base grants + feature layout patches
@@ -548,8 +549,24 @@ class UxAssembler:
                 changed = True
         return changed
 
+    def _add_app_tab(self, app_root: ET.Element, elem: ET.Element, app_name: str, patch_file: Path) -> Optional[str]:
+        """Add a patch's ``<tabs>`` to an app: after the tab its ``after`` attribute names, else after
+        the last one. The tab's name, or None when the app already has it. A tab named in ``after``
+        that the app lacks is an error, so the tab cannot land in an unexpected place unseen."""
+        tab = (elem.text or "").strip()
+        existing = app_root.findall(f"{SF_NS_TAG}tabs")
+        names = [(t.text or "").strip() for t in existing]
+        if tab in names:
+            return None
+        after = elem.get("after")
+        if not existing or (after and after not in names):
+            raise UxError(f"{patch_file}: {app_name} has no <tabs> {after or ''} to add {tab} after.")
+        anchor = existing[names.index(after)] if after else existing[-1]
+        app_root.insert(list(app_root).index(anchor) + 1, make_elem("tabs", tab))
+        return tab
+
     def _apply_app_action_overrides_patch(self, app_dest: Path, patch_file: Path) -> None:
-        """Merge a patch file's <actionOverrides>, and any <brand> values, into the assembled app XML.
+        """Merge a patch file's <actionOverrides>, <tabs> and any <brand> values into the assembled app XML.
 
         The patch file contains bare elements (no root wrapper beyond the XML declaration and
         an optional comment); any element of another kind is an error. After merging, all
@@ -568,9 +585,12 @@ class UxAssembler:
         wrapped = f"<root xmlns=\"{SF_NS}\">{raw_stripped}</root>"
         patch_root = ET.fromstring(wrapped)
         for elem in patch_root:
-            if local_tag(elem) not in ("actionOverrides", "brand"):
-                raise UxError(f"{patch_file}: <{local_tag(elem)}> is not an action override or a brand; only those are merged.")
+            if local_tag(elem) not in ("actionOverrides", "brand", "tabs"):
+                raise UxError(
+                    f"{patch_file}: <{local_tag(elem)}> is not an action override, a tab or a brand; only those are merged.")
         branded = self._apply_app_brand_patch(app_root, patch_root, patch_file)
+        tabs = [t for t in (self._add_app_tab(app_root, elem, app_dest.name, patch_file)
+                            for elem in patch_root.findall(f"{SF_NS_TAG}tabs")) if t]
 
         # Collect existing actionOverrides keys to avoid duplicates
         existing_keys = set()
@@ -589,7 +609,7 @@ class UxAssembler:
                 existing_keys.add((sobjtype, ff))
                 added += 1
 
-        if added == 0 and not branded:
+        if added == 0 and not branded and not tabs:
             return
 
         # Re-sort all actionOverrides by (pageOrSobjectType, formFactor)
@@ -621,13 +641,14 @@ class UxAssembler:
 
         ET.indent(app_tree, space="    ")
         app_tree.write(app_dest, encoding="utf-8", xml_declaration=True, default_namespace=SF_NS)
-        self.logger.debug(f"  [app patch] {patch_file.name}: +{added} actionOverride(s){', brand' if branded else ''}")
+        self.logger.debug(f"  [app patch] {patch_file.name}: +{added} actionOverride(s){', brand' if branded else ''}"
+                          f"{', tabs: ' + ', '.join(tabs) if tabs else ''}")
 
     def _apply_app_nav_patch(self, app_dest: Path, patch_file: Path) -> List[str]:
         """Add the ``<tabs>`` and console ``<mappings>`` of a patch file to an assembled app.
 
         The patch holds bare ``<tabs>`` and ``<mappings>`` elements (no root wrapper beyond the
-        XML declaration and comments). A tab is added after the app's last ``<tabs>``; a mapping
+        XML declaration and comments). A tab is added where ``_add_app_tab`` puts it; a mapping
         goes into ``<workspaceConfig>`` in the platform's order (by tab name, case-sensitive), so
         a retrieve of the deployed app diffs clean. Entries the app already has are skipped, so
         a rerun changes nothing. Returns the tabs added. Any other element is an error: this
@@ -645,17 +666,10 @@ class UxAssembler:
         for elem in list(patch_root):
             kind = local_tag(elem)
             if kind == "tabs":
-                tab = (elem.text or "").strip()
-                existing = app_root.findall(f"{SF_NS_TAG}tabs")
-                if tab in {(t.text or "").strip() for t in existing}:
-                    continue
-                if existing:
-                    index = list(app_root).index(existing[-1]) + 1
-                else:
-                    raise UxError(f"{patch_file}: {app_dest.name} has no <tabs> to add {tab} after.")
-                app_root.insert(index, make_elem("tabs", tab))
-                added_tabs.append(tab)
-                changed = True
+                tab = self._add_app_tab(app_root, elem, app_dest.name, patch_file)
+                if tab:
+                    added_tabs.append(tab)
+                    changed = True
             elif kind == "mappings":
                 tab = (elem.findtext(f"{SF_NS_TAG}tab") or "").strip()
                 config = app_root.find(f"{SF_NS_TAG}workspaceConfig")
@@ -719,18 +733,17 @@ class UxAssembler:
 
                 # Apply feature-conditional patches (APP_PATCH_ORDER).
                 # Patch files live in templates/applications/patches/{feature}/RLM_Revenue_Cloud.patch.xml
-                # and contain bare <actionOverrides> and <brand> elements (no root wrapper).
-                # TSO template already contains all overrides; patches only run for non-TSO builds.
+                # and contain bare <actionOverrides>, <tabs> and <brand> elements (no root wrapper).
+                # A gate with !tso keeps its patch off the TSO version of the app.
                 patches_applied = []
-                if not features.get("tso"):
-                    for gate, pf in APP_PATCH_ORDER:
-                        if not gate_enabled(gate, features):
-                            continue
-                        patch_file = app_base / "patches" / pf / rev_cloud_name.replace(".app-meta.xml", ".patch.xml")
-                        if not patch_file.exists():
-                            continue
-                        self._apply_app_action_overrides_patch(dest, patch_file)
-                        patches_applied.append(pf)
+                for gate, pf in APP_PATCH_ORDER:
+                    if not gate_enabled(gate, features):
+                        continue
+                    patch_file = app_base / "patches" / pf / rev_cloud_name.replace(".app-meta.xml", ".patch.xml")
+                    if not patch_file.exists():
+                        continue
+                    self._apply_app_action_overrides_patch(dest, patch_file)
+                    patches_applied.append(pf)
 
                 assembled.append(
                     {
