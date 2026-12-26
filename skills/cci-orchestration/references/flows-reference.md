@@ -58,7 +58,7 @@ Run all QB data extract tasks (org → CSV). Use --org to specify source org.
 
 ### `run_mfg_idempotency_tests`
 
-Run the manufacturing data idempotency tests (load twice, assert no new records): mfg-pcm, mfg-pricing, mfg-tax, mfg-billing, mfg-dro, mfg-rebates and mfg-guidedselling-products. Use --org to specify an org that holds the manufacturing data. Steps 3 to 8 run only with the flags that load their plans, so set the flags the org was built with. Step 5 sets the filtered ledger rules Active again after the billing test; if that test fails, the flow stops before it, so run activate_ledger_rule_filters by hand. mfg-aaf has no test yet.
+Run the manufacturing data idempotency tests (load twice, assert no new records): mfg-pcm, mfg-pricing, mfg-tax, mfg-billing, mfg-dro, mfg-rebates, mfg-guidedselling-products and mfg-aaf. Use --org to specify an org that holds the manufacturing data. Steps 3 to 9 run only with the flags that load their plans, so set the flags the org was built with. Step 5 sets the filtered ledger rules Active again after the billing test; if that test fails, the flow stops before it, so run activate_ledger_rule_filters by hand.
 
 **Steps:**
 
@@ -70,6 +70,7 @@ Run the manufacturing data idempotency tests (load twice, assert no new records)
 6. **task** `test_mfg_dro_idempotency`  `when: project_config.project__custom__dro and project_config.project__custom__mfg`
 7. **task** `test_mfg_rebates_idempotency`  `when: project_config.project__custom__mfg_rebates`
 8. **task** `test_mfg_guidedselling_products_idempotency`  `when: project_config.project__custom__mfg_guidedselling`
+9. **task** `test_mfg_aaf_idempotency`  `when: project_config.project__custom__mfg_aaf and project_config.project__custom__mfg`
 
 ---
 

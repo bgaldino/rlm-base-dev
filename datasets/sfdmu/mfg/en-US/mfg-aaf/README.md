@@ -142,6 +142,12 @@ A reload matches the partner on its name and each fact on its five-part key. It 
 org, it kept every record and Id, left a partner and a fact made by hand untouched, and put an amount changed by hand back to
 the plan's value. Loaded again with nothing changed, it updated no record in any quarter (264, 2026-12-25).
 
+`test_mfg_aaf_idempotency` checks a reload. It runs the load of `insert_mfg_aaf_data` twice, and passes when the second load recognised
+the facts of the first by their figures and the account, the partner and every fact kept their Ids and quarters. It writes to the
+org, as any reload does. On an org without the forecast it loads it, and `last_orders_quarter` then picks the quarter of the first
+load only. With a quarter other than the current one, the test shows that the second load follows the facts and not the date. A plan of
+your own that loads only with `file` gets it for both loads.
+
 A partner of your own named `Acme Forecast` would be taken as the plan's. If two have that name, the task
 stops before it loads anything: SFDMU alone moved every fact of the plan to the second one, and deleting that partner deleted
 the facts (264, 2026-12-25).
