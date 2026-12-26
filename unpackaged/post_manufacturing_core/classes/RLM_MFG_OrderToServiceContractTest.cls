@@ -3,9 +3,16 @@ private class RLM_MFG_OrderToServiceContractTest {
 
     // Builds an order + quote with `parentCount` covered-asset service-contract parent
     // lines. Child/bundle quote lines are not created here because
-    // QuoteLineItem.ParentQuoteLineItemId is not writeable from Apex — the maintenance
-    // expansion logic is covered directly via copiesForChild() instead.
+    // QuoteLineItem.ParentQuoteLineItemId is not writeable from Apex: tests that need them
+    // build them in memory with fakeChild().
     private static Id buildScenario(Integer parentCount) {
+        return buildScenario(parentCount, null);
+    }
+
+    // With a currency, every record that the platform or an automation of this repository keeps in
+    // step (account, opportunity, quote, order) is created in it, and the product also gets an entry
+    // in it. The entry in the default currency stays, as the one that must not be taken.
+    private static Id buildScenario(Integer parentCount, String currencyCode) {
         Account acct = new Account(
             Name = 'Test Account',
             BillingStreet = '1 Market St', BillingCity = 'San Francisco',
@@ -13,7 +20,7 @@ private class RLM_MFG_OrderToServiceContractTest {
             ShippingStreet = '1 Market St', ShippingCity = 'San Francisco',
             ShippingState = 'CA', ShippingPostalCode = '94105', ShippingCountry = 'US'
         );
-        insert acct;
+        insert inCurrency(acct, currencyCode);
 
         Contact con = new Contact(LastName = 'Tester', AccountId = acct.Id);
         insert con;
@@ -26,20 +33,26 @@ private class RLM_MFG_OrderToServiceContractTest {
         PricebookEntry scPbe = new PricebookEntry(
             Pricebook2Id = stdPbId, Product2Id = scProd.Id, UnitPrice = 100, IsActive = true);
         insert scPbe;
+        if (currencyCode != null) {
+            scPbe = new PricebookEntry(
+                Pricebook2Id = stdPbId, Product2Id = scProd.Id, UnitPrice = 90, IsActive = true);
+            insert inCurrency(scPbe, currencyCode);
+        }
 
         Opportunity opp = new Opportunity(
             Name = 'Test Opp', StageName = 'Prospecting',
             CloseDate = Date.today().addDays(30), AccountId = acct.Id, Pricebook2Id = stdPbId);
-        insert opp;
+        insert inCurrency(opp, currencyCode);
 
         Quote qt = new Quote(
-            Name = 'Test Quote', OpportunityId = opp.Id, Pricebook2Id = stdPbId, ContactId = con.Id);
-        insert qt;
+            Name = 'Test Quote', OpportunityId = opp.Id, Pricebook2Id = stdPbId, ContactId = con.Id,
+            Status = 'Draft');
+        insert inCurrency(qt, currencyCode);
 
         Order ord = new Order(
             AccountId = acct.Id, QuoteId = qt.Id, Pricebook2Id = stdPbId,
             EffectiveDate = Date.today(), Status = 'Draft');
-        insert ord;
+        insert inCurrency(ord, currencyCode);
 
         if (parentCount > 0) {
             List<Asset> assets = new List<Asset>();
@@ -62,6 +75,13 @@ private class RLM_MFG_OrderToServiceContractTest {
         return ord.Id;
     }
 
+    private static SObject inCurrency(SObject record, String currencyCode) {
+        if (currencyCode != null) {
+            record.put('CurrencyIsoCode', currencyCode);
+        }
+        return record;
+    }
+
     private static RLM_MFG_OrderToServiceContract.Request makeRequest(Id orderId) {
         RLM_MFG_OrderToServiceContract.Request req = new RLM_MFG_OrderToServiceContract.Request();
         req.orderId = orderId;
@@ -75,6 +95,26 @@ private class RLM_MFG_OrderToServiceContractTest {
             'Quantity' => qty
         };
         return (QuoteLineItem) JSON.deserialize(JSON.serialize(m), QuoteLineItem.class);
+    }
+
+    // A child line with the dates an entitlement takes from it. Null dates stay null.
+    private static QuoteLineItem fakeChild(String productName, Decimal qty, Date startDate, Date endDate) {
+        QuoteLineItem child = fakeChild(productName, qty);
+        child.StartDate = startDate;
+        child.EndDate = endDate;
+        return child;
+    }
+
+    // The order's own quote lines, as the class reads them, with the net unit price that only
+    // pricing can write. The records stay unpriced; only the copies in memory carry a price.
+    private static List<QuoteLineItem> pricedLines(Id quoteId, List<Decimal> netUnitPrices) {
+        List<QuoteLineItem> priced = new List<QuoteLineItem>();
+        for (QuoteLineItem line : RLM_MFG_OrderToServiceContract.loadParentLines(quoteId)) {
+            Map<String, Object> m = (Map<String, Object>) JSON.deserializeUntyped(JSON.serialize(line));
+            m.put('NetUnitPrice', netUnitPrices[priced.size()]);
+            priced.add((QuoteLineItem) JSON.deserialize(JSON.serialize(m), QuoteLineItem.class));
+        }
+        return priced;
     }
 
     // Runs the action for one order and returns the message of the class's own exception,
@@ -95,11 +135,270 @@ private class RLM_MFG_OrderToServiceContractTest {
         Assert.areEqual(0, [SELECT COUNT() FROM ContractLineItem], 'No contract line item is created');
     }
 
-    // Apex cannot write QuoteLineItem.NetUnitPrice and nothing prices these quotes, so every
-    // line buildScenario() inserts is unpriced. These tests therefore cover only the refusal.
-    // No Apex test here covers successful creation: that needs a priced quote on an org, checked
-    // by hand. The lines do carry a UnitPrice, so the tests also show that the action does not
-    // fall back to it.
+    // Apex cannot write QuoteLineItem.NetUnitPrice, and nothing prices the quotes that
+    // buildScenario() inserts. So the tests of a created contract give the class copies of the
+    // lines that carry a net unit price in memory (pricedLines), and everything after that is real:
+    // the price book entry lookup, the inserts and the result. The tests of a refused line call the
+    // action itself. The lines do carry a UnitPrice of 100, so the tests also show that the class
+    // does not use it.
+    @isTest
+    static void pricedLine_createsContractEntitlementsAndLine() {
+        Order ord = RLM_MFG_OrderToServiceContract.loadOrder(buildScenario(1));
+        List<QuoteLineItem> lines = pricedLines(ord.QuoteId, new List<Decimal>{ 80 });
+        lines[0].Quantity = 2;
+        Date startDate = Date.today().addDays(5);
+        Date endDate = Date.today().addDays(200);
+        Date childStart = Date.today().addDays(10);
+        Date childEnd = Date.today().addDays(100);
+        Map<Id, List<QuoteLineItem>> children = new Map<Id, List<QuoteLineItem>>{
+            lines[0].Id => new List<QuoteLineItem>{
+                fakeChild('Annual Maintenance Visit', 3, childStart, childEnd),
+                fakeChild('Extended Warranty'.repeat(6), 5, null, null)
+            }
+        };
+        RLM_MFG_OrderToServiceContract.Request req = makeRequest(ord.Id);
+        req.serviceContractName = 'Named on the screen';
+        req.description = 'Described on the screen';
+        req.startDateOverride = startDate;
+        req.endDateOverride = endDate;
+
+        Test.startTest();
+        List<RLM_MFG_OrderToServiceContract.Result> results =
+            RLM_MFG_OrderToServiceContract.createFromLines(req, ord, lines, children);
+        Test.stopTest();
+
+        ServiceContract contract = [
+            SELECT Id, Name, Description, AccountId, ContactId, Pricebook2Id, RLM_MFG_Quote__c,
+                   StartDate, EndDate, BillingCity, ShippingPostalCode
+            FROM ServiceContract
+        ];
+        Assert.areEqual(1, results.size(), 'One result for the one request');
+        Assert.areEqual(contract.Id, results[0].primaryServiceContractId, 'The result names the contract');
+        Assert.areEqual(new List<String>{ contract.Id }, results[0].serviceContractIds, 'And lists it');
+        Assert.areEqual('Named on the screen', contract.Name, 'Name from the request');
+        Assert.areEqual('Described on the screen', contract.Description, 'Description from the request');
+        Assert.areEqual(ord.AccountId, contract.AccountId, 'Account of the order');
+        Assert.areEqual(ord.Quote.ContactId, contract.ContactId, 'Contact of the quote');
+        Assert.areEqual(ord.Pricebook2Id, contract.Pricebook2Id, 'Price book of the order');
+        Assert.areEqual(ord.QuoteId, contract.RLM_MFG_Quote__c, 'Quote of the order');
+        Assert.areEqual(startDate, contract.StartDate, 'Start date from the request');
+        Assert.areEqual(endDate, contract.EndDate, 'End date from the request');
+        Assert.areEqual('San Francisco', contract.BillingCity, 'Billing address of the account');
+        Assert.areEqual('94105', contract.ShippingPostalCode, 'Shipping address of the account');
+
+        ContractLineItem contractLine = [
+            SELECT ServiceContractId, UnitPrice, Quantity, StartDate, EndDate, AssetId, PricebookEntryId, Product2Id
+            FROM ContractLineItem
+        ];
+        Assert.areEqual(contract.Id, contractLine.ServiceContractId, 'The line is on the contract');
+        Assert.areEqual(80, contractLine.UnitPrice, 'Unit price from the net unit price, not from UnitPrice');
+        Assert.areEqual(2, contractLine.Quantity, 'Quantity of the quote line');
+        Assert.areEqual(startDate, contractLine.StartDate, 'The line starts with its contract');
+        Assert.areEqual(endDate, contractLine.EndDate, 'The line ends with its contract');
+        Assert.areEqual(lines[0].RLM_MFG_Covered_Asset__c, contractLine.AssetId, 'The covered asset');
+        Assert.areEqual([SELECT Id FROM PricebookEntry WHERE Product2Id = :lines[0].Product2Id].Id,
+            contractLine.PricebookEntryId, 'The entry of the product in the order price book');
+        Assert.areEqual(lines[0].Product2Id, contractLine.Product2Id, 'The product of the quote line');
+
+        List<Entitlement> visits = [
+            SELECT AccountId, ServiceContractId, StartDate, EndDate FROM Entitlement
+            WHERE Name = 'Annual Maintenance Visit'
+        ];
+        Assert.areEqual(3, visits.size(), 'One entitlement for each maintenance visit');
+        for (Entitlement visit : visits) {
+            Assert.areEqual(contract.Id, visit.ServiceContractId, 'The entitlement is on the contract');
+            Assert.areEqual(ord.AccountId, visit.AccountId, 'Account of the order');
+            Assert.areEqual(childStart, visit.StartDate, 'Start date of the child line');
+            Assert.areEqual(childEnd, visit.EndDate, 'End date of the child line');
+        }
+        Entitlement warranty = [
+            SELECT Name, StartDate, EndDate FROM Entitlement WHERE Name LIKE 'Extended Warranty%'
+        ];
+        Assert.areEqual(80, warranty.Name.length(), 'A long product name is cut to the field length');
+        Assert.areEqual(Date.today(), warranty.StartDate, 'Today when the child line has no start date');
+        Assert.areEqual(Date.today().addYears(1), warranty.EndDate, 'One year when it has no end date');
+    }
+
+    @isTest
+    static void severalPricedLines_createOneContractEach() {
+        Order ord = RLM_MFG_OrderToServiceContract.loadOrder(buildScenario(3));
+        List<QuoteLineItem> lines = pricedLines(ord.QuoteId, new List<Decimal>{ 80, 0, 70 });
+        // Only one line has a child, so an entitlement on the wrong contract would show.
+        Map<Id, List<QuoteLineItem>> children = new Map<Id, List<QuoteLineItem>>{
+            lines[2].Id => new List<QuoteLineItem>{ fakeChild('Inspection Report', 1, null, null) }
+        };
+        // A name and dates apply to a single line only.
+        RLM_MFG_OrderToServiceContract.Request req = makeRequest(ord.Id);
+        req.serviceContractName = 'Not used';
+        req.startDateOverride = Date.today().addDays(5);
+        req.endDateOverride = Date.today().addDays(6);
+
+        Test.startTest();
+        List<RLM_MFG_OrderToServiceContract.Result> results =
+            RLM_MFG_OrderToServiceContract.createFromLines(req, ord, lines, children);
+        Integer dmlUsed = Limits.getDmlStatements();
+        Test.stopTest();
+
+        Assert.areEqual(4, dmlUsed, 'A savepoint and one insert for each object, whatever the number of lines');
+        Assert.areEqual(3, results[0].serviceContractIds.size(), 'One contract for each line');
+        Assert.areEqual(results[0].serviceContractIds[0], results[0].primaryServiceContractId,
+            'The first contract is the primary one');
+        Map<Id, ContractLineItem> lineByAsset = new Map<Id, ContractLineItem>();
+        for (ContractLineItem contractLine : [
+            SELECT AssetId, UnitPrice, StartDate, EndDate, ServiceContractId, ServiceContract.Name,
+                   ServiceContract.StartDate, ServiceContract.EndDate
+            FROM ContractLineItem
+        ]) {
+            lineByAsset.put(contractLine.AssetId, contractLine);
+        }
+        Assert.areEqual(3, lineByAsset.size(), 'One contract line for each covered asset');
+        for (Integer i = 0; i < lines.size(); i++) {
+            ContractLineItem contractLine = lineByAsset.get(lines[i].RLM_MFG_Covered_Asset__c);
+            Assert.areEqual(lines[i].NetUnitPrice, contractLine.UnitPrice, 'Each line keeps its own net price');
+            Assert.areEqual(results[0].serviceContractIds[i], contractLine.ServiceContractId,
+                'The contracts are listed in the order of the lines');
+            Assert.areEqual(lines[i].RLM_MFG_Covered_Asset__r.Name + ' Service Contract',
+                contractLine.ServiceContract.Name, 'The contract is named after its asset');
+            Assert.areEqual(Date.today(), contractLine.ServiceContract.StartDate, 'The contract starts today');
+            Assert.areEqual(lines[i].EndDate, contractLine.ServiceContract.EndDate, 'And ends with its quote line');
+            Assert.areEqual(contractLine.ServiceContract.StartDate, contractLine.StartDate, 'Same start date');
+            Assert.areEqual(contractLine.ServiceContract.EndDate, contractLine.EndDate, 'Same end date');
+        }
+        Assert.areEqual(results[0].serviceContractIds[2], [SELECT ServiceContractId FROM Entitlement].ServiceContractId,
+            'The entitlement is on the contract of its own parent line');
+    }
+
+    // Runs createFromLines and returns the error it lets through, or null.
+    private static DmlException insertError(Order ord, List<QuoteLineItem> lines,
+            Map<Id, List<QuoteLineItem>> children) {
+        try {
+            RLM_MFG_OrderToServiceContract.createFromLines(makeRequest(ord.Id), ord, lines, children);
+        } catch (DmlException e) {
+            return e;
+        }
+        return null;
+    }
+
+    @isTest
+    static void failedEntitlement_leavesNothingBehind() {
+        Order ord = RLM_MFG_OrderToServiceContract.loadOrder(buildScenario(1));
+        List<QuoteLineItem> lines = pricedLines(ord.QuoteId, new List<Decimal>{ 80 });
+        // An entitlement needs a name, and takes it from the child line.
+        Map<Id, List<QuoteLineItem>> children = new Map<Id, List<QuoteLineItem>>{
+            lines[0].Id => new List<QuoteLineItem>{ fakeChild(null, 1, null, null) }
+        };
+
+        Test.startTest();
+        DmlException error = insertError(ord, lines, children);
+        Test.stopTest();
+
+        Assert.isNotNull(error, 'The error of the second insert reaches the caller');
+        Assert.areEqual(new List<String>{ 'Name' }, error.getDmlFieldNames(0), 'The entitlement was refused');
+        assertNothingWritten();
+    }
+
+    @isTest
+    static void failedContractLine_leavesNothingBehind() {
+        Order ord = RLM_MFG_OrderToServiceContract.loadOrder(buildScenario(1));
+        List<QuoteLineItem> lines = pricedLines(ord.QuoteId, new List<Decimal>{ 80 });
+        Map<Id, List<QuoteLineItem>> children = new Map<Id, List<QuoteLineItem>>{
+            lines[0].Id => new List<QuoteLineItem>{ fakeChild('Inspection Report', 1, null, null) }
+        };
+        // More digits than the quantity of a contract line can have.
+        lines[0].Quantity = 100000000000L;
+
+        Test.startTest();
+        DmlException error = insertError(ord, lines, children);
+        Test.stopTest();
+
+        Assert.isNotNull(error, 'The error of the third insert reaches the caller');
+        Assert.areEqual(new List<String>{ 'Quantity' }, error.getDmlFieldNames(0), 'The contract line was refused');
+        assertNothingWritten();
+    }
+
+    // The contract must be in the currency of the order, and its line on the entry in that currency.
+    // Only an org with a second active currency can tell the currency of the order from the default one.
+    // Elsewhere this test shows only that the contract and its line are created with the currency that
+    // there is.
+    @isTest
+    static void orderInAnotherCurrency_createsContractInThatCurrency() {
+        String other;
+        if (UserInfo.isMultiCurrencyOrganization()) {
+            for (SObject row : Database.query('SELECT IsoCode FROM CurrencyType WHERE IsActive = TRUE')) {
+                if (row.get('IsoCode') != UserInfo.getDefaultCurrency()) {
+                    other = (String) row.get('IsoCode');
+                }
+            }
+        }
+        Order ord = RLM_MFG_OrderToServiceContract.loadOrder(buildScenario(1, other));
+        List<QuoteLineItem> lines = pricedLines(ord.QuoteId, new List<Decimal>{ 80 });
+
+        Test.startTest();
+        RLM_MFG_OrderToServiceContract.createFromLines(
+            makeRequest(ord.Id), ord, lines, new Map<Id, List<QuoteLineItem>>());
+        Test.stopTest();
+
+        if (UserInfo.isMultiCurrencyOrganization()) {
+            SObject contract = Database.query('SELECT CurrencyIsoCode FROM ServiceContract');
+            Assert.areEqual(other ?? UserInfo.getDefaultCurrency(), contract.get('CurrencyIsoCode'),
+                'Currency of the order');
+        }
+        Assert.areEqual([SELECT PricebookEntryId FROM QuoteLineItem].PricebookEntryId,
+            [SELECT PricebookEntryId FROM ContractLineItem].PricebookEntryId,
+            'The entry of the quote line, not the one in the default currency');
+    }
+
+    @isTest
+    static void lineWithoutPriceBookEntry_isRefusedAndWritesNothing() {
+        Order ord = RLM_MFG_OrderToServiceContract.loadOrder(buildScenario(2));
+        List<QuoteLineItem> lines = pricedLines(ord.QuoteId, new List<Decimal>{ 80, 70 });
+        // The order read by the class has no price book: no entry can be found for either line.
+        ord.Pricebook2Id = null;
+
+        String message;
+        Test.startTest();
+        try {
+            RLM_MFG_OrderToServiceContract.createFromLines(
+                makeRequest(ord.Id), ord, lines, new Map<Id, List<QuoteLineItem>>());
+        } catch (RLM_MFG_OrderToServiceContract.RLM_MFG_OrderToServiceContractException e) {
+            message = e.getMessage();
+        }
+        Integer dmlUsed = Limits.getDmlStatements();
+        Test.stopTest();
+
+        Assert.isNotNull(message, 'A line without an active price book entry must be refused with the class exception');
+        Assert.isTrue(message.contains('without an active price book entry'), 'Unexpected message: ' + message);
+        for (QuoteLineItem line : lines) {
+            Assert.isTrue(message.contains(line.Id), 'The message names every line: ' + message);
+        }
+        Assert.areEqual(0, dmlUsed, 'The refusal comes before any insert');
+        assertNothingWritten();
+    }
+
+    // Without this check the platform refuses the contract line, with an error that names no line.
+    @isTest
+    static void lineWithInactivePriceBookEntry_isRefusedAndWritesNothing() {
+        Order ord = RLM_MFG_OrderToServiceContract.loadOrder(buildScenario(1));
+        List<QuoteLineItem> lines = pricedLines(ord.QuoteId, new List<Decimal>{ 80 });
+        update new PricebookEntry(
+            Id = [SELECT Id FROM PricebookEntry WHERE Product2Id = :lines[0].Product2Id].Id, IsActive = false);
+
+        String message;
+        Test.startTest();
+        try {
+            RLM_MFG_OrderToServiceContract.createFromLines(
+                makeRequest(ord.Id), ord, lines, new Map<Id, List<QuoteLineItem>>());
+        } catch (RLM_MFG_OrderToServiceContract.RLM_MFG_OrderToServiceContractException e) {
+            message = e.getMessage();
+        }
+        Test.stopTest();
+
+        Assert.isNotNull(message, 'An inactive entry must be refused with the class exception');
+        Assert.isTrue(message.contains('without an active price book entry'), 'Unexpected message: ' + message);
+        Assert.isTrue(message.contains(lines[0].Id), 'The message names the line: ' + message);
+        assertNothingWritten();
+    }
+
     @isTest
     static void unpricedLine_isRefusedAndWritesNothing() {
         Id orderId = buildScenario(1);

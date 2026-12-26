@@ -100,6 +100,33 @@
     </processMetadataValues>
     <processType>Flow</processType>
     <recordLookups>
+        <description>The new quote takes the default currency of the user, so its price must be in that currency.</description>
+        <name>get_Running_User</name>
+        <label>get Running User</label>
+        <locationX>0</locationX>
+        <locationY>0</locationY>
+        <assignNullValuesIfNoRecordsFound>false</assignNullValuesIfNoRecordsFound>
+        <connector>
+            <targetReference>get_PB_Entry_for_Service_Contract</targetReference>
+        </connector>
+        <faultConnector>
+            <targetReference>Quote_Creation_Error</targetReference>
+        </faultConnector>
+        <filterLogic>and</filterLogic>
+        <filters>
+            <field>Id</field>
+            <operator>EqualTo</operator>
+            <value>
+                <elementReference>$User.Id</elementReference>
+            </value>
+        </filters>
+        <getFirstRecordOnly>true</getFirstRecordOnly>
+        <object>User</object>
+        <queriedFields>Id</queriedFields>
+        <queriedFields>DefaultCurrencyIsoCode</queriedFields>
+        <storeOutputAutomatically>true</storeOutputAutomatically>
+    </recordLookups>
+    <recordLookups>
         <name>get_Assets</name>
         <label>get Assets</label>
         <locationX>176</locationX>
@@ -108,6 +135,9 @@
         <connector>
             <targetReference>Check_Assets_Exist</targetReference>
         </connector>
+        <faultConnector>
+            <targetReference>Quote_Creation_Error</targetReference>
+        </faultConnector>
         <filterLogic>and</filterLogic>
         <filters>
             <field>AccountId</field>
@@ -136,6 +166,9 @@
         <connector>
             <targetReference>Check_PB_Entry_Found</targetReference>
         </connector>
+        <faultConnector>
+            <targetReference>Quote_Creation_Error</targetReference>
+        </faultConnector>
         <filterLogic>and</filterLogic>
         <filters>
             <field>Product2Id</field>
@@ -151,6 +184,20 @@
                 <elementReference>SelectPricebook2.firstSelectedRow.Id</elementReference>
             </value>
         </filters>
+        <filters>
+            <field>CurrencyIsoCode</field>
+            <operator>EqualTo</operator>
+            <value>
+                <elementReference>get_Running_User.DefaultCurrencyIsoCode</elementReference>
+            </value>
+        </filters>
+        <filters>
+            <field>IsActive</field>
+            <operator>EqualTo</operator>
+            <value>
+                <booleanValue>true</booleanValue>
+            </value>
+        </filters>
         <getFirstRecordOnly>true</getFirstRecordOnly>
         <object>PricebookEntry</object>
         <storeOutputAutomatically>true</storeOutputAutomatically>
@@ -164,6 +211,9 @@
         <connector>
             <targetReference>get_Prod2_Service_Contract</targetReference>
         </connector>
+        <faultConnector>
+            <targetReference>Quote_Creation_Error</targetReference>
+        </faultConnector>
         <filterLogic>and</filterLogic>
         <filters>
             <field>IsActive</field>
@@ -185,6 +235,9 @@
         <connector>
             <targetReference>get_Product_Relationship_Type</targetReference>
         </connector>
+        <faultConnector>
+            <targetReference>Quote_Creation_Error</targetReference>
+        </faultConnector>
         <filterLogic>and</filterLogic>
         <filters>
             <field>Name</field>
@@ -206,6 +259,9 @@
         <connector>
             <targetReference>AssetsScreen</targetReference>
         </connector>
+        <faultConnector>
+            <targetReference>Quote_Creation_Error</targetReference>
+        </faultConnector>
         <filterLogic>and</filterLogic>
         <filters>
             <field>Name</field>
@@ -417,7 +473,7 @@
         <allowFinish>true</allowFinish>
         <allowPause>true</allowPause>
         <connector>
-            <targetReference>get_PB_Entry_for_Service_Contract</targetReference>
+            <targetReference>get_Running_User</targetReference>
         </connector>
         <fields>
             <name>ServiceContracts</name>
@@ -504,7 +560,7 @@
         <allowPause>false</allowPause>
         <fields>
             <name>PB_Entry_Not_Found_Message</name>
-            <fieldText>No pricebook entry was found for the selected service contract product and price book combination. Please verify your pricebook setup and try again.</fieldText>
+            <fieldText>No active pricebook entry in your default currency was found for the selected service contract product and price book combination. Please verify your pricebook setup and try again.</fieldText>
             <fieldType>DisplayText</fieldType>
         </fields>
         <showFooter>true</showFooter>

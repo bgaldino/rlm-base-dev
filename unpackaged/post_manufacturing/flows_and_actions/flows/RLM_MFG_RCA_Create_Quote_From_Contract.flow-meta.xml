@@ -23,6 +23,57 @@
     </actionCalls>
     <apiVersion>68.0</apiVersion>
     <areMetricsLoggedToDataCloud>false</areMetricsLoggedToDataCloud>
+    <assignments>
+        <description>Only collects the product, so the number of queries does not grow with the number of contract items. It runs before the first screen, which needs to know whether a product is sold for a term or billed until it is cancelled.</description>
+        <name>Collect_Product</name>
+        <label>Collect Product</label>
+        <locationX>0</locationX>
+        <locationY>0</locationY>
+        <assignmentItems>
+            <assignToReference>ContractProductIds</assignToReference>
+            <operator>Add</operator>
+            <value>
+                <elementReference>each_Contract_Item.ItemId</elementReference>
+            </value>
+        </assignmentItems>
+        <connector>
+            <targetReference>each_Contract_Item</targetReference>
+        </connector>
+    </assignments>
+    <assignments>
+        <description>Only collects the id, so the number of queries stays the same.</description>
+        <name>Collect_Term_Selling_Model</name>
+        <label>Collect Term Selling Model</label>
+        <locationX>0</locationX>
+        <locationY>0</locationY>
+        <assignmentItems>
+            <assignToReference>TermSellingModelIds</assignToReference>
+            <operator>Add</operator>
+            <value>
+                <elementReference>each_Term_Selling_Model.Id</elementReference>
+            </value>
+        </assignmentItems>
+        <connector>
+            <targetReference>each_Term_Selling_Model</targetReference>
+        </connector>
+    </assignments>
+    <assignments>
+        <description>Only collects the id, so the number of queries stays the same.</description>
+        <name>Collect_Evergreen_Selling_Model</name>
+        <label>Collect Evergreen Selling Model</label>
+        <locationX>0</locationX>
+        <locationY>0</locationY>
+        <assignmentItems>
+            <assignToReference>EvergreenSellingModelIds</assignToReference>
+            <operator>Add</operator>
+            <value>
+                <elementReference>each_Evergreen_Selling_Model.Id</elementReference>
+            </value>
+        </assignmentItems>
+        <connector>
+            <targetReference>each_Evergreen_Selling_Model</targetReference>
+        </connector>
+    </assignments>
     <customProperties>
         <name>ScreenProgressIndicator</name>
         <value>
@@ -30,29 +81,29 @@
         </value>
     </customProperties>
     <decisions>
-        <description>A subflow element cannot have a fault connector, so the subflow reports a failed line through its isSuccess output. False covers a fault and a line that the action refuses without one. A line that fails later in the background is not seen here.</description>
-        <name>Was_Line_Added</name>
-        <label>Was Line Added</label>
+        <description>A subflow element cannot have a fault connector, so the subflow reports failed lines through its isSuccess output. False covers a fault and lines that the action refuses without one. A line that fails later in the background is not seen here.</description>
+        <name>Were_Lines_Added</name>
+        <label>Were Lines Added</label>
         <locationX>0</locationX>
         <locationY>0</locationY>
         <defaultConnector>
             <targetReference>Roll_Back_Quote</targetReference>
         </defaultConnector>
-        <defaultConnectorLabel>Line Not Added</defaultConnectorLabel>
+        <defaultConnectorLabel>Lines Not Added</defaultConnectorLabel>
         <rules>
-            <name>Line_Added</name>
+            <name>Lines_Added</name>
             <conditionLogic>and</conditionLogic>
             <conditions>
-                <leftValueReference>add_QL_Item.isSuccess</leftValueReference>
+                <leftValueReference>LinesAdded</leftValueReference>
                 <operator>EqualTo</operator>
                 <rightValue>
                     <booleanValue>true</booleanValue>
                 </rightValue>
             </conditions>
             <connector>
-                <targetReference>each_Contract_Item</targetReference>
+                <targetReference>Pricing</targetReference>
             </connector>
-            <label>Line Added</label>
+            <label>Lines Added</label>
         </rules>
     </decisions>
     <decisions>
@@ -76,9 +127,61 @@
                 </rightValue>
             </conditions>
             <connector>
-                <targetReference>add_QL_Item</targetReference>
+                <targetReference>Collect_Product</targetReference>
             </connector>
             <label>Product</label>
+        </rules>
+    </decisions>
+    <decisions>
+        <description>Without products there is no start date or term to ask for.</description>
+        <name>Has_Products</name>
+        <label>Has Products?</label>
+        <locationX>0</locationX>
+        <locationY>0</locationY>
+        <defaultConnector>
+            <targetReference>New_Quote</targetReference>
+        </defaultConnector>
+        <defaultConnectorLabel>No Products</defaultConnectorLabel>
+        <rules>
+            <name>Has_Products_to_Check</name>
+            <conditionLogic>and</conditionLogic>
+            <conditions>
+                <leftValueReference>ContractProductIds</leftValueReference>
+                <operator>IsEmpty</operator>
+                <rightValue>
+                    <booleanValue>false</booleanValue>
+                </rightValue>
+            </conditions>
+            <connector>
+                <targetReference>Get_Term_Selling_Models</targetReference>
+            </connector>
+            <label>Has Products to Check</label>
+        </rules>
+    </decisions>
+    <decisions>
+        <description>A contract with no product prices gives a quote with no lines.</description>
+        <name>Were_Products_Found</name>
+        <label>Were Products Found?</label>
+        <locationX>0</locationX>
+        <locationY>0</locationY>
+        <defaultConnector>
+            <targetReference>Pricing</targetReference>
+        </defaultConnector>
+        <defaultConnectorLabel>No Products</defaultConnectorLabel>
+        <rules>
+            <name>Contract_Has_Products</name>
+            <conditionLogic>and</conditionLogic>
+            <conditions>
+                <leftValueReference>ContractProductIds</leftValueReference>
+                <operator>IsEmpty</operator>
+                <rightValue>
+                    <booleanValue>false</booleanValue>
+                </rightValue>
+            </conditions>
+            <connector>
+                <targetReference>add_QL_Items</targetReference>
+            </connector>
+            <label>Contract Has Products</label>
         </rules>
     </decisions>
     <description>Create Quote Lines from Contract - includes sales agreement id v2</description>
@@ -89,14 +192,15 @@
         <expression>TODAY()+30</expression>
     </formulas>
     <formulas>
+        <description>The start date as yyyy-mm-dd: the subflow takes text, and a date on its own would become display text. Blank when the screen did not ask for one.</description>
+        <name>LineStartDate</name>
+        <dataType>String</dataType>
+        <expression>IF(ISNULL({!Line_Start_Date}), &quot;&quot;, TEXT({!Line_Start_Date}))</expression>
+    </formulas>
+    <formulas>
         <name>QuoteName</name>
         <dataType>String</dataType>
         <expression>&quot;Quote for &quot;+{!get_Contract_Details.Account.Name}</expression>
-    </formulas>
-    <formulas>
-        <name>todaysDate</name>
-        <dataType>Date</dataType>
-        <expression>TODAY()</expression>
     </formulas>
     <interviewLabel>RCA - Create Quote From Contract {!$Flow.CurrentDateTime}</interviewLabel>
     <label>RLM MFG RCA - Create Quote From Contract</label>
@@ -111,7 +215,37 @@
             <targetReference>Is_Item_a_Product</targetReference>
         </nextValueConnector>
         <noMoreValuesConnector>
-            <targetReference>Pricing</targetReference>
+            <targetReference>Has_Products</targetReference>
+        </noMoreValuesConnector>
+    </loops>
+    <loops>
+        <description>Collects the ids for the next lookup.</description>
+        <name>each_Term_Selling_Model</name>
+        <label>each Term Selling Model</label>
+        <locationX>0</locationX>
+        <locationY>0</locationY>
+        <collectionReference>Get_Term_Selling_Models</collectionReference>
+        <iterationOrder>Asc</iterationOrder>
+        <nextValueConnector>
+            <targetReference>Collect_Term_Selling_Model</targetReference>
+        </nextValueConnector>
+        <noMoreValuesConnector>
+            <targetReference>Get_Term_Product</targetReference>
+        </noMoreValuesConnector>
+    </loops>
+    <loops>
+        <description>Collects the ids for the next lookup.</description>
+        <name>each_Evergreen_Selling_Model</name>
+        <label>each Evergreen Selling Model</label>
+        <locationX>0</locationX>
+        <locationY>0</locationY>
+        <collectionReference>Get_Evergreen_Selling_Models</collectionReference>
+        <iterationOrder>Asc</iterationOrder>
+        <nextValueConnector>
+            <targetReference>Collect_Evergreen_Selling_Model</targetReference>
+        </nextValueConnector>
+        <noMoreValuesConnector>
+            <targetReference>Get_Evergreen_Product</targetReference>
         </noMoreValuesConnector>
     </loops>
     <processMetadataValues>
@@ -139,7 +273,7 @@
         <locationX>0</locationX>
         <locationY>0</locationY>
         <connector>
-            <targetReference>each_Contract_Item</targetReference>
+            <targetReference>Were_Products_Found</targetReference>
         </connector>
         <faultConnector>
             <targetReference>Quote_Creation_Error</targetReference>
@@ -190,6 +324,12 @@
             <field>ContractId</field>
             <value>
                 <elementReference>recordId</elementReference>
+            </value>
+        </inputAssignments>
+        <inputAssignments>
+            <field>CurrencyIsoCode</field>
+            <value>
+                <elementReference>get_Contract_Details.CurrencyIsoCode</elementReference>
             </value>
         </inputAssignments>
         <inputAssignments>
@@ -274,8 +414,11 @@
         <locationY>0</locationY>
         <assignNullValuesIfNoRecordsFound>false</assignNullValuesIfNoRecordsFound>
         <connector>
-            <targetReference>New_Quote</targetReference>
+            <targetReference>each_Contract_Item</targetReference>
         </connector>
+        <faultConnector>
+            <targetReference>Quote_Creation_Error</targetReference>
+        </faultConnector>
         <filterLogic>and</filterLogic>
         <filters>
             <field>Id</field>
@@ -297,6 +440,9 @@
         <connector>
             <targetReference>get_contract_line_items</targetReference>
         </connector>
+        <faultConnector>
+            <targetReference>Quote_Creation_Error</targetReference>
+        </faultConnector>
         <filterLogic>and</filterLogic>
         <filters>
             <field>Id</field>
@@ -318,6 +464,9 @@
         <connector>
             <targetReference>get_First_Contact_From_Account</targetReference>
         </connector>
+        <faultConnector>
+            <targetReference>Quote_Creation_Error</targetReference>
+        </faultConnector>
         <filterLogic>and</filterLogic>
         <filters>
             <field>ContractId</field>
@@ -339,6 +488,9 @@
         <connector>
             <targetReference>get_Account</targetReference>
         </connector>
+        <faultConnector>
+            <targetReference>Quote_Creation_Error</targetReference>
+        </faultConnector>
         <filterLogic>and</filterLogic>
         <filters>
             <field>AccountId</field>
@@ -349,6 +501,138 @@
         </filters>
         <getFirstRecordOnly>true</getFirstRecordOnly>
         <object>Contact</object>
+        <storeOutputAutomatically>true</storeOutputAutomatically>
+    </recordLookups>
+    <recordLookups>
+        <description>The selling models of products that are sold for a term. An org has few of them.</description>
+        <name>Get_Term_Selling_Models</name>
+        <label>Get Term Selling Models</label>
+        <locationX>0</locationX>
+        <locationY>0</locationY>
+        <assignNullValuesIfNoRecordsFound>false</assignNullValuesIfNoRecordsFound>
+        <connector>
+            <targetReference>each_Term_Selling_Model</targetReference>
+        </connector>
+        <faultConnector>
+            <targetReference>Quote_Creation_Error</targetReference>
+        </faultConnector>
+        <filterLogic>and</filterLogic>
+        <filters>
+            <field>SellingModelType</field>
+            <operator>EqualTo</operator>
+            <value>
+                <stringValue>TermDefined</stringValue>
+            </value>
+        </filters>
+        <getFirstRecordOnly>false</getFirstRecordOnly>
+        <object>ProductSellingModel</object>
+        <queriedFields>Id</queriedFields>
+        <storeOutputAutomatically>true</storeOutputAutomatically>
+    </recordLookups>
+    <recordLookups>
+        <description>The selling models of products that are billed until they are cancelled. An org has few of them.</description>
+        <name>Get_Evergreen_Selling_Models</name>
+        <label>Get Evergreen Selling Models</label>
+        <locationX>0</locationX>
+        <locationY>0</locationY>
+        <assignNullValuesIfNoRecordsFound>false</assignNullValuesIfNoRecordsFound>
+        <connector>
+            <targetReference>each_Evergreen_Selling_Model</targetReference>
+        </connector>
+        <faultConnector>
+            <targetReference>Quote_Creation_Error</targetReference>
+        </faultConnector>
+        <filterLogic>and</filterLogic>
+        <filters>
+            <field>SellingModelType</field>
+            <operator>EqualTo</operator>
+            <value>
+                <stringValue>Evergreen</stringValue>
+            </value>
+        </filters>
+        <getFirstRecordOnly>false</getFirstRecordOnly>
+        <object>ProductSellingModel</object>
+        <queriedFields>Id</queriedFields>
+        <storeOutputAutomatically>true</storeOutputAutomatically>
+    </recordLookups>
+    <recordLookups>
+        <description>The first product of the contract whose default selling model has a term. The new lines get that selling model, so only then does the screen ask for a number of terms. It asks for a start date for an evergreen product too. In an org with no such selling model the list is empty: In on an empty list finds no record and does not fault.</description>
+        <name>Get_Term_Product</name>
+        <label>Get Term Product</label>
+        <locationX>0</locationX>
+        <locationY>0</locationY>
+        <assignNullValuesIfNoRecordsFound>false</assignNullValuesIfNoRecordsFound>
+        <connector>
+            <targetReference>Get_Evergreen_Selling_Models</targetReference>
+        </connector>
+        <faultConnector>
+            <targetReference>Quote_Creation_Error</targetReference>
+        </faultConnector>
+        <filterLogic>and</filterLogic>
+        <filters>
+            <field>Product2Id</field>
+            <operator>In</operator>
+            <value>
+                <elementReference>ContractProductIds</elementReference>
+            </value>
+        </filters>
+        <filters>
+            <field>IsDefault</field>
+            <operator>EqualTo</operator>
+            <value>
+                <booleanValue>true</booleanValue>
+            </value>
+        </filters>
+        <filters>
+            <field>ProductSellingModelId</field>
+            <operator>In</operator>
+            <value>
+                <elementReference>TermSellingModelIds</elementReference>
+            </value>
+        </filters>
+        <getFirstRecordOnly>true</getFirstRecordOnly>
+        <object>ProductSellingModelOption</object>
+        <queriedFields>Id</queriedFields>
+        <storeOutputAutomatically>true</storeOutputAutomatically>
+    </recordLookups>
+    <recordLookups>
+        <description>The first product of the contract whose default selling model is evergreen. It needs a start date too, but no number of terms. In an org with no such selling model the list is empty: In on an empty list finds no record and does not fault.</description>
+        <name>Get_Evergreen_Product</name>
+        <label>Get Evergreen Product</label>
+        <locationX>0</locationX>
+        <locationY>0</locationY>
+        <assignNullValuesIfNoRecordsFound>false</assignNullValuesIfNoRecordsFound>
+        <connector>
+            <targetReference>New_Quote</targetReference>
+        </connector>
+        <faultConnector>
+            <targetReference>Quote_Creation_Error</targetReference>
+        </faultConnector>
+        <filterLogic>and</filterLogic>
+        <filters>
+            <field>Product2Id</field>
+            <operator>In</operator>
+            <value>
+                <elementReference>ContractProductIds</elementReference>
+            </value>
+        </filters>
+        <filters>
+            <field>IsDefault</field>
+            <operator>EqualTo</operator>
+            <value>
+                <booleanValue>true</booleanValue>
+            </value>
+        </filters>
+        <filters>
+            <field>ProductSellingModelId</field>
+            <operator>In</operator>
+            <value>
+                <elementReference>EvergreenSellingModelIds</elementReference>
+            </value>
+        </filters>
+        <getFirstRecordOnly>true</getFirstRecordOnly>
+        <object>ProductSellingModelOption</object>
+        <queriedFields>Id</queriedFields>
         <storeOutputAutomatically>true</storeOutputAutomatically>
     </recordLookups>
     <recordRollbacks>
@@ -456,15 +740,110 @@
                 </width>
             </styleProperties>
         </fields>
+        <fields>
+            <name>Term_Text</name>
+            <fieldText>&lt;p&gt;This contract has products that are sold for a term. Each of them is quoted for the number of terms below, counted in its own term: 1 is one year for a yearly product and one month for a monthly one.&lt;/p&gt;</fieldText>
+            <fieldType>DisplayText</fieldType>
+            <styleProperties>
+                <verticalAlignment>
+                    <stringValue>top</stringValue>
+                </verticalAlignment>
+                <width>
+                    <stringValue>12</stringValue>
+                </width>
+            </styleProperties>
+            <visibilityRule>
+                <conditionLogic>and</conditionLogic>
+                <conditions>
+                    <leftValueReference>Get_Term_Product.Id</leftValueReference>
+                    <operator>IsNull</operator>
+                    <rightValue>
+                        <booleanValue>false</booleanValue>
+                    </rightValue>
+                </conditions>
+            </visibilityRule>
+        </fields>
+        <fields>
+            <name>Line_Start_Date</name>
+            <dataType>Date</dataType>
+            <defaultValue>
+                <elementReference>$Flow.CurrentDate</elementReference>
+            </defaultValue>
+            <fieldText>Start Date</fieldText>
+            <fieldType>InputField</fieldType>
+            <helpText>&lt;p&gt;The first day of the products that are sold for a term, and of those that are billed until they are cancelled.&lt;/p&gt;</helpText>
+            <inputsOnNextNavToAssocScrn>UseStoredValues</inputsOnNextNavToAssocScrn>
+            <isRequired>true</isRequired>
+            <styleProperties>
+                <verticalAlignment>
+                    <stringValue>top</stringValue>
+                </verticalAlignment>
+                <width>
+                    <stringValue>12</stringValue>
+                </width>
+            </styleProperties>
+            <visibilityRule>
+                <conditionLogic>or</conditionLogic>
+                <conditions>
+                    <leftValueReference>Get_Term_Product.Id</leftValueReference>
+                    <operator>IsNull</operator>
+                    <rightValue>
+                        <booleanValue>false</booleanValue>
+                    </rightValue>
+                </conditions>
+                <conditions>
+                    <leftValueReference>Get_Evergreen_Product.Id</leftValueReference>
+                    <operator>IsNull</operator>
+                    <rightValue>
+                        <booleanValue>false</booleanValue>
+                    </rightValue>
+                </conditions>
+            </visibilityRule>
+        </fields>
+        <fields>
+            <name>Number_of_Terms</name>
+            <dataType>Number</dataType>
+            <defaultValue>
+                <numberValue>1.0</numberValue>
+            </defaultValue>
+            <fieldText>Number of Terms</fieldText>
+            <fieldType>InputField</fieldType>
+            <inputsOnNextNavToAssocScrn>UseStoredValues</inputsOnNextNavToAssocScrn>
+            <isRequired>true</isRequired>
+            <scale>2</scale>
+            <styleProperties>
+                <verticalAlignment>
+                    <stringValue>top</stringValue>
+                </verticalAlignment>
+                <width>
+                    <stringValue>12</stringValue>
+                </width>
+            </styleProperties>
+            <validationRule>
+                <errorMessage>&lt;p&gt;Enter a whole number from 1 to 1,200.&lt;/p&gt;</errorMessage>
+                <formulaExpression>AND({!Number_of_Terms} &gt;= 1, {!Number_of_Terms} &lt;= 1200, FLOOR({!Number_of_Terms}) = {!Number_of_Terms})</formulaExpression>
+            </validationRule>
+            <visibilityRule>
+                <conditionLogic>and</conditionLogic>
+                <conditions>
+                    <leftValueReference>Get_Term_Product.Id</leftValueReference>
+                    <operator>IsNull</operator>
+                    <rightValue>
+                        <booleanValue>false</booleanValue>
+                    </rightValue>
+                </conditions>
+            </visibilityRule>
+        </fields>
         <showFooter>true</showFooter>
         <showHeader>true</showHeader>
     </screens>
     <screens>
+        <description>The quote is saved here. There is no Previous: it would lead to a second quote.</description>
         <name>Pricing</name>
         <label>Pricing</label>
         <locationX>0</locationX>
         <locationY>0</locationY>
-        <allowBack>true</allowBack>
+        <allowBack>false</allowBack>
         <allowFinish>true</allowFinish>
         <allowPause>true</allowPause>
         <connector>
@@ -504,7 +883,7 @@
         <showHeader>true</showHeader>
     </screens>
     <screens>
-        <description>Shows why a contract item could not be added to the new quote.</description>
+        <description>Shows why the contract items could not be added to the new quote.</description>
         <name>Quote_Line_Error</name>
         <label>Quote Line Error</label>
         <locationX>0</locationX>
@@ -514,7 +893,7 @@
         <allowPause>false</allowPause>
         <fields>
             <name>Quote_Line_Error_Message</name>
-            <fieldText>&lt;p&gt;&lt;strong&gt;The quote was not created, because one of the contract items could not be added to it.&lt;/strong&gt;&lt;/p&gt;&lt;p&gt;{!add_QL_Item.errorMessage}&lt;/p&gt;&lt;p&gt;Nothing was saved, so you can try again once the problem is fixed.&lt;/p&gt;</fieldText>
+            <fieldText>&lt;p&gt;&lt;strong&gt;The quote was not created, because the contract items could not be added to it.&lt;/strong&gt;&lt;/p&gt;&lt;p&gt;{!LinesError}&lt;/p&gt;&lt;p&gt;Nothing was saved, so you can try again once the problem is fixed.&lt;/p&gt;</fieldText>
             <fieldType>DisplayText</fieldType>
         </fields>
         <showFooter>true</showFooter>
@@ -546,18 +925,24 @@
     </start>
     <status>Active</status>
     <subflows>
-        <name>add_QL_Item</name>
-        <label>add QL Item</label>
+        <name>add_QL_Items</name>
+        <label>add QL Items</label>
         <locationX>0</locationX>
         <locationY>0</locationY>
         <connector>
-            <targetReference>Was_Line_Added</targetReference>
+            <targetReference>Were_Lines_Added</targetReference>
         </connector>
         <flowName>RLM_MFG_Add_QuoteLineItem_to_Quote</flowName>
         <inputAssignments>
-            <name>ProductId</name>
+            <name>NumberOfTerms</name>
             <value>
-                <elementReference>each_Contract_Item.ItemId</elementReference>
+                <elementReference>Number_of_Terms</elementReference>
+            </value>
+        </inputAssignments>
+        <inputAssignments>
+            <name>ProductIds</name>
+            <value>
+                <elementReference>ContractProductIds</elementReference>
             </value>
         </inputAssignments>
         <inputAssignments>
@@ -575,16 +960,63 @@
         <inputAssignments>
             <name>StartDate</name>
             <value>
-                <elementReference>todaysDate</elementReference>
+                <elementReference>LineStartDate</elementReference>
             </value>
         </inputAssignments>
-        <storeOutputAutomatically>true</storeOutputAutomatically>
+        <outputAssignments>
+            <assignToReference>LinesError</assignToReference>
+            <name>errorMessage</name>
+        </outputAssignments>
+        <outputAssignments>
+            <assignToReference>LinesAdded</assignToReference>
+            <name>isSuccess</name>
+        </outputAssignments>
     </subflows>
+    <variables>
+        <description>The products that the contract holds a price for.</description>
+        <name>ContractProductIds</name>
+        <dataType>String</dataType>
+        <isCollection>true</isCollection>
+        <isInput>false</isInput>
+        <isOutput>false</isOutput>
+    </variables>
+    <variables>
+        <description>The selling models of products that are billed until they are cancelled.</description>
+        <name>EvergreenSellingModelIds</name>
+        <dataType>String</dataType>
+        <isCollection>true</isCollection>
+        <isInput>false</isInput>
+        <isOutput>false</isOutput>
+    </variables>
+    <variables>
+        <description>Whether the subflow added every line. Its outputs come through output assignments: a reference to the subflow element would be checked against the version of the subflow that is active, so an org that holds an older one without this output would refuse the deploy.</description>
+        <name>LinesAdded</name>
+        <dataType>Boolean</dataType>
+        <isCollection>false</isCollection>
+        <isInput>false</isInput>
+        <isOutput>false</isOutput>
+    </variables>
+    <variables>
+        <description>Why the subflow did not add the lines. See LinesAdded for why it is a variable.</description>
+        <name>LinesError</name>
+        <dataType>String</dataType>
+        <isCollection>false</isCollection>
+        <isInput>false</isInput>
+        <isOutput>false</isOutput>
+    </variables>
     <variables>
         <name>recordId</name>
         <dataType>String</dataType>
         <isCollection>false</isCollection>
         <isInput>true</isInput>
+        <isOutput>false</isOutput>
+    </variables>
+    <variables>
+        <description>The selling models of products that are sold for a term.</description>
+        <name>TermSellingModelIds</name>
+        <dataType>String</dataType>
+        <isCollection>true</isCollection>
+        <isInput>false</isInput>
         <isOutput>false</isOutput>
     </variables>
 </Flow>
