@@ -68,7 +68,7 @@
         <label>open Service Contract</label>
         <locationX>176</locationX>
         <locationY>890</locationY>
-        <actionName>c:OpenSObject</actionName>
+        <actionName>c:RLM_MFG_OpenSObject</actionName>
         <actionType>component</actionType>
         <faultConnector>
             <targetReference>Open_Service_Contract_Error</targetReference>
@@ -80,7 +80,7 @@
                 <elementReference>serviceContractId</elementReference>
             </value>
         </inputParameters>
-        <nameSegment>c:OpenSObject</nameSegment>
+        <nameSegment>c:RLM_MFG_OpenSObject</nameSegment>
         <offset>0</offset>
         <storeOutputAutomatically>true</storeOutputAutomatically>
     </actionCalls>

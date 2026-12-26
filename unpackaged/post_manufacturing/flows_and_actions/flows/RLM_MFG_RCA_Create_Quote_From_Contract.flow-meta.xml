@@ -5,7 +5,7 @@
         <label>open Quote</label>
         <locationX>0</locationX>
         <locationY>0</locationY>
-        <actionName>c:OpenSObject</actionName>
+        <actionName>c:RLM_MFG_OpenSObject</actionName>
         <actionType>component</actionType>
         <faultConnector>
             <targetReference>Open_Quote_Error</targetReference>
@@ -17,7 +17,7 @@
                 <elementReference>Create_Quote.Id</elementReference>
             </value>
         </inputParameters>
-        <nameSegment>c:OpenSObject</nameSegment>
+        <nameSegment>c:RLM_MFG_OpenSObject</nameSegment>
         <offset>0</offset>
         <storeOutputAutomatically>true</storeOutputAutomatically>
     </actionCalls>
