@@ -113,6 +113,11 @@ private class RLM_FavoriteInvocableTest {
         return input;
     }
 
+    /** Stands in for requireEditAccess on a quote Id that is not a real record. */
+    private static void markChecked(String quoteIdText) {
+        RLM_FavoriteInvocable.checkedQuotes.add(Id.valueOf(quoteIdText));
+    }
+
     private static Integer runRows(Id quoteId) {
         String quoteIdText = String.valueOf(quoteId);
         return [SELECT COUNT() FROM RLM_Add_Products_Run__c WHERE RLM_Quote_Id__c = :quoteIdText];
@@ -197,6 +202,7 @@ private class RLM_FavoriteInvocableTest {
     @IsTest
     static void unfinishedQueueableRunIsMarkedFailed() {
         String quoteIdText = '0Q0000000000007CAA';
+        markChecked(quoteIdText);
         insert new RLM_Add_Products_Run__c(
             RLM_Quote_Id__c = quoteIdText,
             RLM_Status__c = 'Running',
@@ -247,6 +253,7 @@ private class RLM_FavoriteInvocableTest {
         input.headerId = String.valueOf(quoteRow.Id);
         input.targetCount = 1;
         input.favoriteDeveloperName = 'MissingFavorite';
+        RLM_FavoriteInvocable.requireEditAccess(quoteRow.Id);
         input.runToken = RLM_FavoriteInvocable.beginRun(quoteRow.Id);
 
         Test.startTest();
@@ -292,11 +299,10 @@ private class RLM_FavoriteInvocableTest {
         System.assertEquals(0, [SELECT COUNT() FROM RLM_Add_Products_Run__c]);
     }
 
-    @IsTest
-    static void aQuoteTheUserCannotReadLeavesNoRunRow() {
+    /** A user on a profile without Quote access. */
+    private static User userWithoutQuoteAccess() {
         List<Profile> profiles = [SELECT Id FROM Profile WHERE Name = 'Minimum Access - Salesforce' LIMIT 1];
         System.assert(!profiles.isEmpty(), 'This test needs the Minimum Access - Salesforce profile (a profile without Quote access).');
-        Fixture f = buildFixture('InvNoAccess', false);
         User reader = new User(
             Alias = 'rlmnoac',
             Email = 'rlm.inv.no.access@example.com',
@@ -311,6 +317,13 @@ private class RLM_FavoriteInvocableTest {
         System.runAs(new User(Id = UserInfo.getUserId())) {
             insert reader;
         }
+        return reader;
+    }
+
+    @IsTest
+    static void aQuoteTheUserCannotReadLeavesNoRunRow() {
+        Fixture f = buildFixture('InvNoAccess', false);
+        User reader = userWithoutQuoteAccess();
 
         System.runAs(reader) {
             try {
@@ -323,6 +336,78 @@ private class RLM_FavoriteInvocableTest {
             }
         }
         System.assertEquals(0, runRows(f.quote.Id));
+    }
+
+    @IsTest
+    static void aRefusedQuoteLeavesAnExistingRunRowUntouched() {
+        Fixture f = buildFixture('InvNoAccessRow', false);
+        String quoteIdText = String.valueOf(f.quote.Id);
+        insert new RLM_Add_Products_Run__c(
+            RLM_Quote_Id__c = quoteIdText,
+            RLM_Status__c = 'Running',
+            RLM_Run_Token__c = 'held-token'
+        );
+        User reader = userWithoutQuoteAccess();
+
+        System.runAs(reader) {
+            try {
+                RLM_FavoriteInvocable.addProducts(new List<RLM_FavoriteInvocable.Input>{
+                    inputFor(f.quote.Id, 1, f.favorite)
+                });
+                System.assert(false, 'Expected a quote the user cannot read to be refused.');
+            } catch (RLM_FavoriteService.FavoriteConfigurationException expected) {
+                System.assertEquals('You do not have access to this quote.', expected.getMessage());
+            }
+            // A finalizer for this quote writes nothing for a user who cannot edit it.
+            new RLM_FavoriteInvocable.AddProductsFinalizer(quoteIdText, 'held-token')
+                .execute(new StubFinalizerContext(ParentJobResult.UNHANDLED_EXCEPTION));
+        }
+
+        System.assertEquals(1, runRows(f.quote.Id));
+        RLM_Add_Products_Run__c row = runRow(f.quote.Id);
+        System.assertEquals('Running', row.RLM_Status__c);
+        System.assertEquals('held-token', row.RLM_Run_Token__c);
+        System.assertEquals(null, row.RLM_Last_Error__c);
+    }
+
+    @IsTest
+    static void theRunRowStoreRefusesAQuoteThatWasNotChecked() {
+        String quoteIdText = '0Q0000000000020CAA';
+        Id quoteId = Id.valueOf(quoteIdText);
+        insert new RLM_Add_Products_Run__c(
+            RLM_Quote_Id__c = quoteIdText,
+            RLM_Status__c = 'Running',
+            RLM_Run_Token__c = 'run-token'
+        );
+        RLM_FavoriteInvocable.RunRowStore store = new RLM_FavoriteInvocable.RunRowStore();
+
+        Boolean markRefused = false;
+        try {
+            store.markRunning(quoteId, 'other-token', -1);
+        } catch (RLM_FavoriteInvocable.RunStoreException expected) {
+            markRefused = true;
+        }
+        System.assert(markRefused, 'markRunning must refuse a quote that was not checked.');
+
+        Boolean settleRefused = false;
+        try {
+            store.settle(quoteId, 'run-token', 'Failed', 'x', false);
+        } catch (RLM_FavoriteInvocable.RunStoreException expected) {
+            settleRefused = true;
+        }
+        System.assert(settleRefused, 'settle must refuse a quote that was not checked.');
+
+        Boolean outerRefused = false;
+        try {
+            RLM_FavoriteInvocable.markUnfinishedRunFailed(quoteId, 'run-token');
+        } catch (RLM_FavoriteInvocable.RunStoreException expected) {
+            outerRefused = true;
+        }
+        System.assert(outerRefused, 'finishRun must not swallow a store refusal.');
+
+        RLM_Add_Products_Run__c row = runRow(quoteId);
+        System.assertEquals('Running', row.RLM_Status__c);
+        System.assertEquals('run-token', row.RLM_Run_Token__c);
     }
 
     @IsTest
@@ -492,6 +577,7 @@ private class RLM_FavoriteInvocableTest {
     @IsTest
     static void theFinalizerMarksAJobThatEndedEarlyFailed() {
         String quoteIdText = '0Q0000000000009CAA';
+        markChecked(quoteIdText);
         insert new RLM_Add_Products_Run__c(
             RLM_Quote_Id__c = quoteIdText,
             RLM_Status__c = 'Running',
@@ -513,6 +599,7 @@ private class RLM_FavoriteInvocableTest {
     @IsTest
     static void theFinalizerLeavesAnotherRunsRowAlone() {
         String quoteIdText = '0Q0000000000012CAA';
+        markChecked(quoteIdText);
         insert new RLM_Add_Products_Run__c(
             RLM_Quote_Id__c = quoteIdText,
             RLM_Status__c = 'Running',
@@ -537,6 +624,7 @@ private class RLM_FavoriteInvocableTest {
     @IsTest
     static void theFinalizerSettlesASucceededJobWhoseFinalWriteDidNotLand() {
         String quoteIdText = '0Q0000000000013CAA';
+        markChecked(quoteIdText);
         insert new RLM_Add_Products_Run__c(
             RLM_Quote_Id__c = quoteIdText,
             RLM_Status__c = 'Running',
@@ -558,6 +646,7 @@ private class RLM_FavoriteInvocableTest {
     @IsTest
     static void theFinalizerLeavesAJobThatSucceededAlone() {
         String quoteIdText = '0Q0000000000009CAA';
+        markChecked(quoteIdText);
         insert new RLM_Add_Products_Run__c(
             RLM_Quote_Id__c = quoteIdText,
             RLM_Status__c = 'Failed',
@@ -582,6 +671,7 @@ private class RLM_FavoriteInvocableTest {
     @IsTest
     static void aRunningRowThatWentStaleIsTakenOver() {
         String quoteIdText = '0Q0000000000010CAA';
+        markChecked(quoteIdText);
         insert new RLM_Add_Products_Run__c(
             RLM_Quote_Id__c = quoteIdText,
             RLM_Status__c = 'Running',
@@ -612,6 +702,7 @@ private class RLM_FavoriteInvocableTest {
         // beginRun found no row, and another request committed the first one before this
         // write: the insert fails on the unique quote id and is reported as a run in progress.
         String quoteIdText = '0Q0000000000011CAA';
+        markChecked(quoteIdText);
         insert new RLM_Add_Products_Run__c(RLM_Quote_Id__c = quoteIdText, RLM_Status__c = 'Accepted');
         RLM_FavoriteInvocable.ignoreExistingRunRow = true;
 
@@ -631,6 +722,7 @@ private class RLM_FavoriteInvocableTest {
     @IsTest
     static void aQuoteWithAPendingPlatformSaveRefusesTheRunAndLeavesNoRow() {
         String quoteIdText = '0Q0000000000014CAA';
+        markChecked(quoteIdText);
         RLM_FavoriteInvocable.pendingTrackerCountOverride = 1;
 
         try {
@@ -645,6 +737,7 @@ private class RLM_FavoriteInvocableTest {
     @IsTest
     static void aPendingPlatformSaveLeavesAFinishedRowAsItWas() {
         String quoteIdText = '0Q0000000000015CAA';
+        markChecked(quoteIdText);
         insert new RLM_Add_Products_Run__c(
             RLM_Quote_Id__c = quoteIdText,
             RLM_Status__c = 'Accepted',
@@ -666,6 +759,7 @@ private class RLM_FavoriteInvocableTest {
     @IsTest
     static void aQuoteWithNoPendingPlatformSaveLetsTheRunStart() {
         String quoteIdText = '0Q0000000000016CAA';
+        markChecked(quoteIdText);
         RLM_FavoriteInvocable.pendingTrackerCountOverride = 0;
 
         String token = RLM_FavoriteInvocable.beginRun(Id.valueOf(quoteIdText));
@@ -700,8 +794,49 @@ private class RLM_FavoriteInvocableTest {
     }
 
     @IsTest
+    static void aUserWithOnlyTheSetCannotReachTheRunRowDirectly() {
+        String quoteIdText = '0Q0000000000021CAA';
+        insert new RLM_Add_Products_Run__c(
+            RLM_Quote_Id__c = quoteIdText,
+            RLM_Status__c = 'Running',
+            RLM_Run_Token__c = 'run-token'
+        );
+        Id existingRowId = runRow(Id.valueOf(quoteIdText)).Id;
+        User runner = runnerWithRunAccess();
+
+        Boolean insertRefused = false;
+        Boolean queryRefused = false;
+        Integer visibleRows = -1;
+        Boolean updateRefused = false;
+        System.runAs(runner) {
+            try {
+                insert as user new RLM_Add_Products_Run__c(RLM_Quote_Id__c = '0Q0000000000022CAA', RLM_Status__c = 'Running');
+            } catch (Exception expected) {
+                insertRefused = true;
+            }
+            try {
+                visibleRows = [SELECT Id FROM RLM_Add_Products_Run__c WITH USER_MODE].size();
+            } catch (QueryException expected) {
+                queryRefused = true;
+            }
+            try {
+                update as user new RLM_Add_Products_Run__c(Id = existingRowId, RLM_Status__c = 'Failed');
+            } catch (Exception expected) {
+                updateRefused = true;
+            }
+        }
+
+        System.assert(insertRefused, 'The set must not allow creating a run row.');
+        System.assert(queryRefused || visibleRows == 0, 'The set must not allow reading run rows: ' + visibleRows);
+        System.assert(updateRefused, 'The set must not allow editing a run row.');
+        System.assertEquals(1, [SELECT COUNT() FROM RLM_Add_Products_Run__c]);
+        System.assertEquals('Running', runRow(Id.valueOf(quoteIdText)).RLM_Status__c);
+    }
+
+    @IsTest
     static void beginRunReplacesAnotherUsersFinishedRun() {
         String quoteIdText = '0Q0000000000002CAA';
+        markChecked(quoteIdText);
         User runner = runnerWithRunAccess();
         insert new RLM_Add_Products_Run__c(
             RLM_Quote_Id__c = quoteIdText,
@@ -729,6 +864,7 @@ private class RLM_FavoriteInvocableTest {
     @IsTest
     static void beginRunCreatesTheFirstRunRow() {
         String quoteIdText = '0Q0000000000006CAA';
+        markChecked(quoteIdText);
         User runner = runnerWithRunAccess();
 
         String token;
@@ -749,14 +885,16 @@ private class RLM_FavoriteInvocableTest {
 
     @IsTest
     static void firstRunRowIsInsertedNeverTakenOver() {
-        // The case beginRun cannot see: it found no row, and another request committed the
-        // first one before this write. The write must fail on the unique quote id, not
+        // The case the lock query cannot see: it found no row, and another request committed
+        // the first one before this write. The write must fail on the unique quote id, not
         // update that Running row.
         String quoteIdText = '0Q0000000000007CAA';
+        markChecked(quoteIdText);
         insert new RLM_Add_Products_Run__c(RLM_Quote_Id__c = quoteIdText, RLM_Status__c = 'Running');
 
         try {
-            RLM_FavoriteInvocable.writeRunningRow(quoteIdText, null, 'run-token');
+            RLM_FavoriteInvocable.ignoreExistingRunRow = true;
+            new RLM_FavoriteInvocable.RunRowStore().markRunning(Id.valueOf(quoteIdText), 'run-token', 30);
             System.assert(false, 'Expected the committed first row to refuse a second insert.');
         } catch (DmlException expected) {
             System.assertEquals(StatusCode.DUPLICATE_VALUE, expected.getDmlType(0));
@@ -766,6 +904,7 @@ private class RLM_FavoriteInvocableTest {
     @IsTest
     static void beginRunRefusesWhileAnotherRunIsActive() {
         String quoteIdText = '0Q0000000000003CAA';
+        markChecked(quoteIdText);
         insert new RLM_Add_Products_Run__c(RLM_Quote_Id__c = quoteIdText, RLM_Status__c = 'Running');
 
         try {

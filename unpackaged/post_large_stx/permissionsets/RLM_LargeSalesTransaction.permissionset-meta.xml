@@ -175,17 +175,6 @@
         <object>TransactionProcessingType</object>
         <viewAllRecords>false</viewAllRecords>
     </objectPermissions>
-    <objectPermissions>
-        <!-- Transient state for one exact Add Products request; the Favorite run reads, creates
-             and updates it as the running user. A reset updates the row, so no delete is granted. -->
-        <allowCreate>true</allowCreate>
-        <allowDelete>false</allowDelete>
-        <allowEdit>true</allowEdit>
-        <allowRead>true</allowRead>
-        <modifyAllRecords>false</modifyAllRecords>
-        <object>RLM_Add_Products_Run__c</object>
-        <viewAllRecords>false</viewAllRecords>
-    </objectPermissions>
     <fieldPermissions>
         <editable>true</editable>
         <field>Order.IsLargeDeal</field>
@@ -317,21 +306,6 @@
              toggling org-wide UI behavior is an admin/setup concern, so keep it read-only here. -->
         <editable>false</editable>
         <field>RLM_Set_Up_Quote_Settings__c.RLM_Show_Product_Set_Selector__c</field>
-        <readable>true</readable>
-    </fieldPermissions>
-    <fieldPermissions>
-        <editable>true</editable>
-        <field>RLM_Add_Products_Run__c.RLM_Last_Error__c</field>
-        <readable>true</readable>
-    </fieldPermissions>
-    <fieldPermissions>
-        <editable>true</editable>
-        <field>RLM_Add_Products_Run__c.RLM_Run_Token__c</field>
-        <readable>true</readable>
-    </fieldPermissions>
-    <fieldPermissions>
-        <editable>true</editable>
-        <field>RLM_Add_Products_Run__c.RLM_Status__c</field>
         <readable>true</readable>
     </fieldPermissions>
     <hasActivationRequired>false</hasActivationRequired>

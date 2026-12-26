@@ -7,6 +7,10 @@
  * lock: a second run may start meanwhile, and both then check the line limit against the
  * same line count. A run that lost its lock cannot overwrite its successor: it writes its
  * final state only while the row still carries the run's token.
+ *
+ * The run row is system-owned: the object is Private and no permission set grants it, and
+ * only RunRowStore reads or writes it, for a quote the running user may edit. A Failed or
+ * Accepted row is replaced in place by the next run's data; rows are never deleted here.
  */
 public with sharing class RLM_FavoriteInvocable {
     private static final Integer RUN_STALE_MINUTES = 30;
@@ -43,12 +47,17 @@ public with sharing class RLM_FavoriteInvocable {
     }
 
     @TestVisible private static PstGateway pstGateway = new PlatformPstGateway();
-    /** Test seam: when set, beginRun treats a quote as having no run row, as a request that lost the race sees it. */
+    /** Test seam: when set, RunRowStore.markRunning treats a quote as having no run row, as a request that lost the race sees it. */
     @TestVisible private static Boolean ignoreExistingRunRow = false;
     /** Test seam: replaces RUN_STALE_MINUTES (a row's LastModifiedDate cannot be set in a test). */
     @TestVisible private static Integer staleMinutesOverride;
     /** Test seam: replaces the count of the quote's pending platform trackers (a tracker cannot be inserted in a test). */
     @TestVisible private static Integer pendingTrackerCountOverride;
+    /** Quotes whose edit access this transaction has confirmed for the running user; filled only by requireEditAccess. */
+    @TestVisible private static Set<Id> checkedQuotes = new Set<Id>();
+
+    /** An internal misuse of the run row store, not a message for a user. */
+    public class RunStoreException extends Exception {}
 
     public class Input {
         @InvocableVariable(required=true)
@@ -129,6 +138,7 @@ public with sharing class RLM_FavoriteInvocable {
         in0.headerId = (String) quoteId;
         in0.targetCount = targetCount;
         in0.favoriteDeveloperName = favoriteDeveloperName;
+        requireEditAccess(quoteId);
         in0.runToken = beginRun(quoteId);
 
         return System.enqueueJob(new AddProductsQueueable(in0));
@@ -142,6 +152,8 @@ public with sharing class RLM_FavoriteInvocable {
         }
 
         public void execute(QueueableContext context) {
+            // Statics do not survive into the job's transaction: confirm edit access again.
+            requireEditAccess(parseQuoteId(payload == null ? null : payload.headerId));
             System.attachFinalizer(
                 new AddProductsFinalizer(
                     payload == null ? null : payload.headerId,
@@ -170,6 +182,12 @@ public with sharing class RLM_FavoriteInvocable {
 
         public void execute(FinalizerContext context) {
             Id quoteId = parseQuoteId(headerId);
+            try {
+                requireEditAccess(quoteId);
+            } catch (Exception e) {
+                System.debug(LoggingLevel.WARN, 'Run state not written: the running user cannot edit the quote.');
+                return;
+            }
             if (context.getResult() == ParentJobResult.SUCCESS) {
                 finishRun(quoteId, runToken, 'Accepted', null, true);
                 return;
@@ -189,7 +207,7 @@ public with sharing class RLM_FavoriteInvocable {
      * token: a run that lost its lock must not overwrite the run that took it over. With
      * onlyIfRunning the row must also still be Running, so a settled row is left as it is.
      * A failed write is logged, not thrown; a null token (a caller that never held the
-     * lock) writes nothing.
+     * lock) writes nothing. A quote that never passed requireEditAccess is refused loudly.
      */
     @TestVisible
     private static void finishRun(
@@ -203,28 +221,9 @@ public with sharing class RLM_FavoriteInvocable {
             return;
         }
         try {
-            String quoteIdText = String.valueOf(quoteId);
-            List<RLM_Add_Products_Run__c> rows = [
-                SELECT Id, RLM_Status__c, RLM_Run_Token__c
-                FROM RLM_Add_Products_Run__c
-                WHERE RLM_Quote_Id__c = :quoteIdText
-                WITH USER_MODE
-                LIMIT 1
-                FOR UPDATE
-            ];
-            if (rows.isEmpty() || rows[0].RLM_Run_Token__c != runToken) {
-                System.debug(LoggingLevel.WARN, 'Run state not written: the quote\'s run row belongs to another run.');
-                return;
-            }
-            if (onlyIfRunning == true && rows[0].RLM_Status__c != 'Running') {
-                return;
-            }
-            RLM_Add_Products_Run__c settled = new RLM_Add_Products_Run__c(
-                Id = rows[0].Id,
-                RLM_Status__c = status,
-                RLM_Last_Error__c = error
-            );
-            update as user settled;
+            new RunRowStore().settle(quoteId, runToken, status, error, onlyIfRunning);
+        } catch (RunStoreException e) {
+            throw e;
         } catch (Exception ignored) {
             System.debug(LoggingLevel.WARN, 'Unable to write the run state ' + status + ': ' + ignored.getMessage());
         }
@@ -347,48 +346,24 @@ public with sharing class RLM_FavoriteInvocable {
 
     /**
      * Marks this quote's run as Running, or refuses when another run started in the last
-     * RUN_STALE_MINUTES minutes: two requests at once would each pass the line-limit check
-     * against the same line count. FOR UPDATE makes a second request wait until the first
-     * commits, so it sees Running. On a quote with no row yet the query locks nothing, so
-     * the first row is inserted, never upserted: a second request that finds no row either
-     * fails on the unique RLM_Quote_Id__c or, if the first has committed, still fails there
-     * rather than taking that row over; both are reported the same way. An existing row is
-     * updated, not deleted: the object is Public Read/Write, so any user who can run a
-     * Favorite can edit a row another user's run left behind, but only its owner could
-     * delete it. A row with no status means no run. A quote whose platform save is still
-     * pending also refuses: that save may still be adding lines. Returns the token that
-     * identifies this run on the row.
+     * RUN_STALE_MINUTES minutes. A quote whose platform save is still pending also refuses:
+     * that save may still be adding lines; this check runs as the user, before the row is
+     * touched. The row logic lives in RunRowStore. Returns the token that identifies this
+     * run on the row.
      */
     @TestVisible
     private static String beginRun(Id quoteId) {
         try {
-            String quoteIdText = String.valueOf(quoteId);
             Integer staleMinutes = staleMinutesOverride == null ? RUN_STALE_MINUTES : staleMinutesOverride;
-            Datetime cutoff = Datetime.now().addMinutes(-staleMinutes);
-            Id lockedRowId = null;
-            List<RLM_Add_Products_Run__c> existingRows = new List<RLM_Add_Products_Run__c>();
-            if (ignoreExistingRunRow != true) {
-                existingRows = [
-                    SELECT Id, RLM_Status__c, LastModifiedDate
-                    FROM RLM_Add_Products_Run__c
-                    WHERE RLM_Quote_Id__c = :quoteIdText
-                    WITH USER_MODE
-                    FOR UPDATE
-                ];
-            }
-            for (RLM_Add_Products_Run__c row : existingRows) {
-                if (row.RLM_Status__c == 'Running' && row.LastModifiedDate > cutoff) {
-                    throw new RLM_FavoriteService.FavoriteConfigurationException(ALREADY_RUNNING_MESSAGE);
-                }
-                lockedRowId = row.Id;
-            }
             if (pendingTrackerCount(quoteId) > 0) {
                 throw new RLM_FavoriteService.FavoriteConfigurationException(ALREADY_RUNNING_MESSAGE);
             }
             String runToken = String.valueOf(Crypto.getRandomLong());
-            writeRunningRow(quoteIdText, lockedRowId, runToken);
+            new RunRowStore().markRunning(quoteId, runToken, staleMinutes);
             return runToken;
         } catch (RLM_FavoriteService.FavoriteConfigurationException e) {
+            throw e;
+        } catch (RunStoreException e) {
             throw e;
         } catch (DmlException e) {
             if (e.getDmlType(0) == StatusCode.DUPLICATE_VALUE) {
@@ -417,23 +392,98 @@ public with sharing class RLM_FavoriteInvocable {
     }
 
     /**
-     * Marks the quote's run Running: updates the row beginRun locked, or inserts the first
-     * row when it locked none, so a row another request committed in between fails with
-     * DUPLICATE_VALUE instead of being taken over.
+     * Confirms, as the running user, that the quote may be edited, and only then records it
+     * as checked. This is the only code that fills checkedQuotes.
      */
     @TestVisible
-    private static void writeRunningRow(String quoteIdText, Id lockedRowId, String runToken) {
-        RLM_Add_Products_Run__c row = new RLM_Add_Products_Run__c(
-            RLM_Status__c = 'Running',
-            RLM_Last_Error__c = null,
-            RLM_Run_Token__c = runToken
-        );
-        if (lockedRowId == null) {
-            row.RLM_Quote_Id__c = quoteIdText;
-            insert as user row;
-        } else {
-            row.Id = lockedRowId;
-            update as user row;
+    private static void requireEditAccess(Id quoteId) {
+        if (quoteId != null && checkedQuotes.contains(quoteId)) {
+            return;
+        }
+        RLM_FavoriteService.assertCanEdit(quoteId);
+        checkedQuotes.add(quoteId);
+    }
+
+    private static void requireChecked(Id quoteId) {
+        if (quoteId == null || !checkedQuotes.contains(quoteId)) {
+            throw new RunStoreException('The run row was reached for a quote whose edit access was not checked.');
+        }
+    }
+
+    /**
+     * The only code that reads or writes the run row, in system mode. It runs without
+     * sharing because the row is bookkeeping for the run lock: the object is Private and
+     * ungranted, so no user reads or edits another user's run state, and the store acts
+     * only for a quote the caller's own user-mode check has passed in this transaction.
+     */
+    @TestVisible
+    private without sharing class RunRowStore {
+        /**
+         * Marks the quote's run Running, or refuses when a Running row is newer than the
+         * stale cutoff. FOR UPDATE makes a second request wait until the first commits, so
+         * it sees Running. On a quote with no row yet the query locks nothing, so the first
+         * row is inserted, never upserted: a second request that finds no row fails on the
+         * unique RLM_Quote_Id__c, even if the first has committed, rather than taking that
+         * row over. An existing row is updated in place. A row with no status means no run.
+         */
+        @TestVisible
+        public void markRunning(Id quoteId, String token, Integer staleMinutes) {
+            requireChecked(quoteId);
+            String quoteIdText = String.valueOf(quoteId);
+            Datetime cutoff = Datetime.now().addMinutes(-staleMinutes);
+            Id lockedRowId = null;
+            List<RLM_Add_Products_Run__c> existingRows = new List<RLM_Add_Products_Run__c>();
+            if (ignoreExistingRunRow != true) {
+                existingRows = [
+                    SELECT Id, RLM_Status__c, LastModifiedDate
+                    FROM RLM_Add_Products_Run__c
+                    WHERE RLM_Quote_Id__c = :quoteIdText
+                    FOR UPDATE
+                ];
+            }
+            for (RLM_Add_Products_Run__c row : existingRows) {
+                if (row.RLM_Status__c == 'Running' && row.LastModifiedDate > cutoff) {
+                    throw new RLM_FavoriteService.FavoriteConfigurationException(ALREADY_RUNNING_MESSAGE);
+                }
+                lockedRowId = row.Id;
+            }
+            RLM_Add_Products_Run__c running = new RLM_Add_Products_Run__c(
+                RLM_Status__c = 'Running',
+                RLM_Last_Error__c = null,
+                RLM_Run_Token__c = token
+            );
+            if (lockedRowId == null) {
+                running.RLM_Quote_Id__c = quoteIdText;
+                insert running;
+            } else {
+                running.Id = lockedRowId;
+                update running;
+            }
+        }
+
+        /**
+         * Writes a run's final state while the quote's row still carries the token; with
+         * onlyIfRunning the row must also still be Running.
+         */
+        @TestVisible
+        public void settle(Id quoteId, String token, String status, String error, Boolean onlyIfRunning) {
+            requireChecked(quoteId);
+            String quoteIdText = String.valueOf(quoteId);
+            List<RLM_Add_Products_Run__c> rows = [
+                SELECT Id, RLM_Status__c, RLM_Run_Token__c
+                FROM RLM_Add_Products_Run__c
+                WHERE RLM_Quote_Id__c = :quoteIdText
+                LIMIT 1
+                FOR UPDATE
+            ];
+            if (rows.isEmpty() || rows[0].RLM_Run_Token__c != token) {
+                System.debug(LoggingLevel.WARN, 'Run state not written: the quote\'s run row belongs to another run.');
+                return;
+            }
+            if (onlyIfRunning == true && rows[0].RLM_Status__c != 'Running') {
+                return;
+            }
+            update new RLM_Add_Products_Run__c(Id = rows[0].Id, RLM_Status__c = status, RLM_Last_Error__c = error);
         }
     }
 
@@ -450,6 +500,7 @@ public with sharing class RLM_FavoriteInvocable {
             RLM_FavoriteService.ValidationContext context =
                 RLM_FavoriteService.validateForQuote(quoteId, favoriteDeveloperName);
             RLM_FavoriteService.assertCapacity(context, targetCount);
+            requireEditAccess(quoteId);
             return context;
         } catch (RLM_FavoriteService.FavoriteConfigurationException e) {
             throw e;

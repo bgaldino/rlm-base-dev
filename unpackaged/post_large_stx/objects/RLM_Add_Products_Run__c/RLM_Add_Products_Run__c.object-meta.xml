@@ -3,7 +3,7 @@
     <allowInChatterGroups>false</allowInChatterGroups>
     <compactLayoutAssignment>SYSTEM</compactLayoutAssignment>
     <deploymentStatus>Deployed</deploymentStatus>
-    <description>Run state of the latest Favorite on each quote: one row per quote, used to refuse a second run while one is Running and to report how the last run ended.</description>
+    <description>Run state of the latest Favorite on each quote: one row per quote, used to refuse a second run while one is Running and to report how the last run ended. Rows are written only by the Favorite run code and are not granted to users. An administrator with View All Data sees them, with the user who first created the row as owner.</description>
     <enableActivities>false</enableActivities>
     <enableBulkApi>true</enableBulkApi>
     <enableFeeds>false</enableFeeds>
@@ -22,6 +22,6 @@
     </nameField>
     <pluralLabel>Add Products Runs</pluralLabel>
     <searchLayouts></searchLayouts>
-    <sharingModel>ReadWrite</sharingModel>
+    <sharingModel>Private</sharingModel>
     <visibility>Public</visibility>
 </CustomObject>

@@ -554,7 +554,7 @@ public with sharing class RLM_FavoriteService {
      * running user may edit this quote; read access alone is not enough.
      * UserRecordAccess answers for the running user and takes no USER_MODE clause.
      */
-    private static void assertCanEdit(Id quoteId) {
+    public static void assertCanEdit(Id quoteId) {
         List<UserRecordAccess> access = [
             SELECT RecordId, HasEditAccess
             FROM UserRecordAccess
