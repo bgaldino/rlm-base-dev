@@ -3087,9 +3087,78 @@ def test_both_copies_hold_the_same_code():
     check("both copies hold the same code, in the same order", task == toolkit, "different: " + ", ".join(differ))
 
 
-def test_apply_refuses_two_overlays_the_org_would_reject():
-    """An overlay that leaves a group empty, or declares a variable one of its own steps produces, is
-    refused before any write. Without the check the run deactivates the version first."""
+def test_group_rules_match_the_org():
+    """Nine overlays that were applied to an org (264, API 68.0) with the validation off, by the letters of
+    the measurement. The expected result is the org's; after every refusal the version was left inactive."""
+    import scripts.expression_sets._schema as toolkit_copy
+    import tasks.expression_set_schema as task_copy
+
+    def step(name, kind="BusinessKnowledgeModel", parent=None, number=1):
+        return {"name": name, "stepType": kind, "sequenceNumber": number, **({"parentStep": parent} if parent else {})}
+
+    def move(name, parent, number):
+        return {"name": name, "parentStep": parent, "sequenceNumber": number}
+
+    def group(name, number):
+        return [step(name, "ListGroup", number=number), step(f"{name}Filter", "AdvancedListFilter", name, 1),
+                step(f"{name}Assign", parent=name, number=2)]
+
+    steps = [step("PricingSetting"), *group("Amount", 2), *group("Percent", 3), *group("Override", 4),
+             step("Spare", number=5), step("Distribution", number=6)]
+    clear = [{"name": "AmountFilter"}, {"name": "AmountAssign"}]
+    new_filter = step("NewFilter", "AdvancedListFilter", "Amount", 1)
+    spare_in = [move("Spare", "Amount", 1)]
+    empty, no_filter, only_filter = "can not be empty", "Select list filter as the first element", "last or the only step"
+
+    def errors(overlay, graph=steps):
+        definition = {"versions": [{"apiName": "V1", "steps": graph}]}
+        both = [[str(e.message) for e in copy.validate_overlay_against_definition(overlay, definition, "V1").errors]
+                for copy in (task_copy, toolkit_copy)]
+        return both[0] if both[0] == both[1] else ["the copies differ", *both]
+
+    for letter, label, overlay, expected in (
+            ("a", "removes both steps", {"removeSteps": clear}, empty),
+            ("b1", "and moves one plain step in, with a numbering gap",
+             {"removeSteps": clear, "updateSteps": spare_in}, no_filter),
+            ("b1r", "and moves one plain step in",
+             {"removeSteps": clear, "updateSteps": spare_in,
+              "reorderSteps": [{"name": "Distribution", "sequenceNumber": 5}]}, no_filter),
+            ("b2", "and moves another group's filter and step in, that group removed",
+             {"removeSteps": [*clear, {"name": "Override"}],
+              "updateSteps": [move("OverrideFilter", "Amount", 1), move("OverrideAssign", "Amount", 2)]}, None),
+            ("c", "removes the filter and moves the last step out",
+             {"removeSteps": clear[:1], "updateSteps": [move("AmountAssign", "Percent", 3)]}, empty),
+            ("c2", "moves both steps out",
+             {"updateSteps": [move("AmountFilter", "Percent", 2), move("PercentAssign", "Percent", 3),
+                              move("AmountAssign", "Percent", 4)]}, empty),
+            ("d", "removes both and adds a filter and a step",
+             {"removeSteps": clear, "addSteps": [new_filter, step("NewAssign", parent="Amount", number=2)]}, None),
+            ("d1", "removes both and adds a plain step",
+             {"removeSteps": clear, "addSteps": [step("NewAssign", parent="Amount")]}, no_filter),
+            ("e", "removes the plain step", {"removeSteps": clear[1:]}, only_filter)):
+        found = errors(overlay)
+        check(f"group rules, case {letter} ({label}): {'refused' if expected else 'accepted'}, as by the org",
+              (len(found) == 1 and expected in found[0] and "'Amount'" in found[0]) if expected else found == [], found)
+
+    bare = [step("Bare", "ListGroup", number=7), step("Plain", parent="Bare")]
+    untyped = [{k: v for k, v in s.items() if k != "stepType" or s["name"] != "AmountAssign"} for s in steps]
+    for label, overlay, graph in (
+            ("a group the overlay does not touch is not judged", {"removeSteps": [{"name": "Spare"}]}, steps + bare),
+            ("changing a step without moving it does not touch its group",
+             {"updateSteps": [{"name": "Plain", "sequenceNumber": 1}]}, steps + bare),
+            ("a group that the overlay adds is not judged",
+             {"addSteps": [{**bare[0], "placement": {"afterStep": "Distribution"}}, bare[1]]}, steps),
+            ("a ListFilter counts as a filter",
+             {"removeSteps": clear, "addSteps": [{**new_filter, "stepType": "ListFilter"},
+                                                 step("NewAssign", parent="Amount", number=2)]}, steps),
+            ("a step without a readable type switches the two filter rules off", {"removeSteps": clear[:1]}, untyped)):
+        found = errors(overlay, graph)
+        check(f"group rules: {label}", found == [], found)
+
+
+def test_apply_refuses_overlays_the_org_would_reject():
+    """An overlay that breaks a group, or declares a variable one of its own steps produces, is refused
+    before any write. Without the check the run deactivates the version first."""
     import logging
     from copy import deepcopy
     from tasks.rlm_expression_set_connect import TaskOptionsError
@@ -3099,12 +3168,14 @@ def test_apply_refuses_two_overlays_the_org_would_reject():
          "steps": [{"name": "PricingSetting", "sequenceNumber": 1, "stepType": "BusinessKnowledgeModel",
                     "actionType": "PricingSettings"},
                    {"name": "Group", "sequenceNumber": 2, "stepType": "ListGroup"},
-                   {"name": "A", "parentStep": "Group", "sequenceNumber": 1, "stepType": "BusinessKnowledgeModel"},
+                   {"name": "A", "parentStep": "Group", "sequenceNumber": 1, "stepType": "AdvancedListFilter"},
                    {"name": "B", "parentStep": "Group", "sequenceNumber": 2,
                     "stepType": "BusinessKnowledgeModel"},
                    {"name": "Other", "sequenceNumber": 3, "stepType": "ListGroup"},
-                   {"name": "C", "parentStep": "Other", "sequenceNumber": 1, "stepType": "BusinessKnowledgeModel"},
-                   {"name": "D", "parentStep": "Other", "sequenceNumber": 2, "stepType": "BusinessKnowledgeModel"}]}]}
+                   {"name": "C", "parentStep": "Other", "sequenceNumber": 1, "stepType": "AdvancedListFilter"},
+                   {"name": "D", "parentStep": "Other", "sequenceNumber": 2, "stepType": "BusinessKnowledgeModel"},
+                   {"name": "E", "parentStep": "Other", "sequenceNumber": 3,
+                    "stepType": "BusinessKnowledgeModel"}]}]}
     row = {"Id": "9QM1", "ApiName": "C_V1", "Name": "C V1", "IsActive": True, "VersionNumber": 1, "Rank": 1}
 
     def run(overlay, **options):
@@ -3141,16 +3212,22 @@ def test_apply_refuses_two_overlays_the_org_would_reject():
     check("apply: an overlay that removes every step of a group is refused, naming the group",
           empty in error, error or "accepted")
     check("apply: refused after the reads and before any write", reads > 0 and writes == [], (reads, writes))
-    for label, overlay in (
-            ("moves every step out of a group", {"updateSteps": [
-                {"name": "A", "parentStep": "Other", "sequenceNumber": 3},
-                {"name": "B", "parentStep": "Other", "sequenceNumber": 4}]}),
-            ("removes one step of a group and moves the last one to the top level", {
+    child = {"name": "New", "parentStep": "Group", "sequenceNumber": 2, "stepType": "BusinessKnowledgeModel"}
+    new_filter = {**child, "name": "NewFilter", "sequenceNumber": 1, "stepType": "AdvancedListFilter"}
+    for label, says, overlay in (
+            ("moves every step out of a group", empty, {"updateSteps": [
+                {"name": "A", "parentStep": "Other", "sequenceNumber": 4},
+                {"name": "B", "parentStep": "Other", "sequenceNumber": 5}]}),
+            ("removes one step of a group and moves the last one to the top level", empty, {
                 "removeSteps": [{"name": "A"}],
-                "updateSteps": [{"name": "B", "parentStep": None, "sequenceNumber": 4}]})):
+                "updateSteps": [{"name": "B", "parentStep": None, "sequenceNumber": 4}]}),
+            ("leaves a group without its list filter", "leaves group 'Group' without a list filter",
+             {**both, "addSteps": [{**child, "sequenceNumber": 1}]}),
+            ("leaves a group with only its list filter", "leaves group 'Group' with only a list filter",
+             {"removeSteps": [{"name": "B"}]})):
         error, _, writes = run(overlay)
         check(f"apply: an overlay that {label} is refused before any write",
-              empty in error and writes == [], error or writes)
+              says in error and writes == [], error or writes)
     produces = {"name": "Sum", "stepType": "BusinessKnowledgeModel", "placement": {"afterStep": "Group"},
                 "customElement": {"parameters": [{"name": "section-0-output", "type": "Parameter",
                                                   "value": "Total", "input": False, "output": True}]}}
@@ -3162,17 +3239,16 @@ def test_apply_refuses_two_overlays_the_org_would_reject():
     check("apply: refused before any request to the org", reads == 0 and writes == [], (reads, writes))
 
     applied = ["resourceInitializationType", "mutation"]
-    child = {"name": "New", "parentStep": "Group", "sequenceNumber": 1, "stepType": "BusinessKnowledgeModel"}
     for label, overlay in (
-            ("removing one step of the group", {"removeSteps": [{"name": "A"}]}),
+            ("removing one of two plain steps", {"removeSteps": [{"name": "D"}],
+                                                 "updateSteps": [{"name": "E", "sequenceNumber": 2}]}),
             ("removing the group with its steps", {"removeSteps": [{"name": "Group"}, *both["removeSteps"]]}),
-            ("removing every step and adding one to the group", {**both, "addSteps": [child]}),
-            ("removing every step and moving another group's step in",
-             {**both, "updateSteps": [{"name": "C", "parentStep": "Group", "sequenceNumber": 1}]}),
-            ("removing one step and changing the other without moving it",
-             {"removeSteps": [{"name": "A"}], "updateSteps": [{"name": "B", "sequenceNumber": 1}]}),
-            ("removing one step and adding the other again, already there and without its parent",
-             {"removeSteps": [{"name": "A"}], "addSteps": [{"name": "B", "stepType": "BusinessKnowledgeModel"}]}),
+            ("removing every step and adding a filter and a step", {**both, "addSteps": [new_filter, child]}),
+            ("removing every step and moving another group's filter and step in, that group removed",
+             {"removeSteps": [*both["removeSteps"], {"name": "Other"}, {"name": "E"}],
+              "updateSteps": [{"name": "C", "parentStep": "Group"}, {"name": "D", "parentStep": "Group"}]}),
+            ("removing one plain step and adding the other again, already there and without its parent",
+             {"removeSteps": [{"name": "D"}], "addSteps": [{"name": "E", "stepType": "BusinessKnowledgeModel"}]}),
             ("removing the group with its steps and adding a plain step under the group's name",
              {"removeSteps": [{"name": "Group"}, *both["removeSteps"]],
               "addSteps": [{"name": "Group", "stepType": "BusinessKnowledgeModel",

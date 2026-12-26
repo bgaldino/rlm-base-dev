@@ -1001,40 +1001,64 @@ def validate_overlay_against_definition(
                     f"'{version.get('apiName')}'.",
                 )
 
-    _check_no_group_emptied(overlay, version, result)
+    _check_groups_stay_valid(overlay, version, result)
     _warn_unresolved_step_variable_refs(overlay, version, result)
     return result
 
 
-def _check_no_group_emptied(overlay: dict, version: dict, result: "ValidationResult") -> None:
-    """Reject an overlay that takes the last step out of a group.
+def _check_groups_stay_valid(overlay: dict, version: dict, result: "ValidationResult") -> None:
+    """Reject an overlay that breaks a group (``ListGroup``) whose steps it changes.
 
-    The platform refuses the PATCH ("<group> can not be empty") and the version is
-    left inactive, so catch it before any deactivation. It decides by the graph after
-    the overlay: a step that ``updateSteps`` moves out by its ``parentStep`` no longer
-    counts, one that is moved in or added does. A group that the overlay itself adds
-    without a step is not checked.
+    The platform refuses the PATCH for each of these, and the version is left inactive,
+    so catch it before any deactivation (its own words, measured on 264):
+
+    * no step left: "<group> can not be empty."
+    * no list filter: "Select list filter as the first element in list group."
+    * nothing but a list filter: "A <filter> can't be the last or the only step element
+      in a <group>."
+
+    Goes by the steps after the overlay: removed, added, or moved by the ``parentStep``
+    of ``updateSteps``. A group that the overlay does not touch, or adds itself, is not
+    judged, and neither is the position of the filter. If the type of a step cannot be
+    read, only the first rule applies to its group.
     """
     def named(key):
         return [i for i in overlay.get(key, []) or [] if isinstance(i, dict) and i.get("name")]
 
-    before = {st["name"]: st.get("parentStep") for st in version.get("steps", []) or []
-              if isinstance(st, dict) and st.get("name")}
+    before = {st["name"]: (st.get("parentStep"), st.get("stepType"))
+              for st in version.get("steps", []) or [] if isinstance(st, dict) and st.get("name")}
     removed = {i["name"] for i in named("removeSteps")}
     # The order in which the overlay is applied: remove, add, update.
-    after = {name: parent for name, parent in before.items() if name not in removed}
-    for i in named("addSteps"):
-        after.setdefault(i["name"], i.get("parentStep"))  # a step already there is not added again
-    after.update({i["name"]: i["parentStep"] for i in named("updateSteps")
-                  if "parentStep" in i and i["name"] in after})
-    for group in dict.fromkeys(p for p in before.values() if p):
-        if group in after and group not in removed and group not in after.values():
-            result.error(
-                "removeSteps" if removed else "updateSteps",
-                f"leaves group '{group}' without a step; the platform rejects it "
-                f"and leaves the version inactive. Remove the group '{group}' too, "
-                f"or keep a step in it.",
-            )
+    after = {name: step for name, step in before.items() if name not in removed}
+    for i in named("addSteps"):  # a step already there is not added again
+        after.setdefault(i["name"], (i.get("parentStep"), i.get("stepType")))
+    for i in named("updateSteps"):
+        if i["name"] in after:
+            parent, kind = after[i["name"]]
+            after[i["name"]] = (i.get("parentStep", parent), i.get("stepType", kind))
+
+    def children(steps, group):
+        return {name: kind for name, (parent, kind) in steps.items() if parent == group}
+
+    for group, (_, kind) in before.items():
+        left = children(after, group)
+        if kind != "ListGroup" or group in removed or left == children(before, group):
+            continue
+        filters = [k in ("AdvancedListFilter", "ListFilter") for k in left.values()]
+        if not left:
+            problem, words = "without a step", f"{group} can not be empty."
+        elif not all(left.values()) or (any(filters) and not all(filters)):
+            continue
+        elif not any(filters):
+            problem, words = "without a list filter", "Select list filter as the first element in list group."
+        else:
+            problem, words = "with only a list filter", "can't be the last or the only step element"
+        result.error(
+            next(key for key in ("removeSteps", "updateSteps", "addSteps") if named(key)),
+            f"leaves group '{group}' {problem}; the platform rejects it (\"{words}\") and "
+            f"leaves the version inactive. Keep or move in a list filter and a step after "
+            f"it, or remove the group '{group}' too.",
+        )
 
 
 def _step_variable_refs(step: dict) -> "tuple[Set[str], Set[str]]":
