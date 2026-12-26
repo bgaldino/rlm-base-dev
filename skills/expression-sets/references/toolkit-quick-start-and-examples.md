@@ -38,13 +38,13 @@ Progressive-disclosure sub-file of `skills/expression-sets/SKILL.md`. The full c
   `--confirm`, prints `Final ExpressionSetVersion ... IsActive=<bool>` and exits 1 when
   activation was requested and the version is off (`finalIsActive` in `--json`) [Repo:
   `scripts/expression_sets/apply_expression_set_overlay.py`]. A structural rejection
-  mid-PATCH leaves the version inactive and recoverable only by a full re-import
-  [Measured: 2026-11-26, 264, ent-sb0 harness build]. Two such rejections: a group left
-  without a step ("<group> can not be empty"), and a group left with only its list filter
-  ("A <step> can't be the last or the only step element in a <group>") [Measured:
-  2026-12-26, 264, scratch]. The overlay pre-check refuses the first before any write,
-  whether the steps are removed or moved out by `updateSteps`; it does not catch the
-  second. `removeSteps` entries are objects (`{"name": "<step>"}`), not bare strings
+  mid-PATCH leaves the version inactive; the tools advise a re-import before you reactivate
+  it. Three such rejections, for a group that the overlay leaves empty ("<group> can not be
+  empty"), without a list filter ("Select list filter as the first element in list group"),
+  or with only its list filter ("A <step> can't be the last or the only step element in a
+  <group>") [Measured: 2026-12-26, 264, scratch]. The overlay pre-check refuses all three
+  before any write, whether steps are removed, moved by `updateSteps` or added.
+  `removeSteps` entries are objects (`{"name": "<step>"}`), not bare strings
   [Repo: `scripts/expression_sets/_schema.py`].
   After any run, confirm with `list_expression_sets.py --versions`.
 - **Previews.** Without `--confirm` every lifecycle line carries a `[preview]` prefix; none
