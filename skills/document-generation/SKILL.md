@@ -220,6 +220,7 @@ A complete Extract + Transform pipeline with all items, through the API: `refere
    Seq, InputFieldName, FilterValue, FilterGroup)
 5. **Re-toggle** both ODTs (`IsActive` false → true)
 6. **Upload** new `.docx` (deactivate template → replace file → reactivate)
+7. **Generate** as the target persona, then once as an administrator, and read both documents (*Runtime permissions*)
 
 ## Deployment & Repo Integration
 

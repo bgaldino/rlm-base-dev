@@ -227,7 +227,7 @@ def retoggle_odt(odt_id, target_org):
         subprocess.run(cmd, shell=True, capture_output=True, text=True)
 ```
 
-The cache is also a trap for personas. After a mapper record is saved, even unchanged, a persona's document can
+Saving a mapper is also a trap for personas. After a mapper record is saved, even unchanged, a persona's document can
 come back with no values and status Success until an administrator has generated once [Measured: 2026-12-26, 264,
 Enterprise scratch build]. So after editing a mapper (a re-toggle is an edit), generate as the target persona before
 any administrator does, then generate once as an administrator. The cause is not known:

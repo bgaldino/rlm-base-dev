@@ -51,8 +51,9 @@ value plus one, and a reprice changed none of them (same run). A blank value is 
 
 ## A rep can't generate, or prints blanks
 
-Several access layers apply. The shipped seeded rep lacks the first two for the shipped proposal template
-[Measured: 2026-11-26, 264 (USA796), ent-sb0 harness build]:
+Several access layers apply. The seeded rep lacked the first two for the shipped proposal template
+[Measured: 2026-11-26, 264 (USA796), ent-sb0 harness build]. The build now gives both: library access through
+`create_docgen_library` and read on the two missing fields (`docs/guides/docgen-setup.md`). Check them for your own personas:
 
 | Symptom | Cause | Fix |
 |---|---|---|
@@ -61,7 +62,7 @@ Several access layers apply. The shipped seeded rep lacks the first two for the 
 | `DocumentTemplate` not visible, or `DocGenRuntimeUser` can't be granted | The separately licensed DocGen set is missing | See Runtime permissions in [SKILL.md](../SKILL.md) |
 | Generation reports Success but the document is empty (the template frame only), no error, while an administrator's is full | Not known. Seen before any administrator has generated from the same data mappers, and after a mapper is saved | No access fix is known for a sales rep. Workaround: an administrator generates once from a template that uses the same mappers. If it is still empty after that, check the persona's reads on the source records. See [When the first document is empty](#when-the-first-document-is-empty) |
 
-Which library membership a persona should hold is [Open: add the rep to the library holding the template, then generate as that rep and confirm no content-access error].
+The build makes all internal users members of the template library through a public group; `docs/guides/docgen-setup.md` has the records and why.
 Child row order can vary between runs of the same quote [Open: generate the same quote three times and diff the child row order].
 
 ### When the first document is empty
@@ -104,7 +105,8 @@ Whether the cache also expires by itself was not measured either, so a persona c
 **Testing a persona:** read the document each time, not the status.
 
 1. On a scratch org, save both mapper records unchanged: PATCH each `OmniDataTransform` with the value a field already
-   has, for example `Description`. Then generate as the persona before any administrator does. This shows whether the
+   has, for example `Description`. Then generate as the persona before any administrator does,
+   for example with Login As and the quote's Create Proposal action. This shows whether the
    persona meets the fault; a persona that passed only after an administrator's run has not been tested for it.
 2. Generate as an administrator, then again as the persona. This shows the persona's own access: if the document is still
    empty or has blanks, check the persona's object and field reads on the source records. Missing Product2 and
