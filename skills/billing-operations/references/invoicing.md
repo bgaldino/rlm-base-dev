@@ -279,11 +279,17 @@ Documented or traced; no recovery was run here.
   start; Standard User is not recommended for a billing persona. An
   admin can set a stalled `DocGenerationBatchProcess` to `Canceled`; the run then reads Canceled.
   Batch files are created and owned by the org's admin user and shared to the invoice as Viewer,
-  and a Standard User persona opened one. A Standard User persona's PDF came out as the
-  template frame only, with Success status, while the org had not cached the invoice data
-  mappers' definitions; Omnistudio User with the OmniStudio license, assigned next to the group,
-  fixed it [Measured: 2026-11-30, 264 scratch org, Login As persona, on demand] (todo 556;
-  the probe results, and what is inferred, are in the reference linked below).
+  and a Standard User persona opened one.
+  **A persona's first PDF can be empty.** A Standard User persona's PDF came out as the template frame only, with
+  Success status, before any administrator had generated an invoice document on the build, and again after the
+  Extract data mapper was edited. Each time its PDF was complete after an administrator had generated one
+  [Measured: 2026-11-30, 264 scratch org, Login As persona, on demand]. The cause is not known.
+  Workaround, not a fix: after the build, and after a data mapper is saved, an administrator generates once from
+  a template that uses the same data mappers and checks that the PDF has its values; then the persona generates again. See
+  [When the first document is empty](../../document-generation/references/quote-line-attributes-and-rep-access.md#when-the-first-document-is-empty).
+  With Omnistudio User and the OmniStudio license, assigned next to the group, this persona's PDF was complete right after
+  such an edit (same runs); for a sales rep on the quote data mappers the same set did not help
+  [Measured: 2026-12-26, 264, Enterprise scratch build]. The probe results, and what is inferred, are in the reference linked below.
   On-demand generation works on Minimum Access [Measured: 2026-11-26, 264, scratch, Login As
   persona, UI buttons]. That run did not control for the data mapper cache (todo 556). Bisection table and sets:
   [docs/references/revenue-cloud-permissions.md → Billing personas and invoice documents](../../../docs/references/revenue-cloud-permissions.md#billing-personas-and-invoice-documents).
