@@ -43,11 +43,22 @@
       ]
     },
     {
-      "name": "Second Pass - Activate",
+      "name": "Second Pass - Activate TaxTreatment",
       "objects": [
         {
           "query": "SELECT Name, Status FROM TaxTreatment WHERE Status = 'Draft'",
           "operation": "Update",
+          "externalId": "Name",
+          "excluded": false
+        }
+      ]
+    },
+    {
+      "name": "Third Pass - Set DefaultTaxTreatmentId on TaxPolicy and activate it",
+      "objects": [
+        {
+          "query": "SELECT Name FROM TaxTreatment",
+          "operation": "Readonly",
           "externalId": "Name",
           "excluded": false
         },
