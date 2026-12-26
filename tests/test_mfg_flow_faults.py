@@ -456,6 +456,12 @@ def test_after_routes():
           sorted((text(o, "name"), text(o, "assignToReference")) for o in call.findall(NS + "outputAssignments")),
           [("errorMessage", "LinesError"), ("isSuccess", "LinesAdded")])
     check("nothing refers to an output of the element add_QL_Items", "add_QL_Items." in source, False)
+    check("LinesAdded and LinesError are variables of the right type",
+          [text(named(flows["RCA_Create_Quote_From_Contract"], n), "dataType") for n in ("LinesAdded", "LinesError")],
+          ["Boolean", "String"])
+    # The subflow handles its fault itself, so $Flow.FaultMessage would be blank on this screen.
+    check("the screen for refused lines shows the message of the subflow",
+          "{!LinesError}" in "".join(named(flows["RCA_Create_Quote_From_Contract"], "Quote_Line_Error").itertext()), True)
 
 
 def outputs(root):
