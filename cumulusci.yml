@@ -2362,7 +2362,9 @@ tasks:
     description: >
       Insert the manufacturing account forecast data (mfg-aaf), then read back the account, the
       forecast partner and the facts and compare every value sent with the org. Run after
-      insert_mfg_pcm_data and the deploy_post_manufacturing_aaf_* tasks. Stops before loading anything when the org lacks a
+      insert_mfg_pcm_data and the deploy_post_manufacturing_aaf_* tasks. Moves the facts' quarters so that the last one with
+      orders is the org's current quarter, or keeps the quarters they have when the org already holds them;
+      last_orders_quarter picks another. Stops before loading anything when the org lacks a
       product, category, forecast set or fiscal period that the data names, or has two accounts named Acme or two
       forecast partners named Acme Forecast.
     class_path: tasks.rlm_aaf_load.LoadAAFData

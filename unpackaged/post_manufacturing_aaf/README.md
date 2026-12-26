@@ -13,16 +13,16 @@ The flow deploys the four folders one at a time, in this order:
 
 ## How far ahead it calculates
 
-The set's two formulas run from `startPeriod` 1 to `endPeriod` 19. Counted from six quarters before the current one (the platform's period group has `startPeriod` -6), period 1 was `FQ2 FY 2025` and period 19 was `FQ4 FY 2029` on 2026-12-25. The set came from its source org with 8, which ended at `FQ1 FY 2027`. It is 19 here so that it reaches the last fact of the [plan](../../datasets/sfdmu/mfg/en-US/mfg-aaf/README.md).
+The set's two formulas run from `startPeriod` 1 to `endPeriod` 19. Counted from six quarters before the current one (the platform's period group has `startPeriod` -6), period 1 was `FQ2 FY 2025` and period 19 was `FQ4 FY 2029` on 2026-12-25. The set came from its source org with 8, which ended at `FQ1 FY 2027`. It is 19 here so that it reaches the last fact of the [plan](../../datasets/sfdmu/mfg/en-US/mfg-aaf/README.md), twelve quarters after the current one.
 
 Measured that day on a scratch org (264):
 
 - Facts up to the end of the range got the average, and the quarter after it got 0: `FQ2 FY 2027` with 8, `FQ1 FY 2030` with 19.
 - One loaded quarter lay before period 1, `FQ1 FY 2025`, and it got the average too. Whether a quarter further back does is not known.
 
-**The range moves with the date** (inferred from the period group, not measured), one quarter at a time. At its end there was no quarter to spare on 2026-12-25, and there is one more each quarter after that. At its start, more loaded quarters fall before period 1. With a fiscal year that is the calendar year:
+**The range moves with the date** (inferred from the period group, not measured), one quarter at a time. The facts do not: [the load sets their quarters](../../datasets/sfdmu/mfg/en-US/mfg-aaf/README.md#the-quarters-move-at-load) around the quarter in which it first runs, so a first load always has one quarter before period 1 and ends at period 19. As that org ages, more of its quarters fall before period 1. For a forecast first loaded in October to December 2026, with a fiscal year that is the calendar year:
 
-| Facts saved in | Period 1 | Period 19 | Loaded quarters before period 1 |
+| Facts saved again in | Period 1 | Period 19 | Loaded quarters before period 1 |
 |---|---|---|---|
 | October to December 2026 | `FQ2 FY 2025` | `FQ4 FY 2029` | 1 (measured: calculated) |
 | January to March 2027 | `FQ3 FY 2025` | `FQ1 FY 2030` | 2 |
@@ -30,7 +30,7 @@ Measured that day on a scratch org (264):
 | July to September 2027 | `FQ1 FY 2026` | `FQ3 FY 2030` | 4 |
 | October to December 2027 | `FQ2 FY 2026` | `FQ4 FY 2030` | 5 |
 
-After a load in 2027 or later, check the earliest quarters: the second query under [Reading it back](#reading-it-back) must return 0. If it does not after a fresh load, those quarters are outside the range, and saving the facts again does not help.
+After a load, the second query under [Reading it back](#reading-it-back) must return 0. If it does not after a first load, those facts are outside the range, and saving them again does not help until the range reaches them. A load placed ahead of the current quarter has such facts on purpose: [a last quarter without a forecast](../../datasets/sfdmu/mfg/en-US/mfg-aaf/README.md#a-last-quarter-without-a-forecast).
 
 ## An org that already has the set with another range
 
