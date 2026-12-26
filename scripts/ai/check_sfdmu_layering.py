@@ -430,7 +430,13 @@ def relationships(decl: dict, headers: List[str]) -> Set[str]:
         elif head.endswith("__c"):
             out.add(head[:-3] + "__r")
     excluded = excluded_fields(decl)
-    return {r for r in out if (r[:-3] + "__c" if r.endswith("__r") else r + "Id") not in excluded}
+    return {r for r in out if lookup_field(r) not in excluded}
+
+
+def lookup_field(relationship: str) -> str:
+    """The field a relationship is set through: `ProductId` for `Product`, `Custom__c` for
+    `Custom__r`."""
+    return relationship[:-3] + "__c" if relationship.endswith("__r") else relationship + "Id"
 
 
 def excluded_fields(decl: dict) -> Set[str]:
@@ -449,8 +455,8 @@ def parent_key_findings(root: Path = SFDMU) -> List[str]:
     relationship's object comes from the ERD data, else RELATIONSHIP_PARENT, else its own name,
     so a custom `Parent__r` on an object the ERD data lacks is not traced to its object.
 
-    A child uses or has a relationship when its query or key names it, unless `excludedFields`
-    drops it; it also has those the ERD data lists. A CSV column alone doesn't count: SFDMU
+    A child uses or has a relationship when its query or key names it; it also has those the ERD
+    data lists. One `excludedFields` drops it neither uses nor has. A CSV column alone doesn't count: SFDMU
     queries the declared fields, not the file's. With `SELECT all` the CSV headers count too, as
     `written_columns` reads them. A parent that
     is the child itself needs no skip: its key parts are the child's own key, so it has them."""
@@ -474,7 +480,9 @@ def parent_key_findings(root: Path = SFDMU) -> List[str]:
                               for f in sfdmu_export.parse_select_fields(decl.get("query", "")))
             used = relationships(decl, headers if selects_all else [])
             erd_fields = schema.get(obj, {}).get("fields", {}).values()
-            have = used | {f["relationshipName"] for f in erd_fields if f.get("relationshipName")}
+            excluded = excluded_fields(decl)
+            have = used | {f["relationshipName"] for f in erd_fields if f.get("relationshipName")
+                           and lookup_field(f["relationshipName"]) not in excluded}
             # The ERD data names each relationship's object; a polymorphic one (`Group, User`)
             # falls back to the map.
             refers_to = {f["relationshipName"]: f.get("refersTo") or "" for f in erd_fields
@@ -555,7 +563,7 @@ def written_columns(decl: dict, headers: List[str]) -> List[str]:
         # `Rel.Field` is written through the lookup the query selects, as `RelId`, `Rel__c`
         # for a custom `Rel__r`, or any `Rel.x` traversal.
         # `excludedFields` names object fields, so a lookup is excluded through its Id field.
-        lookup = rel[:-3] + "__c" if rel.endswith("__r") else rel + "Id"
+        lookup = lookup_field(rel)
         if lookup in excluded:
             return False
         return lookup in keep or any(f.startswith(rel + ".") for f in keep)

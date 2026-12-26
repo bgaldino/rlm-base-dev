@@ -246,6 +246,15 @@ PARENT_KEY_CASES = [
                              key="Owner$User.Name;Alpha.Code"))),
     ("a lookup in the child's excludedFields isn't used", False,
      parent_keys(widget_plan("SELECT Name, WidgetId FROM Gadget", excludedFields=["WidgetId"]))),
+    ("a relationship the ERD data lists but the child's excludedFields drops is lacking", True,
+     parent_keys({"qb/en-US/p": ([[
+         decl("RateCardEntry", "Product.StockKeepingUnit;RateCard.Name"),
+         {"query": "SELECT RateCardEntryId, Product.StockKeepingUnit, LowerBound FROM RateAdjustmentByTier",
+          "operation": "Upsert", "externalId": "Product.StockKeepingUnit;LowerBound",
+          "excludedFields": ["RateCardId"]}]], {
+         "RateCardEntry.csv": "$$Product.StockKeepingUnit$RateCard.Name\nS;R\n",
+         "RateAdjustmentByTier.csv": "$$Product.StockKeepingUnit$LowerBound\nS;1\n"})},
+         "no RateCard relationship")),
     ("two relationships to one parent give one finding", 1,
      len(parent_keys(widget_plan("SELECT Name, ChildSellingModelId, ParentSellingModelId FROM Gadget",
                                  parent="ProductSellingModel"), "no Alpha, Beta relationship"))),
