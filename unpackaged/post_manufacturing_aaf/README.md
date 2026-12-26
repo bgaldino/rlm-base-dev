@@ -30,7 +30,7 @@ Measured that day on a scratch org (264):
 | July to September 2027 | `FQ1 FY 2026` | `FQ3 FY 2030` | 4 |
 | October to December 2027 | `FQ2 FY 2026` | `FQ4 FY 2030` | 5 |
 
-After a load, the second query under [Reading it back](#reading-it-back) must return 0. If it does not after a first load, those facts are outside the range, and saving them again does not help until the range reaches them. A load placed ahead of the current quarter has such facts on purpose: [a last quarter without a forecast](../../datasets/sfdmu/mfg/en-US/mfg-aaf/README.md#a-last-quarter-without-a-forecast).
+After a load, the second query under [Reading it back](#reading-it-back) must return 0. If it does not after a first load, those facts are outside the range, and saving them again does not help. The range reaches later quarters as time passes, never earlier ones. A load placed ahead of the current quarter has such facts on purpose: [a last quarter without a forecast](../../datasets/sfdmu/mfg/en-US/mfg-aaf/README.md#a-last-quarter-without-a-forecast).
 
 ## An org that already has the set with another range
 

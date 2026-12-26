@@ -104,7 +104,7 @@ to 2030, and two made from a template had fiscal 2020 to 2030 (264, 2026-12-26).
   wrong quarters.
 - **Decimals in a plan of your own.** The two account manager fields hold whole numbers. If your file gives them decimals, the
   task does not recognise those facts on a second load, and stops the same way.
-- **The last quarter can hold 0** when you load into a quarter later than the current one with `last_orders_quarter`: see
+- **The last quarters can hold 0,** one for each quarter that `last_orders_quarter` lies ahead of the current one: see
   [below](#a-last-quarter-without-a-forecast).
 
 ## The forecasted revenue and quantity

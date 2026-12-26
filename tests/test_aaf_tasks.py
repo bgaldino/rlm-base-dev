@@ -142,7 +142,8 @@ class Shell:
             if name == "Period" and "Type = 'Quarter'" in soql:
                 records = sorted((r for r in records if r["Type"] == "Quarter"
                                   and ("StartDate <= TODAY" not in soql or r["StartDate"] <= self.today)
-                                  and ("EndDate >= TODAY" not in soql or r["EndDate"] >= self.today)), key=lambda r: r["StartDate"])
+                                  and ("EndDate >= TODAY" not in soql or r["EndDate"] >= self.today)),
+                                 key=lambda r: r["StartDate"], reverse="ORDER BY StartDate" not in soql)
             partners = re.search(rf"WHERE {PARTNER}\.Name IN \((.+)\)", soql) if name == FACT else None
             if partners:
                 records = [r for r in records if f"'{r[PARTNER]['Name']}'" in partners[1]]
