@@ -140,8 +140,12 @@ class Shell:
             columns = re.match(r"SELECT (.+?) FROM ", soql).group(1).split(", ")
             records = self.org[name]
             if name == "Period" and "Type = 'Quarter'" in soql:
-                records = sorted((r for r in records if r["Type"] == "Quarter" and (
-                    "TODAY" not in soql or r["StartDate"] <= self.today <= r["EndDate"])), key=lambda r: r["StartDate"])
+                records = sorted((r for r in records if r["Type"] == "Quarter"
+                                  and ("StartDate <= TODAY" not in soql or r["StartDate"] <= self.today)
+                                  and ("EndDate >= TODAY" not in soql or r["EndDate"] >= self.today)), key=lambda r: r["StartDate"])
+            partners = re.search(rf"WHERE {PARTNER}\.Name IN \((.+)\)", soql) if name == FACT else None
+            if partners:
+                records = [r for r in records if f"'{r[PARTNER]['Name']}'" in partners[1]]
             return Result(json.dumps({"status": 0, "result": {"records": [
                 nested({c: rs.sfdmu_id_lookups._record_value(record, c) for c in columns}, columns)
                 for record in records]}}))
@@ -372,6 +376,7 @@ def test_the_account_is_the_plans_own():
     org["Account"], org[PARTNER] = [], [{"Name": "Acme Forecast"}]
     check("an org that has the partner loads", Load(org).error, None)
     org[PARTNER] *= 2
+    org[FACT] = [org[FACT][0], held({**FACTS[0], "Period.FullyQualifiedLabel": "FQ2 FY 2025"})]  # a tie, if it were read first
     run = Load(org)
     check("two partners with the name: refused, naming it",
           ("forecast partner on the org is named Acme Forecast" in str(run.error), run.shell.loads), (True, []))
@@ -677,6 +682,27 @@ def test_which_first_load_it_was():
     other = {**left[FACT][0], "Product": {"StockKeepingUnit": "OTHER"}}
     run = Load({**left, FACT: [other]})
     check("facts of other products only: a first load", (run.error, moved_by(run)), (None, {0}))
+
+
+def test_a_renamed_forecast_has_no_say():
+    left = after(first_load(today="2027-01-01"))
+    for record in left[PARTNER]:
+        record["Name"] = "Acme Forecast (kept)"
+    for fact in left[FACT]:
+        fact[PARTNER]["Name"] = "Acme Forecast (kept)"
+    for label, options, distance in (("the default", {}, 0), ("another quarter", {"last_orders_quarter": "FQ4 FY 2025"}, -4)):
+        run = Load(left, options=options)
+        check(f"{label}: loaded beside the renamed one", (run.error, moved_by(run), len(run.shell.org[FACT])),
+              (None, {distance}, 2 * len(FACTS)))
+
+
+def test_the_old_names_forecast_stops_the_load():
+    old = after(first_load())
+    for fact in old[FACT]:
+        fact.update({c: None for c in FIGURES if c.endswith("__c")}, RLM_MFG_Category__r=None)
+    run = Load(old)
+    check("facts whose new fields are blank: stops, and says to rename the forecast",
+          ("rename it on the org" in str(run.error), run.shell.loads), (True, []))
 
 
 def test_an_org_without_a_needed_quarter():

@@ -69,7 +69,8 @@ A dry run (`-o simulation true`) prints the same line and writes nothing.
 **A second load moves nothing.** When the org already has the facts, they keep the quarters of the first load, whatever the date.
 The task sees that by comparing their figures with the files. If some are gone, it adds them where the first load had put them.
 
-**Measured** on a scratch org (264, 2026-12-26): a load placed in `FQ1 FY 2027` with `last_orders_quarter` wrote all 200 facts one
+**Measured** on a scratch org (264, 2026-12-26): a first load with the default wrote all 200 facts around the current quarter,
+`FQ4 FY 2026`, which is also the file's, and the org calculated every average. A load placed in `FQ1 FY 2027` with `last_orders_quarter` wrote all 200 facts one
 quarter on. A second load without the option left every record unchanged, and after 40 facts were deleted, a third put them back in
 their quarters. Loads on both sides of a real change of quarter have not been run; the tests cover them.
 
@@ -85,7 +86,7 @@ their quarters. Loads on both sides of a real change of quarter have not been ru
 cci task run insert_mfg_aaf_data --org <org> -o last_orders_quarter "FQ1 FY 2027"
 ```
 
-A label or `file` stops when the org already has the facts in other quarters. To load the forecast again in other quarters,
+A label or `file` stops when the task recognises the facts on the org in other quarters. To load the forecast again in other quarters,
 rename the one on the org first: the new one is added beside it.
 
 **What it needs from the org.** The periods come with the org, as its fiscal years; nothing in the build creates them, and
@@ -98,7 +99,11 @@ to 2030, and two made from a template had fiscal 2020 to 2030 (264, 2026-12-26).
 - **Only this forecast's quarters are set at load.** The dates do not follow the calendar afterwards: an org built in one quarter
   shows the same quarters a year later.
 - **Figures changed by hand.** The task recognises a fact by its ten figures. If none of the facts still has the plan's figures,
-  or as many point to one move as to another, it stops before loading and asks for `last_orders_quarter`.
+  or as many point to one move as to another, it stops before loading and asks for `last_orders_quarter`. Give it the quarter in
+  which that forecast has its last orders. With another one the load is not stopped, and the plan's figures are written into the
+  wrong quarters.
+- **Decimals in a plan of your own.** The two account manager fields hold whole numbers. If your file gives them decimals, the
+  task does not recognise those facts on a second load, and stops the same way.
 - **The last quarter can hold 0** when you load into a quarter later than the current one with `last_orders_quarter`: see
   [below](#a-last-quarter-without-a-forecast).
 
@@ -128,8 +133,8 @@ comes into the range **and** the fact is saved again.
   Revenue and Quantity 0 for all ten products. The other nineteen quarters show the average.
 - **A load with the default** ends at the last quarter of the range, so all twenty show the average. That was measured in one
   quarter only, October to December 2026. If the last quarter shows 0 after a load in a later one, the range has not moved yet.
-- **What to do:** wait until the quarter you chose is the current one, then save the facts that hold 0 once, unchanged, with the
-  commands above.
+- **What to do:** wait until the quarter you chose is the current one, then save the facts that hold 0 once, unchanged:
+  [step 5](../../../../../unpackaged/post_manufacturing_aaf/README.md#an-org-that-already-has-the-set-with-another-range).
 
 ## Reloading
 

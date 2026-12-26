@@ -102,7 +102,7 @@ class LoadAAFData(CheckedLoadSFDMUData):
         "description": "The quarter in which the plan's last quarter with orders is loaded; the others keep their distance "
                        "from it. 'current' (the default): the org's current fiscal quarter, or where the org already has the "
                        "plan's facts. A label the org has, such as 'FQ4 FY 2026': that quarter. 'file': the quarters in the "
-                       "file. A label or 'file' stops when the org already has the facts in other quarters.",
+                       "file. A label or 'file' stops when the task recognises the facts on the org in other quarters.",
         "required": False}}
     WRITTEN = WRITTEN
     CALCULATED = CALCULATED
@@ -113,6 +113,7 @@ class LoadAAFData(CheckedLoadSFDMUData):
         if not os.path.isfile(os.path.join(self.pathtoexportjson, EXPORT_JSON_FILENAME)):
             return  # no plan to copy: the next step refuses it and names the path
         self._ensure_temp_plan_copy("sfdmu_aaf_")
+        self._refuse_shared_names()  # before the facts of two forecasts are read as one
         self._move_quarters()
         if not sfdmu_id_lookups.load_lookups(self.pathtoexportjson):
             path = os.path.join(self.pathtoexportjson, sfdmu_id_lookups.LOOKUPS_FILENAME)
@@ -151,8 +152,8 @@ class LoadAAFData(CheckedLoadSFDMUData):
             if held:
                 raise _stop(
                     f"The org has {held} fact(s) of this forecast, and their figures do not say which quarters the plan was "
-                    "loaded in: they were changed by hand, or are not the plan's. Name the quarter for the last orders: "
-                    f"-o last_orders_quarter '<label>' (the file has {last_label})")
+                    "loaded in. If the forecast is not the plan's, rename it on the org. If its figures were changed by hand, "
+                    f"name the quarter it has the last orders in ({last_label} in the file): -o last_orders_quarter '<label>'")
             today = [period["FullyQualifiedLabel"] for period in sf_query_records(
                 org, "SELECT FullyQualifiedLabel FROM Period "
                      "WHERE Type = 'Quarter' AND StartDate <= TODAY AND EndDate >= TODAY")]

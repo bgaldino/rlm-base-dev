@@ -20,7 +20,7 @@ Measured that day on a scratch org (264):
 - Facts up to the end of the range got the average, and the quarter after it got 0: `FQ2 FY 2027` with 8, `FQ1 FY 2030` with 19.
 - One loaded quarter lay before period 1, `FQ1 FY 2025`, and it got the average too. Whether a quarter further back does is not known.
 
-**The range moves with the date** (inferred from the period group, not measured), one quarter at a time. The facts do not: [the load sets their quarters](../../datasets/sfdmu/mfg/en-US/mfg-aaf/README.md#the-quarters-move-at-load) around the quarter in which it first runs, so a first load always has one quarter before period 1 and ends at period 19. As that org ages, more of its quarters fall before period 1. For a forecast first loaded in October to December 2026, with a fiscal year that is the calendar year:
+**The range moves with the date** (inferred from the period group, not measured), one quarter at a time. The facts do not: [the load sets their quarters](../../datasets/sfdmu/mfg/en-US/mfg-aaf/README.md#the-quarters-move-at-load) around the quarter in which it first runs, so a first load with the default has one quarter before period 1 and ends at period 19. As that org ages, more of its quarters fall before period 1. For a forecast first loaded in October to December 2026, with a fiscal year that is the calendar year:
 
 | Facts saved again in | Period 1 | Period 19 | Loaded quarters before period 1 |
 |---|---|---|---|
@@ -79,7 +79,7 @@ Without the part from `AND` on, the same query counts all the facts: 200 after s
 
 Before 2026-12-25 the components had no `RLM_MFG_` prefix: the set was `CategoryForecastSet`, the permission set `MFG_AAF`, the dimension source `Category`, and the fields `Category__c`, `Account_Manager_Forecasted_Quantity__c` and `Account_Manager_Forecasted_Revenue__c`. `main` never shipped the components, but its `mfg-aaf` plan used the names of the set and the fields. So an org can have them from an earlier branch, or because someone made them by hand to load that plan.
 
-The build adds the new components beside the old ones and removes nothing. The old forecast needs one step first, because the load finds its forecast by name: it would take the old `Acme Forecast` for its own and add 200 new facts beside the old ones (inferred from the plan's keys, not run). **Before you build, rename the old forecast:**
+The build adds the new components beside the old ones and removes nothing. The old forecast needs one step first, because the load finds its forecast by name. It takes the old `Acme Forecast` for its own, does not recognise the old facts, whose new fields are blank, and stops before it loads anything. Do not set `last_orders_quarter` there: that would add 200 new facts beside the old ones (both inferred from the code, not run on an org). **Before you build, rename the old forecast:**
 
 ```bash
 sf data update record --target-org <sf alias> -s AdvAcctForecastSetPartner -w "Name='Acme Forecast'" -v "Name='Acme Forecast (old names)'"
