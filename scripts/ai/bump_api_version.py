@@ -96,9 +96,9 @@ EXCLUDED_FILES: dict[str, str] = {
         "metadata.release/apiVersion are provenance describing which orgs the ERD "
         "was extracted from; changes only when the ERD is regenerated"
     ),
-    # Salesforce sample Aura Local Action (c) 2018, vendored verbatim. Ancient
+    # Salesforce sample Aura Local Action (c) 2018, vendored; only the bundle's name is ours. Ancient
     # pins are normal for this pattern and bumping it means retesting Aura.
-    "unpackaged/post_manufacturing_core/aura/OpenSObject/OpenSObject.cmp-meta.xml": (
+    "unpackaged/post_manufacturing_core/aura/RLM_MFG_OpenSObject/RLM_MFG_OpenSObject.cmp-meta.xml": (
         "vendored 2018 Salesforce sample Aura component"
     ),
 }

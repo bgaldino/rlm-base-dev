@@ -59,7 +59,7 @@
         <label>Open Quote</label>
         <locationX>176</locationX>
         <locationY>1106</locationY>
-        <actionName>c:OpenSObject</actionName>
+        <actionName>c:RLM_MFG_OpenSObject</actionName>
         <actionType>component</actionType>
         <faultConnector>
             <targetReference>Open_Quote_Error</targetReference>
@@ -71,7 +71,7 @@
                 <elementReference>QuoteIdOutput</elementReference>
             </value>
         </inputParameters>
-        <nameSegment>c:OpenSObject</nameSegment>
+        <nameSegment>c:RLM_MFG_OpenSObject</nameSegment>
         <storeOutputAutomatically>true</storeOutputAutomatically>
     </actionCalls>
     <apiVersion>68.0</apiVersion>

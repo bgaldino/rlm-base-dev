@@ -18,16 +18,18 @@ NO_UNDERSCORE = {"omniDataTransforms": "RLMMFG"}
 # Salesforce names these: standard settings.
 STANDARD = {"settings", "salesAgreementSettings"}
 
+# The API name of an object that Salesforce did not name ends with one of these.
+CUSTOM = ("__c", "__e", "__mdt", "__b", "__x")
+
 EXCEPTIONS = {
     ("contentassets", "RLM_Brand_Logo"): "three brand bundles share the name, so that a page can name one logo",
     ("contentassets", "RLM_Brand_Logo_Square"): "as RLM_Brand_Logo",
     ("permissionsetgroups", "RLM_MFG"): "starts with the prefix and has nothing after it; no build step deploys it",
-    ("aura", "OpenSObject"): "not renamed yet: six flows call it",
 }
 
 
 def components(root=UNPACKAGED):
-    """{(metadata folder, name): a file} for each component. A standard object's own file is not listed: Salesforce names it."""
+    """{(metadata folder, name): a file} for each component. A standard object's own file and its translation are not listed: Salesforce names them."""
     found = {}
     for path in sorted(p for pattern in BUNDLES for bundle in root.glob(pattern) for p in bundle.rglob("*-meta.xml")):
         folder, name = path.parent.name, path.name.split(".")[0]
@@ -37,8 +39,10 @@ def components(root=UNPACKAGED):
             folder, name = f"{folder} of {name}", path.name.split(".")[-3]
         elif folder == "layouts":  # <Object>-<Name>.layout-meta.xml
             name = name.partition("-")[2]
-        elif path.name.endswith(".object-meta.xml") and not name.endswith(("__c", "__e", "__mdt", "__b", "__x")):
-            continue
+        elif path.name.endswith((".object-meta.xml", ".objectTranslation-meta.xml")):  # <Object>, <Object>-<language>
+            folder, name = path.name.split(".")[1].removesuffix("-meta"), name.partition("-")[0]
+            if not name.endswith(CUSTOM):
+                continue
         if folder not in STANDARD:
             found[folder, name] = path
     return found
@@ -64,14 +68,17 @@ class ManufacturingNames(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             for rel in ("customMetadata/RLM_MFG_T.Wrong.md", "customMetadata/RLM_MFG_T.RLM_MFG_Right.md",
                         "quickActions/Quote.Wrong.quickAction", "quickActions/Quote.RLM_MFG_Right.quickAction",
-                        "layouts/Quote-Wrong.layout", "layouts/Quote-RLM_MFG_Right.layout"):
+                        "layouts/Quote-Wrong.layout", "layouts/Quote-RLM_MFG_Right.layout",
+                        "objects/Quote/Quote.object", "objects/Wrong__c/Wrong__c.object",
+                        "objectTranslations/Quote-en_US/Quote-en_US.objectTranslation",
+                        "objectTranslations/Wrong__c-en_US/Wrong__c-en_US.objectTranslation"):
                 path = Path(tmp) / "post_mfg_x" / f"{rel}-meta.xml"
                 path.parent.mkdir(parents=True, exist_ok=True)
                 path.touch()
             found = components(Path(tmp))
-        self.assertEqual(len(found), 6)
-        self.assertEqual({name for _, name in misnamed(found)}, {"Wrong"})
-        self.assertEqual(len(misnamed(found)), 3)
+        self.assertEqual(len(found), 8)
+        self.assertEqual({name for _, name in misnamed(found)}, {"Wrong", "Wrong__c"})
+        self.assertEqual(len(misnamed(found)), 5)
 
     def test_a_name_without_the_prefix_is_found(self):
         wrong = {("fields", "Category__c"): None, ("omniDataTransforms", "getContract_1"): None,

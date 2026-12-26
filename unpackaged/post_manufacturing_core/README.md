@@ -1,6 +1,6 @@
 # Manufacturing Core
 
-The fields, Apex classes, permission set (`RLM_MFG_RCA`) and permission set group (`RLM_MFG_scratch`) behind the manufacturing flows, which are in `post_manufacturing/flows_and_actions`. `prepare_manufacturing` deploys this bundle when the `mfg_core` flag is on (off by default), after `post_manufacturing_settings` and before the flows.
+The fields, Apex classes, the Aura action that opens a record at the end of six flows (`RLM_MFG_OpenSObject`), permission set (`RLM_MFG_RCA`) and permission set group (`RLM_MFG_scratch`) behind the manufacturing flows, which are in `post_manufacturing/flows_and_actions`. `prepare_manufacturing` deploys this bundle when the `mfg_core` flag is on (off by default), after `post_manufacturing_settings` and before the flows.
 
 The org needs:
 
