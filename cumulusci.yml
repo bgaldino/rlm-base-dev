@@ -3703,7 +3703,7 @@ tasks:
       use_extraction_roundtrip: false
 
   # Manufacturing idempotency tests: load each plan twice from source CSVs, assert no record-count increase. Run them on an
-  # org that holds the manufacturing data. mfg-billing and mfg-aaf have no test yet. Roundtrip is off: none of the tested plans has an extract task.
+  # org that holds the manufacturing data. mfg-aaf has no test yet. Roundtrip is off: none of the tested plans has an extract task.
   test_mfg_pcm_idempotency:
     group: Data Management - Idempotency
     description: Idempotency test for mfg-pcm (manufacturing product catalog). Loads twice from source, asserts no new records.
@@ -3729,6 +3729,16 @@ tasks:
     class_path: tasks.rlm_sfdmu.TestSFDMUIdempotency
     options:
       pathtoexportjson: *mfg_tax_dataset
+      use_extraction_roundtrip: false
+
+  test_mfg_billing_idempotency:
+    group: Data Management - Idempotency
+    description: >
+      Idempotency test for mfg-billing (needs mfg-tax loaded). Loads twice from source, asserts no new records. The loads set the
+      filtered ledger rules Inactive, qb's included: run activate_ledger_rule_filters afterwards (run_mfg_idempotency_tests does).
+    class_path: tasks.rlm_sfdmu.TestSFDMUIdempotency
+    options:
+      pathtoexportjson: *mfg_billing_dataset
       use_extraction_roundtrip: false
 
   test_mfg_dro_idempotency:
@@ -6209,9 +6219,10 @@ flows:
   run_mfg_idempotency_tests:
     group: Data Management - Idempotency
     description: >
-      Run the manufacturing data idempotency tests (load twice, assert no new records): mfg-pcm, mfg-pricing, mfg-tax, mfg-dro,
-      mfg-rebates and mfg-guidedselling-products. Use --org to specify an org that holds the manufacturing data. Steps 3 to 6 run only with the flags that
-      load their plans, so set the flags the org was built with. mfg-billing and mfg-aaf have no test yet.
+      Run the manufacturing data idempotency tests (load twice, assert no new records): mfg-pcm, mfg-pricing, mfg-tax, mfg-billing,
+      mfg-dro, mfg-rebates and mfg-guidedselling-products. Use --org to specify an org that holds the manufacturing data. Steps 3 to 8 run only with the
+      flags that load their plans, so set the flags the org was built with. Step 5 sets the filtered ledger rules Active again after the billing test; if that
+      test fails, the flow stops before it, so run activate_ledger_rule_filters by hand. mfg-aaf has no test yet.
     steps:
       1:
         task: test_mfg_pcm_idempotency
@@ -6221,12 +6232,19 @@ flows:
         task: test_mfg_tax_idempotency
         when: project_config.project__custom__tax and project_config.project__custom__mfg
       4:
+        task: test_mfg_billing_idempotency
+        when: project_config.project__custom__billing and project_config.project__custom__mfg
+      5:
+        # The billing test loads the filtered ledger rules Inactive, as every load of mfg-billing does.
+        task: activate_ledger_rule_filters
+        when: project_config.project__custom__billing and project_config.project__custom__mfg
+      6:
         task: test_mfg_dro_idempotency
         when: project_config.project__custom__dro and project_config.project__custom__mfg
-      5:
+      7:
         task: test_mfg_rebates_idempotency
         when: project_config.project__custom__mfg_rebates
-      6:
+      8:
         task: test_mfg_guidedselling_products_idempotency
         when: project_config.project__custom__mfg_guidedselling
 
