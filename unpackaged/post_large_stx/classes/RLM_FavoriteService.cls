@@ -169,7 +169,10 @@ public with sharing class RLM_FavoriteService {
         try {
             Recipe recipe = requireProductSetRecipe(productSetDeveloperName);
             validateProductSetCatalog(recipe, loadValidPbes(recipe));
-            return productSetTargetCount(recipe, targetCount);
+            Integer resolved = productSetTargetCount(recipe, targetCount);
+            // The run refuses a count outside 1 to 5000, so the preview does too.
+            validateRequestedCount(resolved);
+            return resolved;
         } catch (FavoriteConfigurationException e) {
             AuraHandledException handled = new AuraHandledException(e.getMessage());
             handled.setMessage(e.getMessage());

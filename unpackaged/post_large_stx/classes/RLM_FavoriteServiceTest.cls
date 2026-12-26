@@ -384,6 +384,17 @@ private class RLM_FavoriteServiceTest {
                 0
             )
         );
+        try {
+            RLM_FavoriteService.resolveProductSetTargetCount(
+                'SuqBulkEssentialsTest',
+                5001
+            );
+            System.assert(false, 'Expected an out-of-range count to be refused.');
+        } catch (AuraHandledException expected) {
+            System.assert(
+                expected.getMessage().contains('between 1 and 5000')
+            );
+        }
     }
 
     @IsTest

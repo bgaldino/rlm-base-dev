@@ -632,8 +632,9 @@ public with sharing class PSTCreatePayloadAndRun {
      */
     public static List<String> getAccounts() {
         List<String> accountIds = new List<String>();
-        // Simple query to fetch a sample of Account Ids
-        for (Account acc : [SELECT Id FROM Account WHERE IsDeleted = FALSE AND IsPartner = FALSE AND Type = NULL WITH USER_MODE LIMIT 200]) {
+        // Sample of Account Ids for a new Order. No IsPartner filter: that field exists only
+        // where partner accounts are enabled, and a static reference would not compile elsewhere.
+        for (Account acc : [SELECT Id FROM Account WHERE IsDeleted = FALSE AND Type = NULL WITH USER_MODE LIMIT 200]) {
             accountIds.add(acc.Id);
         }
         return accountIds;

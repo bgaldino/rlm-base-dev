@@ -23,7 +23,7 @@ public with sharing class DemoInvocableAction {
     }
 
     /**
-     * Invocable entry: runs the full add in this transaction (one PST call for the entire clamped target).
+     * Invocable entry: runs the full add in this transaction (one PST call for the whole validated target count).
      */
     @InvocableMethod(label='Add products to PST - Precision Fix')
     public static void addProducts(List<Input> inputs) {
@@ -179,7 +179,7 @@ public with sharing class DemoInvocableAction {
     }
 
     /**
-     * One PST graph for the full targetCount (after clamp and capacity cap).
+     * One PST graph for the full targetCount, already checked for range and capacity.
      */
     private static void runAddProductsSync(Input in0, Boolean rethrowFailure) {
         Id quoteId = parseQuoteId(in0 == null ? null : in0.headerId);
