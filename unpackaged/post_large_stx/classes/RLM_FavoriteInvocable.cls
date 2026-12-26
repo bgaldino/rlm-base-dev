@@ -48,8 +48,8 @@ public with sharing class RLM_FavoriteInvocable {
         'ReconciliationFailed', 'OrderRequestFailed',
         'OrderRequestPartiallySaved', 'PartialSaveSuccess'
     };
-    // Minutes to wait before each outcome check.
-    private static final List<Integer> OUTCOME_CHECK_DELAYS = new List<Integer>{ 0, 1, 3, 6, 10 };
+    // Minutes to wait before each outcome check; the first waits so a background save can record its tracker.
+    private static final List<Integer> OUTCOME_CHECK_DELAYS = new List<Integer>{ 1, 2, 4, 6, 10 };
 
     /** The outcome of the platform save, reduced to what a run needs. */
     public class PstOutcome {
@@ -557,6 +557,18 @@ public with sharing class RLM_FavoriteInvocable {
      */
     @TestVisible
     private static String classifySaveOutcome(List<String> trackerStatuses, String calculationStatus) {
+        return classifySaveOutcome(trackerStatuses, calculationStatus, false);
+    }
+
+    /**
+     * As above. A Large Deal quote saves in the background, so until that save has recorded
+     * a tracker the quote's calculation status may still be an earlier save's: 'pending'.
+     */
+    @TestVisible
+    private static String classifySaveOutcome(List<String> trackerStatuses, String calculationStatus, Boolean largeDeal) {
+        if (largeDeal == true && (trackerStatuses == null || trackerStatuses.isEmpty())) {
+            return 'pending';
+        }
         Boolean pending = calculationStatus != null && CALCULATION_IN_PROGRESS_STATUSES.contains(calculationStatus);
         Boolean failed = calculationStatus != null && CALCULATION_FAILED_STATUSES.contains(calculationStatus);
         if (trackerStatuses != null) {
@@ -588,11 +600,17 @@ public with sharing class RLM_FavoriteInvocable {
         ]) {
             trackerStatuses.add(tracker.Status);
         }
+        // IsLargeDeal exists only where large transactions are enabled; Schema keys are lower-case.
+        Boolean hasLargeDealField = Schema.SObjectType.Quote.fields.getMap().containsKey('islargedeal');
+        String quoteSoql = 'SELECT CalculationStatus' + (hasLargeDealField ? ', IsLargeDeal' : '') +
+            ' FROM Quote WHERE Id = :quoteId WITH USER_MODE LIMIT 1';
         String calculationStatus;
-        for (Quote quoteRow : [SELECT CalculationStatus FROM Quote WHERE Id = :quoteId WITH USER_MODE]) {
+        Boolean largeDeal = false;
+        for (Quote quoteRow : (List<Quote>) Database.query(quoteSoql)) {
             calculationStatus = quoteRow.CalculationStatus;
+            largeDeal = hasLargeDealField && quoteRow.get('IsLargeDeal') == true;
         }
-        String state = classifySaveOutcome(trackerStatuses, calculationStatus);
+        String state = classifySaveOutcome(trackerStatuses, calculationStatus, largeDeal);
         if (state != 'failed') {
             return new SaveOutcome(state, null);
         }

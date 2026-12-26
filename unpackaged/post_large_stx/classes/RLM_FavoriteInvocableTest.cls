@@ -800,6 +800,12 @@ private class RLM_FavoriteInvocableTest {
         }
         // A failure is definitive even while other work is still pending.
         System.assertEquals('failed', RLM_FavoriteInvocable.classifySaveOutcome(new List<String>{ 'CompletedWithFailures', 'InProgress' }, 'PriceCalculationInProgress'));
+        // A Large Deal save that has recorded no tracker yet is pending, whatever an earlier save left on the quote.
+        System.assertEquals('pending', RLM_FavoriteInvocable.classifySaveOutcome(new List<String>(), 'PriceCalculationFailed', true));
+        System.assertEquals('pending', RLM_FavoriteInvocable.classifySaveOutcome(null, 'Completed', true));
+        System.assertEquals('failed', RLM_FavoriteInvocable.classifySaveOutcome(new List<String>{ 'CompletedWithFailures' }, null, true));
+        System.assertEquals('completed', RLM_FavoriteInvocable.classifySaveOutcome(new List<String>{ 'Completed' }, 'Completed', true));
+        System.assertEquals('failed', RLM_FavoriteInvocable.classifySaveOutcome(new List<String>(), 'PriceCalculationFailed', false));
     }
 
     @IsTest
