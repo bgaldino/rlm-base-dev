@@ -1,13 +1,13 @@
 """
 Schema validation for BRE Expression Set definitions and overlays.
 
-VENDORED COPY — the ``scripts/expression_sets/`` package's OWN validator.
-The canonical original lives at ``tasks/expression_set_schema.py`` and is
-imported by the CCI task (``tasks/rlm_expression_set_connect.py``). This
-standalone CLI toolkit must NOT share an import with a CCI task (the two run as
-independent programs), so the validator is duplicated here rather than imported.
-Both copies are stdlib-only and encode the same live-verified v67.0 schema
-truths; keep them in sync when the enums change, but neither imports the other.
+VENDORED COPY — the ``scripts/expression_sets/`` package's OWN validator, which
+the deploy task (``tasks/rlm_deploy_expression_sets.py``) imports too. The
+original is ``tasks/expression_set_schema.py``, used by the Connect tasks
+(``tasks/rlm_expression_set_connect.py``). Both are stdlib-only, hold the same
+code and do not import each other, so make every change in both files.
+``tests/test_expression_set_schema.py`` compares them and names each part that
+differs; only this docstring, comments and layout may.
 
 Dependency-free, pure-function validation used as a pre-flight by the
 Expression Set toolkit CLIs (and by ``scripts/ai/validate_expression_set.py``,

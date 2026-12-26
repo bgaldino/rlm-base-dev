@@ -193,9 +193,9 @@ carry. Rule of thumb: if a name appears as a step's `output` param, it belongs
 
 `validate_overlay` enforces this: any `addVariables[].name` that collides
 with an `addSteps` step-output variable is a hard error, caught at authoring
-time instead of at apply. (This is one of the deliberate divergences the toolkit
-copy of the validator, `scripts/expression_sets/_schema.py`, carries over the
-frozen `tasks/` copy.)
+time instead of at apply. The toolkit, the CCI apply tasks,
+`activate_and_deploy_expression_sets` and the offline `validate_expression_set`
+all run this check.
 
 ---
 

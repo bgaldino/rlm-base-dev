@@ -9,14 +9,18 @@ convention). Run from the repo root with base Python:
 Exits 0 when all checks pass, 1 otherwise. Covers the validator's enum,
 required-key, duplicate-parameter, sequenceNumber, placement, and
 pricing-procedure-shape rules for both definitions and overlays, plus the
-overlay↔definition cross-check.
+overlay↔definition cross-check, and compares the module with the toolkit's copy.
 """
+import ast
 import json
 import os
 import sys
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, REPO_ROOT)
+TASK_COPY = os.path.join(REPO_ROOT, "tasks/expression_set_schema.py")
+# The toolkit's copy of it. The comparison reads both as files: if one moves, it needs only the new path here.
+TOOLKIT_COPY = os.path.join(REPO_ROOT, "scripts/expression_sets/_schema.py")
 from _harness import Harness  # noqa: E402  (tests/ is on sys.path when run directly)
 
 from tasks.expression_set_schema import (  # noqa: E402
@@ -3061,6 +3065,100 @@ def test_bool_options_read_through_option_flag_todo_488():
     waits._wait_for_version_state("9QM1", False)
     check("_wait_for_version_state polls with a non-default wait (10, 2), not a hardcoded 45",
           seen == {"max_wait": 10, "poll": 2})
+
+
+def _code_by_name(path):
+    """[(name, code)] of each top-level part of a module, in order: imports, constants, classes and
+    functions with their docstrings. The module docstring, comments and layout are left out."""
+    with open(path, encoding="utf-8") as f:
+        body = ast.parse(f.read()).body
+    if isinstance(body[0], ast.Expr) and isinstance(body[0].value, ast.Constant):
+        body = body[1:]
+    return [(getattr(node, "name", None) or ast.unparse(node).split("=")[0].split(":")[0].strip(),
+             ast.dump(node)) for node in body]
+
+
+def test_both_copies_hold_the_same_code():
+    """tasks/expression_set_schema.py and the toolkit's copy: only the module docstring may differ."""
+    task, toolkit = _code_by_name(TASK_COPY), _code_by_name(TOOLKIT_COPY)
+    check("both copies were read", len(task) > 40 and len(toolkit) > 40)
+    differ = sorted({name for name, _ in set(task) ^ set(toolkit)}) or ["only the order"]
+    check("both copies hold the same code, in the same order", task == toolkit, "different: " + ", ".join(differ))
+
+
+def test_apply_refuses_two_overlays_the_org_would_reject():
+    """An overlay that empties a group, or declares a variable one of its own steps produces, is
+    refused before any write. Without the check the run deactivates the version first."""
+    import logging
+    from copy import deepcopy
+    from tasks.rlm_expression_set_connect import TaskOptionsError
+
+    definition = {"apiName": "C", "name": "C", "usageType": "DefaultPricing", "versions": [
+        {"apiName": "C_V1", "name": "C V1", "id": "9QM1", "versionNumber": 1, "rank": 1, "variables": [],
+         "steps": [{"name": "PricingSetting", "sequenceNumber": 1, "stepType": "BusinessKnowledgeModel",
+                    "actionType": "PricingSettings"},
+                   {"name": "Group", "sequenceNumber": 2, "stepType": "ListGroup"},
+                   {"name": "A", "parentStep": "Group", "sequenceNumber": 1, "stepType": "BusinessKnowledgeModel"},
+                   {"name": "B", "parentStep": "Group", "sequenceNumber": 2,
+                    "stepType": "BusinessKnowledgeModel"}]}]}
+    row = {"Id": "9QM1", "ApiName": "C_V1", "Name": "C V1", "IsActive": True, "VersionNumber": 1, "Rank": 1}
+
+    def run(overlay, **options):
+        reads, writes = [], []
+
+        def read(value):
+            def stub(*args):
+                reads.append(value)
+                return deepcopy(value)
+            return stub
+
+        task = object.__new__(ApplyExpressionSetOverlay)
+        task.logger = logging.getLogger("test_apply_refuses_overlays")
+        task.logger.setLevel(logging.CRITICAL)
+        task.org_config = type("Org", (), {"username": "user@org.test"})()
+        task.options = {"overlay_file": "unused", **options}
+        task._load_overlay = lambda: {"expressionSetApiName": "C", **deepcopy(overlay)}
+        task._get_expression_set_id = read("9QLx")
+        task._get_expression_set_definition_id = read("9QAx")
+        task._resolve_version_by_es_id = read(row)
+        task._list_versions = read([row])
+        task._get_expression_set_via_connect = read(definition)
+        task._ensure_resource_initialization_type = lambda *a: writes.append("resourceInitializationType")
+        task._run_connect_mutation = lambda **kw: writes.append("mutation")
+        try:
+            task._run_task()
+            return "", len(reads), writes
+        except TaskOptionsError as exc:
+            return str(exc), len(reads), writes
+
+    both = {"removeSteps": [{"name": "A"}, {"name": "B"}]}
+    error, reads, writes = run(both)
+    check("apply: an overlay that removes every step of a group is refused, naming the group",
+          "removes every step of group 'Group'" in error, error or "accepted")
+    check("apply: refused after the reads and before any write", reads > 0 and writes == [], (reads, writes))
+    produces = {"name": "Sum", "stepType": "BusinessKnowledgeModel", "placement": {"afterStep": "Group"},
+                "customElement": {"parameters": [{"name": "section-0-output", "type": "Parameter",
+                                                  "value": "Total", "input": False, "output": True}]}}
+    declared = {"addSteps": [produces],
+                "addVariables": [{"name": "Total", "type": "Constant", "dataType": "Numeric"}]}
+    error, reads, writes = run(declared)
+    check("apply: an overlay that declares a variable its own step produces is refused, naming it",
+          "variable 'Total' is already produced as a step output" in error, error or "accepted")
+    check("apply: refused before any request to the org", reads == 0 and writes == [], (reads, writes))
+
+    applied = ["resourceInitializationType", "mutation"]
+    child = {"name": "New", "parentStep": "Group", "sequenceNumber": 1, "stepType": "BusinessKnowledgeModel"}
+    for label, overlay in (
+            ("removing one step of the group", {"removeSteps": [{"name": "A"}]}),
+            ("removing the group with its steps", {"removeSteps": [{"name": "Group"}, *both["removeSteps"]]}),
+            ("removing every step and adding one to the group", {**both, "addSteps": [child]}),
+            ("the step's output with no declaration", {"addSteps": [produces]}),
+            ("a declared variable no added step produces",
+             {"addSteps": [produces], "addVariables": [{"name": "Rate", "type": "Constant", "dataType": "Numeric"}]})):
+        error, _, writes = run(overlay)
+        check(f"apply: {label} still goes on", error == "" and writes == applied, error or writes)
+    error, _, writes = run(both, skip_validation=True)
+    check("apply: skip_validation still switches the check off", error == "" and writes == applied, error or writes)
 
 
 def main():

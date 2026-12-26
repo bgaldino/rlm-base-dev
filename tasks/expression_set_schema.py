@@ -7,6 +7,9 @@ exposed standalone via ``scripts/ai/validate_expression_set.py``. Catches
 malformed payloads *before* they reach the org, where the Connect PATCH/POST
 handler can swallow real errors into opaque gacks.
 
+``scripts/expression_sets/_schema.py`` is a copy of this module: make every
+change in both files. ``tests/test_expression_set_schema.py`` compares them.
+
 Two entry points:
   * ``validate_definition(defn)``  — a full ExpressionSet definition (the shape
     produced by ``export_expression_set`` and consumed by ``import``).
@@ -641,6 +644,16 @@ def validate_overlay(overlay: dict) -> ValidationResult:
         result.error("addVariables", "must be a list.")
     else:
         added_var_names: Set[str] = set()
+        # Variable names produced (output) by any addSteps step. A step's OUTPUT
+        # variable is materialized IMPLICITLY by the platform from the step's
+        # `section-N-output` / `formula-section-N-output` param — declaring that
+        # same name in addVariables too registers it twice and the Connect POST
+        # fails with INVALID_INPUT "A context variable with the name … already
+        # exists." addVariables is for INPUT Constants only.
+        step_produced: Set[str] = set()
+        for st in add_steps:
+            _, produced = _step_all_refs(st)
+            step_produced |= produced
         for i, var in enumerate(add_vars):
             _validate_variable(var, f"addVariables[{i}]", result)
             if isinstance(var, dict):
@@ -649,6 +662,16 @@ def validate_overlay(overlay: dict) -> ValidationResult:
                     result.error(
                         f"addVariables[{i}]",
                         f"duplicate added variable name '{name}'.",
+                    )
+                if name and name in step_produced:
+                    result.error(
+                        f"addVariables[{i}]",
+                        f"variable '{name}' is already produced as a step output "
+                        f"by an addSteps entry (via its section output param); it "
+                        f"is materialized implicitly and must NOT also be declared "
+                        f"in addVariables (that double-registers it and the apply "
+                        f"fails with \"a context variable with the name '{name}' "
+                        f"already exists\"). addVariables is for input Constants only.",
                     )
                 if name:
                     added_var_names.add(name)
@@ -978,8 +1001,40 @@ def validate_overlay_against_definition(
                     f"'{version.get('apiName')}'.",
                 )
 
+    _check_no_group_emptied(overlay, version, result)
     _warn_unresolved_step_variable_refs(overlay, version, result)
     return result
+
+
+def _check_no_group_emptied(overlay: dict, version: dict, result: "ValidationResult") -> None:
+    """Reject a ``removeSteps`` that removes every child of a group.
+
+    The platform refuses it mid-PATCH ("<step> can't be the last step in a group")
+    and the version is left inactive, so catch it before any deactivation. Children
+    the same overlay adds to the group count as remaining.
+    """
+    removed = {i.get("name") for i in overlay.get("removeSteps", []) or []
+               if isinstance(i, dict) and i.get("name")}
+    if not removed:
+        return
+    children: dict = {}
+    for st in version.get("steps", []) or []:
+        if isinstance(st, dict) and st.get("parentStep"):
+            children.setdefault(st["parentStep"], []).append(st.get("name"))
+    added = {}
+    for st in overlay.get("addSteps", []) or []:
+        if isinstance(st, dict) and st.get("parentStep"):
+            added.setdefault(st["parentStep"], []).append(st.get("name"))
+    for parent, names in children.items():
+        if parent in removed:
+            continue  # the group goes with its children
+        if all(n in removed for n in names) and not added.get(parent):
+            result.error(
+                "removeSteps",
+                f"removes every step of group '{parent}'; the platform rejects it "
+                f"(a group can't be left without a step) and leaves the version "
+                f"inactive. Remove the group '{parent}' too, or keep a child.",
+            )
 
 
 def _step_variable_refs(step: dict) -> "tuple[Set[str], Set[str]]":
