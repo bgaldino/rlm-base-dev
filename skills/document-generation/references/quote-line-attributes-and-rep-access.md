@@ -81,8 +81,8 @@ Success and no error, until an administrator has generated once from a template 
 - Saving the mapper records, even unchanged, brings the empty document back (same run). Editing the Extract mapper's
   description did the same for invoice documents [Measured: 2026-11-30, 264, fresh default scratch build]. The
   administrator's run is taken to cache the mapper's definition, and the save to drop it `[inferred]`.
-- One case does not fit: on a new org both quote templates came out empty, for an administrator as well, for about half an
-  hour of runs, and were full 13 hours later with nothing changed in the repository or the org's document generation setup
+- One case does not fit: on a new org `RLM_QuoteProposal` and `RLM_Sales_Proposal_Document` came out empty, for an administrator
+  as well, for about half an hour of runs, and were full 13 hours later with nothing changed in the repository or the org's document generation setup
   [Measured: 2026-11-26, 264, fresh scratch build]. Whether it is the same fault is not known.
 
 **The cause is not known.** Access that was tried, each time after a mapper record had been saved:
@@ -100,7 +100,8 @@ matters is not known [Open: as a sales rep holding Omnistudio User, generate fro
 a template of each mapper pair in use, and reads it to see that it has its values. Do the same after the mappers are
 redeployed, which was not measured [Open: redeploy the mappers, then generate as the persona before an administrator does].
 Whether the cache also expires by itself was not measured either, so a persona can meet the empty document again.
-`RLM_QuoteProposal_CS` avoids it for quotes.
+`RLM_QuoteProposal_CS` avoids it for quotes. If the administrator's document is empty too, follow the row "One-time blank
+OmniDataTransform documents" in `docs/guides/docgen-setup.md`.
 
 **Testing a persona:** read the document each time, not the status.
 

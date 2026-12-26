@@ -57,7 +57,8 @@ DocumentTemplate lifecycle, token rendering, or final output verification.
 - **DO NOT** read an admin's successful generation as proof that a persona can generate. After an
   ODT record is saved, a persona's document can come back empty with status Success until an admin
   has generated once, and the admin's run hides it. Test the persona first, right after the save,
-  then generate once as an admin so that the next user gets a full document. The cause is not known,
+  then generate once as an admin so that the next user gets a full document, and again as the persona
+  to check its own field access. The cause is not known,
   and Omnistudio User did not fix it for a sales rep in requests through the API
   (`document-generation/references/quote-line-attributes-and-rep-access.md`, "When the first document is empty").
 - **DO NOT** create depth-uneven hierarchies (sibling branches at different depths) —

@@ -230,7 +230,8 @@ def retoggle_odt(odt_id, target_org):
 Saving a mapper is also a trap for personas. After a mapper record is saved, even unchanged, a persona's document can
 come back with no values and status Success until an administrator has generated once [Measured: 2026-12-26, 264,
 Enterprise scratch build]. So after editing a mapper (a re-toggle is an edit), generate as the target persona before
-any administrator does, then generate once as an administrator. The cause is not known:
+any administrator does, then generate once as an administrator, then as the persona again: only that last
+document shows the persona's own field access. The cause is not known:
 [When the first document is empty](quote-line-attributes-and-rep-access.md#when-the-first-document-is-empty).
 
 ---
