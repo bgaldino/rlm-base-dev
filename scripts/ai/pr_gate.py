@@ -1447,6 +1447,7 @@ STDLIB_SUITES = [
     "tests/test_claude_hooks.py",
     "tests/test_cml_tool.py",
     "tests/test_commit_signatures.py",
+    "tests/test_configure_product_discovery_settings.py",
     "tests/test_configure_revenue_settings_guard.py",
     "tests/test_context_apply.py",
     "tests/test_context_delete.py",

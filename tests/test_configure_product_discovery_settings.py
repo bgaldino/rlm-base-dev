@@ -1,0 +1,91 @@
+"""tasks/rlm_configure_product_discovery_settings.py fails when the discover-products flow changes.
+
+No org and no browser: `sf` and Robot are stubbed.
+
+Run:  python tests/test_configure_product_discovery_settings.py
+"""
+
+import json
+import logging
+import pathlib
+import subprocess
+import sys
+import tempfile
+from types import SimpleNamespace
+from unittest import mock
+
+REPO = pathlib.Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(REPO))
+
+import tasks.robot_utils, tasks.soql_utils  # noqa: E402,F401  (load before cumulusci shadows the tasks namespace)
+import tasks.rlm_configure_product_discovery_settings as pd  # noqa: E402
+from _harness import Harness  # noqa: E402  (tests/ is on sys.path when run directly)
+
+harness = Harness("configure product discovery settings")
+check = harness.equal
+FLOW = "RLM_DiscoverProducts"
+
+
+def settings(flow):
+    field = f"<{pd.FLOW_FIELD}>{flow}</{pd.FLOW_FIELD}>" if flow else ""
+    return ('<?xml version="1.0" encoding="UTF-8"?>\n<ProductDiscoverySettings '
+            f'xmlns="http://soap.sforce.com/2006/04/metadata">{field}</ProductDiscoverySettings>')
+
+
+def run(reads, robot_rc=0):
+    """(what the task raised or None, the order of calls). `reads`: the flow each retrieve finds,
+    None for a failed retrieve, Ellipsis for one that returns no settings file."""
+    reads, calls = iter(reads), []
+
+    def fake(cmd, **kwargs):
+        if cmd[0] != "sf":
+            calls.append("robot")
+            return subprocess.CompletedProcess(cmd, robot_rc, "", "")
+        calls.append("read")
+        flow = next(reads)
+        if flow is None:
+            return subprocess.CompletedProcess(cmd, 1, json.dumps({"status": 1, "message": "no such org"}), "")
+        if flow is not ...:
+            folder = pathlib.Path(cmd[cmd.index("--target-metadata-dir") + 1]) / "unpackaged" / "settings"
+            folder.mkdir(parents=True)
+            (folder / "ProductDiscovery.settings").write_text(settings(flow), encoding="utf-8")
+        return subprocess.CompletedProcess(cmd, 0, "{}", "")
+
+    task = object.__new__(pd.ConfigureProductDiscoverySettings)
+    task.org_config = SimpleNamespace(username="user@example.com")
+    task.project_config = SimpleNamespace(repo_root=str(REPO))
+    task.logger = logging.getLogger("quiet")
+    with tempfile.TemporaryDirectory() as out, mock.patch.object(pd.subprocess, "run", fake), \
+            mock.patch.object(pd, "check_urllib3_for_robot"):
+        task.options = {"outputdir": out}
+        try:
+            task._run_task()
+        except Exception as exc:  # the type is part of what is checked
+            return exc, calls
+    return None, calls
+
+
+logging.getLogger("quiet").addHandler(logging.NullHandler())
+logging.getLogger("quiet").propagate = False
+
+for label, flow in (("a flow that stays", FLOW), ("no flow, before or after", "")):
+    error, calls = run([flow, flow])
+    check(f"{label}: passes", error, None)
+    check(f"{label}: read, suite, read", calls, ["read", "robot", "read"])
+
+for before, after in ((FLOW, ""), ("", FLOW), (FLOW, "Other_Flow")):
+    error, _ = run([before, after])
+    check(f"{before or 'empty'} to {after or 'empty'}: fails", type(error), pd.CommandException)
+    check(f"{before or 'empty'} to {after or 'empty'}: names both values",
+          f"was {before or 'empty'} and is now {after or 'empty'}" in str(error), True)
+
+error, calls = run([None])
+check("a failed first read says why and starts no browser", ("no such org" in str(error), calls), (True, ["read"]))
+error, calls = run([...])
+check("a read without the settings file fails", (type(error), calls), (pd.CommandException, ["read"]))
+error, _ = run([FLOW, None])
+check("a failed second read fails", type(error), pd.CommandException)
+error, _ = run([FLOW, FLOW], robot_rc=1)
+check("a failed suite is still reported", "exit code 1" in str(error), True)
+
+sys.exit(harness.finish())
