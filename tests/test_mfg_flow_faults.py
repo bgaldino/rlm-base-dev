@@ -6,7 +6,8 @@ Rules, most of them broken before, none of which gives an error at deploy time:
   it is the one in FAULT_ROUTES: through the rollback where there is one, to an error screen or to
   an assignment of isSuccess = false. The flow that runs after a contract is saved goes on to the
   next element instead. A new element without a connector ends in an unhandled flow error.
-- A flow that calls a subflow which reports isSuccess acts on it, by the path in AFTER_ROUTES.
+- A flow that calls a subflow which reports isSuccess acts on it, by the path in AFTER_ROUTES. The
+  quote flow takes that output in a way that an org with an older subflow accepts.
 - Every flow is Active.
 - RLM_MFG_RCA grants the standard fields the flows read and write, directly or through their Apex
   classes. Some losses are silent when the grant is missing: an order saved at a unit price of 0,
@@ -141,7 +142,7 @@ AFTER_ROUTES = {
         "SetOutputVariables [isSuccess = true] > Check_if_SalesAgreement_Exists "
         "(salesAgreementId IsBlank false: Update_Contract_SalesAgreementId_Field; else: end)",
     "RCA_Create_Quote_From_Contract.add_QL_Items":
-        "Were_Lines_Added (add_QL_Items.isSuccess EqualTo true: Pricing > open_Quote; "
+        "Were_Lines_Added (LinesAdded EqualTo true: Pricing > open_Quote; "
         "else: Roll_Back_Quote > Quote_Line_Error)",
     # The products are read before the first screen, which asks for a start date and a term only if one needs them.
     "RCA_Create_Quote_From_Contract.each_Contract_Item":
@@ -447,6 +448,14 @@ def test_after_routes():
     called = {f"{flow}.{text(e, 'name')}" for flow, root in flows.items() for e in root.findall(NS + "subflows")
               if text(e, "flowName") in reporting}
     check("every call of a flow that reports isSuccess is in AFTER_ROUTES", sorted(called - set(AFTER_ROUTES)), [])
+    # An org whose active subflow has no such output refuses a reference to the subflow element, but
+    # not an output assignment, so the whole bundle deploys in one step.
+    source = ET.tostring(flows["RCA_Create_Quote_From_Contract"], encoding="unicode")
+    call = named(flows["RCA_Create_Quote_From_Contract"], "add_QL_Items")
+    check("the outputs of add_QL_Items come through output assignments",
+          sorted((text(o, "name"), text(o, "assignToReference")) for o in call.findall(NS + "outputAssignments")),
+          [("errorMessage", "LinesError"), ("isSuccess", "LinesAdded")])
+    check("nothing refers to an output of the element add_QL_Items", "add_QL_Items." in source, False)
 
 
 def outputs(root):

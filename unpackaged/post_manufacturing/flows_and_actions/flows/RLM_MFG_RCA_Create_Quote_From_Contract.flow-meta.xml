@@ -94,7 +94,7 @@
             <name>Lines_Added</name>
             <conditionLogic>and</conditionLogic>
             <conditions>
-                <leftValueReference>add_QL_Items.isSuccess</leftValueReference>
+                <leftValueReference>LinesAdded</leftValueReference>
                 <operator>EqualTo</operator>
                 <rightValue>
                     <booleanValue>true</booleanValue>
@@ -893,7 +893,7 @@
         <allowPause>false</allowPause>
         <fields>
             <name>Quote_Line_Error_Message</name>
-            <fieldText>&lt;p&gt;&lt;strong&gt;The quote was not created, because the contract items could not be added to it.&lt;/strong&gt;&lt;/p&gt;&lt;p&gt;{!add_QL_Items.errorMessage}&lt;/p&gt;&lt;p&gt;Nothing was saved, so you can try again once the problem is fixed.&lt;/p&gt;</fieldText>
+            <fieldText>&lt;p&gt;&lt;strong&gt;The quote was not created, because the contract items could not be added to it.&lt;/strong&gt;&lt;/p&gt;&lt;p&gt;{!LinesError}&lt;/p&gt;&lt;p&gt;Nothing was saved, so you can try again once the problem is fixed.&lt;/p&gt;</fieldText>
             <fieldType>DisplayText</fieldType>
         </fields>
         <showFooter>true</showFooter>
@@ -963,19 +963,18 @@
                 <elementReference>LineStartDate</elementReference>
             </value>
         </inputAssignments>
-        <storeOutputAutomatically>true</storeOutputAutomatically>
+        <outputAssignments>
+            <assignToReference>LinesError</assignToReference>
+            <name>errorMessage</name>
+        </outputAssignments>
+        <outputAssignments>
+            <assignToReference>LinesAdded</assignToReference>
+            <name>isSuccess</name>
+        </outputAssignments>
     </subflows>
     <variables>
         <description>The products that the contract holds a price for.</description>
         <name>ContractProductIds</name>
-        <dataType>String</dataType>
-        <isCollection>true</isCollection>
-        <isInput>false</isInput>
-        <isOutput>false</isOutput>
-    </variables>
-    <variables>
-        <description>The selling models of products that are sold for a term.</description>
-        <name>TermSellingModelIds</name>
         <dataType>String</dataType>
         <isCollection>true</isCollection>
         <isInput>false</isInput>
@@ -990,10 +989,34 @@
         <isOutput>false</isOutput>
     </variables>
     <variables>
+        <description>Whether the subflow added every line. Its outputs come through output assignments: a reference to the subflow element would be checked against the version of the subflow that is active, so an org that holds an older one without this output would refuse the deploy.</description>
+        <name>LinesAdded</name>
+        <dataType>Boolean</dataType>
+        <isCollection>false</isCollection>
+        <isInput>false</isInput>
+        <isOutput>false</isOutput>
+    </variables>
+    <variables>
+        <description>Why the subflow did not add the lines. See LinesAdded for why it is a variable.</description>
+        <name>LinesError</name>
+        <dataType>String</dataType>
+        <isCollection>false</isCollection>
+        <isInput>false</isInput>
+        <isOutput>false</isOutput>
+    </variables>
+    <variables>
         <name>recordId</name>
         <dataType>String</dataType>
         <isCollection>false</isCollection>
         <isInput>true</isInput>
+        <isOutput>false</isOutput>
+    </variables>
+    <variables>
+        <description>The selling models of products that are sold for a term.</description>
+        <name>TermSellingModelIds</name>
+        <dataType>String</dataType>
+        <isCollection>true</isCollection>
+        <isInput>false</isInput>
         <isOutput>false</isOutput>
     </variables>
 </Flow>
