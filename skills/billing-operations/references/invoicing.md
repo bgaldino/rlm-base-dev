@@ -285,9 +285,11 @@ Documented or traced; no recovery was run here.
   Extract data mapper was edited. Each time its PDF was complete after an administrator had generated one
   [Measured: 2026-11-30, 264 scratch org, Login As persona, on demand]. The cause is not known.
   Workaround, not a fix: after the build, and after a data mapper is saved, an administrator generates once from
-  a template that uses the same data mappers and checks that the PDF has its values; then the persona generates again.
-  If its PDF is still empty or has no addresses, check its reads (`RLM_BillingInvoiceDocuments`, in the reference linked below). See
+  a template that uses the same data mappers and checks that the PDF has its values. If that PDF
+  is empty too, the persona's access is not the reason: follow
   [When the first document is empty](../../document-generation/references/quote-line-attributes-and-rep-access.md#when-the-first-document-is-empty).
+  If it is full, the persona generates again; if the persona's PDF is still empty or has no addresses, check the persona's
+  reads (`RLM_BillingInvoiceDocuments`, in the reference linked below).
   With Omnistudio User and the OmniStudio license, assigned next to the group, this persona's PDF was complete right after
   such an edit (same runs); for a sales rep on the quote data mappers, in requests through the API, the same set did not help
   [Measured: 2026-12-26, 264, Enterprise scratch build]. The probe results, and what is inferred, are in the reference linked below.
