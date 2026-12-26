@@ -28,3 +28,5 @@ data from the reviewed snapshot, then run `python scripts/erd/build_erds.py` to
 refresh the combined viewer. Keep these CLM diffs separate from the 262→264
 Revenue Cloud baseline until there is a previous-release CLM snapshot with the
 same explicit object selection.
+
+After the extension data changes, run `python scripts/ai/sync_skill_copies.py` and commit the copy that the `revenue-cloud-data-model` skill carries.
