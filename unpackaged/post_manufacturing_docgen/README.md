@@ -7,6 +7,8 @@ Two server-side document templates for the manufacturing (Badger) demo, deployed
 | `RLM_MFG_Sales_Proposal_Document` | a quote | `RLMQuoteProposalExtract` (shared) | `RLMQuoteProposalTransform` (shared) |
 | `RLM_MFG_Price_Contract` | a contract and its `ContractItemPrice` rows | `RLMMFGPriceContractExtract` (here) | `RLMMFGPriceContractTransform` (here) |
 
+The two mappers here start with `RLMMFG`, not `RLM_MFG_` like the other manufacturing components: the platform refuses an underscore in a data mapper's name ("Enter an alphanumeric value with no spaces or underscores.") [Measured: 2026-12-25, 264, scratch, check-only deploy].
+
 ## Deploy order
 
 1. **`prepare_docgen`.** It creates the template library and ships the two shared data mappers the proposal uses. Do not add copies here: a file with the same name would replace the shared mapper for `RLM_Sales_Proposal_Document` too.

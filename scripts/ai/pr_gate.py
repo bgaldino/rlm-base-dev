@@ -1406,6 +1406,7 @@ STDLIB_SUITES = [
     "tests/test_sfdmu_product_view.py",
     "tests/test_mfg_billing_names.py",
     "tests/test_mfg_flow_faults.py",
+    "tests/test_mfg_component_names.py",
     "tests/test_mfg_model_values.py",
     "tests/test_check_classification_attrs.py",
     "tests/test_claude_hooks.py",
