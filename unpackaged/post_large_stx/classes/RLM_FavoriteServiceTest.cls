@@ -480,6 +480,8 @@ private class RLM_FavoriteServiceTest {
                 '2,000-line standard quote limit'
             )
         );
+        // Nothing was enqueued: the validation failed before the Add Products job.
+        System.assertEquals(0, Limits.getQueueableJobs());
         String quoteIdText = String.valueOf(quoteRow.Id);
         System.assertEquals(
             0,
@@ -535,7 +537,10 @@ private class RLM_FavoriteServiceTest {
     }
 
     @IsTest
-    static void prepareNewFavoriteQuoteDoesNotSwitchNonEmptyQuote() {
+    // A quote that already holds lines always has a Price Book, so the guards for a quote
+    // with lines and no Price Book cannot be reached from data; this covers the reachable
+    // case: a quote on another Price Book is reported, never switched.
+    static void prepareNewFavoriteQuoteDoesNotSwitchQuoteOnAnotherPriceBook() {
         Id certifiedPriceBookId = Test.getStandardPricebookId();
         Pricebook2 otherPriceBook = new Pricebook2(
             Name = 'Other Favorite Price Book',
@@ -609,7 +614,12 @@ private class RLM_FavoriteServiceTest {
         List<Object> favorites = (List<Object>) JSON.deserializeUntyped(
             RLM_FavoriteService.getActiveFavorites()
         );
-        System.assertNotEquals(null, favorites);
+        for (Object option : favorites) {
+            Map<String, Object> row = (Map<String, Object>) option;
+            System.assert(String.isNotBlank((String) row.get('value')));
+            System.assert(String.isNotBlank((String) row.get('label')));
+            System.assertEquals(false, row.containsKey('memberCount'));
+        }
     }
 
     @IsTest
@@ -617,7 +627,11 @@ private class RLM_FavoriteServiceTest {
         List<Object> productSets = (List<Object>) JSON.deserializeUntyped(
             RLM_FavoriteService.getActiveProductSets()
         );
-        System.assertNotEquals(null, productSets);
+        for (Object option : productSets) {
+            Map<String, Object> row = (Map<String, Object>) option;
+            System.assert(String.isNotBlank((String) row.get('value')));
+            System.assert(row.get('memberCount') != null);
+        }
     }
 
     private static Integer sum(Map<String, Object> values) {

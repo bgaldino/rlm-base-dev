@@ -9,6 +9,8 @@ public with sharing class PSTCreatePayloadAndRun {
     public static String STANDARD_PRICEBOOK_ID;
     public static List<String> ATTRIBUTE_DEFINITION_IDS;
 
+    /** Quantity on every one-time line this builder creates; a Product Set recipe must match it. */
+    public static final Integer ONE_TIME_LINE_QUANTITY = 2;
     public static Map<String, Object> specifiedOneTimeIds;
     public static Map<String, Object> specifiedEvergreenIds;
     public static Map<String, Object> specifiedTermedIds;
@@ -105,7 +107,7 @@ public with sharing class PSTCreatePayloadAndRun {
         Integer numberofGroups = request.numberOfGroups;
         Boolean nestedGroups = request.nestedGroups;
 
-        List<Map<String,Object>> oneTimeFields = createProductFields(isQuote, false, false, ONE_TIME_PRODUCTS, 10.99, 2, specifiedOneTimeIds.isEmpty());
+        List<Map<String,Object>> oneTimeFields = createProductFields(isQuote, false, false, ONE_TIME_PRODUCTS, 10.99, ONE_TIME_LINE_QUANTITY, specifiedOneTimeIds.isEmpty());
         List<Map<String,Object>> termedFields = createProductFields(isQuote, true, false, TERMED_PRODUCTS, 49.99, 5, specifiedTermedIds.isEmpty());
         List<Map<String,Object>> bundleFields = createProductFields(isQuote, false, false, BUNDLE_PRODUCTS, 200.99, 1, specifiedBundleIds.isEmpty());
         List<Map<String,Object>> evergreenFields = createProductFields(isQuote, false, true, EVERGREEN_PRODUCTS, 150.99, 15, specifiedEvergreenIds.isEmpty());
@@ -522,8 +524,9 @@ public with sharing class PSTCreatePayloadAndRun {
             soqlQuery += 'AND CurrencyIsoCode = :CURRENCY_CODE ';
         }
 
-        // Append Bundle Filter
-        if (isBundle != null) {
+        // Append Bundle Filter. Entries named by id are trusted: the caller chose them
+        // for this role and validated them, so the filter would only drop lines silently.
+        if (isBundle != null && (priceBookEntryIds == null || priceBookEntryIds.isEmpty())) {
             if (isBundle) {
                 soqlQuery += 'AND Product2.Type = \'Bundle\' ';
             } else {

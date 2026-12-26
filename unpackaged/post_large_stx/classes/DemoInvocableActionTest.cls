@@ -4,7 +4,9 @@ private class DemoInvocableActionTest {
     static void emptyInputDoesNothing() {
         Test.startTest();
         DemoInvocableAction.addProducts(new List<DemoInvocableAction.Input>());
+        System.assertEquals(0, Limits.getQueueableJobs());
         Test.stopTest();
+        System.assertEquals(0, [SELECT COUNT() FROM Add_Products_Run__c]);
     }
 
     @IsTest
@@ -14,7 +16,9 @@ private class DemoInvocableActionTest {
         input.targetCount = 5000;
         Test.startTest();
         DemoInvocableAction.addProducts(new List<DemoInvocableAction.Input>{ input });
+        System.assertEquals(0, Limits.getQueueableJobs());
         Test.stopTest();
+        System.assertEquals(0, [SELECT COUNT() FROM Add_Products_Run__c]);
     }
 
     @IsTest
@@ -68,5 +72,57 @@ private class DemoInvocableActionTest {
         ];
         System.assertEquals('Failed', failedRun.Status__c);
         System.assert(failedRun.Last_Error__c.contains('seed_large_stx_favorites'));
+    }
+
+    @IsTest
+    static void resetRunStateClearsAnotherUsersRow() {
+        String quoteIdText = '0Q0000000000002CAA';
+        insert new Add_Products_Run__c(
+            Quote_Id__c = quoteIdText,
+            Status__c = 'Failed',
+            Last_Error__c = 'old error',
+            State_JSON__c = '{"old":true}'
+        );
+        List<Profile> profiles = [
+            SELECT Id
+            FROM Profile
+            WHERE Name IN ('Standard User', 'Minimum Access - Salesforce')
+            LIMIT 1
+        ];
+        PermissionSet grants = [
+            SELECT Id
+            FROM PermissionSet
+            WHERE Name = 'RLM_LargeSalesTransaction'
+            LIMIT 1
+        ];
+        User runner = new User(
+            Alias = 'rlmrst',
+            Email = 'rlm.reset.runner@example.com',
+            EmailEncodingKey = 'UTF-8',
+            LastName = 'Reset Runner',
+            LanguageLocaleKey = 'en_US',
+            LocaleSidKey = 'en_US',
+            ProfileId = profiles[0].Id,
+            TimeZoneSidKey = 'America/Los_Angeles',
+            Username = 'rlm.reset.runner.' + String.valueOf(Crypto.getRandomInteger()) + '@example.com'
+        );
+        insert runner;
+        insert new PermissionSetAssignment(
+            AssigneeId = runner.Id,
+            PermissionSetId = grants.Id
+        );
+
+        System.runAs(runner) {
+            DemoInvocableAction.resetRunState(Id.valueOf(quoteIdText));
+        }
+
+        Add_Products_Run__c row = [
+            SELECT Status__c, Last_Error__c, State_JSON__c
+            FROM Add_Products_Run__c
+            WHERE Quote_Id__c = :quoteIdText
+        ];
+        System.assertEquals(null, row.Status__c);
+        System.assertEquals(null, row.Last_Error__c);
+        System.assertEquals(null, row.State_JSON__c);
     }
 }

@@ -1,5 +1,7 @@
 public with sharing class DemoInvocableAction {
     @TestVisible private static Boolean bypassQueueableExecutionForTests = false;
+    private static final String ADD_PRODUCTS_FAILED_MESSAGE =
+        'Add Products failed. Ask an administrator to check the debug log.';
 
     public class Input {
         @InvocableVariable(required=true)
@@ -32,6 +34,10 @@ public with sharing class DemoInvocableAction {
         if (String.isBlank(in0.headerId) || in0.targetCount == null || in0.targetCount <= 0) {
             return;
         }
+        Id quoteId = parseQuoteId(in0.headerId);
+        if (quoteId != null) {
+            resetRunState(quoteId);
+        }
         runAddProductsSync(in0, true);
     }
 
@@ -51,12 +57,12 @@ public with sharing class DemoInvocableAction {
         String favoriteDeveloperName
     ) {
         if (quoteId == null || targetCount == null || targetCount <= 0) {
-            throw new AuraHandledException('quoteId and targetCount are required.');
+            throw handled('quoteId and targetCount are required.');
         }
         try {
             RLM_FavoriteService.validateForQuote(quoteId, favoriteDeveloperName);
         } catch (RLM_FavoriteService.FavoriteConfigurationException e) {
-            throw new AuraHandledException(e.getMessage());
+            throw handled(e.getMessage());
         }
         enqueueValidatedFavorite(
             quoteId,
@@ -74,13 +80,7 @@ public with sharing class DemoInvocableAction {
         Boolean showTimerBanner,
         String favoriteDeveloperName
     ) {
-        String quoteIdText = String.valueOf(quoteId);
-        delete as user [
-            SELECT Id
-            FROM Add_Products_Run__c
-            WHERE Quote_Id__c = :quoteIdText
-            WITH USER_MODE
-        ];
+        resetRunState(quoteId);
         Input in0 = new Input();
         in0.headerId = (String) quoteId;
         in0.targetCount = targetCount;
@@ -117,13 +117,7 @@ public with sharing class DemoInvocableAction {
         Boolean showTimerBanner,
         String favoriteDeveloperName
     ) {
-        String quoteIdText = String.valueOf(quoteId);
-        delete as user [
-            SELECT Id
-            FROM Add_Products_Run__c
-            WHERE Quote_Id__c = :quoteIdText
-            WITH USER_MODE
-        ];
+        resetRunState(quoteId);
         Input payload = new Input();
         payload.headerId = String.valueOf(quoteId);
         payload.targetCount = targetCount;
@@ -148,11 +142,14 @@ public with sharing class DemoInvocableAction {
                 } catch (Exception ignored) {
                     System.debug(LoggingLevel.WARN, 'Unable to clear failed Setup Quote timer seed: ' + ignored.getMessage());
                 }
+                System.debug(LoggingLevel.ERROR, 'Setup Quote Add Products failed: ' + e.getMessage() + '\n' + e.getStackTraceString());
                 try {
                     upsert as user new Add_Products_Run__c(
                         Quote_Id__c = String.valueOf(quoteId),
                         Status__c = 'Failed',
-                        Last_Error__c = e.getMessage()
+                        Last_Error__c = e instanceof RLM_FavoriteService.FavoriteConfigurationException
+                            ? e.getMessage()
+                            : ADD_PRODUCTS_FAILED_MESSAGE
                     ) Quote_Id__c;
                 } catch (Exception ignored) {
                     System.debug(LoggingLevel.WARN, 'Unable to persist Setup Quote failure: ' + ignored.getMessage());
@@ -255,14 +252,54 @@ public with sharing class DemoInvocableAction {
             .build();
 
         RevSalesTrxn.PlaceSalesTransactionResponse resp = PSTCreatePayloadAndRun.createPayloadAndCallPST(requestPayload);
+        Boolean succeeded = resp != null && resp.isSuccess == true;
 
         System.debug(
-            LoggingLevel.INFO,
+            succeeded ? LoggingLevel.INFO : LoggingLevel.ERROR,
             'DemoInvocableAction.runAddProductsSync:PST_OUTCOME|ok=' +
-                (resp != null && resp.isSuccess) +
+                succeeded +
                 '|err=' +
                 (resp == null ? 'null' : String.valueOf(resp.errorResponse).abbreviate(1800))
         );
+        if (!succeeded) {
+            throw new RLM_FavoriteService.FavoriteConfigurationException(
+                'The platform did not add the Favorite products to the quote. ' +
+                'Ask an administrator to check the debug log for the rejected request.'
+            );
+        }
+    }
+
+    /**
+     * Clears the status of an earlier run on this quote so a status poll does not
+     * report it for the new run. The row is updated, not deleted: the object is
+     * Public Read/Write, so any user who can run a Favorite can edit a row another
+     * user's run left behind, but only its owner could delete it.
+     * A row with no status means no run is in progress.
+     */
+    @TestVisible
+    private static void resetRunState(Id quoteId) {
+        String quoteIdText = String.valueOf(quoteId);
+        List<Add_Products_Run__c> rows = [
+            SELECT Id
+            FROM Add_Products_Run__c
+            WHERE Quote_Id__c = :quoteIdText
+            WITH USER_MODE
+        ];
+        if (rows.isEmpty()) {
+            return;
+        }
+        for (Add_Products_Run__c row : rows) {
+            row.Status__c = null;
+            row.Last_Error__c = null;
+            row.State_JSON__c = null;
+        }
+        update as user rows;
+    }
+
+    private static AuraHandledException handled(String message) {
+        AuraHandledException e = new AuraHandledException(message);
+        e.setMessage(message);
+        return e;
     }
 
     private static Id parseQuoteId(String headerId) {

@@ -205,10 +205,11 @@ public with sharing class RLM_FavoriteService {
                 'errorMessage' => e.getMessage()
             });
         } catch (Exception e) {
+            System.debug(LoggingLevel.ERROR, 'Unable to prepare quote for Favorite: ' + e.getMessage() + '\n' + e.getStackTraceString());
             return JSON.serialize(new Map<String, Object>{
                 'success' => false,
                 'quoteId' => quoteId,
-                'errorMessage' => 'Unable to prepare quote for Favorite: ' + e.getMessage()
+                'errorMessage' => 'Unable to prepare the quote for this Favorite. Ask an administrator to check the debug log.'
             });
         }
     }
@@ -347,10 +348,11 @@ public with sharing class RLM_FavoriteService {
                 'errorMessage' => e.getMessage()
             });
         } catch (Exception e) {
+            System.debug(LoggingLevel.ERROR, 'Favorite could not start: ' + e.getMessage() + '\n' + e.getStackTraceString());
             return JSON.serialize(new Map<String, Object>{
                 'success' => false,
                 'quoteId' => quoteId,
-                'errorMessage' => 'Favorite could not start: ' + e.getMessage()
+                'errorMessage' => 'The Favorite could not start. Ask an administrator to check the debug log.'
             });
         }
     }
@@ -374,7 +376,8 @@ public with sharing class RLM_FavoriteService {
         try {
             quoteRow = Database.query(quoteSoql);
         } catch (Exception e) {
-            throw new FavoriteConfigurationException('Unable to validate the quote for Favorites: ' + e.getMessage());
+            System.debug(LoggingLevel.ERROR, 'Unable to validate the quote for Favorites: ' + e.getMessage());
+            throw new FavoriteConfigurationException('Unable to read this quote. Check that you can view it, then run the Favorite again.');
         }
 
         if (String.isBlank(recipe.priceBookId) || String.valueOf(quoteRow.Pricebook2Id) != recipe.priceBookId) {
@@ -437,7 +440,8 @@ public with sharing class RLM_FavoriteService {
         } catch (FavoriteConfigurationException e) {
             throw e;
         } catch (Exception e) {
-            throw new FavoriteConfigurationException(REVALIDATE_MESSAGE + ' ' + e.getMessage());
+            System.debug(LoggingLevel.ERROR, 'Favorite recipe JSON is not valid: ' + e.getMessage());
+            throw new FavoriteConfigurationException(REVALIDATE_MESSAGE);
         }
     }
 
@@ -556,7 +560,7 @@ public with sharing class RLM_FavoriteService {
                     single.sequence == null ||
                     single.sequence < 1 ||
                     single.quantity == null ||
-                    single.quantity <= 0
+                    single.quantity != PSTCreatePayloadAndRun.ONE_TIME_LINE_QUANTITY
                 )
             ) {
                 throw new FavoriteConfigurationException(
@@ -596,7 +600,7 @@ public with sharing class RLM_FavoriteService {
         Map<String, Schema.SObjectField> pbeFields =
             Schema.SObjectType.PricebookEntry.fields.getMap();
         String pbeSoql =
-            'SELECT Id, Pricebook2Id, IsActive, Product2Id, Product2.IsActive, ' +
+            'SELECT Id, Pricebook2Id, IsActive, IsDerived, Product2Id, Product2.IsActive, ' +
             'ProductSellingModelId';
         if (pbeFields.containsKey('CurrencyIsoCode')) {
             pbeSoql += ', CurrencyIsoCode';
@@ -610,6 +614,7 @@ public with sharing class RLM_FavoriteService {
                     recipe.currencyCode;
             if (
                 pbe.IsActive == true &&
+                pbe.IsDerived != true &&
                 pbe.Product2.IsActive == true &&
                 String.valueOf(pbe.Pricebook2Id) == recipe.priceBookId &&
                 currencyMatches
