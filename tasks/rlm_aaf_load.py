@@ -1,4 +1,4 @@
-"""Load the mfg-aaf plan (Advanced Account Forecasting) and read back what it wrote; extract it.
+"""Load the mfg-aaf plan (Advanced Account Forecasting) and read back what it wrote; test a reload; extract it.
 
 The plan's forecast facts hang off an account the plan creates and four parents it only reads: Period,
 Product2, ProductCategory and AdvAccountForecastSet. SFDMU loads a child whose parent it cannot find with a
@@ -16,6 +16,8 @@ which row of the file a fact came from, and so how far the first load moved it. 
 
 After the load, the account, the partner and every fact are read back and compared with the files, in the
 moved quarters: each is there once, and each field the plan sends holds the value it sent.
+
+`TestAAFIdempotency` runs that load twice. The second one must recognise the facts of the first and leave every record where it is.
 
 The extraction stops when it holds no facts, or when a fact comes back without its category code,
 which is part of its key.
@@ -224,6 +226,76 @@ class LoadAAFData(CheckedLoadSFDMUData):
     def _rows_to_compare(self, name: str) -> tuple:
         header, rows = super()._rows_to_compare(name)
         return header, _in_quarters(rows, self._quarters) if name == FACT and self._quarters else rows
+
+
+class TestAAFIdempotency(LoadAAFData):
+    """Load mfg-aaf twice with `LoadAAFData`: the second load must know the first one's facts and change no record or key.
+
+    The second load does not get `last_orders_quarter`, so it has to find the quarters from the facts on the org. The exception is
+    a plan that cannot be moved (periods that are not quarters, or no orders): it loads only with `file`, both times. Records are
+    compared by Id and key, not only counted. Each load also makes its own checks and compares every value it sent.
+    """
+
+    task_options = {
+        "pathtoexportjson": LoadAAFData.task_options["pathtoexportjson"],
+        "last_orders_quarter": {
+            "description": "The quarter for the first load only, as on insert_mfg_aaf_data; the second load gets it only for a "
+                           "plan that loads with nothing but 'file'. On an org without the forecast, a label other than the "
+                           "current quarter tests that the second load follows the facts and not the date.",
+            "required": False}}
+
+    def _distance_on_the_org(self, *args) -> tuple:
+        self._recognised = super()._distance_on_the_org(*args)
+        return self._recognised
+
+    def _run_task(self) -> None:
+        self.logger.info("First load.")
+        super()._run_task()
+        first = self._records()
+        moves = bool(self._quarters)  # empty only for a plan that cannot be moved, loaded with `file`
+        if moves:
+            self.options.pop("last_orders_quarter", None)
+        self.logger.info(f"Second load, {'without' if moves else 'again with'} last_orders_quarter.")
+        self._recognised = (None, 0, "")
+        try:
+            super()._run_task()
+        except CommandException as exc:
+            raise CommandException("mfg-aaf is not idempotent, or could not be loaded again: the first load was written, and the "
+                                   f"second one failed. Its message, about the second load only:\n{exc}") from exc
+        second = self._records()
+
+        problems = []
+        if moves and self._recognised[0] is None:
+            problems.append("The second load did not recognise the facts of the first, so it placed them by the date.")
+        for name, _ in self.WRITTEN:
+            before, after = first[name], second[name]
+            for what, keys in (
+                    ("added", [after[i] for i in after.keys() - before.keys()]),
+                    ("gone", [before[i] for i in before.keys() - after.keys()]),
+                    ("under another key", [f"{before[i]} -> {after[i]}" for i in before.keys() & after.keys()
+                                           if before[i] != after[i]])):
+                if keys:
+                    problems.append(f"{name}: {len(keys)} {what}, e.g. {min(keys)}")
+        if problems:
+            raise CommandException("\n".join(["mfg-aaf is not idempotent: the second load changed what the first left.", *problems]))
+        self.logger.info(f"Idempotent: the second load kept {', '.join(f'{len(second[name])} {name}' for name, _ in self.WRITTEN)}, "
+                         "each with its Id and key"
+                         + (f"; it placed the facts {self._recognised[2]}." if moves else "."))
+
+    def _records(self) -> dict:
+        """`{object: {Id: key}}` for every record under the plan's names, in whatever quarter and for whatever product.
+
+        Facts without a partner count too: the org accepts them, and a load that lost the partner would add them.
+        """
+        org = sfdmu_cli_org(self.org_config, self.options.get("targetusername"))
+        held = {}
+        for name, key in self.WRITTEN:
+            _, rows = self._rows_to_compare(name)
+            names = ", ".join(soql_quote(value) for value in sorted({_key_text(row[key[0]]) for row in rows}))
+            held[name] = {record["Id"]: ";".join(_key_text(sfdmu_id_lookups._record_value(record, column)) for column in key)
+                          for record in sf_query_records(
+                              org, f"SELECT Id, {', '.join(key)} FROM {name} WHERE {key[0]} IN ({names}) OR {key[0]} = null")}
+        return held
 
 
 class ExtractAAFData(ExtractSFDMUData):

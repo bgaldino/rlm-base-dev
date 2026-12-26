@@ -3,7 +3,7 @@
 > **Auto-generated** by `scripts/ai/generate_cci_reference.py` from `cumulusci.yml`.  
 > Do not edit manually — re-run the script after changing `cumulusci.yml`.
 
-**327 tasks** across **8 groups**.
+**328 tasks** across **8 groups**.
 
 **Options** lists the defaults `cumulusci.yml` sets. Every option a task takes, and which are required: `cci task info <task>`.
 
@@ -482,7 +482,19 @@
 
 ## Data Management - Idempotency
 
-*30 task(s)*
+*31 task(s)*
+
+### `test_mfg_aaf_idempotency`
+
+**Description:** Idempotency test for mfg-aaf (the account forecast). Needs mfg-pcm loaded and the deploy_post_manufacturing_aaf_* tasks. Runs the load of insert_mfg_aaf_data twice. The second load must recognise the facts of the first and keep every record's Id and quarter. On an org without the forecast, last_orders_quarter picks the first load's quarter.
+
+**Class:** `tasks.rlm_aaf_load.TestAAFIdempotency`
+
+**Options:**
+
+- `pathtoexportjson`: `datasets/sfdmu/mfg/en-US/mfg-aaf`
+
+---
 
 ### `test_mfg_billing_idempotency`
 

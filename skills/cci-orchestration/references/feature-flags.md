@@ -45,8 +45,8 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 | `large_stx` | `False` | 6 flow step(s) |
 | `mcp` | `False` | 4 flow step(s) |
 | `mcp_custom_server` | `True` | 2 flow step(s) |
-| `mfg` | `False` | 26 flow step(s) |
-| `mfg_aaf` | `False` | 6 flow step(s) |
+| `mfg` | `False` | 27 flow step(s) |
+| `mfg_aaf` | `False` | 7 flow step(s) |
 | `mfg_core` | `False` | 6 flow step(s) |
 | `mfg_docgen` | `False` | 3 flow step(s) |
 | `mfg_guidedselling` | `False` | 5 flow step(s) |
@@ -347,6 +347,7 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 - `run_mfg_idempotency_tests` step 4 → `test_mfg_billing_idempotency`
 - `run_mfg_idempotency_tests` step 5 → `activate_ledger_rule_filters`
 - `run_mfg_idempotency_tests` step 6 → `test_mfg_dro_idempotency`
+- `run_mfg_idempotency_tests` step 9 → `test_mfg_aaf_idempotency`
 
 ### `mfg_aaf` (default: `False`)
 
@@ -356,6 +357,7 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 - `prepare_manufacturing` step 15 → `deploy_post_manufacturing_aaf_dim_source`
 - `prepare_manufacturing` step 16 → `deploy_post_manufacturing_aaf_forecast_set`
 - `prepare_manufacturing` step 17 → `insert_mfg_aaf_data`
+- `run_mfg_idempotency_tests` step 9 → `test_mfg_aaf_idempotency`
 
 ### `mfg_core` (default: `False`)
 

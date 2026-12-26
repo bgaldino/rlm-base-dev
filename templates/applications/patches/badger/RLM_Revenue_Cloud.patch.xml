@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!-- brand patch applied to the base app when badger=true and quantumbit=false (not on a tso build) -->
+<!-- brand patch applied to the base app when badger=true, quantumbit=false and tso=false -->
 <brand>
     <headerColor>#CC0000</headerColor>
 </brand>

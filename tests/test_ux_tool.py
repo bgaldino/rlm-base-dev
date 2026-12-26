@@ -1430,13 +1430,13 @@ def test_tier_gates_mirror_their_deploy_steps(gate_name, flow, task):
 
 
 def test_badger_gate_mirrors_its_deploy_step():
-    """The brand's own flag is the deploy step's; "!quantumbit" picks the base app the patch fits."""
+    """The brand's own flag is the deploy step's; "!quantumbit" and "!tso" pick the base app the patch fits."""
     from scripts.ux import _flags
     from scripts.ux._flags import APP_PATCH_ORDER
 
     gate = _flags.BADGER_GATE
     assert {flag for flag in gate if not flag.startswith("!")} == _deploy_gate("prepare_quantumbit", "deploy_post_badger")
-    assert {flag for flag in gate if flag.startswith("!")} == {"!quantumbit"}
+    assert {flag for flag in gate if flag.startswith("!")} == {"!quantumbit", "!tso"}
     assert all(flag.lstrip("!") in UX_KNOWN_FLAGS for flag in gate)
     assert {d: g for g, d in APP_PATCH_ORDER}["badger"] == gate
 
@@ -1454,7 +1454,7 @@ def test_tables_use_the_compound_gates():
     assert patches["prm_pricing"] == PRM_PRICING_GATE
     assert patches["asset_lifecycle_actions"] == _flags.ASSET_LIFECYCLE_ACTIONS_GATE
     assert patches["utils"] == dict(_STANDALONE_ORDER)["utils"] == _flags.UTILS_GATE
-    assert {d: g for g, d in APP_PATCH_ORDER}["prm_pricing"] == PRM_PRICING_GATE
+    assert {d: g for g, d in APP_PATCH_ORDER}["prm_pricing"] == PRM_PRICING_GATE + ("!tso",)
 
 
 def test_gate_enabled_needs_every_flag():
@@ -2285,6 +2285,7 @@ PAGE_FLAG_CHANGES = [
     ("rates=false",), ("guidedselling=true",), ("large_stx=true",), ("large_stx=true", "utils=false"),
     ("payments=false", "prm=false"), ("payments=false", "billing_ui=false"),
     ("personas=false",), ("asset_lifecycle_actions=true",), ("badger=true", "mfg_core=true"),
+    ("mfg_core=true", "clm=false"), ("mfg_core=true", "tso=true"), ("mfg_core=true", "payments=false"),
 ]
 
 
@@ -2727,3 +2728,337 @@ def test_the_app_opens_the_same_quote_page_with_and_without_quantumbit(tmp_path)
             o.findtext(f"{{{NS}}}content") for o in root.iter(f"{{{NS}}}actionOverrides")
             if o.findtext(f"{{{NS}}}pageOrSobjectType") == "Quote"]
         assert root.findtext(f"{{{NS}}}brand/{{{NS}}}logo") == "RLM_Brand_Logo_Square"
+
+
+# --- the manufacturing parts of the pages and the app (mfg_core) ----------------------------------
+
+MAIN_APP = "RLM_Revenue_Cloud.app-meta.xml"
+AGREEMENT_PAGE = "RLM_MFG_Sales_Agreement_Record_Page"
+#: What mfg_core may change in an assembly, by path. Everything else is byte for byte the same.
+MFG_FILES = {f"flexipages/RLM_{name}_Record_Page.flexipage-meta.xml" for name in ("Account", "Quote", "Order", "Contract")}
+MFG_FILES |= {f"flexipages/{AGREEMENT_PAGE}.flexipage-meta.xml", f"applications/{MAIN_APP}"}
+
+
+def _page_values(out, page):
+    """Every action, field, component and property value on a page, in file order."""
+    root = ET.parse(out / "flexipages" / f"{page}.flexipage-meta.xml").getroot()
+    tags = {f"{{{NS}}}{tag}" for tag in ("value", "fieldItem", "componentName")}
+    return [e.text for e in root.iter() if e.tag in tags]
+
+
+def _app_overrides(app):
+    """[(object, form factor, page)] of an app, in file order."""
+    names = ("pageOrSobjectType", "formFactor", "content")
+    return [tuple(o.findtext(f"{{{NS}}}{n}") for n in names) for o in ET.parse(app).getroot().iter(f"{{{NS}}}actionOverrides")]
+
+
+@pytest.mark.parametrize("extra", [(), ("quantumbit=false",), ("quantumbit=false", "payments=false"), ("tso=true",)])
+def test_mfg_core_changes_only_its_pages_and_the_app(tmp_path, extra):
+    off, on = (_assemble_with(tmp_path / name, f"mfg_core={flag}", *extra) for name, flag in (("off", "false"), ("on", "true")))
+
+    def files(out):
+        return {p.relative_to(out).as_posix(): p.read_bytes() for p in out.rglob("*.xml")}
+
+    before, after = files(off), files(on)
+    assert {name for name in before.keys() | after.keys() if before.get(name) != after.get(name)} == MFG_FILES
+    assert set(after) - set(before) == {f"flexipages/{AGREEMENT_PAGE}.flexipage-meta.xml"}
+    # Added, never taken away: what a page showed without the flag is still there, in the same order.
+    for page in ("RLM_Account_Record_Page", "RLM_Quote_Record_Page", "RLM_Order_Record_Page", "RLM_Contract_Record_Page"):
+        rest = iter(_page_values(on, page))
+        assert all(value in rest for value in _page_values(off, page)), page
+
+
+@pytest.mark.parametrize("extra", [(), ("quantumbit=false",), ("quantumbit=false", "payments=false"), ("tso=true",)])
+def test_mfg_core_puts_each_part_on_its_page_once(tmp_path, extra):
+    out = _assemble_with(tmp_path, "mfg_core=true", *extra)
+    parts = {
+        "RLM_Account_Record_Page": ["Account.RLM_MFG_Create_Service_Contract_Quote"],
+        "RLM_Quote_Record_Page": [
+            "Quote.RLM_MFG_Create_Sales_Agreement", "Quote.RLM_MFG_Create_Service_Contract",
+            "Record.RLM_MFG_Total_Cost__c", "Record.RLM_MFG_Margin__c", "Record.RLM_MFG_Sales_Agreement__c",
+            "QuoteLineItem.UnitCost", "QuoteLineItem.TotalCost", "QuoteLineItem.Margin",
+            "QuoteLineItem.RLM_MFG_Covered_Asset__r.Name[Asset]", "QuoteLineItem.RLM_MFG_Covered_Asset_SN__c",
+            "Quote.RLM_MFG_Total_Cost__c", "Quote.RLM_MFG_Margin__c", "footerFields", "Service_Contracts__r"],
+        "RLM_Order_Record_Page": ["Record.SalesAgreementId"],
+        "RLM_Contract_Record_Page": [
+            "Contract.RLM_MFG_Create_Sales_Agreement", "Contract.RLM_MFG_New_Quote", "Record.SalesAgreementId",
+            "runtime_revenue_foundation:contractPricingConfigurator", "runtime_industries_clm:contractDocument"],
+        AGREEMENT_PAGE: [
+            "SalesAgreement.RLM_MFG_Activate", "SalesAgreement.RLM_MFG_Quick_Quote",
+            "industries_manufacturing:agreementTermsContainer", "force:detailPanel", "Orders", "Contracts"],
+    }
+    for page, names in parts.items():
+        text = (out / "flexipages" / f"{page}.flexipage-meta.xml").read_text(encoding="utf-8")
+        assert {name: len(re.findall(f">{re.escape(name)}<", text)) for name in names} == dict.fromkeys(names, 1), page
+        if page == AGREEMENT_PAGE:  # an org refuses the page with fields on it, and shows nothing for a dynamic list
+            assert "<fieldInstance>" not in text and "lst:dynamicRelatedList" not in text
+
+
+def test_the_contract_document_tab_needs_clm(tmp_path):
+    values = _page_values(_assemble_with(tmp_path, "mfg_core=true", "clm=false"), "RLM_Contract_Record_Page")
+    assert "runtime_industries_clm:contractDocument" not in values
+    assert "runtime_revenue_foundation:contractPricingConfigurator" in values
+
+
+def test_the_mfg_parts_sit_beside_the_one_they_name(tmp_path):
+    """add_component puts a component last, without a warning, when it does not find its neighbor."""
+    from scripts.ux._flags import load_yaml
+
+    pages = _assemble_with(tmp_path, "mfg_core=true") / "flexipages"
+
+    def neighbors(page, region):
+        found = next(r for r in ET.parse(pages / f"{page}.flexipage-meta.xml").getroot().iter(f"{{{NS}}}flexiPageRegions")
+                     if r.findtext(f"{{{NS}}}name") == region)
+        return [i.text for i in found.iter(f"{{{NS}}}identifier")]
+    tabs = neighbors("RLM_Contract_Record_Page", "maintabs")
+    at = tabs.index("detailTab")
+    assert tabs[at:at + 3] == ["detailTab", "flexipage_tab_contract_document", "flexipage_tab_pricing_schedule"]
+    for path in sorted((REPO_ROOT / "templates" / "flexipages" / "patches").glob("mfg_core*/*.yml")):
+        for patch in load_yaml(path)["patches"]:
+            if patch["type"] == "add_component":
+                assert patch["after_identifier"] in neighbors(path.stem, patch["region"]), (path.stem, patch["identifier"])
+
+
+def test_the_manufacturing_set_shows_every_tab_the_app_patch_adds():
+    patch = (REPO_ROOT / "templates/applications/patches/mfg_core/RLM_Revenue_Cloud.patch.xml").read_text(encoding="utf-8")
+    tabs = set(re.findall(r"<tabs[^>]*>([^<]+)</tabs>", patch))
+    perms = ET.parse(REPO_ROOT / "unpackaged/post_manufacturing_core/permissionsets/RLM_MFG_RCA.permissionset-meta.xml")
+    shown = {t.findtext(f"{{{NS}}}tab") for t in perms.getroot().iter(f"{{{NS}}}tabSettings")
+             if t.findtext(f"{{{NS}}}visibility") == "Visible"}
+    assert tabs and tabs <= shown
+
+
+@pytest.mark.parametrize("extra", [(), ("quantumbit=false",), ("tso=true",)])
+def test_mfg_core_adds_the_agreement_tab_and_page_to_every_version_of_the_app(tmp_path, extra):
+    """The tso app too, which no other app patch applies to."""
+    off, on = (_assemble_with(tmp_path / f, f"mfg_core={f}", *extra) / "applications" / MAIN_APP for f in ("false", "true"))
+    tabs = _app_tabs_and_mappings(off)[0]
+    at = tabs.index("standard-Quote") + 1
+    assert _app_tabs_and_mappings(on)[0] == [*tabs[:at], "standard-SalesAgreement", *tabs[at:]]
+    added = [("SalesAgreement", form, AGREEMENT_PAGE) for form in ("Large", "Small")]
+    # Sorted: a patched app has its page choices in order, and the tso template does not.
+    assert sorted(o for o in _app_overrides(on) if o not in added) == sorted(_app_overrides(off))
+    assert [o for o in _app_overrides(on) if o in added] == added
+    assert _app_brand(on) == _app_brand(off)
+
+
+def test_the_tso_app_is_its_template_without_mfg_core(tmp_path):
+    out = _assemble_with(tmp_path, "tso=true", "badger=true", "quantumbit=false", "mfg_core=false")
+    assert (out / "applications" / MAIN_APP).read_bytes() == (
+        REPO_ROOT / "templates" / "applications" / "tso" / MAIN_APP).read_bytes()
+
+
+@pytest.mark.parametrize("apply", ["_apply_app_nav_patch", "_apply_app_action_overrides_patch"])
+def test_an_app_patch_puts_a_tab_after_the_one_it_names(tmp_path, apply):
+    from scripts.ux._assemble import UxAssembler
+
+    app = _console_app(tmp_path)
+    run = getattr(UxAssembler(_ctx()), apply)
+    patch = _nav_patch(tmp_path, '<tabs after="standard-Account">RLM_X</tabs><tabs>RLM_Y</tabs>')
+    run(app, patch)
+    first = app.read_text(encoding="utf-8")
+    run(app, patch)
+    assert app.read_text(encoding="utf-8") == first
+    assert _app_tabs_and_mappings(app)[0] == ["standard-Account", "RLM_X", "standard-home", "RLM_Y"]
+    assert "after=" not in first   # the patch's own attribute never reaches the org
+
+
+@pytest.mark.parametrize("apply", ["_apply_app_nav_patch", "_apply_app_action_overrides_patch"])
+def test_an_app_patch_refuses_a_tab_after_one_the_app_lacks(tmp_path, apply):
+    from scripts.ux._assemble import UxAssembler
+
+    app = _console_app(tmp_path)
+    before = app.read_text(encoding="utf-8")
+    with pytest.raises(UxError, match="standard-Gone"):
+        getattr(UxAssembler(_ctx()), apply)(app, _nav_patch(tmp_path, '<tabs after="standard-Gone">RLM_X</tabs>'))
+    assert app.read_text(encoding="utf-8") == before
+
+
+def test_mfg_core_gates_mirror_the_deploy_steps():
+    from scripts.ux import _flags
+
+    for task in ("deploy_post_manufacturing_core", "deploy_post_manufacturing_flows"):
+        assert set(_flags.MFG_CORE_GATE) == _deploy_gate("prepare_manufacturing", task)
+    assert dict(_flags._STANDALONE_ORDER)["mfg_core"] == _flags.MFG_CORE_GATE
+    patches = {d: g for g, d in _flags.FLEXIPAGE_PATCH_ORDER}
+    assert patches["mfg_core"] == _flags.MFG_CORE_GATE
+    assert patches["mfg_core_clm"] == _flags.MFG_CORE_GATE + ("clm",)
+    # Only the manufacturing patch reaches the tso app.
+    assert [d for g, d in _flags.APP_PATCH_ORDER if "!tso" not in g] == ["mfg_core"]
+
+
+MFG_ON = ["--flag", "mfg_core=true"]
+MFG_QUOTE_PATCH = Path("templates") / "flexipages" / "patches" / "mfg_core" / "RLM_Quote_Record_Page.yml"
+FOOTER_COST = """                        <valueListItems>
+                            <value>Quote.RLM_MFG_Total_Cost__c</value>
+                        </valueListItems>
+"""
+
+
+@pytest.fixture
+def mfg_org(repo_copy):
+    """A copy of the repository, and an org that holds what it assembles with mfg_core on."""
+    root, out = repo_copy
+    assert ux_tool.main(["assemble", "--repo-root", str(root), "--output-path", str(out), *MFG_ON]) == 0
+    write_org_state(out, (f.name for f in (out / "flexipages").iterdir()))
+    return root, out
+
+
+def _mfg_writeback(root, out):
+    return ux_tool.main(["writeback", "--apply", "--repo-root", str(root), "--output-path", str(out), *MFG_ON])
+
+
+def test_writeback_takes_the_manufacturing_parts_off_again(mfg_org):
+    root, out = mfg_org
+    before = _snapshot(root)
+    assert _mfg_writeback(root, out) == 0
+    assert _snapshot(root) == before
+
+
+def test_writeback_carries_an_edited_footer_into_its_patch(mfg_org):
+    """The org dropped one field from the footer: only that line of the patch file goes."""
+    root, out = mfg_org
+    page = out / "flexipages" / QUOTE_PAGE
+    xml = page.read_text(encoding="utf-8")
+    assert xml.count(FOOTER_COST) == 1
+    page.write_text(xml.replace(FOOTER_COST, ""), encoding="utf-8")
+    before = _snapshot(root)
+    assert _mfg_writeback(root, out) == 0
+    after = _snapshot(root)
+    assert [p for p in before if before[p] != after.get(p)] == [MFG_QUOTE_PATCH]
+    assert after[MFG_QUOTE_PATCH] == before[MFG_QUOTE_PATCH].replace(b'      - "Quote.RLM_MFG_Total_Cost__c"\n', b"")
+
+
+@pytest.mark.parametrize("old, new", [
+    # The component was renamed: the footer cannot be told from the template's own content.
+    ("<identifier>runtime_revenue_foundation_transactionSummary<", "<identifier>renamed_summary<"),
+    # A field of the footer got a visibility rule, which the patch cannot hold.
+    (FOOTER_COST, FOOTER_COST.replace("</value>\n", "</value>\n<visibilityRule><criteria><leftValue>{!Record.Status}</leftValue>"
+                                      "<operator>EQUAL</operator><rightValue>Draft</rightValue></criteria></visibilityRule>\n")),
+])
+def test_writeback_aborts_when_the_footer_cannot_go_back_into_its_patch(mfg_org, old, new):
+    root, out = mfg_org
+    page = out / "flexipages" / QUOTE_PAGE
+    xml = page.read_text(encoding="utf-8")
+    assert xml.count(old) == 1
+    page.write_text(xml.replace(old, new), encoding="utf-8")
+    before = _snapshot(root)
+    assert _mfg_writeback(root, out) == ux_tool.EXIT_ERROR
+    assert _snapshot(root) == before
+
+
+SUMMARY_ITEM = re.compile(r" *<itemInstances>\n *<componentInstance>\n(?:(?!</itemInstances>).)*?"
+                          r"<identifier>runtime_revenue_foundation_transactionSummary<.*?</itemInstances>\n", re.S)
+
+
+def test_writeback_keeps_a_footer_the_template_has_itself(repo_copy):
+    """Assembly leaves such a footer alone, so writeback must not take it off the template."""
+    root, out = repo_copy
+    template = root / "templates" / "flexipages" / "base" / QUOTE_PAGE
+    xml = template.read_text(encoding="utf-8")
+    end = "                <componentName>runtime_revenue_foundation:transactionSummary</componentName>\n"
+    assert xml.count(end) == 1
+    footer = "".join(f"                            <valueListItems>\n                                <value>{v}</value>\n"
+                     "                            </valueListItems>\n" for v in ("Quote.Subtotal", "Quote.GrandTotal"))
+    template.write_text(xml.replace(end, "                <componentInstanceProperties>\n"
+                        f"                    <name>footerFields</name>\n                    <valueList>\n{footer}"
+                        "                    </valueList>\n                </componentInstanceProperties>\n" + end),
+                        encoding="utf-8")
+    assert ux_tool.main(["assemble", "--repo-root", str(root), "--output-path", str(out), *MFG_ON]) == 0
+    write_org_state(out, (f.name for f in (out / "flexipages").iterdir()))
+    patch = (root / MFG_QUOTE_PATCH).read_bytes()
+    assert _mfg_writeback(root, out) == 0
+    assert "<name>footerFields</name>" in template.read_text(encoding="utf-8")
+    assert (root / MFG_QUOTE_PATCH).read_bytes() == patch
+
+
+def test_writeback_drops_the_footer_patch_when_the_org_deleted_the_summary(mfg_org):
+    root, out = mfg_org
+    page = out / "flexipages" / QUOTE_PAGE
+    xml, count = SUMMARY_ITEM.subn("", page.read_text(encoding="utf-8"))
+    assert count == 1
+    page.write_text(xml, encoding="utf-8")
+    assert _mfg_writeback(root, out) == 0
+    assert "footerFields" not in (root / MFG_QUOTE_PATCH).read_text(encoding="utf-8")
+    template = (root / "templates" / "flexipages" / "base" / QUOTE_PAGE).read_text(encoding="utf-8")
+    assert "transactionSummary" not in template
+
+
+def test_writeback_drops_both_entries_of_a_related_list_the_org_deleted(mfg_org):
+    """The Service Contracts list is two entries, the component and its columns."""
+    root, out = mfg_org
+    page = out / "flexipages" / QUOTE_PAGE
+    item = re.compile(r"[ \t]*<itemInstances>(?:(?!</?itemInstances>).)*_service_contracts<.*?</itemInstances>\n?", re.S)
+    xml, count = item.subn("", page.read_text(encoding="utf-8"))
+    assert count == 1
+    page.write_text(xml, encoding="utf-8")
+    assert _mfg_writeback(root, out) == 0
+    patch = (root / MFG_QUOTE_PATCH).read_text(encoding="utf-8")
+    assert "_service_contracts" not in patch and "footerFields" in patch
+    assert "_service_contracts" not in (root / "templates" / "flexipages" / "base" / QUOTE_PAGE).read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize("page_name, removed, lost", [
+    ("RLM_Quote_Record_Page", "CreateContract", ["Quote.RLM_Submit_for_Approval"]),
+    ("RLM_Account_Record_Page", "Edit", ["Account.RLM_QuickQuote", "Account.RLM_Reset_Account"]),
+])
+def test_writeback_keeps_other_patches_buttons_off_the_manufacturing_ones(mfg_org, page_name, removed, lost):
+    """The org drops the button that another patch and mfg_core both come after. Placed after a
+    manufacturing button, the other patch's own would be on no page, with the flag on or off."""
+    root, out = mfg_org
+    page = out / "flexipages" / f"{page_name}.flexipage-meta.xml"
+    item = re.compile(rf"[ \t]*<valueListItems>\s*<value>{removed}</value>\s*</valueListItems>\n")
+    xml, count = item.subn("", page.read_text(encoding="utf-8"))
+    assert count == 1
+    page.write_text(xml, encoding="utf-8")
+    assert _mfg_writeback(root, out) == 0
+    for flag in ("true", "false"):
+        again = root.parent / f"again-{flag}"
+        assert ux_tool.main(["assemble", "--repo-root", str(root), "--output-path", str(again), "--flag", f"mfg_core={flag}"]) == 0
+        text = (again / "flexipages" / page.name).read_text(encoding="utf-8")
+        assert f">{removed}<" not in text
+        assert [name for name in lost if f">{name}<" not in text] == []
+
+
+def test_writeback_keeps_an_edit_of_a_component_that_also_has_a_list_property(mfg_org):
+    """The label is in the component's entry, the columns are in an entry of their own."""
+    root, out = mfg_org
+    page = out / "flexipages" / QUOTE_PAGE
+    xml = page.read_text(encoding="utf-8")
+    for old, new in ((">Service Contracts<", ">Service Agreements<"), (">CONTRACT.ENDDATE<", ">CONTRACT.APPROVALSTATUS<")):
+        assert xml.count(old) == 1
+        xml = xml.replace(old, new)
+    page.write_text(xml, encoding="utf-8")
+    assert _mfg_writeback(root, out) == 0
+    patch = (root / MFG_QUOTE_PATCH).read_text(encoding="utf-8")
+    assert "relatedListLabel: Service Agreements" in patch and "Service Contracts\n" not in patch.split("patches:")[1]
+    assert "CONTRACT.APPROVALSTATUS" in patch and "CONTRACT.ENDDATE" not in patch
+
+
+def test_add_component_property_adds_once_and_warns_when_it_cannot(caplog):
+    from scripts.ux._patch_ops import apply_patch
+
+    log = logging.getLogger("add_component_property")
+    root = ET.fromstring(f"""<FlexiPage xmlns="{NS}"><flexiPageRegions><itemInstances><componentInstance>
+        <componentInstanceProperties><name>a</name><value>1</value></componentInstanceProperties>
+        <componentName>x:y</componentName><identifier>x_y</identifier>
+        </componentInstance></itemInstances><name>main</name><type>Region</type></flexiPageRegions></FlexiPage>""")
+    patch = {"type": "add_component_property", "component_identifier": "x_y", "property": "b", "values": ["Q.A", "Q.B"]}
+    for _ in range(2):
+        apply_patch(root, patch, log)
+    component = root.find(f".//{{{NS}}}componentInstance")
+    assert [e.tag.split("}")[1] for e in component] == [
+        "componentInstanceProperties", "componentInstanceProperties", "componentName", "identifier"]
+    assert [e.text for e in component[1].iter(f"{{{NS}}}value")] == ["Q.A", "Q.B"]
+    assert caplog.records == []
+    apply_patch(root, {**patch, "property": "0", "values": ["Q.D"]}, log)
+    assert [p.findtext(f"{{{NS}}}name") for p in component.findall(f"{{{NS}}}componentInstanceProperties")] == ["0", "a", "b"]
+    before = ET.tostring(root)
+    apply_patch(root, {**patch, "values": ["Q.C"]}, log)
+    apply_patch(root, {**patch, "component_identifier": "gone"}, log)
+    assert ET.tostring(root) == before
+    assert ["already has 'b'" in r.getMessage() or "'gone' not found" in r.getMessage() for r in caplog.records] == [True, True]
+    with pytest.raises(UxError, match="missing"):
+        apply_patch(root, {**patch, "values": []}, log)
+    with pytest.raises(UxError, match="needs a list"):
+        apply_patch(root, {**patch, "property": "c", "values": "Q.A"}, log)

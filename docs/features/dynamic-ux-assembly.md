@@ -69,6 +69,7 @@ templates/
 │   │   ├── billing_ui/                 # 9 pages for the custom billing console (billing_ui=true; the Collections Dashboard page ships in unpackaged/post_billing_ui with its tab)
 │   │   ├── collections/                # 3 collections pages
 │   │   ├── constraints/                # RLM_Asset_Action_Source_Record_Page
+│   │   ├── mfg_core/                   # RLM_MFG_Sales_Agreement_Record_Page
 │   │   ├── payments/                   # 2 payments pages (payment, and an invoice page that the billing tier's replaces)
 │   │   └── prm_pricing/                # 2 Channel Program record pages
 │   └── patches/                        # YAML patch files for additive/positional changes
@@ -84,6 +85,8 @@ templates/
 │       ├── large_stx/                  # Order and Quote record pages
 │       ├── large_stx_utils/            # RLM_Account_Record_Page, utils=true (after the QuickQuote action)
 │       ├── large_stx_no_utils/         # RLM_Account_Record_Page, utils=false
+│       ├── mfg_core/                   # Account, Contract, Order and Quote record pages
+│       ├── mfg_core_clm/               # RLM_Contract_Record_Page, clm=true as well
 │       ├── payments/                   # RLM_Account_Record_Page (the Billing tab's Payments sub-tab)
 │       ├── personas/                   # RLM_Quote_Record_Page
 │       ├── prm_pricing/                # Account and Quote record pages
@@ -99,7 +102,7 @@ templates/
 │   ├── quantumbit/                     # RLM_Revenue_Cloud QB variant (selected when quantumbit=true)
 │   ├── tso/                            # RLM_Revenue_Cloud TSO variant (selected when tso=true)
 │   ├── patches/                        # RLM_Revenue_Cloud actionOverrides: billing, payments, rates, prm_pricing;
-│   │                                   #   RLM_Revenue_Cloud header color: badger;
+│   │                                   #   RLM_Revenue_Cloud header color: badger; Sales Agreements tab and page: mfg_core;
 │   │                                   #   billing_ui/standard__CollectionConsole: Collections Dashboard tab (conditional-app nav patch)
 │   └── conditional/
 │       ├── billing/                    # standard__BillingConsole (billing=true)
@@ -145,12 +148,12 @@ application template.
 **Source resolution** (last write wins):
 1. Base pages from `templates/flexipages/base/`
 2. Feature standalone overrides applied in deploy order:
-   `payments → billing → billing_ui → tso → constraints → utils → docgen → approvals → collections → prm_pricing`
-   (only tiers whose directory exists under `templates/flexipages/standalone/` contribute: today `payments`, `billing`, `billing_ui`, `constraints`, `collections`, `prm_pricing`)
+   `payments → billing → billing_ui → tso → constraints → utils → docgen → approvals → collections → prm_pricing → mfg_core`
+   (only tiers whose directory exists under `templates/flexipages/standalone/` contribute: today `payments`, `billing`, `billing_ui`, `constraints`, `collections`, `prm_pricing`, `mfg_core`)
    *(Canonical order defined in `scripts/ux/_flags._STANDALONE_ORDER`; assembly, retrieve, diff and writeback all use this shared constant)*
 
 **Patch application** (additive, in deploy order):
-`quantumbit → utils → asset_lifecycle_actions → guidedselling → billing → billing_ui → billing_core → payments → approvals → docgen → tso → constraints → large_stx → large_stx_utils → large_stx_no_utils → collections → personas → prm_pricing`
+`quantumbit → utils → asset_lifecycle_actions → guidedselling → billing → billing_ui → billing_core → payments → approvals → docgen → tso → constraints → large_stx → large_stx_utils → large_stx_no_utils → collections → personas → prm_pricing → mfg_core → mfg_core_clm`
 *(Canonical order defined in `scripts/ux/_flags.FLEXIPAGE_PATCH_ORDER`)*
 
 `billing_core` is the alternative to `billing_ui`, not an addition: its gate is `billing` on and
@@ -176,6 +179,7 @@ What a feature adds comes from that feature's patch:
 | `utils` | The QuickQuote and Reset Account actions; the Usage tab's Add Usage and View Usage sub-tabs |
 | `large_stx` | The Set Up Quote action |
 | `prm` and `prm_pricing` | The Partner Info section |
+| `mfg_core` | The Create Service Contract Quote action |
 
 The rest is on the page whatever the flags: platform fields, actions and components, and the New
 Opportunity action from `force-app/`.
@@ -195,7 +199,8 @@ deploy. Most gates are the tier's own flag; these mirror more than one flag:
 | Tier | Gate | Deploy steps it mirrors |
 |---|---|---|
 | `prm_pricing` (standalone, patch, `RLM_Revenue_Cloud` app patch) | `prm and prm_pricing` | `deploy_post_prm_pricing` |
-| `badger` (`RLM_Revenue_Cloud` app patch) | `badger`, and `quantumbit` off | `deploy_post_badger`; the base app |
+| `badger` (`RLM_Revenue_Cloud` app patch) | `badger`, and `quantumbit` and `tso` off | `deploy_post_badger`; the base app |
+| `mfg_core_clm` (patch) | `mfg_core and clm` | `prepare_manufacturing` → `deploy_post_manufacturing_core`; Contract Lifecycle Management provides the component |
 | `asset_lifecycle_actions` (patch) | `quantumbit and asset_lifecycle_actions` | `prepare_quantumbit` → `deploy_post_asset_lifecycle_actions` |
 
 The `approvals` patch is gated on its own flag, as `prepare_approvals` deploys
@@ -258,11 +263,47 @@ patches:
     after_identifier: "lst_dynamicRelatedList"
     properties:
       recordId: "{!recordId}"
+
+  - type: add_component_property              # Gives a component a list property it does not have
+    component_identifier: runtime_revenue_foundation_transactionSummary
+    property: footerFields
+    values:
+      - "Quote.Subtotal"
+      - "Quote.GrandTotal"
 ```
 
 **Patch idempotency**: All patch operations deduplicate before inserting. An action or field
 that already exists (from a previous patch in the same run, or from the base file) will not
 be added again.
+
+#### Manufacturing parts of the pages
+
+With `mfg_core` on, the `mfg_core` patches add the manufacturing parts to the same pages every other build
+uses. There is no manufacturing copy of a page.
+
+| Page | What is added |
+|---|---|
+| Account | The Create Service Contract Quote button |
+| Quote | The Create Sales Agreement and Create Service Contract buttons; total cost, margin and sales agreement in the details; unit cost, total cost, margin and the covered asset in the line's side panel; cost and margin in the summary's footer; the Service Contracts related list |
+| Order | The sales agreement |
+| Contract | The Create Sales Agreement and New Quote buttons, the sales agreement, a Pricing Schedule tab and, with `clm` on, a Contract tab with the contract's document |
+| Sales Agreement | A page of its own, `RLM_MFG_Sales_Agreement_Record_Page`. Its Details tab shows the page layout assigned to the user, by default the platform's Sales Agreement Layout: an org refuses field sections on a page for this object, and a dynamic related list on it shows nothing, so its lists are classic ones, which need the list on that layout too [Measured: 2026-12-26, 264, ent-mfg scratch]. That layout does not show the agreement's contract (`RLM_MFG_Contract__c`) |
+
+**Who sees cost and margin.** Everyone who can read the fields; the page has no rule of its own.
+
+| Fields | Read comes from |
+|---|---|
+| Unit cost, total cost and margin of a line (`QuoteLineItem.UnitCost`, `TotalCost`, `Margin`) | The platform's set `RevLifecycleManagementQuotePricesTaxes`, whatever the flags. The groups `RLM_Sales_Representative`, `RLM_Sales_Operations` and `RLM_PSL` contain it. It also lets the user edit unit cost and margin [Measured: 2026-12-26, 264, ent-mfg scratch] |
+| Total cost and margin of the quote (`Quote.RLM_MFG_Total_Cost__c`, `RLM_MFG_Margin__c`) | `RLM_MFG_RCA`, read only. The build gives it to the build user, not to the sales representative persona |
+| Planned and actual cost and margin of a sales agreement (six standard fields, on the Sales Agreement page) | The user's profile. The platform's own profiles, such as Standard User, have it; `RLM Sales Representative` does not, and no permission set here grants it [Measured: 2026-12-26, 264, ent-mfg scratch] |
+
+So a sales representative can already read the cost of a line on any quote, and in the line editor
+([cost exposure](../../skills/transaction-line-editor/references/stle-measured-behaviour.md)); this page puts it in
+the side panel. Where sellers must not see cost, start with `RLM_MFG_RCA`: it carries the quote's two totals and
+the unit cost of a sales agreement's product (`SalesAgreementProduct.RLM_MFG_Unit_Cost__c`, which is not on the page).
+The fields of a quote's line stay readable after that. The platform's set cannot be edited, and sellers need it to
+price a quote, so mute the line fields in the permission set group (not tested here), and take the `QuoteLineItem` and footer entries out of
+`templates/flexipages/patches/mfg_core/RLM_Quote_Record_Page.yml`.
 
 ### Layouts
 
@@ -287,21 +328,23 @@ All three name the content asset `RLM_Brand_Logo_Square` as the app logo. Every 
 the bundle of the brand that is on, or with no brand on from `unpackaged/post_brand_placeholders`
 ([Lightning themes](../guides/lightning-themes.md#brand-images-with-neutral-names)).
 
-Non-TSO builds then apply the `actionOverrides` patches in
-`templates/applications/patches/{feature}/`, in the order and with the gates of
-`scripts/ux/_flags.APP_PATCH_ORDER`: `billing`, `payments`, `rates`, and
-`prm_pricing` (gated on `prm and prm_pricing`, like its Channel Program pages).
-The TSO template already carries its overrides.
+The app then takes the patches in `templates/applications/patches/{feature}/`, in the order and with
+the gates of `scripts/ux/_flags.APP_PATCH_ORDER`: `billing`, `payments`, `rates`, `prm_pricing`
+(gated on `prm and prm_pricing`, like its Channel Program pages), `badger` and `mfg_core`.
+All but `mfg_core` have `tso` off in their gate: the TSO template is a version of its own, which
+carries the page choices of the first three itself.
 
-The last patch in that order, `badger`, is a brand patch: with `badger` on and `quantumbit` off it sets
+The `badger` patch is a brand patch: with `badger` on and `quantumbit` off it sets
 `<headerColor>` in the base app's `<brand>` to `#CC0000`. An app patch may hold bare `<actionOverrides>`
-elements and one `<brand>`; each value under `<brand>` replaces the one the app has. Any other element, or a
-brand value the app does not have, fails the assembly. `shouldOverrideOrgTheme` is `false` in every version
+and `<tabs>` elements and one `<brand>`; each value under `<brand>` replaces the one the app has. Any other
+element, or a brand value the app does not have, fails the assembly. `shouldOverrideOrgTheme` is `false` in every version
 of the app, so the org's active theme decides the colors people see wherever it sets them. The Badger theme has the
 same red as its brand color, and a white header background. In one full build of the `ent-badger` scenario, on the
 manufacturing scratch shape, the app's header was white [Measured: 2026-12-24, 264, ent-mfg harness build].
 
-The `mfg_core` flag is known to the assembler, but no page, layout or app depends on it yet. The `mfg` flag adds data only, and the assembler does not read it. It does not read `mfg_rebates` either: that flag adds a job, field mappings and data, and nothing on a page. Nor `mfg_guidedselling`, which adds questions, scripts and product fields, and puts none of them on a page.
+The `mfg_core` patch adds the Sales Agreements tab after Quotes, and the Sales Agreement page, to every version of
+the app. A tab goes after the app's last one, or after the one named in its `after` attribute
+(`<tabs after="standard-Quote">`); naming a tab the app does not have fails the assembly. The `mfg` flag adds data only, and the assembler does not read it. It does not read `mfg_rebates` either: that flag adds a job, field mappings and data, and nothing on a page. Nor `mfg_guidedselling`, which adds questions, scripts and product fields, and puts none of them on a page.
 
 **Conditional standalone apps** (copied when their flag is active):
 - `standard__BillingConsole` — when `billing=true` (`conditional/billing/`) or `billing_ui=true` (`conditional/billing_ui/`)
@@ -309,8 +352,8 @@ The `mfg_core` flag is known to the assembler, but no page, layout or app depend
 
 A conditional app then takes the navigation patches of `scripts/ux/_flags.CONDITIONAL_APP_PATCH_ORDER`
 whose gate is on: `templates/applications/patches/{feature}/{app}.patch.xml`, holding bare `<tabs>` and
-console `<mappings>` elements (anything else fails the assembly). A tab is added after the app's last
-tab and a mapping in tab-name order; entries already there are skipped. `billing_ui` adds the
+console `<mappings>` elements (anything else fails the assembly). A tab is added as in the Revenue Cloud app
+and a mapping in tab-name order; entries already there are skipped. `billing_ui` adds the
 Collections Dashboard tab (shipped in `unpackaged/post_billing_ui`) to `standard__CollectionConsole`,
 so the tab is named only in a build that has both `collections` and `billing_ui`.
 
@@ -543,6 +586,16 @@ compare the reassembled page with the page in the org:
 - An `add_facet_field` field goes back to its place in the patch, without a visibility
   rule or a required or read-only setting the org gave it. The diff of `templates/` does
   not show such a setting; only the comparison with the org's page does.
+- Buttons of an `insert_action` patch and fields of an `add_sales_txn_line_editor_field`
+  patch keep the order of the patch when the org changed it.
+- When the org removed the button that an `insert_action` patch comes after, and no other
+  stands before the patch's own, the patch's buttons are not on the page until the entry
+  gets a new anchor. The next assembly warns.
+- When the org removed the field that an `add_sales_txn_line_editor_field` or
+  `add_facet_field` patch comes after, the patch's fields are not on the page until the
+  entry gets a new anchor. The next assembly warns.
+- A list that an `add_component_property` patch adds, such as the quote summary's footer,
+  goes into the template when the org made a second copy of the component.
 - An `insert_after_xml` patch of single items (Order and Product pages) can lose an item
   when the org moved it, or added, moved, changed or removed one beside it. The entry is
   then removed or cut short: restore it from git.
