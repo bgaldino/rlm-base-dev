@@ -368,7 +368,7 @@ FAKE_SF = '#!/bin/sh\necho "{}"\nexit 1\n'
 LIMIT = 60  # seconds for one run
 DATA = {".csv", ".json", ".md", ".toml", ".txt", ".yaml", ".yml"}
 WANTED = ("wanted, with the org given twice: exit 2, nothing called, and an argparse error that names --target-org. Give the option "
-          "an action that refuses, as in org_truth.py, on the main parser and not in a subcommand or a parents= parser")
+          "an action that refuses, as in org_truth.py, on the main parser and not in a subcommand, also not through parents=")
 
 
 @contextlib.contextmanager
@@ -391,6 +391,8 @@ def trial(script):
         (logs / "bin/sf").write_text(FAKE_SF, encoding="utf-8")
         (logs / "bin/sf").chmod(0o755)
         env = {"PATH": str(logs / "bin"), "PYTHONPATH": str(logs), "HOME": str(tmp / "home"), "PYTHONUTF8": "1"}
+        if "LD_LIBRARY_PATH" in os.environ:  # some builds of Python on Linux need it to start
+            env["LD_LIBRARY_PATH"] = os.environ["LD_LIBRARY_PATH"]
 
         def files():
             return {p.relative_to(work).as_posix(): p.read_bytes() for p in work.rglob("*") if p.is_file()}
@@ -430,6 +432,16 @@ def twice(names):
     return [(args, "--target-org") for args in full] + [(args, "--targ") for args in short]
 
 
+def late_imports(scripts):
+    """One line for each import of a helper or a module of the skill inside a function. It leaves bytecode in the skill when
+    the function runs, and a start may end before that: another argument is missing, or the fake `sf` fails."""
+    own = [p for p in scripts.rglob("*.py") if p.relative_to(scripts).parts[0] != lint.SHARED]
+    names = {p.relative_to(scripts).parts[0].removesuffix(".py") for p in own} | {p.stem for p in (scripts / lint.SHARED).glob("*.py")}
+    return [f"{path.relative_to(scripts).as_posix()} imports {name} inside {node.name}(): import it at the top, as the contract shows"
+            for path in own for node in ast.walk(ast.parse(path.read_text(encoding="utf-8")))
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) for name in sorted(names & set(lint.imported(node)))]
+
+
 def contract_problems(script):
     """(kind, the problems) of one script directly in a skill's scripts/."""
     try:
@@ -442,7 +454,7 @@ def problems_of(script):
     tree = ast.parse(script.read_text(encoding="utf-8"))
     with trial(script) as start:
         done = start("--help")
-        problems = [f"--help left or changed {name}" for name in done.changed] + [f"--help reached for: {what}" for what in done.reached]
+        problems = late_imports(script.parent) + [f"--help left or changed {name}" for name in done.changed] + [f"--help reached for: {what}" for what in done.reached]
 
         def unclear(why):
             return "?", problems + [f"cannot classify: {why}"]
@@ -456,7 +468,7 @@ def problems_of(script):
             return unclear("--target-org is in the source, but --help ends before it is defined") if written else ("no org", problems)
         names, action, prog, _ = orgs[0]
         if len(orgs) > 1 or " " in prog:
-            return unclear(f"--target-org is defined {len(orgs)} time(s), and the first is for {prog!r}: define it once, not in a subcommand")
+            return unclear(f"--target-org is defined {len(orgs)} time(s), and the first is for {prog!r}: define it once, not in a subcommand, and with no space in prog=")
         if action == "_AppendAction":
             return "several orgs", problems
         if action not in ("_StoreAction", "its own"):
@@ -564,6 +576,9 @@ def test_the_run_of_a_wrong_script():
         ("it changes a file of its skill", also('Path(__file__).with_name("data.txt").write_text("new")'), "--help left or changed toy/scripts/data.txt"),
         ("a helper imported after the options are read", GOOD + MODULES.replace("True", "False") + "import helper\n",
             "--target-org one: left or changed toy/scripts/_shared/__pycache__"),
+        ("a helper imported inside a function, which another argument keeps from running",
+            also(FILE) + MODULES + "def work():\n    import helper\n", "tool.py imports helper inside work()"),
+        ("the same in a script without an org", HEAD + MODULES + "def work():\n    import helper\n" + PARSER + END, "tool.py imports helper inside work()"),
         ("it writes in its skill, once it has its org", GOOD + 'Path(__file__).with_name("receipt.json").write_text("")\n',
             "--target-org one: left or changed toy/scripts/receipt.json"),
         ("the option in a subcommand", GOOD.replace(OPTION, SUB + OPTION[1:]), "cannot classify"),
@@ -580,6 +595,8 @@ def test_the_run_of_a_wrong_script():
     with mock.patch.dict(globals(), LIMIT=1):
         kind, problems = tried(also("import time\ntime.sleep(30)"))
     check("run, fails: it does not end", "cannot classify: still running after 1 seconds with" in problems, f"{kind}: {problems}")
+    kind, problems = tried(GOOD, {"kit/core.py": "def work():\n    from helper import x\n"})
+    check("run, fails: a module of the skill imports a helper inside a function", "kit/core.py imports helper inside work()" in problems, problems)
     kind, problems = tried(IN_MODULE.replace("kit.add(p)", f"kit.add({SUB})"), {"kit.py": HEAD + ONCE + "def add(p):\n    " + OPTION})
     check("run, fails: a module adds the option to a subcommand", "cannot classify" in problems, f"{kind}: {problems}")
 
@@ -660,6 +677,6 @@ def test_every_script_in_skills_is_run():
 
 
 if __name__ == "__main__":
-    harness = Harness("script contract", expected=204)
+    harness = Harness("script contract", expected=207)
     check = harness.check
     sys.exit(harness.run_groups(globals()))
