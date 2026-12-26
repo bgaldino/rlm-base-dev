@@ -13,7 +13,7 @@ offers that neither names, run `report_org_access`: see [Org Access Report](org-
 
 ## Permission Set Licenses (PSLs)
 
-PSLs are Salesforce-managed licenses that must be assigned to a user before the corresponding permission sets or PSGs can take effect. They are assigned early in `prepare_core` — step 4, then `assign_feature_psls` (steps 1, 2, 3, 4), i.e. build steps 1.4 and 1.8.1–1.8.4 — before any PSGs or permission sets. One exception: the sample billing portal user's `BillingAdvancedExpCloudUserPsl` is assigned to that user inside `prepare_billing` > `prepare_billing_portal` (build step 13.23.7), just before its permission set.
+PSLs are Salesforce-managed licenses that must be assigned to a user before the corresponding permission sets or PSGs can take effect. They are assigned early in `prepare_core` — step 4, then `assign_feature_psls` (steps 1, 2, 3, 4), i.e. build steps 1.4 and 1.8.1–1.8.4 — before any PSGs or permission sets. Two exceptions, each for another user than the running one: the sample billing portal user's `BillingAdvancedExpCloudUserPsl` is assigned inside `prepare_billing` > `prepare_billing_portal` (build step 13.23.7), just before its permission set, and the sales rep's `OmniStudioDesigner` in `prepare_personas` (build step 29.19), together with its permission sets.
 
 ### Core RLM PSLs (set `core_licenses`) -- Always Assigned
 
@@ -751,7 +751,7 @@ longer be needed for the batch create; nothing watches for this.
 
 ## Implementation Notes
 
-1. **PSLs before PSGs** -- Salesforce requires the underlying license before any PSG containing those permission sets can take effect. The flow enforces this by assigning PSLs at `prepare_core` steps 4 and 8, then PSGs at step 10 and the template org permission sets at step 12. The one later PSL, the sample billing portal user's `BillingAdvancedExpCloudUserPsl` (13.23.7), comes just before that user's permission set (13.23.8).
+1. **PSLs before PSGs** -- Salesforce requires the underlying license before any PSG containing those permission sets can take effect. The flow enforces this by assigning PSLs at `prepare_core` steps 4 and 8, then PSGs at step 10 and the template org permission sets at step 12. The two later PSLs are for other users: the sample billing portal user's `BillingAdvancedExpCloudUserPsl` (13.23.7) comes just before that user's permission set (13.23.8), and the sales rep's `OmniStudioDesigner` (29.19) goes in one request with that user's Omnistudio sets.
 
 2. **PSG recalculation** -- After deploying PSG metadata (`deploy_pre`), the `recalculate_permission_set_groups` task waits for Salesforce to finish calculating PSG status (`Outdated` -> `Updating` -> `Updated`) before assignment. Without this wait, assignment can fail silently.
 

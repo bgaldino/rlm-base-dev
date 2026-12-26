@@ -64,11 +64,13 @@ class GrantGuidedSellingAccess(AssignOrgAccess):
         users = self._users(aliases)
         parts, absent = self._parts(set_names, license_name, group_name, catalog["permission_set"])
         self.return_values = {"granted": [], "already_complete": [], "left_out": []}
+        shared = {alias for alias, _ in users if [a for a, _ in users].count(alias) > 1}
         for alias, user_id in users:
-            if absent:
-                self._leave_out(alias, f"the org does not have {', '.join(absent)}")
-                continue
+            alias = f"{alias} ({user_id})" if alias in shared else alias
             before = self._holds(parts, user_id)
+            if absent:
+                self._leave_out(alias, f"the org does not have {', '.join(absent)}", before)
+                continue
             lacking = [p for p in parts if p not in before]
             if not lacking:
                 self.logger.info(f"{alias} already has all that guided selling needs; nothing to do")
@@ -85,7 +87,7 @@ class GrantGuidedSellingAccess(AssignOrgAccess):
                 if not no_seat:
                     raise CommandException(f"{alias}: the org refused the request: {refusal}. Nothing was assigned.")
                 self._leave_out(alias, f"no free license seat ({self._seats(license_name)}). "
-                                       f"The org's answer: {refusal}", [p["name"] for p in before])
+                                       f"The org's answer: {refusal}", before)
                 continue
             unseen = [p["name"] for p in parts if p not in after]
             if unseen:
@@ -100,8 +102,8 @@ class GrantGuidedSellingAccess(AssignOrgAccess):
             raise TaskOptionsError(f"{option} is required")
         return value
 
-    def _leave_out(self, alias, why, held=()):
-        kept = f" What the user already had, and keeps: {', '.join(held)}." if held else ""
+    def _leave_out(self, alias, why, held):
+        kept = f" What the user already had, and keeps: {', '.join(p['name'] for p in held)}." if held else ""
         self.logger.warning(f"Guided selling is left out for {alias}: {why}. Nothing was assigned.{kept} "
                             "Free a seat or add the license, and run this task again.")
         self.return_values["left_out"].append(alias)
@@ -135,7 +137,8 @@ class GrantGuidedSellingAccess(AssignOrgAccess):
             missing.append(f"the public group {group_name}")
         if missing:
             raise CommandException(f"The org does not have {', '.join(missing)}. Nothing was assigned. "
-                                   "Run deploy_post_guidedselling first.")
+                                   "A build deploys it with deploy_post_guidedselling. On an org already in use, deploy "
+                                   "only what unpackaged/post_guidedselling/README.md lists under Access for sellers.")
         return parts, absent
 
     def _holds(self, parts, user_id):

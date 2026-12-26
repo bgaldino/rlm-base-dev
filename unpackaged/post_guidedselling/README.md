@@ -39,6 +39,8 @@ On an org built before this was added, deploy the group, the rules and the set f
 sf project deploy start --source-dir unpackaged/post_guidedselling/groups --source-dir unpackaged/post_guidedselling/sharingRules --source-dir unpackaged/post_guidedselling/permissionsets/RLM_Guided_Selling_Seller.permissionset-meta.xml --target-org <sf_alias>
 ```
 
+**Products also need product search.** With `index_and_search` off, the default, the scripts open and save the answers but find no product, for an administrator too.
+
 **What the rules share.** A script counts as guided selling when its Discovery Framework usage type is `GsUsageType`, so your own scripts are shared too. The rule also names the type `ProductGuidedSelection`, the step every such script embeds to save its answers. The question rule shares every assessment question in the org, because no field marks a question as guided selling and a script silently drops the answer to a question its user cannot read. If the org uses assessments for something its sellers must not read, narrow that rule.
 
 ## Product Discovery Settings

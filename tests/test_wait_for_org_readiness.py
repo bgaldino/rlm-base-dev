@@ -738,6 +738,7 @@ class Polling(unittest.TestCase):
             "deploy_post_large_stx_settings", "deploy_post_large_stx", "seed_large_deal_billing_treatment",
             "set_personas_org_wide_defaults", "deploy_post_personas", "recalculate_personas_sales_rep_psg",
             "create_personas_sales_rep_user", "assign_personas_sales_rep_psg", "verify_personas_org_wide_defaults",
+            "grant_guided_selling_access",  # one user's license, sets and group; no product
             "deploy_post_manufacturing_settings", "deploy_post_manufacturing_core", "recalculate_permission_set_groups",
             "assign_org_access", "deploy_post_manufacturing_flows",
             # insert_mfg_dro_data changes only the products' decomposition fields, which the index

@@ -158,8 +158,12 @@ class GrantTaskTest(unittest.TestCase):
                 text = self._run("WARNING")
                 self.assertIn("Guided selling is left out for rep", text)
                 self.assertIn("OmniLic" if missing == "license" else "PlatformSet", text)
+                self.assertNotIn("already had", text)
                 self.assertEqual((self.posts, self.held), ([], {}))
                 self.assertEqual(self.task.return_values["left_out"], ["rep"])
+                self.held = {"U1": {("GroupMember", "G1")}}
+                self.assertIn("already had, and keeps: Sellers", self._run("WARNING"))
+                self.held = {}
             self.seats, self.sets = seats, sets
 
     def test_a_missing_seller_set_or_group_fails_before_any_write(self):
@@ -176,9 +180,10 @@ class GrantTaskTest(unittest.TestCase):
     def test_two_users_share_the_alias_and_only_one_gets_a_seat(self):
         self.users.append({"Id": "U2", "Alias": "rep"})
         self.refuse = {"U2": ("PermissionSetLicenseAssign", [LIMIT])}
-        self.assertIn("left out for rep", self._run("WARNING"))
+        self.assertIn("left out for rep (U2)", self._run("WARNING"))
         self.assertEqual(self.held, {"U1": ALL_FOUR})
-        self.assertEqual(self.task.return_values, {"granted": ["rep"], "already_complete": [], "left_out": ["rep"]})
+        self.assertEqual(self.task.return_values,
+                         {"granted": ["rep (U1)"], "already_complete": [], "left_out": ["rep (U2)"]})
 
     def test_any_other_refusal_fails_and_says_nothing_was_written(self):
         other = {"statusCode": "FIELD_INTEGRITY_EXCEPTION", "message": "no"}
