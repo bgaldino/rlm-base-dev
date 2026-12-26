@@ -983,8 +983,10 @@ CHECKS = [
                   # tests/test_qb_usage_orchestrate.py reads the registry: the names
                   # scripts/usage_tools_check.py looks for must be the `usage-tools` need's.
                   "config/org_needs.json",
-                  # tests/test_collection_plan_page_fields.py reads this page template.
-                  "templates/flexipages/standalone/collections/",
+                  # tests/test_mfg_component_names.py reads the manufacturing folders in these, and
+                  # tests/test_collection_plan_page_fields.py a page template in the first.
+                  "templates/flexipages/standalone/", "templates/layouts/", "templates/objects/",
+                  "templates/applications/conditional/",
                   # tests/test_collections_dashboard_access.py reads this app patch.
                   "templates/applications/patches/billing_ui/",
                   # tests/test_deploy_expression_sets.py reads it: what it excludes
@@ -1392,7 +1394,9 @@ CHECKS = [
                   "tasks/soql_utils.py",  # rlm_ux_assembly's deploy option (todo 488)
                   "tests/test_ux_tool.py", "pyproject.toml", "unpackaged/post_ux/",
                   # the suite checks templates name none of these outside patches gated on their flag
-                  "unpackaged/post_utils/", "unpackaged/post_approvals/", "unpackaged/post_docgen/"],
+                  "unpackaged/post_utils/", "unpackaged/post_approvals/", "unpackaged/post_docgen/",
+                  # and that the manufacturing permission set shows the tab the app patch adds
+                  "unpackaged/post_manufacturing_core/permissionsets/"],
         deps=["pytest", "PyYAML"], gating=True,
     ),
     dict(

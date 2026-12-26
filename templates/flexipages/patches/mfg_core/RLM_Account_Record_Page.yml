@@ -1,0 +1,8 @@
+feature: mfg_core
+feature_flag: mfg_core
+# Adds the button that starts a quote for a service contract from the account's assets.
+patches:
+  - type: insert_action
+    after: "Account.RLM_New_Opportunity"
+    actions:
+      - "Account.RLM_MFG_Create_Service_Contract_Quote"

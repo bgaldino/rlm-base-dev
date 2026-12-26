@@ -1,0 +1,41 @@
+feature: mfg_core
+feature_flag: mfg_core
+# Adds the buttons that make a sales agreement or a new quote from the contract, the sales agreement
+# it belongs to, and the Pricing Schedule tab. The tab with the contract's document is in mfg_core_clm.
+patches:
+  - type: insert_action
+    after: "Edit"
+    actions:
+      - "Contract.RLM_MFG_Create_Sales_Agreement"
+      - "Contract.RLM_MFG_New_Quote"
+
+  - type: add_facet_field
+    after: "SourceQuoteId"
+    fields:
+      - "SalesAgreementId"
+
+  - type: insert_after_xml
+    anchor: |-
+      <name>detailTabContent</name>
+              <type>Facet</type>
+          </flexiPageRegions>
+    xml: |2
+          <flexiPageRegions>
+              <itemInstances>
+                  <componentInstance>
+                      <componentName>runtime_revenue_foundation:contractPricingConfigurator</componentName>
+                      <identifier>runtime_revenue_foundation_contractPricingConfigurator</identifier>
+                  </componentInstance>
+              </itemInstances>
+              <name>Facet-8f1a9c52-4b0e-4d56-9d0c-2f3f7a5e6b11</name>
+              <type>Facet</type>
+          </flexiPageRegions>
+
+  - type: add_component
+    region: maintabs
+    after_identifier: detailTab
+    component: flexipage:tab
+    identifier: flexipage_tab_pricing_schedule
+    properties:
+      body: Facet-8f1a9c52-4b0e-4d56-9d0c-2f3f7a5e6b11
+      title: Pricing Schedule

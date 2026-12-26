@@ -44,8 +44,14 @@ ASSET_LIFECYCLE_ACTIONS_GATE: Gate = ("quantumbit", "asset_lifecycle_actions")
 #: the components the platform ships in their place.
 BILLING_CORE_GATE: Gate = ("billing", "!billing_ui")
 
-#: The Badger brand is a patch on the base app, which is assembled with quantumbit off.
-BADGER_GATE: Gate = ("badger", "!quantumbit")
+#: The Badger brand is a patch on the base app, which is assembled with quantumbit and tso off.
+BADGER_GATE: Gate = ("badger", "!quantumbit", "!tso")
+
+#: The manufacturing buttons, fields and Sales Agreement page: mirrors prepare_manufacturing's
+#: deploys of post_manufacturing_core and post_manufacturing/flows_and_actions.
+MFG_CORE_GATE: Gate = ("mfg_core",)
+#: The contract document tab is Contract Lifecycle Management's, so it needs that flag too.
+MFG_CORE_CLM_GATE: Gate = MFG_CORE_GATE + ("clm",)
 
 #: The optional tools (post_utils): mirrors deploy_post_utils (prepare_utils).
 UTILS_GATE: Gate = ("utils",)
@@ -93,6 +99,7 @@ _STANDALONE_ORDER: List[Tuple[str, Gate]] = [
     ("approvals",   APPROVALS_GATE),
     ("collections", ("collections",)),
     ("prm_pricing", PRM_PRICING_GATE),
+    ("mfg_core",    MFG_CORE_GATE),
 ]
 
 #: Flexipage patch directories in apply order, as (gate, patch_dir). The
@@ -117,16 +124,20 @@ FLEXIPAGE_PATCH_ORDER: List[Tuple[Gate, str]] = [
     (("collections",),   "collections"),
     (("personas",),      "personas"),
     (PRM_PRICING_GATE,   "prm_pricing"),
+    (MFG_CORE_GATE,      "mfg_core"),
+    (MFG_CORE_CLM_GATE,  "mfg_core_clm"),
 ]
 
-#: RLM_Revenue_Cloud patches (actionOverrides, brand values) in apply order, as (gate, patch_dir).
-#: Applied only to non-TSO builds; the TSO template already carries its overrides.
+#: RLM_Revenue_Cloud patches (actionOverrides, tabs, brand values) in apply order, as (gate, patch_dir).
+#: ``!tso``: the TSO template is a version of the app of its own, and these patches are not for it.
+#: A patch without it applies to every version of the app.
 APP_PATCH_ORDER: List[Tuple[Gate, str]] = [
-    (("billing",),     "billing"),
-    (("payments",),    "payments"),
-    (("rates",),       "rates"),
-    (PRM_PRICING_GATE, "prm_pricing"),
-    (BADGER_GATE,      "badger"),
+    (("billing", "!tso"),           "billing"),
+    (("payments", "!tso"),          "payments"),
+    (("rates", "!tso"),             "rates"),
+    (PRM_PRICING_GATE + ("!tso",),  "prm_pricing"),
+    (BADGER_GATE,                   "badger"),
+    (MFG_CORE_GATE,                 "mfg_core"),
 ]
 
 #: Navigation patches for the conditional standalone apps, in apply order, as (gate, patch_dir).

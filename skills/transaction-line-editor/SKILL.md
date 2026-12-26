@@ -144,7 +144,7 @@ python scripts/ux/ux_tool.py capture-drift --target-org <sf_alias>
 ```
 
 **What this repo ships today:** both pages keep the default header action buttons; the quote page sets
-its columns, the order page doesn't. Snapshot by page, with the approvals column patch: [`page-configuration.md`](references/page-configuration.md#what-the-two-pages-ship) section 1.
+its columns, the order page doesn't. Snapshot by page, with the approvals and manufacturing patches: [`page-configuration.md`](references/page-configuration.md#what-the-two-pages-ship) section 1.
 
 ## Sub-files
 

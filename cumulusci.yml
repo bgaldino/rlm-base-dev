@@ -116,7 +116,7 @@ project:
     calmdelete: true          # CALM Delete
     collections: true        # Collections tier (post_collections: flows, quick actions, timelines, omniUiCard, queue; post_collections_case_flow; RLM_CollectionsUI permission set) + CollectionConsole UX. On by default; native CollectionsAndRecoveryPsl is always assigned.
     large_stx: false          # Large Sales Transaction
-    mfg_core: false           # Manufacturing core (post_manufacturing_settings, post_manufacturing_core, the flows in post_manufacturing): Sales Agreement settings, fields, Apex, flows and the permission set group for the build user. Needs constraints, and an org with the Manufacturing Cloud licenses (scratch shape ent-mfg). No theme, logos, pages or data (mfg loads the data). One flow adds sample obligations, three naming Badger as the party, to every new contract that has a source quote
+    mfg_core: false           # Manufacturing core (post_manufacturing_settings, post_manufacturing_core, the flows in post_manufacturing): Sales Agreement settings, fields, Apex, flows and the permission set group for the build user. Needs constraints, and an org with the Manufacturing Cloud licenses (scratch shape ent-mfg). With ux on, the pages and the app get their manufacturing parts. No theme, logos or data (mfg loads the data). One flow adds sample obligations, three naming Badger as the party, to every new contract that has a source quote
     mfg_rebates: false        # Manufacturing rebates (post_manufacturing_rebates): the rebate calculation job, the rebate field mappings, and one sample rebate program (datasets/sfdmu/mfg/en-US/mfg-rebates). Needs mfg_core and analytics. The program has no calculated rebates until a rebate journal exists and the job has run (create_test_rebate_journal)
     mfg_guidedselling: false  # Manufacturing guided selling (post_manufacturing_guidedselling, and mfg-guidedselling-products in datasets/sfdmu/mfg): eight questions, two scripts, and eight product fields that hold the answers each product fits. Needs guidedselling, mfg and index_and_search: guided selling reads the product fields only with product search on
 
@@ -4810,7 +4810,8 @@ flows:
       names two of those flows. The other manufacturing data loads beside qb's. On the mfg_docgen flag,
       deploy and activate the manufacturing document templates. On the mfg_aaf flag, which needs mfg and
       mfg_core, deploy account forecasting and load its data. Last, on the mfg_rebates flag, deploy the
-      rebate metadata and load the sample rebate program. Nothing goes on a page.
+      rebate metadata and load the sample rebate program. The pages and the app
+      get their manufacturing parts later, from prepare_ux.
     steps:
       # On its own first, as in prepare_large_stx: the Sales Agreement objects that step 2 adds
       # fields to exist only once these settings are on.
