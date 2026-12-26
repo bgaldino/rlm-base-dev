@@ -82,8 +82,8 @@ Use `--target-org <sf_alias_or_username>` with `sf`.
   [invoicing.md](invoicing.md) (magic bytes, size equal to `ContentSize`, title equal to the document number).
   Those three do not show that the PDF has its values: on quote PDFs, where the title was the one the request set, they also passed
   two that were the template frame only [Measured: 2026-12-26, 264, Enterprise scratch build]. So read the PDF's text too: the document
-  number, a line's product name and the total, compared as in invoicing.md (the printed Total is the balance at generation).
-  [Open: run the checks on an empty invoice PDF.]
+  number, a charge line's name and the total, compared as in invoicing.md (by the repository's copy of the mapper, the printed Total is
+  the balance at generation). [Open: run the text check on a full invoice PDF and all the checks on an empty one.]
 - **Tax.** The skill gives no
   tested read-back for it: label the result "unverified: human must read back" unless you query the stored
   records (`InvoiceLineTax` and the like) and compare them with what you intended.
