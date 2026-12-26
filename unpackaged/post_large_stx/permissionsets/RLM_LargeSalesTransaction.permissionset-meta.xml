@@ -145,8 +145,8 @@
         <viewAllRecords>false</viewAllRecords>
     </objectPermissions>
     <objectPermissions>
-        <!-- Read only, so a user can see how their own Favorite runs ended (the object is
-             Private) and an administrator with View All Data sees every run. Only the run
+        <!-- Read only. The object is Private: a row's owner (the user who first ran a Favorite
+             on its quote) reads it, and an administrator with View All Data reads every row. Only the run
              code writes these rows, in system mode. The run token is not granted. -->
         <allowCreate>false</allowCreate>
         <allowDelete>false</allowDelete>

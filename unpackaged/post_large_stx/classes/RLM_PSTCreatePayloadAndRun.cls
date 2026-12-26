@@ -444,10 +444,18 @@ public with sharing class RLM_PSTCreatePayloadAndRun {
             }
         }
 
+        // Derived entries are skipped only in the sampled default set, and only when the user
+        // can read IsDerived (a user without a pricing license cannot). Entries named by id
+        // were certified non-derived by the seed task and are not re-filtered.
+        Schema.SObjectField isDerivedField = Schema.SObjectType.PricebookEntry.fields.getMap().get('isderived');
+        if (!named && isDerivedField != null && isDerivedField.getDescribe().isAccessible()) {
+            soqlQuery += 'AND IsDerived = false ';
+        }
+
         // Finalize Query
         // Entries named by id are never capped, so every validated entry is added; the
         // sampled default set keeps its 500-row ceiling.
-        soqlQuery += 'AND IsDerived = false WITH USER_MODE';
+        soqlQuery += 'WITH USER_MODE';
         if (!named) {
             soqlQuery += ' LIMIT 500';
         }

@@ -891,14 +891,20 @@ private class RLM_FavoriteInvocableTest {
             update f.account;
         }
 
+        List<RevSalesTrxn.RecordWithReferenceRequest> records;
         System.runAs(runner) {
             RLM_FavoriteInvocable.addProducts(new List<RLM_FavoriteInvocable.Input>{
                 inputFor(f.quote.Id, 2, f.favorite)
             });
+            // The stub stands in for the platform call only: the same user builds the lines,
+            // which reads the Favorite's price book entries in user mode.
+            records = RLM_PSTCreatePayloadAndRun.buildRecords(gateway.last);
         }
 
         System.assertEquals(1, gateway.calls);
         System.assertEquals('Completed', runRow(f.quote.Id).RLM_Status__c);
+        // The header and the Favorite's two lines.
+        System.assertEquals(3, records.size());
     }
 
     @IsTest

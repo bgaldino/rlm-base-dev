@@ -3,8 +3,8 @@
  *
  * The run row is system-owned: only RunRowStore writes it, in system mode, for a quote the
  * running user may edit. The object is Private; RLM_LargeSalesTransaction grants read only,
- * so a user reads the rows of their own runs and an administrator with View All Data reads
- * every row. A finished row is replaced in place by the next run's data; rows are never
+ * so a row's owner (the user who first ran a Favorite on its quote) reads it and an
+ * administrator with View All Data reads every row. A finished row is replaced in place by the next run's data; rows are never
  * deleted here.
  *
  * Run status: Running (the run holds the lock), Completed (a standard quote: the platform

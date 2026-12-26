@@ -108,8 +108,8 @@ Measured traps:
   updated after that, so the outcome is the quote's calculation status and line count. On a standard quote it ends Completed
   when the platform call returns without error. Either run ends Failed, with the reason, when it fails before or during the call. A
   Running or Accepted row holds the quote's lock for 30 minutes, even when the background save has already failed; an
-  administrator can delete the row to clear it sooner. Users read the status and reason on the rows of their own runs, and an
-  administrator with View All Data reads all of them [Repo: unpackaged/post_large_stx]. `RLM_LargeSalesTransaction` adds to a
+  administrator can delete the row to clear it sooner. A row's owner, the user who first ran a Favorite on that quote, reads its
+  status and reason, and an administrator with View All Data reads all of them [Repo: unpackaged/post_large_stx]. `RLM_LargeSalesTransaction` adds to a
   seller's Revenue Cloud access (this build assigns it with the Sales Representative persona) and cannot replace it: a user
   holding only that set cannot read `TransactionProcessingType`, `ProductRelatedComponent`, `PricebookEntry.IsDerived` or
   `Quote.CalculationStatus` [Measured: 2026-12-26, 264, scratch build, Apex tests run as a Minimum Access user]. With the shipped default pricing
