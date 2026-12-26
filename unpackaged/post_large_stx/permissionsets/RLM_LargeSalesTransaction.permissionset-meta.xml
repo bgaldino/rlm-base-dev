@@ -20,6 +20,15 @@
         <apexClass>RLM_FavoriteService</apexClass>
         <enabled>true</enabled>
     </classAccesses>
+    <classAccesses>
+        <apexClass>QuoteSessionTimerSeedService</apexClass>
+        <enabled>true</enabled>
+    </classAccesses>
+    <customMetadataTypeAccesses>
+        <!-- The Favorite service reads its recipes WITH USER_MODE. -->
+        <enabled>true</enabled>
+        <name>RLM_Favorite__mdt</name>
+    </customMetadataTypeAccesses>
     <!-- Object CRUD the feature exercises in user mode (WITH USER_MODE / as user).
          Non-permissionable fields (Status, Name, lookups, Quantity, UnitPrice…)
          are governed by these object grants; only permissionable fields get FLS.
@@ -181,6 +190,23 @@
         <object>Add_Products_Run__c</object>
         <viewAllRecords>false</viewAllRecords>
     </objectPermissions>
+    <objectPermissions>
+        <!-- Read (WITH USER_MODE) on every Favorite Add Products run: the payload builder
+             samples non-picklist attribute definitions. -->
+        <allowCreate>false</allowCreate>
+        <allowDelete>false</allowDelete>
+        <allowEdit>false</allowEdit>
+        <allowRead>true</allowRead>
+        <modifyAllRecords>false</modifyAllRecords>
+        <object>AttributeDefinition</object>
+        <viewAllRecords>false</viewAllRecords>
+    </objectPermissions>
+    <fieldPermissions>
+        <!-- Filtered on (WITH USER_MODE) when the Favorite payload builder samples accounts. -->
+        <editable>false</editable>
+        <field>Account.Type</field>
+        <readable>true</readable>
+    </fieldPermissions>
     <fieldPermissions>
         <editable>true</editable>
         <field>Order.IsLargeDeal</field>

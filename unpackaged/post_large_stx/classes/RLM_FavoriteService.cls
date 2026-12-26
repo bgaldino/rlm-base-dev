@@ -279,7 +279,8 @@ public with sharing class RLM_FavoriteService {
     }
 
     /**
-     * UI entry point. Counts above 2,000 upgrade the quote before Add Products runs.
+     * UI entry point. A quote not marked Large Deal holds at most 2,000 lines; a
+     * Large Deal quote holds at most LARGE_DEAL_QUOTE_LINE_LIMIT lines.
      * The existing Add Products queueable remains the execution engine.
      */
     @AuraEnabled
@@ -306,27 +307,27 @@ public with sharing class RLM_FavoriteService {
                     ', requested: ' + targetCount + '.'
                 );
             }
-            Boolean willBeLargeDeal =
-                context.isLargeDeal == true || targetCount > LARGE_DEAL_COUNT_THRESHOLD;
-            Integer totalLimit = willBeLargeDeal
-                ? LARGE_DEAL_QUOTE_LINE_LIMIT
-                : LARGE_DEAL_COUNT_THRESHOLD;
-            if (context.existingLineCount + targetCount > totalLimit) {
+            if (
+                context.isLargeDeal == true &&
+                context.existingLineCount + targetCount > LARGE_DEAL_QUOTE_LINE_LIMIT
+            ) {
                 throw new FavoriteConfigurationException(
                     'Favorite would exceed the certified ' +
-                    totalLimit +
-                    '-line quote capacity. Current lines: ' +
+                    LARGE_DEAL_QUOTE_LINE_LIMIT +
+                    '-line Large Deal quote capacity. Current lines: ' +
                     context.existingLineCount +
                     ', requested: ' +
                     targetCount +
-                    '. Use the certified sequence guidance or a different quote.'
+                    '. Request fewer lines or use a different quote.'
                 );
             }
 
+            Integer effectiveStartLineCount =
+                startLineCount == null ? context.existingLineCount : startLineCount;
             DemoInvocableAction.enqueueValidatedFavorite(
                 quoteId,
                 targetCount,
-                startLineCount == null ? context.existingLineCount : startLineCount,
+                effectiveStartLineCount,
                 showTimerBanner,
                 favoriteName
             );
@@ -336,7 +337,7 @@ public with sharing class RLM_FavoriteService {
                 'quoteId' => quoteId,
                 'favoriteName' => favoriteName,
                 'requestedCount' => targetCount,
-                'startLineCount' => context.existingLineCount,
+                'startLineCount' => effectiveStartLineCount,
                 'largeDeal' => context.isLargeDeal
             });
         } catch (FavoriteConfigurationException e) {

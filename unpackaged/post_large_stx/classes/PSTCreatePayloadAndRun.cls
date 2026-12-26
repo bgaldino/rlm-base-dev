@@ -475,7 +475,7 @@ public with sharing class PSTCreatePayloadAndRun {
      */
     public static Id getStandardPricebookId() {
         try {
-            return [SELECT Id FROM Pricebook2 WHERE IsStandard = true LIMIT 1].Id;
+            return [SELECT Id FROM Pricebook2 WHERE IsStandard = true WITH USER_MODE LIMIT 1].Id;
         } catch (QueryException e) {
             System.debug(LoggingLevel.ERROR, 'No standard pricebook found. Error: ' + e.getMessage());
             return null;
@@ -496,7 +496,7 @@ public with sharing class PSTCreatePayloadAndRun {
         }
 
         // Fetch Standard Pricebook ID
-        String standardPbId = [SELECT Id FROM Pricebook2 WHERE IsStandard = true LIMIT 1].Id;
+        String standardPbId = [SELECT Id FROM Pricebook2 WHERE IsStandard = true WITH USER_MODE LIMIT 1].Id;
 
         String soqlQuery;
 
@@ -532,7 +532,7 @@ public with sharing class PSTCreatePayloadAndRun {
         }
 
         // Finalize Query
-        soqlQuery += 'AND IsDerived = false LIMIT 500';
+        soqlQuery += 'AND IsDerived = false WITH USER_MODE LIMIT 500';
 
         // Execute Query
         for (PricebookEntry pbe : Database.query(soqlQuery)) {
@@ -592,7 +592,7 @@ public with sharing class PSTCreatePayloadAndRun {
     public static List<String> getAccounts() {
         List<String> accountIds = new List<String>();
         // Simple query to fetch a sample of Account Ids
-        for (Account acc : [SELECT Id FROM Account WHERE IsDeleted = FALSE AND IsPartner = FALSE AND Type = NULL LIMIT 200]) {
+        for (Account acc : [SELECT Id FROM Account WHERE IsDeleted = FALSE AND IsPartner = FALSE AND Type = NULL WITH USER_MODE LIMIT 200]) {
             accountIds.add(acc.Id);
         }
         return accountIds;
@@ -605,7 +605,7 @@ public with sharing class PSTCreatePayloadAndRun {
     public static List<String> getOpportunities() {
         List<String> opportunityIds = new List<String>();
         // Simple query to fetch a sample of Opportunity Ids
-        for (Opportunity opp : [SELECT Id FROM Opportunity LIMIT 200]) {
+        for (Opportunity opp : [SELECT Id FROM Opportunity WITH USER_MODE LIMIT 200]) {
             opportunityIds.add(opp.Id);
         }
         return opportunityIds;
@@ -619,7 +619,7 @@ public with sharing class PSTCreatePayloadAndRun {
     public static List<String> getAttributes() {
         List<String> attributeIds = new List<String>();
         // Query to fetch a sample of AttributeDefinition Ids
-        for (AttributeDefinition att : [SELECT Id FROM AttributeDefinition WHERE PicklistId = null LIMIT 200]) {
+        for (AttributeDefinition att : [SELECT Id FROM AttributeDefinition WHERE PicklistId = null WITH USER_MODE LIMIT 200]) {
             attributeIds.add(att.Id);
         }
         return attributeIds;
@@ -629,7 +629,7 @@ public with sharing class PSTCreatePayloadAndRun {
     public static List<String> getQuoteLineItemIds(String quoteId) {
         List<QuoteLineItem> existingQlisToUpdate = [
         SELECT Id FROM QuoteLineItem
-        WHERE QuoteId = :quoteId LIMIT 5000
+        WHERE QuoteId = :quoteId WITH USER_MODE LIMIT 5000
         ];
 
         List<String> qliIds = new List<String>();
@@ -645,7 +645,7 @@ public with sharing class PSTCreatePayloadAndRun {
 
         List<QuoteLineGroup> existingGroupsToUpdate = [
         SELECT Id FROM QuoteLineGroup
-        WHERE QuoteId = :quoteId AND ParentQuoteLineGroupId = null
+        WHERE QuoteId = :quoteId AND ParentQuoteLineGroupId = null WITH USER_MODE
         ];
 
         List<String> groupIds = new List<String>();
@@ -660,7 +660,7 @@ public with sharing class PSTCreatePayloadAndRun {
     public static List<String> getQuoteLineItemIdsInGroup(String groupId) {
         List<QuoteLineItem> qlis = [
         SELECT Id FROM QuoteLineItem
-        WHERE QuoteLineGroupId = :groupId LIMIT 5000
+        WHERE QuoteLineGroupId = :groupId WITH USER_MODE LIMIT 5000
         ];
 
         List<String> qliIds = new List<String>();
@@ -675,7 +675,7 @@ public with sharing class PSTCreatePayloadAndRun {
     public static List<String> getOrderItemIdsInGroup(String groupId) {
         List<OrderItem> ois = [
         SELECT Id FROM OrderItem
-        WHERE OrderItemGroupId = :groupId LIMIT 5000
+        WHERE OrderItemGroupId = :groupId WITH USER_MODE LIMIT 5000
         ];
 
         List<String> oiIds = new List<String>();
@@ -691,7 +691,7 @@ public with sharing class PSTCreatePayloadAndRun {
 
         List<QuoteLineGroup> existingGroupsToUpdate = [
         SELECT Id FROM QuoteLineGroup
-        WHERE ParentQuoteLineGroupId = :groupId
+        WHERE ParentQuoteLineGroupId = :groupId WITH USER_MODE
         ];
 
         List<String> groupIds = new List<String>();
@@ -707,7 +707,7 @@ public with sharing class PSTCreatePayloadAndRun {
     public static List<String> getAttributeIds(List<String> qliIds) {
         List<QuoteLineItemAttribute> existingQaToUpdate = [
         SELECT Id FROM QuoteLineItemAttribute
-        WHERE QuoteLineItemId In :qliIds
+        WHERE QuoteLineItemId In :qliIds WITH USER_MODE
         ];
 
         List<String> qaIds = new List<String>();
@@ -724,7 +724,7 @@ public with sharing class PSTCreatePayloadAndRun {
     public static List<String> getOrderItemIds(String orderId) {
         List<OrderItem> existingOIisToUpdate = [
         SELECT Id FROM OrderItem
-        WHERE OrderId = :orderId LIMIT 5000
+        WHERE OrderId = :orderId WITH USER_MODE LIMIT 5000
         ];
 
         List<String> oiIds = new List<String>();
@@ -740,7 +740,7 @@ public with sharing class PSTCreatePayloadAndRun {
 
         List<OrderItemGroup> existingOrderGroupsToUpdate = [
         SELECT Id FROM OrderItemGroup
-        WHERE OrderId = :orderId AND ParentOrderItemGroupId = null
+        WHERE OrderId = :orderId AND ParentOrderItemGroupId = null WITH USER_MODE
         ];
 
         List<String> orderGroupIds = new List<String>();
@@ -756,7 +756,7 @@ public with sharing class PSTCreatePayloadAndRun {
 
         List<OrderItemGroup> existingOrderGroupsToUpdate = [
         SELECT Id FROM OrderItemGroup
-        WHERE ParentOrderItemGroupId = :groupId
+        WHERE ParentOrderItemGroupId = :groupId WITH USER_MODE
         ];
 
         List<String> orderGroupIds = new List<String>();
@@ -772,7 +772,7 @@ public with sharing class PSTCreatePayloadAndRun {
     public static List<String> getOrderAttributeIds(List<String> oiIds) {
         List<OrderItemAttribute> existingOaToUpdate = [
         SELECT Id FROM OrderItemAttribute
-        WHERE OrderItemId In :oiIds
+        WHERE OrderItemId In :oiIds WITH USER_MODE
         ];
 
         List<String> oiaIds = new List<String>();

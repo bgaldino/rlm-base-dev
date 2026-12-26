@@ -184,22 +184,24 @@ public with sharing class DemoInvocableAction {
                 isLargeDeal != true
             ) {
                 throw new RLM_FavoriteService.FavoriteConfigurationException(
-                    'Large Deal must be enabled through the Set Up Quote builder before running this Favorite.'
+                    'Favorite would exceed the 2,000-line standard quote limit. ' +
+                    'Mark the quote as Large Deal in the Set Up Quote builder, then run this Favorite again. ' +
+                    'Current lines: ' + existingLineCount +
+                    ', requested: ' + target + '.'
                 );
             }
-            Integer lineLimit = isLargeDeal
-                ? RLM_FavoriteService.LARGE_DEAL_QUOTE_LINE_LIMIT
-                : RLM_FavoriteService.LARGE_DEAL_COUNT_THRESHOLD;
-            Integer remainingCapacity = lineLimit - existingLineCount;
-            if (remainingCapacity < target) {
+            if (
+                isLargeDeal == true &&
+                existingLineCount + target > RLM_FavoriteService.LARGE_DEAL_QUOTE_LINE_LIMIT
+            ) {
                 throw new RLM_FavoriteService.FavoriteConfigurationException(
                     'Favorite would exceed the certified ' +
-                    lineLimit +
-                    '-line quote capacity. Current lines: ' +
+                    RLM_FavoriteService.LARGE_DEAL_QUOTE_LINE_LIMIT +
+                    '-line Large Deal quote capacity. Current lines: ' +
                     existingLineCount +
                     ', requested: ' +
                     target +
-                    '.'
+                    '. Request fewer lines or use a different quote.'
                 );
             }
         }
