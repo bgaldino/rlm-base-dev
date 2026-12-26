@@ -10,18 +10,27 @@ two accounts, or two forecast partners, with a name the plan sends: SFDMU would 
 
 The plan deletes nothing. A reload updates its own records by key and leaves other forecasts alone.
 
-After the load, the account, the partner and every fact are read back and compared with the files: each
-is there once, and each field the plan sends holds the value it sent.
+**The quarters move at load.** The task writes the facts' quarters into a temp copy of the plan, so that the last one with
+orders is the org's current quarter. An org that already holds the plan's facts keeps the quarters they have: the figures say
+which row of the file a fact came from, and so how far the first load moved it. The option `last_orders_quarter` picks another.
+
+After the load, the account, the partner and every fact are read back and compared with the files, in the
+moved quarters: each is there once, and each field the plan sends holds the value it sent.
 
 The extraction stops when it holds no facts, or when a fact comes back without its category code,
 which is part of its key.
 """
 import json
 import os
+import re
+from collections import Counter
+from datetime import date, timedelta
 
 # Import before CumulusCI (see tasks/rlm_sfdmu.py).
 from tasks.rlm_checked_load import CheckedLoadSFDMUData, _key_text, _same  # noqa: F401 (_same: tests/test_aaf_tasks.py)
-from tasks.rlm_sfdmu import EXPORT_JSON_FILENAME, ExtractSFDMUData, sfdmu_id_lookups
+from tasks.rlm_sfdmu import (EXPORT_JSON_FILENAME, ExtractSFDMUData, sf_query_records, sfdmu_cli_org,
+                             sfdmu_id_lookups)
+from tasks.soql_utils import soql_quote
 
 from cumulusci.core.exceptions import CommandException
 
@@ -30,8 +39,16 @@ PARTNER = "AdvAcctForecastSetPartner"
 PARTNER_NAME = f"{PARTNER}.Name"
 CATEGORY_CODE = "RLM_MFG_Category__r.Code"
 # The fact's natural key: the plan's externalId.
-FACT_KEY = (PARTNER_NAME, "Period.FullyQualifiedLabel", "Product.StockKeepingUnit", CATEGORY_CODE,
+QUARTER = "Period.FullyQualifiedLabel"
+FACT_KEY = (PARTNER_NAME, QUARTER, "Product.StockKeepingUnit", CATEGORY_CODE,
             "Account.Name")
+SKU = "Product.StockKeepingUnit"
+ORDERS = ("OrderRevenue", "OrderQuantity")
+# What tells one quarter's fact from another's, whatever quarter it was loaded in.
+FIGURES = (*ORDERS, "LastYearOrderRevenue", "LastYearOrderQuantity", "SalesAgreementRevenue", "SalesAgreementQuantity",
+           "OpportunityRevenue", "OpportunityQuantity", "RLM_MFG_Acct_Mgr_Forecasted_Revenue__c",
+           "RLM_MFG_Acct_Mgr_Forecasted_Quantity__c")
+FACT_DATE = "PeriodStartDate"
 # The org sets these itself on every save, whatever a load sends.
 CALCULATED = ("ForecastedRevenue", "ForecastedQuantity")
 # What the plan writes, parents first, and the key that finds each record again.
@@ -53,9 +70,40 @@ AAF_LOOKUPS = {"lookups": [
 ]}
 
 
-class LoadAAFData(CheckedLoadSFDMUData):
-    """`CheckedLoadSFDMUData` for mfg-aaf: parents resolved first, what was written read back after."""
+def _stop(message: str) -> CommandException:
+    return CommandException(f"{message}\nNothing was loaded.")
 
+
+def _count(label: str):
+    """`FQ4 FY 2026` as a number that is one more for the next quarter, or None for any other text."""
+    match = re.fullmatch(r"FQ([1-4]) FY (\d{4})", label)
+    return int(match[2]) * 4 + int(match[1]) - 1 if match else None
+
+
+def _in_quarters(rows: list, quarters: dict) -> list:
+    """The rows with each quarter's label replaced where it stands: its column, the `$$` key, the end of the name."""
+    moved = []
+    for row in rows:
+        old = row[QUARTER]
+        new, row = quarters.get(old, old), dict(row)
+        for column in row:
+            if column.startswith("$$"):
+                row[column] = ";".join(new if part == old else part for part in row[column].split(";"))
+        if row.get("Name", "").endswith(old):
+            row["Name"] = row["Name"][:-len(old)] + new
+        moved.append({**row, QUARTER: new})
+    return moved
+
+
+class LoadAAFData(CheckedLoadSFDMUData):
+    """`CheckedLoadSFDMUData` for mfg-aaf: the quarters moved and the parents resolved first, the result read back after."""
+
+    task_options = {**CheckedLoadSFDMUData.task_options, "last_orders_quarter": {
+        "description": "The quarter in which the plan's last quarter with orders is loaded; the others keep their distance "
+                       "from it. 'current' (the default): the org's current fiscal quarter, or where the org already has the "
+                       "plan's facts. A label the org has, such as 'FQ4 FY 2026': that quarter. 'file': the quarters in the "
+                       "file. A label or 'file' stops when the task recognises the facts on the org in other quarters.",
+        "required": False}}
     WRITTEN = WRITTEN
     CALCULATED = CALCULATED
     UNIQUE_NAMES = (("Account", "account"), (PARTNER, "forecast partner"))
@@ -64,15 +112,118 @@ class LoadAAFData(CheckedLoadSFDMUData):
     def _apply_parent_id_lookups(self) -> None:
         if not os.path.isfile(os.path.join(self.pathtoexportjson, EXPORT_JSON_FILENAME)):
             return  # no plan to copy: the next step refuses it and names the path
+        self._ensure_temp_plan_copy("sfdmu_aaf_")
+        self._refuse_shared_names()  # before the facts of two forecasts are read as one
+        self._move_quarters()
         if not sfdmu_id_lookups.load_lookups(self.pathtoexportjson):
-            self._ensure_temp_plan_copy("sfdmu_aaf_")
             path = os.path.join(self.pathtoexportjson, sfdmu_id_lookups.LOOKUPS_FILENAME)
             with open(path, "w", encoding="utf-8") as handle:
                 json.dump(AAF_LOOKUPS, handle)
         try:
             super()._apply_parent_id_lookups()
         except sfdmu_id_lookups.IdLookupError as exc:
-            raise CommandException(f"{exc}\nNothing was loaded.") from exc
+            raise _stop(str(exc)) from exc
+
+    def _move_quarters(self) -> None:
+        """Write the facts' quarters for this org into the temp copy, and keep the change for the read-back."""
+        self._quarters = {}
+        path = os.path.join(self.pathtoexportjson, f"{FACT}.csv")
+        header, rows = sfdmu_id_lookups._read_csv(path) if os.path.isfile(path) else ([], [])
+        if not rows or not {QUARTER, SKU, PARTNER_NAME} <= set(header):
+            return  # the checks that follow refuse it and say why
+        wanted = (self.options.get("last_orders_quarter") or "current").strip()
+        counts = {row[QUARTER]: _count(row[QUARTER]) for row in rows}
+        with_orders = [counts[row[QUARTER]] for row in rows if any(_key_text(row.get(column)) for column in ORDERS)]
+        if None in counts.values() or not with_orders:
+            if wanted == "file":
+                return
+            raise _stop(f"{FACT}.csv has a period that is not a quarter such as FQ4 FY 2026, or no orders, so its "
+                        "quarters cannot be moved. To load it as it is: -o last_orders_quarter file")
+        last = max(with_orders)
+        last_label = next(label for label, count in counts.items() if count == last)
+
+        org = sfdmu_cli_org(self.org_config, self.options.get("targetusername"))
+        periods = sf_query_records(org, "SELECT FullyQualifiedLabel, StartDate, EndDate FROM Period "
+                                        "WHERE Type = 'Quarter' ORDER BY StartDate")
+        labels = [period["FullyQualifiedLabel"] for period in periods]
+        # A distance is a place in the org's list of quarters less a count in the file.
+        distance, held, why = self._distance_on_the_org(org, header, rows, counts, labels)
+        if wanted == "current" and distance is None:
+            if held:
+                raise _stop(
+                    f"The org has {held} fact(s) of this forecast, and their figures do not say which quarters the plan was "
+                    "loaded in. If the forecast is not the plan's, rename it on the org. If its figures were changed by hand, "
+                    f"name the quarter it has the last orders in ({last_label} in the file): -o last_orders_quarter '<label>'")
+            today = [period["FullyQualifiedLabel"] for period in sf_query_records(
+                org, "SELECT FullyQualifiedLabel FROM Period "
+                     "WHERE Type = 'Quarter' AND StartDate <= TODAY AND EndDate >= TODAY")]
+            if len(today) != 1:
+                raise _stop("The org has no fiscal quarter for today, or more than one.")
+            distance, why = labels.index(today[0]) - last, "the org's current quarter"
+        elif wanted != "current":
+            label = last_label if wanted == "file" else wanted
+            if label not in labels:
+                raise _stop(f"The org has no quarter {label} (last_orders_quarter). It has "
+                            f"{self._range(labels)}.")
+            if distance not in (None, labels.index(label) - last):
+                raise _stop(
+                    f"The org already has this forecast, with its last orders in {self._at(labels, last + distance)}, so "
+                    f"loading it with {label} would add the facts again. Leave last_orders_quarter out, or rename the "
+                    "forecast on the org first.")
+            distance, why = labels.index(label) - last, "last_orders_quarter"
+
+        first, end = min(counts.values()) + distance, max(counts.values()) + distance
+        if first < 0 or end >= len(labels):
+            raise _stop(
+                f"The plan needs {last + distance - first} quarters before and {end - last - distance} after the one "
+                f"with its last orders, {self._at(labels, last + distance)}. The org has {self._range(labels)}. To load "
+                "it around another quarter: -o last_orders_quarter '<label>'")
+        used = periods[first:end + 1]
+        for before, after in zip(used, used[1:]):
+            if date.fromisoformat(before["EndDate"]) + timedelta(days=1) != date.fromisoformat(after["StartDate"]):
+                raise _stop(f"The org lacks a quarter between {before['FullyQualifiedLabel']} and "
+                            f"{after['FullyQualifiedLabel']}.")
+        self._quarters = {label: labels[count + distance] for label, count in counts.items()}
+        if any(old != new for old, new in self._quarters.items()):
+            if any(_key_text(row.get(FACT_DATE)) for row in rows):
+                raise _stop(f"{FACT}.csv fills {FACT_DATE}, which would keep its date while the quarters move. Leave it "
+                            "blank, or load the file's own quarters: -o last_orders_quarter file")
+            sfdmu_id_lookups._write_csv(path, header, _in_quarters(rows, self._quarters))
+        self.logger.info(f"Quarters: the last one with orders, {last_label} in the files, is loaded as "
+                         f"{labels[last + distance]} ({why}). {len(rows)} facts: {labels[first]} to {labels[end]}.")
+
+    @staticmethod
+    def _distance_on_the_org(org: str, header: list, rows: list, counts: dict, labels: list) -> tuple:
+        """`(distance or None, how many facts of the plan's products the org has, why)`, by the figures they hold."""
+        figures = [column for column in FIGURES if column in header]
+        partners = ", ".join(soql_quote(name) for name in sorted({_key_text(row[PARTNER_NAME]) for row in rows}))
+        by_product = {}
+        for row in rows:
+            by_product.setdefault(row[SKU], []).append(row)
+        value = sfdmu_id_lookups._record_value
+        facts = [fact for fact in sf_query_records(
+            org, f"SELECT {', '.join((QUARTER, SKU, *figures))} FROM {FACT} WHERE {PARTNER_NAME} IN ({partners})")
+            if value(fact, SKU) in by_product]
+        votes = Counter(
+            labels.index(value(fact, QUARTER)) - counts[row[QUARTER]]
+            for fact in facts if value(fact, QUARTER) in labels for row in by_product[value(fact, SKU)]
+            if all(_same(row[column], fact[column], 6) for column in figures))
+        best = votes.most_common(2)
+        if not best or (len(best) == 2 and best[0][1] == best[1][1]):
+            return None, len(facts), ""
+        return best[0][0], len(facts), f"where the org already has it: {best[0][1]} of {len(facts)} facts match"
+
+    @staticmethod
+    def _range(labels: list) -> str:
+        return f"{labels[0]} to {labels[-1]}" if labels else "no quarters"
+
+    @staticmethod
+    def _at(labels: list, place: int) -> str:
+        return labels[place] if 0 <= place < len(labels) else "a quarter the org does not have"
+
+    def _rows_to_compare(self, name: str) -> tuple:
+        header, rows = super()._rows_to_compare(name)
+        return header, _in_quarters(rows, self._quarters) if name == FACT and self._quarters else rows
 
 
 class ExtractAAFData(ExtractSFDMUData):
