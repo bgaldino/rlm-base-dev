@@ -22,8 +22,6 @@ EXCEPTIONS = {
     ("contentassets", "RLM_Brand_Logo"): "three brand bundles share the name, so that a page can name one logo",
     ("contentassets", "RLM_Brand_Logo_Square"): "as RLM_Brand_Logo",
     ("permissionsetgroups", "RLM_MFG"): "starts with the prefix and has nothing after it; no build step deploys it",
-    ("staticresources", "RLM_quantumBit_logo_sq"): "a copy of a QuantumBit image; no build step deploys it",
-    ("staticresources", "RLM_quantum_bit_logo"): "a copy of a QuantumBit image; no build step deploys it",
     ("aura", "OpenSObject"): "not renamed yet: six flows call it",
 }
 
