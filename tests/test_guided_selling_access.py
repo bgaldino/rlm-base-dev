@@ -187,6 +187,20 @@ class GrantTaskTest(unittest.TestCase):
         self.assertEqual(self.task.return_values,
                          {"granted": ["rep (U1)"], "already_complete": [], "left_out": ["rep (U2)"]})
 
+    def test_a_user_with_nothing_to_do_or_no_seat_does_not_stop_the_next_one(self):
+        self.users.append({"Id": "U2", "Alias": "rep"})
+        for first, held, refuse in (("already_complete", {"U1": set(ALL_FOUR)}, {}),
+                                    ("left_out", {}, {"U1": ("PermissionSetLicenseAssign", [LIMIT])})):
+            self.held, self.refuse = held, refuse
+            with self.subTest(first=first):
+                self._run()
+                self.assertEqual(self.held["U2"], ALL_FOUR)
+                self.assertEqual({k: v for k, v in self.task.return_values.items() if v},
+                                 {first: ["rep (U1)"], "granted": ["rep (U2)"]})
+        self.held, self.seats = {}, {}
+        self._run()
+        self.assertEqual(self.task.return_values["left_out"], ["rep (U1)", "rep (U2)"])
+
     def test_any_other_refusal_fails_and_says_nothing_was_written(self):
         other = {"statusCode": "FIELD_INTEGRITY_EXCEPTION", "message": "no"}
         for errors in ([other], [LIMIT, other], [ROLLED_BACK], []):
