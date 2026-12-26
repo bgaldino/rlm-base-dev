@@ -21,8 +21,8 @@ unseen.
   key but drops the parent prefix (upstream #1218), so it asks the child for a relationship it
   doesn't have ("Didn't understand relationship 'ProductClassification'") and the load stops. A
   parent with a direct field in its key or a single-field key, or a child that has every one of those relationships
-  (rate card entries and their tiers), loads. A child's relationships are those its query, key
-  and CSV headers use, plus those docs/erds/erd-data.json lists for it.
+  (rate card entries and their tiers), loads. A child's relationships are those its query and
+  key use (with `SELECT all`, its CSV headers too), plus those docs/erds/erd-data.json lists for it.
 
 * `shared` (gating on change): a field of a record that more than one data shape writes,
   where the plans' final values aren't all the same. The shapes are qb, q3 and mfg (qb/ja is a
@@ -436,8 +436,9 @@ def parent_key_findings(root: Path = SFDMU) -> List[str]:
     only relationship fields and they lack one of those relationships (upstream #1218). Standard parents only: a custom
     `Parent__r` is not traced to its object.
 
-    A child has a relationship when its query or key names it, or the ERD data lists it. A CSV
-    column alone doesn't count: SFDMU queries the declared fields, not the file's. A parent that
+    A child uses or has a relationship when its query or key names it; it also has those the ERD
+    data lists. A CSV column alone doesn't count: SFDMU queries the declared fields, not the
+    file's. `SELECT all` queries every field, so there the CSV headers count too. A parent that
     is the child itself needs no skip: its key parts are the child's own key, so it has them."""
     schema = json.loads(ERD_DATA.read_text(encoding="utf-8"))["objects"]
     findings = []
@@ -455,8 +456,10 @@ def parent_key_findings(root: Path = SFDMU) -> List[str]:
             if not is_written(decl):
                 continue
             headers, _ = read_rows(csv_for(plan, export, pass_idx, obj))
-            used = relationships(decl, headers)
-            have = relationships(decl, []) | {
+            selects_all = any(f.lower() == "all"
+                              for f in sfdmu_export.parse_select_fields(decl.get("query", "")))
+            used = relationships(decl, headers if selects_all else [])
+            have = used | {
                 f["relationshipName"] for f in schema.get(obj, {}).get("fields", {}).values()
                 if f.get("relationshipName")}
             for relationship in sorted(used):

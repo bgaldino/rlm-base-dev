@@ -11,7 +11,8 @@ Each case builds a throwaway datasets/sfdmu tree and asserts what the three chec
   them (upstream #1218, mfg-pcm's old shape). A direct field in the key, a single-field key, a child that has them
   all, a Readonly child, an excluded parent and a parent in another pass pass. The child names its
   parent through a dotted field or an Id field; it has a relationship through its query, its key
-  (custom `__c` fields as `__r`, typed parts untyped) or the ERD data, never through a CSV column alone.
+  (custom `__c` fields as `__r`, typed parts untyped) or the ERD data, never through a CSV column alone
+  unless the query is `SELECT all`.
 - Shared records: two shapes with different final values conflict, matched on the loading
   plan's key, `$$` lookups and key parts held only in the `$$` column included. The same
   values, a plan's own Draft-then-Active staging, qb/ja against qb/en-US, records an extra key
@@ -244,6 +245,12 @@ PARENT_KEY_CASES = [
     ("a relationship only the child's CSV has is lacking: SFDMU queries the declared fields", True,
      parent_keys(widget_plan("SELECT Name, WidgetId FROM Gadget", "Name,Alpha.Code,Beta.Code"),
                  "no Alpha, Beta relationship")),
+    ("a parent only the child's CSV names is not used: SFDMU ignores the column", False,
+     parent_keys(widget_plan("SELECT Name FROM Gadget", "Name,WidgetId"))),
+    ("with SELECT all the child's CSV headers count", False,
+     parent_keys(widget_plan("SELECT all FROM Gadget", "Name,WidgetId,Alpha.Code,Beta.Code"))),
+    ("with SELECT all a header naming the parent is used", True,
+     parent_keys(widget_plan("SELECT all FROM Gadget", "Name,WidgetId"), "no Alpha, Beta relationship")),
 ]
 
 _SELF_REF = {"qb/en-US/p": ([[decl("ProductComponentGroup", "Code;ParentProduct.StockKeepingUnit")]], {
