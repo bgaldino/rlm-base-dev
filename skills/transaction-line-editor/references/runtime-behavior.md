@@ -105,7 +105,7 @@ Measured traps:
   translation, field-level and record-level security aren't supported in them, and the pricing procedure may use only Advanced decision
   tables [Help: ind.product_catalog_product_catalog_management_limits].
   On a Large Deal quote the Favorite run is Accepted while the platform saves in the background, then ends Completed or Failed
-  when that save ends, or stays Accepted with a note if the save is still pending about 25 minutes later. A Failed row carries
+  when that save ends, or stays Accepted with a note if the save is still pending about 23 minutes later. A Failed row carries
   the platform's reason; an administrator sees run rows, users do not [Repo: unpackaged/post_large_stx]. With the shipped
   default pricing procedure a large-deal Favorite cannot price: the platform's background pricing fails with `SF-Pricing-00010`
   and the quote keeps no lines [Measured: 2026-12-26, 264, scratch build, Favorite runs of 1,001 and 2,000 lines on Large Deal
