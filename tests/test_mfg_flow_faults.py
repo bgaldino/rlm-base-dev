@@ -22,8 +22,9 @@ Rules, most of them broken before, none of which gives an error at deploy time:
 - A screen asks for a number of terms only when a product is sold for a term, and for a start date only
   when one is sold for a term or billed until it is cancelled. The most terms it takes is the maximum
   of the Apex classes.
-- No Previous leads back past a save, and a second order date starts from empty lists and
-  an empty choice of products.
+- Only the screens in OFFERS_PREVIOUS allow Previous. None of them leads back past a save today; the
+  test sees the screens, not a path that is changed to reach one after a save.
+- A second order date starts from empty lists and an empty choice of products.
 - The error screens of the fulfillment step flow offer no Finish. Finishing the flow completes the
   step, so a Finish there completed it with no service contract. After a failed read there is no
   screen to go back to either, so that one has no footer.
@@ -268,8 +269,9 @@ ALL_RECORDS = [
     "Service_Contract_Quoting.get_Pricebooks",
     "Service_Contract_Quoting.get_Prod2_Service_Contract",
 ]
-# The only screens that offer Previous. None of them leads back past a save, which could make a second
-# record: the pages of a subflow count too, because its caller may have saved.
+# The only screens that allow Previous (Order_Details_Error has no footer, so it shows none). None of
+# them leads back past a save, which could make a second record: the pages of a subflow count too,
+# because its caller may have saved.
 OFFERS_PREVIOUS = [
     "Create_Sales_Agreement_From_Quote.New_Sales_Agreement",
     "Order_to_Svc_Contract_DRO_Task.Contract_Creation_Error",
@@ -285,8 +287,8 @@ OFFERS_PREVIOUS = [
     "Service_Contract_Quoting.Select_Pricebook",
     "Service_Contract_Quoting.Service_Contract_Offerings",
 ]
-# The assignments that build or empty a list or a text, one item after the other. "Add" keeps what is
-# there and "Assign" replaces it. NoEntryIds is never set, so assigning it empties a list.
+# The assignments that build or empty a list or a text, or that count. "Add" keeps what is there,
+# "Assign" replaces it and "AssignCount" stores the number of records. NoEntryIds is never set, so assigning it empties a list.
 ASSIGNMENTS = {
     "Add_QuoteLineItem_to_Quote.Count_Quote_Lines_After": ["QuoteLinesAfter AssignCount Get_Quote_Lines_After"],
     "Create_Sales_Agreement_From_Quote.Add_SA_Prod_to_List":
@@ -530,7 +532,7 @@ def test_going_back():
     flows = load_flows()
     offered = [f"{flow}.{text(screen, 'name')}" for flow, root in flows.items()
                for screen in root.findall(NS + "screens") if text(screen, "allowBack") != "false"]
-    check("only the screens of OFFERS_PREVIOUS offer Previous", sorted(offered), sorted(OFFERS_PREVIOUS))
+    check("only the screens of OFFERS_PREVIOUS allow Previous", sorted(offered), sorted(OFFERS_PREVIOUS))
     order = flows["Sales_Agreement_Order_Execution"]
     table = next((f for f in order.iter(NS + "fields") if text(f, "name") == "Products"), ET.Element("missing"))
     check("a second order date starts with no product chosen", text(table, "inputsOnNextNavToAssocScrn"), "ResetValues")
