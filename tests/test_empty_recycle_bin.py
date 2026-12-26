@@ -429,7 +429,7 @@ def test_a_name_the_org_does_not_list_is_refused():
 
 
 def test_two_listed_names_that_differ_only_in_letter_case():
-    # No org was seen to list such a pair. If one does, --exclude keeps both, and --objects takes one, which the preview shows.
+    # --exclude keeps both. --objects takes the one listed last, in a preview and in a purge.
     for pair in (("Foo__c", "FOO__c"), ("Kite__c", "\u212aite__c")):  # the Kelvin sign: its lower case is k
         typed = pair[0].lower()
         for names in (pair, pair[::-1]):
@@ -443,8 +443,8 @@ def test_two_listed_names_that_differ_only_in_letter_case():
             _, seen, _, _ = run_main("--objects", typed, org=org())
             used = org()
             code, out, _, _ = run_main("--objects", typed, "--execute", org=used)
-            [shown] = [n for n in pair if f"  {n}: 1\n" in seen]
-            assert code == 0 and used.purge_calls == [[f"id of {shown}"]], (names, seen, used.purge_calls)
+            assert [n for n in pair if f"  {n}: 1\n" in seen] == [names[-1]], (names, seen)
+            assert code == 0 and used.purge_calls == [[f"id of {names[-1]}"]], (names, used.purge_calls)
 
 
 def test_a_listed_object_without_a_bin_is_a_known_name():

@@ -300,8 +300,9 @@ def run(org: Org, objects: Optional[Sequence[str]], exclude: Iterable[str],
     names = candidate_objects(sobjects)
     if not names:  # every org has some, so this is a wrong answer: no empty bin, and no ground to refuse a name
         raise RecycleBinError("The global describe lists no object with a Recycle Bin")
-    # No org was seen to list two names that differ only in letter case. If one does, --objects takes one of the two,
-    # the one that the list of objects shows, and --exclude, compared in lower case, keeps both: each purges less.
+    # Of 2,710 names that an org listed, no two differ only in letter case [Measured: 2026-12-25, 264, scratch org]. If
+    # two ever do, --objects takes the one listed last, whatever spelling was typed, and --exclude, compared in lower
+    # case, keeps both. So the script leaves an object in the bin rather than purge one too many.
     listed = {s["name"].lower(): s["name"] for s in sobjects}
     given = {"objects": list(objects or ()), "exclude": list(exclude)}
     unknown = [f"{name} (in {option})" for option in given for name in given[option] if name.lower() not in listed]
