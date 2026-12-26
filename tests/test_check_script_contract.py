@@ -888,6 +888,8 @@ def test_a_listed_tool():
         ("one that leaves a file", good.replace(END, END + 'Path(__file__).with_name("log.txt").write_text("")\n').replace(
             END, 'Path(__file__).with_name("new.txt").write_text("")\n' + END), True, set(), "left or changed toy/scripts/_shared/new.txt"),
         ("one without a docstring", source, True, {"help", "exit-codes", "org-access"}, ""),
+        ("one that reads its arguments by hand", "import sys\nif sys.argv[1:] != ['--help']:\n    sys.exit(2)\nprint('usage: x')\n", True,
+         {"help", "exit-codes", "org-access"}, ""),
         ("a helper copy, which nobody starts", source, False, set(), ""),
     ]:
         with toy({TOOL_COPY: text}) as root, mock.patch.dict(lint.LISTED, {"toy": ("elsewhere/tool.py", "data.json")} if listed else {}):
@@ -896,6 +898,9 @@ def test_a_listed_tool():
             kind, problems = kinds.get(TOOL_COPY, (None, []))
             check(f"a listed tool, run: {label}", kind == ("no org" if listed else None) and (
                 words in "\n".join(problems) if words else not problems), f"{kind}: {problems}")
+    with toy({TOOL_COPY: "import statistics\n" + good, "skills/toy/scripts/statistics.py": ""}) as root, mock.patch.dict(
+            lint.LISTED, {"toy": ("elsewhere/tool.py",)}):
+        check("an import in a listed tool is no use of the skill's own module", ("skills/toy/scripts/statistics.py", "main") in run(root)[1])
     with toy() as root, mock.patch.dict(lint.LISTED, {"toy": ("elsewhere/tool.py",)}):
         check("a listed tool whose copy is missing is for the other check", run(root)[0] == 0 and TOOL_COPY not in every_script(root))
 
@@ -909,6 +914,6 @@ def test_every_script_in_skills_is_run():
 
 
 if __name__ == "__main__":
-    harness = Harness("script contract", expected=310)
+    harness = Harness("script contract", expected=313)
     check = harness.check
     sys.exit(harness.run_groups(globals()))

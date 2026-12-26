@@ -5,8 +5,8 @@
 
 The contract is the table in skills/skill-authoring/references/structure.md ("The script contract"). This
 reads the source of every `.py` file under each skill's `scripts/` folder and runs nothing. Of the generated copies
-in `_shared/` it reads the tools that `sync_skill_copies.py` has on its list, because a person runs those; a finding
-is put right in the tool's source. The other copies and hidden files are left out.
+in `_shared/` it reads the tools that `sync_skill_copies.py` has on its list, each as a script, because a person runs
+them; a finding is put right in the tool's source. The other copies and hidden files are left out.
 
 Every file:
   org-option     has no argument's name or dest that begins with org, whatever its dashes or case, or with
@@ -193,7 +193,7 @@ def file_findings(path, tree, skill, own, helpers, imports):
                 path.stem in modules for file, modules in imports.items() if file != path):
             yield "main", ('it has no `if __name__ == "__main__":` block, and no other file in its skill\'s scripts/ imports it; '
                            "a skill's tests go in its tests/ folder")
-    if main or path.name == "__main__.py" or any(called(n).endswith("ArgumentParser") for n in calls):
+    if main or path.name == "__main__.py" or path.parent.name == SHARED or any(called(n).endswith("ArgumentParser") for n in calls):
         yield from script_findings(path, tree, options, skill / "SKILL.md")
 
 
@@ -210,7 +210,7 @@ def findings(root):
         own = [p for p in files_in(scripts) if p.suffix == ".py" and p.relative_to(scripts).parts[0] != SHARED]
         tools = [p for p in listed_tools(scripts) if p.exists()]  # a missing one is for sync_skill_copies.py
         trees = {p: parsed(p) for p in own + tools}
-        imports = {p: set(imported(tree)) for p, tree in trees.items()}
+        imports = {p: set(imported(trees[p])) for p in own}
         count += len(trees)
         for path, tree in trees.items():
             rel = path.relative_to(root).as_posix()

@@ -415,6 +415,8 @@ def test_listed_files():
             code, out, _ = run(root, "--check")
             check(f"{label}: the check names the copy", code == 1 and f"DIFFERS {copy}\n" in out, out)
             check(f"{label}: a run repairs the copy", run(root)[0] == 0 and run(root, "--check")[0] == 0)
+    with listing({"skills/alpha/scripts/alpha_kit/toy_lookup.py": ""}) as root:
+        check("a module inside a package of the skill may have the tool's name", (root / tool).exists())
     with listing() as root:
         (root / data).unlink()
         check("a missing copy is named", f"MISSING {data}\n" in run(root, "--check")[1])
@@ -460,9 +462,14 @@ def test_a_listed_file_that_is_refused():
             code, _, err = run(root, "--check")
             check(f"list, {label}: exit 2 and it is named", code == 2 and words in err and "Traceback" not in err, (code, err))
             check(f"list, {label}: a run writes nothing", run(root)[0] == 2 and tree(root) == before)
-    with listing(listed={"alpah": LOOKUP["alpha"]}, sync=False) as root:
-        code, _, err = run(root)
-        check("list, a skill that is not there: exit 2, and no folder is made", code == 2 and "alpah" in err and not (root / "skills/alpah").exists(), err)
+    for label, name, files in (("a skill that is not there", "alpah", {}), ("a file in skills/", "README.md", {}),
+                               ("a file that sorts last", "zz.txt", {"skills/zz.txt": ""}),
+                               ("a folder that is left over", "ghost", {"skills/ghost/__pycache__/x.pyc": ""})):
+        with listing(files, {name: LOOKUP["alpha"]}, sync=False) as root:
+            before = tree(root)
+            code, _, err = run(root)
+            check(f"list, {label} in place of a skill: exit 2 and nothing is written",
+                  code == 2 and f"no skill: {name}" in err and tree(root) == before, err)
     for link, to in ((data, "toy.txt"), ("docs/linked", ".")):
         with listing(listed={"alpha": (data if link == data else "docs/linked/toy-data.json",)}, sync=False) as root:
             (root / link).unlink(missing_ok=True)
@@ -516,7 +523,7 @@ def test_the_copies_work():
 
 if __name__ == "__main__":
     old = sys.version_info < ssc.FLOOR
-    harness = Harness("sync skill copies", expected=2 if old else 196)
+    harness = Harness("sync skill copies", expected=2 if old else 201)
     check = harness.check
     if old:  # the generator refuses to run here, so that is all there is to check
         print("sync skill copies: needs Python {}.{}, so only the refusal is checked".format(*ssc.FLOOR))

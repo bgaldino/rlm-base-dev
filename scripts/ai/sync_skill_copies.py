@@ -12,7 +12,7 @@ imports in turn, is copied to `skills/<skill>/scripts/_shared/`. Nobody keeps a 
 
 LISTED names the few other files that a skill gets there: a tool whose command the skill's text gives, and the
 data it reads. A listed tool imports the standard library only, and has a name that no helper, no standard library
-module, no package and no module of the skill has. A listed path is that of a regular file outside `skills/`,
+module, no package in PACKAGES and no module directly in the skill's `scripts/` has. A listed path is that of a regular file outside `skills/`,
 written plainly from the repository root. Two copies in one skill never differ in letter case only.
 
 A copy of a Python file starts with a line that names its source (after a `#!` line, if there is one). A data file
@@ -177,8 +177,8 @@ def expected(root, folders):
     """{path of a copy: its bytes} for every copy the skills need."""
     helpers = {p.stem: p for p in (root / "scripts").glob("*.py")}
     want = {}
-    if missing := set(LISTED) - {scripts.parent.name for scripts in folders}:
-        raise CopyError(f"LISTED has skills that do not exist: {', '.join(sorted(missing))}")
+    if wrong := set(LISTED) - {scripts.parent.name for scripts in folders if (scripts.parent / "SKILL.md").is_file()}:
+        raise CopyError(f"LISTED has a name that is no skill: {', '.join(sorted(wrong))}")
     for scripts in folders:
         own = {p for p in files_in(scripts) if p.suffix == ".py" and p.relative_to(scripts).parts[0] != SHARED}
         own_modules = own | {folder for p in own for folder in p.parents}

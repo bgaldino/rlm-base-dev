@@ -443,7 +443,7 @@ CHECKS = [
         name="skill_copies",
         cmd=["python", "scripts/ai/sync_skill_copies.py", "--check"],
         # A skill's scripts import copies in their own _shared/ folder, written from the modules under
-        # scripts/ and of the files on its list. A source, a copy or a skill script's imports can put them out of step.
+        # scripts/ and from the files on its list. A source, a copy or a skill script's imports can put them out of step.
         # Triggers are prefixes, so scripts/ also selects it for files below that it does not read.
         # tests/test_pr_gate.py fails when a listed file is outside them.
         triggers=["scripts/", "skills/", "docs/erds/"],
