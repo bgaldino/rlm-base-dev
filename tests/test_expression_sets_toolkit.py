@@ -20,6 +20,7 @@ Exit: 0 = all pass, 1 = one or more failures.
 import json
 import sys
 import tempfile
+import traceback
 from copy import deepcopy
 from pathlib import Path
 
@@ -67,6 +68,20 @@ from _harness import Harness  # noqa: E402  (tests/ is on sys.path when run dire
 
 harness = Harness("expression sets toolkit")
 check = harness.check
+
+started = []  # (test, program) for each program that a test tried to start
+
+
+def _refuse_programs(event, args):
+    """Audit hook: refuse every program, above all a real ``sf``, which would call whatever org has the test's alias.
+
+    It also keeps a record, because the error alone can go unseen: a command may catch it and exit 1, the very
+    result that a test of a refusal expects.
+    """
+    if event in ("subprocess.Popen", "os.system", "os.exec", "os.posix_spawn"):
+        test = next((frame.name for frame in traceback.extract_stack() if frame.name.startswith("test_")), "no test")
+        started.append((test, str(args[1] if event == "subprocess.Popen" else args[0])))
+        raise AssertionError(f"{test} would start a program: {started[-1][1]}. Give it a stand-in.")
 
 
 def _param(name, value, *, input=False, output=False, ptype="Parameter"):
@@ -1435,6 +1450,8 @@ def test_read_tools_default_to_the_executing_version():
 # --------------------------------------------------------------------------- #
 
 def test_overlay_content_verification():
+    import contextlib
+    import io
     import scripts.expression_sets.apply_expression_set_overlay as cli
     from scripts.expression_sets._schema import overlay_step_content_errors
     step = {"name": "Formula", "sequenceNumber": 1, "customElement": {"parameters": [
@@ -1558,13 +1575,19 @@ def test_overlay_content_verification():
                       resolve_expression_set_id=lambda *a, **k: "9QLx",
                       resolve_definition_id=lambda *a, **k: "9QAx",
                       resolve_version_by_es_id=lambda *a, **k: {"ApiName": "TEST_V1"},
+                      list_versions=lambda *a, **k: [
+                          {"Id": "9QMx", "ApiName": "TEST_V1", "VersionNumber": 1, "IsActive": True, "Rank": 1}],
                       validate_overlay_against_definition=lambda *a: _passing_validation())
+        err = io.StringIO()
         try:
-            rc = cli.main(["--target-org", "x", "--expression-set", "TEST",
-                           "--overlay", str(path), "--confirm"])
+            with contextlib.redirect_stderr(err):
+                rc = cli.main(["--target-org", "x", "--expression-set", "TEST",
+                               "--overlay", str(path), "--confirm"])
         finally:
             undo()
         check("conflicting CLI add fails before mutation or lifecycle writes", rc == 1 and not calls)
+        check("conflicting CLI add fails because the step exists with other content",
+              "'Formula' already exists with different content" in err.getvalue(), err.getvalue())
 
 
 def test_empty_description_reads_back_null():
@@ -3718,8 +3741,20 @@ def test_submit_wait_split():
         check(f"{label} is a usage error", rc == 2, (rc, err.getvalue()))
 
 
+def test_a_program_is_refused():
+    import subprocess
+    try:
+        subprocess.run(["sf", "--version"], capture_output=True)
+        refused = False
+    except AssertionError:
+        refused = True
+    check("a test that starts a program is refused, and is recorded with its name",
+          refused and started and started.pop() == ("test_a_program_is_refused", "['sf', '--version']"), started)
+
+
 def main():
-    for fn in (test_graph, test_payload, test_overlay, test_tooling,
+    sys.addaudithook(_refuse_programs)
+    for fn in (test_a_program_is_refused, test_graph, test_payload, test_overlay, test_tooling,
                test_label_preservation, test_failed_mutation_keeps_plans_online,
                test_cli_restore_boundary,
                test_export_overlay_with_labels, test_build_overlay, test_mermaid,
@@ -3736,6 +3771,7 @@ def main():
                test_preview_log_prefix, test_import_labels_block,
                test_submit_wait_split):
         fn()
+    check("no test started a program, not even one whose error was caught", not started, started)
     return harness.finish()
 
 
