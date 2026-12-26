@@ -25,7 +25,7 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 | `approvals` | `True` | 12 flow step(s) |
 | `asset_lifecycle_actions` | `False` | 2 flow step(s) |
 | `badger` | `False` | 4 flow step(s) |
-| `billing` | `True` | 32 flow step(s) |
+| `billing` | `True` | 34 flow step(s) |
 | `billing_portal` | `False` | 6 flow step(s) |
 | `billing_portal_deploy` | `True` | 4 flow step(s) |
 | `billing_ui` | `True` | 4 flow step(s) |
@@ -45,7 +45,7 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 | `large_stx` | `False` | 6 flow step(s) |
 | `mcp` | `False` | 4 flow step(s) |
 | `mcp_custom_server` | `True` | 2 flow step(s) |
-| `mfg` | `False` | 24 flow step(s) |
+| `mfg` | `False` | 26 flow step(s) |
 | `mfg_aaf` | `False` | 6 flow step(s) |
 | `mfg_core` | `False` | 6 flow step(s) |
 | `mfg_docgen` | `False` | 3 flow step(s) |
@@ -161,6 +161,8 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 - `run_qb_extracts` step 11 → `extract_qb_billing_data`
 - `run_qb_idempotency_tests` step 12 → `test_qb_billing_idempotency`
 - `run_q3_idempotency_tests` step 8 → `test_q3_billing_idempotency`
+- `run_mfg_idempotency_tests` step 4 → `test_mfg_billing_idempotency`
+- `run_mfg_idempotency_tests` step 5 → `activate_ledger_rule_filters`
 
 ### `billing_portal` (default: `False`)
 
@@ -274,7 +276,7 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 - `prepare_dro` step 6 → `enable_dro_fallout_jeopardy`
 - `prepare_dro` step 7 → `refresh_dt_dro`
 - `refresh_all_decision_tables` step 9 → `refresh_dt_dro`
-- `run_mfg_idempotency_tests` step 4 → `test_mfg_dro_idempotency`
+- `run_mfg_idempotency_tests` step 6 → `test_mfg_dro_idempotency`
 
 ### `einstein` (default: `True`)
 
@@ -340,7 +342,9 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 - `prepare_pricing_discovery` step 3 → `configure_product_discovery_settings`
 - `prepare_pricing_discovery` step 4 → `configure_search_index`
 - `run_mfg_idempotency_tests` step 3 → `test_mfg_tax_idempotency`
-- `run_mfg_idempotency_tests` step 4 → `test_mfg_dro_idempotency`
+- `run_mfg_idempotency_tests` step 4 → `test_mfg_billing_idempotency`
+- `run_mfg_idempotency_tests` step 5 → `activate_ledger_rule_filters`
+- `run_mfg_idempotency_tests` step 6 → `test_mfg_dro_idempotency`
 
 ### `mfg_aaf` (default: `False`)
 
@@ -372,13 +376,13 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 - `prepare_guidedselling` step 7 → `assign_permission_sets`
 - `prepare_guidedselling` step 8 → `insert_mfg_guidedselling_products_data`
 - `prepare_guidedselling` step 9 → `configure_search_index`
-- `run_mfg_idempotency_tests` step 6 → `test_mfg_guidedselling_products_idempotency`
+- `run_mfg_idempotency_tests` step 8 → `test_mfg_guidedselling_products_idempotency`
 
 ### `mfg_rebates` (default: `False`)
 
 - `prepare_manufacturing` step 18 → `deploy_post_manufacturing_rebates`
 - `prepare_manufacturing` step 19 → `insert_mfg_rebates_data`
-- `run_mfg_idempotency_tests` step 5 → `test_mfg_rebates_idempotency`
+- `run_mfg_idempotency_tests` step 7 → `test_mfg_rebates_idempotency`
 
 ### `payments` (default: `True`)
 
