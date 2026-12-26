@@ -22,7 +22,7 @@ Read when output is blank, wrong, or generation errors. Run the Before generatio
 | Symptom | Cause | Fix |
 |---------|-------|-----|
 | All tokens blank | Extract failing (duplicates, NPE) | Check for duplicate object queries, null OutputObjectName |
-| Success with an empty (frame-only) document for one user while an administrator's run is full | The data mapper's definition is not cached; what the user lacks is not known | Workaround: an administrator generates once from a template that uses the same mappers. Omnistudio User helped in one measured case and not in another ([When the first document is empty](quote-line-attributes-and-rep-access.md#when-the-first-document-is-empty)) |
+| Success with an empty (frame-only) document for one user while an administrator's run is full | Not known, when no administrator has generated from the same data mappers yet or a mapper was saved since. If it lasts after an administrator's run: the user lacks a read on the source records | Workaround for the first: an administrator generates once from a template that uses the same mappers; Omnistudio User helped in one measured case and not in another. For the second: grant the missing reads ([When the first document is empty](quote-line-attributes-and-rep-access.md#when-the-first-document-is-empty)) |
 | `getOutputObjectName() is null` | Item missing OutputObjectName | Set `OutputObjectName: "json"` on all items |
 | "mandatory details missing" in UI | Same as above, or missing InputFieldName on object queries | Add required fields |
 | `[object Object]` for images | Org below Release 256 (DocGen 1.0) `[inferred: threshold not in the 264 snapshot]` | Upgrade org; or use RTB_ with HTML `<img>` as fallback |

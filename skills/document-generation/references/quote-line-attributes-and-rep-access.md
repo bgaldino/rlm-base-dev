@@ -59,7 +59,7 @@ Several access layers apply. The shipped seeded rep lacks the first two for the 
 | Every generation fails: "contentVersion ... user does not have access" | The rep can't read the template's `ContentDocument` | Share it with the rep, or add the rep to the library that holds it. Sharing one template's document turned three failures into three successes; the shipped-template control failed the same way until shared |
 | Generation succeeds but a field prints blank, no error | No field-level security on a printed field | Grant read on every printed field in a permission set. Granting it gave full parity with the admin's output |
 | `DocumentTemplate` not visible, or `DocGenRuntimeUser` can't be granted | The separately licensed DocGen set is missing | See Runtime permissions in [SKILL.md](../SKILL.md) |
-| Generation reports Success but the document is empty (the template frame only), no error, while an administrator's is full | The data mapper's definition was not cached. What the persona lacks is not known | No access fix is known for a sales rep. Workaround: an administrator generates once. See [When the first document is empty](#when-the-first-document-is-empty) |
+| Generation reports Success but the document is empty (the template frame only), no error, while an administrator's is full | Not known. Seen before any administrator has generated from the same data mappers, and after a mapper is saved | No access fix is known for a sales rep. Workaround: an administrator generates once. If it stays empty after that, a read on the source records is missing. See [When the first document is empty](#when-the-first-document-is-empty) |
 
 Which library membership a persona should hold is [Open: add the rep to the library holding the template, then generate as that rep and confirm no content-access error].
 Child row order can vary between runs of the same quote [Open: generate the same quote three times and diff the child row order].
@@ -80,6 +80,9 @@ Success and no error, until an administrator has generated once from a template 
 - Saving the mapper records, even unchanged, brings the empty document back (same run). Editing the Extract mapper's
   description did the same for invoice documents [Measured: 2026-11-30, 264, fresh default scratch build]. The
   administrator's run is taken to cache the mapper's definition, and the save to drop it `[inferred]`.
+- One case does not fit: on a new org both quote templates came out empty, for an administrator as well, for about half an
+  hour of runs, and were full 13 hours later with nothing changed in the repository or the org's document generation setup
+  [Measured: 2026-11-26, 264, fresh scratch build]. Whether it is the same fault is not known.
 
 **The cause is not known.** Access that was tried, each time after a mapper record had been saved:
 
@@ -93,11 +96,16 @@ The two personas also differ in their other permission sets and in how the docum
 matters is not known [Open: as a sales rep holding Omnistudio User, generate from the UI button just after a mapper is saved].
 
 **Workaround, not a fix:** after the build, and after any mapper is saved, an administrator generates one document from
-a template of each mapper pair. Whether the cache also expires by itself was not measured, so a persona can meet the
-empty document again. `RLM_QuoteProposal_CS` avoids it for quotes.
+a template of each mapper pair in use, and reads it to see that it has its values. Whether the cache also expires by itself
+was not measured, so a persona can meet the empty document again. `RLM_QuoteProposal_CS` avoids it for quotes.
 
-**Testing a persona:** save the mapper records, then generate as the persona before any administrator does. A persona
-that passed after an administrator's run has not been tested. Read the document, not the status.
+**Testing a persona:** read the document each time, not the status.
+
+1. Save the mapper records, then generate as the persona before any administrator does. This shows whether the persona
+   meets the fault; a persona that passed only after an administrator's run has not been tested for it.
+2. Generate as an administrator, then again as the persona. This shows the persona's own access: if the document is still
+   empty or has blanks, check the persona's object and field reads on the source records. Missing Product2 and
+   UnitOfMeasure reads gave an empty invoice with status Success too [Measured: 2026-11-26, 264, scratch].
 
 ## Blank paragraphs and locked sections
 

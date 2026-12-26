@@ -186,10 +186,11 @@ not carry it by design, and a rep who generates documents needs a separately lic
 which the persona group adds). Without it `DocumentTemplate` is not visible. Do not move `DocGenRuntimeUser` into
 the rep set to "fix" this.
 
-A persona's document can come back with no values although the run reports Success, when the data mapper's
-definition is not cached. The cause is not known, and Omnistudio User (`OmniStudioExecution`, with its licence)
-is not a general fix: it helped a billing persona on the invoice mappers and not a sales rep on the quote mappers.
-Workaround: an administrator generates once first. An administrator's run hides the fault, so test cold:
+A persona's document can come back with no values although the run reports Success, before any administrator has
+generated from the same data mappers and again after a mapper is saved. The cause is not known. Omnistudio User
+(`OmniStudioExecution`, with its licence) is not a general fix: it helped a billing persona on the invoice mappers,
+not a sales rep on the quote mappers in requests through the API. Workaround: an administrator generates once first.
+That run also hides the fault, so test the persona before it:
 [When the first document is empty](references/quote-line-attributes-and-rep-access.md#when-the-first-document-is-empty).
 
 ### Formula Quick Reference
