@@ -51,7 +51,7 @@ All five were run in this order on a scratch org whose set had 8 periods (264, 2
    cci task run deploy_post_manufacturing_aaf_forecast_set --org <org>
    ```
 
-4. Load the data: `cci task run insert_mfg_aaf_data --org <org>`. The task reads the facts back and fails if one is missing.
+4. Load the data: `cci task run insert_mfg_aaf_data --org <org>`. The task reads the account, the forecast and the facts back, and fails if one is missing or holds another value than the file sends. It does not compare the two forecasts the org calculates: step 5 is for those.
 5. Facts saved under the old range still hold 0. Save them once, unchanged, and the org calculates them. The filter covers only the shipped forecast, `Acme Forecast`; for a forecast of your own, put its name there:
 
    ```bash

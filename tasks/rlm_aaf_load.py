@@ -1,4 +1,4 @@
-"""Load the mfg-aaf plan (Advanced Account Forecasting) and read the facts back; extract it.
+"""Load the mfg-aaf plan (Advanced Account Forecasting) and read back what it wrote; extract it.
 
 The plan's forecast facts hang off an account the plan creates and four parents it only reads: Period,
 Product2, ProductCategory and AdvAccountForecastSet. SFDMU loads a child whose parent it cannot find with a
@@ -10,12 +10,17 @@ two accounts, or two forecast partners, with a name the plan sends: SFDMU would 
 
 The plan deletes nothing. A reload updates its own records by key and leaves other forecasts alone.
 
+After the load, the account, the partner and every fact are read back and compared with the files: each
+is there once, and each field the plan sends holds the value it sent.
+
 The extraction stops when it holds no facts, or when a fact comes back without its category code,
 which is part of its key.
 """
 import json
 import os
+import re
 from collections import Counter
+from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 
 # Import before CumulusCI (see tasks/rlm_sfdmu.py).
 from tasks.rlm_sfdmu import (EXPORT_JSON_FILENAME, ExtractSFDMUData, LoadSFDMUData, sf_query_records,
@@ -31,6 +36,10 @@ CATEGORY_CODE = "RLM_MFG_Category__r.Code"
 # The fact's natural key: the plan's externalId.
 FACT_KEY = (PARTNER_NAME, "Period.FullyQualifiedLabel", "Product.StockKeepingUnit", CATEGORY_CODE,
             "Account.Name")
+# The org sets these itself on every save, whatever a load sends.
+CALCULATED = ("ForecastedRevenue", "ForecastedQuantity")
+# What the plan writes, parents first, and the key that finds each record again.
+WRITTEN = (("Account", ("Name",)), (PARTNER, ("Name",)), (FACT, FACT_KEY))
 
 
 def _lookup(parent, key_field, *children):
@@ -50,6 +59,17 @@ AAF_LOOKUPS = {"lookups": [
 
 def _key_text(value) -> str:
     return "" if value in (None, "#N/A") else str(value)
+
+
+def _same(sent, held, scale) -> bool:
+    """Whether the org holds what the file sends. The org rounds a number to the field's scale."""
+    sent = _key_text(sent)
+    if not isinstance(held, (int, float)) or isinstance(held, bool):
+        return sent == sfdmu_id_lookups._as_text(held)
+    try:
+        return Decimal(sent).quantize(Decimal(1).scaleb(-(scale or 0)), ROUND_HALF_UP) == Decimal(str(held))
+    except InvalidOperation:  # blank or not a number
+        return False
 
 
 class LoadAAFData(LoadSFDMUData):
@@ -88,39 +108,80 @@ class LoadAAFData(LoadSFDMUData):
     def _run_task(self) -> None:
         super()._run_task()
         if not option_flag(self.options.get("simulation"), "simulation", TaskOptionsError):
-            self._read_back_facts()
+            self._read_back()
 
-    def _read_back_facts(self) -> None:
-        """Check that the org holds each fact of the plan once, by its natural key.
+    def _read_back(self) -> None:
+        """Compare each record the plan writes with the org. Reads only.
 
-        Compares keys only, not amounts. Facts under other keys are not reported.
+        A record under another key is not reported: it is not the plan's.
         """
-        _, rows = sfdmu_id_lookups._read_csv(os.path.join(self.options["pathtoexportjson"], f"{FACT}.csv"))
-        expected = Counter(tuple(_key_text(row.get(column)) for column in FACT_KEY) for row in rows)
-        if not expected:
-            raise CommandException(f"{FACT}.csv has no rows, so there is nothing to read back.")
-        partners = ", ".join(soql_quote(name) for name in sorted({key[0] for key in expected}))
-        records = sf_query_records(
-            sfdmu_cli_org(self.org_config, self.options.get("targetusername")),
-            f"SELECT {', '.join(FACT_KEY)} FROM {FACT} WHERE {PARTNER_NAME} IN ({partners})")
-        found = Counter(tuple(_key_text(sfdmu_id_lookups._record_value(record, column)) for column in FACT_KEY)
-                        for record in records)
-        missing = expected - found
-        repeated = Counter({key: found[key] - n for key, n in expected.items() if found[key] > n})
-        self.return_values = {"facts_expected": sum(expected.values()),
-                              "facts_missing": sum(missing.values()),
-                              "facts_repeated": sum(repeated.values())}
-        if not missing and not repeated:
-            self.logger.info(f"Read back {sum(expected.values())} {FACT} record(s): each is on the org once.")
+        results = {name: self._compare(name, key) for name, key in WRITTEN}
+        self.return_values = {name: counts for name, (counts, _) in results.items()}
+        problems = [line for _, lines in results.values() for line in lines]
+        calculated = f"{' and '.join(CALCULATED)} are not compared: the org calculates them."
+        if not problems:
+            totals = ", ".join(f"{counts['expected']} {name}" for name, (counts, _) in results.items())
+            self.logger.info(f"Read back {totals}: each is on the org once and holds every value the plan sends. "
+                             + calculated)
             return
-        lines = [f"{FACT} read-back: {sum(missing.values())} of {sum(expected.values())} missing, "
-                 f"{sum(repeated.values())} extra copies."]
-        lines += [f"  missing: {';'.join(key)}" for key in sorted(missing)[:5]]
-        lines += [f"  repeated: {';'.join(key)}" for key in sorted(repeated)[:5]]
-        message = "\n".join(lines)
+        message = "\n".join(["The org does not hold what the plan sends.", *problems, calculated])
         if option_flag(self.options.get("fail_on_row_errors"), "fail_on_row_errors", TaskOptionsError, True):
             raise CommandException(message)
         self.logger.warning(message)
+
+    def _compare(self, name: str, key: tuple) -> tuple:
+        """`({counts}, [problem lines])` for the records of one object."""
+        plan = self.options["pathtoexportjson"]
+        header, rows = sfdmu_id_lookups._read_csv(os.path.join(plan, f"{name}.csv"))
+        if not rows:
+            raise CommandException(f"{name}.csv has no rows, so there is nothing to read back.")
+        columns = self._sent_columns(plan, name, header)
+        org = sfdmu_cli_org(self.org_config, self.options.get("targetusername"))
+        first = ", ".join(soql_quote(value) for value in sorted({_key_text(row.get(key[0])) for row in rows}))
+        records = sf_query_records(
+            org, f"SELECT {', '.join(dict.fromkeys((*key, *columns)))} FROM {name} WHERE {key[0]} IN ({first})")
+        scales = {field["QualifiedApiName"]: field["Scale"] for field in sf_query_records(
+            org, "SELECT QualifiedApiName, Scale FROM FieldDefinition "
+                 f"WHERE EntityDefinition.QualifiedApiName = {soql_quote(name)}")}
+
+        def held(record, column):
+            return sfdmu_id_lookups._record_value(record, column)
+
+        sent = {tuple(_key_text(row.get(column)) for column in key): row for row in rows}
+        expected = Counter(tuple(_key_text(row.get(column)) for column in key) for row in rows)
+        found = Counter()
+        different = []
+        for record in records:
+            record_key = tuple(_key_text(held(record, column)) for column in key)
+            found[record_key] += 1
+            if record_key in sent:
+                wrong = [f"{column} sent {_key_text(sent[record_key][column]) or 'blank'}, "
+                         f"org holds {_key_text(held(record, column)) or 'blank'}"
+                         for column in columns
+                         if not _same(sent[record_key][column], held(record, column), scales.get(column))]
+                if wrong:
+                    different.append(f"  differs: {';'.join(record_key)}: {'; '.join(wrong)}")
+        missing = expected - found
+        repeated = Counter({k: found[k] - n for k, n in expected.items() if found[k] > n})
+        counts = {"expected": len(rows), "missing": sum(missing.values()), "repeated": sum(repeated.values()),
+                  "different": len(different)}
+        if not (missing or repeated or different):
+            return counts, []
+        return counts, [
+            f"{name}: of {len(rows)}, {counts['missing']} missing (absent, or a lookup in the key points elsewhere), "
+            f"{counts['repeated']} extra copies, {len(different)} with other values.",
+            *(f"  missing: {';'.join(k)}" for k in sorted(missing)[:5]),
+            *(f"  repeated: {';'.join(k)}" for k in sorted(repeated)[:5]),
+            *sorted(different)[:5]]
+
+    @staticmethod
+    def _sent_columns(plan: str, name: str, header: list) -> list:
+        """The columns of the file that the plan's query names: SFDMU sends no others."""
+        with open(os.path.join(plan, EXPORT_JSON_FILENAME), encoding="utf-8") as handle:
+            objects = [item for group in json.load(handle)["objectSets"] for item in group["objects"]]
+        query = next(item["query"] for item in objects if re.search(rf"\bFROM\s+{name}\b", item["query"]))
+        fields = {field.strip() for field in re.match(r"\s*SELECT\s+(.*?)\s+FROM\s", query, re.S).group(1).split(",")}
+        return [column for column in header if column in fields and column not in CALCULATED]
 
 
 class ExtractAAFData(ExtractSFDMUData):

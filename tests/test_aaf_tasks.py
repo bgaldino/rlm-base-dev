@@ -75,17 +75,21 @@ def nested(row, columns):
 
 
 FACTS = read(PLAN / f"{FACT}.csv")
+SENT = [column for column in FACTS[0] if not column.startswith("$$")]
+FIGURES = [column for column in SENT if re.search(r"Revenue|Quantity", column)]
 PARENT_KEYS = {"AdvAccountForecastSet": "DeveloperName", "Period": "FullyQualifiedLabel",
                "Product2": "StockKeepingUnit", "ProductCategory": "Code"}
 
 
 def full_org():
     """{object: records} holding every parent the plan reads, and the facts a good load leaves."""
-    org = {"Account": [], PARTNER: []}
+    org = {"Account": [], PARTNER: [], "FieldDefinition": [
+        {"QualifiedApiName": column, "Scale": 0 if column.endswith("__c") else 6} for column in FIGURES]}
     for prefix, (name, key) in enumerate(PARENT_KEYS.items()):
         org[name] = [{"Id": f"{prefix:03d}{i:012d}AAA", key: row[key]}
                      for i, row in enumerate(read(PLAN / f"{name}.csv"))]
-    org[FACT] = [nested(row, load.FACT_KEY) for row in FACTS]
+    org[FACT] = [nested({**row, **{c: None if row[c] == "#N/A" else float(row[c]) for c in FIGURES},
+                         "PeriodStartDate": None}, SENT) for row in FACTS]
     return org
 
 
@@ -109,10 +113,14 @@ class Result:
 
 
 class Shell:
-    """Stands in for subprocess.run: answers `sf data query`, records everything else."""
+    """Stands in for subprocess.run: answers `sf data query`, records everything else.
 
-    def __init__(self, org, sfdmu_exit=0, query_exit=0):
-        self.org, self.sfdmu_exit, self.query_exit = org, sfdmu_exit, query_exit
+    A load upserts the account and the partner by name. The facts are the ones the org was given.
+    `spoil(org)` then changes what the load left."""
+
+    def __init__(self, org, sfdmu_exit=0, query_exit=0, spoil=None):
+        self.org, self.sfdmu_exit, self.query_exit = json.loads(json.dumps(org)), sfdmu_exit, query_exit
+        self.spoil = spoil
         self.queries, self.loads = [], []
 
     def __call__(self, cmd, **_kwargs):
@@ -125,6 +133,12 @@ class Shell:
             return Result(json.dumps({"status": 0, "result": {"records": self.org[name]}}))
         plan = pathlib.Path(re.search(r" -p (\S+)", cmd).group(1))
         self.loads.append({p.stem: read(p) for p in plan.glob("*.csv")})
+        for name in ("Account", PARTNER):
+            rows = [nested(row, [c for c in row if not c.endswith("Id")]) for row in self.loads[-1][name]]
+            names = {row["Name"] for row in rows}
+            self.org[name] = [r for r in self.org[name] if r["Name"] not in names] + rows
+        if self.spoil:
+            self.spoil(self.org)
         return Result(returncode=self.sfdmu_exit)
 
 
@@ -290,7 +304,11 @@ def test_load_resolves_parents():
     check("the tracked plan is unchanged", run.unchanged, True)
     check("the temp copy is removed", run.temp_removed, True)
     check("the read-back result is returned", run.values,
-          {"facts_expected": len(FACTS), "facts_missing": 0, "facts_repeated": 0})
+          {name: {"expected": n, "missing": 0, "repeated": 0, "different": 0}
+           for name, n in (("Account", 1), (PARTNER, 1), (FACT, len(FACTS)))})
+    check("the log says so, and what is not compared",
+          [m for m in run.logs if f"1 Account, 1 {PARTNER}, {len(FACTS)} {FACT}: each is on the org once and holds every value" in m
+           and "ForecastedRevenue and ForecastedQuantity are not compared" in m] != [], True)
 
 
 def test_a_parent_gap_stops_before_sfdmu():
@@ -386,13 +404,13 @@ def test_read_back():
     org = full_org()
     org[FACT] = org[FACT][1:]
     run = Load(org)
-    check("a fact missing from the org fails the task", f"1 of {len(FACTS)} missing" in str(run.error), True)
-    check("the counts are returned on failure too", run.values["facts_missing"], 1)
+    check("a fact missing from the org fails the task", f"of {len(FACTS)}, 1 missing" in str(run.error), True)
+    check("the counts are returned on failure too", run.values[FACT]["missing"], 1)
     run = Load(org, options={"fail_on_row_errors": "false"})
-    check("fail_on_row_errors false: a warning", (run.error, any(f"1 of {len(FACTS)} missing" in m for m in run.logs)), (None, True))
+    check("fail_on_row_errors false: a warning", (run.error, any(f"of {len(FACTS)}, 1 missing" in m for m in run.logs)), (None, True))
     org = full_org()
     org[FACT][0]["RLM_MFG_Category__r"] = None
-    check("a fact with a blank lookup counts as missing", f"1 of {len(FACTS)} missing" in str(Load(org).error), True)
+    check("a fact with a blank lookup counts as missing", f"of {len(FACTS)}, 1 missing" in str(Load(org).error), True)
     org = full_org()
     org[FACT].append(org[FACT][0])
     check("a repeated fact fails the task", "1 extra copies" in str(Load(org).error), True)
@@ -414,6 +432,81 @@ def test_read_back():
     check("a quote in a partner name is escaped", "IN ('Acme\\'s')" in Load(edit=rename).fact_queries[0], True)
 
 
+def test_read_back_compares_the_values():
+    key = ";".join(FACTS[0][column] for column in load.FACT_KEY)
+    for column in SENT:
+        if column in load.FACT_KEY:
+            continue
+        was = full_org()[FACT][0][column]
+
+        def spoil(org, column=column, was=was):
+            org[FACT][0][column] = was + 1 if isinstance(was, float) else "2020-01-01" if was is None else "Other"
+        run = Load(spoil=spoil)
+        check(f"{column} wrong on one fact: fails, naming the fact and the field",
+              (f"differs: {key}: {column} sent" in str(run.error), run.values and run.values[FACT]["different"]), (True, 1))
+    check("every column of the file is compared, or is in the key",
+          sorted(SENT), sorted(set(load.LoadAAFData._sent_columns(str(PLAN), FACT, list(FACTS[0])))))
+
+    def on_first(**fields):
+        return lambda org: org[FACT][0].update(fields)
+
+    run = Load(spoil=on_first(SalesAgreementRevenue=None))
+    check("a blank where a number was sent", "SalesAgreementRevenue sent 7200, org holds blank" in str(run.error), True)
+    run = Load(spoil=on_first(SalesAgreementRevenue=0.0))
+    check("a zero is not a blank", "org holds 0.0" in str(run.error), True)
+    blank = next(i for i, row in enumerate(FACTS) if row["OrderRevenue"] == "#N/A")
+    run = Load(spoil=lambda org: org[FACT][blank].update(OrderRevenue=0.0))
+    check("a zero where a blank was sent", "OrderRevenue sent blank, org holds 0.0" in str(run.error), True)
+    run = Load(spoil=on_first(Product={"StockKeepingUnit": "OTHER"}))
+    check("a wrong product: the fact counts as missing, by name",
+          f"of {len(FACTS)}, 1 missing" in str(run.error) and f"missing: {key}" in str(run.error), True)
+    run = Load(spoil=lambda org: [fact.update(Status="Draft") for fact in org[FACT]])
+    check("many wrong facts: all counted, five named",
+          (f"{len(FACTS)} with other values" in str(run.error), str(run.error).count("differs:")), (True, 5))
+    run = Load(spoil=on_first(Status="Draft"), options={"fail_on_row_errors": "false"})
+    check("fail_on_row_errors false: a warning", (run.error, any("Status sent Active, org holds Draft" in m for m in run.logs)),
+          (None, True))
+    run = Load(spoil=on_first(ForecastedRevenue=1.0))
+    check("the calculated fields are neither queried nor compared",
+          (run.error, [f for f in CALCULATED if f in run.fact_queries[0]]), (None, []))
+
+
+def test_read_back_covers_the_partner_and_the_account():
+    for label, fields, message in (
+            ("status", {"Status": "Inactive"}, "Status sent Active, org holds Inactive"),
+            ("account", {"Account": {"Name": "Other"}}, "Account.Name sent Acme, org holds Other"),
+            ("forecast set", {"AdvAccountForecastSet": {"DeveloperName": "Other"}},
+             "AdvAccountForecastSet.DeveloperName sent RLM_MFG_CategoryForecastSet, org holds Other"),
+            ("forecast set, blank", {"AdvAccountForecastSet": None}, "org holds blank")):
+        run = Load(spoil=lambda org, fields=fields: org[PARTNER][0].update(fields))
+        check(f"the partner's {label} is compared", f"differs: Acme Forecast: " in str(run.error) and message in str(run.error), True)
+    for name in ("Account", PARTNER):
+        run = Load(spoil=lambda org, name=name: org[name].clear())
+        check(f"{name} not on the org after the load: fails", f"{name}: of 1, 1 missing" in str(run.error), True)
+        run = Load(spoil=lambda org, name=name: org[name].append(org[name][0]))
+        check(f"{name} twice after the load: fails", "1 extra copies" in str(run.error), True)
+
+
+def test_numbers_at_the_fields_scale():
+    for sent, held, scale, same in (("7200", 7200.0, 6, True), ("7200.00", 7200, 6, True), ("0.1234565", 0.123457, 6, True),
+                                    ("10.5", 11.0, 0, True), ("-10.5", -11.0, 0, True), ("10.4", 11.0, 0, False),
+                                    ("7200", 7200.000001, 6, False), ("0", None, 6, False), ("0", 0.0, 6, True),
+                                    ("#N/A", 0.0, 6, False), ("#N/A", None, 6, True), ("", None, None, True),
+                                    ("abc", 1.0, 6, False), ("Active", "Active", 0, True), ("true", True, 0, True)):
+        check(f"{sent!r} sent, {held!r} held at scale {scale}", load._same(sent, held, scale), same)
+
+
+def test_a_column_the_query_leaves_out_is_not_compared():
+    def add(plan):
+        write(plan / f"{FACT}.csv", [{**row, "Notes": "x", "ForecastedRevenue": "0"} for row in read(plan / f"{FACT}.csv")])
+        path = plan / "export.json"
+        path.write_text(path.read_text().replace("SELECT Id, Name, AccountId, Status, AdvAcct",
+                                                 "SELECT Id, ForecastedRevenue, Name, AccountId, Status, AdvAcct"))
+    run = Load(edit=add)
+    check("SFDMU does not send it, and the org sets a calculated field itself",
+          (run.error, [c for c in ("Notes", "ForecastedRevenue") if c in run.fact_queries[0]]), (None, []))
+
+
 def ship_lookups(plan):
     spec = {"lookups": [i for i in load.AAF_LOOKUPS["lookups"] if i["object"] == "Period"]}
     (plan / "parent_id_lookups.json").write_text(json.dumps(spec))
@@ -422,7 +515,7 @@ def ship_lookups(plan):
 def test_the_plans_own_lookups_win():
     run = Load(edit=ship_lookups)
     check("only the plan's own lookups are resolved",
-          [soql for _, soql in run.shell.queries if not re.search(rf" FROM ({FACT}|{PARTNER}|Period|Account)\b", soql)], [])
+          [soql for _, soql in run.shell.queries if not re.search(rf" FROM ({FACT}|{PARTNER}|Period|Account|FieldDefinition)\b", soql)], [])
 
 
 def extract(codes):
