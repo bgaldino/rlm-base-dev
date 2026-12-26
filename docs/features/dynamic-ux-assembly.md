@@ -252,9 +252,12 @@ patches:
   - type: add_component
     region: "main"
     component: "c:myLWCComponent"
+    identifier: "c_myLWCComponent"
+    # Optional: the component it goes right after, or right before with before_identifier.
+    # Without one, or when that component is not in the region yet, it comes last there.
+    after_identifier: "lst_dynamicRelatedList"
     properties:
-      - key: "recordId"
-        value: "{!recordId}"
+      recordId: "{!recordId}"
 ```
 
 **Patch idempotency**: All patch operations deduplicate before inserting. An action or field
@@ -510,29 +513,45 @@ patch. The usual causes:
 
 - a component that an `add_component` patch adds was moved to another tab or section,
   given a new identifier, or given a visibility rule
+- such a component is no longer right after (or before) the item its entry names, in the
+  same tab or section. To keep the org's order, replace that key in the entry. For the
+  Account page's Payments sub-tab, dragged before Invoices, use
+  `before_identifier: flexipage_tab5`; with a tab added between them, use
+  `after_identifier` with the new tab's identifier. Do not name a component that a later
+  entry adds: it is not there yet when the page is assembled
 - a component or field was moved out of a region that a patch adds
 - something already on the page was moved into a tab or section that a patch adds
 - something with regions of its own (tabs, an accordion, a field section, a column) was
   put into such a tab or section
 
 Edit the patch file by hand then, or write back the other pages one at a time with
-`writeback --name <file> --apply`. An `add_component` entry cannot hold a visibility
-rule: take the rule off in the org.
+`writeback --name <file> --apply`. When the log names several patches of one page, start
+with the first: the others can be a result of it. An `add_component` entry cannot hold
+a visibility rule: take the rule off in the org.
 
 It does not see everything. After each write-back, read the diff of `templates/`, and
 compare the reassembled page with the page in the org:
 
 - An item from the template, or from a region that a patch adds, that was deleted and
   added again counts as a new one. It is written where it now is: into the template, or
-  into the patch whose tab or section holds it.
-- The place of an `add_component` component in its tab or section is not written back.
-  When the item its entry names is gone, the component comes last.
+  into the patch whose tab or section holds it. In such a patch, a tab's content can then
+  be on the page of a build with the flag off, with no tab that shows it. An item added
+  there under the identifier of a deleted one stops the write-back, as if it had moved.
+- An `add_component` component comes last in its tab or section when its entry names no
+  neighbor, or when that neighbor is no longer there. Its place in the org is then not
+  written back.
 - An `add_facet_field` field goes back to its place in the patch, without a visibility
   rule or a required or read-only setting the org gave it. The diff of `templates/` does
   not show such a setting; only the comparison with the org's page does.
 - An `insert_after_xml` patch of single items (Order and Product pages) can lose an item
   when the org moved it, or added, moved, changed or removed one beside it. The entry is
   then removed or cut short: restore it from git.
+- Of two regions with the same name, where a patch adds one of them, only one comes back.
+- A property of an `add_component` component is written back as a name and a value: a
+  `<type>` in it is dropped, and a property without a value gets an empty one.
+- If the command fails after the line "Updating patch files...", the templates are
+  already written and some patches may not be. Restore `templates/` from git, and make
+  again any edit there that you had not committed.
 - After you restore or edit an entry, reassemble. A warning about an anchor means that
   the entry's content is not on the page, or that its regions come last: give the entry a
   new anchor.

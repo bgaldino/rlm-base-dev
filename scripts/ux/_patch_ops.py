@@ -667,6 +667,16 @@ def _reverse_add_component(root, patch, template_root, logger) -> str:
             if _more_than_a_patch_holds(find_elem(item, "componentInstance")):
                 logger.error(f"    {identifier} has a visibility rule or a list property, which its patch cannot hold")
                 return FAILED
+            items = findall_elem(region, "itemInstances")
+            for key, offset in (("before_identifier", -1), ("after_identifier", 1)):  # as _apply_add_component
+                anchor = next((i for i in items if patch.get(key) and _component_item(i, patch[key])), None)
+                if anchor is not None:
+                    if items.index(item) != items.index(anchor) + offset:
+                        logger.error(f"    {identifier} is no longer right {key.split('_')[0]} {patch[key]}: replace {key} "
+                                     "in its patch, or move it back in the org")
+                        region.remove(item)  # or it would stand between two others, and they would be reported too
+                        return FAILED
+                    break
             region.remove(item)
             removed = True
             break

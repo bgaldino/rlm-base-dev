@@ -2379,18 +2379,22 @@ def _remove_region(page, prefix):
     return region
 
 
-@pytest.mark.parametrize("edit", ["payments first", "no invoices", "no invoices or its facet",
-                                  "a facet between", "list edited and payments first"])
+def _edit_payments_list(page):
+    facet = next(r for r in page if (r.findtext(f"{{{NS}}}name") or "").startswith(PAYMENTS_FACET))
+    next(v for p in facet.iter(f"{{{NS}}}componentInstanceProperties")
+         if p.findtext(f"{{{NS}}}name") == "parentFieldApiName"
+         for v in p.findall(f"{{{NS}}}value")).text = "Account.OrgEdit"
+
+
+@pytest.mark.parametrize("edit", ["no invoices", "no invoices or its facet", "a facet between", "list edited"])
 def test_apply_drift_keeps_the_payments_facet_when_its_neighbors_change(repo_copy, edit):
     """The patch finds its facet by name, whatever the org put, moved or removed
     around it. Losing it would leave a tab that points at nothing."""
     root, out = repo_copy
 
     def change(page, region, invoices, payments):
-        if "no invoices" in edit or "payments first" in edit:
+        if "no invoices" in edit:
             region.remove(invoices)
-        if "payments first" in edit:
-            region.insert(list(region).index(payments) + 1, invoices)
         if "its facet" in edit:
             _remove_region(page, "Facet-19bf466d")
         if edit == "a facet between":
@@ -2403,17 +2407,67 @@ def test_apply_drift_keeps_the_payments_facet_when_its_neighbors_change(repo_cop
             page.insert(at, facet)
             page.insert(at, extra)
         if "list edited" in edit:
-            facet = next(r for r in page if (r.findtext(f"{{{NS}}}name") or "").startswith(PAYMENTS_FACET))
-            next(v for p in facet.iter(f"{{{NS}}}componentInstanceProperties")
-                 if p.findtext(f"{{{NS}}}name") == "parentFieldApiName"
-                 for v in p.findall(f"{{{NS}}}value")).text = "Account.OrgEdit"
+            _edit_payments_list(page)
     _edit_billing_sub_tabs(out, change)
-    # A new order is reported, not written back; a removed tab is written back.
-    assert _apply_drift(root, out) == (0 if "no invoices" in edit else ux_tool.EXIT_DRIFT)
+    # A new order of regions is reported, not written back.
+    assert _apply_drift(root, out) == (ux_tool.EXIT_DRIFT if edit == "a facet between" else 0)
     assert _payments_facet_uses(out) == (1, 1)
     page = (out / "flexipages" / ACCOUNT_PAGE).read_text(encoding="utf-8")
     assert page.count("<name>Facet-new</name>") == (edit == "a facet between")
     assert page.count("Account.OrgEdit") == ("list edited" in edit)
+
+
+@pytest.mark.parametrize("edit, entry", [
+    ("payments first", "before_identifier: flexipage_tab5"), ("a tab between", "after_identifier: org_tab"),
+    ("list edited and payments first", "before_identifier: flexipage_tab5")])
+def test_writeback_stops_when_the_payments_tab_changed_its_place(repo_copy, caplog, edit, entry):
+    """Its patch would put it back after Invoices. With the new neighbor in the patch, the org's order stays."""
+    root, out = repo_copy
+
+    def change(page, region, invoices, payments):
+        if "payments first" in edit:
+            region.remove(payments)
+            region.insert(list(region).index(invoices), payments)
+        else:
+            tab = copy.deepcopy(invoices)
+            tab.find(f"{{{NS}}}componentInstance/{{{NS}}}identifier").text = "org_tab"
+            region.insert(list(region).index(payments), tab)
+        if "list edited" in edit:
+            _edit_payments_list(page)
+    _edit_billing_sub_tabs(out, change)
+    before = _snapshot(root)
+    assert _apply_drift(root, out) == ux_tool.EXIT_ERROR
+    assert _snapshot(root) == before
+    patch = root / "templates/flexipages/patches/payments/RLM_Account_Record_Page.yml"
+    patch.write_text(patch.read_text(encoding="utf-8").replace("after_identifier: flexipage_tab5", entry), encoding="utf-8")
+    assert _apply_drift(root, out) == 0
+    page = (out / "flexipages" / ACCOUNT_PAGE).read_text(encoding="utf-8")
+    assert page.count("Account.OrgEdit") == ("list edited" in edit)
+    caplog.clear()
+    if edit == "payments first":  # and the new key is checked too
+        def back(page, region, invoices, payments):
+            region.remove(payments)
+            region.insert(list(region).index(invoices) + 1, payments)
+        _edit_billing_sub_tabs(out, back)
+        write_org_state(out, (f.name for f in (out / "flexipages").iterdir()))  # as a new retrieve
+        assert _apply_drift(root, out) == ux_tool.EXIT_ERROR
+        assert "flexipage_tab7 is no longer right before flexipage_tab5" in caplog.text
+
+
+def test_writeback_names_only_the_patched_tab_that_moved(repo_copy, caplog):
+    """Two tabs that patches add side by side, swapped: the entry of the second is the one to change."""
+    from scripts.ux._xml import write_xml
+
+    root, out = repo_copy
+    path = out / "flexipages" / ACCOUNT_PAGE
+    page = ET.parse(path).getroot()
+    region, last = _with_component(page, lambda c: c.findtext(f"{{{NS}}}identifier") == "flexipage_tab4")
+    at = list(region).index(last)
+    region.remove(last)
+    region.insert(at - 1, last)
+    write_xml(page, path)
+    assert _apply_drift(root, out) == ux_tool.EXIT_ERROR
+    assert re.findall(r"(\w+) is no longer right (\w+) (\w+)", caplog.text) == [("flexipage_tab4", "after", "flexipage_tab")]
 
 
 @pytest.mark.parametrize("flag, page, facet", [

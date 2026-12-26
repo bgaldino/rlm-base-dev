@@ -115,7 +115,8 @@ def writeback(
         raise UxError(
             f"Write-back aborted: {len(failures)} page(s) or patch(es) could not be "
             "written back, so no template or patch file was changed. Writing them "
-            "anyway would bake feature content into a template:\n  "
+            "anyway would put feature content into a template, or lose an edit made in "
+            "the org. The log lines above say more:\n  "
             + "\n  ".join(failures)
         )
 
