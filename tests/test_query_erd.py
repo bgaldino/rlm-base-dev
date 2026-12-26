@@ -49,7 +49,7 @@ def ask(tool, *args):
 
 
 def main():
-    h = Harness("query erd", expected=31)
+    h = Harness("query erd", expected=32)
     check = h.check
     with tempfile.TemporaryDirectory() as tmp:
         tmp = Path(tmp).resolve()
@@ -87,6 +87,7 @@ def main():
         check("data beside the tool is read before docs/erds/", "not found" not in ask(repo, "describe", "Beside")[1])
         for label, files in (("no first file", (None, MORE)), ("no second file", (BASE, None)), ("a file that is not JSON", (BASE, "{")),
                              ("a file with no metadata", ({"objects": {}}, MORE)), ("a file that is a list", ([], MORE)),
+                             ("links that are no records", ({**BASE, "relationships": ["x"]}, MORE)),
                              ("a list where the objects belong", ({**BASE, "objects": []}, MORE)),
                              ("an object in both files", (BASE, {**MORE, "objects": BASE["objects"]}))):
             bare = tmp / label.replace(" ", "-") / "query_erd.py"
