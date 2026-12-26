@@ -41,6 +41,10 @@ AMOUNT_FILES = {f"{QB}/PricebookEntry.csv", f"{QB}/CostBookEntry.csv", f"{QB}/At
 # Money columns. A row whose adjustment is a percentage holds no amount, nor does text (Handling0Amount).
 MONEY = re.compile(r"(Price|Cost|Rate|Amount|AdjustmentValue)$")
 
+# Folders of datasets/sfdmu that a load, an extraction or a comparison writes to.
+RUNTIME = {"extractions", "reconcile", "test", "logs", "reports", "source", "target"}
+# Without a hook's GIT_DIR or GIT_INDEX_FILE, which would point git at another repository.
+NO_GIT_ENV = {name: value for name, value in os.environ.items() if not name.startswith("GIT_")}
 FOLLOWS = "every converted amount is the USD amount x the rate, rounded"  # a check of test_currency_prices.py
 
 
@@ -91,6 +95,35 @@ def suite(data, name):
     done = subprocess.run([sys.executable, f"tests/{name}.py"], cwd=data.parents[1], env=env, capture_output=True, text=True)
     failed = re.findall(r"^  \[FAIL\] (.*?) — ", done.stdout, re.M)
     return failed or ([done.returncode] if done.returncode else [])
+
+
+def plan_csvs(root):
+    """The CSVs under `root` that git tracks, so not what a load or an extraction left there.
+
+    Without git, or in a tree git does not track (an export), every CSV outside the folders those write to.
+    """
+    try:
+        done = subprocess.run(["git", "-C", str(root), "ls-files", "-z", "--", "*.csv"], env=NO_GIT_ENV, capture_output=True)
+        names = done.stdout.decode().split("\0")[:-1] if done.returncode == 0 else []
+    except OSError:
+        names = []
+    if not names:
+        names = [p.relative_to(root).as_posix() for p in root.rglob("*.csv")]
+        names = [name for name in names if not RUNTIME & set(name.split("/"))]
+    return [name for name in names if (root / name).is_file()]
+
+
+def amount_files(root):
+    """The files under `root` with an amount in a currency other than USD, outside the Japanese set."""
+    found = set()
+    for name in plan_csvs(root):
+        for row in () if name.startswith("qb/ja/") else rows(root / name):
+            iso = row.get("CurrencyIsoCode") or row.get("RateUnitOfMeasure.UnitCode") or row.get("RateUnitOfMeasure.Name")
+            if iso in CONVERTED and row.get("AdjustmentType") != "Percentage" and any(
+                    re.match(r"-?[\d.]+$", value or "") and MONEY.search(field) for field, value in row.items() if field):
+                found.add(name)
+                break
+    return found
 
 
 with tempfile.TemporaryDirectory() as tmp:
@@ -220,18 +253,26 @@ with tempfile.TemporaryDirectory() as tmp:
           ((None, 1), {f"{QB}/CurrencyType.csv"}))
 
 print("No file with a converted amount is left out")
-found = set()
-for path in DATA.rglob("*.csv"):
-    name = path.relative_to(DATA).as_posix()
-    if name.startswith("qb/ja/") or {"logs", "reports", "source", "target"} & set(path.parts):
-        continue
-    for row in rows(path):
-        iso = row.get("CurrencyIsoCode") or row.get("RateUnitOfMeasure.UnitCode") or row.get("RateUnitOfMeasure.Name")
-        if iso in CONVERTED and row.get("AdjustmentType") != "Percentage" and any(
-                re.match(r"-?[\d.]+$", value or "") and MONEY.search(field) for field, value in row.items() if field):
-            found.add(name)
-            break
-check("the files with amounts in other currencies are the ones the refresh writes", found, AMOUNT_FILES)
+check("the files with amounts in other currencies are the ones the refresh writes", amount_files(DATA), AMOUNT_FILES)
+with tempfile.TemporaryDirectory() as tmp:
+    data = copy_repo(tmp)
+    before = amount_files(data)  # with any untracked file that a plan folder of this checkout holds
+    # What an extraction leaves behind; git ignores that folder.
+    for folder in ("extractions/q3-pricing/2026-01-01T000000", "extractions/q3-pricing/2026-01-01T000000/processed"):
+        (data / folder).mkdir(parents=True)
+        shutil.copyfile(data / Q3 / "PricebookEntry.csv", data / folder / "PricebookEntry.csv")
+    check("without git, extraction output is not a plan file", amount_files(data), before)
+    if shutil.which("git"):
+        def git(*command):
+            subprocess.run(["git", "-C", str(data), *command], env=NO_GIT_ENV, check=True, capture_output=True)
+
+        extra = f"{Q3}/Extra.csv"
+        shutil.copyfile(data / Q3 / "PricebookEntry.csv", data / extra)
+        git("init", "-q")
+        git("add", "-f", "--", *plan_csvs(DATA))
+        check("with git, no untracked file is one", amount_files(data), AMOUNT_FILES)
+        git("add", "-f", "--", extra)
+        check("a tracked file that the refresh does not write is found", amount_files(data) - AMOUNT_FILES, {extra})
 
 print("No flow runs a rate task")
 config = (REPO / "cumulusci.yml").read_text(encoding="utf-8")
