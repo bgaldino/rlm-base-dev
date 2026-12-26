@@ -198,6 +198,10 @@ flow = re.search(r"^  prepare_billing:\n(.*?)(?=^  \w+:|\Z)", (REPO / "cumulusci
 order = re.findall(r"^        task: (\w+)", flow.group(1), re.M)
 wanted = ["insert_billing_data", "insert_mfg_billing_data", "validate_billing_structure", "activate_billing_records"]
 check("prepare_billing: the loads, the policy check, then the activation", [s for s in order if s in wanted], wanted)
+condition = re.search(r"^        task: validate_billing_structure\n        when: (.*)$", flow.group(1), re.M).group(1)
+flag = "project_config.project__custom__"
+check("it runs wherever one of the two plans loads", condition,
+      f"{flag}billing and not {flag}refresh and ({flag}qb or {flag}mfg)")
 
 print("Account names")
 # The platform builds a ledger account's Name from its code and accounting name and ignores the Name it is

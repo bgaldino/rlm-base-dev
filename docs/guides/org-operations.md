@@ -442,7 +442,7 @@ cci task run insert_billing_data
 cci task run activate_ledger_rule_filters
 ```
 
-The `prepare_billing` flow deploys Billing Settings in five steps: a three-step cycle (steps 1, 12 and 13) that configures ID-based fields and triggers auto-creation of the default invoice preview and document templates, then two steps (13 and 14) that create and select the email template, which the cycle doesn't create:
+The `prepare_billing` flow deploys Billing Settings in five steps: a three-step cycle (steps 1, 12 and 13) that configures ID-based fields and triggers auto-creation of the default invoice preview and document templates, then two steps (14 and 15) that create and select the email template, which the cycle doesn't create:
 
 1. **Step 1** (`deploy_post_billing`): Enable billing toggles (`enableInvoiceEmailDelivery`, `enableInvoicePdfGeneration` = `true`) and set `billingContextDefinition`
 2. **Step 12** (`deploy_billing_id_settings`): Set context mapping, DPE definition names, and record IDs via XPath transforms; disable invoice toggles (`false`)
