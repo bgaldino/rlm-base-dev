@@ -43,22 +43,22 @@ options, no ``sf`` CLI, or no connection or sign-in to the org.
 Usage
 -----
     # who produces / consumes a variable — the safe-removal view
-    python scripts/expression_sets/trace_expression_set.py \
+    python3 "<skill_dir>/scripts/trace_expression_set.py" \
         --target-org rlm-base__beta \
         --developer-name RLM_DefaultPricingProcedure --variable NetUnitPrice
 
     # a step's full dependency closure with scopes — what export_expression_set_overlay uses
-    python scripts/expression_sets/trace_expression_set.py \
+    python3 "<skill_dir>/scripts/trace_expression_set.py" \
         --target-org rlm-base__beta \
         --developer-name RLM_DefaultPricingProcedure --step "Apply Discount"
 
     # reverse: every step that references a field/token
-    python scripts/expression_sets/trace_expression_set.py \
+    python3 "<skill_dir>/scripts/trace_expression_set.py" \
         --target-org rlm-base__beta \
         --developer-name RLM_DefaultPricingProcedure --field RLM_RampMode__c
 
     # orphans: consumed-with-no-producer (removal danger), dead outputs, undeclared __c
-    python scripts/expression_sets/trace_expression_set.py \
+    python3 "<skill_dir>/scripts/trace_expression_set.py" \
         --target-org rlm-base__beta \
         --developer-name RLM_DefaultPricingProcedure --orphans
 
@@ -68,7 +68,7 @@ Usage
     # boxes CONTAINING their children in sequenceNumber order). --step scopes deps
     # to one step's neighborhood; --labels titles step nodes with their readable
     # Tooling label; --out writes a .mmd file.
-    python scripts/expression_sets/trace_expression_set.py \
+    python3 "<skill_dir>/scripts/trace_expression_set.py" \
         --target-org rlm-base__beta \
         --developer-name RLM_DefaultPricingProcedure --mermaid deps --labels \
         --out /tmp/pricing.deps.mmd
@@ -83,30 +83,36 @@ import sys
 from pathlib import Path
 from typing import Optional
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from scripts.expression_sets._client import (  # noqa: E402
-    DEFAULT_API_VERSION,
-    ExpressionSetClientError,
-    eprint,
-    exit_code,
-)
-from scripts.expression_sets._client import Transport  # noqa: E402
-from scripts.expression_sets._graph import ExpressionSetGraph  # noqa: E402
-from scripts.expression_sets._guards import select_version  # noqa: E402
-from scripts.expression_sets._options import OneOrg  # noqa: E402
-from scripts.expression_sets._resolve import (  # noqa: E402
-    ResolveError,
-    resolve_definition_id_by_es_id,
-    resolve_expression_set_id,
-    resolve_target_row,
-)
-from scripts.expression_sets._tooling import (  # noqa: E402
-    ToolingError,
-    fetch_metadata,
-    resolve_esdv,
-    step_labels,
-)
-from scripts.expression_sets.export_expression_set import fetch_definition  # noqa: E402
+HERE = Path(__file__).resolve().parent
+sys.path[:0] = [str(HERE), str(HERE / "_shared")]
+_no_bytecode = sys.dont_write_bytecode
+sys.dont_write_bytecode = True  # a run leaves no __pycache__ in the skill's folder
+try:
+    from expression_sets._client import (  # noqa: E402
+        DEFAULT_API_VERSION,
+        ExpressionSetClientError,
+        eprint,
+        exit_code,
+    )
+    from expression_sets._client import Transport  # noqa: E402
+    from expression_sets._graph import ExpressionSetGraph  # noqa: E402
+    from expression_sets._guards import select_version  # noqa: E402
+    from expression_sets._options import OneOrg  # noqa: E402
+    from expression_sets._resolve import (  # noqa: E402
+        ResolveError,
+        resolve_definition_id_by_es_id,
+        resolve_expression_set_id,
+        resolve_target_row,
+    )
+    from expression_sets._tooling import (  # noqa: E402
+        ToolingError,
+        fetch_metadata,
+        resolve_esdv,
+        step_labels,
+    )
+    from export_expression_set import fetch_definition  # noqa: E402
+finally:
+    sys.dont_write_bytecode = _no_bytecode
 
 # Removal note operationalizing the skill's "structural, not functional" warning.
 _REMOVAL_NOTE = (

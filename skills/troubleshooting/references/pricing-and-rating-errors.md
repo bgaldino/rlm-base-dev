@@ -70,7 +70,7 @@ cci task run manage_decision_tables -o operation deactivate -o developer_names "
 
 **Cause:** Concurrent access to expression set version records.
 
-**Fix:** Automatic — both the CCI tasks and the `scripts/expression_sets/` toolkit
+**Fix:** Automatic — both the CCI tasks and the `skills/expression-sets/scripts/` toolkit
 retry their field-set PATCHes (`IsActive`, `ResourceInitializationType`) up to 4
 attempts, waiting 2, 4 and 6 seconds, whenever the error mentions
 `UNABLE_TO_LOCK_ROW`. If it still fails, wait and retry manually.

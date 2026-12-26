@@ -20,7 +20,7 @@
   (the repo reads `IsActive`, not a Tooling `Status`). The version you meant to ship exists and the one
   meant to run has `IsActive` true. Its steps
   and parameters are not in this query: run
-  `python scripts/expression_sets/describe_expression_set.py --target-org <sf_alias_or_username> --developer-name <procedure> --params`
+  `python3 skills/expression-sets/scripts/describe_expression_set.py --target-org <sf_alias_or_username> --developer-name <procedure> --params`
   and compare the step order and lookup parameters with the metadata you deployed.
 - **Procedure plan overlay** (`apply_procedure_plan_overlay`). Wait for: none; the task reactivates
   the version in its `finally` block, so read after it exits. Query

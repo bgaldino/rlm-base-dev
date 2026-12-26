@@ -53,22 +53,22 @@ the org. A connection or sign-in lost after a write was sent gives 1.
 Usage
 -----
     # preview auto-derived labels for the run-on (drift) steps
-    python scripts/expression_sets/relabel_expression_set.py \
+    python3 "<skill_dir>/scripts/relabel_expression_set.py" \
         --target-org rlm-base__beta --expression-set RLM_MyClone --auto
 
     # restore labels straight from the shipped procedure's source-controlled metadata
-    python scripts/expression_sets/relabel_expression_set.py \
+    python3 "<skill_dir>/scripts/relabel_expression_set.py" \
         --target-org rlm-base__beta --expression-set RLM_MyClone \
         --from-metadata force-app/main/default/expressionSetDefinition/\
 RLM_DefaultPricingProcedure.expressionSetDefinition-meta.xml --confirm
 
     # apply an explicit label map
-    python scripts/expression_sets/relabel_expression_set.py \
+    python3 "<skill_dir>/scripts/relabel_expression_set.py" \
         --target-org rlm-base__beta --expression-set RLM_MyClone \
         --labels-file /tmp/labels.json --confirm
 
     # one-off inline override
-    python scripts/expression_sets/relabel_expression_set.py \
+    python3 "<skill_dir>/scripts/relabel_expression_set.py" \
         --target-org rlm-base__beta --expression-set RLM_MyClone \
         --set Applyheaderpriceoverride="Apply Header Price Override" --confirm
 """
@@ -78,37 +78,43 @@ import json
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from scripts.expression_sets._client import (  # noqa: E402
-    DEFAULT_API_VERSION,
-    ExpressionSetClientError,
-    Transport,
-    eprint,
-    exit_code,
-    soql_literal,
-)
-from scripts.expression_sets._guards import (  # noqa: E402
-    NO_ACTIVATION_CLI,
-    VERSION_FIELDS,
-    null_rank_reactivation_refusal,
-)
-from scripts.expression_sets._lifecycle import LifecycleEngine, LifecycleError  # noqa: E402
-from scripts.expression_sets._options import OneOrg  # noqa: E402
-from scripts.expression_sets._resolve import (  # noqa: E402
-    ResolveError,
-    resolve_definition_id,
-    resolve_expression_set_id,
-    resolve_version_by_es_id,
-)
-from scripts.expression_sets._tooling import (  # noqa: E402
-    ToolingError,
-    derive_labels,
-    fetch_metadata,
-    labels_from_metadata_xml,
-    relabel_version,
-    resolve_esdv,
-    step_labels,
-)
+HERE = Path(__file__).resolve().parent
+sys.path[:0] = [str(HERE), str(HERE / "_shared")]
+_no_bytecode = sys.dont_write_bytecode
+sys.dont_write_bytecode = True  # a run leaves no __pycache__ in the skill's folder
+try:
+    from expression_sets._client import (  # noqa: E402
+        DEFAULT_API_VERSION,
+        ExpressionSetClientError,
+        Transport,
+        eprint,
+        exit_code,
+        soql_literal,
+    )
+    from expression_sets._guards import (  # noqa: E402
+        NO_ACTIVATION_CLI,
+        VERSION_FIELDS,
+        null_rank_reactivation_refusal,
+    )
+    from expression_sets._lifecycle import LifecycleEngine, LifecycleError  # noqa: E402
+    from expression_sets._options import OneOrg  # noqa: E402
+    from expression_sets._resolve import (  # noqa: E402
+        ResolveError,
+        resolve_definition_id,
+        resolve_expression_set_id,
+        resolve_version_by_es_id,
+    )
+    from expression_sets._tooling import (  # noqa: E402
+        ToolingError,
+        derive_labels,
+        fetch_metadata,
+        labels_from_metadata_xml,
+        relabel_version,
+        resolve_esdv,
+        step_labels,
+    )
+finally:
+    sys.dont_write_bytecode = _no_bytecode
 
 
 def _parse_set(pairs):

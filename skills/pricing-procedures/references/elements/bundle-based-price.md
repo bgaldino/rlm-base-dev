@@ -138,7 +138,7 @@ ListGroup `Applybundlebasedadjustments` after an `AdvancedListFilter` at seq 1
 | `RLM_Revenue_Management_Recalc_Procedure` | 13 | same name |
 | `RLM_PRM_DISTI_Pricing_Procedure` | 17 | same name |
 
-Snapshot only. Discover: `python scripts/expression_sets/describe_expression_set.py --target-org <sf_alias> --developer-name <name> --params`
+Snapshot only. Discover: `python3 skills/expression-sets/scripts/describe_expression_set.py --target-org <sf_alias> --developer-name <name> --params`
 
 ## Verify
 Simulate a component line with root/parent set (Help example: Printer Bundle under

@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Pure version guards shared by the toolkit CLIs and the CCI expression-set tasks.
 
-Stdlib only, no I/O and no CumulusCI import: ``tasks/rlm_expression_set_connect.py``
-imports this module, so it must import nothing the toolkit's plain Python lacks.
+Stdlib only and no CumulusCI import: two CCI tasks import this module, so it must
+import nothing the toolkit's plain Python lacks.
 
 Two facts drive these guards (todo packs 172 and 175):
 
@@ -38,7 +38,9 @@ Two facts drive these guards (todo packs 172 and 175):
   the same one; :func:`version_name_collision_refusal` refuses the latter.
 """
 
+import shlex
 from datetime import datetime, timezone
+from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 # The ExpressionSetVersion fields executing_version and import_target_refusal read.
@@ -230,6 +232,14 @@ NO_ACTIVATION_CCI_IMPORT = ("run with -o activate_after_import false, which leav
                             "version inactive")
 
 
+def script_path(name: str) -> str:
+    """The toolkit's command ``name`` as a shell takes it: from the current folder when it lies below it, else in full.
+
+    Built from where the skill is, so a printed command also runs when the skill is installed without the repository."""
+    path, here = Path(__file__).resolve().parents[1] / name, Path.cwd().resolve()
+    return shlex.quote(str(path.relative_to(here) if here in path.parents else path))
+
+
 # Printed remedies follow one rule: a command is printed only when every value in it
 # is known, valid for the org it names, and safe to run; otherwise the step is
 # described in words.
@@ -246,7 +256,7 @@ def _activate_cmd(esv: Dict[str, Any], flag: str, target_org: Optional[str] = No
     if not (target_org and es_api_name and esv.get("ApiName")):
         return (f"{action} {version} with activate_expression_set.py --{action} "
                 "--no-cascade")
-    return ("python scripts/expression_sets/activate_expression_set.py --target-org "
+    return (f"python3 {script_path('activate_expression_set.py')} --target-org "
             f"{target_org} --expression-set {es_api_name} --version {esv['ApiName']} "
             f"{flag} --confirm")
 
@@ -266,7 +276,7 @@ def relabel_command(labels_path: Optional[str] = None, *,
     if not (target_org and es_api_name):
         return None
     source = f"--labels-file {labels_path}" if labels_path else "--auto"
-    return ("python scripts/expression_sets/relabel_expression_set.py --target-org "
+    return (f"python3 {script_path('relabel_expression_set.py')} --target-org "
             f"{target_org} --expression-set {es_api_name} "
             + (f"--version {version_api_name} " if version_api_name else "")
             + f"{source} " + ("--no-activate " if no_activate else "")
@@ -392,7 +402,7 @@ def import_target_refusal(
     rows = version_rows(versions)
     alternatives = (
         "Nothing was written. To change a step formula, use "
-        "scripts/expression_sets/set_step_formula.py, which edits one version (the "
+        f"{script_path('set_step_formula.py')}, which edits one version (the "
         "executing one by default, or --version-api-name). To replace the whole "
         "graph, import it as a new expression set (change the top-level apiName and "
         "name and the version apiName)."
@@ -486,7 +496,7 @@ def other_active_versions_refusal(
         "call's effective date, so a version that does not execute today can still "
         "price backdated or future-dated calls; check its date window before turning "
         "it off. Or change one step formula with "
-        "scripts/expression_sets/set_step_formula.py, which edits only that version."
+        f"{script_path('set_step_formula.py')}, which edits only that version."
     )
 
 
@@ -552,5 +562,5 @@ def version_name_collision_refusal(
         f"GET returns ({MEASURED_1125}) and a deploy over an active version is refused, "
         "so on "
         "an existing set change one version's step formula with "
-        "scripts/expression_sets/set_step_formula.py, which edits only that version."
+        f"{script_path('set_step_formula.py')}, which edits only that version."
     )

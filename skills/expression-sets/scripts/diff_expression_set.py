@@ -32,17 +32,17 @@ no ``sf`` CLI, or no connection or sign-in to the org.
 Usage
 -----
     # org vs org (same developer name in two orgs)
-    python scripts/expression_sets/diff_expression_set.py \
+    python3 "<skill_dir>/scripts/diff_expression_set.py" \
         --developer-name RLM_DefaultPricingProcedure \
         --target-org rlm-base__A --right-org rlm-base__B
 
     # live org vs an exported snapshot
-    python scripts/expression_sets/diff_expression_set.py \
+    python3 "<skill_dir>/scripts/diff_expression_set.py" \
         --developer-name RLM_DefaultPricingProcedure \
         --target-org rlm-base__beta --right-file /tmp/pricing.json
 
     # two files
-    python scripts/expression_sets/diff_expression_set.py \
+    python3 "<skill_dir>/scripts/diff_expression_set.py" \
         --left-file /tmp/before.json --right-file /tmp/after.json
 """
 
@@ -52,22 +52,28 @@ import sys
 from pathlib import Path
 from typing import Dict, List, Optional
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from scripts.expression_sets._client import (  # noqa: E402
-    DEFAULT_API_VERSION,
-    ExpressionSetClientError,
-    eprint,
-    exit_code,
-)
-from scripts.expression_sets._guards import select_version  # noqa: E402
-from scripts.expression_sets._options import OneOrg  # noqa: E402
-from scripts.expression_sets._payload import unescape_value  # noqa: E402
-from scripts.expression_sets._resolve import (  # noqa: E402
-    ResolveError,
-    resolve_expression_set_id,
-    resolve_target_row,
-)
-from scripts.expression_sets.export_expression_set import fetch_definition  # noqa: E402
+HERE = Path(__file__).resolve().parent
+sys.path[:0] = [str(HERE), str(HERE / "_shared")]
+_no_bytecode = sys.dont_write_bytecode
+sys.dont_write_bytecode = True  # a run leaves no __pycache__ in the skill's folder
+try:
+    from expression_sets._client import (  # noqa: E402
+        DEFAULT_API_VERSION,
+        ExpressionSetClientError,
+        eprint,
+        exit_code,
+    )
+    from expression_sets._guards import select_version  # noqa: E402
+    from expression_sets._options import OneOrg  # noqa: E402
+    from expression_sets._payload import unescape_value  # noqa: E402
+    from expression_sets._resolve import (  # noqa: E402
+        ResolveError,
+        resolve_expression_set_id,
+        resolve_target_row,
+    )
+    from export_expression_set import fetch_definition  # noqa: E402
+finally:
+    sys.dont_write_bytecode = _no_bytecode
 
 # Step fields whose change is noise, not signal.
 _IGNORE_STEP_FIELDS = {"id"}

@@ -20,7 +20,7 @@ REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, REPO_ROOT)
 TASK_COPY = os.path.join(REPO_ROOT, "tasks/expression_set_schema.py")
 # The toolkit's copy of it. The comparison reads both as files: if one moves, it needs only the new path here.
-TOOLKIT_COPY = os.path.join(REPO_ROOT, "scripts/expression_sets/_schema.py")
+TOOLKIT_COPY = os.path.join(REPO_ROOT, "skills/expression-sets/scripts/expression_sets/_schema.py")
 from _harness import Harness  # noqa: E402  (tests/ is on sys.path when run directly)
 
 from tasks.expression_set_schema import (  # noqa: E402
@@ -1919,7 +1919,7 @@ def test_overlay_removevariables_rejects_bad_shape():
 def test_overlay_content_conflict_and_readback():
     from copy import deepcopy
     from tasks.expression_set_schema import overlay_step_content_errors
-    from scripts.expression_sets._schema import overlay_step_content_errors as vendored
+    from expression_sets._schema import overlay_step_content_errors as vendored
     task = _OverlayApplier()
     step = {"name": "S", "sequenceNumber": 1, "customElement": {"parameters": [
         {"name": "formula", "type": "Formula", "value": "1"}]}}
@@ -2719,7 +2719,7 @@ def test_failed_mutation_skips_label_restore():
 
 
 def test_overlay_labels_validation_parity():
-    from scripts.expression_sets._schema import validate_overlay as toolkit_validate
+    from expression_sets._schema import validate_overlay as toolkit_validate
     for labels, valid in (
         (None, True), ({}, True), ({"StepA": "Readable label"}, True),
         (["StepA"], False), ({"StepA": 123}, False),
@@ -2731,7 +2731,7 @@ def test_overlay_labels_validation_parity():
 
 
 def test_overlay_step_label_validation_parity():
-    from scripts.expression_sets._schema import validate_overlay as toolkit_validate
+    from expression_sets._schema import validate_overlay as toolkit_validate
     for operation in ("addSteps", "updateSteps"):
         for label, valid in (("Readable label", True), (123, False), (None, False)):
             for validate in (validate_overlay, toolkit_validate):
@@ -2763,8 +2763,8 @@ def test_overlay_labels_merge_top_level_and_per_step():
 
 
 def test_update_step_overlay_metadata_and_change_counts():
-    from scripts.expression_sets._overlay import overlay_labels, update_steps
-    from scripts.expression_sets._schema import validate_overlay as toolkit_validate
+    from expression_sets._overlay import overlay_labels, update_steps
+    from expression_sets._schema import validate_overlay as toolkit_validate
     task = _OverlayApplier()
     update = {"name": "A", "label": "Readable A", "formula": "2"}
     for apply in (task._update_steps, lambda steps, changes: update_steps(steps, changes)):
@@ -2788,7 +2788,7 @@ def test_update_step_overlay_metadata_and_change_counts():
 
 def test_empty_value_comparison_is_description_only():
     from tasks.expression_set_schema import step_content_differences as task_differences
-    from scripts.expression_sets._schema import step_content_differences as toolkit_differences
+    from expression_sets._schema import step_content_differences as toolkit_differences
     for compare in (task_differences, toolkit_differences):
         check("empty description may read back as null",
               not compare({"description": ""}, {"description": None}))
@@ -2852,7 +2852,7 @@ def test_every_connect_patch_goes_through_label_preservation():
 
 def test_build_schema_logging_keeps_actionable_warnings():
     from unittest.mock import Mock
-    from scripts.expression_sets._schema import validate_definition as standalone
+    from expression_sets._schema import validate_definition as standalone
 
     definition = json.loads(json.dumps(MINIMAL_PRICING_DEF))
     definition["id"] = "server-id"
@@ -3090,7 +3090,7 @@ def test_both_copies_hold_the_same_code():
 def test_group_rules_match_the_org():
     """Nine overlays that were applied to an org (264, API 68.0) with the validation off, by the letters of
     the measurement. The expected result is the org's; after every refusal the version was left inactive."""
-    import scripts.expression_sets._schema as toolkit_copy
+    import expression_sets._schema as toolkit_copy
     import tasks.expression_set_schema as task_copy
 
     def step(name, kind="BusinessKnowledgeModel", parent=None, number=1):

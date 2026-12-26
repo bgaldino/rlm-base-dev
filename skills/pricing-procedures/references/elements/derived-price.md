@@ -155,7 +155,7 @@ select Include in Output.
 | RLM_DefaultPricingProcedure | none | **Omitted by owner decision**; the 264 template includes it. The default procedure still maps `IsDerived` and filters on `DerivedPricingAttribute`. |
 
 Snapshot. Discover with
-`python scripts/expression_sets/describe_expression_set.py --target-org <sf_alias> --developer-name <name> --params`
+`python3 skills/expression-sets/scripts/describe_expression_set.py --target-org <sf_alias> --developer-name <name> --params`
 
 ## Verify
 

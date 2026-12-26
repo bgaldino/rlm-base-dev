@@ -193,7 +193,7 @@ Elided skeleton; full parameter set in the Configuration table. Literal vs Param
 
 `RLM_Price_Distribution_Procedure` has no Price Revision step. [Repo, checked against the XML]
 
-Snapshot. Discover: `python scripts/expression_sets/describe_expression_set.py --target-org <sf_alias> --developer-name <name> --params`
+Snapshot. Discover: `python3 skills/expression-sets/scripts/describe_expression_set.py --target-org <sf_alias> --developer-name <name> --params`
 
 ## Verify
 - Builder Simulate with Index Rate in range; price waterfall shows a Price Revision entry. [Help]
@@ -205,14 +205,14 @@ Snapshot. Discover: `python scripts/expression_sets/describe_expression_set.py -
 #    template default, but an org may run a different one. Never assume the name.
 #    --versions is REQUIRED to mark the active version ([ACTIVE]); without it the tool
 #    prints set names only and can't tell active from draft.
-python scripts/expression_sets/list_expression_sets.py --target-org <sf_alias> \
+python3 skills/expression-sets/scripts/list_expression_sets.py --target-org <sf_alias> \
     --type PricingProcedure --versions
 # Is compound enabled, and what feeds the rate? Inspect the SELECTED procedure for a ramp-path
 # PriceRevision BKM (the ramp branch is "Applyupliftstoramped...") and read IsCompoundUpliftEnabled
 # + its Rate input. The tracked RLM_DefaultPricingProcedure ships one there
 # (IsCompoundUpliftEnabled=true); an ABSENT ramp-path PriceRevision is the signal that compound
 # uplift is not configured on that procedure (e.g. a custom procedure that predates the migration).
-python scripts/expression_sets/describe_expression_set.py --target-org <sf_alias> \
+python3 skills/expression-sets/scripts/describe_expression_set.py --target-org <sf_alias> \
     --developer-name <PRICING_PROCEDURE> --params
 
 # Do live compound ramps exist? (any Compound row = yes)

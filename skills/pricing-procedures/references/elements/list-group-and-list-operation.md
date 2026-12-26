@@ -100,7 +100,7 @@ Overlay JSON (Connect): the same, with `advancedCondition` as an object and `pla
 | RLM_DefaultPricingProcedure | `Setpricingdateforlineswithcontractpricing` | `IsContracted` true and `PricingDate IsNull` |
 | RLM_DefaultPricingProcedure | `ApplyHeaderPriceOverride`, `ApplyPercentageBasedHeaderDiscount` | header discount branches |
 
-Snapshot; refresh with `python scripts/expression_sets/describe_expression_set.py --target-org <sf_alias> --developer-name <name> --params`.
+Snapshot; refresh with `python3 skills/expression-sets/scripts/describe_expression_set.py --target-org <sf_alias> --developer-name <name> --params`.
 
 ## Verify
 - Simulate with a line that matches and one that does not; the waterfall shows the group's children only for the match [Help].

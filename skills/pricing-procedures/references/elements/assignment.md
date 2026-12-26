@@ -81,7 +81,7 @@ The JSON is XML-escaped inside `<value>`; in Connect JSON it is a normal string 
 
 41 `AssignmentElement` steps in the shipped XML: Default 18, PRM distributor 10, Price Distribution 3, Recalc 10. Most are seq 2 under a List Group/filter parent; the top-level ones (no parent) are noted above.
 
-Snapshot; refresh with `python scripts/expression_sets/describe_expression_set.py --target-org <sf_alias> --developer-name <name> --params`.
+Snapshot; refresh with `python3 skills/expression-sets/scripts/describe_expression_set.py --target-org <sf_alias> --developer-name <name> --params`.
 
 ## Verify
 - Simulate and read the JSON output: the output tag shows the assigned value; the waterfall shows the downstream element using it [Help].

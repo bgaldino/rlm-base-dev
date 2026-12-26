@@ -42,12 +42,12 @@ version that it switches are left for a later relabel, which a line on stderr sa
 Usage
 -----
     # preview the merge (no mutation)
-    python scripts/expression_sets/apply_expression_set_overlay.py \
+    python3 "<skill_dir>/scripts/apply_expression_set_overlay.py" \
         --target-org rlm-base__beta \
         --expression-set RLM_MyClone --overlay /tmp/add_step.overlay.json
 
     # apply
-    python scripts/expression_sets/apply_expression_set_overlay.py \
+    python3 "<skill_dir>/scripts/apply_expression_set_overlay.py" \
         --target-org rlm-base__beta \
         --expression-set RLM_MyClone --overlay /tmp/add_step.overlay.json --confirm
 """
@@ -57,48 +57,54 @@ import json
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from scripts.expression_sets._client import (  # noqa: E402
-    DEFAULT_API_VERSION,
-    ExpressionSetClientError,
-    Transport,
-    eprint,
-    exit_code,
-)
-from scripts.expression_sets._guards import (  # noqa: E402
-    NO_ACTIVATION_CLI,
-    null_rank_reactivation_refusal,
-    other_active_versions_refusal,
-    version_name_collision_refusal,
-)
-from scripts.expression_sets._lifecycle import LifecycleEngine, LifecycleError  # noqa: E402
-from scripts.expression_sets._overlay import (  # noqa: E402
-    OverlayError,
-    apply_overlay,
-    overlay_labels,
-    find_version,
-)
-from scripts.expression_sets._options import OneOrg  # noqa: E402
-from scripts.expression_sets._payload import (  # noqa: E402
-    normalize_html_entities,
-    strip_readonly_fields,
-)
-from scripts.expression_sets._resolve import (  # noqa: E402
-    ResolveError,
-    resolve_definition_id,
-    resolve_expression_set_id,
-    resolve_version_by_es_id,
-    list_versions,
-)
-from scripts.expression_sets._schema import (  # noqa: E402
-    validate_definition,
-    overlay_step_content_errors,
-    validate_overlay_against_definition,
-)
-from scripts.expression_sets._tooling import (  # noqa: E402
-    capture_version_labels,
-    restore_version_labels,
-)
+HERE = Path(__file__).resolve().parent
+sys.path[:0] = [str(HERE), str(HERE / "_shared")]
+_no_bytecode = sys.dont_write_bytecode
+sys.dont_write_bytecode = True  # a run leaves no __pycache__ in the skill's folder
+try:
+    from expression_sets._client import (  # noqa: E402
+        DEFAULT_API_VERSION,
+        ExpressionSetClientError,
+        Transport,
+        eprint,
+        exit_code,
+    )
+    from expression_sets._guards import (  # noqa: E402
+        NO_ACTIVATION_CLI,
+        null_rank_reactivation_refusal,
+        other_active_versions_refusal,
+        version_name_collision_refusal,
+    )
+    from expression_sets._lifecycle import LifecycleEngine, LifecycleError  # noqa: E402
+    from expression_sets._overlay import (  # noqa: E402
+        OverlayError,
+        apply_overlay,
+        overlay_labels,
+        find_version,
+    )
+    from expression_sets._options import OneOrg  # noqa: E402
+    from expression_sets._payload import (  # noqa: E402
+        normalize_html_entities,
+        strip_readonly_fields,
+    )
+    from expression_sets._resolve import (  # noqa: E402
+        ResolveError,
+        resolve_definition_id,
+        resolve_expression_set_id,
+        resolve_version_by_es_id,
+        list_versions,
+    )
+    from expression_sets._schema import (  # noqa: E402
+        validate_definition,
+        overlay_step_content_errors,
+        validate_overlay_against_definition,
+    )
+    from expression_sets._tooling import (  # noqa: E402
+        capture_version_labels,
+        restore_version_labels,
+    )
+finally:
+    sys.dont_write_bytecode = _no_bytecode
 
 
 def _report(result, label):

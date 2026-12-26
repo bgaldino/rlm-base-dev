@@ -7,7 +7,7 @@ exposed standalone via ``scripts/ai/validate_expression_set.py``. Catches
 malformed payloads *before* they reach the org, where the Connect PATCH/POST
 handler can swallow real errors into opaque gacks.
 
-``scripts/expression_sets/_schema.py`` is a copy of this module: make every
+``skills/expression-sets/scripts/expression_sets/_schema.py`` is a copy of this module: make every
 change in both files. ``tests/test_expression_set_schema.py`` compares them.
 
 Two entry points:

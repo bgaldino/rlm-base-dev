@@ -37,7 +37,7 @@ Release 262 dev-guide/Help snapshots (not re-checked against 264):
 >    "deployed" artifact either: `ExpressionSetDefinitionVersion.ConstraintModel` is the
 >    field `import_cml` writes, so reading it back only confirms the upload. Verify by
 >    exercising the configurator.
-> 2. **The activation tooling differs.** `scripts/expression_sets/activate_expression_set.py`
+> 2. **The activation tooling differs.** `skills/expression-sets/scripts/activate_expression_set.py`
 >    and the Connect deactivate→PATCH→reactivate cycle are for step-graph sets.
 >    Constraint models go through `manage_expression_sets` + `import_cml`.
 >    `manage_expression_sets` activates and deactivates a constraint model through

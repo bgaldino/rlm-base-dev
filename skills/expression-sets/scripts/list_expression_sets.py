@@ -20,16 +20,16 @@ sign-in to the org.
 Usage
 -----
     # every expression set, grouped by interfaceSourceType
-    python scripts/expression_sets/list_expression_sets.py \
+    python3 "<skill_dir>/scripts/list_expression_sets.py" \
         --target-org rlm-base__beta
 
     # one set, with its full version list (active first)
-    python scripts/expression_sets/list_expression_sets.py \
+    python3 "<skill_dir>/scripts/list_expression_sets.py" \
         --target-org rlm-base__beta \
         --developer-name RLM_DefaultPricingProcedure --versions
 
     # only pricing procedures, as JSON
-    python scripts/expression_sets/list_expression_sets.py \
+    python3 "<skill_dir>/scripts/list_expression_sets.py" \
         --target-org rlm-base__beta \
         --type PricingProcedure --json
 """
@@ -39,18 +39,24 @@ import json
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from scripts.expression_sets._client import (  # noqa: E402
-    DEFAULT_API_VERSION,
-    ExpressionSetClientError,
-    eprint,
-    exit_code,
-)
-from scripts.expression_sets._options import OneOrg  # noqa: E402
-from scripts.expression_sets._resolve import (  # noqa: E402
-    list_expression_sets,
-    list_versions,
-)
+HERE = Path(__file__).resolve().parent
+sys.path[:0] = [str(HERE), str(HERE / "_shared")]
+_no_bytecode = sys.dont_write_bytecode
+sys.dont_write_bytecode = True  # a run leaves no __pycache__ in the skill's folder
+try:
+    from expression_sets._client import (  # noqa: E402
+        DEFAULT_API_VERSION,
+        ExpressionSetClientError,
+        eprint,
+        exit_code,
+    )
+    from expression_sets._options import OneOrg  # noqa: E402
+    from expression_sets._resolve import (  # noqa: E402
+        list_expression_sets,
+        list_versions,
+    )
+finally:
+    sys.dont_write_bytecode = _no_bytecode
 
 
 def _print_grouped(rows):

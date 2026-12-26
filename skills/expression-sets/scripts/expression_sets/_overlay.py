@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Pure overlay-transformation logic for BRE Expression Sets.
 
-Part of the self-contained ``scripts/expression_sets/`` toolkit (imports nothing
+Part of the expression-sets skill's own toolkit (imports nothing
 from ``tasks/``). Transport-agnostic, dependency-free: the declarative
 step/variable merge that turns an overlay (``addSteps`` / ``removeSteps`` /
 ``updateSteps`` / ``reorderSteps`` / ``addVariables`` / ``removeVariables``) into

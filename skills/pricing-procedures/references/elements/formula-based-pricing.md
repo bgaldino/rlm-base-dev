@@ -97,7 +97,7 @@ Conventions: `stepType` is `BusinessKnowledgeModel` with `actionType` `FormulaBa
 
 Total 14 steps: Default 3, PRM distributor 8, Recalc 3 (counted from the XML). Parents are List Group/filter steps; sequence numbers are per parent (checked against the XML).
 
-Snapshot; refresh with `python scripts/expression_sets/describe_expression_set.py --target-org <sf_alias> --developer-name <name> --params`.
+Snapshot; refresh with `python3 skills/expression-sets/scripts/describe_expression_set.py --target-org <sf_alias> --developer-name <name> --params`.
 
 ## Verify
 - Builder Simulate: the price waterfall lists each formula and result [Help].

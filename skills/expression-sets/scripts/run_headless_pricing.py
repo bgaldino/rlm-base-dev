@@ -25,7 +25,7 @@ context attribute names (``Product``, ``PricebookEntry``, ``Quantity``,
 
 Auth is the ``sf`` CLI (``--target-org`` is the SF alias, never the CCI alias).
 
-    python scripts/expression_sets/run_headless_pricing.py --target-org <sf_alias> \
+    python3 "<skill_dir>/scripts/run_headless_pricing.py" --target-org <sf_alias> \
         --procedure <PricingProcedureApiName> --request lines.json \
         --pricebook <Pricebook2 Id> --currency USD --start-date 2026-11-26
 
@@ -46,16 +46,22 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from scripts.expression_sets._client import (  # noqa: E402
-    DEFAULT_API_VERSION,
-    ExpressionSetClientError,
-    Transport,
-    eprint,
-    exit_code,
-    soql_literal,
-)
-from scripts.expression_sets._options import OneOrg  # noqa: E402
+HERE = Path(__file__).resolve().parent
+sys.path[:0] = [str(HERE), str(HERE / "_shared")]
+_no_bytecode = sys.dont_write_bytecode
+sys.dont_write_bytecode = True  # a run leaves no __pycache__ in the skill's folder
+try:
+    from expression_sets._client import (  # noqa: E402
+        DEFAULT_API_VERSION,
+        ExpressionSetClientError,
+        Transport,
+        eprint,
+        exit_code,
+        soql_literal,
+    )
+    from expression_sets._options import OneOrg  # noqa: E402
+finally:
+    sys.dont_write_bytecode = _no_bytecode
 
 CONTEXT_DEFINITION = "RLM_SalesTransactionContext"
 MAPPING_TITLE = "quoteentitiesmapping"

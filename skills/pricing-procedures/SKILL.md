@@ -10,7 +10,7 @@ metadata:
   area: configuration
   title: "Pricing Procedures"
   router: "Configure pricing elements (Aggregate Price, discounts, Price Revision, DDS, …), element ordering, versions, activation and procedure plans"
-  version: "3.1.3"
+  version: "3.1.4"
   writes_org: "true"
   min_door: "knowledge"
   full_doors: "build"
@@ -100,7 +100,7 @@ limits apply, and how to verify it. Any AI agent can read it. Neighbouring skill
 | Configure or fix one element (fields, parameters, limits, errors) | Its file in [Element catalog](#element-catalog) |
 | Add, move or remove elements; any ordering error; stale or lagging values | [`procedure-anatomy-and-ordering.md`](references/procedure-anatomy-and-ordering.md) |
 | Which procedure is configured, Simulate/activate, versions, after a deploy, procedure plans, output resolution, tag mapping | [`operations-and-troubleshooting.md`](references/operations-and-troubleshooting.md) |
-| A price is wrong, missing or stale; which procedure actually executed; headless pricing, waterfall, logs, Apex hooks, limits | [`../pricing-debug/SKILL.md`](../pricing-debug/SKILL.md) |
+| A price is wrong, missing or stale; which procedure actually executed; headless pricing, waterfall, logs, Apex hooks, limits | [`pricing-debug`](../pricing-debug/SKILL.md) |
 | Prices shown while browsing products (Product Discovery) | [`discovery-procedures.md`](references/discovery-procedures.md) |
 
 ## <a name="discovery"></a>Discovery
@@ -109,15 +109,15 @@ Before you plan a change:
 
 ```bash
 # Every pricing procedure; --versions marks the [ACTIVE] one
-python scripts/expression_sets/list_expression_sets.py --target-org <sf_alias> \
+python3 skills/expression-sets/scripts/list_expression_sets.py --target-org <sf_alias> \
     --type PricingProcedure --versions
 
 # The step tree in execution order. Add --params only to read parameters (about 5x the output)
-python scripts/expression_sets/describe_expression_set.py --target-org <sf_alias> \
+python3 skills/expression-sets/scripts/describe_expression_set.py --target-org <sf_alias> \
     --developer-name <PRICING_PROCEDURE>
 
 # Who writes and who reads a tag
-python scripts/expression_sets/trace_expression_set.py --target-org <sf_alias> \
+python3 skills/expression-sets/scripts/trace_expression_set.py --target-org <sf_alias> \
     --developer-name <PRICING_PROCEDURE> --variable <Tag>
 ```
 
@@ -180,7 +180,7 @@ the element file's shape and keep counts and indexes consistent:
 5. **Simulate** with representative lines and read the JSON output for the element's
    output tags.
 6. **Activate** the version, or point Revenue Settings at the clone (that changes pricing
-   for every transaction in the org; note the old value to roll back). Don't activate the procedure plan as part of this: an active plan re-runs pricing (doubled
+   for every transaction in the org; note the old value to roll back). Don't activate the procedure plan here: an active plan re-runs pricing (doubled
    price revision or header discount) and truncates the waterfall [Repo]; see
    [operations](references/operations-and-troubleshooting.md) section 3.
 7. **Re-price a real quote** and query the persisted fields. Keep the clone and the quote.
@@ -232,19 +232,19 @@ read-back. Simulate reads the procedure; only a priced record proves what was st
   deploy or a record update [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build], and none for a
   Builder clone [inferred]; an overlay's or import's Connect reactivation is asynchronous, so use
   `expression-sets` -> **Org read-back**. Run
-  `python scripts/expression_sets/list_expression_sets.py --target-org <sf_alias_or_username> --developer-name <procedure> --versions`
-  and `python scripts/expression_sets/describe_expression_set.py --target-org <sf_alias_or_username> --developer-name <procedure> --params`.
+  `python3 skills/expression-sets/scripts/list_expression_sets.py --target-org <sf_alias_or_username> --developer-name <procedure> --versions`
+  and `python3 skills/expression-sets/scripts/describe_expression_set.py --target-org <sf_alias_or_username> --developer-name <procedure> --params`.
   The version you meant exists and the one meant to run is Active, and its step order and
-  lookup parameters equal the clone, overlay or metadata you applied. A version you meant to run that
+  lookup parameters equal the clone, overlay or metadata you applied. A version meant to run that
   deployed but is not the executing one is a failure; an Inactive N+1 deploy or a Draft version is not
-  meant to execute yet, so expect it inactive and the current version still active.
+  meant to execute yet: expect it inactive and the current version still active.
 - **Decision matrix rows** (`CalculationMatrixRow` inserts, then `CalculationMatrixVersion.IsEnabled = true`).
   Wait for: none; the DML is synchronous. Query
   `SELECT Id, IsEnabled, Rank FROM CalculationMatrixVersion WHERE CalculationMatrixId IN (SELECT Id FROM CalculationMatrix WHERE UniqueName = '<matrix>')`
   and `SELECT Name, InputData, OutputData FROM CalculationMatrixRow WHERE CalculationMatrixVersionId = '<id>'`
   with `sf data query --target-org <sf_alias_or_username>`: the intended version is enabled at the intended
   Rank and the rows equal what you wrote, value by value
-  ([`elements/decision-table-lookups.md`](references/elements/decision-table-lookups.md#writing-decision-matrix-rows)).
+  ([`decision-table-lookups.md`](references/elements/decision-table-lookups.md#writing-decision-matrix-rows)).
 - **Revenue Settings default procedure** (the Setup pill, `configure_revenue_settings`).
   Wait for: none. No headless query reads this value (*Operations* section 1), so read the
   Setup pill, or price one line and confirm the new step in its waterfall; otherwise label it

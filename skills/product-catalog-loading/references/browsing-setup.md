@@ -39,7 +39,7 @@ was not tried ([details](#after-any-of-these-changes)).
    ```
 
    The `UsageType` filter keeps out a pricing or category procedure with that label; only a Product Qualification procedure can be selected in Setup. With several
-   active versions, the highest `Rank` among those whose dates cover now runs, or the earliest created when none has a `Rank` [Repo: `scripts/expression_sets/README.md`]; check that it is yours.
+   active versions, the highest `Rank` among those whose dates cover now runs, or the earliest created when none has a `Rank` [Repo: `skills/expression-sets/references/toolkit-scripts.md`]; check that it is yours.
    The procedure must use the context definition selected on the settings page [Help: `ind.qocal_set_up_product_discovery`]: `prodDiscBrowseContextDefOrgValue` in the retrieve
    of step 2, `RLM_ProductDiscoveryContext` in this repo.
 2. **Save the current values** with the retrieve under [What a command can read back](#after-any-of-these-changes), so you can put every field you change back by repeating steps 3 to 5 with its saved value. Use a different

@@ -9,7 +9,8 @@ import sys
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
-sys.path[:0] = [str(REPO), str(REPO / "scripts"), str(REPO / "tests")]
+sys.path[:0] = [str(REPO), str(REPO / "scripts"), str(REPO / "tests"),
+                str(REPO / "skills" / "expression-sets" / "scripts")]
 
 import sf_rest as m  # noqa: E402
 from _harness import Harness  # noqa: E402
@@ -17,7 +18,7 @@ import audit_data_plans as audit  # noqa: E402
 import sfdmu_product_view as view  # noqa: E402
 from scripts.constraint_models import cml_tool as cml  # noqa: E402
 from scripts.decision_tables import _client as dt  # noqa: E402
-from scripts.expression_sets import _client as es  # noqa: E402
+from expression_sets import _client as es  # noqa: E402
 
 harness = Harness("sf_rest")
 check, equal = harness.check, harness.equal

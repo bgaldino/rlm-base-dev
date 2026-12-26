@@ -33,14 +33,14 @@ wrong options, no ``sf`` CLI, or no connection or sign-in to the org.
 Usage
 -----
     # slice one step into an overlay, placed after another step
-    python scripts/expression_sets/export_expression_set_overlay.py \
+    python3 "<skill_dir>/scripts/export_expression_set_overlay.py" \
         --target-org rlm-base__beta \
         --developer-name RLM_DefaultPricingProcedure \
         --step "Apply Discount" --after "Get List Price" \
         --out /tmp/apply_discount.overlay.json
 
     # slice several steps, keep source sequence, print to stdout
-    python scripts/expression_sets/export_expression_set_overlay.py \
+    python3 "<skill_dir>/scripts/export_expression_set_overlay.py" \
         --target-org rlm-base__beta \
         --developer-name RLM_DefaultPricingProcedure \
         --step "Step A" --step "Step B"
@@ -52,27 +52,33 @@ import sys
 from pathlib import Path
 from typing import Dict, List, Optional
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from scripts.expression_sets._client import (  # noqa: E402
-    DEFAULT_API_VERSION,
-    ExpressionSetClientError,
-    Transport,
-    eprint,
-    exit_code,
-)
-from scripts.expression_sets._graph import ExpressionSetGraph  # noqa: E402
-from scripts.expression_sets._guards import select_version  # noqa: E402
-from scripts.expression_sets._options import OneOrg  # noqa: E402
-from scripts.expression_sets._payload import unescape_value  # noqa: E402
-from scripts.expression_sets._resolve import (  # noqa: E402
-    ResolveError,
-    resolve_definition_id_by_es_id,
-    resolve_expression_set_id,
-    resolve_target_row,
-)
-from scripts.expression_sets._schema import validate_overlay  # noqa: E402
-from scripts.expression_sets._tooling import capture_labels  # noqa: E402
-from scripts.expression_sets.export_expression_set import fetch_definition  # noqa: E402
+HERE = Path(__file__).resolve().parent
+sys.path[:0] = [str(HERE), str(HERE / "_shared")]
+_no_bytecode = sys.dont_write_bytecode
+sys.dont_write_bytecode = True  # a run leaves no __pycache__ in the skill's folder
+try:
+    from expression_sets._client import (  # noqa: E402
+        DEFAULT_API_VERSION,
+        ExpressionSetClientError,
+        Transport,
+        eprint,
+        exit_code,
+    )
+    from expression_sets._graph import ExpressionSetGraph  # noqa: E402
+    from expression_sets._guards import select_version  # noqa: E402
+    from expression_sets._options import OneOrg  # noqa: E402
+    from expression_sets._payload import unescape_value  # noqa: E402
+    from expression_sets._resolve import (  # noqa: E402
+        ResolveError,
+        resolve_definition_id_by_es_id,
+        resolve_expression_set_id,
+        resolve_target_row,
+    )
+    from expression_sets._schema import validate_overlay  # noqa: E402
+    from expression_sets._tooling import capture_labels  # noqa: E402
+    from export_expression_set import fetch_definition  # noqa: E402
+finally:
+    sys.dont_write_bytecode = _no_bytecode
 
 
 def build_overlay(

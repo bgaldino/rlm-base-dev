@@ -9,12 +9,13 @@ CLI* alias, e.g. ``rlm-base__beta``, never the CCI alias).
 
 Runs without CumulusCI. This package imports **nothing** from ``tasks/``; the
 toolkit is its own program over the ``sf`` CLI, which it calls through
-``scripts/sf_rest.py``. The deactivate → mutate → recover state machine
-(``_engine``) and the version guards (``_guards``) are shared: the CCI task
-``tasks/rlm_expression_set_connect.py`` imports both (they are stdlib-only), so
-the two surfaces run the same lifecycle code. Everything else is separate; the
-validator is *vendored* here as ``_schema.py`` (a mirror of
-``tasks/expression_set_schema.py``) rather than imported.
+``_shared/sf_rest.py``. Two CCI tasks import modules of it, all of them
+stdlib-only: ``tasks/rlm_expression_set_connect.py`` the deactivate → mutate →
+recover state machine (``_engine``) and the version guards (``_guards``), so the
+two surfaces run the same lifecycle code; ``tasks/rlm_deploy_expression_sets.py``
+``_guards``, ``_overlay`` and ``_schema``. Everything else is separate. The
+Connect tasks validate with ``tasks/expression_set_schema.py``, the original of
+which ``_schema.py`` is a copy.
 
 Shared internals live at the package root as ``_*`` modules:
 
@@ -28,7 +29,8 @@ Shared internals live at the package root as ``_*`` modules:
 - ``_engine``    — the shared deactivate → mutate → recover state machine (``LifecycleCore``)
 - ``_lifecycle`` — the toolkit's adapter over it (``LifecycleEngine``, ``Transport`` seam)
 
-Entry scripts import them as ``from scripts.expression_sets._x import ...`` after
-adding the repo root to ``sys.path`` (so a direct ``python scripts/...`` run
-resolves the package). This is **not** wired into ``cumulusci.yml`` or any flow.
+The commands are the scripts beside this package. They import it as ``from
+expression_sets._x import ...``, as the tasks do after they put the skill's
+``scripts/`` folder on ``sys.path``. No command is wired into ``cumulusci.yml`` or
+any flow.
 """

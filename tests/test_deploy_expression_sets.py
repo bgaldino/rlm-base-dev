@@ -37,7 +37,7 @@ mod = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(mod)
 
 
-from scripts.expression_sets._overlay import apply_overlay  # noqa: E402
+from expression_sets._overlay import apply_overlay  # noqa: E402
 from _harness import Harness  # noqa: E402  (tests/ is on sys.path when run directly)
 
 harness = Harness("deploy expression sets")
@@ -142,7 +142,7 @@ check("without an org, the finding prints no command",
 with_org = mod.version_findings([expected()], {PRICING: RAMP264}, NOW, target_org="u@x.test")
 check("with the org's username, the finding prints a complete read-only inspect command "
       "for the executing version",
-      with_org and "python scripts/expression_sets/describe_expression_set.py "
+      with_org and f"python3 {mod.script_path('describe_expression_set.py')} "
       f"--target-org u@x.test --developer-name {PRICING} --version "
       f"{PRICING}_RLM_Rev_Mgmt_Def_Partner_Price_and_Ramp_v40 --labels" in with_org[0],
       with_org)

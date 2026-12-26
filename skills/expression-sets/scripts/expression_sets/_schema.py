@@ -1,7 +1,7 @@
 """
 Schema validation for BRE Expression Set definitions and overlays.
 
-VENDORED COPY — the ``scripts/expression_sets/`` package's OWN validator, which
+VENDORED COPY — the skill's ``expression_sets`` package's OWN validator, which
 the deploy task (``tasks/rlm_deploy_expression_sets.py``) imports too. The
 original is ``tasks/expression_set_schema.py``, used by the Connect tasks
 (``tasks/rlm_expression_set_connect.py``). Both are stdlib-only, hold the same

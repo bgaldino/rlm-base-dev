@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Tooling-API access for the one thing Connect can't touch: BRE step **labels**.
 
-Part of the self-contained ``scripts/expression_sets/`` toolkit (imports nothing
+Part of the expression-sets skill's own toolkit (imports nothing
 from ``tasks/``). Every OTHER read/write in this toolkit goes through the Connect
 resource ``connect/business-rules/expression-set/{9QL}`` — but a step's readable
 ``label`` is **absent from the Connect representation entirely** (GET never
