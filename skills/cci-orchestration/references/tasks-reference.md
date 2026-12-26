@@ -3753,7 +3753,7 @@
 
 ### `start_first_search_index`
 
-**Description:** Start the first Product Catalog search index of a build with index_and_search on, as soon as the products and prices are loaded, and return. Product Discovery Settings refuses Index and Search until an index is active; wait_for_search_index waits for this one. A request the org refuses only warns: on an org that has an index, a full rebuild soon after another can be refused, and that must not stop a data load. rebuild_search_index still runs later.
+**Description:** Start the first Product Catalog search index of a build with index_and_search on, as soon as the products and prices are loaded, and return. Product Discovery Settings refuses Index and Search until an index is active; wait_for_search_index waits for this one. A request that fails only warns: on an org that has an index, a full rebuild soon after another can be refused, and that must not stop a data load. On an org without one, wait_for_search_index then stops the build. rebuild_search_index still runs later.
 
 **Class:** `tasks.rlm_rebuild_search_index.RebuildSearchIndex`
 

@@ -300,7 +300,8 @@ class WaitForOrgReadiness(BaseSalesforceTask):
     """Wait until decision table refreshes and the search index build have finished.
 
     Polls every ``poll_seconds`` until both are done in the same check (see the module
-    docstring; both are rechecked every poll). Fails at ``timeout_seconds``, at once on a
+    docstring; both are rechecked every poll), or, with ``search_index_only``, until the index
+    build has. Fails at ``timeout_seconds``, at once on a
     failed index build, or after a grace on decision tables still pending with no refresh
     running. Changes nothing.
     """
@@ -319,7 +320,7 @@ class WaitForOrgReadiness(BaseSalesforceTask):
             "required": False,
         },
         "search_index_only": {
-            "description": "If True, wait on the search index alone and read no decision table. Default: False.",
+            "description": "If True, wait on the search index alone and read no decision table (refresh_flow is then not used). Default: False.",
             "required": False,
         },
     }
@@ -443,7 +444,8 @@ class WaitForOrgReadiness(BaseSalesforceTask):
                 if index_only:
                     raise CumulusCIException(
                         f"Still pending after {elapsed}s. {' '.join(pending)} Run rebuild_search_index, then "
-                        "wait_for_search_index until it passes, then resume the build.")
+                        "wait_for_search_index until it passes, then resume the build. If the org refuses the "
+                        "build's own rebuild as too soon after that one (HTTP 412), resume again a few minutes later.")
                 raise CumulusCIException(
                     f"Still pending after {elapsed}s; the catalog cannot be transacted against until these "
                     f"finish. {' '.join(pending)} If an index build has shown in progress, or a completed "

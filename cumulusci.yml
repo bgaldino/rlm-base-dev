@@ -3811,8 +3811,9 @@ tasks:
       Start the first Product Catalog search index of a build with index_and_search on, as soon
       as the products and prices are loaded, and return. Product Discovery Settings refuses Index
       and Search until an index is active; wait_for_search_index waits for this one. A request
-      the org refuses only warns: on an org that has an index, a full rebuild soon after another
-      can be refused, and that must not stop a data load. rebuild_search_index still runs later.
+      that fails only warns: on an org that has an index, a full rebuild soon after another can
+      be refused, and that must not stop a data load. On an org without one, wait_for_search_index
+      then stops the build. rebuild_search_index still runs later.
     class_path: tasks.rlm_rebuild_search_index.RebuildSearchIndex
     options:
       raise_on_failure: false
@@ -5841,7 +5842,8 @@ flows:
     steps:
       0:
         # Step 2 or 3 turns on Index and Search, which the org refuses without an active index.
-        # prepare_pricing_data started one, so this normally returns at once.
+        # prepare_pricing_data started one, so this normally returns at once. It also stops on an
+        # active index whose newest rebuild failed: run rebuild_search_index first.
         task: wait_for_search_index
         when: (project_config.project__custom__qb or project_config.project__custom__mfg) and project_config.project__custom__index_and_search
       1:

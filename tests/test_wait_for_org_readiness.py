@@ -714,6 +714,14 @@ class Polling(unittest.TestCase):
         result, _ = self.wait_for_index(*first)
         self.assertEqual((result, self.slept), ({"elapsed_seconds": 20}, [10, 10]))
 
+    def test_the_index_only_wait_does_not_take_an_index_from_before_the_last_request(self):
+        earlier = log("COMPLETED", "2026-10-20T10:00:00.000Z")
+        org = types.SimpleNamespace(instance_url="https://x.example", access_token="t",
+                                    config={mod.REQUESTED_AT_KEY: "2026-10-28T10:00:00.000Z"})
+        result, _ = self.wait_for_index(
+            snapshots(earlier), snapshots(earlier, log("COMPLETED", "2026-10-28T10:03:00.000Z")), org_config=org)
+        self.assertEqual(result, {"elapsed_seconds": 10})
+
     def test_the_index_only_wait_retries_a_server_error(self):
         result, _ = self.wait_for_index(_Response("busy", 503), BUILT)
         self.assertEqual(result, {"elapsed_seconds": 10})
@@ -725,7 +733,7 @@ class Polling(unittest.TestCase):
             with self.subTest(read), self.assertRaises(Exception) as caught:
                 self.wait_for_index(snapshots(logged, status=status))
             said = str(caught.exception)
-            for part in ("after 900s", read, "Run rebuild_search_index", "wait_for_search_index", "resume"):
+            for part in ("after 900s", read, "Run rebuild_search_index", "wait_for_search_index", "resume", "HTTP 412"):
                 self.assertIn(part, said)
             self.assertNotIn("ecision table", said)
         with self.assertRaises(Exception) as caught:    # nothing could be read at all
