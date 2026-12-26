@@ -64,8 +64,13 @@ class CheckedLoadSFDMUData(LoadSFDMUData):
     def _apply_parent_id_lookups(self) -> None:
         super()._apply_parent_id_lookups()
         if os.path.isfile(os.path.join(self.pathtoexportjson, EXPORT_JSON_FILENAME)):
+            sent = {name: self._csv_to_load(name) for name, _ in self.WRITTEN}  # what the read-back reads
             self._refuse_missing()
             self._refuse_shared_names()
+            for name, rows in sent.items():
+                if not rows:
+                    raise CommandException(f"{name}.csv has no rows, so there would be nothing to read back.\n"
+                                           "Nothing was loaded.")
 
     def _refuse_missing(self) -> None:
         """Stop when the org lacks a record that the plan only looks up."""
@@ -118,18 +123,27 @@ class CheckedLoadSFDMUData(LoadSFDMUData):
         problems = [line for _, lines in results.values() for line in lines]
         calculated = (f"{' and '.join(self.CALCULATED)} are not compared: the org calculates them."
                       if self.CALCULATED else "")
+        filled = [column for column in self.NOT_COMPARED if self._holds_a_value(column)]
+        if filled:
+            self.logger.warning(f"NOT compared with the org, although the files hold values: {', '.join(filled)}. "
+                                "Check them there yourself.")
         if not problems:
             totals = ", ".join(f"{counts['expected']} {name}" for name, (counts, _) in results.items())
-            besides = (f", except that {', '.join(self.NOT_COMPARED)} are not compared: the files leave them blank"
-                       if self.NOT_COMPARED else "")
+            besides = ", apart from the columns named in the warning" if filled else ""
+            blank = [column for column in self.NOT_COMPARED if column not in filled]
             self.logger.info(" ".join(filter(None, [
                 f"Read back {totals}: each is on the org once and holds every value the plan sends{besides}.",
-                calculated])))
+                f"Not compared, and blank in the files: {', '.join(blank)}." if blank else "", calculated])))
             return
         message = "\n".join(filter(None, ["The org does not hold what the plan sends.", *problems, calculated]))
         if option_flag(self.options.get("fail_on_row_errors"), "fail_on_row_errors", TaskOptionsError, True):
             raise CommandException(message)
         self.logger.warning(message)
+
+    def _holds_a_value(self, column: str) -> bool:
+        name, _, field = column.partition(".")
+        _, rows = sfdmu_id_lookups._read_csv(os.path.join(self.options["pathtoexportjson"], f"{name}.csv"))
+        return any(_key_text(row.get(field)) for row in rows)
 
     def _compare(self, name: str, key: tuple) -> tuple:
         """`({counts}, [problem lines])` for the records of one object."""

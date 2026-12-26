@@ -542,6 +542,7 @@
             <sourceFieldName>Id</sourceFieldName>
             <sourceName>FilterActiveRebateTypes</sourceName>
         </fields>
+        <hasLookUpMultipleValues>false</hasLookUpMultipleValues>
         <joinKeys>
             <primarySourceFieldName>Id</primarySourceFieldName>
             <secondarySourceFieldName>RebateProgramId</secondarySourceFieldName>
@@ -664,6 +665,7 @@
             <sourceFieldName>UsageType</sourceFieldName>
             <sourceName>FilterJournalsByUsageType</sourceName>
         </fields>
+        <hasLookUpMultipleValues>false</hasLookUpMultipleValues>
         <joinKeys>
             <primarySourceFieldName>MemberId</primarySourceFieldName>
             <secondarySourceFieldName>MemberId</secondarySourceFieldName>
@@ -716,6 +718,7 @@
             <sourceFieldName>TotalTransactionAmount</sourceFieldName>
             <sourceName>RebateMemberProductAggregate</sourceName>
         </fields>
+        <hasLookUpMultipleValues>false</hasLookUpMultipleValues>
         <joinKeys>
             <primarySourceFieldName>MemberId</primarySourceFieldName>
             <secondarySourceFieldName>RebateProgramMemberId</secondarySourceFieldName>
@@ -776,6 +779,7 @@
             <sourceFieldName>StartDate</sourceFieldName>
             <sourceName>ValidPayoutPeriodForActiveRebateTypes</sourceName>
         </fields>
+        <hasLookUpMultipleValues>false</hasLookUpMultipleValues>
         <joinKeys>
             <primarySourceFieldName>RebateProgramId</primarySourceFieldName>
             <secondarySourceFieldName>RebateProgramId</secondarySourceFieldName>
@@ -908,6 +912,7 @@
             <sourceFieldName>UsageType</sourceFieldName>
             <sourceName>FilterTransactionJournalsWithValidActivityDates</sourceName>
         </fields>
+        <hasLookUpMultipleValues>false</hasLookUpMultipleValues>
         <joinKeys>
             <primarySourceFieldName>ProductId</primarySourceFieldName>
             <secondarySourceFieldName>ProductId</secondarySourceFieldName>
@@ -959,6 +964,7 @@
             <sourceFieldName>StartDate</sourceFieldName>
             <sourceName>FilterActiveRebateProgramPayoutPeriods</sourceName>
         </fields>
+        <hasLookUpMultipleValues>false</hasLookUpMultipleValues>
         <joinKeys>
             <primarySourceFieldName>RebateProgramId</primarySourceFieldName>
             <secondarySourceFieldName>RebateProgramId</secondarySourceFieldName>
@@ -1084,6 +1090,7 @@
         <name>UpsertTotalTransactionAmountAndQuantity</name>
         <operationType>Upsert</operationType>
         <shouldCreateTargetObject>false</shouldCreateTargetObject>
+        <shouldMngRowLockForGroupedRec>false</shouldMngRowLockForGroupedRec>
         <sourceName>FilterNewOrUpdatedAggregateRecords</sourceName>
         <storageType>sObject</storageType>
         <targetObjectName>RebateMemberProductAggregate</targetObjectName>

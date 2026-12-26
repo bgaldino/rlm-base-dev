@@ -2103,13 +2103,14 @@
 
 ### `deploy_post_manufacturing_rebates`
 
-**Description:** Deploy the rebate field mappings, then the rebate calculation job (unpackaged/post_manufacturing_rebates). Leaves a job alone that is Active and holds every value of the file. Replaces one that differs; if that fails or is interrupted and the org's own was Active, puts it back Active. Run after deploy_post_manufacturing_settings turns Rebates on; the running user needs RLM_MFG_scratch.
+**Description:** Deploy the rebate field mappings, then the rebate calculation job (unpackaged/post_manufacturing_rebates). Leaves a job that is on the org as it is, with a warning when it differs from the file or is Inactive. To replace it, run this task with -o replace_when_different true: that deactivates an Active job for a moment, and if it fails or is interrupted, puts the org's own back and says what the org holds. Run after deploy_post_manufacturing_settings turns Rebates on; the running user needs RLM_MFG_scratch.
 
 **Class:** `tasks.rlm_dpe_definition.DeployDpeBundle`
 
 **Options:**
 
 - `path`: `unpackaged/post_manufacturing_rebates`
+- `replace_when_different`: `False`
 
 ---
 

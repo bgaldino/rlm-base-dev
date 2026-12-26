@@ -98,18 +98,35 @@ Deploy this bundle before loading `datasets/sfdmu/mfg/en-US/mfg-rebates`. That p
 | The job on the org | What the task does |
 |---|---|
 | Not there | Creates it Active, in one deploy |
-| Active and equal to the file | Nothing to the job, and says so in the log. It is never deactivated |
-| Inactive | Deploys the file, which activates it |
-| Active and different from the file | Logs what differs, deactivates the job with the org's own content, deploys the file as Active, and reads it back |
+| Active and equal to the file | Leaves it as it is |
+| Different from the file, or Inactive | Leaves it as it is, with a warning that names what differs and the command that replaces it |
 
-**Equal** means that the org holds every value of the file, with as many nodes and parameters. A setting or a kind of node that the file does not use anywhere
-is taken for the platform's own: it is not compared, so an edit that adds one is not noticed.
+**So a build never changes a job that is on the org.** A change to the job in this repository, or an Inactive job's activation, reaches such an org only
+when you run this:
 
-**An edit made in the org to this job is overwritten when it differs from the file,** as with every component the build deploys. Copy the job
-under another name to change it, and point your rebate type at the copy.
+```bash
+cci task run deploy_post_manufacturing_rebates --org <cci_alias> -o replace_when_different true
+```
 
-If replacing an Active job fails or is interrupted, the task puts the org's own job back Active and reads it back. Every failure of the job's deploy says what the
-org holds now. If that is not an Active job as you want it, run the task again. After a deploy the job's writeback user is the user who ran the task.
+**That deactivates an Active job for a moment.** It logs what differs, deactivates the job with the org's own content, deploys the file as Active and
+reads it back. Any edit made in the org is overwritten. To keep a changed job, copy it under another name and point your rebate type at the copy.
+
+After a warning the build goes on, and the load works: the plan's rebate type finds the job by its developer name. The org's own job then totals the
+rebates, so its logic may be older than this repository's, and while it is Inactive nothing is totalled.
+
+The four mappings are deployed in every case. They feed the rebates card and the job does not read them, so they do not depend on its version.
+
+**Equal** means that the org holds each element of the file with the same value, and as many of each repeated element. The task does not notice these
+edits in the org, so on their own they give no warning, and a replacement drops them without naming them:
+
+- **An element that the file does not have at that place,** added or changed. The writeback user is one.
+- **The order** of repeated elements.
+- **The same value written in another form:** spaces around it, `True` for `true`, `1.0` for `1`, an empty element for none, and a missing element
+  where the file says `false`.
+
+If the replacement of an Active job fails or is interrupted, the task deploys the org's own job again, Inactive and then Active, and reads the org once. The
+message says what the org holds, or that it could not be read, and whether a deploy may still be running. If you interrupt that too, the last
+message in the log says that the job may be Inactive: run the task again. If one read fails after a good deploy, the task reads once more before it puts anything back.
 
 The platform is the reason for the steps. An Active job takes only a change of status: a deploy that sends anything as Active is refused ("You can't
 edit an active Data Processing Engine definition"), also the same content, and a deploy that sends a changed body as Inactive succeeds, deactivates
@@ -117,7 +134,7 @@ the job and drops the change without a message [Measured: 2026-12-26, 264, ent-m
 
 The load reads back too. It stops before it writes anything when the org lacks the job, or has two accounts named `Acme` or two programs named
 `Global Incentive Program`. After it, it compares what the plan sends with the org, except
-three lookup columns that are blank in the files: `RebateProgramMember.ShipToAccount.Name`, `ProgramRebateType.UnitOfMeasure.Name` and
+three lookup columns that are blank in the files, and it warns if you fill one: `RebateProgramMember.ShipToAccount.Name`, `ProgramRebateType.UnitOfMeasure.Name` and
 `ProgramRebateTypeBenefit.Product.Name`.
 
 ## Read it back
@@ -165,7 +182,7 @@ The rebates card may find both sets; that was not checked. Removing the old job 
 
 ## Writeback user
 
-The definition leaves out `writebackUser`, the Id of the user whose permissions decide which fields the job may write. A user Id is valid only in the org it came from, and the deployment reference says to delete the value before deploying. Deployed without one, the org filled in the deploying user. A retrieve therefore brings an Id back: do not commit it.
+The definition leaves out `writebackUser`, the Id of the user whose permissions decide which fields the job may write. A user Id is valid only in the org it came from, and the deployment reference says to delete the value before deploying. Deployed without one, the org filled in the deploying user [Measured: 2026-12-26, 264, ent-mfg scratch]. When the task puts the org's own job back, it sends the user that job had. Whether the org keeps that user or fills in the one who runs the task was not measured: in every run they were the same. The task does not compare the writeback user, so check it if another user deployed the job. A retrieve therefore brings an Id back: do not commit it.
 
 If the run fails with `USER_ERROR_ACCESS_MISSING`, look at Data Pipelines first. On a manufacturing build without the QuantumBit brand the
 job was refused with that error, also after the user got the Data Pipelines Base User permission set directly. That assignment was removed

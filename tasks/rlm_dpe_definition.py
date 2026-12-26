@@ -6,9 +6,8 @@ Data Processing Engine definition"). A deploy that sends a changed body as Inact
 but the changed body is dropped without a word: only the next deploy stores it. So the steps are: deactivate with
 the org's own content, then deploy the new body as Active.
 
-`DpeDefinitionTask` holds the retrieve and the deploy that every such task needs.
-`DeployDpeBundle` deploys a repo bundle with one definition, and puts the org's own back when that fails. `rlm_patch_liable_summary_dpe` patches one that the
-platform ships.
+`DpeDefinitionTask` holds the retrieve and the deploy that every such task needs; `rlm_patch_liable_summary_dpe`
+patches a definition that the platform ships. `DeployDpeBundle` deploys a repo bundle with one definition.
 """
 import json
 import re
@@ -16,14 +15,13 @@ import subprocess
 import sys
 import tempfile
 import xml.etree.ElementTree as ET
-from collections import Counter
 from decimal import Decimal
 from pathlib import Path
 from xml.sax.saxutils import escape
 
 # Import before CumulusCI: cumulusci's project_config does sys.modules.setdefault("tasks", <synthetic>) and then
 # sets tasks.__path__ = [], which empties the repo package's path, so a later `tasks.soql_utils` import fails.
-from tasks.soql_utils import project_api_version, soql_quote
+from tasks.soql_utils import option_flag, project_api_version, soql_quote
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 from sf_errors import sf_error_detail  # noqa: E402
 
@@ -38,18 +36,12 @@ except ImportError:
 _STATUS = re.compile(r"<status>(\w+)</status>")
 DEFINITION_FOLDER = "batchCalcJobDefinitions"
 # The folders a bundle may hold, and the metadata type of each.
-FOLDER_TYPES = {DEFINITION_FOLDER: "BatchCalcJobDefinition", "ObjectHierarchyRelationship": "ObjectHierarchyRelationship"}
+FOLDER_TYPES = {DEFINITION_FOLDER: "BatchCalcJobDefinition",
+                "ObjectHierarchyRelationship": "ObjectHierarchyRelationship"}
 # A number as XML writes one. A leading zero makes it a code, not a number.
 _NUMBER = re.compile(r"-?(0|[1-9]\d*)(\.\d+)?")
-
-
-# What `sf project deploy start` exits with when the deploy is still running at the end of its wait.
-_UNFINISHED = 69
-_MAY_CHANGE = "A deploy had not finished and may still change that: run this task again in a few minutes."
-
-
-class DeployUnfinished(CommandException):
-    """The wait ended before the deploy did: it can still change the org."""
+_MAY_CHANGE = "A deploy may still be running on the org and change this: run this task again in some minutes."
+_WRITEBACK_USER = re.compile(r"<writebackUser>[^<]*</writebackUser>")
 
 
 def definition_status(name: str, text: str) -> str:
@@ -76,42 +68,63 @@ def _value(text) -> str:
     return format(Decimal(text).normalize() + 0, "f") if _NUMBER.fullmatch(text) else text
 
 
-def _tree(node, known):
-    """(name, value, children in a fixed order), or None for an element that is empty or whose name is not in `known`.
-
-    The children are sorted because the org returns them in another order than the file.
-    """
-    if _tag(node) not in known:
-        return None
-    children = sorted(filter(None, (_tree(child, known) for child in node)))
-    value = "" if len(node) else _value(node.text)
-    return (_tag(node), value, tuple(children)) if children or value else None
+def _listed(first: str, lines: list) -> str:
+    return "\n  ".join([f"{first} ({len(lines)} in all):", *lines[:10]])
 
 
-def _values(tree, path: str = "") -> Counter:
-    if tree is None:
-        return Counter()
-    tag, text, children = tree
-    here = f"{path}/{tag}" if path else tag
-    return sum((_values(child, here) for child in children), Counter()) if children else Counter([(here, text)])
+def _by_name(node) -> dict:
+    """The children of `node` by name, without those that are empty."""
+    found = {}
+    for child in node:
+        found.setdefault(_tag(child), []).extend([child] if "".join(child.itertext()).strip() else [])
+    return found
 
 
-def definition_differences(file_text: str, org_text: str, *also: str, sides=("the file", "the org")) -> list:
+def _pair(ours: list, theirs: list, path: str) -> tuple:
+    """`(ours, theirs)` that stay over once as many as possible are paired, whatever their order."""
+    fits = [[n for n, other in enumerate(theirs) if not _differences(one, other, path)] for one in ours]
+    taken = {}
+
+    def place(one, tried):
+        for n in fits[one]:
+            if n not in tried:
+                tried.add(n)
+                if n not in taken or place(taken[n], tried):
+                    taken[n] = one
+                    return True
+        return False
+
+    left = [one for n, one in enumerate(ours) if not place(n, set())]
+    return left, [other for n, other in enumerate(theirs) if n not in taken]
+
+
+def _differences(ours, theirs, path: str) -> list:
+    if not len(ours):
+        mine, held = _value(ours.text), _value(theirs.text)
+        return [] if mine == held else [f"{path}: the file has {mine or 'nothing'}, the org {held or 'nothing'}"]
+    lines, org = [], _by_name(theirs)
+    for name, mine in _by_name(ours).items():
+        here = f"{path}/{name}"
+        left, extra = _pair(mine, org.get(name, []), here)
+        if len(left) == len(extra) == 1:
+            lines += _differences(left[0], extra[0], here)
+            continue
+        if not org.get(name):
+            left = [one for one in left if _value(one.text) != "false"]  # a default that the org did not return
+        for where, nodes in (("the file", left), ("the org", extra)):
+            lines += [f"{here}: only in {where}: {' '.join(''.join(node.itertext()).split())[:80]}" for node in nodes]
+    return lines
+
+
+def definition_differences(file_text: str, org_text: str) -> list:
     """Where the org's copy does not hold the definition file, as lines to log; empty when it does.
 
-    An element name that the file uses nowhere is the platform's own, and is ignored: each release may add some.
-    A name that a text in `also` uses is compared too. Everything else must match, repeated elements in number too. An empty element is the same as none.
+    Each element of the file must be in the org's copy with the same value, and as often. A child whose name the
+    file's own element does not have is the platform's, and is ignored. Order does not count, an empty element is the
+    same as none, and so is a missing one where the file says `false`.
     """
-    file_root, org_root = (ET.fromstring(text.encode("utf-8")) for text in (file_text, org_text))
-    known = {_tag(node) for root in (file_root, *(ET.fromstring(text.encode("utf-8")) for text in also))
-             for node in root.iter()}
-    ours, theirs = _tree(file_root, known), _tree(org_root, known)
-    if ours == theirs:
-        return []
-    ours, theirs = _values(ours), _values(theirs)
-    lines = [f"only in {where}: {path} = {text}" for where, rest in
-             ((sides[0], ours - theirs), (sides[1], theirs - ours)) for path, text in sorted(rest.elements())]
-    return lines or ["the same values, grouped in another way"]
+    ours, theirs = (ET.fromstring(text.encode("utf-8")) for text in (file_text, org_text))
+    return _differences(ours, theirs, _tag(ours))
 
 
 class DpeDefinitionTask(BaseSalesforceTask):
@@ -154,8 +167,7 @@ class DpeDefinitionTask(BaseSalesforceTask):
     def _deploy_bundle(self, bundle: Path, what: str):
         result = self._sf(["project", "deploy", "start", "--metadata-dir", str(bundle), "--wait", "10"])
         if result.returncode != 0:
-            kind = DeployUnfinished if result.returncode == _UNFINISHED else CommandException
-            raise kind(f"{what} deploy failed: {sf_error_detail(result)}")
+            raise CommandException(f"{what} deploy failed: {sf_error_detail(result)}")
 
 
 class DeployDpeBundle(DpeDefinitionTask):
@@ -163,166 +175,141 @@ class DeployDpeBundle(DpeDefinitionTask):
     Deploy a bundle that holds one Data Processing Engine definition, which its file declares Active.
 
     The org's copy is read first; when that fails, nothing is deployed. The other components of the bundle are deployed
-    on every run. Then the definition: created when the org
-    has none; left alone, and so never deactivated, when the org's copy is Active and equal to the file; and
-    otherwise replaced by the file, an edit made in the org included. If replacing an Active one fails, the org's
-    own copy is put back Active, also when the run is interrupted. The result is read back, and a failure says what the
-    org holds. Equal means that the org holds every value of the file: an element name that the file never uses is the
-    platform's own and is not compared.
+    on every run. Then the definition, created Active when the org has none. One that is there is left as it is, with a
+    warning when it differs from the file or is Inactive. With `replace_when_different` true, the file replaces it, an
+    edit made in the org included. That deactivates an Active one for a moment. If it fails or is interrupted, the org's
+    own copy is deployed again and the task says what the org then holds.
     """
     task_options = {
         "path": {"description": "The bundle's folder, in source format.", "required": True},
+        "replace_when_different": {
+            "description": "true: replace a definition on the org that differs from the file or is Inactive. That "
+                           "deactivates an Active one for a moment; if it fails, the org's own is put back. "
+                           "Default false: leave it, and warn."},
     }
+    _unsure = False  # a deploy of this run was refused, cut short or not finished
 
     def _run_task(self):
         self._require_username()
         folder = Path(self.options["path"])
+        replace = option_flag(self.options.get("replace_when_different"), "replace_when_different", TaskOptionsError)
         found = sorted(folder.glob(f"{DEFINITION_FOLDER}/*.batchCalcJobDefinition-meta.xml"))
         if len(found) != 1:
             raise TaskOptionsError(f"{folder} must hold one Data Processing Engine definition, found {len(found)}.")
         self.definition = found[0].name.split(".")[0]
         wanted = found[0].read_text(encoding="utf-8")
-        self._wanted = wanted
         if self._status(wanted) != "Active":
             raise TaskOptionsError(f"{found[0]} must declare the definition Active.")
         with tempfile.TemporaryDirectory(prefix="dpe-") as tmp:
             tmp = Path(tmp)
             try:
                 held = self._held(tmp / "before")
-            except CommandException as exc:
-                raise CommandException(f"{exc}\nNothing was deployed.") from exc
+            except Exception as exc:
+                raise CommandException(f"Reading {self.definition} from the org failed: {exc}\n"
+                                       "Nothing was deployed.") from exc
             others = [path for path in sorted(folder.glob("*/*-meta.xml")) if path != found[0]]
             if others:
-                self._deploy_bundle(self._bundle(tmp / "others", others), f"{folder.name}: the other components'")
+                try:
+                    self._deploy_bundle(self._bundle(tmp / "others", others), f"{folder.name}: the other components'")
+                except CommandException as exc:
+                    raise CommandException(f"{exc}\n{self.definition} was not touched. {_MAY_CHANGE}") from exc
                 self.logger.info(f"Deployed {len(others)} other component(s) of {folder.name}.")
-            self._put_definition(tmp, found[0], wanted, held)
+            if self._needs_deploy(wanted, held, replace):
+                self._put(tmp, self._bundle(tmp / "definition", [found[0]]), wanted, held)
 
-    def _put_definition(self, tmp: Path, path: Path, wanted: str, held):
-        name = self.definition
-        differences = [] if held is None else definition_differences(wanted, held)
-        if held is not None and not differences:
-            self.logger.info(f"{name} is on the org, Active and equal to the file: left alone, not deactivated.")
-            return
-        bundle = self._bundle(tmp / "definition", [path])
-        source = self._definition_file(bundle)
+    def _needs_deploy(self, wanted: str, held, replace: bool) -> bool:
         if held is None:
-            self.logger.info(f"{name} is not on the org: creating it.")
-            self._deploy_checked(tmp, bundle, source, wanted, "create")
+            self.logger.info(f"{self.definition} is not on the org: creating it.")
+            return True
+        differences = definition_differences(wanted, held)
+        if not differences:
+            self.logger.info(f"{self.definition} is on the org, Active and equal to the file: left alone.")
+            return False
+        listed = _listed(f"{self.definition} on the org differs from the file", differences)
+        if replace:
+            self.logger.info(f"{listed}\nThe file replaces it. An Active one is deactivated for a moment.")
         else:
-            self.logger.info("\n".join([f"{name} on the org differs from the file and is replaced by it:",
-                                        *(f"  {line}" for line in differences[:10]),
-                                        *([f"  and {len(differences) - 10} more"] if len(differences) > 10 else [])]))
-            if self._status(held) != "Active":
-                # Nothing to put back: it was not running before.
-                self._deploy_checked(tmp, bundle, source, wanted, "replace")
-            else:
-                self._replace_active(tmp, bundle, source, held, wanted)
-        self.logger.info(f"{name}: read back Active and equal to the file.")
+            # The task that deploys a bundle is named after its folder. `cci task run` does not tell a task its name.
+            task, org = f"deploy_{Path(self.options['path']).name}", self.org_config.name
+            self.logger.warning(f"{listed}\nIt was left as it is. To replace it with the file, run the command below. "
+                                "That deactivates an Active one for a moment; if it fails, the task puts the org's own "
+                                "back and says what the org holds.\n"
+                                f"cci task run {task} --org {org} -o replace_when_different true")
+        return replace
 
-    def _deploy_checked(self, tmp: Path, bundle: Path, source: Path, wanted: str, step: str):
-        """Deploy where no Active definition is at stake; a failure says what the org is left with."""
+    def _deploy_bundle(self, bundle: Path, what: str):
+        before, self._unsure = self._unsure, True
+        super()._deploy_bundle(bundle, what)
+        self._unsure = before
+
+    def _put(self, tmp: Path, bundle: Path, wanted: str, held):
+        """Deploy the file. When that fails and the org's own copy was Active, deploy that again."""
+        name, source = self.definition, self._definition_file(bundle)
+        own = held if held is not None and self._status(held) == "Active" else None
         try:
-            self._deploy(bundle, source, wanted, step)
-            self._check(tmp / "after", wanted)
-        except Exception as exc:
+            if own:
+                self._deploy(bundle, source, with_status(name, own, "Inactive"), "deactivate")
+            self._deploy(bundle, source, wanted, "replace" if held else "create")
             try:
-                state = f"On the org {self.definition} is now {self._state(self._held(tmp / 'end'))}"
-            except Exception as unread:  # noqa: BLE001 - the first failure is the one to raise
-                state = f"What the org holds now is unknown, because it could not be read back ({unread})."
-            if isinstance(exc, DeployUnfinished):
-                state += f"\n{_MAY_CHANGE}"
-            raise CommandException(f"{exc}\n{state}") from exc
-
-    def _state(self, text) -> str:
-        """What the org holds, as the end of a sentence. `text` is its copy, or None."""
-        if text is None:
-            return "missing. Run this task again."
-        if not definition_differences(self._wanted, text):
-            return "Active and equal to the file."
-        if self._status(text) == "Active":
-            return "Active, with content that this run did not mean to leave. Run this task again."
-        return f"{self._status(text)}. {self.while_inactive}"
-
-    def _replace_active(self, tmp: Path, bundle: Path, source: Path, held: str, wanted: str):
-        try:
-            self._deploy(bundle, source, with_status(self.definition, held, "Inactive"), "deactivate")
-            self._deploy(bundle, source, wanted, "replace")
-            self._check(tmp / "after", wanted)
-        except BaseException as exc:  # an interrupt too: between the deploys it would leave the job Inactive
-            failed = isinstance(exc, Exception)
-            if not failed:
-                self.logger.error(f"Interrupted while replacing {self.definition}: putting the org's own copy back.")
-            try:
-                # A deploy that may still be running makes a read out of date.
-                state = self._put_back(tmp / "first", bundle, source, held,
-                                       read=failed and not isinstance(exc, DeployUnfinished))
-            except BaseException:
-                self.logger.error(f"Interrupted while putting {self.definition} back: trying once more.")
-                self.logger.error(self._put_back(tmp / "second", bundle, source, held, read=False))
-                raise
-            if failed:
+                now = self._held(tmp / "after")
+            except Exception:  # noqa: BLE001 - one failed read is no reason to undo a good deploy
+                now = self._held(tmp / "again")
+            differences = ["it is not on the org"] if now is None else definition_differences(wanted, now)
+            if differences:
+                raise CommandException(_listed(f"{name} was deployed, but reads back different", differences))
+        except BaseException as exc:  # an interrupt too: it can leave the definition Inactive
+            state = self._put_back(tmp, bundle, source, wanted, own)
+            if isinstance(exc, Exception):
                 raise CommandException(f"{exc}\n{state}") from exc
             self.logger.error(state)
             raise
+        self.logger.info(f"{name}: read back Active and equal to the file.")
 
-    def _put_back(self, tmp: Path, bundle: Path, source: Path, held: str, read: bool) -> str:
-        """Leave the org's own copy Active again, and say what the org holds. Raises no `Exception`.
+    def _put_back(self, tmp: Path, bundle: Path, source: Path, wanted: str, own) -> str:
+        """Deploy the org's own copy, if it was Active, as Inactive and then as Active, and return what the org holds.
 
-        Without a reading that shows the copy in place, it is deployed as Inactive and then as Active. That works
-        whatever the org holds, and after a deploy that is still running, because the org runs deploys in turn.
-        """
-        name, problems, unfinished = self.definition, [], not read
-        try:
-            now = self._held(tmp / "failed") if read else None
-        except Exception:  # noqa: BLE001 - unread: send the copy that this run holds
-            now = None
-        if now is None or definition_differences(held, now, self._wanted):
-            for text, step in ((with_status(name, held, "Inactive"), "deactivate"), (held, "restore")):
+        That works whatever the org holds and while a deploy is still running, because the org runs them in turn."""
+        name, said = self.definition, []
+        if own:
+            self.logger.error(f"Replacing {name} did not succeed. Putting the org's own copy back: until this task "
+                              "says that it is back, it may be Inactive.")
+            for text, step in ((with_status(name, own, "Inactive"), "deactivate"), (own, "restore")):
                 try:
                     self._deploy(bundle, source, text, step)
-                    unfinished = False  # the org runs deploys in turn, so an earlier one has ended too
                 except Exception as exc:  # noqa: BLE001 - the first failure is the one to raise
-                    problems.append(str(exc))
-                    unfinished = unfinished or isinstance(exc, DeployUnfinished)
-        because = f" ({'; '.join(problems)})" if problems else ""
-        pending = f"\n{_MAY_CHANGE}" if unfinished else ""
+                    said.append(f"Putting it back: {exc}")
         try:
-            now = self._held(tmp / "end")
-            differences = ["it is not on the org"] if now is None else definition_differences(
-                held, now, self._wanted, sides=("the copy from before this run", "the org now"))
+            said.append(self._state(self._held(tmp / "end"), wanted, own))
         except Exception as exc:  # noqa: BLE001
-            return (f"What the org holds now is unknown, because it could not be read back ({exc}). {name} may be "
-                    f"Inactive{because}. {self.while_inactive}{pending}")
-        if not differences:
-            return f"The org holds {name} as it was before this run, Active (read back).{pending}"
-        return "\n".join([f"{name} could not be put back{because}: it is now {self._state(now)}", *(f"  {line}" for line in differences[:5])]) + pending
+            said.append(f"{name} may be Inactive: the org could not be read ({exc}). {self.while_inactive}")
+        if self._unsure:
+            said.append(_MAY_CHANGE)
+        return "\n".join(said)
+
+    def _state(self, now, wanted: str, own) -> str:
+        name = self.definition
+        if now is None:
+            return f"{name} is now missing on the org."
+        before, after = (_WRITEBACK_USER.sub("", text or "") for text in (own, now))
+        if own and not definition_differences(before, after) + definition_differences(after, before):
+            return f"The org holds {name} as it was before this run, Active (read back)."
+        if self._status(now) != "Active":
+            return f"{name} is now {self._status(now)}. {self.while_inactive}"
+        return f"{name} is now Active, " + ("with other content than the file and than before this run."
+                                            if definition_differences(wanted, now) else "equal to the file.")
 
     def _held(self, target: Path):
-        """The org's copy of the definition, or None when a query finds none either: a retrieve that returns no file
-        and no error is not proof."""
+        """The org's copy, or None when a query finds none either: a retrieve without a file is not proof."""
         bundle = self._retrieve(target)
         if bundle:
             return self._definition_file(bundle).read_text(encoding="utf-8")
         result = self._sf(["data", "query", "--query",
                            f"SELECT Id FROM BatchCalcJobDefinition WHERE DeveloperName = {soql_quote(self.definition)}"])
         if result.returncode != 0:
-            raise CommandException(f"The retrieve returned no {self.definition}, and the query for it failed: "
-                                   f"{sf_error_detail(result)}")
-        try:
-            records = json.loads(result.stdout)["result"]["records"]
-        except (ValueError, KeyError, TypeError) as exc:
-            raise CommandException(f"The retrieve returned no {self.definition}, and the answer to the query for it "
-                                   "could not be read.") from exc
-        if records:
+            raise CommandException(f"the retrieve returned no file, and the query failed: {sf_error_detail(result)}")
+        if json.loads(result.stdout)["result"]["records"]:
             raise CommandException(f"{self.definition} is on the org, but the retrieve returned no file for it.")
         return None
-
-    def _check(self, target: Path, wanted: str):
-        held = self._held(target)
-        differences = ["it is not on the org"] if held is None else definition_differences(wanted, held)
-        if differences:
-            raise CommandException("\n".join([f"{self.definition} was deployed, but does not read back as the file:",
-                                              *(f"  {line}" for line in differences[:10])]))
 
     def _bundle(self, target: Path, files: list) -> Path:
         """A metadata-format copy of source-format files that each are one component, with its package.xml."""

@@ -917,7 +917,7 @@ CHECKS = [
     dict(
         name="mfg_rebates",
         cmd=["python", "tests/test_rebates.py"],
-        # The job deploy leaves an equal Active job alone and puts the org's own back when a
+        # The job deploy leaves a job on the org alone and puts the org's own back when a requested
         # replacement fails; the load stops without that job and reads back what it wrote.
         triggers=["tests/_harness.py", "tasks/rlm_dpe_definition.py", "tasks/rlm_checked_load.py",
                   "tasks/rlm_rebates_load.py", "tasks/rlm_sfdmu.py", "tasks/soql_utils.py",
