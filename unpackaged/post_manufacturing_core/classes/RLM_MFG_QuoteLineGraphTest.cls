@@ -386,7 +386,7 @@ private class RLM_MFG_QuoteLineGraphTest {
         RLM_MFG_QuoteLineGraph.Request req = request(quote.Id, new List<Product2>{ product });
         String message = buildError(new List<RLM_MFG_QuoteLineGraph.Request>{ req });
         Assert.isNotNull(message, 'There is no entry in the currency of the quote yet.');
-        Assert.isTrue(message.endsWith('in ' + other + '.'), message);
+        Assert.isTrue(message.contains('an active entry in ' + other + ' for'), message);
 
         SObject entry = new PricebookEntry(
             Pricebook2Id = Test.getStandardPricebookId(), Product2Id = product.Id,
