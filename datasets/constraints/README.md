@@ -106,6 +106,11 @@ picklist option stores, or an option its list lacks. The engine compares an opti
 **Value**, not its Name or Code. For the manufacturing models, `python tests/test_mfg_model_values.py`
 checks both against the plan's file.
 
+`validate_cml` warns on the two shapes of an `Asset`-sourced relation that refused owned accounts in the
+[measured runs](../../skills/constraint-models/references/measured-cml-behavior.md#owned-assets-and-numbering):
+an upper bound on the relation, and a target type, or a base or subtype of it, with a relation of minimum 1
+or more. Each is a warning, since the text cannot know what the accounts own. The tracked models draw neither.
+
 ## Import and activate
 
 ```bash

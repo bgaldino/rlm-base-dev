@@ -96,11 +96,13 @@ come from these [Measured: 2026-12-26, 264, scratch]:
   The owned item loads without its parts, so its `[1]` relations fail ("Component Number for … need to be
   between 1 and 1"), even when the rule that uses the relation is off. `closeRelation`, `readOnly` and
   `disableCardinalityConstraint` did not help. Relate to a component that every owned item has once,
-  needs no parts and carries the attribute you count, with `closeRelation = true`.
+  needs no parts and carries the attribute you count, with `closeRelation = true`. `validate_cml` warns on
+  this shape.
 - A second type for the owned items is no way out: a product maps to one type in a model, and a type
   without an association does not activate.
 - **An upper bound on an `Asset` relation refuses the accounts that own more.** With `[0..10]` and eleven
-  owned: "Have 11 components, can't have more than 10 components in Port …". Leave the bound off.
+  owned: "Have 11 components, can't have more than 10 components in Port …". Leave the bound off;
+  `validate_cml` warns on one.
 - A cancelled asset (`CurrentQuantity` 0) is not counted.
 - **`distinct(<relation>.<attribute>)` checks numbers but does not choose them.** With three or more
   children and no numbers sent, there was no solution. `split`, a default value, `peelable`, `strategy` and

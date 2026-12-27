@@ -47,11 +47,11 @@ ID_PREFIX_MAP = {
 # spans every `@(...)` on the line, and repeating the group made a non-matching line
 # backtrack exponentially in its annotation count (CodeQL py/redos).
 TYPE_RE = re.compile(
-    r"^\s*type\s+([A-Za-z_][A-Za-z0-9_]*)\s*(?::\s*([A-Za-z_][A-Za-z0-9_]*))?\s*(\{|;)\s*$"
+    r"^\s*(?:@\(.*\)\s*)?type\s+([A-Za-z_][A-Za-z0-9_]*)\s*(?::\s*([A-Za-z_][A-Za-z0-9_]*))?\s*(\{|;)\s*$"
 )
 DEFINE_RE = re.compile(r"^\s*define\s+([A-Za-z_][A-Za-z0-9_]*)\s+\[(.*)\]\s*$")
 RELATION_RE = re.compile(
-    r"^\s*relation\s+([A-Za-z_][A-Za-z0-9_]*)\s*:\s*([A-Za-z_][A-Za-z0-9_]*)"
+    r"^\s*(?:@\(.*\)\s*)?relation\s+([A-Za-z_][A-Za-z0-9_]*)\s*:\s*([A-Za-z_][A-Za-z0-9_]*)"
 )
 EXTERN_RE = re.compile(
     r"^\s*(?:@\(.*\)\s*)?extern\s+([A-Za-z0-9_()]+)\s+([A-Za-z_][A-Za-z0-9_]*)\s*(=\s*[^;]+)?;"
@@ -70,7 +70,8 @@ ANNOTATION_KV_RE = re.compile(
     r"([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(\"[^\"]*\"|[^,\)]+)"
 )
 DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
-CARDINALITY_RE = re.compile(r"\[\s*(\d+)\s*(?:\.\.\s*(\d+))?\s*\]")
+# Matched right after the relation's type name, so a bracket inside an annotation is not read.
+CARDINALITY_RE = re.compile(r"\s*\[\s*(\d+)\s*(?:\.\.\s*(\d+))?\s*\]")
 HEADER_DECL_RE = re.compile(r"^\s*(define|property|extern)\b")
 
 # ---------------------------------------------------------------------------
@@ -1299,6 +1300,9 @@ class ValidateCML(BaseTask):
         child_types = set()
         defines = {}
         relations = []
+        # (line_no, owning type, relation, target type, min, upper bound or None, sourceContextNode)
+        relation_details = []
+        current_type = None
         type_order_refs = []
         pending_annotations = []
         supported = SUPPORTED_ANNOTATIONS
@@ -1326,6 +1330,11 @@ class ValidateCML(BaseTask):
             if paren_balance < 0:
                 issues.append(("error", line_no, "Unbalanced ')' parenthesis."))
                 paren_balance = 0
+            # Types are top level: the scope ends when the braces balance. A relation on the
+            # line that closes its type still belongs to that type, so keep the owner for this line.
+            owner_type = current_type
+            if brace_balance == 0:
+                current_type = None
 
             define_parsed = self._parse_define(line)
             if define_parsed:
@@ -1360,6 +1369,8 @@ class ValidateCML(BaseTask):
                     child_types.add(base_name)
                 if body_token == ";":
                     abstract_types.add(type_name)
+                else:
+                    current_type = type_name
                 continue
 
             relation_match = RELATION_RE.match(line)
@@ -1374,12 +1385,17 @@ class ValidateCML(BaseTask):
                         issues.append(("warning", line_no, f"Unsupported annotation '{key}' on relation '{rel_name}'."))
                 _validate_annotation_values(keys, values, line_no, issues, f"relation '{rel_name}'")
                 relations.append((line_no, rel_name, rel_type))
-                card_match = CARDINALITY_RE.search(line)
+                card_match = CARDINALITY_RE.match(line, relation_match.end())
+                low, upper = 0, None
                 if card_match:
                     min_val = card_match.group(1)
                     max_val = card_match.group(2)
                     if max_val is not None and int(max_val) < int(min_val):
                         issues.append(("warning", line_no, f"Relation '{rel_name}' cardinality has max < min."))
+                    # `[N]` fixes the count, so it is an upper bound as well as a lower one.
+                    low, upper = int(min_val), int(max_val if max_val is not None else min_val)
+                relation_details.append((line_no, owner_type, rel_name, rel_type, low, upper,
+                                         values.get("sourceContextNode")))
                 order_match = ORDER_RE.search(line)
                 if order_match:
                     for item in order_match.group(1).split(","):
@@ -1487,8 +1503,46 @@ class ValidateCML(BaseTask):
             if base_name and base_name not in types:
                 issues.append(("warning", None, f"Type '{type_name}' extends missing base '{base_name}'."))
 
+        issues.extend(self._asset_relation_issues(types, relation_details))
+
         leaf_types = {t for t in types if t not in child_types and t not in abstract_types}
         return issues, types, relations, leaf_types
+
+    @staticmethod
+    def _asset_relation_issues(types: dict, relation_details: list) -> list:
+        """Warn on the two `Asset`-sourced relation shapes measured to refuse owned accounts.
+
+        An upper bound refuses an account that owns more than it allows. A target type that
+        needs a child of its own (a relation of minimum 1 or more, on the type, a base or a
+        subtype) blocks the account, because an owned asset is read without its children.
+        Both are warnings: the text cannot know what the accounts own.
+        """
+        def ancestors(name):
+            seen = []
+            while types.get(name) and types[name] not in seen:
+                name = types[name]
+                seen.append(name)
+            return seen
+
+        issues = []
+        for line_no, _owner, rel_name, rel_type, _low, upper, source in relation_details:
+            if (source or "").strip().strip("'\"").strip() != "Asset":
+                continue
+            if upper is not None:
+                issues.append(("warning", line_no, (
+                    f"Relation '{rel_name}' reads owned assets with an upper bound of {upper}: "
+                    f"an account that owns more is refused. Leave the bound off.")))
+            family = {rel_type, *ancestors(rel_type)} | {t for t in types if rel_type in ancestors(t)}
+            required = [f"'{owner}.{child_rel}' (at least {low})"
+                        for _ln, owner, child_rel, _child_type, low, _up, _src in relation_details
+                        if owner in family and low >= 1]
+            if required:
+                more = f" and {len(required) - 3} more" if len(required) > 3 else ""
+                issues.append(("warning", line_no, (
+                    f"Relation '{rel_name}' reads owned '{rel_type}' assets, but {', '.join(required[:3])}{more} "
+                    f"must have children: an owned asset is read without its children, so this can block "
+                    f"every configuration on the account. Relate to a type with no required children.")))
+        return issues
 
     @staticmethod
     def _strip_comments(lines: List[str]) -> List[str]:
