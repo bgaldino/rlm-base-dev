@@ -13,16 +13,16 @@ toolkit is its own program over the ``sf`` CLI, which it calls through
 stdlib-only: ``tasks/rlm_expression_set_connect.py`` the deactivate → mutate →
 recover state machine (``_engine``) and the version guards (``_guards``), so the
 two surfaces run the same lifecycle code; ``tasks/rlm_deploy_expression_sets.py``
-``_guards``, ``_overlay`` and ``_schema``. Everything else is separate. The
-Connect tasks validate with ``tasks/expression_set_schema.py``, the original of
-which ``_schema.py`` is a copy.
+``_guards`` and ``_overlay``. Both tasks validate with ``_schema``, the one
+validator, which merges an overlay with ``_overlay`` to judge the result. Everything
+else is separate.
 
 Shared internals live at the package root as ``_*`` modules:
 
 - ``_client``    — the ``sf``-CLI transport (``Transport`` seam + request/SOQL fns)
 - ``_resolve``   — api-name → ExpressionSet / ExpressionSetDefinition / version ids
 - ``_guards``    — pure version guards (executing version, multi-version import rule)
-- ``_schema``    — vendored validator + enums (mirror of the task's copy)
+- ``_schema``    — the validator + enums, which the CCI tasks use too
 - ``_payload``   — verb-specific field rules + HTML-entity normalization (pure)
 - ``_overlay``   — declarative step/variable merge (pure)
 - ``_graph``     — producer/consumer dependency graph + 3-scope classifier (pure)
