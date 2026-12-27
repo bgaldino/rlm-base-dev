@@ -89,10 +89,12 @@ def main(argv=None) -> int:
             )
             scope = ", ".join(args.mapping_names or []) or "default mapping"
             done = f"runtime schema cache for '{args.developer_name}' ({scope})"
+            note = " HTTP 204 is not proof: read a tag through the mapping in a new context."
         else:
             eprint(CONTEXT_ID_SCOPE_NOTE)
             result = client.delete_instance(args.context_id)
             done = f"instance {args.context_id}"
+            note = ""
     except ContextClientError as exc:
         eprint(f"Error: {exc}")
         return 1
@@ -104,7 +106,7 @@ def main(argv=None) -> int:
     if args.json:
         print(json.dumps(result if isinstance(result, (dict, list)) else {}, indent=2))
     else:
-        eprint(f"Cleared {done}.")
+        eprint(f"Cleared {done}.{note}")
     return 0
 
 
