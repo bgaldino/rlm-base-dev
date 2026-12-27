@@ -98,7 +98,8 @@ templates/
 ├── layouts/
 │   ├── base/                           # 18 base layouts (moved from force-app/main/default/layouts/)
 │   ├── billing/                        # 3 billing-specific layouts
-│   └── constraints/                    # 2 constraints overrides (OrderItem, QuoteLineItem)
+│   ├── constraints/                    # 2 constraints overrides (OrderItem, QuoteLineItem)
+│   └── mfg_core/                       # ServiceContract-RLM_MFG_Service_Contract_Layout
 ├── applications/
 │   ├── base/                           # RLM_Revenue_Cloud.app-meta.xml (core/minimal)
 │   ├── quantumbit/                     # RLM_Revenue_Cloud QB variant (selected when quantumbit=true)
@@ -134,6 +135,7 @@ templates/
         ├── billing/Admin.yml           # Adds billing layout assignments (billing=true)
         ├── collections/Admin.yml       # Opens the Receivables Management app to administrators (collections=true)
         ├── constraints/Admin.yml       # No-op (layout content changes, names unchanged)
+        ├── mfg_core/                   # Admin and RLM Sales Representative: the service contract layout (mfg_core=true)
         ├── mfg_rebates/Admin.yml       # Opens the Rebates app to administrators (mfg_core=true and mfg_rebates=true)
         └── prm/
             └── RLM Custom Partner Community User.yml   # Adds PRM layout assignments (prm=true)
@@ -325,8 +327,13 @@ price a quote, so mute the line fields in the permission set group (not tested h
 1. `templates/layouts/base/` — always
 2. `templates/layouts/billing/` — when `billing=true`
 3. `templates/layouts/constraints/` — when `constraints=true` (overrides `OrderItem` and `QuoteLineItem`)
+4. `templates/layouts/mfg_core/` — when `mfg_core=true` (adds the service contract layout)
 
 No patching — layouts are copied as-is.
+
+**The service contract layout** (`RLM_MFG_Service_Contract_Layout`) is the platform's own plus the Entitlements list. The
+build's sales rep gets the layout without that list [Measured: 2026-12-27, 264, ent-badger scratch]. The likely reason: that user
+cannot read `Entitlement.ServiceContractId`, which `RLM_MFG_RCA` gives and the build does not assign to the sales rep.
 
 **Spring '26 note**: `AssetStatePeriod-RLM Asset State Period Layout` requires four new fields
 (`SegmentName`, `SegmentType`, `RampIdentifier`, `SegmentIdentifier`) as of API v66.
@@ -410,6 +417,7 @@ place components from that bundle): an app naming a tab the org does not have fa
 | `patches/constraints/Admin.yml` | `constraints=true` | No-op (layout names unchanged; only content differs) |
 | `patches/prm/RLM Custom Partner Community User.yml` | `prm=true` | Adds 12 PRM object layout assignments |
 | `patches/collections/Admin.yml` | `collections=true` | Opens the `RLM_Receivables_Management` app to administrators |
+| `patches/mfg_core/Admin.yml`, `patches/mfg_core/RLM Sales Representative.yml` | `mfg_core=true` | Assign the service contract layout |
 | `patches/mfg_rebates/Admin.yml` | `mfg_core=true` and `mfg_rebates=true` | Opens the `RLM_MFG_Rebates` app to administrators |
 
 ### Compact Layouts and List Views (`objects`)
