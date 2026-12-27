@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <Flow xmlns="http://soap.sforce.com/2006/04/metadata">
     <actionCalls>
-        <description>Creates or updates the assets of a large deal. It has no error path on purpose: a large deal is not submitted, so nothing else would create its assets or report the failure. A run that fails is reported as a flow error, and the platform runs it again a few times.</description>
+        <description>Creates or updates the assets of a large deal. It has no error path on purpose: a large deal is not submitted, so nothing else would create its assets or report the failure. A run that fails is reported as a flow error, and the platform runs it again by itself.</description>
         <name>Assetize_Large_Order</name>
         <label>Assetize Large Order</label>
         <locationX>0</locationX>
