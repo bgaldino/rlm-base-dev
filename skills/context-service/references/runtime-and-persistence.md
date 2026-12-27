@@ -610,8 +610,8 @@ re-reads the (possibly just-changed) mappings. Exposed as
 debugging. Without mapping names only the **default** mapping is cleared.
 [Dev guide: connect-resources-context-runtime-schema]
 
-Clear it after you point a bound attribute at another field: a new context still read the old field, and
-read the new one after the clear. HTTP 204 does not prove it: a definition name that does not exist gets 204 too. To
+Clear the changed mapping's schema after you point a bound attribute at another field: a new context still read the
+old field, and read the new one after the clear. HTTP 204 does not prove it: a definition name that does not exist gets 204 too. To
 check, read a tag through the changed mapping in a new context. [Measured: 2026-12-27, 264, scratch] Not measured:
 whether the cache expires by itself, and whether deactivating and activating the definition clears it too; that was the
 remedy for a field added after the mapping ([*Stale binding after a late field*](authoring-and-lifecycle.md#measured-behaviors-from-voc-rounds-264)).

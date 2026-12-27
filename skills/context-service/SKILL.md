@@ -126,7 +126,7 @@ Script paths are under `scripts/context_service/`. All but `validate_context_pla
 | Upgrade after a release (Sync) | `references/authoring-and-lifecycle.md` → upgrade/Sync (`upgradeMode` Sync/Preview/Override) |
 | Build the runtime **hydration payload** (`data`) | `instance/build_hydration_data.py` (a skeleton to fill in, or with `--from-record <id>` a ready-to-run id-only payload) |
 | Run the full **runtime** lifecycle (hydrate → query → persist), or one step of it (reuse-on org or debugging) | `instance/context_session.py` (where SESSION is gated, use Apex: rule 10); one step: `create_` (REQUEST by default), `query_` (`--tags` reads by tag), `persist_` or `delete_context_instance.py` |
-| Clear a definition's cached **runtime schema** (force re-read after a mapping change) | `instance/delete_context_instance.py --clear-schema-cache` |
+| Clear a changed mapping's cached **runtime schema** (no names: the default mapping only) | `instance/delete_context_instance.py --clear-schema-cache --mapping-names …` |
 | Debug a Connect API error (JSON_PARSER, lost hydration, blocked deactivate) | DO NOT list above + `references/authoring-and-lifecycle.md` → gotchas table |
 | Author a pricing procedure / expression set that reads a context | `skills/expression-sets/SKILL.md`, `skills/pricing-wiring/SKILL.md` (the pricing layering model) |
 
@@ -181,11 +181,11 @@ python scripts/context_service/instance/context_session.py --target-org rlm-base
 The scripts take the sf alias (`<sf_alias_or_username>`), never the CCI alias.
 
 - **Plan apply** (`manage_context_definition`, `apply_context_*`, `extend_context_*`, the scripts under `definition/`).
-  Wait for: none (synchronous); clear the runtime schema cache before a runtime test. Run
+  Wait for: none; before a runtime test, clear the changed mappings' schema cache. Run
   `python scripts/context_service/definition/diff_context.py --target-org <sf_alias_or_username> --plan-file <manifest.json>`.
   It must show no `-` rows (only in plan) and no unexplained `~` rows (value differs) for nodes, attributes, mappings,
   hydration and tags: those did not land, or landed with a wrong value. A `+` row (only in org) is usually
-  inherited from the parent definition; one the parent does not have is unexplained, like a `~` row. It does
+  inherited from the parent definition; any other is unexplained, like a `~` row. It does
   not detect a changed CONTEXT-to-CONTEXT source (presence only): confirm those with `describe_context.py`.
 - **Activation or version change.** Wait for: none known. Activating or deactivating bumps the one version record's
   `VersionNumber` in place. Record `VersionNumber` first (a new definition has none), then run

@@ -49,7 +49,7 @@ SOURCE_SUFFIX = ".expressionSetDefinition-meta.xml"
 PRICING = "RLM_DefaultPricingProcedure"
 V1 = f"{PRICING}_V1"
 NOW = datetime(2026, 11, 24, tzinfo=timezone.utc)
-# ramp264's version chain (packs 172/175): three active; v40 ran. No Rank was read
+# An upgraded org's version chain: three active; v40 ran. No Rank was read
 # there, so these rows carry none (the resolver then falls back to VersionNumber).
 RAMP264 = [
     {"ApiName": V1, "VersionNumber": 1, "IsActive": True},
@@ -132,7 +132,7 @@ check("a fresh single-version org has no finding",
       mod.version_findings([expected()], fresh, NOW) == [])
 
 chain = mod.version_findings([expected()], {PRICING: RAMP264}, NOW)
-check("ramp264 chain (no Rank read): _V1 is active but v40 executes → finding",
+check("upgraded org's chain (no Rank read): _V1 is active but v40 executes → finding",
       len(chain) == 1 and "does not execute" in chain[0]
       and "Partner_Price_and_Ramp_v40 (v4)" in chain[0], chain)
 check("the chain finding points at editing or re-ranking the executing version",

@@ -43,7 +43,8 @@ When the deploy error is generic and points at a single expression set:
    version first, deploy, then reactivate.
 2. run `cci task run deploy_expression_sets --org <cci_alias> -o check_only True`: it resolves the
    `__LOOKUPID_*__` tokens and saves nothing. It checks every expression set in the folder, so read the
-   result for this one. A raw `sf project deploy` of the file is rejected (next section)
+   result for this one (not tried while an active plan version locks the set).
+   A raw `sf project deploy` of the file is rejected (next section)
 3. diff against last known-good version
 4. inspect changed steps for duplicate parameter names (especially `LookUpId`)
 5. confirm lookup strategy is coherent (`LookUpApiName` baseline, `LookUpId` only when intentional)

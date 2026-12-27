@@ -100,7 +100,7 @@ count sweep. In order:
 5. List orphans with `cleanup_orphan_erd_fields.py --dry-run`. Unlike step 2 this wants COMPLEMENTARY shapes: add a
    differently shaped org of the same release, or treat the output strictly as candidates and confirm each by step
    4b's test or the platform's schema definitions.
-6. Finish `metadata` (4b's kept fields go in `note`), run `erd_shards.py split` and `check`, then `build_erds.py`.
+6. Finish `metadata` (4b's kept fields go in `note`), run `erd_shards.py split` and `check`, `scripts/ai/sync_skill_copies.py`, then `build_erds.py`.
 7. Re-run step 4a WITHOUT `--patch`. Done means: gaps 0, missing fields 0, missing relationships 0, and orphans reduced
    by exactly the fields you deleted (those 4b kept stay listed).
 

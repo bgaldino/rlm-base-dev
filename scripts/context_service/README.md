@@ -50,7 +50,7 @@ the setup path.
 | `create_context_instance.py` | **Mutates** | `POST /connect/contexts` — hydrate an instance; returns the Context Info (`--id-only` for `$(...)` capture). |
 | `query_context_instance.py` | Read-only | `query-record` (flatten + decode compound) / `query-tags[-leaner]` against a live `contextId`. |
 | `persist_context_instance.py` | **Mutates** | `persist-records` — write attribute values back to a target mapping's SObjects (FK caveat). |
-| `delete_context_instance.py` | **Mutates** | Evict one instance, or `--clear-schema-cache` for a definition (runtime cache, not the definition). |
+| `delete_context_instance.py` | **Mutates** | Evict one instance, or `--clear-schema-cache` for a definition's default mapping, or for `--mapping-names` (runtime cache, not the definition). |
 | `list_context_interfaces.py` | Read-only | List (or GET one) context **definition interface** — not tied to a specific definition. |
 
 **Shared modules (imported, not run directly):**

@@ -12,7 +12,8 @@ Two mutually-exclusive modes:
   ``--mapping-names`` only the default mapping is cleared. HTTP 204 is not proof: the
   endpoint gives it for a definition name that does not exist too.
 
-⚠️  **EXPERIMENTAL / verify-live (262 / v67.0).** Not build-critical, not wired
+⚠️  **EXPERIMENTAL.** The schema cache clear was run live on 264; the instance delete
+is verify-live (262 / v67.0). Not build-critical, not wired
 into any CCI flow. This is **not** the design-time definition delete — that is
 ``delete_context.py`` (deactivate / hard-delete a ContextDefinition). This script
 only touches the runtime cache. Auth is delegated to the ``sf`` CLI — no access

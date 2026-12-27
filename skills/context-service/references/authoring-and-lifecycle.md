@@ -223,7 +223,7 @@ The typical order when standing up context configuration on an org:
   | Node-mappings PATCH (with partial children) | Connect PATCH `context-mappings/{id}/context-node-mappings` | **Allowed**; sibling rows left out of `contextAttributeMappings` are kept, on an active and an inactive version. ⚠ A row sent **without `hydrationDetails`** loses its own field binding, with HTTP 200 |
   | One attribute mapping, POST | Connect POST `context-node-mappings/{id}/context-attribute-mappings` | **Allowed**; siblings kept |
   | One attribute mapping, PATCH | Connect PATCH `context-node-mappings/{id}/context-attribute-mappings` | **Allowed** for the input name, or to add hydration to a row that has none (a row sent without `hydrationDetails` keeps its binding here). Cannot re-point a row bound to an SObject field: `INVALID_INPUT`; `isDeleteExistingHydrationDetail` is refused as an unrecognized field |
-  | Re-point one SObject binding | SObject REST PATCH `ContextAttrHydrationDetail/{id}` (`QueryAttribute`) | **Allowed**; both ids kept |
+  | Re-point one SObject binding | SObject REST PATCH `ContextAttrHydrationDetail/{id}` (`QueryAttribute`) | **Allowed**; both ids kept. Then [clear the runtime schema cache](runtime-and-persistence.md#clearing-the-runtime-schema-cache) |
   | `MappedContextDefinition` PATCH | SObject REST PATCH `ContextNodeMapping` | **Allowed** (any direction) |
   | Traversal-hydration POST (`ContextAttributeMapping` + `ContextAttrHydrationDetail`) | SObject REST POST | **Allowed** |
   | Add tag POST | Connect POST `context-tags` | **Allowed** |
@@ -489,7 +489,7 @@ binding using exactly this table — `->` hydrate, `<-` persist, `<->` both.
   A script for this does not exist yet.
 - **Stale binding after a late field.** Adding the field after the mapping existed: a redeploy
   fixes the Connect GET but not runtime. Deactivate then activate the definition. An existing binding pointed at
-  another field: [clear the runtime schema cache](runtime-and-persistence.md#clearing-the-runtime-schema-cache).
+  another field: [clear the mapping's runtime schema cache](runtime-and-persistence.md#clearing-the-runtime-schema-cache).
 - **SOQL on `ContextAttrHydrationDetail` is unreliable**, a filter on `Id` included; read
   `sobjects/ContextAttrHydrationDetail/{id}`, or the child subquery on `ContextAttributeMapping`
   (*Gotchas*) [Measured: 2026-12-24, 264, scratch].
