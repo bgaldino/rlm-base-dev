@@ -15,7 +15,7 @@
       "name": "Approval Alert Content Definitions",
       "objects": [
         {
-          "query": "SELECT Name, ApprovalFlowApiName, ApprovalStepApiName, NotificationReason, EmailTemplate.Name FROM ApprovalAlertContentDef",
+          "query": "SELECT Name, ApprovalFlowApiName, ApprovalStepApiName, NotificationReason, EmailTemplateId, EmailTemplate.Name FROM ApprovalAlertContentDef",
           "operation": "Upsert",
           "externalId": "Name",
           "excluded": false

@@ -43,6 +43,12 @@ Two earlier records are simulations, which write nothing: the whole `mfg-pcm` pl
 
 In `mfg-pcm`, an object that works around one of these two bugs says so in its `$comment` in `export.json`, starting `SFDMU workaround (1218):` or `SFDMU workaround (Bug 4):`. Other plans have the same keys without that comment, so search for the keys too.
 
+## A Lookup Queried Only Through Its Relationship
+
+**Problem:** a query with `Parent.Field` and no `ParentId` never writes the lookup. SFDMU logs `Referenced field removed from the script query. It will be added automatically if required`, exits 0, and loads the row with the lookup blank. No missing-parent report is written, and a rerun reports the row as unchanged. `qb-approvals` loaded its alerts without their email templates this way.
+
+**Fix:** name the lookup field too: `ParentId, Parent.Field`. The CSV still carries only `Parent.Field`. An object loaded in two passes is right if any pass that writes it does so. `tests/test_sfdmu_lookup_links.py` checks every tracked plan. [Measured: 2026-12-27, SFDMU 5.8.0, 264, scratch, real loads]
+
 ## Match Keys with an Empty Part
 
 SFDMU leaves an empty part out when it builds a record's key from the org. A `$$` key column that keeps it (`A;;C`, or `A;#N/A`) never matches, so an Upsert inserts the row again on every reload and an Update skips it. Leave the part out: `A;C`. The validator reports such a key as High, and `--fix-composite-keys` writes the right form when it adds a missing column.

@@ -1535,7 +1535,7 @@
 
 ### `create_approval_email_templates`
 
-**Description:** Create Lightning Email Templates for RLM Approval notifications from the dataset CSV. Reads EmailTemplate.csv from datasets/sfdmu/qb/en-US/qb-approvals/ and creates SFX-type (Lightning) EmailTemplate records in the target org, then links them to ApprovalAlertContentDef records. Idempotent: skips templates that already exist. Required before insert_qb_approvals_data. EmailTemplatePage FlexiPages cannot be deployed via Metadata API (platform restriction).
+**Description:** Create Lightning Email Templates for RLM Approval notifications from the dataset CSV. Reads EmailTemplate.csv from datasets/sfdmu/qb/en-US/qb-approvals/ and creates SFX-type (Lightning) EmailTemplate records in the target org. Idempotent: skips templates that already exist. Required before insert_qb_approvals_data, which loads the approval alerts and links each to its template. EmailTemplatePage FlexiPages cannot be deployed via Metadata API (platform restriction).
 
 **Class:** `tasks.rlm_create_approval_email_templates.CreateApprovalEmailTemplates`
 
@@ -3181,7 +3181,7 @@
 
 ### `insert_qb_approvals_data`
 
-**Description:** Insert QuantumBit Approvals data. Loads ApprovalAlertContentDef records for discount and payment terms approval notifications. Requires post_approvals metadata (Flows, Fields, PathAssistant, PermissionSet) and create_approval_email_templates to be run first. EmailTemplatePage FlexiPages are excluded from deploy (platform restriction).
+**Description:** Insert QuantumBit Approvals data. Loads ApprovalAlertContentDef records for discount and payment terms approval notifications, each linked to its email template. Requires post_approvals metadata (Flows, Fields, PathAssistant, PermissionSet) and create_approval_email_templates to be run first. EmailTemplatePage FlexiPages are excluded from deploy (platform restriction).
 
 **Class:** `tasks.rlm_sfdmu.LoadSFDMUData`
 
