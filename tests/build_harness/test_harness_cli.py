@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import argparse
 import importlib.util
+import re
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -302,6 +304,91 @@ def test_profiles_lists_only_profiles_and_says_what_is_not_tested(tmp_path, caps
     assert "in-the-matrix" not in out
     assert "ux false" in out and "tested: not tested" in out
     assert "tested: commit abc1234, date 2026-12-24, release 264" in out
+
+
+def test_profiles_lists_a_record_of_a_branch_build(tmp_path, capsys, monkeypatch) -> None:
+    monkeypatch.setattr(harness, "apply_to_environ", lambda _path: [])
+    path = tmp_path / "scenarios.json"
+    write_json(path, {"scenarios": [{
+        "scenario_id": "one", "org_shape": "ent", "in_matrix": False, "flag_overrides": {},
+        "tested": {"release": "264", "date": "2026-12-23", "branch_commit": "0123456789", "pull_request": 7},
+    }]})
+    assert harness.main(["profiles", "--scenarios-file", str(path)]) == harness.EXIT_SUCCESS
+    out = capsys.readouterr().out
+    assert "branch commit 0123456789" in out and "pull request 7" in out
+
+
+def _git(repo, *args, check=False) -> subprocess.CompletedProcess:
+    return subprocess.run(["git", *args], cwd=str(repo), capture_output=True, text=True, check=check)
+
+
+def _tested_record_problem(tested, repo) -> str:
+    """Why someone with a clone of main could not find what a `tested` record names, or ""."""
+    if {"release", "date"} - set(tested):
+        return "needs a release and a date"
+    if ("commit" in tested) == ("branch_commit" in tested):
+        return "needs a commit (on main) or a branch_commit, not both"
+    commit = tested.get("commit", tested.get("branch_commit"))
+    if not re.fullmatch(r"[0-9a-f]{9,40}", str(commit)):
+        return f"{commit!r} is not a commit SHA of 9 characters or more"
+    if "branch_commit" in tested:
+        # A squash merge leaves this commit out of main, so the record names the pull request that has it.
+        number = tested.get("pull_request")
+        return "" if isinstance(number, int) and number > 0 else "branch_commit needs its pull_request number"
+    # In a contributor's clone origin is the fork, whose main can be old; this repository is upstream.
+    mains = [ref for ref in ("upstream/main", "origin/main")
+             if _git(repo, "rev-parse", "--verify", "--quiet", ref).returncode == 0]
+    if not mains:
+        return "cannot be checked: this clone has no upstream/main or origin/main (fetch it)"
+    if any(_git(repo, "merge-base", "--is-ancestor", commit, ref).returncode == 0 for ref in mains):
+        return ""
+    return (
+        f"commit {commit} is not on {' or '.join(mains)}. Fetch this repository's main first; if it is still "
+        "not there, record a build of a branch as branch_commit and pull_request"
+    )
+
+
+def test_every_tested_record_leads_to_what_was_tested() -> None:
+    scenarios = load_json(harness.DEFAULT_SCENARIOS_FILE)["scenarios"]
+    records = {item["scenario_id"]: item["tested"] for item in scenarios if item.get("tested")}
+    assert records
+    problems = {name: _tested_record_problem(tested, harness.ROOT) for name, tested in records.items()}
+    assert {name: problem for name, problem in problems.items() if problem} == {}
+
+
+def test_a_tested_record_may_not_name_a_branch_commit_as_if_it_were_on_main(tmp_path) -> None:
+    def commit(message: str) -> str:
+        settings = ("user.name=t", "user.email=t@example.com", "commit.gpgsign=false", "core.hooksPath=/dev/null")
+        options = [part for setting in settings for part in ("-c", setting)]
+        _git(tmp_path, *options, "commit", "-q", "--allow-empty", "-m", message, check=True)
+        return _git(tmp_path, "rev-parse", "HEAD", check=True).stdout.strip()
+
+    def problem(**fields) -> str:
+        return _tested_record_problem({"release": "264", "date": "2026-12-23", **fields}, tmp_path)
+
+    _git(tmp_path, "init", "-q", check=True)
+    old_main = commit("an old main")
+    on_main = commit("main")
+    on_branch = commit("branch")
+    assert "no upstream/main or origin/main" in problem(commit=on_main)
+
+    _git(tmp_path, "update-ref", "refs/remotes/origin/main", on_main, check=True)
+    assert problem(commit=on_main) == ""
+    assert "not on origin/main" in problem(commit=on_branch)
+    assert "not on origin/main" in problem(commit="0" * 40)
+    # A fork's clone: origin/main is behind, upstream/main is this repository's.
+    _git(tmp_path, "update-ref", "refs/remotes/origin/main", old_main, check=True)
+    assert "not on origin/main" in problem(commit=on_main)
+    _git(tmp_path, "update-ref", "refs/remotes/upstream/main", on_main, check=True)
+    assert problem(commit=on_main) == ""
+    assert "not on upstream/main or origin/main" in problem(commit=on_branch)
+
+    assert problem(branch_commit=on_branch, pull_request=7) == ""
+    assert "pull_request" in problem(branch_commit=on_branch)
+    for name in ("commit", "branch_commit"):
+        assert "not a commit SHA" in problem(**{name: "main", "pull_request": 7})
+    assert "not both" in problem(commit=on_main, branch_commit=on_branch, pull_request=7)
+    assert "release" in _tested_record_problem({"commit": on_main}, tmp_path)
 
 
 def test_profiles_show_prints_lines_for_project_custom(capsys, monkeypatch) -> None:
