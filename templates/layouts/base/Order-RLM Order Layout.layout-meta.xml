@@ -194,6 +194,14 @@
         </platformActionListItems>
     </platformActionList>
     <relatedLists>
+        <fields>Name</fields>
+        <fields>TotalAmountWithTax</fields>
+        <fields>Balance</fields>
+        <fields>InvoiceDate</fields>
+        <fields>Status</fields>
+        <relatedList>All_Invoices</relatedList>
+    </relatedLists>
+    <relatedLists>
         <fields>Product2</fields>
         <fields>ProductCode</fields>
         <fields>Quantity</fields>
