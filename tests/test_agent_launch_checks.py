@@ -888,6 +888,12 @@ class LaunchChecks(unittest.TestCase):
             with self.subTest(text=text):
                 self.assertTrue(self.cited(text).ok)
         self.assertFalse(self.cited("`datasets/breaking/x.json`").ok, "a pattern covers a folder, not a name prefix")
+        self.write("orgs/README.md", "")
+        self.git("add", ".")
+        for text in ("`orgs/tfid/README.md`", "`orgs/internal/dev-r1.json`", "`orgs/tfid/*.json`"):
+            with self.subTest(text=text):
+                self.assertTrue(self.cited(text).ok, "the published copy leaves these folders out")
+        self.assertFalse(self.cited("`orgs/other/gone.json`").ok, "only the two left-out folders")
         self.write("docs/fixture-page.md", "")
         self.git("add", ".")
         only_there = "`docs/references/cci-task-reference.md`"

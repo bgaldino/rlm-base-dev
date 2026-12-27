@@ -1634,6 +1634,9 @@ CITED_PATH_ALLOWLIST = (
     ("scripts/txn_data_harness/out", "skills/*", "harness run manifests"),
     ("unpackaged/post_ux/drift_report.json", "skills/*", "UX drift capture output"),
     ("*/settings.local.json", "skills/*", "per-user settings"),
+    # Tracked here but left out of the published copy, where a skill still names them.
+    ("orgs/internal", "skills/*", "maintainer org definitions, not in the published copy"),
+    ("orgs/tfid", "skills/*", "template org definitions, not in the published copy"),
     # Not paths in this repository.
     (".claude/agents", "skills/pmos-integration/*", "folder in the PMOS repository"),
     ("docs/Releases", "skills/pmos-integration/*", "folder in the PMOS repository"),
