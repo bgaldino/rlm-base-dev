@@ -398,7 +398,7 @@ def _tested_text(scenario: Dict[str, Any]) -> str:
     if not tested:
         return "not tested"
     if isinstance(tested, dict):
-        return ", ".join(f"{key} {value}" for key, value in tested.items())
+        return ", ".join(f"{key.replace('_', ' ')} {value}" for key, value in tested.items())
     return str(tested)
 
 
