@@ -110,8 +110,9 @@ def _stop_command(process: "subprocess.Popen[str]") -> bool:
 
     Returns when the command has cleaned up; False when it had to be killed before it did. Leaving
     earlier would remove the workspace, and tell the caller the build is over, while a step is still
-    restoring files in the checkout, or deleting the copy of a data plan that holds the org's token. It has to be SIGINT: Python raises KeyboardInterrupt for it and runs its ``finally``
-    blocks, while SIGTERM ends it at once.
+    restoring files in the checkout, or deleting the copy of a data plan that holds the org's token.
+    It has to be SIGINT: Python raises KeyboardInterrupt for it and runs its ``finally`` blocks, while
+    SIGTERM ends it at once.
 
     The command runs in a process group of its own (see run_command_stream), so nothing but this
     function signals it. It hears one interrupt, whoever stopped the harness and however often: a

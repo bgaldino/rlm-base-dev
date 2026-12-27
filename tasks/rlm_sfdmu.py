@@ -282,8 +282,8 @@ def copy_plan_to_temp(plan_dir: str, warn, prefix: str = TEMP_PLAN_PREFIX) -> st
         raise FileNotFoundError(f"export.json is missing: {export_json}")
     # Loads used to write the token into the plan itself, and a killed one left it there.
     for path in clear_credentials_under(plan_dir, warn):
-        warn(f"{path} held an org's credentials, left by an earlier load that was killed. They are removed now. "
-             "Do not commit an older copy of that file.")
+        warn(f"{path} named an org under `orgs`. Earlier versions left the org's access token there when a load "
+             "was killed. The entry is removed now: do not commit an older copy of that file.")
     temp_dir = tempfile.mkdtemp(prefix=prefix)
     try:
         shutil.copytree(plan_dir, temp_dir, dirs_exist_ok=True, ignore=lambda folder, names: (
@@ -613,9 +613,10 @@ class LoadSFDMUData(SFDXBaseTask, BaseSalesforceTask):
             raise
         finally:
             if self._temp_plan_dir:
-                finish_temp_plan(self._temp_plan_dir, self.options.get("pathtoexportjson", "datasets/sfdmu/"),
-                                 self.logger.warning)
-                self.logger.info("Removed temp plan directory.")
+                plan_dir = self.options.get("pathtoexportjson", "datasets/sfdmu/")
+                finish_temp_plan(self._temp_plan_dir, plan_dir, self.logger.warning)
+                self.logger.info("Removed the temp copy of the plan. Files that SFDMU wrote (source/, target/, reports/) "
+                                 f"are in {plan_dir}")
 
     def _check_row_errors(self) -> None:
         """Fail (or warn) on rows Salesforce rejected; the exit code does not show them."""
@@ -1303,6 +1304,7 @@ class TestSFDMUIdempotency(SFDXBaseTask, BaseSalesforceTask):
         counts_after_first = self._get_record_counts(sobjects)
         if use_roundtrip:
             self.logger.info("Extraction roundtrip: extract -> post-process -> load from processed (validates v5 re-import)")
+            keep_dir = None
             if persist_output:
                 from datetime import datetime
                 plan_name = os.path.basename(os.path.normpath(plan_dir))
@@ -1316,13 +1318,9 @@ class TestSFDMUIdempotency(SFDXBaseTask, BaseSalesforceTask):
                 # Note: three ".." would overshoot to datasets/extractions/qb-rating (verified).
                 base = os.path.normpath(os.path.join(os.path.dirname(plan_dir), "..", "..", "extractions", plan_name))
                 timestamp = datetime.now().strftime("%Y-%m-%dT%H%M%S")
-                work_dir = os.path.join(base, timestamp)
-                os.makedirs(work_dir, exist_ok=True)
-                self.logger.info(f"Writing extraction and processed output to: {work_dir}")
-                use_temp = False
-            else:
-                work_dir = tempfile.mkdtemp(prefix="sfdmu_idem_extract_")
-                use_temp = True
+                keep_dir = os.path.join(base, timestamp)
+            # Never in the checkout, not even to keep the output: the extract needs the access token in export.json.
+            work_dir = tempfile.mkdtemp(prefix="sfdmu_idem_extract_")
             try:
                 export_src = os.path.join(plan_dir, EXPORT_JSON_FILENAME)
                 export_dst = os.path.join(work_dir, EXPORT_JSON_FILENAME)
@@ -1366,13 +1364,18 @@ class TestSFDMUIdempotency(SFDXBaseTask, BaseSalesforceTask):
                 self._run_load_once(processed_dir)
                 self._run_post_load_apex_if_configured()
             finally:
-                # Always clear credentials from every export.json under work_dir: persist mode leaves
-                # the dir on disk (#666 review).
+                # Always clear credentials from every export.json under work_dir: persist mode keeps
+                # a copy of the dir on disk (#666 review).
                 if work_dir and os.path.isdir(work_dir):
                     clear_credentials_under(work_dir, self.logger.warning)
-                    if use_temp:
-                        shutil.rmtree(work_dir, ignore_errors=True)
-                        self.logger.info("Removed extraction roundtrip temp directory.")
+                    if keep_dir:
+                        try:
+                            shutil.copytree(work_dir, keep_dir, dirs_exist_ok=True)
+                            self.logger.info(f"Kept the extraction and processed output in: {keep_dir}")
+                        except OSError as e:
+                            self.logger.warning(f"Could not keep the extraction output in {keep_dir}: {e}")
+                    shutil.rmtree(work_dir, ignore_errors=True)
+                    self.logger.info("Removed extraction roundtrip temp directory.")
         else:
             self.logger.info("Second run: idempotent re-run from source (should not add records)")
             self._run_load_once()

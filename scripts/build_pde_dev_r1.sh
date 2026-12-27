@@ -16,7 +16,7 @@
 # This script adds what the harness does not do:
 #   * It always keeps the org (the harness deletes a successful one by default).
 #   * The build regenerates files under unpackaged/post_ux/ (UX assembly) and
-#     writes to datasets/sfdmu/ (SFDMU export.json) in the checkout. The script
+#     puts SFDMU's ignored output under datasets/sfdmu/ in the checkout. The script
 #     REQUIRES those paths to be clean before it starts, then reverts all churn
 #     there on exit (tracked + untracked): success, failure, Ctrl-C or a kill
 #     other than -9. It first lets the harness stop, so no file changes under it.

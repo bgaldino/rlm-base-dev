@@ -542,7 +542,7 @@ def test_a_command_that_does_not_stop_is_killed_with_what_it_started(tmp_path, m
 
 
 def test_the_grace_period_is_the_documented_one() -> None:
-    """Long enough for a data load to restore its plan, short enough to wait for. The guide says 30."""
+    """Long enough for a data load to clean up, short enough to wait for. The guide says 30."""
     assert INTERRUPT_GRACE_SECONDS == 30
 
 

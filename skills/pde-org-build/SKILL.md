@@ -59,8 +59,8 @@ scenarios file with `build-harness` directly.
    by Ctrl-C or `kill`, `1` built but the generated files could not be reverted), not on the
    visible log tail, which a terminal can cut off on a long build. The full log is
    `.harness/runs/<run-id>/scenarios/<profile>/scenario.log`.
-5. The build regenerates files under `unpackaged/post_ux/` and writes to
-   `datasets/sfdmu/` in the checkout. The script **requires those paths to be clean
+5. The build regenerates files under `unpackaged/post_ux/` and puts SFDMU's output (ignored by
+   git) under `datasets/sfdmu/` in the checkout. The script **requires those paths to be clean
    before it starts** and reverts all churn there on exit.
    `CLEAN_BUILD_ARTIFACTS=false` skips both.
 6. Your dev hub must be able to create orgs from the shape's template (see
@@ -79,8 +79,8 @@ scenarios file with `build-harness` directly.
 - **DO NOT** hand-edit `unpackaged/post_ux/` to "fix" build output: it is
   generated (see `repo-integration/references/ux-assembly-retrieve.md`).
 - **DO NOT** change the `pde`/`billing_ui` defaults in the committed `cumulusci.yml`.
-- **DO NOT** commit or stash churn that a killed build left behind: an `export.json`
-  can hold the org's access token (`build-harness` → **Stopping a run**).
+- **DO NOT** commit or stash churn that a killed build left behind: revert it. An `export.json`
+  that an older version left there can hold an org's access token (`build-harness` → **Stopping a run**).
 
 ## Entry Conditions
 

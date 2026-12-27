@@ -235,13 +235,6 @@ with tempfile.TemporaryDirectory() as plan:
     check("since skips files written before the run", se.collect_target_row_errors(plan, since=old + 60), [])
     check("since=None still reads them", len(se.collect_target_row_errors(plan)), 2)
 
-    # `baseline`: only files new or rewritten since the snapshot are this run's result.
-    snap = se.snapshot_target_files(plan)
-    check("baseline taken after the files were written excludes all of them",
-          se.collect_target_row_errors(plan, baseline=snap), [])
-    _write(plan, "target/Pricebook2_update_target.csv", '"Id","Errors"\n"","bad"\n', mtime=old + 7200)
-    check("baseline: a rewritten file (changed mtime) is read again",
-          [f["object"] for f in se.collect_target_row_errors(plan, baseline=snap)], ["Pricebook2"])
     check("errors maps each distinct message to its row count",
           [f for f in se.collect_target_row_errors(plan) if f["object"] == "RLM_Sample_Record__c"][0]["errors"],
           {"duplicate value found": 2, "Required fields are missing: [Name]": 1})

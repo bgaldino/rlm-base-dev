@@ -265,7 +265,7 @@ def with_leaked_token(plan_dir):
 before, after, error, temp, logs = run_task({}, org_with_every_pur, plan_src=PLAIN, edit=with_leaked_token)
 check("a token an earlier load left in the plan: removed, and the person is told",
       (error, json.loads(after[pathlib.Path("export.json")])["orgs"],
-       len([m for m in logs if "held an org's credentials" in m])), (None, [], 1))
+       len([m for m in logs if "named an org under" in m])), (None, [], 1))
 check("...without printing it", any("00Dold!TOKEN" in m for m in logs), False)
 
 for remove, wanted in ((lambda plan_dir: shutil.rmtree(plan_dir), "Path to export.json is not valid"),
@@ -817,18 +817,17 @@ def idem_branch(options):
     t._run_post_load_apex_if_configured = lambda: None
     t._get_record_counts = lambda sobjects: {}
 
-    def makedirs(path, exist_ok=False):
+    def copytree(_src, _dst, **_kwargs):
         seen.append("persist")
-        raise _Stop()
 
     def mkdtemp(prefix=""):
         seen.append("temp")
-        return "/nonexistent/sfdmu_idem_extract_probe"
+        return saved[1](prefix=prefix)
 
     def copy2(src, dst):
         raise _Stop()
-    saved = (rs.os.makedirs, rs.tempfile.mkdtemp, rs.shutil.copy2)
-    rs.os.makedirs, rs.tempfile.mkdtemp, rs.shutil.copy2 = makedirs, mkdtemp, copy2
+    saved = (rs.shutil.copytree, rs.tempfile.mkdtemp, rs.shutil.copy2)
+    rs.shutil.copytree, rs.tempfile.mkdtemp, rs.shutil.copy2 = copytree, mkdtemp, copy2
     try:
         t._run_task()
     except _Stop:
@@ -836,7 +835,7 @@ def idem_branch(options):
     except Exception as exc:  # noqa: BLE001 - reported as the outcome
         seen.append(f"{type(exc).__name__}: {exc}")
     finally:
-        rs.os.makedirs, rs.tempfile.mkdtemp, rs.shutil.copy2 = saved
+        rs.shutil.copytree, rs.tempfile.mkdtemp, rs.shutil.copy2 = saved
     return seen
 
 
@@ -846,12 +845,45 @@ for value in (" true ", "on", "y"):
     check(f"idempotency: use_extraction_roundtrip {value!r} takes the roundtrip branch (temp dir)",
           idem_branch({"use_extraction_roundtrip": value}), ["temp"])
     check(f"idempotency: persist_extraction_output {value!r} keeps the roundtrip output",
-          idem_branch({"use_extraction_roundtrip": "true", "persist_extraction_output": value}), ["persist"])
+          idem_branch({"use_extraction_roundtrip": "true", "persist_extraction_output": value}), ["temp", "persist"])
 for value in ("false", "", None):
     check(f"idempotency: use_extraction_roundtrip {value!r} re-runs from source",
           idem_branch({"use_extraction_roundtrip": value}), ["plain"])
     check(f"idempotency: persist_extraction_output {value!r} uses a temp dir",
           idem_branch({"use_extraction_roundtrip": "true", "persist_extraction_output": value}), ["temp"])
+with tempfile.TemporaryDirectory() as _root:
+    _plan = pathlib.Path(_root) / "qb" / "en-US" / "plan"
+    _plan.mkdir(parents=True)
+    (_plan / "export.json").write_text('{"objects": [{"query": "SELECT Id FROM Account"}], "orgs": []}')
+    _idem = rs.TestSFDMUIdempotency.__new__(rs.TestSFDMUIdempotency)
+    _idem.options = {"pathtoexportjson": str(_plan), "use_extraction_roundtrip": True, "persist_extraction_output": True}
+    _idem.org_config = _FakeScratch({"username": "scratch@example.com"}, "dev")
+    _idem.logger = type("L", (), dict.fromkeys(("info", "warning", "error"), lambda *_a, **_k: None))()
+    _idem._load_keychain = _idem._run_post_load_apex_if_configured = lambda: None
+    _idem._run_load_once = lambda *_a, **_k: None
+    _idem._get_record_counts = lambda sobjects: {}
+    _during = {}
+
+    def _extract(work_dir):
+        (pathlib.Path(work_dir) / "Account.csv").write_text("Id\n")
+        _during.update(dir=work_dir, orgs=json.loads((pathlib.Path(work_dir) / "export.json").read_text())["orgs"],
+                       mode=os.stat(work_dir).st_mode & 0o777,
+                       under_root=[p for p in pathlib.Path(_root).rglob("export.json") if "accessToken" in p.read_text()])
+        raise RuntimeError("the extract failed")
+
+    _idem._run_extract_once = _extract
+    try:
+        _idem._run_task()
+        _failed = "no error"
+    except RuntimeError as exc:
+        _failed = str(exc)
+    check("idempotency: a failed extract is what the task reports", _failed, "the extract failed")
+    check("idempotency: the extract that is kept has the token only outside the plan's tree, for its owner alone",
+          (len(_during["orgs"]), _during["under_root"], _during["mode"]), (1, [], 0o700))
+    _kept = list((pathlib.Path(_root) / "extractions" / "plan").glob("*/*"))
+    check("idempotency: its output is kept without the token, and the temp folder is gone",
+          (sorted(p.name for p in _kept), [json.loads(p.read_text())["orgs"] for p in _kept if p.suffix == ".json"],
+           os.path.exists(_during["dir"])), (["Account.csv", "export.json"], [[]], False))
 for options, needle in (({"use_extraction_roundtrip": ["true"]}, "use_extraction_roundtrip must be a single value"),
                         ({"persist_extraction_output": "maybe"}, "persist_extraction_output must be true or false"),
                         ({"dynamic_assigned_to_user": ["true"]}, "dynamic_assigned_to_user must be a single value")):

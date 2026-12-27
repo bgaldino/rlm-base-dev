@@ -126,9 +126,9 @@ isolated yet.
 - **An interrupted build prints no report.** The run id that `resume` needs is then the newest folder name
   under `.harness/runs/`, and the alias is in its `scenarios/<scenario_id>/scenario_manifest.json`. With no
   `checkpoint.json` in that scenario folder, the build stopped before its first step ended: it can't
-  resume, so start a new `run`. Before you commit anything, check that a stopped data load left no access
-  token in a tracked file:
-  [Stopping a run](../../skills/build-harness/SKILL.md#stopping-a-run).
+  resume, so start a new `run`. Before you commit anything, look at `git status`: a stopped step can
+  leave changed files in the checkout.
+  [Stopping a run](../../skills/build-harness/SKILL.md#stopping-a-run) has the details.
 
 ## Commands
 
@@ -354,9 +354,10 @@ command to clean up. Then it kills whatever is left. Pressing Ctrl-C again does 
 If the command had to be killed, the harness says so at the end, in the log too, and names the process and what a
 data load left behind. Without that message the stop was clean.
 `kill -9` skips all of this: the command runs on alone. A data load works in a temp copy of its plan, so even a
-killed one leaves the org's access token in the system's temp folder (`sfdmu_load_*`), never in the checkout. A build started with `nohup` keeps running when the terminal closes. Commands run without
-access to the keyboard, so one that asks a question gets no answer. Ctrl-Z pauses the harness only, not the
-running command.
+killed one leaves the org's access token in the system's temp folder (`sfdmu_load_*`), never in the checkout.
+
+A build started with `nohup` keeps running when the terminal closes. Commands run without access to the
+keyboard, so one that asks a question gets no answer. Ctrl-Z pauses the harness only, not the running command.
 
 Resume safety guard:
 
