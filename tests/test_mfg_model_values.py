@@ -26,6 +26,7 @@ The generator set model also counts generators by voltage, for the switchgear's 
 to 600 V is in both low-voltage counts, each medium-voltage count takes its low one from its own relation, and the
 relation to owned generators is closed (the engine may not add any) and has no upper limit.
 The terminal housings are chosen by voltage (four `exclude` rules), and the right-entry housing arrangement has the entrance type "Right".
+The generator line type is split, so a line of quantity above 1 becomes one generator line per generator.
 
 Not followed: a value F is compared with through another field, as `entranceType == controlPlacement` does.
 
@@ -195,6 +196,8 @@ for housing, limit in (("TerminalHousing_Bottom_LV", "> 600"), ("TerminalHousing
           f"exclude(Voltage3 {limit}, BoxArrangements[{housing}]);" in genset, True)
 right = re.search(r'type HousingArrangement_Right : HousingArrangement \{\s*string entranceType = "([^"]*)";', genset)
 check("genSet: the right-entry housing arrangement has the entrance type Right", right[1] if right else None, "Right")
+check("genSet: the generator line type is split",
+      bool(re.search(r"@\(split = true\)\s*type GeneratorSet : LineItem \{", genset)), True)
 
 # The check itself.
 known = {"Cert": {"NONE", "CSA"}}
