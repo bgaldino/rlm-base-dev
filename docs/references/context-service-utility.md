@@ -20,7 +20,8 @@ This utility updates Context Definitions using the Context Service `connect` API
 - `plan_file` (required): Path to JSON plan file (single plan or manifest).
 - `activate` (optional): Activate the context definition after updates.
 - `dry_run` (optional): Log intended requests without executing.
-- `deactivate_before` (optional): Deactivate definition before updates (default: false).
+- `deactivate_before` (optional): Deactivate definition before updates (default: false). This also makes the DPE
+  definitions linked to it inactive, and activating it again does not bring them back: deploy each one again.
 - `validate_only` (optional): Validate plan without updating.
 - `translate_plan` (optional): Translate `mappingRules` into update payloads (default: true).
 - `verify` (optional): Log verification details after updates.

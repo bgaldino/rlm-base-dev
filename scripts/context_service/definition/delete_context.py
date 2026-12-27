@@ -11,7 +11,7 @@ alias ``beta``). It is **not** wired into ``cumulusci.yml`` or any flow.
 
 Safety model (see ``_delete.py``):
   * **Prefer deactivate.** With no ``--confirm-delete`` the script deactivates
-    the definition and stops — the reversible, recommended teardown.
+    the definition and stops — the recommended teardown, reversible except for linked DPE definitions.
   * **Reverse-order teardown.** Granular deletes run child→parent using the
     by-id resources; the whole-definition delete is one DELETE (platform cascade).
   * **``baseReference`` guard.** Inherited (standard-base) artifacts cannot be
@@ -36,7 +36,7 @@ teardown plan and exits (a dry-run preview) — nothing is mutated.
 
 Examples
 --------
-    # safe default: just deactivate (reversible)
+    # safe default: just deactivate
     python scripts/context_service/definition/delete_context.py --target-org rlm-base__beta \
         --developer-name RLM_QuoteDocGenContext
 
@@ -161,7 +161,7 @@ def main(argv=None) -> int:
                     transport, context_id,
                     "this makes them inactive, and activating the context again does not bring them back")
                 deleter.deactivate(context_id)
-                eprint("Deactivated (reversible). Re-run with a delete mode + "
+                eprint("Deactivated. Re-run with a delete mode + "
                        "--confirm-delete to hard-delete.")
                 summary = {"context_id": context_id, "action": "deactivated"}
             return _emit(summary, args)

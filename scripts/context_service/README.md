@@ -338,7 +338,7 @@ validator), not fabricated.
 > (`ContextDeleter`, reverse-order sequencer).
 
 ```bash
-# safe default: deactivate only (reversible)
+# safe default: deactivate only (reversible, except for linked DPE definitions)
 python scripts/context_service/definition/delete_context.py --target-org rlm-base__beta \
   --developer-name RLM_QuoteDocGenContext
 

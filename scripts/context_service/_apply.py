@@ -751,6 +751,9 @@ class ContextApplier:
         if deactivate_before:
             pre = self.fetch_detail(context_id)
             if self._is_active(pre):
+                _client.warn_linked_transformations(
+                    self.t, context_id,
+                    "this makes them inactive, and activating the context again does not bring them back")
                 self._set_active(context_id, False)
 
         detail = self.fetch_detail(context_id)

@@ -265,6 +265,13 @@ def test_generate_uses_the_linked_file():
             return generate.resolve_content_version("2dt1", "T", "o")
     check("generation takes the linked file", version([{"ContentDocumentId": "069Own"}]) == "068Own")
     check("without a link the name decides", version([]) == "068ByName")
+    for label, links in (("a failed link query", None), ("several links", [{"ContentDocumentId": d} for d in "AB"])):
+        try:
+            version(links)
+            code = 0
+        except SystemExit as exc:
+            code = exc.code
+        check(f"{label} stops the generation", code == 1)
 
 
 def _failed_activation(fn, args, template_active):

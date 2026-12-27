@@ -98,15 +98,19 @@ def resolve_template(template_id, org):
 def resolve_content_version(template_id, template_name, org):
     """The latest ContentVersion Id of the file this template version is linked to.
 
-    Without exactly one link, the newest library file with the template's name. Versions share a name, so that can be
-    another version's file.
+    Without a link, the newest library file with the template's name. Versions share a name, so a link that cannot be
+    read, or several, is an error and not a reason to search by name.
     """
     links = sf_query(
         f"SELECT ContentDocumentId FROM DocumentTemplateContentDoc "
         f"WHERE DocumentTemplateId = '{soql_escape(template_id)}'", org
-    ) or []
-    linked = {r["ContentDocumentId"] for r in links}
-    if len(linked) == 1:
+    )
+    linked = {r["ContentDocumentId"] for r in links or []}
+    if links is None or len(linked) > 1:
+        print("ERROR: " + ("could not read the template's file link." if links is None else
+                           f"the template is linked to several files: {', '.join(sorted(linked))}."), file=sys.stderr)
+        sys.exit(1)
+    if linked:
         return _latest_version(linked.pop(), org)
     safe_name = soql_escape(template_name)
     records = sf_query(

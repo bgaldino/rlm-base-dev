@@ -31,7 +31,7 @@ A context data source needs `OnDemand` and `CORE`: with `Batch` and `CRMA` the d
 
 ## Limits
 
-**Every definition** [Help: ind.dpe_limits]: 50 active definitions in an org; 500 nodes, 50 data source nodes and 500
+**CRM Analytics and Data 360** [Help: ind.dpe_limits]: 50 active definitions in an org; 500 nodes, 50 data source nodes and 500
 fields in a node; 50 conditions in a filter; 10 group-by fields; 1,600 characters of `CASE` conditions.
 
 **On demand** [Help: ind.dpe_on_demand_limits]:
@@ -46,6 +46,8 @@ Both: 25 nodes, 50,000 input records after filtering, 10,000 records written, 14
 
 **CRM Analytics** [Help: ind.dpe_limits]: 20 writeback nodes; 10 million rows and 30 hours a month; one recipe at a
 time; 1 GB written to Salesforce in 24 hours. A job is not started when the org is over a limit.
+
+**Data 360** [Help: ind.dpe_limits]: 5 writeback nodes, 5 CSV source nodes, 75 MB for a CSV file.
 
 ## Watching a run
 
