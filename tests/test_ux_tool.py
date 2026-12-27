@@ -3642,7 +3642,7 @@ def test_assembly_refuses_a_required_button_and_a_list_without_dashes():
 DRAFT, OTHER = ([{"field": "Record.Status", "operator": "EQUAL", "value": value}] for value in ("Draft", "Other"))
 
 
-def _entries(*patches):
+def _patched_with(*patches):
     """Adds the patches (feature, type, the entry's names) to the Quote page's files, each after its feature's others."""
     import yaml
 
@@ -3666,7 +3666,7 @@ def _entries(*patches):
 def test_assembly_refuses_other_settings_for_what_the_page_has(tmp_path, kind, first, second):
     """They would not be applied: a button meant for some users would show to everyone."""
     with pytest.raises(UxError, match=f"approvals/RLM_Quote_Record_Page.yml: {kind}: the page has '.*' already, with other settings"):
-        _OnePage(tmp_path, QUOTE_PAGE, prepare=_entries(*[("approvals", kind, [e]) for e in (first, second) if e]))
+        _OnePage(tmp_path, QUOTE_PAGE, prepare=_patched_with(*[("approvals", kind, [e]) for e in (first, second) if e]))
 
 
 def _set_rule(name, value):
@@ -3693,7 +3693,7 @@ def test_an_edit_reaches_every_patch_that_names_the_button_or_field(tmp_path, ki
     def said():
         return [e for feature in ("utils", "approvals") for p in yaml.safe_load(one.patch(feature))["patches"]
                 for e in p.get("actions", p.get("fields", [])) if name in (e, isinstance(e, dict) and e["name"])]
-    one = _OnePage(tmp_path, QUOTE_PAGE, prepare=_entries(*[(f, kind, [entry(start)]) for f in ("utils", "approvals")]))
+    one = _OnePage(tmp_path, QUOTE_PAGE, prepare=_patched_with(*[(f, kind, [entry(start)]) for f in ("utils", "approvals")]))
     before = _snapshot(one.root)
     assert one.write_back(lambda root: None)
     assert _snapshot(one.root) == before
@@ -3711,7 +3711,7 @@ def test_a_name_alone_beside_an_entry_with_a_rule_stays_a_name(tmp_path, kind, f
     """One feature shows it to everyone, the other to some: the page has the rule of the first."""
     import yaml
 
-    one = _OnePage(tmp_path, QUOTE_PAGE, prepare=_entries(*[("approvals", kind, [e]) for e in (first, second)]))
+    one = _OnePage(tmp_path, QUOTE_PAGE, prepare=_patched_with(*[("approvals", kind, [e]) for e in (first, second)]))
     before = _snapshot(one.root)
     assert one.write_back(lambda root: None)
     assert _snapshot(one.root) == before
@@ -3721,7 +3721,7 @@ def test_a_name_alone_beside_an_entry_with_a_rule_stays_a_name(tmp_path, kind, f
 
 
 def test_a_template_buttons_rule_does_not_stay_in_a_patch_that_names_it(tmp_path):
-    one = _OnePage(tmp_path, QUOTE_PAGE, prepare=_entries(("approvals", "insert_action", ["Edit"])))
+    one = _OnePage(tmp_path, QUOTE_PAGE, prepare=_patched_with(("approvals", "insert_action", ["Edit"])))
     before = one.patch("approvals")
     assert one.write_back(_set_rule("Edit", "Draft"))
     assert one.comes_back()
