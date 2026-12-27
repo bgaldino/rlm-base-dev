@@ -882,6 +882,14 @@ private class RLM_SetUpQuoteAsyncServiceTest {
 
         System.assertEquals('Queued', runRow(runId).RLM_Status__c, 'The run still waits for the upgrade.');
         System.assertEquals(0, batches.calls);
+
+        // Past the upgrade's time limit the same error ends the run.
+        Map<String, Object> state = (Map<String, Object>) JSON.deserializeUntyped(runRow(runId).RLM_State_JSON__c);
+        state.put('upgradeSubmittedAt', Datetime.now().addMinutes(-11));
+        update as system new RLM_Setup_Quote_Run__c(Id = runId, RLM_State_JSON__c = JSON.serialize(state));
+        RLM_SetUpQuoteAsyncService.stepFailure = new StepException('a read that failed');
+        RLM_SetUpQuoteAsyncService.continueRun(runId);
+        System.assertEquals('Failed', runRow(runId).RLM_Status__c);
     }
 
     private class StepException extends Exception {}

@@ -29,9 +29,9 @@
  *   run, and two builders asking at once can start two chains (a Favorite is still placed once);
  * - a Favorite's lines are checked against the quote when its run begins, not again at the
  *   save; lines changed between the two make the run fail after the save;
- * - before the save is requested, a locked row, or an error while the run only waits, is tried
- *   again (the builder is answered with the fixed message meanwhile), until the wait's time
- *   limit passes; any other error a step does not expect, a lock during a Favorite's checks or
+ * - before the save is requested, a locked row is tried again, and so is an error while the
+ *   run only waits until the wait's time limit passes (the builder is answered with the fixed
+ *   message meanwhile); any other error a step does not expect, a lock during a Favorite's checks or
  *   at its run token, and any error after the save is requested end the run (Failed);
  * - the job gives up after MAX_JOB_ATTEMPTS attempts (about two hours) in which the run took no
  *   step;
