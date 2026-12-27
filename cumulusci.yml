@@ -98,7 +98,7 @@ project:
   custom:
 
     # ── Org Type & Mode ────────────────────────────────────────────────────────
-    qbrix: false              # Use xDO base layer (disable for orgs without xDO licenses)
+    qbrix: false              # Use xDO base layer (disable for orgs without xDO licenses), and take New Opportunity, New Case, New Lead and Share off the Asset page
     tso: false                # Trialforce Source Org: Copilot groups, the post_tso bundle, the orchestration process manager permission set, the PRM site bundle (with prm_exp_bundle). Template licenses are assigned on any build, when the org has them.
     pde: false                # Partner Development Environment (DE, no qbrix or custom UX)
     trial: false              # Public Trial org (EE, no qbrix or custom UX)

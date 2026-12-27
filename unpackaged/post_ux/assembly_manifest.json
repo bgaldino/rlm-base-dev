@@ -1,5 +1,5 @@
 {
-  "assembled_at": "2026-12-27T04:06:25.552317Z",
+  "assembled_at": "2026-12-27T18:39:17.569978Z",
   "feature_flags": {
     "quantumbit": true,
     "billing": true,
@@ -28,7 +28,8 @@
     "badger": false,
     "mfg_core": false,
     "mfg_rebates": false,
-    "mfg_aaf": false
+    "mfg_aaf": false,
+    "qbrix": false
   },
   "scope": {
     "type": "all",
