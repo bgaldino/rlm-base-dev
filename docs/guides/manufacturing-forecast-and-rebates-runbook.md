@@ -28,6 +28,7 @@ The org calculates the forecast as their average.
 1. Open the **Rebates** app from the App Launcher, then **Global Incentive Program**. This is the program, Active from 2025 to 2030.
 2. Make a quote for **Acme** and add 25 of any product, for example the Dirt Bucket.
 3. Open the quote's **Incentives** tab. **Expect** one rebate type, **Vol Qty**: 25 units, 3 tiers crossed, $250.00.
+   Once a total is stored for Acme (below), its units are added: with 10 stored units, 35 and $350.00.
 
 A sales agreement has the same card in its sidebar. It counts what was bought, not what is planned, so a new agreement shows
 0 units and $0.00 until the program holds purchases for Acme.

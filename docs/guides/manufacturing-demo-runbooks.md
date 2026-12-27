@@ -25,7 +25,7 @@ The profile's org lives one day. For a longer one, raise `days` in a copy of the
 ## Before you start
 
 - **Sign in as the build's administrator.** The runbooks were walked as that user. A build gives sellers no access to
-  sales agreements; only guided selling is ready for the build's sales rep.
+  sales agreements; of these runbooks, only guided selling was walked as the build's sales rep.
 - **Use the Revenue Cloud app.** In the Sales app the Account and Sales Agreement pages do not have the manufacturing buttons.
 - **Use the account Infinitech**, from the sample data, unless a runbook names another.
 - **Pick products from the catalog.** A quote's **Browse Catalogs** opens on the catalog Badger Equipment; the list at the
@@ -36,7 +36,7 @@ The profile's org lives one day. For a longer one, raise `days` in a copy of the
 
 ## Which runbook
 
-Do the first two in this order on a new org; the others stand alone.
+Do the first two in this order on a new org. Documents uses a quote and a contract from the first; the other two stand alone.
 
 | Runbook | Shows |
 |---|---|

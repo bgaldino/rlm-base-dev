@@ -2,8 +2,9 @@
 
 Two documents with the Badger logo: a sales proposal for a quote, and a price contract for a contract.
 
-**Before you start:** [the org, the user and the app](manufacturing-demo-runbooks.md). Both contain sample legal text; do not
-use it for a real deal.
+**Before you start:** [the org, the user and the app](manufacturing-demo-runbooks.md), and the
+[sales agreement runbook](manufacturing-sales-agreement-runbook.md): the proposal uses its first quote, the price contract
+the contract of its variant 4. Both documents contain sample legal text; do not use it for a real deal.
 
 ## Sales proposal
 
@@ -22,11 +23,9 @@ Word file and a PDF.
 **No button makes this document.** An administrator generates it with a command, from the root of a clone of this repository.
 
 1. Take the contract made in the sales agreement runbook,
-   [variant 4](manufacturing-sales-agreement-runbook.md#4-variant-keep-the-prices-as-a-contract).
-2. Give the contract a term: **Contract Term (months)** 3, the length of its sales agreement. A contract made this way has
-   none, and the first paragraph then reads "an initial term ending on" with no date. A longer term is refused: "End date of
-   the contract can't be later than the end date of the sales agreement." The term was set through the API, not on the page
-   [Measured: 2026-12-26, 264, ent-mfg harness build].
+   [variant 4](manufacturing-sales-agreement-runbook.md#4-variant-keep-the-prices-as-a-contract). Its Id is in the address
+   of its page, after `/Contract/`.
+2. Check that it has a term. Without one, the first paragraph reads "an initial term ending on" with no date.
 3. Find the template's Id:
 
    ```bash
@@ -39,7 +38,7 @@ Word file and a PDF.
    python scripts/docgen/docgen_template_generate.py --record-id <contract_id> --template-id <template_id> --org <sf_alias_or_username>
    ```
 
-**Expect** a price table with one row: Extended Warranty, its first and last day, and $1,000.00.
+**Expect** a price table with one row: Extended Warranty, its first and last day, and $900.00.
 
 A contract can hold a price for each year, a percent discount or an amount discount. What each prints is in the
 [bundle's README](../../unpackaged/post_manufacturing_docgen/README.md#what-the-price-contract-prints).

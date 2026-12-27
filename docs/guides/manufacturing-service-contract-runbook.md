@@ -27,7 +27,8 @@ warranty and two discounts at 0.
 
 ## 3. Create the service contract
 
-There are two ways. Show one, or both on the same quote.
+There are two ways. Show one, or both on the same quote. The invoice preview in part 4 needs the order of the second way; if
+you show only the first, still create and activate that order.
 
 ### From the quote
 
@@ -64,4 +65,4 @@ Completed.
 ## Good to know
 
 - **Create Service Contract needs a service contract on the quote.** Without one it says so and saves nothing.
-- **The order's Schedules tab lists every billing schedule of the account,** not only the order's.
+- **Billing Schedule Groups on the order's Schedules tab lists those of the whole account,** not only the order's.

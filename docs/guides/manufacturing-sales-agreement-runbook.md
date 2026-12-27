@@ -42,36 +42,54 @@ is spread over the months: 2 buckets are 1, 1, 0.
 
 1. Make a second quote. In **Browse Catalogs**, change the catalog to **Service Contracts** and add **Extended Warranty**,
    quantity 2, at 1,000 a year.
-2. Choose **Create Sales Agreement**, set **Schedule Count** to 3, tick **Create Pricing Contract**, then choose **Next**.
-3. On the screen about contract prices, keep Net Unit Price, choose **Create**, and **Create** again.
+2. Give a discount, so that the contract's price differs from the list price. On the quote line, double-click the cell under
+   **Adjustment Type**, enter 10, choose **Discount (Percentage)**, and choose **Save** below the lines.
+   **Expect** a net unit price of 900 and a total of 1,800.
+3. Choose **Create Sales Agreement**, keep **Schedule Count** at 12, tick **Create Pricing Contract**, then choose **Next**.
+4. On the screen about contract prices, keep Net Unit Price, choose **Create**, and **Create** again.
 
-**Expect** an agreement of 2,000 and a draft contract that names the agreement and holds one price: Extended Warranty at
-1,000 for one year.
+**Expect** an agreement of 1,800 and a draft contract that names the agreement and holds one price: Extended Warranty at
+900 for one year.
 
 > **Do not close the dialog on the contract prices screen.** Doing so left a draft agreement with no products behind
 > [Measured: 2026-12-26, 264, ent-mfg harness build, once]. Delete it if that happens.
 
-### Order more than one year
+**A quote can make one pricing contract.** A second time, the agreement is made and its contract is not; the screen says so.
 
-1. Activate this agreement, then choose **Create Order** and **Next**. With one product, the list shows a radio button.
-2. Select the product and set **Number of Terms** to 3. A value of 0, 1.5 or 1,201 is refused: "Enter a whole number from 1
-   to 1,200."
+### Activate the contract
 
-**Expect** a draft order of 3,000 that runs for three years.
+1. Open the contract. On the Details tab set **Contract Term (months)** to 12 and save. **Expect** an end date one year after
+   the start.
+2. Choose **Activate**, and **Activate** again.
+
+**Expect** the status Activated. The activation also refreshes the pricing tables, which took under a minute. Until they are
+refreshed, a quote from the contract gets the list price.
+
+> **Keep the 12 months.** The warranty's price runs for a year. With a shorter agreement the contract cannot be activated:
+> it may not end after its agreement, nor before its prices.
 
 ### Quote from the contract
 
-1. Open the contract. In the arrow menu choose **New Quote**, name it, then choose **Next** twice.
+1. On the contract, choose **New Quote**, name it, then choose **Next** twice. On a draft contract the action is in the arrow
+   menu.
 
-**Expect** a quote with one line, Extended Warranty at the contract's 1,000, for one year.
+**Expect** a quote with one line, Extended Warranty at the contract's 900 beside a list price of 1,000, for one year.
+
+### Order more than one year
+
+1. Activate the agreement, then choose **Create Order** and **Next**. With one product, the list shows a radio button.
+2. Select the product, set **Number of Terms** to 3 and choose **Next**. A value of 0, 1.5 or 1,201 is refused: "Enter a
+   whole number from 1 to 1,200."
+
+**Expect** a draft order of 2,700 that runs for three years.
 
 ## Good to know
 
 - **A quote may hold the same product twice,** for example at two prices. Each line becomes its own product on the
   agreement. Actual quantities are then wrong: each of the two rows showed the full ordered quantity
   [Measured: 2026-12-25, 264, ent-mfg scratch].
-- **Actual quantities do not appear when an order is activated.** A daily run fills them in, or **Recalculate Actuals** on the
-  agreement [Help]. Neither is part of this runbook.
+- **Actual quantities do not appear when an order is activated.** The agreement has a button for them, **Recalculate
+  Actuals**, above its terms. This runbook does not use it.
 - **A ramped quote loses its ramp.** Set the planned quantities by month on the agreement instead
   [Measured: 2026-12-25, 264, ent-mfg scratch].
 - **A quote line with no price is refused,** and the message names the line [Measured: 2026-12-25, 264, ent-mfg scratch].
