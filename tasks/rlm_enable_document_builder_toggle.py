@@ -72,7 +72,7 @@ class EnableDocumentBuilderToggle(BaseSalesforceTask):
                 self.logger.error("Playwright is installed but cannot run: %s", detail)
                 raise RuntimeError(
                     "The Playwright setup for Document Builder is installed but cannot run (see the line above). "
-                    f"Repair it, or run the Robot suite with -o suite {ROBOT_SUITE}"
+                    f"{how_to_set_up(BROKEN, detail)}. Or run the Robot suite with -o suite {ROBOT_SUITE}"
                 )
         suite_path = repo_root / suite
         if not suite_path.exists():

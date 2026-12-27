@@ -37,19 +37,26 @@ browser for either one. `RLM_SETUP_UI_PYTHON` names another interpreter; the Doc
 1. **Never record the session.** No trace, video, HAR or saved storage state: each holds the session cookie
    ([`session-urls.md`](session-urls.md)). Write output only through `Results`, which redacts every line and every value.
 2. **A control needs a locator that matches one element**, found on a live page. Playwright reaches into Lightning's shadow roots
-   with plain CSS, so no in-page JavaScript is needed to find or click one.
-3. **Don't trust the first read.** The Document Builder switch reads off for about 0.4 seconds after it appears, then on
-   [Measured: 2026-12-24, release 264]. `SetupPage.read` waits for the page to settle and needs two equal reads.
+   with plain CSS, so no in-page JavaScript is needed to find or click one. `target` is the label, and the checkbox has to be in
+   that label itself, not in a component inside it: the check in rule 3 looks for it there, and doesn't click without it.
+3. **Don't trust the first read.** The Document Builder switch shows off, and can already be clicked, for 0.05 to 0.4 seconds
+   before its saved value loads. No switch was disabled during that time [Measured: 2026-12-24 and 2026-12-27, release 264].
+   `SetupPage.read` waits for the page to settle and needs two equal reads. On a slow page "off" can still mean "not loaded yet",
+   and a click would then turn the control off. A locator that asks for a switch that is off doesn't prevent
+   that: Playwright finds the label once, then keeps that element while it waits for a mask or for the page to stop moving.
+   `SetupPage.turn_on` therefore checks the value in the page at the moment the click arrives, and drops the click if it is on.
 4. **Don't force a click.** `force=True` clicks through whatever covers the control. The normal click waits, and says what is in the way.
 5. **Success is the value after a reload**, not the click.
 6. **Word a failure so that the build harness doesn't repeat it.** An error that reads like a network problem ("timed out", "503")
-   is classed as transient. `run_setup_ui` replaces such a message with a pointer to `result.json`.
+   is classed as transient. `run_setup_ui` replaces such a message with a pointer to the results.
 
 ## When a run fails
 
 Each run writes `robot/rlm-base/results/enable_document_builder_<timestamp>/`:
 
-- `result.json`: which engine ran, each control before and after, and on failure the `reason`.
+- `result.json`: which engine ran, each control before and after, whether it was clicked (`null`: that can't be told), and on
+  failure the `reason`. It is written at the end, so a step stopped at the 30-minute limit has none: read `timeline.jsonl` and
+  the step's log.
 - `result.json` → `evidence`: one entry for each time the page did not do what was expected. It has what was on the page, the
   component's elements with their attributes and state, page messages, console errors, failed requests by path, and the name of a
   screenshot (`evidence_<n>.png` in the same folder). A sign-in that doesn't reach Setup leaves none: read `timeline.jsonl`.
@@ -61,7 +68,7 @@ A Robot run in the same folder pattern has `engine: robot` with the reason Playw
 ## Checks
 
 - `python tests/test_setup_ui.py`: no browser, no org; part of the gate.
-- `.venv-ui/bin/python tests/test_setup_ui_browser.py`: a real browser against a faked org (about 3 minutes). It isn't in the gate,
+- `.venv-ui/bin/python tests/test_setup_ui_browser.py`: a real browser against a faked org (about 6 minutes). It isn't in the gate,
   so run it by hand after any change in `scripts/setup_ui/`.
 - A live run, as for a Robot suite ([`SKILL.md`](../SKILL.md) → Verification), then the session scan on its results folder.
 

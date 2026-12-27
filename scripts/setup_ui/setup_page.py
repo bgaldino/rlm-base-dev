@@ -35,6 +35,7 @@ from session_url import fetch_session_url, redact_session_urls  # noqa: E402
 REQUIREMENTS = Path(__file__).with_name("requirements.txt")
 SETUP_DOMAIN = ".salesforce-setup.com"
 
+LAUNCH_SECONDS = 90    # the browser to start; less than check_setup_ui allows, so that it hears the reason
 PAGE_SECONDS = 60      # a Setup page or one of its controls to appear; 8 to 10 s is normal
 SETTLE_SECONDS = 5     # a control shows "off" until its saved value has loaded
 CHANGE_SECONDS = 30    # a control to become enabled, take the click and show the new state
@@ -64,7 +65,7 @@ class Control:
     name: str
     component: str  # the page component that draws it, for the timeline and the evidence
     state: str      # the checkbox that holds the value
-    target: str     # the label a person clicks
+    target: str     # the label a person clicks; the checkbox is inside it
 
 
 def _first_line(exc):
@@ -125,6 +126,19 @@ def pinned_version():
     return re.search(r"^playwright==(\S+)", REQUIREMENTS.read_text(encoding="utf-8"), re.MULTILINE).group(1)
 
 
+def _why_not_started(exc):
+    """What Playwright says about a browser that did not start, on one line: the caller of ``--check`` shows one.
+
+    Less the browser's 2 KB of options, the lines that are there twice, and the box around some messages.
+    """
+    lines = []
+    for line in str(exc).splitlines():
+        line = re.sub(r"^[\s║╔╚═-]*(\[pid=\d+\](\[\w+\])?)?\s*|[\s║╗╝═]*$", "", line)
+        if line and "<launching>" not in line and line not in lines:
+            lines.append(line)
+    return " ".join(lines)  # not cut: the reason can be anywhere in it
+
+
 @contextmanager
 def open_browser():
     """Yield a headless browser: ``CHROME_BINARY`` when set, else the one Playwright downloaded.
@@ -145,17 +159,34 @@ def open_browser():
     chosen = os.environ.get("CHROME_BINARY") or None
     with sync_playwright() as playwright:
         try:
-            browser = playwright.chromium.launch(headless=True, executable_path=chosen)
+            browser = playwright.chromium.launch(headless=True, executable_path=chosen,
+                                                  timeout=LAUNCH_SECONDS * 1000)
         except Exception as exc:
             if not chosen and "executable doesn't exist" in str(exc).lower():
                 raise NotInstalled("the browser for Playwright is not installed") from None
             raise StepFailed("the browser" + (" named by CHROME_BINARY" if chosen else "") + " did not start",
-                             str(exc)[:2000]) from None
+                             _why_not_started(exc)) from None
         try:
             yield browser
         finally:
             browser.close()
 
+
+# Runs on the label just before the click, and decides when the click arrives: Playwright can wait up to
+# CHANGE_SECONDS with the label it found, and a saved value that loads meanwhile would be clicked off.
+_ONLY_WHEN_OFF_JS = """(label) => {
+  if (!label.querySelector('input')) throw new Error('there is no checkbox in the label');
+  const seen = {was: null};
+  label.addEventListener('click', (event) => {
+    const input = label.querySelector('input');
+    // In its own click event a checkbox already shows the new value.
+    if (input) seen.was = (event.target === input ? !input.checked : input.checked) ? 'on' : 'off';
+    if (seen.was !== 'off') { event.preventDefault(); event.stopImmediatePropagation(); }
+  }, {capture: true, once: true});  // once: the label then sends the checkbox a click of its own
+  return seen;
+}"""
+
+_LOST = "the click did not arrive at the label"
 
 # Failure evidence only; finding, reading and clicking use locators. Reads, never writes. Lightning
 # pages can hold tokens in their source, so this lists chosen fields and never returns the markup.
@@ -173,7 +204,7 @@ _STRUCTURE_JS = """(roots) => {
         if (el.getAttribute('name')) row.name = el.getAttribute('name');
         if (el.dataset && el.dataset.name) row.data_name = el.dataset.name;
         if (tag === 'input') { row.on = el.checked; row.disabled = el.disabled; }
-        else if (!el.children.length && el.innerText) row.text = el.innerText.trim().slice(0, 120);
+        else if (!el.children.length && el.innerText) row.text = el.innerText.trim();
         rows.push(row);
       }
       walk(el, depth + 1);
@@ -205,8 +236,10 @@ class SetupPage:
         self.requests = deque(maxlen=50)
         self._row = None
         self._row_at = float("-inf")
-        page.on("console", lambda message: message.type == "error" and self.console.append(message.text[:300]))
-        page.on("pageerror", lambda error: self.console.append(str(error)[:300]))
+        # Redacted before it is cut: half of a session value would not be recognised.
+        page.on("console", lambda message: message.type == "error"
+                and self.console.append(results.clean(message.text)[:300]))
+        page.on("pageerror", lambda error: self.console.append(results.clean(str(error))[:300]))
         page.on("requestfailed", lambda request: self._request(request, request.failure))
         page.on("response", lambda response: response.status >= 400
                 and self._request(response.request, response.status))
@@ -338,11 +371,18 @@ class SetupPage:
 
     # ── controls ─────────────────────────────────────────────────────────────
 
-    def read(self, control):
-        """Wait for ``control``, let its saved value load, and return True when it is on."""
+    def read(self, control, expect_on=False):
+        """Wait for ``control``, let its saved value load, and return True when it is on.
+
+        A value that takes longer than ``SETTLE_SECONDS`` to load reads as off, so "off" is only what
+        the page shows by now: ``turn_on`` looks again before it clicks. With ``expect_on`` the value
+        gets up to ``CHANGE_SECONDS`` more.
+        """
         self._find(control)
-        end = self.clock() + PAGE_SECONDS
         self._until("settling", control, SETTLE_SECONDS, lambda shown: False)
+        if expect_on:
+            self._until("waiting for the saved value", control, CHANGE_SECONDS, lambda shown: shown.get("on"))
+        end = self.clock() + PAGE_SECONDS
         while self.clock() < end:
             first = self.sample(control)
             self._until("settling", control, 1, lambda shown: False)
@@ -350,16 +390,16 @@ class SetupPage:
             if "on" in first and first["on"] == second.get("on"):
                 return first["on"]
         self.collect(control)
-        raise StepFailed(f"{control.name} kept changing while it was read")
+        raise StepFailed(f"{control.name} kept changing or disappearing while it was read")
 
     def _find(self, control):
         """Wait for ``control``. When it does not appear, keep the evidence and reload the page once."""
         for attempt in (1, 2):
-            if self._until("waiting", control, PAGE_SECONDS, lambda shown: shown["control"] > 0):
-                count = self.page.locator(control.state).count()
-                if count != 1:
+            shown = self._until("waiting", control, PAGE_SECONDS, lambda shown: shown["control"] > 0)
+            if shown:
+                if shown["control"] != 1:
                     self.collect(control)
-                    raise StepFailed(f"{control.name} matches {count} elements, so none was clicked")
+                    raise StepFailed(f"{control.name} matches {shown['control']} elements, so none was clicked")
                 if attempt == 2:
                     self.results.warn(f"{control.name} appeared only after the page was reloaded; "
                                       "the first attempt's evidence is in result.json")
@@ -370,35 +410,86 @@ class SetupPage:
                 self.reload()
         raise StepFailed(f"{control.name} did not appear within {PAGE_SECONDS} seconds, nor after a reload")
 
-    def switch(self, control, on=True):
-        """Click ``control`` once and wait until it shows the new state. Call ``read`` first."""
-        word = "on" if on else "off"
-        if not self._until("waiting to be enabled", control, CHANGE_SECONDS, lambda shown: shown.get("enabled")):
+    def turn_on(self, control):
+        """Click ``control`` once, unless it shows on by now. False when it was not clicked; else call ``wait_on``.
+
+        True when it was clicked, None when it shows on and it cannot be told whether the click did that.
+
+        A click on a switch whose saved value has just loaded would turn it off. So the value is looked
+        at again here, and once more in the page when the click arrives.
+        """
+        shown = self._until("waiting to be enabled", control, CHANGE_SECONDS,
+                            lambda shown: shown.get("enabled") or shown.get("on"))
+        if not shown:
             self.collect(control)
-            raise StepFailed(f"{control.name} is disabled, so it could not be turned {word}")
+            if "enabled" in self.sample(control):
+                raise StepFailed(f"{control.name} is disabled, so it could not be turned on")
+            raise StepFailed(f"{control.name} disappeared before it could be turned on")
+        if shown["on"]:
+            return self._loaded_late(control)
         # A Salesforce prompt ("Help Agent Now...") covers the page with a mask. Playwright calls the
         # handler when it finds the mask before the click, then waits for the mask to go. Only for the
         # click: a screenshot would wait for the mask too, and it is wanted with the mask in it.
         mask = self.page.locator("one-mask:visible").first
         self.page.add_locator_handler(mask, self._dismiss_prompt)
-        problem = None
         try:
-            # A real click on the label, as a person makes it. Playwright checks that exactly one
-            # element matches and that nothing covers it; a forced click would skip the check.
-            self.page.locator(control.target).click(timeout=CHANGE_SECONDS * 1000)
-        except Exception as exc:
-            problem = self.results.clean(str(exc)[:2000])
+            was, problem = self._click(control)
         finally:
             self.page.remove_locator_handler(mask)
-        if problem is not None:
-            self.collect(control)
-            raise StepFailed(f"the click on {control.name} did not go through", problem)
-        self.results.say(f"{control.name}: clicked.")
-        changed = self._until("changing", control, CHANGE_SECONDS, lambda shown: shown.get("on") is on)
+        if was == "off":
+            self.results.say(f"{control.name}: clicked.")
+            return True
+        if was == "on":
+            return self._loaded_late(control)
+        if self.sample(control).get("on"):
+            self.results.warn(f"{control.name} shows on by now, but it cannot be told whether a click did that: "
+                              "the check in the page saw none")
+            return None
+        self.collect(control)
+        raise StepFailed(f"the click on {control.name} did not go through", problem)
+
+    def _click(self, control):
+        """Click the label of ``control``; the page ignores the click when the switch is on by then.
+
+        Returns what the switch was when the click arrived ("on", "off", or None when none arrived), and
+        the problem, if any. What Playwright reports doesn't settle whether a click arrived: it can fail
+        after one did, and succeed when the page drew the label again while the button was down.
+        """
+        end = self.clock() + CHANGE_SECONDS
+        while True:
+            seen, problem = None, ""
+            try:
+                # A real click on the label, as a person makes it. Playwright checks that exactly one
+                # element matches and that nothing covers it; a forced click would skip the check.
+                limit = max(1, end - self.clock()) * 1000
+                label = self.page.locator(control.target).element_handle(timeout=limit)
+                seen = label.evaluate_handle(_ONLY_WHEN_OFF_JS)
+                label.click(timeout=limit)
+            except Exception as exc:
+                problem = self.results.clean(str(exc))[:2000]
+            try:
+                was = seen.evaluate("(seen) => seen.was") if seen else None
+                if not was and not problem:
+                    problem = _LOST
+            except Exception:  # the page was replaced: go by Playwright, and by the value after the reload
+                was = None if problem else "off"
+            redrawn = problem == _LOST or "not attached" in problem
+            # Never a second click on a switch that is on, even when no click was seen.
+            if was or not redrawn or self.clock() >= end or self.sample(control).get("on"):
+                return was, problem
+            self.page.wait_for_timeout(POLL_MS)  # then once more, with the label as it is now
+
+    def _loaded_late(self, control):
+        self.results.warn(f"{control.name} showed off at first and on by the time of the click, so it was not clicked")
+        return False
+
+    def wait_on(self, control):
+        """After the click: wait until ``control`` shows on, and give the change time to be saved."""
+        changed = self._until("changing", control, CHANGE_SECONDS, lambda shown: shown.get("on"))
         self._until("saving", control, SAVE_SECONDS, lambda shown: False)
         if not changed:
             self.collect(control)
-            raise StepFailed(f"{control.name} was clicked but did not turn {word}")
+            raise StepFailed(f"{control.name} was clicked but did not turn on")
 
     # ── evidence ─────────────────────────────────────────────────────────────
 
@@ -411,6 +502,9 @@ class SetupPage:
             component = self.page.locator(control.component)
             if component.count():  # all of them: the control may be in any one
                 found["structure"] = component.evaluate_all(_STRUCTURE_JS)
+                for row in found["structure"]:
+                    if "text" in row:
+                        row["text"] = self.results.clean(row["text"])[:120]
             else:
                 found["components_on_page"] = self.page.evaluate(_COMPONENT_NAMES_JS)
             found["messages"] = self.page.locator(".toastMessage:visible, .slds-notify__content:visible").all_inner_texts()

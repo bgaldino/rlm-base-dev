@@ -47,23 +47,35 @@ def check_setup_ui(repo_root: Path) -> Tuple[str, str]:
     return (MISSING if result.returncode == _NOT_INSTALLED else BROKEN), detail
 
 
-def how_to_set_up() -> str:
-    if os.environ.get(PYTHON_VARIABLE):  # not this clone's .venv-ui, so auto_fix_ui leaves it alone
+def wrong_browser(detail: str) -> bool:
+    """``--check`` started the browser that CHROME_BINARY names, and only that failed."""
+    return "named by CHROME_BINARY" in detail
+
+
+def how_to_set_up(state: str = MISSING, detail: str = "") -> str:
+    own = os.environ.get(PYTHON_VARIABLE)  # not this clone's .venv-ui, so auto_fix_ui leaves it alone
+    if wrong_browser(detail):  # and it installs no browser while CHROME_BINARY is set
+        return "Set CHROME_BINARY to a browser that runs, or unset it" + ("" if own else f" and run: {SETUP_COMMAND}")
+    if own:
         return f"{PYTHON_VARIABLE} is set, so repair that environment by hand (in Docker: pull or rebuild the image)"
-    return f"Set it up once per clone with: {SETUP_COMMAND}"
+    return f"{'Repair it' if state == BROKEN else 'Set it up once per clone'} with: {SETUP_COMMAND}"
 
 
-def install_setup_ui(repo_root: Path) -> None:
-    """Create or repair ``.venv-ui``: the environment, the pinned package and its browser."""
+def install_setup_ui(repo_root: Path, start_over: bool = False) -> None:
+    """Create or complete ``.venv-ui``: the environment, the pinned package and its browser.
+
+    ``start_over`` is for one that is there and does not work: pip and Playwright each keep what they
+    find installed, also when it is damaged."""
     venv = Path(repo_root) / ".venv-ui"
     python = str(venv / "bin" / "python")
     steps: List[List[str]] = []
-    if not os.path.exists(python):  # absent, or a link to a Python that has been removed
+    if start_over or not os.path.exists(python):  # absent, or a link to a Python that has been removed
         steps.append([sys.executable, "-m", "venv", "--clear", str(venv)])
     steps.append([python, "-m", "pip", "install", "--quiet", "-r",
                   str(Path(repo_root) / "scripts" / "setup_ui" / "requirements.txt")])
     if not os.environ.get("CHROME_BINARY"):
-        steps.append([python, "-m", "playwright", "install", "--only-shell", "chromium"])
+        steps.append([python, "-m", "playwright", "install", "--only-shell", "chromium"]
+                     + (["--force"] if start_over else []))
     for step in steps:
         result = subprocess.run(step, capture_output=True, text=True, timeout=900)
         if result.returncode != 0:
@@ -77,8 +89,8 @@ def run_setup_ui(repo_root: Path, script: Path, org: str, folder: Path, logger) 
     try:
         result = subprocess.run(cmd, cwd=str(repo_root), capture_output=True, text=True, timeout=1800)
         output, code = result.stdout + result.stderr, result.returncode
-    except subprocess.TimeoutExpired:
-        output, code = "", None
+    except subprocess.TimeoutExpired as exc:  # what it printed so far is bytes here, also with text=True
+        output, code = b"".join((exc.stdout or b"", exc.stderr or b"")).decode("utf-8", "replace"), None
     for line in output.splitlines():
         (logger.info if code == 0 else logger.error)("%s", line)
     if code == 0:
@@ -89,9 +101,12 @@ def run_setup_ui(repo_root: Path, script: Path, org: str, folder: Path, logger) 
         reason = json.loads((folder / "result.json").read_text(encoding="utf-8"))["failure"]["reason"]
     except (OSError, ValueError, KeyError, TypeError):
         pass  # it stopped before it wrote one
-    message = f"{script.stem} failed: {reason}. See result.json in the results folder named above."
+    # timeline.jsonl is written as the run goes, result.json only at its end.
+    left = next((name for name in ("result.json", "timeline.jsonl") if (folder / name).exists()), None)
+    where = f"See {left} in the results folder named above." if left else "See its output above."
+    message = f"{script.stem} failed: {reason}. {where}"
     # The build harness repeats a step whose error reads like a network problem, and a repeat would
     # hide a real failure of the browser step. The script's own reasons do not read like that.
     if classify_signature(message) == "transient":
-        message = f"{script.stem} failed. The reason is in result.json in the results folder named above."
+        message = f"{script.stem} failed. {where}"
     raise RuntimeError(message)

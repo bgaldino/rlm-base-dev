@@ -134,6 +134,18 @@ class SessionTest(unittest.TestCase):
             page._request(mock.Mock(method="GET", url="https://h/p?x=1"), problem)
         self.assertEqual(list(page.requests), [{"method": "GET", "path": "/p", "problem": "500"}])
 
+    def test_console_text_is_redacted_before_it_is_cut(self):
+        with tempfile.TemporaryDirectory() as folder:
+            results = setup_page.Results(folder)
+            results.session_url = FRONTDOOR
+            page = setup_page.SetupPage(mock.MagicMock(), "o", results)
+            handlers = {call.args[0]: call.args[1] for call in page.page.on.call_args_list}
+            text = "x" * 280 + " " + OTP  # cut first, half of the value would be left
+            handlers["console"](mock.Mock(type="error", text=text))
+            handlers["pageerror"](text)
+            self.assertEqual([line for line in page.console if OTP[:10] in line], [])
+            self.assertEqual(len(page.console), 2)
+
     def test_text_that_only_looks_like_an_address_does_not_lose_the_results(self):
         def steps(page, results):
             results.data["evidence"].append({"console_errors": ["GET https://[object Object]/x failed"]})
@@ -167,6 +179,24 @@ class SessionTest(unittest.TestCase):
         self.assertEqual(seen, {"DEBUG": None, "DEBUG_FILE": None, "PWDEBUG": None})
 
 
+class CheckTest(unittest.TestCase):
+    def test_the_reason_a_browser_does_not_start_is_on_the_first_line(self):
+        # As Playwright words it: a new line and a box before the reason. The task shows one line.
+        reason = "BrowserType.launch: \n╔═══╗\n║ Host system is missing dependencies ║\n║ sudo x install-deps ║\n╚═══╝"
+        out = io.StringIO()
+        said = setup_page.StepFailed("it did not start", setup_page._why_not_started(RuntimeError(reason)))
+        with mock.patch.object(setup_page, "open_browser", side_effect=said), contextlib.redirect_stdout(out):
+            self.assertEqual(setup_page.check_installed(), 1)
+        self.assertEqual(out.getvalue(), "it did not start: BrowserType.launch: Host system is missing dependencies "
+                                         "sudo x install-deps\n")
+
+    def test_the_browser_gives_up_before_the_check_does(self):
+        with mock.patch.object(utils.subprocess, "run", return_value=subprocess.CompletedProcess([], 0, "ok", "")) as run, \
+                mock.patch.dict(os.environ, {utils.PYTHON_VARIABLE: sys.executable}):
+            utils.check_setup_ui(REPO)
+        self.assertLess(setup_page.LAUNCH_SECONDS + 20, run.call_args.kwargs["timeout"])
+
+
 class FilesTest(unittest.TestCase):
     def test_same_playwright_as_the_doc_snapshots(self):
         other = (REPO / "scripts" / "doc_snapshot" / "requirements.txt").read_text(encoding="utf-8")
@@ -176,6 +206,27 @@ class FilesTest(unittest.TestCase):
         # .gitignore and .dockerignore both leave out every name that starts with "playwright".
         names = [p.name for p in (REPO / "scripts" / "setup_ui").iterdir()]
         self.assertFalse([name for name in names if name.startswith("playwright")])
+
+    def test_the_scripts_load_on_the_oldest_supported_python(self):
+        # .venv-ui is made with CumulusCI's Python, and the gate runs on a newer one. A backslash or a
+        # reused quote inside an f-string expression is an error before 3.12, which ast does not report.
+        import tokenize
+        paths = [*(REPO / "scripts" / "setup_ui").glob("*.py"), REPO / "scripts" / "session_url.py",
+                 *(REPO / "tasks" / name for name in (
+                     "setup_ui_utils.py", "rlm_enable_document_builder_toggle.py", "rlm_validate_setup.py"))]
+        for path in paths:
+            quotes = []  # of the f-strings that are open; what is inside the first one is its expression
+            with path.open("rb") as handle:
+                for token in tokenize.tokenize(handle.readline):
+                    kind = tokenize.tok_name[token.type]
+                    if kind == "FSTRING_END":
+                        quotes.pop()
+                    if quotes and not (kind == "FSTRING_MIDDLE" and len(quotes) == 1):
+                        where = f"{path.name}:{token.start[0]}"
+                        self.assertNotIn("\\", token.string, where)
+                        self.assertFalse(kind in ("STRING", "FSTRING_START") and quotes[-1] in token.string, where)
+                    if kind == "FSTRING_START":
+                        quotes.append(token.string.lstrip("rRfFbB"))
 
     def test_export_comes_after_the_control_it_depends_on(self):
         names = [control.name for _, controls in step.PAGES for control in controls]
@@ -194,9 +245,10 @@ class TaskTest(unittest.TestCase):
         env.start()
         self.addCleanup(env.stop)
         os.environ.pop(utils.PYTHON_VARIABLE, None)
+        os.environ.pop("CHROME_BINARY", None)
         self.commands = []
 
-    def run_task(self, options=None, check=0, run=0, reason="the page was empty", write=True):
+    def run_task(self, options=None, check=0, run=0, reason="the page was empty", write=True, says="check says so"):
         """Run the wrapper with its child processes faked. ``check`` and ``run`` are exit codes."""
         task = object.__new__(wrapper.EnableDocumentBuilderToggle)
         task.options = options or {}
@@ -207,7 +259,7 @@ class TaskTest(unittest.TestCase):
         def child(cmd, **_kwargs):
             self.commands.append(cmd)
             if "--check" in cmd:
-                return subprocess.CompletedProcess(cmd, check, "check says so\nmore", "")
+                return subprocess.CompletedProcess(cmd, check, f"{says}\nmore", "")
             if "robot" not in cmd and run and write:
                 folder = Path(cmd[cmd.index("--outputdir") + 1])
                 (folder / "result.json").write_text(json.dumps({"failure": {"reason": reason}}))
@@ -271,6 +323,44 @@ class TaskTest(unittest.TestCase):
         self.assertIsInstance(error, RuntimeError)
         self.assertEqual(self.engines(), [])
 
+    def test_broken_environment_names_the_repair_command(self):
+        self.install()
+        self.assertIn(utils.SETUP_COMMAND, str(self.run_task(check=1)))
+        os.environ[utils.PYTHON_VARIABLE] = sys.executable
+        error = str(self.run_task(check=1))
+        self.assertNotIn(utils.SETUP_COMMAND, error)
+        self.assertIn(utils.PYTHON_VARIABLE, error)
+
+    def test_broken_named_browser_is_not_sent_to_the_clones_command_alone(self):
+        self.install()
+        os.environ["CHROME_BINARY"] = "/chrome"  # auto_fix_ui installs no browser then
+        self.assertIn("CHROME_BINARY", str(self.run_task(check=1, says=self.WRONG_BROWSER)))
+        # Something else is broken: that browser is fine, and the command repairs the rest.
+        self.assertNotIn("CHROME_BINARY", str(self.run_task(check=1)))
+        os.environ[utils.PYTHON_VARIABLE] = sys.executable  # an environment that the command leaves alone
+        error = str(self.run_task(check=1, says=self.WRONG_BROWSER))
+        self.assertIn("Set CHROME_BINARY", error)
+        self.assertNotIn(utils.SETUP_COMMAND, error)
+
+    WRONG_BROWSER = "the browser named by CHROME_BINARY did not start: BrowserType.launch"
+
+    def test_failure_names_only_a_file_that_is_there(self):
+        self.install()
+        self.assertIn("See result.json in", str(self.run_task(run=1)))
+        self.assertNotIn("result.json", str(self.run_task(run=1, write=False)))
+
+    def test_step_stopped_at_the_time_limit_keeps_its_output(self):
+        def late(cmd, **_kwargs):
+            (Path(cmd[cmd.index("--outputdir") + 1]) / "timeline.jsonl").write_text("{}\n")
+            raise subprocess.TimeoutExpired(cmd, 1800, output=b"Document Builder: clicked.\n", stderr=None)
+        with mock.patch.object(utils.subprocess, "run", late), self.assertLogs("setup-ui-test", "INFO") as logs, \
+                self.assertRaises(RuntimeError) as raised:
+            utils.run_setup_ui(self.root, Path("x.py"), "o", self.root, logging.getLogger("setup-ui-test"))
+        self.assertIn("Document Builder: clicked.", "\n".join(logs.output))
+        self.assertIn("stopped after 30 minutes", str(raised.exception))
+        self.assertIn("See timeline.jsonl in", str(raised.exception))
+        self.assertNotIn("result.json", str(raised.exception))
+
     def test_robot_suite_can_still_be_chosen(self):
         self.install()
         self.assertIsNone(self.run_task({"suite": wrapper.ROBOT_SUITE}))
@@ -306,8 +396,8 @@ class ValidateSetupTest(unittest.TestCase):
         with mock.patch.object(validate, "check_setup_ui", side_effect=states), \
                 mock.patch.object(validate, "install_setup_ui", side_effect=install) as self.installer, \
                 mock.patch.dict(os.environ, env or {}):
-            if not env:
-                os.environ.pop(utils.PYTHON_VARIABLE, None)
+            for name in {utils.PYTHON_VARIABLE, "CHROME_BINARY"} - set(env or {}):
+                os.environ.pop(name, None)
             return task._check_setup_ui(auto_fix)
 
     def test_missing_is_a_warning_that_names_the_command(self):
@@ -321,11 +411,26 @@ class ValidateSetupTest(unittest.TestCase):
 
     def test_auto_fix_installs_and_checks_again(self):
         self.assertEqual(self.check([(utils.MISSING, "gone"), (utils.READY, "ok")], True)["status"], validate.FIXED)
+        self.installer.assert_called_once_with(REPO, start_over=False)
+        # What is there but does not work is not kept.
+        self.assertEqual(self.check([(utils.BROKEN, "no"), (utils.READY, "ok")], True)["status"], validate.FIXED)
+        self.installer.assert_called_once_with(REPO, start_over=True)
         # Asked for and not delivered is a failure; not asked for is a warning (above).
         self.assertEqual(self.check([(utils.MISSING, "gone"), (utils.BROKEN, "no")], True)["status"], validate.FAIL)
         failed = self.check([(utils.MISSING, "gone")], True, install=RuntimeError("no network"))
         self.assertEqual(failed["status"], validate.FAIL)
         self.assertIn("no network", failed["detail"])
+
+    def test_a_wrong_chrome_binary_does_not_cost_a_working_environment(self):
+        self.check([(utils.BROKEN, "the browser named by CHROME_BINARY did not start")] * 2, True,
+                   env={"CHROME_BINARY": "/x"})
+        self.installer.assert_called_once_with(REPO, start_over=False)
+        self.check([(utils.BROKEN, "FileNotFoundError: playwright/driver/node")] * 2, True, env={"CHROME_BINARY": "/x"})
+        self.installer.assert_called_once_with(REPO, start_over=True)
+        # With the words that the script uses, and with the advice for that case.
+        said = self.check([(utils.BROKEN, "the browser named by CHROME_BINARY did not start")], env={"CHROME_BINARY": "/x"})
+        self.assertIn("Set CHROME_BINARY", said["detail"])
+        self.assertIn('" named by CHROME_BINARY"', (REPO / "scripts/setup_ui/setup_page.py").read_text(encoding="utf-8"))
 
     def test_someone_elses_environment_is_left_alone(self):
         result = self.check([(utils.MISSING, "gone")], True, env={utils.PYTHON_VARIABLE: "/x"})
@@ -349,11 +454,16 @@ class ValidateSetupTest(unittest.TestCase):
             commands = [call.args[0] for call in run.call_args_list]
             self.assertEqual([cmd[1:4] for cmd in commands], [
                 ["-m", "venv", "--clear"], ["-m", "pip", "install"], ["-m", "playwright", "install"]])
+            self.assertNotIn("--force", commands[2])
             self.assertNotIn("pipx", [word for cmd in commands for word in cmd])  # never CumulusCI's environment
-            run.reset_mock()
             python = Path(root) / ".venv-ui" / "bin" / "python"
             python.parent.mkdir(parents=True)
             python.write_text("")
+            utils.install_setup_ui(Path(root), start_over=True)
+            self.assertIn("--force", run.call_args.args[0])
+            # Also when a python is there: it can be what is broken, and pip would run with it.
+            self.assertEqual([call.args[0][2] for call in run.call_args_list[-3:]], ["venv", "pip", "playwright"])
+            run.reset_mock()
             os.environ["CHROME_BINARY"] = "/chrome"  # the browser is supplied, so none is downloaded
             utils.install_setup_ui(Path(root))
             self.assertEqual([call.args[0][2] for call in run.call_args_list], ["pip"])

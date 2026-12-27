@@ -45,15 +45,32 @@ setTimeout(() => {{
   document.getElementById("root").append(document.getElementById("t").content);
   document.querySelectorAll("input").forEach((input) => {{
     const key = input.name || input.dataset.name || input.closest("lightning-input").dataset.name;
-    input.disabled = key === "MetadataPreference" && !org.on.DesignDocumentTemplatePreference;
-    setTimeout(() => {{ input.checked = org.on[key]; }}, 400);  // "off" until the saved value loads
-    input.addEventListener("change", () => fetch(`/save?name=${{key}}&on=${{input.checked}}`, {{method: "POST"}}));
+    const locked = key === "MetadataPreference" && !org.on.DesignDocumentTemplatePreference;
+    input.disabled = locked || org.locked_until_loaded;
+    // "off" until the saved value loads
+    setTimeout(() => {{ input.checked = org.on[key]; input.disabled = locked; }}, org.value_ms);
+    const save = (event) => fetch(`/save?name=${{key}}&on=${{event.target.checked}}`, {{method: "POST"}});
+    input.addEventListener("change", save);
+    if (org.redraw_ms) setTimeout(() => {{  // the page draws the label again, as a new element
+      const label = input.closest("label"), copy = label.cloneNode(true);
+      copy.querySelector("input").addEventListener("change", save);
+      label.replaceWith(copy);
+    }}, org.redraw_ms);
   }});
 }}, org.delay);
 if (org.prompt) {{
   document.getElementById("mask").innerHTML = `<one-mask style="position:fixed;inset:0;background:#0008;display:block">
     <button style="position:absolute;top:9px;left:9px" onclick="this.parentElement.remove()">Dismiss</button></one-mask>`;
 }}
+if (org.cover) {{  // something without a button that covers the page and goes by itself
+  document.getElementById("mask").innerHTML = `<${{org.cover}} style="position:fixed;inset:0;display:block;z-index:9"></${{org.cover}}>`;
+  setTimeout(() => document.getElementById("mask").replaceChildren(), org.busy_ms);
+}}
+if (org.moving) {{  // the page is still being laid out
+  const timer = setInterval(() => {{ document.getElementById("root").style.marginTop = Date.now() % 97 + "px"; }}, 10);
+  setTimeout(() => clearInterval(timer), org.busy_ms);
+}}
+document.addEventListener("change", () => {{ for (const end = Date.now() + org.stall_ms; Date.now() < end;); }});
 </script>"""
 
 
@@ -72,13 +89,20 @@ DOCGEN = "".join(f"<setup_industries_docgen-preference-toggle><p>{key}</p>{switc
 
 
 class FakeOrg:
-    def __init__(self, on=(), saves=True, prompt=False, missing_loads=0, title=None, sign_ins=None, body=None):
+    def __init__(self, on=(), saves=True, prompt=False, missing_loads=0, title=None, sign_ins=None, body=None,
+                 value_ms=400, locked_until_loaded=False, cover="", moving=False, busy_ms=4800, stall_ms=0, redraw_ms=0,
+                 loses=(), resets=None):
         self.on = {name: name in on for name in ("instantPricingEnabled", "documentBuilderEnabled",
                                                  "MetadataPreference", "DesignDocumentTemplatePreference",
                                                  "dataTrueUpPreference")}
         self.saves, self.prompt, self.missing_loads = saves, prompt, missing_loads
         self.sign_ins = sign_ins or []
         self.body = body or {}
+        self.page = {"delay": 300, "value_ms": value_ms, "locked_until_loaded": locked_until_loaded,
+                     "cover": cover, "moving": moving, "busy_ms": busy_ms, "stall_ms": stall_ms,
+                     "redraw_ms": redraw_ms}
+        self.resets = resets or {}  # control: another one that Salesforce turns off when it is saved
+        self.loses = loses  # controls whose change never reaches the server
         self.changes, self.opened = [], []
 
     def answer(self, route, request):
@@ -86,8 +110,9 @@ class FakeOrg:
         if url.path == "/save":
             query = parse_qs(url.query)
             self.changes.append((query["name"][0], query["on"][0]))
-            if self.saves:
+            if self.saves and query["name"][0] not in self.loses:
                 self.on[query["name"][0]] = query["on"][0] == "true"
+                self.on.update({name: False for name in [self.resets.get(query["name"][0])] if name})
             return route.fulfill(status=200, body="{}")
         if request.resource_type != "document":
             return route.fulfill(status=404, body="")
@@ -99,7 +124,7 @@ class FakeOrg:
             if self.missing_loads:
                 self.missing_loads -= 1
                 body = "<p>nothing here</p>"
-            html = PAGE.format(body=body, sid=SID, org=json.dumps({"on": self.on, "delay": 300, "prompt": self.prompt}))
+            html = PAGE.format(body=body, sid=SID, org=json.dumps({**self.page, "on": self.on, "prompt": self.prompt}))
             self.prompt = False
         return route.fulfill(status=200, content_type="text/html", body=html)
 
@@ -160,6 +185,171 @@ class SetupUiBrowserTest(unittest.TestCase):
         # The value loads after the switch appears, so a first look can say "off".
         self.assertIn(False, [row.get("on") for row in self.timeline if row.get("for") == "Document Builder"])
         self.assertEqual(self.timeline[0]["doing"], "signing in")
+
+    # The next three: `read` decides "off" about 2.5 s after the page opens, before the saved value has loaded.
+    ALL_ON = ("documentBuilderEnabled", "MetadataPreference", "DesignDocumentTemplatePreference")
+
+    def assert_nothing_clicked(self, org):
+        self.assertEqual(org.changes, [])
+        self.assertTrue(all(org.on[name] for name in self.ALL_ON))
+        self.assertEqual([(c["before"], c["clicked"], c["after_reload"]) for c in self.result["controls"]],
+                         [("on", False, "on")] * len(self.result["controls"]))
+        self.assertTrue(self.result["controls"])
+
+    def test_value_that_loads_late_on_a_disabled_switch_is_not_clicked_off(self):
+        org = FakeOrg(on=self.ALL_ON, value_ms=3500, locked_until_loaded=True)
+        self.assertEqual(self.run_step(org), 0, self.printed)
+        self.assert_nothing_clicked(org)
+        self.assertIn("showed off at first and on by the time of the click", " ".join(self.result["warnings"]))
+
+    def test_value_that_loads_while_the_click_waits_is_not_clicked_off(self):
+        # Playwright holds the label it found while something covers it or it moves; the value loads meanwhile.
+        for busy in ({"cover": "one-mask"}, {"cover": "lightning-spinner"}, {"cover": "div"}, {"moving": True}):
+            with self.subTest(busy), mock.patch.object(step, "PAGES", step.PAGES[:1]):
+                org = FakeOrg(on=self.ALL_ON, value_ms=4000, **busy)
+                self.assertEqual(self.run_step(org), 0, self.printed)
+                self.assert_nothing_clicked(org)
+
+    def test_value_that_loads_after_the_click_stays_on(self):
+        org = FakeOrg(on=self.ALL_ON, value_ms=3800)
+        self.assertEqual(self.run_step(org), 0, self.printed)
+        self.assertNotIn("false", [value for _, value in org.changes])
+        self.assertEqual([c["after_reload"] for c in self.result["controls"]], ["on"] * 3)
+
+    def test_click_that_changes_nothing_is_recorded_as_a_click(self):
+        org = FakeOrg(body={step.PAGES[0][0]: BUILDER})
+        dead = "document.addEventListener('click', (event) => event.preventDefault(), true)"
+        org.body[step.PAGES[0][0]] += f"<script>{dead}</script>"
+        self.assertEqual(self.run_step(org), 1)
+        self.assertIn("was clicked but did not turn on", self.result["failure"]["reason"])
+        self.assertEqual([(c["before"], c["clicked"]) for c in self.result["controls"]], [("off", True)])
+
+    def test_label_that_is_drawn_again_before_the_click_is_clicked_once(self):
+        org = FakeOrg(cover="div", redraw_ms=4000)
+        with mock.patch.object(step, "PAGES", step.PAGES[:1]):
+            self.assertEqual(self.run_step(org), 0, self.printed)
+        self.assertEqual(org.changes, [("documentBuilderEnabled", "true")])
+
+    def test_click_that_the_page_lost_is_not_recorded_and_is_repeated(self):
+        lose = """<script>let lost; addEventListener("mousedown", (event) => {  // drawn again before the button is up
+            const label = event.target.closest("label"); if (lost || !label) return;
+            lost = label; label.replaceWith(label.cloneNode(true));
+            document.querySelector("[name=documentBuilderEnabled]").addEventListener("change", (e) =>
+              fetch(`/save?name=documentBuilderEnabled&on=${e.target.checked}`, {method: "POST"}));
+        }, true)</script>"""
+        org = FakeOrg(body={step.PAGES[0][0]: BUILDER + lose})
+        with mock.patch.object(step, "PAGES", step.PAGES[:1]):
+            self.assertEqual(self.run_step(org), 0, self.printed)
+        self.assertEqual(org.changes, [("documentBuilderEnabled", "true")])
+        self.assertEqual(self.result["controls"][0]["clicked"], True)
+
+    def test_click_that_never_arrives_is_not_recorded_as_one(self):
+        swallow = """<script>addEventListener('click', (event) => {
+            event.stopImmediatePropagation(); event.preventDefault(); }, true)</script>"""
+        org = FakeOrg(body={step.PAGES[0][0]: BUILDER + swallow})
+        self.assertEqual(self.run_step(org), 1)
+        self.assertIn("the click on Document Builder did not go through", self.result["failure"]["reason"])
+        self.assertEqual(self.result["controls"][0]["clicked"], False)
+
+    def test_click_that_only_the_switch_saw_is_not_repeated(self):
+        # The page stops the event before it reaches the label, but the label still turns the switch on.
+        hide = "<script>addEventListener('click', (event) => event.stopImmediatePropagation(), true)</script>"
+        org = FakeOrg(body={step.PAGES[0][0]: BUILDER + hide})
+        with mock.patch.object(step, "PAGES", step.PAGES[:1]):
+            self.assertEqual(self.run_step(org), 0, self.printed)
+        self.assertEqual(org.changes, [("documentBuilderEnabled", "true")])
+        # Neither "clicked" nor "not clicked" would be known to be true.
+        row, = self.result["controls"]
+        self.assertEqual((row["before"], row["clicked"], row["after_reload"]), ("off", None, "on"))
+        self.assertIn("cannot be told", " ".join(self.result["warnings"]))
+        # The same when Playwright then reports a problem: that does not mean that there was no click.
+        org = FakeOrg(body={step.PAGES[0][0]: BUILDER + hide}, stall_ms=6000)
+        with mock.patch.object(step, "PAGES", step.PAGES[:1]):
+            self.assertEqual(self.run_step(org), 0, self.printed)
+        self.assertEqual(org.changes, [("documentBuilderEnabled", "true")])
+        self.assertIsNone(self.result["controls"][0]["clicked"])
+
+    def check_with(self, script):
+        """What ``--check`` says when CHROME_BINARY names this shell script."""
+        browser = Path(self.enterContext(tempfile.TemporaryDirectory())) / "chrome"
+        browser.write_text(f"#!/bin/sh\n{script}\n")
+        browser.chmod(0o755)
+        with mock.patch.dict("os.environ", {"CHROME_BINARY": str(browser)}), mock.patch("builtins.print") as printed, \
+                mock.patch.object(setup_page, "LAUNCH_SECONDS", 2):
+            self.assertEqual(setup_page.check_installed(), 1)
+        line, = printed.call_args.args
+        self.assertIn("named by CHROME_BINARY did not start", line)
+        self.assertNotIn("\n", line)
+        self.assertNotIn("--disable-", line)  # the 2 KB of options it was started with
+        return line
+
+    def test_a_browser_that_does_not_start_says_why(self):
+        noise = "\n".join(f"echo '[1:1:1227/101010.{n}:ERROR:dbus/bus.cc:408] Failed to connect to the bus: Failed to connect "
+                          "to socket /run/dbus/system_bus_socket: No such file or directory' >&2" for n in range(100, 140))
+        self.assertIn("libnss3.so", self.check_with(f"{noise}\necho 'error while loading libnss3.so' >&2; exit 127"))
+        # A crash prints its reason between other messages and the stack.
+        line = self.check_with(f"{noise}\necho 'FATAL: GPU process is not usable' >&2\n{noise}\nexit 1")
+        self.assertEqual(line.count("GPU process is not usable"), 1)  # Playwright gives the output twice
+        self.assertIn("exitCode=3", self.check_with("exit 3"))
+        self.assertIn("SIGKILL", self.check_with("kill -9 $$"))
+
+    def test_a_browser_that_hangs_says_why_before_the_task_stops_waiting(self):
+        line = self.check_with("echo 'waiting for the profile lock' >&2; exec sleep 300")
+        self.assertIn("waiting for the profile lock", line)
+        self.assertIn("Timeout 2000ms", line)  # LAUNCH_SECONDS, not Playwright's own limit
+
+    def test_label_without_its_checkbox_is_not_clicked(self):
+        inner = '<x-box><template shadowrootmode="open"><input type="checkbox" name="documentBuilderEnabled"></template></x-box>'
+        path, (control,) = step.PAGES[0]
+        org = FakeOrg(body={path: f"""<{control.component}><lightning-primitive-input-toggle><label>{inner}</label>
+            </lightning-primitive-input-toggle></{control.component}>"""})
+        self.assertEqual(self.run_step(org), 1)
+        self.assertIn("did not go through", self.result["failure"]["reason"])
+        self.assertIn("no checkbox", self.result["failure"]["detail"])
+
+    def test_click_that_lands_on_the_checkbox_itself(self):
+        path = step.PAGES[0][0]
+        body = BUILDER.replace("width:1px;height:1px", "width:48px;height:24px;margin:0;opacity:0")
+        with mock.patch.object(step, "PAGES", step.PAGES[:1]):
+            org = FakeOrg(body={path: body})
+            self.assertEqual(self.run_step(org), 0, self.printed)
+            self.assertEqual(org.changes, [("documentBuilderEnabled", "true")])
+            org = FakeOrg(on=self.ALL_ON, value_ms=4000, cover="div", body={path: body})
+            self.assertEqual(self.run_step(org), 0, self.printed)
+            self.assert_nothing_clicked(org)
+
+    def test_control_that_goes_away_is_not_called_disabled(self):
+        # After the read (about 2.5 s) and before the click, which waits for the cover.
+        gone = "<script>setTimeout(() => document.getElementById('root').replaceChildren(), 3500)</script>"
+        org = FakeOrg(locked_until_loaded=True, value_ms=9000, body={step.PAGES[0][0]: BUILDER + gone})
+        self.assertEqual(self.run_step(org), 1)
+        self.assertIn("Document Builder disappeared", self.result["failure"]["reason"])
+
+    def test_click_that_arrived_is_recorded_when_the_page_then_stalls(self):
+        org = FakeOrg(stall_ms=5000)  # longer than the click may take
+        with mock.patch.object(step, "PAGES", step.PAGES[:1]):
+            self.assertEqual(self.run_step(org), 0, self.printed)
+        self.assertEqual(org.changes, [("documentBuilderEnabled", "true")])
+        self.assertEqual([(c["before"], c["clicked"], c["after_reload"]) for c in self.result["controls"]],
+                         [("off", True, "on")])
+
+    def test_control_that_a_later_change_turned_off_is_found(self):
+        org = FakeOrg(resets={"MetadataPreference": "DesignDocumentTemplatePreference"})
+        self.assertEqual(self.run_step(org), 1)
+        self.assertIn("Design Document Templates was not on after the page was reloaded", self.result["failure"]["reason"])
+
+    def test_page_text_is_redacted_before_it_is_cut(self):
+        path, (control,) = step.PAGES[0]
+        org = FakeOrg(body={path: f"<{control.component}><p>{'x' * 100} {OTP}</p></{control.component}>"})
+        self.assertEqual(self.run_step(org), 1)
+        self.assertIn("xxxx", (self.folder / "result.json").read_text())
+        self.assertNotIn(OTP[:8], (self.folder / "result.json").read_text())
+
+    def test_lost_change_names_its_own_control(self):
+        org = FakeOrg(loses=("DesignDocumentTemplatePreference",))
+        self.assertEqual(self.run_step(org), 1)
+        self.assertIn("Design Document Templates was not on after the page was reloaded", self.result["failure"]["reason"])
+        self.assertEqual(self.changed(org), ["documentBuilderEnabled", "DesignDocumentTemplatePreference"])
 
     def test_change_that_is_not_saved_fails(self):
         org = FakeOrg(saves=False)

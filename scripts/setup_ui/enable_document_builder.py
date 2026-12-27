@@ -7,8 +7,8 @@
 Normally run by ``cci task run enable_document_builder_toggle --org <cci_alias>``. ``--org`` takes
 what ``sf org open -o`` takes: a username or an ``sf`` alias.
 
-A control that is already on is not clicked. Success means every control read "on" again after the
-page was reloaded. Exit 0 on success, 1 on failure, 3 when ``--check`` finds something to install.
+A control that is already on is not clicked. Success means every control read "on" again after a
+reload of its page. Exit 0 on success, 1 on failure, 3 when ``--check`` finds something to install.
 """
 import argparse
 import sys
@@ -47,20 +47,26 @@ def steps(page, results):
             row = {"name": control.name, "before": "on" if page.read(control) else "off", "clicked": False}
             rows.append(row)
             results.data["controls"].append(row)
+            if row["before"] == "off":
+                row["clicked"] = page.turn_on(control)
+                if row["clicked"] is False:
+                    row["before"] = "on"  # its saved value had not loaded when it was read
+                else:
+                    page.wait_on(control)
             if row["before"] == "on":
                 results.say(f"{control.name}: already on.")
-                continue
-            page.switch(control)
-            row["clicked"] = True
             page.reload()  # also what makes the page enable the next control
-        if not rows[-1]["clicked"]:
-            page.reload()
-        for control, row in zip(controls, rows):
-            row["after_reload"] = "on" if page.read(control) else "off"
-            if row["after_reload"] != "on":
-                page.collect(control)
-                raise StepFailed(f"{control.name} was not on after the page was reloaded")
+            _confirm(page, control, row)  # now, so that a lost change is not reported for the next control
             results.say(f"{control.name}: on after a reload.")
+        for control, row in list(zip(controls, rows))[:-1]:
+            _confirm(page, control, row)  # again: a later change on the page could have turned it off
+
+
+def _confirm(page, control, row):
+    row["after_reload"] = "on" if page.read(control, expect_on=True) else "off"
+    if row["after_reload"] != "on":
+        page.collect(control)
+        raise StepFailed(f"{control.name} was not on after the page was reloaded")
 
 
 def main(argv=None):
