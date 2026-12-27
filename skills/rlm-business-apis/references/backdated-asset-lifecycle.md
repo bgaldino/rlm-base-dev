@@ -120,7 +120,8 @@ their bodies use `amendmentStartDate`, `cancellationDate` and `renewalStartDate`
 `assetIds`, `quantityChange` and `outputRecordType`. An API-built group-ramped bundle with a one-time or evergreen child fails amend
 (`PlaceSalesTransactionPersistException`, `success:false` in the body; check the body, not the status; measured on one 264 org;
 cancel failed too where tried). The same shape with a one-time child built in the quote UI amended (evergreen not tried in the
-UI); see `skills/ramped-quotes/references/bundle-children-lifecycle.md`. `outputRecordType: Order` runs pricing on
+UI); see `skills/ramped-quotes/references/bundle-children-lifecycle.md`. An amendment with Order output is not supported for usage products
+[Dev guide: `connect-resources-assets-amend`], and loses a configured product's answers on an org without the repo's `OrderItem` trigger (`skills/asset-lifecycle-changes/references/amendments-and-attributes.md` → Order output and saved answers). `outputRecordType: Order` runs pricing on
 the `OrderEntitiesMapping` of the context definition, so every custom attribute the pricing procedure reads must be
 mapped there too. When one is mapped only on `QuoteEntitiesMapping`, amend, cancel and renew with Order output fail with
 UNKNOWN_EXCEPTION "We couldn't fetch the data for RLM_SalesTransactionContext context definition" while Quote output

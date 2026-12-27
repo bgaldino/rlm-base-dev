@@ -871,6 +871,7 @@ foundations:
         - skills/constraint-models/references/known-gaps.md
       related_skills:
         - advanced-approvals
+        - asset-lifecycle-changes
         - decision-tables
         - product-catalog-loading
         - product-catalog-modeling

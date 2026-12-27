@@ -49,13 +49,13 @@ rules 4, 5 and 6 in [prices-renewals-credits.md](references/prices-renewals-cred
       traced in part]. A full reprice then set a renewal's lines and total to 0 [Measured: 2026-11-12,
       264, scratch, one org], and a cancellation's [Measured: 2026-11-26, 264, ent-sb0 harness build]. Read quote values before activation.
       Scope, the two shapes that did not change, and the test: `verification.md`.
-2. **Read attributes as well as prices.** A quantity change on an amendment line placed with rules on can reset the
-   line's attributes and, when a root answer changes, every answer the request didn't change goes back to its CML
-   default. The cause appears to be a **missing configurator node status** on the source asset's action-source rows
-   [Open: inferred from a blank-and-repeat test, not traced]; with the repo's context rule and trigger, which fill it, answers held through repeated
-   amendments and a renewal [Measured: 2026-11-11 and 2026-11-17, 264, fresh `ent-sb0` scratch orgs], and the attribute reset
-   didn't recur on a current build with node status present [Measured: 2026-11-26, 264, ent-sb0 harness build]. After every
-   activation in a multi-step replay, read the root's latest asset action source rows. Add quantity with
+2. **Read attributes as well as prices.** With rules on, changing a quantity or an answer on an amendment line whose
+   **configurator node status is blank** sets every answer the request didn't send to its CML default, and activation
+   keeps that; with a status listing its attributes, answers held [Measured: 2026-12-27, 264, scratch, one org]. The repo's context rule and
+   triggers fill it, through repeated amendments and a renewal [Measured: 2026-11-11 and
+   2026-11-17, 264, fresh `ent-sb0` scratch orgs]. **Without the repo's `OrderItem` trigger, order output starts
+   blank:** use Quote output there ([order output](references/amendments-and-attributes.md#order-output-and-saved-answers)). After every
+   activation in a multi-step replay, check the root's asset action source rows (`verification.md` step 6). Add quantity with
    `initiateAmendment` and `quantityChange`.
 3. **Amend, renew and cancel act on top-level assets.** Help says to select a bundle's parent asset
    [Help: `ind.qocal_amend_assets`, `ind.qocal_renew_assets`, `ind.qocal_cancel_assets`]; cancelling or renewing a
