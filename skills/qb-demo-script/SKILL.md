@@ -274,7 +274,7 @@ This skill writes Markdown under `docs/enablement/{release}/` only; it makes no 
 - No unsubstituted placeholder other than `[img-PLACEHOLDER-...]` markers, and no persona text when
   the prior-canvas source was absent.
 - `python "<skill_dir>/../../scripts/doc_snapshot/check.py" --active` passes after any change to the Help corpus the
-  script cites; `python "<skill_dir>/../../scripts/ai/check_private_refs.py"` passes (citations into `.agents/artifacts/`
+  script cites; in a clone, `python "<skill_dir>/../../scripts/ai/check_private_refs.py"` passes (citations into `.agents/artifacts/`
   are shaped correctly).
 - A claim that a click path works in an org is a live check: label it unverified unless it was run.
 

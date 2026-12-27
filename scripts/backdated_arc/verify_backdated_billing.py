@@ -56,14 +56,14 @@ import subprocess
 import sys
 import time
 
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.realpath(__file__)), ".."))
 from build_quote_to_asset import (  # noqa: E402
     API, StepError, create_order, sf_apex, sf_query, sf_rest, soql_str, wait_for_calculation,
 )
 from soql_literal import is_record_id  # noqa: E402
 
 TODAY = dt.date.today()
-BUILDER = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "build_quote_to_asset.py")
+BUILDER = os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "build_quote_to_asset.py")
 SCENARIOS = ("amend-up", "amend-down", "cancel", "renew-expired", "renew-early", "billing-frequency", "transfer",
              "swap", "upgrade", "downgrade", "rollback")
 SWAPS = ("swap", "upgrade", "downgrade")

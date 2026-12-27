@@ -225,6 +225,10 @@ renames it changes every caller: tasks, tests, documents, other scripts. The old
   `-B` keeps Python from writing bytecode into the skill.
 - A path that starts with `scripts/`, `tasks/`, `docs/` or another top-level folder is relative to the
   repository root. For a script it also tells the reader that the step needs the whole repository.
+  Some skills name the root from their own folder instead, `<skill_dir>/../../scripts/verify_org_state.py`, so that the command also
+  starts from a person's own folder. A file started that way finds its root with `Path(__file__).resolve()` or
+  `os.path.realpath`: in a clone the client can give the link under `.claude/skills/` as `<skill_dir>`, and `os.path.abspath`
+  drops the `..` without following it.
 - Another skill's script: name that skill and give no command. `setup` is an exception, because it runs the
   detector in `setup-tiers`. The `expression-sets` commands are another: other skills' pages give them from the
   repository root, as `python3 skills/expression-sets/scripts/<command>.py`, and a step written that way needs

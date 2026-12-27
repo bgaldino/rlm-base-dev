@@ -942,9 +942,15 @@ _ROOT_IN_COMMAND = re.compile(r'"<skill_dir>/\.\./\.\.[/"]')
 
 def _names_root(root: Path, skill_id: str, listed: set[str] | None) -> bool:
     """Whether a page of the skill has such a command. The Needs line's own words do not match."""
-    return any(_ROOT_IN_COMMAND.search((root / rel).read_text(encoding="utf-8"))
-               for rel in [f"{SKILLS_DIR}/{skill_id}/SKILL.md",
-                           *_folder_files(root, skill_id, set(), listed)])
+    for rel in [f"{SKILLS_DIR}/{skill_id}/SKILL.md",
+                *_folder_files(root, skill_id, set(), listed)]:
+        try:
+            text = (root / rel).read_text(encoding="utf-8")
+        except (OSError, UnicodeError) as exc:
+            raise ValueError(f"{rel}: {exc}") from exc
+        if _ROOT_IN_COMMAND.search(text):
+            return True
+    return False
 
 
 def needs_line(min_door: str, full_doors: tuple[str, ...], *, repo_url: str,

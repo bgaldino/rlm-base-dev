@@ -38,7 +38,7 @@ To compare releases once both are captured, run `diff -u` on the same article ID
 
 ## Refresh a developer guide
 
-To refresh the whole guide or a single section, for example after a doc update:
+To refresh the whole guide or a single section, for example after a doc update. These commands write into the copy of the repository that holds the tool, so run them in a clone: the next update of a plugin install replaces what they wrote.
 
 ```bash
 PYTHONPATH="<skill_dir>/../.." python -m scripts.doc_snapshot dev-guide --release {release} --guide rlm
@@ -59,12 +59,13 @@ This surfaces every wording change, rename, or new content. Particularly useful 
 
 ## Commands
 
-To capture an area when a release ships: `PYTHONPATH="<skill_dir>/../.." python -m scripts.doc_snapshot help --release {release} --area {area}`.
+To capture an area when a release ships: `PYTHONPATH="<skill_dir>/../.." python -m scripts.doc_snapshot help --release {release} --area {area}`. The command writes into the copy of the repository that holds the tool, so run it in a clone: the next update of a plugin install replaces what it wrote.
 
 After a capture, `PYTHONPATH="<skill_dir>/../.." python -m scripts.doc_snapshot check --release <release>` and the snapshot tests pass; install
 `scripts/doc_snapshot/requirements.txt` first:
 
 ```bash
-python -m pytest -q "<skill_dir>/../../tests/test_snapshot_guard.py" "<skill_dir>/../../tests/test_snapshot_help.py" \
-  "<skill_dir>/../../tests/test_snapshot_site_guide.py"
+python "<skill_dir>/../../tests/test_snapshot_guard.py"
+python "<skill_dir>/../../tests/test_snapshot_help.py"
+python "<skill_dir>/../../tests/test_snapshot_site_guide.py"
 ```

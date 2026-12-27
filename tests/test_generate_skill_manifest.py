@@ -1269,6 +1269,17 @@ def test_root_in_commands():
             check(f"the words go when the command goes: {label}", how not in skill_text(root), skill_text(root))
 
 
+def test_a_page_that_is_not_utf8_is_named():
+    with TemporaryDirectory() as root:
+        needs_tree(root, "# S\n")
+        index_write(root, "skills/s/references/r.md", "# R\n")
+        index_run("--root", root)
+        (Path(root) / "skills/s/references/r.md").write_bytes(b"# R\n\xff\n")
+        code, out = index_run("--root", root)
+        check("a reference file that is not UTF-8 is named in the error",
+              code != 0 and "skills/s/references/r.md" in out and "Traceback" not in out, out)
+
+
 def test_a_region_away_from_the_heading_is_rewritten_in_place():
     body = f"# S\n\nIntro.\n\n{gen.NEEDS_BEGIN}\nSTALE-OLD\n{gen.NEEDS_END}\n\nMore.\n"
     with TemporaryDirectory() as root:
@@ -2258,6 +2269,6 @@ def test_org_needs_edge_cases():
 
 
 if __name__ == "__main__":
-    harness = Harness("generate_skill_manifest", expected=489)
+    harness = Harness("generate_skill_manifest", expected=490)
     check = harness.check
     sys.exit(harness.run_groups(globals()))

@@ -6,7 +6,7 @@ learn which release files the repo keeps, or when a convention or a capture meth
 
 ## Adding a release to the snapshot tool
 
-For a new release, add it to `scripts/doc_snapshot/presets.yaml` with `bootstrap`, which copies every preset from an existing release:
+For a new release, add it to `scripts/doc_snapshot/presets.yaml` with `bootstrap`, which copies every preset from an existing release. These commands write into the copy of the repository that holds the tool, so run them in a clone: the next update of a plugin install replaces what they wrote.
 
 ```bash
 PYTHONPATH="<skill_dir>/../.." python -m scripts.doc_snapshot bootstrap --from 264 --to 266 --release-name "Spring '27"
@@ -27,6 +27,8 @@ The repo keeps the current and previous release's corpora only, so the 260 featu
 - **2026-10-02** — The snapshot CCI tasks were replaced by the standalone `scripts/doc_snapshot` CLI; release-note capture is now `PYTHONPATH="<skill_dir>/../.." python -m scripts.doc_snapshot help --release {version} --area release_notes`, and a new release is added with its `bootstrap` subcommand.
 
 ## Capturing the release notes
+
+These commands write into the copy of the repository that holds the tool, so run them in a clone: the next update of a plugin install replaces what they wrote.
 
 ```bash
 PYTHONPATH="<skill_dir>/../.." python -m scripts.doc_snapshot help --release 264 --area release_notes              # captures docs/salesforce/264/release-notes/

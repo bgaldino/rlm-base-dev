@@ -182,15 +182,14 @@ the other ([tax.md](references/tax.md)). Not measured here.
 ## Validation Checks
 
 Run per stage; each is a read-back, not a measurement of timing or volume. Each query is capped
-at `LIMIT 20` (add a `WHERE` on the order or run you own, or use `SELECT COUNT()`, to prove a count):
-
-The queries are in [verification.md](references/verification.md#queries-per-stage).
+at `LIMIT 20` (add a `WHERE` on the order or run you own, or use `SELECT COUNT()`, to prove a count). The queries are in
+[verification.md](references/verification.md#queries-per-stage).
 
 - Each billing promise has an activated test order whose first invoice has the expected
   period, amount, tax and due date (billing-setup's check; tax has no tested read-back, see *Org read-back*).
 - Posted and draft invoices carry the tax status the customer expects (estimated vs actual).
 - Invoice, line and payment balances agree with what was applied: `cli verify` ([verification.md](references/verification.md)).
-- `python3 "<skill_dir>/../../scripts/ai/analyze_agent_tooling.py" check` passes after edits to this skill.
+- `python3 "<skill_dir>/../../scripts/ai/analyze_agent_tooling.py" check` passes in a clone after edits to this skill.
 
 ### Org read-back
 

@@ -193,7 +193,9 @@ The queries are in [verify-and-discover.md](references/verify-and-discover.md) â
   `UnitPriceUplift` equals the value sent. Line prices equal the expected shape to within half a unit of the currency's
   precision (the engine's uplift is unrounded); sum `NetTotalPrice`, not `TotalPrice`, for TCV.
 - **DeleteSegment, ConvertToNonRampedGroup:** `Quote.CalculationStatus` is not the check (Quick Rule 4). Before the call, write the
-  expected-state file; after it, run the check script on it. Command, files and queries: [group-action-read-back.md](references/group-action-read-back.md).
+  expected-state file; after it, run the check script on it. Delete: `count: 0` on the group Id and each captured line Id,
+  then the surviving segments of `QuoteLineGroup` follow each other without a gap. Convert: `IsRamped` false and `SegmentType` null on the group,
+  `RampIdentifier` and `SegmentIdentifier` null on every line. Command, files and queries: [group-action-read-back.md](references/group-action-read-back.md).
 - **Order activation and amend, cancel or renew of a ramped quote:** a ramp that prices correctly can
   still fail here, so read the order and asset rows the follow-on skill names. If you cannot read them,
   say "unverified: human must read back".

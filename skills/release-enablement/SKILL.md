@@ -240,7 +240,7 @@ This skill edits Markdown under `docs/` only; it makes no org writes.
   passes, and `docs/salesforce/{version}/feature-index.md` lists each feature once per area.
 - Relative links resolve: `rg -n '\]\(' docs/enablement/{version}` and open any new target.
 - A walkthrough step that depends on org behavior is unverified until run in a live org; say so.
-- Skill edits: `python "<skill_dir>/../../scripts/ai/skill_manifest.py" --check`.
+- Skill edits, at a clone's root: `python "<skill_dir>/../../scripts/ai/skill_manifest.py" --check`.
 
 ## Related Skills
 

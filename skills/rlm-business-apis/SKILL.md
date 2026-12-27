@@ -164,7 +164,7 @@ Context definitions store session state and configuration across API calls. Used
   `[Measured: date, release, org]` tag and one that was not run says so.
 - Read the response body, not the HTTP status: a Place can return 200 with `isSuccess` false
   on a line, and the header may still be committed with no lines.
-- `python "<skill_dir>/../../scripts/ai/skill_manifest.py" --check` resolves this skill and its sub-files.
+- At a clone's root, `python "<skill_dir>/../../scripts/ai/skill_manifest.py" --check` resolves this skill and its sub-files.
 
 ### Org read-back
 
