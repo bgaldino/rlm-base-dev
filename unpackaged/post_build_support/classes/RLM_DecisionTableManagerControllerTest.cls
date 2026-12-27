@@ -399,6 +399,8 @@ private with sharing class RLM_DecisionTableManagerControllerTest {
         Assert.areEqual('Stale', info.staleness, info.stalenessReason);
         Assert.isTrue(info.needsFullRefresh, 'The verdict must say that only a full refresh clears it.');
         Assert.isTrue(info.stalenessReason.contains('FULL refresh'), info.stalenessReason);
+        // The Setup switch is an override: it is off by default, and on is what stops the platform choosing.
+        Assert.isTrue(info.stalenessReason.contains('turn on Refresh Type Auto-Selection Override'), info.stalenessReason);
         Assert.isTrue(info.stalenessReason.contains('after the last full sync'), info.stalenessReason);
     }
 

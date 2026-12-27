@@ -1021,8 +1021,8 @@ public with sharing class RLM_DecisionTableManagerController {
     @TestVisible
     private static final String FULL_REFRESH_NEEDED = 'An incremental refresh does not add ' +
         'or remove the rows such a change moves, so this table needs a FULL refresh. A ' +
-        'refresh request can run incremental; to make it run full, turn off refresh type ' +
-        'auto-selection first (Setup, Decision Tables, Settings).';
+        'refresh request can run incremental; to make it run full, turn on Refresh Type ' +
+        'Auto-Selection Override first (Setup, Decision Tables, Settings).';
 
     /**
      * The newest change in any object a dropped (traversing) criterion watches, or null

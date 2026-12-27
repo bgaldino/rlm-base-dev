@@ -331,8 +331,8 @@ describe it) and confirmed on a fresh 264 build, 2026-10-27:
 - **Getting a full refresh.** With auto-selection on, a request cannot ask for one:
   two requests without the incremental flag both ran incremental 18 hours after the
   last full sync, and setting the table Inactive then Active did not sync it at all.
-  [Measured: 2026-12-20, 264, ent-r0 harness build] Turning auto-selection off (the
-  Setup toggle above) made a request without the flag run full. [Measured: 2026-12-14, 264, ent-r1 harness build]
+  [Measured: 2026-12-20, 264, ent-r0 harness build] Turning the Setup toggle
+  above on made a request without the flag run full. [Measured: 2026-12-14, 264, ent-r1 harness build]
   Otherwise the platform chooses full once the last full sync is more than 24 hours
   old. [Platform behaviour, traced]
 
