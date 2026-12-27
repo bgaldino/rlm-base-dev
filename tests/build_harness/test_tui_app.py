@@ -298,7 +298,9 @@ def test_the_buttons_while_a_finished_build_tidies_up(monkeypatch) -> None:
         async with manager.run_test(size=(140, 50)) as pilot:
             manager.persistent_logging_enabled = False
             manager.selected_shape, manager.alias = "ent", "demo"
+            manager.org_not_deleted = "demo"  # of the build before
             manager.start_build_and_show_output()
+            assert manager.org_not_deleted == ""  # this one has the same name
             await pilot.pause(1)
             output = manager.screen
             button = output.query_one("#stop-button", Button)
@@ -324,7 +326,7 @@ def test_what_a_finished_run_left_waiting_does_not_reach_the_next_one() -> None:
             manager._event_queue.put(runner.RunEvent(kind=runner.RunEventKind.RUN_CANCELLED, payload={}))
             manager.org_not_deleted = "demo"
             manager.start_new_build_flow()
-            assert manager.org_not_deleted == ""
+            assert manager.org_not_deleted == "demo"  # still true for someone who leaves now
             assert manager._event_queue.empty()
             assert manager._lines_not_shown == 0
 

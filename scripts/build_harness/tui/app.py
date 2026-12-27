@@ -914,6 +914,7 @@ class BuildManagerApp(App[None]):
         self._running_step_numbers.clear()
         self._stop_event.clear()
         self.stop_warning = ""
+        self.org_not_deleted = ""  # this build may use the name again
         self._org_created_in_run = False
         self._unexpected_runner_exit_reported = False
         with self._run_logger_lock:
@@ -1113,7 +1114,6 @@ class BuildManagerApp(App[None]):
             return
         self._drain_events(everything=True)  # else they would count for the next run
         self._lines_not_shown = 0
-        self.org_not_deleted = ""  # the next build may use the name again
         self._output_screen = None
         self._active_org_alias = ""
         self._org_created_in_run = False
