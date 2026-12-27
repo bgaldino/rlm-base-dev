@@ -155,9 +155,10 @@ def squeeze(text):
 
 
 # The conditions that decide what the script writes, reports and refuses. Nothing offline can run Apex, and
-# each of these wrong still compiles, so they are pinned word for word (white space and comments aside). A harmless
-# rewrite of the script edits them too. That is the price of keeping test classes out of every org: the pins failed
-# on all 33 wrong versions tried, and a full build with billing runs the script and reads its result back.
+# each of these wrong still compiles, so they are pinned word for word (white space and comments aside). Even a
+# harmless rewrite of the script must therefore update the pins. An Apex test class could run the logic instead,
+# but it would have to be deployed to every org. prepare_billing (billing, with qb or mfg) runs the script and
+# reads its result back.
 SCRIPT_LOGIC = {
     "param1 check, and only that, stops the writes": "Boolean checkOnly = modes.contains('check');",
     "reads param1 in full, and refuses an unknown word or strict alone": """
