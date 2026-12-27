@@ -178,7 +178,7 @@ invoice?" is this skill; "send a reminder for the overdue invoice" is `collectio
 - Journals exist, when ledger rules are on:
   `sf data query --target-org <sf_alias_or_username> -q "SELECT Id, ActivityDate FROM TransactionJournal LIMIT 20"`. It reads at most 20 rows, so it doesn't
   prove a count or that each source record has its journals; for that use **Ledger rules** below.
-- `python3 "<skill_dir>/../../scripts/ai/analyze_agent_tooling.py" check` passes after edits to this skill.
+- `python3 "<skill_dir>/../../scripts/ai/analyze_agent_tooling.py" check` passes in a clone after edits to this skill.
 
 ### Org read-back
 

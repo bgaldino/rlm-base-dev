@@ -202,7 +202,7 @@ error ([usage and billing errors](../../troubleshooting/references/usage-and-bil
 
 ## Validation Checks
 
-- `PYTHONPATH="<skill_dir>/../.." python -m pytest --pyargs tests.txn_data_harness.test_verify_billing` runs every check
+- `PYTHONPATH="<skill_dir>/../.." python -m pytest --pyargs tests.txn_data_harness.test_verify_billing` (`tests/txn_data_harness/test_verify_billing.py`) runs every check
   against recorded query results, plus one failing case per check. The line-level
   fixture exercises the balance checks; the header-level fixture asserts that the
   invoice, payment and credit memo balances pass against the header rows, that the line

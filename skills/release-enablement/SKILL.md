@@ -217,7 +217,7 @@ to pick up the work mid-cycle on any workstation. Read
 | [`authoring-patterns.md`](references/authoring-patterns.md) | Conventions for handling edge cases (upgrade guidance, known issues, sub-features, cross-area features, carry-forward markers, recordings placeholders, QB walkthrough handling, frontmatter, scenario threading, version-aware section metadata, license-scope split). Read this before authoring any exercise file. |
 | [`resume-enablement-work.md`](references/resume-enablement-work.md) | Cross-workstation handoff. Read when starting a fresh conversation in this repo without prior thread context. Provides the 4-step re-orientation, common follow-up task pointers, tool grants checklist, and a standard restart prompt template. |
 | [`auto-gen-plan.md`](references/auto-gen-plan.md) | The planned render pipeline and the manual Pandoc command. Read before building the render task or rendering a PDF or Word file. |
-| [`new-release-and-history.md`](references/new-release-and-history.md) | Adding a release to the snapshot tool, which release files the repo keeps, the change log. Read when a new release starts, or to learn what changed. |
+| [`new-release-and-history.md`](references/new-release-and-history.md) | Adding a release to the snapshot tool, capturing release notes, which files the repo keeps, the change log. Read when a new release starts or a rule changed. |
 
 ## Required Authoring Inputs (read these before authoring)
 

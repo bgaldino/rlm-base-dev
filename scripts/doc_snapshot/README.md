@@ -67,7 +67,7 @@ python -m playwright install chromium
 
 ## Subcommands
 
-Run every subcommand from the repo root. `<subcommand> --help` lists all of its
+Run every subcommand from the repo root, or from another folder with the root in `PYTHONPATH`. `<subcommand> --help` lists all of its
 flags.
 
 | Subcommand | What it does |
