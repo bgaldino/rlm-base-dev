@@ -178,14 +178,14 @@ python scripts/context_service/instance/context_session.py --target-org rlm-base
 
 ### Org read-back
 
-Use the sf alias (`<sf_alias_or_username>`), never the CCI alias, with these scripts.
+The scripts take the sf alias (`<sf_alias_or_username>`), never the CCI alias.
 
 - **Plan apply** (`manage_context_definition`, `apply_context_*`, `extend_context_*`, the scripts under `definition/`).
-  Wait for: none; the Connect calls are synchronous. Run
+  Wait for: none (synchronous); clear the runtime schema cache before a runtime test. Run
   `python scripts/context_service/definition/diff_context.py --target-org <sf_alias_or_username> --plan-file <manifest.json>`.
   It must show no `-` rows (only in plan) and no unexplained `~` rows (value differs) for nodes, attributes, mappings,
-  hydration and tags: those are the plan not landed or landed with a wrong value. A `+` row (only in org) is usually
-  inherited from the parent definition; one the parent does not have is unexplained, so check it like a `~` row. It does
+  hydration and tags: those did not land, or landed with a wrong value. A `+` row (only in org) is usually
+  inherited from the parent definition; one the parent does not have is unexplained, like a `~` row. It does
   not detect a changed CONTEXT-to-CONTEXT source (presence only): confirm those with `describe_context.py`.
 - **Activation or version change.** Wait for: none known. Activating or deactivating bumps the one version record's
   `VersionNumber` in place. Record `VersionNumber` first (a new definition has none), then run

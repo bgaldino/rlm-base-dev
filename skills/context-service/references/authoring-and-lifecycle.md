@@ -488,7 +488,8 @@ binding using exactly this table — `->` hydrate, `<-` persist, `<->` both.
   Tooling API `FieldDefinition` query (the data API describe omits fields the user cannot see).
   A script for this does not exist yet.
 - **Stale binding after a late field.** Adding the field after the mapping existed: a redeploy
-  fixes the Connect GET but not runtime. Deactivate then activate the definition.
+  fixes the Connect GET but not runtime. Deactivate then activate the definition. An existing binding pointed at
+  another field: [clear the runtime schema cache](runtime-and-persistence.md#clearing-the-runtime-schema-cache).
 - **SOQL on `ContextAttrHydrationDetail` is unreliable**, a filter on `Id` included; read
   `sobjects/ContextAttrHydrationDetail/{id}`, or the child subquery on `ContextAttributeMapping`
   (*Gotchas*) [Measured: 2026-12-24, 264, scratch].

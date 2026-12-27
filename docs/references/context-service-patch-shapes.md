@@ -426,6 +426,9 @@ hydration id), or a DELETE of the `ContextAttributeMapping` row and then the gra
 POST (new ids). All three were read back on an active and an inactive version
 [Measured: 2026-12-24, 264, scratch].
 
+After a re-point, clear the cached runtime schema; until then a new context can still read the
+old field ([how](../../skills/context-service/references/runtime-and-persistence.md#clearing-the-runtime-schema-cache)).
+
 **Finding the id.** Do not list this object with SOQL: an unfiltered query, and one
 filtered on `ContextAttributeMappingId` or `Id`, returned no rows for rows that exist.
 Take the id from the child subquery on `ContextAttributeMapping`
