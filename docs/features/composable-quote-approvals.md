@@ -183,7 +183,9 @@ dimension beyond Discount and Finance.
 ## Notification Scaling
 
 `tasks/rlm_create_approval_email_templates.py` is CSV-driven. It reads every row
-from `EmailTemplate.csv` and creates missing Lightning email templates. The
+from `EmailTemplate.csv`, creates missing Lightning email templates and activates one that is
+inactive, because an alert uses only a template marked Available for Use
+[Help: ind.approvals_email_notification_behavior]. The
 `qb-approvals` data plan (`insert_qb_approvals_data`, with `qb` or `mfg` on) then
 loads the `ApprovalAlertContentDef` records and links each to the template its
 `EmailTemplate.Name` column names. Adding a new approval step family should require only one template row
@@ -195,8 +197,8 @@ Run these checks before treating an approval-flow change as ready:
 
 - `cci flow run prepare_approvals --org <cci_alias>` succeeds on a scratch org.
 - Re-running `prepare_approvals` is idempotent.
-- `SELECT Name, EmailTemplate.Name FROM ApprovalAlertContentDef` returns one row per
-  `ApprovalAlertContentDef.csv` row, each with its template.
+- `SELECT Name, EmailTemplate.Name, EmailTemplate.IsActive FROM ApprovalAlertContentDef` returns one row per
+  `ApprovalAlertContentDef.csv` row, each with its template, and `IsActive` is true.
 - If the approval-flags overlay or the approvals context plan changed: a fresh
   build applies both (`prepare_rlm_org` steps 18 and 19), and on an org built without them
   `cci flow run prepare_approvals_pricing --org <cci_alias>` does, with the `approvals` flag
