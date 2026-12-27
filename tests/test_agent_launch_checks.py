@@ -894,6 +894,9 @@ class LaunchChecks(unittest.TestCase):
             with self.subTest(text=text):
                 self.assertTrue(self.cited(text).ok, "the published copy leaves these folders out")
         self.assertFalse(self.cited("`orgs/other/gone.json`").ok, "only the two left-out folders")
+        self.write("orgs/tfid/stub-page.md", "")
+        self.git("add", ".")
+        self.assertTrue(self.cited("`orgs/tfid/gone.json`").ok, "the published copy keeps only a page there")
         self.write("orgs/tfid/probe.json", "")
         self.git("add", ".")
         self.assertTrue(self.cited("`orgs/tfid/probe.json`").ok)

@@ -1654,8 +1654,8 @@ CITED_PATH_ALLOWLIST = (
 )
 
 #: Folders tracked here but left out of the published copy, where skills still name them. A
-#: citation inside one is allowed only where the folder is absent, so here a missing file in it
-#: still fails.
+#: citation inside one is allowed only where the folder holds nothing but Markdown (the
+#: published copy keeps a short page there), so here a missing file in it still fails.
 PUBLISHED_COPY_OMITS = ("orgs/internal", "orgs/tfid")
 
 #: A skill's own folder, as its text writes it. The words after these two patterns end at a quote or a space.
@@ -1703,6 +1703,9 @@ def check_skill_cited_paths(root: Path) -> CheckResult:
     folders = {posix(parent) for path in tracked for parent in Path(path).parents} - {"."}
     known = tracked | folders
     top_level = {path for path in folders if "/" not in path}
+    # The published copy keeps only a Markdown page in each left-out folder.
+    left_out = {folder for folder in PUBLISHED_COPY_OMITS
+                if not any(path.startswith(folder + "/") and not path.endswith(".md") for path in tracked)}
     skills_root = root / SKILLS_ROOT
     generated = set(generated_reference_files(root))
     failures = []
@@ -1741,8 +1744,7 @@ def check_skill_cited_paths(root: Path) -> CheckResult:
             if any(rel((base / cited).resolve(), root.resolve()) in known for base in bases):
                 continue
             if _cited_path_allowed(cited, citing) or any(
-                    (cited == folder or cited.startswith(folder + "/")) and folder not in folders
-                    for folder in PUBLISHED_COPY_OMITS):
+                    cited == folder or cited.startswith(folder + "/") for folder in left_out):
                 allowed += 1
                 continue
             hint = f" (a skill's own script is {SKILL_DIR}/{cited})" if owner and (owner / cited).is_file() else ""
