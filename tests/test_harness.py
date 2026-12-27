@@ -18,7 +18,7 @@ sys.path.insert(0, HERE)
 
 from _harness import Harness  # noqa: E402
 
-harness = Harness("shared harness mechanism", expected=98)
+harness = Harness("shared harness mechanism", expected=100)
 check = harness.check
 
 
@@ -235,6 +235,7 @@ stand_in = program("temp", "sf")  # and `temp-x` is a folder beside it whose nam
 tempfile.tempdir = os.path.dirname(stand_in)
 outside = os.path.join(HERE, "temp-x")
 os.environ["PATH"] = outside + os.pathsep + os.environ["PATH"]
+os.environ["ZDOTDIR"] = HERE  # else zsh reads ~/.zshenv, which may put the real one first
 def caught(call, *args, **kwargs):
     try:
         call(*args, **kwargs)
@@ -293,6 +294,11 @@ def test_the_program_that_would_run_decides():
     expect_guarded("an sf that is not installed", """
         h = Harness("demo")
         caught(subprocess.run, ["sf"], env={"PATH": os.path.join(HERE, "nowhere")})
+        sys.exit(h.finish())
+    """, 1, "refused")
+    expect_guarded("an sf that is not installed, on a PATH that is only partly the test's own", """
+        h = Harness("demo")
+        caught(subprocess.run, ["sf"], env={"PATH": os.path.join(HERE, "temp", "empty") + ":" + os.path.join(HERE, "nowhere")})
         sys.exit(h.finish())
     """, 1, "refused")
     expect_guarded("an sf that the test's own PATH leaves out", """

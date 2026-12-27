@@ -83,7 +83,8 @@ def guard_org_access() -> None:
     as a check in `Harness.finish()`, else through an exit hook.
 
     An audit hook cannot be taken out, so the refusal holds until the process ends. It does not see
-    what a child process does, a CLI under another name, or one started without `subprocess`.
+    what a child process does, a CLI under another name, one started without `subprocess`, or a PATH
+    that the shell itself changes (zsh reads `~/.zshenv`).
     """
     global _temp_root
     if _temp_root:
