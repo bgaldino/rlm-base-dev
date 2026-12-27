@@ -276,7 +276,8 @@ def test_the_end_of_a_run_counts_though_the_window_has_not_shown_it_yet(monkeypa
                     await asyncio.sleep(0.05)
                 assert str(banner.render()) == "BUILD FAILED"
         assert deleted == ["demo"]
-        assert manager.org_not_deleted == "demo"  # the stand-in for the delete does not say that it worked
+        # The stand-in for the delete never says that it worked. Who stays sees a notice; the terminal is for who leaves.
+        assert manager.org_not_deleted == ("" if button == "stop-button" else "demo")
 
     deleted: list[str] = []
     ready = Event()
@@ -322,7 +323,9 @@ def test_what_a_finished_run_left_waiting_does_not_reach_the_next_one() -> None:
         async with manager.run_test():
             _flood(manager, 0.3)
             manager._event_queue.put(runner.RunEvent(kind=runner.RunEventKind.RUN_CANCELLED, payload={}))
+            manager.org_not_deleted = "demo"
             manager.start_new_build_flow()
+            assert manager.org_not_deleted == ""  # the next build may use the name again
             assert manager._event_queue.empty()
             assert manager._lines_not_shown == 0
 

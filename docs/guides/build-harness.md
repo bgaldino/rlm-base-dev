@@ -360,7 +360,7 @@ If the command had to be killed, or a data plan still holds an access token, the
 the log too, and names the process and the files. Without that message the stop was clean.
 If much output still waited when the step had stopped, only the last 1,000 lines are reported, and the log says how many
 were left out. The Build Manager's window also leaves out lines while a step prints faster than it can show them. Its log
-files have those.
+files have those, unless `persistent_logging` is off.
 The harness itself ends only when the terminal takes its last lines, so resume a terminal paused with Ctrl-S.
 `kill -9` skips all of this: the command runs on alone, and a data load can leave the org's access token in a
 tracked file. A build started with `nohup` keeps running when the terminal closes. Commands run without
