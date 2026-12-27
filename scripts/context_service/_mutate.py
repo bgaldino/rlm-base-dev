@@ -448,6 +448,8 @@ class ContextMutator:
                     f"QueryAttribute on its ContextAttrHydrationDetail via SObject REST; the "
                     f"attribute stays bound throughout. For any other custom binding, delete that "
                     f"record, then re-run --add-mapping; the attribute is unbound until the re-run. "
+                    f"Afterwards clear the mapping's cached runtime schema "
+                    f"(delete_context_instance.py --clear-schema-cache --mapping-names). "
                     f"Do not change an inherited binding."
                 )
         noop = complete  # complete AND matching, per the guard above

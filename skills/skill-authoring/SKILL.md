@@ -259,8 +259,8 @@ Do:
 1. Create `skills/pricing-waterfall-authoring/SKILL.md`.
 2. Include Quick Rules, DO NOT, Entry Conditions, Examples, and Validation
    Checks.
-3. Add `metadata` front matter: `area`, `title`, `router` (see
-   [Index metadata](#index-metadata)).
+3. Add `metadata` front matter: `area`, `title`, `router`, `min_door`, `full_doors`
+   (see [Index metadata](#index-metadata)).
 4. Run `python scripts/ai/generate_skill_manifest.py`. It adds the manifest entry
    and the skill's rows in the `AGENTS.md` index and the router.
 5. Run validation checks and commit all touched files together.
@@ -299,7 +299,6 @@ python scripts/ai/skill_manifest.py --check   # paths resolve; the skill list ma
 python scripts/ai/skill_manifest.py --list-skills foundations
 python scripts/ai/check_skill_staleness.py
 python scripts/ai/check_skill_packaging.py   # plugin manifests, skills.sh.json, no symlinks in a skill
-python scripts/validate_sfdmu_v5_datasets.py
 ```
 
 Also review:

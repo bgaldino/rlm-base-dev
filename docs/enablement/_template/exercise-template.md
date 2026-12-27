@@ -5,7 +5,7 @@ release_version: 264           # RCA package version (e.g. 262, 264)
 release_name: "Winter '27"      # Seasonal name
 api_version: 68.0               # Salesforce API version
 area: "Salesforce Pricing"      # Functional area name (must match journey map label)
-document_version: 0.1           # Semver-ish; increment as the doc matures (0.1 outline → 0.2 research applied → 0.3 review-ready → 1.0 final)
+document_version: 0.1           # Float; increment as the doc matures (0.1 outline → 0.2 research applied → 0.3 review-ready → 1.0 final)
 status: outline                 # outline | draft | review | final  (matches document_version progression)
 last_updated: 2026-05-06
 authors:

@@ -810,7 +810,7 @@ in front of it (step 1 below).
    `configurationOptions.executeConfigurationRules: true` (both in `configurationPref`). `configurationMethod` defaults to `Skip`
    `[Dev guide: connect-requests-configurator-preference-input]`, and
    `executeConfigurationRules: true` alone runs nothing at Place
-   `[Repo: skills/constraint-models/SKILL.md]`. With rules off, `configure`
+   `[Repo: skills/constraint-models/references/ramp-groups.md]`. With rules off, `configure`
    returned `success` for an invalid combination `[Measured: M21]`. `Force` and `System`
    both run the rules and let Place save the result with errors; `Skip` runs none, so
    nothing is logged; a quote-placement request that omits the choice is `Skip`. A quote-placement request with a "run and
@@ -859,7 +859,7 @@ and the error log, a few seconds after Place. Place Quote with `RunAndAllowError
 | Where | Seen for a rejected configuration | Require for a valid one |
 |---|---|---|
 | Place | `isSuccess: true`; it saved what it was sent `[Measured: M29]` | `isSuccess: true` |
-| `configure` | Usually `success: true`, `solverStatus: "error"`, `errors: []`, the rule's message in `messages` `[Measured: M29]` | `success: true`, `solverStatus: "success"`, `errors: []` `[Repo: skills/constraint-models/SKILL.md]` |
+| `configure` | Usually `success: true`, `solverStatus: "error"`, `errors: []`, the rule's message in `messages` `[Measured: M29]` | `success: true`, `solverStatus: "success"`, `errors: []` `[Repo: skills/constraint-models/references/import-and-deploy.md]` |
 | `RevenueTransactionErrorLog` on the quote | A row with the rule's message in `ConfiguratorErrorMessage` `[Measured: M29]` | No row with a constraint's failure message |
 
 With `Force` or `System` on Place Sales Transaction, Place never

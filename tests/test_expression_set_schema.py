@@ -2322,9 +2322,9 @@ def test_import_replace_restores_every_version():
           seen.get("label_versions") == versions)
 
 
-# ramp264's RLM_DefaultPricingProcedure version chain (todo packs 172/175): three
+# An upgraded org's RLM_DefaultPricingProcedure version chain: three
 # versions active at once; the highest-numbered active one (v40) executes.
-RAMP264_VERSIONS = [
+UPGRADED_VERSIONS = [
     {"Id": "9QM1", "ApiName": "RLM_DefaultPricingProcedure_V1", "IsActive": True, "VersionNumber": 1},
     {"Id": "9QM2", "ApiName": "RLM_DefaultPricingProcedure_RLM_Rev_Mgmt_Def_and_Promo_Price_Proc_v20",
      "IsActive": False, "VersionNumber": 2},
@@ -2341,7 +2341,7 @@ def test_resolve_version_targets_the_executing_version():
     # not merely the highest-numbered active one.
     import logging
 
-    rows = [dict(v, Rank=r) for v, r in zip(RAMP264_VERSIONS, (9, 2, 3, 4))]
+    rows = [dict(v, Rank=r) for v, r in zip(UPGRADED_VERSIONS, (9, 2, 3, 4))]
     queries, logs = [], []
     task = object.__new__(Connect)
     task.logger = logging.getLogger("test_resolve_executing")
@@ -2359,7 +2359,7 @@ def test_resolve_version_targets_the_executing_version():
     check("CCI: several active versions and the Rank/VersionNumber disagreement are warned",
           any("the executing one" in m for m in logs)
           and any("highest VersionNumber" in m for m in logs))
-    task._soql_query = lambda q: [dict(RAMP264_VERSIONS[0], EndDateTime="soon")]
+    task._soql_query = lambda q: [dict(UPGRADED_VERSIONS[0], EndDateTime="soon")]
     try:
         task._resolve_version_by_es_id("9QLx")
         bad = None
@@ -2557,13 +2557,13 @@ def test_import_replace_refuses_a_version_rebind():
         return error, writes
 
     ramp = [dict(v, Name="RLM Revenue Management Default Pricing Procedure")
-            for v in RAMP264_VERSIONS]
+            for v in UPGRADED_VERSIONS]
     error, writes = run(ramp, "RLM_DefaultPricingProcedure_V1", target=ramp[3])
-    check("ramp264: a _V1 payload against the executing v40 is refused as a rebind",
+    check("upgraded org: a _V1 payload against the executing v40 is refused as a rebind",
           error is not None and "rebinding" in str(error))
-    check("ramp264: the refusal points to set_step_formula.py",
+    check("upgraded org: the refusal points to set_step_formula.py",
           "set_step_formula.py" in str(error))
-    check("ramp264: nothing is written before the refusal", writes == [])
+    check("upgraded org: nothing is written before the refusal", writes == [])
 
     single = [{"Id": "9QM1", "ApiName": "RLM_DefaultPricingProcedure_V1", "Name": "P",
                "IsActive": True, "VersionNumber": 1, "Rank": None}]
