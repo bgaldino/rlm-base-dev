@@ -196,7 +196,8 @@ category and primary record replaces it, so an old row doesn't prove the order i
 
 The log misses orders that were skipped without an error, such as one that never met the flow's entry conditions
 ([billing-setup](../../billing-setup/references/order-to-billing-flow-entry-conditions.md)), and one whose
-activation flow ended in an error, such as a large deal whose asset request failed [Measured: 2026-12-27, 264, default scratch build, an ordinary order sent down the large-deal route]. So also look for activated orders with no schedule or asset, by comparing
+activation flow ended in an error, such as a large deal whose asset request failed [Measured: 2026-12-27, 264, default scratch build, an ordinary order sent down the large-deal route]. An ordinary order whose
+asset request failed in that flow has no assets and no log row either until its fulfillment plan completes [Measured: 2026-12-27, 264, default scratch build]. So also look for activated orders with no schedule or asset, by comparing
 lists: the ids of activated orders, the `ReferenceEntityId` values on `BillingSchedule`, and the `ReferenceEntityItemId` values (order products) on `AssetActionSource`. Don't rely
 on a `NOT IN` subquery over either lookup: both can point to several objects. A semi-join that filters on such a lookup is known to match nothing without an
 error ([usage and billing errors](../../troubleshooting/references/usage-and-billing-errors.md)), and the `NOT IN` form was not tried [inferred]. A line on a do-not-bill treatment is expected to have no schedule.

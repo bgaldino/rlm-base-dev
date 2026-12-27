@@ -61,6 +61,16 @@ standard, large = elements(FLOWS["standard"]), elements(FLOWS["large_stx"])
 
 for label, flow in (("standard", standard), ("large_stx", large)):
     check(f"{label}: the flow is active", text(ET.parse(FLOWS[label]).getroot(), "status"), "Active")
+    start = ET.parse(FLOWS[label]).getroot().find(NS + "start")
+    check(f"{label}: the flow runs on its own after the activation is saved",
+          (text(start, "scheduledPaths/pathType"), text(start, "scheduledPaths/connector/targetReference")),
+          ("AsyncAfterCommit", "Get_ApplicationUsageAssignment"))
+    usage, gate = flow["Get_ApplicationUsageAssignment"], flow["IsRevenueLifecycleManagement"]
+    check(f"{label}: only an order with the usage assignment goes on",
+          (text(usage, "connector/targetReference"), text(gate, "rules/conditions/leftValueReference"),
+           text(gate, "rules/conditions/operator"), text(gate, "rules/conditions/rightValue/booleanValue"),
+           text(gate, "defaultConnector/targetReference")),
+          ("IsRevenueLifecycleManagement", "Get_ApplicationUsageAssignment.Id", "IsNull", "false", None))
     check(f"{label}: every action gets the activated order", orders_sent(flow), {"$Record.Id"})
     check(f"{label}: the order is submitted first, then its assets are requested",
           action(flow, "Submit_Order"), ("submitOrder", "CurrentTransaction", "Assetize_Order", None))
@@ -70,6 +80,8 @@ for label, flow in (("standard", standard), ("large_stx", large)):
     end = flow.get("Keep_Order_Submitted")
     check(f"{label}: the error path ends in an assignment that leads nowhere",
           end is not None and (end.tag, text(end, "connector/targetReference")), (NS + "assignments", None))
+    check(f"{label}: the error path keeps the message",
+          end is not None and text(end, "assignmentItems/value/elementReference"), "$Flow.FaultMessage")
     check(f"{label}: the error path writes to a declared variable",
           end is not None and flow.get(text(end, "assignmentItems/assignToReference"), end).tag, NS + "variables")
 
