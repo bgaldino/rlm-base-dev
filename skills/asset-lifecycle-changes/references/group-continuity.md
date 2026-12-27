@@ -13,6 +13,7 @@ activated, then amended (+1) and renewed through the standard actions.
 | Order | `createOrdersFromQuote` created one `OrderItemGroup` per group with the same `Name`; each `OrderItem` carried its `OrderItemGroupId`. |
 | Asset | Each line became its own asset. `Asset` has no group field, so an asset records no group. |
 | Amend quote (non-ramped named groups) | No `QuoteLineGroup` rows; every line had `QuoteLineGroupId` null. |
+| Amend quote after the groups are put back by hand | They survive the reprice, and the order gets them (last section). [Measured: 2026-12-27, 264, default scratch build] |
 | Renewal quote (no `rampOptionsDetails`) | No `QuoteLineGroup` rows; every line had `QuoteLineGroupId` null. |
 | Renewal quote with `rampOptionsDetails` | Creates new ramp groups (a `Ramp Schedule` parent with segment groups), not the original named groups [Repo: `rlm-business-apis/references/backdated-asset-lifecycle.md`]. |
 
@@ -30,7 +31,7 @@ gave null `OrderItemGroupId` on the order lines [Measured: 2026-12-18, 264.15.6 
 `AssetActionSource.ReferenceEntityItemId` is the order line's Id, or its `OrderItemDetail` Id when the line has detail
 rows [Platform behaviour, traced]; see
 [verification.md](verification.md) and [amendments-and-attributes.md](amendments-and-attributes.md). Use the asset's
-Initial Sale row, since an amend order's lines are expected to carry no group [inferred: no amendment was ordered]:
+Initial Sale row, since an amend order's lines carry a group only if someone put it back on the amend quote (last section):
 
 ```sql
 SELECT AssetAction.AssetId, ReferenceEntityItemId FROM AssetActionSource
@@ -64,5 +65,9 @@ SELECT Id, QuoteLineGroupId, QuoteAction.SourceAssetId FROM QuoteLineItem WHERE 
 The result was two groups with the original names, and each line pointed at the group its asset's order line had
 carried. [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build] Direct DML on quote lines marks the quote Transaction Incomplete and needs a reprice before ordering
 [Help: ind.qocal_limitations_for_using_quote_and_order_capture;
-[`transaction-line-editor/references/import-lines-and-refresh.md`](../../transaction-line-editor/references/import-lines-and-refresh.md)]. The
-amend quote was not repriced or ordered afterward, so whether the groups survive those steps is [Open: not run].
+[`transaction-line-editor/references/import-lines-and-refresh.md`](../../transaction-line-editor/references/import-lines-and-refresh.md)]. 
+**The groups survive reprice, order and activation.** On an amend quote with three lines (two Term Annual, one
+Evergreen, each reduced by 2) and two groups put back this way, `ValidationResult` read `TransactionIncomplete` after
+the direct DML. A System reprice through Place cleared it and left both groups, every line's group and the totals as
+they were. `createOrderFromQuote` then made one `OrderItemGroup` per group with the same name, each `OrderItem` in the
+right one, and the order activated. [Measured: 2026-12-27, 264, default scratch build]

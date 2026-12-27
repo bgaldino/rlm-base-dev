@@ -187,8 +187,8 @@ Help says an amended or renewed asset keeps its price book and currency [Help:
       credits, and the reduction credit above is measured. A reduction of an Evergreen
       bundle component by 2 of 5 (one lot), ordered and activated through Skip plus a
       `QuoteAction` Amend edit (the test bundle lacked a required child, which `Skip` let through), gave a new state period at the reduced quantity and one credit
-      schedule for the 2 [Measured: 2026-11-12, 264, scratch, one org]; read the state period, because
-      `Asset.CurrentQuantity` still showed the old quantity after activation (unexplained).
+      schedule for the 2 [Measured: 2026-11-12, 264, scratch, one org]. Read the quantity from the state period
+      (`Asset.CurrentQuantity`: [verification.md](verification.md), "Read the asset").
       A reduction across two lots on a complete bundle, through `Force` with rules on, is
       measured too: a root answer change that moved part of an Evergreen monthly component's
       quantity to another component credited one period in one last-in-first-out detail row

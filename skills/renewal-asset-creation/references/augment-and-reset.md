@@ -6,7 +6,7 @@ Sub-file of [SKILL.md](../SKILL.md). Full detail for Quick Rule 5. Read it befor
 **Augment is additive, pristine-only, and read-your-work.**
 `augment_asset_lifecycle.apex` layers events onto EXISTING assets, reusing each
 asset's real PBE/PSM/`PeriodBoundary` and its **booked, post-discount** per-unit
-amount + MRR from the Initial-Sale *state period* (never the list `UnitPrice`,
+MRR from the Initial-Sale *state period* (never the list `UnitPrice`,
 which is both pre-discount and per-term — so a discounted asset is not repriced
 to list). It **only** touches *pristine* assets — exactly one Initial-Sale action
 and one state period; any asset that already carries lifecycle history is skipped
@@ -14,6 +14,12 @@ and one state period; any asset that already carries lifecycle history is skippe
 an already-augmented asset rather than layering a duplicate series, so
 `reset_augment.apex` first to rebuild. Smoke on one `ASSET_IDS`, verify, then scale
 by `ACCOUNT_NAME_LIKE`.
+
+**The `Amount` it writes is 0.** The script takes its per-unit amount from the Initial Sale state period, and the
+platform leaves that period's `Amount` at 0. So every action, source and period it adds has amount 0, the upsell and
+downsell included, while `QuantityChange`, `Quantity`, `Mrr` and `MrrChange` are right. A real change carries an amount:
+a one-unit Term Annual reduction with nine months left had an action `Amount` of -337.81 on a price of 450. Don't show
+`AssetAction.Amount` from augmented assets. [Measured: 2026-12-27, 264, default scratch build]
 
 `DELTAS` are **absolute** unit changes (not a fraction of base qty) — tune them to
 your qty.
