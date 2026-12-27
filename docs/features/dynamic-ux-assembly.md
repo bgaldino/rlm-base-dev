@@ -131,6 +131,7 @@ templates/
     │   └── RLM Sales Representative.profile-meta.xml
     └── patches/
         ├── billing/Admin.yml           # Adds billing layout assignments (billing=true)
+        ├── collections/Admin.yml       # Opens the Receivables Management app to administrators (collections=true)
         ├── constraints/Admin.yml       # No-op (layout content changes, names unchanged)
         ├── mfg_rebates/Admin.yml       # Opens the Rebates app to administrators (mfg_core=true and mfg_rebates=true)
         └── prm/
@@ -364,6 +365,12 @@ also to every version. The `mfg` flag adds data only, and the assembler does not
 - `standard__CollectionConsole`, `RLM_Receivables_Management` — when `collections=true`
 - `RLM_MFG_Rebates` — when `mfg_core=true` and `mfg_rebates=true`
 
+An app that the UX step creates is open to no user until a profile or a permission set names it. The base `Admin`
+and `RLM Sales Representative` profiles name `RLM_Revenue_Cloud`; each conditional app of ours has an
+`add_app_visibility` entry for the `Admin` profile (see [Profiles](#profiles)). A permission set cannot do it earlier in the build: the app is not there before step 31.
+`RLM_Receivables_Management` (label Billing - Receivables Management) is open to System Administrators only; assign
+it to others in Setup.
+
 `RLM_MFG_Rebates` (label Rebates) is a console app with eight tabs, all of standard objects: Rebate Programs, Accounts,
 Opportunities, Quotes, Sales Agreements, Orders, Rebate Claims and Transaction Journals. Accounts, opportunities, quotes,
 sales agreements and orders open on the same pages as in the Revenue Cloud app: the app names the Account, Opportunity and
@@ -401,6 +408,7 @@ place components from that bundle): an app naming a tab the org does not have fa
 | `patches/billing/Admin.yml` | `billing=true` | Adds `GeneralLedgerAccount`, `InvoiceLine`, `UsageResource` layout assignments |
 | `patches/constraints/Admin.yml` | `constraints=true` | No-op (layout names unchanged; only content differs) |
 | `patches/prm/RLM Custom Partner Community User.yml` | `prm=true` | Adds 12 PRM object layout assignments |
+| `patches/collections/Admin.yml` | `collections=true` | Opens the `RLM_Receivables_Management` app to administrators |
 | `patches/mfg_rebates/Admin.yml` | `mfg_core=true` and `mfg_rebates=true` | Opens the `RLM_MFG_Rebates` app to administrators |
 
 ### Compact Layouts and List Views (`objects`)

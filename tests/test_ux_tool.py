@@ -3044,6 +3044,26 @@ def test_the_mfg_features_add_nothing_without_mfg_core(tmp_path):
     assert _changed_files(off, _assemble_with(tmp_path / "on", "mfg_rebates=true", "mfg_aaf=true")) == set()
 
 
+RECEIVABLES_APP = "RLM_Receivables_Management"
+
+
+@pytest.mark.parametrize("extra, added", [
+    ((), {RECEIVABLES_APP}),
+    (("quantumbit=false",), {RECEIVABLES_APP}),
+    (("tso=true",), {RECEIVABLES_APP}),
+    (("collections=false",), set()),
+    (("mfg_core=true", "mfg_rebates=true"), {RECEIVABLES_APP, REBATES_APP}),
+], ids=lambda v: ",".join(sorted(v)) or "none")
+def test_administrators_can_open_every_app_of_ours(tmp_path, extra, added):
+    """An app the UX step creates is open to no profile until one names it. A name without its app fails the deploy."""
+    out = _assemble_with(tmp_path, *extra)
+    apps = {p.name.split(".")[0] for p in (out / "applications").iterdir() if not p.name.startswith("standard__")}
+    assert apps == {"RLM_Revenue_Cloud"} | added
+    seen = [tuple(a.findtext(f"{{{NS}}}{tag}") for tag in ("application", "default", "visible"))
+            for a in ET.parse(out / "profiles" / "Admin.profile-meta.xml").getroot().iter(f"{{{NS}}}applicationVisibilities")]
+    assert sorted(seen) == sorted((app, "true" if app == "RLM_Revenue_Cloud" else "false", "true") for app in apps)
+
+
 def test_an_app_visibility_goes_after_the_ones_the_profile_has():
     """The Metadata API refuses a profile whose elements of one type are not together."""
     from scripts.ux._assemble import UxAssembler

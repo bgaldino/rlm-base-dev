@@ -161,6 +161,7 @@ PROFILE_PATCH_ORDER: List[Tuple[Gate, str]] = [
     (("billing",),     "billing"),
     (("constraints",), "constraints"),
     (("prm",),         "prm"),
+    (("collections",), "collections"),
     (MFG_REBATES_GATE, "mfg_rebates"),
 ]
 

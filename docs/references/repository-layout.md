@@ -46,7 +46,7 @@ rlm-base-dev/
 │   │   └── collections/        # Collections feature
 │   └── profiles/
 │       ├── base/               # Canonical profiles: Admin, RLM Sales Representative, RLM Custom Partner Community User
-│       └── patches/            # Feature-specific profile patches (billing, constraints, mfg_rebates, prm)
+│       └── patches/            # Feature-specific profile patches (billing, collections, constraints, mfg_rebates, prm)
 ├── unpackaged/                 # Conditional metadata (deployed based on flags)
 │   ├── pre/                    # Pre-deployment metadata
 │   │   ├── 5_decisiontables/   # Decision tables (structural edits to active ones: deactivate_changed_decision_tables)
