@@ -29,7 +29,11 @@
  *   run, and two builders asking at once can start two chains (a Favorite is still placed once);
  * - a Favorite's lines are checked against the quote when its run begins, not again at the
  *   save; lines changed between the two make the run fail after the save;
- * - an error a step does not expect ends the run (Failed); only a locked run row is retried;
+ * - before the save is requested, a locked row, or an error while the run only waits, is tried
+ *   again; any other error a step does not expect, a lock during a Favorite's checks, and
+ *   any error after the save is requested end the run (Failed);
+ * - with the browser closed, the job gives up after MAX_JOB_ATTEMPTS attempts (about two hours)
+ *   in which the run did not move;
  * - before the first batch of a run that marks the quote Large Deal, the run waits until the
  *   quote reads as a Large Deal and the platform has no async work running for it;
  * - the platform's own error text is logged, never shown.
@@ -54,6 +58,7 @@ public with sharing class RLM_SetUpQuoteAsyncService {
     @TestVisible private static final Integer MAX_JOB_ATTEMPTS = 120;
     private static final Integer CLEANUP_BATCH = 50;
 
+    @TestVisible
     private static final String GENERIC_MESSAGE =
         'The Set Up Quote builder could not complete this request. Ask an administrator to check the debug log.';
     private static final String BATCH_FAILED_MESSAGE =
@@ -467,12 +472,14 @@ public with sharing class RLM_SetUpQuoteAsyncService {
             System.debug(LoggingLevel.ERROR, 'Set Up Quote run store: ' + e.getMessage());
             finish(out, RLM_SetUpQuoteRunStore.FAILED, GENERIC_MESSAGE);
         } catch (Exception e) {
-            if (out.dispatched != true && isLockError(e)) {
-                // Another transaction holds the run's row: the caller answers busy or tries later.
+            Boolean onlyWaiting = status == RLM_SetUpQuoteRunStore.WAITING || out.state.upgradePending == true;
+            if (out.dispatched != true && (isLockError(e) || onlyWaiting)) {
+                // A locked row, or a failed read while the run waits (which writes nothing and has
+                // its own time limit): the run stays as it was and is tried again.
                 throw e;
             }
-            // An error the step did not expect ends the run: it is not sent again, and a run left
-            // Queued would block the quote and keep the builder waiting.
+            // Any other error the step did not expect ends the run: it is not sent again, and a
+            // run left Queued would block the quote and keep the builder waiting.
             System.debug(LoggingLevel.ERROR, 'Set Up Quote step failed' + (out.dispatched == true ? ' after the save was requested: ' : ': ') + e.getMessage() + '\n' + e.getStackTraceString());
             RLM_Setup_Quote_Run__c current = RLM_SetUpQuoteRunStore.loadRun(runId, false);
             if (current != null) {
@@ -733,7 +740,8 @@ public with sharing class RLM_SetUpQuoteAsyncService {
                 System.debug(LoggingLevel.WARN, 'Set Up Quote background step stopped: ' + e.getMessage());
                 return;
             } catch (Exception e) {
-                // A locked row (any other error has already ended the run): try again later.
+                // A locked row, a failed read while waiting, or an error the run could not record:
+                // try again later.
                 System.debug(LoggingLevel.WARN, 'Set Up Quote background step did not run: ' + e.getMessage());
             }
             // The attempt count limits a run that stops moving, not a long one: progress starts it again.

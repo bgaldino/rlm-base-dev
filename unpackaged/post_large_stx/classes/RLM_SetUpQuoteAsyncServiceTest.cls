@@ -813,6 +813,8 @@ private class RLM_SetUpQuoteAsyncServiceTest {
         StubBatches batches = new StubBatches();
         RLM_SetUpQuoteAsyncService.batchGateway = batches;
         RLM_SetUpQuoteAsyncService.largeDealPatcher = new StubPatcher();
+        // Already a Large Deal: the run is not waiting for the upgrade.
+        RLM_SetUpQuoteRunStore.largeDealOverride = true;
         Id runId = (Id) start(plan('MANUAL', f.quote.Id, 0, new List<Integer>{ 0 })).get('runId');
 
         RLM_SetUpQuoteAsyncService.stepFailure = new StepException('UNABLE_TO_LOCK_ROW: the row is locked');
@@ -822,9 +824,32 @@ private class RLM_SetUpQuoteAsyncServiceTest {
 
         RLM_SetUpQuoteAsyncService.stepFailure = new StepException('something the step did not expect');
         Map<String, Object> ended = (Map<String, Object>) JSON.deserializeUntyped(RLM_SetUpQuoteAsyncService.continueRun(runId));
-        System.assertEquals('Failed', runRow(runId).RLM_Status__c);
+        RLM_Setup_Quote_Run__c failed = runRow(runId);
+        System.assertEquals('Failed', failed.RLM_Status__c);
         System.assertEquals(0, batches.calls, 'Nothing was sent.');
-        System.assert(!String.valueOf(ended).contains('did not expect'), 'The error text is not shown.');
+        System.assertEquals(RLM_SetUpQuoteAsyncService.GENERIC_MESSAGE, ended.get('errorMessage'), 'The error text is not shown.');
+        System.assertEquals(null, failed.RLM_Payload_Content_Version_Id__c, 'The stored plan is cleared.');
+    }
+
+    @IsTest
+    static void anErrorWhileTheRunWaitsLeavesItWaiting() {
+        Fixture f = buildFixture('SqWaitError', false);
+        fastSettle();
+        StubBatches batches = new StubBatches();
+        RLM_SetUpQuoteAsyncService.batchGateway = batches;
+        RLM_SetUpQuoteAsyncService.largeDealPatcher = new StubPatcher();
+        // Already a Large Deal: the run is not waiting for the upgrade.
+        RLM_SetUpQuoteRunStore.largeDealOverride = true;
+        Id runId = (Id) start(plan('MANUAL', f.quote.Id, 0, new List<Integer>{ 0 })).get('runId');
+        update as system new RLM_Setup_Quote_Run__c(Id = runId, RLM_Status__c = 'Waiting');
+
+        RLM_SetUpQuoteAsyncService.stepFailure = new StepException('a read that failed');
+        Map<String, Object> answer = (Map<String, Object>) JSON.deserializeUntyped(RLM_SetUpQuoteAsyncService.continueRun(runId));
+
+        System.assertEquals(false, answer.get('success'));
+        System.assertEquals(RLM_SetUpQuoteAsyncService.GENERIC_MESSAGE, answer.get('errorMessage'));
+        System.assertEquals('Waiting', runRow(runId).RLM_Status__c, 'The run waits on and is tried again.');
+        System.assertEquals(0, batches.calls);
     }
 
     private class StepException extends Exception {}
