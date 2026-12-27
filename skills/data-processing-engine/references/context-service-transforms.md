@@ -7,7 +7,8 @@ records. The [sample](../examples/README.md) is a working set.
 ## What runs when
 
 A document template that uses Context Service fills its `{{tokens}}` from a context's JSON. Three optional steps
-change that JSON, in this order [Help: ind.sf_docgen_transform_plugin_requirements]:
+change that JSON, in this order (Measured; Help states only that filters run first
+[Help: ind.sf_docgen_transform_plugin_requirements]):
 
 1. A **saved filter** (`ContextFilterName`) selects, sorts and limits rows. If that is all you need, stop here:
    [context-filters.md](../../context-service/references/context-filters.md).
@@ -73,10 +74,15 @@ case counts.
 
 - A template that names a definition without a link fails: "DPE transformation [X] is not associated with this context
   definition" (Measured).
-- A context definition holds at most five links, and the platform refuses to remove one from an active version
-  (Measured). To replace a transformation, deploy the new graph under the same name: the link is by name.
-- The link is `contextDefinitionTfrms` in the `ContextDefinition` metadata. A deploy that leaves out an existing link
-  removes it, so an active version refuses that too: retrieve, edit, and deploy the retrieved file.
+- A context definition holds at most five links (Measured). To replace a transformation, deploy the new graph under
+  the same name: the link is by name.
+- **Taking a link out deletes the definition.** The link is `contextDefinitionTfrms` in the `ContextDefinition`
+  metadata. A deploy that leaves out an existing link is refused on an active version ("Transformation with source : X
+  is deleted"), and on a deactivated one it deletes the DPE definition itself (Measured). So retrieve, edit and deploy
+  the retrieved file, never an older copy, and save the DPE first if you mean to drop one.
+- Deactivating a context definition makes its linked definitions inactive, and activating it again leaves them so
+  (Measured). Their metadata still says `Active`, so a plain deploy is refused; `deploy_dpe.py` deactivates and
+  deploys each one again.
 
 ## Limits
 

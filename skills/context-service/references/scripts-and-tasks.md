@@ -73,7 +73,7 @@ the third is the **runtime instance** lifecycle (verify-live, gate caveats); see
 | Script | Org? | Purpose |
 |--------|------|---------|
 | `validate_context_plan.py` | No (offline) | Lint plan JSON: enums, required keys, limits, `__c` rule, `primaryDomainObject` / `primaryObject` (either key is an error), Quote/Order lens parity for custom attributes |
-| `link_transformation.py` | Writes (metadata deploy) | Link a deployed DPE to a context definition (`contextDefinitionTfrms`), `--remove` (refused on an active version), `--list`, `--dry-run`. Saves the definition to `.metadata-backups/` first and reads the links back. At most 5 links. See [data-processing-engine](../../data-processing-engine/references/context-service-transforms.md) |
+| `link_transformation.py` | Writes (metadata deploy) | Link a deployed DPE to a context definition (`contextDefinitionTfrms`), `--list`, `--dry-run`. It has no unlink: that deletes the DPE. Saves the definition to `.metadata-backups/` first and reads the links back. At most 5 links. See [data-processing-engine](../../data-processing-engine/references/context-service-transforms.md) |
 | `manage_context_filter.py` | Writes (Connect API) | List, get, create, update and delete saved filters from a JSON `--spec`; reads each write back; `--delete` previews without `--confirm-delete`; `--dry-run`. See [context-filters.md](context-filters.md) |
 | `list_contexts.py` | Read-only | One row per definition: name, active version, isActive, isUpgradeAvailable |
 | `describe_context.py` | Read-only | Pretty-print one definition: version → nodes → attrs → mappings → hydration |
@@ -157,10 +157,11 @@ python scripts/context_service/instance/context_session.py --target-org rlm-base
 - **A live run, not a dry run alone:** a plan applying cleanly on one org's inherited base is the real test
   of a change to `tasks/rlm_context_service.py` or `tasks/rlm_extend_stdctx.py`.
 
-## Active-version edits to know (measured 2026-12-17)
+## Active-version edits to know
 
 On an **active** context version, adding a plain (non-key) attribute with its mapping applies in place by
 metadata deploy. A `<key>true</key>` attribute fails with "Parent node should be transposable", and changing a
 node's `transposable` fails with "isTransposable changed for node X"; settle key and transposable settings
-before first activation. To link a DPE transformation to a definition, use `link_transformation.py`; a
-Connect POST for it is rejected.
+before first activation. To link a DPE transformation to a definition, use `link_transformation.py`. Deactivating a
+definition also makes its linked DPE transformations inactive, and activating it again does not bring them back
+[Measured: 2026-12-27, 264, Enterprise scratch org].

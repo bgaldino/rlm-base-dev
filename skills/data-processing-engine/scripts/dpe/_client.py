@@ -147,7 +147,10 @@ def _detail(kind: str, el: ET.Element) -> str:
         shape = " ".join(filter(None, (_text(el, "jsonStructureType"), *(f"group by {g}" for g in _texts(el, "groupBy")))))
         storage = _text(el, "storageType")
         storage = "Json" if storage.lower() == "json" else storage  # the org takes JSON and gives back Json
-        return " ".join(filter(None, (storage, _text(el, "operationType"), _text(el, "targetObjectName"), shape)))
+        fields = ", ".join(f"{_text(f, 'sourceFieldName')} -> {_text(f, 'targetFieldName')}" for f in el.findall(META_NS + "fields"))
+        key = _text(el, "externalIdFieldName")
+        return " ".join(filter(None, (storage, _text(el, "operationType"), _text(el, "targetObjectName"), shape,
+                                      key and f"by {key}", fields and f"({fields})")))
     if kind == "compositeWriteback":
         return "; ".join(f"{_text(r, 'parentWritebackObjectName')}.{_text(r, 'parentWritebackObjectField')} -> "
                          f"{_text(r, 'childWritebackObjectName')}.{_text(r, 'childWritebackObjectField')}"
@@ -182,6 +185,38 @@ def summarize_definition(xml_text: str) -> Dict[str, Any]:
                           "sources": sources, "detail": _detail(kind, el)})
     return {"status": _text(root, "status"), "processType": _text(root, "processType"),
             "runMode": _text(root, "definitionRunMode"), "platform": _text(root, "executionPlatformType"), "nodes": nodes}
+
+
+def _same_text(a: ET.Element, b: ET.Element) -> bool:
+    x, y = (" ".join((e.text or "").split()) for e in (a, b))
+    return x == y or (a.tag == META_NS + "storageType" and x.lower() == y.lower())
+
+
+def _covers(stored: ET.Element, wanted: ET.Element) -> bool:
+    """True when ``stored`` has all that ``wanted`` says; the org may add its defaults."""
+    if not len(wanted):
+        return not len(stored) and _same_text(stored, wanted)
+    left = list(stored)
+    for child in wanted:
+        hit = next((s for s in left if s.tag == child.tag and _covers(s, child)), None)
+        if hit is None:
+            return False
+        left.remove(hit)
+    return True
+
+
+def differences(wanted_xml: str, stored_xml: str) -> List[str]:
+    """What the file says and the org does not: node names, or header elements. Also nodes only the org has."""
+    wanted, stored = ET.fromstring(wanted_xml), ET.fromstring(stored_xml)
+    out, left = [], list(stored)
+    for child in wanted:
+        hit = next((s for s in left if s.tag == child.tag and _covers(s, child)), None)
+        if hit is None:
+            out.append(_text(child, "name") or child.tag.replace(META_NS, ""))
+        else:
+            left.remove(hit)
+    nodes = {META_NS + e for e in NODE_ELEMENTS}
+    return list(dict.fromkeys(out + [_text(s, "name") for s in left if s.tag in nodes]))
 
 
 def poll_batch_job(job_id: str, target_org: str, *, timeout_s: int = 300, interval_s: float = 5.0,

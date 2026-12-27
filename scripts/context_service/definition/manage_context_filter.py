@@ -52,14 +52,27 @@ from scripts.context_service._client import (  # noqa: E402
 )
 
 _ROOT_KEYS = {"filter", "sort", "limit"}
+_CONDITION_KEYS = {"attribute", "operator", "value", "values", "type"}
+_SORT_KEYS = {"attribute", "ascending", "nullsFirst"}
+
+
+def _only(obj: Any, allowed: set, what: str) -> None:
+    """Refuse what would otherwise be dropped without a word."""
+    if not isinstance(obj, dict):
+        raise ValueError(f"{what} must be an object: {obj!r}")
+    extra = set(obj) - allowed
+    if extra:
+        raise ValueError(f"{what}: unknown keys {sorted(extra)}")
 
 
 def build_condition(node: Dict[str, Any]) -> Dict[str, Any]:
     """Compile one spec condition (single, ``all`` or ``any``) into the filter JSON."""
+    _only(node, _CONDITION_KEYS | {"all", "any"}, "condition")
     if "all" in node or "any" in node:
         key = "all" if "all" in node else "any"
         if "all" in node and "any" in node:
             raise ValueError("a group takes either 'all' or 'any', not both")
+        _only(node, {key}, f"'{key}' group")
         kids = node[key]
         if not isinstance(kids, list) or not kids:
             raise ValueError(f"'{key}' needs a non-empty list of conditions")
@@ -70,6 +83,8 @@ def build_condition(node: Dict[str, Any]) -> Dict[str, Any]:
             raise ValueError(f"condition missing '{req}': {node}")
     typ = str(node.get("type", "STRING")).upper()
     if "values" in node:
+        if "value" in node or not isinstance(node["values"], list) or not node["values"]:
+            raise ValueError(f"'values' must be a non-empty list, without 'value': {node}")
         operands = [{"value": v, "type": typ} for v in node["values"]]
     elif "value" in node:
         operands = [{"value": node["value"], "type": typ}]
@@ -84,15 +99,15 @@ def build_filters_per_node(spec: Dict[str, Any]) -> Dict[str, Any]:
         raise ValueError("spec must be a non-empty object keyed by node name")
     out: Dict[str, Any] = {}
     for nodename, body in spec.items():
-        extra = set(body) - _ROOT_KEYS
-        if extra:
-            raise ValueError(f"node {nodename}: unknown keys {sorted(extra)}")
+        _only(body, _ROOT_KEYS, f"node {nodename}")
         node: Dict[str, Any] = {}
-        if body.get("filter"):
+        if "filter" in body:
             node["filterCondition"] = build_condition(body["filter"])
         if body.get("sort"):
             if "limit" not in body:
                 raise ValueError(f"node {nodename}: a sort needs a limit (use a high one to keep all rows)")
+            for s in body["sort"]:
+                _only(s, _SORT_KEYS, f"node {nodename}: sort")
             node["orderByConditions"] = [
                 {"orderByAttribute": s["attribute"], "ascending": bool(s.get("ascending", True)),
                  "nullsFirst": bool(s.get("nullsFirst", False))} for s in body["sort"]]

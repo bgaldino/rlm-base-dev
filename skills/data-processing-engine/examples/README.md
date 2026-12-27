@@ -15,8 +15,8 @@ sample free of custom fields.
 
 ## Run it
 
-You need a clone (the context and document scripts are in the repository), `python-docx`
-(`pip install -r scripts/docgen/requirements.txt`), a scratch or sandbox org with document generation, and quotes that
+You need a clone (the context and document scripts are in the repository), `python-docx` and `requests`
+(`pip install -r scripts/docgen/requirements.txt requests`), a scratch or sandbox org with document generation, and quotes that
 do not need an opportunity. From the repository root, for the second transformation:
 
 ```bash

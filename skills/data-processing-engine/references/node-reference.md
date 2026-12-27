@@ -2,6 +2,9 @@
 
 Read this when you write or change a definition. Parent: [SKILL.md](../SKILL.md). Source, unless a line says otherwise:
 [Dev guide: meta_batchcalcjobdefinition], which also has the full list of process types. "67+" means API 67.0 or later.
+For a `ContextService` definition the org takes values that the dev guide's tables do not list, or call reserved: storage type
+`Json`, a writeback's `groupBy`, `fileSource` `ContextInstance`, the parameter type `ContextInstanceIdentifier` and a data
+source `subtype` [Measured: 2026-12-27, 264, Enterprise scratch org].
 
 ## Definition
 

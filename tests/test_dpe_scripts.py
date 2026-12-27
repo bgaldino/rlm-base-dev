@@ -6,6 +6,7 @@
 import contextlib
 import io
 import json
+import re
 import subprocess
 import sys
 import tempfile
@@ -102,6 +103,21 @@ def test_summary_covers_every_node_kind():
     check("another document is refused", raises(_client.summarize_definition, "<x/>") is not None)
 
 
+def test_differences():
+    text = (SKILL / "assets" / "sample-quote" / "Sample_Context_Aggregate.batchCalcJobDefinition").read_text(encoding="utf-8")
+    diff = _client.differences
+    check("the same file does not differ", diff(text, text) == [])
+    check("the org's spelling of JSON storage does not differ", diff(text.replace(">Json<", ">JSON<"), text) == [])
+    added = text.replace("<definitionRunMode>", "<isTemplate>false</isTemplate><definitionRunMode>")
+    check("a default that the org adds does not differ", diff(text, added) == [])
+    field = re.search(r"<targetFieldName>(\w+)</targetFieldName>", text).group(0)
+    changed = text.replace(field, "<targetFieldName>Other</targetFieldName>", 1)
+    check("a changed writeback field names its node", len(diff(text, changed)) == 1)
+    check("a changed run mode is named", diff(text, text.replace(">OnDemand<", ">Batch<")) == ["definitionRunMode"])
+    node = re.search(r"<filters>.*?</filters>", text, re.S).group(0)
+    check("a node that only the org has is named", len(diff(text.replace(node, ""), text)) == 1)
+
+
 def test_shipped_definitions_are_readable():
     files = sorted(SKILL.rglob("*.batchCalcJobDefinition"))
     check("the skill ships definitions", len(files) >= 3)
@@ -158,7 +174,7 @@ def test_run():
                          ("an answer without a job id", [{"isSuccess": True, "outputValues": {}}])):
         with mock.patch.object(run_dpe, "rest", lambda *a: reply):
             check(f"{label} raises", raises(run_dpe.start, "D", {}, "o") is not None)
-    with sf_answers(1, '[{"errorCode":"MISSING_RECORD","message":"Action name not found: D"}]'):
+    with sf_answers(1, '[{"errorCode":"MISSING_RECORD","message":"Invalid Action Name: D"}]'):
         code, _, err = run_main(run_dpe, "--target-org", "o", "--name", "D", "--confirm")
         check("an inactive definition gives 1 and the hint", code == 1 and "Only an active definition" in err)
 
@@ -217,9 +233,12 @@ def test_deploy_cycle():
     org = Org(live=None)
     org.run()
     check("a new one is a single deploy without a backup", org.deployed == ["Active"] and org.backups == 0)
-    org = Org(live=False)
+    org = Org(live=False, stored=XML.replace("<status>Active<", "<status>Inactive<"))
     org.run()
     check("an inactive one is not deactivated, but is saved", org.deployed == ["Active"] and org.backups == 1)
+    org = Org(live=False)
+    org.run()
+    check("one listed as inactive whose metadata says Active is deactivated first", org.deployed == ["Inactive", "Active"])
     org = Org(live=True)
     org.run(active=False)
     check("--keep-inactive leaves it inactive", org.deployed == ["Inactive", "Inactive"] and org.live is False)
@@ -242,7 +261,7 @@ def test_deploy_failures():
     check("a refused new definition has nothing to restore", "nothing to restore" in org.run())
     org = Org(live=None, stored=XML.replace("LeftOuter", "Inner"))
     out = org.run()
-    check("a stored node that differs is an error that names it", out.startswith("ERROR") and "differ from the file: J" in out)
+    check("a stored node that differs is an error that names it", out.startswith("ERROR") and "these parts differ from the file: J" in out)
 
 
 def test_deploy_command():

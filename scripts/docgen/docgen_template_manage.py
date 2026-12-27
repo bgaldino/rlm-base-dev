@@ -216,6 +216,24 @@ def _find_content_doc(template_name, library_id, org, content_doc_id_override=No
     sys.exit(1)
 
 
+def _template_doc_id(template, library_id, org, content_doc_id_override=None):
+    """The file of this template version: the one it is linked to, else the library file with its name.
+
+    Versions of a template share a Name, so a name search alone can return another version's file.
+    """
+    if content_doc_id_override:
+        return content_doc_id_override
+    rows = _sf_query(
+        "SELECT ContentDocumentId FROM DocumentTemplateContentDoc "
+        f"WHERE DocumentTemplateId = '{soql_escape(template['Id'])}'", org) or []
+    linked = sorted({r["ContentDocumentId"] for r in rows})
+    if len(linked) > 1:
+        print(f"ERROR: the template is linked to several files: {', '.join(linked)}. "
+              "Use --content-doc-id <069...> to name one.", file=sys.stderr)
+        sys.exit(1)
+    return linked[0] if linked else _find_content_doc(template["Name"], library_id, org)
+
+
 def _ensure_content_link(template_id, template_name, doc_id, org):
     """Make sure the DocumentTemplateContentDoc row linking template to file exists.
 
@@ -230,6 +248,10 @@ def _ensure_content_link(template_id, template_name, doc_id, org):
         return False
     if any(r["ContentDocumentId"] == doc_id for r in rows):
         return True
+    if rows:
+        print(f"ERROR: the template is linked to another file ({rows[0]['ContentDocumentId']}), not {doc_id}.",
+              file=sys.stderr)
+        return False
     result = subprocess.run(
         ["sf", "data", "create", "record", "--sobject", "DocumentTemplateContentDoc",
          "--values", f"{_field('Name', template_name)} DocumentTemplateId={template_id} "
@@ -324,7 +346,7 @@ def cmd_status(args):
 
     library_id = _find_library(args.org)
     try:
-        doc_id = _find_content_doc(template["Name"], library_id, args.org)
+        doc_id = _template_doc_id(template, library_id, args.org)
         cv_records = _sf_query(
             f"SELECT Id, VersionNumber, ContentSize, CreatedDate FROM ContentVersion "
             f"WHERE ContentDocumentId = '{soql_escape(doc_id)}' ORDER BY VersionNumber DESC LIMIT 3",
@@ -377,7 +399,7 @@ def cmd_upload(args):
     file_size = _validate_file(args.file)
     template = _resolve_template(args.template_id or args.name, args.org, require_unique=True)
     library_id = _find_library(args.org)
-    doc_id = _find_content_doc(template["Name"], library_id, args.org, args.content_doc_id)
+    doc_id = _template_doc_id(template, library_id, args.org, args.content_doc_id)
 
     if not _ensure_content_link(template["Id"], template["Name"], doc_id, args.org):
         print("ERROR: the template's file link is not verified; nothing was uploaded.",
@@ -505,8 +527,9 @@ def cmd_create(args):
         if activate_resp.status_code == 204:
             print(f"  Status: Active")
         else:
-            print(f"  WARNING: Activation failed ({activate_resp.status_code}): "
-                  f"{activate_resp.text}", file=sys.stderr)
+            print(f"ERROR: the template was created as a Draft, but activation failed "
+                  f"({activate_resp.status_code}): {activate_resp.text}", file=sys.stderr)
+            sys.exit(1)
     else:
         print(f"  Status: Draft (use 'activate' to make it live)")
 
@@ -582,7 +605,7 @@ def cmd_replace(args):
     file_size = _validate_file(args.file)
     template = _resolve_template(args.template_id or args.name, args.org, require_unique=True)
     library_id = _find_library(args.org)
-    doc_id = _find_content_doc(template["Name"], library_id, args.org, args.content_doc_id)
+    doc_id = _template_doc_id(template, library_id, args.org, args.content_doc_id)
 
     if not _ensure_content_link(template["Id"], template["Name"], doc_id, args.org):
         print("ERROR: the template's file link is not verified; nothing was uploaded.",
@@ -634,8 +657,9 @@ def cmd_replace(args):
         if success:
             print(f"  Done. Template replaced and reactivated.")
         else:
-            print(f"  WARNING: Upload succeeded but reactivation failed. "
-                  f"Run 'activate {template['Name']}' manually.", file=sys.stderr)
+            print(f"ERROR: the file was uploaded, but the template is still inactive: reactivation failed. "
+                  f"Run 'activate {template['Name']}'.", file=sys.stderr)
+            sys.exit(1)
     else:
         print(f"  Done. Template binary replaced (remains inactive).")
 
@@ -662,7 +686,7 @@ def cmd_download(args):
     elif args.template:
         template = _resolve_template(args.template, args.org, require_unique=False)
         library_id = _find_library(args.org)
-        doc_id = _find_content_doc(template["Name"], library_id, args.org)
+        doc_id = _template_doc_id(template, library_id, args.org)
         cv_records = _sf_query(
             f"SELECT Id FROM ContentVersion "
             f"WHERE ContentDocumentId = '{soql_escape(doc_id)}' "

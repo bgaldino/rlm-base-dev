@@ -63,11 +63,6 @@ def test_add_link_refuses_a_sixth_and_bad_xml():
     check("a document without a version block is refused", _raises(link.add_link, "<ContextDefinition/>", "DpeA") is not None)
 
 
-def test_remove_link():
-    out = link.remove_link(BASE.format(TFRM.format("DpeA") + TFRM.format("DpeB")), "DpeA")
-    check("remove drops only the named link", link.linked_dpes(out) == ["DpeB"])
-
-
 def _run_link(linked, *argv, refuse=None, after=None):
     """Run the command against a fake org that links ``linked``: (exit code, deployed XML list, stderr, backups)."""
     org = {"xml": BASE.format("".join(TFRM.format(d) for d in linked))}
@@ -96,18 +91,17 @@ def test_link_command():
     check("linking deploys once and saves a copy first", code == 0 and len(deployed) == 1 and backups == 1)
     code, deployed, _, _ = _run_link(["DpeA"], "--dpe", "DpeA")
     check("an existing link is success without a deploy", code == 0 and not deployed)
-    code, deployed, _, _ = _run_link(["DpeA"], "--dpe", "DpeB", "--remove")
-    check("removing an absent link is success without a deploy", code == 0 and not deployed)
     code, deployed, _, _ = _run_link(["DpeA"], "--dpe", "DpeB", "--dry-run")
     check("--dry-run deploys nothing", code == 0 and not deployed)
-    code, _, err, _ = _run_link(["DpeA"], "--dpe", "DpeA", "--remove", refuse="Transformation is deleted")
-    check("a refused removal is an error with its cause", code == 1 and "is deleted" in err)
+    code, _, err, _ = _run_link(["DpeA"], "--dpe", "DpeB", refuse="B is not active")
+    check("a refused deploy is an error with its cause", code == 1 and "is not active" in err)
     code, _, err, _ = _run_link([], "--dpe", "DpeB", after=["Other"])
     check("a read-back that disagrees is an error", code == 1 and "Other" in err)
     code, deployed, _, _ = _run_link([f"Dpe{i}" for i in range(5)], "--dpe", "DpeB")
     check("a full definition is an error, not 'No change'", code == 1 and not deployed)
     for label, argv in (("a name with markup", ["--dpe", "a</x>"]), ("neither --dpe nor --list", []),
-                        ("--list with --dpe", ["--list", "--dpe", "DpeA"])):
+                        ("--list with --dpe", ["--list", "--dpe", "DpeA"]),
+                        ("--remove, which would delete the DPE", ["--dpe", "DpeA", "--remove"])):
         check(f"{label} is refused", _run_link([], *argv)[0] == 2)
 
 
@@ -238,6 +232,52 @@ def test_ensure_content_link():
     check("a failed create is reported False", ok is False)
 
 
+def test_a_link_to_another_file_is_never_doubled():
+    ok, created = _link_run(["069B"])
+    check("a template linked to another file gets no second link", ok is False and created == [])
+
+
+def test_template_file_is_the_linked_one():
+    def doc(linked, override=None):
+        with mock.patch.object(manage, "_sf_query", lambda q, org: [{"ContentDocumentId": d} for d in linked]), \
+                mock.patch.object(manage, "_find_content_doc", lambda *a, **k: "069ByName"):
+            try:
+                return manage._template_doc_id({"Id": "2dt1", "Name": "T"}, "058", "o", override)
+            except SystemExit as exc:
+                return exc.code
+    check("the linked file wins over a newer file with the same name", doc(["069Own"]) == "069Own")
+    check("without a link the name decides", doc([]) == "069ByName")
+    check("several linked files need --content-doc-id", doc(["069A", "069B"]) == 1 and doc(["069A", "069B"], "069B") == "069B")
+
+
+def _failed_activation(fn, args, template_active):
+    def post(url, **k):
+        return types.SimpleNamespace(status_code=201, text="", json=lambda: {"id": "x"})
+    refused = types.SimpleNamespace(status_code=400, text="refused")
+    with mock.patch.object(manage, "_validate_file", lambda f: 1), \
+            mock.patch.object(manage, "_find_library", lambda org: "058"), \
+            mock.patch.object(manage, "_template_doc_id", lambda *a, **k: "069A"), \
+            mock.patch.object(manage, "_ensure_content_link", lambda *a, **k: True), \
+            mock.patch.object(manage, "_get_rest_auth", lambda org: ("https://x", "t")), \
+            mock.patch.object(manage, "_resolve_template", lambda *a, **k: {"Id": "2dt1", "Name": "T", "IsActive": template_active}), \
+            mock.patch.object(manage, "_sf_query", lambda q, org: [{"ContentDocumentId": "069A"}] if "ContentVersion" in q else []), \
+            mock.patch.object(manage, "_sf_update", lambda o, i, v, org: "IsActive=true" not in v), \
+            mock.patch("requests.post", post), mock.patch("requests.patch", lambda *a, **k: refused):
+        try:
+            fn(args)
+            return 0
+        except SystemExit as exc:
+            return exc.code
+
+
+def test_failed_activation_is_a_failure():
+    base = dict(org="o", name="T", file=__file__, template_id=None, content_doc_id=None, mapping_method=None,
+                mechanism=None, extract_odt=None, transform_odt=None, usage_type=None, activate=True)
+    args = types.SimpleNamespace(**base, **{attr: None for attr, _ in manage.CONTEXT_OPTIONS})
+    check("create --activate exits 1 when activation fails", _failed_activation(manage.cmd_create, args, False) == 1)
+    check("replace exits 1 when the template stays inactive", _failed_activation(manage.cmd_replace, args, True) == 1)
+
+
 def test_create_validates_context_options_before_upload():
     uploaded = []
     args = types.SimpleNamespace(org="o", name="T", file="f.docx", mapping_method="ContextService",
@@ -260,7 +300,7 @@ def test_upload_and_replace_stop_when_link_unverified():
         with mock.patch.object(manage, "_validate_file", lambda f: 1), \
                 mock.patch.object(manage, "_resolve_template", lambda *a, **k: {"Id": "2dt1", "Name": "T", "IsActive": False}), \
                 mock.patch.object(manage, "_find_library", lambda org: "058"), \
-                mock.patch.object(manage, "_find_content_doc", lambda *a, **k: "069A"), \
+                mock.patch.object(manage, "_template_doc_id", lambda *a, **k: "069A"), \
                 mock.patch.object(manage, "_ensure_content_link", lambda *a, **k: False), \
                 mock.patch("requests.post", lambda *a, **k: posted.append(a)):
             try:

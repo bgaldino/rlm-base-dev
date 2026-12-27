@@ -67,6 +67,17 @@ def test_filters_per_node():
     check("empty node rejected", _raises(mcf.build_filters_per_node, {"Child": {}}))
     check("unknown key rejected", _raises(mcf.build_filters_per_node, {"Child": {"where": 1}}))
     check("empty spec rejected", _raises(mcf.build_filters_per_node, {}))
+    one = {"attribute": "a", "operator": "EQUALS", "value": "x"}
+    for what, body in {
+        "a string for 'values'": {"filter": {"attribute": "a", "operator": "IN", "values": "ABC"}},
+        "both value and values": {"filter": {**one, "values": ["x"]}},
+        "an empty filter beside a limit": {"filter": {}, "limit": 5},
+        "a misspelt sort key": {"sort": [{"attribute": "a", "asc": False}], "limit": 5},
+        "a condition beside a group": {"filter": {"all": [one], **one}},
+        "a misspelt condition key": {"filter": {**one, "typ": "CURRENCY"}},
+        "a node that is not an object": [one],
+    }.items():
+        check(f"{what} is rejected, not dropped", _raises(mcf.build_filters_per_node, {"Child": body}))
 
 
 def test_roundtrip_compare():

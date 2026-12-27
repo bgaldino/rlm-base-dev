@@ -36,7 +36,7 @@ sys.dont_write_bytecode = True  # a run leaves no __pycache__ in the skill's fol
 try:
     from _output_root import skill_output_root  # noqa: E402
     from dpe._client import (  # noqa: E402
-        SUFFIX, DpeError, OneOrg, check_name, exit_code, live_state, retrieve_definition, run_sf, summarize_definition)
+        SUFFIX, DpeError, OneOrg, check_name, differences, exit_code, live_state, retrieve_definition, run_sf, summarize_definition)
     from sf_rest import API_VERSION  # noqa: E402
 finally:
     sys.dont_write_bytecode = _no_bytecode
@@ -105,7 +105,6 @@ def restore(name: str, backup: str, saved: Path, target_org: str) -> str:
 
 def deploy_cycle(name: str, new_xml: str, target_org: str, *, active: bool = True, root: Path) -> str:
     """Run the steps in the module docstring; one line on the outcome, or DpeError."""
-    wanted = summarize_definition(set_status(new_xml, active))
     was_active = live_state(name, target_org)
     backup = saved = None
     if was_active is not None:
@@ -114,6 +113,9 @@ def deploy_cycle(name: str, new_xml: str, target_org: str, *, active: bool = Tru
             raise DpeError(f"{name} is in the org but could not be retrieved for a backup; nothing was changed.")
         saved = save_backup(name, backup, root)
         print(f"Saved the org's {name} to {saved}")
+        # Deactivating a context definition leaves its transformations listed as inactive, yet the platform still
+        # refuses to edit them as active; the metadata's status tells.
+        was_active = was_active or summarize_definition(backup)["status"] == "Active"
     try:
         if was_active:
             deploy_xml(name, set_status(backup, False), target_org)
@@ -123,13 +125,14 @@ def deploy_cycle(name: str, new_xml: str, target_org: str, *, active: bool = Tru
         raise DpeError(f"{exc}\n{after}", body="deploy failed") from exc
     if live_state(name, target_org) is not active:
         raise DpeError(f"{name} was deployed, but its IsActive does not read back as {active}.")
-    stored = summarize_definition(retrieve(name, target_org) or "<none/>")
-    differs = [n["name"] for n in wanted["nodes"] if n not in stored["nodes"]]
-    differs += [n["name"] for n in stored["nodes"] if n not in wanted["nodes"] and n["name"] not in differs]
+    stored = retrieve(name, target_org)
+    if stored is None:
+        raise DpeError(f"{name} was deployed, but it could not be retrieved to compare it with the file.")
+    differs = differences(set_status(new_xml, active), stored)
     if differs:
-        raise DpeError(f"{name} was deployed, but these nodes differ from the file: {', '.join(differs)}")
+        raise DpeError(f"{name} was deployed, but these parts differ from the file: {', '.join(differs)}")
     before = {None: "absent", True: "active", False: "inactive"}[was_active]
-    return f"{name} in {target_org}: {'active' if active else 'inactive'}, {len(stored['nodes'])} nodes as in the file (was {before})"
+    return f"{name} in {target_org}: {'active' if active else 'inactive'}, {len(summarize_definition(stored)['nodes'])} nodes as in the file (was {before})"
 
 
 def main(argv=None) -> int:

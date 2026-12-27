@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Link a Data Processing Engine (DPE) definition to a Context Definition, or unlink it.
+"""Link a Data Processing Engine (DPE) definition to a Context Definition, or list the links.
 
 DocGen runs a context transformation (a DPE) only when it is linked to the template's context definition; an unlinked
 one fails generation with "DPE transformation [X] is not associated with this context definition." The link is the
@@ -8,16 +8,15 @@ metadata. It is not an sObject, so this script retrieves the metadata, saves a c
 output folder (``scripts/_output_root.py``), changes the element, deploys, and reads the links back from
 ``GET connect/context-definitions/{id}/context-transformations``.
 
-A definition holds at most 5 links. Linking works on an active version. The platform refuses ``--remove`` on an
-active version, so deactivate the definition first (``delete_context.py --deactivate-only``).
-A DPE that is already linked, or already absent with ``--remove``, is reported and nothing is deployed.
+A definition holds at most 5 links. Linking works on an active version. A DPE that is already linked is reported and
+nothing is deployed. There is no unlink: an active version refuses it, and on a deactivated one a deploy without the
+link deletes the DPE definition itself.
 
 Exit codes: 0 done, nothing to do, listed or previewed; 1 a call failed or the read-back disagrees; 2 wrong options.
 
 Usage:
     python scripts/context_service/definition/link_transformation.py \\
         --target-org <sf_alias_or_username> --context <DeveloperName> --dpe <DpeName>
-    ... --dpe <DpeName> --remove   # unlink
     ... --list                     # what is linked
     ... --dry-run                  # print the change, deploy nothing
 """
@@ -71,11 +70,6 @@ def add_link(xml: str, dpe: str) -> str:
     return xml[:at] + row + xml[at:]
 
 
-def remove_link(xml: str, dpe: str) -> str:
-    """``xml`` without the link to ``dpe``."""
-    return _TFRM.sub(lambda m: "" if dpe in linked_dpes(m.group(0)) else m.group(0), xml)
-
-
 def _project(args: list, org: str) -> None:
     """One ``sf project`` call; ContextClientError with each component's problem."""
     done = _run_sf(["project", *args, "--wait", "10", "--target-org", org, "--json"], timeout=900)
@@ -124,7 +118,7 @@ def save_backup(context: str, xml: str) -> Path:
 
 
 def _context_id(context: str, org: str) -> str:
-    # Not from the Connect list: it leaves out a deactivated definition, the only kind that can lose a link.
+    # Not from the Connect list: it leaves out a deactivated definition.
     rows = soql_query(f"SELECT Id FROM ContextDefinition WHERE DeveloperName = '{soql_literal(context)}'", target_org=org)
     if not rows:
         raise ContextClientError(f"context definition {context!r} not found")
@@ -149,31 +143,30 @@ def main(argv=None) -> int:
     p.add_argument("--target-org", required=True, help="SF CLI alias or username, NOT the CCI alias.")
     p.add_argument("--context", required=True, type=_api_name, help="ContextDefinition DeveloperName.")
     p.add_argument("--dpe", type=_api_name, help="BatchCalcJobDefinition DeveloperName to link.")
-    p.add_argument("--remove", action="store_true", help="Unlink --dpe instead of linking it.")
     p.add_argument("--list", action="store_true", help="Only list the linked transformations.")
     p.add_argument("--dry-run", action="store_true", help="Show the change; deploy nothing.")
     a = p.parse_args(argv)
     if a.list == bool(a.dpe):
-        p.error("give --dpe to link or --remove, or --list")
+        p.error("give --dpe or --list")
     try:
         if a.list:
             for name, kind, active in read_links(a.context, a.target_org):
                 print(f"{name}\t{kind}\tisActive={active}")
             return 0
         xml = retrieve(a.context, a.target_org)
-        if (a.dpe in linked_dpes(xml)) != a.remove:
-            print(f"No change: {a.dpe} is {'not linked' if a.remove else 'already linked'} in {a.context}.")
+        if a.dpe in linked_dpes(xml):
+            print(f"No change: {a.dpe} is already linked in {a.context}.")
             return 0
-        new = remove_link(xml, a.dpe) if a.remove else add_link(xml, a.dpe)
+        new = add_link(xml, a.dpe)
         if a.dry_run:
-            print(f"Would {'unlink' if a.remove else 'link'} {a.dpe}; links now: {', '.join(linked_dpes(xml)) or 'none'}.")
+            print(f"Would link {a.dpe}; links now: {', '.join(linked_dpes(xml)) or 'none'}.")
             return 0
         print(f"Saved {a.context} to {save_backup(a.context, xml)}")
         deploy(a.context, new, a.target_org)
         links = [name for name, _, _ in read_links(a.context, a.target_org)]
-        if (a.dpe in links) == a.remove:
+        if a.dpe not in links:
             raise ContextClientError(f"deployed, but the org lists these links: {', '.join(links) or 'none'}")
-        print(f"{'Unlinked' if a.remove else 'Linked'} {a.dpe}; {a.context} in {a.target_org} now links: {', '.join(links) or 'none'}")
+        print(f"Linked {a.dpe}; {a.context} in {a.target_org} now links: {', '.join(links) or 'none'}")
         return 0
     except (ContextClientError, OSError) as exc:
         eprint(f"ERROR: {exc}")
