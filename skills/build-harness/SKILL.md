@@ -58,7 +58,7 @@ Do **not** use this skill when:
 - **DO NOT** bypass the TUI/CLI materialized `cci_project` path when validating runtime flag overrides.
 - **DO NOT** edit generated per-scenario `.harness/**/cci_project/cumulusci.yml` as source of truth; edit repo-root `cumulusci.yml` or scenario config instead.
 - **DO NOT** start a harness or TUI build from a git worktree. CCI resolves past it to the enclosing checkout, or finds no project at all (see **Where to run a build**).
-- **DO NOT** stop a run with `kill -9`; it can leave the org's access token in a tracked `export.json` (see **Stopping a run**).
+- **DO NOT** stop a run with `kill -9`; the running step then goes on alone, and goes on writing to the org (see **Stopping a run**).
 
 ---
 
@@ -109,7 +109,7 @@ when `resume` is blocked with `org_missing`, `org_probe_timeout` or `org_probe_f
 
 ### Run several builds at once
 
-Concurrent runs are supported for Robot output only. SFDMU loads, the settings files under
+Concurrent runs are supported for Robot output only. The settings files under
 `unpackaged/pre/2_settings/` and `unpackaged/post_ux/` are still shared, so overlapping runs can collide there.
 Give each run its own `--run-id` and each scenario its own `org_alias_prefix`, or none. **Two runs of one
 scenario build the same org when, with every `run-` removed, the last 12 characters of their run ids match, ignoring case.**
@@ -204,18 +204,12 @@ the wrapper does not start and you need the manual launch.
 
 ### Stopping a run
 
-An SFDMU load (`tasks/rlm_sfdmu.py`) writes the target org's access token into the plan's tracked `export.json` and restores the file when the load ends or is interrupted. A load that is killed [never restores it](references/run-artifacts-and-flakes.md#remove-a-leaked-token-from-a-file-you-edited).
+An SFDMU load (`tasks/rlm_sfdmu.py`) runs in a temp copy of its plan, because SFDMU reads the org's access token from `export.json`. The load deletes the copy at its end, also when interrupted. A load that is killed leaves it in the system's temp folder as `sfdmu_load_*`, never in the checkout: delete it.
 
 - Stop it with Ctrl-C, a plain `kill`, or `Stop Build` or `Exit` in the TUI, and wait until it ends. The running command gets 30 seconds to clean up, then it is killed.
-- Never use `kill -9`: the load then runs on alone.
-- After any interrupted run, check the checkout the build ran from, before committing anything:
-
-  ```bash
-  git grep -l accessToken -- datasets/sfdmu
-  git diff --stat -- datasets/sfdmu
-  ```
-
-  The first command prints nothing on a clean tree. For each file listed that you did not edit, run `git restore -- <file>`. If you did edit it, remove the token by hand (same link).
+- Never use `kill -9`: the step then runs on alone.
+- After an interrupted run, look at `git status` before committing: other steps change tracked files too. A checkout
+  that ran an older version can still hold a token: [find and remove it](references/run-artifacts-and-flakes.md#remove-a-token-that-an-older-version-left).
 
 ## Sub-files
 
@@ -235,8 +229,8 @@ An SFDMU load (`tasks/rlm_sfdmu.py`) writes the target org's access token into t
 ## Validation Checks
 
 Offline: run `.harness/tui-venv/bin/python -m pytest tests/build_harness/` (see **Run harness tests**)
-after any change to `scripts/build_harness/`. After an interrupted run, check the checkout for a leaked
-token with `git grep -l accessToken -- datasets/sfdmu` (see **Stopping a run**). For a changed
+after any change to `scripts/build_harness/`. After an interrupted run, check the checkout with
+`git status` (see **Stopping a run**). For a changed
 scenario file or flag set, read `.harness/runs/<run_id>/compatibility_summary.json` and
 `dependency_summary.json` before a long build.
 

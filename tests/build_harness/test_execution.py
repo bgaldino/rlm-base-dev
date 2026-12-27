@@ -421,12 +421,27 @@ _DEAF_LOAD = (
 )
 
 
+def _plan_copy(tmp_path, monkeypatch):
+    """Where a data load keeps its export.json, in a temp folder of this test's own."""
+    monkeypatch.setattr(execution.tempfile, "tempdir", str(tmp_path / "tmp"))
+    plan = tmp_path / "tmp" / "sfdmu_load_x1" / "export.json"
+    plan.parent.mkdir(parents=True)
+    return plan
+
+
+def test_the_data_tasks_name_their_temp_folders_as_the_report_expects() -> None:
+    """Read, not imported: the task needs CumulusCI."""
+    task = (Path(__file__).resolve().parents[2] / "tasks" / "rlm_sfdmu.py").read_text(encoding="utf-8")
+    prefixes = re.findall(r'(?:mkdtemp\(prefix=|_PREFIX = )"(\w+)"', task)
+    assert len(prefixes) >= 3
+    assert all(prefix.startswith("sfdmu_") for prefix in prefixes)
+
+
 @pytest.mark.parametrize("stopped_by", ["event", "interrupt"])
 def test_a_stop_that_was_not_clean_says_so_and_names_the_file(tmp_path, monkeypatch, sigint, stopped_by) -> None:
-    """Nobody may take a killed data load for a clean stop: its plan still holds the org's token."""
+    """Nobody may take a killed data load for a clean stop: its plan copy still holds the org's token."""
     monkeypatch.setattr("scripts.build_harness.harness.execution.INTERRUPT_GRACE_SECONDS", 0.5)
-    plan = tmp_path / "datasets" / "sfdmu" / "qb" / "export.json"
-    plan.parent.mkdir(parents=True)
+    plan = _plan_copy(tmp_path, monkeypatch)
     stop_event = Event()
     lines = []
 
@@ -447,13 +462,13 @@ def test_a_stop_that_was_not_clean_says_so_and_names_the_file(tmp_path, monkeypa
     for text in (warning, "\n".join(lines)):
         assert "THE STEP DID NOT STOP" in text
         assert "It was killed" in text
-        assert f"  {plan}\n" in text.split("DO NOT COMMIT")[1]
+        assert text.split("DELETE these")[1].splitlines()[1].endswith(f"  {plan.parent}")
 
 
 def test_a_stop_reports_a_process_it_could_not_end(tmp_path, monkeypatch) -> None:
     monkeypatch.setattr(execution, "_stop_command", lambda _process: False)
     process = SimpleNamespace(pid=4711, poll=lambda: None)
-    report = execution._stop_and_report(process, ["cci", "flow", "run", "x"], tmp_path)
+    report = execution._stop_and_report(process, ["cci", "flow", "run", "x"])
     assert "STILL RUNNING" in report
     assert "ps -p 4711" in report
 
@@ -481,8 +496,7 @@ def test_a_process_that_cannot_be_ended_is_reported_at_once(tmp_path, monkeypatc
 
 def test_the_whole_report_is_in_the_log_when_the_terminal_is_gone(tmp_path, monkeypatch, sigint) -> None:
     monkeypatch.setattr("scripts.build_harness.harness.execution.INTERRUPT_GRACE_SECONDS", 0.5)
-    plan = tmp_path / "datasets" / "sfdmu" / "qb" / "export.json"
-    plan.parent.mkdir(parents=True)
+    plan = _plan_copy(tmp_path, monkeypatch)
 
     def closed(*_args, **_kwargs) -> None:
         raise OSError(5, "Input/output error")
@@ -492,13 +506,13 @@ def test_the_whole_report_is_in_the_log_when_the_terminal_is_gone(tmp_path, monk
         run_command(tmp_path, [sys.executable, "-c", _DEAF_LOAD, str(plan)], tmp_path / "scenario.log")
     log = (tmp_path / "scenario.log").read_text(encoding="utf-8")
     assert "THE STEP DID NOT STOP" in log
-    assert f"  {plan}\n" in log.split("DO NOT COMMIT")[1]
+    assert log.split("DELETE these")[1].splitlines()[1].endswith(f"  {plan.parent}")
 
 
-def test_a_clean_stop_reports_nothing(tmp_path, load) -> None:
-    command, plan, _heard = load
-    (tmp_path / "datasets" / "sfdmu").mkdir(parents=True)
-    (tmp_path / "datasets" / "sfdmu" / "export.json").write_text('{"objects": []}', encoding="utf-8")
+def test_a_clean_stop_reports_nothing(tmp_path, monkeypatch, load) -> None:
+    """Not even another build's load, whose copy is there because it is still running."""
+    command, _plan, _heard = load
+    _plan_copy(tmp_path, monkeypatch).write_text('{"orgs": [{"accessToken": "x"}]}', encoding="utf-8")
     stop_event = Event()
     result = run_command_stream(command, cwd=tmp_path, stop_event=stop_event, on_line=lambda _line: stop_event.set())
     assert result["stop_warning"] == ""

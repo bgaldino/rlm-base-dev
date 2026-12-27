@@ -112,9 +112,7 @@ class LoadAAFData(CheckedLoadSFDMUData):
     ATTACHED = "facts"
 
     def _apply_parent_id_lookups(self) -> None:
-        if not os.path.isfile(os.path.join(self.pathtoexportjson, EXPORT_JSON_FILENAME)):
-            return  # no plan to copy: the next step refuses it and names the path
-        self._ensure_temp_plan_copy("sfdmu_aaf_")
+        self._ensure_temp_plan_copy()
         self._refuse_shared_names()  # before the facts of two forecasts are read as one
         self._move_quarters()
         if not sfdmu_id_lookups.load_lookups(self.pathtoexportjson):
