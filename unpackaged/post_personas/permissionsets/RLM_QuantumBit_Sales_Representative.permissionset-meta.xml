@@ -18,6 +18,13 @@
         <field>Account.ShippingAddress</field>
         <readable>true</readable>
     </fieldPermissions>
+    <!-- The Account page's managed assets list filters on this field: without read on it the list shows
+         an error, and Amend, Renew and Cancel cannot be reached from it. -->
+    <fieldPermissions>
+        <editable>false</editable>
+        <field>AssetRelationship.RelatedAssetRole</field>
+        <readable>true</readable>
+    </fieldPermissions>
     <fieldPermissions>
         <editable>true</editable>
         <field>Contact.AccountId</field>
