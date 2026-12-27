@@ -1224,6 +1224,31 @@ def ctx_run(options, plan, resolve_id="CTX"):
             return str(exc), calls
 
 
+def linked_warning(answer):
+    """What _set_context_active(False) warns when the org lists, or refuses to list, linked DPE definitions."""
+    t, seen, sent = _ctx.ManageContextDefinition.__new__(_ctx.ManageContextDefinition), [], []
+    t.logger = types.SimpleNamespace(info=lambda *a, **k: None, warning=seen.append)
+    t._build_url_and_headers = lambda path: (path, {})
+
+    def request(method, url, **k):
+        if method != "get":
+            return sent.append(k.get("json"))
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
+
+    t._make_request = request
+    t._set_context_active("11O", False, False)
+    return " ".join(seen), sent
+
+
+said, sent = linked_warning({"contextDefinitionTransformations": [{"name": "DpeA"}, {"name": "DpeB"}]})
+check("context: a deactivation names the linked DPE definitions, then goes through",
+      "DpeA, DpeB" in said and sent == [{"isActive": "false"}], repr((said, sent)))
+check("context: without linked definitions it says nothing", linked_warning({})[0] == "")
+said, sent = linked_warning(_ctx.ContextRequestRefused("no"))
+check("context: a list that is refused does not stop the deactivation", "Could not list" in said and len(sent) == 1)
+
 PLAN = {"developerName": "D", "contextTags": [{"name": "T"}]}
 err, calls = ctx_run({"dry_run": " true ", "verify": "on", "activate": "Y", "deactivate_before": " yes "}, PLAN)
 check("context: padded and CumulusCI words read true (they read false under `in {1, true, yes}`)",

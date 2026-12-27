@@ -1090,7 +1090,24 @@ class ManageContextDefinition(SFDXBaseTask, BaseSalesforceTask):
             return bool(versions[0].get("isActive"))
         return False
 
+    def _warn_linked_transformations(self, context_id: str):
+        """Name the DPE definitions that a deactivation takes down with the context definition."""
+        effect = "Deactivating makes them inactive, and activating the context again does not bring them back"
+        url, headers = self._build_url_and_headers(
+            f"connect/context-definitions/{context_id}/context-transformations"
+        )
+        try:
+            answer = self._make_request("get", url, headers=headers) or {}
+        except ContextRequestRefused as exc:
+            self.logger.warning(f"Could not list the linked DPE definitions. {effect}. ({exc})")
+            return
+        names = [t.get("name") for t in answer.get("contextDefinitionTransformations") or []]
+        if names:
+            self.logger.warning(f"Linked DPE definitions: {', '.join(names)}. {effect}.")
+
     def _set_context_active(self, context_id: str, is_active: bool, dry_run: bool):
+        if not is_active:
+            self._warn_linked_transformations(context_id)
         url, headers = self._build_url_and_headers(
             f"connect/context-definitions/{context_id}"
         )
