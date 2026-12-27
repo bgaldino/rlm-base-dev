@@ -464,7 +464,10 @@ class UxAssembler:
             for patch_feature, patch_file in active_patch_files(patches_dir, page_stem, features):
                 patch_data = load_yaml(patch_file)
                 for patch in patch_data.get("patches", []):
-                    apply_patch(root, patch, self.logger)
+                    try:
+                        apply_patch(root, patch, self.logger)
+                    except UxError as error:
+                        raise UxError(f"{patch_feature}/{patch_file.name}: {error}") from error
                     patches_applied.append(
                         {"feature": patch_feature, "patch_type": patch.get("type"),
                          "description": describe_patch(patch)}

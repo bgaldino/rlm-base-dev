@@ -237,7 +237,7 @@ feature: approvals          # Informational label
 feature_flag: approvals     # Informational only: the gate in scripts/ux/_flags.FLEXIPAGE_PATCH_ORDER decides whether the patch applies
 patches:
   - type: insert_action
-    after: "CreateContract"   # Insert after this action value; omit to append
+    after: "CreateContract"   # Required: insert after this action value
     actions:
       - "Quote.RLM_Submit_for_Approval"
 
@@ -259,17 +259,22 @@ patches:
     after: "Description"                 # Required: insert after this field in its column
     fields:
       - "RLM_Approval_Status__c"
-      - "RLM_Payment_Terms__c"
+      - name: "RLM_Payment_Terms__c"     # Only when it needs one of these two
+        uiBehavior: readonly             # or required; omit for a field the user can edit
+        visibility:                      # As in insert_action: all must be true
+          - {field: "Record.RLM_Approval_Status__c", operator: "EQUAL", value: "Approved"}
 
   - type: add_component
     region: "main"
     component: "c:myLWCComponent"
     identifier: "c_myLWCComponent"
     # Optional: the component it goes right after, or right before with before_identifier.
-    # Without one, or when that component is not in the region yet, it comes last there.
+    # Without one it comes last there. So it does when that component is not in the region yet,
+    # and the assembly warns.
     after_identifier: "lst_dynamicRelatedList"
     properties:
       recordId: "{!recordId}"
+      showHeader: null                   # A property with a name and no value
 
   - type: add_component_property              # Gives a component a list property it does not have
     component_identifier: runtime_revenue_foundation_transactionSummary
@@ -279,9 +284,19 @@ patches:
       - "Quote.GrandTotal"
 ```
 
-**Patch idempotency**: All patch operations deduplicate before inserting. An action or field
-that already exists (from a previous patch in the same run, or from the base file) will not
-be added again.
+A field of `add_facet_field` is a name, or a name with settings. A name alone means a field that
+the user can edit and always sees, and assembles as it always did. The write-back writes the
+longer form only for a field that the org gave a required or read-only setting or a visibility
+rule, and goes back to the name when the org has neither any more. The write-back stops when the
+rule has its logic written out (such as `1 OR 2`). Assembly stops on a key or a setting that it does not know, and on a `field`, `operator` or
+`value` that YAML does not read as text (write `"true"`, not `true`); so it does for a button of
+`insert_action`. When the page has the button or field already, the settings are not applied, and
+assembly warns.
+
+**Patch idempotency**: An action or field that already exists (from a previous patch in the same
+run, or from the base file) is not added again, nor is the list property of an
+`add_component_property` patch. `add_component` and `insert_after_xml` add their content whatever
+the page has.
 
 #### Manufacturing parts of the pages
 
@@ -555,12 +570,21 @@ backup copies: review the result with `git diff templates/` and revert with git.
 The assembler invariant is: `base + patches = deployed state`.
 Writeback computes: `new_base = org_state - reverse(patches)`.
 
-For flexipages with active patches:
-1. Parse org-retrieved XML from `unpackaged/post_ux/`
-2. Reverse-apply each patch operation (remove inserted actions, fields, components,
-   and `insert_after_xml` content)
-3. Write the result as the new base template
-4. Extract updated patch content from the org state and update YAML patch files
+For each flexipage with active patches, in memory:
+1. Parse the org's page from `unpackaged/post_ux/`
+2. Take each patch off again, the last one first (inserted actions, fields, components,
+   and `insert_after_xml` content). What is left is the new base template
+3. Read each patch's content again from the org's page as it was with that patch and none of
+   the later ones
+4. Prove the result: the new template with the new patches must give back the org's page, item for
+   item and in the same order. If a patch puts its content in another place than the org has it, the
+   patch gets the neighbor it now stands beside
+5. Check that no item, button or column changed its owner: from the template to a patch, from a patch to the
+   template, or from one feature's patch to another's
+
+Only when every page has passed are the files written, all together. An error while writing puts
+back the ones already written. A dry run does everything but the writing, so it stops where the real
+one would.
 
 For standalone flexipages (no patches): copy org file directly to the standalone
 template directory.
@@ -572,95 +596,96 @@ are applied with oversight.
 ### Patch YAML Auto-Update
 
 During writeback, the task also updates YAML patch files to reflect the current
-org state. An `insert_after_xml` patch that holds page regions is looked up by
-their names, and its anchor moves to the region before them when the org removed
-the one it named. If the template lost that region while the patch's flag was off,
-the assembler warns and puts the patch's regions after the last one. If the tab set
-that shows them is gone too, they are on the page and nothing shows them. For any other
-`insert_after_xml` patch, it uses a sync marker algorithm to locate where base
-content resumes after inserted patch content, then extracts the current patch XML
-from the org. Patches whose content no longer exists in the org are removed from the
-YAML file.
+org state. The content of an `insert_after_xml` patch is looked up by name (regions) or
+identifier (components and fields), wherever the org has it. Its anchor moves to the region or
+item before it when the old one no longer fits. The same goes for the `after`, `after_identifier` and
+`before_identifier` keys of the other types: when the Account page's Payments sub-tab is dragged
+before Invoices, its entry gets `before_identifier: flexipage_tab5`. The new neighbor of a tab,
+section, component or field is always one that every build with the patch has: the template's, one of
+the same feature, or one of an earlier patch that this one needs (`mfg_core` for `mfg_core_clm`).
+A button or column can come to name another feature's, when nothing else is in its list. Patches
+whose content no longer exists in the org are removed from the YAML file.
 
-The write-back stops, and changes nothing, when it sees that an edit would mix the
-content of two features, or that a patch has no place for the edit. The log names the
-patch. The usual causes:
+If the template lost the region an anchor names while the patch's flag was off,
+the assembler warns and puts the patch's regions after the last one. If the tab set
+that shows them is gone too, they are on the page and nothing shows them. The write-back names
+each patch whose flag is off and that no longer fits the page, because its anchor is gone or in a
+list of another kind of component, or because it would add a component or a rule a second time. It leaves the patch as it is: edit the entry.
+
+The write-back stops, and changes nothing, when an edit would mix the
+content of two features, or when a patch has no place for the edit. The log names the
+patch and the item. The usual causes:
 
 - a component that an `add_component` patch adds was moved to another tab or section,
-  given a new identifier, or given a visibility rule
-- such a component is no longer right after (or before) the item its entry names, in the
-  same tab or section. To keep the org's order, replace that key in the entry. For the
-  Account page's Payments sub-tab, dragged before Invoices, use
-  `before_identifier: flexipage_tab5`; with a tab added between them, use
-  `after_identifier` with the new tab's identifier. Do not name a component that a later
-  entry adds: it is not there yet when the page is assembled
-- a visibility rule that a patch adds to a component of the template was edited, such as the one of
-  the settlement card on the Account page (`billing`). Edit it in the patch
+  given a new identifier, or given a visibility rule. A rule can be an entry of its own: an
+  `insert_after_xml` entry after the component's `<identifier>`, below the entry that adds the
+  component. The write-back keeps such an entry, and drops it when the org took the rule off
+- a tab, section or column would become part of the template or of one patch, and the region it shows
+  part of another: a build would have the one without the other. A copy of a patched tab that shows
+  the same region does that. So does a new tab to which the org gave the identifier of a deleted one
+  that a patch adds: delete the entry of the old one, and the new one goes into the template
+- a visibility rule that a patch gives a component with such an entry was edited, or the component
+  was given a new identifier. Two components of the templates have one: the settlement card on the
+  Account page (`billing`) and the Path on the Quote page (`personas`). Edit the rule in the patch.
+  When the org removed the component, the write-back goes on: the component leaves the template and
+  its rule leaves the patch
 - a component or field was moved out of a region that a patch adds
 - something already on the page was moved into a tab or section that a patch adds
+- the button that an `insert_action` patch names is in a second list, which comes first in the file:
+  assembly would put the buttons of the patch there. A new related list with an "Edit" button does that
+- a button or column that a patch adds to a list by its name, or a custom field in any list of a
+  patch, was moved or copied to a list of the template or of another feature's patch. If you do want
+  it in the template, add it to a list there by hand and run the write-back again. Every other button
+  or column can go into any list: the template's own ("Edit"), and the buttons and standard columns
+  of a related list that a patch adds as a whole ("Status")
 - something with regions of its own (tabs, an accordion, a field section, a column) was
   put into such a tab or section
+- the items of one `insert_after_xml` entry no longer stand together: on the Order page, one of
+  the billing tabs was moved away from the others, or another tab was put between them
+- the fields of one `add_facet_field` entry no longer stand together, or something other than a
+  field, or a second copy of one, is right before them
+- the item right before a patched one is now another feature's, which a build can lack. That can
+  happen when the template's item between the two was deleted. If you always build with both
+  features, name that item in the entry yourself, and run the write-back again. A component
+  of an `add_component` entry can go before the next item instead, if that is not another feature's,
+  or last in its region
+- a field that a patch adds, or the items of an `insert_after_xml` entry, now come first in their
+  column, tab or section: such an entry can only name what comes before
+- a field that a patch adds got a visibility rule with a logic of its own (`1 OR 2`): a patch holds
+  only criteria that must all be true. The same goes for a button of an `insert_action` patch
+- a field that a patch adds is on the page a second time
+- the page has two regions of one name, and a patch adds one of them
 
 For example, the Incentives tab of the Quote page (`mfg_rebates`) names the Approvals tab before
-it. The write-back stops when only one of the two is dragged, when another tab is put between
-them, and when the Incentives tab gets a new identifier or a visibility rule. Dragging both
-together, or giving either one a new title, is written back.
+it. Dragging either one, putting another tab between them, or giving one a new title is written
+back. The write-back stops when the Incentives tab gets a new identifier or a visibility rule.
 
 When the write-back stops, edit the patch file by hand, or write back the other pages one
 at a time with `writeback --name <file> --apply`. When the log names several patches of one
-page, start with the first: the others can be a result of it. An `add_component` entry
-cannot hold a visibility rule: take the rule off in the org.
+page, start with the first: the others can be a result of it.
 
-It does not see everything. After each write-back, read the diff of `templates/`, and
-compare the reassembled page with the page in the org:
+After each write-back, read the diff of `templates/`. What it cannot decide for you:
 
+- The order of the buttons or columns in a list, when a patch adds some of them. They are all on
+  the page, and those of a patch stand together, right after the one it names. The write-back names
+  the component whose order it did not keep, and `apply-drift` reports the page as drifted (exit 0
+  without `--fail-on-drift`). To keep the org's order, edit the entry by hand. A deploy without that
+  gives the org the order of the patch.
+- The order of the regions in the file, and the identifier of a field that a patch adds, do not show
+  on the page. They are reported as drift and not written back.
 - An item from the template, or from a region that a patch adds, that was deleted and
   added again counts as a new one. It is written where it now is: into the template, or
-  into the patch whose tab or section holds it. In such a patch, a tab's content can then
-  be on the page of a build with the flag off, with no tab that shows it. An item added
-  there under the identifier of a deleted one stops the write-back, as if it had moved.
-- An `add_component` component comes last in its tab or section when its entry names no
-  neighbor, or when that neighbor is no longer there: the org removed it, moved it to another
-  tab or section, or gave it a new identifier. The component stays on the page; only its
-  place in the org is not written back. Unless it was last in the org too, `apply-drift`
-  reports the page as drifted (exit 0 without `--fail-on-drift`). Writing back and
-  reassembling again does not clear that, and a deploy then puts the component last in the
-  org as well. To keep the org's order, name a new neighbor in the entry by hand.
-  `writeback --apply` and `assemble` alone say nothing. Two cases with
-  `mfg_rebates` on: the rebates card of the Sales Agreement page, when that happens to the
-  products list below it; and the Incentives tab, when the Approvals tab was removed or got a
-  new identifier and there is also a tab after Incentives, or Incentives was moved.
-- An `add_facet_field` field goes back to its place in the patch, without a visibility
-  rule or a required or read-only setting the org gave it. The diff of `templates/` does
-  not show such a setting; only the comparison with the org's page does.
-- Buttons of an `insert_action` patch and fields of an `add_sales_txn_line_editor_field`
-  patch keep the order of the patch when the org changed it.
-- When the org removed the button that an `insert_action` patch comes after, and no other
-  stands before the patch's own, the patch's buttons are not on the page until the entry
-  gets a new anchor. The next assembly warns.
-- When the org removed the field that an `add_sales_txn_line_editor_field` or
-  `add_facet_field` patch comes after, the patch's fields are not on the page until the
-  entry gets a new anchor. The next assembly warns.
-- A list that an `add_component_property` patch adds, such as the quote summary's footer,
-  goes into the template when the org made a second copy of the component.
-- An `insert_after_xml` patch of single items (Order and Product pages) can lose an item
-  when the org moved it, or added, moved, changed or removed one beside it. The entry is
-  then removed or cut short: restore it from git.
-- Such a patch can also take in an item that is not its own. On the Order page, a field moved
-  to just below Fulfillment Plan or Billing Profile, or just above or below Billing
-  Arrangement, is written into the `billing_ui` patch, with no warning. If the field came from
-  another feature's patch, such as the sales agreement (`mfg_core`) or the large deal field
-  (`large_stx`), a build without that feature then shows it too. In the diff of `templates/`,
-  check that each such entry still holds only its own field; if not, take the other one out.
-- Of two regions with the same name, where a patch adds one of them, only one comes back.
-- A property of an `add_component` component is written back as a name and a value: a
-  `<type>` in it is dropped, and a property without a value gets an empty one.
-- If the command fails after the line "Updating patch files...", the templates are
-  already written and some patches may not be. Restore `templates/` from git, and make
-  again any edit there that you had not committed.
-- After you restore or edit an entry, reassemble. A warning about an anchor means that
-  the entry's content is not on the page, or that its regions come last: give the entry a
-  new anchor.
+  into the patch whose tab or section holds it.
+- A copy of a patched component, under an identifier of its own, is the org's new component: it goes
+  into the template, with any list the patch gave the first one. A build without the feature then
+  has it too. A copied tab or section that shows a region of the patch, or a copy with a custom field
+  of the patch in a list, stops the write-back instead.
+- The required or read-only setting of a field is written back as the org has it, in the template
+  and in a patch. A deploy can change it: the platform makes a field that the
+  object requires, or that nobody can edit, required or read-only on the page. Check that the others are meant.
+- After you restore or edit an entry, reassemble. A warning about an anchor or a neighbor means that
+  the entry's content is not on the page, or that it comes last: give the entry a new one, or, for a
+  component that is to come last, none.
 
 ### XML Serialization
 
@@ -896,5 +921,7 @@ python scripts/ux/ux_tool.py apply-drift --fail-on-drift
 A new patch **type** is one `PatchOp` entry in `FLEXIPAGE_OPS`
 (`scripts/ux/_patch_ops.py`): its apply, reverse, describe and refresh functions.
 Assembly, writeback and the patch-file refresh all dispatch through that table. A type
-that adds items also needs a line in `_patch_items` in the same file, so that writeback
-sees when the org moved one into another patch's tab or section.
+that adds items also needs a line in `patch_items` in the same file, so that writeback
+sees when the org moved one into another patch's tab or section, or into the template. One that
+puts items at a place also needs a `place` function: it names the neighbor that the items have
+in the org. Without it, the write-back stops when the org moved them.
