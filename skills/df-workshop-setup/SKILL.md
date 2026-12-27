@@ -133,7 +133,7 @@ python scripts/df_workshop/insert_workshop_quotes.py --org <clone> \
   Deal), and replays configured `QuoteLineItemAttribute`s.
 - `--apply-config` applies bucket B: assign the Coworker-admin perm set. It does
   **not** auto-deactivate the DISTI pricing procedure — it *detects* an active
-  version and **fails** with manual `scripts/expression_sets/` deactivation
+  version and **fails** with manual `skills/expression-sets/scripts/` deactivation
   instructions (deactivate, don't delete), so a partial setup is never certified.
 
 ### 3. Verify by query (the template gate)

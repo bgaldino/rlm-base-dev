@@ -51,7 +51,7 @@ All five were run in this order on a scratch org whose set had 8 periods (264, 2
    cci task run deploy_post_manufacturing_aaf_forecast_set --org <org>
    ```
 
-4. Load the data: `cci task run insert_mfg_aaf_data --org <org>`. The task reads the account, the forecast and the facts back, and fails if one is missing or holds another value than the file sends. It does not compare the two forecasts the org calculates: step 5 is for those.
+4. Load the data: `cci task run insert_mfg_aaf_data --org <org>`. The task reads the account, the forecast and the facts back, and fails if one is missing or holds another value than the file sends. It does not compare the two forecasts the org calculates: step 5 is for those. If it stops because the org has [other figures](../../datasets/sfdmu/mfg/en-US/mfg-aaf/README.md#an-org-that-has-other-figures), load with the option named there.
 5. Facts saved under the old range still hold 0. Save them once, unchanged, and the org calculates them. The filter covers only the shipped forecast, `Acme Forecast`; for a forecast of your own, put its name there:
 
    ```bash
@@ -89,7 +89,7 @@ Measured on a scratch org (264, 2026-12-25): the flow then passed and added a ne
 
 ## Seeing a forecast
 
-Open the Advanced Forecasts list (`/lightning/o/AdvAcctForecastSetPartner/list`), then a record.
+Open the Advanced Forecasts tab of the Revenue Cloud app (the pages step adds it), or the list itself (`/lightning/o/AdvAcctForecastSetPartner/list`), then a record.
 
 ## Left out on purpose
 

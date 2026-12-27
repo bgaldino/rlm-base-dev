@@ -9,8 +9,9 @@ metadata:
   area: configuration
   title: "Expression Sets"
   router: "Author/CRUD Expression Sets (Connect/Metadata API) and build step overlays"
-  version: "2.1.3"
+  version: "2.2.0"
   writes_org: "true"
+  destructive: "true"
   min_door: "knowledge"
   full_doors: "build"
   org_needs: "none"
@@ -72,19 +73,16 @@ overlay tooling and activation rules here do not apply to it. Shipped examples, 
 
 ## DO NOT
 
-- **DO NOT** send raw Connect GET output back in a PATCH/POST without HTML-unescaping it:
-  parsing fails (flat: `Syntax error. Found '&'`; nested: opaque `INVALID_INPUT: Error
-  processing JSON`). Set `normalize_html_entities: false` only to reproduce the failure.
+- **DO NOT** set `normalize_html_entities: false` except to reproduce the parsing failure (Quick Rule 2).
 - **DO NOT** keep the version-level `id` on a POST-create payload, and **DO NOT** drop it on
   a PATCH-replace (the tools handle both).
-- **DO NOT** drop `contextDefinitions[].id` on a POST-create: context-node parameter data
-  types fail to resolve without it (`Specify a valid data type for the … variable`).
-- **DO NOT** change `resourceInitializationType` on an existing set: it is **immutable once
-  set**. Set it at POST-create time (`Default` is common).
+- **DO NOT** drop `contextDefinitions[].id` on a POST-create, or change
+  `resourceInitializationType` on an existing set (immutable once set). See
+  `references/metadata-vs-connect.md`.
 - **DO NOT** experiment on a shipped or production Expression Set (Quick Rule 8).
 - **DO NOT** take a `removeSteps` (or any PATCH) that reactivates as proof it is correct:
-  validation is **structural, not functional**. Removing a producer can leave its
-  consumers or filters orphaned and **silently misbehave**. See
+  validation is **structural, not functional**. Removing a producer can orphan its
+  consumers or filters, which then **silently misbehave**. See
   `references/authoring-and-overlays.md` → *Removing steps*.
 - **DO NOT** clone a set by changing only the version `apiName`: the script finds
   create-vs-replace by the **top-level `apiName`**. Change all three: top-level `apiName`,
@@ -93,14 +91,16 @@ overlay tooling and activation rules here do not apply to it. Shipped examples, 
 - **DO NOT** ship an `addSteps` overlay without classifying **all three** scopes. The
   validator warns on an undeclared **custom** (`__c`/`__r`) reference: declare it, don't
   suppress the warning. `__std`/standard fields are not `externalDependencies`.
-- **DO NOT** append a step to an existing version via a Tooling `Metadata` PATCH
-  (`FIELD_INTEGRITY_EXCEPTION`). Use create-with-content or a Metadata API deploy.
-- **DO NOT** send a `label` field to Connect (`JSON_PARSER_ERROR: Unrecognized field
-  "label"`) or put spaces in a step `name` (`INVALID_INPUT`; it is an API name).
-- **DO NOT** relabel a version and then run a Connect import or overlay on it: the PATCH
-  resets every `label`. Re-run the relabel after any later Connect mutation. A Tooling
-  `Metadata` PATCH on an **active** version is rejected (`INVALID_ID_FIELD:
-  LatestVersionSnapshotId not found …`): deactivate, PATCH, reactivate.
+- **DO NOT** append a step to an existing version via a Tooling `Metadata` PATCH:
+  use create-with-content or a Metadata API deploy.
+- **DO NOT** send a `label` field to Connect, put spaces in a step `name` (`INVALID_INPUT`),
+  relabel a version **before** a Connect import or overlay (it resets every `label`: relabel after,
+  unless the tool restored them), or send a Tooling `Metadata` PATCH to an **active** version (deactivate,
+  PATCH, reactivate).
+  See `references/metadata-vs-connect.md` → *Step names vs. labels*.
+- **DO NOT** run `delete_expression_set.py`, `import_expression_set.py` or `apply_expression_set_overlay.py`
+  with `--confirm`, or the CCI task of the same name, without the user's yes for that org and set: no
+  copy of what they delete or overwrite is kept. Export the set and read the preview first.
 - **DO NOT** run an overlay apply, import or step-formula edit in a foreground call with a
   short timeout: they block for minutes on a large procedure and stop half way when the
   caller gives up. See `references/toolkit-quick-start-and-examples.md` → *Running the tools*.
@@ -121,10 +121,11 @@ overlay tooling and activation rules here do not apply to it. Shipped examples, 
 
 ## <a name="script-routing"></a>Task + script routing
 
-Use the toolkit in `scripts/expression_sets/` (`sf` CLI, no access token) to inspect or for
-one-off changes, the **CCI tasks** in build work. Scripts marked **W** write, but preview until
-you add `--confirm`. The CCI tasks in those rows write at once (`-o dry_run true` previews);
-the delete task also needs `-o confirm true`. `--target-org` is the *SF CLI* alias, never the CCI alias.
+Use the toolkit to inspect or for one-off changes, the **CCI tasks** in build work.
+Run a script as `python3 "<skill_dir>/scripts/<script>"`; `<skill_dir>` is this file's folder. Scripts marked
+**W** write, but preview until you add `--confirm`. The CCI tasks in those rows write at once
+(`-o dry_run true` previews); the delete task also needs `-o confirm true`. `--target-org` is the *SF CLI*
+alias, never the CCI alias.
 
 | I need to… | Script |
 |---|---|
@@ -141,7 +142,7 @@ the delete task also needs `-o confirm true`. `--target-org` is the *SF CLI* ali
 | Activate or deactivate a version; confirm a `--no-wait` submit (`--wait`, only reads) | **W** `activate_expression_set.py` |
 | Delete a set or one version | **W** `delete_expression_set.py`; CCI `delete_expression_set` |
 | Price lines through one procedure with no quote | `run_headless_pricing.py` |
-| Pre-flight a JSON file offline | `scripts/ai/validate_expression_set.py` |
+| Pre-flight a JSON file offline | `scripts/ai/validate_expression_set.py` (clone) |
 
 <a name="quick-start"></a>Full command lines, a worked sequence (export to label
 check), the CCI task tables, run times, agent sandboxes, example overlays,
@@ -254,5 +255,6 @@ tool returns. Use the SF CLI alias (`--target-org <sf_alias_or_username>`; a CCI
   overlays, dependency scopes, resetting a field before conditional assignments, step removal, UI builder notes.
 - [`metadata-vs-connect.md`](references/metadata-vs-connect.md): the two paths, mutation lifecycle,
   field rules, GET gotchas, activation by deploy, create-with-content, step labels.
-- The other three are linked in their sections above.
-- `scripts/expression_sets/README.md`: script options, safety model, known limits.
+- The other three are linked above.
+- [`toolkit-scripts.md`](references/toolkit-scripts.md): read before running a script that writes or changing one:
+  options, safety model, known limits, the modules the CCI tasks share.

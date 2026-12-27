@@ -24,7 +24,7 @@ UX_KNOWN_FLAGS: List[str] = [
     "guidedselling", "tso", "prm", "agents", "docgen",
     "payments", "constraints", "analytics", "procedureplans", "large_stx",
     "collections", "personas", "prm_pricing", "approvals", "asset_lifecycle_actions",
-    "utils", "badger", "mfg_core",
+    "utils", "badger", "mfg_core", "mfg_rebates", "mfg_aaf",
 ]
 
 #: A tier's gate: the flags that must all be true for it to be assembled. It
@@ -52,6 +52,10 @@ BADGER_GATE: Gate = ("badger", "!quantumbit", "!tso")
 MFG_CORE_GATE: Gate = ("mfg_core",)
 #: The contract document tab is Contract Lifecycle Management's, so it needs that flag too.
 MFG_CORE_CLM_GATE: Gate = MFG_CORE_GATE + ("clm",)
+#: The rebates card and the Rebates app: mirrors deploy_post_manufacturing_rebates.
+MFG_REBATES_GATE: Gate = MFG_CORE_GATE + ("mfg_rebates",)
+#: The Advanced Forecasts tab: mirrors the deploy_post_manufacturing_aaf_* steps.
+MFG_AAF_GATE: Gate = MFG_CORE_GATE + ("mfg_aaf",)
 
 #: The optional tools (post_utils): mirrors deploy_post_utils (prepare_utils).
 UTILS_GATE: Gate = ("utils",)
@@ -126,6 +130,7 @@ FLEXIPAGE_PATCH_ORDER: List[Tuple[Gate, str]] = [
     (PRM_PRICING_GATE,   "prm_pricing"),
     (MFG_CORE_GATE,      "mfg_core"),
     (MFG_CORE_CLM_GATE,  "mfg_core_clm"),
+    (MFG_REBATES_GATE,   "mfg_rebates"),
 ]
 
 #: RLM_Revenue_Cloud patches (actionOverrides, tabs, brand values) in apply order, as (gate, patch_dir).
@@ -138,6 +143,7 @@ APP_PATCH_ORDER: List[Tuple[Gate, str]] = [
     (PRM_PRICING_GATE + ("!tso",),  "prm_pricing"),
     (BADGER_GATE,                   "badger"),
     (MFG_CORE_GATE,                 "mfg_core"),
+    (MFG_AAF_GATE,                  "mfg_aaf"),
 ]
 
 #: Navigation patches for the conditional standalone apps, in apply order, as (gate, patch_dir).
@@ -150,6 +156,14 @@ CONDITIONAL_APP_PATCH_ORDER: List[Tuple[Gate, str]] = [
     (("billing_ui",), "billing_ui"),
 ]
 
+#: Profile patches in apply order, as (gate, patch_dir): ``templates/profiles/patches/{patch_dir}/{profile}.yml``.
+PROFILE_PATCH_ORDER: List[Tuple[Gate, str]] = [
+    (("billing",),     "billing"),
+    (("constraints",), "constraints"),
+    (("prm",),         "prm"),
+    (("collections",), "collections"),
+    (MFG_REBATES_GATE, "mfg_rebates"),
+]
 
 #: Layout template tiers in apply order (last writer wins), as (tier, gate).
 #: Shared by the assembler and writeback.

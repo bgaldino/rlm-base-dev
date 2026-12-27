@@ -140,14 +140,15 @@
         "qb": false,
         "badger": true,
         "mfg_core": true,
-        "mfg": true
+        "mfg": true,
+        "mfg_docgen": true,
+        "mfg_aaf": true,
+        "mfg_rebates": true,
+        "mfg_guidedselling": true,
+        "index_and_search": true
       },
-      "tested": {
-        "release": "264",
-        "date": "2026-12-25",
-        "commit": "963f864e1"
-      },
-      "notes": "The Badger brand, the manufacturing core (settings, fields, Apex, flows, access) and the manufacturing data in place of the qb samples, on the manufacturing shape, with the manufacturing parts of the pages and the Sales Agreement page (both newer than the tested commit)."
+      "tested": {"release": "264", "date": "2026-12-26", "commit": "c7e69a6c6"},
+      "notes": "The Badger brand, the manufacturing core (settings, fields, Apex, flows, access) and the manufacturing data in place of the qb samples, on the manufacturing shape, with the manufacturing parts of the pages, the Sales Agreement page, and the manufacturing document templates, account forecast, rebates and guided selling. The rebates card, the Rebates app and the Advanced Forecasts tab are newer than the tested commit; they were seen on 2026-12-26 on a build of commit 96799ec55 with these flags plus qb. Product search is on, because the guided selling needs it."
     }
   ]
 }

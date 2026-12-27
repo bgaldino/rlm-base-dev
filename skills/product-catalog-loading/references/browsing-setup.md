@@ -13,7 +13,7 @@
 | **Run Qualification Procedure** on that component | An input in the same flow, `enableQualification`. Flow Builder shows it on by default, and this repo's flow does not set it |
 | The selected flow, the selected procedure, qualification on or off | Deployable settings: [Select the flow and the procedure](#select-the-flow-and-the-procedure). Setup works too |
 | Default Catalog | The `configure_product_discovery_settings` task. The settings field holds a record id, so a file with a fixed value does not carry over to another org |
-| Price Book Filtering, Product Catalog Management Cache, List Price from Cache, Partial Search, Index and Search | The same task, one option each. A run turns on only those you ask for and never turns one off: use Setup for that, though Index and Search may not stay off [Repo: `datasets/search_index/README.md`]. `index_and_search` turns on Partial Search too. No settings field was found for the first four; Index and Search was not in that comparison [Repo: `tasks/rlm_configure_product_discovery_settings.py`] |
+| Price Book Filtering, Product Catalog Management Cache, List Price from Cache, Partial Search, Index and Search | The same task, one option each. A run turns on only those you ask for and never turns one off: use Setup for that, though Index and Search may not stay off [Repo: `datasets/search_index/README.md`]. `index_and_search` turns on Partial Search too. The org refuses Index and Search while it has no active index ("No Active Snapshot Present" [Measured: 2026-12-26, 264, scratch, one org]), so on such an org first run `rebuild_search_index`, then `wait_for_search_index`; a build does both itself. No settings field was found for the first four; Index and Search was not in that comparison [Repo: `tasks/rlm_configure_product_discovery_settings.py`] |
 
 **Every run of that task also sets the Default Catalog**, to `QuantumBit Software` unless you pass `-o default_catalog "<your catalog>"`, even when you only want a toggle
 [Repo: `cumulusci.yml`, `robot/rlm-base/tests/setup/configure_product_discovery_settings.robot`]. In an org with another default catalog, name yours or use Setup.
@@ -39,7 +39,7 @@ was not tried ([details](#after-any-of-these-changes)).
    ```
 
    The `UsageType` filter keeps out a pricing or category procedure with that label; only a Product Qualification procedure can be selected in Setup. With several
-   active versions, the highest `Rank` among those whose dates cover now runs, or the earliest created when none has a `Rank` [Repo: `scripts/expression_sets/README.md`]; check that it is yours.
+   active versions, the highest `Rank` among those whose dates cover now runs, or the earliest created when none has a `Rank` [Repo: `skills/expression-sets/references/toolkit-scripts.md`]; check that it is yours.
    The procedure must use the context definition selected on the settings page [Help: `ind.qocal_set_up_product_discovery`]: `prodDiscBrowseContextDefOrgValue` in the retrieve
    of step 2, `RLM_ProductDiscoveryContext` in this repo.
 2. **Save the current values** with the retrieve under [What a command can read back](#after-any-of-these-changes), so you can put every field you change back by repeating steps 3 to 5 with its saved value. Use a different

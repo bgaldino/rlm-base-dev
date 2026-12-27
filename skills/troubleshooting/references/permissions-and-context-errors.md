@@ -120,14 +120,28 @@ tasks in `prepare_core` (step 1). Ensure `prepare_core` ran successfully
 before the failing step.
 
 
+### Configure stops with "there's no active Promotions Rule Library"
+
+**Cause:** the setting `enableGlobalPromotionsForRevenueCloud` is on and the org has no default promotions library.
+
+**Fix:** [turn that one setting off](../../promotions/references/post-spin-runbook.md#open-the-configurator-again),
+unless the org needs promotions on quotes.
+
 ### Promotions tab shows "Something went wrong"
 
-**Cause:** the build assigns the `RevPromotionsManagement` licence but not the standard permission
-set of that name ("Apply Promotions on Sales Transactions"). Field read on the coupon and
+The tab is there only while the setting `enableGlobalPromotionsForRevenueCloud` is on. A default build no longer
+turns it on, because with it on and no default promotions library a person cannot open the product configurator
+([how to turn it off, and for which orgs](../../promotions/references/post-spin-runbook.md#open-the-configurator-again)).
+With it off the side panel has no Promotions tab. [Measured: 2026-12-26, 264, one default Enterprise scratch build]
+
+**Cause:** the build assigns the licence `RevPromotionsManagementPsl` but not the standard permission
+set `RevPromotionsManagement` ("Apply Promotions on Sales Transactions"). Field read on the coupon and
 applied-date fields fixes only the GraphQL query; `getPromotionDetails` still errors.
 
 **Fix:** assign the permission set to the agent. After it, the tab loads [Measured: 2026-12-16,
-264.15.x (USA1016), ent-r1 harness build].
+264.15.x, ent-r1 harness build]. That is not enough everywhere: on four scratch orgs, after complete
+`prepare_promotions` runs that gave the user the set, the tab said "This page has an error" [Measured: 2026-12-27,
+264]. [Open: what else the tab needs]
 
 ### Custom app cannot be created
 
@@ -135,4 +149,4 @@ applied-date fields fixes only the GraphQL query; `getPromotionDetails` still er
 `applicationVisibilities` assigned.
 
 **Fix:** repoint an existing test app to the new page instead of adding one [Measured: 2026-12-16,
-264.15.x (USA1016), ent-r1 harness build].
+264.15.x, ent-r1 harness build].

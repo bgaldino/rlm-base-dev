@@ -151,7 +151,7 @@ Read it rather than guessing flags:
 | `scripts/docgen/*` (install its `requirements.txt` first) | `document-generation` |
 | `scripts/erd/*` | `schema-validation` |
 | `scripts/context_service/*` | `context-service` |
-| `scripts/expression_sets/*` | `expression-sets` |
+| `skills/expression-sets/scripts/*` | `expression-sets` → `toolkit-scripts.md` |
 | `tasks/rlm_cml.py`, `scripts/constraint_models/*` | `constraint-models` |
 | `scripts/ux/*` | `repo-integration` |
 | `scripts/renewal_assets/*` | `renewal-asset-creation` |

@@ -612,7 +612,7 @@ foundations:
 
     - id: expression-sets
       path: skills/expression-sets/SKILL.md
-      version: "2.1.3"
+      version: "2.2.0"
       min_door: "knowledge"
       full_doors: "build"
       org_needs: "none"
@@ -626,6 +626,7 @@ foundations:
         - skills/expression-sets/references/metadata-vs-connect.md
         - skills/expression-sets/references/multi-version-orgs.md
         - skills/expression-sets/references/toolkit-quick-start-and-examples.md
+        - skills/expression-sets/references/toolkit-scripts.md
       related_skills:
         - constraint-models
         - context-service
@@ -637,7 +638,7 @@ foundations:
 
     - id: pricing-procedures
       path: skills/pricing-procedures/SKILL.md
-      version: "3.1.3"
+      version: "3.1.4"
       min_door: "knowledge"
       full_doors: "build"
       purpose: "Pricing procedure element configuration (one sub-file per pricing element: Aggregate Price, Price Revision incl. compound ramp uplift, discounts, DDS, Rounding, …), element ordering rules, discovery procedures, versions, activation and procedure plans"

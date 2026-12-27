@@ -8,7 +8,7 @@ the deployed version is the one pricing runs:
 - **A version chain.** An org can hold several versions of one definition, several of
   them active. The runtime runs one of them: the highest ``Rank`` among enabled
   versions whose date windows overlap, and among null Ranks the earliest created
-  (``scripts/expression_sets/_guards.executing_version``, measured on 264). In an
+  (``expression_sets._guards.executing_version`` of the expression-sets skill, measured on 264). In an
   upgraded org (``ramp264``: v1 to v4, three active) the repo's
   ``_V1`` deploys and changes no price (todo packs 172, 175).
 - **A VersionNumber mismatch.** The Metadata API deploy handler matches payload
@@ -41,7 +41,7 @@ platform (measured), so the remedy is to run the build's remaining steps after t
 in order (``cci flow info prepare_rlm_org`` lists them; a build-harness ``resume``
 restarts at the failed step, so it would re-run it) and, if
 the wrong version executes, edit or re-rank the executing version
-(``scripts/expression_sets/set_step_formula.py`` for formulas). ``warn`` logs the same
+(the expression-sets skill's ``set_step_formula.py`` for formulas). ``warn`` logs the same
 findings and lets the build go on; set it for future builds on an org whose version
 chain is known and accepted.
 
@@ -84,17 +84,17 @@ except ImportError:
     class TaskOptionsError(Exception):
         pass
 
-# Bootstrap the repo root so the stdlib-only shared resolver imports when CCI loads
-# this task module (same pattern as tasks/rlm_ux_assembly.py).
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from scripts.expression_sets._guards import (  # noqa: E402
+# The stdlib-only modules shared with the expression-sets skill's commands.
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "skills" / "expression-sets" / "scripts"))
+from expression_sets._guards import (  # noqa: E402
     VERSION_FIELDS,
     executing_version,
     rank_order_warning,
+    script_path,
     version_rows,
 )
-from scripts.expression_sets._overlay import add_steps, add_variables  # noqa: E402
-from scripts.expression_sets._schema import OVERLAY_OPS, validate_overlay  # noqa: E402
+from expression_sets._overlay import add_steps, add_variables  # noqa: E402
+from expression_sets._schema import OVERLAY_OPS, validate_overlay  # noqa: E402
 
 # The last line of every read-back failure. The build harness classifies a failed
 # step by one line of its output (scripts/build_harness/harness/failure.py: the
@@ -413,7 +413,7 @@ def version_findings(expected: List[Dict], org_versions: Dict[str, List[Dict]],
             # A complete read-only command only when every value is known; the step
             # a formula edit needs is not, so set_step_formula.py is named in words.
             inspect = (
-                f" Inspect it with python scripts/expression_sets/describe_expression_set.py "
+                f" Inspect it with python3 {script_path('describe_expression_set.py')} "
                 f"--target-org {target_org} --developer-name {definition} --version "
                 f"{running['ApiName']} --labels"
                 if running and running.get("ApiName") and target_org else ""
@@ -422,7 +422,7 @@ def version_findings(expected: List[Dict], org_versions: Dict[str, List[Dict]],
                 f"{definition}: the deployed {api_name} is active but does not execute; "
                 f"{runs}, so pricing runs it and the repo change has no effect. "
                 f"Versions in the org: {table}. Edit or re-rank the executing version "
-                "(scripts/expression_sets/set_step_formula.py for formulas, naming the "
+                f"({script_path('set_step_formula.py')} for formulas, naming the "
                 f"step).{inspect}"
             )
     return findings
@@ -578,7 +578,7 @@ class DeployExpressionSets(Deploy):
                 "above, then run the prepare_rlm_org steps after this one, in "
                 "order (cci flow info prepare_rlm_org lists them), and if the wrong "
                 "version executes, edit or re-rank the executing version "
-                "(scripts/expression_sets/set_step_formula.py for formulas). On a new "
+                f"({script_path('set_step_formula.py')} for formulas). On a new "
                 "build of an org whose version chain is known and accepted, set "
                 "version_check to warn: the task option -o version_check warn, or the "
                 "flow option -o activate_and_deploy_expression_sets__version_check "

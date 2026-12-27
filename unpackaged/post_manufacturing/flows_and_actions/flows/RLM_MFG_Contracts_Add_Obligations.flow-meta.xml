@@ -17,6 +17,66 @@
         </assignmentItems>
     </assignments>
     <environments>Default</environments>
+    <formulas>
+        <description>The account&apos;s value, or the contract&apos;s own where the account has none.</description>
+        <name>ContractBillingCity</name>
+        <dataType>String</dataType>
+        <expression>BLANKVALUE({!$Record.Account.BillingCity}, {!$Record.BillingCity})</expression>
+    </formulas>
+    <formulas>
+        <description>The account&apos;s value, or the contract&apos;s own where the account has none.</description>
+        <name>ContractBillingCountry</name>
+        <dataType>String</dataType>
+        <expression>BLANKVALUE({!$Record.Account.BillingCountry}, {!$Record.BillingCountry})</expression>
+    </formulas>
+    <formulas>
+        <description>The account&apos;s value, or the contract&apos;s own where the account has none.</description>
+        <name>ContractBillingPostalCode</name>
+        <dataType>String</dataType>
+        <expression>BLANKVALUE({!$Record.Account.BillingPostalCode}, {!$Record.BillingPostalCode})</expression>
+    </formulas>
+    <formulas>
+        <description>The account&apos;s value, or the contract&apos;s own where the account has none.</description>
+        <name>ContractBillingState</name>
+        <dataType>String</dataType>
+        <expression>BLANKVALUE({!$Record.Account.BillingState}, {!$Record.BillingState})</expression>
+    </formulas>
+    <formulas>
+        <description>The account&apos;s value, or the contract&apos;s own where the account has none.</description>
+        <name>ContractBillingStreet</name>
+        <dataType>String</dataType>
+        <expression>BLANKVALUE({!$Record.Account.BillingStreet}, {!$Record.BillingStreet})</expression>
+    </formulas>
+    <formulas>
+        <description>The account&apos;s value, or the contract&apos;s own where the account has none.</description>
+        <name>ContractShippingCity</name>
+        <dataType>String</dataType>
+        <expression>BLANKVALUE({!$Record.Account.ShippingCity}, {!$Record.ShippingCity})</expression>
+    </formulas>
+    <formulas>
+        <description>The account&apos;s value, or the contract&apos;s own where the account has none.</description>
+        <name>ContractShippingCountry</name>
+        <dataType>String</dataType>
+        <expression>BLANKVALUE({!$Record.Account.ShippingCountry}, {!$Record.ShippingCountry})</expression>
+    </formulas>
+    <formulas>
+        <description>The account&apos;s value, or the contract&apos;s own where the account has none.</description>
+        <name>ContractShippingPostalCode</name>
+        <dataType>String</dataType>
+        <expression>BLANKVALUE({!$Record.Account.ShippingPostalCode}, {!$Record.ShippingPostalCode})</expression>
+    </formulas>
+    <formulas>
+        <description>The account&apos;s value, or the contract&apos;s own where the account has none.</description>
+        <name>ContractShippingState</name>
+        <dataType>String</dataType>
+        <expression>BLANKVALUE({!$Record.Account.ShippingState}, {!$Record.ShippingState})</expression>
+    </formulas>
+    <formulas>
+        <description>The account&apos;s value, or the contract&apos;s own where the account has none.</description>
+        <name>ContractShippingStreet</name>
+        <dataType>String</dataType>
+        <expression>BLANKVALUE({!$Record.Account.ShippingStreet}, {!$Record.ShippingStreet})</expression>
+    </formulas>
     <interviewLabel>Contracts - Add Obligations {!$Flow.CurrentDateTime}</interviewLabel>
     <label>RLM MFG - Contracts Add Obligations</label>
     <processMetadataValues>
@@ -316,7 +376,7 @@
         <storeOutputAutomatically>true</storeOutputAutomatically>
     </recordCreates>
     <recordUpdates>
-        <description>Update a number of fields on the contract</description>
+        <description>Gives the contract the quote&apos;s name and the billing and shipping address of its own account. Each address field comes from a formula, which keeps what the contract has where the account has no value.</description>
         <name>Update_Contract_Fields</name>
         <label>Update Contract Fields</label>
         <locationX>0</locationX>
@@ -330,31 +390,31 @@
         <inputAssignments>
             <field>BillingCity</field>
             <value>
-                <elementReference>$Record.Account.BillingCity</elementReference>
+                <elementReference>ContractBillingCity</elementReference>
             </value>
         </inputAssignments>
         <inputAssignments>
             <field>BillingCountry</field>
             <value>
-                <elementReference>$Record.SourceQuote.QuoteAccount.BillingCountry</elementReference>
+                <elementReference>ContractBillingCountry</elementReference>
+            </value>
+        </inputAssignments>
+        <inputAssignments>
+            <field>BillingPostalCode</field>
+            <value>
+                <elementReference>ContractBillingPostalCode</elementReference>
             </value>
         </inputAssignments>
         <inputAssignments>
             <field>BillingState</field>
             <value>
-                <elementReference>$Record.Account.BillingState</elementReference>
+                <elementReference>ContractBillingState</elementReference>
             </value>
         </inputAssignments>
         <inputAssignments>
             <field>BillingStreet</field>
             <value>
-                <elementReference>$Record.Account.BillingStreet</elementReference>
-            </value>
-        </inputAssignments>
-        <inputAssignments>
-            <field>ContractTerm</field>
-            <value>
-                <numberValue>12.0</numberValue>
+                <elementReference>ContractBillingStreet</elementReference>
             </value>
         </inputAssignments>
         <inputAssignments>
@@ -366,25 +426,31 @@
         <inputAssignments>
             <field>ShippingCity</field>
             <value>
-                <elementReference>$Record.SourceQuote.QuoteAccount.ShippingCity</elementReference>
+                <elementReference>ContractShippingCity</elementReference>
             </value>
         </inputAssignments>
         <inputAssignments>
             <field>ShippingCountry</field>
             <value>
-                <elementReference>$Record.SourceQuote.QuoteAccount.ShippingCountry</elementReference>
+                <elementReference>ContractShippingCountry</elementReference>
+            </value>
+        </inputAssignments>
+        <inputAssignments>
+            <field>ShippingPostalCode</field>
+            <value>
+                <elementReference>ContractShippingPostalCode</elementReference>
             </value>
         </inputAssignments>
         <inputAssignments>
             <field>ShippingState</field>
             <value>
-                <elementReference>$Record.SourceQuote.QuoteAccount.ShippingState</elementReference>
+                <elementReference>ContractShippingState</elementReference>
             </value>
         </inputAssignments>
         <inputAssignments>
             <field>ShippingStreet</field>
             <value>
-                <elementReference>$Record.SourceQuote.QuoteAccount.ShippingStreet</elementReference>
+                <elementReference>ContractShippingStreet</elementReference>
             </value>
         </inputAssignments>
         <inputReference>$Record</inputReference>

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Offline unit tests for the self-contained ``scripts/expression_sets/`` toolkit.
+"""Offline unit tests for the expression-sets skill's own toolkit (``skills/expression-sets/scripts/``).
 
 No org, no ``sf`` CLI, no pytest — a plain ``check()`` runner (matching the style
 of ``tests/test_expression_set_schema.py``). Exercises the package's OWN pure
@@ -11,12 +11,13 @@ logic) — plus a parity check that the two shipped overlay fixtures still pass 
 vendored validator.
 
 These are independent of the CCI task's suite (``tests/test_expression_set_schema.py``),
-which tests ``tasks/`` — this file tests ``scripts/expression_sets/`` only.
+which tests ``tasks/`` — this file tests the skill's scripts only.
 
 Run:  python tests/test_expression_sets_toolkit.py
 Exit: 0 = all pass, 1 = one or more failures.
 """
 
+import importlib.util
 import json
 import sys
 import tempfile
@@ -26,28 +27,29 @@ from copy import deepcopy
 from pathlib import Path
 from types import SimpleNamespace
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from scripts.expression_sets._graph import (  # noqa: E402
+REPO_ROOT = Path(__file__).resolve().parents[1]
+sys.path[:0] = [str(REPO_ROOT / "skills" / "expression-sets" / "scripts"), str(REPO_ROOT)]
+from expression_sets._graph import (  # noqa: E402
     SCOPE_CUSTOM,
     SCOPE_STANDARD,
     SCOPE_VERSION,
     ExpressionSetGraph,
 )
-from scripts.expression_sets._overlay import (  # noqa: E402
+from expression_sets._overlay import (  # noqa: E402
     OverlayError,
     add_steps,
     apply_overlay,
     remove_steps,
     renumber_top_level_steps,
 )
-from scripts.expression_sets._payload import (  # noqa: E402
+from expression_sets._payload import (  # noqa: E402
     normalize_html_entities,
     rewrite_version_id,
     strip_readonly_fields,
     unescape_value,
 )
-from scripts.expression_sets._schema import validate_overlay  # noqa: E402
-from scripts.expression_sets._tooling import (  # noqa: E402
+from expression_sets._schema import validate_overlay  # noqa: E402
+from expression_sets._tooling import (  # noqa: E402
     apply_labels,
     capture_labels,
     derive_labels,
@@ -61,10 +63,7 @@ from scripts.expression_sets._tooling import (  # noqa: E402
     step_labels,
     strip_metadata_readonly,
 )
-from scripts.expression_sets.export_expression_set_overlay import build_overlay  # noqa: E402
-
-REPO_ROOT = Path(__file__).resolve().parents[1]
-
+from export_expression_set_overlay import build_overlay  # noqa: E402
 
 from _harness import Harness  # noqa: E402  (tests/ is on sys.path when run directly)
 
@@ -618,7 +617,7 @@ class _StatefulTransport:
                 return {"Metadata": self.metadata}
             if method == "PATCH":
                 if self.raise_on_patch:
-                    from scripts.expression_sets._tooling import ToolingError
+                    from expression_sets._tooling import ToolingError
                     raise ToolingError("metadata patch boom")
                 if self.persist_patch:
                     self.metadata = (body or {}).get("Metadata", self.metadata)
@@ -650,8 +649,8 @@ class _StatefulTransport:
 
 def test_label_preservation():
     print("test_label_preservation")
-    from scripts.expression_sets._lifecycle import LifecycleEngine
-    from scripts.expression_sets._overlay import overlay_labels
+    from expression_sets._lifecycle import LifecycleEngine
+    from expression_sets._overlay import overlay_labels
 
     # --- labels_from_metadata_xml: read {name: label} from shipped metadata ----
     xml_path = (REPO_ROOT / "force-app" / "main" / "default" / "expressionSetDefinition"
@@ -883,7 +882,7 @@ def test_label_preservation():
 
     # --no-activate: the toggled version is skipped, with a command that restores
     # its surviving labels and keeps it inactive.
-    from scripts.expression_sets._tooling import restore_version_labels
+    from expression_sets._tooling import restore_version_labels
     logs7 = []
     t7 = _StatefulTransport(metadata=_sample_metadata(), is_active=False)
     t7.target_org = "org-alias"
@@ -967,14 +966,14 @@ _TOOLING_NAMES = ("capture_labels", "restore_labels_after_clobber")
 def _patch_cli(module, **names):
     """_patch for a mutator CLI: label capture/restore are looked up in _tooling
     (by its capture_version_labels/restore_version_labels), so patch them there."""
-    import scripts.expression_sets._tooling as tooling_mod
+    import expression_sets._tooling as tooling_mod
     tooling = {k: names.pop(k) for k in _TOOLING_NAMES if k in names}
     undo_cli, undo_tooling = _patch(module, **names), _patch(tooling_mod, **tooling)
     return lambda: (undo_cli(), undo_tooling())
 
 
 def _passing_validation():
-    from scripts.expression_sets._schema import ValidationResult
+    from expression_sets._schema import ValidationResult
     return ValidationResult()
 
 
@@ -983,8 +982,8 @@ def test_cli_restore_boundary():
     print plain success over a version whose labels are stale. End-to-end guard for
     the "silent success can leave a version deactivated" wiring in both mutators."""
     print("test_cli_restore_boundary")
-    import scripts.expression_sets.apply_expression_set_overlay as apply_mod
-    import scripts.expression_sets.import_expression_set as import_mod
+    import apply_expression_set_overlay as apply_mod
+    import import_expression_set as import_mod
 
     fail_restore = lambda *a, **k: {"ok": False, "changed": [], "error": "patch boom"}
     ok_restore = lambda *a, **k: {"ok": True, "changed": ["S"], "error": None}
@@ -1186,7 +1185,7 @@ def test_export_overlay_with_labels():
     labels (Tooling-only) into a top-level 'labels' block, keeping ONLY the sliced
     steps' labels — the label-capture output path (previously untested)."""
     print("test_export_overlay_with_labels")
-    import scripts.expression_sets.export_expression_set_overlay as exp_mod
+    import export_expression_set_overlay as exp_mod
 
     defn = _sample_definition()
     defn["versions"][0]["versionNumber"] = 1
@@ -1230,12 +1229,12 @@ def test_version_selection_never_takes_the_first():
     import io
     from contextlib import redirect_stdout
 
-    import scripts.expression_sets.diff_expression_set as diff_mod
-    import scripts.expression_sets.trace_expression_set as trace_mod
-    from scripts.expression_sets._graph import ExpressionSetGraph
-    from scripts.expression_sets._guards import select_version
-    from scripts.expression_sets._overlay import apply_overlay
-    from scripts.expression_sets.export_expression_set_overlay import build_overlay
+    import diff_expression_set as diff_mod
+    import trace_expression_set as trace_mod
+    from expression_sets._graph import ExpressionSetGraph
+    from expression_sets._guards import select_version
+    from expression_sets._overlay import apply_overlay
+    from export_expression_set_overlay import build_overlay
 
     base = _sample_definition()["versions"][0]
     draft = dict(deepcopy(base), apiName="P_V1", versionNumber=1,
@@ -1311,7 +1310,7 @@ def test_version_selection_never_takes_the_first():
           rc == 0 and traced.get("steps") == len(running["steps"])
           and len(running["steps"]) != len(draft["steps"]), (rc, traced))
 
-    import scripts.expression_sets.describe_expression_set as desc_mod
+    import describe_expression_set as desc_mod
     out = io.StringIO()
     undo = _patch(desc_mod, **common)
     try:
@@ -1375,8 +1374,8 @@ def test_read_tools_default_to_the_executing_version():
     import io
     from contextlib import redirect_stdout
 
-    import scripts.expression_sets.describe_expression_set as desc_mod
-    import scripts.expression_sets.export_expression_set_overlay as exp_mod
+    import describe_expression_set as desc_mod
+    import export_expression_set_overlay as exp_mod
 
     draft = deepcopy(_sample_definition()["versions"][0])
     draft.update(apiName="TEST_Proc_V1", versionNumber=1, enabled=False,
@@ -1454,8 +1453,8 @@ def test_read_tools_default_to_the_executing_version():
 def test_overlay_content_verification():
     import contextlib
     import io
-    import scripts.expression_sets.apply_expression_set_overlay as cli
-    from scripts.expression_sets._schema import overlay_step_content_errors
+    import apply_expression_set_overlay as cli
+    from expression_sets._schema import overlay_step_content_errors
     step = {"name": "Formula", "sequenceNumber": 1, "customElement": {"parameters": [
         {"name": "formula", "type": "Formula", "value": 'IF(x < 2, 1, 0)'},
         {"name": "result", "value": "NetPrice"}]}}
@@ -1596,8 +1595,8 @@ def test_empty_description_reads_back_null():
     # build_step fills description "" on an added step; the Connect GET returns
     # null for it. Both verifier copies must treat that as a match, while a
     # real description that reads back null still fails.
-    from scripts.expression_sets._overlay import build_step
-    from scripts.expression_sets._schema import overlay_step_content_errors as toolkit
+    from expression_sets._overlay import build_step
+    from expression_sets._schema import overlay_step_content_errors as toolkit
     from tasks.expression_set_schema import overlay_step_content_errors as frozen
     sent = build_step({"name": "Added", "stepType": "ListGroup"})
     stored = dict(sent, description=None)
@@ -1707,7 +1706,7 @@ class _PlanTransport:
 def test_failed_mutation_keeps_plans_online():
     """Pack 170: a failed PATCH must not leave the procedure plan deactivated."""
     print("test_failed_mutation_keeps_plans_online")
-    from scripts.expression_sets._lifecycle import LifecycleEngine
+    from expression_sets._lifecycle import LifecycleEngine
 
     def boom():
         raise RuntimeError("PATCH boom")
@@ -2184,7 +2183,7 @@ def test_import_guards():
     chain (refused) and an active+draft set (proceeds when the payload names the
     target) — todo pack 172."""
     print("test_import_guards")
-    from scripts.expression_sets._guards import executing_version, import_target_refusal
+    from expression_sets._guards import executing_version, import_target_refusal
 
     running = executing_version(RAMP264_VERSIONS)
     check("no Rank read: the highest-numbered ACTIVE version executes (v40, not v1 or v30)",
@@ -2194,7 +2193,7 @@ def test_import_guards():
 
     # Measured on 264 (2026-11-24/25) by invoking disposable sets directly, 3/3 each.
     from datetime import datetime, timezone
-    from scripts.expression_sets._guards import rank_order_warning, VERSION_FIELDS
+    from expression_sets._guards import rank_order_warning, VERSION_FIELDS
     now = datetime(2026, 11, 25, tzinfo=timezone.utc)
 
     def probe(*specs):
@@ -2253,7 +2252,7 @@ def test_import_guards():
           bad_date is not None and "24/11/2026" in str(bad_date), bad_date)
 
     # The mutators' default target (resolve_version_by_es_id) uses the same resolver.
-    import scripts.expression_sets._resolve as resolve_mod
+    import expression_sets._resolve as resolve_mod
     seen, logs = [], []
     undo = _patch(resolve_mod, _query=lambda soql, **k: (seen.append(soql), ranked)[1])
     try:
@@ -2277,7 +2276,7 @@ def test_import_guards():
               for m in logs) and any("highest VersionNumber" in m for m in logs), logs)
     check("…and an unreadable date is a ResolveError", bad is not None, bad)
 
-    from scripts.expression_sets._guards import target_version_warning
+    from expression_sets._guards import target_version_warning
     expired = [dict(v, EndDateTime="2026-01-01T00:00:00Z") for v in RAMP264_VERSIONS]
     logs = []
     undo = _patch(resolve_mod, _query=lambda soql, **k: [dict(v) for v in expired])
@@ -2427,7 +2426,7 @@ class _FormulaTransport(_PlanTransport):
         if method == "GET":
             return {"Metadata": deepcopy(self.metadata)}
         self.events.append(("tooling-patch", self.esv_active))
-        from scripts.expression_sets._client import ExpressionSetClientError
+        from expression_sets._client import ExpressionSetClientError
         if self.esv_active:
             raise ExpressionSetClientError("INVALID_ID_FIELD: LatestVersionSnapshotId not found")
         if self.patch_error:
@@ -2450,8 +2449,8 @@ class _FormulaTransport(_PlanTransport):
 
 
 def _run_set_formula(transport, argv):
-    import scripts.expression_sets.set_step_formula as mod
-    from scripts.expression_sets._lifecycle import LifecycleEngine
+    import set_step_formula as mod
+    from expression_sets._lifecycle import LifecycleEngine
 
     logs = []
 
@@ -2479,7 +2478,7 @@ def test_set_step_formula():
     """set_step_formula.py: executing-version default, step selection, lifecycle,
     read-back and plan checks (todo pack 172)."""
     print("test_set_step_formula")
-    import scripts.expression_sets.set_step_formula as mod
+    import set_step_formula as mod
 
     # ---- pure helpers -------------------------------------------------
     check("default target is the executing version (v40)",
@@ -2643,10 +2642,10 @@ def test_null_rank_guard():
     ("Enter a valid rank to enable …", measured on 264): every deactivate → mutate →
     reactivate path refuses it before any write (todo pack 172)."""
     print("test_null_rank_guard")
-    import scripts.expression_sets.set_step_formula as sf_mod
-    from scripts.expression_sets._guards import null_rank_reactivation_refusal
-    from scripts.expression_sets._lifecycle import LifecycleEngine, LifecycleError
-    from scripts.expression_sets._tooling import relabel_version
+    import set_step_formula as sf_mod
+    from expression_sets._guards import null_rank_reactivation_refusal, script_path
+    from expression_sets._lifecycle import LifecycleEngine, LifecycleError
+    from expression_sets._tooling import relabel_version
 
     null_active = {"Id": "9QMv", "ApiName": "X_V1", "IsActive": True, "Rank": None}
     msg = null_rank_reactivation_refusal(null_active, True) or ""
@@ -2658,12 +2657,12 @@ def test_null_rank_guard():
     # A command is printed only when every value is known and it is safe: the Rank
     # is a choice, so it is described; deactivate/activate carry --no-cascade.
     check("without the org and set, the Rank remedy is described, with no command",
-          "python " not in msg and "sf data update" not in msg and "<" not in msg
+          "python" not in msg and "sf data update" not in msg and "<" not in msg
           and "deactivate X_V1 with activate_expression_set.py --deactivate --no-cascade"
           in msg and "set a numeric Rank" in msg and "refuses equal Ranks" in msg, msg)
     filled = null_rank_reactivation_refusal(null_active, True, target_org="o",
                                             es_api_name="X") or ""
-    activate = ("python scripts/expression_sets/activate_expression_set.py --target-org "
+    activate = (f"python3 {script_path('activate_expression_set.py')} --target-org "
                 "o --expression-set X --version X_V1 {} --no-cascade --confirm")
     check("with the org and set, deactivate and activate are complete --no-cascade "
           "commands, and the Rank is described, not printed",
@@ -2671,7 +2670,7 @@ def test_null_rank_guard():
           in filled and "sf data update" not in filled and "Rank=" not in filled, filled)
     check("with no alternative given, no run-without-activation option is named",
           "--no-activate" not in msg and "activate_after" not in msg, msg)
-    from scripts.expression_sets._guards import (
+    from expression_sets._guards import (
         NO_ACTIVATION_CCI_APPLY, NO_ACTIVATION_CCI_IMPORT, NO_ACTIVATION_CLI,
         null_rank_delete_refusal)
     for alternative, option in ((NO_ACTIVATION_CLI, "--no-activate"),
@@ -2688,10 +2687,10 @@ def test_null_rank_guard():
     draft_msg = null_rank_reactivation_refusal(dict(null_active, IsActive=False), True) or ""
     check("a null-Rank draft the run would activate is refused too, the Rank described",
           "fail to activate it" in draft_msg and "set a numeric Rank" in draft_msg
-          and "python " not in draft_msg, draft_msg)
+          and "python" not in draft_msg, draft_msg)
 
     # relabel_expression_set: refused before any write, naming its own --no-activate.
-    import scripts.expression_sets.relabel_expression_set as relabel_mod
+    import relabel_expression_set as relabel_mod
     relabels, rlogs = [], []
     undo = _patch(relabel_mod, Transport=lambda **k: None,
                   LifecycleEngine=lambda *a, **k: None, eprint=rlogs.append,
@@ -2723,7 +2722,7 @@ def test_null_rank_guard():
         check(f"not refused: {label}", null_rank_reactivation_refusal(esv, activate_after) is None)
 
     # activate_expression_set: --activate refused up front; --deactivate warns.
-    import scripts.expression_sets.activate_expression_set as act_mod
+    import activate_expression_set as act_mod
 
     def run_activate(flag, esv):
         t = _PlanTransport(plans={"1Cv1": True}, esv_active=bool(esv["IsActive"]))
@@ -2752,7 +2751,7 @@ def test_null_rank_guard():
 
     # delete_expression_set (whole set): the rollback after a failed DELETE would
     # reactivate, so an active null-Rank version is refused up front.
-    import scripts.expression_sets.delete_expression_set as del_mod
+    import delete_expression_set as del_mod
     t = _PlanTransport(plans={"1Cv1": True})
     logs = []
     undo = _patch(del_mod, Transport=lambda **k: t, eprint=logs.append,
@@ -2847,8 +2846,8 @@ def test_overlay_multi_version():
     version-name collision when two carried one; with no version named it edited the
     GET's first (draft) version while the lifecycle cycled the executing one."""
     print("test_overlay_multi_version")
-    from scripts.expression_sets._guards import version_name_collision_refusal
-    import scripts.expression_sets.apply_expression_set_overlay as apply_mod
+    from expression_sets._guards import version_name_collision_refusal
+    import apply_expression_set_overlay as apply_mod
 
     def org(v1_name, v2_name):
         return [{"Id": "9QM1", "ApiName": "C_V1", "Name": v1_name, "VersionNumber": 1,
@@ -2964,7 +2963,7 @@ def test_overlay_multi_version():
                       for m in logs),
               (rc, writes, logs))
 
-    from scripts.expression_sets._guards import other_active_versions_refusal
+    from expression_sets._guards import other_active_versions_refusal
     two = org("C V1", "C V2")
     check("other-active guard: an inactive draft beside the target is allowed",
           other_active_versions_refusal("C", two, two[1]) is None)
@@ -2982,22 +2981,22 @@ def test_overlay_multi_version():
     words = other_active_versions_refusal("C", three, three[2]) or ""
     check("other-active guard: without the org, the step is described, no command",
           "deactivate C_V2 with activate_expression_set.py --deactivate --no-cascade"
-          in words and "python " not in words, words)
+          in words and "python" not in words, words)
 
 
 def test_row_lock_retry():
     """Todo pack 226: the toolkit's sObject writes retry UNABLE_TO_LOCK_ROW like the
     CCI task's PATCH (4 attempts, waits 2/4/6 s); anything else raises at once."""
     print("test_row_lock_retry")
-    from scripts.expression_sets._client import ExpressionSetClientError
-    from scripts.expression_sets._lifecycle import LifecycleEngine
+    from expression_sets._client import ExpressionSetClientError
+    from expression_sets._lifecycle import LifecycleEngine
 
     lock = ExpressionSetClientError(
         "sf api request PATCH 'sobjects/ProcedurePlanDefinitionVersion/1Cv1' failed "
         "for org 'x' [UNABLE_TO_LOCK_ROW]:\n[{\"errorCode\": \"UNABLE_TO_LOCK_ROW\"}]",
         error_codes=["UNABLE_TO_LOCK_ROW"])
 
-    from scripts.expression_sets._engine import is_row_lock
+    from expression_sets._engine import is_row_lock
     check("a parsed UNABLE_TO_LOCK_ROW code is a row lock",
           is_row_lock(ExpressionSetClientError("PATCH failed", error_codes=["UNABLE_TO_LOCK_ROW"])))
     check("a lock wrapped in another code's message is a row lock (retried)",
@@ -3011,7 +3010,7 @@ def test_row_lock_retry():
           not is_row_lock(ExpressionSetClientError(
               "INVALID_FIELD boom", error_codes=["INVALID_FIELD"])))
 
-    import scripts.expression_sets._lifecycle as lifecycle_mod
+    import expression_sets._lifecycle as lifecycle_mod
     waits_seen = []
     real_time = lifecycle_mod.time
     lifecycle_mod.time = type("T", (), {"sleep": staticmethod(waits_seen.append)})
@@ -3087,7 +3086,7 @@ def test_row_lock_retry():
     # With no sleep passed, the engine helpers look time.sleep up when they wait,
     # so a patched time.sleep applies.
     import time as _time
-    from scripts.expression_sets import _engine
+    from expression_sets import _engine
     slept, calls = [], []
     real_sleep = _time.sleep
     _time.sleep = slept.append
@@ -3108,7 +3107,7 @@ def test_row_lock_retry():
 def test_client_auth_hint():
     """The alias/auth hint appears only when auth can be the cause (todo 227)."""
     import subprocess
-    from scripts.expression_sets import _client
+    from expression_sets import _client
 
     def failure(stdout, stderr=""):
         original = _client._run_sf
@@ -3153,21 +3152,49 @@ def test_client_auth_hint():
           "sf org login web --alias rlm-base__t" in not_found, not_found)
 
     # relabel_command: complete either way (labels file, or --auto when none).
-    from scripts.expression_sets._guards import relabel_command
+    from expression_sets._guards import relabel_command, script_path
     check("relabel_command with no labels file is a complete --auto command",
           relabel_command(target_org="o", es_api_name="S", version_api_name="S_V1")
-          == "python scripts/expression_sets/relabel_expression_set.py --target-org o "
+          == f"python3 {script_path('relabel_expression_set.py')} --target-org o "
              "--expression-set S --version S_V1 --auto --no-cascade --confirm")
     check("relabel_command prints nothing when the org or set is unknown",
           relabel_command(es_api_name="S") is None
           and relabel_command(target_org="o") is None)
 
 
+def test_printed_commands_name_the_scripts_real_place():
+    import os
+    import shlex
+    import shutil
+    from expression_sets._guards import script_path
+    scripts, before = REPO_ROOT / "skills" / "expression-sets" / "scripts", os.getcwd()
+    name = "relabel_expression_set.py"
+    with tempfile.TemporaryDirectory() as td:
+        lone = Path(td).resolve() / "my skills" / "scripts"
+        (lone / "expression_sets").mkdir(parents=True)
+        shutil.copy(scripts / "expression_sets" / "_guards.py", lone / "expression_sets")
+        spec = importlib.util.spec_from_file_location("lone_guards", lone / "expression_sets" / "_guards.py")
+        lone_guards = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(lone_guards)
+        try:
+            os.chdir(REPO_ROOT)
+            check("from the repository, a command names its script from there",
+                  script_path(name) == f"skills/expression-sets/scripts/{name}" and (REPO_ROOT / script_path(name)).is_file(),
+                  script_path(name))
+            os.chdir(td)
+            check("from elsewhere, in full", script_path(name) == shlex.quote(str(scripts / name)), script_path(name))
+            os.chdir(before)
+            check("a skill in a folder with a blank gives a path that a shell takes as one word",
+                  lone_guards.script_path(name) == f"'{lone / name}'", lone_guards.script_path(name))
+        finally:
+            os.chdir(before)
+
+
 def test_headless_pricing_inputs():
     """build_pricing_data defaults, end dates, and line_results parsing."""
     print("test_headless_pricing_inputs")
-    from scripts.expression_sets._client import ExpressionSetClientError
-    from scripts.expression_sets.run_headless_pricing import (
+    from expression_sets._client import ExpressionSetClientError
+    from run_headless_pricing import (
         build_pricing_data, end_date_for_term, line_results)
     check("end date = start + term - 1 day (Annual)",
           end_date_for_term("2026-11-26", 1, "Annual") == "2027-11-25")
@@ -3211,7 +3238,7 @@ def test_headless_response_failures():
     print("test_headless_response_failures")
     import io
     import contextlib
-    import scripts.expression_sets.run_headless_pricing as hp
+    import run_headless_pricing as hp
     line = {"NetUnitPrice": [{"value": 5, "dataPath": ["CTX_Quote_1", "CTX_QuoteLineItem_1"]}]}
 
     def resp(**item):
@@ -3395,7 +3422,7 @@ def test_headless_bad_request_shapes():
     print("test_headless_bad_request_shapes")
     import io
     import contextlib
-    import scripts.expression_sets.run_headless_pricing as hp
+    import run_headless_pricing as hp
 
     class _T:
         def __init__(self, *a, **k):
@@ -3464,7 +3491,7 @@ def test_headless_bad_request_shapes():
 def test_headless_context_id_overrides():
     """Each explicit context id is kept; only the missing one is looked up."""
     print("test_headless_context_id_overrides")
-    import scripts.expression_sets.run_headless_pricing as hp
+    import run_headless_pricing as hp
 
     class _T:
         def __init__(self):
@@ -3490,7 +3517,7 @@ def test_headless_context_id_overrides():
 def test_overlay_group_emptied_precheck():
     """An overlay may not take the last step out of a group unless the group goes too."""
     print("test_overlay_group_emptied_precheck")
-    from scripts.expression_sets._schema import validate_overlay_against_definition
+    from expression_sets._schema import validate_overlay_against_definition
     version = {"apiName": "V1", "steps": [
         {"name": "G", "stepType": "ListGroup"},
         {"name": "A", "parentStep": "G"}, {"name": "B", "parentStep": "G"}]}
@@ -3509,7 +3536,7 @@ def test_overlay_group_emptied_precheck():
 def test_preview_log_prefix():
     """A dry-run transport marks lifecycle log lines with [preview]."""
     print("test_preview_log_prefix")
-    from scripts.expression_sets._lifecycle import LifecycleEngine
+    from expression_sets._lifecycle import LifecycleEngine
 
     class _T:
         dry_run = True
@@ -3524,9 +3551,9 @@ def test_import_labels_block():
     """A 'labels' block in the import file labels a clone after create and layers
     onto the target version on replace; it never reaches the Connect body."""
     print("test_import_labels_block")
-    import scripts.expression_sets.import_expression_set as import_mod
-    from scripts.expression_sets._payload import payload_labels, strip_readonly_fields
-    from scripts.expression_sets._resolve import ResolveError
+    import import_expression_set as import_mod
+    from expression_sets._payload import payload_labels, strip_readonly_fields
+    from expression_sets._resolve import ResolveError
     check("payload_labels keeps string pairs only",
           payload_labels({"labels": {"A": "Alpha", "B": 1, "C": ""}}) == {"A": "Alpha"})
     check("labels is stripped from the Connect body",
@@ -3581,10 +3608,10 @@ def test_submit_wait_split():
     print("test_submit_wait_split")
     import contextlib
     import io
-    from scripts.expression_sets._lifecycle import LifecycleEngine
-    import scripts.expression_sets._tooling as tooling_mod
-    import scripts.expression_sets.activate_expression_set as act_mod
-    import scripts.expression_sets.import_expression_set as import_mod
+    from expression_sets._lifecycle import LifecycleEngine
+    import expression_sets._tooling as tooling_mod
+    import activate_expression_set as act_mod
+    import import_expression_set as import_mod
 
     ESV = {"Id": "9QMv", "IsActive": True, "ApiName": "X_V1"}
 
@@ -3656,7 +3683,7 @@ def test_submit_wait_split():
     calls, created, looked_up = [], [], []
 
     def resolve_def(*a, **k):
-        from scripts.expression_sets._resolve import ResolveError
+        from expression_sets._resolve import ResolveError
         if not created:
             raise ResolveError("not found")
         looked_up.append(True)
@@ -3749,7 +3776,7 @@ def test_command_contract():
     import importlib
     import io
     import subprocess
-    from scripts.expression_sets import _client
+    from expression_sets import _client
     named, by_set = ["--developer-name", "S"], ["--expression-set", "S"]
     commands = {  # command: (the other options it needs, its org access)
         "list_expression_sets": ([], "reads"),
@@ -3769,7 +3796,7 @@ def test_command_contract():
     files = {"REQUEST": {"header": {}, "lines": [{"Product": "01t"}]}, "OVERLAY": {"removeSteps": ["A"]},
              "DEFINITION": {"apiName": "S", "name": "S", "usageType": "DefaultPricing", "versions": [
                  {"apiName": "S_V1", "rank": 1, "versionNumber": 1, "steps": []}]}}
-    folder = Path(_client.__file__).parent
+    folder = Path(_client.__file__).parents[1]
     check("the contract test knows every command",
           set(commands) == {p.stem for p in folder.glob("[a-z]*.py")}, sorted(commands))
 
@@ -3806,7 +3833,7 @@ def test_command_contract():
         for name, content in files.items():
             (Path(td) / name).write_text(json.dumps(content))
         for command, (options, access) in commands.items():
-            module = importlib.import_module(f"scripts.expression_sets.{command}")
+            module = importlib.import_module(command)
             options = [str(Path(td) / o) if o in files else o for o in options]
             calls = []
             code, out, _ = run(module, "--help")
@@ -3835,7 +3862,7 @@ def test_command_contract():
 
     # What counts as a write that was sent.
     lost = _client.ExpressionSetClientError(unknown, returncode=1)
-    from scripts.expression_sets._lifecycle import LifecycleEngine
+    from expression_sets._lifecycle import LifecycleEngine
     for dry_run, expected in ((True, 2), (False, 1)):
         t = _client.Transport("o", dry_run=dry_run, logger=lambda *a: None)
         engine = LifecycleEngine(t, logger=lambda *a, **k: None)
@@ -3862,7 +3889,7 @@ def test_command_contract():
                 check(f"{call} {method} {'previewed' if dry_run else 'sent'}, then a lost sign-in gives {code}",
                       before == 2 and _client.exit_code(lost, t) == code, before)
 
-    import scripts.expression_sets.diff_expression_set as diff
+    import diff_expression_set as diff
     code, _, err = run(diff, "--left-file", "/no/such/file", "--right-file", "/no/such/file")
     check("diff: a file that cannot be read gives 2", code == 2 and "No such file" in err, (code, err))
     with tempfile.TemporaryDirectory() as td:
@@ -3877,10 +3904,10 @@ def test_command_contract():
                                  ("import_expression_set", ["--input-file", str(array)]),
                                  ("relabel_expression_set", by_set + ["--labels-file", td]),
                                  ("relabel_expression_set", by_set + ["--from-metadata", td])):
-            code, _, err = run(importlib.import_module(f"scripts.expression_sets.{command}"), *options, "--target-org", "o")
+            code, _, err = run(importlib.import_module(command), *options, "--target-org", "o")
             check(f"{command}: a file it cannot use gives 2 ({options[-2]})", code == 2 and "Error: " in err, (code, err))
 
-    import scripts.expression_sets.list_expression_sets as lister
+    import list_expression_sets as lister
     refused = _client.ExpressionSetClientError("x", error_codes=["INVALID_FIELD"], body="[]", returncode=1)
     with _swapped(lister, "list_expression_sets", lambda **k: [{"id": "9QL", "developerName": "S"}]):
         for exc, expected in ((refused, 1), (lost, 2)):
@@ -3893,24 +3920,25 @@ def test_command_contract():
             code, out, _ = run(lister, "--target-org", "o", "--versions")
         check("list --versions prints each version", code == 0 and "v2: S_V2 [ACTIVE]\n        v1: S_V1\n" in out, out)
 
-    import scripts.expression_sets.activate_expression_set as activate
+    import activate_expression_set as activate
     with _swapped(_client, "_run_sf", missing):
         code = run(activate, "--target-org", "o", *by_set, "--wait")[0]
     check("activate --wait: no sf gives 2", code == 2, code)
 
-    import scripts.expression_sets.export_expression_set as export
+    import export_expression_set as export
     with _swapped(export, "fetch_definition", lambda *a: {"apiName": "S"}), \
             _swapped(export, "resolve_expression_set_id", lambda *a, **k: "9QL"), \
             _swapped(export, "resolve_definition_id", _raiser(lost)):
         code = run(export, "--target-org", "o", *named, "--with-labels")[0]
     check("export: a sign-in lost before the labels gives 2", code == 2, code)
 
-    from scripts.expression_sets import _tooling, describe_expression_set, trace_expression_set
+    from expression_sets import _tooling
+    import describe_expression_set, trace_expression_set
     graph = SimpleNamespace(version_api_name="S_V1", version_number=1)
     for module, version, none in ((describe_expression_set, {"apiName": "S_V1"}, None), (trace_expression_set, graph, {})):
         with _swapped(module, "resolve_definition_id_by_es_id", _raiser(lost)), contextlib.redirect_stderr(io.StringIO()) as err:
             labels = module._fetch_labels(version, "9QL", "o", "68.0")
-        check(f"{module.__name__.rsplit('.', 1)[1]}: labels that cannot be read are a warning",
+        check(f"{module.__name__}: labels that cannot be read are a warning",
               labels == none and "could not read Tooling labels" in err.getvalue(), err.getvalue())
 
     block = {"apiName": "S_V1", "enabled": True, "steps": [{"name": "A", "sequenceNumber": 1}]}
@@ -3971,6 +3999,7 @@ def main():
                test_shipped_fixtures, test_client_auth_hint,
                test_import_guards, test_set_step_formula, test_null_rank_guard,
                test_overlay_multi_version, test_row_lock_retry,
+               test_printed_commands_name_the_scripts_real_place,
                test_headless_pricing_inputs, test_headless_response_failures,
                test_headless_bad_request_shapes,
                test_headless_context_id_overrides,

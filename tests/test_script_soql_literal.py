@@ -69,8 +69,9 @@ check("build_quote_to_asset.soql_str", bq.soql_str(NASTY) == LIT, bq.soql_str(NA
 check("build_quote_to_asset.esc (Apex literals)", f"'{bq.esc(NASTY)}'" == LIT, bq.esc(NASTY))
 cca = load("check_classification_attrs", "scripts/check_classification_attrs.py")
 check("check_classification_attrs.soql_literal", cca.soql_literal(NASTY) == LIT, cca.soql_literal(NASTY))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "skills" / "expression-sets" / "scripts"))
 for module in ("scripts.context_service._client", "scripts.decision_tables._client",
-               "scripts.expression_sets._engine", "scripts.expression_sets._client"):
+               "expression_sets._engine", "expression_sets._client"):
     got = importlib.import_module(module).soql_literal(NASTY)
     check(f"{module}.soql_literal", f"'{got}'" == LIT, got)
 

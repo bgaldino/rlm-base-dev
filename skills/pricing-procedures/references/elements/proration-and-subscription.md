@@ -191,7 +191,7 @@ Full list (all three procedures; parent group, seq): [Repo, checked against the 
 
 `RLM_Price_Distribution_Procedure`, `RLM_ProductDiscoveryPricingProcedure` and every other procedure under `force-app`, `post_procedureplans`, `post_prm_pricing`: none. Each of the three procedures above has 6 such steps; none carries a condition.
 
-Snapshot. Discover: `python scripts/expression_sets/describe_expression_set.py --target-org <sf_alias> --developer-name <name> --params`
+Snapshot. Discover: `python3 skills/expression-sets/scripts/describe_expression_set.py --target-org <sf_alias> --developer-name <name> --params`
 
 ## Verify
 - Builder Simulate: set Effective From/To, Quantity; check the price waterfall shows the

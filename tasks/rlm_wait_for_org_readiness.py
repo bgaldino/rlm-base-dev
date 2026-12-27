@@ -44,6 +44,10 @@ decision table check reads ``RLM_DecisionTableManagerController``, which
   org was created counts. If no build is in flight or finished, the task fails after a short
   grace rather than waiting out the timeout.
 
+With ``search_index_only`` it waits on the search index alone, by the same rules, and reads no
+decision table. ``wait_for_search_index`` runs it that way before ``prepare_pricing_discovery``
+turns on Index and Search, which the org refuses while it has no active index.
+
 A connection error or an HTTP 5xx is retried at the next poll. Anything still pending at
 ``timeout_seconds`` fails the task, naming what is pending; ``check_org_readiness`` reports
 the same state on demand.
@@ -52,7 +56,7 @@ import json
 import time
 
 # Import repo `tasks.*` before cumulusci: its project_config empties tasks.__path__, so a later `tasks.soql_utils` import fails.
-from tasks.soql_utils import option_text, project_api_version, requested_names
+from tasks.soql_utils import option_flag, option_text, project_api_version, requested_names
 from tasks.rlm_rebuild_search_index import PCM_INDEX_SNAPSHOTS_PATH, REQUESTED_AT_KEY, _parse_time
 
 try:
@@ -296,7 +300,8 @@ class WaitForOrgReadiness(BaseSalesforceTask):
     """Wait until decision table refreshes and the search index build have finished.
 
     Polls every ``poll_seconds`` until both are done in the same check (see the module
-    docstring; both are rechecked every poll). Fails at ``timeout_seconds``, at once on a
+    docstring; both are rechecked every poll), or, with ``search_index_only``, until the index
+    build has. Fails at ``timeout_seconds``, at once on a
     failed index build, or after a grace on decision tables still pending with no refresh
     running. Changes nothing.
     """
@@ -314,6 +319,10 @@ class WaitForOrgReadiness(BaseSalesforceTask):
             "description": "The flow whose RefreshDecisionTable steps, nested flows included, name the tables to wait on. Default: refresh_all_decision_tables.",
             "required": False,
         },
+        "search_index_only": {
+            "description": "If True, wait on the search index alone and read no decision table (refresh_flow is then not used). Default: False.",
+            "required": False,
+        },
     }
 
     def _run_task(self):
@@ -322,21 +331,24 @@ class WaitForOrgReadiness(BaseSalesforceTask):
         timeout = _option_seconds(self.options.get("timeout_seconds"), "timeout_seconds", 1200)
         poll = _option_seconds(self.options.get("poll_seconds"), "poll_seconds", POLL_SECONDS)
         flow = option_text(self.options.get("refresh_flow"), "refresh_flow", TaskOptionsError) or REFRESH_FLOW
+        index_only = option_flag(self.options.get("search_index_only"), "search_index_only", TaskOptionsError)
         api_version = project_api_version(self.project_config, CumulusCIException)
         base = f"{self.org_config.instance_url}/services/data/v{api_version}"
         headers = {"Authorization": f"Bearer {self.org_config.access_token}"}
-        try:
-            expected = refreshed_tables(self.project_config, self.org_config, flow)
-        except Exception as e:
-            raise CumulusCIException(f"Could not read the decision tables {flow} names: {e}")
-        if not expected:
-            raise CumulusCIException(f"{flow} names no decision table for these flags, so there is "
-                                     "nothing to wait on; check the flow in cumulusci.yml.")
-        self.logger.info(f"Waiting on the {len(expected)} decision tables {flow} names for these "
-                         f"flags: {', '.join(expected)}")
-        probe = decision_table_probe(expected)
-        # Saved by rebuild_search_index (step 27.5) in the org config, so it reaches this task in the
-        # same flow run and in a separate `cci` command, as the build harness runs each step.
+        if not index_only:
+            try:
+                expected = refreshed_tables(self.project_config, self.org_config, flow)
+            except Exception as e:
+                raise CumulusCIException(f"Could not read the decision tables {flow} names: {e}")
+            if not expected:
+                raise CumulusCIException(f"{flow} names no decision table for these flags, so there is "
+                                         "nothing to wait on; check the flow in cumulusci.yml.")
+            self.logger.info(f"Waiting on the {len(expected)} decision tables {flow} names for these "
+                             f"flags: {', '.join(expected)}")
+            probe = decision_table_probe(expected)
+        # Saved by rebuild_search_index (step 27.5) or start_first_search_index in the org config, so
+        # it reaches this task in the same flow run and in a separate `cci` command, as the build
+        # harness runs each step.
         requested_at = (getattr(self.org_config, "config", None) or {}).get(REQUESTED_AT_KEY)
         if requested_at:
             self.logger.info(f"Counting only index builds finished after rebuild_search_index's request at {requested_at}.")
@@ -357,7 +369,8 @@ class WaitForOrgReadiness(BaseSalesforceTask):
 
         started = time.monotonic()
         created = None
-        tables = index = (WAITING, "not checked yet")
+        index = (WAITING, "not checked yet")
+        tables = (DONE, "not read") if index_only else index
         logged = set()
         idle_since = idle_detail = None
         probe_failures = 0
@@ -372,8 +385,9 @@ class WaitForOrgReadiness(BaseSalesforceTask):
                         raise CumulusCIException("Could not read Organization.CreatedDate.")
                 # Both are rechecked every poll, so done means both done in the same check: an index
                 # read done early (an earlier build) still sees a rebuild that shows up later.
-                result = get("tooling/executeAnonymous", anonymousBody=probe)
-                state, detail, notes = decision_table_state(result, expected, flow)
+                result = {} if index_only else get("tooling/executeAnonymous", anonymousBody=probe)
+                state, detail, notes = ((DONE, "not read", {"skipped": [], "warned": []}) if index_only
+                                        else decision_table_state(result, expected, flow))
                 message = result.get("exceptionMessage") or ""
                 thrown = bool(result.get("compiled") and message and TABLES_PREFIX not in message)
                 if state == FAILED and thrown and probe_failures < PROBE_FAILURES_TOLERATED:
@@ -397,7 +411,8 @@ class WaitForOrgReadiness(BaseSalesforceTask):
                 transient = str(e)
                 self.logger.warning(f"{e}; retrying at the next check.")
             elapsed = int(time.monotonic() - started)
-            self.logger.info(f"[{elapsed}s] Decision tables: {tables[1]} Search index: {index[1]}")
+            self.logger.info(f"[{elapsed}s] " + ("" if index_only else f"Decision tables: {tables[1]} ")
+                             + f"Search index: {index[1]}")
             for name, (state, detail) in (("Decision tables", tables), ("Search index", index)):
                 if state == FAILED:
                     raise CumulusCIException(f"{name}: {detail}")
@@ -427,6 +442,12 @@ class WaitForOrgReadiness(BaseSalesforceTask):
                 if transient:
                     # The readings above are from earlier checks, possibly different ones.
                     pending.append(f"The last check failed ({transient}), so these readings are from earlier checks.")
+                if index_only:
+                    raise CumulusCIException(
+                        f"Still pending after {elapsed}s. {' '.join(pending)} Run wait_for_search_index again, and "
+                        "resume the build once it passes. Only if the index build is stuck, run rebuild_search_index "
+                        "first: it cancels a build in progress. If the org refuses the build's own rebuild as too "
+                        "soon after another (HTTP 412), resume again a few minutes later.")
                 raise CumulusCIException(
                     f"Still pending after {elapsed}s; the catalog cannot be transacted against until these "
                     f"finish. {' '.join(pending)} If an index build has shown in progress, or a completed "

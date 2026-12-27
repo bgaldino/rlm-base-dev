@@ -1915,9 +1915,9 @@ HEADER_ONLY_CSV_REPORTED = [
     # Four mfg files were exempt by path until the last of them went (todo 162).
     ("no plan location is exempt: a header-only CSV under mfg fires HIGH too",
      True, [i for i in issues_at(
-         "mfg/en-US/mfg-guidedselling",
-         [[{"query": "SELECT Id, Name FROM AssessmentQuestionSet", "operation": "Upsert",
-            "externalId": "Name"}]], {"AssessmentQuestionSet.csv": "Id,Name\n"},
+         "mfg/en-US/mfg-pcm",
+         [[{"query": "SELECT Id, Name FROM UnitOfMeasureClass", "operation": "Upsert",
+            "externalId": "Name"}]], {"UnitOfMeasureClass.csv": "Id,Name\n"},
          severity=V.Severity.HIGH)
          if "header row but 0 data rows" in i]),
 ]
@@ -2200,9 +2200,10 @@ def baseline_sites():
     # avoid. Named groups because `findall` on a two-group pattern returns a tuple per match, and
     # the single `raw.lower()` below expects a string; whichever branch fires leaves the other
     # group `None`.
+    # "higher" and "highest" are no severity: "not the highest-numbered one" is about versions.
     pattern = re.compile(
-        rf"(?:\b(?P<count_before>\d+|{counts})\b[\s\-*`]*(?:\w+[\s\-*`]+){{0,2}}(?:high|zero-byte)"
-        rf"|(?:high|zero-byte)[\s\-*`]*(?:\w+[\s\-*`]+){{0,2}}\b(?P<count_after>\d+|{counts})\b)",
+        rf"(?:\b(?P<count_before>\d+|{counts})\b[\s\-*`]*(?:\w+[\s\-*`]+){{0,2}}(?:high(?!er|est)|zero-byte)"
+        rf"|(?:high(?!er|est)|zero-byte)[\s\-*`]*(?:\w+[\s\-*`]+){{0,2}}\b(?P<count_after>\d+|{counts})\b)",
         re.IGNORECASE)
     # `"tests"` (no slash) named a directory here, and `tests/test_pr_gate.py`'s trigger-coverage
     # sweep (`named_paths()`) keeps a slash-free constant only when it names a *file* — a directory

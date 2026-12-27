@@ -117,7 +117,7 @@ project:
     collections: true        # Collections tier (post_collections: flows, quick actions, timelines, omniUiCard, queue; post_collections_case_flow; RLM_CollectionsUI permission set) + CollectionConsole UX. On by default; native CollectionsAndRecoveryPsl is always assigned.
     large_stx: false          # Large Sales Transaction
     mfg_core: false           # Manufacturing core (post_manufacturing_settings, post_manufacturing_core, the flows in post_manufacturing): Sales Agreement settings, fields, Apex, flows and the permission set group for the build user. Needs constraints, and an org with the Manufacturing Cloud licenses (scratch shape ent-mfg). With ux on, the pages and the app get their manufacturing parts. No theme, logos or data (mfg loads the data). One flow adds sample obligations, three naming Badger as the party, to every new contract that has a source quote
-    mfg_rebates: false        # Manufacturing rebates (post_manufacturing_rebates): the rebate calculation job, the rebate field mappings, and one sample rebate program (datasets/sfdmu/mfg/en-US/mfg-rebates). Needs mfg_core and analytics. The program has no calculated rebates until a rebate journal exists and the job has run (create_test_rebate_journal)
+    mfg_rebates: false        # Manufacturing rebates (post_manufacturing_rebates): the rebate calculation job, the rebate field mappings, and one sample rebate program (datasets/sfdmu/mfg/en-US/mfg-rebates). Needs mfg_core and analytics. The program has no calculated rebates until a rebate journal exists and the job has run (create_test_rebate_journal). With ux on, the Quote and Sales Agreement pages get the rebates card, and there is a Rebates app
     mfg_guidedselling: false  # Manufacturing guided selling (post_manufacturing_guidedselling, and mfg-guidedselling-products in datasets/sfdmu/mfg): eight questions, two scripts, and eight product fields that hold the answers each product fits. Needs guidedselling, mfg and index_and_search: guided selling reads the product fields only with product search on
 
     # ── Revenue Orchestration ──────────────────────────────────────────────────
@@ -159,7 +159,7 @@ project:
     q3: false                 # Q3 data, loaded on top of the qb data. Its steps run only with qb on, and check_flag_rules stops a build with qb off
     mfg: false                # Manufacturing data (datasets/sfdmu/mfg): catalog, pricing, tax, billing, fulfillment, product images, the two constraint models (with constraints_data), and the manufacturing context mappings (with mfg_core). Alone or beside qb. With dro on it needs mfg_core, whose flows two of its fulfillment steps name
     mfg_docgen: false         # Manufacturing document templates (post_manufacturing_docgen): a sales proposal for a quote and a price contract, both with the Badger logo. Needs docgen: both use its template library, and the proposal its data mappers. The names print from the records, so it does not need mfg
-    mfg_aaf: false            # Manufacturing account forecasting (post_manufacturing_aaf, and mfg-aaf in datasets/sfdmu/mfg): the forecast set RLM_MFG_CategoryForecastSet by product category and product, three forecast fields, the RLM_MFG_AAF permission set for the build user, and 200 sample forecast facts for the account Acme. Needs mfg and mfg_core
+    mfg_aaf: false            # Manufacturing account forecasting (post_manufacturing_aaf, and mfg-aaf in datasets/sfdmu/mfg): the forecast set RLM_MFG_CategoryForecastSet by product category and product, three forecast fields, the RLM_MFG_AAF permission set for the build user, and 200 sample forecast facts for the account Acme. With ux on, the Revenue Cloud app gets the Advanced Forecasts tab. Needs mfg and mfg_core
     quantumbit: true          # QuantumBit brand: theme, logos, the demo setup guide on the Home page
     badger: false             # Badger brand (post_badger): theme, logos, app header color. Turn quantumbit off with it: an org can have only one brand, and check_flag_rules stops a build with both on
     product_dataset: qb       # Default product dataset
@@ -2958,6 +2958,11 @@ tasks:
     options:
       path: scripts/apex/seedLargeDealBillingTreatment.apex
 
+  seed_large_stx_favorites:
+    group: Revenue Lifecycle Management
+    description: Write the large_stx Favorite recipes (RLM_Favorite) from config/large_stx_favorites.json, resolved to the org's Standard Price Book entries, and read each back; unchanged records are left alone, and a missing product stops it with its name
+    class_path: tasks.rlm_large_stx_favorites.SeedLargeStxFavorites
+
   create_sequence_policies:
     group: Revenue Lifecycle Management
     description: Create SequencePolicy and SeqPolicySelectionCondition records via the Connect API from the SequencePolicies.json of qb-billing, or of the plan plan_dir names; skips policy names that exist
@@ -3867,6 +3872,19 @@ tasks:
     description: Rebuild the Product Catalog (PCM) search index via Connect API (FULL, IMMEDIATE). Asynchronous - initiates the build, logs the snapshot id and saves the request time in the CCI org config for wait_for_org_readiness. Fails if the request fails, since wait_for_org_readiness (prepare_rlm_org's last step) waits for this build; set raise_on_failure false to warn and continue.
     class_path: tasks.rlm_rebuild_search_index.RebuildSearchIndex
 
+  start_first_search_index:
+    group: Revenue Lifecycle Management
+    description: >
+      Start the first Product Catalog search index of a build with index_and_search on, as soon
+      as the products and prices are loaded, and return. Product Discovery Settings refuses Index
+      and Search until an index is active; wait_for_search_index waits for this one. A request
+      that fails only warns: on an org that has an index, a full rebuild soon after another can
+      be refused, and that must not stop a data load. On an org without one, wait_for_search_index
+      then stops the build. rebuild_search_index still runs later.
+    class_path: tasks.rlm_rebuild_search_index.RebuildSearchIndex
+    options:
+      raise_on_failure: false
+
   check_search_index_readiness:
     group: Revenue Lifecycle Management
     description: >
@@ -3915,6 +3933,21 @@ tasks:
     options:
       refresh_flow: prepare_snapshot_org
 
+  wait_for_search_index:
+    group: Revenue Lifecycle Management
+    description: >
+      Wait until the Product Catalog search index is ready: no build in flight, and the newest
+      build finished in this org completed and is on the active snapshot (read from the build
+      logs, as wait_for_org_readiness does; no decision table is read). Returns at once when it
+      is. Fails at once on a failed index build, after two minutes if no index build is running
+      or finished, and after timeout_seconds (900 here), saying what it read and what to run.
+      Runs before configure_product_discovery_settings when index_and_search is on. Changes nothing.
+    class_path: tasks.rlm_wait_for_org_readiness.WaitForOrgReadiness
+    options:
+      search_index_only: true
+      # The slowest first build measured took 7 min 14 s, and the slowest of any 8 min 21 s.
+      timeout_seconds: 900
+
   fix_scratch_org_identity:
     group: Revenue Lifecycle Management
     description: >
@@ -3951,7 +3984,9 @@ tasks:
     description: >
       ON DEMAND, in no default flow: turn on the Unified Promotions Revenue Settings (Unified Promotions, Global
       Promotions for Revenue Cloud, evaluation, Product Catalog Management) so PromotionProduct is available and the
-      promotion create API can run. Idempotent. Step 1 of the prepare_promotions flow.
+      promotion create API can run. Idempotent. Step 1 of the prepare_promotions flow. WARNING: afterwards a
+      person cannot open the product configurator, because this turns on enableGlobalPromotionsForRevenueCloud.
+      The promotions skill has the way back.
     class_path: cumulusci.tasks.salesforce.Deploy
     options:
       path: unpackaged/post_promotions_settings
@@ -4646,6 +4681,11 @@ flows:
       4:
         task: insert_mfg_pricing_data
         when: project_config.project__custom__mfg
+      5:
+        # Early, so that it is active long before prepare_pricing_discovery (step 27) turns on
+        # Index and Search, which the org refuses without an active index.
+        task: start_first_search_index
+        when: (project_config.project__custom__qb or project_config.project__custom__mfg) and project_config.project__custom__index_and_search
 
   prepare_scratch:
     group: Revenue Lifecycle Management
@@ -4820,6 +4860,10 @@ flows:
       4:
         task: seed_large_deal_billing_treatment
         when: project_config.project__custom__large_stx and project_config.project__custom__billing
+      # The Favorite recipes name QuantumBit products, so the seed needs the qb catalog and prices.
+      5:
+        task: seed_large_stx_favorites
+        when: project_config.project__custom__large_stx and project_config.project__custom__qb
 
   prepare_manufacturing:
     group: Revenue Lifecycle Management
@@ -4830,7 +4874,7 @@ flows:
       names two of those flows. The other manufacturing data loads beside qb's. On the mfg_docgen flag,
       deploy and activate the manufacturing document templates. On the mfg_aaf flag, which needs mfg and
       mfg_core, deploy account forecasting and load its data. Last, on the mfg_rebates flag, deploy the
-      rebate metadata and load the sample rebate program. The pages and the app
+      rebate metadata and load the sample rebate program. The pages and the apps
       get their manufacturing parts later, from prepare_ux.
     steps:
       # On its own first, as in prepare_large_stx: the Sales Agreement objects that step 2 adds
@@ -5170,7 +5214,12 @@ flows:
       manage_promotions (create, activate, and with a quote refresh and verify). Pass the promotion file and any
       options by task name: cci flow run prepare_promotions --org <alias> -o manage_promotions__definition <file>
       [-o manage_promotions__quote_id <QuoteId>] [-o manage_promotions__operation revert]. A revert leaves the
-      rule library in place. Needs a promotion-capable product and selling model on the org.
+      rule library in place and the settings on; run it with the manage_promotions task, because step 1 of this flow
+      turns the settings on again. Needs a promotion-capable product and selling model on the org.
+      WARNING: after this flow a person cannot open the product configurator. Step 1 turns on
+      enableGlobalPromotionsForRevenueCloud, and no step sets the org's default promotions library, which the configurator asks for
+      (measured after a complete run on four scratch orgs).
+      Setting this flow's library as that default does not open it either. The promotions skill has the way back.
     steps:
       1:
         task: deploy_promotions_settings
@@ -5875,6 +5924,12 @@ flows:
   prepare_pricing_discovery:
     group: Revenue Lifecycle Management
     steps:
+      0:
+        # Step 2 or 3 turns on Index and Search, which the org refuses without an active index.
+        # prepare_pricing_data started one, so this normally returns at once. It also stops on an
+        # active index whose newest rebuild failed: run rebuild_search_index first.
+        task: wait_for_search_index
+        when: (project_config.project__custom__qb or project_config.project__custom__mfg) and project_config.project__custom__index_and_search
       1:
         task: reconfigure_pricing_discovery
       2:

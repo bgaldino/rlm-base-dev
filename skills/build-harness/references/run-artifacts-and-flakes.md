@@ -29,6 +29,28 @@ TUI runs, when `persistent_logging` is enabled:
 - `.harness/tui-runs/<run_id>/run_summary.json`
 - `.harness/tui-runs/tui-workspace-<UTC stamp>-<alias>-<suffix>/robot_results/` - Robot output of a failed or cancelled build, in the same per-run folders (kept whatever `persistent_logging` says)
 
+## Before you file a log
+
+The harness and the TUI write the `password` row of CumulusCI's org table as `<redacted>`. A log written before that change
+still holds the generated password of the scratch org's administrator, and a search for access tokens does not find it.
+Before you file or share a log, run this check. It must print 0; it counts rows, so it never shows a value:
+
+```bash
+grep -aE '(\[1m| )password([^ ]*\[0m)? {2,}' <log> | grep -avcE '[[<]redacted[]>]( |"|$)'
+```
+
+For a compressed log, unpack it into the same check:
+
+```bash
+gzip -dc <log>.gz | grep -aE '(\[1m| )password([^ ]*\[0m)? {2,}' | grep -avcE '[[<]redacted[]>]( |"|$)'
+```
+
+If it prints more, replace the value in the copy that you file. The check finds the row as printed on one line: a terminal
+narrower than about 50 columns folds the table, so look at such a log by eye. A log also holds the org's username, id and address.
+
+A redacted copy does not clean an earlier commit. If a log was already committed with the value, replace the value in a new
+commit; rewrite history only when the repository's owner says so.
+
 ## The policy in `run_summary.json`
 
 `run_summary.json` includes an agent-facing policy per scenario:

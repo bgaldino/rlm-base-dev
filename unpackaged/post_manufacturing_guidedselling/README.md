@@ -27,7 +27,7 @@ The `mfg_guidedselling` flag, off by default, runs steps 6 to 9 of `prepare_guid
 1. `deploy_post_manufacturing_guidedselling` deploys this bundle.
 2. `RLM_MFG_Guided_Selling` is assigned to the running user, who needs it to load the fields. Nobody else gets it, as with QuantumBit's `RLM_Guided_Selling`, and a seller does not need it: the search finds the products without the seller's having access to the fields.
 3. `insert_mfg_guidedselling_products_data` sets the fields on 27 products ([the plan](../../datasets/sfdmu/mfg/en-US/mfg-guidedselling-products/README.md) says which and why). The values are sample data, and about half the answers [rest on a judgement](../../datasets/sfdmu/mfg/en-US/mfg-guidedselling-products/README.md#matches-that-rest-on-a-judgement).
-4. `configure_search_index` makes the fields searchable (`datasets/search_index/mfg_guidedselling.json`). The build starts the index later, in `prepare_pricing_discovery`.
+4. `configure_search_index` makes the fields searchable (`datasets/search_index/mfg_guidedselling.json`). The build rebuilds the index later, in `prepare_pricing_discovery`.
 
 The flag also needs `mfg`, whose products the questions are about, and `guidedselling`. The flag check stops a build without either.
 
@@ -48,7 +48,7 @@ Each question is also an `AssessmentQuestion` in `AssessmentQuestions/`.
 - **Text and answers.** The OmniScript element repeats the question's text and answers, and the field of the question's name (`RLM_MFG_Customer_Industry__c`, for example) has the answers as its values. Change all three together, and the plan. `tests/test_flag_rules.py` compares them.
 - **Names.** A script finds its question by the element's `uniqueIndex`, not its `name`. To rename a question, change both, the question's file and `developerName`, and the field, which is also named in the permission set, in `datasets/search_index/mfg_guidedselling.json`, and in the plan's query and CSV header. A script's type and subtype take no underscore, so its name starts with `RLMMFG`.
 - **Usage type.** `discoveryFrameworkUsageType` is `GsUsageType`, as in the question scripts of `post_guidedselling`. A retrieve returns it as `2`. Keep `GsUsageType` in the files.
-- **Save for later** is off in both scripts.
+- **Save for later** is off in both scripts, on purpose. Guided product selection does not support saving a partly complete form and finishing it later, and Help says to deselect Allow Save for Later on each step ([Help](../../docs/salesforce/264/help/articles/ind.product_catalog_create_and_deploy_assessment_forms_guided_product_selection.htm.md)).
 
 ## Use it
 

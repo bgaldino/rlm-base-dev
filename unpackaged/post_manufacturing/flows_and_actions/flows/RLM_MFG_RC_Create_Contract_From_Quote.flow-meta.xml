@@ -215,7 +215,7 @@
                 </rightValue>
             </conditions>
             <connector>
-                <targetReference>Update_Contract_SalesAgreementId_Field</targetReference>
+                <targetReference>Get_Sales_Agreement_End</targetReference>
             </connector>
             <label>check sales agreement id exists</label>
         </rules>
@@ -311,6 +311,12 @@
         </rules>
     </decisions>
     <environments>Default</environments>
+    <formulas>
+        <description>The end of the last day of the sales agreement, in UTC, as the platform writes the end of a contract price.</description>
+        <name>LastPriceMoment</name>
+        <dataType>DateTime</dataType>
+        <expression>DATETIMEVALUE(TEXT({!Get_Sales_Agreement_End.EndDate}) &amp; " 23:59:59")</expression>
+    </formulas>
     <interviewLabel>MFG RC - Create Contract From Quote {!$Flow.CurrentDateTime}</interviewLabel>
     <label>RLM MFG RC - Create Contract From Quote</label>
     <processMetadataValues>
@@ -399,6 +405,30 @@
         <queriedFields>Id</queriedFields>
         <storeOutputAutomatically>true</storeOutputAutomatically>
     </recordLookups>
+    <recordLookups>
+        <name>Get_Sales_Agreement_End</name>
+        <label>Get Sales Agreement End</label>
+        <locationX>0</locationX>
+        <locationY>0</locationY>
+        <assignNullValuesIfNoRecordsFound>false</assignNullValuesIfNoRecordsFound>
+        <connector>
+            <targetReference>End_Contract_Prices</targetReference>
+        </connector>
+        <faultConnector>
+            <targetReference>RollBackContract</targetReference>
+        </faultConnector>
+        <filterLogic>and</filterLogic>
+        <filters>
+            <field>Id</field>
+            <operator>EqualTo</operator>
+            <value>
+                <elementReference>salesAgreementId</elementReference>
+            </value>
+        </filters>
+        <getFirstRecordOnly>true</getFirstRecordOnly>
+        <object>SalesAgreement</object>
+        <storeOutputAutomatically>true</storeOutputAutomatically>
+    </recordLookups>
     <recordRollbacks>
         <description>Undoes everything since the last screen, so a fault in creating the contract or linking it to the sales agreement leaves no partial contract behind.</description>
         <name>RollBackContract</name>
@@ -410,7 +440,48 @@
         </connector>
     </recordRollbacks>
     <recordUpdates>
-        <description>Also clears the contract term. The flow that adds the obligations sets 12 months on every contract made from a quote, and the platform refuses to link a contract that ends later than its sales agreement.</description>
+        <description>No contract price runs past the sales agreement. As the platform makes them, a one-time or evergreen price has no end date and the price of a term runs as long as the term. The contract itself may not end after its agreement, and a contract with a term needs every price to end with it or before it.</description>
+        <name>End_Contract_Prices</name>
+        <label>End Contract Prices</label>
+        <locationX>0</locationX>
+        <locationY>0</locationY>
+        <connector>
+            <targetReference>Update_Contract_SalesAgreementId_Field</targetReference>
+        </connector>
+        <faultConnector>
+            <targetReference>RollBackContract</targetReference>
+        </faultConnector>
+        <filterLogic>1 AND (2 OR 3)</filterLogic>
+        <filters>
+            <field>ContractId</field>
+            <operator>EqualTo</operator>
+            <value>
+                <elementReference>outputContractId</elementReference>
+            </value>
+        </filters>
+        <filters>
+            <field>EndDate</field>
+            <operator>IsNull</operator>
+            <value>
+                <booleanValue>true</booleanValue>
+            </value>
+        </filters>
+        <filters>
+            <field>EndDate</field>
+            <operator>GreaterThan</operator>
+            <value>
+                <elementReference>LastPriceMoment</elementReference>
+            </value>
+        </filters>
+        <inputAssignments>
+            <field>EndDate</field>
+            <value>
+                <elementReference>LastPriceMoment</elementReference>
+            </value>
+        </inputAssignments>
+        <object>ContractItemPrice</object>
+    </recordUpdates>
+    <recordUpdates>
         <name>Update_Contract_SalesAgreementId_Field</name>
         <label>Update Contract SalesAgreementId Field</label>
         <locationX>0</locationX>
@@ -426,12 +497,6 @@
                 <elementReference>outputContractId</elementReference>
             </value>
         </filters>
-        <inputAssignments>
-            <field>ContractTerm</field>
-            <value>
-                <elementReference>noContractTerm</elementReference>
-            </value>
-        </inputAssignments>
         <inputAssignments>
             <field>SalesAgreementId</field>
             <value>
@@ -664,15 +729,6 @@
         <value>
             <booleanValue>false</booleanValue>
         </value>
-    </variables>
-    <variables>
-        <description>Always empty: assigned to the term of a contract that is linked to a sales agreement.</description>
-        <name>noContractTerm</name>
-        <dataType>Number</dataType>
-        <isCollection>false</isCollection>
-        <isInput>false</isInput>
-        <isOutput>false</isOutput>
-        <scale>0</scale>
     </variables>
     <variables>
         <description>$Label.CreateCntrFromQuoteFlow.Variable_OutputContractId_Description</description>

@@ -785,6 +785,7 @@ CHECKS = [
         # the next version. The repo-wide pin check is the always-run api_version_pins. Triggers
         # are the script, its suite, cumulusci.yml (the target it reads), and the files whose lines it asserts on.
         triggers=["tests/_harness.py", "scripts/ai/bump_api_version.py", "tests/test_bump_api_version.py", "cumulusci.yml",
+                  "skills/expression-sets/scripts/expression_sets/_client.py",
                   "scripts/context_service/examples/contextServiceLifecycle.apex",
                   "unpackaged/post_build_support/classes/RLM_DecisionTableManagerController.cls",
                   "unpackaged/post_mcp_custom/classes/RLM_CloneSalesTransaction.cls",
@@ -920,6 +921,8 @@ CHECKS = [
                   "tasks/soql_utils.py", "scripts/sfdmu_id_lookups.py", "scripts/sfdmu_export.py",
                   "scripts/sfdmu_conditional_steps.py",
                   "scripts/post_process_extraction.py", "datasets/sfdmu/mfg/en-US/mfg-aaf/",
+                  # The facts' revenues are quantity times these list prices.
+                  "datasets/sfdmu/mfg/en-US/mfg-pricing/PricebookEntry.csv",
                   # The task classes, plan path, permission set grants and forecast range are pinned.
                   "cumulusci.yml", "unpackaged/post_manufacturing_aaf/",
                   "tests/test_aaf_tasks.py"],
@@ -983,6 +986,8 @@ CHECKS = [
                   # tests/test_qb_usage_orchestrate.py reads the registry: the names
                   # scripts/usage_tools_check.py looks for must be the `usage-tools` need's.
                   "config/org_needs.json",
+                  # tests/test_large_stx_favorites.py loads the shipped Favorite file.
+                  "config/large_stx_favorites.json",
                   # tests/test_mfg_component_names.py reads the manufacturing folders in these, and
                   # tests/test_collection_plan_page_fields.py a page template in the first.
                   "templates/flexipages/standalone/", "templates/layouts/", "templates/objects/",
@@ -1036,9 +1041,10 @@ CHECKS = [
         name="task_class_loading",
         cmd=["python", "tests/test_task_class_loading.py"],
         # Offline: loads every task class of cumulusci.yml, and every module of two toolkits, as `cci`
-        # does. A class can stop loading by an edit to any module it imports, so both folders are inputs.
-        triggers=["tasks/", "scripts/", "skills/cci-orchestration/scripts/", "cumulusci.yml", "tests/_harness.py",
-                  "tests/test_task_class_loading.py"],
+        # does. A class can stop loading by an edit to any module it imports, so those folders are inputs. The
+        # suite fails when a skill whose scripts a task uses is missing here.
+        triggers=["tasks/", "scripts/", "skills/cci-orchestration/scripts/", "skills/expression-sets/scripts/",
+                  "cumulusci.yml", "tests/_harness.py", "tests/test_task_class_loading.py"],
         deps=["cumulusci", "PyYAML"], gating=True,
     ),
     dict(
@@ -1082,7 +1088,7 @@ CHECKS = [
                   "tasks/rlm_manage_transaction_processing_types.py",
                   "tasks/rlm_manage_fulfillment_scope_cnfg.py",
                   "tasks/expression_set_schema.py", "tasks/rlm_community.py",
-                  "scripts/expression_sets/", "skills/cci-orchestration/scripts/", "tasks/rlm_empty_recycle_bin.py",
+                  "skills/expression-sets/scripts/", "skills/cci-orchestration/scripts/", "tasks/rlm_empty_recycle_bin.py",
                   # tests/test_empty_recycle_bin.py checks this page's object names and refusal codes.
                   "skills/cci-orchestration/references/recycle-bin.md",
                   "scripts/sf_token.py",
@@ -1478,6 +1484,7 @@ STDLIB_SUITES = [
     "tests/test_generate_skill_manifest.py",
     "tests/test_harness.py",
     "tests/test_implementation_planning_ledger.py",
+    "tests/test_large_stx_favorites.py",
     "tests/test_manage_expression_sets_constraint_activation.py",
     "tests/test_manage_expression_sets_filters.py",
     "tests/test_manage_flows.py",

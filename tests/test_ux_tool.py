@@ -2,6 +2,7 @@
 """Offline tests for scripts/ux/ (UX assembly + drift tooling). sf is stubbed."""
 
 import copy
+import difflib
 import json
 import logging
 import re
@@ -2286,6 +2287,7 @@ PAGE_FLAG_CHANGES = [
     ("payments=false", "prm=false"), ("payments=false", "billing_ui=false"),
     ("personas=false",), ("asset_lifecycle_actions=true",), ("badger=true", "mfg_core=true"),
     ("mfg_core=true", "clm=false"), ("mfg_core=true", "tso=true"), ("mfg_core=true", "payments=false"),
+    ("mfg_core=true", "mfg_rebates=true", "mfg_aaf=true"), ("mfg_core=true", "mfg_rebates=true", "mfg_aaf=true", "tso=true"),
 ]
 
 
@@ -2322,6 +2324,15 @@ def test_the_account_page_gets_partner_info_and_the_statement_action(tmp_path, e
                   if r.findtext(f"{{{NS}}}name") == "feedTabContent")
     ids = [i.text for i in region.iter(f"{{{NS}}}identifier")]
     assert ids.index("flexipage_fieldSection_partner_info") == ids.index("flexipage_fieldSection2") + 1
+
+
+@pytest.mark.parametrize("changes", [(), ("quantumbit=false",), ("badger=true",), ("prm_pricing=false", "utils=false")],
+                         ids=lambda c: ",".join(c) or "defaults")
+def test_the_account_page_shows_each_field_once(tmp_path, changes):
+    text = (_assemble_with(tmp_path, *changes) / "flexipages" / ACCOUNT_PAGE).read_text(encoding="utf-8")
+    fields = re.findall(r"<fieldItem>([^<]+)</fieldItem>", text)
+    assert "Record.ParentId" in fields
+    assert sorted({f for f in fields if fields.count(f) > 1}) == []
 
 
 def test_the_account_page_has_one_source():
@@ -2495,6 +2506,89 @@ def test_a_patch_keeps_its_regions_when_an_org_without_its_feature_removed_the_a
     assert ux_tool.main(["apply-drift", *paths, *off]) == 0
     assert ux_tool.main(["assemble", *paths]) == 0
     assert not [found for found in _dangling_references(out) if found[0] == page]
+
+
+SETTLEMENT_CARD = "runtime_revenue_invoice_settlement_settlementAndAdjustments"
+BILLING_PERMISSIONS = ["RecoveryAPIUser", "CreditMemoAPIUser", "InvoiceOrErrorRecoveryAPI",
+                       "DynamicCommonOrchestratorUser", "ViewAllData"]
+
+
+def _settlement_card(path):
+    page = ET.parse(path).getroot()
+    return page, next(c for c in page.iter(f"{{{NS}}}componentInstance")
+                      if c.findtext(f"{{{NS}}}identifier") == SETTLEMENT_CARD)
+
+
+@pytest.mark.parametrize("changes, ruled", [
+    ((), True), ("quantumbit=false billing_ui=false personas=false".split(), True), (("billing=false",), False)],
+    ids=["defaults", "brand, billing_ui and personas off", "billing off"])
+def test_the_settlement_card_asks_for_a_billing_permission(tmp_path, changes, ruled):
+    """Any one of them shows the card: a user without them cannot read invoices, and it never finishes loading."""
+    page, card = _settlement_card(_assemble_with(tmp_path, *changes) / "flexipages" / ACCOUNT_PAGE)
+    rules = card.findall(f"{{{NS}}}visibilityRule")
+    assert len(rules) == ruled
+    if ruled:
+        assert rules[0].findtext(f"{{{NS}}}booleanFilter") == " OR ".join(
+            str(n + 1) for n in range(len(BILLING_PERMISSIONS)))
+        assert [[c.findtext(f"{{{NS}}}{tag}") for tag in ("leftValue", "operator", "rightValue")]
+                for c in rules[0].iter(f"{{{NS}}}criteria")] == [
+            [f"{{!$Permission.StandardPermission.{name}}}", "EQUAL", "true"] for name in BILLING_PERMISSIONS]
+
+
+@pytest.mark.parametrize("edit, code, changed", [
+    ("a list beside it removed", 0, ["base"]), ("rule taken off", 0, ["patches/billing"]), ("rule edited", 2, []),
+    ("card removed", 0, ["base", "patches/billing"]), ("card renamed", 2, [])])
+def test_writeback_of_the_settlement_cards_rule(repo_copy, caplog, edit, code, changed):
+    from scripts.ux._xml import write_xml
+
+    root, out = repo_copy
+    path = out / "flexipages" / ACCOUNT_PAGE
+    page, card = _settlement_card(path)
+    rule = card.find(f"{{{NS}}}visibilityRule")
+    if edit == "rule taken off":
+        card.remove(rule)
+    elif edit == "card removed":
+        region, item = _with_component(page, lambda c: c is card)
+        region.remove(item)
+    elif edit == "card renamed":
+        card.find(f"{{{NS}}}identifier").text = "org_card"
+    elif edit == "rule edited":
+        rule.find(f"{{{NS}}}criteria/{{{NS}}}leftValue").text = "{!$Permission.StandardPermission.ModifyAllData}"
+    else:
+        region, other = _with_component(page, lambda c: c.findtext(f"{{{NS}}}identifier") == "lst_dynamicRelatedList12")
+        region.remove(other)
+    write_xml(page, path)
+    before = _snapshot(root)
+    assert _apply_drift(root, out) == code
+    after = _snapshot(root)
+    assert [str(p.parent.relative_to("templates/flexipages")) for p in before if after.get(p) != before[p]] == changed
+    if code:
+        assert f"billing: insert XML after <identifier>{SETTLEMENT_CARD}</identifier>" in caplog.text
+    elif edit == "card removed":
+        assert SETTLEMENT_CARD not in path.read_text(encoding="utf-8")
+    else:
+        _, card = _settlement_card(path)
+        assert (card.find(f"{{{NS}}}visibilityRule") is None) == (edit == "rule taken off")
+
+
+def test_writeback_beside_the_parent_account_field_leaves_it_there_once(repo_copy):
+    """The second Parent Account stood first in the column that also has the owner and the site."""
+    from scripts.ux._xml import write_xml
+
+    root, out = repo_copy
+    template = root / "templates/flexipages/base" / ACCOUNT_PAGE
+    before = template.read_text(encoding="utf-8")
+    path = out / "flexipages" / ACCOUNT_PAGE
+    page = ET.parse(path).getroot()
+    region, site = next((r, i) for r in page.iter(f"{{{NS}}}flexiPageRegions") for i in r
+                        if i.findtext(f"{{{NS}}}fieldInstance/{{{NS}}}fieldItem") == "Record.Site")
+    region.remove(site)
+    write_xml(page, path)
+    assert _apply_drift(root, out) == 0
+    after = template.read_text(encoding="utf-8")
+    assert after.count("<fieldItem>Record.ParentId</fieldItem>") == 1
+    gone = [line for line in difflib.ndiff(before.splitlines(), after.splitlines()) if line[0] in "+-"]
+    assert len(gone) == 10 and all(line[0] == "-" for line in gone)  # the site field, and nothing else
 
 
 def test_apply_drift_drops_the_payments_tab_the_org_removed(repo_copy):
@@ -2804,7 +2898,7 @@ def test_the_mfg_parts_sit_beside_the_one_they_name(tmp_path):
     """add_component puts a component last, without a warning, when it does not find its neighbor."""
     from scripts.ux._flags import load_yaml
 
-    pages = _assemble_with(tmp_path, "mfg_core=true") / "flexipages"
+    pages = _assemble_with(tmp_path, "mfg_core=true", "mfg_rebates=true") / "flexipages"
 
     def neighbors(page, region):
         found = next(r for r in ET.parse(pages / f"{page}.flexipage-meta.xml").getroot().iter(f"{{{NS}}}flexiPageRegions")
@@ -2813,10 +2907,11 @@ def test_the_mfg_parts_sit_beside_the_one_they_name(tmp_path):
     tabs = neighbors("RLM_Contract_Record_Page", "maintabs")
     at = tabs.index("detailTab")
     assert tabs[at:at + 3] == ["detailTab", "flexipage_tab_contract_document", "flexipage_tab_pricing_schedule"]
-    for path in sorted((REPO_ROOT / "templates" / "flexipages" / "patches").glob("mfg_core*/*.yml")):
+    for path in sorted((REPO_ROOT / "templates" / "flexipages" / "patches").glob("mfg_*/*.yml")):
         for patch in load_yaml(path)["patches"]:
             if patch["type"] == "add_component":
-                assert patch["after_identifier"] in neighbors(path.stem, patch["region"]), (path.stem, patch["identifier"])
+                neighbor = patch.get("after_identifier") or patch["before_identifier"]
+                assert neighbor in neighbors(path.stem, patch["region"]), (path.stem, patch["identifier"])
 
 
 def test_the_manufacturing_set_shows_every_tab_the_app_patch_adds():
@@ -2830,7 +2925,7 @@ def test_the_manufacturing_set_shows_every_tab_the_app_patch_adds():
 
 @pytest.mark.parametrize("extra", [(), ("quantumbit=false",), ("tso=true",)])
 def test_mfg_core_adds_the_agreement_tab_and_page_to_every_version_of_the_app(tmp_path, extra):
-    """The tso app too, which no other app patch applies to."""
+    """The tso app too, which no patch but the manufacturing ones applies to."""
     off, on = (_assemble_with(tmp_path / f, f"mfg_core={f}", *extra) / "applications" / MAIN_APP for f in ("false", "true"))
     tabs = _app_tabs_and_mappings(off)[0]
     at = tabs.index("standard-Quote") + 1
@@ -2883,8 +2978,101 @@ def test_mfg_core_gates_mirror_the_deploy_steps():
     patches = {d: g for g, d in _flags.FLEXIPAGE_PATCH_ORDER}
     assert patches["mfg_core"] == _flags.MFG_CORE_GATE
     assert patches["mfg_core_clm"] == _flags.MFG_CORE_GATE + ("clm",)
-    # Only the manufacturing patch reaches the tso app.
-    assert [d for g, d in _flags.APP_PATCH_ORDER if "!tso" not in g] == ["mfg_core"]
+    # Only the manufacturing patches reach the tso app.
+    assert [d for g, d in _flags.APP_PATCH_ORDER if "!tso" not in g] == ["mfg_core", "mfg_aaf"]
+
+
+@pytest.mark.parametrize("gate_name, feature, task", [
+    ("MFG_REBATES_GATE", "mfg_rebates", "deploy_post_manufacturing_rebates"),
+    ("MFG_AAF_GATE", "mfg_aaf", "deploy_post_manufacturing_aaf_forecast_set")])
+def test_the_mfg_feature_gates_are_the_deploy_step_and_mfg_core(gate_name, feature, task):
+    """The deploy step names its own flag only; config/flag_rules.yml stops a build that has it without mfg_core."""
+    from scripts.ux import _flags
+
+    gate = getattr(_flags, gate_name)
+    assert gate == _flags.MFG_CORE_GATE + (feature,)
+    assert _deploy_gate("prepare_manufacturing", task) == {feature}
+    tables = (_flags.FLEXIPAGE_PATCH_ORDER, _flags.APP_PATCH_ORDER, _flags.PROFILE_PATCH_ORDER)
+    assert {g for table in tables for g, d in table if d == feature} == {gate}
+
+
+REBATES_APP = "RLM_MFG_Rebates"
+REBATES_FILES = {f"flexipages/{QUOTE_PAGE}", f"flexipages/{AGREEMENT_PAGE}.flexipage-meta.xml",
+                 f"applications/{REBATES_APP}.app-meta.xml", "profiles/Admin.profile-meta.xml"}
+
+
+def _changed_files(before, after):
+    files = [{p.relative_to(out).as_posix(): p.read_bytes() for p in out.rglob("*.xml")} for out in (before, after)]
+    return {name for name in files[0].keys() | files[1].keys() if files[0].get(name) != files[1].get(name)}
+
+
+@pytest.mark.parametrize("extra", [(), ("quantumbit=false", "badger=true"), ("tso=true",)])
+def test_mfg_rebates_adds_the_card_the_app_and_its_access(tmp_path, extra):
+    off, on = (_assemble_with(tmp_path / f, "mfg_core=true", f"mfg_rebates={f}", *extra) for f in ("false", "true"))
+    assert _changed_files(off, on) == REBATES_FILES
+    for path in off.rglob("*.xml"):   # with the flag off nothing names the app or the card
+        text = path.read_text(encoding="utf-8")
+        assert REBATES_APP not in text and "industries_mfg_rebates" not in text, path.name
+    for page in (QUOTE_PAGE, f"{AGREEMENT_PAGE}.flexipage-meta.xml"):
+        text = (on / "flexipages" / page).read_text(encoding="utf-8")
+        assert text.count(">industries_mfg_rebates:rebatesCard<") == 1
+        assert re.findall(r"<name>(applied|eligible)RebateTypeTabCheckbox</name>\s*<value>(\w+)<", text) == [
+            ("applied", "true"), ("eligible", "false")]
+    app = on / "applications" / f"{REBATES_APP}.app-meta.xml"
+    assert _app_tabs_and_mappings(app)[0] == [f"standard-{name}" for name in (
+        "RebateProgram", "Account", "Opportunity", "Quote", "SalesAgreement", "Order", "RebateClaim", "TransactionJournal")]
+    # The app opens the main app's pages. It leaves a journal on the platform's page, which shows the rebate's fields.
+    theirs = {o for o in _app_overrides(on / "applications" / MAIN_APP) if o[0] in ("Account", "Opportunity", "SalesAgreement")}
+    assert {o[0] for o in theirs} == {"Account", "Opportunity", "SalesAgreement"} and set(_app_overrides(app)) == theirs
+    seen = [(a.findtext(f"{{{NS}}}default"), a.findtext(f"{{{NS}}}visible"))
+            for a in ET.parse(on / "profiles" / "Admin.profile-meta.xml").getroot().iter(f"{{{NS}}}applicationVisibilities")
+            if a.findtext(f"{{{NS}}}application") == REBATES_APP]
+    assert seen == [("false", "true")]
+
+
+@pytest.mark.parametrize("extra", [(), ("quantumbit=false",), ("tso=true",)])
+def test_mfg_aaf_adds_only_the_forecast_tab(tmp_path, extra):
+    off, on = (_assemble_with(tmp_path / f, "mfg_core=true", f"mfg_aaf={f}", *extra) for f in ("false", "true"))
+    assert _changed_files(off, on) == {f"applications/{MAIN_APP}"}
+    before, after = (_app_tabs_and_mappings(out / "applications" / MAIN_APP)[0] for out in (off, on))
+    at = before.index("standard-Product2") + 1
+    assert after == [*before[:at], "standard-AdvAcctForecastSetPartner", *before[at:]]
+
+
+def test_the_mfg_features_add_nothing_without_mfg_core(tmp_path):
+    off = _assemble_with(tmp_path / "off")
+    assert _changed_files(off, _assemble_with(tmp_path / "on", "mfg_rebates=true", "mfg_aaf=true")) == set()
+
+
+RECEIVABLES_APP = "RLM_Receivables_Management"
+
+
+@pytest.mark.parametrize("extra, added", [
+    ((), {RECEIVABLES_APP}),
+    (("quantumbit=false",), {RECEIVABLES_APP}),
+    (("tso=true",), {RECEIVABLES_APP}),
+    (("collections=false",), set()),
+    (("mfg_core=true", "mfg_rebates=true"), {RECEIVABLES_APP, REBATES_APP}),
+], ids=lambda v: ",".join(sorted(v)) or "none")
+def test_administrators_can_open_every_app_of_ours(tmp_path, extra, added):
+    """An app the UX step creates is open to no profile until one names it. A name without its app fails the deploy."""
+    out = _assemble_with(tmp_path, *extra)
+    apps = {p.name.split(".")[0] for p in (out / "applications").iterdir() if not p.name.startswith("standard__")}
+    assert apps == {"RLM_Revenue_Cloud"} | added
+    seen = [tuple(a.findtext(f"{{{NS}}}{tag}") for tag in ("application", "default", "visible"))
+            for a in ET.parse(out / "profiles" / "Admin.profile-meta.xml").getroot().iter(f"{{{NS}}}applicationVisibilities")]
+    assert sorted(seen) == sorted((app, "true" if app == "RLM_Revenue_Cloud" else "false", "true") for app in apps)
+
+
+def test_an_app_visibility_goes_after_the_ones_the_profile_has():
+    """The Metadata API refuses a profile whose elements of one type are not together."""
+    from scripts.ux._assemble import UxAssembler
+
+    one = "<applicationVisibilities><application>A</application></applicationVisibilities>"
+    for body, order in ((f"{one}<custom>false</custom>", ["A", "RLM_App", None]), ("<custom>false</custom>", ["RLM_App", None])):
+        root = ET.fromstring(f'<Profile xmlns="{NS}">{body}</Profile>')
+        UxAssembler(_ctx())._apply_profile_patch(root, {"type": "add_app_visibility", "application": "RLM_App"})
+        assert [e.findtext(f"{{{NS}}}application") for e in root] == order
 
 
 MFG_ON = ["--flag", "mfg_core=true"]
@@ -3033,6 +3221,90 @@ def test_writeback_keeps_an_edit_of_a_component_that_also_has_a_list_property(mf
     patch = (root / MFG_QUOTE_PATCH).read_text(encoding="utf-8")
     assert "relatedListLabel: Service Agreements" in patch and "Service Contracts\n" not in patch.split("patches:")[1]
     assert "CONTRACT.APPROVALSTATUS" in patch and "CONTRACT.ENDDATE" not in patch
+
+
+# --- the Incentives tab of the Quote page (mfg_rebates), written back -------------------------------
+
+REBATES_ON = [*MFG_ON, "--flag", "mfg_rebates=true"]
+INCENTIVES, APPROVALS_TAB = "flexipage_tab_incentives", "flexipage_tab2"
+INCENTIVES_REGION = re.compile(r"    <flexiPageRegions>(?:(?!</flexiPageRegions>).)*?<name>Facet-3d7c1e60-.*?</flexiPageRegions>\n", re.S)
+ORG_TAB = """        <itemInstances>
+            <componentInstance>
+                <componentInstanceProperties>
+                    <name>title</name>
+                    <value>Org tab</value>
+                </componentInstanceProperties>
+                <componentName>flexipage:tab</componentName>
+                <identifier>flexipage_tab_org</identifier>
+            </componentInstance>
+        </itemInstances>
+"""
+
+
+def _item(xml, identifier):
+    found = re.findall(rf"[ \t]*<itemInstances>\n(?:(?!</?itemInstances>).)*?<identifier>{identifier}</identifier>.*?</itemInstances>\n",
+                       xml, re.S)
+    assert len(found) == 1, identifier
+    return found[0]
+
+
+def _put(xml, item, identifier, after=True):
+    """``item`` beside the one with this identifier; when it is on the page already, moved there."""
+    xml, anchor = xml.replace(item, ""), _item(xml, identifier)
+    return xml.replace(anchor, anchor + item if after else item + anchor)
+
+
+@pytest.fixture
+def rebates_org(repo_copy):
+    root, out = repo_copy
+    assert ux_tool.main(["assemble", "--repo-root", str(root), "--output-path", str(out), *REBATES_ON]) == 0
+    write_org_state(out, (f.name for f in (out / "flexipages").iterdir()))
+    return root, out
+
+
+def _quote_shapes(root):
+    """The Quote page assembled again from ``root``, with mfg_rebates on and off."""
+    pages = []
+    for name, flags in (("on", REBATES_ON), ("off", MFG_ON)):
+        assert ux_tool.main(["assemble", "--repo-root", str(root), "--output-path", str(root / name), *flags]) == 0
+        pages.append((root / name / "flexipages" / QUOTE_PAGE).read_text(encoding="utf-8"))
+    return pages
+
+
+@pytest.mark.parametrize("edit", [
+    pytest.param(lambda x: x, id="untouched"),
+    pytest.param(lambda x: x.replace("<value>Incentives</value>", "<value>Rebates</value>"), id="incentives renamed"),
+    pytest.param(lambda x: _put(x, ORG_TAB, INCENTIVES), id="tab added after incentives"),
+    pytest.param(lambda x: _put(x, ORG_TAB, "detailTab"), id="tab added after details"),
+    pytest.param(lambda x: INCENTIVES_REGION.sub("", x.replace(_item(x, INCENTIVES), "")), id="incentives removed"),
+    pytest.param(lambda x: x.replace(_item(x, APPROVALS_TAB), ""), id="approvals removed"),
+])
+def test_writeback_of_a_change_beside_the_incentives_tab(rebates_org, edit):
+    """The page comes back as the org has it, and nothing of the tab reaches a build without the flag."""
+    root, out = rebates_org
+    page = out / "flexipages" / QUOTE_PAGE
+    org = edit(page.read_text(encoding="utf-8"))
+    page.write_text(org, encoding="utf-8")
+    assert ux_tool.main(["writeback", "--apply", "--repo-root", str(root), "--output-path", str(out), *REBATES_ON]) == 0
+    on, off = _quote_shapes(root)
+    assert re.sub(r"\s+", "", on) == re.sub(r"\s+", "", org)
+    assert not any(part in off for part in (INCENTIVES, "industries_mfg_rebates", "Facet-3d7c1e60-"))
+    assert ("Org tab" in off) == ("Org tab" in org)
+
+
+@pytest.mark.parametrize("edit", [
+    pytest.param(lambda x: _put(x, ORG_TAB, INCENTIVES, after=False), id="tab added between approvals and incentives"),
+    pytest.param(lambda x: _put(x, _item(x, INCENTIVES), "detailTab"), id="incentives moved"),
+    pytest.param(lambda x: _put(x, _item(x, APPROVALS_TAB), "relatedListsTab", after=False), id="approvals moved"),
+])
+def test_writeback_stops_when_the_incentives_tab_is_not_after_approvals(rebates_org, caplog, edit):
+    root, out = rebates_org
+    page = out / "flexipages" / QUOTE_PAGE
+    page.write_text(edit(page.read_text(encoding="utf-8")), encoding="utf-8")
+    before = _snapshot(root)
+    assert ux_tool.main(["writeback", "--apply", "--repo-root", str(root), "--output-path", str(out), *REBATES_ON]) == ux_tool.EXIT_ERROR
+    assert _snapshot(root) == before
+    assert "mfg_rebates" in caplog.text
 
 
 def test_add_component_property_adds_once_and_warns_when_it_cannot(caplog):

@@ -43,7 +43,7 @@ from an org that already has it, then slice out the step(s). The
 dependency scopes for you:
 
 ```bash
-python scripts/expression_sets/export_expression_set_overlay.py --target-org <sf_alias> \
+python3 "<skill_dir>/scripts/export_expression_set_overlay.py" --target-org <sf_alias> \
     --developer-name RLM_DefaultPricingProcedure \
     --step "Apply Discount" --after "Get List Price" \
     --out /tmp/apply_discount.overlay.json
@@ -52,7 +52,7 @@ python scripts/expression_sets/export_expression_set_overlay.py --target-org <sf
 
 ### Existing steps and verification
 
-See the toolkit guide’s [existing-step and read-back rules](../../../scripts/expression_sets/README.md#existing-steps-and-verification)
+See the toolkit guide’s [existing-step and read-back rules](toolkit-scripts.md#existing-steps-and-verification)
 for `addSteps` replay, `updateSteps` edits, and verification shared by the CLI and CCI task.
 
 In a formula step, a `type: Formula` parameter whose value was only a context tag (no
@@ -62,7 +62,7 @@ bare tag as `type: Parameter` instead. To recover, read the verify error: if it
 lists only `.type` paths on those parameters, reactivate with
 `activate_expression_set.py --target-org <sf_alias> --expression-set <name> --version
 <version_api_name> --activate --confirm`. A failed verify skips the label restore, so also
-restore the step labels (README → *Labels are Connect-clobbered*).
+restore the step labels ([`toolkit-scripts.md`](toolkit-scripts.md#safety-model) → *Labels are Connect-clobbered*).
 
 ### Toolkit failures measured on 264
 
@@ -91,7 +91,7 @@ orgs [Measured: 2026-11-11]:
    it before merging: the top-level `apiName`, the top-level `name` and the version `apiName`
    (SKILL.md → DO NOT); the measured build did that.
 2. Apply every overlay to that JSON locally, in order, with `apply_overlay()` from
-   `scripts/expression_sets/_overlay.py` (the merge the CLI uses, which mirrors the CCI task's),
+   `skills/expression-sets/scripts/expression_sets/_overlay.py` (the merge the CLI uses, which mirrors the CCI task's),
    passing the version API name (the new one if you renamed).
 3. Import it once with `import_expression_set.py --input-file <file>` (preview, then `--confirm`),
    which replaces the existing procedure in place, or creates it under a new name. The import
@@ -263,7 +263,7 @@ relabel cycle and a final `IsActive=True` readback [Measured]. A removal the ser
 `ListContainer`, INVALID_INPUT) on a version that was inactive beforehand ends with the version
 still inactive and a loud "not reactivated" banner, never a silently stale or half-active
 version [Measured]. The overlay pre-check now refuses that removal too, before any write: it
-leaves the group with only its list filter [Repo: `scripts/expression_sets/_schema.py`].
+leaves the group with only its list filter [Repo: `skills/expression-sets/scripts/expression_sets/_schema.py`].
 
 Before removing a step: check what consumes its **outputs** and whether any
 **filter/`ListGroup` selecting its target subset** is left orphaned; if so,
@@ -284,7 +284,7 @@ For pricing procedures, the removed step's context mapping also goes inert:
   gotchas, Metadata API authoring, create-with-content:
   `skills/expression-sets/references/metadata-vs-connect.md`
 - The standalone toolkit (`export_expression_set_overlay` / `trace` / `apply_expression_set_overlay` / …):
-  `scripts/expression_sets/README.md`
+  `toolkit-scripts.md`
 - Exhaustive object/ID model, schema enums, every error + resolution:
   `docs/references/expression-set-connect-api-reference.md`
 - Worked overlay examples (all three scopes): `toolkit-quick-start-and-examples.md` → *Examples*.

@@ -122,7 +122,7 @@ pricing API execution log.
    active, then check that the decision tables it reads are fresh.
 
    ```bash
-   python scripts/expression_sets/list_expression_sets.py --target-org <sf_alias> --type PricingProcedure --versions
+   python3 skills/expression-sets/scripts/list_expression_sets.py --target-org <sf_alias> --type PricingProcedure --versions
    sf data query --target-org <sf_alias> -q "SELECT Id, IsActive, Rank, ProcedurePlanDefinition.DeveloperName FROM ProcedurePlanDefinitionVersion"
    ```
 
@@ -134,7 +134,7 @@ pricing API execution log.
    and `--context-mapping-id`.
 
    ```bash
-   python scripts/expression_sets/run_headless_pricing.py --target-org <sf_alias> --procedure <name> --request <file> --pricebook <id>
+   python3 skills/expression-sets/scripts/run_headless_pricing.py --target-org <sf_alias> --procedure <name> --request <file> --pricebook <id>
    ```
 
 6. **Hand over** the cause, with the step, the input value and the expected value, to the skill

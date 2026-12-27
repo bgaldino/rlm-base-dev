@@ -129,7 +129,7 @@ outputs). [Repo] Enabling floors: set `FloorPricingEnabled=true` and
 The metadata snippet above is the `RLM_DefaultPricingProcedure` step (top level, no condition).
 
 Snapshot only. Discover live:
-`python scripts/expression_sets/describe_expression_set.py --target-org <sf_alias> --developer-name <name> --params`
+`python3 skills/expression-sets/scripts/describe_expression_set.py --target-org <sf_alias> --developer-name <name> --params`
 
 ## Verify
 

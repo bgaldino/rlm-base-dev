@@ -1,15 +1,15 @@
 # Manufacturing (mfg) SFDMU data plans
 
-Ten SFDMU v5 plans under `en-US/` for a manufacturing demo catalog, "Badger Equipment". The set has to load
+Nine SFDMU v5 plans under `en-US/` for a manufacturing demo catalog, "Badger Equipment". The set has to load
 **without** the qb plans, so it carries its own currencies, price book rows, legal entity, tax, billing and accounts.
 
 **The `mfg` flag loads plans 1 to 5** (off by default; [what it adds, step by step](../../../docs/guides/prepare-rlm-org-build-guide.md#manufacturing-data)).
-With `dro` on it needs `mfg_core`. `ent-badger`, a [build harness profile](../../../docs/guides/build-harness.md#profiles), builds it without the qb data. To load one plan into an org, run its task:
+With `dro` on it needs `mfg_core`. `ent-badger`, a [build harness profile](../../../docs/guides/build-harness.md#profiles), builds it without the qb data and loads `mfg-rebates`, `mfg-aaf` and `mfg-guidedselling-products` too. To load one plan into an org, run its task:
 `insert_mfg_pcm_data`, `insert_mfg_pricing_data`, `insert_mfg_tax_data`, `insert_mfg_billing_data` or `insert_mfg_dro_data`, in that order, after what each one needs.
-The `mfg_rebates` flag (off by default; it needs `mfg_core` and `analytics`) loads plan 7, with `insert_mfg_rebates_data`.
-The `mfg_aaf` flag, also off by default, loads plan 8 (`insert_mfg_aaf_data`); it needs `mfg` and `mfg_core`.
-The `mfg_guidedselling` flag, off by default too, loads plan 10 (`insert_mfg_guidedselling_products_data`); it needs `mfg`, `guidedselling` and `index_and_search`.
-No task loads the others: plan 9 has not been loaded, and plan 6 loads nothing. The constraint models are not data plans:
+The `mfg_rebates` flag (off by default; it needs `mfg_core` and `analytics`) loads plan 6, with `insert_mfg_rebates_data`.
+The `mfg_aaf` flag, also off by default, loads plan 7 (`insert_mfg_aaf_data`); it needs `mfg` and `mfg_core`.
+The `mfg_guidedselling` flag, off by default too, loads plan 9 (`insert_mfg_guidedselling_products_data`); it needs `mfg`, `guidedselling` and `index_and_search`.
+No task loads plan 8, which has not been loaded. The constraint models are not data plans:
 a build with `mfg` and `constraints_data` imports them from [`datasets/constraints/mfg/`](../../constraints/README.md) (step 24).
 
 **Beside the qb data.** One org can hold both sets. They write some of the same records: currencies, the standard price book and
@@ -50,11 +50,10 @@ Objects, operations, keys and record counts are in each plan's README.
 | 3 | [`mfg-tax`](en-US/mfg-tax/README.md) | US legal entity, tax policy and treatment; products' tax policy | `mfg-pcm`, and the tax engine from `create_tax_engine`: this plan sends only the engine's name and status, not the provider and credential a new one requires. That task needs the named credential `RLM_MockTax` (`unpackaged/post_integrations/`) and the Apex class `RLM_MockTaxAdapter` (`unpackaged/pre/4_tax/`) |
 | 4 | [`mfg-billing`](en-US/mfg-billing/README.md) | Accounting periods, payment terms, billing policies and treatments, accounts and posting rules; products' billing policy | `mfg-pcm`, and `mfg-tax` for the legal entity, which this plan only looks up. After every load, [run the ledger step](en-US/mfg-billing/README.md#ledger-rules). The numbering policies and Billing Settings (below) also need the billing context (`extend_context_billing`), then `deploy_post_billing` |
 | 5 | [`mfg-dro`](en-US/mfg-dro/README.md) | Fulfillment workspaces, steps, dependencies and product decomposition rules | `mfg-pcm`; the flows its steps name, two of which ship only in `unpackaged/post_manufacturing/flows_and_actions/`; the four integration providers in `unpackaged/post_integrations/`. Its CSVs hold the placeholder `__DRO_ASSIGNED_TO_USER__`, which only the load task replaces, so a plain `sf sfdmu run` leaves those steps without a user. After a load by hand, run `refresh_dt_dro` ([why, and one more case](en-US/mfg-dro/README.md#after-a-load)) |
-| 6 | [`mfg-guidedselling`](en-US/mfg-guidedselling/README.md) | Nothing today. It keeps eight links between guided selling questions and script steps, excluded from the load | Nothing. The questions and the two scripts are metadata, in [`unpackaged/post_manufacturing_guidedselling/`](../../../unpackaged/post_manufacturing_guidedselling/README.md), whose deploy creates a link for each of its own eight questions. [The plan README](en-US/mfg-guidedselling/README.md) says why the rows are not needed |
-| 7 | [`mfg-rebates`](en-US/mfg-rebates/README.md) | Rebate programs, members, types and payout periods | Rebate Management turned on, and a loading user who holds its permission set (without it the rebate objects are not visible); `mfg_core` does both. It also looks up the calculation job `RLM_MFG_Aggregate_by_Member_Rebates`, which `deploy_post_manufacturing_rebates` deploys. It holds no transactions, so the program has [no calculated rebates](../../../unpackaged/post_manufacturing_rebates/README.md#calculate-rebates-for-the-sample-program) after a load |
-| 8 | [`mfg-aaf`](en-US/mfg-aaf/README.md) | Account forecast partners and facts | `mfg-pcm`, `mfg_core`, and the metadata in [`unpackaged/post_manufacturing_aaf/`](../../../unpackaged/post_manufacturing_aaf/README.md). It creates the account `Acme` if the org has none. It looks up the org's fiscal periods by label: its 200 facts use twenty quarters, [moved at load](en-US/mfg-aaf/README.md#the-quarters-move-at-load) around the current one |
-| 9 | [`mfg-configflow`](en-US/mfg-configflow/README.md) | The 3D configurator flow and the product classification that uses it | `mfg-pcm`, and the flow `RenderDraw_Product_Configurator_Flow`, which this repository does not ship |
-| 10 | [`mfg-guidedselling-products`](en-US/mfg-guidedselling-products/README.md) | The guided selling answers that 2 generators and 25 chemicals fit, in eight fields | `mfg-pcm`, and the fields and permission set in [`unpackaged/post_manufacturing_guidedselling/`](../../../unpackaged/post_manufacturing_guidedselling/README.md) |
+| 6 | [`mfg-rebates`](en-US/mfg-rebates/README.md) | Rebate programs, members, types and payout periods | Rebate Management turned on, and a loading user who holds its permission set (without it the rebate objects are not visible); `mfg_core` does both. It also looks up the calculation job `RLM_MFG_Aggregate_by_Member_Rebates`, which `deploy_post_manufacturing_rebates` deploys. It holds no transactions, so the program has [no calculated rebates](../../../unpackaged/post_manufacturing_rebates/README.md#calculate-rebates-for-the-sample-program) after a load |
+| 7 | [`mfg-aaf`](en-US/mfg-aaf/README.md) | Account forecast partners and facts | `mfg-pcm`, `mfg_core`, and the metadata in [`unpackaged/post_manufacturing_aaf/`](../../../unpackaged/post_manufacturing_aaf/README.md). It creates the account `Acme` if the org has none. It looks up the org's fiscal periods by label: its 200 facts use twenty quarters, [moved at load](en-US/mfg-aaf/README.md#the-quarters-move-at-load) around the current one |
+| 8 | [`mfg-configflow`](en-US/mfg-configflow/README.md) | The 3D configurator flow and the product classification that uses it | `mfg-pcm`, and the flow `RenderDraw_Product_Configurator_Flow`, which this repository does not ship |
+| 9 | [`mfg-guidedselling-products`](en-US/mfg-guidedselling-products/README.md) | The guided selling answers that 2 generators and 25 chemicals fit, in eight fields | `mfg-pcm`, and the fields and permission set in [`unpackaged/post_manufacturing_guidedselling/`](../../../unpackaged/post_manufacturing_guidedselling/README.md) |
 
 ## Names the billing setup looks up
 
@@ -91,7 +90,6 @@ The billing test sets the six filtered posting rules Inactive, as every load of 
 which sets them Active again. If you run that test on its own, or it fails in the flow, run that task by hand.
 After the tests, run `refresh_dt_dro`, and `rebuild_search_index` if the org has a search index, as after any load of `mfg-dro` and
 `mfg-guidedselling-products` by hand.
-Only `mfg-aaf` has an extract task (`extract_mfg_aaf_data`).
 
 Loading a plan twice is safe only where every object matches existing records and overwrites nothing that a later step set.
 `mfg-pcm`, `mfg-pricing`, `mfg-tax`, `mfg-billing`, `mfg-dro`, `mfg-aaf`, `mfg-rebates` and `mfg-guidedselling-products` are: loaded again, they kept the same records and Ids, and
@@ -132,3 +130,54 @@ posting rules Inactive again. The exceptions:
 The others are not safe to reload, or have not been tried:
 
 - `mfg-configflow` inserts its `ProductConfigurationFlow` without matching, so a second load adds a duplicate or is rejected.
+
+## Extracting
+
+Only `mfg-aaf` has an extract task, `extract_mfg_aaf_data` ([its README](en-US/mfg-aaf/README.md#extracting)). For the other plans that load
+data, give an extract task of another plan the plan's folder. It reads the org and writes files only:
+
+```bash
+cci task run extract_qb_pricing_data --org <org> -o pathtoexportjson datasets/sfdmu/mfg/en-US/mfg-billing -o referenceplandir none
+```
+
+The files are in `datasets/sfdmu/extractions/mfg-billing/<timestamp>/`. Its `processed/` folder has them with the plan's columns, and with the tax and
+billing policies, treatments and treatment items set to Draft, as the plan has them.
+
+**Keep `referenceplandir none`.** Without it the files get the columns of the qb plan of the same name. `mfg-billing` then loses the `Status` of its
+legal entity, and `mfg-guidedselling-products` all its guided selling fields.
+
+**The files are not ready to load or to copy into the plan.** Correct them by hand first:
+
+- **Rows of other data sets.** An extract does not filter by data set. It holds every record that the plan's queries find in the org: the qb and q3 ones, and your
+  own. Remove the rows that are not the plan's. Do not use `copy_to_plan`, which writes them all into the plan.
+- **Values set after the load.** The plan's own rows come out with the values they have in the org. In `mfg-billing` the six filtered posting rules
+  come out Active, and the plan loads them Inactive on purpose. The payment terms come out Active too, one of them as the default, and
+  the plan has them as Draft with no default.
+- **Records shared with qb.** These plans leave some records as they find them, so in an org that also holds the qb data they come out with qb's values: the company
+  name of the US legal entity in `mfg-tax`, and the description of the unit `EACH` in `mfg-pcm`. Keep the plan's values.
+- **Cleared fields.** Where the plan has `#N/A`, which clears the field on load, the extract has an empty cell, which leaves it alone. Put `#N/A` back.
+- **Fields that your user cannot read.** A field that the org lacks, or that your user has no access to, comes out as an empty column, and the task does not say so. If a column
+  is empty in every row and the plan has values in it, do not copy it. Extract `mfg-guidedselling-products` as a user who has the permission set
+  `RLM_MFG_Guided_Selling`.
+- **The assigned user.** In `mfg-dro` the steps come out with the name of the user they are assigned to, and `User.csv` with every user of the org. Put
+  `__DRO_ASSIGNED_TO_USER__` back in the steps, and keep the plan's own `User.csv`. Never commit the names.
+- **The later passes.** For `mfg-tax` and `mfg-billing` the task also writes `processed/objectset_source/`. Do not use those files; keep the plan's own.
+  They hold the extra rows too, and the tax and billing policies there have lost their default treatment.
+
+To see the rows that differ, compare each of the other files with the plan's. The `sed` leaves out the `#N/A` difference:
+
+```bash
+diff <(sed 's|#N/A||g' datasets/sfdmu/mfg/en-US/mfg-billing/PaymentTerm.csv | sort) <(sort datasets/sfdmu/extractions/mfg-billing/<timestamp>/processed/PaymentTerm.csv)
+```
+
+- Lines with `>` are in the extract only: a row of another data set, a row of your own, or the org's version of a row of the plan.
+- Lines with `<` are in the plan only: the plan's version of a row that differs, or a row that the org does not have.
+- A product description that has line breaks shows as several lines.
+- The workspace items of `mfg-dro` differ in their number (`FWI-…`), which each org gives them. An object with no records in the org has no file.
+
+**Measured** on scratch orgs that held the qb and mfg data (264, 2026-12-26): `mfg-pcm`, `mfg-pricing`, `mfg-tax`, `mfg-billing`, `mfg-dro` and
+`mfg-guidedselling-products` came out with every record of their files, and with the plan's values except as listed above. About two rows in three were not
+the plan's. The guided selling answers matched where the user could read the fields, and came out empty where the user could not.
+
+**Not shown:** `mfg-rebates` and `mfg-configflow`, because the org they were tried on had no rebate programs and no flow assignments to extract. No extract of a
+manufacturing plan has been loaded back into an org.

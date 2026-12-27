@@ -32,7 +32,9 @@ from scripts.ux._flags import (
     CONDITIONAL_APP_PATCH_ORDER,
     FLEXIPAGE_SUFFIX,
     LAYOUT_SUFFIX,
+    MFG_REBATES_GATE,
     PERSONAS_PROFILES,
+    PROFILE_PATCH_ORDER,
     active_layout_tiers,
     active_patch_files,
     gate_enabled,
@@ -99,12 +101,16 @@ def _add_layout_assignment(root: ET.Element, layout: str, record_type: Optional[
 
 
 def _add_app_visibility(root: ET.Element, application: str, default: bool = False) -> None:
-    """Append an <applicationVisibilities> element to a profile root."""
+    """Add an <applicationVisibilities> element to a profile root, after the ones it has.
+
+    The Metadata API refuses a profile whose elements of one type are not together.
+    """
     av = make_elem("applicationVisibilities")
     sub_elem(av, "application", application)
     sub_elem(av, "default", str(default).lower())
     sub_elem(av, "visible", "true")
-    root.append(av)
+    siblings = findall_elem(root, "applicationVisibilities")
+    root.insert(list(root).index(siblings[-1]) + 1 if siblings else 0, av)
 
 
 # ---------------------------------------------------------------------------
@@ -706,6 +712,7 @@ class UxAssembler:
         Conditional standalone apps:
           standard__BillingConsole  — billing_ui=true wins over billing=true (priority: billing_ui > billing)
           standard__CollectionConsole, RLM_Receivables_Management — when collections=true
+          RLM_MFG_Rebates — when mfg_core=true and mfg_rebates=true
 
         A conditional app then takes the tab/console-mapping patches of
         CONDITIONAL_APP_PATCH_ORDER whose gate is on (``patches/{dir}/{app}.patch.xml``).
@@ -773,6 +780,10 @@ class UxAssembler:
                 (app_base / "conditional" / "collections" / "standard__CollectionConsole.app-meta.xml", "collections"),
                 (app_base / "conditional" / "collections" / "RLM_Receivables_Management.app-meta.xml", "collections"),
             ]
+        if gate_enabled(MFG_REBATES_GATE, features):
+            conditional_apps.append(
+                (app_base / "conditional" / "mfg_rebates" / "RLM_MFG_Rebates.app-meta.xml", "mfg_rebates")
+            )
 
         for src_file, feature_name in conditional_apps:
             fname = src_file.name
@@ -851,13 +862,8 @@ class UxAssembler:
             root = ET.parse(str(base_file)).getroot()
             patches_applied = []
 
-            patch_order = [
-                ("billing", "billing"),
-                ("constraints", "constraints"),
-                ("prm", "prm"),
-            ]
-            for flag, feature_dir in patch_order:
-                if not features.get(flag):
+            for gate, feature_dir in PROFILE_PATCH_ORDER:
+                if not gate_enabled(gate, features):
                     continue
                 patch_file = patches_dir / feature_dir / (
                     base_file.stem.replace(".profile-meta", "") + ".yml"

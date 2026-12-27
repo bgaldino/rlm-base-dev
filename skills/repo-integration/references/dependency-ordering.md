@@ -121,7 +121,7 @@ A build activates qb-billing's treatments, and Active billing treatments can nev
 | 6 | prepare_price_adjustment_schedules | PAS metadata |
 | 7 | prepare_quantumbit | Build support bundle (every build; steps 31, 37 and 38 need it), tools (`utils`), the brand (`quantumbit` or `badger`) or, with neither on, the placeholder logos steps 10 and 31 name; Data Pipelines setting (`analytics`) |
 | 8 | prepare_product_data | qb product images, PCM (with their URLs), Q3; sets the org-wide default configurator flow |
-| 9 | prepare_pricing_data | Pricing |
+| 9 | prepare_pricing_data | Pricing; then the first search index build (async, when `index_and_search`), which step 27 waits for before it turns on Index and Search |
 | 10 | prepare_docgen | DocGen |
 | 11 | prepare_dro | DRO + fulfillment scope |
 | 12 | prepare_tax | Tax engine, data, activation; then estimated tax on (when `quote_est_tax` and `tax`) |

@@ -60,7 +60,7 @@ when_available:
       - ERIBasic
       - EventMonitoringPermSet
   - kind: permission_set
-    reason: On the org only once the Unified Promotions settings are on, and PromotionDesignerBasic needs a license that can have a single seat.
+    reason: On the org only once the Unified Promotions settings are on (RevPromotionsManagement needs enableGlobalPromotionsForRevenueCloud, which no scratch shape turns on), and PromotionDesignerBasic needs a license that can have a single seat.
     names:
       - PromotionDesignerBasic
       - RevPromotionsManagement

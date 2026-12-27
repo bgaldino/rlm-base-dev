@@ -24,7 +24,7 @@ Salesforce uses **three separate selections**; they are not the same setting.
   what exists (inferred: a customer org often runs a clone with a different name):
 
 ```bash
-python scripts/expression_sets/list_expression_sets.py --target-org <sf_alias> --type PricingProcedure --versions
+python3 skills/expression-sets/scripts/list_expression_sets.py --target-org <sf_alias> --type PricingProcedure --versions
 ```
 
 - The Revenue Settings default is an org value (`QocalPricingProcedure`) that the Setup page's Aura
