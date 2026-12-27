@@ -952,7 +952,7 @@ CHECKS = [
         triggers=["tasks/rlm_context_service.py", "scripts/context_service/_apply.py",
                   "scripts/context_service/_stored.py", "scripts/context_service/_payload.py",
                   "scripts/context_service/definition/validate_context_plan.py",
-                  "tests/test_context_service_node_mapping_merge.py"],
+                  "tests/_harness.py", "tests/test_context_service_node_mapping_merge.py"],
         deps=["cumulusci", "requests"], gating=True,
     ),
     dict(
@@ -960,7 +960,7 @@ CHECKS = [
         cmd=["python", "tests/test_context_stored_state.py"],
         # Runs both apply paths, the CCI task and the scripts, against one fake platform.
         triggers=["tasks/rlm_context_service.py", "scripts/context_service/",
-                  "tests/test_context_stored_state.py"],
+                  "tests/_harness.py", "tests/test_context_stored_state.py"],
         deps=["cumulusci", "requests"], gating=True,
     ),
     dict(
@@ -1263,7 +1263,7 @@ CHECKS = [
         # collects — a change there that breaks collection has to select the pytest checks.
         # scripts/sf_errors.py: every docgen script imports it for its sf failure text.
         triggers=["scripts/docgen/", "tests/test_docgen_helpers.py", "pyproject.toml",
-                  "scripts/sf_errors.py"],
+                  "tests/_harness.py", "scripts/sf_errors.py"],
         deps=["pytest"], gating=True,
     ),
     dict(

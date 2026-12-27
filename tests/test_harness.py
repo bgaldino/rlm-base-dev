@@ -2,8 +2,9 @@
 """Mechanism tests for tests/_harness.py, the shared check() aggregator.
 
 Each case writes a small suite to a temp directory, runs it in a subprocess with this directory
-on its path, and checks the exit status and the outcome line. Every case is a way a hand-rolled
-copy once reported a broken run as a pass. Run directly: `python tests/test_harness.py`.
+on its path, and checks the exit status and the outcome line. The accounting cases are ways a
+hand-rolled copy once reported a broken run as a pass; the others hold that no suite reaches an org.
+Run directly: `python tests/test_harness.py`.
 """
 import ast
 import os
@@ -17,7 +18,7 @@ sys.path.insert(0, HERE)
 
 from _harness import Harness  # noqa: E402
 
-harness = Harness("shared harness mechanism", expected=61)
+harness = Harness("shared harness mechanism", expected=88)
 check = harness.check
 
 
@@ -215,8 +216,120 @@ def test_output_errors_cannot_turn_a_failure_into_a_pass():
     """, 1)
 
 
+# --- No suite reaches an org --------------------------------------------------------------------
+# These cases never start a real CLI, even with the guard broken: `outside` holds programs that only
+# write down that they ran, first on the PATH and outside the folder that counts as temporary.
+PROGRAMS = """
+import subprocess, tempfile, unittest
+HERE = os.path.dirname(os.path.abspath(__file__))
+def program(folder, name):
+    path = os.path.join(HERE, folder, name)
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w") as fh:
+        fh.write("#!/bin/sh\\necho %s-%s ran\\n" % (folder, name))
+    os.chmod(path, 0o755)
+    return path
+for name in ("sf", "sfdx", "cci"):
+    program("outside", name)
+stand_in = program("temp", "sf")
+tempfile.tempdir = os.path.dirname(stand_in)
+outside = os.path.join(HERE, "outside")
+os.environ["PATH"] = outside + os.pathsep + os.environ["PATH"]
+def caught(call, *args, **kwargs):
+    try:
+        call(*args, **kwargs)
+    except AssertionError:
+        print("refused")
+"""
+
+
+def expect_guarded(label, body, status, *needles):
+    expect(label, PROGRAMS + textwrap.dedent(body), status, *needles)
+
+
+def test_a_real_org_cli_is_refused():
+    for name in ("sf", "sfdx", "cci"):
+        code, out = run_suite(PROGRAMS + textwrap.dedent(f"""
+            h = Harness("demo")
+            def test_a(): caught(subprocess.run, ["{name}", "--version"]); h.check("exits 1", True)
+            sys.exit(h.run_groups(globals()))
+        """))
+        check(f"a real {name}, the error caught: the run fails and names the test and the call",
+              code == 1 and f"1 FAILED: no org access: test_a would run ['{name}', '--version']" in out, out)
+        check(f"a real {name} does not run", f"outside-{name} ran" not in out, out)
+    expect_guarded("a call after the summary", """
+        h = Harness("demo")
+        h.check("one", True)
+        code = h.finish()
+        caught(subprocess.run, ["sf"])
+        sys.exit(code)
+    """, 1, "ORG ACCESS REFUSED: no test would run ['sf']")
+
+
+def test_the_program_that_would_run_decides():
+    expect_guarded("a stand-in in the temporary folder, by path and by either PATH", """
+        h = Harness("demo")
+        temp = dict(os.environ, PATH=os.path.dirname(stand_in))
+        runs = [subprocess.run([stand_in], capture_output=True), subprocess.run(["sf"], env=temp, capture_output=True)]
+        os.environ["PATH"] = temp["PATH"]
+        runs.append(subprocess.run(["sf"], capture_output=True))
+        h.check("all ran", all(r.stdout == b"temp-sf ran\\n" for r in runs), runs)
+        sys.exit(h.finish())
+    """, 0, "1/1 checks passed.")
+    expect_guarded("a stand-in on this process's PATH, the real one on the PATH it is given", """
+        h = Harness("demo")
+        real = dict(os.environ)
+        os.environ["PATH"] = os.path.dirname(stand_in)
+        caught(subprocess.run, ["sf"], env=real)
+        sys.exit(h.finish())
+    """, 1, "refused")
+    expect_guarded("a link in the temporary folder to the real one", """
+        h = Harness("demo")
+        os.remove(stand_in)
+        os.symlink(os.path.join(outside, "sf"), stand_in)
+        caught(subprocess.run, [stand_in])
+        sys.exit(h.finish())
+    """, 1, "refused")
+    expect_guarded("an sf that is not installed", """
+        h = Harness("demo")
+        caught(subprocess.run, ["sf"], env={"PATH": os.path.join(HERE, "nowhere")})
+        sys.exit(h.finish())
+    """, 1, "refused")
+    expect_guarded("another program", """
+        h = Harness("demo")
+        h.check("ran", subprocess.run([sys.executable, "-c", "pass"]).returncode == 0)
+        sys.exit(h.finish())
+    """, 0, "1/1 checks passed.")
+
+
+def test_a_connection_is_refused():
+    expect("a connection and a name lookup, the errors caught", """
+        import socket
+        h = Harness("demo")
+        def test_a():
+            for call in (lambda: socket.socket().connect(("127.0.0.1", 9)),
+                         lambda: socket.create_connection(("localhost", 9))):
+                try: call()
+                except AssertionError: pass
+        sys.exit(h.run_groups(globals()))
+    """, 1, "2 FAILED", "test_a would connect to ('127.0.0.1', 9)", "test_a would look up localhost")
+
+
+def test_a_suite_without_a_harness_is_guarded():
+    suite = """
+        from _harness import guard_org_access
+        guard_org_access()
+        class T(unittest.TestCase):
+            def test_a(self): {}
+        unittest.main()
+    """
+    expect_guarded("unittest, the error caught", suite.format('caught(subprocess.run, ["sf"])'), 1,
+                   "OK", "ORG ACCESS REFUSED: test_a would run ['sf']")
+    expect_guarded("unittest, a stand-in", suite.format("subprocess.run([stand_in])"), 0, "OK")
+
+
 # --- New suites use the shared harness (todo 568) -------------------------------------------------
-# Every top-level suite either imports `_harness`, or hands itself to a test framework in its
+# Every top-level suite either imports `Harness`, or hands itself to a test framework in its
 # `__main__` (`pytest.main`, or `unittest.main` for a unittest TestCase suite). A suite that does
 # none of these keeps its own accounting, which is how the hand-rolled copies drifted. Every suite
 # that predated the rule has migrated, so there is no exemption list: a suite outside these models
@@ -226,7 +339,8 @@ def test_output_errors_cannot_turn_a_failure_into_a_pass():
 def suite_model(path):
     """'harness', 'pytest', 'unittest' or 'other' for a top-level suite, read from its AST."""
     tree = ast.parse(open(path).read())
-    if any(isinstance(n, ast.ImportFrom) and n.module == "_harness" for n in ast.walk(tree)):
+    if any(isinstance(n, ast.ImportFrom) and n.module == "_harness" and any(a.name == "Harness" for a in n.names)
+           for n in ast.walk(tree)):
         return "harness"
     if any(isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute) and n.func.attr == "main"
            and isinstance(n.func.value, ast.Name) and n.func.value.id == "pytest"
@@ -243,7 +357,7 @@ def test_new_suites_use_the_shared_harness():
     suites = sorted(n for n in os.listdir(HERE) if n.startswith("test_") and n.endswith(".py"))
     models = {n: suite_model(os.path.join(HERE, n)) for n in suites}
     new_other = [n for n in suites if models[n] == "other"]
-    check("every top-level suite imports tests/_harness.py or hands itself to a "
+    check("every top-level suite imports Harness from tests/_harness.py or hands itself to a "
           "framework (a __main__ that calls pytest.main or unittest.main); give a new suite "
           "`from _harness import Harness`",
           not new_other, ", ".join(new_other))
