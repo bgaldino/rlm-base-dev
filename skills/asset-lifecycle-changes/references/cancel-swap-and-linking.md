@@ -165,8 +165,12 @@ a Renewal Quantity on the asset that is applied to the renewal quote's Renew lin
 (it stays on the asset until cleared, so it applies again at the next renewal),
 Amend Assets on an opportunity (Initiate Amendment with `amendOpportunityId`), and Add Filtered Assets on
 a quote (Initiate Amendment with `amendRecordId`, listing only assets that can still be amended)
-[Measured: 2026-11-30, 264, ent-sb0 scratch build]. The same flag also adds Amend, Renew and Cancel quick actions on the Asset record page, meant for root assets only through a blank-parent visibility rule (shown and run on a root asset [Measured: 2026-12-24, 264, entr1_1208 org], hiding on a component not measured; results in the bundle README). On a build without the flag, use the same actions
+[Measured: 2026-11-30, 264, ent-sb0 scratch build]. On a build without the flag, use the same actions
 the flows call.
+
+The same flag puts Amend, Renew and Cancel quick actions on the Asset page of a root asset (none on a component), each with an
+optional opportunity. A past date, and a renewal that starts inside the current term, ask for a confirmation before the quote is
+made [Measured: 2026-12-27, 264, scratch org]. The results per case are in the bundle README.
 
 ## A renewal keeps its selling model
 

@@ -68,7 +68,33 @@
             <targetReference>Initiate_Amendment_Quote</targetReference>
         </connector>
     </assignments>
-    <description>Quick action on an Asset. Asks for an amendment start date, a quantity change and, optionally, an open opportunity of the asset's account, then creates an amendment quote for this asset through the standard Initiate Amendment action and opens it. Shown only on root assets (page visibility rule); the platform refuses anything it cannot amend and the error is shown.</description>
+    <decisions>
+        <description>A past date needs a confirmation first: it affects billing and revenue recognition. The managed assets list asks the same.</description>
+        <name>Is_Backdated</name>
+        <label>Is Backdated</label>
+        <locationX>0</locationX>
+        <locationY>0</locationY>
+        <defaultConnector>
+            <targetReference>Set_Asset_Id_List</targetReference>
+        </defaultConnector>
+        <defaultConnectorLabel>Today or later</defaultConnectorLabel>
+        <rules>
+            <name>Is_Backdated_Yes</name>
+            <conditionLogic>and</conditionLogic>
+            <conditions>
+                <leftValueReference>Amendment_Start_Date</leftValueReference>
+                <operator>LessThan</operator>
+                <rightValue>
+                    <elementReference>$Flow.CurrentDate</elementReference>
+                </rightValue>
+            </conditions>
+            <connector>
+                <targetReference>Confirm_Backdated</targetReference>
+            </connector>
+            <label>Backdated</label>
+        </rules>
+    </decisions>
+    <description>Quick action on an Asset. Asks for an amendment start date, a quantity change and, optionally, an open opportunity of the asset's account, then asks for a confirmation when the date is in the past, and creates an amendment quote for this asset through the standard Initiate Amendment action and opens it. Shown only on root assets (page visibility rule); the platform refuses anything it cannot amend and the error is shown.</description>
     <dynamicChoiceSets>
         <description>Open opportunities of the asset's account.</description>
         <name>Open_Opportunities</name>
@@ -154,7 +180,7 @@
         <allowFinish>true</allowFinish>
         <allowPause>false</allowPause>
         <connector>
-            <targetReference>Set_Asset_Id_List</targetReference>
+            <targetReference>Is_Backdated</targetReference>
         </connector>
         <fields>
             <name>AmendText</name>
@@ -197,6 +223,26 @@
             <isRequired>false</isRequired>
         </fields>
         <nextOrFinishButtonLabel>Create Amendment Quote</nextOrFinishButtonLabel>
+        <showFooter>true</showFooter>
+        <showHeader>true</showHeader>
+    </screens>
+    <screens>
+        <description>Confirms a past date before the amendment quote is created.</description>
+        <name>Confirm_Backdated</name>
+        <label>Confirm Backdated</label>
+        <locationX>0</locationX>
+        <locationY>0</locationY>
+        <allowBack>true</allowBack>
+        <allowFinish>true</allowFinish>
+        <allowPause>false</allowPause>
+        <connector>
+            <targetReference>Set_Asset_Id_List</targetReference>
+        </connector>
+        <fields>
+            <name>Confirm_Backdated_Text</name>
+            <fieldText>&lt;p&gt;&lt;strong&gt;This amendment is backdated to {!Amendment_Start_Date}.&lt;/strong&gt;&lt;/p&gt;&lt;p&gt;It takes effect from that past date, which must be on or after the asset&apos;s start date. The asset reflects the change from then. If Revenue Cloud Billing is in use, then once the resulting order is activated, billing is prorated for the affected period and credit memos are generated for periods already invoiced. This change can also affect revenue recognition.&lt;/p&gt;&lt;p&gt;Select Next to continue, or Previous to change the date.&lt;/p&gt;</fieldText>
+            <fieldType>DisplayText</fieldType>
+        </fields>
         <showFooter>true</showFooter>
         <showHeader>true</showHeader>
     </screens>
