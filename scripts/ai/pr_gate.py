@@ -881,7 +881,8 @@ CHECKS = [
         cmd=["python", "-m", "pytest", "-q", "tests/test_promotions_task.py"],
         # tasks/soql_utils.py: the task reads its options through it (todo 488).
         triggers=["tasks/rlm_promotions.py", "scripts/promotions/", "tests/test_promotions_task.py",
-                  "tasks/soql_utils.py", "cumulusci.yml", "pyproject.toml"],
+                  "tasks/soql_utils.py", "cumulusci.yml", "pyproject.toml",
+                  "tests/_harness.py", "tests/conftest.py"],
         deps=["pytest", "PyYAML"], gating=True,
     ),
     dict(
@@ -952,7 +953,7 @@ CHECKS = [
         triggers=["tasks/rlm_context_service.py", "scripts/context_service/_apply.py",
                   "scripts/context_service/_stored.py", "scripts/context_service/_payload.py",
                   "scripts/context_service/definition/validate_context_plan.py",
-                  "tests/test_context_service_node_mapping_merge.py"],
+                  "tests/_harness.py", "tests/test_context_service_node_mapping_merge.py"],
         deps=["cumulusci", "requests"], gating=True,
     ),
     dict(
@@ -960,7 +961,7 @@ CHECKS = [
         cmd=["python", "tests/test_context_stored_state.py"],
         # Runs both apply paths, the CCI task and the scripts, against one fake platform.
         triggers=["tasks/rlm_context_service.py", "scripts/context_service/",
-                  "tests/test_context_stored_state.py"],
+                  "tests/_harness.py", "tests/test_context_stored_state.py"],
         deps=["cumulusci", "requests"], gating=True,
     ),
     dict(
@@ -1263,7 +1264,7 @@ CHECKS = [
         # collects — a change there that breaks collection has to select the pytest checks.
         # scripts/sf_errors.py: every docgen script imports it for its sf failure text.
         triggers=["scripts/docgen/", "tests/test_docgen_helpers.py", "pyproject.toml",
-                  "scripts/sf_errors.py"],
+                  "tests/_harness.py", "tests/conftest.py", "scripts/sf_errors.py"],
         deps=["pytest"], gating=True,
     ),
     dict(
@@ -1289,7 +1290,8 @@ CHECKS = [
         # cumulusci.yml, force-app/ and unpackaged/: tests/build_harness/test_snapshot_runs.py checks
         # prepare_snapshot_org, and that every Active scheduled flow in those folders is in it.
         triggers=["scripts/build_harness/", "scripts/txn_data_harness/",
-                  "tests/build_harness/", "tests/txn_data_harness/", "pyproject.toml",
+                  "tests/build_harness/", "tests/txn_data_harness/", "tests/_harness.py", "tests/conftest.py",
+                  "pyproject.toml",
                   "tui-cci", "tasks/rlm_quote_to_cash.py", "scripts/sf_errors.py",
                   "scripts/usage_tools_check.py", "scripts/build_pde_dev_r1.sh",
                   "scripts/_output_root.py", "scripts/soql_literal.py",
@@ -1386,7 +1388,8 @@ CHECKS = [
                   "tests/test_generate_cci_reference.py", "pyproject.toml",
                   "tasks/rlm_billing.py", "tasks/soql_utils.py",
                   "datasets/sfdmu/qb/en-US/qb-billing/InvoiceSchedulers.json",
-                  "tests/test_create_invoice_schedulers.py", "tests/_harness.py"],
+                  "tests/test_create_invoice_schedulers.py",
+                  "tests/_harness.py", "tests/conftest.py"],
         deps=["pytest", "PyYAML", "requests"], gating=True,
     ),
     dict(
@@ -1398,7 +1401,8 @@ CHECKS = [
         cmd=["python", "-m", "pytest", "-q", "tests/test_ux_tool.py"],
         triggers=["scripts/ux/", "templates/", "tasks/rlm_ux_assembly.py", "cumulusci.yml",
                   "tasks/soql_utils.py",  # rlm_ux_assembly's deploy option (todo 488)
-                  "tests/test_ux_tool.py", "pyproject.toml", "unpackaged/post_ux/",
+                  "tests/test_ux_tool.py", "tests/_harness.py", "tests/conftest.py",
+                  "pyproject.toml", "unpackaged/post_ux/",
                   # the suite checks templates name none of these outside patches gated on their flag
                   "unpackaged/post_utils/", "unpackaged/post_approvals/", "unpackaged/post_docgen/",
                   # and that the manufacturing permission set shows the tab the app patch adds
