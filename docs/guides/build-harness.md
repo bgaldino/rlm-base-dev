@@ -97,10 +97,38 @@ the key has to be set in `cumulusci.yml`.
 The workspace (`scenarios/<scenario_id>/cci_project/`) links most repo entries
 to the repo and copies `scripts/` and `robot/`. Robot output
 (`robot/rlm-base/results`) is linked to `scenarios/<scenario_id>/robot_results/`,
-so concurrent runs (each with its own `--run-id`) do not share Robot's
-`output.xml`. Other steps that write into linked repo folders (SFDMU
+so each run (with its own `--run-id`) keeps its own Robot output, one
+`<suite>_<timestamp>/` folder per suite run. That timestamp is the machine's local time; the
+harness's own run and workspace stamps are UTC. Other steps that write into linked repo folders (SFDMU
 `export.json`, the settings files under `unpackaged/pre/2_settings/`, site XML patches, `unpackaged/post_ux/`) are not
 isolated yet.
+
+## Before the first build
+
+- **Start from the root of a regular `git clone`**, not a git worktree or a zip download.
+- **Use a Python that has PyYAML.** `harness.py` stops with `No module named 'yaml'` without it. The
+  `.venv` from [local installation, Step 6](local-installation.md#step-6--create-and-activate-a-virtual-environment-venv)
+  has it: write `.venv/bin/python` where the commands say `python`. That changes only the Python that
+  runs the harness. Activating the venv also puts its own `cci` first on `PATH`, and the build then
+  uses that copy instead of the pipx one. If you installed CumulusCI in the venv and not with pipx,
+  do activate it: the harness runs the `cci` it finds on `PATH`. The [Docker image](../../docker/README.md)'s `python` has PyYAML.
+- **Log in to a Dev Hub and make it the default** ([local installation, Step 10](local-installation.md#step-10--authenticate-with-salesforce)).
+- **Don't create the org first.** `run` creates its own scratch org with a generated alias, and does not
+  take an org you already have. The report printed at the end shows the CCI alias
+  under **Scenarios**, as ``(org `<alias>`)``. The Salesforce CLI alias is `rlm-base__<alias>`.
+- **The org lasts one day.** Every shipped scenario except the two PDE profiles (`30`) sets `days` to `1`,
+  and `--keep-orgs` only stops the harness deleting the org after a successful build. For longer, copy `scripts/build_harness/scenarios.json`,
+  raise `days` on the scenario, and pass `--scenarios-file <copy>` to `run` and to `resume`.
+- **Pass `--keep-orgs` to `resume` as well.** `resume` does not remember it from `run`, and without it a
+  successful resume deletes the org.
+- **It asks nothing.** `run` checks the feature flags and the setup (`validate_setup`), then creates the org
+  and builds it, with no confirmation.
+- **An interrupted build prints no report.** The run id that `resume` needs is then the newest folder name
+  under `.harness/runs/`, and the alias is in its `scenarios/<scenario_id>/scenario_manifest.json`. With no
+  `checkpoint.json` in that scenario folder, the build stopped before its first step ended: it can't
+  resume, so start a new `run`. Before you commit anything, check that a stopped data load left no access
+  token in a tracked file:
+  [Stopping a run](../../skills/build-harness/SKILL.md#stopping-a-run).
 
 ## Commands
 
@@ -112,7 +140,7 @@ python scripts/build_harness/harness.py run
 
 This creates one scratch org per scenario, leaving out the [profiles](#profiles), and, after each successful build, deletes it
 with `cci org scratch_delete`. Pass `--keep-orgs` (to `resume` as well) to keep the orgs of
-successful builds. Each shipped scenario creates a 1-day org, and `--keep-orgs` does not
+successful builds. Each shipped scenario creates a 1-day org, except the `pde` and `pde-dev-r1` profiles (30 days), and `--keep-orgs` does not
 lengthen it.
 
 `run --skip-validate` skips the `validate_setup` preflight that otherwise runs first for each scenario (a `resume` never repeats it).
@@ -140,7 +168,10 @@ python scripts/build_harness/harness.py run --scenario ent-no-brand --keep-orgs
 |---|---|---|
 | `ent-no-brand` | `ent` | Every default capability and the qb sample products, with grey placeholder logos and unbranded pages |
 | `ent-baseline` | `ent` | Platform features configured, plus the qb data. No custom pages, optional tools, quote approvals, document generation, sales rep persona or custom billing components |
+| `ent-badger` | `ent-mfg` | The Badger brand, the manufacturing core (settings, fields, Apex, flows, access) and the manufacturing data in place of the qb samples, with the manufacturing parts of the pages, the Sales Agreement page, and the manufacturing document templates, account forecast, rebates and guided selling. The guided selling needs product search, so `index_and_search` is on too, which [changes how every product is listed and searched](../../datasets/search_index/README.md#index-and-search-index_and_search-flag-off-by-default) |
 | `cdo-template` | `tfid-cdo` | The template org: the default content plus the template bundle and its app. Needs a dev hub that can create orgs from that shape's template |
+| `pde` | `tfid-pde` | On 264 a build stops at step 3; `pde-dev-r1` builds to the end, with a different license baseline. A Partner Development Environment, without the custom billing components, kept for 30 days. Needs a dev hub that can create orgs from that shape's template. Build and resume it with `scripts/build_pde_dev_r1.sh`, which also reverts the files the build regenerates ([PDE org build](../../skills/pde-org-build/SKILL.md)) |
+| `pde-dev-r1` | `dev-r1` | The `pde` profile on a standard Developer Edition scratch org instead of the snapshot. Needs a dev hub that can create orgs on the shape's instance. Build it with `SHAPE=dev-r1 scripts/build_pde_dev_r1.sh` |
 
 `profiles` prints each one's flags and when it was last tested. For a build without the harness,
 `profiles --show <id>` prints the flags as lines to put under `project.custom` in `cumulusci.yml`.
@@ -295,6 +326,13 @@ Python 3.11+ is required for harness/TUI tests and runtime (`StrEnum` is used by
 The harness executes top-level `prepare_rlm_org` steps in order by reading `flows.prepare_rlm_org.steps` from `cumulusci.yml`.
 A `--snapshot` run, and its resume, use `prepare_snapshot_org` the same way.
 
+Each top-level step runs as its own `cci flow run <name>` or `cci task run <name>` command, which carries
+none of the step's other settings. A top-level step that sets `options`, `ignore_failure` or `ui_options` is
+therefore refused before any org is created or contacted: `run` and `resume` exit with `20`, and the TUI shows
+a failed run with the same message. Put the step in a flow of its own that sets them, and run that flow from
+the top level, as `purge_recycle_bin` does. CumulusCI ignores `ignore_failure` on a flow step, so set that one
+on task steps only.
+
 On each successful step, it writes `checkpoint.json`:
 
 - `last_successful_step`
@@ -303,6 +341,14 @@ On each successful step, it writes `checkpoint.json`:
 - `effective_flags`
 
 If a step fails, `failed_step` and failure metadata are written. `resume` continues from the failed step.
+If the harness itself is interrupted, `resume` continues from `failed_step` if the checkpoint has one,
+otherwise from the step after `last_successful_step`; a run interrupted during its first step has no
+checkpoint and cannot be resumed. On Ctrl-C the harness waits up to
+30 seconds for the running command to clean up. If the command is still running then, the harness sends
+it an interrupt of its own, waits up to 30 seconds more, and then kills it. An interrupt sent to the
+harness process alone (`kill -INT <pid>`) therefore also lets the command clean up, 30 seconds later.
+If the harness can no longer print, because its terminal or pipe closed, it interrupts the command after
+2 seconds.
 
 Resume safety guard:
 
@@ -350,8 +396,8 @@ Each run writes:
 - `scenarios/<scenario_id>/step_results.jsonl`
 - `scenarios/<scenario_id>/checkpoint.json`
 - `scenarios/<scenario_id>/build_provenance.json`
-- `scenarios/<scenario_id>/scenario.log`
-- `scenarios/<scenario_id>/robot_results/` - Robot output of the scenario's last Robot-backed step (kept when the workspace is removed)
+- `scenarios/<scenario_id>/scenario.log` - the output of every command; the `password` row of CumulusCI's org table is written as `<redacted>`, here and in the TUI's logs
+- `scenarios/<scenario_id>/robot_results/` - Robot output of the scenario, one `<suite>_<timestamp>/` folder per setup-suite run, retries included (kept when the workspace is removed)
 
 `build_provenance.json` includes:
 
@@ -373,7 +419,7 @@ Each run writes:
 
 - `0` - success
 - `10` - scenario/build failure
-- `20` - harness configuration/validation error (`run_build` returns 20 for a failed flag check or a broken flag rule; the TUI app ignores the return value)
+- `20` - harness configuration/validation error (`run_build` returns 20 for a failed flag check, a broken flag rule or step settings that can't be read or used; the TUI app ignores the return value)
 - `30` - resume blocked (missing run/checkpoint/org, the org probe could not confirm the org, or the `project_root_flags` or `flag_rules` check failed)
 
 ## Agent Policy

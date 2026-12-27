@@ -1,0 +1,72 @@
+feature: mfg_core
+feature_flag: mfg_core
+# Adds the manufacturing parts of the quote: the buttons that make a sales agreement or a service
+# contract from it, the cost and margin of the quote and its lines, the asset a service line covers,
+# and the service contracts made from it. Every anchor is on the base page, so no other feature is needed.
+patches:
+  - type: insert_action
+    after: "CreateContract"
+    actions:
+      - "Quote.RLM_MFG_Create_Sales_Agreement"
+      - "Quote.RLM_MFG_Create_Service_Contract"
+
+  - type: add_sales_txn_line_editor_field
+    property: "sidepanelDetailFields"
+    after: "QuoteLineItem.TotalPrice"
+    fields:
+      - "QuoteLineItem.UnitCost"
+      - "QuoteLineItem.TotalCost"
+      - "QuoteLineItem.Margin"
+      - "QuoteLineItem.RLM_MFG_Covered_Asset__r.Name[Asset]"
+      - "QuoteLineItem.RLM_MFG_Covered_Asset_SN__c"
+
+  # The base page leaves the summary's footer at its default, so the whole property is added.
+  - type: add_component_property
+    component_identifier: runtime_revenue_foundation_transactionSummary
+    property: footerFields
+    values:
+      - "Quote.Subtotal"
+      - "Quote.RLM_MFG_Total_Cost__c"
+      - "Quote.Discount"
+      - "Quote.RLM_MFG_Margin__c"
+      - "Quote.GrandTotal"
+
+  - type: add_facet_field
+    facet: "Quote Information"
+    after: "StartDate"
+    fields:
+      - "RLM_MFG_Total_Cost__c"
+      - "RLM_MFG_Margin__c"
+
+  - type: add_facet_field
+    facet: "Quote Information"
+    after: "ContractId"
+    fields:
+      - "RLM_MFG_Sales_Agreement__c"
+
+  - type: add_component
+    region: relatedListTabContent
+    after_identifier: lst_dynamicRelatedList
+    component: lst:dynamicRelatedList
+    identifier: lst_dynamicRelatedList_service_contracts
+    properties:
+      maxRecordsToDisplay: "10"
+      parentFieldApiName: Quote.Id
+      relatedListApiName: Service_Contracts__r
+      relatedListDisplayType: ADVGRID
+      relatedListLabel: Service Contracts
+      showActionBar: "true"
+      sortFieldAlias: __DEFAULT__
+      sortFieldOrder: Default
+
+  # The page layout has no Service Contracts list, which a classic related list would need, so this one
+  # names its columns itself, in the CONTRACT.* names the platform uses for a service contract.
+  - type: add_component_property
+    component_identifier: lst_dynamicRelatedList_service_contracts
+    property: relatedListFieldAliases
+    values:
+      - "CONTRACT.NAME"
+      - "CONTRACT.CONTRACT_NUMBER"
+      - "CONTRACT.STATUS"
+      - "CONTRACT.STARTDATE"
+      - "CONTRACT.ENDDATE"

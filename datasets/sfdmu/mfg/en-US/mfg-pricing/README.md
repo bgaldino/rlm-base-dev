@@ -12,34 +12,36 @@
 |---|--------|------|-----------|-------------|---------|
 | 1 | CurrencyType | 1 | Upsert | IsoCode | 7 |
 | 2 | ProrationPolicy | 1 | Update | Name | 1 |
-| 3 | ProductSellingModel | 1 | Readonly | Name | 9 |
-| 4 | AttributeDefinition | 1 | Readonly | Code | 33 |
-| 5 | Product2 | 1 | Readonly | StockKeepingUnit | 316 |
+| 3 | ProductSellingModel | 1 | Readonly | Name;SellingModelType | — |
+| 4 | AttributeDefinition | 1 | Readonly | Code | — |
+| 5 | Product2 | 1 | Readonly | StockKeepingUnit | — |
 | 6 | CostBook | 1 | Upsert | Name | 1 |
-| 7 | Pricebook2 | 1 | Upsert | Name | 1 |
-| 8 | PriceAdjustmentTier | 1 | Insert | PriceAdjustmentSchedule.Name;Product2.StockKeepingUnit;ProductSellingModel.Name;ProductSellingModel.SellingModelType;TierType;TierValue;LowerBound;CurrencyIsoCode;EffectiveFrom | 26 |
-| 9 | PriceAdjustmentSchedule | 1 | Update | Name | 4 |
-| 10 | AttributeBasedAdjRule | 1 | Upsert | Name | 3 |
-| 11 | AttributeAdjustmentCondition | 1 | Insert | AttributeBasedAdjRule.Name;AttributeDefinition.Code;Product.StockKeepingUnit | 2 |
-| 12 | AttributeBasedAdjustment | 1 | Insert | AttributeBasedAdjRule.Name;PriceAdjustmentSchedule.Name;Product.StockKeepingUnit;ProductSellingModel.Name;CurrencyIsoCode | 2 |
-| 13 | BundleBasedAdjustment | 1 | Insert | PriceAdjustmentSchedule.Name;Product.StockKeepingUnit;ParentProduct.StockKeepingUnit;RootBundle.StockKeepingUnit;ProductSellingModel.Name;ParentProductSellingModel.Name;RootProductSellingModel.Name;CurrencyIsoCode | 0 |
-| 14 | PricebookEntry | 1 | Insert | Product2.StockKeepingUnit;ProductSellingModel.Name;CurrencyIsoCode | 344 |
-| 15 | PricebookEntryDerivedPrice | 1 | Insert | Pricebook.Name;PricebookEntry.Product2.StockKeepingUnit;PricebookEntry.ProductSellingModel.Name;Product.StockKeepingUnit;ContributingProduct.StockKeepingUnit;ProductSellingModel.Name;CurrencyIsoCode | 1 |
-| 16 | CostBookEntry | 1 | Insert | CostBook.Name;Product.StockKeepingUnit;CurrencyIsoCode | 314 |
+| 7 | Pricebook2 | 1 | Upsert | Name;IsStandard | 1 |
+| 8 | PriceAdjustmentSchedule | 1 | Upsert | Name | 3 |
+| 9 | PriceAdjustmentTier | 1 | Upsert | PriceAdjustmentSchedule.Name;Product2.StockKeepingUnit;ProductSellingModel.Name;ProductSellingModel.SellingModelType;TierType;TierValue;LowerBound;CurrencyIsoCode;EffectiveFrom | 26 |
+| 10 | AttributeBasedAdjRule | 1 | Upsert | Name | 2 |
+| 11 | AttributeAdjustmentCondition | 1 | Upsert | AttributeBasedAdjRule.Name;AttributeDefinition.Code;Product.StockKeepingUnit | 2 |
+| 12 | AttributeBasedAdjustment | 1 | Upsert | AttributeBasedAdjRule.Name;PriceAdjustmentSchedule.Name;Product.StockKeepingUnit;ProductSellingModel.Name;CurrencyIsoCode | 2 |
+| 13 | BundleBasedAdjustment | 1 | Upsert | PriceAdjustmentSchedule.Name;Product.StockKeepingUnit;ParentProduct.StockKeepingUnit;RootBundle.StockKeepingUnit;ProductSellingModel.Name;ParentProductSellingModel.Name;RootProductSellingModel.Name;CurrencyIsoCode | 0 |
+| 14 | PricebookEntry | 1 | Upsert | Product2.StockKeepingUnit;ProductSellingModel.Name;CurrencyIsoCode | 344 |
+| 15 | PricebookEntryDerivedPrice | 1 | Upsert | Pricebook.Name;PricebookEntry.Product2.StockKeepingUnit;PricebookEntry.ProductSellingModel.Name;Product.StockKeepingUnit;ContributingProduct.StockKeepingUnit;ProductSellingModel.Name;CurrencyIsoCode | 1 |
+| 16 | CostBookEntry | 1 | Upsert | CostBook.Name;Product.StockKeepingUnit;CurrencyIsoCode | 314 |
 
-## Files
+## Required source CSVs
+
+<!-- Only CSVs a live-writable declaration must load. A source-free declaration's CSV
+     is not required and is omitted here even if one ships: a Readonly/Delete object
+     resolves from the target org, and an excluded object is skipped entirely before
+     load. -->
 
 ```
 CurrencyType.csv                         # 7 records
 ProrationPolicy.csv                      # 1 record
-ProductSellingModel.csv                  # 9 records
-AttributeDefinition.csv                  # 33 records
-Product2.csv                             # 316 records
 CostBook.csv                             # 1 record
 Pricebook2.csv                           # 1 record
+PriceAdjustmentSchedule.csv              # 3 records
 PriceAdjustmentTier.csv                  # 26 records
-PriceAdjustmentSchedule.csv              # 4 records
-AttributeBasedAdjRule.csv                # 3 records
+AttributeBasedAdjRule.csv                # 2 records
 AttributeAdjustmentCondition.csv         # 2 records
 AttributeBasedAdjustment.csv             # 2 records
 BundleBasedAdjustment.csv                # 0 records
@@ -48,3 +50,7 @@ PricebookEntryDerivedPrice.csv           # 1 record
 CostBookEntry.csv                        # 314 records
 ```
 <!-- generate_plan_readme:end -->
+
+## Exchange rates
+
+The six rates are qb-pricing's, and the 24 converted prices follow them. `cci task run update_currency_rates_csv` refreshes both with the other plans and adds no row; the steps are in [the pricing-wiring skill](../../../../../skills/pricing-wiring/references/multicurrency-build.md#refreshing-exchange-rates-in-the-plans).

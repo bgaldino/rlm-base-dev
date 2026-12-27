@@ -18,14 +18,19 @@ REPO = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO))
 
 from tasks import access_catalog as ac  # noqa: E402
+from tasks import flag_rules as fr  # noqa: E402
 
 ORG = {"org_type": "Enterprise Edition", "scratch": True, "name": "dev"}
 BRAND = REPO / "unpackaged" / "post_quantumbit"
-BADGER = REPO / "unpackaged" / "post_badger"  # the manufacturing brand; no step deploys it yet
+BADGER = REPO / "unpackaged" / "post_badger"  # the manufacturing demo brand
 SETUP_GUIDE = REPO / "unpackaged" / "post_setup_guide"  # deployed only with quantumbit too
 PLACEHOLDERS = REPO / "unpackaged" / "post_brand_placeholders"
 IMAGES = REPO / "unpackaged" / "post_qb_images"
 MFG_IMAGES = REPO / "unpackaged" / "post_mfg_images"
+# What the Badger bundle shipped before its names started with RLM_MFG_. The theme was named just "Badger", which is also
+# the word in labels, so only its activation is matched.
+OLD_BADGER_NAMES = {"LEXTHEMINGBadger", "BadgerEquipmentprimarylogocolor1", "BadgerEquipmentprimarylogocolor2"}
+OLD_BADGER_THEME = "<activeThemeName>Badger<"
 NEUTRAL = {"RLM_Brand_Logo", "RLM_Brand_Logo_Square"}
 TEXT = {".xml", ".yml", ".cls", ".js", ".html", ".page", ".json"}  # files that can name a component
 
@@ -109,11 +114,12 @@ class BrandIndependence(unittest.TestCase):
             self.assertIn(f"<{tag}>", text)
 
     def test_no_file_outside_badger_names_its_theme_or_logos(self):
-        """The theme is named just "Badger", which is also the word in labels and an unused image archive
-        in post_manufacturing/core_assets, so only its activation is matched."""
-        names = {n for _, n in shipped(BADGER)} - NEUTRAL - {"Badger"}
-        self.assertIn("LEXTHEMINGBadger", names)
-        pattern = re.compile(rf"\b(?:{'|'.join(sorted(names))})\b|<activeThemeName>Badger<")
+        """Neither the names it ships now nor the ones it shipped before."""
+        names = {n for _, n in shipped(BADGER)} - NEUTRAL
+        self.assertIn("RLM_MFG_Badger", names)
+        self.assertEqual(names & OLD_BADGER_NAMES, set())
+        names |= OLD_BADGER_NAMES
+        pattern = re.compile(rf"\b(?:{'|'.join(sorted(names))})\b|{OLD_BADGER_THEME}")
         found = [str(p.relative_to(REPO)) for root in ("force-app", "unpackaged", "templates")
                  for p in (REPO / root).rglob("*") if p.suffix in TEXT and BADGER not in p.parents
                  and "staticresources" not in p.parts
@@ -127,16 +133,22 @@ class BrandIndependence(unittest.TestCase):
         self.assertEqual(ships, {str(f.relative_to(REPO)) for f in (BRAND, PLACEHOLDERS, BADGER)})
         steps = list(self.resolved())
         deploys = [(i, o["path"], whens) for i, (_, o, whens) in enumerate(steps) if o.get("path") in ships]
-        self.assertEqual(len(deploys), 2)
+        self.assertEqual({path for _, path, _ in deploys}, ships)
+        self.assertEqual(len(deploys), len(ships), "each bundle deploys once")
         first_use = min([i for i, (_, o, _) in enumerate(steps) if o.get("path") == "unpackaged/post_docgen"]
                         + [self.only("assemble_and_deploy_ux")[0]])
         self.assertLess(max(i for i, _, _ in deploys), first_use)
-        names = sorted(set(re.findall(r"project__custom__(\w+)", " ".join(w for _, _, g in deploys for w in g))))
-        self.assertIn("quantumbit", names)
-        for values in itertools.product((False, True), repeat=len(names)):
-            flags = dict(zip(names, values))
+        names = set(re.findall(r"project__custom__(\w+)", " ".join(w for _, _, g in deploys for w in g)))
+        self.assertEqual(names, {"quantumbit", "badger"}, "the logos follow the brand flags and no data flag")
+        expected = {(True, False): BRAND, (False, True): BADGER, (False, False): PLACEHOLDERS}
+        for quantumbit, badger, qb, mfg_core in itertools.product((False, True), repeat=4):
+            flags = {"quantumbit": quantumbit, "badger": badger, "qb": qb, "mfg_core": mfg_core}
             on = [path for _, path, whens in deploys if self.runs(whens, **flags)]
-            self.assertEqual(on, [str((BRAND if flags["quantumbit"] else PLACEHOLDERS).relative_to(REPO))], flags)
+            stopped = "badger-without-quantumbit" in [r["id"] for r in fr.check({**self.custom, **flags}).errors]
+            with self.subTest(**flags):
+                self.assertEqual(stopped, quantumbit and badger)
+                if not stopped:
+                    self.assertEqual(on, [str(expected[quantumbit, badger].relative_to(REPO))])
 
     def resolved(self):
         for task, options, whens in self.steps():
@@ -153,6 +165,12 @@ class BrandIndependence(unittest.TestCase):
         self.assertEqual(named - available, set())
         images, image_gate = self.only("deploy_post_qb_images")
         plan, plan_gate = self.only("insert_quantumbit_pcm_data")
+        self.assertLess(images, plan)
+        self.assertEqual(image_gate, plan_gate)
+
+    def test_product_images_ship_with_the_mfg_data(self):
+        images, image_gate = self.only("deploy_post_mfg_images")
+        plan, plan_gate = self.only("insert_mfg_pcm_data")
         self.assertLess(images, plan)
         self.assertEqual(image_gate, plan_gate)
 

@@ -9,18 +9,24 @@
 | `Account` | Customer account | Name, ParentId (self-ref hierarchy) |
 | `Contact` | Person associated with an account | AccountId, Name |
 | `Quote` | Sales quote | AccountId, ContactId, Pricebook2Id, Status, ExpirationDate |
-| `QuoteLineItem` | Line item on a quote | QuoteId, Product2Id, PricebookEntryId, ProductSellingModelId, Quantity, UnitPrice |
+| `QuoteLineItem` | Line item on a quote | QuoteId, Product2Id, PricebookEntryId, ProductSellingModelId, Quantity, UnitPrice, BindingInstanceTargetId |
 | `Order` | Purchase order | AccountId, QuoteId, ContractId, Pricebook2Id, SalesTransactionTypeId, Status |
-| `OrderItem` | Line item on an order | OrderId, Product2Id, PricebookEntryId, ProductSellingModelId, QuoteLineItemId, OriginalOrderItemId |
+| `OrderItem` | Line item on an order | OrderId, Product2Id, PricebookEntryId, ProductSellingModelId, QuoteLineItemId, OriginalOrderItemId, BindingInstanceTargetId |
 | `Contract` | Service contract | AccountId |
-| `Asset` | Customer-owned asset (created from OrderItem) | AccountId, Product2Id, ContactId, ParentId (self-ref), RootAssetId |
+| `Asset` | Customer-owned asset (created from OrderItem) | AccountId, Product2Id, ContactId, ParentId (self-ref), RootAssetId, BindingInstanceTargetId |
 | `SalesTransactionType` | Transaction type classification | — |
+
+`BindingInstanceTargetId` names what a usage grant is bound to: an account, a contract, a
+`BindingObjectCustomExt` record or an asset. A quote line can also name another quote line, and an
+order item another order item [Repo: docs/erds/erd-data.json]. It is empty when the
+grant is unbound (binding type `Self`) [Measured: 2026-12-24, 264, fresh Enterprise scratch]. See
+[Grant binding](usage.md#grant-binding-join-on-the-target-not-the-asset).
 
 ## Asset Lifecycle Objects
 
 | Object | Purpose | Key Fields |
 |--------|---------|-----------|
-| `AssetStatePeriod` | Time-sliced state of an asset | AssetId, StartDate, EndDate, Quantity, Amount |
+| `AssetStatePeriod` | Time-sliced state of an asset | AssetId, StartDate, EndDate, Quantity, Amount, BindingInstanceTargetId |
 | `AssetAction` | Action performed on an asset; `CategoryEnum` gives its business category (initial sale, upsell, downsell, renewal, cancellation, ...) | AssetId, Type, Subtype, CategoryEnum |
 | `AssetActionSource` | Source transaction for an asset action | AssetActionId, ReferenceEntityItemId (polymorphic: OrderItem, OrderItemDetail, WorkOrderLineItem) |
 | `AssetActionSrcPriceAdjustment` | Asset-to-price-adjustment junction (API 66.0+); no update or delete; API create is an Open, see the note below | AssetId, AssetActionSourceId, PriceAdjustmentCauseId, AdjustmentValue, AppliedPriceAdjustmentDate |

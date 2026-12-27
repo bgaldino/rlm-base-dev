@@ -9,7 +9,7 @@ metadata:
   area: transactions
   title: "Transaction Data Harness"
   router: "Generate, inspect, continue, or verify transaction demo data"
-  version: "1.3.0"
+  version: "1.3.3"
   writes_org: "true"
   min_door: "workstation"
   full_doors: "workstation"
@@ -20,18 +20,9 @@ metadata:
 
 <!-- BEGIN GENERATED: needs -->
 **Needs:** To read, plan and run every step: the `sf` CLI or Python, and the repository files a step names (plugin or clone). Paths outside this folder: <https://github.com/bgaldino/rlm-base-dev/tree/main/> (the current release line).
+
+**Org needs:** run the queries in [org-needs.md](references/org-needs.md) before the first command.
 <!-- END GENERATED: needs -->
-
-<!-- BEGIN GENERATED: org needs -->
-**Org needs.** This skill's commands and scripts read, call or depend on each thing below, so check them before the first one runs. Each query is a read and runs with plain `sf data query` (no Tooling API flag).
-
-| Need | Query | When present | Where it comes from |
-|---|---|---|---|
-| the qb sample products | `SELECT Id FROM Product2 WHERE StockKeepingUnit = 'QB-DB'` | at least 1 row | Revenue Cloud Base Foundations: the qb sample data (`datasets/sfdmu/qb/en-US/qb-pcm`) |
-| the Apex helper and the flow that start the usage orchestration | `SELECT Name FROM ApexClass WHERE Name = 'RLM_UsageOrchestrationController'` and `SELECT ApiName, IsActive FROM FlowDefinitionView WHERE ApiName = 'RLM_OrchestrateUsageManagement'` | 1 row, and 1 row with `IsActive` true | Revenue Cloud Base Foundations: the optional tools bundle and the core metadata (`unpackaged/post_utils`, `force-app`) |
-
-Fewer rows than shown, or `IsActive` false: the need is not met. Say which need and where it comes from, and do not run the steps that use it until the person chooses. A query that fails: could not tell; say so, and do not count it as present. Unless a row says otherwise, the queries were measured as an admin user; as another user, treat an empty result as could not tell. A met need shows the thing exists, not that the skill will work.
-<!-- END GENERATED: org needs -->
 
 ## Quick Rules
 
@@ -91,9 +82,9 @@ Fewer rows than shown, or `IsActive` false: the need is not met. Say which need 
 - **DO NOT** present a Header Level write-off or credit-memo refund as verified:
   settlement, unapply and rule-based application were measured at Header Level,
   those two were not, and `cli verify` skips them there.
-- **DO NOT** copy org aliases, run ids, invoice numbers, or order numbers from
-  `CONTRACTS.md` / `docs/followups.md` into operator docs. Those files are
-  evidence notebooks; reusable docs should use placeholders or explicitly
+- **DO NOT** copy org aliases, run ids, or invoice or order numbers from
+  `CONTRACTS.md` / `scripts/txn_data_harness/docs/followups.md` into operator
+  docs. Those are evidence notebooks; reusable docs use placeholders or
   labeled example data.
 
 ## Entry Conditions
@@ -207,8 +198,8 @@ success line and `reached_stage` are not the check.
   length. This catches missing and wrong-status records; records a run made that are not in
   the manifest are not covered.
 - **Usage upload and `cli rate`.** Wait for: the rating flow (~15 minutes, org-wide); it is done
-  when `SELECT BatchJobDefinitionName, Status FROM BatchJob WHERE CreatedDate = TODAY AND Status NOT IN ('Completed','Failed','Canceled','CompletedWithFailures')`
-  returns no rows on two reads about 60 seconds apart with today's `BatchJob` count unchanged (`cli rate` only starts the
+  when `SELECT BatchJobDefinitionName, Status FROM BatchJob WHERE CreatedDate = LAST_N_DAYS:1 AND Status NOT IN ('Completed','Failed','Canceled','CompletedWithFailures')`
+  returns no rows on two reads about 60 seconds apart with the `BatchJob` count for those two days unchanged (`cli rate` only starts the
   chain, and between steps no job is briefly running; this is the double look in `rating_settled()` in
   `scripts/qb_usage.py`. Repeat the queries by hand: running `qb_usage.py orchestrate` would start a second chain).
   Give it about 30 minutes; rows still listed then are a failure. Any `BatchJob` in `Failed`, `Canceled` or

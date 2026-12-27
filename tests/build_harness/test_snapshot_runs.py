@@ -19,10 +19,12 @@ from scripts.build_harness.harness import scenario_runner
 from scripts.build_harness.harness.config import (
     BUILD_FLOW,
     CCI_FILE,
+    DEFAULT_SCENARIOS_FILE,
     ROOT,
     SNAPSHOT_DEFINITION_FILENAME,
     SNAPSHOT_FLOW,
     Step,
+    evaluate_when,
     load_cci,
     load_prepare_steps,
     prepare_scenario_project_root,
@@ -259,9 +261,38 @@ class TestRepairFlow:
         # The stamp must keep naming the commit the snapshot's org was built from.
         assert "stamp_git_commit" not in names
 
-    def test_no_step_sets_options(self, cci) -> None:
-        # The harness runs `cci task run <name>`, so options on a step would be dropped.
-        assert not [s for s in cci["flows"][SNAPSHOT_FLOW]["steps"].values() if "options" in s]
+    @pytest.mark.parametrize("flow", [SNAPSHOT_FLOW, BUILD_FLOW])
+    def test_no_step_sets_options(self, cci, flow) -> None:
+        with_options = [n for n, s in cci["flows"][flow]["steps"].items() if "options" in s]
+        assert not with_options, (
+            f"{flow} steps {with_options} set options. The harness and the TUI run each step as its own "
+            "`cci task|flow run <name>` command and refuse step options: put the task in a flow that sets them."
+        )
+
+    def test_recycle_bin_purge_is_skipped_on_a_persistent_org(self, cci) -> None:
+        # CumulusCI ignores `when` on a flow step, so the guard on this flow's own step is the only one.
+        [step] = cci["flows"]["purge_recycle_bin"]["steps"].values()
+        assert step["task"] == "empty_recycle_bin"
+        for scratch in (True, False):
+            assert evaluate_when(step["when"], {}, "org", org_is_scratch=scratch) is scratch
+
+    def test_a_wrapper_flow_is_not_one_the_harness_runs_itself(self, cci) -> None:
+        # purge_recycle_bin sets the option on its own step and the build runs the flow by name.
+        # Read as a list of top-level steps, that option would be lost, so the loader refuses it.
+        with pytest.raises(ValueError, match=r"purge_recycle_bin step 1 \(empty_recycle_bin\) sets options"):
+            load_prepare_steps(cci, "purge_recycle_bin")
+        for flow in (BUILD_FLOW, SNAPSHOT_FLOW):
+            assert load_prepare_steps(cci, flow)
+
+    def test_every_flow_the_harness_can_load_is_accepted(self, cci) -> None:
+        # Nothing else names a flow: run and resume pick one of these two, and the TUI takes the loader's default.
+        scenarios = json.loads(DEFAULT_SCENARIOS_FILE.read_text(encoding="utf-8"))["scenarios"]
+        assert not [s["scenario_id"] for s in scenarios if any("flow" in key.lower() for key in s)], (
+            "A scenario now names a flow: load that flow here too."
+        )
+        assert [harness._flow_for(None), harness._flow_for("Snap1")] == [BUILD_FLOW, SNAPSHOT_FLOW]
+        for steps in (load_prepare_steps(cci), load_prepare_steps(cci, BUILD_FLOW), load_prepare_steps(cci, SNAPSHOT_FLOW)):
+            assert steps
 
     def test_guards(self, cci) -> None:
         when = {step.target_name: step.when for step in load_prepare_steps(cci, SNAPSHOT_FLOW)}

@@ -2549,7 +2549,7 @@
         "RenewalPricingType": {
           "properties": "Create, Filter, Group, Nillable, Restricted picklist, Sort, Update",
           "description": "The price used when renewing a subscription. Its UI label is Pricing Type for Renewal. This field is available in API version 55.0 and later. This field is available when Revenue Cloud is enabled. Possible values are: • LastNegotiatedPrice • ListPrice",
-          "type": "double"
+          "type": "picklist"
         },
         "RenewalTerm": {
           "properties": "Create, Filter, Nillable, Sort, Update",

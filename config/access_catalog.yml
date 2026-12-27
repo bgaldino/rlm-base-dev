@@ -60,10 +60,14 @@ when_available:
       - ERIBasic
       - EventMonitoringPermSet
   - kind: permission_set
-    reason: On the org only once the Unified Promotions settings are on, and PromotionDesignerBasic needs a license that can have a single seat.
+    reason: On the org only once the Unified Promotions settings are on (RevPromotionsManagement needs enableGlobalPromotionsForRevenueCloud, which no scratch shape turns on), and PromotionDesignerBasic needs a license that can have a single seat.
     names:
       - PromotionDesignerBasic
       - RevPromotionsManagement
+  - kind: permission_set
+    reason: The sales rep user's set for running guided selling. It needs a seat of the Omnistudio license, and a build with no free seat leaves guided selling out for that user.
+    names:
+      - OmniStudioExecution
   - kind: permission_set
     reason: The template org's platform sets (set tso_member_permission_sets). A Trialforce template org has them; a standard scratch shape has a few.
     names:
@@ -263,6 +267,11 @@ sets:
       - RLM_PCM
       - RLM_PSL
       - RLM_USG
+  # With mfg_core on, for the build user. deploy_post_manufacturing_core deploys the group.
+  mfg_core_groups:
+    kind: group
+    names:
+      - RLM_MFG_scratch
   # With tso on. The agents flag assigns the same two groups (set agents_groups).
   tso_platform_groups:
     kind: group

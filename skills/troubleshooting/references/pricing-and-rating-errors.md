@@ -70,7 +70,7 @@ cci task run manage_decision_tables -o operation deactivate -o developer_names "
 
 **Cause:** Concurrent access to expression set version records.
 
-**Fix:** Automatic — both the CCI tasks and the `scripts/expression_sets/` toolkit
+**Fix:** Automatic — both the CCI tasks and the `skills/expression-sets/scripts/` toolkit
 retry their field-set PATCHes (`IsActive`, `ResourceInitializationType`) up to 4
 attempts, waiting 2, 4 and 6 seconds, whenever the error mentions
 `UNABLE_TO_LOCK_ROW`. If it still fails, wait and retry manually.
@@ -100,7 +100,7 @@ so edit Rank only after deactivating. Full account:
 ### Place refuses every quote: "We couldn't find the default pricing procedure."
 
 **Seen once:** after a `configure_revenue_settings` run failed (`ElementClickInterceptedException`, a spinner over the combobox), Place refused every quote with this message; a rerun of the task fixed it [Measured: 2026-11-29, 264, fresh scratch; one observation].
-**Fix:** rerun the task, and confirm quotes place before testing anything else ([`../../pricing-procedures/references/elements/price-propagation.md`](../../pricing-procedures/references/elements/price-propagation.md)).
+**Fix:** first [check for an org default promotions library](../../promotions/references/promotion-execution-and-side-panel.md#what-the-default-does-to-pricing-and-revenue-settings): with one set, saving this repo's default pricing procedure was refused and left the org with none [Measured: 2026-12-25, 264, one fresh Enterprise scratch build]. If none is set, rerun the task, and confirm quotes place before testing anything else ([`../../pricing-procedures/references/elements/price-propagation.md`](../../pricing-procedures/references/elements/price-propagation.md)).
 
 ### Prices look plausible, but a procedure change did not take effect
 

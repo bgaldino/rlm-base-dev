@@ -110,12 +110,15 @@ project:
     billing_portal: false     # Self-Service Billing Portal community
     billing_portal_deploy: true  # Deploy post_billing_portal site content (requires billing_portal)
     payments: true            # Payments
-    approvals: true           # Quote approvals (post_approvals): fields, flows, submit action, permission sets, the approval level steps in the default pricing procedure. Needs no other flag; its alert definitions load with qb
+    approvals: true           # Quote approvals (post_approvals): fields, flows, submit action, permission sets, the approval level steps in the default pricing procedure. Needs no other flag; its alert definitions load with qb or mfg
     tax: true                 # Tax engine
     quote_est_tax: false      # Estimated tax on quotes and orders; needs tax (turned on after the tax engine). Off: a price-lowering Sales Price Amendment fails with it on
     calmdelete: true          # CALM Delete
     collections: true        # Collections tier (post_collections: flows, quick actions, timelines, omniUiCard, queue; post_collections_case_flow; RLM_CollectionsUI permission set) + CollectionConsole UX. On by default; native CollectionsAndRecoveryPsl is always assigned.
     large_stx: false          # Large Sales Transaction
+    mfg_core: false           # Manufacturing core (post_manufacturing_settings, post_manufacturing_core, the flows in post_manufacturing): Sales Agreement settings, fields, Apex, flows and the permission set group for the build user. Needs constraints, and an org with the Manufacturing Cloud licenses (scratch shape ent-mfg). With ux on, the pages and the app get their manufacturing parts. No theme, logos or data (mfg loads the data). One flow adds sample obligations, three naming Badger as the party, to every new contract that has a source quote
+    mfg_rebates: false        # Manufacturing rebates (post_manufacturing_rebates): the rebate calculation job, the rebate field mappings, and one sample rebate program (datasets/sfdmu/mfg/en-US/mfg-rebates). Needs mfg_core and analytics. The program has no calculated rebates until a rebate journal exists and the job has run (create_test_rebate_journal). With ux on, the Quote and Sales Agreement pages get the rebates card, and there is a Rebates app
+    mfg_guidedselling: false  # Manufacturing guided selling (post_manufacturing_guidedselling, and mfg-guidedselling-products in datasets/sfdmu/mfg): eight questions, two scripts, and eight product fields that hold the answers each product fits. Needs guidedselling, mfg and index_and_search: guided selling reads the product fields only with product search on
 
     # ── Revenue Orchestration ──────────────────────────────────────────────────
     dro: true                 # Dynamic Revenue Orchestration
@@ -135,7 +138,7 @@ project:
     # ── AI & Analytics ─────────────────────────────────────────────────────────
     einstein: true            # Einstein AI
     agents: true              # Agentforce agents (RLM_Revenue_Quote_Management, RLM_Quoting_Assistant, RLM_Billing_Employee_Assistance, RLM_Approval_Agent). EXCLUDED_BUNDLES in tasks/rlm_agents_common.py omits an on-disk bundle that cannot compile from publish, activation and deactivation. RLM_Quoting_Assistant and RLM_Revenue_Quote_Management are excluded for now (todo 538, a platform publish defect).
-    analytics: true           # Enable CRM Analytics, and the QuantumBit brand's Analytics setting. The build user gets the Analytics license either way: two core permission set groups need it (262+: InsightsSetupSettings VF page removed; full CRM Analytics enablement now required via Getting Started page)
+    analytics: true           # Enable CRM Analytics and turn on Data Pipelines, which the usage summary jobs need. The build user gets the Analytics license either way: two core permission set groups need it (262+: InsightsSetupSettings VF page removed; full CRM Analytics enablement now required via Getting Started page)
 
     # ── Configurators & Tooling ────────────────────────────────────────────────
     docgen: true              # Document Generation
@@ -144,7 +147,7 @@ project:
     breconfig: false          # Business Rules Engine configuration
     utils: true               # Optional demo and admin tools (post_utils): account reset, usage upload and tables, decision table, expression set and search index tools, quick quote, renewal actions, quote-to-opportunity sync
     guidedselling: true      # Guided Selling
-    index_and_search: false   # Product search (needs qb): Index and Search and Partial Search on, Product Code and SKU searchable, before the build's index rebuild (step 27.4). Opt-in: products loaded or edited after it don't show in Product Discovery until the index is rebuilt, and the List Products API sorts only by Name and filters only with eq/in. Turning Index and Search back off in Setup may not stick.
+    index_and_search: false   # Product search (needs qb or mfg): Index and Search and Partial Search on, Product Code and SKU searchable, before the build's index rebuild (step 27.5). Opt-in: until the index is rebuilt, products loaded after it don't show in Product Discovery and edited ones are found by their old values, and the List Products API sorts only by Name and filters only with eq/in. Turning Index and Search back off in Setup may not stick.
     procedureplans: true      # Procedure Plans
     procedureplans_active: false  # Activate RLM_Quote_Pricing_Procedure_Plan after building it. Off: an active plan doubles price revision and truncates the waterfall (datasets/sfdmu/procedure-plans/README.md → Activation). PRM distributor pricing needs it on.
     asset_lifecycle_actions: false  # Asset lifecycle quick actions (post_asset_lifecycle_actions, needs quantumbit and utils; check_flag_rules stops a build with utils off, where its deploy would fail): Amend Assets on Opportunity, Add Filtered Assets on Quote, and a Renewal Quantity on Asset applied to renewal quotes. Opt-in: adds an Asset and a Quote field and an after-save Quote flow
@@ -154,7 +157,11 @@ project:
     # ── Data & UX ──────────────────────────────────────────────────────────────
     qb: true                  # QuantumBit data
     q3: false                 # Q3 data, loaded on top of the qb data. Its steps run only with qb on, and check_flag_rules stops a build with qb off
-    quantumbit: true          # QuantumBit brand: theme, logos, page layouts
+    mfg: false                # Manufacturing data (datasets/sfdmu/mfg): catalog, pricing, tax, billing, fulfillment, product images, the two constraint models (with constraints_data), and the manufacturing context mappings (with mfg_core). Alone or beside qb. With dro on it needs mfg_core, whose flows two of its fulfillment steps name
+    mfg_docgen: false         # Manufacturing document templates (post_manufacturing_docgen): a sales proposal for a quote and a price contract, both with the Badger logo. Needs docgen: both use its template library, and the proposal its data mappers. The names print from the records, so it does not need mfg
+    mfg_aaf: false            # Manufacturing account forecasting (post_manufacturing_aaf, and mfg-aaf in datasets/sfdmu/mfg): the forecast set RLM_MFG_CategoryForecastSet by product category and product, three forecast fields, the RLM_MFG_AAF permission set for the build user, and 200 sample forecast facts for the account Acme. With ux on, the Revenue Cloud app gets the Advanced Forecasts tab. Needs mfg and mfg_core
+    quantumbit: true          # QuantumBit brand: theme, logos, the demo setup guide on the Home page
+    badger: false             # Badger brand (post_badger): theme, logos, app header color. Turn quantumbit off with it: an org can have only one brand, and check_flag_rules stops a build with both on
     product_dataset: qb       # Default product dataset
     ux: true                  # Assemble and deploy dynamic UX (set false to skip prepare_ux entirely)
     sample_data: true         # Sample data
@@ -263,6 +270,17 @@ project:
       # Guided Selling permission sets deployed with unpackaged/post_guidedselling
       - RLM_Guided_Selling
 
+    ps_guidedselling_persona: &ps_guidedselling_persona
+      # What the salesrep persona needs to run guided selling: the platform's set, which needs an
+      # OmniStudioDesigner seat, and the seller set deployed with unpackaged/post_guidedselling_access.
+      # Assigned only by grant_guided_selling_access, together with that seat and the public group.
+      - OmniStudioExecution
+      - RLM_Guided_Selling_Seller
+
+    ps_mfg_guidedselling: &ps_mfg_guidedselling
+      # Deployed with unpackaged/post_manufacturing_guidedselling
+      - RLM_MFG_Guided_Selling
+
     ps_calmdelete: &ps_calmdelete
       # CALM Delete-specific permission sets
       - RLM_CALM_SObject_Access
@@ -307,6 +325,15 @@ project:
     ps_prm_pricing: &ps_prm_pricing
       # PRM pricing-specific permission sets
       - RLM_PRM_Pricing
+
+    ps_prm_pricing_persona: &ps_prm_pricing_persona
+      # The partner fields that creating a quote needs, for the salesrep persona. Not
+      # RLM_PRM_Pricing: prepare_personas step 18 says why.
+      - RLM_PRM_QuoteCreation
+
+    ps_mfg_aaf: &ps_mfg_aaf
+      # Manufacturing account forecasting permission sets
+      - RLM_MFG_AAF
 
 #-----------------#
 # DECISION TABLES #
@@ -389,7 +416,7 @@ project:
 
     dt_dro_decision_tables: &dt_dro_decision_tables
       # DRO fallout and jeopardy lookups; created by enable_dro_fallout_jeopardy, refreshed after the
-      # qb-dro / q3-dro rules load (the tables read FulfillmentFalloutRule and FulfillmentStepJeopardyRule)
+      # qb-dro / q3-dro / mfg-dro rules load (the tables read FulfillmentFalloutRule and FulfillmentStepJeopardyRule)
       - FulfillmentFalloutRules
       - Fulfillment_Step_Jeopardy_Rule_Decision_Table
 
@@ -518,6 +545,8 @@ project:
     quantumbit_rates_dataset: &quantumbit_rates_dataset "datasets/sfdmu/qb/en-US/qb-rates"                           # QuantumBit rates data
     server2_constraints_data_dir: &server2_constraints_data_dir "datasets/constraints/qb/Server2"  # Server2 CML constraint model data (CSVs + blob)
     quantumbit_bundle_constraints_data_dir: &quantumbit_bundle_constraints_data_dir "datasets/constraints/qb/QuantumBitBundle"  # QuantumBitBundle combined CML constraint model (LineItem-primary)
+    generator_set_constraints_data_dir: &generator_set_constraints_data_dir "datasets/constraints/mfg/genSet"  # Manufacturing generator set and switchgear constraint model
+    fuel_cell_constraints_data_dir: &fuel_cell_constraints_data_dir "datasets/constraints/mfg/fuelCell"  # Manufacturing fuel cell constraint model
     quantumbit_price_revision_dataset: &quantumbit_price_revision_dataset "datasets/sfdmu/qb/en-US/qb-price-revision"   # QuantumBit CPI index rates + price revision policies
     quantumbit_transactionprocessingtypes_dataset: &quantumbit_transactionprocessingtypes_dataset "datasets/sfdmu/qb/en-US/qb-transactionprocessingtypes" # QuantumBit transaction processing types
     quantumbit_guidedselling_products_dataset: &quantumbit_guidedselling_products_dataset "datasets/sfdmu/qb/en-US/qb-guidedselling-products"   # QuantumBit guided selling Product2 field values
@@ -531,6 +560,15 @@ project:
     prm_pricing_procedure_plan_overlay: &prm_pricing_procedure_plan_overlay "datasets/procedure_plan_overlays/prm_pricing.json" # PRM pricing Procedure Plan overlay
     core_pricing_recipe_table_mappings: &core_pricing_recipe_table_mappings "datasets/tooling/PricingRecipeTableMappings/core_ngp_default.json" # Core pricing recipe table mapping payload
     prm_pricing_recipe_table_mappings: &prm_pricing_recipe_table_mappings "datasets/tooling/PricingRecipeTableMappings/prm_ngp_default.json" # PRM pricing recipe table mapping payload
+
+    mfg_pcm_dataset: &mfg_pcm_dataset "datasets/sfdmu/mfg/en-US/mfg-pcm"                                             # Manufacturing product catalog data
+    mfg_pricing_dataset: &mfg_pricing_dataset "datasets/sfdmu/mfg/en-US/mfg-pricing"                                 # Manufacturing pricing data
+    mfg_tax_dataset: &mfg_tax_dataset "datasets/sfdmu/mfg/en-US/mfg-tax"                                             # Manufacturing tax data
+    mfg_billing_dataset: &mfg_billing_dataset "datasets/sfdmu/mfg/en-US/mfg-billing"                                 # Manufacturing billing data; also holds its SequencePolicies.json
+    mfg_dro_dataset: &mfg_dro_dataset "datasets/sfdmu/mfg/en-US/mfg-dro"                                             # Manufacturing DRO data
+    mfg_aaf_dataset: &mfg_aaf_dataset "datasets/sfdmu/mfg/en-US/mfg-aaf"                                             # Manufacturing account forecast data
+    mfg_rebates_dataset: &mfg_rebates_dataset "datasets/sfdmu/mfg/en-US/mfg-rebates"                                 # Manufacturing rebate program data
+    mfg_guidedselling_products_dataset: &mfg_guidedselling_products_dataset "datasets/sfdmu/mfg/en-US/mfg-guidedselling-products"   # Manufacturing guided selling Product2 field values
 
     q3_pcm_dataset: &q3_pcm_dataset "datasets/sfdmu/q3/en-US/q3-pcm"                                                 # Q3 product catalog data (split from former q3-multicurrency)
     q3_pricing_dataset: &q3_pricing_dataset "datasets/sfdmu/q3/en-US/q3-pricing"                                     # Q3 pricing data (split from former q3-multicurrency)
@@ -753,6 +791,21 @@ tasks:
     options:
       developer_name: *sales_transaction_context_name
       plan_file: datasets/context_plans/Approvals/manifest.json
+      translate_plan: true
+      deactivate_before: false
+      activate: true
+      verify: true
+
+  apply_context_mfg:
+    group: Revenue Lifecycle Management
+    description: >
+      Adds the manufacturing attributes and mappings (covered asset, sales agreement, engine status and
+      contract fields) to RLM_SalesTransactionContext, using an additive Context Service plan. Run it after the
+      build user holds RLM_MFG_scratch (prepare_manufacturing step 4): a field that user cannot see is not bound.
+    class_path: tasks.rlm_context_service.ManageContextDefinition
+    options:
+      developer_name: *sales_transaction_context_name
+      plan_file: datasets/context_plans/mfg/manifest.json
       translate_plan: true
       deactivate_before: false
       activate: true
@@ -1036,23 +1089,33 @@ tasks:
     description: >
       Deploy QuantumBit Metadata (unpackaged/post_quantumbit): the themes, branding sets and
       brand images, and the QuantumBit flow and permission sets. Not for an
-      org that has the placeholder logos (deploy_post_brand_placeholders): a content asset deployed
-      again under the same name keeps its first image. The brand's CRM Analytics setting
-      (deploy_quantumbit_analytics_settings), the credentials and DRO integration providers
+      org that has the Badger brand (deploy_post_badger) or the placeholder logos
+      (deploy_post_brand_placeholders): a content asset deployed again under the same name keeps
+      its first image. The credentials and DRO integration providers
       (deploy_post_integrations) and the qb product images (deploy_post_qb_images) deploy separately.
     class_path: cumulusci.tasks.salesforce.Deploy
     options:
       path: unpackaged/post_quantumbit
 
-  deploy_quantumbit_analytics_settings:
+  deploy_post_badger:
     group: Revenue Lifecycle Management
     description: >
-      Deploy the CRM Analytics setting the QuantumBit brand turns on
-      (unpackaged/post_quantumbit_analytics). Apart from deploy_quantumbit so that a build with
-      the analytics flag off leaves it out.
+      Deploy the Badger brand (unpackaged/post_badger): the theme and its branding set, the logos,
+      and the setting that makes the theme active. Not for an org that has the QuantumBit bundle
+      (deploy_quantumbit) or the placeholder logos (deploy_post_brand_placeholders): a content asset
+      deployed again under the same name keeps its first image.
     class_path: cumulusci.tasks.salesforce.Deploy
     options:
-      path: unpackaged/post_quantumbit_analytics
+      path: unpackaged/post_badger
+
+  deploy_post_analytics_settings:
+    group: Revenue Lifecycle Management
+    description: >
+      Turn on Data Pipelines (sonicEnabled in unpackaged/post_analytics_settings). Without it the
+      org refuses the usage summary jobs.
+    class_path: cumulusci.tasks.salesforce.Deploy
+    options:
+      path: unpackaged/post_analytics_settings
 
   deploy_post_brand_placeholders:
     group: Revenue Lifecycle Management
@@ -1073,6 +1136,15 @@ tasks:
     class_path: cumulusci.tasks.salesforce.Deploy
     options:
       path: unpackaged/post_qb_images
+
+  deploy_post_mfg_images:
+    group: Revenue Lifecycle Management
+    description: >
+      Deploy the product images the manufacturing product data names (unpackaged/post_mfg_images): static
+      resources that Product2.DisplayUrl points at. Run before insert_mfg_pcm_data.
+    class_path: cumulusci.tasks.salesforce.Deploy
+    options:
+      path: unpackaged/post_mfg_images
 
   deploy_post_integrations:
     group: Revenue Lifecycle Management
@@ -1105,7 +1177,7 @@ tasks:
       placeholder_email: rlm-network-sender@example.com
       flag: quote_est_tax,tax
       # The grants name fields that exist only once estimated tax is on, which prepare_tax
-      # step 5 can leave off (no active tax policy): grant them only if they're there.
+      # step 6 can leave off (no active tax policy): grant them only if they're there.
       require_on: SELECT COUNT() FROM FieldDefinition WHERE EntityDefinition.QualifiedApiName = 'Quote' AND QualifiedApiName = 'TotalPriceWithTax'
       fragments:
         - path: permissionsets/RLM_Partner_Community_User_Perm_Set.permissionset
@@ -1395,7 +1467,7 @@ tasks:
 
   deploy_post_prm_pricing_permissionsets:
     group: Revenue Lifecycle Management
-    description: Deploy PRM pricing permission sets (RLM_PRM_Pricing) from unpackaged/post_prm_pricing/permissionsets.
+    description: Deploy PRM pricing permission sets (RLM_PRM_Pricing, RLM_PRM_QuoteCreation) from unpackaged/post_prm_pricing/permissionsets.
     class_path: cumulusci.tasks.salesforce.Deploy
     options:
       path: unpackaged/post_prm_pricing/permissionsets
@@ -1464,6 +1536,22 @@ tasks:
     options:
       api_names:
         - RLM_Sales_Representative
+      user_alias: salesrep
+
+  grant_guided_selling_access:
+    group: Revenue Lifecycle Management
+    description: >
+      Give the sales-rep-user persona all that guided selling needs, or nothing: an OmniStudioDesigner
+      license seat, the OmniStudioExecution and RLM_Guided_Selling_Seller permission sets, and membership of
+      the public group RLM_Guided_Selling_Sellers. When the org has no free seat, or lacks the license or
+      OmniStudioExecution, it logs a warning that names what is missing, assigns nothing and passes; a user who
+      already had some of the four keeps them. Reads every assignment back.
+      Safe to run again; use -o user_alias to give it to other users.
+    class_path: tasks.rlm_guided_selling_access.GrantGuidedSellingAccess
+    options:
+      api_names: *ps_guidedselling_persona
+      license: OmniStudioDesigner
+      public_group: RLM_Guided_Selling_Sellers
       user_alias: salesrep
 
   deploy_post_approvals:
@@ -1541,7 +1629,7 @@ tasks:
   fix_document_template_binaries:
     group: Revenue Lifecycle Management
     description: >
-      Uploads the repo .dt binary for each RLM_ template as a new ContentVersion of its
+      Uploads the repo .dt binary for each template in templates_dir as a new ContentVersion of its
       ContentDocument, unless the latest ContentVersion already has the same MD5 checksum.
       After an upload it reads the latest checksum back. Fails before any org query when the
       templates folder is missing or holds no .dt file. Otherwise fails, after processing the
@@ -1549,7 +1637,7 @@ tasks:
       library, or an upload whose checksum does not read back. A guard for a batch metadata
       deploy seen in or before March 2026 that left templates with the wrong binary (cause
       not isolated; the repo's own RLM_QuoteProposal_1.dt was also once wrong); a 264.15.6
-      deploy keeps each binary. Run after deploy_post_docgen + activate_docgen_templates.
+      deploy keeps each binary. Run after the templates are deployed, before or after activation.
     class_path: tasks.rlm_docgen.FixDocumentTemplateBinaries
 
   enable_change_data_capture:
@@ -1804,6 +1892,24 @@ tasks:
     class_path: cumulusci.tasks.salesforce.Deploy
     options:
       path: unpackaged/post_guidedselling
+
+  deploy_post_guidedselling_access:
+    group: Revenue Lifecycle Management
+    description: >
+      Deploy what gives sellers access to guided selling (unpackaged/post_guidedselling_access): a public group, two
+      sharing rules and a permission set. Run after deploy_post_guidedselling, then run grant_guided_selling_access for each seller.
+    class_path: cumulusci.tasks.salesforce.Deploy
+    options:
+      path: unpackaged/post_guidedselling_access
+
+  deploy_post_manufacturing_guidedselling:
+    group: Revenue Lifecycle Management
+    description: >
+      Deploy the manufacturing guided selling questions, scripts, product fields and permission set
+      (unpackaged/post_manufacturing_guidedselling). Run after deploy_post_guidedselling: both scripts embed the integration script that it deploys.
+    class_path: cumulusci.tasks.salesforce.Deploy
+    options:
+      path: unpackaged/post_manufacturing_guidedselling
 
   assemble_and_deploy_ux:
     group: UX Personalization
@@ -2179,6 +2285,24 @@ tasks:
     options:
       pathtoexportjson: *q3_pricing_dataset
 
+  insert_mfg_pcm_data:
+    group: Revenue Lifecycle Management
+    description: Insert manufacturing product catalog data (mfg-pcm)
+    class_path: tasks.rlm_sfdmu.LoadSFDMUData
+    options:
+      pathtoexportjson: *mfg_pcm_dataset
+      # Expected rejection, same as insert_quantumbit_pcm_data: the platform already has the plan's
+      # one ProrationPolicy, and that object can only be created.
+      ignore_row_errors_for:
+        ProrationPolicy: "duplicate value found"
+
+  insert_mfg_pricing_data:
+    group: Revenue Lifecycle Management
+    description: Insert manufacturing pricing data (mfg-pricing; run insert_mfg_pcm_data first)
+    class_path: tasks.rlm_sfdmu.LoadSFDMUData
+    options:
+      pathtoexportjson: *mfg_pricing_dataset
+
   insert_quantumbit_prm_data:
     group: Revenue Lifecycle Management
     description: >
@@ -2255,6 +2379,53 @@ tasks:
     options:
       pathtoexportjson: *q3_dro_dataset
 
+  insert_mfg_dro_data:
+    group: Revenue Lifecycle Management
+    description: >
+      Insert manufacturing DRO data (mfg-dro; AssignedTo resolved from target org). Run after
+      insert_mfg_pcm_data and deploy_post_manufacturing_flows: two of its steps name flows that ship there.
+    class_path: tasks.rlm_sfdmu.LoadSFDMUData
+    options:
+      pathtoexportjson: *mfg_dro_dataset
+      dynamic_assigned_to_user: true
+
+  insert_mfg_aaf_data:
+    group: Revenue Lifecycle Management
+    description: >
+      Insert the manufacturing account forecast data (mfg-aaf), then read back the account, the
+      forecast partner and the facts and compare every value sent with the org. Run after
+      insert_mfg_pcm_data and the deploy_post_manufacturing_aaf_* tasks. Moves the facts' quarters so that the last one with
+      orders is the org's current quarter, or keeps the quarters they have when the org already holds them;
+      last_orders_quarter picks another for a first load. Stops before loading anything when the org lacks a
+      product, category, forecast set or fiscal period that the data names, or has two accounts named Acme or two
+      forecast partners named Acme Forecast.
+    class_path: tasks.rlm_aaf_load.LoadAAFData
+    options:
+      pathtoexportjson: *mfg_aaf_dataset
+
+  insert_mfg_guidedselling_products_data:
+    group: Revenue Lifecycle Management
+    description: >
+      Set the manufacturing guided selling fields on 27 products (mfg-guidedselling-products). Run after
+      insert_mfg_pcm_data and deploy_post_manufacturing_guidedselling, as a user with RLM_MFG_Guided_Selling.
+      On an org that has a search index, run rebuild_search_index after it.
+    class_path: tasks.rlm_sfdmu.LoadSFDMUData
+    options:
+      pathtoexportjson: *mfg_guidedselling_products_dataset
+
+  insert_mfg_rebates_data:
+    group: Revenue Lifecycle Management
+    description: >
+      Insert manufacturing rebate data (mfg-rebates): one program with its member, payout periods, rebate type
+      and tiers. Run after deploy_post_manufacturing_rebates. Stops before loading anything when the org lacks the
+      calculation job that the rebate type names, or has two accounts named Acme or two programs of the plan's
+      name. Then compares each record with the org: every column that the plan's queries name, and the records it
+      looks up, except the member's ship-to account, the type's unit of measure and the tier's product, which are blank in
+      the plan. It loads no transaction journals; see create_test_rebate_journal.
+    class_path: tasks.rlm_rebates_load.LoadRebatesData
+    options:
+      pathtoexportjson: *mfg_rebates_dataset
+
   insert_tax_data:
     group: Revenue Lifecycle Management
     description: Insert QuantumBit Tax Data
@@ -2269,9 +2440,18 @@ tasks:
     options:
       pathtoexportjson: *q3_tax_dataset
 
+  insert_mfg_tax_data:
+    group: Revenue Lifecycle Management
+    description: Insert manufacturing tax data (mfg-tax; run create_tax_engine and insert_mfg_pcm_data first)
+    class_path: tasks.rlm_sfdmu.LoadSFDMUData
+    options:
+      pathtoexportjson: *mfg_tax_dataset
+
   insert_billing_data:
     group: Revenue Lifecycle Management
-    description: Insert QuantumBit Billing Data
+    description: >
+      Insert QuantumBit Billing Data. Run activate_ledger_rule_filters after it: every load sets the
+      filtered ledger rules Inactive.
     class_path: tasks.rlm_sfdmu.LoadSFDMUData
     options:
       pathtoexportjson: *quantumbit_billing_dataset
@@ -2284,6 +2464,14 @@ tasks:
     options:
       pathtoexportjson: *q3_billing_dataset
 
+  insert_mfg_billing_data:
+    group: Revenue Lifecycle Management
+    description: >
+      Insert manufacturing billing data (mfg-billing; run insert_mfg_tax_data first). Run
+      activate_ledger_rule_filters after it: every load sets the filtered ledger rules Inactive, qb's included.
+    class_path: tasks.rlm_sfdmu.LoadSFDMUData
+    options:
+      pathtoexportjson: *mfg_billing_dataset
 
   insert_qb_rating_data:
     group: Revenue Lifecycle Management
@@ -2392,6 +2580,94 @@ tasks:
     class_path: tasks.rlm_deactivate_changed_decision_tables.DeactivateChangedDecisionTables
     options:
       path: unpackaged/pre/5_decisiontables
+
+  deploy_post_manufacturing_settings:
+    group: Revenue Lifecycle Management
+    description: Turn on Manufacturing, Sales Agreements with Revenue Management, and Rebates (unpackaged/post_manufacturing_settings) before deploy_post_manufacturing_core; the Sales Agreement objects exist only once the settings are on
+    class_path: cumulusci.tasks.salesforce.Deploy
+    options:
+      path: unpackaged/post_manufacturing_settings
+
+  deploy_post_manufacturing_core:
+    group: Revenue Lifecycle Management
+    description: Deploy the manufacturing fields, Apex, Sales Agreement setting, permission set (RLM_MFG_RCA) and permission set group (RLM_MFG_scratch) from unpackaged/post_manufacturing_core
+    class_path: cumulusci.tasks.salesforce.Deploy
+    options:
+      path: unpackaged/post_manufacturing_core
+
+  deploy_post_manufacturing_flows:
+    group: Revenue Lifecycle Management
+    description: Deploy the manufacturing flows and quick actions (unpackaged/post_manufacturing/flows_and_actions) after deploy_post_manufacturing_core, whose Apex and fields they use. The deploying user must already hold the permission set group RLM_MFG_scratch, or the org refuses the two flows that write Sales Agreements
+    class_path: cumulusci.tasks.salesforce.Deploy
+    options:
+      path: unpackaged/post_manufacturing/flows_and_actions
+
+  deploy_post_manufacturing_docgen:
+    group: Revenue Lifecycle Management
+    description: Deploy the manufacturing document templates and the price contract's data mappers (unpackaged/post_manufacturing_docgen) after deploy_post_docgen, whose data mappers the proposal uses. The templates arrive in Draft; run activate_mfg_docgen_templates after it
+    class_path: cumulusci.tasks.salesforce.Deploy
+    options:
+      path: unpackaged/post_manufacturing_docgen
+
+  activate_mfg_docgen_templates:
+    group: Revenue Lifecycle Management
+    description: Activate the latest version of the two manufacturing DocumentTemplates (RLM_MFG_Sales_Proposal_Document, RLM_MFG_Price_Contract). Fails when either is missing. activate_docgen_templates matches both names too, but passes when one is missing
+    class_path: cumulusci.tasks.apex.anon.AnonymousApexTask
+    options:
+      path: scripts/apex/activateMfgDocgenTemplates.apex
+
+  deploy_post_manufacturing_aaf_fields:
+    group: Revenue Lifecycle Management
+    description: Deploy the three custom fields on Advanced Account Forecast Fact and the label of the forecast partner object (unpackaged/post_manufacturing_aaf/fields). Needs Advanced Account Forecasting on, which deploy_post_manufacturing_settings does
+    class_path: cumulusci.tasks.salesforce.Deploy
+    options:
+      path: unpackaged/post_manufacturing_aaf/fields
+
+  deploy_post_manufacturing_aaf_permissions:
+    group: Revenue Lifecycle Management
+    description: Deploy the permission set RLM_MFG_AAF (unpackaged/post_manufacturing_aaf/permissions) after deploy_post_manufacturing_aaf_fields. Assign it before loading the forecast data
+    class_path: cumulusci.tasks.salesforce.Deploy
+    options:
+      path: unpackaged/post_manufacturing_aaf/permissions
+
+  deploy_post_manufacturing_aaf_dim_source:
+    group: Revenue Lifecycle Management
+    description: Deploy the forecast dimension source RLM_MFG_Category (unpackaged/post_manufacturing_aaf/dim_source) after deploy_post_manufacturing_aaf_fields and before the forecast set that names it
+    class_path: cumulusci.tasks.salesforce.Deploy
+    options:
+      path: unpackaged/post_manufacturing_aaf/dim_source
+
+  deploy_post_manufacturing_aaf_forecast_set:
+    group: Revenue Lifecycle Management
+    description: Deploy the active forecast set RLM_MFG_CategoryForecastSet (unpackaged/post_manufacturing_aaf/forecast_set) after deploy_post_manufacturing_aaf_dim_source
+    class_path: cumulusci.tasks.salesforce.Deploy
+    options:
+      path: unpackaged/post_manufacturing_aaf/forecast_set
+
+  deploy_post_manufacturing_rebates:
+    group: Revenue Lifecycle Management
+    description: >
+      Deploy the rebate field mappings, then the rebate calculation job (unpackaged/post_manufacturing_rebates).
+      Leaves a job that is on the org as it is, with a warning when it differs from the file or is Inactive. To replace it,
+      run this task with -o replace_when_different true: that deactivates an Active job for a moment, and if it fails or
+      is interrupted, puts the org's own back and says what the org holds.
+      Run after deploy_post_manufacturing_settings turns Rebates on; the running user needs
+      RLM_MFG_scratch.
+    class_path: tasks.rlm_dpe_definition.DeployDpeBundle
+    options:
+      path: unpackaged/post_manufacturing_rebates
+      replace_when_different: false
+
+  create_test_rebate_journal:
+    group: Revenue Lifecycle Management
+    description: >
+      Test data, in no flow: add one rebate journal (10 units, 1,000 USD, dated now) for the member of the
+      sample program Global Incentive Program. Each run adds a journal. Needs insert_mfg_rebates_data, loaded with
+      the calculation job on the org. It does
+      not start the calculation job; unpackaged/post_manufacturing_rebates/README.md has that command.
+    class_path: tasks.rlm_apex_file.FileBasedAnonymousApexTask
+    options:
+      path: scripts/apex/createTestRebateJournal.apex
 
   deactivate_changed_post_prm_pricing_decision_tables:
     group: Revenue Lifecycle Management
@@ -2620,7 +2896,7 @@ tasks:
 
   configure_product_discovery_settings:
     group: Revenue Lifecycle Management
-    description: "Set the Default Catalog in Product Discovery Settings to 'QuantumBit Software' (Robot test), and turn on any optional toggle whose option is true (all off by default). Must run after QB product catalog data is loaded. Only relevant when qb=true."
+    description: "Set the Default Catalog in Product Discovery Settings to 'QuantumBit Software' (Robot test), and turn on any optional toggle whose option is true (all off by default). default_catalog names another one; prepare_pricing_discovery passes 'Badger Equipment' for the manufacturing data. Run it after the data that holds the catalog."
     class_path: tasks.rlm_configure_product_discovery_settings.ConfigureProductDiscoverySettings
     options:
       suite: robot/rlm-base/tests/setup/configure_product_discovery_settings.robot
@@ -2673,9 +2949,14 @@ tasks:
     options:
       path: scripts/apex/seedLargeDealBillingTreatment.apex
 
+  seed_large_stx_favorites:
+    group: Revenue Lifecycle Management
+    description: Write the large_stx Favorite recipes (RLM_Favorite) from config/large_stx_favorites.json, resolved to the org's Standard Price Book entries, and read each back; unchanged records are left alone, and a missing product stops it with its name
+    class_path: tasks.rlm_large_stx_favorites.SeedLargeStxFavorites
+
   create_sequence_policies:
     group: Revenue Lifecycle Management
-    description: Create SequencePolicy and SeqPolicySelectionCondition records via the Connect API from qb-billing SequencePolicies.json; skips policy names that exist
+    description: Create SequencePolicy and SeqPolicySelectionCondition records via the Connect API from the SequencePolicies.json of qb-billing, or of the plan plan_dir names; skips policy names that exist
     class_path: tasks.rlm_billing.CreateSequencePolicies
 
   create_invoice_schedulers:
@@ -2750,10 +3031,12 @@ tasks:
   update_currency_rates_csv:
     group: Data Management - Currency
     description: >
-      Fetch live USD exchange rates from ExchangeRate-API (open.er-api.com, no auth required) and update
-      CurrencyType.csv in the qb-pricing SFDMU plan. Commit the result so future scratch
-      org builds use current rates. Use iso_codes to restrict (e.g. 'EUR,GBP').
-      Use dry_run true to preview without writing.
+      Fetch live USD exchange rates from ExchangeRate-API (open.er-api.com, no auth required) into the
+      CurrencyType.csv of the qb, q3 and mfg pricing plans, and recalculate every converted price, cost,
+      adjustment and usage rate in the plans. Writes every file or none, adds no row to q3 or mfg, and
+      never touches the Japanese set or an org. Commit the result so future scratch org builds use
+      current rates. Use iso_codes to restrict (e.g. 'EUR,GBP'), dry_run true to preview, fetch false to
+      recalculate from the rates already in the files.
     class_path: tasks.rlm_currency.UpdateCurrencyRatesCsv
 
   update_currency_rates:
@@ -2761,6 +3044,8 @@ tasks:
     description: >
       Fetch live USD exchange rates from ExchangeRate-API (open.er-api.com, no auth required) and patch
       CurrencyType.ConversionRate for all active non-corporate currencies in a running org.
+      Prices, costs and usage rates in the org do not follow; how to bring them in line is in
+      skills/pricing-wiring/references/multicurrency-build.md.
       Use iso_codes to restrict (e.g. 'EUR,GBP'). Use dry_run true to preview without updating.
     class_path: tasks.rlm_currency.UpdateCurrencyRates
 
@@ -2825,6 +3110,22 @@ tasks:
     options:
       path: scripts/apex/checkDecisionTableFreshness.apex
 
+  activate_ledger_rule_filters:
+    group: Revenue Lifecycle Management
+    description: >
+      Give the six filtered ledger rules of the billing plan (qb-billing or mfg-billing) their filter rows and
+      set them Active, so subscriptions credit 2200, recurring services 2210 and other services 4200 instead
+      of 4100. Run it after every load of either plan: the load sets these rules Inactive, and until this runs
+      their lines post to 4100. It adds only missing rows, deletes nothing, and sets three superseded rules Inactive
+      where lines would post twice or to the wrong account, naming each. After writing it reads the rules back
+      and fails if the org does not hold what it intended. A rule that is missing, or has another priority or
+      other filter rows, is reported and left alone, and the run still succeeds. Safe to run again. Changes
+      nothing when RLM_Ledger_Class__c is not in the org: it fails, or with param1 check only warns. Pass
+      -o param1 check to report and write nothing, or -o param1 check,strict to also fail when a rule is not ready.
+    class_path: tasks.rlm_ledger_rules.ActivateLedgerRuleFilters
+    options:
+      path: scripts/apex/activateLedgerRuleFilters.apex
+
   verify_quote_to_cash:
     group: Revenue Lifecycle Management
     description: >
@@ -2840,7 +3141,7 @@ tasks:
 
   validate_billing_structure:
     group: Revenue Lifecycle Management
-    description: Validate that every BillingTreatment has BillingPolicyId set. Run after data load to verify structure before activation.
+    description: Fail and name every BillingTreatment that has no BillingPolicyId. prepare_billing runs it before activate_billing_records; run it yourself after a load by hand.
     class_path: cumulusci.tasks.apex.anon.AnonymousApexTask
     options:
       path: scripts/apex/validateBillingStructure.apex
@@ -3131,6 +3432,13 @@ tasks:
     options:
       pathtoexportjson: *quantumbit_tax_dataset
 
+  extract_mfg_aaf_data:
+    group: Data Management - Extract
+    description: "Extract mfg-aaf (manufacturing account forecast) from org to CSV. Output in datasets/sfdmu/extractions/mfg-aaf/<timestamp>. Runs post-process by default. Fails when there are no facts or one comes back without its category code."
+    class_path: tasks.rlm_aaf_load.ExtractAAFData
+    options:
+      pathtoexportjson: *mfg_aaf_dataset
+
   # Q3 extract tasks: post-process auto-aligns output to the qb/en-US sibling schema and
   # backfills cross-object code keys from the source org. Pass --sourceusername to pick the org.
   # An extract does not filter by data set. A build with q3 on holds the qb records too, so keep
@@ -3310,7 +3618,7 @@ tasks:
 
   test_qb_billing_idempotency:
     group: Data Management - Idempotency
-    description: "Idempotency test for qb-billing. Runs the 3-pass plan twice from source CSVs and asserts no record count increase. Extraction roundtrip is not used — Pass 2/3 filter on Status = 'Draft' so extracted CSVs would be empty after activation, breaking re-import."
+    description: "Idempotency test for qb-billing. Runs the 4-pass plan twice from source CSVs and asserts no record count increase. Extraction roundtrip is not used — Passes 2 to 4 filter on Status = 'Draft' so extracted CSVs would be empty after activation, breaking re-import. The loads set the filtered ledger rules Inactive: run activate_ledger_rule_filters afterwards."
     class_path: tasks.rlm_sfdmu.TestSFDMUIdempotency
     options:
       pathtoexportjson: *quantumbit_billing_dataset
@@ -3400,6 +3708,88 @@ tasks:
       pathtoexportjson: *q3_billing_dataset
       use_extraction_roundtrip: false
 
+  # Manufacturing idempotency tests: load each plan twice from source CSVs, assert no record-count increase. Run them on an
+  # org that holds the manufacturing data. Roundtrip is off: only mfg-aaf has an extract task, and its test, a task of its own
+  # that also compares Ids, quarters and values, does not use it.
+  test_mfg_pcm_idempotency:
+    group: Data Management - Idempotency
+    description: Idempotency test for mfg-pcm (manufacturing product catalog). Loads twice from source, asserts no new records.
+    class_path: tasks.rlm_sfdmu.TestSFDMUIdempotency
+    options:
+      pathtoexportjson: *mfg_pcm_dataset
+      # Expected rejection (ProrationPolicy is create-only), as on insert_mfg_pcm_data. See test_q3_pcm_idempotency.
+      ignore_row_errors_for:
+        ProrationPolicy: "duplicate value found"
+      use_extraction_roundtrip: false
+
+  test_mfg_pricing_idempotency:
+    group: Data Management - Idempotency
+    description: Idempotency test for mfg-pricing (needs mfg-pcm loaded). Loads twice from source, asserts no new records.
+    class_path: tasks.rlm_sfdmu.TestSFDMUIdempotency
+    options:
+      pathtoexportjson: *mfg_pricing_dataset
+      use_extraction_roundtrip: false
+
+  test_mfg_tax_idempotency:
+    group: Data Management - Idempotency
+    description: Idempotency test for mfg-tax (needs mfg-pcm loaded and the tax engine from create_tax_engine). Loads twice from source, asserts no new records.
+    class_path: tasks.rlm_sfdmu.TestSFDMUIdempotency
+    options:
+      pathtoexportjson: *mfg_tax_dataset
+      use_extraction_roundtrip: false
+
+  test_mfg_billing_idempotency:
+    group: Data Management - Idempotency
+    description: >
+      Idempotency test for mfg-billing (needs mfg-tax loaded). Loads twice from source, asserts no new records. The loads set the
+      filtered ledger rules Inactive, qb's included: run activate_ledger_rule_filters afterwards (run_mfg_idempotency_tests does).
+    class_path: tasks.rlm_sfdmu.TestSFDMUIdempotency
+    options:
+      pathtoexportjson: *mfg_billing_dataset
+      use_extraction_roundtrip: false
+
+  test_mfg_dro_idempotency:
+    group: Data Management - Idempotency
+    description: >
+      Idempotency test for mfg-dro (AssignedTo resolved from target org, as insert_mfg_dro_data does). Needs mfg-pcm
+      loaded and deploy_post_manufacturing_flows. Loads twice from source, asserts no new records.
+    class_path: tasks.rlm_sfdmu.TestSFDMUIdempotency
+    options:
+      pathtoexportjson: *mfg_dro_dataset
+      use_extraction_roundtrip: false
+      dynamic_assigned_to_user: true
+
+  test_mfg_rebates_idempotency:
+    group: Data Management - Idempotency
+    description: >
+      Idempotency test for mfg-rebates. Run insert_mfg_rebates_data first: this test does not make that task's checks
+      before the load (the calculation job, two accounts or programs of one name). Loads twice from source, asserts no new records.
+    class_path: tasks.rlm_sfdmu.TestSFDMUIdempotency
+    options:
+      pathtoexportjson: *mfg_rebates_dataset
+      use_extraction_roundtrip: false
+
+  test_mfg_guidedselling_products_idempotency:
+    group: Data Management - Idempotency
+    description: >
+      Idempotency test for mfg-guidedselling-products (Product2 guided selling field updates). Needs mfg-pcm loaded,
+      deploy_post_manufacturing_guidedselling, and a user with RLM_MFG_Guided_Selling. The plan only updates products, so
+      no load can add one: the test fails when a load is refused or a row is rejected.
+    class_path: tasks.rlm_sfdmu.TestSFDMUIdempotency
+    options:
+      pathtoexportjson: *mfg_guidedselling_products_dataset
+      use_extraction_roundtrip: false
+
+  test_mfg_aaf_idempotency:
+    group: Data Management - Idempotency
+    description: >
+      Idempotency test for mfg-aaf (the account forecast). Needs mfg-pcm loaded and the deploy_post_manufacturing_aaf_* tasks. Runs
+      the load of insert_mfg_aaf_data twice. The second load must recognise the facts of the first and keep every record's Id and
+      quarter. On an org without the forecast, last_orders_quarter picks the first load's quarter.
+    class_path: tasks.rlm_aaf_load.TestAAFIdempotency
+    options:
+      pathtoexportjson: *mfg_aaf_dataset
+
 #------------------#
 # PYTHON CCI TASKS #
 #------------------#
@@ -3473,6 +3863,19 @@ tasks:
     description: Rebuild the Product Catalog (PCM) search index via Connect API (FULL, IMMEDIATE). Asynchronous - initiates the build, logs the snapshot id and saves the request time in the CCI org config for wait_for_org_readiness. Fails if the request fails, since wait_for_org_readiness (prepare_rlm_org's last step) waits for this build; set raise_on_failure false to warn and continue.
     class_path: tasks.rlm_rebuild_search_index.RebuildSearchIndex
 
+  start_first_search_index:
+    group: Revenue Lifecycle Management
+    description: >
+      Start the first Product Catalog search index of a build with index_and_search on, as soon
+      as the products and prices are loaded, and return. Product Discovery Settings refuses Index
+      and Search until an index is active; wait_for_search_index waits for this one. A request
+      that fails only warns: on an org that has an index, a full rebuild soon after another can
+      be refused, and that must not stop a data load. On an org without one, wait_for_search_index
+      then stops the build. rebuild_search_index still runs later.
+    class_path: tasks.rlm_rebuild_search_index.RebuildSearchIndex
+    options:
+      raise_on_failure: false
+
   check_search_index_readiness:
     group: Revenue Lifecycle Management
     description: >
@@ -3516,10 +3919,25 @@ tasks:
     description: >
       wait_for_org_readiness for an org created from a snapshot: waits on every table
       prepare_snapshot_org refreshes, which adds the two qualification tables. A task of its own,
-      because the build harness runs each step by name and would drop options set on the step.
+      because the build harness runs each step by name and refuses options set on the step.
     class_path: tasks.rlm_wait_for_org_readiness.WaitForOrgReadiness
     options:
       refresh_flow: prepare_snapshot_org
+
+  wait_for_search_index:
+    group: Revenue Lifecycle Management
+    description: >
+      Wait until the Product Catalog search index is ready: no build in flight, and the newest
+      build finished in this org completed and is on the active snapshot (read from the build
+      logs, as wait_for_org_readiness does; no decision table is read). Returns at once when it
+      is. Fails at once on a failed index build, after two minutes if no index build is running
+      or finished, and after timeout_seconds (900 here), saying what it read and what to run.
+      Runs before configure_product_discovery_settings when index_and_search is on. Changes nothing.
+    class_path: tasks.rlm_wait_for_org_readiness.WaitForOrgReadiness
+    options:
+      search_index_only: true
+      # The slowest first build measured took 7 min 14 s, and the slowest of any 8 min 21 s.
+      timeout_seconds: 900
 
   fix_scratch_org_identity:
     group: Revenue Lifecycle Management
@@ -3557,7 +3975,9 @@ tasks:
     description: >
       ON DEMAND, in no default flow: turn on the Unified Promotions Revenue Settings (Unified Promotions, Global
       Promotions for Revenue Cloud, evaluation, Product Catalog Management) so PromotionProduct is available and the
-      promotion create API can run. Idempotent. Step 1 of the prepare_promotions flow.
+      promotion create API can run. Idempotent. Step 1 of the prepare_promotions flow. WARNING: afterwards a
+      person cannot open the product configurator, because this turns on enableGlobalPromotionsForRevenueCloud.
+      The promotions skill has the way back.
     class_path: cumulusci.tasks.salesforce.Deploy
     options:
       path: unpackaged/post_promotions_settings
@@ -3900,11 +4320,12 @@ tasks:
   empty_recycle_bin:
     group: Data Maintenance
     description: >
-      Permanently purges deleted records from the org's Recycle Bin across every
-      object that has one (SOAP emptyRecycleBin via scripts/recycle_bin). Pass
-      -o execute false for a dry run, -o objects/-o exclude to scope it. Non-fatal
-      by default so a finished flow is never broken. The prepare_rlm_org step runs
-      on scratch orgs only; run this task directly on any other org.
+      Previews the org's Recycle Bin: counts the deleted records of every object that
+      has one, and purges nothing. Pass -o execute true to purge them permanently
+      (SOAP emptyRecycleBin via the cci-orchestration skill's empty_recycle_bin.py),
+      -o objects/-o exclude to scope it. Non-fatal by default so a finished flow is never
+      broken. The prepare_rlm_org step (flow purge_recycle_bin) passes execute and runs on
+      scratch orgs only; on any other org run this task directly, preview first.
     class_path: tasks.rlm_empty_recycle_bin.EmptyRecycleBin
 
   stamp_git_commit:
@@ -3996,27 +4417,28 @@ flows:
       29:
         flow: prepare_personas
       30:
+        # After prepare_constraints (step 24), whose fields its permission set grants, and before
+        # prepare_ux, so that a page can name what it ships.
+        flow: prepare_manufacturing
+      31:
         flow: prepare_ux
-      # There is no step 31: the In-App Learning framework that ran here was removed
-      # (owner decision, todo 429, 2026-11-28). The numbering gap keeps the later steps
-      # at the numbers docs cite.
       32:
         flow: prepare_scratch
       33:
         flow: refresh_all_decision_tables
       # There is no step 34: rebuild_search_index ran here and is now the last step of
-      # prepare_pricing_discovery (27.4), so the index builds while steps 28 to 33 run.
+      # prepare_pricing_discovery (27.5), so the index builds while steps 28 to 33 run.
       35:
-        # Scratch orgs only: the purge is org-wide, so never run it unprompted on a
-        # sandbox or other persistent org. Run the task ad hoc there.
-        task: empty_recycle_bin
-        when: org_config.scratch
+        # A flow, not the task with options: the build harness and its TUI run each step here
+        # by name and refuse a step that sets options. The scratch-org guard is
+        # on that flow's own step: CumulusCI ignores `when` on a flow step such as this one.
+        flow: purge_recycle_bin
       36:
         flow: prepare_mcp
       37:
         flow: stamp_git_commit
       38:
-        # Last, so the async index build (step 27.4) and decision table refreshes (step 33) have
+        # Last, so the async index build (step 27.5) and decision table refreshes (step 33) have
         # the longest head start: a build that reports success can be transacted against.
         # No flag: the wait reads RLM_DecisionTableManagerController, which every build
         # deploys (prepare_utils step 1).
@@ -4121,7 +4543,7 @@ flows:
       17:
         task: enable_change_data_capture
       18:
-        # Off unless quote_est_tax and tax are both on; then prepare_tax step 5 turns it on
+        # Off unless quote_est_tax and tax are both on; then prepare_tax step 6 turns it on
         # once the tax engine and policies exist (Help: set those up before enabling it).
         # Skipping it then means a prepare_core re-run doesn't switch the setting off.
         task: deploy_quote_est_tax_settings
@@ -4224,6 +4646,14 @@ flows:
         # Every build: make the RLM configurator flow (deployed by deploy_full) the
         # org default, so unassigned products open with non-blocking + instant pricing.
         task: insert_default_configurator_flow
+      5:
+        # The manufacturing data loads last in every slot (here, pricing, tax and billing), so that on
+        # the records it shares with qb or q3, theirs are there first.
+        task: deploy_post_mfg_images
+        when: project_config.project__custom__mfg
+      6:
+        task: insert_mfg_pcm_data
+        when: project_config.project__custom__mfg
 
   prepare_pricing_data:
     group: Revenue Lifecycle Management
@@ -4239,6 +4669,14 @@ flows:
         # Index_Rate_Decision_Table later in prepare_rlm_org (todo 314).
         task: insert_qb_price_revision_data
         when: project_config.project__custom__qb
+      4:
+        task: insert_mfg_pricing_data
+        when: project_config.project__custom__mfg
+      5:
+        # Early, so that it is active long before prepare_pricing_discovery (step 27) turns on
+        # Index and Search, which the org refuses without an active index.
+        task: start_first_search_index
+        when: (project_config.project__custom__qb or project_config.project__custom__mfg) and project_config.project__custom__index_and_search
 
   prepare_scratch:
     group: Revenue Lifecycle Management
@@ -4322,7 +4760,7 @@ flows:
       13:
         # Ship the QuantumBit Demo Setup guide (Visualforce page). It is
         # referenced by pageName on the RLM_Home_Page_Default flexipage, which is
-        # assembled/deployed later by assemble_and_deploy_ux (prepare_ux, step 30
+        # assembled/deployed later by assemble_and_deploy_ux (prepare_ux, step 31
         # of prepare_rlm_org) — so the page must exist first. This whole flow runs
         # at step 7, well before UX assembly.
         task: deploy_post_setup_guide
@@ -4335,7 +4773,7 @@ flows:
       16:
         # Opt-in asset lifecycle actions. After post_utils (step 1): Amend Assets uses its
         # quote redirect component, so with utils off this deploy fails. Before prepare_ux
-        # (prepare_rlm_org step 30), which places the quick actions and the two fields on the
+        # (prepare_rlm_org step 31), which places the quick actions and the two fields on the
         # Asset, Opportunity and Quote pages.
         task: deploy_post_asset_lifecycle_actions
         when: project_config.project__custom__quantumbit and project_config.project__custom__asset_lifecycle_actions
@@ -4348,16 +4786,23 @@ flows:
           api_names:
             - RLM_AssetLifecycleActions
       18:
-        # No brand is on: a second brand adds its flag here. Never together with a brand's
+        # No brand is on: another brand adds its flag here. Never together with a brand's
         # bundle, because the first file deployed under a content asset's name stays. Before
-        # prepare_docgen and prepare_ux (steps 10 and 30 of prepare_rlm_org), which name both images.
+        # prepare_docgen and prepare_ux (steps 10 and 31 of prepare_rlm_org), which name both images.
         task: deploy_post_brand_placeholders
-        when: not project_config.project__custom__quantumbit
+        when: not project_config.project__custom__quantumbit and not project_config.project__custom__badger
       19:
-        # Apart from step 3, so that analytics off leaves this setting out: an org built that
-        # way refused it, which failed the whole bundle.
-        task: deploy_quantumbit_analytics_settings
-        when: project_config.project__custom__quantumbit and project_config.project__custom__analytics
+        # For every brand, not only QuantumBit's. It stays in this flow, and not in prepare_analytics
+        # (step 15 of prepare_rlm_org), for the order: with billing on, step 13 (prepare_billing)
+        # recalculates the permission set group RLM_RCB if it lacks the dispute fields. That group
+        # holds the Data Pipelines and Data Processing Engine users' permissions, and nothing
+        # recalculates it later. Whether the later place would also work on a new org was not tried.
+        task: deploy_post_analytics_settings
+        when: project_config.project__custom__analytics
+      20:
+        # The other brand, in place of step 3: check_flag_rules stops a build with both on.
+        task: deploy_post_badger
+        when: project_config.project__custom__badger
 
   prepare_tso:
     group: Revenue Lifecycle Management
@@ -4406,6 +4851,106 @@ flows:
       4:
         task: seed_large_deal_billing_treatment
         when: project_config.project__custom__large_stx and project_config.project__custom__billing
+      # The Favorite recipes name QuantumBit products, so the seed needs the qb catalog and prices.
+      5:
+        task: seed_large_stx_favorites
+        when: project_config.project__custom__large_stx and project_config.project__custom__qb
+
+  prepare_manufacturing:
+    group: Revenue Lifecycle Management
+    description: >
+      Deploy the manufacturing core on the mfg_core flag: settings, then fields, Apex and access, then
+      flows. One of the flows acts on every new contract that has a source quote. With the mfg flag on
+      too, apply the manufacturing context mappings, and with mfg and dro load the fulfillment data, which
+      names two of those flows. The other manufacturing data loads beside qb's. On the mfg_docgen flag,
+      deploy and activate the manufacturing document templates. On the mfg_aaf flag, which needs mfg and
+      mfg_core, deploy account forecasting and load its data. Last, on the mfg_rebates flag, deploy the
+      rebate metadata and load the sample rebate program. The pages and the apps
+      get their manufacturing parts later, from prepare_ux.
+    steps:
+      # On its own first, as in prepare_large_stx: the Sales Agreement objects that step 2 adds
+      # fields to exist only once these settings are on.
+      1:
+        task: deploy_post_manufacturing_settings
+        when: project_config.project__custom__mfg_core
+      2:
+        task: deploy_post_manufacturing_core
+        when: project_config.project__custom__mfg_core
+      3:
+        # An assignment to a group that is still being calculated grants nothing yet. The waits are
+        # short because the task polls: recalculate_personas_sales_rep_psg uses the same ones.
+        task: recalculate_permission_set_groups
+        when: project_config.project__custom__mfg_core
+        options:
+          access_set: mfg_core_groups
+          initial_delay_seconds: 0
+          post_trigger_delay_seconds: 10
+      4:
+        # The build user only: the scratch shape has one Rebate Management seat and two Sales
+        # Agreement seats.
+        task: assign_org_access
+        when: project_config.project__custom__mfg_core
+        options:
+          access_set: mfg_core_groups
+      5:
+        # Last, because it needs step 4: an active flow that writes Sales Agreements deploys only when
+        # the deploying user can create and edit them, which that group grants.
+        task: deploy_post_manufacturing_flows
+        when: project_config.project__custom__mfg_core
+      6:
+        # After step 4: applying a plan can clear the binding of a field the running user cannot see.
+        task: apply_context_mfg
+        when: project_config.project__custom__mfg_core and project_config.project__custom__mfg
+      7:
+        # Here and not in prepare_dro: two of its steps name flows that step 5 deploys.
+        task: insert_mfg_dro_data
+        when: project_config.project__custom__dro and project_config.project__custom__mfg
+      8:
+        # As after the qb and q3 loads (prepare_dro step 5). A first load works without it.
+        task: update_product_fulfillment_decomp_rules
+        when: project_config.project__custom__dro and project_config.project__custom__mfg
+      9:
+        # After prepare_docgen (step 10 of prepare_rlm_org), whose data mappers the proposal uses.
+        task: deploy_post_manufacturing_docgen
+        when: project_config.project__custom__mfg_docgen
+      10:
+        # Before the activation, so a wrong file is replaced while its template is still in Draft.
+        task: fix_document_template_binaries
+        when: project_config.project__custom__mfg_docgen
+        options:
+          templates_dir: unpackaged/post_manufacturing_docgen/documentTemplates
+      11:
+        task: activate_mfg_docgen_templates
+        when: project_config.project__custom__mfg_docgen
+      # Account forecasting. The forecast objects are writable only with the group from step 4. The
+      # permission set and the forecast set name the fields; the forecast set also names the dimension.
+      12:
+        task: deploy_post_manufacturing_aaf_fields
+        when: project_config.project__custom__mfg_aaf
+      13:
+        task: deploy_post_manufacturing_aaf_permissions
+        when: project_config.project__custom__mfg_aaf
+      14:
+        task: assign_permission_sets
+        when: project_config.project__custom__mfg_aaf
+        options:
+          api_names: *ps_mfg_aaf
+      15:
+        task: deploy_post_manufacturing_aaf_dim_source
+        when: project_config.project__custom__mfg_aaf
+      16:
+        task: deploy_post_manufacturing_aaf_forecast_set
+        when: project_config.project__custom__mfg_aaf
+      17:
+        task: insert_mfg_aaf_data
+        when: project_config.project__custom__mfg_aaf and project_config.project__custom__mfg
+      18:
+        task: deploy_post_manufacturing_rebates
+        when: project_config.project__custom__mfg_rebates
+      19:
+        # After step 18: the rebate type looks up the job that step deploys.
+        task: insert_mfg_rebates_data
+        when: project_config.project__custom__mfg_rebates
 
   prepare_mcp:
     group: Revenue Lifecycle Management
@@ -4553,10 +5098,10 @@ flows:
         task: deploy_post_billing
         when: project_config.project__custom__billing
       2:
-        # Billing Settings (step 9) resolves this plan's record names. With q3 on, step 3 then maps
+        # Billing Settings (step 12) resolves this plan's record names. With q3 on, step 3 then maps
         # the q3 products onto its policies (todo 210).
         # Billing needs tax on: qb-tax (prepare_tax) creates the legal entities qb-billing reads,
-        # and Billing Settings (step 9) resolves qb-tax's US legal entity and 'Default Tax Policy'
+        # and Billing Settings (step 12) resolves qb-tax's US legal entity and 'Default Tax Policy'
         # treatment.
         task: insert_billing_data
         when: project_config.project__custom__billing and not project_config.project__custom__refresh and project_config.project__custom__qb
@@ -4564,44 +5109,59 @@ flows:
         task: insert_q3_billing_data
         when: project_config.project__custom__billing and project_config.project__custom__tax and not project_config.project__custom__refresh and project_config.project__custom__qb and project_config.project__custom__q3
       4:
+        # Before the activations (steps 8 and 10): it writes only Draft policies and treatments.
+        task: insert_mfg_billing_data
+        when: project_config.project__custom__billing and not project_config.project__custom__refresh and project_config.project__custom__mfg
+      5:
         task: create_sequence_policies
         when: project_config.project__custom__billing and not project_config.project__custom__refresh and project_config.project__custom__qb
-      5:
+      6:
+        # The two US policies. With qb on too, step 5 has created both and this skips them.
+        task: create_sequence_policies
+        when: project_config.project__custom__billing and not project_config.project__custom__refresh and project_config.project__custom__mfg
+        options:
+          plan_dir: *mfg_billing_dataset
+      7:
         task: activate_flow
         when: project_config.project__custom__billing
         options:
           developer_names: RLM_Order_to_Billing_Schedule_Flow
-      6:
+      8:
         task: activate_default_payment_term
         when: project_config.project__custom__billing
-      7:
+      9:
+        # Before the activation: an Active treatment keeps the policy it has, none included, on every
+        # later load. It fails and names the treatments, where the load that left them so succeeded.
+        task: validate_billing_structure
+        when: project_config.project__custom__billing and not project_config.project__custom__refresh and (project_config.project__custom__qb or project_config.project__custom__mfg)
+      10:
         task: activate_billing_records
         when: project_config.project__custom__billing
-      8:
+      11:
         task: enable_timeline
         # Skipped on TSO builds: Timeline is enabled via metadata
         # (Industries.settings enableTimelinePref) on the TSO baseline template
         # (tfid-cdo-rlm when this was written; unverified on a tfid-cdo build, todo 407),
         # so the Robot UI toggle is only needed on non-TSO orgs.
         when: project_config.project__custom__billing_ui and not project_config.project__custom__tso
-      9:
+      12:
         task: deploy_billing_id_settings
         when: project_config.project__custom__billing
-      10:
+      13:
         task: deploy_billing_template_settings
         when: project_config.project__custom__billing
-      11:
+      14:
         # Billing Settings' "Select Default Email Template" stays empty after a Metadata API
         # deploy: the platform creates the template only from the Setup UI toggle.
         task: create_default_invoice_email_template
         when: project_config.project__custom__billing
-      12:
+      15:
         task: deploy_billing_email_template_settings
         when: project_config.project__custom__billing
-      13:
+      16:
         task: deploy_post_billing_ui
         when: project_config.project__custom__billing_ui
-      14:
+      17:
         task: assign_permission_sets
         when: project_config.project__custom__billing_ui
         options:
@@ -4609,26 +5169,32 @@ flows:
             - RLM_BillingUI
             - RLM_BillingUIAssetAttributes
             - RLM_CollectionsDashboard
-      15:
+      18:
         task: apply_context_billing_order
         when: project_config.project__custom__billing and project_config.project__custom__billing_ui
-      # There is no step 16: prepare_billing_portal moved to step 20, after the sample accounts
-      # (step 19) its sample portal user needs (todo 256). Steps 17-19 keep the numbers docs cite.
-      17:
+      19:
+        # Steps 2 and 4 load the filtered ledger rules Inactive, because SFDMU can't load their filter rows
+        # without repeating them. The class field they read deploys in step 1. It runs on a refresh too:
+        # the rules are there after the first load.
+        task: activate_ledger_rule_filters
+        when: project_config.project__custom__billing and (project_config.project__custom__qb or project_config.project__custom__mfg)
+      # prepare_billing_portal is step 23, after the sample accounts (step 22) its sample portal
+      # user needs.
+      20:
         # After every billing setting is deployed (step 1 turns on dispute management), so the
         # RLM_RCB aggregate includes the fields those settings add (todo 292).
         task: recalculate_billing_psg_after_settings
         when: project_config.project__custom__billing
-      18:
+      21:
         # Inactive samples of the 264 scheduler options (todo 379); a build starts no bill run.
         task: create_invoice_schedulers
         when: project_config.project__custom__billing and not project_config.project__custom__refresh
-      19:
+      22:
         # Split billing (40/30/30 arrangement) and invoice grouping samples (todo 257). Needs the
         # qb-tax and qb-billing records and the QB-API-FLEX product; creates no invoice.
         task: seed_billing_arrangement_sample
         when: project_config.project__custom__billing and project_config.project__custom__qb and project_config.project__custom__tax and project_config.project__custom__sample_data and not project_config.project__custom__refresh
-      20:
+      23:
         flow: prepare_billing_portal
 
   prepare_promotions:
@@ -4639,7 +5205,12 @@ flows:
       manage_promotions (create, activate, and with a quote refresh and verify). Pass the promotion file and any
       options by task name: cci flow run prepare_promotions --org <alias> -o manage_promotions__definition <file>
       [-o manage_promotions__quote_id <QuoteId>] [-o manage_promotions__operation revert]. A revert leaves the
-      rule library in place. Needs a promotion-capable product and selling model on the org.
+      rule library in place and the settings on; run it with the manage_promotions task, because step 1 of this flow
+      turns the settings on again. Needs a promotion-capable product and selling model on the org.
+      WARNING: after this flow a person cannot open the product configurator. Step 1 turns on
+      enableGlobalPromotionsForRevenueCloud, and no step sets the org's default promotions library, which the configurator asks for
+      (measured after a complete run on four scratch orgs).
+      Setting this flow's library as that default does not open it either. The promotions skill has the way back.
     steps:
       1:
         task: deploy_promotions_settings
@@ -4814,9 +5385,13 @@ flows:
         task: insert_q3_tax_data
         when: project_config.project__custom__tax and not project_config.project__custom__refresh and project_config.project__custom__qb and project_config.project__custom__q3
       4:
+        # Before the activation: it writes only Draft policies and treatments.
+        task: insert_mfg_tax_data
+        when: project_config.project__custom__tax and not project_config.project__custom__refresh and project_config.project__custom__mfg
+      5:
         task: activate_tax_records
         when: project_config.project__custom__tax
-      5:
+      6:
         # Estimated tax on, now that the tax engine and policies exist (prepare_core step 18
         # left it off).
         task: deploy_quote_est_tax_settings
@@ -4922,8 +5497,9 @@ flows:
     group: Revenue Lifecycle Management
     description: >
       Post-spin readiness, read-only: every decision table's freshness verdict (a table
-      whose last full sync predates the org reads Stale: never built here) and whether the
-      search index was built in this org. Run it on a Trialforce-spun org after
+      whose last full sync predates the org reads Stale: never built here), whether the
+      search index was built in this org, and with billing and either qb or mfg on whether the filtered ledger
+      rules are Active with their filter rows. Run it on a Trialforce-spun org after
       refresh_all_decision_tables and rebuild_search_index, allowing a few minutes for
       the index build. In Release 264 a refresh within a day of the template's full
       sync can run incremental and leave a table Stale (never built here); the refresh
@@ -4931,14 +5507,20 @@ flows:
       chooses the type unless an admin turns on Auto Select Refresh for Decision Tables
       (Setup, Decision Tables, Settings), which hands the choice back to the request
       (not measured on a spun org). Rerun more than a day after the template's last
-      full sync. Both steps report; to fail on a not-ready result pass each step's strict
+      full sync. Every step reports; to fail on a not-ready result pass each step's strict
       option, e.g. -o check_decision_table_freshness__param1 strict
-      -o check_search_index_readiness__strict true.
+      -o check_search_index_readiness__strict true
+      -o activate_ledger_rule_filters__param1 check,strict.
     steps:
       1:
         task: check_decision_table_freshness
       2:
         task: check_search_index_readiness
+      3:
+        task: activate_ledger_rule_filters
+        when: project_config.project__custom__billing and (project_config.project__custom__qb or project_config.project__custom__mfg)
+        options:
+          param1: check
 
   refresh_all_decision_tables:
     group: Revenue Lifecycle Management
@@ -5069,7 +5651,7 @@ flows:
           # rebuilt model. For constraint models manage_expression_sets cycles through the
           # /industries/constraints/{set}/versions/{version} resource, which deploys to the
           # solver; an ExpressionSetVersion.IsActive update alone never did (todo 064).
-          # manage_expression_sets only toggles the versions it is given
+          # deactivate_versions only toggles the versions it is given
           # and safely skips versions that are already inactive or absent. Every version
           # step 10 activates must be deactivated here. See
           # skills/constraint-models/SKILL.md.
@@ -5082,6 +5664,39 @@ flows:
           # QuantumBitBundle_V1 is the QuantumBit model; Server2_V1 is the server model.
           # See datasets/constraints/README.md.
           version_full_names: "Server2_V1,QuantumBitBundle_V1"
+      11:
+        # The manufacturing models, in qb's order: validate, import, deactivate, activate. The import
+        # finds their products and components in the org, so insert_mfg_pcm_data must have run
+        # (prepare_product_data step 6). They need nothing from prepare_manufacturing, which runs later.
+        task: validate_cml
+        when: project_config.project__custom__constraints_data and project_config.project__custom__mfg
+        options:
+          # The directories steps 12-13 import.
+          data_dirs: "datasets/constraints/mfg/genSet,datasets/constraints/mfg/fuelCell"
+      12:
+        # No dataset_dirs: each model's own files already name every product it needs.
+        task: import_cml
+        when: project_config.project__custom__constraints_data and project_config.project__custom__mfg
+        options:
+          data_dir: *generator_set_constraints_data_dir
+      13:
+        task: import_cml
+        when: project_config.project__custom__constraints_data and project_config.project__custom__mfg
+        options:
+          data_dir: *fuel_cell_constraints_data_dir
+      14:
+        # Every version step 15 activates, for the reason step 9 gives.
+        task: manage_expression_sets
+        when: project_config.project__custom__constraints_data and project_config.project__custom__mfg
+        options:
+          operation: deactivate_versions
+          version_full_names: "RLM_MFG_GeneratorSet_V1,RLM_MFG_Fuel_Cell_V1"
+      15:
+        task: manage_expression_sets
+        when: project_config.project__custom__constraints_data and project_config.project__custom__mfg
+        options:
+          operation: activate_versions
+          version_full_names: "RLM_MFG_GeneratorSet_V1,RLM_MFG_Fuel_Cell_V1"
 
   prepare_approvals:
     group: Revenue Lifecycle Management
@@ -5099,7 +5714,7 @@ flows:
           api_names: *ps_approvals
       4:
         task: insert_qb_approvals_data
-        when: project_config.project__custom__qb and project_config.project__custom__approvals
+        when: (project_config.project__custom__qb or project_config.project__custom__mfg) and project_config.project__custom__approvals
       5:
         # The template org's admin can edit the approval status. The grant was in post_tso's
         # copy of RLM_QuantumBit, which deploys with approvals off too.
@@ -5152,7 +5767,7 @@ flows:
         # default-pricing list carries no flag (tests/test_decision_table_tasks.py).
         task: refresh_dt_default_pricing
       4:
-        # The practice product lands after the build's index rebuild (step 27.4), so it is
+        # The practice product lands after the build's index rebuild (step 27.5), so it is
         # not in the catalog snapshot until the index is rebuilt. Asynchronous: before
         # capture run wait_for_org_readiness -o refresh_flow prepare_partner_workshop, and
         # before stale_workshop_practice_entry, whose stale table it then waits on. It
@@ -5187,6 +5802,29 @@ flows:
         when: project_config.project__custom__guidedselling
         options:
           path: datasets/search_index/guidedselling.json
+      6:
+        # After step 2: both scripts embed the integration script that it deploys.
+        task: deploy_post_manufacturing_guidedselling
+        when: project_config.project__custom__mfg_guidedselling
+      7:
+        # Before the load: without it the running user cannot see the fields.
+        task: assign_permission_sets
+        when: project_config.project__custom__mfg_guidedselling
+        options:
+          api_names: *ps_mfg_guidedselling
+      8:
+        task: insert_mfg_guidedselling_products_data
+        when: project_config.project__custom__mfg_guidedselling
+      9:
+        task: configure_search_index
+        when: project_config.project__custom__mfg_guidedselling
+        options:
+          path: datasets/search_index/mfg_guidedselling.json
+      10:
+        # A deploy of its own, after step 2: the org refuses a sharing rule on a script type or
+        # usage type that no script in it has yet, and one deploy handles the rules first.
+        task: deploy_post_guidedselling_access
+        when: project_config.project__custom__guidedselling
 
   prepare_analytics:
     group: Revenue Lifecycle Management
@@ -5254,7 +5892,7 @@ flows:
     # Collections flexipages (RLM_Collections_Home_Page, RLM_Collection_Plan_Record_Page,
     # RLM_Collections_Account_Record_Page) and the two apps (the standard__CollectionConsole
     # override and RLM_Receivables_Management) are assembled + deployed by
-    # assemble_and_deploy_ux (prepare_ux flow, step 30), gated on the same collections flag.
+    # assemble_and_deploy_ux (prepare_ux flow, step 31), gated on the same collections flag.
     # The native CollectionsAndRecoveryPsl is always assigned via
     # the core_licenses set in prepare_core.
 
@@ -5277,22 +5915,36 @@ flows:
   prepare_pricing_discovery:
     group: Revenue Lifecycle Management
     steps:
+      0:
+        # Step 2 or 3 turns on Index and Search, which the org refuses without an active index.
+        # prepare_pricing_data started one, so this normally returns at once. It also stops on an
+        # active index whose newest rebuild failed: run rebuild_search_index first.
+        task: wait_for_search_index
+        when: (project_config.project__custom__qb or project_config.project__custom__mfg) and project_config.project__custom__index_and_search
       1:
         task: reconfigure_pricing_discovery
       2:
+        # The default catalog follows the brand, as far as the data allows: step 3 runs in place of this
+        # one when the manufacturing data is on and either badger is on or qb is off.
         task: configure_product_discovery_settings
-        when: project_config.project__custom__qb
+        when: project_config.project__custom__qb and not (project_config.project__custom__mfg and project_config.project__custom__badger)
         options:
           index_and_search: $project_config.project__custom__index_and_search
       3:
+        task: configure_product_discovery_settings
+        when: project_config.project__custom__mfg and (project_config.project__custom__badger or not project_config.project__custom__qb)
+        options:
+          default_catalog: Badger Equipment
+          index_and_search: $project_config.project__custom__index_and_search
+      4:
         # Product Code and SKU searchable, so Partial Search can match them after the
-        # rebuild in step 4. Runs only when step 2 turns on Index and Search
-        # (qb and index_and_search).
+        # rebuild in step 5. Runs only when step 2 or 3 turns on Index and Search
+        # (index_and_search, with qb or mfg).
         task: configure_search_index
-        when: project_config.project__custom__qb and project_config.project__custom__index_and_search
+        when: (project_config.project__custom__qb or project_config.project__custom__mfg) and project_config.project__custom__index_and_search
         options:
           path: datasets/search_index/productsearch.json
-      4:
+      5:
         # Starts the index build and returns; wait_for_org_readiness (prepare_rlm_org step 38)
         # waits for it. Here, not at the end of the build, so it runs while steps 28 to 33 do.
         # Keep every step that loads products, categories, attributes or price book entries,
@@ -5305,10 +5957,10 @@ flows:
     group: UX Personalization
     description: >
       Assemble and deploy all project UX personalization metadata (flexipages, layouts,
-      applications, profiles) from feature-conditional templates. Runs at step 30 of
-      prepare_rlm_org, after all feature provisioning (including personas at step 29)
-      is complete, ensuring all referenced objects, fields, and components exist before
-      UX metadata is deployed. Step 2 reorders the App Launcher via browser automation.
+      applications, profiles) from feature-conditional templates. Runs at step 31 of
+      prepare_rlm_org, after all feature provisioning (including personas at step 29 and
+      manufacturing at step 30) is complete, ensuring all referenced objects, fields, and
+      components exist before UX metadata is deployed. Step 2 reorders the App Launcher via browser automation.
     steps:
       1:
         task: assemble_and_deploy_ux
@@ -5326,7 +5978,7 @@ flows:
       and create the Sales Rep persona user (scratch and
       non-scratch orgs). Gated by the personas feature flag. Runs as step 29 of
       prepare_rlm_org, before prepare_ux
-      (step 30), so that persona profile templates are assembled and deployed by
+      (step 31), so that persona profile templates are assembled and deployed by
       the UX assembler in the same pass.
     steps:
       1:
@@ -5478,6 +6130,40 @@ flows:
         options:
           api_names: *ps_docgen
           user_alias: salesrep
+      18:
+        # The New Quote button on an opportunity. With prm_pricing on, its flow fills the
+        # quote's partner and distributor from the account's reseller. The flow runs with the
+        # user's own access, so without these fields it failed for the persona on every
+        # account, one with no reseller included.
+        #
+        # RLM_PRM_QuoteCreation, not RLM_PRM_Pricing: the wider set
+        # also lets its holder change an account's reseller and distributor and the partner
+        # prices on a quote line, which making a quote does not need.
+        #
+        # Gated on prm and prm_pricing, which gate the bundle that ships the set and the
+        # fields. The flags are checked, not whether the set landed: running prepare_personas
+        # on its own needs deploy_post_prm_pricing run first (prepare_rlm_org runs it in
+        # prepare_prm, before prepare_personas).
+        task: assign_permission_sets
+        when: project_config.project__custom__personas and project_config.project__custom__prm and project_config.project__custom__prm_pricing
+        options:
+          api_names: *ps_prm_pricing_persona
+          user_alias: salesrep
+      19:
+        # Guide Me on a quote. The persona needs a license seat, two permission sets and a public
+        # group the scripts and questions are shared with. With some of them only, a script opens
+        # and then fails, or loses the answers without an error, so one task gives all or nothing.
+        # With no free seat it warns and passes, and the build goes on without it.
+        #
+        # RLM_Guided_Selling_Seller, not RLM_Guided_Selling: that set also lets its holder change
+        # the answers stored on products.
+        #
+        # Gated on guidedselling, which gates the bundle that ships the set, the group and the
+        # sharing rules. The flags are checked, not whether they landed: running prepare_personas
+        # on its own needs prepare_guidedselling's deploys run first (prepare_rlm_org runs them in
+        # prepare_guidedselling, before prepare_personas).
+        task: grant_guided_selling_access
+        when: project_config.project__custom__personas and project_config.project__custom__guidedselling
 
   run_qb_extracts:
     group: Data Management - Extract
@@ -5521,7 +6207,9 @@ flows:
 
   run_qb_idempotency_tests:
     group: Data Management - Idempotency
-    description: Run all QB data idempotency tests (load twice, assert no new records). Use --org to specify target org.
+    description: >
+      Run all QB data idempotency tests (load twice, assert no new records). Use --org to specify target org.
+      The billing test leaves the filtered ledger rules Inactive: run activate_ledger_rule_filters afterwards.
     steps:
       1:
         task: test_qb_pcm_idempotency
@@ -5595,6 +6283,61 @@ flows:
       8:
         task: test_q3_billing_idempotency
         when: project_config.project__custom__billing and project_config.project__custom__tax and project_config.project__custom__q3
+
+  run_mfg_idempotency_tests:
+    group: Data Management - Idempotency
+    description: >
+      Run the manufacturing data idempotency tests (load twice, assert no new records): mfg-pcm, mfg-pricing, mfg-tax, mfg-billing,
+      mfg-dro, mfg-rebates, mfg-guidedselling-products and mfg-aaf. Use --org to specify an org that holds the manufacturing data. Steps 3 to 9 run only with the
+      flags that load their plans, so set the flags the org was built with. Step 5 sets the filtered ledger rules Active again after the billing test; if that
+      test fails, the flow stops before it, so run activate_ledger_rule_filters by hand.
+    steps:
+      1:
+        task: test_mfg_pcm_idempotency
+      2:
+        task: test_mfg_pricing_idempotency
+      3:
+        task: test_mfg_tax_idempotency
+        when: project_config.project__custom__tax and project_config.project__custom__mfg
+      4:
+        task: test_mfg_billing_idempotency
+        when: project_config.project__custom__billing and project_config.project__custom__mfg
+      5:
+        # The billing test loads the filtered ledger rules Inactive, as every load of mfg-billing does.
+        task: activate_ledger_rule_filters
+        when: project_config.project__custom__billing and project_config.project__custom__mfg
+      6:
+        task: test_mfg_dro_idempotency
+        when: project_config.project__custom__dro and project_config.project__custom__mfg
+      7:
+        task: test_mfg_rebates_idempotency
+        when: project_config.project__custom__mfg_rebates
+      8:
+        task: test_mfg_guidedselling_products_idempotency
+        when: project_config.project__custom__mfg_guidedselling
+      9:
+        task: test_mfg_aaf_idempotency
+        when: project_config.project__custom__mfg_aaf and project_config.project__custom__mfg
+
+  purge_recycle_bin:
+    group: Data Maintenance
+    description: >
+      Permanently purges the whole Recycle Bin, every object, without a preview, on scratch
+      orgs only. On any other org this flow skips its step and purges nothing, although
+      CumulusCI still reports the flow as completed. It exists for the build (prepare_rlm_org
+      step 35). To look first, or to purge any other org, run the empty_recycle_bin task: it
+      previews, and purges with -o execute true. The scratch-org guard is on this flow's own
+      step, because CumulusCI ignores a condition on a flow step.
+    steps:
+      1:
+        # Scratch orgs only: the purge is org-wide, so never run it unprompted on a
+        # sandbox or other persistent org. There, run the task by hand: it previews by
+        # default, and purges only with `-o execute true`. This `when` is all that protects a
+        # persistent org here: CumulusCI ignores one on the prepare_rlm_org step, a flow step.
+        task: empty_recycle_bin
+        options:
+          execute: true
+        when: org_config.scratch
 
   stamp_git_commit:
     group: RLM Administration

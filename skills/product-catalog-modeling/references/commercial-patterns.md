@@ -32,18 +32,15 @@ The tier case adds a lifecycle consideration: what the rep does when the custome
 There is no generic time-bound price or auto-revert in 264. Promotions can be applied on amend and renew too [Help: `release-notes.rn_revenue_increase_sales_with_promotions`]; on an amendment of an asset that isn't ramped, its pricing source decides whether one is carried or evaluated again ([promotions](../../promotions/references/promotion-execution-and-side-panel.md#amend-renew-and-cancel)). No promotion expiry is stated, so none is assumed. [inferred]
 Whether term promotions with a benefit duration and commitment end date exist, and for which use cases, is not stated in the 264 Help snapshot. The create API's `termBasedRewards` block has a reward duration, but it is refused without the Communications term-based promotions feature ([promotions](../../promotions/references/create-apply-verify.md#step-1--create-request)). [Open: search the target org's promotion setup for a commitment end date field]
 
-Recommended pattern, two price amendments. On monthly evergreen and term assets it gave three state periods (original, reduced, restored) and
-billing schedules to match [Measured: 2026-12-12, 264.15.2 (USA1000, R0), ent-r0 harness build]:
+Recommended pattern: two price amendments, one now to the reduced price and, once that is activated, a future-dated one at the period end that
+restores the original price. On monthly evergreen and term assets it gave three state periods (original, reduced, restored) and
+billing schedules to match [Measured: 2026-12-12, 264.15.2 (USA1000, R0), ent-r0 harness build].
+Help covers both kinds of amendment [Help: `ind.qocal_field_and_pricing_amendments`, `ind.qocal_future_dated_order_amendments`]. The steps, the setting they need, and
+the estimated tax and volume schedule cautions: [Temporary price](../../asset-lifecycle-changes/references/lifecycle-recipes.md#temporary-price-two-price-amendments).
 
-1. Amend now to the reduced price (a Price Amendment: delta 0, credit the old price and charge the new from the effective date). [Help: `ind.qocal_field_and_pricing_amendments`]
-   Needs the Sales Price Amendments setting. [Help: same article] Estimated tax on quotes and orders was off in the measured run; with it on, a
-   price-lowering amendment failed with `AmountNegative` on 264.7 ([ramped-quotes](../../ramped-quotes/references/verify-and-discover.md#status)).
-2. Once activated, book a future-dated price amendment at the period end that restores the original price. [Help: `ind.qocal_future_dated_order_amendments`]
-   Both sit on the asset's state periods, so billing follows each effective date. On a product with a volume schedule, read
-   [how a price amendment is banded](../../asset-lifecycle-changes/references/prices-renewals-credits.md#price-book-and-entry-price-on-an-amendment) first; this pattern wasn't measured with one.
-3. Approvals by offer type or size: [advanced-approvals](../../advanced-approvals/SKILL.md). Guardrails (contract-end window, past-due) are validation rules or approval entry conditions on quote fields.
+Approvals by offer type or size: [advanced-approvals](../../advanced-approvals/SKILL.md). Guardrails (contract-end window, past-due) are validation rules or approval entry conditions on quote fields.
 
-A later price amendment (one evergreen asset) or an early renewal (one term asset) dated before the restore replaced it, so book the restore again
+A later price amendment (one evergreen asset) or an early renewal (one term asset) dated before the restore replaced it, and the restore then has to be booked again
 [Measured: 2026-12-12, 264.15.2 (USA1000, R0), ent-r0 harness build]. The stacked price amendment also left two prices together on the billing schedules
 (no invoice was run): [lifecycle-recipes.md](../../asset-lifecycle-changes/references/lifecycle-recipes.md) has the check.
 
@@ -67,11 +64,11 @@ The 264 Help snapshot does not describe a commitment end date on promotions for 
 
 Recommended pattern [inferred]:
 
-1. Record the commitment (end date or months) in a custom field on the promotion, adjustment or asset.
-2. On a cancellation quote, a record-triggered Flow or Apex computes remaining months, looks up the fee in a decision table keyed by promotion and remaining term
-   ([decision-tables](../../decision-tables/SKILL.md)), and adds a one-time fee product line (or raises a separate one-time quote or order) billed once.
-3. Expose the same Flow as an Agent action if an agent will quote the fee.
-4. Do not price the fee inside the cancellation line: cancellation lines carry negative amounts for the remaining term, so a positive fee conflicts with credit logic.
+- The commitment (end date or months) sits in a custom field on the promotion, adjustment or asset.
+- On a cancellation quote, a record-triggered Flow or Apex computes remaining months, looks up the fee in a decision table keyed by promotion and remaining term
+  ([decision-tables](../../decision-tables/SKILL.md)), and adds a one-time fee product line (or raises a separate one-time quote or order) billed once.
+- The same Flow serves as an Agent action if an agent will quote the fee.
+- The fee is never priced inside the cancellation line: cancellation lines carry negative amounts for the remaining term, so a positive fee conflicts with credit logic.
 
 [Open: on a fresh 264 org, create a cancellation quote for an evergreen asset and add a one-time fee product line priced from a decision table; confirm it saves, prices, orders and
 bills once; fallback if refused is a separate one-time quote.]

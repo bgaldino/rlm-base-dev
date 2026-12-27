@@ -38,15 +38,15 @@ FLS) and read/write attributes by **ContextTag**, the vocabulary a context share
    additive attribute/tag/mapping changes need no deactivate cycle. **Per-endpoint behavior on an active version is NOT
    uniform**: some mutations block with `RECORD_UPDATE_FAILED` (deactivate first), others succeed. In a Connect PATCH of
    `context-node-mappings`, an attribute mapping sent without `hydrationDetails` **loses its field binding**, with HTTP
-   200; omitted ones are kept [Measured: 2026-12-24, 264, scratch]. Read back after it. Before authoring any
-   mutation path, read the per-endpoint matrix in `references/authoring-and-lifecycle.md` → *Activation & deactivation*.
+   200; omitted ones are kept [Measured: 2026-12-24, 264, scratch]. The GET hides bindings to
+   fields you cannot read: never re-send a row as it shows it. Read back. Before authoring any mutation path, read the
+   per-endpoint matrix in `references/authoring-and-lifecycle.md` → *Activation & deactivation*.
 4. **Deactivation is blocked while an active consumer references the definition** (ExpressionSet, ContextRules,
    PricingActionParameters, decision table). Deactivating a definition a pricing procedure uses **breaks that
    procedure** — unlink consumers first.
 5. **Connect API vs SObject REST split.** Connect covers definitions/nodes/attributes/tags and **basic SOBJECT/CONTEXT
    mappings**. Use **SObject REST** for **`MappedContextDefinition`** (CONTEXT-type `mappedContextDefinitionName`),
-   **`IsTransient`** and **relationship-traversal hydration** (one Connect PATCH can re-send an existing two-hop row:
-   `references/data-model-and-api.md`).
+   **`IsTransient`** and **relationship-traversal hydration** (see `references/data-model-and-api.md`).
 6. **Preflight before mutating.** `apply_context_*` default to execute + activate + verify, **not** to a dry run. Lint
    the plan offline first (`validate_context_plan.py`), then `manage_context_definition -o validate_only true` (or
    `-o dry_run true`), then run with `verify` on.
@@ -85,9 +85,9 @@ FLS) and read/write attributes by **ContextTag**, the vocabulary a context share
 
 - **DO NOT** include `primaryDomainObject` / `primaryObject` on a create payload: the endpoint rejects it
   (`JSON_PARSER_ERROR`).
-- **DO NOT** expect a Connect `PATCH /context-mappings` to set `mappedContextDefinitionName` (silently ignored): use
-  **SObject REST**. And **DO NOT** leave `isDefault` out of that PATCH on the default mapping: it clears the default,
-  and activation then fails [Measured: 2026-12-24, 264, scratch]. Read back after it.
+- **DO NOT** expect a Connect write to set `mappedContextDefinitionName`: use **SObject REST**. And **DO NOT**
+  leave `isDefault` out of `PATCH /context-mappings` for the default mapping: it clears the default, and activation
+  then fails [Measured: 2026-12-24, 264, scratch]. Read back.
 - **DO NOT** change `TransactionType` (or other inherited) mappings — the task skips them.
 - **DO NOT** edit a **Standard** definition (`__stdctx` suffix). Extend it.
 - **DO NOT** name a custom artifact without a **`__c`** suffix on a standard/extended base; **DO NOT** reuse a decision

@@ -367,7 +367,7 @@ Sources: `connect-resources-collections-composite-collection-plan.md`, `connect-
 - `paymentMethodId` (String, Required — must reference a valid, active payment method)
 - `refundReason` (String, Required)
 - `currencyIsoCode` (String, Required if multi-currency is enabled — must match the credit memo's currency)
-- `refundNotes` (String, Optional)
+- `refundNotes` (String, Optional per the dev guide). A live call that sent it was refused with HTTP 400 `JSON_PARSER_ERROR` ("Unrecognized field") [Measured: 2026-11-28, 264, scratch org]; not remeasured on a current org, so leave it out until it is. [Open: send it on a current 264 org]
 
 Sources: `connect-resources-refund-credit-memo.md`, `connect-requests-refund-credit-memo-input.md`, `connect-responses-refund-credit-memo-output.md`, `connect-responses-refund-error-output.md`, `connect-responses-refund-application-output.md`.
 

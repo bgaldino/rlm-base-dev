@@ -54,41 +54,42 @@ from fresh ent-sb0 harness builds on 264; the tag on each fact says which.
   the submission [inferred]. Whether an Advanced Approval Delegation delegate is among them is open: a
   delegate with no object Read on `ApprovalWorkItem` read record access None on the item created during the
   delegation [Measured: 2026-11-29, 264, fresh ent-sb0 scratch org], which the missing object permission alone
-  may explain (see the [Delegation](#delegation) Open). Access to the related record (`RelatedRecordId`) is
-  probably not one of those signals, so a queue member who cannot read the quote would still see the queue's
-  work items [inferred]. Object-level View All Records on `ApprovalWorkItem` bypasses sharing [inferred], so
+  may explain (see the [Delegation](#delegation) Open). A member of the assigned
+  group does not need record access to the related record (`RelatedRecordId`): one with Read on both approval objects, no View
+  All and no access to the quote saw the group's item in a query and approved it through
+  `reviewApprovalWorkItem` [Measured: 2026-12-12, 264.15.3, ent-r0 harness build], and another approved from the
+  work item page's Review button [Measured: 2026-12-24, 264, scratch, default Enterprise harness build]. A queue probably behaves the
+  same [inferred]. For a rep who is not an approver, access did follow the quote
+  ([actions-and-objects.md](actions-and-objects.md#preview-and-access-notes)). Object-level View All Records on `ApprovalWorkItem` bypasses sharing [inferred], so
   check profiles and permission sets for it. The release note links a knowledge article on backfilling work
   item permissions after the 264 upgrade (title only in the snapshot, so the article itself was not read)
   [Help: `release-notes.rn_adv_approvals_work_item_sharing`]; after an upgrade, check what the backfill
   granted, including any View All on `ApprovalWorkItem` [inferred]. The Help says an approver "must have
   access to the record's related object to perform actions"
-  [Help: `ind.approvals_share_records_using_triggers`]. Whether a review checks access to `RelatedRecordId`,
-  or only access to the work item, is open; if only the work item, View All on `ApprovalWorkItem` would let a
-  user approve without Read on the quote [inferred] (the Open below asks whether the second member can
-  approve). Two ways to narrow it, both unmeasured: a before-save record-triggered flow on
+  [Help: `ind.approvals_share_records_using_triggers`]. Neither review was stopped by missing record access to
+  `RelatedRecordId`; the Review button user held object Read on Quote, so a check at object level isn't ruled out. Two ways to narrow it, both unmeasured: a before-save record-triggered flow on
   `ApprovalWorkItem` that checks `UserRecordAccess` for the running user and `RelatedRecordId` and raises an
   error, which may block the action while leaving the work item visible [inferred]; or routing steps to
   groups whose membership matches the related record's sharing [inferred].
-  [Open: a queue with two members, one without Read on the quote, work item Private and no View All; read the
-  sharing provider class or measure whether the second member can see and approve the work item, and whether
-  a third user with Read on the submission only can see it; confirm Get Records accepts `UserRecordAccess`
+  [Open: repeat with a queue, and as a user without object Read on Quote; measure whether a user outside the group with Read
+  on the submission only can see the work item; confirm Get Records accepts `UserRecordAccess`
   (if not, use an invocable Apex check); then, once the automation check below shows a before-save flow fires
   on an approve, add the flow, repeat as a user holding View All, and repeat through Items to Approve, email
   and Slack to see whether every surface saves through the same path.]
 - **Automation on work items:** Apex triggers are allowed on `ApprovalWorkItem` and `ApprovalSubmission`
-  [Measured: same]. The 264 Help describes Apex triggers that grant and revoke approver access, with a partial
+  [Measured: 2026-11-26, 264 (USA796), ent-sb0 harness build]. The 264 Help describes Apex triggers that grant and revoke approver access, with a partial
   after-update `ApprovalWorkItem` trigger skeleton for the revoke side
   [Help: `ind.approvals_share_records_using_triggers`]. Standard fields on approval objects can't be written
   through the sObject APIs, and a trigger's create, update or delete on them fails, while custom fields can
   be updated through the APIs and triggers [Help: `ind.approvals_design_build_activation`] (the dev guide
   lists `update()` for the object [Dev guide: `adv-approvals-capture-fields-on-approvalworkitem`];
-  see [limitations.md](limitations.md) → Open questions). Whether a record-triggered flow fires on `ApprovalWorkItem`, and
-  whether a before-save flow can stamp a custom field on it, are [Open: add a custom text field and an
-  active before-save flow on create and update that copies `Status` into it, submit a quote, and check the
-  field holds the value; approve one item through `reviewApprovalWorkItem` and one through the Review button
-  and check the field changed, and that submission and review both succeed with the flow active; control: the
-  same submission with the flow inactive creates work items in Assigned status; repeat with an after-update
-  Apex trigger that updates the work item itself].
+  see [limitations.md](limitations.md) → Open questions). Fill a custom field **before save only**: a
+  before-save Apex trigger and a before-save record-triggered flow each filled one on submit and on reassign,
+  and submission and approval still succeeded. An after-insert trigger that ran `update` on the work item made
+  the submission fail, for a custom field too. Never set the standard `Comments` field before save: it is not
+  refused, and it overwrote the reviewer's comment [Measured: 2026-12-11, 264.15.2, ent-r0 harness build].
+  [Open: approve from the Review button with the before-save flow active and check the field and the review;
+  repeat with an after-update Apex trigger that updates the work item itself.]
 - **Showing the assignee's name:** a work item is assigned to a user, group or queue
   [Repo: `skills/revenue-cloud-data-model/references/domains/approvals.md`], so `AssignedToId` is probably
   polymorphic [inferred]. A formula probably cannot reach the name, and a screen flow or data table probably
@@ -97,7 +98,7 @@ from fresh ent-sb0 harness builds on 264; the tag on each fact says which.
   `AssignedTo.Name` in SOQL or invocable Apex [inferred] [Open: describe `ApprovalWorkItem.AssignedToId`
   (`referenceTo`, `relationshipName`); run `SELECT AssignedTo.Name FROM ApprovalWorkItem`; in a screen flow,
   check whether a formula can traverse `AssignedTo`, and what a data table column bound to `AssignedToId`
-  shows]. Stamping the resolved name into a custom field is the same before-save stamp as the open check
+  shows]. Stamping the resolved name into a custom field is the same before-save stamp as measured
   above. For reporting only, a report type over quotes, approval
   submissions and work items may expose assigned-to user and group names
   [inferred] [Open: confirm the type and its fields in Reports on a 264 org].
@@ -159,10 +160,13 @@ Each bullet carries its own source tag; an untagged-source bullet names the chec
   [Dev guide: `actions-obj-review-approval-work-item`] and are optional on the override action
   [Help: `ind.approvals_core_actions_override_approval_work_item`], so email, Slack and API decisions need
   none [inferred]; an email reply captures a comment only from its second line
-  [Help: `ind.approvals_email_notification_behavior`]. Require them in the screen flows: the submit flow's
+  [Help: `ind.approvals_email_notification_behavior`]. The submit flow's
   Comments field and the reviewer flow's Decision Comments are `isRequired` false and can be set to true
   [Repo: `unpackaged/post_approvals/flows/RLM_Quote_Approval_Comments.flow-meta.xml`] [Repo:
-  `unpackaged/post_approvals/flows/RLM_AA_Evaluate_Approval_Request.flow-meta.xml`]. [Open: approve one item
+  `unpackaged/post_approvals/flows/RLM_AA_Evaluate_Approval_Request.flow-meta.xml`]. A step's
+  screen flow shows only in the Orchestration Work Guide: Review on the work item page, or in the Approvals app,
+  opens the standard window, where an item was approved with no comment typed [Measured: 2026-12-14, 264.15.3, ent-r1 harness build]. So the
+  reviewer flow's setting alone does not make comments mandatory. [Open: approve one item
   through `reviewApprovalWorkItem` with no `comments`, one by email reply with only the keyword line, and one
   from Slack with no comment, and confirm all three are accepted.]
 - **Slack channel per step:** a step whose approver type is Group or Queue can post its notification to a

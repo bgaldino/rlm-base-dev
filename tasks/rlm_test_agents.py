@@ -30,11 +30,13 @@ Notes:
 import json
 import re
 import subprocess
+import sys
 from pathlib import Path
 
 # Import repo `tasks.*` before cumulusci: its project_config empties tasks.__path__, so a later `tasks.soql_utils` import fails.
 from tasks.soql_utils import option_text, requested_names
-from scripts.sf_errors import sf_error_detail, sf_success_shape
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+from sf_errors import sf_error_detail, sf_success_shape  # noqa: E402
 
 try:
     from cumulusci.core.exceptions import CommandException, TaskOptionsError

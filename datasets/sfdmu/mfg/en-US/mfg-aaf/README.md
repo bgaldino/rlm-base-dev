@@ -10,23 +10,181 @@
 
 | # | Object | Pass | Operation | External ID | Records |
 |---|--------|------|-----------|-------------|---------|
-| 1 | Account | 1 | Readonly | Name | 4 |
-| 2 | Product2 | 1 | Readonly | StockKeepingUnit | 316 |
-| 3 | ProductCategory | 1 | Readonly | Code | 29 |
-| 4 | Period | 1 | Readonly | FullyQualifiedLabel | 170 |
-| 5 | AdvAccountForecastSet | 1 | Readonly | DeveloperName | 3 |
-| 6 | AdvAcctForecastSetPartner | 1 | Insert | Name | 1 |
-| 7 | AdvAccountForecastFact | 1 | Insert | AdvAcctForecastSetPartner.Name;Period.FullyQualifiedLabel;Product.StockKeepingUnit;Category__r.Code;Account.Name | 80 |
+| 1 | Account | 1 | Upsert | Name | 1 |
+| 2 | Product2 | 1 | Readonly | StockKeepingUnit | — |
+| 3 | ProductCategory | 1 | Readonly | Code | — |
+| 4 | Period | 1 | Readonly | FullyQualifiedLabel | — |
+| 5 | AdvAccountForecastSet | 1 | Readonly | DeveloperName | — |
+| 6 | AdvAcctForecastSetPartner | 1 | Upsert | Name | 1 |
+| 7 | AdvAccountForecastFact | 1 | Upsert | AdvAcctForecastSetPartner.Name;Period.FullyQualifiedLabel;Product.StockKeepingUnit;RLM_MFG_Category__r.Code;Account.Name | 200 |
 
-## Files
+## Required source CSVs
+
+<!-- Only CSVs a live-writable declaration must load. A source-free declaration's CSV
+     is not required and is omitted here even if one ships: a Readonly/Delete object
+     resolves from the target org, and an excluded object is skipped entirely before
+     load. -->
 
 ```
-Account.csv                              # 4 records
-Product2.csv                             # 316 records
-ProductCategory.csv                      # 29 records
-Period.csv                               # 170 records
-AdvAccountForecastSet.csv                # 3 records
+Account.csv                              # 1 record
 AdvAcctForecastSetPartner.csv            # 1 record
-AdvAccountForecastFact.csv               # 80 records
+AdvAccountForecastFact.csv               # 200 records
 ```
 <!-- generate_plan_readme:end -->
+
+## What it loads
+
+One account forecast, `Acme Forecast`, on the forecast set `RLM_MFG_CategoryForecastSet`: 200 facts, for ten products in
+each of twenty quarters: the current one, the seven before it and the twelve after it.
+
+`insert_mfg_aaf_data` loads it. A build with the `mfg_aaf` flag runs that task after the
+[metadata it needs](../../../../../unpackaged/post_manufacturing_aaf/README.md). The products come from `mfg-pcm`.
+
+**In the files** the quarters are `FQ1 FY 2025` to `FQ4 FY 2029`, and the last one with orders is `FQ4 FY 2026`. The task moves
+them all by the same number of quarters: [the quarters move at load](#the-quarters-move-at-load).
+
+**The figures are made up.** Each revenue is its quantity times the product's list price in [`mfg-pricing`](../mfg-pricing/README.md),
+in dollars. If you change one of those prices, change the revenues too: a test compares them. The quantities, 27 to 1,155, follow no
+trend from one quarter to the next, and the measures of one fact can lie far apart. The files name no currency, so the org sets it.
+
+**The years** (the file's). For 2027 to 2029, the account manager, opportunity and sales agreement quantities are those of the same product
+and quarter of the year before plus 5%, rounded half up to a whole number. Orders are empty from 2027 on. The previous year's
+orders are that year's orders, so they are filled for 2026 and 2027 and empty after them. For 2025 they are figures of their own.
+
+**The account.** This plan creates `Acme`, with only a name, when the org has none, and uses the org's own when it has one.
+A load changes no other field of it. If two accounts are named `Acme`, the task stops before it loads anything.
+The [workshop quotes](../../../../df_workshop/workshop_quotes.json) and the plan [`mfg-rebates`](../mfg-rebates/README.md), which
+the `mfg_rebates` flag loads after this one, also bring an account named `Acme`. On an org that has it, the forecast attaches to that account.
+
+**Missing parents.** The task also stops before loading when the org lacks a product, category, period or the forecast set
+that the plan names. SFDMU alone would load those facts with a blank lookup.
+
+## The quarters move at load
+
+`insert_mfg_aaf_data` puts the last quarter with orders in the org's current fiscal quarter, and every other fact at the same
+distance from it as in the files. It changes a temporary copy of the plan: the files stay as they are. The log says what it did:
+
+```text
+Quarters: the last one with orders, FQ4 FY 2026 in the files, is loaded as FQ1 FY 2027 (the org's current quarter). 200 facts: FQ2 FY 2025 to FQ1 FY 2030.
+```
+
+A dry run (`-o simulation true`) prints the same line and writes nothing.
+
+**A second load moves nothing.** When the org already has the facts, they keep the quarters of the first load, whatever the date.
+The task sees that by comparing their figures with the files. If some are gone, it adds them where the first load had put them.
+
+**Measured** on a scratch org (264, 2026-12-26): a first load with the default wrote all 200 facts around the current quarter,
+`FQ4 FY 2026`, which is also the file's, and the org calculated every average. A load placed in `FQ1 FY 2027` with `last_orders_quarter` wrote all 200 facts one
+quarter on. A second load without the option left every record unchanged, and after 40 facts were deleted, a third put them back in
+their quarters. Loads on both sides of a real change of quarter have not been run; the tests cover them.
+
+**To choose the quarter,** for example for a guide that names quarters, set `last_orders_quarter`:
+
+| Value | The last quarter with orders is loaded in |
+|---|---|
+| `current` (the default) | the org's current quarter, or where the org already has it |
+| a label the org has, such as `FQ1 FY 2027` | that quarter |
+| `file` | the file's own quarter, so nothing moves; also for a plan of your own whose periods are not quarters |
+
+```bash
+cci task run insert_mfg_aaf_data --org <org> -o last_orders_quarter "FQ1 FY 2027"
+```
+
+A label or `file` stops when the task recognises the facts on the org in other quarters. To load the forecast again in other quarters,
+rename the one on the org first: the new one is added beside it.
+
+**What it needs from the org.** The periods come with the org, as its fiscal years; nothing in the build creates them, and
+`Period.csv` is not loaded. The task needs the seven quarters before the current one and the twelve after it, and stops before it loads
+anything when one is missing. Nine scratch orgs made in November and December 2026 had enough: seven Enterprise orgs had fiscal 2024
+to 2030, and two made from a template had fiscal 2020 to 2030 (264, 2026-12-26). Orgs made in another year were not checked.
+
+**Limits:**
+
+- **Only this forecast's quarters are set at load.** The dates do not follow the calendar afterwards: an org built in one quarter
+  shows the same quarters a year later.
+- **Figures that are not the file's.** The task recognises a fact by its ten figures. If none of the facts still has the plan's figures,
+  or as many point to one move as to another, it stops before loading and asks for `last_orders_quarter`:
+  [what to do](#an-org-that-has-other-figures).
+- **Decimals in a plan of your own.** The two account manager fields hold whole numbers. If your file gives them decimals, the
+  task does not recognise those facts on a second load, and stops the same way.
+- **The last quarters can hold 0,** one for each quarter that `last_orders_quarter` lies ahead of the current one: see
+  [below](#a-last-quarter-without-a-forecast).
+
+### An org that has other figures
+
+The plan's figures were replaced once: in the earlier ones, quantities were in the hundreds of thousands and revenues in the thousands. An org loaded with
+those, or whose figures were all changed by hand, stops at its next load. That is also so for `prepare_manufacturing`, which then does not reach the
+rebates, and for the reload test. Nothing is loaded. To put the new figures in, load once with the quarter in which the first
+load put the last orders:
+
+```bash
+cci task run insert_mfg_aaf_data --org <org> -o last_orders_quarter "FQ4 FY 2026"
+```
+
+The message works the quarter out from the first one the org's facts have. That is right unless somebody has added
+a fact in an earlier quarter, or deleted all the facts of the load's first quarter. **Check it:** with another quarter the load is
+not stopped. It adds facts, and leaves the earlier figures in the quarters it does not reach.
+
+**Do not do this if the facts have no category** (`RLM_MFG_Category__c`), which means they were loaded before the fields had their present names. The load would
+add 200 facts beside them. Rename that forecast instead:
+[the old names](../../../../../unpackaged/post_manufacturing_aaf/README.md#an-org-that-has-the-components-under-their-old-names).
+
+The load writes over the ten figures of every fact, so a figure changed by hand is lost. Later loads need no option. To keep the
+earlier forecast, rename it on the org instead: the load then adds a new one beside it.
+
+## The forecasted revenue and quantity
+
+The plan does not send `ForecastedRevenue` or `ForecastedQuantity`, because the org sets both itself.
+
+**Measured** on a finished scratch org (264, 2026-12-25):
+
+- The org sets both fields whenever a fact is saved, whatever value is sent.
+- All 200 facts got the average of the account manager, opportunity and sales agreement figures.
+- A fact beyond the forecast set's range gets 0. The shipped set reaches the last quarter of a load into the current one:
+  [how far ahead it calculates](../../../../../unpackaged/post_manufacturing_aaf/README.md#how-far-ahead-it-calculates).
+- The forecast page opened with the grid in about two seconds. It showed the current quarter and the next six, and all twenty
+  with Show All Periods, scrolling sideways.
+
+A fact that holds 0 keeps it until it is saved again. Reloading the plan does not do that: the load finds nothing to update, so
+it does not save the fact. How to find such facts and save them:
+[step 5, and Reading it back](../../../../../unpackaged/post_manufacturing_aaf/README.md#an-org-that-already-has-the-set-with-another-range).
+
+### A last quarter without a forecast
+
+The set's range follows the calendar, and the facts do not. A fact loaded beyond the range shows a forecast of 0 until its quarter
+comes into the range **and** the fact is saved again.
+
+- **What you see:** with `last_orders_quarter` one quarter ahead of the current one, the last loaded quarter shows Forecasted
+  Revenue and Quantity 0 for all ten products. The other nineteen quarters show the average.
+- **A load with the default** ends at the last quarter of the range, so all twenty show the average. That was measured in one
+  quarter only, October to December 2026. If the last quarter shows 0 after a load in a later one, the range has not moved yet.
+- **What to do:** wait until the quarter you chose is the current one, then save the facts that hold 0 once, unchanged:
+  [step 5](../../../../../unpackaged/post_manufacturing_aaf/README.md#an-org-that-already-has-the-set-with-another-range).
+
+## Reloading
+
+A reload matches the partner on its name and each fact on its five-part key. It deletes nothing. Loaded repeatedly into one
+org, it kept every record and Id, left a partner and a fact made by hand untouched, and put an amount changed by hand back to
+the plan's value. Loaded again with nothing changed, it updated no record in any quarter (264, 2026-12-25).
+
+`test_mfg_aaf_idempotency` checks a reload. It runs the load of `insert_mfg_aaf_data` twice, and passes when the second load recognised
+the facts of the first by their figures and the account, the partner and every fact kept their Ids and quarters. It writes to the
+org, as any reload does. On an org without the forecast it loads it, and `last_orders_quarter` then picks the quarter of the first
+load only. With a quarter other than the current one, the test shows that the second load follows the facts and not the date. A plan of
+your own that loads only with `file` gets it for both loads.
+
+A partner of your own named `Acme Forecast` would be taken as the plan's. If two have that name, the task
+stops before it loads anything: SFDMU alone moved every fact of the plan to the second one, and deleting that partner deleted
+the facts (264, 2026-12-25).
+
+## Extracting
+
+`extract_mfg_aaf_data` writes every forecast in the org, and all its accounts, to
+`datasets/sfdmu/extractions/mfg-aaf/<timestamp>/`. Keep only the plan's rows before copying any into the plan.
+`excludeIdsFromCSVFiles` is "true" so that those files carry no Ids of the org they came from.
+The facts come out in the quarters they have in the org, not in those of the plan's files.
+
+It stops when it finds no facts, and when any fact comes back without its category code, because the code is part of the
+fact's key. A forecast of your own that uses no categories stops it too: extract with a copy of the plan whose fact query
+leaves that forecast out, and give the output folder with `-o output_dir`, whose default is relative to the plan.
+With SFDMU 5.8.0 the code was filled on every fact (264, 2026-12-25).

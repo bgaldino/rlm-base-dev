@@ -11,6 +11,7 @@ metadata:
   writes_org: "true"
   min_door: "knowledge"
   full_doors: "workstation"
+  org_needs: "none"
 ---
 
 # Apex Security Hardening — USER_MODE / CRUD-FLS + Permission-Set Self-Sufficiency
@@ -243,7 +244,7 @@ field-presence check or a "priced/ready" signal is wrong at run time.
 - `unpackaged/post_large_stx/permissionsets/RLM_LargeSalesTransaction.permissionset-meta.xml`
   — built by this exact pass: object CRUD for Order/Quote (R/E) + Opportunity (read
   dependency) + read-only refs (BillingTreatment, Product2, AsyncOperationTracker,
-  RevenueTransactionErrorLog, Account, Contact, TransactionProcessingType); FLS only on
+  RevenueTransactionErrorLog, Account, Contact); FLS only on
   permissionable user-mode fields; master-detail children (QuoteLineItem/QuoteLineGroup)
   omitted and covered by Quote; Account address components omitted (object read).
 - `unpackaged/post_large_stx/classes/RLM_PreProcessOrderController.cls` /

@@ -15,7 +15,7 @@ Usage:
     python scripts/erd/validate_erd_against_org.py --org beta --objects PriceBookRateCard,RateCard
     python scripts/erd/validate_erd_against_org.py --org beta --domain "Rate Management"
     python scripts/erd/validate_erd_against_org.py --org beta --patch  # auto-patch erd-data.json
-    python scripts/erd/validate_erd_against_org.py --org beta --report docs/erds/validation-report.md
+    python scripts/erd/validate_erd_against_org.py --org beta --report /tmp/erd-validation.md
 
 Options:
     --org ALIAS           Target org alias (required)

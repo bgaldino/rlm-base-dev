@@ -24,7 +24,7 @@ Salesforce uses **three separate selections**; they are not the same setting.
   what exists (inferred: a customer org often runs a clone with a different name):
 
 ```bash
-python scripts/expression_sets/list_expression_sets.py --target-org <sf_alias> --type PricingProcedure --versions
+python3 skills/expression-sets/scripts/list_expression_sets.py --target-org <sf_alias> --type PricingProcedure --versions
 ```
 
 - The Revenue Settings default is an org value (`QocalPricingProcedure`) that the Setup page's Aura
@@ -41,6 +41,9 @@ python scripts/expression_sets/list_expression_sets.py --target-org <sf_alias> -
   [Open: whether a Connect, REST or UI API call sets it; control: the Setup pill]
   If the default is blank after the task (a spinner once intercepted the combobox click after the pill was
   cleared), rerun it and check the Setup pill. [Measured: 2026-11-30, 264, fresh default scratch build]
+  With an org default promotions library set, saving this repo's default pricing procedure was refused and left the
+  org with none: [check and recover](../../promotions/references/promotion-execution-and-side-panel.md#what-the-default-does-to-pricing-and-revenue-settings)
+  [Measured: 2026-12-25, 264, one fresh Enterprise scratch build]
 - Salesforce ships a **template, not an executable procedure**. Clone from App Launcher >
   Expression Set Templates > pick template > Save As (new procedure or new version); for quotes
   and orders clone the "Revenue Management Default Pricing Procedure" template. [Help]

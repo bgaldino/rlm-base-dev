@@ -39,6 +39,19 @@ so it is not reintroduced:
    counts, including those a source criterion traverses. Still unchecked: restriction rules
    and external users' sharing.
 
+   For the salesrep persona on BindingObjectRateCardEntry, Not comparable was more cautious than what
+   was measured: the persona read every row tried, whether the admin owned it or, in a rolled-back test,
+   another non-admin user. IndexRate rows were hidden from the persona. Some other users could not see
+   BindingObjectRateCardEntry rows, so when the verdict is Not comparable, still compare by hand, as a
+   user who can see every row. What decided whether a user saw a row was object read on the target, the
+   record the rates are bound to. With the Rate Management run time permission, test users with object
+   read on Account got every row on accounts and one without it got none; the same held for
+   `BindingObjectCustomExt` and rows on a custom object [Measured: 2026-12-25, 264, one Developer scratch
+   org, Account internal Read/Write, `BindingObjectCustomExt` internal Read]. [Open: compare users with
+   and without object read on Contract; read as a user who can read the Account object but not the
+   account the rates are bound to; repeat on an Enterprise org.] Detail:
+   [revenue-cloud-permissions.md](../../../docs/references/revenue-cloud-permissions.md) → *Record sharing*.
+
 Within what its probes can observe, the design deliberately trades coverage for not
 guessing: an unnecessary refresh is cheap, a false all-clear is not. Over-refusing into
 "Not comparable" is the intended failure direction.
@@ -54,3 +67,30 @@ a sync stamped at the **same instant** as the newest change reads **Stale**, bec
 tie establishes no ordering — nothing says whether the sync's read snapshot included
 that write. The reasoning behind each refusal is documented in the controller's class
 header — read it there rather than re-deriving it.
+
+## A column path can name a lookup by its relationship name
+
+`DecisionTableParameter.FieldPath` is not always a field name. For a lookup column it can hold the
+**relationship** name while `FieldName` holds the field: on `FulfillmentFalloutRules` the column has
+`FieldName = FalloutQueueId` and `FieldPath = FalloutQueue` [Measured: 2026-12-24, 264, harness-built
+scratch org]. The describe map is keyed by field name, so a walker that looks segments up by field
+name alone reports that column as "names no field on FulfillmentFalloutRule" and the table as
+**Not comparable** on an org whose parameter row stores this pair [inferred].
+
+The check resolves a segment by field name first, then by `getRelationshipName()`, for a same-object
+column, every hop and the terminal alike. A name that is neither a field nor a relationship is still
+refused: do not turn that into Fresh. The live run below exercised the same-object column; the hop
+and terminal cases are covered by the controller's Apex tests only.
+
+Verified live [Measured: 2026-12-24, 264, harness-built scratch org]:
+
+1. Query: `SELECT FieldName, FieldPath FROM DecisionTableParameter WHERE DecisionTable.DeveloperName
+   = 'FulfillmentFalloutRules'` shows the `FalloutQueueId` / `FalloutQueue` pair.
+2. Deploy the controller and its test, then `cci task run check_decision_table_freshness --org <alias>`:
+   42 of 42 Fresh.
+3. Round trip: change `FulfillmentFalloutRule.RetriesAllowed` on one row (3 to 4), read it back, rerun
+   the check (Stale, reason names `FulfillmentFalloutRule`), refresh the table with
+   `RLM_DecisionTableManagerController.refreshTables(new List<String>{'FulfillmentFalloutRules'}, false)`,
+   wait until the table's `RefreshStatus` is `Completed` with a later sync stamp (the query and the
+   wait are in the parent skill's [Org read-back](../SKILL.md#org-read-back)), rerun (Fresh), restore
+   the value (4 to 3), read it back, refresh once more, wait the same way, rerun (42 of 42 Fresh).

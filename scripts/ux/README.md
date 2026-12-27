@@ -115,7 +115,10 @@ the Channel Program pages and the PRM pricing patches even though
   copies: review with `git diff templates/` and revert with git.
 - Never hand-edit `unpackaged/post_ux/`; change `templates/` and reassemble.
 - `writeback` is all-or-nothing: if any active patch cannot be reversed out of
-  the org page, it exits with an error before changing any template or patch file.
+  the org page, or the org moved something already on the page, or put something with
+  regions of its own, into a region a patch adds (see
+  [Patch YAML Auto-Update](../../docs/features/dynamic-ux-assembly.md#patch-yaml-auto-update)),
+  it exits with an error before changing any template or patch file.
   A page in the org but not in the active templates is saved as a new base
   template, unless an inactive standalone feature owns it: that is a flag
   mismatch, and writeback aborts the same way.
@@ -144,7 +147,7 @@ the Channel Program pages and the PRM pricing patches even though
 |--------|----------|
 | `ux_tool.py` | argparse CLI (`main(argv)` is importable for tests) |
 | `_context.py` | `UxContext`, `UxError`, `UxOptionError` |
-| `_flags.py` | Known flags, tier gates (`gate_enabled`), `_STANDALONE_ORDER`, `FLEXIPAGE_PATCH_ORDER`, `APP_PATCH_ORDER`, `CONDITIONAL_APP_PATCH_ORDER`, `LAYOUT_TIERS`, source suffixes, flexipage source resolver, flag loading/precedence |
+| `_flags.py` | Known flags, tier gates (`gate_enabled`), `_STANDALONE_ORDER`, `FLEXIPAGE_PATCH_ORDER`, `APP_PATCH_ORDER`, `CONDITIONAL_APP_PATCH_ORDER`, `PROFILE_PATCH_ORDER`, `LAYOUT_TIERS`, source suffixes, flexipage source resolver, flag loading/precedence |
 | `_xml.py` | Salesforce metadata XML helpers: namespace, `write_xml`, element and valueList lookups |
 | `_patch_ops.py` | One entry per flexipage patch type (apply, reverse, describe, refresh); add a patch type here |
 | `_assemble.py` | `UxAssembler` (`run`, `assemble_flexipages`), selection validation, profile/app/object patches |

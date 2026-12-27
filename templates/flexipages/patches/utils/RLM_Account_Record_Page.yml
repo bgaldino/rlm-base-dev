@@ -1,9 +1,8 @@
 feature: utils
 feature_flag: utils
-# Adds the RLM QuickQuote flow action to the Account record page highlights panel, and the two
-# facets the Usage tab's Add Usage and View Usage sub-tabs show, on every layout of the page. Their
-# components ship in unpackaged/post_utils. The sub-tabs themselves are in utils_standard and
-# utils_quantumbit: their identifiers differ, because the layouts already use different ones.
+# Adds the optional tools to the Account page: the QuickQuote and Reset Account actions of the
+# highlights panel, and the Usage tab's Add Usage and View Usage sub-tabs with the facet each one
+# shows. The actions and components ship in unpackaged/post_utils.
 patches:
   - type: insert_action
     after: "Edit"
@@ -93,3 +92,31 @@ patches:
               <name>Facet-76337227-a895-4263-8ab3-adb5a209009d</name>
               <type>Facet</type>
           </flexiPageRegions>
+  - type: insert_action
+    after: "Account.RLM_QuickQuote"
+    actions:
+      # Admins only, as RLM_AccountUtilities enforces: shown with Modify All Data and View All Data.
+      - name: "Account.RLM_Reset_Account"
+        visibility:
+          - field: "$Permission.StandardPermission.ModifyAllData"
+            operator: "EQUAL"
+            value: "true"
+          - field: "$Permission.StandardPermission.ViewAllData"
+            operator: "EQUAL"
+            value: "true"
+  - type: add_component
+    region: Facet-b6e1b7dc-8d41-4f78-9daf-82e6d2a73892
+    component: flexipage:tab
+    identifier: flexipage_tab
+    after_identifier: flexipage_tab11
+    properties:
+      body: Facet-e287c589-6d23-46e6-b696-e3dd4f81c8f5
+      title: Add Usage
+  - type: add_component
+    region: Facet-b6e1b7dc-8d41-4f78-9daf-82e6d2a73892
+    component: flexipage:tab
+    identifier: flexipage_tab4
+    after_identifier: flexipage_tab
+    properties:
+      body: Facet-76337227-a895-4263-8ab3-adb5a209009d
+      title: View Usage

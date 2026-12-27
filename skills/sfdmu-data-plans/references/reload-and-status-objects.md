@@ -10,7 +10,7 @@ failure mode differs by operation. Check before re-running:
 
 | Operation | Re-run into a used org |
 |-----------|------------------------|
-| `Upsert` / `Update` | ✅ No duplicates — matches on externalId (qb-pcm, qb-billing, qb-tax). ⚠️ Not the same as "the change applies": objects carrying `skipExistingRecords: true` (all the qb-billing billing objects, and `ProcedurePlanSection` in procedure-plans) skip matched rows entirely, so a **correction** to existing data silently does not land. |
+| `Upsert` / `Update` | ✅ No duplicates — matches on externalId (qb-pcm, qb-billing, qb-tax). ⚠️ Not the same as "the change applies": objects carrying `skipExistingRecords: true` (for example qb-billing's payment terms and items, billing policies, treatments and treatment items, and `ProcedurePlanSection` in procedure-plans) skip matched rows entirely in that pass, so a **correction** to existing data silently does not land unless a later pass writes it (qb-billing's passes 2 to 4 update only Draft policies, treatments and treatment items). |
 | `Insert`, **no** `deleteOldData` | ⛔ **Duplicates every row.** No matching happens at all. |
 | `Insert` + `deleteOldData: true` | ⛔ Blocked when live records reference the design-time rows it must delete first |
 
@@ -26,17 +26,26 @@ sent to an Active record:
     inserted as Draft (RABT must be inserted under a Draft entry).
   - Pass 2 updates it without Status.
   - `prepare_rating` no longer runs `delete_qb_rates_data`.
-  - The platform still locks Active rate data: an Active entry accepts only Status
-    changes, and an RABT under an Active entry can't be edited. A correction to
-    either needs a new Draft entry, or a deactivate/edit/reactivate cycle.
+  - The platform still locks activated rate data: an Active or Inactive entry accepts only
+    Status changes, Inactive can't return to Draft, and an RABT under an Active entry can't
+    be edited [Measured: 2026-12-14, 264.15.3, ent-r1 harness build]. A correction to either needs a new Draft entry
+    created in the org, with the old one retired; deactivating first doesn't unlock the entry.
+    While the old entry exists, a changed CSV row can't add the replacement: its key matches [inferred].
+    The other route is the org-wide teardown (`delete_qb_rates_data`) and a reload; it fails while `AssetRateCardEntry`
+    records reference the entries.
+    [Open: whether a replacement can sit on the same rate card beside the old entry, and in
+    which order to retire and activate; an RABT edit under an Inactive entry.]
 - **`qb-rating` + `qb-rating-entitlements`**: same pattern (see *Reload-Safe Status
   Objects and Child Lookups* below).
-- **`UnitOfMeasureClass` in every pcm plan** (qb en-US and ja, q3, mfg): `Upsert` +
+- **`UnitOfMeasureClass` in every pcm plan** (qb en-US and ja, q3; mfg excludes it): `Upsert` +
   `skipExistingRecords: true`, so a pcm reload never sends `Status=Draft` to a class that
   `activate_rating_records` has activated. The class is created Draft because the
   platform allows nothing else; a correction to an existing class's other fields lands only
-  through qb-rating's or q3-rating's pass 2, for the classes those plans carry. ja and mfg have
-  no such pass: mfg has no rating plan (`datasets/sfdmu/mfg/en-US/` lists none) and no classes.
+  through qb-rating's or q3-rating's pass 2, for the classes those plans carry. ja has no such
+  pass. mfg has no classes and no rating plan, so mfg-pcm declares the object `excluded`.
+
+**An object that can't be updated through the API can't be upserted.** SFDMU 5.8.0 changes `Upsert` to `Insert` for it, reads no target rows and exits 0, so every load adds the rows again:
+two loads of one `BillingBatchFilterCriteria` row left two [Measured: 2026-12-24, 264, scratch]. Create such rows in a step that adds only what is missing, as `activate_ledger_rule_filters` does.
 
 **A load that fails partway can leave children that no reload repairs** (todo 330). When
 SFDMU rejects a parent row, it still inserts the children that look it up, with that lookup
@@ -60,7 +69,7 @@ is deleted and inserted again. Optional (nillable) create-only lookups in the qb
 (Required create-only lookups, such as a master-detail parent, make the child insert fail outright
 instead.) So when a load reports rejected rows, fix the cause, delete the children inserted in
 that run whose create-only lookup is blank where the plan's CSV has a value, and reload. Then check what users see:
-`python scripts/sfdmu_product_view.py capture --target-org <org> --shape <qb|q3> --out <file>` reads
+`python scripts/sfdmu_product_view.py capture --target-org <org> --shape <qb|q3|mfg> --out <file>` reads
 the configurator's view (PCM `/connect/pcm/products/bulk`) and list prices. `compare <baseline>
 <candidate>` diffs it against a single-shape build. Run it after any layered load or rename.
 
@@ -110,7 +119,7 @@ pattern that reloads a built org with no deletes and no status changes (live-ver
 
 The platform still locks some fields on Active records: `ProductUsageResource.EffectiveEndDate`
 while its grant is Active, `UsageResource` fields tied to active rate card entries or grants, every field
-but Status on an Active `RateCardEntry`, and an RABT under one. Pass 2 then fails the load with the
+but Status on an Active or Inactive `RateCardEntry`, and an RABT under an Active one. Pass 2 then fails the load with the
 platform's message; it never skips the row silently.
 
 ---
@@ -126,7 +135,7 @@ When another task later rewrites a field (an overlay that resequences, for examp
 
 Misapplied, `deleteOldData: true` wipes data that Upsert would have safely matched: an unscoped delete on qb-rating stripped every policy from the Active usage resources on a reload of a built org (todo 298), which is why that plan now matches instead of deleting (see *Reload-Safe Status Objects and Child Lookups* above).
 
-**Scoping a delete that has to stay (verified, SFDMU 5.8.0, todo 331).** Prefer matching: on the 5.6.4+ floor every remaining delete can be dropped in favour of Upsert matching. If one can't, scope it:
+**Scoping a delete that has to stay (verified, SFDMU 5.8.0).** Prefer Upsert matching: on the 5.6.4+ floor no shipped plan needs a delete. If a plan can't match, scope the delete:
 
 - A `deleteQuery` WHERE can traverse a relationship. `SELECT Id FROM FulfillmentWorkspaceItem WHERE FulfillmentWorkspace.Name IN ('…')` selected only that shape's items on a qb org (run under `--simulation`), where the unscoped delete selected another shape's too. A malformed `deleteQuery` fails at startup.
 - Scope on a **parent's stable key**, never the child's own auto-number `Name`, which changes on every delete-and-reinsert. Keep the IN list in step with the plan's parents: a parent added to the CSV but not to the list is left behind on reload.

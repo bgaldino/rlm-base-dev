@@ -232,18 +232,19 @@ def soql_literal(value: Any) -> str:
 def soql_query(
     soql: str, *, target_org: str, api_version: str = DEFAULT_API_VERSION
 ) -> List[Dict[str, Any]]:
-    """Run a SOQL query and return its ``records`` list (always executes — reads
-    are non-mutating, so this ignores dry-run, matching the CCI task's
+    """Run a SOQL query and return its records, from every page of the answer (always
+    executes — reads are non-mutating, so this ignores dry-run, matching the CCI task's
     traversal-hydration idempotency check)."""
-    resp = connect_request(
-        "GET", f"query?q={quote(soql)}", None,
-        target_org=target_org, api_version=api_version,
-    )
-    if isinstance(resp, dict):
-        records = resp.get("records")
-        if isinstance(records, list):
-            return records
-    return []
+    records: List[Dict[str, Any]] = []
+    path = f"query?q={quote(soql)}"
+    while path:
+        resp = connect_request("GET", path, None, target_org=target_org, api_version=api_version)
+        if not isinstance(resp, dict):
+            break
+        records.extend(resp.get("records") or [])
+        # The next page is named by its full path; connect_request adds the versioned prefix.
+        path = str(resp.get("nextRecordsUrl") or "").partition(f"/v{api_version}/")[2]
+    return records
 
 
 def normalize_definition_list(response: Any) -> List[Dict[str, Any]]:

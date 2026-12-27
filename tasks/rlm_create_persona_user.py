@@ -16,12 +16,14 @@ import os
 import secrets
 import string
 import subprocess
+import sys
 import uuid
 from pathlib import Path
 
 # Import repo `tasks.*` before cumulusci: its project_config empties tasks.__path__, so a later `tasks.soql_utils` import fails.
 from tasks.soql_utils import project_api_version, soql_like_prefix, soql_quote
-from scripts.sf_errors import sf_error_detail
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+from sf_errors import sf_error_detail  # noqa: E402
 
 try:
     import requests

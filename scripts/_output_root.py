@@ -18,6 +18,9 @@ One case is refused rather than guessed: the repository root looks like a plugin
 resolved path has the consecutive folders `plugins` then `cache`), the variable is not set, and
 the current folder is that root or inside it. Writing there would put run manifests and receipts
 in a folder the harness replaces on update, so output_root raises PluginCacheOutputError.
+
+A script inside a skill folder (`skills/<skill>/scripts/`) calls skill_output_root instead. A skill
+can be installed without the repository, where the folders above it are the user's own.
 """
 from __future__ import annotations
 
@@ -27,6 +30,10 @@ from pathlib import Path
 
 class PluginCacheOutputError(OSError):
     """The script runs from a plugin cache copy, from inside it, with nowhere safe to write."""
+
+
+class InstalledSkillOutputError(OSError):
+    """The script runs from inside an installed skill, with nowhere safe to write."""
 
 
 def _looks_like_plugin_cache(repo: Path) -> bool:
@@ -52,3 +59,32 @@ def output_root(repo_root: Path) -> Path:
                 "script from your own folder, or set RLM_OUTPUT_ROOT to a folder to write under")
         return Path(repo_root)
     return cwd
+
+
+def skill_output_root(skill_dir: Path) -> Path:
+    """Return the folder a script inside the skill at `skill_dir` should write under.
+
+    `skill_dir` is the folder that holds SKILL.md. In a clone or a plugin install of this repository,
+    known by the `cumulusci.yml` beside `skills/`, this follows output_root of that repository. Anywhere else the
+    skill was installed alone, or by a plugin that does not carry this repository, and the folder is
+    RLM_OUTPUT_ROOT if set, else the current folder.
+
+    In every install, with RLM_OUTPUT_ROOT not set, a current folder outside this repository is refused
+    with InstalledSkillOutputError, an OSError, when it is inside this skill, inside any folder that holds
+    a SKILL.md, or inside a plugin cache: nothing a user should keep belongs there.
+    """
+    skill = Path(skill_dir).resolve()
+    root = skill.parent.parent
+    in_repo = skill.parent.name == "skills" and (root / "cumulusci.yml").is_file()
+    if not in_repo:
+        root = skill
+    if not os.environ.get("RLM_OUTPUT_ROOT", "").strip():
+        cwd = Path.cwd().resolve()
+        folders = (cwd, *cwd.parents)
+        if not (in_repo and root in folders):
+            inside = next((f for f in folders if f == skill or (f / "SKILL.md").is_file()), None)
+            if inside or _looks_like_plugin_cache(cwd):
+                raise InstalledSkillOutputError(
+                    f"{cwd} is inside {f'the skill {inside}' if inside else 'a plugin cache'}; run the script "
+                    "from your own folder, or set RLM_OUTPUT_ROOT to a folder to write under")
+    return output_root(root)

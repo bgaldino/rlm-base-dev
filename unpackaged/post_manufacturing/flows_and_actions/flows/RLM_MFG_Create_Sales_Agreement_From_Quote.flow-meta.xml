@@ -5,8 +5,11 @@
         <label>Open new Sales Agreement</label>
         <locationX>0</locationX>
         <locationY>0</locationY>
-        <actionName>c:OpenSObject</actionName>
+        <actionName>c:RLM_MFG_OpenSObject</actionName>
         <actionType>component</actionType>
+        <faultConnector>
+            <targetReference>Open_Sales_Agreement_Error</targetReference>
+        </faultConnector>
         <flowTransactionModel>CurrentTransaction</flowTransactionModel>
         <inputParameters>
             <name>SObject</name>
@@ -14,7 +17,7 @@
                 <elementReference>Create_New_Sales_Agreement</elementReference>
             </value>
         </inputParameters>
-        <nameSegment>c:OpenSObject</nameSegment>
+        <nameSegment>c:RLM_MFG_OpenSObject</nameSegment>
         <offset>0</offset>
         <storeOutputAutomatically>true</storeOutputAutomatically>
     </actionCalls>
@@ -41,6 +44,81 @@
         </assignmentItems>
         <connector>
             <targetReference>Loop_through_Quote_Products</targetReference>
+        </connector>
+    </assignments>
+    <assignments>
+        <description>A sales agreement that holds a product more than once can be activated only when one of those rows is the product for actuals calculation.</description>
+        <name>Mark_for_Actuals_Calculation</name>
+        <label>Mark for Actuals Calculation</label>
+        <locationX>0</locationX>
+        <locationY>0</locationY>
+        <assignmentItems>
+            <assignToReference>loopSAProduct.IsActualsCalculationProduct</assignToReference>
+            <operator>Assign</operator>
+            <value>
+                <booleanValue>true</booleanValue>
+            </value>
+        </assignmentItems>
+        <connector>
+            <targetReference>Add_SA_Prod_to_List</targetReference>
+        </connector>
+    </assignments>
+    <assignments>
+        <description>Keeps the first and the last start date of the lines that were read so far.</description>
+        <name>Note_Line_Start</name>
+        <label>Note Line Start</label>
+        <locationX>0</locationX>
+        <locationY>0</locationY>
+        <assignmentItems>
+            <assignToReference>firstLineStart</assignToReference>
+            <operator>Assign</operator>
+            <value>
+                <elementReference>FirstLineStartNext</elementReference>
+            </value>
+        </assignmentItems>
+        <assignmentItems>
+            <assignToReference>lastLineStart</assignToReference>
+            <operator>Assign</operator>
+            <value>
+                <elementReference>LastLineStartNext</elementReference>
+            </value>
+        </assignmentItems>
+        <connector>
+            <targetReference>Is_Product_Repeated</targetReference>
+        </connector>
+    </assignments>
+    <assignments>
+        <description>Remembers the products of the lines that were read so far.</description>
+        <name>Note_Product</name>
+        <label>Note Product</label>
+        <locationX>0</locationX>
+        <locationY>0</locationY>
+        <assignmentItems>
+            <assignToReference>seenProductIds</assignToReference>
+            <operator>Add</operator>
+            <value>
+                <elementReference>Find_Repeated_Products.Product2Id</elementReference>
+            </value>
+        </assignmentItems>
+        <connector>
+            <targetReference>Find_Repeated_Products</targetReference>
+        </connector>
+    </assignments>
+    <assignments>
+        <description>This product is on an earlier line of the quote too.</description>
+        <name>Note_Repeated_Product</name>
+        <label>Note Repeated Product</label>
+        <locationX>0</locationX>
+        <locationY>0</locationY>
+        <assignmentItems>
+            <assignToReference>repeatedProductIds</assignToReference>
+            <operator>Add</operator>
+            <value>
+                <elementReference>Find_Repeated_Products.Product2Id</elementReference>
+            </value>
+        </assignmentItems>
+        <connector>
+            <targetReference>Find_Repeated_Products</targetReference>
         </connector>
     </assignments>
     <assignments>
@@ -107,14 +185,38 @@
             </value>
         </assignmentItems>
         <assignmentItems>
-            <assignToReference>loopSAProduct.DiscountPercentage</assignToReference>
+            <assignToReference>loopSAProduct.IsActualsCalculationProduct</assignToReference>
             <operator>Assign</operator>
             <value>
-                <elementReference>Loop_through_Quote_Products.Discount</elementReference>
+                <booleanValue>false</booleanValue>
+            </value>
+        </assignmentItems>
+        <assignmentItems>
+            <assignToReference>loopSAProduct.CurrencyIsoCode</assignToReference>
+            <operator>Assign</operator>
+            <value>
+                <elementReference>Get_Quote.CurrencyIsoCode</elementReference>
             </value>
         </assignmentItems>
         <connector>
             <targetReference>Dupe_check</targetReference>
+        </connector>
+    </assignments>
+    <assignments>
+        <description>Adds the product name and the line number to the list for the message. A product can be on more than one line.</description>
+        <name>Add_Unpriced_Line</name>
+        <label>Add Unpriced Line</label>
+        <locationX>0</locationX>
+        <locationY>0</locationY>
+        <assignmentItems>
+            <assignToReference>unpricedLineNames</assignToReference>
+            <operator>Assign</operator>
+            <value>
+                <elementReference>UnpricedLineNamesNext</elementReference>
+            </value>
+        </assignmentItems>
+        <connector>
+            <targetReference>Name_Unpriced_Lines</targetReference>
         </connector>
     </assignments>
     <choices>
@@ -176,6 +278,7 @@
         </rules>
     </decisions>
     <decisions>
+        <description>Each quote line gives its own agreement product, with its own quantity, price and price book entry. The first one of a repeated product is marked for the actuals calculation.</description>
         <name>Dupe_check</name>
         <label>Dupe check</label>
         <locationX>0</locationX>
@@ -195,9 +298,161 @@
                 </rightValue>
             </conditions>
             <connector>
-                <targetReference>Loop_through_Quote_Products</targetReference>
+                <targetReference>Add_SA_Prod_to_List</targetReference>
             </connector>
             <label>Dupe product ID found</label>
+        </rules>
+        <rules>
+            <name>First_of_Repeated_Product</name>
+            <conditionLogic>and</conditionLogic>
+            <conditions>
+                <leftValueReference>repeatedProductIds</leftValueReference>
+                <operator>Contains</operator>
+                <rightValue>
+                    <elementReference>loopSAProduct.ProductId</elementReference>
+                </rightValue>
+            </conditions>
+            <connector>
+                <targetReference>Mark_for_Actuals_Calculation</targetReference>
+            </connector>
+            <label>First of Repeated Product</label>
+        </rules>
+    </decisions>
+    <decisions>
+        <description>Is the product of this line on an earlier line too?</description>
+        <name>Is_Product_Repeated</name>
+        <label>Is Product Repeated</label>
+        <locationX>0</locationX>
+        <locationY>0</locationY>
+        <defaultConnector>
+            <targetReference>Note_Product</targetReference>
+        </defaultConnector>
+        <defaultConnectorLabel>First Line of Product</defaultConnectorLabel>
+        <rules>
+            <name>Product_Is_Repeated</name>
+            <conditionLogic>and</conditionLogic>
+            <conditions>
+                <leftValueReference>seenProductIds</leftValueReference>
+                <operator>Contains</operator>
+                <rightValue>
+                    <elementReference>Find_Repeated_Products.Product2Id</elementReference>
+                </rightValue>
+            </conditions>
+            <connector>
+                <targetReference>Note_Repeated_Product</targetReference>
+            </connector>
+            <label>Product Is Repeated</label>
+        </rules>
+    </decisions>
+    <decisions>
+        <description>Nothing is saved before this check. A net unit price of zero is a price.</description>
+        <name>Is_Quote_Priced</name>
+        <label>Is Quote Priced?</label>
+        <locationX>0</locationX>
+        <locationY>0</locationY>
+        <defaultConnector>
+            <targetReference>Name_Unpriced_Lines</targetReference>
+        </defaultConnector>
+        <defaultConnectorLabel>Unpriced Line</defaultConnectorLabel>
+        <rules>
+            <name>Every_Line_Priced</name>
+            <conditionLogic>and</conditionLogic>
+            <conditions>
+                <leftValueReference>Get_Unpriced_Quote_Lines</leftValueReference>
+                <operator>IsEmpty</operator>
+                <rightValue>
+                    <booleanValue>true</booleanValue>
+                </rightValue>
+            </conditions>
+            <connector>
+                <targetReference>Check_if_AccountId_Is_Null</targetReference>
+            </connector>
+            <label>Every Line Priced</label>
+        </rules>
+    </decisions>
+    <decisions>
+        <description>A subflow element cannot have a fault connector. The subflow reports a failed contract through its isSuccess output. The products are still saved, and Is_Contract_Missing then tells the user.</description>
+        <name>Was_Contract_Created</name>
+        <label>Was Contract Created</label>
+        <locationX>0</locationX>
+        <locationY>0</locationY>
+        <defaultConnector>
+            <targetReference>Loop_through_Quote_Products</targetReference>
+        </defaultConnector>
+        <defaultConnectorLabel>Contract Not Created</defaultConnectorLabel>
+        <rules>
+            <name>Contract_Created</name>
+            <conditionLogic>and</conditionLogic>
+            <conditions>
+                <leftValueReference>Create_Contract_w_agreement.isSuccess</leftValueReference>
+                <operator>EqualTo</operator>
+                <rightValue>
+                    <booleanValue>true</booleanValue>
+                </rightValue>
+            </conditions>
+            <connector>
+                <targetReference>Update_Contract_Id_on_Agreement</targetReference>
+            </connector>
+            <label>Contract Created</label>
+        </rules>
+    </decisions>
+    <decisions>
+        <description>With a pricing contract, the screens of the contract subflow end the transaction that created the sales agreement, so the rollback cannot undo it.</description>
+        <name>Was_Agreement_Already_Saved</name>
+        <label>Was Agreement Already Saved</label>
+        <locationX>0</locationX>
+        <locationY>0</locationY>
+        <defaultConnector>
+            <targetReference>Sales_Agreement_Creation_Error</targetReference>
+        </defaultConnector>
+        <defaultConnectorLabel>Not Saved</defaultConnectorLabel>
+        <rules>
+            <name>Agreement_Already_Saved</name>
+            <conditionLogic>and</conditionLogic>
+            <conditions>
+                <leftValueReference>Create_Pricing_Contract</leftValueReference>
+                <operator>EqualTo</operator>
+                <rightValue>
+                    <booleanValue>true</booleanValue>
+                </rightValue>
+            </conditions>
+            <connector>
+                <targetReference>Sales_Agreement_Incomplete_Error</targetReference>
+            </connector>
+            <label>Already Saved</label>
+        </rules>
+    </decisions>
+    <decisions>
+        <description>True when a pricing contract was asked for and the contract subflow did not create it.</description>
+        <name>Is_Contract_Missing</name>
+        <label>Is Contract Missing</label>
+        <locationX>0</locationX>
+        <locationY>0</locationY>
+        <defaultConnector>
+            <targetReference>Open_new_Sales_Agreement</targetReference>
+        </defaultConnector>
+        <defaultConnectorLabel>Nothing Missing</defaultConnectorLabel>
+        <rules>
+            <name>Contract_Missing</name>
+            <conditionLogic>and</conditionLogic>
+            <conditions>
+                <leftValueReference>Create_Pricing_Contract</leftValueReference>
+                <operator>EqualTo</operator>
+                <rightValue>
+                    <booleanValue>true</booleanValue>
+                </rightValue>
+            </conditions>
+            <conditions>
+                <leftValueReference>Create_Contract_w_agreement.isSuccess</leftValueReference>
+                <operator>EqualTo</operator>
+                <rightValue>
+                    <booleanValue>false</booleanValue>
+                </rightValue>
+            </conditions>
+            <connector>
+                <targetReference>Contract_Not_Created_Error</targetReference>
+            </connector>
+            <label>Contract Missing</label>
         </rules>
     </decisions>
     <description>MFG - Create Contract w/ Sales Agreement Relationship Associations &amp; sub-flow support for contracts (V6) - ContractId input included</description>
@@ -227,8 +482,91 @@
         </outputAssignments>
     </dynamicChoiceSets>
     <environments>Default</environments>
+    <formulas>
+        <description>Only a one-time agreement gets the end date of the screen. For every other frequency the platform calculates it.</description>
+        <name>AgreementEndDate</name>
+        <dataType>Date</dataType>
+        <expression>IF({!Schedule_Frequency} = "Onetime", {!End_Date}, NULL)</expression>
+    </formulas>
+    <formulas>
+        <description>The first day of the month that lies the length of the agreement after its start month. The last day is counted from it.</description>
+        <name>AgreementEndMonth</name>
+        <dataType>Date</dataType>
+        <expression>ADDMONTHS(DATE(YEAR({!Start_Date}), MONTH({!Start_Date}), 1), {!AgreementMonths})</expression>
+    </formulas>
+    <formulas>
+        <description>The end date that the platform will give the agreement, known here before anything is saved. A month without the start day ends a day before its last one: from 31 January, one month ends on 27 February.</description>
+        <name>AgreementLastDay</name>
+        <dataType>Date</dataType>
+        <expression>IF({!Schedule_Frequency} = "Onetime", {!End_Date}, IF({!Schedule_Frequency} = "Weekly", {!Start_Date} + 7 * {!Schedule_Count} - 1, IF(DAY({!Start_Date}) &gt; DAY(ADDMONTHS({!AgreementEndMonth}, 1) - 1), ADDMONTHS({!AgreementEndMonth}, 1) - 2, {!AgreementEndMonth} + DAY({!Start_Date}) - 2)))</expression>
+    </formulas>
+    <formulas>
+        <description>The length of an agreement with monthly, quarterly or yearly schedules.</description>
+        <name>AgreementMonths</name>
+        <dataType>Number</dataType>
+        <expression>{!Schedule_Count} * CASE({!Schedule_Frequency}, "Monthly", 1, "Quarterly", 3, "Yearly", 12, 0)</expression>
+        <scale>0</scale>
+    </formulas>
+    <formulas>
+        <description>The platform takes only 1 for a one-time agreement. The screen does not ask for the count then.</description>
+        <name>AgreementScheduleCount</name>
+        <dataType>Number</dataType>
+        <expression>IF({!Schedule_Frequency} = "Onetime", 1, {!Schedule_Count})</expression>
+        <scale>0</scale>
+    </formulas>
+    <formulas>
+        <description>The earlier one of the first start date so far and the one of this line.</description>
+        <name>FirstLineStartNext</name>
+        <dataType>Date</dataType>
+        <expression>IF(ISNULL({!firstLineStart}), {!LineStart}, IF({!LineStart} &lt; {!firstLineStart}, {!LineStart}, {!firstLineStart}))</expression>
+    </formulas>
+    <formulas>
+        <description>The later one of the last start date so far and the one of this line.</description>
+        <name>LastLineStartNext</name>
+        <dataType>Date</dataType>
+        <expression>IF(ISNULL({!lastLineStart}), {!LineStart}, IF({!LineStart} &gt; {!lastLineStart}, {!LineStart}, {!lastLineStart}))</expression>
+    </formulas>
+    <formulas>
+        <description>The day on which the contract price of the line starts: its start date or, without one, today.</description>
+        <name>LineStart</name>
+        <dataType>Date</dataType>
+        <expression>IF(ISNULL({!Find_Repeated_Products.StartDate}), {!TodayInUtc}, {!Find_Repeated_Products.StartDate})</expression>
+    </formulas>
+    <formulas>
+        <description>The start date that the platform gives a contract made from the quote: today, or the first start date of a line if that is earlier.</description>
+        <name>PricingContractStart</name>
+        <dataType>Date</dataType>
+        <expression>IF(OR(ISNULL({!firstLineStart}), {!firstLineStart} &gt; {!TodayInUtc}), {!TodayInUtc}, {!firstLineStart})</expression>
+    </formulas>
+    <formulas>
+        <description>The platform dates a new contract in UTC, not in the time zone of the user.</description>
+        <name>TodayInUtc</name>
+        <dataType>Date</dataType>
+        <expression>DATEVALUE(LEFT(TEXT({!$Flow.CurrentDateTime}), 10))</expression>
+    </formulas>
+    <formulas>
+        <description>The names so far and the one of this line.</description>
+        <name>UnpricedLineNamesNext</name>
+        <dataType>String</dataType>
+        <expression>IF(ISBLANK({!unpricedLineNames}), &quot;&quot;, {!unpricedLineNames} + &quot;, &quot;) + {!Name_Unpriced_Lines.RLM_MFG_Product_Name_formula__c} + &quot; (line &quot; + {!Name_Unpriced_Lines.LineNumber} + &quot;)&quot;</expression>
+    </formulas>
     <interviewLabel>*Create Sales Agreement From Quote {!$Flow.CurrentDateTime}</interviewLabel>
     <label>RLM MFG - Create Sales Agreement from RLM Quote</label>
+    <loops>
+        <description>Finds the products that are on more than one line of the quote, and the first and last start date of the lines, before the sales agreement is saved.</description>
+        <name>Find_Repeated_Products</name>
+        <label>Find Repeated Products</label>
+        <locationX>0</locationX>
+        <locationY>0</locationY>
+        <collectionReference>Get_Quote_Line_Items</collectionReference>
+        <iterationOrder>Asc</iterationOrder>
+        <nextValueConnector>
+            <targetReference>Note_Line_Start</targetReference>
+        </nextValueConnector>
+        <noMoreValuesConnector>
+            <targetReference>defaultScheduleFrequency</targetReference>
+        </noMoreValuesConnector>
+    </loops>
     <loops>
         <name>Loop_through_Quote_Products</name>
         <label>Loop through Quote Products</label>
@@ -241,6 +579,21 @@
         </nextValueConnector>
         <noMoreValuesConnector>
             <targetReference>Insert_SA_Products</targetReference>
+        </noMoreValuesConnector>
+    </loops>
+    <loops>
+        <description>Lists every quote line without a price for the message.</description>
+        <name>Name_Unpriced_Lines</name>
+        <label>Name Unpriced Lines</label>
+        <locationX>0</locationX>
+        <locationY>0</locationY>
+        <collectionReference>Get_Unpriced_Quote_Lines</collectionReference>
+        <iterationOrder>Asc</iterationOrder>
+        <nextValueConnector>
+            <targetReference>Add_Unpriced_Line</targetReference>
+        </nextValueConnector>
+        <noMoreValuesConnector>
+            <targetReference>Quote_Not_Priced_Error</targetReference>
         </noMoreValuesConnector>
     </loops>
     <processMetadataValues>
@@ -270,6 +623,9 @@
         <connector>
             <targetReference>Create_Contract_Decision</targetReference>
         </connector>
+        <faultConnector>
+            <targetReference>Sales_Agreement_Creation_Error</targetReference>
+        </faultConnector>
         <inputAssignments>
             <field>AccountId</field>
             <value>
@@ -280,6 +636,18 @@
             <field>RLM_MFG_Contract__c</field>
             <value>
                 <elementReference>contractId</elementReference>
+            </value>
+        </inputAssignments>
+        <inputAssignments>
+            <field>CurrencyIsoCode</field>
+            <value>
+                <elementReference>Get_Quote.CurrencyIsoCode</elementReference>
+            </value>
+        </inputAssignments>
+        <inputAssignments>
+            <field>EndDate</field>
+            <value>
+                <elementReference>AgreementEndDate</elementReference>
             </value>
         </inputAssignments>
         <inputAssignments>
@@ -297,7 +665,7 @@
         <inputAssignments>
             <field>ScheduleCount</field>
             <value>
-                <elementReference>Schedule_Count</elementReference>
+                <elementReference>AgreementScheduleCount</elementReference>
             </value>
         </inputAssignments>
         <inputAssignments>
@@ -327,8 +695,11 @@
         <locationX>0</locationX>
         <locationY>0</locationY>
         <connector>
-            <targetReference>Open_new_Sales_Agreement</targetReference>
+            <targetReference>Is_Contract_Missing</targetReference>
         </connector>
+        <faultConnector>
+            <targetReference>Roll_Back_Sales_Agreement</targetReference>
+        </faultConnector>
         <inputReference>recsSAProducts</inputReference>
     </recordCreates>
     <recordLookups>
@@ -340,6 +711,9 @@
         <connector>
             <targetReference>New_Sales_Agreement</targetReference>
         </connector>
+        <faultConnector>
+            <targetReference>Sales_Agreement_Creation_Error</targetReference>
+        </faultConnector>
         <filterLogic>and</filterLogic>
         <filters>
             <field>EntityParticleId</field>
@@ -366,8 +740,11 @@
         <locationY>0</locationY>
         <assignNullValuesIfNoRecordsFound>false</assignNullValuesIfNoRecordsFound>
         <connector>
-            <targetReference>Check_if_AccountId_Is_Null</targetReference>
+            <targetReference>Get_Unpriced_Quote_Lines</targetReference>
         </connector>
+        <faultConnector>
+            <targetReference>Sales_Agreement_Creation_Error</targetReference>
+        </faultConnector>
         <filterLogic>and</filterLogic>
         <filters>
             <field>Id</field>
@@ -387,8 +764,11 @@
         <locationY>0</locationY>
         <assignNullValuesIfNoRecordsFound>false</assignNullValuesIfNoRecordsFound>
         <connector>
-            <targetReference>defaultScheduleFrequency</targetReference>
+            <targetReference>Find_Repeated_Products</targetReference>
         </connector>
+        <faultConnector>
+            <targetReference>Sales_Agreement_Creation_Error</targetReference>
+        </faultConnector>
         <filterLogic>and</filterLogic>
         <filters>
             <field>QuoteId</field>
@@ -399,8 +779,54 @@
         </filters>
         <getFirstRecordOnly>false</getFirstRecordOnly>
         <object>QuoteLineItem</object>
+        <sortField>LineNumber</sortField>
+        <sortOrder>Asc</sortOrder>
         <storeOutputAutomatically>true</storeOutputAutomatically>
     </recordLookups>
+    <recordLookups>
+        <description>The quote lines without a net unit price. Their agreement products would silently get the list price instead.</description>
+        <name>Get_Unpriced_Quote_Lines</name>
+        <label>Get Unpriced Quote Lines</label>
+        <locationX>0</locationX>
+        <locationY>0</locationY>
+        <assignNullValuesIfNoRecordsFound>false</assignNullValuesIfNoRecordsFound>
+        <connector>
+            <targetReference>Is_Quote_Priced</targetReference>
+        </connector>
+        <faultConnector>
+            <targetReference>Sales_Agreement_Creation_Error</targetReference>
+        </faultConnector>
+        <filterLogic>and</filterLogic>
+        <filters>
+            <field>QuoteId</field>
+            <operator>EqualTo</operator>
+            <value>
+                <elementReference>recordId</elementReference>
+            </value>
+        </filters>
+        <filters>
+            <field>NetUnitPrice</field>
+            <operator>IsNull</operator>
+            <value>
+                <booleanValue>true</booleanValue>
+            </value>
+        </filters>
+        <getFirstRecordOnly>false</getFirstRecordOnly>
+        <object>QuoteLineItem</object>
+        <sortField>LineNumber</sortField>
+        <sortOrder>Asc</sortOrder>
+        <storeOutputAutomatically>true</storeOutputAutomatically>
+    </recordLookups>
+    <recordRollbacks>
+        <description>Undoes everything since the last screen: the sales agreement when no pricing contract was asked for, otherwise only the contract and the products.</description>
+        <name>Roll_Back_Sales_Agreement</name>
+        <label>Roll Back Sales Agreement</label>
+        <locationX>0</locationX>
+        <locationY>0</locationY>
+        <connector>
+            <targetReference>Was_Agreement_Already_Saved</targetReference>
+        </connector>
+    </recordRollbacks>
     <recordUpdates>
         <name>Update_Contract_Id_on_Agreement</name>
         <label>Update Contract Id on Agreement</label>
@@ -409,6 +835,9 @@
         <connector>
             <targetReference>Loop_through_Quote_Products</targetReference>
         </connector>
+        <faultConnector>
+            <targetReference>Roll_Back_Sales_Agreement</targetReference>
+        </faultConnector>
         <filterLogic>and</filterLogic>
         <filters>
             <field>Id</field>
@@ -433,6 +862,9 @@
         <connector>
             <targetReference>Refresh_Quote_AccountId_In_Memory</targetReference>
         </connector>
+        <faultConnector>
+            <targetReference>Sales_Agreement_Creation_Error</targetReference>
+        </faultConnector>
         <filterLogic>and</filterLogic>
         <filters>
             <field>Id</field>
@@ -497,6 +929,10 @@
                     <stringValue>12</stringValue>
                 </width>
             </styleProperties>
+            <validationRule>
+                <errorMessage>&lt;p&gt;The pricing contract would start on {!PricingContractStart}, and it can&apos;t start before the sales agreement. Choose that date or an earlier one. A pricing contract starts on the current day in UTC (GMT), or on the first start date of a quote line if that is earlier.&lt;/p&gt;</errorMessage>
+                <formulaExpression>IF({!Create_Pricing_Contract}, {!Start_Date} &lt;= {!PricingContractStart}, TRUE)</formulaExpression>
+            </validationRule>
         </fields>
         <fields>
             <name>Schedule_Frequency</name>
@@ -518,6 +954,36 @@
             </styleProperties>
         </fields>
         <fields>
+            <name>End_Date</name>
+            <dataType>Date</dataType>
+            <fieldText>End Date</fieldText>
+            <fieldType>InputField</fieldType>
+            <inputsOnNextNavToAssocScrn>UseStoredValues</inputsOnNextNavToAssocScrn>
+            <isRequired>true</isRequired>
+            <styleProperties>
+                <verticalAlignment>
+                    <stringValue>top</stringValue>
+                </verticalAlignment>
+                <width>
+                    <stringValue>12</stringValue>
+                </width>
+            </styleProperties>
+            <validationRule>
+                <errorMessage>&lt;p&gt;Enter an end date that is on or after the start date.&lt;/p&gt;</errorMessage>
+                <formulaExpression>{!End_Date} &gt;= {!Start_Date}</formulaExpression>
+            </validationRule>
+            <visibilityRule>
+                <conditionLogic>and</conditionLogic>
+                <conditions>
+                    <leftValueReference>Schedule_Frequency</leftValueReference>
+                    <operator>EqualTo</operator>
+                    <rightValue>
+                        <stringValue>Onetime</stringValue>
+                    </rightValue>
+                </conditions>
+            </visibilityRule>
+        </fields>
+        <fields>
             <name>Schedule_Count</name>
             <dataType>Number</dataType>
             <defaultValue>
@@ -536,6 +1002,16 @@
                     <stringValue>12</stringValue>
                 </width>
             </styleProperties>
+            <visibilityRule>
+                <conditionLogic>and</conditionLogic>
+                <conditions>
+                    <leftValueReference>Schedule_Frequency</leftValueReference>
+                    <operator>NotEqualTo</operator>
+                    <rightValue>
+                        <stringValue>Onetime</stringValue>
+                    </rightValue>
+                </conditions>
+            </visibilityRule>
         </fields>
         <fields>
             <name>Pricebook</name>
@@ -601,6 +1077,10 @@
                     <stringValue>12</stringValue>
                 </width>
             </styleProperties>
+            <validationRule>
+                <errorMessage>&lt;p&gt;A quote line starts after the sales agreement ends, so its price can&apos;t be in the pricing contract. Make the agreement longer, or clear this box. A line without a start date counts as starting on the current day.&lt;/p&gt;</errorMessage>
+                <formulaExpression>IF(AND({!Create_Pricing_Contract}, NOT(ISNULL({!lastLineStart})), NOT(ISNULL({!AgreementLastDay}))), {!lastLineStart} &lt;= {!AgreementLastDay}, TRUE)</formulaExpression>
+            </validationRule>
             <visibilityRule>
                 <conditionLogic>and</conditionLogic>
                 <conditions>
@@ -611,6 +1091,117 @@
                     </rightValue>
                 </conditions>
             </visibilityRule>
+        </fields>
+        <fields>
+            <name>Contract_Price_End_Note</name>
+            <fieldText>&lt;p&gt;Every contract price ends with the sales agreement at the latest, also one-time and evergreen prices and the prices of longer terms. The quote lines keep their own terms.&lt;/p&gt;</fieldText>
+            <fieldType>DisplayText</fieldType>
+            <styleProperties>
+                <verticalAlignment>
+                    <stringValue>top</stringValue>
+                </verticalAlignment>
+                <width>
+                    <stringValue>12</stringValue>
+                </width>
+            </styleProperties>
+            <visibilityRule>
+                <conditionLogic>and</conditionLogic>
+                <conditions>
+                    <leftValueReference>Create_Pricing_Contract</leftValueReference>
+                    <operator>EqualTo</operator>
+                    <rightValue>
+                        <booleanValue>true</booleanValue>
+                    </rightValue>
+                </conditions>
+            </visibilityRule>
+        </fields>
+        <showFooter>true</showFooter>
+        <showHeader>true</showHeader>
+    </screens>
+    <screens>
+        <description>Shows why no sales agreement was saved.</description>
+        <name>Sales_Agreement_Creation_Error</name>
+        <label>Sales Agreement Creation Error</label>
+        <locationX>0</locationX>
+        <locationY>0</locationY>
+        <allowBack>false</allowBack>
+        <allowFinish>true</allowFinish>
+        <allowPause>false</allowPause>
+        <fields>
+            <name>Sales_Agreement_Creation_Error_Message</name>
+            <fieldText>&lt;p&gt;&lt;strong&gt;The sales agreement was not created.&lt;/strong&gt;&lt;/p&gt;&lt;p&gt;{!$Flow.FaultMessage}&lt;/p&gt;&lt;p&gt;You can try again once the problem is fixed.&lt;/p&gt;</fieldText>
+            <fieldType>DisplayText</fieldType>
+        </fields>
+        <showFooter>true</showFooter>
+        <showHeader>true</showHeader>
+    </screens>
+    <screens>
+        <description>Shows which quote lines have no price, before anything is saved.</description>
+        <name>Quote_Not_Priced_Error</name>
+        <label>Quote Not Priced Error</label>
+        <locationX>0</locationX>
+        <locationY>0</locationY>
+        <allowBack>false</allowBack>
+        <allowFinish>true</allowFinish>
+        <allowPause>false</allowPause>
+        <fields>
+            <name>Quote_Not_Priced_Error_Message</name>
+            <fieldText>&lt;p&gt;&lt;strong&gt;The sales agreement was not created, because not every quote line is priced.&lt;/strong&gt;&lt;/p&gt;&lt;p&gt;Quote lines without a net unit price: {!unpricedLineNames}. Nothing was saved. If this is a new sale, price the quote and try again. If a line renews or changes an existing asset, its price may be on the quote line details, which this flow does not read; do not reprice that quote after its order is activated.&lt;/p&gt;</fieldText>
+            <fieldType>DisplayText</fieldType>
+        </fields>
+        <showFooter>true</showFooter>
+        <showHeader>true</showHeader>
+    </screens>
+    <screens>
+        <description>The sales agreement was saved before the contract subflow opened, so it stays when a later step fails.</description>
+        <name>Sales_Agreement_Incomplete_Error</name>
+        <label>Sales Agreement Incomplete Error</label>
+        <locationX>0</locationX>
+        <locationY>0</locationY>
+        <allowBack>false</allowBack>
+        <allowFinish>true</allowFinish>
+        <allowPause>false</allowPause>
+        <fields>
+            <name>Sales_Agreement_Incomplete_Error_Message</name>
+            <fieldText>&lt;p&gt;&lt;strong&gt;The sales agreement {!Sales_Agreement_name} was created, but it has no products and no contract.&lt;/strong&gt;&lt;/p&gt;&lt;p&gt;{!$Flow.FaultMessage}&lt;/p&gt;&lt;p&gt;Delete it before you try again, or a second sales agreement will be created.&lt;/p&gt;</fieldText>
+            <fieldType>DisplayText</fieldType>
+        </fields>
+        <showFooter>true</showFooter>
+        <showHeader>true</showHeader>
+    </screens>
+    <screens>
+        <description>The sales agreement is already saved here: only opening its page failed.</description>
+        <name>Open_Sales_Agreement_Error</name>
+        <label>Open Sales Agreement Error</label>
+        <locationX>0</locationX>
+        <locationY>0</locationY>
+        <allowBack>false</allowBack>
+        <allowFinish>true</allowFinish>
+        <allowPause>false</allowPause>
+        <fields>
+            <name>Open_Sales_Agreement_Error_Message</name>
+            <fieldText>&lt;p&gt;&lt;strong&gt;The sales agreement was created, but it could not be opened.&lt;/strong&gt;&lt;/p&gt;&lt;p&gt;{!$Flow.FaultMessage}&lt;/p&gt;&lt;p&gt;Open it from the Sales Agreements list.&lt;/p&gt;</fieldText>
+            <fieldType>DisplayText</fieldType>
+        </fields>
+        <showFooter>true</showFooter>
+        <showHeader>true</showHeader>
+    </screens>
+    <screens>
+        <description>Shows why the contract could not be created or linked, after the products are saved, so closing this screen loses nothing.</description>
+        <name>Contract_Not_Created_Error</name>
+        <label>Contract Not Created Error</label>
+        <locationX>0</locationX>
+        <locationY>0</locationY>
+        <allowBack>false</allowBack>
+        <allowFinish>true</allowFinish>
+        <allowPause>false</allowPause>
+        <connector>
+            <targetReference>Open_new_Sales_Agreement</targetReference>
+        </connector>
+        <fields>
+            <name>Contract_Not_Created_Error_Message</name>
+            <fieldText>&lt;p&gt;&lt;strong&gt;The sales agreement {!Sales_Agreement_name} was created with its products, but its pricing contract was not created.&lt;/strong&gt;&lt;/p&gt;&lt;p&gt;{!Create_Contract_w_agreement.errorMessage}&lt;/p&gt;&lt;p&gt;Go on to open the sales agreement. Do not run this action again, or a second sales agreement will be created: create the contract and link it separately.&lt;/p&gt;</fieldText>
+            <fieldType>DisplayText</fieldType>
         </fields>
         <showFooter>true</showFooter>
         <showHeader>true</showHeader>
@@ -629,7 +1220,7 @@
         <locationX>0</locationX>
         <locationY>0</locationY>
         <connector>
-            <targetReference>Update_Contract_Id_on_Agreement</targetReference>
+            <targetReference>Was_Contract_Created</targetReference>
         </connector>
         <flowName>RLM_MFG_RC_Create_Contract_From_Quote</flowName>
         <inputAssignments>
@@ -646,6 +1237,14 @@
         </inputAssignments>
         <storeOutputAutomatically>true</storeOutputAutomatically>
     </subflows>
+    <variables>
+        <description>The products of the quote lines without a price, for the message.</description>
+        <name>unpricedLineNames</name>
+        <dataType>String</dataType>
+        <isCollection>false</isCollection>
+        <isInput>false</isInput>
+        <isOutput>false</isOutput>
+    </variables>
     <variables>
         <name>contractedPricingExists</name>
         <dataType>Boolean</dataType>
@@ -664,12 +1263,20 @@
         <isOutput>false</isOutput>
     </variables>
     <variables>
-        <name>loopQuoteProduct</name>
-        <dataType>SObject</dataType>
+        <description>The earliest start date of the quote lines.</description>
+        <name>firstLineStart</name>
+        <dataType>Date</dataType>
         <isCollection>false</isCollection>
         <isInput>false</isInput>
         <isOutput>false</isOutput>
-        <objectType>QuoteLineItem</objectType>
+    </variables>
+    <variables>
+        <description>The latest start date of the quote lines.</description>
+        <name>lastLineStart</name>
+        <dataType>Date</dataType>
+        <isCollection>false</isCollection>
+        <isInput>false</isInput>
+        <isOutput>false</isOutput>
     </variables>
     <variables>
         <name>loopSAProduct</name>
@@ -705,6 +1312,22 @@
         <name>selectedFrequency</name>
         <dataType>String</dataType>
         <isCollection>false</isCollection>
+        <isInput>false</isInput>
+        <isOutput>false</isOutput>
+    </variables>
+    <variables>
+        <description>The products that are on more than one line of the quote.</description>
+        <name>repeatedProductIds</name>
+        <dataType>String</dataType>
+        <isCollection>true</isCollection>
+        <isInput>false</isInput>
+        <isOutput>false</isOutput>
+    </variables>
+    <variables>
+        <description>The products of the quote lines that were read so far.</description>
+        <name>seenProductIds</name>
+        <dataType>String</dataType>
+        <isCollection>true</isCollection>
         <isInput>false</isInput>
         <isOutput>false</isOutput>
     </variables>

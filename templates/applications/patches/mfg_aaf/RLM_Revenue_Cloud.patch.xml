@@ -1,0 +1,3 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Applied when mfg_core=true and mfg_aaf=true, to every version of the app: the Advanced Forecasts tab. -->
+<tabs after="standard-Product2">standard-AdvAcctForecastSetPartner</tabs>

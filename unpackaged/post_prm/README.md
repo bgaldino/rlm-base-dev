@@ -32,14 +32,14 @@ through the `prm_pricing` feature path.
 
 ### PRM Pricing Extension
 
-The optional `prm_pricing` feature contributes the pricing-specific metadata
-that used to be described here:
+The optional `prm_pricing` feature contributes the pricing-specific metadata,
+described in [its own README](../post_prm_pricing/README.md):
 
 - Account, Quote, and QuoteLineItem distributor pricing fields
 - `RLM_Create_New_Quote` and `RLM_Update_Channel_Program_Member`
 - `RLM_Channel_Program_Level_Partner`
 - `RLM_PRM_DISTI_Pricing_Procedure`
-- `RLM_PRM_Pricing`
+- `RLM_PRM_Pricing` and `RLM_PRM_QuoteCreation`
 - additive PRM pricing context mappings and Tooling API recipe table mappings
 
 See `unpackaged/post_prm_pricing/README.md` for the deployment path and
@@ -48,7 +48,7 @@ ownership details.
 ### Permission Sets (2)
 
 - `RLM_PRM.permissionset-meta.xml` - Grants access to the baseline PRM channel-program fields
-- `RLM_Partner_Community_User_Perm_Set.permissionset-meta.xml` - Comprehensive permissions for partner community users (107KB). It holds no grants for the Quote and QuoteLineItem estimated-tax fields, which exist only with estimated tax on. With `quote_est_tax` and `tax` both true, `deploy_post_prm` splices them in at the `<!-- QUOTE_EST_TAX_GRANTS -->` marker (the grants are in `cumulusci.yml`; see `tasks/rlm_deploy_with_fragments.py`); keep that marker. The fields exist only after `prepare_tax` step 5 turns estimated tax on, so `deploy_post_prm` checks that `Quote.TotalPriceWithTax` exists first and deploys without the grants (with a warning) if it doesn't. Run `prepare_tax` before a standalone `prepare_prm` to get them. The read grants on the approval fields work the same way, at the `<!-- APPROVALS_GRANTS -->` marker, when `approvals` is on: the fields ship in `unpackaged/post_approvals`, so run `prepare_approvals` first. With `approvals` on, `deploy_post_prm` also adds the `QuoteLineItem.RLM_Approval__c` column to the site's quote page (`pRMUserQuoteDetailFlex.json`)
+- `RLM_Partner_Community_User_Perm_Set.permissionset-meta.xml` - Comprehensive permissions for partner community users (107KB). It holds no grants for the Quote and QuoteLineItem estimated-tax fields, which exist only with estimated tax on. With `quote_est_tax` and `tax` both true, `deploy_post_prm` splices them in at the `<!-- QUOTE_EST_TAX_GRANTS -->` marker (the grants are in `cumulusci.yml`; see `tasks/rlm_deploy_with_fragments.py`); keep that marker. The fields exist only after `prepare_tax` step 6 turns estimated tax on, so `deploy_post_prm` checks that `Quote.TotalPriceWithTax` exists first and deploys without the grants (with a warning) if it doesn't. Run `prepare_tax` before a standalone `prepare_prm` to get them. The read grants on the approval fields work the same way, at the `<!-- APPROVALS_GRANTS -->` marker, when `approvals` is on: the fields ship in `unpackaged/post_approvals`, so run `prepare_approvals` first. With `approvals` on, `deploy_post_prm` also adds the `QuoteLineItem.RLM_Approval__c` column to the site's quote page (`pRMUserQuoteDetailFlex.json`)
 
 ### Profile
 

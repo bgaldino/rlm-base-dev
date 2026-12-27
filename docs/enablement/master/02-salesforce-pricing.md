@@ -9,7 +9,7 @@ authors:
 data_shape: qb
 scenario_anchor: infinitech-cloud-deal
 prerequisites:
-  - "`cci flow run prepare_rlm_org` completed against the target org"
+  - "Target org built by the `prepare_rlm_org` flow, through the build harness (scenario `ent-default`, a one-day org unless you raise `days`; see `docs/guides/build-harness.md`) or with a bare `cci flow run prepare_rlm_org`"
   - "QuantumBit catalog + pricing data loaded (`qb=true`, `prepare_pricing_data` flow run)"
   - "QuantumBitBundle CML constraint model active (default in QB orgs)"
   - "Standard Price Book; Attribute and Bundle Price Adjustment Schedules active (the volume schedule, Standard Price Adjustment Tier, stays Inactive by design)"
@@ -620,7 +620,7 @@ The auto-generated name flows through to:
 
 **Price History Tracking** persists every price change for audit and compliance. The `ProductPriceHistoryLog` object stores changes, accessible via standard reports.
 
-For Infinitech: their finance team requires audit trails on all price modifications during the contract lifecycle. With Price History Tracking on, every adjustment, override, or amendment is logged with timestamp + user + before/after values.
+For Infinitech: their finance team requires audit trails on all price modifications during the contract lifecycle. With Price History Tracking on, every adjustment, override, or amendment is logged with timestamp + user + before/after values. Before switching tracking on or off, read [Before you turn tracking on or off](../../../skills/pricing-procedures/references/elements/price-tracking.md#before-you-turn-tracking-on-or-off).
 
 > **Detailed walkthrough:** `docs/enablement/252/Winter '25 - Pricing Exercises.pdf` § Price History Tracking.
 
@@ -628,24 +628,22 @@ For Infinitech: their finance team requires audit trails on all price modificati
 
 > **Version:** introduced 260 (Spring '26) · available 260+ · *Scenario step: Operations 6* · ✨ **New in 260** (lifts a prior limitation)
 
-**260 lifts a prior packaging limitation:** before Spring '26, pricing recipes, decision tables, and context definitions could be packaged for promotion between orgs (sandbox → UAT → production), but **Procedure Plans could not**. The master PDF dated 2026-01-15 still contains an outdated note saying "You can't migrate Procedure Plans from one org to another" (master PDF p 342) — release notes confirm 260 GA removes that restriction.
+**Procedure Plans can be packaged** and moved between orgs (sandbox → UAT → production) alongside the pricing metadata already packageable [Help: `ind.pricing_export_and_import_procedure_plans.htm`]. The master PDF dated 2026-01-15 still contains a note saying "You can't migrate Procedure Plans from one org to another" (master PDF p 342); the Help article supersedes it.
 
 ### What's now packageable
 
-- Pricing recipes
-- Decision tables
-- Context definitions
-- Pricing procedures
-- **Procedure Plans (NEW IN 260)**
+- Pricing recipes, decision tables, context definitions and pricing procedures. Exporting a recipe packages the decision tables and discovery procedures mapped to it [Help: `ind.pricing_considerations_for_importing_and_exporting_pricing_data.htm`]
+- **Procedure Plans (NEW IN 260)**, as a Procedure Plan Definition component [Help: `ind.pricing_export_and_import_procedure_plans.htm`]
 
 ### Walkthrough
 
-1. From Setup → Package Manager → New
-2. Add components (Components tab → Add → select **Procedure Plans** + recipes + decision tables + procedures)
-3. Upload package
-4. Install on target org
+Deploying and using the package needs the Revenue Cloud Advanced license and the Procedure Plan Access and Salesforce Pricing Design Time permissions [Help: `ind.pricing_export_and_import_procedure_plans.htm`]. Before step 1, package, export and import the plan's dependencies in this order: context definitions, then decision tables, then the pricing procedure; import the pricing recipes before the procedure too [Help: `ind.pricing_considerations_for_importing_and_exporting_pricing_data.htm`]. They do not travel with the plan, and the minimum API version is 66.0 [Help: `ind.pricing_export_and_import_procedure_plans.htm`].
 
-The full pricing solution (everything Infinitech depends on) now transfers atomically.
+1. From Setup → Package Manager → New, name the package and note the name [Help: `ind.pricing_export_and_import_procedure_plans.htm`]. Quick Find on one 264 scratch build did not list Package Manager, so find where your org offers it before the session [Measured: 2026-12-24, 264, Enterprise scratch build]
+2. On the Components tab, click Add, select the component type **Procedure Plan Definition** and add the plan [Help: `ind.pricing_export_and_import_procedure_plans.htm`]
+3. Retrieve the package by name with a metadata tool, open its `package.xml`, remove every dependency except the procedure plan (the same applies to a pricing procedure), save it and compress the folder again [Help: `ind.pricing_export_and_import_procedure_plans.htm`]
+4. Deploy that package to the target org as a single package. An installation URL and second-generation packaging are not supported, and the source org's state takes precedence over the target's [Help: `ind.pricing_export_and_import_procedure_plans.htm`]
+5. In the target org, open Setup → Procedure Plan Definitions and confirm the plan arrived [Help: `ind.pricing_export_and_import_procedure_plans.htm`]
 
 ---
 

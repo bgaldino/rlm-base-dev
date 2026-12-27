@@ -396,7 +396,7 @@ class FailingTransport:
         pass
 
     def soql(self, _q):
-        raise V.DecisionTableClientError("EPC_PAPI_PROD_DETAILS_008: limit")
+        raise V.SfRestError("EPC_PAPI_PROD_DETAILS_008: limit")
 
 
 saved = V.Transport
@@ -435,5 +435,9 @@ finally:
 check("capture exits 3", code, 3)
 check("names the uncovered field", "product.brandNewField" in err.getvalue(), True)
 check("and still writes the capture", json.loads(out.read_text())["uncoveredFields"], ["product.brandNewField"])
+
+print("shapes: each one's catalog file exists and has SKUs")
+for shape in ("qb", "q3", "mfg"):
+    check(f"{shape} has SKUs", bool(V.shape_skus(shape)), True)
 
 sys.exit(harness.finish())

@@ -34,12 +34,14 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import shlex
 import subprocess
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from sf_errors import sf_error_or_shape  # noqa: E402
+from soql_literal import soql_quote  # noqa: E402
 from types import SimpleNamespace  # noqa: E402
 
 
@@ -47,13 +49,12 @@ def sf_error_text(out, err, rc, *, limit=400):
     """Cause of a failed or wrong-shape `sf --json` call (message first; redacted and capped)."""
     return sf_error_or_shape(SimpleNamespace(stdout=out, stderr=err, returncode=rc), limit=limit)
 
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
-from scripts.soql_literal import soql_quote  # noqa: E402
 
 API = "v68.0"
 DEFAULT_SPEC = "datasets/df_workshop/workshop_quotes.json"
 COWORKER_ADMIN_PSET = "AISearchAdmin"          # label: Agentforce Coworker Admin
 DISTI_PRICING_APINAME = "RLM_PRM_DISTI_Pricing_Procedure"
+ACTIVATE_SCRIPT = Path(__file__).resolve().parents[2] / "skills/expression-sets/scripts/activate_expression_set.py"
 
 
 class InsertError(RuntimeError):
@@ -854,16 +855,20 @@ def apply_config(org, dry_run=False):
     if not es:
         print(f"    DISTI pricing procedure not present ({DISTI_PRICING_APINAME}) -- nothing to deactivate")
     else:
-        active = sf_query_one(org, "SELECT Id, VersionNumber FROM ExpressionSetVersion WHERE "
+        active = sf_query_one(org, "SELECT Id, VersionNumber, ApiName FROM ExpressionSetVersion WHERE "
                                    f"ExpressionSetId = {soql_str(es['Id'])} AND IsActive = true LIMIT 1")
         if not active:
             print(f"    DISTI pricing procedure {es['Name']} present but no active version -- "
                   "nothing applies globally, nothing to deactivate")
         else:
+            command = shlex.join(["python3", str(ACTIVATE_SCRIPT), "--target-org", org, "--expression-set",
+                                  DISTI_PRICING_APINAME, "--version", active["ApiName"], "--deactivate"])
             incomplete.append(
                 f"ExpressionSet {es['Name']} ({es['Id']}) has an active version "
-                f"(v{active.get('VersionNumber')}) -- deactivate it via scripts/expression_sets/ "
-                "(deactivate, don't delete); auto-deactivation is not wired in yet")
+                f"(v{active.get('VersionNumber')}) -- deactivate it, don't delete it. Preview: `{command}`. "
+                "Adding --confirm deactivates the version and every active procedure plan version that uses the set, "
+                "and leaves them off; "
+                "auto-deactivation is not wired in yet")
 
     if incomplete:
         raise InsertError("--apply-config could not establish bucket B: "

@@ -18,6 +18,13 @@
         <field>Account.ShippingAddress</field>
         <readable>true</readable>
     </fieldPermissions>
+    <!-- The Account page's managed assets list filters on this field: without read on it the list shows
+         an error, and Amend, Renew and Cancel cannot be reached from it. -->
+    <fieldPermissions>
+        <editable>false</editable>
+        <field>AssetRelationship.RelatedAssetRole</field>
+        <readable>true</readable>
+    </fieldPermissions>
     <fieldPermissions>
         <editable>true</editable>
         <field>Contact.AccountId</field>
@@ -340,11 +347,11 @@
         Quote.IsLargeDeal is a STANDARD field that is read-only (not editable,
         so editable FLS can't be granted) unless
         RevenueManagementSettings.enableLargeTransaction is on. Scratch orgs are
-        created with it false, and only post_large_stx_settings turns it on. It is granted
-        to the persona via the
-        RLM_LargeSalesTransaction PermissionSet (unpackaged/post_large_stx),
-        which is deployed AND assigned to the salesrep user only when both
-        feature flags `personas` and `large_stx` are on. Do NOT add it back
+        created with it false, and only post_large_stx_settings turns it on. Describe
+        reports it as not permissionable, so no permission set grants it: Quote
+        edit access governs the write. RLM_LargeSalesTransaction
+        (unpackaged/post_large_stx) is deployed AND assigned to the salesrep user
+        only when both feature flags `personas` and `large_stx` are on. Do NOT add it back
         here — it would break deploy on every standard scratch (personas=true,
         large_stx=false).
     -->

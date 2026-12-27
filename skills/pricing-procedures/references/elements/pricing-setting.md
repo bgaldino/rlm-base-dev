@@ -100,7 +100,7 @@ always input-side.
 All five are top-level at sequence 1 and set `IsPropagationEnabled=false`. No shipped procedure uses `DiscoverySettings`. [Repo]
 
 Snapshot. Discover with
-`python scripts/expression_sets/describe_expression_set.py --target-org <sf_alias> --developer-name <name> --params`
+`python3 skills/expression-sets/scripts/describe_expression_set.py --target-org <sf_alias> --developer-name <name> --params`
 
 ## Verify
 

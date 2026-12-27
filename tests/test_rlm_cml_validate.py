@@ -210,8 +210,88 @@ with tempfile.TemporaryDirectory() as root:
           _task(data_dirs=a, cml_dir=os.path.join(root, "missing"))._collect_targets()
           == [targets[0]])
 
+print("Asset-sourced relations: the two shapes that refuse owned accounts are warned")
+
+
+def _asset_issues(body):
+    with tempfile.TemporaryDirectory() as d:
+        path = os.path.join(d, "m.cml")
+        Path(path).write_text(body)
+        issues = _task()._validate_file(path)[0]
+    return [msg for sev, _, msg in issues if " reads owned " in msg and sev == "warning"]
+
+
+_PARTS = "type Part;\n"
+_ROOT = 'type System {\n    @(sourceContextNode = "Asset", closeRelation = true)\n    relation owned : %s;\n}\n'
+found = _asset_issues(_PARTS + "type Conn {\n    string V = \"a\";\n}\n" + _ROOT % "Conn")
+check("an unbounded Asset relation to a type with no required children passes", not found, repr(found))
+found = _asset_issues(_PARTS + "type Conn {\n}\n" + _ROOT % "Conn[0..10]")
+check("an upper bound on an Asset relation is warned with the bound",
+      len(found) == 1 and "upper bound of 10" in found[0], repr(found))
+found = _asset_issues(_PARTS + "type Conn {\n}\n" + _ROOT % "Conn[1]")
+check("a fixed count on an Asset relation is an upper bound too",
+      len(found) == 1 and "upper bound of 1" in found[0], repr(found))
+found = _asset_issues(_PARTS + "type Gen {\n    relation parts : Part[1];\n    relation opts : Part[0..3];\n}\n"
+                      + _ROOT % "Gen")
+check("a target with a required child is warned, naming it; an optional child is not",
+      len(found) == 1 and "'Gen.parts' (at least 1)" in found[0], repr(found))
+found = _asset_issues(_PARTS + "type Base {\n    relation parts : Part[2..9];\n}\ntype Gen : Base {\n}\n"
+                      + _ROOT % "Gen")
+check("a required child on the target's base type is warned",
+      len(found) == 1 and "'Base.parts' (at least 2)" in found[0], repr(found))
+found = _asset_issues(_PARTS + "type Gen {\n}\ntype Gen_A : Gen {\n    relation parts : Part[1];\n}\n"
+                      + _ROOT % "Gen")
+check("a required child on a subtype of the target is warned",
+      len(found) == 1 and "'Gen_A.parts' (at least 1)" in found[0], repr(found))
+found = _asset_issues(_PARTS + "type Gen {\n    relation parts : Part[1];\n}\n"
+                      + 'type System {\n    @(sourceContextNode = "SalesTransaction.SalesTransactionItem")\n'
+                      '    relation gens : Gen[0..10];\n}\n')
+check("a bounded relation to a type with required children, not from Asset, passes", not found, repr(found))
+found = _asset_issues(_PARTS + "type Gen {\n" + "".join(f"    relation r{i} : Part[1];\n" for i in range(5))
+                      + "}\n" + _ROOT % "Gen")
+check("many required children give one warning that names three and counts the rest",
+      len(found) == 1 and "'Gen.r2' (at least 1) and 2 more" in found[0], repr(found))
+found = _asset_issues(_PARTS + "type Gen {\n}\ntype Other {\n    relation parts : Part[1];\n}\n" + _ROOT % "Gen")
+check("a required child on an unrelated type that follows the target is not charged to it",
+      not found, repr(found))
+found = _asset_issues(_PARTS + "type Conn {\n}\n"
+                      + 'type System {\n    @(sourceContextNode = "Asset") relation owned : Conn[0..10];\n}\n')
+check("an annotation on the relation's own line is read",
+      len(found) == 1 and "upper bound of 10" in found[0], repr(found))
+found = _asset_issues(_PARTS + "type Conn {\n}\n"
+                      + 'type System {\n    @(sourceContextNode = "Asset", filterExpression = "a[1] > 0") relation owned : Conn;\n}\n')
+check("a bracket inside an annotation is not read as the relation's bound", not found, repr(found))
+found = _asset_issues(_PARTS + "type Gen {\n    relation parts : Part[1]; }\n" + _ROOT % "Gen")
+check("a relation on the line that closes its type still counts for that type",
+      len(found) == 1 and "'Gen.parts' (at least 1)" in found[0], repr(found))
+found = _asset_issues(_PARTS + "type Gen {\n}\nrelation stray : Part[1];\n" + _ROOT % "Gen")
+check("a relation outside any type is not charged to the type before it", not found, repr(found))
+found = _asset_issues(_PARTS + "@(split = true) type Gen {\n    relation parts : Part[1];\n}\n" + _ROOT % "Gen")
+check("a type with an annotation on its own line keeps its relations",
+      len(found) == 1 and "'Gen.parts' (at least 1)" in found[0], repr(found))
+found = _asset_issues(_PARTS + "type A : B {\n}\ntype B : A {\n}\n" + _ROOT % "A")
+check("an inheritance cycle ends", not found, repr(found))
+found = _asset_issues(_PARTS + "type Conn {\n}\n"
+                      + "type System {\n    @(sourceContextNode = 'Asset')\n    relation owned : Conn[0..10];\n}\n")
+check("a single-quoted source is read", len(found) == 1, repr(found))
+repo = Path(__file__).resolve().parent.parent
+blobs = sorted(repo.glob("datasets/constraints/*/*/blobs/*.ffxblob"))
+check("the tracked models are found", len(blobs) >= 4, repr(blobs))
+for blob in blobs:
+    issues = _task()._validate_file(str(blob))[0]
+    hits = [msg for _, _, msg in issues if " reads owned " in msg]
+    check(f"{blob.parent.parent.name}: no Asset relation warning", not hits, repr(hits))
+
+gen_blob = next(b for b in blobs if b.parent.parent.name == "genSet")
+gen_text = gen_blob.read_text(encoding="utf-8")
+bad_text = gen_text.replace("relation assetVoltages : VoltageConnection", "relation assetVoltages : GeneratorSet")
+check("the shipped genSet text has the Asset relation this check reads", bad_text != gen_text)
+found = _asset_issues(bad_text)
+check("retyping the shipped Asset relation to the generator type (the measured refusal) is warned",
+      len(found) == 1 and "'assetVoltages'" in found[0], repr(found))
+
 print("Inline annotation prefixes match without exponential backtracking (CodeQL py/redos)")
-from tasks.rlm_cml import CONSTRAINT_LINE_RE, EXTERN_RE, FIELD_RE  # noqa: E402
+from tasks.rlm_cml import CONSTRAINT_LINE_RE, EXTERN_RE, FIELD_RE, RELATION_RE, TYPE_RE  # noqa: E402
 
 two = '@(contextPath = "SalesTransaction.Qty") @(virtual = "true") '
 m = EXTERN_RE.match(two + "extern int Qty = 1;")
@@ -230,7 +310,7 @@ check("a bare annotation line is not mistaken for a declaration",
 # pattern takes microseconds, so a one-second bound cannot flake.
 hostile = "@(" + ")@(" * 28 + ")"
 for name, rx in (("EXTERN_RE", EXTERN_RE), ("FIELD_RE", FIELD_RE),
-                 ("CONSTRAINT_LINE_RE", CONSTRAINT_LINE_RE)):
+                 ("CONSTRAINT_LINE_RE", CONSTRAINT_LINE_RE), ("RELATION_RE", RELATION_RE), ("TYPE_RE", TYPE_RE)):
     started = time.monotonic()
     rx.match(hostile)
     elapsed = time.monotonic() - started

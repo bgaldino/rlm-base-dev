@@ -16,7 +16,6 @@ from typing import Optional
 
 import requests
 
-from ..usage_tools_check import usage_tools_problems
 from . import generate, lifecycle
 from .auth import SfApiError, SfCliError, SfRestClient
 from .cli_args import add_connection_args, add_generate_args, add_resume_args
@@ -48,6 +47,9 @@ from .report import build_batch_report, render_markdown
 from .runner import draw_lines
 from .steps import StepContext, execute_step
 from . import verify as billing_verify
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # scripts/, for the shared helper
+from usage_tools_check import usage_tools_problems  # noqa: E402
 
 
 def _generate_argv(args: argparse.Namespace, *, dry_run: bool = False) -> list[str]:

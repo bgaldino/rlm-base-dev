@@ -80,6 +80,10 @@ Use `--target-org <sf_alias_or_username>` with `sf`.
   in progress after about 5 minutes is a failure to investigate. Then read
   `InvoiceDocument.ContentDocumentId`, download the `ContentVersion` file and apply the PDF checks in
   [invoicing.md](invoicing.md) (magic bytes, size equal to `ContentSize`, title equal to the document number).
+  Those three do not show that the PDF has its values: on quote PDFs, where the title was the one the request set, they also passed
+  two that were the template frame only [Measured: 2026-12-26, 264, Enterprise scratch build]. So read the PDF's text too and look for the
+  invoice's document number, a charge line's name and the total (which amount that is depends on the template: see invoicing.md).
+  [Open: run the text check on a full invoice PDF and all the checks on an empty one.]
 - **Tax.** The skill gives no
   tested read-back for it: label the result "unverified: human must read back" unless you query the stored
   records (`InvoiceLineTax` and the like) and compare them with what you intended.

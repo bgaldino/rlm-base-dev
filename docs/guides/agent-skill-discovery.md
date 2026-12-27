@@ -17,7 +17,7 @@ Three avoid a clone.
 - **Claude Code or Codex:** the plugin. It is the one route that brings the scripts without
   a clone.
 - **You need the scripts on another client:** clone.
-- **Skills only, any client:** the zip (about 1.6 MB) or the installer.
+- **Skills only, any client:** the zip (about 2.1 MB) or the installer.
 
 Which routes have been tried in which client is in [What was verified](#what-was-verified).
 
@@ -200,8 +200,9 @@ the move the repository kept a link to `skills/` at the old path, `.cursor/skill
 
 ## Files outside a skill
 
-Skills cite paths relative to the repository root. Where those files are
-depends on the route:
+A skill runs its own scripts as `python3 "<skill_dir>/scripts/x.py"`. `<skill_dir>` is the absolute path
+of the folder that holds its `SKILL.md`, wherever the skill is installed; the agent fills it in. A
+path to a file outside the skill is relative to the repository root. Where those files are depends on the route:
 
 - **Plugin:** the repository root is the plugin's install folder, in the client's plugin
   cache. Per Claude Code documentation (read 2026-12-18), `${CLAUDE_PLUGIN_ROOT}` is not in the
@@ -233,6 +234,13 @@ python <install folder>/scripts/verify_org_state.py --target-org <sf-alias> --ex
 # the transaction data harness: the install folder on PYTHONPATH
 PYTHONPATH=<install folder> python -m scripts.txn_data_harness.cli --help
 ```
+
+Do not build from the plugin's copy or from the client's clone of the marketplace, though both can
+look like a clone: Codex keeps a `.git` folder in the first, and both clients in the second
+[Measured: 2026-12-24, Codex CLI `0.179.0`; the Claude Code marketplace folder looked at the same day].
+To build, use [a clone](#use-a-clone) of your own. `setup-tiers`' script says so when it finds either. It
+goes by the path, so do not keep your own clone under folders named `plugins/cache`, `plugins/marketplaces`
+or `.tmp/marketplaces`: it would be taken for a copy.
 
 The harness finds its run files only from the folder they were written under, so keep
 working from one folder, or set `RLM_OUTPUT_ROOT` to one; a `step` or `unapply` saves back

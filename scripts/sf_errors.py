@@ -7,8 +7,8 @@ stderr often holds nothing but a warning such as
 `stderr or stdout` shows the warning in place of the cause. Use `sf_error_detail`
 for the text of any failed `sf` call.
 
-Scripts import it as `sf_errors` (they put `scripts/` on the path); CCI tasks import
-`scripts.sf_errors` from the repo root.
+Import it by its plain name, `from sf_errors import ...`, with `scripts/` on the path, in
+scripts, CCI tasks and tests alike; `scripts/ai/check_helper_imports.py` says why.
 """
 import json
 import re

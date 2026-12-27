@@ -40,6 +40,19 @@ import scripts.context_service.definition.diff_context as diff_context  # noqa: 
 import scripts.context_service.definition.patch_context as patch_context  # noqa: E402
 
 
+READS_STORED_BINDINGS = _apply.with_stored_bindings
+
+
+def setup_module():
+    # Here the GET shows every binding that is stored; test_context_stored_state.py covers the
+    # ones it hides.
+    _apply.with_stored_bindings = _mutate.with_stored_bindings = (
+        lambda detail, soql, node_mapping_ids=None: detail)
+
+
+def teardown_module():
+    _apply.with_stored_bindings = _mutate.with_stored_bindings = READS_STORED_BINDINGS
+
 
 harness = Harness("apply/diff")
 check = harness.check
@@ -785,15 +798,15 @@ def test_apply_mapping_updates_deduplicates_by_name_when_id_absent():
           names.count("RampMode__c") == 1)
 
 
-def test_apply_mapping_updates_without_detail_is_a_noop_merge():
-    # Backward-compat: if the caller doesn't pass a detail snapshot the merge
-    # does nothing and only the caller's own row goes out.
-    t = RecordingTransport()
-    _applier(t)._apply_mapping_updates("11O1", _payload_touching_one_attr(), detail=None)
-    patch = next(r for r in t.requests if r[0] == "PATCH")
-    inner = patch[2]["contextNodeMappings"][0]["attributeMappings"]["contextAttributeMappings"]
-    check("no merge when detail is None (only the caller's row goes through)",
-          len(inner) == 1)
+def test_apply_mapping_updates_without_detail_is_refused():
+    # Without a definition read there is no telling what the node mapping holds.
+    t, message = RecordingTransport(), ""
+    try:
+        _applier(t)._apply_mapping_updates("11O1", _payload_touching_one_attr(), detail=None)
+    except _client.ContextClientError as exc:
+        message = str(exc)
+    check("an existing node mapping without a detail is refused, and named",
+          "ContextNodeMapping 11b1" in message and not t.requests)
 
 
 def test_apply_mapping_updates_post_branch_is_untouched():
@@ -2539,6 +2552,7 @@ def test_verification_node_sobject_binding_mismatch_is_not_ok():
 # --------------------------------------------------------------------------- #
 
 def main():
+    setup_module()
     return harness.run_groups(globals())
 
 

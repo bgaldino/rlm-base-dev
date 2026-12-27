@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<SharingRules xmlns="http://soap.sforce.com/2006/04/metadata">
+    <sharingCriteriaRules>
+        <fullName>RLM_Guided_Selling_Questions_Read</fullName>
+        <accessLevel>Read</accessLevel>
+        <description>Gives the sellers in RLM_Guided_Selling_Sellers Read on every assessment question. No field marks a question as guided selling, and a question the seller cannot read loses its answer without an error, so the rule matches them all: DeveloperName is never blank.</description>
+        <label>RLM Guided Selling Questions Read</label>
+        <sharedTo>
+            <group>RLM_Guided_Selling_Sellers</group>
+        </sharedTo>
+        <criteriaItems>
+            <field>DeveloperName</field>
+            <operation>notEqual</operation>
+            <value></value>
+        </criteriaItems>
+        <includeRecordsOwnedByAll>true</includeRecordsOwnedByAll>
+    </sharingCriteriaRules>
+</SharingRules>

@@ -4,8 +4,10 @@ Standard scratch-org definitions live here (`orgs/*.json`) and in `orgs/internal
 for instance-specific shapes. Trialforce template pointers are separate — see
 [`orgs/tfid/README.md`](tfid/README.md).
 
-**Building your own scratch org?** Use `ent` (`cci org scratch ent <alias>`), or `dev` for a
-Developer Edition org. The files in `orgs/internal/` pin a Salesforce instance, which
+**Building your own scratch org?** Use `ent`, or `dev` for a Developer Edition org. The
+[build harness](../docs/guides/build-harness.md#before-the-first-build) creates and builds one
+(scenario `ent-default` or `dev-default`; the org lasts one day unless you raise `days`); `cci org scratch ent <alias>` only registers one, which
+CumulusCI creates, unbuilt, on first use. The files in `orgs/internal/` pin a Salesforce instance, which
 needs a Dev Hub that can create orgs there (assume yours cannot), and
 the `orgs/tfid/*` files point at Trialforce templates you cannot create orgs from without
 access to them. The instance-pinned and template rows in the tables below are for maintainers.
@@ -35,7 +37,7 @@ two with `diff <(jq -S 'del(.instance)' a.json) <(jq -S 'del(.instance)' b.json)
 | `dev` (`dev.json`) | Developer | Edition; no `SalesCloudEinstein` | You need a Developer Edition org. Builds detect it through `org_config.org_type` (AGENTS.md → PR Review Focus Areas → Edition flags). |
 | `ent-r0`, `ent-r1`, `ent-sb0`, `ent-sdb6`, `ent-sdb9`, `ent-sdb27` | Enterprise | Nothing; each pins an `instance` | You need a particular instance, for example one already on the release you're testing. This repo's live verifications are usually built on `ent-sb0`. |
 | `ent-sb0-jp` | Enterprise | Pins `ent-sb0`'s `instance`; `country` `JP`, so the org's corporate currency is JPY | Verifying the `qb/ja` data plans, which price in JPY. |
-| `ent-sdb39` | Enterprise | Pins an `instance`; adds `LargeTransactionPilot` | Comparing large deals with the pilot. A `large_stx` build doesn't need it. Without it, large-deal pricing fails; whether the pilot changes that is untested. The build never bills large deals, with or without it ([build guide](../docs/guides/prepare-rlm-org-build-guide.md), Large Sales Transaction). |
+| `ent-sdb39` | Enterprise | Pins an `instance`; adds `LargeTransactionPilot` | You are a maintainer comparing large deals with the `LargeTransactionPilot` feature on this instance. Your Dev Hub must be able to create orgs on the instance; assume yours cannot. A `large_stx` build doesn't need the feature. A pilot scratch feature can be limited to some Dev Hubs, so yours may not be able to create an org with it. This shape and its instance were not tested; the feature was, by adding it to a copy of the `ent` shape (with `"release": "previous"` to get 264). There it didn't change which steps work for a large deal of 10 lines at quantity 1: with and without it, the shipped default pricing procedure was refused and a ListPrice-only procedure could price the deal in these runs (two of five runs with the feature stopped on a queueing error). On both, the platform refused to create billing schedules for the large order [Measured: 2026-12-24, 264, scratch builds of the `ent` shape with and without the feature]. Billing does not start by itself either, because the `large_stx` flow skips Submit Order for a large deal ([build guide](../docs/guides/prepare-rlm-org-build-guide.md), Large Sales Transaction). |
 | `ent-datacloud` | Enterprise | No `instance`; adds `CustomerDataPlatform`, `CustomerDataPlatformLite` and `customerDataPlatformSettings`; **lacks** `agentPlatformSettings`, `industriesSettings` and `omniStudioSettings` | Data Cloud (Data 360) work. |
 | `dev-r0`, `dev-r1`, `dev-sb0` | Developer | As `dev`; each pins an `instance` | The `dev` shape on a particular instance. |
 | `ent-mfg` (`ent-mfg.json`) | Enterprise | Adds `IndustriesManufacturing`, `IndustriesManufacturingCmty`, `IndustriesMfgRebates` and `IndustriesMfgTargets`; same settings | Manufacturing (mfg) work only. See [The manufacturing shape](#the-manufacturing-shape). |
@@ -56,20 +58,32 @@ the build's own clone, because the harness reads the shape from the working tree
 
 ## The Unified Promotions settings
 
-Every shape that lists the `GlobalPromotionsMgmtBasic` feature also turns on the four
-`industriesUnifiedPromotionsSettings` fields (`enableUnifiedPromotions`,
-`enableGlobalPromotionsForRevenueCloud`, `enableGlobalPromotionsEvaluation`,
-`enableGlobalPromotionsProductCatalogManagement`), the same four that
-`unpackaged/post_promotions_settings` deploys. The fields can be set only on an org that has that feature
-[Platform behaviour, traced].
+Every shape that lists the `GlobalPromotionsMgmtBasic` feature also turns on three
+`industriesUnifiedPromotionsSettings` fields: `enableUnifiedPromotions`, `enableGlobalPromotionsEvaluation`
+and `enableGlobalPromotionsProductCatalogManagement`. The fields can be set only on an org that has that
+feature [Platform behaviour, traced].
 
-With the settings on, a new org has the standard permission sets `PromotionDesignerBasic`,
-`DataCloudSegmentAccessForPromotionDesigner` and `RevPromotionsManagement`; without them it has only
-`PromotionViewer` [Measured: 2026-12-20, 264, bare scratch orgs from `ent.json` and `dev.json` with `release: previous`
-added, since neither file pins a release]. The
-settings make the sets available; they assign nothing and create no promotion, context or rule library.
-That setup stays in the on-demand `prepare_promotions` flow (`skills/promotions/SKILL.md`), whose
-first step deploys the same settings for an org that was not created from one of these shapes.
+**Leave the fourth, `enableGlobalPromotionsForRevenueCloud`, out of every shape.** With it on, a person cannot open
+the product configurator on a default build: Configure stops with "We couldn't show promotions because there's no
+active Promotions Rule Library." On a built org Configure opened once this one setting was off, and was blocked again
+once it was back on: on a bundle from the quote line, and on a simple product from the catalog. The evaluation and
+Product Catalog Management settings made no difference when each was turned off alone [Measured: 2026-12-26 and
+2026-12-27, 264, one default Enterprise scratch build]. On an org created without the setting, Configure opened on a
+bundle from both places [Measured: 2026-12-27, 264, one default Enterprise and one default Developer scratch build].
+No build step opens the configurator, and `verify_quote_to_cash` goes through the API, so a passing build doesn't show
+the block.
+
+The settings bring standard permission sets with them. With all four on, a new org had `PromotionDesignerBasic`,
+`DataCloudSegmentAccessForPromotionDesigner` and `RevPromotionsManagement`; with none on, only `PromotionViewer`
+[Measured: 2026-12-20, 264, bare scratch orgs from `ent.json` and `dev.json` with `release: previous` added, since
+neither file pins a release]. Turning the fourth off on a built org took `RevPromotionsManagement` away and left the
+others [Measured: 2026-12-26, 264, one default Enterprise scratch build]. An org created with the other three on
+had `PromotionViewer`, `PromotionDesignerBasic` and `DataCloudSegmentAccessForPromotionDesigner`, and no
+`RevPromotionsManagement` [Measured: 2026-12-27, 264, fresh default build from `ent.json` with
+`release: previous` added]. The settings make the
+sets available; they assign nothing and create no promotion, context or rule library. That setup stays in the
+on-demand `prepare_promotions` flow, whose first step deploys all four settings. **After that flow a person cannot
+open the configurator**: read the warning in `skills/promotions/SKILL.md` before you run it.
 `orgs/tfid/*.json` files are template pointers with no `settings`, so this does not apply there.
 
 ## The `MaxBundleDepth:5` feature value

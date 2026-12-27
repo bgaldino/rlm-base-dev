@@ -794,13 +794,12 @@ def test_context_rule_carries_the_node_mappings_sobject_name():
     rule = {"mappingName": "ContextMapping", "contextNode": "Target",
             "contextAttribute": "TNew", "mappingType": "CONTEXT",
             "sourceContextNode": "Source", "sourceContextAttribute": "SAttr"}
-    payload, _ = _payload.translate_mapping_rules([rule], detail, developer_name="Ctx")
+    payload = _payload.translate_mapping_rules([rule], detail)
     node_map = payload["contextMappings"][0]["contextNodeMappings"]["contextNodeMappings"][0]
     check("a CONTEXT rule's PATCH carries the existing node mapping's sObjectName",
           node_map["contextNodeMappingId"] == "11bT" and node_map["sObjectName"] == "Target")
 
-    payload, _ = _payload.translate_mapping_rules(
-        [dict(rule, sObject="Own")], detail, developer_name="Ctx")
+    payload = _payload.translate_mapping_rules([dict(rule, sObject="Own")], detail)
     node_map = payload["contextMappings"][0]["contextNodeMappings"]["contextNodeMappings"][0]
     check("a CONTEXT rule that names an sObject keeps it", node_map["sObjectName"] == "Own")
 
@@ -808,7 +807,7 @@ def test_context_rule_carries_the_node_mappings_sobject_name():
     # without one: sent, it would clear the attribute's binding.
     rule = {"mappingName": "SourceMapping", "contextNode": "Source",
             "contextAttribute": "SAttr", "sObjectField": "Name"}
-    payload, _ = _payload.translate_mapping_rules([rule], detail)
+    payload = _payload.translate_mapping_rules([rule], detail)
     node_map = payload["contextMappings"][0]["contextNodeMappings"]["contextNodeMappings"][0]
     check("an SObject rule without an sObject gets no fallback name",
           not node_map["sObjectName"])
@@ -826,7 +825,7 @@ def test_a_mapped_attribute_is_not_sent_without_its_binding():
             "contextMappings": [{"name": "M", "contextMappingId": "11jM", "contextNodeMappings": [
                 {"contextNodeName": "Line", "contextNodeId": "11oL", "contextNodeMappingId": "11bL",
                  "sObjectName": "OrderItem", "attributeMappings": rows}]}]}]}
-        return _payload.translate_mapping_rules([rule], detail)[0]
+        return _payload.translate_mapping_rules([rule], detail)
 
     rule = {"mappingName": "M", "contextNode": "Line", "contextAttribute": "Total", "sObject": "OrderItem"}
     traversal = dict(rule, sObjectField="Product2Id", childSObject="Product2", childSObjectField="Name")

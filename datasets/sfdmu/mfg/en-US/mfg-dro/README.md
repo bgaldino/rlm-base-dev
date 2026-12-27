@@ -16,9 +16,9 @@
 | 4 | ValTfrm | 1 | Upsert | Name | 0 |
 | 5 | ProductDecompEnrichmentRule | 1 | Upsert | Name | 0 |
 | 6 | FulfillmentStepDefinitionGroup | 1 | Upsert | Name | 14 |
-| 7 | User | 1 | Readonly | Name | 1 |
-| 8 | Group | 1 | Readonly | Name | 0 |
-| 9 | IntegrationProviderDef | 1 | Readonly | DeveloperName | 4 |
+| 7 | User | 1 | Readonly | Name | — |
+| 8 | Group | 1 | Readonly | Name | — |
+| 9 | IntegrationProviderDef | 1 | Readonly | DeveloperName | — |
 | 10 | FulfillmentStepDefinition | 1 | Upsert | Name | 24 |
 | 11 | FulfillmentStepDependencyDef | 1 | Upsert | Name | 19 |
 | 12 | ProductFulfillmentScenario | 1 | Upsert | Name | 11 |
@@ -28,18 +28,19 @@
 | 16 | FulfillmentStepJeopardyRule | 1 | Upsert | Name | 3 |
 | 17 | FulfillmentTaskAssignmentRule | 1 | Upsert | Name | 0 |
 
-## Files
+## Required source CSVs
+
+<!-- Only CSVs a live-writable declaration must load. A source-free declaration's CSV
+     is not required and is omitted here even if one ships: a Readonly/Delete object
+     resolves from the target org, and an excluded object is skipped entirely before
+     load. -->
 
 ```
 Product2.csv                             # 316 records
 ProductFulfillmentDecompRule.csv         # 6 records
 ValTfrmGrp.csv                           # 0 records
 ValTfrm.csv                              # 0 records
-ProductDecompEnrichmentRule.csv          # 0 records
 FulfillmentStepDefinitionGroup.csv       # 14 records
-User.csv                                 # 1 record
-Group.csv                                # 0 records
-IntegrationProviderDef.csv               # 4 records
 FulfillmentStepDefinition.csv            # 24 records
 FulfillmentStepDependencyDef.csv         # 19 records
 ProductFulfillmentScenario.csv           # 11 records
@@ -50,3 +51,50 @@ FulfillmentStepJeopardyRule.csv          # 3 records
 FulfillmentTaskAssignmentRule.csv        # 0 records
 ```
 <!-- generate_plan_readme:end -->
+
+## Usage type
+
+Every step and step group in this plan has `UsageType` `Fulfillment`, the platform's default and what `qb-dro` sends. Keep it on new ones: the
+platform refuses a dependency between two steps of different usage types, and the load then stops with only `An unexpected error
+occurred` (264, 2026-12-25).
+
+**Over an older version of this plan,** whose steps and groups had no usage type, a load needs nothing first. It was run on an org that held
+all 24 older steps and their 19 dependencies. With all 24 steps in the load, the platform accepted the new usage type on every one. Without the
+two steps that the next section describes, those two kept their empty usage type and the other 22 got the new one. Each time every record kept
+its Id, all 19 dependencies stayed and no row was rejected (264, 2026-12-26).
+
+## Steps that need a named credential
+
+`Stage New Tenant for Provisioning` and `Stage New Tenant for Provisioning (Standard)` call out through the named credential `RLM`, which this
+repo does not ship. `conditional_steps.json` leaves them out of a load by `insert_mfg_dro_data` when the org has no such credential, as `qb-dro`
+does with its own step. **That load has 22 steps and 18 dependencies**, not the 24 and 19 that the table above counts in the files: the
+first step has one dependency. No scenario of this plan or of `qb-dro` uses either step's group.
+
+A load never deletes. An org that already holds the two steps keeps them as they are, and the task's log says so.
+
+## After a load
+
+**After a load by hand, run `refresh_dt_dro`:** the fallout and jeopardy rules act through two decision tables, which hold the rules
+only once they are refreshed. A build does it (`refresh_all_decision_tables`).
+
+The decomposition rules need no further step. The plan does not load `SourceIdentifier` for these rules, as `qb-dro` does not: the
+platform fills it from the rule's source product when a rule is created or updated (264, 2026-12-24).
+
+**If an earlier version of this plan was loaded more than once,** run `update_product_fulfillment_decomp_rules` once:
+
+```bash
+cci task run update_product_fulfillment_decomp_rules --org <cci_alias>
+```
+
+That version wrote product ids of the org the data came from into `SourceIdentifier`. Loading this version does not correct them; the
+task does (264, 2026-12-24). It saves every decomposition rule in the org, your own included, so see
+[Updates and runtime](../../../../../skills/dro-plans/references/updates-and-runtime.md) before you use it for anything else.
+
+**Conditions:** the six rules have none, so their `ExecuteOnRuleId` is empty, and stayed empty after the task (264, 2026-12-24). To add
+one, put `ConditionData` in both the query and the CSV: neither this plan nor `qb-dro` queries it, so a value in the CSV alone is not
+loaded. The task was written for a 260 bug that left a rule inserted with its condition without a rule set. On 264 the rule set was
+created at insert ([measured 2026-12-15](../../../../../skills/dro-plans/references/updates-and-runtime.md#loading-conditions-and-scenario-rules)).
+That was not tried with this plan, so check `ExecuteOnRuleId` after the load.
+
+**Scenarios:** `ProductFulfillmentScenario` still loads `SourceIdentifier` and `SourceClassIdentifier`, as in `qb-dro`. Both are `#N/A` in
+the CSV and empty on all 11 scenarios in the org, and no reload changed a scenario (264, 2026-12-24).

@@ -279,14 +279,29 @@ Documented or traced; no recovery was run here.
   start; Standard User is not recommended for a billing persona. An
   admin can set a stalled `DocGenerationBatchProcess` to `Canceled`; the run then reads Canceled.
   Batch files are created and owned by the org's admin user and shared to the invoice as Viewer,
-  and a Standard User persona opened one. A Standard User persona's PDF came out as the
-  template frame only, with Success status, while the org had not cached the invoice data
-  mappers' definitions; Omnistudio User with the OmniStudio license, assigned next to the group,
-  fixed it [Measured: 2026-11-30, 264 scratch org, Login As persona, on demand] (todo 556;
-  the probe results, and what is inferred, are in the reference linked below).
+  and a Standard User persona opened one [Measured: 2026-11-30, 264 scratch org, Login As persona].
   On-demand generation works on Minimum Access [Measured: 2026-11-26, 264, scratch, Login As
-  persona, UI buttons]. That run did not control for the data mapper cache (todo 556). Bisection table and sets:
+  persona, UI buttons]. That run did not control for an earlier run by an administrator (next bullet). Bisection table and sets:
   [docs/references/revenue-cloud-permissions.md → Billing personas and invoice documents](../../../docs/references/revenue-cloud-permissions.md#billing-personas-and-invoice-documents).
+- **A persona's first PDF can be empty.** A Standard User persona's PDF came out as the template frame only, with
+  Success status, before any administrator had generated an invoice document on the build, and again after the
+  Extract data mapper was edited. Each time its PDF was complete after an administrator had generated one
+  [Measured: 2026-11-30, 264 scratch org, Login As persona, on demand, UI button]. Its batch
+  PDFs on the new build were empty too, and are taken to be the same case [inferred: batch not re-run]. The cause is not
+  known. The tests on invoices, and what is inferred, are in
+  [Billing personas and invoice documents](../../../docs/references/revenue-cloud-permissions.md#billing-personas-and-invoice-documents);
+  the same symptom on quote documents is in [When the first document is empty](../../document-generation/references/quote-line-attributes-and-rep-access.md#when-the-first-document-is-empty).
+  - Workaround, not a fix: after the build, and after a data mapper is saved or redeployed (a redeploy was not measured), an administrator
+    generates once from a template that uses the same data mappers and checks that the PDF has its values.
+  - If that PDF is full, the persona generates again. If the persona's PDF is still empty or has no addresses, check the
+    persona's reads (the "Invoice document data" row in the first of those two references).
+  - If the administrator's PDF is empty too, the persona's access is not the reason: generate again later as the administrator.
+    This was not seen on invoices. It was seen once on quote documents, which were full 13 hours later [Measured: 2026-11-26,
+    264, fresh scratch build]: the row "One-time blank OmniDataTransform documents" of
+    [docgen-setup.md](../../../docs/guides/docgen-setup.md) has that case.
+  - With Omnistudio User and the OmniStudio license, assigned next to `RLM_Billing_Admin`, this persona's PDF was complete right after
+    an edit of the Extract data mapper (same runs as above). For a sales rep on the quote data mappers, in requests through the
+    API, the same set did not help [Measured: 2026-12-26, 264, Enterprise scratch build].
 - **Fetching an invoice PDF through the API.** [Measured: 2026-10-15, 264, harness build, API 68.0]
   [Measured: 2026-11-24, 264, fresh ent-sb0 scratch org, API 68.0]
   Re-measure on the release patch in hand; the endpoint and field names are those of the builds named.
@@ -302,8 +317,20 @@ Documented or traced; no recovery was run here.
   - Download the `ContentVersion` `VersionData` with
     `sf api request rest <path> --stream-to-file <file>`. Without `--stream-to-file` the bytes were
     re-encoded and the file came out larger than the real PDF.
-  - Check the result: PDF magic bytes, size equal to `ContentSize`, title equal to the invoice's
-    document number.
+  - Check the file: PDF magic bytes, size equal to `ContentSize`, title equal to the invoice's
+    document number. These do not show that the PDF has the invoice's values.
+  - Then read the PDF's text and look for the invoice's own values: its document number, the name of an `InvoiceLine` with `Type` =
+    `Charge`, and the total. If none of them is there, the PDF is the template frame only: see *A persona's first PDF can be empty*, above.
+    Open the file or use a PDF text tool, not a plain search of the file: in two full quote PDFs the text was compressed, and a
+    byte search found none of the values [Measured: 2026-12-26, 264, Enterprise scratch build].
+  - Which amount is printed as the total depends on the template, so a different amount is not by itself a fault. By the repository's files,
+    `RLM_InvoiceTemplate` prints `Invoice.Balance` as its Total
+    [Repo: unpackaged/post_docgen/documentTemplates/RLM_InvoiceTemplate_1.dt; unpackaged/post_docgen/omniDataTransforms/BillingDocumentGenerationGetInvoiceDetails_1.rpt-meta.xml].
+  - Why the text: a PDF that is the template frame only can pass the three checks. On four saved quote PDFs, two of them the frame
+    only, all four passed them (the title was the one the request set). The quote's own values in the text told them apart, 0 of 3
+    against 3 of 3. File size alone did not: each empty PDF was smaller than the full one from the same template, but one was larger than
+    the full one from the other template [Measured: 2026-12-26, 264, Enterprise scratch build]. [Open: run the
+    text check on a full invoice PDF and all the checks on an empty one, and read whether the empty one's title is the document number.]
 - **Credit memo PDF.** That API takes invoices only: a credit memo id returned "CreditMemo isn't a supported record ID for
   document generation." What worked, attaching a correct PDF to the memo: a custom document template, and an after-save flow on `CreditMemo`
   (Status = Posted) that creates a `DocumentGenerationProcess` with the values Help gives for invoices

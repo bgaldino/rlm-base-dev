@@ -35,7 +35,9 @@ are the source.
 [Repo: templates/applications/conditional/collections/]
 
 - Console app `standard__CollectionConsole` (label "Billing - Collections") and
-  `RLM_Receivables_Management` ("Billing - Receivables Management").
+  `RLM_Receivables_Management` ("Billing - Receivables Management"). The build opens the second to System
+  Administrators only, through the `Admin` profile [Repo: templates/profiles/patches/collections/Admin.yml];
+  assign it to other users in Setup.
 - `RLM_Collections_Account_Record_Page` hosts the balance cards and overrides Account View only
   inside the Collection Console app ([permissions-and-personas.md](permissions-and-personas.md)). `RLM_Collections_Home_Page` does not include
   `rlmBillingCaseMetrics` [Repo: templates/flexipages/standalone/collections/RLM_Collections_Home_Page.flexipage-meta.xml];

@@ -4,8 +4,8 @@ Cabin Options,#N/A,#N/A,#N/A,Cabin Options,,414LP-KAA-E-SSL,30
 SkidSteerWarranty,#N/A,1,#N/A,Warranty,,414LP-KAA-E-SSL,40
 Subscription,#N/A,#N/A,#N/A,Subscription,,414LP-KAA-E-SSL,50
 Tire Options,#N/A,1,1,Tire Options,,414LP-KAA-E-SSL,10
-Accessories,#N/A,#N/A,#N/A,Accessories,,FESBA-FRD,6
-Accessories Main,#N/A,99,1,Accessories Main,Accessories,FESBA-FRD,50
+FESBA-ACCESSORIES,#N/A,#N/A,#N/A,Accessories,,FESBA-FRD,6
+Accessories Main,#N/A,99,1,Accessories Main,FESBA-ACCESSORIES,FESBA-FRD,50
 Air Cleaner Duty Rating,#N/A,1,1,Air Cleaner Duty Rating,Engine,FESBA-FRD,18
 Alternator,#N/A,#N/A,#N/A,Alternator,,FESBA-FRD,2
 Battery Charging Alternator,#N/A,1,1,Battery Charging Alternator,Engine,FESBA-FRD,20
@@ -21,7 +21,7 @@ Cooling System,#N/A,1,1,Cooling System,Engine,FESBA-FRD,25
 Cooling System Connection,#N/A,1,0,Cooling System Connection,Engine,FESBA-FRD,26
 Cooling System Protection,#N/A,1,1,Cooling System Protection,Engine,FESBA-FRD,27
 Differential CT's,#N/A,99,0,Differential CT's,Alternator,FESBA-FRD,33
-Enclosure,#N/A,1,1,Enclosure,Accessories,FESBA-FRD,49
+Enclosure,#N/A,1,1,Enclosure,FESBA-ACCESSORIES,FESBA-FRD,49
 Engine,#N/A,#N/A,#N/A,Engine,,FESBA-FRD,3
 Engine Model,#N/A,1,1,Engine Model,Engine,FESBA-FRD,17
 Fuel Filter,#N/A,1,1,Fuel Filter,Engine,FESBA-FRD,23

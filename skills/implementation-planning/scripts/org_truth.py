@@ -18,6 +18,10 @@ read or printed. A section that cannot be read is reported as ``unreadable`` wit
 reason, never as zero, because an absent object or a permission gap would otherwise read as
 "the org has none".
 
+It reports on one org: a second ``--target-org`` is refused.
+
+Org access: reads.
+
 Exit codes: 0 = report printed (unreadable sections are in the report), 2 = usage error or
 the org itself could not be reached, 3 = the read-only guard refused a call the script built
 (a bug in this script; no write was sent).
@@ -167,7 +171,7 @@ def _key(value, what):
 
 
 def sec_org(org):
-    row = query(org, "SELECT Name, IsSandbox, CreatedDate FROM Organization")[0]
+    row = query(org, "SELECT Id, Name, IsSandbox, CreatedDate FROM Organization")[0]
     try:
         row["latestApiVersion"] = latest_api_version(org)
     except RuntimeError as exc:
@@ -253,10 +257,9 @@ def sec_search_index(org):
                 raise RuntimeError(f"index log is not an object: {str(index_logs)[:200]}")
             # A build can finish on a snapshot that is not active yet, so completed builds are read
             # from every snapshot that is not expired (as check_search_index_readiness does).
-            if snap["activationStatus"] != "EXPIRED":
-                returned += len(index_logs)
-                capped = capped or len(index_logs) >= INDEX_LOGS_REQUESTED
-                logs.extend(index_logs)
+            returned += len(index_logs)
+            capped = capped or len(index_logs) >= INDEX_LOGS_REQUESTED
+            logs.extend(index_logs)
     done = []
     for log in logs:
         if not isinstance(log.get("indexBuildStatus"), str):
@@ -317,9 +320,24 @@ def render(report):
     return "\n".join(lines)
 
 
+class OneOrg(argparse.Action):
+    """Refuse a second --target-org. argparse would keep the last one without a word, and the report would be about
+    another org than the first one named. Refuse a blank one too: it would leave the org to the sf CLI. The parsed
+    options then carry a mark, `_target_org_given`, also in vars(args)."""
+
+    def __call__(self, parser, namespace, value, option_string=None):
+        mark = f"_{self.dest}_given"
+        if hasattr(namespace, mark):
+            parser.error("--target-org is given more than once; give it once")
+        if not value.strip():
+            parser.error("--target-org is blank, as an unset shell variable gives; name an org")
+        setattr(namespace, mark, True)
+        setattr(namespace, self.dest, value)
+
+
 def main(argv=None):
-    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    ap.add_argument("--target-org", required=True, help="sf alias or username")
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--target-org", action=OneOrg, required=True, help="sf alias or username")
     ap.add_argument("--json", action="store_true")
     ap.add_argument("--only", help="comma-separated sections: " + ", ".join(SECTIONS))
     a = ap.parse_args(argv)

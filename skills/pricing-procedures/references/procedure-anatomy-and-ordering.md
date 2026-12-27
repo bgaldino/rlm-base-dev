@@ -57,7 +57,7 @@ own local placement notes and links back here.
 
 `RLM_DefaultPricingProcedure` has 42 top-level steps. Grouped into phases, they run in
 this order (numbers in parentheses are top-level `sequenceNumber`s; the version has 109 steps in all, Draft, rank 1). This is a snapshot that will age; print the live tree with
-`python scripts/expression_sets/describe_expression_set.py --target-org <sf_alias> --developer-name <name>`.
+`python3 skills/expression-sets/scripts/describe_expression_set.py --target-org <sf_alias> --developer-name <name>`.
 
 | # | Phase | Elements (actionType) | Why here |
 |---|---|---|---|
@@ -222,7 +222,7 @@ Unit Price. The result is a loop that causes slow or wrong pricing [Help]. Befor
 writing to a tag, trace what produces and what reads it:
 
 ```bash
-python scripts/expression_sets/trace_expression_set.py --target-org <sf_alias> \
+python3 skills/expression-sets/scripts/trace_expression_set.py --target-org <sf_alias> \
     --developer-name <name> --variable <Tag>
 ```
 

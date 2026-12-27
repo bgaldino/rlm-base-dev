@@ -59,6 +59,9 @@
         <label>Create Quote</label>
         <locationX>0</locationX>
         <locationY>0</locationY>
+        <faultConnector>
+            <targetReference>Quote_Not_Created</targetReference>
+        </faultConnector>
         <inputAssignments>
             <field>BillToContactId</field>
             <value>
@@ -197,6 +200,10 @@
         <connector>
             <targetReference>New_Quote</targetReference>
         </connector>
+        <faultConnector>
+            <isGoTo>true</isGoTo>
+            <targetReference>Quote_Not_Created</targetReference>
+        </faultConnector>
         <filterLogic>and</filterLogic>
         <filters>
             <field>AccountId</field>
@@ -218,6 +225,10 @@
         <connector>
             <targetReference>Get_First_Contact_from_Account</targetReference>
         </connector>
+        <faultConnector>
+            <isGoTo>true</isGoTo>
+            <targetReference>Quote_Not_Created</targetReference>
+        </faultConnector>
         <filterLogic>and</filterLogic>
         <filters>
             <field>Id</field>
@@ -333,6 +344,23 @@
             </styleProperties>
         </fields>
         <nextOrFinishButtonLabel>Save</nextOrFinishButtonLabel>
+        <showFooter>true</showFooter>
+        <showHeader>true</showHeader>
+    </screens>
+    <screens>
+        <description>Shows why the quote was not created.</description>
+        <name>Quote_Not_Created</name>
+        <label>Quote Not Created</label>
+        <locationX>0</locationX>
+        <locationY>0</locationY>
+        <allowBack>false</allowBack>
+        <allowFinish>true</allowFinish>
+        <allowPause>false</allowPause>
+        <fields>
+            <name>Quote_Not_Created_Message</name>
+            <fieldText>&lt;p&gt;&lt;strong&gt;The quote was not created.&lt;/strong&gt;&lt;/p&gt;&lt;p&gt;You may not have access to a field this quote needs. Ask your administrator.&lt;/p&gt;&lt;p&gt;{!$Flow.FaultMessage}&lt;/p&gt;</fieldText>
+            <fieldType>DisplayText</fieldType>
+        </fields>
         <showFooter>true</showFooter>
         <showHeader>true</showHeader>
     </screens>

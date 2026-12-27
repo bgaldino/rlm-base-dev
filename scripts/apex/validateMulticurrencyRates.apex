@@ -19,6 +19,7 @@ public class MulticurrencyValidationException extends Exception {}
 
 List<String> problems = new List<String>();
 List<String> passed = new List<String>();
+List<String> notChecked = new List<String>();   // printed apart: a skipped check is not a pass
 
 // The QuantumBit products this validator owns. Declared up front because the
 // design-time queries below MUST be scoped to them: an unscoped RateCardEntry
@@ -175,15 +176,11 @@ for (ProductUsageResourcePolicy p : [
     packWithPolicy.add(p.ProductUsageResource.Product.StockKeepingUnit);
 }
 // 3b. A COMMITMENT product's PURP may carry ONLY a UsageCommitmentPolicy. Setting
-//     either period field fails with INVALID_INPUT ("This field must be empty when
-//     the product associated with the product usage resource is one of the
-//     commitment usage model types"), and SFDMU drops the row silently -- this is
-//     the exact defect this PR was opened to fix, where 10 PURP rows failed to load
-//     on every build and nothing reported it.
+//     either period field fails with INVALID_INPUT, and SFDMU drops the row silently: 10
+//     PURP rows once failed to load on every build and nothing reported it.
 //
-//     The offline CSV invariant proves the SHIPPED DATA is shaped correctly; it
-//     cannot prove the rows actually landed. Only a live query can, which is why
-//     this check has to exist here as well.
+//     The offline CSV invariant proves the shipped data's shape; only a live query
+//     proves the rows landed.
 Set<String> COMMITMENT_MODELS = new Set<String>{
     'Commit', 'CommitmentQuantity', 'CommitmentSpend'
 };
@@ -222,11 +219,9 @@ if (!commitWithPeriods.isEmpty()) {
 // leaves that SKU present and passes, while the two uncovered resources silently
 // go undiscounted. Diff the EXPECTED set against what actually carries a policy.
 //
-// Covers ANCHOR as well as commitment products. The PURP Anchor load failure this
-// PR fixed (a missing required RatingFrequencyPolicy.Name rejected the Anchor rows)
-// is exactly this shape, and a commitment-only check cannot see the very bug it
-// shipped alongside. Pack is excluded deliberately: the platform REJECTS a PURP on a
-// Pack, so absence there is correct -- check 3 above asserts the opposite.
+// Covers ANCHOR as well as commitment products: a missing required
+// RatingFrequencyPolicy.Name once rejected the Anchor rows in exactly this shape. Pack is
+// excluded: the platform REJECTS a PURP on a Pack, as check 3 above asserts.
 Set<String> RATED_MODELS = new Set<String>(COMMITMENT_MODELS);
 RATED_MODELS.add('Anchor');
 Set<String> allPurpKeys = new Set<String>();
@@ -344,7 +339,7 @@ Map<Id, Asset> qbAssets = new Map<Id, Asset>([
     FROM Asset WHERE Product2.StockKeepingUnit IN :QB_USAGE_SKUS
 ]);
 if (qbAssets.isEmpty()) {
-    passed.add('runtime checks skipped -- no QuantumBit usage assets exist yet');
+    notChecked.add('runtime checks -- no QuantumBit usage assets exist yet');
 } else {
     // Compare PER ASSET, not in aggregate. Checking only `arces.isEmpty()` catches
     // just the all-assets-broken case: one regional asset with zero ARCE rows is
@@ -353,6 +348,19 @@ if (qbAssets.isEmpty()) {
     // exists to find (a per-currency entry missing for one region).
     Set<Id> assetsWithRates = new Set<Id>();
     for (AssetRateCardEntry a : arces) { assetsWithRates.add(a.AssetId); }
+    // An asset bound to an account, contract or custom object has no AssetRateCardEntry:
+    // its rates are BindingObjectRateCardEntry rows on the target, naming the asset as
+    // their source. Checks 6 and 7 below read only the asset rows, so say so in the report.
+    Set<Id> targetRated = new Set<Id>();
+    for (BindingObjectRateCardEntry e : [SELECT SourceAssetId FROM BindingObjectRateCardEntry
+                                         WHERE SourceAssetId IN :qbAssets.keySet()]) {
+        if (!assetsWithRates.contains(e.SourceAssetId)) targetRated.add(e.SourceAssetId);
+    }
+    assetsWithRates.addAll(targetRated);
+    if (!targetRated.isEmpty()) {
+        notChecked.add('rate currency and shape for ' + targetRated.size() + ' asset(s) bound to '
+            + 'an account, contract or custom object -- those checks read AssetRateCardEntry only');
+    }
     List<String> rateless = new List<String>();
     for (Id assetId : qbAssets.keySet()) {
         if (!assetsWithRates.contains(assetId)) {
@@ -363,7 +371,7 @@ if (qbAssets.isEmpty()) {
     }
     if (!rateless.isEmpty()) {
         problems.add(rateless.size() + ' of ' + qbAssets.size() + ' QuantumBit usage '
-            + 'asset(s) have NO AssetRateCardEntry rows -- they resolved no rates at '
+            + 'asset(s) have NO AssetRateCardEntry or BindingObjectRateCardEntry rows -- they resolved no rates at '
             + 'all: ' + String.join(rateless, ', ')
             + '. Check the order-to-asset run and that a rate card entry exists and is '
             + 'Active for that product in that currency.');
@@ -428,6 +436,18 @@ if (!arces.isEmpty()) {
         if (!countsBySku.get(sku).containsKey(n)) countsBySku.get(sku).put(n, new List<String>());
         countsBySku.get(sku).get(n).add(ccyByAsset.get(assetId));
     }
+    Map<String, Integer> ratedAssetsBySku = new Map<String, Integer>();
+    for (String sku : skuByAsset.values()) {
+        ratedAssetsBySku.put(sku, (ratedAssetsBySku.containsKey(sku) ? ratedAssetsBySku.get(sku) : 0) + 1);
+    }
+    List<String> single = new List<String>();   // one asset: nothing to compare its shape with
+    for (String sku : ratedAssetsBySku.keySet()) {
+        if (ratedAssetsBySku.get(sku) == 1) single.add(sku);
+    }
+    if (!single.isEmpty()) {
+        notChecked.add('AssetRateCardEntry shape across assets for ' + String.join(single, ', ')
+            + ' -- one asset each with such rows, nothing to compare');
+    }
     List<String> shapeGaps = new List<String>();
     for (String sku : countsBySku.keySet()) {
         if (countsBySku.get(sku).size() > 1) {
@@ -441,12 +461,12 @@ if (!arces.isEmpty()) {
     if (!shapeGaps.isEmpty()) {
         problems.add('Same product yields a different number of AssetRateCardEntry rows '
             + 'depending on currency: ' + String.join(shapeGaps, '; '));
-    } else {
-        passed.add('every product yields a consistent AssetRateCardEntry shape across the '
-            + arceCountByAsset.size() + ' asset(s) built, in '
-            + (new Set<String>(ccyByAsset.values())).size() + ' currencies');
+    } else if (countsBySku.size() > single.size()) {
+        passed.add('each of ' + (countsBySku.size() - single.size()) + ' product(s) with several '
+            + 'assets yields the same number of AssetRateCardEntry rows on each');
     }
-
+}
+if (!qbAssets.isEmpty()) {
     // 8. The SAME product must yield the same entitlement shape in any currency.
     //    Grouped per asset and keyed by product, not lumped per currency: accounts
     //    deliberately hold different consumption products now, so a per-currency
@@ -496,6 +516,18 @@ if (!arces.isEmpty()) {
         }
         tueShapeBySku.get(sku).get(shape).add(tueCcyByAsset.get(assetId));
     }
+    Map<String, Integer> entitledAssetsBySku = new Map<String, Integer>();
+    for (String sku : tueSkuByAsset.values()) {
+        entitledAssetsBySku.put(sku, (entitledAssetsBySku.containsKey(sku) ? entitledAssetsBySku.get(sku) : 0) + 1);
+    }
+    List<String> singleEntitled = new List<String>();
+    for (String sku : entitledAssetsBySku.keySet()) {
+        if (entitledAssetsBySku.get(sku) == 1) singleEntitled.add(sku);
+    }
+    if (!singleEntitled.isEmpty()) {
+        notChecked.add('TransactionUsageEntitlement shape across assets for '
+            + String.join(singleEntitled, ', ') + ' -- one asset each, nothing to compare');
+    }
     List<String> tueGaps = new List<String>();
     for (String sku : tueShapeBySku.keySet()) {
         if (tueShapeBySku.get(sku).size() > 1) {
@@ -509,20 +541,24 @@ if (!arces.isEmpty()) {
     if (!tueGaps.isEmpty()) {
         problems.add('Same product yields a different TransactionUsageEntitlement shape '
             + 'depending on currency: ' + String.join(tueGaps, '; '));
-    } else if (!tueByAsset.isEmpty()) {
-        passed.add('every product yields a consistent TransactionUsageEntitlement shape across '
-            + tueByAsset.size() + ' asset(s)');
+    } else if (tueShapeBySku.size() > singleEntitled.size()) {
+        passed.add('each of ' + (tueShapeBySku.size() - singleEntitled.size()) + ' product(s) with '
+            + 'several assets yields the same TransactionUsageEntitlement shape on each');
     }
 }
 
 // -------------------------------------------------------------------- report
 for (String p : passed) { System.debug('PASS: ' + p); }
+for (String n : notChecked) { System.debug('NOT CHECKED: ' + n); }
 if (!problems.isEmpty()) {
     String report = '\n  - ' + String.join(problems, '\n  - ');
+    // The CLI prints only this message on a failure, not the debug lines above.
+    if (!notChecked.isEmpty()) report += '\n\nNot checked:\n  - ' + String.join(notChecked, '\n  - ');
     throw new MulticurrencyValidationException('Multicurrency rate validation FAILED (' + problems.size()
         + ' problem(s)):' + report
         + '\n\nPassed ' + passed.size() + ' other check(s). '
         + 'Fix the data in datasets/sfdmu/qb/en-US/{qb-rating,qb-rates} and reload; '
         + 'run tests/test_qb_multicurrency_data.py for the offline equivalent.');
 }
-System.debug('Multicurrency rate validation PASSED -- ' + passed.size() + ' check(s).');
+System.debug('Multicurrency rate validation PASSED -- ' + passed.size() + ' check(s), '
+    + notChecked.size() + ' not checked.');

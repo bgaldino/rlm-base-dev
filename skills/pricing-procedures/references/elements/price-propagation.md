@@ -90,7 +90,7 @@ The traced test procedure names the steps `PricingSetting` and `PricingPropagati
 ## Shipped in this repo (snapshot)
 
 No `PricingPropagation` step in any procedure under `force-app`, `post_procedureplans` or `post_prm_pricing`. `IsPropagationEnabled=false` (seq 1 Pricing Settings step, Literal) ships in `RLM_DefaultPricingProcedure` and `RLM_ProductDiscoveryPricingProcedure` [Repo: force-app/main/default/expressionSetDefinition], `RLM_Revenue_Management_Recalc_Procedure` and `RLM_Price_Distribution_Procedure` [Repo: unpackaged/post_procedureplans/expressionSetDefinition], and `RLM_PRM_DISTI_Pricing_Procedure` [Repo: unpackaged/post_prm_pricing/expressionSetDefinition]. The Pricing Setting step is named `Mapcontexttagstocommonpricingvariables` in `RLM_DefaultPricingProcedure`, `RLM_PRM_DISTI_Pricing_Procedure` and `RLM_Revenue_Management_Recalc_Procedure`, and `PricingSetting` in `RLM_Price_Distribution_Procedure` and `RLM_ProductDiscoveryPricingProcedure`. No other procedure carries it. Snapshot only. Discover live:
-`python scripts/expression_sets/describe_expression_set.py --target-org <sf_alias> --developer-name <name> --params`
+`python3 skills/expression-sets/scripts/describe_expression_set.py --target-org <sf_alias> --developer-name <name> --params`
 
 ## Verify
 
@@ -119,7 +119,7 @@ No `PricingPropagation` step in any procedure under `force-app`, `post_procedure
 
 ## Measured
 
-Procedure with Propagation on: a copy of the default procedure with `IsPropagationEnabled=true`, a small table (item and group nodes, parent-child join, one merged top-to-bottom column) and a `PricingPropagation` step placed right after the Pricing Setting step, created through the Connect expression-set POST (`scripts/expression_sets/import_expression_set.py`). The merged column was `Discount`, merging `ItemDiscountPercentage` and `GroupDiscount__std`, with a top-to-bottom `Copy ( ! Parent )` formula; its variable was a Constant, not mapped to a pricing tag.
+Procedure with Propagation on: a copy of the default procedure with `IsPropagationEnabled=true`, a small table (item and group nodes, parent-child join, one merged top-to-bottom column) and a `PricingPropagation` step placed right after the Pricing Setting step, created through the Connect expression-set POST (`skills/expression-sets/scripts/import_expression_set.py`). The merged column was `Discount`, merging `ItemDiscountPercentage` and `GroupDiscount__std`, with a top-to-bottom `Copy ( ! Parent )` formula; its variable was a Constant, not mapped to a pricing tag.
 
 - The Connect create accepted the table in the Metadata shape above. [Measured: 2026-11-27, 264, scratch org built from main]
 - The save error `Pricing Propagation element is not allowed with incompatible elements` came from the default's `BreakdownLineMapping` step; the copy saved once that step was removed. [Measured: 2026-11-27, 264, scratch org built from main]
@@ -127,7 +127,7 @@ Procedure with Propagation on: a copy of the default procedure with `IsPropagati
 - Variables for merged columns that are not context tags were accepted as Constants in the `variables` list. [Measured: 2026-11-27, 264, scratch org built from main]
 - The create was accepted after the request builder renumbered the top-level `sequenceNumber`s contiguously from 1 before the POST. [Measured: 2026-11-27, 264, scratch org built from main]
 - On this scratch org, a metadata deploy of a new `ExpressionSetDefinition` (dry run, real deploy, and an unmodified clone of the default) failed with `couldn't find a record with the ID`, followed by a record id; the Connect POST of the same procedure worked. This does not show that deploying procedures fails elsewhere. [Measured: 2026-11-27, 264, scratch org built from main]
-- Activating that procedure version with `scripts/expression_sets/activate_expression_set.py --activate --no-cascade --confirm` succeeded and touched only the expression-set version (no procedure-plan changes). [Measured: 2026-11-27, 264, scratch org built from main]
+- Activating that procedure version with `skills/expression-sets/scripts/activate_expression_set.py --activate --no-cascade --confirm` succeeded and touched only the expression-set version (no procedure-plan changes). [Measured: 2026-11-27, 264, scratch org built from main]
 - A headless pricing request against the activated copy returned Completed with no errors, and net prices equalled the default's. [Measured: 2026-11-28, 264, scratch org built from main]
 - A headless request needs the header `Pricebook` and `CurrencyIsoCode`; without them `ListPrice` comes back empty and net is 0. [Measured: 2026-11-28, 264, scratch org built from main]
 - A headless request showed `ignoreChangeSet` true and no change list, and its waterfall had no `PricingPropagation` entry. [Measured: 2026-11-28, 264, scratch org built from main]
@@ -136,7 +136,7 @@ Procedure with Propagation on: a copy of the default procedure with `IsPropagati
 - The table's merged `Discount` column was not mapped to a pricing tag, so net prices were unchanged and nothing follows about whether propagation duplicates the default's group discount. [Measured: 2026-11-28, 264, scratch org built from main]
 - With `ignoreChangeSet` true the error path does not apply. A quote reprice logged a `PricingPropagation` step, and a headless request did not. [Measured: 2026-11-28, 264, scratch org built from main]
 - One way to switch the Revenue Settings pricing procedure is `cci task run configure_revenue_settings -o pricing_procedure "<copy's label>"`; the suite matches the label exactly. [Repo: tasks/rlm_configure_revenue_settings.py] [Repo: robot/rlm-base/tests/setup/configure_revenue_settings.robot]
-- One `configure_revenue_settings` run failed (`ElementClickInterceptedException`, a spinner over the combobox); right after it, Place refused every quote with "We couldn't find the default pricing procedure." A rerun fixed it [Measured: 2026-11-29, 264, fresh scratch; one observation]. A failed run may leave the setting unresolvable, so rerun it before testing anything [inferred].
+- One `configure_revenue_settings` run failed (`ElementClickInterceptedException`, a spinner over the combobox); right after it, Place refused every quote with "We couldn't find the default pricing procedure." A rerun fixed it [Measured: 2026-11-29, 264, fresh scratch; one observation]. A failed run may leave the setting unresolvable, so rerun it before testing anything [inferred]. With an org default promotions library set, saving this repo's default pricing procedure was refused and left the org with none: [check and recover](../../../promotions/references/promotion-execution-and-side-panel.md#what-the-default-does-to-pricing-and-revenue-settings) [Measured: 2026-12-25, 264, one fresh Enterprise scratch build].
 
 ## Open questions
 

@@ -4,11 +4,11 @@ The same rule as `tasks/soql_utils.py::soql_quote`, for scripts that do not impo
 (todo 467, todo 502): a backslash, a single quote, a newline and a carriage return are escaped
 with a backslash inside the quotes. The rule holds for an Apex string literal too.
 
-Stdlib only. A script imports it with the repo root on ``sys.path``, the way other scripts
-import the ``scripts`` package::
+Stdlib only. Import it by its plain name, with ``scripts/`` on ``sys.path``
+(``scripts/ai/check_helper_imports.py`` says why). From a script directly under ``scripts/``::
 
-    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-    from scripts.soql_literal import soql_quote
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    from soql_literal import soql_quote
 
 Named so that a bare ``import _soql`` (scripts/docgen's helper) never resolves here.
 """

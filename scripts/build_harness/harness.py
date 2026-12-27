@@ -409,6 +409,8 @@ def cmd_profiles(args: argparse.Namespace) -> int:
             raise ValueError(f"Unknown profile {args.show!r}. Profiles: {', '.join(profiles) or 'none'}")
         profile = profiles[args.show]
         print(f"# {args.show}: org shape {profile['org_shape']}. Set these under project.custom in cumulusci.yml.")
+        if profile.get("notes"):
+            print(f"# {profile['notes']}")
         for name, value in profile.get("flag_overrides", {}).items():
             print(f"    {name}: {json.dumps(value)}")
         return EXIT_SUCCESS

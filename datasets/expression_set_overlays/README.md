@@ -66,7 +66,7 @@ cci task run apply_expression_set_overlay --org <cci_alias> \
 ```
 
 The standalone toolkit does the same without CCI:
-`python scripts/expression_sets/apply_expression_set_overlay.py --target-org <sf_alias> --overlay <file>`.
+`python3 skills/expression-sets/scripts/apply_expression_set_overlay.py --target-org <sf_alias> --overlay <file>`.
 
 Normal CCI logs summarize automatically handled HTML-encoding and server-field
 validation warnings once before PATCH. Step/variable transformation messages are
@@ -137,7 +137,7 @@ new step labels (which are absent from the base XML):
 
 ```bash
 python -c 'import json; p=json.load(open("datasets/expression_set_overlays/approval_flags.json")); print(json.dumps({s["name"]:s["label"] for s in p["addSteps"] if s.get("label")}, ensure_ascii=False))' > /tmp/approval-step-labels.json
-python scripts/expression_sets/relabel_expression_set.py --target-org <sf_alias> --expression-set RLM_DefaultPricingProcedure --from-metadata force-app/main/default/expressionSetDefinition/RLM_DefaultPricingProcedure.expressionSetDefinition-meta.xml --labels-file /tmp/approval-step-labels.json --confirm
+python3 skills/expression-sets/scripts/relabel_expression_set.py --target-org <sf_alias> --expression-set RLM_DefaultPricingProcedure --from-metadata force-app/main/default/expressionSetDefinition/RLM_DefaultPricingProcedure.expressionSetDefinition-meta.xml --labels-file /tmp/approval-step-labels.json --confirm
 ```
 
 ### Existing steps
@@ -145,7 +145,7 @@ python scripts/expression_sets/relabel_expression_set.py --target-org <sf_alias>
 Adding a step whose `name` already exists replays it: the apply accepts it only
 if the stored step already matches, and otherwise fails **before** deactivating
 anything. Use `updateSteps` to change an existing step, or `reorderSteps` to
-move one. Details: [existing-step and verification rules](../../scripts/expression_sets/README.md#existing-steps-and-verification).
+move one. Details: [existing-step and verification rules](../../skills/expression-sets/references/toolkit-scripts.md#existing-steps-and-verification).
 
 ## Authoring a new overlay
 
@@ -154,7 +154,7 @@ which also classifies its dependencies into `addVariables` and
 `externalDependencies`:
 
 ```bash
-python scripts/expression_sets/export_expression_set_overlay.py --target-org <sf_alias> \
+python3 skills/expression-sets/scripts/export_expression_set_overlay.py --target-org <sf_alias> \
     --developer-name RLM_DefaultPricingProcedure --step "<step name>" \
     --after "<anchor step name>" --with-labels --out datasets/expression_set_overlays/<file>.json
 ```
@@ -178,5 +178,5 @@ add it to the table above. `activate_and_deploy_expression_sets` takes one
   `skills/expression-sets/references/authoring-and-overlays.md`; pricing element ordering
   constraints: `skills/pricing-procedures/references/procedure-anatomy-and-ordering.md`
 - Skill entry point: `skills/expression-sets/SKILL.md`
-- Toolkit guide: `scripts/expression_sets/README.md`
+- Toolkit guide: `skills/expression-sets/references/toolkit-scripts.md`
 - Connect API reference: `docs/references/expression-set-connect-api-reference.md`

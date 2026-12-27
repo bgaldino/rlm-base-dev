@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Offline unit tests for the self-contained ``scripts/expression_sets/`` toolkit.
+"""Offline unit tests for the expression-sets skill's own toolkit (``skills/expression-sets/scripts/``).
 
 No org, no ``sf`` CLI, no pytest — a plain ``check()`` runner (matching the style
 of ``tests/test_expression_set_schema.py``). Exercises the package's OWN pure
@@ -11,40 +11,45 @@ logic) — plus a parity check that the two shipped overlay fixtures still pass 
 vendored validator.
 
 These are independent of the CCI task's suite (``tests/test_expression_set_schema.py``),
-which tests ``tasks/`` — this file tests ``scripts/expression_sets/`` only.
+which tests ``tasks/`` — this file tests the skill's scripts only.
 
 Run:  python tests/test_expression_sets_toolkit.py
 Exit: 0 = all pass, 1 = one or more failures.
 """
 
+import importlib.util
 import json
 import sys
 import tempfile
+import traceback
+from contextlib import contextmanager
 from copy import deepcopy
 from pathlib import Path
+from types import SimpleNamespace
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from scripts.expression_sets._graph import (  # noqa: E402
+REPO_ROOT = Path(__file__).resolve().parents[1]
+sys.path[:0] = [str(REPO_ROOT / "skills" / "expression-sets" / "scripts"), str(REPO_ROOT)]
+from expression_sets._graph import (  # noqa: E402
     SCOPE_CUSTOM,
     SCOPE_STANDARD,
     SCOPE_VERSION,
     ExpressionSetGraph,
 )
-from scripts.expression_sets._overlay import (  # noqa: E402
+from expression_sets._overlay import (  # noqa: E402
     OverlayError,
     add_steps,
     apply_overlay,
     remove_steps,
     renumber_top_level_steps,
 )
-from scripts.expression_sets._payload import (  # noqa: E402
+from expression_sets._payload import (  # noqa: E402
     normalize_html_entities,
     rewrite_version_id,
     strip_readonly_fields,
     unescape_value,
 )
-from scripts.expression_sets._schema import validate_overlay  # noqa: E402
-from scripts.expression_sets._tooling import (  # noqa: E402
+from expression_sets._schema import validate_overlay  # noqa: E402
+from expression_sets._tooling import (  # noqa: E402
     apply_labels,
     capture_labels,
     derive_labels,
@@ -58,15 +63,26 @@ from scripts.expression_sets._tooling import (  # noqa: E402
     step_labels,
     strip_metadata_readonly,
 )
-from scripts.expression_sets.export_expression_set_overlay import build_overlay  # noqa: E402
-
-REPO_ROOT = Path(__file__).resolve().parents[1]
-
+from export_expression_set_overlay import build_overlay  # noqa: E402
 
 from _harness import Harness  # noqa: E402  (tests/ is on sys.path when run directly)
 
 harness = Harness("expression sets toolkit")
 check = harness.check
+
+started = []  # (test, program) for each program that a test tried to start
+
+
+def _refuse_programs(event, args):
+    """Audit hook: refuse every program, above all a real ``sf``, which would call whatever org has the test's alias.
+
+    It also keeps a record, because the error alone can go unseen: a command may catch it and exit 1, the very
+    result that a test of a refusal expects.
+    """
+    if event in ("subprocess.Popen", "os.system", "os.exec", "os.posix_spawn"):
+        test = next((frame.name for frame in traceback.extract_stack() if frame.name.startswith("test_")), "no test")
+        started.append((test, str(args[1] if event == "subprocess.Popen" else args[0])))
+        raise AssertionError(f"{test} would start a program: {started[-1][1]}. Give it a stand-in.")
 
 
 def _param(name, value, *, input=False, output=False, ptype="Parameter"):
@@ -601,7 +617,7 @@ class _StatefulTransport:
                 return {"Metadata": self.metadata}
             if method == "PATCH":
                 if self.raise_on_patch:
-                    from scripts.expression_sets._tooling import ToolingError
+                    from expression_sets._tooling import ToolingError
                     raise ToolingError("metadata patch boom")
                 if self.persist_patch:
                     self.metadata = (body or {}).get("Metadata", self.metadata)
@@ -633,8 +649,8 @@ class _StatefulTransport:
 
 def test_label_preservation():
     print("test_label_preservation")
-    from scripts.expression_sets._lifecycle import LifecycleEngine
-    from scripts.expression_sets._overlay import overlay_labels
+    from expression_sets._lifecycle import LifecycleEngine
+    from expression_sets._overlay import overlay_labels
 
     # --- labels_from_metadata_xml: read {name: label} from shipped metadata ----
     xml_path = (REPO_ROOT / "force-app" / "main" / "default" / "expressionSetDefinition"
@@ -866,7 +882,7 @@ def test_label_preservation():
 
     # --no-activate: the toggled version is skipped, with a command that restores
     # its surviving labels and keeps it inactive.
-    from scripts.expression_sets._tooling import restore_version_labels
+    from expression_sets._tooling import restore_version_labels
     logs7 = []
     t7 = _StatefulTransport(metadata=_sample_metadata(), is_active=False)
     t7.target_org = "org-alias"
@@ -950,14 +966,14 @@ _TOOLING_NAMES = ("capture_labels", "restore_labels_after_clobber")
 def _patch_cli(module, **names):
     """_patch for a mutator CLI: label capture/restore are looked up in _tooling
     (by its capture_version_labels/restore_version_labels), so patch them there."""
-    import scripts.expression_sets._tooling as tooling_mod
+    import expression_sets._tooling as tooling_mod
     tooling = {k: names.pop(k) for k in _TOOLING_NAMES if k in names}
     undo_cli, undo_tooling = _patch(module, **names), _patch(tooling_mod, **tooling)
     return lambda: (undo_cli(), undo_tooling())
 
 
 def _passing_validation():
-    from scripts.expression_sets._schema import ValidationResult
+    from expression_sets._schema import ValidationResult
     return ValidationResult()
 
 
@@ -966,8 +982,8 @@ def test_cli_restore_boundary():
     print plain success over a version whose labels are stale. End-to-end guard for
     the "silent success can leave a version deactivated" wiring in both mutators."""
     print("test_cli_restore_boundary")
-    import scripts.expression_sets.apply_expression_set_overlay as apply_mod
-    import scripts.expression_sets.import_expression_set as import_mod
+    import apply_expression_set_overlay as apply_mod
+    import import_expression_set as import_mod
 
     fail_restore = lambda *a, **k: {"ok": False, "changed": [], "error": "patch boom"}
     ok_restore = lambda *a, **k: {"ok": True, "changed": ["S"], "error": None}
@@ -1169,7 +1185,7 @@ def test_export_overlay_with_labels():
     labels (Tooling-only) into a top-level 'labels' block, keeping ONLY the sliced
     steps' labels — the label-capture output path (previously untested)."""
     print("test_export_overlay_with_labels")
-    import scripts.expression_sets.export_expression_set_overlay as exp_mod
+    import export_expression_set_overlay as exp_mod
 
     defn = _sample_definition()
     defn["versions"][0]["versionNumber"] = 1
@@ -1213,12 +1229,12 @@ def test_version_selection_never_takes_the_first():
     import io
     from contextlib import redirect_stdout
 
-    import scripts.expression_sets.diff_expression_set as diff_mod
-    import scripts.expression_sets.trace_expression_set as trace_mod
-    from scripts.expression_sets._graph import ExpressionSetGraph
-    from scripts.expression_sets._guards import select_version
-    from scripts.expression_sets._overlay import apply_overlay
-    from scripts.expression_sets.export_expression_set_overlay import build_overlay
+    import diff_expression_set as diff_mod
+    import trace_expression_set as trace_mod
+    from expression_sets._graph import ExpressionSetGraph
+    from expression_sets._guards import select_version
+    from expression_sets._overlay import apply_overlay
+    from export_expression_set_overlay import build_overlay
 
     base = _sample_definition()["versions"][0]
     draft = dict(deepcopy(base), apiName="P_V1", versionNumber=1,
@@ -1294,7 +1310,7 @@ def test_version_selection_never_takes_the_first():
           rc == 0 and traced.get("steps") == len(running["steps"])
           and len(running["steps"]) != len(draft["steps"]), (rc, traced))
 
-    import scripts.expression_sets.describe_expression_set as desc_mod
+    import describe_expression_set as desc_mod
     out = io.StringIO()
     undo = _patch(desc_mod, **common)
     try:
@@ -1358,8 +1374,8 @@ def test_read_tools_default_to_the_executing_version():
     import io
     from contextlib import redirect_stdout
 
-    import scripts.expression_sets.describe_expression_set as desc_mod
-    import scripts.expression_sets.export_expression_set_overlay as exp_mod
+    import describe_expression_set as desc_mod
+    import export_expression_set_overlay as exp_mod
 
     draft = deepcopy(_sample_definition()["versions"][0])
     draft.update(apiName="TEST_Proc_V1", versionNumber=1, enabled=False,
@@ -1435,8 +1451,10 @@ def test_read_tools_default_to_the_executing_version():
 # --------------------------------------------------------------------------- #
 
 def test_overlay_content_verification():
-    import scripts.expression_sets.apply_expression_set_overlay as cli
-    from scripts.expression_sets._schema import overlay_step_content_errors
+    import contextlib
+    import io
+    import apply_expression_set_overlay as cli
+    from expression_sets._schema import overlay_step_content_errors
     step = {"name": "Formula", "sequenceNumber": 1, "customElement": {"parameters": [
         {"name": "formula", "type": "Formula", "value": 'IF(x < 2, 1, 0)'},
         {"name": "result", "value": "NetPrice"}]}}
@@ -1558,21 +1576,27 @@ def test_overlay_content_verification():
                       resolve_expression_set_id=lambda *a, **k: "9QLx",
                       resolve_definition_id=lambda *a, **k: "9QAx",
                       resolve_version_by_es_id=lambda *a, **k: {"ApiName": "TEST_V1"},
+                      list_versions=lambda *a, **k: [
+                          {"Id": "9QMx", "ApiName": "TEST_V1", "VersionNumber": 1, "IsActive": True, "Rank": 1}],
                       validate_overlay_against_definition=lambda *a: _passing_validation())
+        err = io.StringIO()
         try:
-            rc = cli.main(["--target-org", "x", "--expression-set", "TEST",
-                           "--overlay", str(path), "--confirm"])
+            with contextlib.redirect_stderr(err):
+                rc = cli.main(["--target-org", "x", "--expression-set", "TEST",
+                               "--overlay", str(path), "--confirm"])
         finally:
             undo()
         check("conflicting CLI add fails before mutation or lifecycle writes", rc == 1 and not calls)
+        check("conflicting CLI add fails because the step exists with other content",
+              "'Formula' already exists with different content" in err.getvalue(), err.getvalue())
 
 
 def test_empty_description_reads_back_null():
     # build_step fills description "" on an added step; the Connect GET returns
     # null for it. Both verifier copies must treat that as a match, while a
     # real description that reads back null still fails.
-    from scripts.expression_sets._overlay import build_step
-    from scripts.expression_sets._schema import overlay_step_content_errors as toolkit
+    from expression_sets._overlay import build_step
+    from expression_sets._schema import overlay_step_content_errors as toolkit
     from tasks.expression_set_schema import overlay_step_content_errors as frozen
     sent = build_step({"name": "Added", "stepType": "ListGroup"})
     stored = dict(sent, description=None)
@@ -1682,7 +1706,7 @@ class _PlanTransport:
 def test_failed_mutation_keeps_plans_online():
     """Pack 170: a failed PATCH must not leave the procedure plan deactivated."""
     print("test_failed_mutation_keeps_plans_online")
-    from scripts.expression_sets._lifecycle import LifecycleEngine
+    from expression_sets._lifecycle import LifecycleEngine
 
     def boom():
         raise RuntimeError("PATCH boom")
@@ -2159,7 +2183,7 @@ def test_import_guards():
     chain (refused) and an active+draft set (proceeds when the payload names the
     target) — todo pack 172."""
     print("test_import_guards")
-    from scripts.expression_sets._guards import executing_version, import_target_refusal
+    from expression_sets._guards import executing_version, import_target_refusal
 
     running = executing_version(RAMP264_VERSIONS)
     check("no Rank read: the highest-numbered ACTIVE version executes (v40, not v1 or v30)",
@@ -2169,7 +2193,7 @@ def test_import_guards():
 
     # Measured on 264 (2026-11-24/25) by invoking disposable sets directly, 3/3 each.
     from datetime import datetime, timezone
-    from scripts.expression_sets._guards import rank_order_warning, VERSION_FIELDS
+    from expression_sets._guards import rank_order_warning, VERSION_FIELDS
     now = datetime(2026, 11, 25, tzinfo=timezone.utc)
 
     def probe(*specs):
@@ -2228,7 +2252,7 @@ def test_import_guards():
           bad_date is not None and "24/11/2026" in str(bad_date), bad_date)
 
     # The mutators' default target (resolve_version_by_es_id) uses the same resolver.
-    import scripts.expression_sets._resolve as resolve_mod
+    import expression_sets._resolve as resolve_mod
     seen, logs = [], []
     undo = _patch(resolve_mod, _query=lambda soql, **k: (seen.append(soql), ranked)[1])
     try:
@@ -2252,7 +2276,7 @@ def test_import_guards():
               for m in logs) and any("highest VersionNumber" in m for m in logs), logs)
     check("…and an unreadable date is a ResolveError", bad is not None, bad)
 
-    from scripts.expression_sets._guards import target_version_warning
+    from expression_sets._guards import target_version_warning
     expired = [dict(v, EndDateTime="2026-01-01T00:00:00Z") for v in RAMP264_VERSIONS]
     logs = []
     undo = _patch(resolve_mod, _query=lambda soql, **k: [dict(v) for v in expired])
@@ -2402,7 +2426,7 @@ class _FormulaTransport(_PlanTransport):
         if method == "GET":
             return {"Metadata": deepcopy(self.metadata)}
         self.events.append(("tooling-patch", self.esv_active))
-        from scripts.expression_sets._client import ExpressionSetClientError
+        from expression_sets._client import ExpressionSetClientError
         if self.esv_active:
             raise ExpressionSetClientError("INVALID_ID_FIELD: LatestVersionSnapshotId not found")
         if self.patch_error:
@@ -2425,8 +2449,8 @@ class _FormulaTransport(_PlanTransport):
 
 
 def _run_set_formula(transport, argv):
-    import scripts.expression_sets.set_step_formula as mod
-    from scripts.expression_sets._lifecycle import LifecycleEngine
+    import set_step_formula as mod
+    from expression_sets._lifecycle import LifecycleEngine
 
     logs = []
 
@@ -2454,7 +2478,7 @@ def test_set_step_formula():
     """set_step_formula.py: executing-version default, step selection, lifecycle,
     read-back and plan checks (todo pack 172)."""
     print("test_set_step_formula")
-    import scripts.expression_sets.set_step_formula as mod
+    import set_step_formula as mod
 
     # ---- pure helpers -------------------------------------------------
     check("default target is the executing version (v40)",
@@ -2618,10 +2642,10 @@ def test_null_rank_guard():
     ("Enter a valid rank to enable …", measured on 264): every deactivate → mutate →
     reactivate path refuses it before any write (todo pack 172)."""
     print("test_null_rank_guard")
-    import scripts.expression_sets.set_step_formula as sf_mod
-    from scripts.expression_sets._guards import null_rank_reactivation_refusal
-    from scripts.expression_sets._lifecycle import LifecycleEngine, LifecycleError
-    from scripts.expression_sets._tooling import relabel_version
+    import set_step_formula as sf_mod
+    from expression_sets._guards import null_rank_reactivation_refusal, script_path
+    from expression_sets._lifecycle import LifecycleEngine, LifecycleError
+    from expression_sets._tooling import relabel_version
 
     null_active = {"Id": "9QMv", "ApiName": "X_V1", "IsActive": True, "Rank": None}
     msg = null_rank_reactivation_refusal(null_active, True) or ""
@@ -2633,12 +2657,12 @@ def test_null_rank_guard():
     # A command is printed only when every value is known and it is safe: the Rank
     # is a choice, so it is described; deactivate/activate carry --no-cascade.
     check("without the org and set, the Rank remedy is described, with no command",
-          "python " not in msg and "sf data update" not in msg and "<" not in msg
+          "python" not in msg and "sf data update" not in msg and "<" not in msg
           and "deactivate X_V1 with activate_expression_set.py --deactivate --no-cascade"
           in msg and "set a numeric Rank" in msg and "refuses equal Ranks" in msg, msg)
     filled = null_rank_reactivation_refusal(null_active, True, target_org="o",
                                             es_api_name="X") or ""
-    activate = ("python scripts/expression_sets/activate_expression_set.py --target-org "
+    activate = (f"python3 {script_path('activate_expression_set.py')} --target-org "
                 "o --expression-set X --version X_V1 {} --no-cascade --confirm")
     check("with the org and set, deactivate and activate are complete --no-cascade "
           "commands, and the Rank is described, not printed",
@@ -2646,7 +2670,7 @@ def test_null_rank_guard():
           in filled and "sf data update" not in filled and "Rank=" not in filled, filled)
     check("with no alternative given, no run-without-activation option is named",
           "--no-activate" not in msg and "activate_after" not in msg, msg)
-    from scripts.expression_sets._guards import (
+    from expression_sets._guards import (
         NO_ACTIVATION_CCI_APPLY, NO_ACTIVATION_CCI_IMPORT, NO_ACTIVATION_CLI,
         null_rank_delete_refusal)
     for alternative, option in ((NO_ACTIVATION_CLI, "--no-activate"),
@@ -2663,10 +2687,10 @@ def test_null_rank_guard():
     draft_msg = null_rank_reactivation_refusal(dict(null_active, IsActive=False), True) or ""
     check("a null-Rank draft the run would activate is refused too, the Rank described",
           "fail to activate it" in draft_msg and "set a numeric Rank" in draft_msg
-          and "python " not in draft_msg, draft_msg)
+          and "python" not in draft_msg, draft_msg)
 
     # relabel_expression_set: refused before any write, naming its own --no-activate.
-    import scripts.expression_sets.relabel_expression_set as relabel_mod
+    import relabel_expression_set as relabel_mod
     relabels, rlogs = [], []
     undo = _patch(relabel_mod, Transport=lambda **k: None,
                   LifecycleEngine=lambda *a, **k: None, eprint=rlogs.append,
@@ -2698,7 +2722,7 @@ def test_null_rank_guard():
         check(f"not refused: {label}", null_rank_reactivation_refusal(esv, activate_after) is None)
 
     # activate_expression_set: --activate refused up front; --deactivate warns.
-    import scripts.expression_sets.activate_expression_set as act_mod
+    import activate_expression_set as act_mod
 
     def run_activate(flag, esv):
         t = _PlanTransport(plans={"1Cv1": True}, esv_active=bool(esv["IsActive"]))
@@ -2727,7 +2751,7 @@ def test_null_rank_guard():
 
     # delete_expression_set (whole set): the rollback after a failed DELETE would
     # reactivate, so an active null-Rank version is refused up front.
-    import scripts.expression_sets.delete_expression_set as del_mod
+    import delete_expression_set as del_mod
     t = _PlanTransport(plans={"1Cv1": True})
     logs = []
     undo = _patch(del_mod, Transport=lambda **k: t, eprint=logs.append,
@@ -2822,8 +2846,8 @@ def test_overlay_multi_version():
     version-name collision when two carried one; with no version named it edited the
     GET's first (draft) version while the lifecycle cycled the executing one."""
     print("test_overlay_multi_version")
-    from scripts.expression_sets._guards import version_name_collision_refusal
-    import scripts.expression_sets.apply_expression_set_overlay as apply_mod
+    from expression_sets._guards import version_name_collision_refusal
+    import apply_expression_set_overlay as apply_mod
 
     def org(v1_name, v2_name):
         return [{"Id": "9QM1", "ApiName": "C_V1", "Name": v1_name, "VersionNumber": 1,
@@ -2939,7 +2963,7 @@ def test_overlay_multi_version():
                       for m in logs),
               (rc, writes, logs))
 
-    from scripts.expression_sets._guards import other_active_versions_refusal
+    from expression_sets._guards import other_active_versions_refusal
     two = org("C V1", "C V2")
     check("other-active guard: an inactive draft beside the target is allowed",
           other_active_versions_refusal("C", two, two[1]) is None)
@@ -2957,22 +2981,22 @@ def test_overlay_multi_version():
     words = other_active_versions_refusal("C", three, three[2]) or ""
     check("other-active guard: without the org, the step is described, no command",
           "deactivate C_V2 with activate_expression_set.py --deactivate --no-cascade"
-          in words and "python " not in words, words)
+          in words and "python" not in words, words)
 
 
 def test_row_lock_retry():
     """Todo pack 226: the toolkit's sObject writes retry UNABLE_TO_LOCK_ROW like the
     CCI task's PATCH (4 attempts, waits 2/4/6 s); anything else raises at once."""
     print("test_row_lock_retry")
-    from scripts.expression_sets._client import ExpressionSetClientError
-    from scripts.expression_sets._lifecycle import LifecycleEngine
+    from expression_sets._client import ExpressionSetClientError
+    from expression_sets._lifecycle import LifecycleEngine
 
     lock = ExpressionSetClientError(
         "sf api request PATCH 'sobjects/ProcedurePlanDefinitionVersion/1Cv1' failed "
         "for org 'x' [UNABLE_TO_LOCK_ROW]:\n[{\"errorCode\": \"UNABLE_TO_LOCK_ROW\"}]",
         error_codes=["UNABLE_TO_LOCK_ROW"])
 
-    from scripts.expression_sets._engine import is_row_lock
+    from expression_sets._engine import is_row_lock
     check("a parsed UNABLE_TO_LOCK_ROW code is a row lock",
           is_row_lock(ExpressionSetClientError("PATCH failed", error_codes=["UNABLE_TO_LOCK_ROW"])))
     check("a lock wrapped in another code's message is a row lock (retried)",
@@ -2986,7 +3010,7 @@ def test_row_lock_retry():
           not is_row_lock(ExpressionSetClientError(
               "INVALID_FIELD boom", error_codes=["INVALID_FIELD"])))
 
-    import scripts.expression_sets._lifecycle as lifecycle_mod
+    import expression_sets._lifecycle as lifecycle_mod
     waits_seen = []
     real_time = lifecycle_mod.time
     lifecycle_mod.time = type("T", (), {"sleep": staticmethod(waits_seen.append)})
@@ -3062,7 +3086,7 @@ def test_row_lock_retry():
     # With no sleep passed, the engine helpers look time.sleep up when they wait,
     # so a patched time.sleep applies.
     import time as _time
-    from scripts.expression_sets import _engine
+    from expression_sets import _engine
     slept, calls = [], []
     real_sleep = _time.sleep
     _time.sleep = slept.append
@@ -3083,7 +3107,7 @@ def test_row_lock_retry():
 def test_client_auth_hint():
     """The alias/auth hint appears only when auth can be the cause (todo 227)."""
     import subprocess
-    from scripts.expression_sets import _client
+    from expression_sets import _client
 
     def failure(stdout, stderr=""):
         original = _client._run_sf
@@ -3128,21 +3152,49 @@ def test_client_auth_hint():
           "sf org login web --alias rlm-base__t" in not_found, not_found)
 
     # relabel_command: complete either way (labels file, or --auto when none).
-    from scripts.expression_sets._guards import relabel_command
+    from expression_sets._guards import relabel_command, script_path
     check("relabel_command with no labels file is a complete --auto command",
           relabel_command(target_org="o", es_api_name="S", version_api_name="S_V1")
-          == "python scripts/expression_sets/relabel_expression_set.py --target-org o "
+          == f"python3 {script_path('relabel_expression_set.py')} --target-org o "
              "--expression-set S --version S_V1 --auto --no-cascade --confirm")
     check("relabel_command prints nothing when the org or set is unknown",
           relabel_command(es_api_name="S") is None
           and relabel_command(target_org="o") is None)
 
 
+def test_printed_commands_name_the_scripts_real_place():
+    import os
+    import shlex
+    import shutil
+    from expression_sets._guards import script_path
+    scripts, before = REPO_ROOT / "skills" / "expression-sets" / "scripts", os.getcwd()
+    name = "relabel_expression_set.py"
+    with tempfile.TemporaryDirectory() as td:
+        lone = Path(td).resolve() / "my skills" / "scripts"
+        (lone / "expression_sets").mkdir(parents=True)
+        shutil.copy(scripts / "expression_sets" / "_guards.py", lone / "expression_sets")
+        spec = importlib.util.spec_from_file_location("lone_guards", lone / "expression_sets" / "_guards.py")
+        lone_guards = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(lone_guards)
+        try:
+            os.chdir(REPO_ROOT)
+            check("from the repository, a command names its script from there",
+                  script_path(name) == f"skills/expression-sets/scripts/{name}" and (REPO_ROOT / script_path(name)).is_file(),
+                  script_path(name))
+            os.chdir(td)
+            check("from elsewhere, in full", script_path(name) == shlex.quote(str(scripts / name)), script_path(name))
+            os.chdir(before)
+            check("a skill in a folder with a blank gives a path that a shell takes as one word",
+                  lone_guards.script_path(name) == f"'{lone / name}'", lone_guards.script_path(name))
+        finally:
+            os.chdir(before)
+
+
 def test_headless_pricing_inputs():
     """build_pricing_data defaults, end dates, and line_results parsing."""
     print("test_headless_pricing_inputs")
-    from scripts.expression_sets._client import ExpressionSetClientError
-    from scripts.expression_sets.run_headless_pricing import (
+    from expression_sets._client import ExpressionSetClientError
+    from run_headless_pricing import (
         build_pricing_data, end_date_for_term, line_results)
     check("end date = start + term - 1 day (Annual)",
           end_date_for_term("2026-11-26", 1, "Annual") == "2027-11-25")
@@ -3186,7 +3238,7 @@ def test_headless_response_failures():
     print("test_headless_response_failures")
     import io
     import contextlib
-    import scripts.expression_sets.run_headless_pricing as hp
+    import run_headless_pricing as hp
     line = {"NetUnitPrice": [{"value": 5, "dataPath": ["CTX_Quote_1", "CTX_QuoteLineItem_1"]}]}
 
     def resp(**item):
@@ -3200,6 +3252,104 @@ def test_headless_response_failures():
         hp.response_problems([{"isSuccess": True, "outputValues": {
             "pricingResult": line, "pricingProcessErrors": '["bad line"]'}}])))
     check("an empty response is a problem", bool(hp.response_problems([])))
+    # Entry shape as read from a live response: one entry per line, with the line's
+    # dataPath, isSuccess true and no errors on the entry, and a JSON `value`.
+    failed = json.dumps({"success": False, "lineItemId": "HEADLESS_LINE_1", "id": "HEADLESS_LINE_1",
+                         "error": {"errorCode": "END_DATE_MISSING", "message": "Specify an end date."}})
+    ok_wf = json.dumps({"success": True, "lineItemId": "HEADLESS_LINE_2", "id": "HEADLESS_LINE_2"})
+    wf_resp = [{"isSuccess": True, "errors": None, "outputValues": {
+        "pricingProcessErrors": "[]",
+        "pricingResult": dict(line, PriceWaterFall=[
+            {"dataPath": ["CTX_Quote_1", "CTX_QuoteLineItem_2"], "isSuccess": True,
+             "errors": [], "value": failed},
+            {"dataPath": ["CTX_Quote_1", "CTX_QuoteLineItem_3"], "isSuccess": True,
+             "errors": [], "value": ok_wf}])}}]
+    wf_problems = hp.response_problems(wf_resp)
+    check("a line failed in the price waterfall is a problem although isSuccess is true",
+          len(wf_problems) == 1 and "END_DATE_MISSING" in wf_problems[0]
+          and "HEADLESS_LINE_1" in wf_problems[0], wf_problems)
+    check("a waterfall with only successful lines is clean", hp.response_problems(
+        [{"isSuccess": True, "outputValues": {"pricingResult": dict(
+            line, PriceWaterFall=[{"value": ok_wf}])}}]) == [])
+    def one(entries):
+        return hp.response_problems([{"isSuccess": True, "outputValues": {
+            "pricingResult": dict(line, PriceWaterFall=entries)}}])
+    check("one entry as a single object (not a list) is read", bool(one({"value": failed})))
+    check("the problem line carries the price waterfall prefix",
+          one([{"value": failed}])[0].startswith("price waterfall: line HEADLESS_LINE_1: END_DATE_MISSING"))
+    check("a value already parsed to an object is read", bool(one([{"value": json.loads(failed)}])))
+    check("a failed entry with no error or id still fails, named plainly",
+          one([{"value": json.dumps({"success": False})}]) == ["price waterfall: line ?: failed"])
+    check("an entry whose value is not JSON is skipped, not a crash", one([{"value": "not json"}]) == [])
+    check("a value with no success key counts as clean", one([{"value": json.dumps({"id": "x"})}]) == [])
+    check("the same failure repeated is reported once", len(one([{"value": failed}, {"value": failed}])) == 1)
+    check("a pricingResult passed as a JSON string is read too", any("END_DATE_MISSING" in m for m in hp.response_problems(
+        [{"isSuccess": True, "outputValues": {"pricingResult": json.dumps(
+            dict(line, PriceWaterFall=[{"value": failed}]))}}])))
+    failed2 = json.dumps({"success": False, "lineItemId": "HEADLESS_LINE_2",
+                          "error": {"errorCode": "OTHER_CODE"}})
+    two = one([{"value": failed}, {"value": failed2}])
+    check("two different failed lines are both reported", len(two) == 2
+          and "HEADLESS_LINE_1" in two[0] and "HEADLESS_LINE_2" in two[1], two)
+    err_only = {"lineItemId": "L1", "error": {"errorCode": "E"}}
+    check("an error with no success key fails", one([{"value": json.dumps(err_only)}])
+          == ["price waterfall: line L1: E"])
+    check("an error fails even with success true",
+          bool(one([{"value": json.dumps(dict(err_only, success=True))}])))
+    check('success "false" as a string fails',
+          bool(one([{"value": json.dumps({"lineItemId": "L1", "success": "false"})}])))
+    check("success null with no error is clean",
+          one([{"value": json.dumps({"lineItemId": "L1", "success": None, "error": None})}]) == [])
+    check("an entry with isSuccess false and errors fails, named by its dataPath",
+          one([{"dataPath": ["CTX_Quote_1", "CTX_QuoteLineItem_1"], "isSuccess": False,
+                "errors": [{"errorCode": "E", "message": "m"}], "value": None}])
+          == ["price waterfall: line CTX_QuoteLineItem_1: E: m"])
+    check("a numeric errorCode is read, not a crash",
+          one([{"value": json.dumps({"lineItemId": "L1", "success": False,
+                                     "error": {"errorCode": 500, "message": "m"}})}])
+          == ["price waterfall: line L1: 500: m"])
+    check("an empty error object on a success value is not a failure", one([{"value": json.dumps(
+        {"lineItemId": "L1", "success": True, "error": {"errorCode": None, "message": None}})}]) == [])
+    check("an empty errors list on an entry is not a failure",
+          one([{"dataPath": ["Q", "CTX_QuoteLineItem_1"], "errors": [{}], "value": ok_wf}]) == [])
+    check("an entry with isSuccess false alone fails",
+          one([{"dataPath": ["Q", "CTX_QuoteLineItem_1"], "isSuccess": False, "errors": [],
+                "value": ok_wf}]) == ["price waterfall: line HEADLESS_LINE_2: failed"])
+    check("an entry with errors alone fails",
+          one([{"dataPath": ["Q", "CTX_QuoteLineItem_1"], "isSuccess": True,
+                "errors": [{"errorCode": "E"}], "value": None}])
+          == ["price waterfall: line CTX_QuoteLineItem_1: E"])
+    check("statusCode names the error when errorCode is absent",
+          one([{"value": json.dumps({"lineItemId": "L1", "success": False,
+                                     "error": {"statusCode": "S"}})}]) == ["price waterfall: line L1: S"])
+    check("entries naming no line at all warn that none are covered", "0 of 1" in " ".join(
+        hp.waterfall_warnings([{"isSuccess": True, "outputValues": {"pricingResult": dict(
+            line, PriceWaterFall=[{"value": json.dumps({"success": True})}])}}])))
+    check("a list-valued lineItemId is a name, not a crash", hp.waterfall_warnings(
+        [{"isSuccess": True, "outputValues": {"pricingResult": dict(line, PriceWaterFall=[
+            {"value": json.dumps({"lineItemId": ["a"], "success": True})}])}}]) == [])
+    two_entries = [{"isSuccess": True, "outputValues": {"pricingResult": dict(
+        dict(line, ListPrice=[{"value": 1, "dataPath": ["Q", "CTX_QuoteLineItem_2"]}]),
+        PriceWaterFall=[
+            {"dataPath": ["Q", "CTX_QuoteLineItem_1"], "value": json.dumps({"success": True})},
+            {"dataPath": ["Q", "CTX_QuoteLineItem_1"], "value": json.dumps({"success": True})}])}}]
+    check("two entries for one line (no ids) cover one line, not two",
+          "1 of 2" in " ".join(hp.waterfall_warnings(two_entries)))
+    check("a waterfall section sent as a JSON string is read",
+          bool(one(json.dumps([{"value": failed}]))))
+    check("a pricingResult that is not JSON is no line results, not a crash",
+          hp.response_problems([{"isSuccess": True, "outputValues": {"pricingResult": "oops"}}])
+          == ["no line results"])
+    check("no waterfall is a warning, not a problem", hp.response_problems(resp()) == []
+          and len(hp.waterfall_warnings(resp())) == 1)
+    two_lines = dict(line, ListPrice=[{"value": 1, "dataPath": ["CTX_Quote_1", "CTX_QuoteLineItem_2"]}])
+    part = [{"isSuccess": True, "outputValues": {"pricingResult": dict(
+        two_lines, PriceWaterFall=[{"value": ok_wf}])}}]
+    check("a waterfall naming fewer lines than were priced is a warning",
+          hp.response_problems(part) == [] and "1 of 2" in " ".join(hp.waterfall_warnings(part)))
+    check("a waterfall covering every priced line has no warning", hp.waterfall_warnings(
+        [{"isSuccess": True, "outputValues": {"pricingResult": dict(
+            line, PriceWaterFall=[{"value": ok_wf}])}}]) == [])
 
     class _T:
         def __init__(self, *a, **k):
@@ -3219,19 +3369,129 @@ def test_headless_response_failures():
                     rc = hp.main(["--target-org", "x", "--procedure", "P",
                                   "--request", str(req)] + extra)
                 check(f"a failed action exits 1 {extra}", rc == 1, rc)
+            RESPONSE[0] = wf_resp
+            for extra in ([], ["--json"]):
+                with contextlib.redirect_stdout(io.StringIO()):
+                    rc = hp.main(["--target-org", "x", "--procedure", "P",
+                                  "--request", str(req)] + extra)
+                check(f"a line failed in the price waterfall exits 1 {extra}", rc == 1, rc)
+            out, err = io.StringIO(), io.StringIO()
+            with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                rc = hp.main(["--target-org", "x", "--procedure", "P",
+                              "--request", str(req), "--json"])
+            check("--json: the failure goes to stderr and stdout stays one JSON document",
+                  rc == 1 and "FAILED: price waterfall: line HEADLESS_LINE_1: END_DATE_MISSING"
+                  in err.getvalue() and "FAILED" not in out.getvalue()
+                  and json.loads(out.getvalue()) == wf_resp, err.getvalue())
+            out, err = io.StringIO(), io.StringIO()
+            with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                rc = hp.main(["--target-org", "x", "--procedure", "P", "--request", str(req)])
+            check("plain: the failure goes to stderr, the line results to stdout",
+                  rc == 1 and "FAILED: price waterfall" in err.getvalue()
+                  and "FAILED" not in out.getvalue() and "line 1:" in out.getvalue())
+            full = [{"isSuccess": True, "outputValues": {"pricingResult": dict(
+                line, PriceWaterFall=[{"value": ok_wf.replace("LINE_2", "LINE_1")}])}}]
+            RESPONSE[0] = full
+            out, err = io.StringIO(), io.StringIO()
+            with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                rc = hp.main(["--target-org", "x", "--procedure", "P", "--request", str(req)])
+            check("a good response with a full waterfall exits 0 and prints no FAILED or WARNING",
+                  rc == 0 and err.getvalue() == "" and "line 1:" in out.getvalue(), err.getvalue())
             RESPONSE[0] = resp()
-            with contextlib.redirect_stdout(io.StringIO()):
+            out, err = io.StringIO(), io.StringIO()
+            with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
                 rc = hp.main(["--target-org", "x", "--procedure", "P",
                               "--request", str(req), "--json"])
             check("a clean run exits 0", rc == 0, rc)
+            check("a clean run with no waterfall warns on stderr only",
+                  "WARNING: no readable price waterfall" in err.getvalue()
+                  and "FAILED" not in err.getvalue() and "WARNING" not in out.getvalue())
+            RESPONSE[0] = [{"isSuccess": False, "outputValues": {"pricingResult": line}}]
+            out, err = io.StringIO(), io.StringIO()
+            with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                hp.main(["--target-org", "x", "--procedure", "P", "--request", str(req)])
+            check("a failed run still prints the WARNING for an uncovered waterfall",
+                  "WARNING" in err.getvalue() and "FAILED" in err.getvalue(), err.getvalue())
+            RESPONSE[0] = resp()
         finally:
             undo()
+
+
+def test_headless_bad_request_shapes():
+    """A request file of the wrong shape exits 2 with one Error line, not a traceback."""
+    print("test_headless_bad_request_shapes")
+    import io
+    import contextlib
+    import run_headless_pricing as hp
+
+    class _T:
+        def __init__(self, *a, **k):
+            raise AssertionError("no org call for a bad request")
+    undo = _patch_cli(hp, Transport=_T)
+    try:
+        with tempfile.TemporaryDirectory() as td:
+            req = Path(td) / "r.json"
+            cases = {
+                "a list": [1], "null": None, "lines not a list": {"lines": 5},
+                "a line that is not an object": {"lines": [1]}, "header not an object": {"header": 5},
+                "a non-numeric term with Months": {"lines": [
+                    {"SubscriptionTerm": "abc", "SubscriptionTermUnit": "Months"}]},
+                "an empty object as lines": {"lines": {}},
+                "an empty list as header": {"header": []},
+                "a number as the unit": {"lines": [
+                    {"SubscriptionTerm": 12, "SubscriptionTermUnit": 12}]},
+                "a fractional term": {"lines": [
+                    {"SubscriptionTerm": 1.5, "SubscriptionTermUnit": "Annual"}]},
+                "a term that runs past year 9999": {"lines": [
+                    {"SubscriptionTerm": 200000, "SubscriptionTermUnit": "Months"}]},
+                "an infinite term": {"lines": [
+                    {"SubscriptionTerm": 1e999, "SubscriptionTermUnit": "Months"}]},
+                "a term too large for a float": {"lines": [
+                    {"SubscriptionTerm": 10 ** 400, "SubscriptionTermUnit": "Months"}]},
+                "a negative term": {"lines": [
+                    {"SubscriptionTerm": -12, "SubscriptionTermUnit": "Months"}]},
+                "a start in year 1 with a negative term": {"lines": [
+                    {"StartDate": "0002-01-01", "SubscriptionTerm": -12,
+                     "SubscriptionTermUnit": "Months"}]},
+                "a list as the term": {"lines": [
+                    {"SubscriptionTerm": [1], "SubscriptionTermUnit": "Annual"}]},
+            }
+            for name, body in cases.items():
+                req.write_text(json.dumps(body))
+                err = io.StringIO()
+                with contextlib.redirect_stderr(err), contextlib.redirect_stdout(io.StringIO()):
+                    rc = hp.main(["--target-org", "x", "--procedure", "P", "--request", str(req)])
+                msg = err.getvalue().strip().splitlines()
+                check(f"{name}: exit 2 with one Error line", rc == 2 and len(msg) == 1
+                      and msg[0].startswith("Error:"), (rc, msg))
+            for ok_body in ({}, {"header": None, "lines": None}, {"lines": [{"Product": "p"}]},
+                            {"lines": [{"SubscriptionTerm": 2.0, "SubscriptionTermUnit": "Annual"}]}):
+                req.write_text(json.dumps(ok_body))
+                err = io.StringIO()
+                with contextlib.redirect_stderr(err), contextlib.redirect_stdout(io.StringIO()):
+                    try:
+                        hp.main(["--target-org", "x", "--procedure", "P", "--request", str(req)])
+                    except AssertionError:
+                        pass  # reached the transport: the shape was accepted
+                check(f"a valid request {list(ok_body)} is not rejected",
+                      "Error:" not in err.getvalue(), err.getvalue())
+            req.write_text(json.dumps({"lines": [
+                {"SubscriptionTerm": 1, "SubscriptionTermUnit": "Annual"}]}))
+            err = io.StringIO()
+            with contextlib.redirect_stderr(err), contextlib.redirect_stdout(io.StringIO()):
+                rc = hp.main(["--target-org", "x", "--procedure", "P", "--request", str(req),
+                              "--start-date", "not-a-date"])
+            msg = err.getvalue().strip().splitlines()
+            check("a bad --start-date with a term: exit 2 with one Error line",
+                  rc == 2 and len(msg) == 1 and msg[0].startswith("Error:"), (rc, msg))
+    finally:
+        undo()
 
 
 def test_headless_context_id_overrides():
     """Each explicit context id is kept; only the missing one is looked up."""
     print("test_headless_context_id_overrides")
-    import scripts.expression_sets.run_headless_pricing as hp
+    import run_headless_pricing as hp
 
     class _T:
         def __init__(self):
@@ -3255,9 +3515,9 @@ def test_headless_context_id_overrides():
 
 
 def test_overlay_group_emptied_precheck():
-    """An overlay may not remove every child of a group unless the group goes too."""
+    """An overlay may not take the last step out of a group unless the group goes too."""
     print("test_overlay_group_emptied_precheck")
-    from scripts.expression_sets._schema import validate_overlay_against_definition
+    from expression_sets._schema import validate_overlay_against_definition
     version = {"apiName": "V1", "steps": [
         {"name": "G", "stepType": "ListGroup"},
         {"name": "A", "parentStep": "G"}, {"name": "B", "parentStep": "G"}]}
@@ -3276,7 +3536,7 @@ def test_overlay_group_emptied_precheck():
 def test_preview_log_prefix():
     """A dry-run transport marks lifecycle log lines with [preview]."""
     print("test_preview_log_prefix")
-    from scripts.expression_sets._lifecycle import LifecycleEngine
+    from expression_sets._lifecycle import LifecycleEngine
 
     class _T:
         dry_run = True
@@ -3291,9 +3551,9 @@ def test_import_labels_block():
     """A 'labels' block in the import file labels a clone after create and layers
     onto the target version on replace; it never reaches the Connect body."""
     print("test_import_labels_block")
-    import scripts.expression_sets.import_expression_set as import_mod
-    from scripts.expression_sets._payload import payload_labels, strip_readonly_fields
-    from scripts.expression_sets._resolve import ResolveError
+    import import_expression_set as import_mod
+    from expression_sets._payload import payload_labels, strip_readonly_fields
+    from expression_sets._resolve import ResolveError
     check("payload_labels keeps string pairs only",
           payload_labels({"labels": {"A": "Alpha", "B": 1, "C": ""}}) == {"A": "Alpha"})
     check("labels is stripped from the Connect body",
@@ -3348,10 +3608,10 @@ def test_submit_wait_split():
     print("test_submit_wait_split")
     import contextlib
     import io
-    from scripts.expression_sets._lifecycle import LifecycleEngine
-    import scripts.expression_sets._tooling as tooling_mod
-    import scripts.expression_sets.activate_expression_set as act_mod
-    import scripts.expression_sets.import_expression_set as import_mod
+    from expression_sets._lifecycle import LifecycleEngine
+    import expression_sets._tooling as tooling_mod
+    import activate_expression_set as act_mod
+    import import_expression_set as import_mod
 
     ESV = {"Id": "9QMv", "IsActive": True, "ApiName": "X_V1"}
 
@@ -3423,7 +3683,7 @@ def test_submit_wait_split():
     calls, created, looked_up = [], [], []
 
     def resolve_def(*a, **k):
-        from scripts.expression_sets._resolve import ResolveError
+        from expression_sets._resolve import ResolveError
         if not created:
             raise ResolveError("not found")
         looked_up.append(True)
@@ -3510,8 +3770,226 @@ def test_submit_wait_split():
         check(f"{label} is a usage error", rc == 2, (rc, err.getvalue()))
 
 
+def test_command_contract():
+    """Every command: its help, its org option, and exit code 2 when nothing can be done for want of `sf` or a sign-in."""
+    import contextlib
+    import importlib
+    import io
+    import subprocess
+    from expression_sets import _client
+    named, by_set = ["--developer-name", "S"], ["--expression-set", "S"]
+    commands = {  # command: (the other options it needs, its org access)
+        "list_expression_sets": ([], "reads"),
+        "describe_expression_set": (named, "reads"),
+        "trace_expression_set": (named, "reads"),
+        "export_expression_set": (named, "reads"),
+        "export_expression_set_overlay": (named + ["--step", "A"], "reads"),
+        "diff_expression_set": (named, "reads"),
+        "run_headless_pricing": (["--procedure", "S", "--request", "REQUEST"], "reads"),
+        "activate_expression_set": (by_set + ["--activate"], "writes"),
+        "apply_expression_set_overlay": (by_set + ["--overlay", "OVERLAY"], "deletes"),
+        "relabel_expression_set": (by_set + ["--auto"], "writes"),
+        "set_step_formula": (by_set + ["--step", "A", "--formula", "1"], "writes"),
+        "delete_expression_set": (by_set, "deletes"),
+        "import_expression_set": (["--input-file", "DEFINITION"], "deletes"),
+    }
+    files = {"REQUEST": {"header": {}, "lines": [{"Product": "01t"}]}, "OVERLAY": {"removeSteps": ["A"]},
+             "DEFINITION": {"apiName": "S", "name": "S", "usageType": "DefaultPricing", "versions": [
+                 {"apiName": "S_V1", "rank": 1, "versionNumber": 1, "steps": []}]}}
+    folder = Path(_client.__file__).parents[1]
+    check("the contract test knows every command",
+          set(commands) == {p.stem for p in folder.glob("[a-z]*.py")}, sorted(commands))
+
+    def run(module, *argv):
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            try:
+                code = module.main(list(argv))
+            except SystemExit as exc:
+                code = exc.code
+        return code, out.getvalue(), err.getvalue()
+
+    def answer(stdout="", stderr="", code=1):
+        return lambda args, **k: calls.append(args) or subprocess.CompletedProcess(["sf"], code, stdout, stderr)
+
+    def missing(args, **k):
+        try:
+            raise FileNotFoundError("sf")
+        except FileNotFoundError as exc:
+            raise _client.ExpressionSetClientError("The 'sf' CLI was not found on PATH.") from exc
+
+    unknown = "Error (NamedOrgNotFoundError): Parsing --target-org\n\tNo authorization information found for o."
+    failures = {  # what sf does: (the stand-in, the exit code). It prints what the org answers on stdout, else nothing.
+        "no sf": (missing, 2),
+        "no sign-in for the org": (answer(stderr=unknown), 2),
+        "a sign-in that cannot be renewed": (answer(stderr="Error (1): Unable to refresh session due to: x"), 2),
+        "an org that has expired": (answer(stderr="Error (ERROR_HTTP_420): HTTP response contains html content."), 2),
+        "no network": (answer(stderr="Error (1): getaddrinfo ENOTFOUND x"), 2),
+        "a session that the org refuses": (answer('[{"errorCode": "INVALID_SESSION_ID", "message": "x"}]'), 2),
+        "a refused query": (answer('[{"errorCode": "INVALID_FIELD", "message": "Unable to refresh session"}]'), 1),
+        "an answer that is no JSON": (answer("<html>Service Unavailable</html>"), 1),
+    }
+    with tempfile.TemporaryDirectory() as td:
+        for name, content in files.items():
+            (Path(td) / name).write_text(json.dumps(content))
+        for command, (options, access) in commands.items():
+            module = importlib.import_module(command)
+            options = [str(Path(td) / o) if o in files else o for o in options]
+            calls = []
+            code, out, _ = run(module, "--help")
+            check(f"{command}: --help prints the whole docstring",
+                  code == 0 and module.__doc__.strip() in out, code)
+            check(f"{command}: says its org access and its exit codes",
+                  f"\nOrg access: {access}.\n" in out and "\nExit codes: 0 " in out)
+            org_options = ["--target-org"] + ["--right-org"] * (command == "diff_expression_set")
+            for option in org_options:
+                rest = options if option == "--target-org" else options + ["--target-org", "o"]
+                for problem, orgs in (("more than once", ["o", "p"]), ("blank", [" "]), ("blank", [""])):
+                    with _swapped(_client, "_run_sf", answer(stderr=unknown)):
+                        code, _, err = run(module, *rest, *[a for org in orgs for a in (option, org)])
+                    check(f"{command}: {option} {orgs} is refused before any call",
+                          code == 2 and f"{option} is" in err and problem in err and not calls, (code, err[-200:]))
+            for what, (stand_in, expected) in failures.items():
+                with _swapped(_client, "_run_sf", stand_in):
+                    code, _, err = run(module, *options, "--target-org", "o")
+                check(f"{command}: {what} gives {expected}", code == expected and err, (code, err[-200:]))
+            if access != "reads":  # 2 says that nothing was done
+                sent = _client.Transport("o")
+                sent.wrote = True
+                with _swapped(_client, "_run_sf", missing), _swapped(module, "Transport", lambda *a, **k: sent):
+                    code = run(module, *options, "--target-org", "o")[0]
+                check(f"{command}: a sign-in lost after a write gives 1", code == 1, code)
+
+    # What counts as a write that was sent.
+    lost = _client.ExpressionSetClientError(unknown, returncode=1)
+    from expression_sets._lifecycle import LifecycleEngine
+    for dry_run, expected in ((True, 2), (False, 1)):
+        t = _client.Transport("o", dry_run=dry_run, logger=lambda *a: None)
+        engine = LifecycleEngine(t, logger=lambda *a, **k: None)
+        # The version's state is read, then every call fails, the recovery's too.
+        state = iter([answer('{"done": true, "records": [{"Id": "9QM", "IsActive": true}]}', code=0)])
+        with _swapped(_client, "_run_sf", lambda args, **k: next(state, answer(stderr=unknown))(args, **k)):
+            try:
+                engine.run_mutation(es_def_id="9QA", esv={"Id": "9QM", "IsActive": True, "Rank": 1},
+                                    mutate=_raiser(lost), activate_after=True, cascade=False)
+                error = None
+            except Exception as exc:
+                error = exc
+        check(f"a {'preview' if dry_run else 'run'} whose sign-in is lost midway gives {expected}",
+              "recovery also failed" in str(error) and _client.exit_code(error, t) == expected, repr(error))
+    for method in ("POST", "PATCH", "DELETE"):
+        for call in ("connect", "sobject"):
+            for dry_run, code in ((False, 1), (True, 2)):
+                t = _client.Transport("o", dry_run=dry_run, logger=lambda *a: None)
+                with _swapped(_client, "_run_sf", answer(code=0)):
+                    t.get("x")
+                    t.connect("GET", "x")
+                    before = _client.exit_code(lost, t)
+                    getattr(t, call)(method, "x", body={})
+                check(f"{call} {method} {'previewed' if dry_run else 'sent'}, then a lost sign-in gives {code}",
+                      before == 2 and _client.exit_code(lost, t) == code, before)
+
+    import diff_expression_set as diff
+    code, _, err = run(diff, "--left-file", "/no/such/file", "--right-file", "/no/such/file")
+    check("diff: a file that cannot be read gives 2", code == 2 and "No such file" in err, (code, err))
+    with tempfile.TemporaryDirectory() as td:
+        for content, expected, says in (({}, 2, "holds no version"), ({"versions": [{}, {}]}, 1, "has 2 versions")):
+            side = Path(td) / "side.json"
+            side.write_text(json.dumps(content))
+            code, _, err = run(diff, "--left-file", str(side), "--right-file", str(side))
+            check(f"diff: a file that {says} gives {expected}", code == expected and says in err, (code, err))
+        array = Path(td) / "array.json"
+        array.write_text("[1]")
+        for command, options in (("apply_expression_set_overlay", by_set + ["--overlay", str(array)]),
+                                 ("import_expression_set", ["--input-file", str(array)]),
+                                 ("relabel_expression_set", by_set + ["--labels-file", td]),
+                                 ("relabel_expression_set", by_set + ["--from-metadata", td])):
+            code, _, err = run(importlib.import_module(command), *options, "--target-org", "o")
+            check(f"{command}: a file it cannot use gives 2 ({options[-2]})", code == 2 and "Error: " in err, (code, err))
+
+    import list_expression_sets as lister
+    refused = _client.ExpressionSetClientError("x", error_codes=["INVALID_FIELD"], body="[]", returncode=1)
+    with _swapped(lister, "list_expression_sets", lambda **k: [{"id": "9QL", "developerName": "S"}]):
+        for exc, expected in ((refused, 1), (lost, 2)):
+            with _swapped(lister, "list_versions", _raiser(exc)):
+                code, out, err = run(lister, "--target-org", "o", "--versions", "--json")
+            check(f"list: versions that cannot be read give {expected}, not an empty list",
+                  code == expected and not out and "versions of S" in err, (code, out, err))
+        rows = [{"VersionNumber": 2, "ApiName": "S_V2", "IsActive": True}, {"VersionNumber": 1, "ApiName": "S_V1"}]
+        with _swapped(lister, "list_versions", lambda *a, **k: rows):
+            code, out, _ = run(lister, "--target-org", "o", "--versions")
+        check("list --versions prints each version", code == 0 and "v2: S_V2 [ACTIVE]\n        v1: S_V1\n" in out, out)
+
+    import activate_expression_set as activate
+    with _swapped(_client, "_run_sf", missing):
+        code = run(activate, "--target-org", "o", *by_set, "--wait")[0]
+    check("activate --wait: no sf gives 2", code == 2, code)
+
+    import export_expression_set as export
+    with _swapped(export, "fetch_definition", lambda *a: {"apiName": "S"}), \
+            _swapped(export, "resolve_expression_set_id", lambda *a, **k: "9QL"), \
+            _swapped(export, "resolve_definition_id", _raiser(lost)):
+        code = run(export, "--target-org", "o", *named, "--with-labels")[0]
+    check("export: a sign-in lost before the labels gives 2", code == 2, code)
+
+    from expression_sets import _tooling
+    import describe_expression_set, trace_expression_set
+    graph = SimpleNamespace(version_api_name="S_V1", version_number=1)
+    for module, version, none in ((describe_expression_set, {"apiName": "S_V1"}, None), (trace_expression_set, graph, {})):
+        with _swapped(module, "resolve_definition_id_by_es_id", _raiser(lost)), contextlib.redirect_stderr(io.StringIO()) as err:
+            labels = module._fetch_labels(version, "9QL", "o", "68.0")
+        check(f"{module.__name__}: labels that cannot be read are a warning",
+              labels == none and "could not read Tooling labels" in err.getvalue(), err.getvalue())
+
+    block = {"apiName": "S_V1", "enabled": True, "steps": [{"name": "A", "sequenceNumber": 1}]}
+    unlabeled = {"steps": [{"name": "A"}]}
+    with _swapped(describe_expression_set, "fetch_definition", lambda *a: {"apiName": "S", "versions": [block]}), \
+            _swapped(describe_expression_set, "resolve_target_row",
+                     lambda *a, **k: {"ApiName": "S_V1", "VersionNumber": 1}):
+        for what, read, count in (("cannot be read", _raiser(refused), None),
+                                  ("are missing", lambda *a, **k: _tooling.step_labels(unlabeled), 1)):
+            with _swapped(describe_expression_set, "resolve_definition_id_by_es_id", lambda *a, **k: "9QA"), \
+                    _swapped(describe_expression_set, "resolve_esdv", lambda *a, **k: {"Id": "9QB"}), \
+                    _swapped(describe_expression_set, "fetch_metadata", read), \
+                    _swapped(describe_expression_set, "step_labels", lambda metadata: metadata):
+                options = ("--target-org", "o", "--expression-set-id", "9QL", "--labels")
+                code, out, _ = run(describe_expression_set, *options)
+                found = json.loads(run(describe_expression_set, *options, "--json")[1])
+            check(f"describe: labels that {what} are {'no' if count is None else 'a'} drift",
+                  code == 0 and ("relabel_expression_set.py" in out) is bool(count) and ("no label" in out) is bool(count)
+                  and found["labelDriftCount"] == count and found["steps"][0]["labelDrift"] is (count and True),
+                  (code, out, found))
+
+
+def _raiser(exc):
+    def fail(*a, **k):
+        raise exc
+    return fail
+
+
+@contextmanager
+def _swapped(module, name, value):
+    undo = _patch(module, **{name: value})
+    try:
+        yield
+    finally:
+        undo()
+
+
+def test_a_program_is_refused():
+    import subprocess
+    try:
+        subprocess.run(["sf", "--version"], capture_output=True)
+        refused = False
+    except AssertionError:
+        refused = True
+    check("a test that starts a program is refused, and is recorded with its name",
+          refused and started and started.pop() == ("test_a_program_is_refused", "['sf', '--version']"), started)
+
+
 def main():
-    for fn in (test_graph, test_payload, test_overlay, test_tooling,
+    sys.addaudithook(_refuse_programs)
+    for fn in (test_a_program_is_refused, test_graph, test_payload, test_overlay, test_tooling,
                test_label_preservation, test_failed_mutation_keeps_plans_online,
                test_cli_restore_boundary,
                test_export_overlay_with_labels, test_build_overlay, test_mermaid,
@@ -3521,12 +3999,15 @@ def main():
                test_shipped_fixtures, test_client_auth_hint,
                test_import_guards, test_set_step_formula, test_null_rank_guard,
                test_overlay_multi_version, test_row_lock_retry,
+               test_printed_commands_name_the_scripts_real_place,
                test_headless_pricing_inputs, test_headless_response_failures,
+               test_headless_bad_request_shapes,
                test_headless_context_id_overrides,
                test_overlay_group_emptied_precheck,
                test_preview_log_prefix, test_import_labels_block,
-               test_submit_wait_split):
+               test_submit_wait_split, test_command_contract):
         fn()
+    check("no test started a program, not even one whose error was caught", not started, started)
     return harness.finish()
 
 

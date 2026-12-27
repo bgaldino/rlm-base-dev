@@ -1031,7 +1031,7 @@ def generate_objectset_source(extraction_dir: str, plan_dir: str, output_dir: st
 
             # Build this pass's rows from the RAW extraction, deliberately NOT from the
             # processed root: the root's status rewrite (Active -> Draft) would undo what a
-            # pass-N override exists for (qb-billing / qb-tax set Status=Active in pass 2/3).
+            # pass-N override exists for (qb-billing and qb-tax set Status=Active in pass 2).
             # A plain column pick leaves composite-key columns blank, because the extraction
             # never writes them, and copy_to_plan then wrote the blanks into the tracked
             # override (#659 review). So composite columns are rebuilt, but only from EXACT

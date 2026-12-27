@@ -467,7 +467,10 @@ cci_python() {
 # gate-script hints, and the robot/requirements.txt names); with `other`, the
 # rest, which are the owner's; with `source`, a line when CCI
 # itself was installed from something other than PyPI's cumulusci, or with pip
-# arguments (it prints no spec or arguments: they can hold credentials).
+# arguments (it prints no spec or arguments: they can hold credentials); with
+# `index`, the line `index` only when the record positively shows a plain
+# `cumulusci` spec with no pip arguments (nothing when the record is missing or
+# unreadable). An index set in pip's own configuration isn't in the record.
 # This script and the guides injected the repo's with `pipx inject` before pipx
 # 1.21. From 1.21 on, pipx pins every recorded injection at its installed version
 # while it upgrades or reinstalls CCI, and checks each against CCI's own
@@ -491,10 +494,13 @@ try:
         main = {}
 except (OSError, ValueError, AttributeError):
     sys.exit(0)
-if mode == "source":
+if mode in ("source", "index"):
     spec = str(main.get("package_or_url") or "cumulusci")
-    if main.get("pip_args") or not re.fullmatch(r"\s*cumulusci\s*(\[[^\]]*\])?\s*([<>=!~][^@]*)?", spec, re.I):
+    custom = bool(main.get("pip_args")) or not re.fullmatch(r"\s*cumulusci\s*(\[[^\]]*\])?\s*([<>=!~][^@]*)?", spec, re.I)
+    if mode == "source" and custom:
         print("custom")
+    if mode == "index" and not custom and main.get("package_or_url"):
+        print("index")
     sys.exit(0)
 wanted = {"setuptools", "pyyaml"}  # CCI requires PyYAML: uninject keeps it installed
 with open(requirements, encoding="utf-8") as f:
@@ -506,6 +512,21 @@ for name in sorted(injected):
     if (canon(name) in wanted) == (mode == "repo"):
         print(name)
 PY
+}
+
+# Succeeds only when the venv's pip positively lists CCI as up to date. pip
+# exits 0 and prints [] for both lists when the index is unreachable (offline, a
+# proxy or TLS failure, a mirror without cumulusci), so "not in the outdated
+# list" would wrongly read as current; being in the up-to-date list can't. The
+# query uses the venv's own pip config, not the pip_args pipx recorded.
+cci_is_current() {
+  local uptodate
+  uptodate="$("${PIPX[@]}" runpip cumulusci list --uptodate --format=json 2>/dev/null)" || return 1
+  printf '%s' "$uptodate" | "$PY_TARGET_BIN" -c '
+import json, re, sys
+data = json.loads(sys.stdin.read().strip().splitlines()[-1])
+sys.exit(0 if any(re.sub(r"[-_.]+", "-", d["name"]).lower() == "cumulusci" for d in data) else 1)
+' 2>/dev/null
 }
 
 cci_reinstall() {
@@ -602,10 +623,23 @@ if [ "$PY_UPGRADED" -eq 1 ] || [ "$(cci_python)" != "$PY_TARGET" ]; then
       || fail_later "pipx couldn't upgrade CCI after reinstalling it: it works on Python $PY_TARGET at its old version — see docs/guides/dev-environment-setup.md (pipx can't upgrade, reinstall or inject into CumulusCI)"
   fi
 else
-  log "CCI: upgrade in place"
-  if ! "${PIPX[@]}" upgrade cumulusci; then
-    warn "pipx upgrade failed — reinstalling"
-    cci_reinstall
+  # `pipx upgrade` re-resolves CCI's requirements even when CCI is current, which
+  # walks selenium and SeleniumLibrary back to CCI's own pins (selenium<4,
+  # SeleniumLibrary<6) and forces the install below to redo them with pip's
+  # resolver ERROR on every run. So skip the upgrade only when pip positively
+  # lists CCI as up to date; if it can't say (offline, index error), upgrade as before.
+  # Not after an uninject this run: pipx older than 1.21 removed PyYAML with it, and
+  # only the upgrade restores CCI's own requirements. Only for an install from the
+  # index: pip compares versions alone, so a Git branch or fork at the latest
+  # release's version would read as current while its source has newer commits.
+  if [ -z "$REPO_INJECTED" ] && [ "$(recorded_injections index)" = index ] && cci_is_current; then
+    log "CCI: already at the latest release — skipping pipx upgrade (it would reset the repo's Robot packages to CCI's own pins)"
+  else
+    log "CCI: upgrade in place"
+    if ! "${PIPX[@]}" upgrade cumulusci; then
+      warn "pipx upgrade failed — reinstalling"
+      cci_reinstall
+    fi
   fi
 fi
 
@@ -627,8 +661,32 @@ fi
 # validate_setup floor-checks only selenium, so a SeleniumLibrary left on 5.x
 # would pass it silently. pip installs them and prints "ERROR: pip's dependency
 # resolver ... incompatible" for the two pins: expected, and it exits 0.
-log "CCI: installing setuptools>=75.4 and robot/requirements.txt (pip's warning that CCI requires selenium<4 and SeleniumLibrary<6 is expected)"
-"${PIPX[@]}" runpip cumulusci install "setuptools>=75.4" -r "$REPO_ROOT/robot/requirements.txt" \
+# pip prints that ERROR only when it installs something, so a venv already at the
+# repo's versions prints none. When it does, the block is replaced by one note
+# only if every line after the header is exactly one of the two expected pins
+# (selenium<4, SeleniumLibrary<6, so the note's claim is always true); any other
+# conflict line, a changed bound included, keeps the whole original block. Streamed, stderr merged into
+# stdout (the same stream the terminal showed), pip's status kept via PIPESTATUS.
+log "CCI: installing setuptools>=75.4 and robot/requirements.txt"
+PIP_RC=0
+AWK_RC=0
+"${PIPX[@]}" runpip cumulusci install "setuptools>=75.4" -r "$REPO_ROOT/robot/requirements.txt" 2>&1 | awk '
+  function flush() {
+    if (!held) return
+    if (ok && n > 0) print "  (expected: CCI declares selenium<4 and SeleniumLibrary<6, the repo needs selenium 4 and SeleniumLibrary 6, so pip names that conflict here)"
+    else printf "%s", buf
+    held = 0; buf = ""
+  }
+  /^ERROR: pip.s dependency resolver does not currently take into account/ { flush(); held = 1; ok = 1; n = 0; buf = $0 "\n"; next }
+  held && /^cumulusci [^ ]+ requires (selenium<4|robotframework-seleniumlibrary<6), but you have / { n++; buf = buf $0 "\n"; next }
+  held && /^[^ ]+ [^ ]+ requires / { ok = 0; buf = buf $0 "\n"; next }
+  held && /^$/ { buf = buf "\n"; next }
+  { flush(); print }
+  END { flush() }
+' || { PIP_STATUS=("${PIPESTATUS[@]}"); PIP_RC="${PIP_STATUS[0]}"; AWK_RC="${PIP_STATUS[1]}"; }
+# A failed filter counts like a failed pip: the output may be incomplete.
+[ "$AWK_RC" -eq 0 ] || warn "the output filter for pip's install exited $AWK_RC, so pip's output above may be incomplete (pip itself exited $PIP_RC)"
+[ "$PIP_RC" -eq 0 ] && [ "$AWK_RC" -eq 0 ] \
   || fail_later "couldn't install the repo's packages into CCI's venv — run: pipx runpip cumulusci install \"setuptools>=75.4\" -r \"$REPO_ROOT/robot/requirements.txt\" (validate_setup only flags selenium below 4.10)"
 
 

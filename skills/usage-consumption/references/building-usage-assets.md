@@ -87,7 +87,7 @@ Binding a commitment to an existing *asset* at quote time is also rejected
 (*"selected the correct usage product for the associated quote or order"*), which is
 why `--bind-extra-lines` is off by default.
 
-## Pack products need an anchor
+## Pack products need a binding target
 
 A `UsageModelType = Pack` product draws down against an anchor's wallet and cannot
 stand alone — activation fails with *"the usage product is missing a binding
@@ -97,6 +97,10 @@ instance"*. Bind it to an anchor asset that already exists on the account:
 python scripts/build_quote_to_asset.py --org <alias> --accounts "<acct>" \
     --sku QB-TOKENS-PACK --anchor-sku QB-DB-TOKEN
 ```
+
+An anchor that is itself bound to the account can't be the pack's target: Place refuses it
+[Measured: 2026-12-24, 264, Enterprise scratch]. Use
+`--binding-target account` instead of `--anchor-sku` ([binding-targets.md](binding-targets.md)).
 
 ## Prerequisites and gotchas
 
@@ -149,7 +153,8 @@ python scripts/build_quote_to_asset.py --org <alias> --accounts "<acct>" \
 | `--start` / `--end` | Backdating and line period (default start `2026-06-01`) |
 | `--selling-model` | Pick the PricebookEntry by model **NAME** (e.g. `Term Monthly`) or TYPE. A type matching several entries is **rejected as ambiguous** rather than guessed |
 | `--link-commitment ANCHOR_SKU` | Post-assetization `UsageCmtAssetRelatedObj` link — **required** for a commitment to affect rating |
-| `--anchor-sku ANCHOR_SKU` | Bind to an existing anchor asset (required for Pack) |
+| `--anchor-sku ANCHOR_SKU` | Bind to an existing anchor asset (a Pack needs this or `--binding-target`) |
+| `--binding-target account\|ID` | Bind to the quote's own account, or to a contract or `BindingObjectCustomExt` record id, so assets share one wallet (sharing measured on an account only). Not with `--with-sku` or `--ramp-years`. See [binding-targets.md](binding-targets.md) |
 | `--allow-existing-asset` | Proceed when the account already has an asset for the SKU; the poll then requires a **new** asset id |
 | `--with-sku SKU` | Additional product on the **same** quote. **Not** for Commit products — those need a separate sale plus `--link-commitment` |
 | `--billing-frequency` | Mandatory for TermDefined/Evergreen (default `Monthly`) |

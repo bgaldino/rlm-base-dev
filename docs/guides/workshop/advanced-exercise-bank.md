@@ -353,9 +353,9 @@ Scope:   read only. Use describe and trace scripts against an org I own, no over
 Proof:   cite the files, tag each claim, mark anything inferred.
 ```
 
-- **Verify in an org:** the scripts are `scripts/expression_sets/list_expression_sets.py`,
+- **Verify in an org:** the scripts are `skills/expression-sets/scripts/list_expression_sets.py`,
   `describe_expression_set.py` and `trace_expression_set.py` (the last takes
-  `--variable`). Read `scripts/expression_sets/README.md` for the current flags before use.
+  `--variable`). Read `skills/expression-sets/references/toolkit-scripts.md` for the current flags before use.
 - **A strong answer includes:** the result agrees with the element order rules in
   `procedure-anatomy-and-ordering.md`.
 - **Go further:** identify a variable that is read but never written, and say what the
@@ -1006,7 +1006,7 @@ Proof:   cite the files, tag each claim, mark anything inferred.
   only; deactivate before edits; two multi-record sequences at one level give an N by M
   product, so nest the child under its parent.
 - **Go further:** one user gets an empty frame-only PDF while an admin's run is full. The
-  skill records a measured cause (cold data-mapper cache, missing Omnistudio access).
+  skill records when it happens, what was tried and a workaround. The cause is not known.
 
 <a name="c3"></a>
 
@@ -1052,7 +1052,7 @@ Proof:   cite the files, tag each claim, mark anything inferred.
 - **Verify in an org:** Revenue Settings (see Lab 1.2), then the waterfall (P1).
 - **A strong answer includes:** the name is not evidence; there are three separate
   selections (Revenue Settings, Salesforce Pricing Setup, Product Discovery Settings).
-- **Go further:** the script `scripts/expression_sets/list_expression_sets.py` with
+- **Go further:** the script `skills/expression-sets/scripts/list_expression_sets.py` with
   `--type PricingProcedure --versions`.
 
 <a name="x2"></a>

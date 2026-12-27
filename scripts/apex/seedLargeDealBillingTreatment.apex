@@ -1,12 +1,13 @@
 // Seeds the large-deal "Exclude from Billing" billing configuration used by the
-// large_stx Prepare-for-Activation flow. Large deals (IsLargeDeal=true) cannot
-// be billed (billing schedule creation is rejected: "We can't process billing for
-// such large transactions.", measured 2026-11-28, 264, on an org without
-// LargeTransactionPilot) and the platform's
+// large_stx Prepare-for-Activation flow. On 264 the platform refuses to create
+// billing schedules for a large deal (IsLargeDeal=true): "We can't process billing
+// for such large transactions." (measured 2026-12-24, 264, 10 lines at quantity 1,
+// two scratch builds, with and without the LargeTransactionPilot feature). The platform's
 // LegalEntity treatment-selection resolver is not bulk-safe at large-deal scale.
-// This seed provides a Default-selection policy + a treatment marked
-// ExcludeFromBilling=Yes that the controller pre-stamps onto large-deal order
-// items, turning billing-treatment resolution into a no-op.
+// This seed creates a Default-selection policy + a treatment marked
+// ExcludeFromBilling=Yes that the controller writes onto large-deal order items.
+// The write does not stay, so billing-treatment resolution still runs: see the
+// large-deal section of datasets/sfdmu/qb/en-US/qb-billing/README.md.
 //
 // NOTE: A nonbillable treatment (ExcludeFromBilling=Yes) CANNOT have billing
 // treatment items (platform validation), so unlike normal treatments it has no
@@ -24,9 +25,9 @@ final String TREATMENT_NAME = 'RLM Large Deal - Exclude from Billing';
 
 // 1) Policy (Draft, Default selection — no legal-entity lookup). Resolved FIRST so
 //    the treatment lookup below can be scoped to THIS policy. Scope to
-//    BillingTreatmentSelection='Default': Name isn't unique, and reusing a same-named
-//    policy with a different selection (Manual/LegalEntity) would silently break the
-//    large-deal bypass this seed guarantees. A non-Default same-named policy is left
+//    BillingTreatmentSelection='Default': Name isn't unique, and a same-named policy
+//    with a different selection (Manual/LegalEntity) is not the Default-selection
+//    policy this seed is meant to create. A non-Default same-named policy is left
 //    untouched; we create our own Default-selection policy under POLICY_NAME.
 List<BillingPolicy> pols = [
     SELECT Id, Status, DefaultBillingTreatmentId

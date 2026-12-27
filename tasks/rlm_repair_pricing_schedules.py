@@ -1,6 +1,7 @@
 import os
 import shlex
 import subprocess
+import sys
 import time
 from typing import List
 from pathlib import Path
@@ -9,7 +10,8 @@ import xml.etree.ElementTree as ET
 # Import before CumulusCI: cumulusci's project_config does sys.modules.setdefault("tasks", <synthetic>) and then
 # sets tasks.__path__ = [], which empties the repo package's path, so a later `tasks.soql_utils` import fails.
 from tasks.soql_utils import option_flag, option_text, positive_int, project_api_version, requested_names, soql_quote
-from scripts.sf_errors import sf_error_detail
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+from sf_errors import sf_error_detail  # noqa: E402
 
 try:
     from cumulusci.tasks.salesforce import BaseSalesforceTask

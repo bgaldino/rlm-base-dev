@@ -28,6 +28,18 @@ python scripts/qb_usage.py orchestrate --org <sf_alias_or_username>    # drive a
 python scripts/qb_usage.py report --org <sf_alias_or_username>         # what actually rated
 ```
 
+### The usage summary job fails with `USER_ERROR_ACCESS_MISSING`
+
+`BatchJob.ErrorDescription`: "either the ... user who started the run isn't assigned the required permission
+set or Data Pipelines isn't enabled". The journals stay `Pending`.
+
+**Cause seen:** Data Pipelines was off (`sonicEnabled` in the Analytics settings), with the user's permissions in place.
+Builds now turn it on with the `analytics` flag; an org built earlier without the QuantumBit brand does not have it.
+
+**Fix:** `cci task run deploy_post_analytics_settings --org <cci_alias>`, then orchestrate again. The usage recorded
+before was then rated [Measured: 2026-12-25, 264, Badger brand scratch org, built with `analytics` on]. On an org built with
+`analytics` off the setting itself may be refused: an earlier build was. [Open: deploy it on such an org]
+
 ### Journals stay `Pending` on a commitment asset
 
 **Cause:** usage was uploaded against the **commitment** asset. A commitment is a
@@ -128,12 +140,21 @@ payments and posted or void debit memos are expected, not a failure.
 
 ### BillingTreatment missing BillingPolicyId
 
-**Cause:** Data load ordering issue — BillingTreatment loaded before its
-parent BillingPolicy.
+**Cause:** The billing data was loaded into an org whose billing policies were
+already Active, with a `qb-billing` plan older than its fourth pass. That
+plan looked only at Draft policies, left the new treatments without one, cleared the
+policy of Draft treatments that had one, and still succeeded. A policy that is missing from the org has the same effect.
 
-**Fix:** Validate structure first:
+**Fix:** List the treatments without a policy (the task fails and names them):
 ```bash
 cci task run validate_billing_structure --org beta
 ```
-Then reload: delete billing data and re-run `insert_billing_data`.
+- **Draft treatments:** run `insert_billing_data` again (`insert_mfg_billing_data` in an org with only the manufacturing data), then
+  `activate_ledger_rule_filters` (the load sets the filtered ledger rules Inactive).
+- **Active treatments, and any the data plans do not create, whatever their status:** a load does not change them. Set `BillingPolicyId` by hand;
+  the platform accepts it on an Active treatment (264, 2026-12-25).
+
+Then run the validation again: it passes when none is left. If it stopped `prepare_billing`
+(step 9), its later steps have not run, and the load has set the filtered ledger rules
+Inactive: resume a full build with the build harness, or run the flow again if you ran it alone.
 
