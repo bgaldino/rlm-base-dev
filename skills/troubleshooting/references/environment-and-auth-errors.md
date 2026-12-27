@@ -69,8 +69,8 @@ downgrade selenium), which falls back to `sf org auth show-access-token`. If you
 Robot reinstall, or `scripts/bash/update-toolchain.sh`. On pipx 1.21+, if the upgrade or reinstall fails see
 [pipx can't upgrade, reinstall or inject into CumulusCI](../../../docs/guides/dev-environment-setup.md#pipx-cant-upgrade-reinstall-or-inject-into-cumulusci). The repo no longer exports
 `SF_TEMP_SHOW_SECRETS` for CumulusCI (`.envrc`, Docker, CI); a few scripts still set it on
-their own `sf` calls. Do not set it as a way around the upgrade: `sf` announced that the flag stops
-working on October 28, 2026.
+their own `sf` calls. Do not set it as a way around the upgrade: `sf` announced October 28, 2026 as
+the flag's last day.
 **Do not** delete or recreate the org — and never `cci org remove` a scratch org
 (it deletes it).
 How to remove a personal copy of the flag:

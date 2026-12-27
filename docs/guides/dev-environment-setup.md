@@ -1378,9 +1378,9 @@ Robot reinstall, or `scripts/bash/update-toolchain.sh`.
 
 CI (`.github/workflows/prepare-rlm-org.yml`) pins 4.11.0. The repo no longer
 exports the old `SF_TEMP_SHOW_SECRETS=true` shim for CumulusCI (a few scripts
-still set it on their own `sf` calls). The flag makes `sf org display` print
-access tokens in plain text, and `sf` announced that it stops working on
-October 28, 2026. If you added it for yourself, remove it: delete the
+still set it on their own `sf` calls). With an older `sf` the flag printed
+access tokens in plain text; `sf` announced October 28, 2026 as its last day.
+If you added it for yourself, remove it: delete the
 `export SF_TEMP_SHOW_SECRETS=true` line from `~/.zshenv`, and if you also set it
 for apps started from the macOS Dock with a LaunchAgent, unload that too (use the
 name you gave the file):
