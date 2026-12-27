@@ -1,7 +1,7 @@
 # Run artifacts and known flakes
 
 Part of the `build-harness` skill ([`SKILL.md`](../SKILL.md)). Read this when looking for a run's files, reading
-`run_summary.json`, pruning old runs, removing a token an interrupted load left behind, or when a Robot-backed step fails on a fresh org.
+`run_summary.json`, pruning old runs, removing a token that an older version left in a plan, or when a Robot-backed step fails on a fresh org.
 
 ## Run Artifacts to Inspect
 

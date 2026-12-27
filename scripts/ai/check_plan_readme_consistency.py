@@ -191,11 +191,11 @@ def load_plan(export_json: str, data: dict | None = None) -> dict:
     return out
 
 
-# SFDMU runtime-artifact dirs — gitignored (datasets/**/source/**, target/**, logs).
+# SFDMU runtime-artifact dirs — gitignored (datasets/**/source/**, target/**, reports/**, logs).
 # They hold per-run snapshots (e.g. Product2_source.csv, *_insert_target.csv) that
 # must not feed into counts; pruning them keeps results deterministic across working
 # trees and matches a clean CI checkout regardless of whether SFDMU has been run.
-RUNTIME_DIRS = {"source", "target", "logs"}
+RUNTIME_DIRS = {"source", "target", "reports", "logs"}
 # Gitignored SFDMU report files that would otherwise add spurious index entries.
 SKIP_CSV = {"CSVIssuesReport.csv", "MissingParentRecordsReport.csv"}
 

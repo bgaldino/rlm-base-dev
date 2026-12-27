@@ -218,7 +218,7 @@ An SFDMU load (`tasks/rlm_sfdmu.py`) runs in a temp copy of its plan, because SF
 - [`org-lifetime-and-parallel-runs.md`](references/org-lifetime-and-parallel-runs.md): read before running builds at the
   same time, when an org must outlive a day, or when `resume` says the org is missing or could not be probed.
 - [`run-artifacts-and-flakes.md`](references/run-artifacts-and-flakes.md): read when looking for a run's files, reading or pruning
-  them, removing a leaked token, or when a Robot-backed step fails on a fresh org.
+  them, removing a token an older version left in a plan, or when a Robot-backed step fails on a fresh org.
 - [`snapshot-orgs.md`](references/snapshot-orgs.md): read before taking a scratch org snapshot, creating an org from one,
   or diagnosing one that fails.
 - [`tui-org-creation.md`](references/tui-org-creation.md): read when creating an org for a person: the question to

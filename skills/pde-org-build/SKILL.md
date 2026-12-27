@@ -61,7 +61,7 @@ scenarios file with `build-harness` directly.
    `.harness/runs/<run-id>/scenarios/<profile>/scenario.log`.
 5. The build regenerates files under `unpackaged/post_ux/` and puts SFDMU's output (ignored by
    git) under `datasets/sfdmu/` in the checkout. The script **requires those paths to be clean
-   before it starts** and reverts all churn there on exit.
+   before it starts** and reverts all churn there on exit, except files git ignores.
    `CLEAN_BUILD_ARTIFACTS=false` skips both.
 6. Your dev hub must be able to create orgs from the shape's template (see
    `orgs/tfid/README.md`). `SHAPE=dev-r1` needs no

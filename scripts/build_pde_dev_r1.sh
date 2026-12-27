@@ -136,7 +136,7 @@ fi
 if [[ -n "$changes" ]]; then
   printf '%s\n' "$changes" >&2
   die "uncommitted changes under ${ARTIFACT_PATHS[*]}." \
-      "The build regenerates and then reverts these paths, which would discard them." \
+      "This script reverts these paths when the build ends, which would discard them." \
       "Your own edits: commit or stash them first. Left by a build that was killed: revert them;" \
       "do not commit or stash them, an export.json that an older version left there can hold an org's access token." \
       "CLEAN_BUILD_ARTIFACTS=false skips this check and the revert."
