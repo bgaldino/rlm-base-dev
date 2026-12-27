@@ -108,6 +108,13 @@ class CreateApprovalEmailTemplates(BaseSalesforceTask):
             self.logger.info("No template rows in CSV; skipping template creation.")
             return
 
+        no_entity = [t["Name"] for t in templates if not (t.get("RelatedEntityType") or "").strip()]
+        if no_entity:
+            raise TaskOptionsError(
+                f"No RelatedEntityType in the template CSV for: {', '.join(no_entity)}. "
+                "Set it to the object the approval runs on, such as Quote."
+            )
+
         names = [t["Name"] for t in templates]
         names_soql = ", ".join(soql_quote(n) for n in names)
         soql = f"SELECT Id, Name, IsActive, RelatedEntityType FROM EmailTemplate WHERE Name IN ({names_soql})"

@@ -448,7 +448,7 @@ session = MagicMock()
 seen = []
 session.get.side_effect = lambda url, params=None, **k: (seen.append(params["q"]), FakeResponse())[1]
 try:
-    T._create_templates("https://x", session, [{"Name": NASTY}], "f")
+    T._create_templates("https://x", session, [{"Name": NASTY, "RelatedEntityType": "Quote"}], "f")
 except Exception:  # noqa: BLE001
     pass
 expect("approval templates _create_templates", seen, f"Name IN ({LIT})")

@@ -1104,6 +1104,8 @@ CHECKS = [
                   "scripts/build_quote_to_asset.py", "scripts/df_workshop/insert_workshop_quotes.py",
                   "scripts/df_workshop/extract_workshop_quotes.py", "scripts/mcp/mcp_org.py",
                   "scripts/ui_check/ui_check.py",
+                  "tests/test_approval_email_templates.py",
+                  "datasets/sfdmu/qb/en-US/qb-approvals/EmailTemplate.csv",
                   "tests/test_empty_recycle_bin.py",
                   "tests/test_expression_set_schema.py",
                   "tests/test_rlm_cml_import_failure.py",

@@ -184,12 +184,14 @@ dimension beyond Discount and Finance.
 
 `tasks/rlm_create_approval_email_templates.py` is CSV-driven. It reads every row
 from `EmailTemplate.csv`, creates missing Lightning email templates and repairs one that is
-inactive or has no entity, because an alert uses only a template that is marked Available for Use and
+inactive or whose entity differs from the CSV, because an alert uses only a template that is marked Available for Use and
 whose entity (`RelatedEntityType`) is the object the approval runs on
 [Help: ind.approvals_email_notification_behavior]. The
 `qb-approvals` data plan (`insert_qb_approvals_data`, with `qb` or `mfg` on) then
 loads the `ApprovalAlertContentDef` records and links each to the template its
-`EmailTemplate.Name` column names. Adding a new approval step family should require only one template row
+`EmailTemplate.Name` column names. The org must also be able to send: no step sets the Automated Process
+user's email address, which step emails need (`skills/advanced-approvals/references/approval-operations.md`,
+Automated Process email). Adding a new approval step family should require only one template row
 and one alert row.
 
 ## Verification Checklist

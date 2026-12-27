@@ -16,7 +16,7 @@ from unittest.mock import MagicMock
 REPO = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(REPO), str(REPO / "tests")]
 from _harness import Harness  # noqa: E402
-from tasks.rlm_create_approval_email_templates import CreateApprovalEmailTemplates  # noqa: E402
+from tasks.rlm_create_approval_email_templates import CreateApprovalEmailTemplates, TaskOptionsError  # noqa: E402
 
 harness = Harness("approval email templates")
 check = harness.equal
@@ -24,7 +24,7 @@ ROW = {"Name": "T", "DeveloperName": "T", "Subject": "s", "HtmlValue": "h", "UiT
 PLAN = REPO / "datasets/sfdmu/qb/en-US/qb-approvals/EmailTemplate.csv"
 
 
-def writes(records, ok=True):
+def writes(records, ok=True, row=ROW):
     """What the task writes when the org already holds `records`."""
     task = CreateApprovalEmailTemplates.__new__(CreateApprovalEmailTemplates)
     task.logger = logging.getLogger("quiet")
@@ -38,8 +38,8 @@ def writes(records, ok=True):
     session.post.return_value.status_code = 201
     session.patch.return_value.ok = ok
     try:
-        task._create_templates("https://x", session, [ROW], "folder")
-    except RuntimeError:
+        task._create_templates("https://x", session, [row], "folder")
+    except (RuntimeError, TaskOptionsError):
         return "refused"
     sent = [(c[0], c[1][0].rsplit("/", 1)[1], json.loads(c[2]["data"]))
             for c in session.method_calls if c[0] in ("post", "patch")]
@@ -54,6 +54,10 @@ check("a missing template is created usable", writes([]), [("post", "EmailTempla
 check("an inactive one is repaired", writes(held(False, "Quote")), [("patch", "1", True, "Quote")])
 check("one without an entity is repaired", writes(held(True, None)), [("patch", "1", True, "Quote")])
 check("a usable one is left alone", writes(held(True, "Quote")), [])
+check("one on another object is repaired", writes(held(True, "Order")), [("patch", "1", True, "Quote")])
+check("a row with a blank entity is refused", writes([], row={**ROW, "RelatedEntityType": ""}), "refused")
+check("a file without the column is refused",
+      writes([], row={k: v for k, v in ROW.items() if k != "RelatedEntityType"}), "refused")
 check("a refused repair stops the task", writes(held(False, None), ok=False), "refused")
 with open(PLAN, newline="", encoding="utf-8") as f:
     check("every shipped template is on Quote", {row["RelatedEntityType"] for row in csv.DictReader(f)}, {"Quote"})

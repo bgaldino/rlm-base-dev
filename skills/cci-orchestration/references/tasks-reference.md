@@ -1535,7 +1535,7 @@
 
 ### `create_approval_email_templates`
 
-**Description:** Create Lightning Email Templates for RLM Approval notifications from the dataset CSV. Reads EmailTemplate.csv from datasets/sfdmu/qb/en-US/qb-approvals/ and creates active SFX-type (Lightning) EmailTemplate records in the target org. Idempotent: a template that already exists keeps its content, and is only set active and given its entity if it lacks them. Required before insert_qb_approvals_data, which loads the approval alerts and links each to its template. EmailTemplatePage FlexiPages cannot be deployed via Metadata API (platform restriction).
+**Description:** Create Lightning Email Templates for RLM Approval notifications from the dataset CSV. Reads EmailTemplate.csv from datasets/sfdmu/qb/en-US/qb-approvals/ and creates active SFX-type (Lightning) EmailTemplate records in the target org. Idempotent: a template that already exists keeps its content, and is only set active and on the CSV's entity if either differs. Required before insert_qb_approvals_data, which loads the approval alerts and links each to its template. EmailTemplatePage FlexiPages cannot be deployed via Metadata API (platform restriction).
 
 **Class:** `tasks.rlm_create_approval_email_templates.CreateApprovalEmailTemplates`
 
