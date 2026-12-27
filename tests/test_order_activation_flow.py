@@ -55,6 +55,11 @@ def orders_sent(flow):
             else None for e in flow.values() if e.tag == NS + "actionCalls"}
 
 
+def filters(element):
+    """What an element filters on: field, operator and value of each filter."""
+    return [tuple(e.text for e in f.iter() if len(e) == 0) for f in element.findall(NS + "filters")]
+
+
 FLOWS = {"standard": REPO / "force-app/main/default" / NAME,
          "large_stx": REPO / "unpackaged/post_large_stx" / NAME}
 standard, large = elements(FLOWS["standard"]), elements(FLOWS["large_stx"])
@@ -62,10 +67,18 @@ standard, large = elements(FLOWS["standard"]), elements(FLOWS["large_stx"])
 for label, flow in (("standard", standard), ("large_stx", large)):
     check(f"{label}: the flow is active", text(ET.parse(FLOWS[label]).getroot(), "status"), "Active")
     start = ET.parse(FLOWS[label]).getroot().find(NS + "start")
-    check(f"{label}: the flow runs on its own after the activation is saved",
+    check(f"{label}: the flow starts when an order is updated to Activated",
+          (text(start, "object"), text(start, "triggerType"), text(start, "recordTriggerType"),
+           text(start, "doesRequireRecordChangedToMeetCriteria"), filters(start)),
+          ("Order", "RecordAfterSave", "Update", "true", [("StatusCode", "EqualTo", "Activated")]))
+    check(f"{label}: it runs on its own after that change is saved",
           (text(start, "scheduledPaths/pathType"), text(start, "scheduledPaths/connector/targetReference")),
           ("AsyncAfterCommit", "Get_ApplicationUsageAssignment"))
     usage, gate = flow["Get_ApplicationUsageAssignment"], flow["IsRevenueLifecycleManagement"]
+    check(f"{label}: the usage assignment is looked up for the activated order",
+          (text(usage, "object"), filters(usage)),
+          ("AppUsageAssignment", [("RecordId", "EqualTo", "$Record.Id"),
+                                  ("AppUsageType", "EqualTo", "RevenueLifecycleManagement")]))
     check(f"{label}: only an order with the usage assignment goes on",
           (text(usage, "connector/targetReference"), text(gate, "rules/conditions/leftValueReference"),
            text(gate, "rules/conditions/operator"), text(gate, "rules/conditions/rightValue/booleanValue"),
