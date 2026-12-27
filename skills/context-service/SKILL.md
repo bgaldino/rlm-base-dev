@@ -133,7 +133,7 @@ Script paths are under `scripts/context_service/`. All but `validate_context_pla
 ## Task + script routing
 
 [scripts-and-tasks.md](references/scripts-and-tasks.md): each CCI task (class, options, defaults) and helper script
-(reads, mutates or destroys; guards; caveats), with full commands, a longer runtime example and how
+(reads, mutates or destroys; guards; caveats), with full commands, inspection and runtime examples and how
 to read check output. Read it before running one you do not know. The design-time mutators (`apply_context_plan.py`,
 `mutate_context.py`, `delete_context.py`) are for one-off exploration & updates: org builds use
 `manage_context_definition`, and never wire `apply_context_plan.py` into a flow.
@@ -150,19 +150,11 @@ python scripts/context_service/definition/validate_context_plan.py datasets/cont
 PLAN=datasets/context_plans/PrmPricing/manifest.json
 cci task run manage_context_definition --org beta -o plan_file $PLAN -o validate_only true
 cci task run manage_context_definition --org beta -o plan_file $PLAN -o verify true
-
-# Inspect an org (SF CLI alias — NOT the CCI alias)
-python scripts/context_service/definition/describe_context.py --target-org rlm-base__beta \
-  --developer-name RLM_SalesTransactionContext
-
-# Runtime round trip (verify-live; SESSION may be gated, rule 10): id-only payload for a real record, then
-# hydrate → query → persist. context_session.py --dry-run only logs the create and skips the later steps.
-python scripts/context_service/instance/build_hydration_data.py --target-org rlm-base__beta \
-  --developer-name RLM_SalesTransactionContext --from-record <quoteId> --node SalesTransaction --out /tmp/records.json
-python scripts/context_service/instance/context_session.py --target-org rlm-base__beta \
-  --developer-name RLM_SalesTransactionContext --data-file /tmp/records.json \
-  --query --persist --target-mapping-name QuoteEntitiesMapping
 ```
+
+[Inspect an org](references/scripts-and-tasks.md#inspect-an-org), or run a
+[runtime round trip](references/scripts-and-tasks.md#runtime-round-trip-with-the-skeleton-and-dry-run-variants)
+(payload, then hydrate → query → persist).
 
 ## Validation Checks
 

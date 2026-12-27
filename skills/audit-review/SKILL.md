@@ -154,18 +154,8 @@ Without `scripts/ai/pr_review.py`, read the reply, 👍, paginated thread query 
 > artifact naming that keeps two reviewers' reports distinct):
 > [`external-review-briefing.md`](references/external-review-briefing.md).
 
-For a branch-wide audit, fan out rather than read serially — parallelize the work
-across multiple agents (use whatever multi-agent / parallel-task capability your
-tool provides; serial reading also works, just slower):
-**find → dedup vs seen → adversarially verify (multiple skeptics / diverse lenses) →
-synthesize.** Patterns that paid off here:
-
-- **Adversarial verify:** spawn skeptics that try to *refute* each finding; keep only
-  what survives. Catches plausible-but-wrong bot findings and your own.
-- **Classify regression vs pre-existing:** diff the change range (e.g.
-  `<baseline>..HEAD`) to decide *fix-now* (regression introduced by this work) vs
-  *defer* (pre-existing / out of scope). Use `git blame`/`git log -S`.
-- **Completeness critic:** a final pass asking "what class did we not sweep?"
+For a branch-wide audit, fan out rather than read serially (find → dedup → verify → synthesize): the shape and three
+patterns that paid off are in [the same file](references/external-review-briefing.md#fan-out-for-a-branch-wide-audit).
 
 ## Examples
 

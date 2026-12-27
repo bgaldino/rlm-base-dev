@@ -5,8 +5,8 @@
 > the round is worth what it costs. The parent skill (`SKILL.md`) covers what to do with
 > findings once they exist; this covers getting good ones in the first place.
 >
-> Read with `SKILL.md` → *Workflow patterns for scale*, which describes the fan-out
-> shape (find → dedup → adversarially verify → synthesize) this briefing feeds.
+> *Fan-out for a branch-wide audit*, below, describes the shape (find → dedup →
+> adversarially verify → synthesize) this briefing feeds.
 
 ## Quick Rules
 
@@ -87,6 +87,21 @@ either produces — and that only works if both reports still exist afterwards.
   *provable faithfulness*. Both were reasoning correctly; the stated bar decided it.
   Record the divergence rather than silently picking one.
 - **Unique to one reviewer** → no weaker for being unique. Judge on the evidence.
+
+## Fan-out for a branch-wide audit
+
+For a branch-wide audit, fan out rather than read serially — parallelize the work
+across multiple agents (use whatever multi-agent / parallel-task capability your
+tool provides; serial reading also works, just slower):
+**find → dedup vs seen → adversarially verify (multiple skeptics / diverse lenses) →
+synthesize.** Patterns that paid off here:
+
+- **Adversarial verify:** spawn skeptics that try to *refute* each finding; keep only
+  what survives. Catches plausible-but-wrong bot findings and your own.
+- **Classify regression vs pre-existing:** diff the change range (e.g.
+  `<baseline>..HEAD`) to decide *fix-now* (regression introduced by this work) vs
+  *defer* (pre-existing / out of scope). Use `git blame`/`git log -S`.
+- **Completeness critic:** a final pass asking "what class did we not sweep?"
 
 ## What a briefing cannot buy
 

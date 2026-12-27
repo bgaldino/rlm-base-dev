@@ -3,7 +3,7 @@
 Read this before running a context task or a helper script whose effect, flags or guards you do not
 know, or to choose between two of them. It holds the task table, the active plans, the full command for
 each helper-script need in `SKILL.md` → *Entry Conditions*, what each script reads or changes, a command
-index, a longer runtime example, and how to read the output the *Org read-back* compares.
+index, an inspection and a runtime example, and how to read the output the *Org read-back* compares.
 
 ## Contents
 
@@ -12,6 +12,7 @@ index, a longer runtime example, and how to read the output the *Org read-back* 
 - [Full commands by need](#full-commands-by-need)
 - [Helper scripts](#helper-scripts)
 - [Helper Script Command Index](#helper-script-command-index)
+- [Inspect an org](#inspect-an-org)
 - [Runtime round trip, with the skeleton and dry-run variants](#runtime-round-trip-with-the-skeleton-and-dry-run-variants)
 - [Reading the check output](#reading-the-check-output)
 
@@ -123,6 +124,14 @@ python scripts/context_service/definition/mutate_context.py --target-org <sf-ali
 python scripts/context_service/instance/build_hydration_data.py --target-org <sf-alias> --developer-name <name> --out records.json
 python scripts/context_service/instance/context_session.py --target-org <sf-alias> --developer-name <name> --data-file records.json --query --persist --target-mapping-name <mapping>
 # Also: create_context_instance.py / query_context_instance.py / persist_context_instance.py / delete_context_instance.py
+```
+
+## Inspect an org
+
+```bash
+# Inspect an org (SF CLI alias — NOT the CCI alias)
+python scripts/context_service/definition/describe_context.py --target-org rlm-base__beta \
+  --developer-name RLM_SalesTransactionContext
 ```
 
 ## Runtime round trip, with the skeleton and dry-run variants

@@ -208,12 +208,8 @@ Advance*. Then:
 Check the first invoice's period against the period-boundary examples
 [Help: `ind.billing_field_combination_requirements`].
 
-**"Services billed in milestones" with no milestones named.** Sell the service on a
-one-time selling model and place the line with `BillingFrequency` `MilestonePlan` and the
-milestone treatment in `BillingTreatmentId` [Measured: M5]. Leaving the treatment to the
-product's policy wasn't placed. Put the milestone names,
-types, offsets and shares in the plan as open decisions, and test the plan's milestones
-after order activation.
+**"Services billed in milestones" with no milestones named:**
+[the worked example](references/milestone-billing.md#example-services-billed-in-milestones-none-named).
 
 **"Net 60 needs Finance approval."** The shipped approval already routes it. For billing,
 add a `Net 60` payment term with a 60-day Period-Based item, activate it, and set the
