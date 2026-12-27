@@ -14,12 +14,12 @@ import tempfile
 from collections import Counter
 from pathlib import Path
 
-sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.realpath(__file__))))
 
 from scripts.doc_snapshot import site_guide as sg  # noqa: E402
 from scripts.doc_snapshot._core import OptionsError, SnapshotError  # noqa: E402
 
-FIX = Path(__file__).parent / "fixtures" / "doc_snapshot_site"
+FIX = Path(__file__).resolve().parent / "fixtures" / "doc_snapshot_site"
 G = "/docs/revenue/revenue-management/guide/"
 BASE = "https://developer.salesforce.com" + G
 START = BASE + "rlm-get-started.html"

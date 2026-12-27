@@ -71,6 +71,15 @@ class PermissionSetDependencies(unittest.TestCase):
     def test_no_account_passes(self):
         self.assertEqual(check(perm("Opportunity", allowRead=True)), [])
 
+    def test_the_pairs_the_platform_accepts_without_account_pass(self):
+        # Each was deployed check-only on 264, with and without person accounts.
+        read, view_all = {"allowRead": True}, {"allowRead": True, "viewAllRecords": True}
+        for obj, also in (("Contact", ()), ("Opportunity", ()), ("Order", ()), ("Quote", ("Opportunity",))):
+            with self.subTest(obj=obj):
+                self.assertEqual(check(*(perm(o, **read) for o in (obj, *also))), [])
+                parents = [perm(o, **read) for o in ("Account", "Contact") if o != obj]
+                self.assertEqual(check(*(perm(o, **view_all) for o in (obj, *also)), *parents), [])
+
     def test_entitlement_read_needs_account_read(self):
         found = check(perm("Entitlement", allowRead=True))
         self.assertEqual(len(found), 1)

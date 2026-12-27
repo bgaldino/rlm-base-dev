@@ -159,7 +159,7 @@ Read quote values before activation for cancellations as well as renewals.
 ## Opt-in actions for renewal quantity and linking
 
 A renewal proposes the asset's own quantity, and the standard Amend creates its own quote
-with no choice of opportunity. The repo's opt-in `asset_lifecycle_actions` flag ships both as actions
+with no choice of opportunity. The repo's opt-in `asset_lifecycle_actions` flag (needs `quantumbit` and `utils`) ships both as actions
 ([unpackaged/post_asset_lifecycle_actions/README.md](../../../unpackaged/post_asset_lifecycle_actions/README.md)):
 a Renewal Quantity on the asset that is applied to the renewal quote's Renew lines once it is priced
 (it stays on the asset until cleared, so it applies again at the next renewal),
@@ -167,6 +167,14 @@ Amend Assets on an opportunity (Initiate Amendment with `amendOpportunityId`), a
 a quote (Initiate Amendment with `amendRecordId`, listing only assets that can still be amended)
 [Measured: 2026-11-30, 264, ent-sb0 scratch build]. On a build without the flag, use the same actions
 the flows call.
+
+### Example: renew fewer seats, amend on an open deal
+
+**"The customer will renew fewer seats than they have; quote the amendment on the deal we already opened."**
+A renewal proposes the asset's own quantity, and the standard Amend creates its own quote with no choice of
+opportunity. The repo's opt-in `asset_lifecycle_actions` flag (needs `quantumbit`, `utils`) ships actions for both: a Renewal Quantity on the asset (it
+applies again at the next renewal until cleared), Amend Assets on an opportunity, and Add Filtered Assets on a quote
+[Measured: 2026-11-30, 264, ent-sb0 scratch build] (what each does, and builds without the flag: above).
 
 ## A renewal keeps its selling model
 

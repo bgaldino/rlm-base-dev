@@ -936,13 +936,31 @@ def door_label(min_door: str, full_doors: tuple[str, ...]) -> str:
     return f"{min_door} \u2192 {', '.join(full_doors)}"
 
 
+#: A command that names the repository root from the skill's folder, as a path or a PYTHONPATH.
+_ROOT_IN_COMMAND = re.compile(r'"<skill_dir>/\.\./\.\.[/"]')
+
+
+def _names_root(root: Path, skill_id: str, listed: set[str] | None) -> bool:
+    """Whether a page of the skill has such a command. The Needs line's own words do not match."""
+    for rel in [f"{SKILLS_DIR}/{skill_id}/SKILL.md",
+                *_folder_files(root, skill_id, set(), listed)]:
+        try:
+            text = (root / rel).read_text(encoding="utf-8")
+        except (OSError, UnicodeError) as exc:
+            raise ValueError(f"{rel}: {exc}") from exc
+        if _ROOT_IN_COMMAND.search(text):
+            return True
+    return False
+
+
 def needs_line(min_door: str, full_doors: tuple[str, ...], *, repo_url: str,
-               skill_id: str = "") -> str:
+               skill_id: str = "", root_in_commands: bool = False) -> str:
     """The generated "Needs" line for a skill's SKILL.md. `repo_url` is the manifest's.
 
     A skill that opens a door says so instead (`_SELF_NEEDS`). The link is to
     `tree/main` on purpose: the public reading copy of the repository is the current line.
     Several full doors are joined with " or " in the order `full_doors` lists them.
+    `root_in_commands`: the skill's commands name the root as `<skill_dir>/../..`, so the line says so.
     """
     phrases = {**_DOOR_NEEDS, **_SELF_NEEDS.get(skill_id, {})}
     if full_doors == ("knowledge",):
@@ -951,7 +969,8 @@ def needs_line(min_door: str, full_doors: tuple[str, ...], *, repo_url: str,
         return f"**Needs:** {phrases['knowledge']} only."
     run = " or ".join(phrases[door] for door in full_doors)  # in the order they were listed
     url = repo_url.rstrip("/") + "/tree/main/"
-    outside = f"Paths outside this folder: <{url}> (the current release line)."
+    how = " (`<skill_dir>/../..` in commands)" if root_in_commands else ""
+    outside = f"Other paths: from the plugin's or clone's root{how}, else <{url}>."
     if full_doors == (min_door,):
         return f"**Needs:** To read, plan and run every step: {run}. {outside}"
     return (f"**Needs:** To read and plan: {phrases[min_door]}. To run every step: {run}. "
@@ -1729,7 +1748,8 @@ def render_indexes(root: Path) -> IndexResult:
             with open(root / rel, encoding="utf-8", newline="") as handle:
                 current = handle.read()
             region = [needs_line(skill.min_door, skill.full_doors, repo_url=repo_url,
-                                 skill_id=skill.id)]
+                                 skill_id=skill.id,
+                                 root_in_commands=_names_root(root, skill.id, listed))]
             if skill.org_needs:
                 region += ["", ORG_NEEDS_POINTER]
             result.files[rel] = (current, _replace_needs(current, region))

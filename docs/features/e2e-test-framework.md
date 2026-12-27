@@ -117,7 +117,7 @@ tasks/
 
 2. **Chrome browser** installed (headless or headed mode).
 
-3. **A provisioned org** with `prepare_rlm_org` completed and `qb=true` (the default). The
+3. **A provisioned org** with `prepare_rlm_org` completed and `qb`, `utils`, `ux` and `sample_data` on (the defaults). The
    [build harness](../guides/build-harness.md#before-the-first-build) creates the org and builds it,
    and can `resume` a failed build:
    ```bash
@@ -132,6 +132,7 @@ tasks/
 
 - QuantumBit product catalog loaded (`qb=true` in project config)
 - Built with `utils=true` (the default): Reset Account, Generate Renewal Quote and the `RLM_CreateContractFromQuote` flow ship in `unpackaged/post_utils`
+- Built with `ux=true` (the default), which puts those actions on the pages
 - Test Account exists (default: "Global Media" from sample data)
 - Account must have the "Reset Account" QuickAction available, and the run must sign in as an admin with Modify All Data and View All Data: the action is hidden from anyone else, and the reset refuses them
 - Browse Catalogs must be enabled on the Quote page

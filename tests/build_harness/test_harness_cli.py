@@ -60,14 +60,18 @@ def test_resolve_run_dir_rejects_path_traversal(tmp_path, monkeypatch) -> None:
     assert harness._resolve_run_dir("/tmp/escape") is None
 
 
-def test_cmd_run_rejects_existing_run_id_directory(tmp_path, monkeypatch) -> None:
+def test_cmd_run_rejects_existing_run_id_directory(tmp_path, monkeypatch, capsys) -> None:
     output_root = tmp_path / ".harness" / "runs"
     run_dir = output_root / "run-existing"
     run_dir.mkdir(parents=True)
     monkeypatch.setattr(harness, "DEFAULT_OUTPUT_ROOT", output_root)
+    # The real scenarios are loaded, so a broken check would go on to create real scratch orgs.
+    monkeypatch.setattr(harness, "run_single_scenario", lambda **_kwargs: pytest.fail("reached the scenario"))
 
-    exit_code = harness.cmd_run(_run_args("run-existing"))
-    assert exit_code == harness.EXIT_CONFIG_ERROR
+    args = _run_args("run-existing")
+    args.scenarios_file = str(harness.DEFAULT_SCENARIOS_FILE)
+    assert harness.cmd_run(args) == harness.EXIT_CONFIG_ERROR
+    assert "already exists" in capsys.readouterr().err
 
 
 def test_cmd_resume_blocks_when_checkpoint_flags_drift_from_empty_dict(tmp_path, monkeypatch) -> None:
@@ -225,6 +229,29 @@ def test_a_step_setting_the_runners_would_drop_stops_before_any_org(tmp_path, mo
 
     assert harness.main([command, "--run-id", "run-x", "--scenario", "ent-default"]) == harness.EXIT_CONFIG_ERROR
     assert f"Configuration error: prepare_rlm_org step 1 (one) sets {key}." in capsys.readouterr().err
+
+
+def test_a_configuration_error_leaves_the_run_id_free_for_a_retry(tmp_path, monkeypatch, capsys) -> None:
+    broken = {"project": {"custom": {}}, "flows": {"prepare_rlm_org": {"steps": {1: {"task": "one", "options": {}}}}}}
+    fixed = {"project": {"custom": {}}, "flows": {"prepare_rlm_org": {"steps": {1: {"task": "one"}}}}}
+    output_root = tmp_path / "runs"
+    monkeypatch.setattr(harness, "DEFAULT_OUTPUT_ROOT", output_root)
+    monkeypatch.setattr(harness, "apply_to_environ", lambda _path: [])
+    monkeypatch.setattr(harness, "run_single_scenario", lambda **_kwargs: {"status": "success", "scenario_id": "ent-default"})
+    monkeypatch.setattr(harness, "write_analysis_artifacts", lambda *_args, **_kwargs: {})
+    monkeypatch.setattr(harness, "write_agent_summary", lambda *_args, **_kwargs: None)
+    monkeypatch.setattr(harness, "render_report", lambda *_args, **_kwargs: "ok")
+    command = ["run", "--run-id", "run-x", "--scenario"]
+
+    monkeypatch.setattr(harness, "load_cci", lambda _path: broken)
+    assert harness.main([*command, "ent-default"]) == harness.EXIT_CONFIG_ERROR
+    monkeypatch.setattr(harness, "load_cci", lambda _path: fixed)
+    assert harness.main([*command, "no-such-scenario"]) == harness.EXIT_CONFIG_ERROR
+    assert not (output_root / "run-x").exists()
+
+    assert harness.main([*command, "ent-default"]) == harness.EXIT_SUCCESS
+    assert (output_root / "run-x" / "run_manifest.json").exists()
+    capsys.readouterr()
 
 
 def test_a_run_started_before_the_step_check_still_resumes(tmp_path, monkeypatch) -> None:

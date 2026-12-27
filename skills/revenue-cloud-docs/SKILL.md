@@ -19,14 +19,14 @@ metadata:
 # Revenue Cloud Help Snapshot — AI Grounding Source
 
 <!-- BEGIN GENERATED: needs -->
-**Needs:** To read and plan: these skill files. To run every step: the `sf` CLI or Python, and the repository files a step names (plugin or clone). Paths outside this folder: <https://github.com/bgaldino/rlm-base-dev/tree/main/> (the current release line).
+**Needs:** To read and plan: these skill files. To run every step: the `sf` CLI or Python, and the repository files a step names (plugin or clone). Other paths: from the plugin's or clone's root (`<skill_dir>/../..` in commands), else <https://github.com/bgaldino/rlm-base-dev/tree/main/>.
 <!-- END GENERATED: needs -->
 
 Use the Salesforce Help portal snapshots at `docs/salesforce/{release}/help/` as the canonical source of truth for product claims about Revenue Cloud — Billing, Pricing, Quoting, Orders, Contracts, Assets, Usage, and the adjacent areas. Every Trailhead module, enablement exercise, internal doc, or SME review response that asserts something about how Revenue Cloud works should ground that assertion against an article in the snapshot before being written or accepted.
 
 For **developer-facing** material — standard object/field reference, Business APIs, Apex, Metadata/Tooling API types, invocable actions, and **Constraint Modeling Language (CML)** — use the companion **Developer Guide snapshot** at `docs/salesforce/{release}/dev-guide/` (the atlas Revenue Management Developer Guide). See [Developer Guide snapshot (site)](#developer-guide-snapshot-site) below. Rule of thumb: **Help = how an admin/seller uses a feature; Dev Guide = the objects, fields, APIs, and CML a developer builds against.**
 
-**Which releases and areas are captured.** Run `python -m scripts.doc_snapshot list` to see every preset, and open the corpus's `index.md` for what has actually been captured. On the active release, a Help preset without a floor (`min N` in `list`) hasn't been verified yet, so don't treat its text as current-release content. Pre-GA, an area can keep serving the previous release's text after the new release's pages appear.
+**Which releases and areas are captured.** Run `PYTHONPATH="<skill_dir>/../.." python -m scripts.doc_snapshot list` to see every preset, and open the corpus's `index.md` for what has actually been captured. On the active release, a Help preset without a floor (`min N` in `list`) hasn't been verified yet, so don't treat its text as current-release content. Pre-GA, an area can keep serving the previous release's text after the new release's pages appear.
 
 **Retention.** The repo keeps the current and previous release's corpora in-tree (today 264 and 262). When a new release is captured, remove the oldest corpus in the same change and repair its referrers.
 
@@ -37,7 +37,7 @@ For **developer-facing** material — standard object/field reference, Business 
 1. **Ground product claims before writing them.** If you're about to assert that a Revenue Cloud feature does X, grep the snapshot for X first. If no matching article appears, look for the area root (`ind.{area}.htm`) and walk its child article list.
 2. **Article IDs are the stable identifier.** Filenames map 1:1 to Salesforce Help portal article IDs. The URL `https://help.salesforce.com/s/articleView?id=ind.billing.htm&type=5` corresponds to `docs/salesforce/{release}/help/articles/ind.billing.htm.md`.
 3. **Use frontmatter, not body text, for filtering.** `release`, `area`, `parent_article`, and `fetched_at` are machine-readable. Body text is the substantive content, up to the source-attribution note the tool appends to every file it captures (after a `---` rule). That note is boilerplate, not article content: don't quote or ground claims on it, and expect it to match broad greps.
-4. **Re-snapshot when a release ships.** Run `python -m scripts.doc_snapshot help --release {release} --area {area}`. Re-running is safe: it fetches only articles not yet captured, unless you pass `--mode refresh`.
+4. **Re-snapshot when a release ships.** The command is in [`refresh-and-capture.md`](references/refresh-and-capture.md#commands). Re-running is safe: it fetches only articles not yet captured, unless you pass `--mode refresh`.
 5. **Manifest is the index.** `docs/salesforce/{release}/help/manifest.json` lists every discovered article with status (captured / pending / errored). Use it for tooling; use `index.md` for human reading.
 6. **Don't paraphrase from memory.** If you remember how a Revenue Cloud feature works, that memory might be stale or wrong — Salesforce renames objects, deprecates features, and refactors article structure between releases. Read the article, then write.
 
@@ -58,7 +58,7 @@ For **developer-facing** material — standard object/field reference, Business 
 | `docs/salesforce/{release}/help/index.md` | Human-readable index: stats, captured table, pending/errored sections |
 | `docs/salesforce/{release}/release-notes/` | The Revenue section of that release's release notes (`release-notes.rn_*`), same layout as `help/`, for releases with a `release_notes` preset. Use for "what changed in this release" and enablement Where/Who/How lines. Beta/Pilot tiers come from Help article titles, not from release notes. |
 | `scripts/doc_snapshot/` | The snapshot tool that produces all of the above ([README](../../scripts/doc_snapshot/README.md)). |
-| `scripts/doc_snapshot/presets.yaml` | Every Help area and developer guide captured, per release. `python -m scripts.doc_snapshot list` prints them. |
+| `scripts/doc_snapshot/presets.yaml` | Every Help area and developer guide captured, per release. `PYTHONPATH="<skill_dir>/../.." python -m scripts.doc_snapshot list` prints them. |
 
 Every captured page carries YAML frontmatter; a Help sample and the developer-guide fields are in [`areas-and-corpora.md`](references/areas-and-corpora.md).
 
@@ -66,11 +66,7 @@ Every captured page carries YAML frontmatter; a Help sample and the developer-gu
 
 The **Revenue Management Developer Guide** lives in a different documentation system from Help. It moved from the "atlas" viewer to a server-rendered site, `developer.salesforce.com/docs/revenue/revenue-management/guide/`. The snapshot tool's `dev-guide` subcommand (preset `rlm`, `source: site`) captures it into `docs/salesforce/{release}/dev-guide/`, using the same layout as Help.
 
-| Path | Purpose |
-|---|---|
-| `docs/salesforce/{release}/dev-guide/articles/{page_id}.md` | One captured guide page, markdown body + YAML frontmatter. `page_id` is the site slug (`rlm-get-started`); a 262 or older corpus still uses atlas ids (`rlm_get_started.htm`) |
-| `docs/salesforce/{release}/dev-guide/manifest.json` | Machine index: page status, section, parent, `doc_version` (atlas) or `api_version` (site), file path |
-| `docs/salesforce/{release}/dev-guide/index.md` | Human index: stats + pages grouped by TOC section |
+Its files, by path: [`areas-and-corpora.md`](references/areas-and-corpora.md#developer-guide-pages).
 
 ### Industries Common Resources Developer Guide (`dev-guide-industries`)
 
@@ -133,7 +129,7 @@ Read the matching article in full, confirm the wording or note the discrepancy, 
 
 ## Refresh workflow
 
-Use the standalone tool, `python -m scripts.doc_snapshot`; it needs no org and no CumulusCI. Install steps, options, and add-an-area and add-a-release recipes are in [`scripts/doc_snapshot/README.md`](../../scripts/doc_snapshot/README.md). Read [`refresh-and-capture.md`](references/refresh-and-capture.md) before you capture or refresh anything: release steps, capture guard, referrer sweep, developer-guide refresh commands, 264 site-guide state, and the `diff -u` that compares releases. Its rules:
+Use the standalone tool (`scripts/doc_snapshot/`); it needs no org and no CumulusCI. Install steps, options, and add-an-area and add-a-release recipes are in [`scripts/doc_snapshot/README.md`](../../scripts/doc_snapshot/README.md). Read [`refresh-and-capture.md`](references/refresh-and-capture.md) before you capture or refresh anything: release steps, capture guard, referrer sweep, developer-guide refresh commands, 264 site-guide state, and the `diff -u` that compares releases. Its rules:
 
 - **Refused pages.** A refresh refuses a not-found page or a truncated stub and keeps the prior file. Treat a refused page as a lead, not a failure to silence: read the live page before overriding with `--accept-shrinkage ID[,ID...]`.
 - **Before capturing an area,** compare a few of its articles with the previous release's corpus. If no article IDs are new and the shared articles' text is unchanged, the area is probably still serving the previous release, so wait.
@@ -183,12 +179,10 @@ Read [`known-limitations.md`](references/known-limitations.md) when an article i
 
 This skill reads and refreshes repository files only; it writes nothing to an org.
 
-- `python -m scripts.doc_snapshot check --active` exits 0 on the active release: every article has its
+- `PYTHONPATH="<skill_dir>/../.." python -m scripts.doc_snapshot check --active` exits 0 on the active release: every article has its
   source-attribution footer, no unreadable file, no BOM, no unclosed frontmatter. Glued-link
   hits are a spot-check, not a failure.
-- After a capture, `python -m scripts.doc_snapshot check --release <release>` and the snapshot tests
-  (`python -m pytest -q tests/test_snapshot_guard.py tests/test_snapshot_help.py tests/test_snapshot_site_guide.py`)
-  pass; install `scripts/doc_snapshot/requirements.txt` first.
+- After a capture, run the checks in [`refresh-and-capture.md`](references/refresh-and-capture.md#commands).
 - A claim cites an article path under `docs/salesforce/<release>/` for the release it describes
   and says so when the article is thin or the corpus is a different release.
 - Do not hand-edit a captured article except the upstream-typo case in **DO NOT**.
