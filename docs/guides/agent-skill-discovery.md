@@ -353,7 +353,7 @@ ODT paths and routes template work to `document-generation`.
 
 ### Verification coverage
 
-Checked on macOS after the skills moved to `skills/`, when the library held 53. "Listed once" means
+Checked on macOS after the skills moved to `skills/`, when the library held 53, except where a row says otherwise. "Listed once" means
 every one of the 53 by name, none missing and none twice. All but the Copilot desktop app were
 checked without the former `.cursor/skills` link:
 
@@ -362,6 +362,7 @@ checked without the former `.cursor/skills` link:
 | Claude Code `2.1.353` | Listed once in a new session's skill list, in a fresh clone and a fresh, signed-out profile [Measured: 2026-12-23]. No skill was loaded |
 | Codex CLI `0.179.0` | Listed once by the CLI's app server, in a fresh clone and a fresh, signed-out Codex home [Measured: 2026-12-23]. No skill was loaded |
 | Cursor desktop app `3.35.4` (installed under the name Grok Build) | Listed once under Settings > Customize > Skills, in a new window on a fresh clone. The `toolchain` entry opens `.claude/skills/toolchain/SKILL.md` with its content. In a new agent chat, `/toolchain verify` selected the skill, and the agent ran its read-only checks and returned its result table; which path it read the skill from was not observed [Measured: 2026-12-23]. That is one read-only invocation of one skill |
+| Cursor Agent CLI `2026.05.01-eea359f` | Asked to list its skills without opening a file, a new signed-in session on a fresh clone named all 57 the library then held once each, from `.claude/skills`, with their descriptions, most cut short. In a second session, asked about a price that stayed stale after a reprice, it read the router and opened `pricing-debug` by itself. Both sessions were read-only [Measured: 2026-12-27] |
 | GitHub Copilot CLI `1.0.129` | Listed once by `copilot skill list`, from `.agents/skills`, in a fresh clone [Measured: 2026-12-23]. Loading a skill in a session is unchecked |
 | GitHub Copilot desktop app (version not recorded) | In a session set to run on the computer, listed once in the `/` command list, in a fresh clone [Measured: 2026-12-23]. In a session set to run in the cloud, that list shows only built-in skills; whether such a session finds the project's skills when it runs is unchecked, and so is loading a skill in either |
 
@@ -372,10 +373,9 @@ not been rerun since:
 |--------|--------|
 | Codex CLI `0.154.0-alpha.6.2` | Native inventory found all 32 repository skills (the count when tested; the library has since grown) once each; explicit `$odt-authoring` invocation passed |
 | Claude Code `2.1.69` | Native inventory found all 32 repository skills (the count when tested) once each; explicit `/odt-authoring` invocation passed |
-| Cursor Agent CLI `2026.05.01-eea359f` | Invocation could not run without authentication; discovery and duplicate handling remain unverified |
 | Cursor desktop app `3.35.4` (installed under the name Grok Build; the version its agent reported; checked 2026-12-20 with the 53 skills the library held) | Asked to list its skills, the agent named all 53 repository skills once each, beside its own. No invocation was tried |
 
-Together these results cover discovery and, in Codex CLI, Claude Code and the Cursor desktop app, one read-only invocation each, not every workflow
+Together these results cover discovery and, in Codex CLI, Claude Code, the Cursor desktop app and the Cursor Agent CLI, one read-only invocation each, not every workflow
 or client version. Keep the catalog fallback below available.
 
 Official references describe the respective discovery locations:
