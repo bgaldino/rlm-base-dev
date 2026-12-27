@@ -588,6 +588,21 @@ def test_the_stop_line_reaches_a_log_and_a_redirected_output_during_the_wait(tmp
     assert still_cleaning
 
 
+def test_a_step_that_ended_by_itself_is_not_waited_for(tmp_path) -> None:
+    """The terminal went away while the step's last output was shown: there is nothing to stop."""
+    lines = []
+
+    def closed(line: str) -> None:
+        lines.append(line)
+        if line == "last":
+            time.sleep(0.5)  # the step ends meanwhile
+            raise OSError(5, "Input/output error")
+
+    with pytest.raises(OSError):
+        run_command_stream([sys.executable, "-c", "print('last')"], cwd=tmp_path, on_line=closed)
+    assert lines == ["last"]
+
+
 def test_run_command_can_suppress_stdout(tmp_path, capsys) -> None:
     log_path = tmp_path / "scenario.log"
     run_command(

@@ -872,6 +872,9 @@ with tempfile.TemporaryDirectory() as _root:
 
     def _extract(work_dir):
         (pathlib.Path(work_dir) / "Account.csv").write_text("Id\n")
+        _broken = pathlib.Path(work_dir) / "processed" / "export.json"  # cut off: it cannot be parsed, or cleared
+        _broken.parent.mkdir()
+        _broken.write_text('{"orgs": [{"accessToken": "00Dx!TOKEN')
         _during.update(dir=work_dir, orgs=json.loads((pathlib.Path(work_dir) / "export.json").read_text())["orgs"],
                        mode=os.stat(work_dir).st_mode & 0o777,
                        under_root=[p for p in pathlib.Path(_root).rglob("export.json") if "accessToken" in p.read_text()])
@@ -900,17 +903,10 @@ with tempfile.TemporaryDirectory() as _root:
     check("idempotency: a failed extract is what the task reports", _failed, "the extract failed")
     check("idempotency: the extract that is kept has the token only outside the plan's tree, for its owner alone",
           (len(_during["orgs"]), _during["under_root"], _during["mode"]), (1, [], 0o700))
-    _kept = list((pathlib.Path(_root) / "extractions" / "plan").glob("*/*"))
+    _kept = [p for p in (pathlib.Path(_root) / "extractions" / "plan").glob("*/**/*") if p.is_file()]
     check("idempotency: its output is kept without the token, and the temp folder is gone",
-          (sorted(p.name for p in _kept), [json.loads(p.read_text())["orgs"] for p in _kept if p.suffix == ".json"],
-           os.path.exists(_during["dir"])), (["Account.csv", "export.json"], [[]], False))
-with tempfile.TemporaryDirectory() as _root:
-    for _name, _text in (("cleared", '{"orgs": []}'), ("broken", '{"orgs": [{"accessToken": "00Dx!TOKEN')):
-        (pathlib.Path(_root) / "work" / _name).mkdir(parents=True)
-        (pathlib.Path(_root) / "work" / _name / "export.json").write_text(_text)
-    shutil.copytree(f"{_root}/work", f"{_root}/kept", ignore=rs._uncleared_export_json)
-    check("idempotency: an export.json whose token could not be cleared is not kept",
-          sorted(str(p.relative_to(_root)) for p in pathlib.Path(_root, "kept").rglob("*.json")), ["kept/cleared/export.json"])
+          (sorted(p.name for p in _kept), [p.name for p in _kept if "accessToken" in p.read_text()],
+           os.path.exists(_during["dir"])), (["Account.csv", "export.json"], [], False))
 for options, needle in (({"use_extraction_roundtrip": ["true"]}, "use_extraction_roundtrip must be a single value"),
                         ({"persist_extraction_output": "maybe"}, "persist_extraction_output must be true or false"),
                         ({"dynamic_assigned_to_user": ["true"]}, "dynamic_assigned_to_user must be a single value")):
