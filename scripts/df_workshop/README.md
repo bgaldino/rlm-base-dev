@@ -93,7 +93,7 @@ are the randomly-generated PRM data the canvas excludes ("*not randomly
 created*", "*record counts are very small*") and are **not** captured.
 
 **All quote products are standard QuantumBit catalog SKUs** already seeded by
-`insert_quantumbit_pricing_data` / the QB build. So this toolkit does **not**
+`insert_quantumbit_pcm_data` (their prices by `insert_quantumbit_pricing_data`) in the QB build. So this toolkit does **not**
 re-seed the catalog — it depends on the QB foundation being present in the
 clone, and reprices against it.
 

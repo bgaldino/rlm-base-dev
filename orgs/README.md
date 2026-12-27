@@ -19,13 +19,13 @@ built-in org names:
 | File | Wired to a CCI alias? |
 |------|----------------------|
 | `beta.json`, `dev.json`, `ent.json`, `ent-mfg.json` | Yes (`beta`, `dev`, `ent`, `ent-mfg`) |
-| `orgs/internal/*.json` | Yes (`dev-r0`, `dev-r1`, `dev-sb0`, `ent-r0`, `ent-r1`, `ent-sb0`, `ent-sdb*`, `ent-datacloud`) |
+| `orgs/internal/*.json` | Yes (`dev-r0`, `dev-r1`, `dev-sb0`, `ent-r0`, `ent-r1`, `ent-sb0`, `ent-sb0-jp`, `ent-sdb*`, `ent-datacloud`) |
 | `feature.json`, `release.json` | Not under `orgs:` — these are CumulusCI's built-in org names, resolved by convention |
 
 ## Which shape to use
 
 Most shapes share `ent.json`'s Revenue Cloud settings and differ only in edition, a feature or two,
-or a pinned `instance`. Every `orgs/internal/*.json` file except `ent-datacloud` and `ent-sdb39` is
+or a pinned `instance`. Every `orgs/internal/*.json` file except `ent-datacloud`, `ent-sdb39` and `ent-sb0-jp` is
 its base file (`ent.json` or `dev.json`) plus `instance`. `ent-datacloud` carries
 different *settings*, not just features, so don't treat it as "ent plus a feature". Compare any
 two with `diff <(jq -S 'del(.instance)' a.json) <(jq -S 'del(.instance)' b.json)`.
