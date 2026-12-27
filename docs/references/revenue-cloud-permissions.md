@@ -358,7 +358,8 @@ Assigned by `assign_feature_permission_sets` steps 1–2 — build steps 1.16.1�
 ### Promotions Permission Sets (set `promotions_permission_sets`) -- on demand
 
 Assigned to the running user by `prepare_promotions` (on demand; no default build runs it), when the org has
-them. Both appear only once the Unified Promotions settings are on.
+them. Both appear only once the Unified Promotions settings are on, and `RevPromotionsManagement` only while
+`enableGlobalPromotionsForRevenueCloud` is: no scratch shape turns that one on, so a default build doesn't have the set.
 
 | Permission Set | What It Grants |
 |---|---|

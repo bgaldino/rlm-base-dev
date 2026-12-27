@@ -3975,7 +3975,9 @@ tasks:
     description: >
       ON DEMAND, in no default flow: turn on the Unified Promotions Revenue Settings (Unified Promotions, Global
       Promotions for Revenue Cloud, evaluation, Product Catalog Management) so PromotionProduct is available and the
-      promotion create API can run. Idempotent. Step 1 of the prepare_promotions flow.
+      promotion create API can run. Idempotent. Step 1 of the prepare_promotions flow. WARNING: afterwards a
+      person cannot open the product configurator, because this turns on enableGlobalPromotionsForRevenueCloud.
+      The promotions skill has the way back.
     class_path: cumulusci.tasks.salesforce.Deploy
     options:
       path: unpackaged/post_promotions_settings
@@ -5203,7 +5205,12 @@ flows:
       manage_promotions (create, activate, and with a quote refresh and verify). Pass the promotion file and any
       options by task name: cci flow run prepare_promotions --org <alias> -o manage_promotions__definition <file>
       [-o manage_promotions__quote_id <QuoteId>] [-o manage_promotions__operation revert]. A revert leaves the
-      rule library in place. Needs a promotion-capable product and selling model on the org.
+      rule library in place and the settings on; run it with the manage_promotions task, because step 1 of this flow
+      turns the settings on again. Needs a promotion-capable product and selling model on the org.
+      WARNING: after this flow a person cannot open the product configurator. Step 1 turns on
+      enableGlobalPromotionsForRevenueCloud, and no step sets the org's default promotions library, which the configurator asks for
+      (measured after a complete run on four scratch orgs).
+      Setting this flow's library as that default does not open it either. The promotions skill has the way back.
     steps:
       1:
         task: deploy_promotions_settings

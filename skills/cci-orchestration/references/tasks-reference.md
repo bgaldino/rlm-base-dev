@@ -2426,7 +2426,7 @@
 
 ### `deploy_promotions_settings`
 
-**Description:** ON DEMAND, in no default flow: turn on the Unified Promotions Revenue Settings (Unified Promotions, Global Promotions for Revenue Cloud, evaluation, Product Catalog Management) so PromotionProduct is available and the promotion create API can run. Idempotent. Step 1 of the prepare_promotions flow.
+**Description:** ON DEMAND, in no default flow: turn on the Unified Promotions Revenue Settings (Unified Promotions, Global Promotions for Revenue Cloud, evaluation, Product Catalog Management) so PromotionProduct is available and the promotion create API can run. Idempotent. Step 1 of the prepare_promotions flow. WARNING: afterwards a person cannot open the product configurator, because this turns on enableGlobalPromotionsForRevenueCloud. The promotions skill has the way back.
 
 **Class:** `cumulusci.tasks.salesforce.Deploy`
 
