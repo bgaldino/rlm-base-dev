@@ -25,6 +25,7 @@ a `regexpreplace` whose pattern is a `define`, or `domainComputation`. So does a
 The generator set model also counts generators by voltage, for the switchgear's breakers. Checked by text: every rating up
 to 600 V is in both low-voltage counts, each medium-voltage count takes its low one from its own relation, and the
 relation to owned generators is closed (the engine may not add any) and has no upper limit.
+The terminal housings are chosen by voltage (four `exclude` rules), and the right-entry housing arrangement has the entrance type "Right".
 
 Not followed: a value F is compared with through another field, as `entranceType == controlPlacement` does.
 
@@ -186,6 +187,14 @@ for count, relation, total in (("generatorcount", "generators", "GeneratorSet"),
 check("genSet: the relation to owned generators is closed and has no upper limit",
       bool(re.search(r'@\(sourceContextNode = "Asset", closeRelation = true\)\s*relation assetVoltages : VoltageConnection;',
                      genset)), True)
+
+# The terminal housing of a generator follows its voltage; the right-entry arrangement enters on the right.
+for housing, limit in (("TerminalHousing_Bottom_LV", "> 600"), ("TerminalHousing_Top_LV", "> 600"),
+                       ("TerminalHousing_Bottom_MV_HV", "<= 600"), ("TerminalHousing_Top_MV_HV", "<= 600")):
+    check(f"genSet: {housing} is excluded when Voltage3 {limit}",
+          f"exclude(Voltage3 {limit}, BoxArrangements[{housing}]);" in genset, True)
+right = re.search(r'type HousingArrangement_Right : HousingArrangement \{\s*string entranceType = "([^"]*)";', genset)
+check("genSet: the right-entry housing arrangement has the entrance type Right", right[1] if right else None, "Right")
 
 # The check itself.
 known = {"Cert": {"NONE", "CSA"}}

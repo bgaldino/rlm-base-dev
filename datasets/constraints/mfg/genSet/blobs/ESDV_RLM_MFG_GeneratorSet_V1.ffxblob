@@ -231,6 +231,14 @@ type GeneratorSet : LineItem {
 
     exclude(hasGroundFault, PrimaryElectricalIsolationDeviceOptions[GroundFault_None]);
 
+    exclude(Voltage3 > 600, BoxArrangements[TerminalHousing_Bottom_LV]);
+
+    exclude(Voltage3 > 600, BoxArrangements[TerminalHousing_Top_LV]);
+
+    exclude(Voltage3 <= 600, BoxArrangements[TerminalHousing_Bottom_MV_HV]);
+
+    exclude(Voltage3 <= 600, BoxArrangements[TerminalHousing_Top_MV_HV]);
+
     constraint(BoxArrangements[BoxArrangement].entranceType == Controls[Control].controlPlacement);
 
     constraint(hasNoAux -> ControlOptions[ControlOptionAuxAddon] == 0);
@@ -1110,7 +1118,7 @@ type HousingArrangement_Left : HousingArrangement {
 }
 
 type HousingArrangement_Right : HousingArrangement {
-    string entranceType = "Left";
+    string entranceType = "Right";
 
 }
 

@@ -234,7 +234,7 @@ gets one for each generator the account owns.
 
 ### Where the model differs from its source
 
-This model came from another org, and its text was at first the same as there. Six lines now
+This model came from another org, and its text was at first the same as there. Eleven lines now
 differ, because each of these faults showed on an org [Measured: 2026-12-26, 264, scratch, all of this section]:
 
 | Fault with the source's text | What the model says now |
@@ -243,9 +243,11 @@ differ, because each of these faults showed on an org [Measured: 2026-12-26, 264
 | The count of owned medium-voltage generators started from the quoted ones, so a quote with Use Assets on got breakers for generators nobody owns | It starts from the owned ones |
 | On an account that owns a generator, no generator could be configured. An owned generator arrives without its parts, so rules such as "exactly one general model" failed on it. More than ten owned would have failed too | The model reads each owned generator's voltage connection, which needs no parts. The engine may not add any (`closeRelation`), and there is no upper limit |
 | With two or more generators, the engine did not number the bays: no solution, no bays, and Save & Exit disabled in the configurator. The rule was `distinct()` over the bay numbers | One rule that counts each number from 1 to 9 at most once. A repeated number gives one message: "Two bays share a number. Give each switchgear bay its own number." |
+| A generator could take a terminal housing of either class at any voltage. At each of nine voltages from 220/380 to 7976/13800 the medium- and high-voltage top housing (`KS58-2`) was chosen, also for low-voltage generators | Four `exclude` rules choose the class by voltage: up to 600 V the low-voltage housings, above it the medium- and high-voltage ones |
+| The right-entry housing arrangement (`KU94-2`) had the entrance type "Left". A generator whose control is placed on the right could not take it, and one whose control is placed on the left could | Its entrance type is "Right" |
 
 When you export this model from an org that still has the source's text, these lines come back.
-`python tests/test_mfg_model_values.py` catches the first three faults, not the fourth.
+`python tests/test_mfg_model_values.py` catches the first three faults and the last two, not the fourth.
 
 ### Limits
 
