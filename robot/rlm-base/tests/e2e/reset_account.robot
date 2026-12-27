@@ -4,6 +4,9 @@ Documentation     Resets the test Account by running the RLM_Reset_Account Quick
 ...               Clears transactional data (Opportunities, Quotes, Orders, Assets)
 ...               before re-running E2E tests.
 ...
+...               Requires a fully provisioned org with qb, utils, ux and
+...               sample_data on, the defaults (run prepare_rlm_org first).
+...
 ...               Run via CCI:
 ...                 cci task run robot_reset_account --org beta
 Resource          ../../resources/E2ECommon.robot

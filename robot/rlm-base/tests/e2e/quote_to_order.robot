@@ -10,7 +10,8 @@ Documentation     End-to-end Quote-to-Order flow combining setup_quote and order
 ...               (tag ``renewal``; it needs the first test to have passed), and a third runs
 ...               the same flow contract-first (tag ``contract``).
 ...
-...               Requires a fully provisioned org with qb=true (run prepare_rlm_org first).
+...               Requires a fully provisioned org with qb, utils, ux and
+...               sample_data on, the defaults (run prepare_rlm_org first).
 ...
 ...               Run via CCI:
 ...                 cci task run robot_e2e --org beta
