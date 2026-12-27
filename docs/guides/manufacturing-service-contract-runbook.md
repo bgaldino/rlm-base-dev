@@ -71,10 +71,16 @@ Completed. How to show the loader and the entitlements is at the end of [From th
 3. <a id="step-4-3"></a>On the loader's order, open the arrow menu and choose **Generate Invoices**. Keep today in **Target Date** and
    **Invoice Date**, set **Status** to **Posted**, and choose **Generate**.
 
-**Expect** a posted invoice of 48,840: 44,400 plus 4,440 tax. Open it from the account's **Billing** tab: it is in the
-**Invoices** list, below Settlements & Adjustments.
+**Expect** a posted invoice of 48,840: 44,400 plus 4,440 tax. Open it from the order's **All Invoices** tab, after a
+reload of the page, or from the account's **Billing** tab: there it is in the **Invoices** list, below Settlements & Adjustments.
 
 ## Good to know
 
+- **The order's All Invoices tab has a second list, Invoices, which stays empty.** It holds only invoices that name the order
+  as their reference entity, and those made from billing schedules do not.
+- **Settlements & Adjustments can show dates one day early.** On the account's **Billing** tab, a user whose time zone is west
+  of UTC, as in America, sees the invoice date and the due date a day before the real ones; the invoice and the
+  **Invoices** list are right. The table is the platform's own [Measured: 2026-12-27, 264, scratch: a day early in Los Angeles,
+  right in London and Tokyo].
 - **Create Service Contract needs a service contract on the quote.** Without one it says so and saves nothing.
 - **Billing Schedule Groups on the order's Schedules tab lists those of the whole account,** not only the order's.

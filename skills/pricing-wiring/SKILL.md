@@ -18,7 +18,7 @@ metadata:
 # Pricing Dependency and Layering Skill
 
 <!-- BEGIN GENERATED: needs -->
-**Needs:** To read and plan: these skill files. To run every step: a full clone with the build toolchain (the `toolchain` skill). Paths outside this folder: <https://github.com/bgaldino/rlm-base-dev/tree/main/> (the current release line).
+**Needs:** To read and plan: these skill files. To run every step: a full clone with the build toolchain (the `toolchain` skill). Other paths: from the plugin's or clone's root, else <https://github.com/bgaldino/rlm-base-dev/tree/main/>.
 <!-- END GENERATED: needs -->
 
 Use this skill when adding or changing pricing behavior **in this repo's build** that spans:
@@ -220,8 +220,8 @@ cci flow run prepare_prm_pricing --org <cci_alias>
 # Idempotency rerun
 cci flow run prepare_expression_sets --org <cci_alias>
 
-# Targeted expression-set parse/deploy check (fast failure signal)
-sf project deploy start --metadata ExpressionSetDefinition:RLM_DefaultPricingProcedure --target-org rlm-base__<cci_alias> --dry-run --test-level NoTestRun --json
+# Deploy check that saves nothing (raw `sf project deploy` rejects the __LOOKUPID_*__ tokens)
+cci task run deploy_expression_sets --org <cci_alias> -o check_only True
 ```
 
 Expected idempotency: the mapping task reports `No change` for existing rows, and the procedure

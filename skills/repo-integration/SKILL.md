@@ -17,7 +17,7 @@ metadata:
 # Repository Integration Guide
 
 <!-- BEGIN GENERATED: needs -->
-**Needs:** To read and plan: the `sf` CLI or Python, and the repository files a step names (plugin or clone). To run every step: a full clone with the build toolchain (the `toolchain` skill). Paths outside this folder: <https://github.com/bgaldino/rlm-base-dev/tree/main/> (the current release line).
+**Needs:** To read and plan: the `sf` CLI or Python, and the repository files a step names (plugin or clone). To run every step: a full clone with the build toolchain (the `toolchain` skill). Other paths: from the plugin's or clone's root, else <https://github.com/bgaldino/rlm-base-dev/tree/main/>.
 <!-- END GENERATED: needs -->
 
 Use this skill when adding new features, code, metadata, data plans, or
@@ -135,11 +135,11 @@ strip-and-build, data dependencies, activation patterns), read
 `skills/repo-integration/references/dependency-ordering.md`.
 
 Key rules:
-- `unpackaged/pre/` numbered subdirs deploy in order (1→2→3→5)
+- `unpackaged/pre/` numbered subdirs deploy in order (1→2→3→4→5→6)
 - `force-app/` deploys as one bundle at step 5
 - `force-app/` profiles are classAccesses-only (full profile at step 31)
-- Products (PCM) → pricing → billing → tax → rating → rates
-- Delete in reverse: rates → rating → billing → pricing → PCM
+- Products (PCM) → pricing → tax → billing → rating → rates
+- Delete in reverse: rates → rating → billing → tax → pricing → PCM
 
 ---
 

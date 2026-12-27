@@ -16,7 +16,7 @@ metadata:
 # QuantumBit Demo Script Generator
 
 <!-- BEGIN GENERATED: needs -->
-**Needs:** To read, plan and run every step: the `sf` CLI or Python, and the repository files a step names (plugin or clone). Paths outside this folder: <https://github.com/bgaldino/rlm-base-dev/tree/main/> (the current release line).
+**Needs:** To read, plan and run every step: the `sf` CLI or Python, and the repository files a step names (plugin or clone). Other paths: from the plugin's or clone's root (`<skill_dir>/../..` in commands), else <https://github.com/bgaldino/rlm-base-dev/tree/main/>.
 <!-- END GENERATED: needs -->
 
 Use this skill when generating or refreshing the **QuantumBit demo script** that
@@ -273,8 +273,8 @@ This skill writes Markdown under `docs/enablement/{release}/` only; it makes no 
 - Each body section has the header, image marker and 3-column table, in the canonical order.
 - No unsubstituted placeholder other than `[img-PLACEHOLDER-...]` markers, and no persona text when
   the prior-canvas source was absent.
-- `python scripts/doc_snapshot/check.py --active` passes after any change to the Help corpus the
-  script cites; `python scripts/ai/check_private_refs.py` passes (citations into `.agents/artifacts/`
+- `python "<skill_dir>/../../scripts/doc_snapshot/check.py" --active` passes after any change to the Help corpus the
+  script cites; in a clone, `python "<skill_dir>/../../scripts/ai/check_private_refs.py"` passes (citations into `.agents/artifacts/`
   are shaped correctly).
 - A claim that a click path works in an org is a live check: label it unverified unless it was run.
 

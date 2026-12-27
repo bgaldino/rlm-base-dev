@@ -600,9 +600,9 @@ def build_from_record_skeleton(
 class RuntimeContextClient:
     """Thin wrappers over the transport for the runtime instance endpoints.
 
-    Mutations honor the transport's ``dry_run`` (so a dry-run session only logs
-    them). Reads (``query_record``, ``query_tags``, ``clear_runtime_schema``, the
-    interface lookups) force ``dry_run=False`` on the call so they still execute
+    Mutations, ``clear_runtime_schema`` among them, honor the transport's
+    ``dry_run`` (so a dry-run session only logs them). Reads (``query_record``,
+    ``query_tags``, the interface lookups) force ``dry_run=False`` on the call so they still execute
     against a live ``contextId`` under a dry-run session, per the dry-run contract.
     """
 
@@ -699,8 +699,9 @@ class RuntimeContextClient:
                             mapping_names: Optional[List[str]] = None) -> Any:
         # A schema-cache eviction (a DELETE) — honors dry_run like the other
         # mutations. Parameters are query-string, URL-encoded via the client.
+        # `contextDefinitionDevlName`, not `...Name`: the endpoint answers 400 to the latter.
         from urllib.parse import quote
-        params = [f"contextDefinitionName={quote(context_definition_name)}"]
+        params = [f"contextDefinitionDevlName={quote(context_definition_name)}"]
         if mapping_names:
             params.append(f"contextMappingNames={quote(','.join(mapping_names))}")
         path = f"{ep.CONTEXT_RUNTIME_SCHEMA_CLEAR}?{'&'.join(params)}"

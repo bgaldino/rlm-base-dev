@@ -22,7 +22,7 @@ metadata:
 # Collections — Plans, Promises, Dunning, Disputes and Write-offs
 
 <!-- BEGIN GENERATED: needs -->
-**Needs:** To read and plan: these skill files. To run every step: the `sf` CLI or Python, and the repository files a step names (plugin or clone). Paths outside this folder: <https://github.com/bgaldino/rlm-base-dev/tree/main/> (the current release line).
+**Needs:** To read and plan: these skill files. To run every step: the `sf` CLI or Python, and the repository files a step names (plugin or clone). Other paths: from the plugin's or clone's root, else <https://github.com/bgaldino/rlm-base-dev/tree/main/>.
 <!-- END GENERATED: needs -->
 
 Use this skill when the work is about collecting what invoices are owed: opening a plan, adding

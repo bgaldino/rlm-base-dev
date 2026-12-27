@@ -334,7 +334,12 @@ none of the step's other settings. A top-level step that sets `options`, `ignore
 therefore refused before any org is created or contacted: `run` and `resume` exit with `20`, and the TUI shows
 a failed run with the same message. Put the step in a flow of its own that sets them, and run that flow from
 the top level, as `purge_recycle_bin` does. CumulusCI ignores `ignore_failure` on a flow step, so set that one
-on task steps only.
+on task steps only. The refusal goes by the key, not its value: `ignore_failure: false` or an empty `options:`
+is refused too.
+
+`run` reads the steps in `cumulusci.yml` and selects the scenarios before it creates the run folder, so after an
+error there you can fix it and start again with the same `--run-id`. A wrong value inside a scenario
+(`org_shape`, `days`, `flag_overrides`) is found later: if `.harness/runs/<run_id>/` exists, use a new id.
 
 On each successful step, it writes `checkpoint.json`:
 

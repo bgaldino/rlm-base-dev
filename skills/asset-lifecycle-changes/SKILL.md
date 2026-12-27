@@ -22,7 +22,7 @@ metadata:
 # Asset Lifecycle Changes — Amend, Swap, Cancel, Renew
 
 <!-- BEGIN GENERATED: needs -->
-**Needs:** To read and plan: these skill files. To run every step: the `sf` CLI or Python, and the repository files a step names (plugin or clone). Paths outside this folder: <https://github.com/bgaldino/rlm-base-dev/tree/main/> (the current release line).
+**Needs:** To read and plan: these skill files. To run every step: the `sf` CLI or Python, and the repository files a step names (plugin or clone). Other paths: from the plugin's or clone's root, else <https://github.com/bgaldino/rlm-base-dev/tree/main/>.
 <!-- END GENERATED: needs -->
 
 Use this skill when a model has to survive after the sale: a customer adds locations,
@@ -165,20 +165,10 @@ group allows one plan. A swap of the component asset is refused (Quick Rule 3); 
 pick one in the plan and measure it.
 
 **"The customer will renew fewer seats than they have; quote the amendment on the deal we already opened."**
-A renewal proposes the asset's own quantity, and the standard Amend creates its own quote with no choice of
-opportunity. The repo's opt-in `asset_lifecycle_actions` flag ships actions for both: a Renewal Quantity on the asset (it
-applies again at the next renewal until cleared), Amend Assets on an opportunity, and Add Filtered Assets on a quote
-[Measured: 2026-11-30, 264, ent-sb0 scratch build] (what each does, and builds without the flag: `cancel-swap-and-linking.md` →
-Opt-in actions).
+The repo's opt-in actions cover both: [cancel-swap-and-linking.md](references/cancel-swap-and-linking.md#example-renew-fewer-seats-amend-on-an-open-deal).
 
-**"Renew at each lot's current price plus N%, and raise support by N% too."** Put the price
-revision policy and `UnitPriceUplift` on the new-sale Term Defined lines; lots added by
-amendment inherit them. Renew the root with a start and an end date, so each lot renews at its own price
-plus the uplift (Quick Rule 4). Evergreen support isn't uplifted by the renewal: after it
-activates, amend the root dated on the renewal start and set the support lines' new
-`UnitPrice` with configuration `Force` (Quick Rules 3 and 5). Report the renewal total from
-`GrandTotal`, and a combined total by adding the support change yourself: no single record
-holds both.
+**"Renew at each lot's current price plus N%, and raise support by N% too."** The worked steps:
+[prices-renewals-credits.md](references/prices-renewals-credits.md#example-renew-at-each-lots-price-with-an-uplift).
 
 ## Validation Checks
 
@@ -198,7 +188,7 @@ holds both.
   `Asset.LifecycleEndDate`, so wait on that (a Term Defined asset also gets a new state period for the renewal term, Quick Rule 5); give up after about 5 minutes and treat that as a failure), then the *Asset Action Source Entries V2*
   decision table to finish refreshing (up to about 10 minutes; [the wait rule](../decision-tables/SKILL.md#wait-for-fresh-tables-before-pricing))
   before the next change. Record the `AssetStatePeriod` and `AssetAction` counts for the asset (for a bundle, list the root and each component asset in the `IN (...)` below and compare per asset) first:
-  `sf data query -q "SELECT AssetId, StartDate, EndDate, Quantity, Amount, Mrr FROM AssetStatePeriod WHERE AssetId IN ('<asset>') ORDER BY AssetId, StartDate" --target-org <sf_alias_or_username>`
+  `sf data query -q "SELECT AssetId, StartDate, EndDate, Quantity, Mrr FROM AssetStatePeriod WHERE AssetId IN ('<asset>') ORDER BY AssetId, StartDate" --target-org <sf_alias_or_username>`
   and the same command with `SELECT AssetId, Type, CategoryEnum, QuantityChange, Amount, ActionDate FROM AssetAction WHERE AssetId IN ('<asset>') ORDER BY AssetId, ActionDate`;
   for a renewal also record `SELECT Id, LifecycleEndDate FROM Asset WHERE Id IN ('<asset>')` and expect a later date: the
   date part of the `renewEndDate` passed to `initiateRenewal` (optional; sent as a datetime, together with `renewStartDate`), or without one the

@@ -13,6 +13,7 @@ the 264 Help snapshot it is grounded in.
 | [Tax](#revenue-standard-tax-engine) | Revenue Standard tax engine extension | `unpackaged/pre/4_tax/`, 264 Help snapshot |
 | [Payments](#payment-gateways) | Payment gateway, merchant account, payment method | `datasets/sfdmu/qb/en-US/qb-billing/README.md`, demo script |
 | [Billing Forecast and Lockbox](#billing-forecast-console-and-lockbox) | Forecast Console (Data 360), Lockbox reconciliation (Data 360 is inferred from its Data Cloud Architect permission-set requirement) | 264 Help and release-note snapshots |
+| [Fulfillment](#time-aware-fulfillment) | Time-awareness in Dynamic Revenue Orchestrator (a Setup toggle; once on, it can't be turned off) | 264 Help snapshot |
 
 ## Approvals: delegation, Slack, and the Approval Agent
 
@@ -100,3 +101,31 @@ A default build does not provision Data 360; the opt-in `ent-datacloud` org shap
 (`orgs/README.md`), but nothing configures the Billing bundles. `ent-datacloud` is not a full-build
 shape: it lacks `agentPlatformSettings`, `industriesSettings` and `omniStudioSettings`
 (`orgs/README.md`).
+
+## Time-aware fulfillment
+
+The build turns on Dynamic Revenue Orchestrator (`dro: true` in `cumulusci.yml`) but leaves its
+time-awareness off, which is also the platform's default. Help says to turn it on in Setup, under
+Dynamic Revenue Orchestrator Settings, and that you can't turn it off again
+([Help](../salesforce/264/help/articles/ind.dro_time_aware_fulfillment_enable.htm.md)). The repository
+contains no setting or metadata for it.
+
+With it off, don't promise these on a default build:
+
+- **Backdated and future-dated amendments, renewals and cancellations.** Help says such a change can
+  get the wrong fulfillment action without time-awareness, for example Add instead of Amend
+  ([Help](../salesforce/264/help/articles/ind.dro_considerations_for_backdated_changes_in_dynamic_revenue_orchestrator.htm.md)).
+- **Ramp deals fulfilled period by period.** Ramp orders and their amendments are still fulfilled, but
+  the fulfillment asset keeps no separate state period for each segment
+  ([Help](../salesforce/264/help/articles/ind.dro_ramp_deal_decomposition.htm.md)). Help describes later
+  periods waiting for earlier ones on a time-aware order
+  ([Help](../salesforce/264/help/articles/ind.dro_time_aware_plan_sequence.htm.md)); the ramp article
+  states that sequencing without the condition, so test it before you rely on it.
+- **Staged assetization of ramp segments.** Help says it is supported only for time-aware fulfillment
+  assets ([Help](../salesforce/264/help/articles/ind.dro_time_aware_fulfillment_enable.htm.md)).
+
+To use them, try time-awareness first in an org you can discard. In an org that already has
+fulfillment assets, Help says to add the missing state periods for assets that changed over time
+before you turn it on
+([Help](../salesforce/264/help/articles/ind.dro_time_aware_fulfillment_migration.htm.md)), and to update
+orchestration plans that were designed for time-agnostic data.

@@ -19,8 +19,8 @@ step is not traced. A frequency that matches the pricing term (Monthly on a Mont
 Annual model) needed no billing treatment on the line, in an org where every treatment had
 Change Billing Frequency selected [Measured: M2]; item 3 gives the traced rule for when a
 treatment is required. The repo's data-plan README reports that with the flag off on the
-product's treatments a line whose frequency differs from the pricing term can't be created
-by any route [Repo: `datasets/sfdmu/qb/en-US/qb-billing/README.md`].
+product's treatments a Term Defined line whose frequency differs from the pricing term
+can't be created by any route [Repo: `datasets/sfdmu/qb/en-US/qb-billing/README.md`].
 
 ## Quick Rule 3 in full
 

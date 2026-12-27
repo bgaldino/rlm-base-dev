@@ -14,7 +14,7 @@ This plan is executed as **step 1** of the `prepare_constraints` flow (when `con
 |------|---------------------------------------------|------------------------------------------------------|
 | 1    | `insert_qb_transactionprocessingtypes_data` | Runs this SFDMU plan (single pass, Upsert)           |
 | 2    | `deploy_post_constraints`                   | Deploys constraint metadata                          |
-| 3    | `assign_permission_sets`                    | Assigns constraint permission sets (TSO + ProcPlans) |
+| 3    | `assign_permission_sets`                    | Assigns the `RLM_Constraints` permission set         |
 | 4    | `apply_context_constraint_engine_node_status` | Applies constraint engine node status              |
 
 ### Task Definition

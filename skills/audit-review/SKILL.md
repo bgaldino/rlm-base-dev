@@ -15,7 +15,7 @@ metadata:
 # Audit Review — PR Review-Response & Completeness-Sweep Playbook
 
 <!-- BEGIN GENERATED: needs -->
-**Needs:** To read and plan: the `sf` CLI or Python, and the repository files a step names (plugin or clone). To run every step: a full clone with the build toolchain (the `toolchain` skill). Paths outside this folder: <https://github.com/bgaldino/rlm-base-dev/tree/main/> (the current release line).
+**Needs:** To read and plan: the `sf` CLI or Python, and the repository files a step names (plugin or clone). To run every step: a full clone with the build toolchain (the `toolchain` skill). Other paths: from the plugin's or clone's root, else <https://github.com/bgaldino/rlm-base-dev/tree/main/>.
 <!-- END GENERATED: needs -->
 
 > How to process automated PR reviews (Codex, Copilot) and run the deep
@@ -46,7 +46,7 @@ metadata:
 6. **Reply in-thread, react, and resolve.** Document the resolution (and the commit SHA)
    on each thread; 👍 valid comments; then **resolve the thread** (GraphQL — REST can't).
    **Every review round ends with zero unresolved threads** — that is the audit trail.
-   See `AGENTS.md` "Responding to Automated PR Reviews" for the canonical command set.
+   Commands: [merge and review procedures](references/merge-and-review-procedures.md#responding-to-automated-pr-reviews).
    **Tooling:** `python scripts/ai/pr_review.py` (`status` / `handle` / `verify`) automates the
    reply + 👍 + resolve + paginated 0-unresolved check; the `/pr-review <pr>` Claude command drives
    the full round with it. Both default to the current repo (`--repo owner/name` to override).
@@ -154,18 +154,8 @@ Without `scripts/ai/pr_review.py`, read the reply, 👍, paginated thread query 
 > artifact naming that keeps two reviewers' reports distinct):
 > [`external-review-briefing.md`](references/external-review-briefing.md).
 
-For a branch-wide audit, fan out rather than read serially — parallelize the work
-across multiple agents (use whatever multi-agent / parallel-task capability your
-tool provides; serial reading also works, just slower):
-**find → dedup vs seen → adversarially verify (multiple skeptics / diverse lenses) →
-synthesize.** Patterns that paid off here:
-
-- **Adversarial verify:** spawn skeptics that try to *refute* each finding; keep only
-  what survives. Catches plausible-but-wrong bot findings and your own.
-- **Classify regression vs pre-existing:** diff the change range (e.g.
-  `<baseline>..HEAD`) to decide *fix-now* (regression introduced by this work) vs
-  *defer* (pre-existing / out of scope). Use `git blame`/`git log -S`.
-- **Completeness critic:** a final pass asking "what class did we not sweep?"
+For a branch-wide audit, fan out rather than read serially (find → dedup → verify → synthesize): the shape and three
+patterns that paid off are in [the same file](references/external-review-briefing.md#fan-out-for-a-branch-wide-audit).
 
 ## Examples
 
@@ -218,7 +208,7 @@ if you change the script.
 
 **The Step 1 overlap method has a blind spot — run this step before trusting it.**
 When the branch has been **rebased onto (or merged with) main's tip**,
-`git merge-base main HEAD` *equals* main's tip, so "files changed on main since the
+`git merge-base origin/main HEAD` *equals* main's tip, so "files changed on main since the
 merge-base" is **empty** and the Step 1 intersection finds nothing — even though the
 branch's own commits may have **reverted main content the branch inherited**. A clean
 Step 1 result here means "no concurrent main-side changes," **not** "no regression."
@@ -228,8 +218,8 @@ Catch it by diffing the branch against main directly and ranking by **deletions*
 (removed ≫ added is the revert signature):
 
 ```bash
-# Files the branch changed vs main, ranked by lines REMOVED from main.
-# A removal-dominated file (especially one unrelated to the feature) is a revert suspect.
+git fetch origin   # every step compares with origin/main, never a local main
+# Files the branch changed, most lines removed first; one unrelated to the feature is a suspect.
 git diff --numstat origin/main HEAD | sort -k2 -rn \
   | awk '{printf "%-70s +%-5s -%-5s\n", $3, $1, $2}' | head -25
 
@@ -256,14 +246,14 @@ feature work, so judge by content, not line count alone.
 ### Step 1 — Find the overlap
 
 ```bash
-# Files changed on the feature branch since it diverged from main
-git diff --name-only main...HEAD > /tmp/branch_files.txt
+# Files the branch changed since it diverged
+git diff --name-only origin/main...HEAD > /tmp/branch_files.txt
 
-# Files changed on main since the branch diverged
-MERGE_BASE=$(git merge-base main HEAD)
-git diff --name-only "$MERGE_BASE" main > /tmp/main_files.txt
+# Files main changed since then
+MERGE_BASE=$(git merge-base origin/main HEAD)
+git diff --name-only "$MERGE_BASE" origin/main > /tmp/main_files.txt
 
-# Intersection — files touched on BOTH sides
+# Files touched on both sides
 comm -12 <(sort /tmp/branch_files.txt) <(sort /tmp/main_files.txt)
 ```
 
@@ -271,9 +261,9 @@ comm -12 <(sort /tmp/branch_files.txt) <(sort /tmp/main_files.txt)
 
 For every file in the intersection:
 
-1. `git log --oneline "$MERGE_BASE"..main -- <file>` — what changed on main?
+1. `git log --oneline "$MERGE_BASE"..origin/main -- <file>` — what changed on main?
 2. `git log --oneline "$MERGE_BASE"..HEAD -- <file>` — what changed on the branch?
-3. `git diff main HEAD -- <file>` — what does the merge resolution need to do?
+3. `git diff origin/main HEAD -- <file>` — what does the merge resolution need to do?
 
 Classify each as:
 - **Branch wins** — branch change is a superset or intentional update; main's change is already absorbed.
@@ -289,14 +279,13 @@ Classify each as:
 | `tasks/` | Bug fixes on main regressed by branch's older task version |
 | `unpackaged/post_ux/` | Auto-generated; any manual edit on either side is wrong — run `assemble_and_deploy_ux` post-merge |
 | `docs/` + `skills/` | Doc-consistency changes on main (task renames, flag table updates) lost if branch has older versions |
-| `orgs/` | Scratch def pins; branch may carry a stale instance pin (see feedback_scratch_org_instance) |
+| `orgs/` | Scratch def pins; branch may carry a stale instance pin (`orgs/README.md` lists the pinned shapes) |
 
 ### Step 4 — For each "main wins" file
 
 ```bash
-# Cherry-pick the main-side change onto the branch
-git checkout main -- <file>       # take main's version wholesale, OR
-git diff main HEAD -- <file>      # review and merge selectively
+git checkout origin/main -- <file>   # take main's version wholesale, OR
+git diff origin/main HEAD -- <file>  # review and merge selectively
 ```
 
 Then re-run `python scripts/validate_sfdmu_v5_datasets.py` (for data plan

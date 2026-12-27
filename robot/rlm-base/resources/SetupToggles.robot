@@ -182,7 +182,7 @@ _Handle Change Password If Needed
     ...    login. When that happens, frontdoor (sf org open --url-only) redirects to
     ...    "Change Your Password" instead of the requested Setup page, so every toggle
     ...    lookup fails on the wrong page. The set_scratch_org_password CCI task
-    ...    (prepare_core step 1) normally clears the flag before any UI step; this
+    ...    (prepare_core step 2) normally clears the flag before any UI step; this
     ...    keyword completes the reset in-browser if the page is still reached, then
     ...    returns to the target Setup URL.
     [Arguments]    ${setup_path}    ${url}=${EMPTY}

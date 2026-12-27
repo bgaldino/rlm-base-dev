@@ -117,7 +117,7 @@ import os
 import re
 import sys
 
-REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+REPO_ROOT = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
 
 # Lines a wrapped citation may span. Widening this only moves the boundary, so it is
 # the per-site assertion below — not this number — that makes an escaped citation

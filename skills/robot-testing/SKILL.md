@@ -16,7 +16,7 @@ metadata:
 # Robot Framework Testing
 
 <!-- BEGIN GENERATED: needs -->
-**Needs:** To read and plan: these skill files. To run every step: a full clone with the build toolchain (the `toolchain` skill). Paths outside this folder: <https://github.com/bgaldino/rlm-base-dev/tree/main/> (the current release line).
+**Needs:** To read and plan: these skill files. To run every step: a full clone with the build toolchain (the `toolchain` skill). Other paths: from the plugin's or clone's root, else <https://github.com/bgaldino/rlm-base-dev/tree/main/>.
 <!-- END GENERATED: needs -->
 
 Use this skill when writing, modifying, or debugging Robot Framework tests.
@@ -114,7 +114,7 @@ org, state that explicitly and mark the change **unverified** (PR label
 
 | Robot File | Flow | Prerequisite |
 |-----------|------|-------------|
-| `quote_to_order` | Full Reset→Opp→Quote→Products→**Configure bundle**→Order→Assets→**Renewal Opp**, then **Generate Renewal Quote** on that renewal Opportunity | `prepare_rlm_org` with `qb=true` |
+| `quote_to_order` | Full Reset→Opp→Quote→Products→**Configure bundle**→Order→Assets→**Renewal Opp**, then **Generate Renewal Quote** on that renewal Opportunity | `prepare_rlm_org`, default flags |
 | `setup_quote` | Part 1: Reset→Opp→Quote | Same |
 | `order_from_quote` | Part 2: Products→Order→Assets | A Quote must exist |
 | `reset_account` | Reset Account via QuickAction | An account must exist |
@@ -179,7 +179,7 @@ assignment). A sandboxed agent also needs `toolchain/references/sandboxed-agents
   it is never verification of a behavioral change (see **Verification**).
 - `python scripts/ai/check_robot_session_urls.py <results dir>` exits 0 on the Robot results of a
   live run (no session URL in `output.xml` or `log.html`). Name the folder: only then does an empty one fail.
-- `python -m pytest -q tests/test_validate_setup_chrome.py` passes, and `cci task run validate_setup`
+- `python tests/test_validate_setup_chrome.py` passes, and `cci task run validate_setup`
   (no org) reports the Chrome and driver pair.
 - Review: no `//` in Robot JavaScript, no authenticated URL in a variable or argument, and a
   new browser-open keyword calls `Allow Synthetic Shadow Element References`.

@@ -10,7 +10,7 @@ metadata:
   area: configuration
   title: "Decision Tables"
   router: "Inspect/author/manage, refresh, diagnose, or verify decision tables"
-  version: "2.1.2"
+  version: "2.1.3"
   writes_org: "true"
   min_door: "knowledge"
   full_doors: "build"
@@ -19,7 +19,7 @@ metadata:
 # Decision Tables — Manage, Refresh and Verify
 
 <!-- BEGIN GENERATED: needs -->
-**Needs:** To read and plan: these skill files. To run every step: a full clone with the build toolchain (the `toolchain` skill). Paths outside this folder: <https://github.com/bgaldino/rlm-base-dev/tree/main/> (the current release line).
+**Needs:** To read and plan: these skill files. To run every step: a full clone with the build toolchain (the `toolchain` skill). Other paths: from the plugin's or clone's root, else <https://github.com/bgaldino/rlm-base-dev/tree/main/>.
 <!-- END GENERATED: needs -->
 
 Decision tables are materialised lookups. A refresh reads their source objects and

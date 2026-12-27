@@ -28,11 +28,12 @@ Every product is keyed on `Product2.StockKeepingUnit`, so set it on any product 
 | Opportunity | Direct insert mirroring `RLM_QuickQuote` field-for-field | That flow is a **screen** flow, so Apex cannot invoke it — but every automation it relies on is record-triggered, so the same insert fires the same behaviour (including account-currency defaulting) |
 | Quote + line | `POST /connect/rev/sales-transaction/actions/place` (Place Sales Transaction) with an object graph | Direct `QuoteLineItem` DML for a TermDefined product must set `BillingFrequency` itself (the platform requires it), and a frequency that differs from the term unit is refused unless the line's BillingTreatment is Active with `CanChangeBillingFrequency = true` ([billing-setup](../../billing-setup/SKILL.md) item 3); Place creates and prices the line and its derived children in one call, and the same treatment rule applies on either route. DML with a matching frequency was not tested here |
 | Order | `createOrdersFromQuote` invocable | Same call the Create Order quick action runs via `RLM_CreateOrdersFromQuote` |
-| Activation | Draft → Activated status transition | v67.0 exposes **no** Connect resource for order activation |
+| Activation | Draft → Activated status transition | The 264 developer guide documents **no** Connect resource for order activation |
 
-### ⛔ Endpoints that are gone in v67.0
+### ⛔ Endpoints that are gone
 
-Older Postman collections still list these; they return `NOT_FOUND`:
+Older Postman collections still list these; they return `NOT_FOUND` to GET and POST at v68.0
+[Measured: 2026-12-27, 264, scratch], as they did at v67.0:
 
 - `/commerce/sales-transactions/actions/place`
 - `/commerce/quotes/actions/create-order`
