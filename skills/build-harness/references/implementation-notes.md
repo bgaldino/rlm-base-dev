@@ -76,7 +76,7 @@ terminal then reaches the harness alone, and `_stop_command` passes it on: one S
   the cleanup short, and one raised at the wrong moment could end the harness before the stop. So `run_command_stream` holds
   every stop signal for as long as the command runs (`interrupts_held`), looks at them in its loop, and raises
   KeyboardInterrupt once the command is gone.
-- **Every stop ends in `_stop_command`.** `raise_on_stop_signals` turns SIGTERM and SIGHUP into the
+- **Every stop ends in `_stop_command`.** `raise_on_stop_signals` turns SIGTERM, SIGHUP and SIGQUIT into the
   KeyboardInterrupt that Ctrl-C raises, except a SIGHUP that `nohup` ignores. The TUI's build runs in a daemon
   thread that would end with the process, so `tui/__main__.py` stops it and waits, however the app ended.
 

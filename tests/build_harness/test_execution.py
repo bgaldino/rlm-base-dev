@@ -288,7 +288,7 @@ def test_an_interrupt_while_the_command_starts_does_not_leave_it_running(tmp_pat
     assert started[0].returncode is not None
 
 
-@pytest.mark.parametrize("stop", ["INT", "TERM", "HUP"])
+@pytest.mark.parametrize("stop", ["INT", "TERM", "HUP", "QUIT"])
 @pytest.mark.parametrize("sigint_ignored", [False, True])
 def test_a_signal_to_the_harness_alone_is_passed_on(tmp_path, load, stop, sigint_ignored) -> None:
     """``kill <harness pid>``: nothing told the command. SIGINT is ignored when a script starts the harness with ``&``."""
@@ -303,6 +303,7 @@ def test_a_signal_to_the_harness_alone_is_passed_on(tmp_path, load, stop, sigint
     def dispositions() -> None:
         signal.signal(signal.SIGINT, signal.SIG_IGN if sigint_ignored else signal.SIG_DFL)
         signal.signal(signal.SIGHUP, signal.SIG_DFL)
+        signal.signal(signal.SIGQUIT, signal.SIG_DFL)
 
     process = subprocess.Popen([sys.executable, "-c", harness], cwd=Path(__file__).resolve().parents[2],
                                stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, preexec_fn=dispositions)

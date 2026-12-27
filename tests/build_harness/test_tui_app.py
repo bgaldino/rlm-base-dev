@@ -246,7 +246,7 @@ def test_the_terminal_says_when_the_org_was_not_deleted(monkeypatch, capsys, why
     assert ("'demo' was NOT deleted" in capsys.readouterr().err) == (why != "deleted")
 
 
-@pytest.mark.parametrize("stop", ["quit", signal.SIGTERM, signal.SIGHUP])
+@pytest.mark.parametrize("stop", ["quit", signal.SIGTERM, signal.SIGHUP, signal.SIGQUIT])
 def test_the_program_does_not_end_before_the_running_step_has(monkeypatch, capsys, stop) -> None:
     """Ctrl+Q, a kill or a closed terminal: the build is a daemon thread and would end with the program."""
     ran: list[list[str]] = []
@@ -269,7 +269,7 @@ def test_the_program_does_not_end_before_the_running_step_has(monkeypatch, capsy
         impatient.start()  # a second one, during the wait
 
     monkeypatch.setattr(app.BuildManagerApp, "run", run)
-    stops = (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)
+    stops = (signal.SIGINT, signal.SIGTERM, signal.SIGHUP, signal.SIGQUIT)
     previous = {number: signal.signal(number, signal.SIG_DFL) for number in stops}
     try:
         assert entry.main() == 0

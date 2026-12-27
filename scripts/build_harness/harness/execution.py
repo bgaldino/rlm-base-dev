@@ -36,11 +36,11 @@ GROUP_EXIT_GRACE_SECONDS = 2.0
 # How long to wait for a killed command. Only a process stuck in the kernel takes longer.
 KILL_WAIT_SECONDS = 5.0
 
-_STOP_SIGNALS = (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)
+_STOP_SIGNALS = (signal.SIGINT, signal.SIGTERM, signal.SIGHUP, signal.SIGQUIT)
 
 
 def raise_on_stop_signals() -> None:
-    """Make a ``kill`` and a closing terminal raise KeyboardInterrupt, as Ctrl-C does.
+    """Make a ``kill``, a closing terminal and Ctrl-\\ raise KeyboardInterrupt, as Ctrl-C does.
 
     By default they end Python at once, and the running command would go on alone: a data load
     would keep the org's token in a tracked export.json. For a program's own start-up only: it

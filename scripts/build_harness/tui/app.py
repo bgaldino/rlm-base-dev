@@ -855,7 +855,7 @@ class BuildManagerApp(App[None]):
         # A kill or a closed terminal quits the app, and __main__ then stops the build. An ignored
         # SIGHUP is nohup, which asks to outlive the terminal.
         loop = asyncio.get_running_loop()
-        for stop_signal in (signal.SIGTERM, signal.SIGHUP):
+        for stop_signal in (signal.SIGTERM, signal.SIGHUP, signal.SIGQUIT):
             if signal.getsignal(stop_signal) != signal.SIG_IGN:
                 loop.add_signal_handler(stop_signal, self.exit)
         self.settings = _load_tui_settings()

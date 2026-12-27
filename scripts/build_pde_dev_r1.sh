@@ -150,7 +150,7 @@ fi
 rc=130
 finish() {
   # Nothing may cut the revert short: not a second Ctrl-C, not a closed terminal.
-  trap '' INT TERM HUP PIPE
+  trap '' INT TERM HUP QUIT PIPE
   local reverted=true
   if [[ "$CLEAN_BUILD_ARTIFACTS" == "true" ]]; then
     # Unstages too: git checkout alone would restore a staged change from the index.
@@ -201,7 +201,7 @@ interrupt_harness() {
   stopping=true
   log "Stopping the harness; waiting for the running step to clean up."
 }
-trap interrupt_harness INT TERM HUP
+trap interrupt_harness INT TERM HUP QUIT
 
 log "Harness ${MODE}: profile ${SCENARIO}, run ${RUN_ID}. Log: .harness/runs/${RUN_ID}/scenarios/${SCENARIO}/scenario.log"
 if [[ "$SCENARIO" == "pde" ]]; then
@@ -215,7 +215,7 @@ set +m
 # bash 3.2 loses a signal sent to a process it has only just started. Until
 # harness_pid is set the handler only notes the signal, and it is passed on below.
 # The pause ignores Ctrl-C, which would otherwise end it, and the script with it.
-(trap '' INT TERM HUP; sleep 0.2) || true
+(trap '' INT TERM HUP QUIT; sleep 0.2) || true
 harness_pid=$!
 if [[ "$stopping" == "true" ]]; then kill -INT -- "-${harness_pid}" 2>/dev/null || true; fi
 # A signal ends wait early, so wait again until the harness is gone.
