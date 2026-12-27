@@ -97,7 +97,7 @@ def sigint():
 
 def _interrupt_once_ready(line: str) -> None:
     if line == "ready":
-        raise KeyboardInterrupt
+        signal.raise_signal(signal.SIGINT)
 
 
 # A step that notes every interrupt it hears and, stopped, takes a moment to put its file back.
@@ -157,9 +157,10 @@ def test_more_interrupts_neither_cut_the_cleanup_short_nor_reach_the_command(tmp
     repeats = [Timer(0.05 * n, signal.raise_signal, [signal.SIGINT]) for n in range(1, 9)]
 
     def interrupt(line: str) -> None:
-        for timer in repeats:
-            timer.start()
-        raise KeyboardInterrupt
+        if line == "ready":
+            for timer in repeats:
+                timer.start()
+            signal.raise_signal(signal.SIGINT)
 
     with pytest.raises(KeyboardInterrupt):
         run_command_stream(command, cwd=tmp_path, on_line=interrupt)
@@ -189,10 +190,55 @@ def test_a_closing_terminal_interrupts_the_command_only_once(tmp_path, load, sig
         Timer(0.2, signal.raise_signal, [signal.SIGINT]).start()
         raise OSError(5, "Input/output error")
 
-    with pytest.raises(OSError):
+    with pytest.raises(KeyboardInterrupt):  # a stopped run, not a failed one
         run_command_stream(command, cwd=tmp_path, on_line=closed)
     assert plan.read_text(encoding="utf-8") == "clean"
     assert heard() == 1
+
+
+def test_two_signals_at_the_same_moment_still_stop_the_command(tmp_path, load, sigint) -> None:
+    """Python would raise for one, and for the other at the next line: in the middle of the stop."""
+    command, plan, heard = load
+    previous = signal.signal(signal.SIGTERM, signal.default_int_handler)
+
+    def both(line: str) -> None:
+        if line == "ready":
+            signal.pthread_sigmask(signal.SIG_BLOCK, [signal.SIGINT, signal.SIGTERM])
+            os.kill(os.getpid(), signal.SIGINT)
+            os.kill(os.getpid(), signal.SIGTERM)
+            signal.pthread_sigmask(signal.SIG_UNBLOCK, [signal.SIGINT, signal.SIGTERM])
+
+    try:
+        with pytest.raises(KeyboardInterrupt):
+            run_command_stream(command, cwd=tmp_path, on_line=both)
+        assert signal.getsignal(signal.SIGTERM) is signal.default_int_handler
+    finally:
+        signal.signal(signal.SIGTERM, previous)
+    assert plan.read_text(encoding="utf-8") == "clean"
+    assert heard() == 1
+
+
+def test_a_process_that_keeps_the_output_open_does_not_hold_up_the_stop(tmp_path, sigint) -> None:
+    """It has a session of its own, so the stop does not reach it, and it still has the command's output."""
+    script = (
+        "import subprocess, sys, time\n"
+        "child = subprocess.Popen(['sleep', '20'], start_new_session=True)\n"
+        "print(child.pid, flush=True); time.sleep(30)\n"
+    )
+    pids = []
+    stop_event = Event()
+
+    def on_line(line: str) -> None:
+        if line.isdigit():
+            pids.append(int(line))
+            stop_event.set()
+
+    started = time.monotonic()
+    try:
+        run_command_stream([sys.executable, "-c", script], cwd=tmp_path, stop_event=stop_event, on_line=on_line)
+        assert time.monotonic() - started < 15
+    finally:
+        os.kill(pids[0], signal.SIGKILL)
 
 
 @pytest.mark.parametrize("ignores", [False, True])
@@ -219,7 +265,7 @@ def test_a_stop_leaves_no_process_the_command_started(tmp_path, monkeypatch, sig
     def interrupt(line: str) -> None:
         if line.isdigit():
             pids.append(int(line))
-            raise KeyboardInterrupt
+            signal.raise_signal(signal.SIGINT)
 
     with pytest.raises(KeyboardInterrupt):
         run_command_stream([sys.executable, "-c", command], cwd=tmp_path, on_line=interrupt)
@@ -388,7 +434,7 @@ def test_a_stop_that_was_not_clean_says_so_and_names_the_file(tmp_path, monkeypa
         if line == "ready":
             stop_event.set()
             if stopped_by == "interrupt":
-                raise KeyboardInterrupt
+                signal.raise_signal(signal.SIGINT)
 
     command = [sys.executable, "-c", _DEAF_LOAD, str(plan)]
     if stopped_by == "event":
@@ -409,6 +455,43 @@ def test_a_stop_reports_a_process_it_could_not_end(tmp_path, monkeypatch) -> Non
     report = execution._stop_and_report(process, ["cci", "flow", "run", "x"], tmp_path)
     assert "STILL RUNNING" in report
     assert "ps -p 4711" in report
+
+
+def test_a_process_that_cannot_be_ended_is_reported_at_once(tmp_path, monkeypatch, load) -> None:
+    """Waiting for its end would hide the report for as long as it is true."""
+    command, _plan, _heard = load
+    monkeypatch.setattr(execution, "_stop_command", lambda _process: False)
+    stop_event = Event()
+    lines = []
+
+    def on_line(line: str) -> None:
+        lines.append(line)
+        stop_event.set()
+
+    result = run_command_stream(command, cwd=tmp_path, stop_event=stop_event, on_line=on_line)
+    pid = int(result["stop_warning"].split("process ")[1].split(",")[0])
+    try:
+        assert not _gone(pid)
+        assert "STILL RUNNING" in "\n".join(lines)
+        assert result["exit_code"] != 0
+    finally:
+        os.kill(pid, signal.SIGKILL)
+
+
+def test_the_whole_report_is_in_the_log_when_the_terminal_is_gone(tmp_path, monkeypatch, sigint) -> None:
+    monkeypatch.setattr("scripts.build_harness.harness.execution.INTERRUPT_GRACE_SECONDS", 0.5)
+    plan = tmp_path / "datasets" / "sfdmu" / "qb" / "export.json"
+    plan.parent.mkdir(parents=True)
+
+    def closed(*_args, **_kwargs) -> None:
+        raise OSError(5, "Input/output error")
+
+    monkeypatch.setattr("builtins.print", closed)
+    with pytest.raises(OSError):
+        run_command(tmp_path, [sys.executable, "-c", _DEAF_LOAD, str(plan)], tmp_path / "scenario.log")
+    log = (tmp_path / "scenario.log").read_text(encoding="utf-8")
+    assert "THE STEP DID NOT STOP" in log
+    assert f"  {plan}\n" in log.split("DO NOT COMMIT")[1]
 
 
 def test_a_clean_stop_reports_nothing(tmp_path, load) -> None:
@@ -432,8 +515,9 @@ def test_a_command_that_does_not_stop_is_killed_with_what_it_started(tmp_path, m
     pids = []
 
     def interrupt(line: str) -> None:
-        pids.append(int(line))
-        raise KeyboardInterrupt
+        if line.isdigit():
+            pids.append(int(line))
+            signal.raise_signal(signal.SIGINT)
 
     started = time.monotonic()
     with pytest.raises(KeyboardInterrupt):

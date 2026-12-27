@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import os
 import signal
+import subprocess
 import sys
 import time
 from threading import Event, Thread, Timer
@@ -196,15 +197,22 @@ def test_stop_build_says_that_it_is_stopping_and_how_it_ended(monkeypatch, warni
     assert ("NOT CLEANLY" in banner) == bool(warning)
 
 
-def test_quitting_again_during_the_wait_says_that_the_org_was_kept(monkeypatch, capsys) -> None:
+@pytest.mark.parametrize("why", ["quit again", "the build ended first", "the delete failed", "deleted"])
+def test_the_terminal_says_when_the_org_was_not_deleted(monkeypatch, capsys, why) -> None:
     ran: list[list[str]] = []
 
     def run(manager: app.BuildManagerApp) -> None:
         async def scenario() -> None:
             async with manager.run_test() as pilot:
                 ran.append(_building(manager, cleanup_seconds=1.5, created_org=True))
+                del manager._delete_scratch_org  # the real one, with its command faked below
+                manager.action_safe_exit()
+                await pilot.pause()
+                if why == "the build ended first":  # while the person was still reading the question
+                    manager._active_org_alias = ""
                 manager.stop_and_exit(delete_org=True)
-                await pilot.press("ctrl+q")
+                if why == "quit again":
+                    await pilot.press("ctrl+q")
                 end = time.monotonic() + 20
                 while manager.is_running and time.monotonic() < end:
                     await asyncio.sleep(0.05)
@@ -212,10 +220,12 @@ def test_quitting_again_during_the_wait_says_that_the_org_was_kept(monkeypatch, 
         asyncio.run(scenario())
 
     monkeypatch.setattr(app.BuildManagerApp, "run", run)
+    monkeypatch.setattr(app.BuildManagerApp, "_run_cci_ui_command", lambda _manager, command, **_kwargs: (
+        subprocess.CompletedProcess(command, 1 if why == "the delete failed" else 0, "", "")))
     monkeypatch.setattr(entry_signals, "raise_on_stop_signals", lambda: None)
     assert entry.main() == 0
     assert ran == [["step cleaned up"]]
-    assert "'demo' was NOT deleted" in capsys.readouterr().err
+    assert ("'demo' was NOT deleted" in capsys.readouterr().err) == (why != "deleted")
 
 
 @pytest.mark.parametrize("stop", ["quit", signal.SIGTERM, signal.SIGHUP])

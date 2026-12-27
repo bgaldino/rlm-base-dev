@@ -850,7 +850,8 @@ class BuildManagerApp(App[None]):
         self._org_created_in_run = False
         self._unexpected_runner_exit_reported = False
         self._exiting = False
-        self.org_not_deleted = ""  # the org the person asked to delete on the way out, until that has run
+        self._exit_org_alias = ""  # the org the exit screen asks about
+        self.org_not_deleted = ""  # that org, when the person chose to delete it, until it is deleted
         self.stop_warning = ""  # what the last stop left behind; "" when it was clean
 
     def on_mount(self) -> None:
@@ -1005,7 +1006,8 @@ class BuildManagerApp(App[None]):
         if self._exiting:
             return
         self._exiting = True
-        self.org_not_deleted = self._active_org_alias if delete_org else ""
+        # Not _active_org_alias: it is cleared if the run ends while the exit screen is open.
+        self.org_not_deleted = self._exit_org_alias if delete_org else ""
         self.request_stop()
         if not self.is_run_active():
             self._finish_exit(delete_org=delete_org)
@@ -1021,7 +1023,6 @@ class BuildManagerApp(App[None]):
 
     def _finish_exit(self, *, delete_org: bool) -> None:
         self._drain_events()  # whether this run created the org may only be known now
-        self.org_not_deleted = ""
         if delete_org and self._active_org_alias and self._org_created_in_run:
             self._delete_scratch_org(self._active_org_alias)
         elif delete_org and self._active_org_alias:
@@ -1040,6 +1041,7 @@ class BuildManagerApp(App[None]):
                 self.exit()
             return
         if self.is_run_active():
+            self._exit_org_alias = self._active_org_alias
             self.push_screen(ExitConfirmScreen())
             return
         self.exit()
@@ -1225,6 +1227,7 @@ class BuildManagerApp(App[None]):
             return
 
         if result.returncode == 0:
+            self._exit_org_alias = self.org_not_deleted = ""
             self.notify(f"Deleted scratch org '{alias}'.")
             return
 
