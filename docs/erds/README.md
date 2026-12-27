@@ -216,7 +216,8 @@ To refresh after a schema change or new release:
 > The 262 baseline was 33 objects with field gaps and 822 ERD-side fields; at 264 the reconciled ERD reads 0 and 50 against a live build, 44 against the committed snapshot (the committed report is the live run made before `--patch`, so it reads 3 and 61, with 8 objects Not Found and 1 Absent as Expected where the reconciled ERD reads 0 and 9; its header says what was applied). The two moved for different reasons, and only one of them is `--patch`: patching adds fields and corrects existing ones but never deletes a field, so it can close org-side gaps (33 → 0) but can never lower the ERD-side count. That fell through deliberate removal — the orphan-cleanup batches, plus the 8 fields retired at the 2026-08-15 refresh and the 11 stubs removed on 2026-11-29 — which is why step 3 exists and why `--patch` is not a substitute for it. Quote the report rather than these numbers if they disagree; `validation-report.md` is generated, this line is not.
 
 `erd-data.json` is composed from the per-domain shards in `docs/erds/data/` (each with a
-provenance stamp; see `scripts/erd/erd_shards.py`). The scripts above write both together;
+provenance stamp that names the release it was last verified against, changed or not; see
+`scripts/erd/erd_shards.py`). The scripts above write both together;
 `python scripts/erd/erd_shards.py check` verifies them. New objects enter with
 `validate_erd_against_org.py --add-objects ... --add-domain ...`, not by hand.
 

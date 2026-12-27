@@ -7,6 +7,11 @@ order). `docs/erds/erd-data.json` is the composed output that `query_erd.py`, `b
 and the tests read; it is committed so those consumers do not change. Writers call `save()`,
 which rewrites the composed file and the shards together. `check()` fails when they disagree.
 
+A shard's stamp names the release and API version it was last verified against, whether or not its
+objects changed. A refresh verifies all of them, so when `metadata` in erd-data.json names another
+release or API version than a stamp does, `save()` updates that stamp, with `lastRefreshedOn` as its
+date, and `check()` fails until that is done.
+
     python scripts/erd/erd_shards.py split    # (re)write shards from erd-data.json
     python scripts/erd/erd_shards.py compose  # (re)write erd-data.json from the shards
     python scripts/erd/erd_shards.py check    # shape + composition + equality, exit 1 on any failure
@@ -29,6 +34,7 @@ DATA_DIR = ERD_DIR / "data"
 META, RELS = "_meta.json", "relationships.json"
 RESERVED = {META, RELS}
 STAMP_KEYS = ("release", "apiVersion", "verifiedOn", "method", "coreSourceValidated")
+RELEASE_KEYS = ("release", "apiVersion")  # what a shard was last verified against; equal in every shard
 
 
 def dumps(data) -> str:
@@ -60,9 +66,15 @@ def default_stamp(meta: dict) -> dict:
     }
 
 
+def release_mismatch(stamp: dict, meta: dict) -> list:
+    """The release keys in which a shard's stamp differs from the composed file's metadata."""
+    return [k for k in RELEASE_KEYS if stamp.get(k) != meta.get(k, "")]
+
+
 def split(erd: dict, old_shards: dict = None, verified: dict = None) -> dict:
     """Return {filename: content}. A shard whose objects changed since `old_shards` gets
-    `verified` (e.g. {"release": "264", "apiVersion": "68.0"}) and today's date in its stamp."""
+    `verified` (e.g. {"release": "264", "apiVersion": "68.0"}) and today's date in its stamp. One
+    whose stamp names another release or API version than the metadata gets the metadata's."""
     old_shards = old_shards or {}
     meta = erd["metadata"]
     out = {META: {"metadata": meta, "objectOrder": list(erd["objects"])},
@@ -73,6 +85,9 @@ def split(erd: dict, old_shards: dict = None, verified: dict = None) -> dict:
     for fname, objs in sorted(groups.items()):
         old = old_shards.get(fname)
         stamp = dict(old["provenance"]) if old else default_stamp(meta)
+        if release_mismatch(stamp, meta):
+            now = default_stamp(meta)
+            stamp.update({k: now[k] for k in (*RELEASE_KEYS, "verifiedOn")})
         if verified and (old is None or old["objects"] != objs):
             stamp.update(verified)
             stamp["verifiedOn"] = date.today().isoformat()
@@ -137,7 +152,11 @@ def shape_problems(shards: dict) -> list:
             out.append(f"{fname}: needs an objects map")
     if out:
         return out
+    meta = shards[META]["metadata"]
     for fname, s in shards.items():
+        if fname not in RESERVED:
+            out += [f"{fname}: stamp has {k} {s['provenance'][k]}, the metadata {meta.get(k)}; "
+                    "run `erd_shards.py split`" for k in release_mismatch(s["provenance"], meta)]
         schema = {META: "erd-meta", RELS: "erd-relationships"}.get(fname, "erd-shard")
         out += [f"{fname}: {p}" for p in erd_schema.validate(s, erd_schema.load(schema), limit=5)]
     return out
