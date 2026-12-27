@@ -24,7 +24,7 @@ metadata:
 
 Use the Salesforce Help portal snapshots at `docs/salesforce/{release}/help/` as the canonical source of truth for product claims about Revenue Cloud — Billing, Pricing, Quoting, Orders, Contracts, Assets, Usage, and the adjacent areas. Every Trailhead module, enablement exercise, internal doc, or SME review response that asserts something about how Revenue Cloud works should ground that assertion against an article in the snapshot before being written or accepted.
 
-For **developer-facing** material — standard object/field reference, Business APIs, Apex, Metadata/Tooling API types, invocable actions, and **Constraint Modeling Language (CML)** — use the companion **Developer Guide snapshot** at `docs/salesforce/{release}/dev-guide/` (the atlas Revenue Management Developer Guide). See [Developer Guide snapshot (site)](#developer-guide-snapshot-site) below. Rule of thumb: **Help = how an admin/seller uses a feature; Dev Guide = the objects, fields, APIs, and CML a developer builds against.**
+For **developer-facing** material — standard object/field reference, Business APIs, Apex, Metadata/Tooling API types, invocable actions, and **Constraint Modeling Language (CML)** — use the companion **Developer Guide snapshot** at `docs/salesforce/{release}/dev-guide/` (the Revenue Management Developer Guide). See [Developer Guide snapshot (site)](#developer-guide-snapshot-site) below. Rule of thumb: **Help = how an admin/seller uses a feature; Dev Guide = the objects, fields, APIs, and CML a developer builds against.**
 
 **Which releases and areas are captured.** Run `PYTHONPATH="<skill_dir>/../.." python -m scripts.doc_snapshot list` to see every preset, and open the corpus's `index.md` for what has actually been captured. On the active release, a Help preset without a floor (`min N` in `list`) hasn't been verified yet, so don't treat its text as current-release content. Pre-GA, an area can keep serving the previous release's text after the new release's pages appear.
 
@@ -34,7 +34,7 @@ For **developer-facing** material — standard object/field reference, Business 
 
 ## Quick Rules
 
-1. **Ground product claims before writing them.** If you're about to assert that a Revenue Cloud feature does X, grep the snapshot for X first. If no matching article appears, look for the area root (`ind.{area}.htm`) and walk its child article list.
+1. **Ground product claims before writing them.** If you're about to assert that a Revenue Cloud feature does X, grep the snapshot for X first. If no matching article appears, find the area's root article in the [area table](references/areas-and-corpora.md#per-area-snapshots) and walk its child article list.
 2. **Article IDs are the stable identifier.** Filenames map 1:1 to Salesforce Help portal article IDs. The URL `https://help.salesforce.com/s/articleView?id=ind.billing.htm&type=5` corresponds to `docs/salesforce/{release}/help/articles/ind.billing.htm.md`.
 3. **Use frontmatter, not body text, for filtering.** `release`, `area`, `parent_article`, and `fetched_at` are machine-readable. Body text is the substantive content, up to the source-attribution note the tool appends to every file it captures (after a `---` rule). That note is boilerplate, not article content: don't quote or ground claims on it, and expect it to match broad greps.
 4. **Re-snapshot when a release ships.** The command is in [`refresh-and-capture.md`](references/refresh-and-capture.md#commands). Re-running is safe: it fetches only articles not yet captured, unless you pass `--mode refresh`.
@@ -47,7 +47,7 @@ For **developer-facing** material — standard object/field reference, Business 
 2. **DO NOT** hand-edit captured article markdown. The capture overwrites all `.md` files in `articles/` on refresh. If an article is wrong or stale, refresh from source. If you need to annotate an article with internal commentary, do it in a sibling note file (e.g., `articles/ind.billing.htm.notes.md`), not in the captured file. **Narrow exception:** a verified glued-link/duplicated-label artifact (see Known limitations below) is a hand-edit, not a refresh, because refreshing re-fetches the identical upstream typo — refreshing does not fix it and would silently undo the hand-edit on the next run. When you make this exception, update the manifest's `body_length` for that article and the affected area's + grand `total_captured_body_chars` to match (`docs/salesforce/{release}/help/manifest.json`), so the stats stay consistent with the file on disk.
 3. **DO NOT** assume an article ID survives a release. `ind.billing_milestone.htm` (260) became `ind.billing_milestone_plans.htm` (262). Always grep titles AND check the current release's manifest before linking.
 4. **DO NOT** confuse SObject field names with Help-portal labels. `ShouldCaptureTaxesAtHeader` is the field name; **"Capture Taxes at Header"** is the user-facing label. Both refer to the same feature. When writing seller-facing content, prefer the label; when writing developer content, prefer the field name; cite both when in doubt.
-5. **DO NOT** trust thin (under ~300 bytes) Data Model articles for object schemas. Those articles are typically image-based ERDs; the `innerText` capture only retrieves the headline sentence. For object schemas, use the `revenue-cloud-data-model` skill instead.
+5. **DO NOT** trust thin (about 500 bytes or less) Data Model articles for object schemas. Those articles are typically image-based ERDs; the `innerText` capture only retrieves the headline sentence. For object schemas, use the `revenue-cloud-data-model` skill instead.
 
 ## Sources and locations
 
@@ -100,19 +100,19 @@ does not have to rediscover it.
 
 ```bash
 # By literal term in body
-grep -rl "Billing Arrangement" docs/salesforce/264/help/articles/
+grep -rl "Billing Arrangement" "<skill_dir>/../../docs/salesforce/264/help/articles/"
 
 # By article title in manifest
 python3 -c "
 import json
-m = json.load(open('docs/salesforce/264/help/manifest.json'))
+m = json.load(open('<skill_dir>/../../docs/salesforce/264/help/manifest.json'))
 for a in m['articles']:
     if 'arrangement' in a['title'].lower():
         print(a['article_id'], '-', a['title'])
 "
 
 # By article ID prefix (all milestone-related)
-ls docs/salesforce/264/help/articles/ind.billing_milestone*.htm.md
+ls "<skill_dir>/../../docs/salesforce/264/help/articles/"ind.billing_milestone*.htm.md
 ```
 
 ### Reading an article cleanly (skip frontmatter)
@@ -120,7 +120,7 @@ ls docs/salesforce/264/help/articles/ind.billing_milestone*.htm.md
 ```bash
 # Skip frontmatter, print body only
 awk '/^---$/{c++; next} c==2{print}' \
-  docs/salesforce/264/help/articles/ind.billing_invoice_batch_run.htm.md
+  "<skill_dir>/../../docs/salesforce/264/help/articles/ind.billing_invoice_batch_run.htm.md"
 ```
 
 ### Checking a Trailhead claim
@@ -161,7 +161,7 @@ The subagents under **Agentforce for Revenue Cloud** have their topic reference 
 
 ```bash
 # Catches both topic-reference and how-to articles
-grep -l "Quote Management" docs/salesforce/264/help/articles/*.md
+grep -l "Quote Management" "<skill_dir>/../../docs/salesforce/264/help/articles/"*.md
 ```
 
 ## Known limitations
