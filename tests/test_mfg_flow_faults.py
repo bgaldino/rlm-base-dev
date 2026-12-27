@@ -224,8 +224,9 @@ OBLIGATIONS = [
      "payment terms that the contract specifies, and will accept delivery of products that conform to it."),
 ]
 EDIT = {
-    # No manufacturing flow sets the term: the user types it on the contract.
-    "Contract": ("ContractTerm", "SalesAgreementId"),
+    # No manufacturing flow sets the term: the user types it on the contract. The platform's contract action fills
+    # the source quote only for a user with edit on it, and the obligations flow starts only when it is filled.
+    "Contract": ("ContractTerm", "SalesAgreementId", "SourceQuoteId"),
     "ContractLineItem": ("AssetId", "EndDate", "StartDate"),
     "Entitlement": ("EndDate", "ServiceContractId", "StartDate"),
     "Order": ("BillingAddress", "SalesAgreementId", "ShippingAddress"),
@@ -420,7 +421,7 @@ TERM_FIELDS = {
 GRAPH_CLASS = REPO / "unpackaged/post_manufacturing_core/classes/RLM_MFG_QuoteLineGraph.cls"
 APEX_CLASSES = ["RLM_MFG_OrderToServiceContract", "RLM_MFG_QuoteLineGraph", "RLM_MFG_SalesAgreementRLMOrder",
                 "RLM_MFG_ServiceContractQuote"]
-READ = {"Contract": ("SourceQuoteId",), "SalesAgreementProductSchedule": ("PlannedQuantity", "SalesPrice")}
+READ = {"SalesAgreementProductSchedule": ("PlannedQuantity", "SalesPrice")}
 
 
 def text(element, path):
