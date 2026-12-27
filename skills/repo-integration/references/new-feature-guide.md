@@ -143,8 +143,11 @@ flows:
 ```
 templates/flexipages/standalone/myfeature/RLM_MyObject_Record_Page.flexipage-meta.xml
 templates/layouts/myfeature/MyObject-RLM MyObject Layout.layout-meta.xml
-templates/profiles/patches/myfeature/Admin.profile.patch.xml
+templates/profiles/patches/myfeature/Admin.yml
 ```
+
+Register the flag and each new directory in `scripts/ux/_flags.py` (`UX_KNOWN_FLAGS`, `LAYOUT_TIERS`,
+`PROFILE_PATCH_ORDER` and the matching page lists): the assembler ignores a directory not listed there.
 
 ## 9. Custom Python Task (if needed)
 

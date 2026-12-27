@@ -22,7 +22,7 @@ generated (it is mostly not), which is what todo pack 084 recorded and this file
   `RLM_PaymentsDataController`, `RLM_SplitInvoicesController`,
   `RLM_TxnJournalRelatedListController`.
 - **LWC components (17)** under `lwc/` — one per `LWC_MAP` entry (`rlm…`).
-- **Static resources (2)** under `staticresources/` — `InvoiceCardLogo.*`.
+- **Static resources (2)** under `staticresources/` — `RLM_InvoiceCardLogo.*`.
 - **Flexipages (8)** — written to `templates/flexipages/standalone/billing_ui/`, not
   into this directory (per `FLEXIPAGE_MAP`). One has since moved here:
   `flexipages/RLM_Collections_Dashboard` ships in this bundle with its tab, see
@@ -34,7 +34,7 @@ long, over Salesforce's 40-char Apex-class cap, so the class was hand-shortened 
 35-char name above and the map left stale. Pack 084 fixed the map entry (and added a guard
 that fails the build on any >40 value), so the map and the shipped class now agree.
 
-## Hand-authored (the generator does NOT own these — 25 `.cls`)
+## Hand-authored (the generator does NOT own these — 27 `.cls`)
 
 - **Every `*Test` class** — the generator produces no tests. `RLM_BillingUIAccessTest`
   covers no single controller: it proves that each billing role, given `RLM_BillingUI`,
@@ -45,6 +45,7 @@ that fails the build on any >40 value), so the map and the shipped class now agr
   `RLM_BillingScheduleGroupService`, `RLM_CollectionsConsoleController`,
   `RLM_InvoiceBatchRunMonitorController`, `RLM_InvoiceSummaryController`,
   `RLM_OnAccountBillingController`.
+- **Helper classes:** `RLM_AccountNames`, `RLM_AuraErrors`.
 
 ## Calendar dates
 
@@ -411,7 +412,7 @@ wrong figure or a misleading or empty-looking state on the normal path):
 
 ## Do not
 
-- Do **not** add `classes/` to `.prettierignore` — it would exempt the 25 hand-authored
+- Do **not** add `classes/` to `.prettierignore` — it would exempt the 27 hand-authored
   files (including every test) from formatting enforcement.
 - Do **not** treat a re-run of the generator as a maintenance step; its source is absent.
   Behavior is guarded offline by `tests/test_build_billing_ui_module.py`.

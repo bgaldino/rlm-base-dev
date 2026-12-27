@@ -166,7 +166,7 @@ pick one in the plan and measure it.
 
 **"The customer will renew fewer seats than they have; quote the amendment on the deal we already opened."**
 A renewal proposes the asset's own quantity, and the standard Amend creates its own quote with no choice of
-opportunity. The repo's opt-in `asset_lifecycle_actions` flag ships actions for both: a Renewal Quantity on the asset (it
+opportunity. The repo's opt-in `asset_lifecycle_actions` flag (needs `quantumbit`, `utils`) ships actions for both: a Renewal Quantity on the asset (it
 applies again at the next renewal until cleared), Amend Assets on an opportunity, and Add Filtered Assets on a quote
 [Measured: 2026-11-30, 264, ent-sb0 scratch build] (what each does, and builds without the flag: `cancel-swap-and-linking.md` →
 Opt-in actions).
