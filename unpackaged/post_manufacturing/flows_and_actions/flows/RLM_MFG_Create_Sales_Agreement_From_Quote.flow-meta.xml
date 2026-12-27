@@ -459,6 +459,19 @@
     </dynamicChoiceSets>
     <environments>Default</environments>
     <formulas>
+        <description>Only a one-time agreement gets the end date of the screen. For every other frequency the platform calculates it.</description>
+        <name>AgreementEndDate</name>
+        <dataType>Date</dataType>
+        <expression>IF({!Schedule_Frequency} = "Onetime", {!End_Date}, NULL)</expression>
+    </formulas>
+    <formulas>
+        <description>The platform takes only 1 for a one-time agreement. The screen does not ask for the count then.</description>
+        <name>AgreementScheduleCount</name>
+        <dataType>Number</dataType>
+        <expression>IF({!Schedule_Frequency} = "Onetime", 1, {!Schedule_Count})</expression>
+        <scale>0</scale>
+    </formulas>
+    <formulas>
         <description>The names so far and the one of this line.</description>
         <name>UnpricedLineNamesNext</name>
         <dataType>String</dataType>
@@ -559,6 +572,12 @@
             </value>
         </inputAssignments>
         <inputAssignments>
+            <field>EndDate</field>
+            <value>
+                <elementReference>AgreementEndDate</elementReference>
+            </value>
+        </inputAssignments>
+        <inputAssignments>
             <field>Name</field>
             <value>
                 <elementReference>Sales_Agreement_name</elementReference>
@@ -573,7 +592,7 @@
         <inputAssignments>
             <field>ScheduleCount</field>
             <value>
-                <elementReference>Schedule_Count</elementReference>
+                <elementReference>AgreementScheduleCount</elementReference>
             </value>
         </inputAssignments>
         <inputAssignments>
@@ -858,6 +877,36 @@
             </styleProperties>
         </fields>
         <fields>
+            <name>End_Date</name>
+            <dataType>Date</dataType>
+            <fieldText>End Date</fieldText>
+            <fieldType>InputField</fieldType>
+            <inputsOnNextNavToAssocScrn>UseStoredValues</inputsOnNextNavToAssocScrn>
+            <isRequired>true</isRequired>
+            <styleProperties>
+                <verticalAlignment>
+                    <stringValue>top</stringValue>
+                </verticalAlignment>
+                <width>
+                    <stringValue>12</stringValue>
+                </width>
+            </styleProperties>
+            <validationRule>
+                <errorMessage>&lt;p&gt;Enter an end date that is on or after the start date.&lt;/p&gt;</errorMessage>
+                <formulaExpression>{!End_Date} &gt;= {!Start_Date}</formulaExpression>
+            </validationRule>
+            <visibilityRule>
+                <conditionLogic>and</conditionLogic>
+                <conditions>
+                    <leftValueReference>Schedule_Frequency</leftValueReference>
+                    <operator>EqualTo</operator>
+                    <rightValue>
+                        <stringValue>Onetime</stringValue>
+                    </rightValue>
+                </conditions>
+            </visibilityRule>
+        </fields>
+        <fields>
             <name>Schedule_Count</name>
             <dataType>Number</dataType>
             <defaultValue>
@@ -876,6 +925,16 @@
                     <stringValue>12</stringValue>
                 </width>
             </styleProperties>
+            <visibilityRule>
+                <conditionLogic>and</conditionLogic>
+                <conditions>
+                    <leftValueReference>Schedule_Frequency</leftValueReference>
+                    <operator>NotEqualTo</operator>
+                    <rightValue>
+                        <stringValue>Onetime</stringValue>
+                    </rightValue>
+                </conditions>
+            </visibilityRule>
         </fields>
         <fields>
             <name>Pricebook</name>

@@ -27,6 +27,9 @@ Rules, most of them broken before, none of which gives an error at deploy time:
   of the Apex classes.
 - Only the screens in OFFERS_PREVIOUS allow Previous. None of them leads back past a save today; the
   test sees the screens, not a path that is changed to reach one after a save.
+- For a one-time sales agreement the screen asks for the end date, in place of the schedule count: the
+  platform requires the date and takes only a count of 1. For any other frequency the flow sends no
+  end date, and the platform calculates it.
 - A second order date starts from empty lists and an empty choice of products.
 - The error screens of the fulfillment step flow offer no Finish. Finishing the flow completes the
   step, so a Finish there completed it with no service contract. After a failed read there is no
@@ -331,6 +334,9 @@ FORMULAS = {
     "Create_Sales_Agreement_From_Quote.UnpricedLineNamesNext":
         'IF(ISBLANK({!unpricedLineNames}), "", {!unpricedLineNames} + ", ") + '
         '{!Name_Unpriced_Lines.RLM_MFG_Product_Name_formula__c} + " (line " + {!Name_Unpriced_Lines.LineNumber} + ")"',
+    "Create_Sales_Agreement_From_Quote.AgreementEndDate": 'IF({!Schedule_Frequency} = "Onetime", {!End_Date}, NULL)',
+    "Create_Sales_Agreement_From_Quote.AgreementScheduleCount":
+        'IF({!Schedule_Frequency} = "Onetime", 1, {!Schedule_Count})',
     "RCA_Create_Quote_From_Contract.LineStartDate": 'IF(ISNULL({!Line_Start_Date}), "", TEXT({!Line_Start_Date}))',
 }
 # What an element sets or passes on, by field, input or variable name.
@@ -341,6 +347,9 @@ VALUES = {
     "Contracts_Add_Obligations.Update_Contract_Fields.ContractTerm": "12.0",
     "Contracts_Add_Obligations.Update_Contract_Fields.Name": "$Record.SourceQuote.Name",
     **{f"Contracts_Add_Obligations.Update_Contract_Fields.{field}": f"Contract{field}" for field in ADDRESS_FIELDS},
+    "Create_Sales_Agreement_From_Quote.Create_New_Sales_Agreement.EndDate": "AgreementEndDate",
+    "Create_Sales_Agreement_From_Quote.Create_New_Sales_Agreement.ScheduleCount": "AgreementScheduleCount",
+    "Create_Sales_Agreement_From_Quote.Create_New_Sales_Agreement.ScheduleFrequency": "Schedule_Frequency",
     # The loop reuses one record, so the mark is taken off for each line before the first of a repeat gets it.
     "Create_Sales_Agreement_From_Quote.Mark_for_Actuals_Calculation.IsActualsCalculationProduct": "true",
     "Create_Sales_Agreement_From_Quote.Set_new_SA_Product.IsActualsCalculationProduct": "false",
@@ -638,6 +647,20 @@ def test_term_fields():
     dates = {text(f, "name"): f for f in flows["RCA_Create_Quote_From_Contract"].iter(NS + "fields")}
     check("the start date starts at today", value(dates.get("Line_Start_Date", ET.Element("missing")), "defaultValue"),
           "$Flow.CurrentDate")
+
+
+def test_one_time_agreement():
+    root = load_flows()["Create_Sales_Agreement_From_Quote"]
+    fields = {text(f, "name"): f for f in root.iter(NS + "fields")}
+    for name, operator in (("End_Date", "EqualTo"), ("Schedule_Count", "NotEqualTo")):
+        field = fields.get(name, ET.Element("missing"))
+        shown = [(text(c, "leftValueReference"), text(c, "operator"), value(c, "rightValue"))
+                 for c in field.iter(NS + "conditions")]
+        check(f"{name} shows by the frequency", shown, [("Schedule_Frequency", operator, "Onetime")])
+        check(f"{name} is required when it shows", text(field, "isRequired"), "true")
+    check("the end date may be the start date, not a day before it",
+          text(fields.get("End_Date", ET.Element("missing")), "validationRule/formulaExpression"),
+          "{!End_Date} >= {!Start_Date}")
 
 
 def test_step_error_screen():
