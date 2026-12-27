@@ -268,7 +268,7 @@ def clear_credentials_under(directory: str, warn) -> List[str]:
     return cleared
 
 
-def copy_plan_to_temp(plan_dir: str, warn, prefix: str = TEMP_PLAN_PREFIX) -> str:
+def copy_plan_to_temp(plan_dir: str, warn) -> str:
     """A copy of the plan outside the checkout, for one load. Returns its path; the caller deletes it.
 
     SFDMU reads the org's access token from export.json, and a load that is killed cleans nothing up, so
@@ -284,7 +284,7 @@ def copy_plan_to_temp(plan_dir: str, warn, prefix: str = TEMP_PLAN_PREFIX) -> st
     for path in clear_credentials_under(plan_dir, warn):
         warn(f"{path} named an org under `orgs`. Earlier versions left the org's access token there when a load "
              "was killed. The entry is removed now: do not commit an older copy of that file.")
-    temp_dir = tempfile.mkdtemp(prefix=prefix)
+    temp_dir = tempfile.mkdtemp(prefix=TEMP_PLAN_PREFIX)
     try:
         shutil.copytree(plan_dir, temp_dir, dirs_exist_ok=True, ignore=lambda folder, names: (
             set(SFDMU_RUNTIME_DIRS) & set(names) if folder == plan_dir else ()))
@@ -295,7 +295,7 @@ def copy_plan_to_temp(plan_dir: str, warn, prefix: str = TEMP_PLAN_PREFIX) -> st
     return temp_dir
 
 
-def finish_temp_plan(temp_dir: str, plan_dir: str, warn) -> None:
+def finish_temp_plan(temp_dir: str, plan_dir: str, logger) -> None:
     """Delete a load's temp copy, after putting SFDMU's output (source/, target/, reports/) beside the plan.
 
     Never raises: the load has already passed or failed, and that is what the task must report."""
@@ -304,18 +304,22 @@ def finish_temp_plan(temp_dir: str, plan_dir: str, warn) -> None:
     except FileNotFoundError:
         pass
     except OSError as e:
-        warn(f"Could not delete export.json in {temp_dir}: {e}")
+        logger.warning(f"Could not delete export.json in {temp_dir}: {e}")
+    saved = []
     for name in SFDMU_RUNTIME_DIRS:
         output, kept = os.path.join(temp_dir, name), os.path.join(plan_dir, name)
         if os.path.isdir(output):
             try:
                 shutil.rmtree(kept, ignore_errors=True)
                 shutil.copytree(output, kept, dirs_exist_ok=True)
+                saved.append(f"{name}/")
             except OSError as e:
-                warn(f"Could not keep SFDMU's {name}/ in {plan_dir}: {e}")
+                logger.warning(f"Could not keep SFDMU's {name}/ in {plan_dir}: {e}")
+    if saved:  # the paths that SFDMU printed are in the temp copy
+        logger.info(f"What SFDMU wrote is in {plan_dir}: {', '.join(saved)}")
     shutil.rmtree(temp_dir, ignore_errors=True)
     if os.path.exists(temp_dir):
-        warn(f"Could not delete {temp_dir}. Its export.json may hold the org's access token: delete it yourself.")
+        logger.warning(f"Could not delete {temp_dir}. Its export.json may hold the org's access token: delete it yourself.")
 
 
 class LoadSFDMUData(SFDXBaseTask, BaseSalesforceTask):
@@ -468,13 +472,13 @@ class LoadSFDMUData(SFDXBaseTask, BaseSalesforceTask):
         username (org_config.username first), not an alias that targetusername may hold."""
         return target_org_user_name(getattr(self.org_config, "username", None) or self.targetusername)
 
-    def _ensure_temp_plan_copy(self, prefix: str = TEMP_PLAN_PREFIX) -> None:
+    def _ensure_temp_plan_copy(self) -> None:
         """Point the run at a temp copy of the plan (once): see `copy_plan_to_temp`.
 
         Every step that writes calls it, so none can touch the tracked plan."""
         if getattr(self, "_temp_plan_dir", None):
             return
-        self._temp_plan_dir = copy_plan_to_temp(self.pathtoexportjson, self.logger.warning, prefix)
+        self._temp_plan_dir = copy_plan_to_temp(self.pathtoexportjson, self.logger.warning)
         self.pathtoexportjson = self._temp_plan_dir
 
     def _apply_parent_id_lookups(self) -> None:
@@ -613,10 +617,7 @@ class LoadSFDMUData(SFDXBaseTask, BaseSalesforceTask):
             raise
         finally:
             if self._temp_plan_dir:
-                plan_dir = self.options.get("pathtoexportjson", "datasets/sfdmu/")
-                finish_temp_plan(self._temp_plan_dir, plan_dir, self.logger.warning)
-                self.logger.info("Removed the temp copy of the plan. Files that SFDMU wrote (source/, target/, reports/) "
-                                 f"are in {plan_dir}")
+                finish_temp_plan(self._temp_plan_dir, self.options.get("pathtoexportjson", "datasets/sfdmu/"), self.logger)
 
     def _check_row_errors(self) -> None:
         """Fail (or warn) on rows Salesforce rejected; the exit code does not show them."""
@@ -1163,7 +1164,7 @@ class TestSFDMUIdempotency(SFDXBaseTask, BaseSalesforceTask):
                     raise CommandException(str(exc))
             self._run_load_in(work, strict)
         finally:
-            finish_temp_plan(work, plan_dir, self.logger.warning)
+            finish_temp_plan(work, plan_dir, self.logger)
 
     def _assigned_to_user_name(self) -> Optional[str]:
         """The target org user's Name when dynamic_assigned_to_user is set (queried once), else None."""

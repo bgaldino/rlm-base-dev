@@ -474,6 +474,12 @@ for code, wanted in ((0, "NoneType"), (1, "CommandException")):
     check(f"the output cannot be kept (exit {code}): said, the load's result stands, the temp copy is removed",
           (type(error).__name__, len([m for m in logs if "Could not keep SFDMU's" in m]), os.path.exists(temp)),
           (wanted, 3, False))
+    check(f"...and nothing claims that the output is beside the plan (exit {code})",
+          [m for m in logs if "What SFDMU wrote" in m], [])
+    before, after, error, temp, logs = run_task({}, org_with_every_pur, plan_src=PLAIN, exit_code=code,
+                                                sfdmu=sfdmu_with_output)
+    check(f"the output is kept (exit {code}): the log says where, since the paths that SFDMU printed are gone",
+          [m.split(": ")[-1] for m in logs if "What SFDMU wrote" in m], ["source/, target/, reports/"])
 
 print("ExtractSFDMUData: the token is never logged")
 extract_logs = []

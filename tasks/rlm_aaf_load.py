@@ -30,7 +30,7 @@ from datetime import date, timedelta
 
 # Import before CumulusCI (see tasks/rlm_sfdmu.py).
 from tasks.rlm_checked_load import CheckedLoadSFDMUData, _key_text, _same  # noqa: F401 (_same: tests/test_aaf_tasks.py)
-from tasks.rlm_sfdmu import (EXPORT_JSON_FILENAME, ExtractSFDMUData, sf_query_records, sfdmu_cli_org,
+from tasks.rlm_sfdmu import (ExtractSFDMUData, sf_query_records, sfdmu_cli_org,
                              sfdmu_id_lookups)
 from tasks.soql_utils import soql_quote
 
