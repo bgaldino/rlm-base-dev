@@ -19,6 +19,8 @@ Rules, most of them broken before, none of which gives an error at deploy time:
 - Nothing is saved, and no action runs, before a flow has checked that the quote lines are priced.
 - The values a refactoring could drop with no deploy error are in VALUES, and the lookup filters and
   sorts that decide which records are used are in LOOKUPS.
+- No manufacturing flow gives a contract a term. The prices of a contract that is linked to a sales agreement end with the
+  agreement at the latest, and the screen checks the dates before the agreement is saved.
 - The sample obligations of a new contract have the names and texts in OBLIGATIONS.
 - A new contract's address comes from its own account, never from the quote's. Where the account has no
   value, the contract keeps its own: writing the empty value would erase what a user typed.
@@ -112,6 +114,8 @@ FAULT_ROUTES = {
     "RC_Create_Contract_From_Quote.GetQuoteLineItemsWithPrice": CONTRACT_READ_FAULT,
     "RC_Create_Contract_From_Quote.GetQuoteLineItemsWithDiscount": CONTRACT_READ_FAULT,
     "RC_Create_Contract_From_Quote.CreateContract": CONTRACT_FAULT,
+    "RC_Create_Contract_From_Quote.Get_Sales_Agreement_End": CONTRACT_FAULT,
+    "RC_Create_Contract_From_Quote.End_Contract_Prices": CONTRACT_FAULT,
     "RC_Create_Contract_From_Quote.Update_Contract_SalesAgreementId_Field": CONTRACT_FAULT,
     "RC_Create_Sales_Agreement_From_Contract.get_Contract": "Contract_Details_Error",
     "Sales_Agreement_Order_Execution.get_Sales_Agreement_details": "Order_Creation_Error",
@@ -143,9 +147,11 @@ AFTER_ROUTES = {
         "Count_Quote_Lines_After > Was_Quote_Line_Saved "
         "(QuoteLinesAfter GreaterThanOrEqualTo ExpectedLineCount: Populate_Output_Message [isSuccess = true]; "
         "else: Populate_Refused_Message [isSuccess = false])",
+    # Without the loop the first screen does not know the start dates of the lines.
+    "Create_Sales_Agreement_From_Quote.Get_Quote_Line_Items": "Find_Repeated_Products",
     "RC_Create_Contract_From_Quote.CreateContract":
         "SetOutputVariables [isSuccess = true] > Check_if_SalesAgreement_Exists "
-        "(salesAgreementId IsBlank false: Update_Contract_SalesAgreementId_Field; else: end)",
+        "(salesAgreementId IsBlank false: Get_Sales_Agreement_End; else: end)",
     "RCA_Create_Quote_From_Contract.add_QL_Items":
         "Were_Lines_Added (LinesAdded EqualTo true: Pricing > open_Quote; "
         "else: Roll_Back_Quote > Quote_Line_Error)",
@@ -198,7 +204,7 @@ EACH_ROUTES = {
     "Sales_Agreement_Order_Execution.each_Product_Schedule": "Collect_Price_Book_Entry > each_Product_Schedule",
     "Sales_Agreement_Order_Execution.each_Term_Selling_Model": "Collect_Term_Selling_Model > each_Term_Selling_Model",
     "Create_Sales_Agreement_From_Quote.Find_Repeated_Products":
-        "Is_Product_Repeated (seenProductIds Contains Find_Repeated_Products.Product2Id: "
+        "Note_Line_Start > Is_Product_Repeated (seenProductIds Contains Find_Repeated_Products.Product2Id: "
         "Note_Repeated_Product > Find_Repeated_Products; else: Note_Product > Find_Repeated_Products)",
 }
 # The sample obligations of a new contract, in the owner's words: element, name, party and text.
@@ -218,6 +224,7 @@ OBLIGATIONS = [
      "payment terms that the contract specifies, and will accept delivery of products that conform to it."),
 ]
 EDIT = {
+    # No manufacturing flow sets the term: the user types it on the contract.
     "Contract": ("ContractTerm", "SalesAgreementId"),
     "ContractLineItem": ("AssetId", "EndDate", "StartDate"),
     "Entitlement": ("EndDate", "ServiceContractId", "StartDate"),
@@ -241,6 +248,8 @@ LOOKUPS = {
     "Create_Sales_Agreement_From_Quote.Get_Quote_Line_Items": ["QuoteId EqualTo recordId", "sort LineNumber Asc"],
     "Create_Sales_Agreement_From_Quote.Get_Unpriced_Quote_Lines":
         ["NetUnitPrice IsNull true", "QuoteId EqualTo recordId", "sort LineNumber Asc"],
+    "RC_Create_Contract_From_Quote.Get_Sales_Agreement_End": ["Id EqualTo salesAgreementId"],
+    "RC_Create_Contract_From_Quote.Update_Contract_SalesAgreementId_Field": ["Id EqualTo outputContractId"],
     "RCA_Create_Quote_From_Contract.Get_Term_Selling_Models": ["SellingModelType EqualTo TermDefined"],
     "RCA_Create_Quote_From_Contract.Get_Term_Product":
         ["IsDefault EqualTo true", "Product2Id In ContractProductIds", "ProductSellingModelId In TermSellingModelIds"],
@@ -301,6 +310,8 @@ ASSIGNMENTS = {
     "Add_QuoteLineItem_to_Quote.Count_Quote_Lines_After": ["QuoteLinesAfter AssignCount Get_Quote_Lines_After"],
     "Create_Sales_Agreement_From_Quote.Add_SA_Prod_to_List":
         ["recsSAProducts Add loopSAProduct", "productIdList Add loopSAProduct.ProductId"],
+    "Create_Sales_Agreement_From_Quote.Note_Line_Start":
+        ["firstLineStart Assign FirstLineStartNext", "lastLineStart Assign LastLineStartNext"],
     "Create_Sales_Agreement_From_Quote.Note_Product": ["seenProductIds Add Find_Repeated_Products.Product2Id"],
     "Create_Sales_Agreement_From_Quote.Note_Repeated_Product":
         ["repeatedProductIds Add Find_Repeated_Products.Product2Id"],
@@ -337,6 +348,30 @@ FORMULAS = {
     "Create_Sales_Agreement_From_Quote.AgreementEndDate": 'IF({!Schedule_Frequency} = "Onetime", {!End_Date}, NULL)',
     "Create_Sales_Agreement_From_Quote.AgreementScheduleCount":
         'IF({!Schedule_Frequency} = "Onetime", 1, {!Schedule_Count})',
+    # The platform's own end date for an agreement of whole months: from 30 April, one month ends on
+    # 29 May. ADDMONTHS from the start date itself goes from month end to month end, which gives 30 May.
+    "Create_Sales_Agreement_From_Quote.AgreementMonths":
+        '{!Schedule_Count} * CASE({!Schedule_Frequency}, "Monthly", 1, "Quarterly", 3, "Yearly", 12, 0)',
+    "Create_Sales_Agreement_From_Quote.AgreementEndMonth":
+        "ADDMONTHS(DATE(YEAR({!Start_Date}), MONTH({!Start_Date}), 1), {!AgreementMonths})",
+    "Create_Sales_Agreement_From_Quote.AgreementLastDay":
+        'IF({!Schedule_Frequency} = "Onetime", {!End_Date}, IF({!Schedule_Frequency} = "Weekly", '
+        "{!Start_Date} + 7 * {!Schedule_Count} - 1, "
+        "IF(DAY({!Start_Date}) > DAY(ADDMONTHS({!AgreementEndMonth}, 1) - 1), "
+        "ADDMONTHS({!AgreementEndMonth}, 1) - 2, {!AgreementEndMonth} + DAY({!Start_Date}) - 2)))",
+    # The platform dates a contract in UTC: today, or the first start date of a line if that is earlier.
+    "Create_Sales_Agreement_From_Quote.TodayInUtc": "DATEVALUE(LEFT(TEXT({!$Flow.CurrentDateTime}), 10))",
+    "Create_Sales_Agreement_From_Quote.LineStart":
+        "IF(ISNULL({!Find_Repeated_Products.StartDate}), {!TodayInUtc}, {!Find_Repeated_Products.StartDate})",
+    "Create_Sales_Agreement_From_Quote.FirstLineStartNext":
+        "IF(ISNULL({!firstLineStart}), {!LineStart}, "
+        "IF({!LineStart} < {!firstLineStart}, {!LineStart}, {!firstLineStart}))",
+    "Create_Sales_Agreement_From_Quote.LastLineStartNext":
+        "IF(ISNULL({!lastLineStart}), {!LineStart}, IF({!LineStart} > {!lastLineStart}, {!LineStart}, {!lastLineStart}))",
+    "Create_Sales_Agreement_From_Quote.PricingContractStart":
+        "IF(OR(ISNULL({!firstLineStart}), {!firstLineStart} > {!TodayInUtc}), {!TodayInUtc}, {!firstLineStart})",
+    "RC_Create_Contract_From_Quote.LastPriceMoment":
+        'DATETIMEVALUE(TEXT({!Get_Sales_Agreement_End.EndDate}) & " 23:59:59")',
     "RCA_Create_Quote_From_Contract.LineStartDate": 'IF(ISNULL({!Line_Start_Date}), "", TEXT({!Line_Start_Date}))',
 }
 # What an element sets or passes on, by field, input or variable name.
@@ -344,7 +379,6 @@ VALUES = {
     "Add_QuoteLineItem_to_Quote.Build_Quote_Line_Graph.numberOfTerms": "NumberOfTerms",
     "Add_QuoteLineItem_to_Quote.Build_Quote_Line_Graph.productIds": "ProductIds",
     "Add_QuoteLineItem_to_Quote.Build_Quote_Line_Graph.startDate": "StartDate",
-    "Contracts_Add_Obligations.Update_Contract_Fields.ContractTerm": "12.0",
     "Contracts_Add_Obligations.Update_Contract_Fields.Name": "$Record.SourceQuote.Name",
     **{f"Contracts_Add_Obligations.Update_Contract_Fields.{field}": f"Contract{field}" for field in ADDRESS_FIELDS},
     "Create_Sales_Agreement_From_Quote.Create_New_Sales_Agreement.EndDate": "AgreementEndDate",
@@ -354,8 +388,9 @@ VALUES = {
     "Create_Sales_Agreement_From_Quote.Mark_for_Actuals_Calculation.IsActualsCalculationProduct": "true",
     "Create_Sales_Agreement_From_Quote.Set_new_SA_Product.IsActualsCalculationProduct": "false",
     "Create_Sales_Agreement_From_Quote.Set_new_SA_Product.SalesPrice": "Loop_through_Quote_Products.NetUnitPrice",
-    # noContractTerm is never set, so this clears the term.
-    "RC_Create_Contract_From_Quote.Update_Contract_SalesAgreementId_Field.ContractTerm": "noContractTerm",
+    # Without the agreement's Id the contract is made, but its prices are not ended and it is not linked.
+    "Create_Sales_Agreement_From_Quote.Create_Contract_w_agreement.salesAgreementId": "Create_New_Sales_Agreement",
+    "RC_Create_Contract_From_Quote.Update_Contract_SalesAgreementId_Field.SalesAgreementId": "salesAgreementId",
     "RCA_Create_Quote_From_Contract.add_QL_Items.NumberOfTerms": "Number_of_Terms",
     "RCA_Create_Quote_From_Contract.add_QL_Items.ProductIds": "ContractProductIds",
     "RCA_Create_Quote_From_Contract.add_QL_Items.StartDate": "LineStartDate",
@@ -661,6 +696,39 @@ def test_one_time_agreement():
     check("the end date may be the start date, not a day before it",
           text(fields.get("End_Date", ET.Element("missing")), "validationRule/formulaExpression"),
           "{!End_Date} >= {!Start_Date}")
+
+
+def test_contract_prices_end_with_the_agreement():
+    flows = load_flows()
+    check("no manufacturing flow sets a contract's term",
+          sorted(f"{flow}.{text(e, 'name')}" for flow, root in flows.items() for e in root
+                 if any(text(i, "field") == "ContractTerm" for i in e.findall(NS + "inputAssignments"))
+                 or any((text(i, "assignToReference") or "").endswith(".ContractTerm")
+                        for i in e.findall(NS + "assignmentItems"))), [])
+    update = named(flows["RC_Create_Contract_From_Quote"], "End_Contract_Prices")
+    check("only a price with no end or a later one gets the agreement's end",
+          ([(text(f, "field"), text(f, "operator"), value(f, "value")) for f in update.findall(NS + "filters")],
+           text(update, "filterLogic"), text(update, "object")),
+          ([("ContractId", "EqualTo", "outputContractId"), ("EndDate", "IsNull", "true"),
+            ("EndDate", "GreaterThan", "LastPriceMoment")], "1 AND (2 OR 3)", "ContractItemPrice"))
+    check("End_Contract_Prices sets the end and nothing else",
+          [(text(i, "field"), value(i, "value")) for i in update.findall(NS + "inputAssignments")],
+          [("EndDate", "LastPriceMoment")])
+    end = named(flows["RC_Create_Contract_From_Quote"], "Get_Sales_Agreement_End")
+    check("the prices end before the contract is linked",
+          (text(end, "connector/targetReference"), text(update, "connector/targetReference")),
+          ("End_Contract_Prices", "Update_Contract_SalesAgreementId_Field"))
+    fields = {text(f, "name"): f for f in flows["Create_Sales_Agreement_From_Quote"].iter(NS + "fields")}
+    for name, rule in (("Start_Date", "IF({!Create_Pricing_Contract}, {!Start_Date} <= {!PricingContractStart}, TRUE)"),
+                       ("Create_Pricing_Contract",
+                        "IF(AND({!Create_Pricing_Contract}, NOT(ISNULL({!lastLineStart})), NOT(ISNULL({!AgreementLastDay}))), "
+                        "{!lastLineStart} <= {!AgreementLastDay}, TRUE)")):
+        check(f"{name}: the screen checks the dates before the agreement is saved",
+              text(fields.get(name, ET.Element("missing")), "validationRule/formulaExpression"), rule)
+    note = fields.get("Contract_Price_End_Note", ET.Element("missing"))
+    check("the note shows with Create Pricing Contract",
+          [(text(c, "leftValueReference"), text(c, "operator"), value(c, "rightValue"))
+           for c in note.iter(NS + "conditions")], [("Create_Pricing_Contract", "EqualTo", "true")])
 
 
 def test_step_error_screen():

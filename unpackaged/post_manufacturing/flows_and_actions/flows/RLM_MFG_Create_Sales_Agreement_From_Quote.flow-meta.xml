@@ -64,6 +64,30 @@
         </connector>
     </assignments>
     <assignments>
+        <description>Keeps the first and the last start date of the lines that were read so far.</description>
+        <name>Note_Line_Start</name>
+        <label>Note Line Start</label>
+        <locationX>0</locationX>
+        <locationY>0</locationY>
+        <assignmentItems>
+            <assignToReference>firstLineStart</assignToReference>
+            <operator>Assign</operator>
+            <value>
+                <elementReference>FirstLineStartNext</elementReference>
+            </value>
+        </assignmentItems>
+        <assignmentItems>
+            <assignToReference>lastLineStart</assignToReference>
+            <operator>Assign</operator>
+            <value>
+                <elementReference>LastLineStartNext</elementReference>
+            </value>
+        </assignmentItems>
+        <connector>
+            <targetReference>Is_Product_Repeated</targetReference>
+        </connector>
+    </assignments>
+    <assignments>
         <description>Remembers the products of the lines that were read so far.</description>
         <name>Note_Product</name>
         <label>Note Product</label>
@@ -465,11 +489,60 @@
         <expression>IF({!Schedule_Frequency} = "Onetime", {!End_Date}, NULL)</expression>
     </formulas>
     <formulas>
+        <description>The first day of the month that lies the length of the agreement after its start month. The last day is counted from it.</description>
+        <name>AgreementEndMonth</name>
+        <dataType>Date</dataType>
+        <expression>ADDMONTHS(DATE(YEAR({!Start_Date}), MONTH({!Start_Date}), 1), {!AgreementMonths})</expression>
+    </formulas>
+    <formulas>
+        <description>The end date that the platform will give the agreement, known here before anything is saved. A month without the start day ends a day before its last one: from 31 January, one month ends on 27 February.</description>
+        <name>AgreementLastDay</name>
+        <dataType>Date</dataType>
+        <expression>IF({!Schedule_Frequency} = "Onetime", {!End_Date}, IF({!Schedule_Frequency} = "Weekly", {!Start_Date} + 7 * {!Schedule_Count} - 1, IF(DAY({!Start_Date}) &gt; DAY(ADDMONTHS({!AgreementEndMonth}, 1) - 1), ADDMONTHS({!AgreementEndMonth}, 1) - 2, {!AgreementEndMonth} + DAY({!Start_Date}) - 2)))</expression>
+    </formulas>
+    <formulas>
+        <description>The length of an agreement with monthly, quarterly or yearly schedules.</description>
+        <name>AgreementMonths</name>
+        <dataType>Number</dataType>
+        <expression>{!Schedule_Count} * CASE({!Schedule_Frequency}, "Monthly", 1, "Quarterly", 3, "Yearly", 12, 0)</expression>
+        <scale>0</scale>
+    </formulas>
+    <formulas>
         <description>The platform takes only 1 for a one-time agreement. The screen does not ask for the count then.</description>
         <name>AgreementScheduleCount</name>
         <dataType>Number</dataType>
         <expression>IF({!Schedule_Frequency} = "Onetime", 1, {!Schedule_Count})</expression>
         <scale>0</scale>
+    </formulas>
+    <formulas>
+        <description>The earlier one of the first start date so far and the one of this line.</description>
+        <name>FirstLineStartNext</name>
+        <dataType>Date</dataType>
+        <expression>IF(ISNULL({!firstLineStart}), {!LineStart}, IF({!LineStart} &lt; {!firstLineStart}, {!LineStart}, {!firstLineStart}))</expression>
+    </formulas>
+    <formulas>
+        <description>The later one of the last start date so far and the one of this line.</description>
+        <name>LastLineStartNext</name>
+        <dataType>Date</dataType>
+        <expression>IF(ISNULL({!lastLineStart}), {!LineStart}, IF({!LineStart} &gt; {!lastLineStart}, {!LineStart}, {!lastLineStart}))</expression>
+    </formulas>
+    <formulas>
+        <description>The day on which the contract price of the line starts: its start date or, without one, today.</description>
+        <name>LineStart</name>
+        <dataType>Date</dataType>
+        <expression>IF(ISNULL({!Find_Repeated_Products.StartDate}), {!TodayInUtc}, {!Find_Repeated_Products.StartDate})</expression>
+    </formulas>
+    <formulas>
+        <description>The start date that the platform gives a contract made from the quote: today, or the first start date of a line if that is earlier.</description>
+        <name>PricingContractStart</name>
+        <dataType>Date</dataType>
+        <expression>IF(OR(ISNULL({!firstLineStart}), {!firstLineStart} &gt; {!TodayInUtc}), {!TodayInUtc}, {!firstLineStart})</expression>
+    </formulas>
+    <formulas>
+        <description>The platform dates a new contract in UTC, not in the time zone of the user.</description>
+        <name>TodayInUtc</name>
+        <dataType>Date</dataType>
+        <expression>DATEVALUE(LEFT(TEXT({!$Flow.CurrentDateTime}), 10))</expression>
     </formulas>
     <formulas>
         <description>The names so far and the one of this line.</description>
@@ -480,7 +553,7 @@
     <interviewLabel>*Create Sales Agreement From Quote {!$Flow.CurrentDateTime}</interviewLabel>
     <label>RLM MFG - Create Sales Agreement from RLM Quote</label>
     <loops>
-        <description>Finds the products that are on more than one line of the quote, before the sales agreement is saved.</description>
+        <description>Finds the products that are on more than one line of the quote, and the first and last start date of the lines, before the sales agreement is saved.</description>
         <name>Find_Repeated_Products</name>
         <label>Find Repeated Products</label>
         <locationX>0</locationX>
@@ -488,7 +561,7 @@
         <collectionReference>Get_Quote_Line_Items</collectionReference>
         <iterationOrder>Asc</iterationOrder>
         <nextValueConnector>
-            <targetReference>Is_Product_Repeated</targetReference>
+            <targetReference>Note_Line_Start</targetReference>
         </nextValueConnector>
         <noMoreValuesConnector>
             <targetReference>defaultScheduleFrequency</targetReference>
@@ -856,6 +929,10 @@
                     <stringValue>12</stringValue>
                 </width>
             </styleProperties>
+            <validationRule>
+                <errorMessage>&lt;p&gt;The pricing contract would start on {!PricingContractStart}, and it can&apos;t start before the sales agreement. Choose that date or an earlier one. A pricing contract starts on the current day in UTC (GMT), or on the first start date of a quote line if that is earlier.&lt;/p&gt;</errorMessage>
+                <formulaExpression>IF({!Create_Pricing_Contract}, {!Start_Date} &lt;= {!PricingContractStart}, TRUE)</formulaExpression>
+            </validationRule>
         </fields>
         <fields>
             <name>Schedule_Frequency</name>
@@ -1000,6 +1077,10 @@
                     <stringValue>12</stringValue>
                 </width>
             </styleProperties>
+            <validationRule>
+                <errorMessage>&lt;p&gt;A quote line starts after the sales agreement ends, so its price can&apos;t be in the pricing contract. Make the agreement longer, or clear this box. A line without a start date counts as starting on the current day.&lt;/p&gt;</errorMessage>
+                <formulaExpression>IF(AND({!Create_Pricing_Contract}, NOT(ISNULL({!lastLineStart})), NOT(ISNULL({!AgreementLastDay}))), {!lastLineStart} &lt;= {!AgreementLastDay}, TRUE)</formulaExpression>
+            </validationRule>
             <visibilityRule>
                 <conditionLogic>and</conditionLogic>
                 <conditions>
@@ -1007,6 +1088,29 @@
                     <operator>EqualTo</operator>
                     <rightValue>
                         <booleanValue>false</booleanValue>
+                    </rightValue>
+                </conditions>
+            </visibilityRule>
+        </fields>
+        <fields>
+            <name>Contract_Price_End_Note</name>
+            <fieldText>&lt;p&gt;Every contract price ends with the sales agreement at the latest, also one-time and evergreen prices and the prices of longer terms. The quote lines keep their own terms.&lt;/p&gt;</fieldText>
+            <fieldType>DisplayText</fieldType>
+            <styleProperties>
+                <verticalAlignment>
+                    <stringValue>top</stringValue>
+                </verticalAlignment>
+                <width>
+                    <stringValue>12</stringValue>
+                </width>
+            </styleProperties>
+            <visibilityRule>
+                <conditionLogic>and</conditionLogic>
+                <conditions>
+                    <leftValueReference>Create_Pricing_Contract</leftValueReference>
+                    <operator>EqualTo</operator>
+                    <rightValue>
+                        <booleanValue>true</booleanValue>
                     </rightValue>
                 </conditions>
             </visibilityRule>
@@ -1156,6 +1260,22 @@
         <dataType>String</dataType>
         <isCollection>false</isCollection>
         <isInput>true</isInput>
+        <isOutput>false</isOutput>
+    </variables>
+    <variables>
+        <description>The earliest start date of the quote lines.</description>
+        <name>firstLineStart</name>
+        <dataType>Date</dataType>
+        <isCollection>false</isCollection>
+        <isInput>false</isInput>
+        <isOutput>false</isOutput>
+    </variables>
+    <variables>
+        <description>The latest start date of the quote lines.</description>
+        <name>lastLineStart</name>
+        <dataType>Date</dataType>
+        <isCollection>false</isCollection>
+        <isInput>false</isInput>
         <isOutput>false</isOutput>
     </variables>
     <variables>
