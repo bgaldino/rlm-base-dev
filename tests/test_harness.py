@@ -18,7 +18,7 @@ sys.path.insert(0, HERE)
 
 from _harness import Harness  # noqa: E402
 
-harness = Harness("shared harness mechanism", expected=88)
+harness = Harness("shared harness mechanism", expected=96)
 check = harness.check
 
 
@@ -217,7 +217,7 @@ def test_output_errors_cannot_turn_a_failure_into_a_pass():
 
 
 # --- No suite reaches an org --------------------------------------------------------------------
-# These cases never start a real CLI, even with the guard broken: `outside` holds programs that only
+# These cases never start a real CLI, even with the guard broken: `temp-x` holds programs that only
 # write down that they ran, first on the PATH and outside the folder that counts as temporary.
 PROGRAMS = """
 import subprocess, tempfile, unittest
@@ -230,10 +230,10 @@ def program(folder, name):
     os.chmod(path, 0o755)
     return path
 for name in ("sf", "sfdx", "cci"):
-    program("outside", name)
-stand_in = program("temp", "sf")
+    program("temp-x", name)
+stand_in = program("temp", "sf")  # and `temp-x` is a folder beside it whose name begins alike
 tempfile.tempdir = os.path.dirname(stand_in)
-outside = os.path.join(HERE, "outside")
+outside = os.path.join(HERE, "temp-x")
 os.environ["PATH"] = outside + os.pathsep + os.environ["PATH"]
 def caught(call, *args, **kwargs):
     try:
@@ -256,14 +256,14 @@ def test_a_real_org_cli_is_refused():
         """))
         check(f"a real {name}, the error caught: the run fails and names the test and the call",
               code == 1 and f"1 FAILED: no org access: test_a would run ['{name}', '--version']" in out, out)
-        check(f"a real {name} does not run", f"outside-{name} ran" not in out, out)
+        check(f"a real {name} does not run", f"temp-x-{name} ran" not in out, out)
     expect_guarded("a call after the summary", """
         h = Harness("demo")
         h.check("one", True)
         code = h.finish()
         caught(subprocess.run, ["sf"])
         sys.exit(code)
-    """, 1, "ORG ACCESS REFUSED: no test would run ['sf']")
+    """, 1, "ORG ACCESS REFUSED: no test would run ['sf']", "put a stand-in for the program into a temporary folder")
 
 
 def test_the_program_that_would_run_decides():
@@ -295,6 +295,26 @@ def test_the_program_that_would_run_decides():
         caught(subprocess.run, ["sf"], env={"PATH": os.path.join(HERE, "nowhere")})
         sys.exit(h.finish())
     """, 1, "refused")
+    expect_guarded("an sf that the test's own PATH leaves out", """
+        h = Harness("demo")
+        try:
+            subprocess.run(["sf"], env={"PATH": os.path.join(HERE, "temp", "empty")})
+        except FileNotFoundError:
+            h.check("not found", True)
+        sys.exit(h.finish())
+    """, 0, "1/1 checks passed.")
+    expect_guarded("a stand-in through a shell", """
+        h = Harness("demo")
+        os.environ["PATH"] = os.path.dirname(stand_in)
+        run = subprocess.run("sf data query | cat", shell=True, capture_output=True, env=dict(os.environ, PATH=os.environ["PATH"] + ":/bin"))
+        h.check("ran", b"temp-sf ran" in run.stdout, run)
+        sys.exit(h.finish())
+    """, 0, "1/1 checks passed.")
+    expect_guarded("the real one through a shell", """
+        h = Harness("demo")
+        caught(subprocess.run, "cd . && sf sfdmu run", shell=True)
+        sys.exit(h.finish())
+    """, 1, "refused", "1 FAILED: no org access")
     expect_guarded("another program", """
         h = Harness("demo")
         h.check("ran", subprocess.run([sys.executable, "-c", "pass"]).returncode == 0)

@@ -16,10 +16,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts" / "doc
 from _soql import soql_escape
 from docgen_template_generate import build_dgp_body
 
-from _harness import guard_org_access
-
-guard_org_access()
-
 
 # ─── soql_escape ────────────────────────────────────────────────────────────
 

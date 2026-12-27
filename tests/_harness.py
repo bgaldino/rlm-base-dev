@@ -45,7 +45,8 @@ What it guarantees. Each of these is a failure an earlier hand-rolled copy repor
 - The summary never prints a success verdict next to a failure. A failing run lists its failed
   checks and, when the count is also wrong, says so on a second line: a change that broke one
   check and silenced another must show both.
-- A test that would reach an org is stopped, and the run fails: see `guard_org_access`.
+- A test that starts a real org CLI or opens a connection is stopped, and the run fails: see `guard_org_access`
+  for what that covers.
 """
 from __future__ import annotations
 
@@ -58,6 +59,9 @@ from shutil import which  # bound here, so a test that patches shutil.which does
 from typing import Callable, Dict, Iterable, List, Optional, Tuple
 
 _ORG_CLIS = ("sf", "sfdx", "cci")
+_SHELLS = ("sh", "bash", "zsh")
+_INSTEAD = ("A suite must not reach an org. Replace the call in the test, or put a stand-in for the program into a "
+            "temporary folder that is first on the PATH.")
 _temp_root = ""
 _refused: List[str] = []  # what was refused and is not reported yet
 
@@ -66,15 +70,19 @@ def guard_org_access() -> None:
     """Refuse a real org CLI and every connection for the rest of this process.
 
     A suite must not call a real `sf`, `sfdx` or `cci`: with a default org set, such a call acts on
-    that org. Those three run only from the temporary folder, where a test writes its stand-in; `git`,
-    `python` and other programs are left alone. Creating a `Harness` calls this. A suite without one
-    (unittest, pytest) calls it once at module level.
+    that org. Those three run only from the temporary folder, where a test writes its stand-in, also
+    when the call goes through a shell (`shell=True`); `git`, `python` and other programs are left
+    alone. A connection is refused whatever it goes to, this machine included.
+
+    Creating a `Harness` calls this, and `conftest.py` calls it for every suite that pytest runs. A
+    suite that hands itself to unittest is covered only if it calls this itself, at module level.
 
     Each refusal raises an AssertionError and is also recorded, because the code under test may catch
     the error and exit 1, which is what a test of a refusal expects. A recorded refusal fails the run:
     as a check in `Harness.finish()`, else through an exit hook.
 
-    Not covered: what a child process does, and a command line given to a shell.
+    An audit hook cannot be taken out, so the refusal holds until the process ends. It does not see
+    what a child process does, a CLI under another name, or one started without `subprocess`.
     """
     global _temp_root
     if _temp_root:
@@ -84,15 +92,21 @@ def guard_org_access() -> None:
     sys.addaudithook(_refuse_org_access)
 
 
+def _is_stand_in(program: str, env) -> bool:
+    # Popen searches the PATH of the environment it is given. When it would find nothing there, the PATH has to be
+    # the test's own, or a real call would go unseen on a machine without the CLI.
+    folders = os.get_exec_path(env)
+    found = which(program, path=os.pathsep.join(folders))
+    return all(os.path.realpath(place).startswith(_temp_root + os.sep) for place in ([found] if found else folders))
+
+
 def _refuse_org_access(event: str, args: tuple) -> None:
     if event == "subprocess.Popen":
         program, argv, _cwd, env = args
-        program = os.fsdecode(program)
-        if os.path.basename(program) not in _ORG_CLIS:
-            return
-        # The file that Popen would start: it searches the PATH of the environment it is given.
-        found = which(program, path=os.pathsep.join(os.get_exec_path(env)))
-        if found and os.path.realpath(found).startswith(_temp_root + os.sep):
+        words = [os.fsdecode(program)]
+        if os.path.basename(words[0]) in _SHELLS and argv[1:2] == ["-c"]:
+            words = argv[2].split()
+        if all(os.path.basename(word) not in _ORG_CLIS or _is_stand_in(word, env) for word in words):
             return
         what = f"run {argv}"
     elif event == "socket.getaddrinfo":  # comes before the connection, and may fail before there is one
@@ -103,13 +117,13 @@ def _refuse_org_access(event: str, args: tuple) -> None:
         return
     test = next((f.name for f in traceback.extract_stack() if f.name.startswith("test")), "no test")
     _refused.append(f"{test} would {what}")
-    raise AssertionError(f"{_refused[-1]}: a suite must not reach an org. Give it a stand-in.")
+    raise AssertionError(f"{_refused[-1]}. {_INSTEAD}")
 
 
 def _fail_on_refusals() -> None:
     if _refused:
         try:
-            print(f"\nORG ACCESS REFUSED: {'; '.join(_refused)}")
+            print(f"\nORG ACCESS REFUSED: {'; '.join(_refused)}. {_INSTEAD}")
             sys.stdout.flush()
             sys.stderr.flush()
         finally:
@@ -202,7 +216,7 @@ class Harness:
         """Close the accounting and print the outcome. Returns 0 only for a valid pass."""
         self._hook()
         while _refused:
-            self.check(f"no org access: {_refused.pop(0)}", False)
+            self.check(f"no org access: {_refused.pop(0)}", False, _INSTEAD)
         total = len(self.results)
         failures = [label for label, ok in self.results if not ok]
         miscounted = self.expected is not None and total != self.expected

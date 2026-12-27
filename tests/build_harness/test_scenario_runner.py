@@ -224,6 +224,7 @@ def test_no_file_of_a_run_holds_the_org_password(tmp_path, monkeypatch, failing_
         return real_run_command(root, [sys.executable, str(script), str(int(name == failing_step))], log_path, **kwargs)
 
     monkeypatch.setattr(scenario_runner, "run_command", _run_command)
+    monkeypatch.setattr(scenario_runner, "probe_org", lambda *_args, **_kwargs: {"state": "present", "detail": ""})
     monkeypatch.setattr(scenario_runner, "prepare_scenario_project_root", lambda **_kwargs: tmp_path / "project")
     monkeypatch.setattr(scenario_runner, "cleanup_scenario_project_root", lambda _root: None)
 
