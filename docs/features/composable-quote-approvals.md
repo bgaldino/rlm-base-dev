@@ -190,8 +190,8 @@ whose entity (`RelatedEntityType`) is the object the approval runs on
 `qb-approvals` data plan (`insert_qb_approvals_data`, with `qb` or `mfg` on) then
 loads the `ApprovalAlertContentDef` records and links each to the template its
 `EmailTemplate.Name` column names. The org must also be able to send: no step sets the Automated Process
-user's email address, which step emails need (`skills/advanced-approvals/references/approval-operations.md`,
-Automated Process email). Adding a new approval step family should require only one template row
+user's email address, and Flow Builder warns that step emails can't be sent without a valid one
+(`skills/advanced-approvals/references/approval-operations.md`, Automated Process email). Adding a new approval step family should require only one template row
 and one alert row.
 
 ## Verification Checklist
