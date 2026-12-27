@@ -1079,6 +1079,7 @@ foundations:
       related_skills:
         - asset-lifecycle-changes
         - decision-tables
+        - dro-plans
         - expression-sets
         - pricing-debug
         - pricing-procedures
