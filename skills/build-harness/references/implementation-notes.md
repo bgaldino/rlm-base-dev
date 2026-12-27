@@ -16,7 +16,12 @@ Part of the `build-harness` skill ([`SKILL.md`](../SKILL.md)). Read this before 
 
 ## Scenarios and profiles
 
-A profile's `tested` field is filled in by hand, only after a build of it passed and was read back (date, commit, release). Until then it stays `null` and is listed as "not tested".
+A profile's `tested` field is filled in by hand, only after a build of it passed and was read back. Until then it stays `null` and is listed as "not tested". It holds `release`, `date`, and what was built:
+
+- `commit`, for a build of a commit on `main`.
+- `branch_commit` and `pull_request`, for a build of a branch. A squash merge leaves the branch's commits out of `main`, but the pull request's head on GitHub still has them, unless the branch was rebased or amended after the build. Check with `git fetch origin pull/<number>/head`, then `git merge-base --is-ancestor <sha> FETCH_HEAD`. Don't put the squash commit in `commit` instead, unless `git rev-parse <sha>^{tree}` prints the same tree for both: otherwise it holds code that the build never ran.
+
+There is no form for a commit that is only on a `release/*` or `preview/*` branch. `tests/build_harness/test_harness_cli.py` fails for a record without one of these forms, or whose `commit` is not on `main` (`upstream/main` or `origin/main` of the clone, so fetch first). In a clone that has neither, or a shallow one without that commit, the check for `main` is skipped; the required CI check has the full history. It can't check that the pull request holds the `branch_commit`.
 
 The CLI materializes each scenario into `scenarios/<scenario_id>/cci_project/` with an override-aware `cumulusci.yml`, then runs CCI from that project root so nested `when:` checks see the scenario flags.
 

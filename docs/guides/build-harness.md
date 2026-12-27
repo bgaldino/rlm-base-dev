@@ -42,7 +42,7 @@ Each scenario includes:
 - `flag_overrides`
 - `notes`
 - `in_matrix` (optional, `true` when absent): `false` makes the scenario a [profile](#profiles), built only when named
-- `tested` (profiles): the date, commit and release of the last build that passed and was read back, or `null`. Filled in by hand
+- `tested` (profiles): the last build that passed and was read back, or `null`: its release, date and `commit` on `main`, or, for a build of a branch, its `branch_commit` and `pull_request`. Filled in by hand
 
 `flag_overrides` are merged with `project.custom` defaults in `cumulusci.yml`.
 The harness materializes each scenario into a scenario-scoped CCI project root with
