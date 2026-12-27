@@ -145,23 +145,7 @@ docs/enablement/264/264-journey-map.md
 
 ### Frontmatter schema
 
-The auto-gen reads frontmatter to populate the cover page, headers, footers, and TOC. Required fields:
-
-```yaml
----
-release_version: 264            # int — RCA package version (current cycle; 262 = Summer '26 = prior GA)
-release_name: "Winter '27"      # str — seasonal name
-api_version: 68.0               # float — Salesforce API version
-area: "Salesforce Pricing"      # str — must match journey map label
-document_version: 0.3           # str — semver-ish, increment within a release cycle
-status: draft                   # outline | draft | review | final
-last_updated: 2026-05-06        # ISO date
-authors: [Brian Galdino]
-data_shape: qb                  # qb | mfg | q3 — which dataset this exercise assumes
-prerequisites: [...]            # list of strings
-sources: [...]                  # list of strings — file paths or URLs that informed this doc
----
-```
+The required fields, with an example: [`authoring-patterns.md`](references/authoring-patterns.md#required-frontmatter-fields).
 
 ### Section structure (after frontmatter)
 

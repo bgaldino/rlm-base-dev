@@ -66,11 +66,7 @@ Every captured page carries YAML frontmatter; a Help sample and the developer-gu
 
 The **Revenue Management Developer Guide** lives in a different documentation system from Help. It moved from the "atlas" viewer to a server-rendered site, `developer.salesforce.com/docs/revenue/revenue-management/guide/`. The snapshot tool's `dev-guide` subcommand (preset `rlm`, `source: site`) captures it into `docs/salesforce/{release}/dev-guide/`, using the same layout as Help.
 
-| Path | Purpose |
-|---|---|
-| `docs/salesforce/{release}/dev-guide/articles/{page_id}.md` | One captured guide page, markdown body + YAML frontmatter. `page_id` is the site slug (`rlm-get-started`); a 262 or older corpus still uses atlas ids (`rlm_get_started.htm`) |
-| `docs/salesforce/{release}/dev-guide/manifest.json` | Machine index: page status, section, parent, `doc_version` (atlas) or `api_version` (site), file path |
-| `docs/salesforce/{release}/dev-guide/index.md` | Human index: stats + pages grouped by TOC section |
+Its files, by path: [`areas-and-corpora.md`](references/areas-and-corpora.md#developer-guide-pages).
 
 ### Industries Common Resources Developer Guide (`dev-guide-industries`)
 

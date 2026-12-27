@@ -134,14 +134,7 @@ A snapshot; the files are the source [Repo]:
 
 ## Discovery
 
-```bash
-sf data query --target-org <sf_alias_or_username> -q "SELECT Id, Name, Status FROM LegalEntity"
-sf data query --target-org <sf_alias_or_username> -q \
-  "SELECT Id, LegalEntityId, AccountingPeriodId, Status, ClosureStage FROM LegalEntyAccountingPeriod"
-sf data query --target-org <sf_alias_or_username> -q "SELECT Id, Name, LegalEntityId, TransactionType, Priority, Status, FilterCriteria FROM GeneralLedgerAcctAsgntRule"
-```
-
-Confirm a field that errors with `sf sobject describe --sobject <Object> --target-org <sf_alias_or_username>`.
+Which legal entities, accounting periods and ledger rules the org holds: [accounting.md](references/accounting.md#discovery-queries).
 
 ## Decisions to ask the customer
 
