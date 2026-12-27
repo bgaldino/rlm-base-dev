@@ -151,9 +151,9 @@ Sell a machine, sell the service contract that covers it, create the contract in
 
 ![Fulfillment plan with the step Create Service Contract completed](manufacturing/img/service-contract/3-order-4-plan-step-completed.png)
 
-**[From the order's fulfillment, step 4](manufacturing-service-contract-runbook.md#step-order-4)**: The **Entitlements** list, which you open from the App Launcher. It has eight because both ways were shown; one contract gives four. They are Inactive until their start date.
+**[From the order's fulfillment, step 4](manufacturing-service-contract-runbook.md#step-order-4)**: The contract's **Related** tab, with its line and its four entitlements. They are Inactive until their start date. This picture was taken after the walk: the list is newer than that build.
 
-![Entitlements list with eight entitlements for Infinitech](manufacturing/img/service-contract/3-order-4-entitlements-both-contracts.png)
+![Service contract with one contract line and four entitlements](manufacturing/img/service-contract/3-order-4-entitlements-on-contract.png)
 
 **[Step 4.1](manufacturing-service-contract-runbook.md#step-4-1)**: Preview at the contract's start: 275, the visit and its tax.
 

@@ -1483,6 +1483,7 @@ def test_every_gate_term_names_a_known_flag():
 
     tables = (
         _flags._STANDALONE_ORDER, _flags.LAYOUT_TIERS,
+        [(d, g) for g, d in _flags.PROFILE_PATCH_ORDER],
         [(d, g) for g, d in _flags.FLEXIPAGE_PATCH_ORDER],
         [(d, g) for g, d in _flags.APP_PATCH_ORDER],
         [(d, g) for g, d in _flags.CONDITIONAL_APP_PATCH_ORDER],
@@ -2845,6 +2846,10 @@ AGREEMENT_PAGE = "RLM_MFG_Sales_Agreement_Record_Page"
 #: What mfg_core may change in an assembly, by path. Everything else is byte for byte the same.
 MFG_FILES = {f"flexipages/RLM_{name}_Record_Page.flexipage-meta.xml" for name in ("Account", "Quote", "Order", "Contract")}
 MFG_FILES |= {f"flexipages/{AGREEMENT_PAGE}.flexipage-meta.xml", f"applications/{MAIN_APP}"}
+SERVICE_CONTRACT_LAYOUT = "ServiceContract-RLM_MFG_Service_Contract_Layout"
+SERVICE_CONTRACT_PROFILES = ("Admin", "RLM Sales Representative")
+MFG_FILES |= {f"layouts/{SERVICE_CONTRACT_LAYOUT}.layout-meta.xml"}
+MFG_FILES |= {f"profiles/{name}.profile-meta.xml" for name in SERVICE_CONTRACT_PROFILES}
 
 
 def _page_values(out, page):
@@ -2869,7 +2874,8 @@ def test_mfg_core_changes_only_its_pages_and_the_app(tmp_path, extra):
 
     before, after = files(off), files(on)
     assert {name for name in before.keys() | after.keys() if before.get(name) != after.get(name)} == MFG_FILES
-    assert set(after) - set(before) == {f"flexipages/{AGREEMENT_PAGE}.flexipage-meta.xml"}
+    assert set(after) - set(before) == {f"flexipages/{AGREEMENT_PAGE}.flexipage-meta.xml",
+                                        f"layouts/{SERVICE_CONTRACT_LAYOUT}.layout-meta.xml"}
     # Added, never taken away: what a page showed without the flag is still there, in the same order.
     for page in ("RLM_Account_Record_Page", "RLM_Quote_Record_Page", "RLM_Order_Record_Page", "RLM_Contract_Record_Page"):
         rest = iter(_page_values(on, page))
@@ -2981,6 +2987,25 @@ def test_an_app_patch_refuses_a_tab_after_one_the_app_lacks(tmp_path, apply):
     with pytest.raises(UxError, match="standard-Gone"):
         getattr(UxAssembler(_ctx()), apply)(app, _nav_patch(tmp_path, '<tabs after="standard-Gone">RLM_X</tabs>'))
     assert app.read_text(encoding="utf-8") == before
+
+
+@pytest.mark.parametrize("extra", [(), ("personas=false",)])
+def test_mfg_core_lists_the_entitlements_of_a_service_contract(tmp_path, extra):
+    """No page showed them. Without the assignment a profile keeps the platform's layout, which has no such list."""
+    for value in ("true", "false"):
+        out = _assemble_with(tmp_path / value, f"mfg_core={value}", *extra)
+        layouts = {name: [a.findtext(f"{{{NS}}}layout") for a in ET.parse(path).getroot().iter(f"{{{NS}}}layoutAssignments")]
+                   for path in (out / "profiles").iterdir() for name in [path.name.split(".")[0]]}
+        given = {name for name, found in layouts.items() if found.count(SERVICE_CONTRACT_LAYOUT) == 1}
+        assert given == (set(SERVICE_CONTRACT_PROFILES) & set(layouts) if value == "true" else set())
+        assert ("RLM Sales Representative" in layouts) == (not extra)
+        assert not any(name.startswith("ServiceContract-") and name != SERVICE_CONTRACT_LAYOUT
+                       for found in layouts.values() for name in found)
+        assert (out / "layouts" / f"{SERVICE_CONTRACT_LAYOUT}.layout-meta.xml").exists() == (value == "true")
+    root = ET.parse(REPO_ROOT / "templates/layouts/mfg_core" / f"{SERVICE_CONTRACT_LAYOUT}.layout-meta.xml").getroot()
+    lists = {r.findtext(f"{{{NS}}}relatedList"): [f.text for f in r.iter(f"{{{NS}}}fields")] for r in root.iter(f"{{{NS}}}relatedLists")}
+    assert list(lists) == ["RelatedContractLineItemList", "RelatedEntitlementList"]
+    assert {"ENTITLEMENT.NAME", "ENTITLEMENT.STATUS", "ENTITLEMENT.STARTDATE"} <= set(lists["RelatedEntitlementList"])
 
 
 def test_mfg_core_gates_mirror_the_deploy_steps():
