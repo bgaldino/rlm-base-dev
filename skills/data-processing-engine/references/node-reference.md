@@ -1,40 +1,66 @@
-# DPE node reference — BatchCalcJobDefinition elements
+# DPE nodes: the elements of a BatchCalcJobDefinition
 
-Parent: [SKILL.md](../SKILL.md). Condensed from the repo's own definition and a retrieved platform
-definition; the field-by-field type reference is
-`docs/salesforce/264/dev-guide-industries/articles/meta_batchcalcjobdefinition.htm.md` (its field tables did
-not survive capture: read the live page for allowed values). Wiring is always by node `name`.
+Read this when you write or change a definition. Parent: [SKILL.md](../SKILL.md). Source, unless a line says otherwise:
+[Dev guide: meta_batchcalcjobdefinition], which also has the full list of process types. "67+" means API 67.0 or later.
 
-## Document shape
+## Definition
 
-`<BatchCalcJobDefinition xmlns="http://soap.sforce.com/2006/04/metadata">` holds repeated top-level
-elements, one per node, plus `<processType>`, `<status>` (`Active` | `Inactive`), `<dataSpaceApiName>default`,
-and `<isTemplate>`. Every node has `<name>` (API name, spaceless), `<label>` and optional `<description>`.
-[Repo: unpackaged/post_quantumbit/batchCalcJobDefinitions/RLM_Import_Quote_Lines_With_Multi_Currency_Billing.batchCalcJobDefinition-meta.xml]
+One element per node, plus the elements below. Keep elements of one type together: the Metadata API refuses a file
+that comes back to a type.
 
-| Element | Reads | What it does |
-|---------|-------|--------------|
-| `datasources` | nothing | `<type>` `StandardObject`, `CSV` or (Context Service) context; `<sourceName>` the sObject or definition; `<fields>` each `{name, alias, dataType, isPrimaryKey}`. Only listed fields exist downstream |
-| `filters` | one `<sourceName>` | `<criteria>` rows `{sourceFieldName, operator, value | inputVariable, sequence}` combined by `<filterCondition>` (e.g. `1 AND 2`); `<isDynamicFilter>` |
-| `transforms` | one `<sourceName>` | `<transformationType>Expression` with `<expressionFields>` each `{alias, dataType, decimalPlaces, length, expression}`; expressions reference `{Alias}` and use the functions below. Appends computed columns |
-| `joins` | `<primarySourceName>`, `<secondarySourceName>` | `<joinKeys>` `{primarySourceFieldName, secondarySourceFieldName}`; `<fields>` pick output columns `{alias, sourceFieldName, sourceName}` from either side. Name a column twice with different aliases to keep both |
-| `appends` | `<sources>` (repeated) | stacks datasets with the same shape; `<isDisjointedSchema>` |
-| `aggregates` | one `<sourceName>` | `<groupBy>` (repeated; Text, Date, Date/Time only) and `<fields>` `{aggregateFunction, sourceFieldName, alias}`. Functions: Unique (distinct count), Count, Sum, Min, Max, Avg, Std, Stdp, Var, VarP. The Repo's usage definition uses Max and Sum. [Help: ind.dpe_group_aggregate] |
-| `writebacks` | one `<sourceName>` | `<storageType>` `sObject` with `<targetObjectName>`, `<operationType>` (Insert, ...), `<fields>` `{sourceFieldName, targetFieldName}`, `<writebackSequence>`, `<writebackRecordMaxLimit>`; or JSON (Context Service: `context-service-transforms.md`) |
+| Element | Values |
+|---|---|
+| `label`, `description`, `isTemplate` | |
+| `status` | `Active`, `Inactive` |
+| `processType` | What the definition is for, such as `DataProcessingEngine` (general) or `ContextService` (67+). It decides which custom nodes are offered |
+| `definitionRunMode` | `Batch`, `OnDemand` |
+| `executionPlatformType` | `CORE`, `CRMA`, `CDP` (Data 360); 59+. See [execution-platforms.md](execution-platforms.md) |
+| `executionPlatformObjectType` | `None`, `DataLakeObject`, `DataModelObject`, `CalculatedInsightsObject`; 65+ |
+| `dataSpaceApiName` | The Data 360 data space; 60+ |
+| `doesGenAllFailedRecords` | `true` puts every failed record in the error file, not only the first; 65+ |
+| `currencyConversion`, `targetCurrencyIsoCode` | 67+ |
+| `parameters` | The input variables: `name`, `label`, `dataType`, `defaultValue`, `isMultiValue` |
 
-Run-time inputs are `inputVariable` names a filter or data source refers to; the action's GET lists them.
+## Nodes
 
-## Formula functions
+Every node has a `name`, a `label` and an optional `description`. Another node refers to it by `name`.
 
-Arithmetic `+ - * / ABS ROUND`; logic `AND OR`; comparison `> < <= >= ==`; conditional `IF CASE ISBLANK
-BLANKVALUE`; string `CONCAT SUBSTR UPPER TRIM`; date `FORMATDATETIME DATEDIFF ADDDAYS`; window `ROWNUMBER
-RANK SUM LAG`. [Help: ind.sf_docgen_ctxtransform_reference] Seen in the repo: `IF(ISBLANK({X} ),1,0)`.
-[Open: whether a formula can reference a text field with an apostrophe or a picklist label; settle by a deploy]
+| Element | Reads | Main fields |
+|---|---|---|
+| `datasources` | an object, file or context | `type`, `sourceName`, `fields` (`name`, `alias`, `dataType`, `isPrimaryKey`). Only the listed fields exist downstream |
+| `filters` | `sourceName` | `criteria` (`sequence`, `sourceFieldName`, `operator`, and `value` or `inputVariable`), `filterCondition` such as `1 AND (2 OR 3)`. With `isDynamicFilter`, `filterParameterName` supplies the filter at run time |
+| `joins` | `primarySourceName`, `secondarySourceName` | `type`, `joinKeys` (`primarySourceFieldName`, `secondarySourceFieldName`), `fields` (`sourceName`, `sourceFieldName`, `alias`) |
+| `appends` | `sources` | `isDisjointedSchema` when the sources do not have the same fields |
+| `transforms` | `sourceName` | `transformationType`, then `expressionFields` (`alias`, `dataType`, `expression`, `length`, `decimalPlaces`) or `droppedFields`; `partitionBy` and `orderBy` for a relative one |
+| `aggregates` | `sourceName` | `groupBy` (repeat it for several fields), `fields` (`aggregateFunction`, `sourceFieldName`, `alias`) |
+| `hierarchyPaths` | `sourceName` | `selfFieldName`, `parentFieldName`, `hierarchyFieldName`, `isSelfFieldValueIncluded` |
+| `forecasts` | `sourceName` | 58+; CRM Analytics only |
+| `customNodes` | `sources` | 57+; shipped by a product for its process type |
+| `writebacks` | `sourceName` | `storageType`, `targetObjectName`, `operationType`, `fields` (`sourceFieldName`, `targetFieldName`), `writebackSequence` |
+| `atomicWritebacks` | writebacks | The composite writeback; 62+. `writebackObjectRelationships`, each with the parent's and the child's `WritebackObjectName` and `WritebackObjectField` |
 
-## Limits worth remembering
+## Allowed values
 
-- On-demand runs: 25 nodes, 10 s sync / 60 s async, 50,000 input records, 14 MB JSON, 10,000 writeback
-  records. [Help: ind.dpe_on_demand_limits]
-- A context data source rejects forecasting and statistical functions (Std, Var and kin). [Help: ind.dpe_configure_ctx_datasources]
-- Aliases drop double underscores (`Foo__c` becomes `Foo_c`). [Help: ind.dpe_configure_ctx_datasources]
-- Group-by fields: Text, Date or Date/Time. [Help: ind.dpe_group_aggregate]
+- **Data source `type`**: `StandardObject`, `CRMObject`, `CSV`, `Analytics`, `DataLakeObject`, `DataModelObject`,
+  `CalculatedInsightsObject`, `Context` (67+).
+- **Field `dataType`**: `Text`, `Numeric`, `Date`, `DateTime`, `MultiValue`, `Boolean` (65+).
+- **Filter `operator`**: `Equals`, `NotEquals`, `GreaterThan`, `GreaterThanOrEqual`, `LessThan`, `LessThanOrEqual`,
+  `StartsWith`, `EndsWith`, `Contains`, `DoesNotContain`, `IsNull`, `IsNotNull`, `In`, `NotIn`.
+- **Join `type`**: `LeftOuter`, `RightOuter`, `Inner`, `Outer`, `Lookup`. A join takes up to five keys of the same
+  type; null keys do not match [Help: ind.dpe_join].
+- **`aggregateFunction`**: `Sum`, `Count`, `Unique` (a distinct count), `Min`, `Max`, `Avg`, `Std`, `Stdp`, `Var`,
+  `VarP`. On-demand runs refuse the last four [Help: ind.dpe_on_demand_nodes].
+- **`transformationType`**: `Expression`, `ComputeRelative` (over a partition), `Slice` (drops fields). The dev guide's
+  table calls the element `transformType`; a retrieved file has `transformationType`.
+- **Writeback `storageType`**: `sObject`, `Analytics`, `DataLakeObject`, and `Json` for a context transformation.
+  `operationType`: `Insert`, `Update`, `Upsert` (with `externalIdFieldName`), `Delete`, `Overwrite` (data lake only).
+
+## Formulas
+
+Refer to a field as `{Alias}`. A `Numeric` result needs `length` and `decimalPlaces`; a `Text` one takes only `length`.
+
+- Usual functions: `ABS`, `ROUND`, `IF`, `CASE`, `ISBLANK`, `BLANKVALUE`, `CONCAT`, `SUBSTR`, `UPPER`, `TRIM`, `TEXT`,
+  `DATEDIFF`, `ADDDAYS`.
+- `FORMATDATETIME` is in the Help list for document transformations, but a deploy refuses it. `SUBSTR` counts from zero:
+  `SUBSTR("abcdef",0,3)` gives `abc` [Measured: 2026-12-27, 264, Enterprise scratch org].
+- An aggregate over no rows is null after a `LeftOuter` join: write `BLANKVALUE({Total}, 0)` to get a zero.

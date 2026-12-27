@@ -1,15 +1,20 @@
 #!/usr/bin/env python3
 """Offline tests for the Context Service DocGen tooling.
 
-Covers ``scripts/context_service/definition/link_transformation.py`` (pure XML edit) and the
+Covers ``scripts/context_service/definition/link_transformation.py`` and the
 Context Service behavior of ``scripts/docgen/docgen_template_manage.py``: file-link repair,
 ``update --reactivate`` and create-time validation. No org is touched.
 
     python tests/test_docgen_context_tooling.py
 """
+import contextlib
+import io
+import json
 import os
 import sys
+import tempfile
 import types
+from pathlib import Path
 from unittest import mock
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -19,6 +24,7 @@ from _harness import Harness  # noqa: E402
 
 import scripts.context_service.definition.link_transformation as link  # noqa: E402
 import docgen_template_manage as manage  # noqa: E402
+from scripts.context_service._client import ContextClientError  # noqa: E402
 
 harness = Harness("docgen-context-tooling")
 check = harness.check
@@ -43,25 +49,112 @@ def test_add_link_appends_after_existing_links():
     check("the mappings block still follows the links", out.index("DpeB") < out.index("<contextMappings>"))
 
 
-def test_add_link_refuses_duplicate_and_bad_xml():
-    for label, xml, dpe in (("duplicate", BASE.format(TFRM.format("DpeA")), "DpeA"),
-                            ("no version block", "<ContextDefinition/>", "DpeA")):
-        try:
-            link.add_link(xml, dpe)
-            check(f"{label} raises", False)
-        except ValueError:
-            check(f"{label} raises", True)
+def _raises(fn, *args):
+    try:
+        fn(*args)
+    except ContextClientError as exc:
+        return str(exc)
+    return None
+
+
+def test_add_link_refuses_a_sixth_and_bad_xml():
+    five = BASE.format("".join(TFRM.format(f"Dpe{i}") for i in range(5)))
+    check("a sixth link is refused with the names", "Dpe0, Dpe1" in (_raises(link.add_link, five, "Dpe9") or ""))
+    check("a document without a version block is refused", _raises(link.add_link, "<ContextDefinition/>", "DpeA") is not None)
 
 
 def test_remove_link():
-    xml = BASE.format(TFRM.format("DpeA") + TFRM.format("DpeB"))
-    out = link.remove_link(xml, "DpeA")
+    out = link.remove_link(BASE.format(TFRM.format("DpeA") + TFRM.format("DpeB")), "DpeA")
     check("remove drops only the named link", link.linked_dpes(out) == ["DpeB"])
+
+
+def _run_link(linked, *argv, refuse=None, after=None):
+    """Run the command against a fake org that links ``linked``: (exit code, deployed XML list, stderr, backups)."""
+    org = {"xml": BASE.format("".join(TFRM.format(d) for d in linked))}
+    deployed, err = [], io.StringIO()
+
+    def deploy(context, xml, target):
+        deployed.append(xml)
+        if refuse:
+            raise ContextClientError(refuse)
+        org["xml"] = xml
+
+    with tempfile.TemporaryDirectory() as tmp, mock.patch.dict(os.environ, {"RLM_OUTPUT_ROOT": tmp}), \
+            mock.patch.object(link, "retrieve", lambda *a: org["xml"]), mock.patch.object(link, "deploy", deploy), \
+            mock.patch.object(link, "read_links", lambda *a: [(d, "dpe", True) for d in after or link.linked_dpes(org["xml"])]), \
+            contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(err):
+        try:
+            code = link.main(["--target-org", "o", "--context", "Ctx", *argv])
+        except SystemExit as exc:
+            code = exc.code
+        backups = len(list(Path(tmp).rglob("Ctx-*.contextDefinition")))
+    return code, deployed, err.getvalue(), backups
+
+
+def test_link_command():
+    code, deployed, _, backups = _run_link(["DpeA"], "--dpe", "DpeB")
+    check("linking deploys once and saves a copy first", code == 0 and len(deployed) == 1 and backups == 1)
+    code, deployed, _, _ = _run_link(["DpeA"], "--dpe", "DpeA")
+    check("an existing link is success without a deploy", code == 0 and not deployed)
+    code, deployed, _, _ = _run_link(["DpeA"], "--dpe", "DpeB", "--remove")
+    check("removing an absent link is success without a deploy", code == 0 and not deployed)
+    code, deployed, _, _ = _run_link(["DpeA"], "--dpe", "DpeB", "--dry-run")
+    check("--dry-run deploys nothing", code == 0 and not deployed)
+    code, _, err, _ = _run_link(["DpeA"], "--dpe", "DpeA", "--remove", refuse="Transformation is deleted")
+    check("a refused removal is an error with its cause", code == 1 and "is deleted" in err)
+    code, _, err, _ = _run_link([], "--dpe", "DpeB", after=["Other"])
+    check("a read-back that disagrees is an error", code == 1 and "Other" in err)
+    code, deployed, _, _ = _run_link([f"Dpe{i}" for i in range(5)], "--dpe", "DpeB")
+    check("a full definition is an error, not 'No change'", code == 1 and not deployed)
+    for label, argv in (("a name with markup", ["--dpe", "a</x>"]), ("neither --dpe nor --list", []),
+                        ("--list with --dpe", ["--list", "--dpe", "DpeA"])):
+        check(f"{label} is refused", _run_link([], *argv)[0] == 2)
+
+
+def test_link_transport():
+    calls = []
+
+    def fake(args, **kwargs):
+        calls.append(args)
+        folder = Path(args[args.index("--target-metadata-dir") + 1]) if "retrieve" in args else None
+        if folder:
+            (folder / "unpackaged").mkdir()
+            (folder / "unpackaged" / "Ctx.contextDefinition").write_text(BASE.format(""), encoding="utf-8")
+        return types.SimpleNamespace(returncode=0, stdout="{}", stderr="")
+
+    with mock.patch.object(link, "_run_sf", fake):
+        check("retrieve returns the definition's XML", "contextMappings" in link.retrieve("Ctx", "o"))
+        link.deploy("Ctx", BASE.format(""), "o")
+    check("both calls name the org and never a token", all("--target-org" in c and "token" not in " ".join(c) for c in calls))
+    with mock.patch.object(link, "_run_sf", lambda *a, **k: types.SimpleNamespace(returncode=0, stdout="{}", stderr="")):
+        check("a definition that is not in the org is an error", "no metadata" in (_raises(link.retrieve, "Ctx", "o") or ""))
+    refused = json.dumps({"result": {"details": {"componentFailures": {"fullName": "Ctx", "problem": "bad"}}}})
+    with mock.patch.object(link, "_run_sf", lambda *a, **k: types.SimpleNamespace(returncode=1, stdout=refused, stderr="")):
+        check("a refused deploy names the problem", "Ctx: bad" in (_raises(link.deploy, "Ctx", "<x/>", "o") or ""))
+
+
+def test_read_links_finds_a_deactivated_definition():
+    asked = []
+
+    def soql(query, *, target_org):
+        asked.append(query)
+        return [{"Id": "11O1"}] if "'Ctx'" in query else []
+
+    answer = {"contextDefinitionTransformations": [{"name": "DpeA", "transformationSourceType": "DPE", "isActive": True}]}
+    with mock.patch.object(link, "soql_query", soql), mock.patch.object(link, "connect_get", lambda path, org: answer):
+        check("the id comes from a query, not from the Connect list, which omits inactive definitions",
+              link.read_links("Ctx", "o") == [("DpeA", "DPE", True)] and "FROM ContextDefinition" in asked[0])
+        check("a definition that does not exist is an error", "not found" in (_raises(link.read_links, "Other", "o") or ""))
+
+
+def test_values_are_quoted():
+    check("a value with a space stays one value", manage._field("F", "a b") == "F='a b'")
+    check("an apostrophe switches the quotes", manage._field("F", "O'Brien") == 'F="O\'Brien"')
     try:
-        link.remove_link(out, "DpeA")
-        check("removing an unlinked DPE raises", False)
-    except ValueError:
-        check("removing an unlinked DPE raises", True)
+        manage._field("F", "a'b\"c")
+        check("both kinds of quotes are refused", False)
+    except SystemExit:
+        check("both kinds of quotes are refused", True)
 
 
 def _tmpl(active):
@@ -101,7 +194,7 @@ def test_update_active_template_needs_reactivate_flag():
 def test_update_reactivate_wraps_the_edit():
     calls, code = _run_update(active=True, reactivate=True)
     check("deactivate, edit, reactivate in that order",
-          calls == ["IsActive=false Status=Draft", "ContextTransformationName=TestB4",
+          calls == ["IsActive=false Status=Draft", "ContextTransformationName='TestB4'",
                     "IsActive=true Status=Active"] and code == 0, repr(calls))
 
 
@@ -113,7 +206,7 @@ def test_failed_edit_still_reactivates():
 
 def test_update_inactive_template_is_one_write():
     calls, code = _run_update(active=False, reactivate=False)
-    check("an inactive template is edited directly", calls == ["ContextTransformationName=TestB4"] and code == 0)
+    check("an inactive template is edited directly", calls == ["ContextTransformationName='TestB4'"] and code == 0)
 
 
 def _link_run(existing_docs, create_ok=True):

@@ -90,6 +90,7 @@ document templates (`.docx`) and DocumentTemplate lifecycle operations.
 | Stage-by-stage data flow; token syntax (scalar, section, IF_, IMG_, HYP_, RTB_); page-break rules | [architecture-and-tokens.md](references/architecture-and-tokens.md) |
 | Extract and Transform item fields; the DocumentTemplate record | [item-types-and-template-record.md](references/item-types-and-template-record.md) |
 | Blank or wrong output (even with status `Success`), engine errors; `--context-*` options | [troubleshooting.md](references/troubleshooting.md) |
+| Format amounts as currency in a Context Service document (one currency): an Apex plug-in and its test | [RLM_DocGenCurrencyTransform.cls](examples/RLM_DocGenCurrencyTransform.cls), [test](examples/RLM_DocGenCurrencyTransformTest.cls) |
 | Create Extract and Transform ODTs through the API, cloning patterns, shell escaping | [data-mapper-authoring.md](references/data-mapper-authoring.md) |
 | Formula catalog, filter mechanics, hierarchy and array semantics, Preview API | [extract-engine-reference.md](references/extract-engine-reference.md) |
 | Dynamic images (`IMG_` tokens) | [dynamic-images.md](references/dynamic-images.md) |
@@ -248,7 +249,7 @@ Then move the retrieved `.rpt-meta.xml` over the bundle's copy: `omniDataTransfo
 ## Related Skills
 
 - `../odt-authoring/SKILL.md` — ODT architecture, mapper design, and execution patterns
-- `../data-processing-engine/SKILL.md` — DPE totals and transforms for Context Service templates
+- [data-processing-engine](../data-processing-engine/SKILL.md) — totals and groups for Context Service templates
 - `expression-sets/SKILL.md` — Expression Set authoring (pricing procedures use
   similar Connect/Metadata API patterns)
 - `repo-integration/SKILL.md` — Where to place template metadata in the repo

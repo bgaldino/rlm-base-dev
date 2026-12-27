@@ -73,8 +73,8 @@ the third is the **runtime instance** lifecycle (verify-live, gate caveats); see
 | Script | Org? | Purpose |
 |--------|------|---------|
 | `validate_context_plan.py` | No (offline) | Lint plan JSON: enums, required keys, limits, `__c` rule, `primaryDomainObject` / `primaryObject` (either key is an error), Quote/Order lens parity for custom attributes |
-| `link_transformation.py` | Writes (metadata deploy) | Link a deployed DPE to a context definition (`contextDefinitionTfrms`), `--remove` (refused on an active version), `--list` what is linked, `--dry-run`; reads the link back. A DocGen template naming an unlinked DPE fails with "not associated with this context definition" |
-| `manage_context_filter.py` | Writes (Connect API) | List/get/create/update/delete saved context filters (`--spec` JSON: `all`/`any` groups, typed operands, sort, limit); unescapes `GET`; reads each write back; `--dry-run`. Filters run before a DPE transform; see `data-processing-engine/references/context-service-transforms.md` |
+| `link_transformation.py` | Writes (metadata deploy) | Link a deployed DPE to a context definition (`contextDefinitionTfrms`), `--remove` (refused on an active version), `--list`, `--dry-run`. Saves the definition to `.metadata-backups/` first and reads the links back. At most 5 links. See [data-processing-engine](../../data-processing-engine/references/context-service-transforms.md) |
+| `manage_context_filter.py` | Writes (Connect API) | List, get, create, update and delete saved filters from a JSON `--spec`; reads each write back; `--delete` previews without `--confirm-delete`; `--dry-run`. See [context-filters.md](context-filters.md) |
 | `list_contexts.py` | Read-only | One row per definition: name, active version, isActive, isUpgradeAvailable |
 | `describe_context.py` | Read-only | Pretty-print one definition: version → nodes → attrs → mappings → hydration |
 | `trace_context.py` | Read-only | Trace field↔tag↔attribute both directions (hydration/persistence, gated by intents + fieldType); `--field`/`--tag`/`--attribute`/`--unmapped` |

@@ -13,8 +13,12 @@ Usage:
   python scripts/docgen/docgen_template_manage.py replace RLM_QuoteProposal template.docx --org dev-scratch
   python scripts/docgen/docgen_template_manage.py create RLM_NewTemplate template.docx --org dev-scratch --extract-odt RLMQuoteProposalExtract --transform-odt RLMQuoteProposalTransform --activate
   python scripts/docgen/docgen_template_manage.py update RLM_QuoteProposal --org dev-scratch --extract-odt RLMQuoteProposalExtractV2
+  python scripts/docgen/docgen_template_manage.py update RLM_QuoteProposal --org dev-scratch --context-transformation <DpeName> --reactivate
   python scripts/docgen/docgen_template_manage.py download --template RLM_QuoteProposal --org dev-scratch --output template.docx
   python scripts/docgen/docgen_template_manage.py download --version-id 068XXXXXXXXXXXXAAA --org dev-scratch --output output.pdf
+
+The platform refuses field edits on an active template, so `update` refuses one too, unless --reactivate is given: it
+then deactivates the template, edits it and activates it again, also when the edit failed.
 """
 import argparse
 import base64
@@ -92,6 +96,16 @@ def _sf_update(sobject, record_id, values_str, org):
     except (json.JSONDecodeError, KeyError):
         print(f"ERROR: {sf_error_or_shape(result)}", file=sys.stderr)
         return False
+
+
+def _field(name, value):
+    """``name="value"`` for ``sf data ... --values``, which splits on spaces outside quotes."""
+    text = str(value)
+    quote = "'" if "'" not in text else '"'
+    if quote in text or "\\" in text:
+        print(f"ERROR: {name} cannot hold a backslash or both kinds of quotes: {text}", file=sys.stderr)
+        sys.exit(1)
+    return f"{name}={quote}{text}{quote}"
 
 
 def _get_rest_auth(org):
@@ -218,7 +232,7 @@ def _ensure_content_link(template_id, template_name, doc_id, org):
         return True
     result = subprocess.run(
         ["sf", "data", "create", "record", "--sobject", "DocumentTemplateContentDoc",
-         "--values", f"Name='{template_name}' DocumentTemplateId={template_id} "
+         "--values", f"{_field('Name', template_name)} DocumentTemplateId={template_id} "
                      f"ContentDocumentId={doc_id}",
          "--target-org", org, "--json"],
         capture_output=True, text=True)
@@ -508,27 +522,28 @@ CONTEXT_OPTIONS = (
 
 
 def cmd_update(args):
-    """Update template metadata fields."""
+    """Update template metadata fields. An active template needs --reactivate."""
     template = _resolve_template(args.template_id or args.name, args.org, require_unique=True)
 
     updates = []
     if args.extract_odt is not None:
-        updates.append(f"ExtractOmniDataTransformName={args.extract_odt}")
+        updates.append(_field("ExtractOmniDataTransformName", args.extract_odt))
     if args.transform_odt is not None:
-        updates.append(f"MapperOmniDataTransformName={args.transform_odt}")
+        updates.append(_field("MapperOmniDataTransformName", args.transform_odt))
     if args.usage_type is not None:
-        updates.append(f"UsageType={args.usage_type}")
+        updates.append(_field("UsageType", args.usage_type))
     if args.mechanism is not None:
-        updates.append(f"DocumentGenerationMechanism={args.mechanism}")
+        updates.append(_field("DocumentGenerationMechanism", args.mechanism))
     if args.mapping_method is not None:
-        updates.append(f"TokenMappingMethodType={args.mapping_method}")
+        updates.append(_field("TokenMappingMethodType", args.mapping_method))
     for attr, field in CONTEXT_OPTIONS:
         if getattr(args, attr, None) is not None:
-            updates.append(f"{field}={getattr(args, attr)}")
+            updates.append(_field(field, getattr(args, attr)))
 
     if not updates:
         print("ERROR: No fields to update. Use --extract-odt, --transform-odt, "
-              "--usage-type, --mechanism, --mapping-method, or a --context-*/--custom-class option.", file=sys.stderr)
+              "--usage-type, --mechanism, --mapping-method, or a --context-*/--custom-class option.",
+              file=sys.stderr)
         sys.exit(1)
 
     values_str = " ".join(updates)

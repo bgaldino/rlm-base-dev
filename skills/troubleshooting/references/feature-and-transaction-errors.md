@@ -35,13 +35,15 @@ templates. For the manufacturing templates set `templates_dir`.
 
 ### DocGen output empty but status Success
 
-A Context Service DocGen section that renders no rows while the run reports `Success` is the failure
-signature, not a pass. Read the output document. Usual causes: the transformation joins on a value that does
-not match (a child's parent reference hydrates to the parent record **Id**, so join on an Id attribute, not
-the name); the DPE is not linked to the context definition (explicit error "not associated"; fix with
-`scripts/context_service/definition/link_transformation.py`); the section name is not one the transformed JSON
-carries (`relatedRecords` renders, `children` does not). Detail:
-`skills/data-processing-engine/references/context-service-transforms.md`.
+**Symptom:** A section of a Context Service document has no rows, and the process says `Success`.
+
+**Cause:** Usually the transformation joins on something other than the record id, or the template names a section that
+the JSON does not have (`relatedRecords` is the name).
+
+**Fix:** See
+[data-processing-engine](../../data-processing-engine/references/context-service-transforms.md#when-the-document-is-wrong).
+
+---
 
 ## UX Assembly Errors
 

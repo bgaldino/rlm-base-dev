@@ -1,11 +1,15 @@
 #!/usr/bin/env python3
-"""Offline tests for scripts/context_service/definition/manage_context_filter.py (pure builders).
+"""Offline tests for scripts/context_service/definition/manage_context_filter.py with a fake org.
 
     python tests/test_context_filter_script.py
 """
+import contextlib
+import io
 import json
 import os
 import sys
+import tempfile
+from unittest import mock
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, REPO_ROOT)
@@ -77,6 +81,110 @@ def test_roundtrip_compare():
     check("limit int / number float compare equal", mcf.same_filters(echoed, want))
     echoed["Child"]["filterCondition"]["operands"][0]["value"] = 4000
     check("different value compares unequal", not mcf.same_filters(echoed, want))
+
+
+class Org:
+    """The Connect resource with its filters by API name; answers are HTML-escaped as the platform's are."""
+
+    def __init__(self, **filters):
+        self.filters, self.writes, self.ignore, self.unlisted = dict(filters), [], False, set()
+
+    def get(self, path, org):
+        if path.endswith("/context-definitions"):
+            return {"contextDefinitionList": [{"developerName": "Ctx", "contextDefinitionId": "11O1", "activeVersionId": "11P1"}]}
+        if not path.endswith("/context-filters"):
+            return next(f for f in self.filters.values() if f["contextDefinitionFilterId"] == path.rsplit("/", 1)[1])
+        return {"contextDefinitionFilterList": [f for f in self.filters.values() if f["filterApiName"] not in self.unlisted]}
+
+    def request(self, method, path, body=None, *, target_org, dry_run=False):
+        if dry_run:
+            return {}
+        self.writes.append((method, body))
+        if self.ignore:
+            return {}
+        if method == "DELETE":
+            self.filters = {k: v for k, v in self.filters.items() if v["contextDefinitionFilterId"] != path.rsplit("/", 1)[1]}
+            return {}
+        row = dict(body["filters"][0] if method == "POST" else body)
+        row = {k: mcf.html.escape(v) for k, v in row.items()}
+        stored = {"contextDefinitionFilterId": "1Tl1", **row}
+        if method == "PATCH":
+            stored["contextDefinitionFilterId"] = path.rsplit("/", 1)[1]
+        self.filters[row["filterApiName"]] = stored
+        return {"contextDefinitionFilterList": [stored]}
+
+    def run(self, *argv, spec=None):
+        out, err = io.StringIO(), io.StringIO()
+        with tempfile.TemporaryDirectory() as tmp, contextlib.redirect_stdout(out), contextlib.redirect_stderr(err), \
+                mock.patch.object(mcf, "connect_get", self.get), mock.patch.object(mcf, "connect_request", self.request):
+            if spec is not None:
+                path = os.path.join(tmp, "spec.json")
+                with open(path, "w", encoding="utf-8") as fh:
+                    json.dump(spec, fh)
+                argv += ("--spec", path)
+            try:
+                code = mcf.main(["--target-org", "o", "--context", "Ctx", *argv])
+            except SystemExit as exc:
+                code = exc.code
+        return code, out.getvalue() + err.getvalue()
+
+
+SPEC = {"Child": {"filter": {"attribute": "Status", "operator": "EQUALS", "value": "Active"}}}
+
+
+def _stored(**extra):
+    return {"filterApiName": "Old", "filterName": "Shown &amp; named", "description": "Why it is here", "contextDefinitionFilterId": "1Tl9",
+            "filtersPerNode": json.dumps(mcf.build_filters_per_node(SPEC)).replace('"', "&quot;"), **extra}
+
+
+def test_create_and_update_commands():
+    org = Org()
+    code, text = org.run("--create", "New", spec=SPEC)
+    check("create posts one filter and reads it back", code == 0 and "read-back matches" in text and org.writes[0][0] == "POST")
+    code, _ = org.run("--create", "New", spec=SPEC)
+    check("create refuses an existing name", code == 1 and len(org.writes) == 1)
+    org = Org()
+    org.unlisted.add("New")
+    check("a filter that the list omits is read back by id", org.run("--create", "New", spec=SPEC)[0] == 0)
+    org = Org()
+    org.ignore = True
+    check("a create that stored nothing is an error", org.run("--create", "New", spec=SPEC)[0] == 1)
+    org = Org(Old=_stored())
+    code, _ = org.run("--update", "Old", spec=SPEC)
+    sent = org.writes[0][1]
+    check("update keeps the display name and the description",
+          code == 0 and sent["filterName"] == "Shown & named" and sent["description"] == "Why it is here", repr(sent))
+    org.run("--update", "Old", "--label", "Next", "--description", "Other", spec=SPEC)
+    check("update takes new ones", (org.writes[1][1]["filterName"], org.writes[1][1]["description"]) == ("Next", "Other"))
+    org = Org(Old=_stored())
+    org.ignore = True
+    code, text = org.run("--update", "Old", "--label", "Next", spec=SPEC)
+    check("a label that was not stored is a read-back error", code == 1 and "filterName" in text)
+    check("update of a missing filter gives 1", Org().run("--update", "No", spec=SPEC)[0] == 1)
+    org = Org()
+    check("--dry-run sends nothing", org.run("--create", "New", "--dry-run", spec=SPEC)[0] == 0 and not org.writes)
+    check("a bad spec is refused before any call", Org().run("--create", "New", spec={"Child": {"where": 1}})[0] == 2)
+    check("a missing --spec is refused", Org().run("--create", "New")[0] == 2)
+
+
+def test_delete_command():
+    org = Org(Old=_stored())
+    for extra in ((), ("--dry-run",), ("--dry-run", "--confirm-delete")):
+        code, text = org.run("--delete", "Old", *extra)
+        check(f"--delete {' '.join(extra)} is a preview and says so",
+              code == 0 and not org.writes and "[preview]" in text and "deleted Old" not in text)
+    code, text = org.run("--delete", "Old", "--confirm-delete")
+    check("--confirm-delete deletes and reads back", code == 0 and "deleted Old" in text and not org.filters)
+    org = Org(Old=_stored())
+    org.ignore = True
+    check("a filter that is still there is an error", org.run("--delete", "Old", "--confirm-delete")[0] == 1)
+
+
+def test_read_commands():
+    code, text = Org(Old=_stored()).run("--list")
+    check("list names the filter and its nodes", code == 0 and "Old" in text and "nodes=Child" in text)
+    code, text = Org(Old=_stored()).run("--get", "Old")
+    check("get prints readable JSON", code == 0 and '"attribute": "Status"' in text)
 
 
 def main():

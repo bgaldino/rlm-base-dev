@@ -1,36 +1,36 @@
 #!/usr/bin/env python3
-"""List, read, create, update and delete saved Context Definition filters.
+"""List, read, create, update and delete the saved filters of a Context Definition.
 
-A saved filter (``ContextDefinitionFilter``) trims what a context returns by node:
-conditions, one sort and a limit. DocGen applies one per template (``ContextFilterName``)
-*before* any DPE transformation. The Connect resource is
-``/connect/context-definitions/{id}/context-filters`` (GET, POST) and ``.../{filterId}``
-(GET, PATCH, DELETE); see ``skills/data-processing-engine/references/context-service-transforms.md``
--> *Context filters* for the measured behavior.
+A saved filter trims what a context returns, by node: conditions, a sort and a limit. DocGen applies the one that a
+template names (``ContextFilterName``), before any transformation. The rules and the measured operators are in
+``skills/context-service/references/context-filters.md``.
 
-``--spec`` is JSON keyed by context node name (read from a file, or ``-`` for stdin)::
+``--spec`` is JSON keyed by context node name (a file, or ``-`` for stdin)::
 
-    {"Child": {
+    {"QuoteLine": {
         "filter": {"all": [
-            {"attribute": "Status",  "operator": "EQUALS", "value": "Active"},
+            {"attribute": "ProductType", "operator": "EQUALS", "value": "Recurring"},
             {"attribute": "Amount", "operator": "GT_EQ", "value": 5000, "type": "CURRENCY"}]},
         "sort":  [{"attribute": "Amount", "ascending": false}],
         "limit": 3}}
 
-``filter`` is one condition, ``{"all": [...]}`` (AND) or ``{"any": [...]}`` (OR); groups nest.
-``type`` is the attribute's data type (default ``STRING``) and must match it; numbers go in as
-JSON numbers. ``"values": [...]`` replaces ``value`` for ``IN``. Operators seen to work:
-EQUALS, NOT_EQUALS, IN, GT, GT_EQ, LT, LT_EQ. A condition on the root node gates the whole document.
+``filter`` is one condition, ``{"all": [...]}`` (AND) or ``{"any": [...]}`` (OR); groups nest. ``type`` is the
+attribute's data type (default ``STRING``) and must match it; numbers go in as JSON numbers. ``"values": [...]``
+replaces ``value`` for ``IN``.
 
-Writes are read back from the org and compared; a mismatch exits 1.
+``--update`` replaces the conditions and keeps the display name and the description unless you give new ones. Each write
+is read back and compared.
+
+Exit codes: 0 done, listed or previewed; 1 a call failed, no such filter, or the read-back differs; 2 wrong options
+or an unusable --spec.
 
 Usage:
     python scripts/context_service/definition/manage_context_filter.py \\
         --target-org <sf_alias_or_username> --context <DeveloperName> --list
     ... --get <FilterApiName>
-    ... --create <FilterApiName> --spec spec.json [--description TEXT]
-    ... --update <FilterApiName> --spec spec.json
-    ... --delete <FilterApiName>
+    ... --create <FilterApiName> --spec spec.json [--label TEXT] [--description TEXT]
+    ... --update <FilterApiName> --spec spec.json [--label TEXT] [--description TEXT]
+    ... --delete <FilterApiName> --confirm-delete     # without it, a preview
     ... --dry-run      # print the request; send nothing
 """
 
@@ -129,7 +129,7 @@ def _resolve(context: str, org: str) -> Dict[str, Any]:
     for d in normalize_definition_list(connect_get("/connect/context-definitions", org)):
         if definition_developer_name(d) == context or d.get("contextDefinitionId") == context:
             return d
-    raise ContextClientError(f"context definition {context!r} not found")
+    raise ContextClientError(f"no active context definition {context!r} (a deactivated one is not listed)")
 
 
 def _base(ctx_id: str) -> str:
@@ -144,82 +144,89 @@ def find_filter(ctx_id: str, org: str, api_name: str) -> Optional[Dict[str, Any]
     return next((f for f in list_filters(ctx_id, org) if f.get("filterApiName") == api_name), None)
 
 
+def save(ctx: Dict[str, Any], org: str, name: str, existing: Optional[Dict[str, Any]], want: Dict[str, Any],
+         label: Optional[str], description: Optional[str], dry_run: bool) -> str:
+    """Create or update one filter and read it back; one line on the outcome."""
+    ctx_id, old = ctx["contextDefinitionId"], existing or {}
+    version = ctx.get("activeVersionId") or old.get("contextDefinitionVersionId")
+    if not version:
+        raise ContextClientError("the definition has no active version, which a new filter needs")
+    body = {"filterApiName": name, "filterName": label or html.unescape(old.get("filterName") or name),
+            "contextDefinitionVersionId": version, "filtersPerNode": json.dumps(want)}
+    text = description if description is not None else html.unescape(old.get("description") or "")
+    if text or old.get("description"):
+        body["description"] = text
+    filter_id = old.get("contextDefinitionFilterId")
+    if existing:
+        connect_request("PATCH", f"{_base(ctx_id)}/{filter_id}", body, target_org=org, dry_run=dry_run)
+    else:
+        answer = connect_request("POST", _base(ctx_id), {"filters": [body]}, target_org=org, dry_run=dry_run)
+        filter_id = next((f.get("contextDefinitionFilterId") for f in answer.get("contextDefinitionFilterList") or []), None)
+    if dry_run:
+        return f"[preview] {name}: nothing was sent"
+    if not filter_id:
+        raise ContextClientError(f"read-back: the org gave no id for {name}")
+    # By id: after writes at the same time the list can omit a filter until the next write.
+    got = connect_get(f"{_base(ctx_id)}/{filter_id}", org)
+    differs = [k for k in ("filterName", "description") if html.unescape(got.get(k) or "") != body.get(k, "")]
+    if not same_filters(parse_filters_per_node(got["filtersPerNode"]), want):
+        differs.append("filtersPerNode")
+    if differs:
+        raise ContextClientError(f"read-back: {', '.join(differs)} of {name} differ from what was sent")
+    return f"{'updated' if existing else 'created'} {name} in {org}: read-back matches"
+
+
 def main(argv=None) -> int:
-    p = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    p.add_argument("--target-org", required=True,
-                   help="SF CLI alias or username - NOT the CCI alias.")
-    p.add_argument("--context", required=True, help="ContextDefinition DeveloperName (or 11O id).")
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument("--target-org", required=True, help="SF CLI alias or username, NOT the CCI alias.")
+    p.add_argument("--context", required=True, help="ContextDefinition DeveloperName or id.")
     g = p.add_mutually_exclusive_group(required=True)
     g.add_argument("--list", action="store_true")
-    g.add_argument("--get", metavar="API_NAME")
-    g.add_argument("--create", metavar="API_NAME")
-    g.add_argument("--update", metavar="API_NAME")
-    g.add_argument("--delete", metavar="API_NAME")
-    p.add_argument("--spec", help="Spec JSON file, or '-' for stdin (create/update).")
-    p.add_argument("--description")
-    p.add_argument("--dry-run", action="store_true")
+    for action in ("get", "create", "update", "delete"):
+        g.add_argument(f"--{action}", metavar="API_NAME")
+    p.add_argument("--spec", help="Spec JSON file, or '-' for stdin (create, update).")
+    p.add_argument("--label", help="Display name (create, update).")
+    p.add_argument("--description", help="Description (create, update).")
+    p.add_argument("--confirm-delete", action="store_true", help="REQUIRED to delete; without it --delete only previews.")
+    p.add_argument("--dry-run", action="store_true", help="Print the request; send nothing.")
     a = p.parse_args(argv)
-    org = a.target_org
+    org, want = a.target_org, None
+    if a.create or a.update:
+        if not a.spec:
+            p.error("--create and --update need --spec")
+        try:
+            want = build_filters_per_node(json.loads(sys.stdin.read() if a.spec == "-" else Path(a.spec).read_text(encoding="utf-8")))
+        except (OSError, ValueError, TypeError, AttributeError, KeyError) as exc:
+            p.error(f"--spec: {exc}")
     try:
-        d = _resolve(a.context, org)
-        ctx_id = d["contextDefinitionId"]
+        ctx = _resolve(a.context, org)
+        ctx_id = ctx["contextDefinitionId"]
         if a.list:
             for f in list_filters(ctx_id, org):
-                nodes = ",".join(parse_filters_per_node(f["filtersPerNode"]))
-                print(f"{f['filterApiName']}\t{f['contextDefinitionFilterId']}\tnodes={nodes}")
+                print(f"{f['filterApiName']}\t{f['contextDefinitionFilterId']}\t"
+                      f"nodes={','.join(parse_filters_per_node(f['filtersPerNode']))}")
             return 0
         name = a.get or a.create or a.update or a.delete
         existing = find_filter(ctx_id, org, name)
-        if a.get:
-            if not existing:
-                eprint(f"no filter {name!r}")
-                return 1
-            print(json.dumps(parse_filters_per_node(existing["filtersPerNode"]), indent=2))
-            return 0
-        if a.delete:
-            if not existing:
-                eprint(f"no filter {name!r}")
-                return 1
-            connect_request("DELETE", f"{_base(ctx_id)}/{existing['contextDefinitionFilterId']}",
-                            target_org=org, dry_run=a.dry_run)
-            if not a.dry_run and find_filter(ctx_id, org, name):
-                eprint("read-back: filter still present after DELETE")
-                return 1
-            print(f"deleted {name}")
-            return 0
-        if not a.spec:
-            p.error("--spec is required for create/update")
-        spec = json.load(sys.stdin if a.spec == "-" else open(a.spec))
-        want = build_filters_per_node(spec)
         if a.create and existing:
-            eprint(f"filter {name!r} already exists; use --update")
-            return 1
-        if a.update and not existing:
-            eprint(f"no filter {name!r}; use --create")
-            return 1
-        version = d.get("activeVersionId") or (existing or {}).get("contextDefinitionVersionId")
-        if not version:
-            eprint("definition has no active version id; activate it or pass an existing filter")
-            return 1
-        body = {"filterApiName": name, "filterName": name, "contextDefinitionVersionId": version,
-                "filtersPerNode": json.dumps(want)}
-        if a.description:
-            body["description"] = a.description
-        if a.create:
-            connect_request("POST", _base(ctx_id), {"filters": [body]}, target_org=org, dry_run=a.dry_run)
+            raise ContextClientError(f"filter {name!r} already exists; use --update")
+        if not a.create and not existing:
+            raise ContextClientError(f"no filter {name!r} in {a.context}")
+        if a.get:
+            print(json.dumps(parse_filters_per_node(existing["filtersPerNode"]), indent=2))
+        elif a.delete:
+            if a.dry_run or not a.confirm_delete:
+                print(f"[preview] would delete {name} from {a.context} in {org}. Pass --confirm-delete to delete it.")
+                return 0
+            connect_request("DELETE", f"{_base(ctx_id)}/{existing['contextDefinitionFilterId']}", target_org=org)
+            if find_filter(ctx_id, org, name):
+                raise ContextClientError(f"read-back: {name} is still in the org")
+            print(f"deleted {name} from {a.context} in {org}")
         else:
-            connect_request("PATCH", f"{_base(ctx_id)}/{existing['contextDefinitionFilterId']}", body,
-                            target_org=org, dry_run=a.dry_run)
-        if a.dry_run:
-            return 0
-        got = find_filter(ctx_id, org, name)
-        if not got or not same_filters(parse_filters_per_node(got["filtersPerNode"]), want):
-            eprint("read-back: stored filter differs from what was sent")
-            return 1
-        print(f"{'created' if a.create else 'updated'} {name} ({got['contextDefinitionFilterId']}): read-back matches")
+            print(save(ctx, org, name, existing, want, a.label, a.description, a.dry_run))
         return 0
-    except (ContextClientError, ValueError, OSError) as exc:
-        eprint(str(exc))
+    except (ContextClientError, ValueError) as exc:
+        eprint(f"ERROR: {exc}")
         return 1
 
 

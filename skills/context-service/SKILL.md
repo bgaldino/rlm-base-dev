@@ -118,17 +118,18 @@ Script paths are under `scripts/context_service/`. All but `validate_context_pla
 | Create a brand-new custom definition | Plan with `"create": true` + `developerName`/`label` (e.g. DocGen); `manage_context_definition` |
 | List an org's definitions or **definition interfaces**; understand one definition's mapping / hydration | `definition/list_contexts.py` or `list_context_interfaces.py`; `definition/describe_context.py` |
 | Trace a field to its tag/attribute (hydration) or back (persistence), or find unmapped attributes | `definition/trace_context.py --field <field> \| --tag <tag> \| --unmapped` |
-| Compare a definition across orgs, or a plan vs an org (drift); turn the drift into a plan-JSON patch | `definition/diff_context.py` (org-vs-org or `--plan-file`); `definition/patch_context.py` → lint → `manage_context_definition` |
-| Snapshot a live definition into a repo plan | `definition/export_context.py --custom-only` |
+| Compare a definition across orgs, or a plan vs an org; patch a plan | `definition/diff_context.py` (org-vs-org or `--plan-file`); `definition/patch_context.py` → lint → `manage_context_definition` |
+| Export a live definition as a plan | `definition/export_context.py --custom-only` |
 | Apply a plan **without** CCI (same plan logic) | `definition/apply_context_plan.py --plan-file <manifest> --dry-run` first; drop `--dry-run` to mutate |
-| Deactivate a definition, or hard-delete it / custom artifacts | `definition/delete_context.py` (deactivate is the default); hard delete needs `--confirm-delete` (+ `--deactivate-first`, the script refuses it while active). Destructive |
+| Deactivate a definition, or hard-delete it / custom artifacts | `definition/delete_context.py` (deactivates by default); a hard delete needs `--confirm-delete`, and `--deactivate-first` while active. Destructive |
 | Make one granular in-place edit (flip `isTransient`, re-point the default mapping, add/remove a tag, bind an attribute to a field) | `definition/mutate_context.py`: previews unless `--confirm`; modifies/deletes need `--deactivate-first --reactivate` (the pure inserts `--add-tag` / `--add-mapping` run on an active version). `--add-mapping` is the sibling-safe way to bind one attribute, on a root or a child node |
+| Filter a document's rows; compute its totals (a DPE) | [context-filters.md](references/context-filters.md); [data-processing-engine](../data-processing-engine/SKILL.md) |
 | Upgrade after a release (Sync) | `references/authoring-and-lifecycle.md` → upgrade/Sync (`upgradeMode` Sync/Preview/Override) |
 | Build the runtime **hydration payload** (`data`) | `instance/build_hydration_data.py` (a skeleton to fill in, or with `--from-record <id>` a ready-to-run id-only payload) |
 | Run the full **runtime** lifecycle (hydrate → query → persist), or one step of it (reuse-on org or debugging) | `instance/context_session.py` (where SESSION is gated, use Apex: rule 10); one step: `create_` (REQUEST by default), `query_` (`--tags` reads by tag), `persist_` or `delete_context_instance.py` |
-| Clear a definition's cached **runtime schema** (force re-read after a mapping change) | `instance/delete_context_instance.py --clear-schema-cache` |
-| Debug a Connect API error (JSON_PARSER, lost hydration, blocked deactivate) | DO NOT list above + `references/authoring-and-lifecycle.md` → gotchas table |
-| Author a pricing procedure / expression set that reads a context | `skills/expression-sets/SKILL.md`, `skills/pricing-wiring/SKILL.md` (the pricing layering model) |
+| Clear a cached **runtime schema** after a mapping change | `instance/delete_context_instance.py --clear-schema-cache` |
+| Debug a Connect API error | DO NOT list above + `references/authoring-and-lifecycle.md` → gotchas table |
+| Author a pricing procedure or expression set that reads a context | `skills/expression-sets/SKILL.md`, `skills/pricing-wiring/SKILL.md` |
 
 ## Task + script routing
 

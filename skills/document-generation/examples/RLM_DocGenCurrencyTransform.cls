@@ -1,13 +1,12 @@
 /**
  * DocGen Context Service transform plug-in: formats chosen token values as currency text.
  *
- * Contract (Help: ind.sf_docgen_transform_plugin_req_parameters): DocGen calls
- * invokeMethod('transformTokenData') with the token JSON as a STRING under 'TokenData' and
- * expects valid JSON as a STRING under the same key. The class runs after any DPE transform.
+ * DocGen calls invokeMethod('transformTokenData') with the token JSON as a String under 'TokenData' and expects valid
+ * JSON as a String under the same key. The class runs after the context filter and after any DPE transformation. It
+ * returns the whole tree, because DocGen merges only what the plug-in returns.
  *
- * Unlike the Help sample, this returns the WHOLE tree with only the named keys rewritten
- * (the sample returned only the formatted keys), recurses through nested maps and lists, and
- * accepts any JSON number type.
+ * One symbol serves every value: the org's, or the user's default currency code when the org gives none. The tokens
+ * carry no currency, so do not use this class for documents in several currencies.
  */
 global with sharing class RLM_DocGenCurrencyTransform implements ind_docgen_api.OpenInterface {
 
@@ -32,6 +31,7 @@ global with sharing class RLM_DocGenCurrencyTransform implements ind_docgen_api.
             outMap.put('TokenData', JSON.serialize(walk(tree)));
             return true;
         } catch (Exception e) {
+            // The interface has no error channel: false makes DocGen fail the document, and the log says why.
             System.debug(LoggingLevel.ERROR, 'RLM_DocGenCurrencyTransform failed: ' + e.getMessage());
             return false;
         }

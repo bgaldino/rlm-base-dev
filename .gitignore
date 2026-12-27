@@ -171,6 +171,9 @@ docs/analysis/*-core-code-*.md
 .readback/
 .access/
 
+# Copies of org metadata that a script saved before changing it
+.metadata-backups/
+
 # Agent loop run folders, builder worktrees and the kill switch (.loop/STOP);
 # see .claude/hooks/
 .loop/

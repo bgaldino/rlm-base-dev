@@ -1,157 +1,122 @@
 ---
 name: data-processing-engine
 description: >-
-  Data Processing Engine (DPE) definitions: read, author, deploy, activate, run and monitor
-  BatchCalcJobDefinition, and the Context Service transform that computes DocGen totals. Use
-  when a definition must aggregate, join or write back data, a DPE run fails, or a DocGen
-  template needs ContextTransformationName; use context-service for the context itself and
-  document-generation for the .docx.
+  Data Processing Engine (DPE) definitions, the BatchCalcJobDefinition metadata: read a node
+  graph, author, deploy, activate, run and monitor one, and compute document totals, counts
+  and groups with a context transformation. Use when a definition must filter, join, aggregate
+  or write back data, a DPE run fails, or a DocGen template needs ContextTransformationName.
+  Use context-service for the context definition and its saved filters, and
+  document-generation for the .docx template.
 metadata:
   area: configuration
   title: "Data Processing Engine"
-  router: "Read, author, deploy, run and monitor **DPE definitions** (BatchCalcJobDefinition); Context Service transforms that compute DocGen totals. Sub-files: `references/node-reference.md`, `references/context-service-transforms.md`, `references/execution-platforms.md`"
+  router: "Read, author, deploy, run and monitor **DPE definitions** (BatchCalcJobDefinition); compute document totals and groups with a context transformation"
   writes_org: "true"
+  destructive: "true"
+  org_needs: "dpe-license"
   min_door: "knowledge"
   full_doors: "workstation"
 ---
 
-# Data Processing Engine — Definitions, Runs & Context Transforms
+# Data Processing Engine — Definitions, Runs and Context Transformations
 
 <!-- BEGIN GENERATED: needs -->
 **Needs:** To read and plan: these skill files. To run every step: the `sf` CLI or Python, and the repository files a step names (plugin or clone). Paths outside this folder: <https://github.com/bgaldino/rlm-base-dev/tree/main/> (the current release line).
+
+**Org needs:** run the queries in [org-needs.md](references/org-needs.md) before the first command.
 <!-- END GENERATED: needs -->
 
-A **Data Processing Engine (DPE) definition** is a node graph: data sources feed filter, join,
-append, formula, group-aggregate and hierarchy nodes, which end in writebacks (object or JSON).
-It runs as a batch job, on demand, or, with `processType: ContextService`, inside DocGen to turn
-a context's records into computed values. This skill is for any AI agent. Help text is captured
-under `docs/salesforce/264/help/articles/ind.dpe_*`; the developer reference under
-`docs/salesforce/264/dev-guide-industries/articles/` (`meta_batchcalcjobdefinition.htm.md`,
-`dpe-actions-run-data-processing-engine.md`, `batch-*`, `sforce-api-objects-batchjob*.md`).
+A **Data Processing Engine (DPE) definition** is a graph of nodes: data sources feed filter, join, append, formula,
+aggregate and hierarchy nodes, which end in writebacks to an object or to JSON. It runs as a batch job, on demand, or,
+with `processType` `ContextService`, inside document generation, where it turns a context's records into totals and
+groups. Any AI agent can use this skill.
 
-> Pinned to Release 264 / API v68.0. Details that are not yet measured carry `[Open: ...]`.
+`<skill_dir>` is the absolute path of this folder. Its scripts need Python and the `sf` CLI, and take the SF CLI alias
+or username, never the CCI alias.
 
 ## Quick Rules
 
-1. **Where a definition lives.** Metadata API type `BatchCalcJobDefinition` (file
-   `batchCalcJobDefinitions/<Name>.batchCalcJobDefinition`, API 51+), Tooling `BatchCalcJobDefinition`
-   (DeveloperName, ProcessType, DefinitionRunMode, no status), and the queryable sObject
-   `BatchCalcJobDefinitionView` (Name, ProcessType, DefinitionRunMode, **IsActive**, IsTemplate).
-   `<status>` in the XML is `Active` or `Inactive`. [Measured: 2026-12-17, 264, dev org]
-   Deploying a definition whose `<status>` is Active activates it at once; redeploying over an
-   active one fails with "You can't edit an active Data Processing Engine definition", so
-   deactivate (deploy `Inactive`), edit, redeploy. A destructive deploy deletes an inactive one.
-   [Measured: 2026-12-17, 264, dev org]
-2a. **Only an ACTIVE definition is invocable.** `dataProcessingEngineAction/<Name>` answers
-   "Action name not found" for an inactive or missing one. `run_dpe.py --inputs` lists the input
-   variables; two concurrent runs of one definition both complete. A filter that matches no rows
-   gives a Completed job with null record counts. [Measured: 2026-12-17, 264, dev org]
-2. **Source control is the XML.** Author or edit the XML, deploy with `sf project deploy`, never rebuild
-   a graph by hand in the UI and call it done. Node element names and wiring: `references/node-reference.md`.
-3. **An active definition cannot be edited in place.** Deactivate (deploy with `<status>Inactive</status>`),
-   change, redeploy active, then read back. The repo pattern is `tasks/rlm_patch_liable_summary_dpe.py`:
-   it restores the original, active, if the patched deploy fails, because a left-inactive definition stops
-   its consumers silently. For any definition use `scripts/dpe/deploy_dpe.py`: it retrieves a backup, deploys
-   it Inactive, deploys the new file Active, restores the backup on failure and reads `IsActive` back.
-   A formula or datasource error surfaces only on the **Active** deploy (an Inactive deploy of the same
-   file succeeds), so never judge a file by an Inactive deploy. [Measured: 2026-12-18, 264, dev org]
-4. **Pick the run path first.** Batch (`DefinitionRunMode: Batch`), on demand (`OnDemand`, needs the "Run
-   Data Processing Engine Definitions On Demand" permission and fits 25 nodes, 10 s sync / 60 s async,
-   50,000 input records, 14 MB JSON, 10,000 writeback records), or Context Service (see
-   `references/context-service-transforms.md`). [Help: ind.dpe_on_demand_limits]
-5. **Run with the invocable action** `POST /services/data/vXX.X/actions/custom/dataProcessingEngineAction/<Name>`;
-   it returns a `batchJobId`. Two simultaneous runs with the same input variables are refused.
-   [Dev guide: dpe-actions-run-data-processing-engine] Use `scripts/dpe/run_dpe.py`.
-6. **Monitor with BatchJob, BatchJobPart, BatchJobPartFailedRecord.** `Status` is one of Submitted,
-   QueueingInProgress, Queued, InProgress, Completed, CompletedWithFailures, Failed, Canceling, Canceled.
-   Completed, CompletedWithFailures, Failed and Canceled end a run. [Dev guide: sforce-api-objects-batchjob]
-7. **Group-by only on Text, Date or Date/Time fields.** Formula-derive a text bucket first when you need
-   to group on anything else. [Help: ind.dpe_group_aggregate]
-8b. **`processType` decides which nodes a definition can use.** The default (`DataProcessingEngine`) is general
-   purpose; product-specific values belong to that product's team, which decides the custom nodes it ships. The
-   Revenue Cloud ones to know: `ContextService` (API 67+; Context Service and DocGen transforms),
-   `InvoiceGeneration` and `BillingSchedulesforInvoiceGeneration` (billing), `UsageManagement` (usage summaries),
-   `RevenueTransactionManagement`, `ProductCatalogManagement`, `PriceProtection`, `Rebates`. A custom node (for
-   example Invoice Generation's "Create Billing Period Items") appears only for the Process Type that registered
-   it; customers can use these nodes but cannot add their own or plug in Apex. Hooks cannot bypass DPE's own
-   checks (the writeback user still needs access to the target object). The full value list is the `processType`
-   row of `meta_batchcalcjobdefinition.htm.md` in the 264 dev guide; no official per-type restriction list exists
-   (confirm with the product team). **Unverified, from internal sources (2026-12-18); confirm before telling
-   a customer:** from 266 batch DPE is included in Professional, Enterprise, Unlimited, Performance and Developer
-   editions, while on-demand (Core) runs need an extra license (for example Revenue Management, Financial
-   Services Cloud, CSV Data Management, or the DPE On Demand add-on).
-8a. **Data Preview is Builder-only and does not cover Context Service DPEs.** No documented API exists for the
-   Builder's Generate Data Preview button. Per the Help it skips Context data source nodes, data source subtype
-   nodes and composite writebacks (every context transform uses all three), and group/aggregate and formula
-   nodes with some functions; its results are not the real output. To see what a context transform produced,
-   generate a document and read it, or use the debug plug-in in `references/context-service-transforms.md`.
-   [Help: ind.dpe_data_preview, ind.dpe_on_demand_data_preview; no API found, 2026-12-18]
-8. **A write is not done until read back.** See Validation Checks → Org read-back.
+1. **The XML is the source.** Author or retrieve it, edit it, deploy it and read it back. Nodes are wired by `name`;
+   [node-reference.md](references/node-reference.md) has every element.
+2. **An active definition cannot be edited** [Help: ind.dpe_activate]. Deactivate, deploy, activate. `deploy_dpe.py`
+   does all three, saves the org's version first and puts it back when the new one is refused: a definition left
+   inactive stops whatever runs it.
+3. **Test the file with `<status>Active</status>`.** An inactive deploy finds a bad formula or an unknown field. A node
+   that nothing uses, or several JSON writebacks without a composite, is refused only on activation
+   [Measured: 2026-12-27, 264, Enterprise scratch org].
+4. **Choose how it runs first**: batch, on demand, or a context transformation. The choice sets the platform, the
+   limits and the permission: [execution-platforms.md](references/execution-platforms.md).
+5. **Only an active definition can run.** The action of an inactive or missing one answers `Invalid Action Name`
+   [Measured: 2026-12-27, 264, Enterprise scratch org].
+6. **`Completed` is not the check.** Query the records the writebacks target, or read the generated document.
+7. **For a document, join on record ids and keep empty groups.** Use a `LeftOuter` join and `BLANKVALUE(x, 0)`:
+   [context-service-transforms.md](references/context-service-transforms.md).
 
 ## DO NOT
 
-1. **DO NOT** run a platform definition (`Create_Usage_Summary_v4`, `Create_Liable_Summary_v4`) to test
-   tooling: it writes real usage data. Test on a definition you created.
-2. **DO NOT** deploy over an active definition without the deactivate/redeploy cycle in Quick Rule 3.
-3. **DO NOT** pass an access token to `sf` or the scripts; `--target-org` takes the SF CLI alias or
-   username, never the CCI alias.
-4. **DO NOT** treat `Completed` on a BatchJob as the read-back. Query the written records.
-5. **DO NOT** hand-edit a captured Help article; recapture with `scripts/doc_snapshot`.
-6. **DO NOT** interpolate an unvalidated name into SOQL or a path; the scripts reject non-identifiers.
+- **DO NOT** run `run_dpe.py --confirm` before you know what the definition writes: a writeback can insert, update or
+  **delete** records. Read the graph with `describe_dpe.py` first, and get the user's word for a delete.
+- **DO NOT** run or edit a platform definition (such as `Create_Usage_Summary_v4`) to try something out: it writes
+  real usage data. Use a definition you made.
+- **DO NOT** treat a `Success` document or a `Completed` job as proof: a section can be empty without an error.
+- **DO NOT** pass an access token to `sf` or to a script.
 
 ## Entry Conditions
 
-| I need to... | Do this |
-|--------------|---------|
-| See which definitions an org has, and which are active | `python scripts/dpe/list_dpe.py --target-org <sf_alias_or_username>` (`--all` adds platform templates) |
-| Understand a definition's graph | `python scripts/dpe/describe_dpe.py --target-org <sf_alias_or_username> --name <Name>`; offline with `--file <x>.batchCalcJobDefinition` |
-| Change a definition that may be active | `python scripts/dpe/deploy_dpe.py --target-org <sf_alias_or_username> --file <Name>.batchCalcJobDefinition` (`--dry-run` shows the plan; `--keep-inactive` stops short of activating) |
-| Run one and wait for it | `python scripts/dpe/run_dpe.py --target-org <sf_alias_or_username> --name <Name> [--input k=v] --confirm` (previews without `--confirm`) |
-| Write or change a definition | `references/node-reference.md`, then deploy the XML and read it back |
-| Choose or migrate the platform (Core, CRM Analytics, Data Cloud); platform-only features and limits | `references/execution-platforms.md` |
-| Compute totals, counts or groups for a DocGen template (working XML, context, seed and templates: `examples/README.md`, `examples/Sample_Context_Transform.batchCalcJobDefinition`; with a filter, aggregate and join: `examples/Sample_Context_Aggregate.batchCalcJobDefinition`; with a group writeback: `examples/Sample_Context_Group.batchCalcJobDefinition`) | `references/context-service-transforms.md`; template side: `skills/document-generation/SKILL.md` |
-| Define the context a transform reads | `skills/context-service/SKILL.md` |
-| Look up a node, limit or setup step | `docs/salesforce/264/help/articles/ind.dpe_*` (index: `docs/salesforce/264/help/index.md`) |
-| A run failed | BatchJob `ErrorDescription`, then BatchJobPart and BatchJobPartFailedRecord; `run_dpe.py` prints the failed parts |
+| I need to | Do this |
+|---|---|
+| See which definitions an org has, and which are active | `list_dpe.py` |
+| Understand a definition | `describe_dpe.py`, from the org or a file |
+| Write or change one | [node-reference.md](references/node-reference.md), then `deploy_dpe.py` |
+| Choose batch, on demand, Core, CRM Analytics or Data 360, or check a limit | [execution-platforms.md](references/execution-platforms.md) |
+| Run one and wait for it | `run_dpe.py`; a failed job prints its failed parts |
+| Compute totals, counts or groups for a document | [context-service-transforms.md](references/context-service-transforms.md); try the [sample](examples/README.md) first |
+| Define the context, or only select, sort or limit rows (a saved filter) | [context-service](../context-service/SKILL.md) |
+| Build the `.docx` template, or format values with an Apex plug-in | [document-generation](../document-generation/SKILL.md) |
+| Import a data set into an org | [sfdmu-data-plans](../sfdmu-data-plans/SKILL.md) |
 
-## Lifecycle
+## Commands
 
-1. **Retrieve**: `sf project retrieve start --metadata BatchCalcJobDefinition:<Name> --target-metadata-dir <dir> --unzip`.
-   A missing component exits 0 and writes only `package.xml`: check the file exists.
-2. **Edit** the XML (nodes are order-independent; wiring is by `name` in `sourceName`, `sources`,
-   `primarySourceName`, `secondarySourceName`).
-3. **Deploy**, then **activate** by deploying `<status>Active</status>`. Activation is where wiring errors
-   surface (for a context transform, an uncovered context node or a missing composite writeback).
-4. **Run** with `run_dpe.py`; **monitor** BatchJob; **read back** the written records.
+```bash
+python3 "<skill_dir>/scripts/list_dpe.py" --target-org <sf_alias_or_username>
+python3 "<skill_dir>/scripts/describe_dpe.py" --target-org <sf_alias_or_username> --name <Name>
+python3 "<skill_dir>/scripts/describe_dpe.py" --file <Name>.batchCalcJobDefinition
+python3 "<skill_dir>/scripts/deploy_dpe.py" --target-org <sf_alias_or_username> --file <Name>.batchCalcJobDefinition --dry-run
+python3 "<skill_dir>/scripts/run_dpe.py" --target-org <sf_alias_or_username> --name <Name> --list-inputs
+python3 "<skill_dir>/scripts/run_dpe.py" --target-org <sf_alias_or_username> --name <Name> --input <variable>=<value>
+```
 
-Repo instances: `unpackaged/post_quantumbit/batchCalcJobDefinitions/RLM_Import_Quote_Lines_With_Multi_Currency_Billing.batchCalcJobDefinition-meta.xml`
-(on demand, deploys Inactive in an org that has not activated it), and the platform's usage and liable
-summary definitions, patched by `tasks/rlm_patch_liable_summary_dpe.py`.
+- `deploy_dpe.py` deploys without `--dry-run`; `--keep-inactive` stops before activation. It takes both file names
+  (`.batchCalcJobDefinition` and `-meta.xml`). Backups go to `.metadata-backups/` in the output folder: the repository
+  root inside a clone, otherwise the folder you run it from.
+- `run_dpe.py` prints the request; `--confirm` sends it. It cannot run a context transformation, which needs the
+  context instance that document generation creates.
+- By hand, a run is `POST /services/data/v<NN.0>/actions/custom/dataProcessingEngineAction/<Name>` with
+  `{"inputs": [{"<variable>": "<value>"}]}`; a `GET` lists the inputs [Dev guide: dpe-actions-run-data-processing-engine].
 
 ## Examples
 
-- "Which DPEs are live?" → `list_dpe.py`; a row with `Inactive` will not run.
-- "Why does my aggregate not group on Amount?" → group-by fields must be Text, Date or Date/Time; add a
-  formula node that casts to text and group on its alias.
-- "Totals for a DocGen report" → Context Service transform, not an Apex stamp:
-  `references/context-service-transforms.md`.
+- "Which definitions are live?" `list_dpe.py`; a row that says `Inactive` cannot run.
+- "The quote document needs a recurring total." A context transformation: filter, aggregate, `LeftOuter` join, JSON
+  writeback. [The sample](examples/README.md) is that definition, with its context, data and template.
+- "The run says it completed, but nothing changed." Look at the writeback's `operationType` and filters with
+  `describe_dpe.py`, then at the job: `run_dpe.py` prints the record count and the failed parts.
+- "I need to group by an amount." Group-by takes Text, Date and Date/Time fields [Help: ind.dpe_group_aggregate]: make
+  a text bucket in a formula node and group by that.
 
 ## Validation Checks
 
-- `python tests/test_dpe_scripts.py` (offline, fake `sf`).
-- After editing the skill or its sub-files: `python scripts/ai/generate_skill_manifest.py` then
-  `python scripts/ai/pr_gate.py --base origin/main`.
-- `describe_dpe.py --file <xml>` on a changed definition, before deploying, to check the graph reads as intended.
+- Offline: `describe_dpe.py --file` on the changed file shows the graph you meant, and `deploy_dpe.py --dry-run`
+  shows what a deploy would do to the org's version.
 
 ### Org read-back
 
-- **Deploy or activate a definition.** Wait for: the deploy to finish (`sf project deploy start --wait`).
-  Run `python scripts/dpe/list_dpe.py --target-org <sf_alias_or_username>` and expect one row for the name
-  with `IsActive` equal to the state you set; then `describe_dpe.py --name <Name>` and expect the node
-  count and `<status>` you deployed.
-- **Run a definition** (`run_dpe.py`). Wait for: BatchJob `Status` to be terminal (the script polls; still
-  not terminal after its `--timeout` is a failure). Expect `Completed`, with no BatchJobPart in
-  `Failed` or `CompletedWithFailures`. Then query the records the writebacks target
-  (`sf data query -q "SELECT ... FROM <target object>" --target-org <sf_alias_or_username>`) and compare
-  with the totals you computed independently from the source rows (a SOQL aggregate over the same data).
-  The job status alone is not the read-back.
+- **Deploy or activate.** Wait for: the deploy to end (the script waits). `deploy_dpe.py` reads `IsActive` and the
+  nodes back and compares them with the file; by hand, run `list_dpe.py` and `describe_dpe.py --name <Name>`. Expect
+  the status you set and every node of the file.
+- **Run.** Wait for: a final `Status` on the job (`SELECT Status, ErrorDescription FROM BatchJob WHERE Id = '<id>'`;
+  `run_dpe.py` polls it): `Completed`, `CompletedWithFailures`, `Failed` or `Canceled`
+  [Dev guide: sforce-api-objects-batchjob]. Then query the fields the writeback targets and compare them with values
+  you computed from the source rows before the run.
+- **Context transformation.** Wait for: the document's status. Then download it and compare its totals and row counts
+  with a SOQL `SUM` and `COUNT` over the same records.

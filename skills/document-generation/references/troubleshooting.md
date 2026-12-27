@@ -42,16 +42,10 @@ Read when output is blank, wrong, or generation errors. Run the Before generatio
 
 ## Read the generated output, not the status
 
-With a Context Service template, a section that renders **empty while the process reports `Success`** is the
-failure signature: a transformation that joined nothing, a section name the transformed JSON does not carry,
-or a token that does not match the node. Download the document and read it, and compare the row counts with a
-SOQL count. To see what the template actually receives, point a throwaway `ind_docgen_api.OpenInterface`
-plug-in at the template and return the token data as text (its `invokeMethod` must return `Boolean`; DML in it
-fails silently). See `data-processing-engine/references/context-service-transforms.md`.
+With a Context Service template, a section can be **empty while the process reports `Success`**. Download the document,
+and compare its rows with a SOQL count. The usual causes, the transformation's join and its section names among them, are
+in [data-processing-engine](../../data-processing-engine/references/context-service-transforms.md#when-the-document-is-wrong).
 
-`docgen_template_manage.py create/upload/replace` create and verify the `DocumentTemplateContentDoc` link;
-`update` on an active template needs `--reactivate` (it deactivates, edits and reactivates, since an active
-template's fields are read-only); `status` shows the context fields.
-
-For a Context Service template, `create` and `update` also take `--context-definition`, `--context-mapping`,
-`--context-filter`, `--context-transformation` and `--custom-class`; `update` needs the template deactivated first.
+`docgen_template_manage.py create` and `update` take `--context-definition`, `--context-mapping`, `--context-filter`,
+`--context-transformation` and `--custom-class`. The platform refuses edits to an active template, so `update` needs
+`--reactivate` for one: it deactivates, edits and activates it again. `status` shows the context fields.

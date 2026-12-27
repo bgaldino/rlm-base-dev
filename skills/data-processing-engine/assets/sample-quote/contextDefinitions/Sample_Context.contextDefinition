@@ -2,18 +2,6 @@
 <ContextDefinition xmlns="http://soap.sforce.com/2006/04/metadata">
     <canBeReferenceDefinition>false</canBeReferenceDefinition>
     <contextDefinitionVersions>
-        <contextDefinitionTfrms>
-            <sourceTransformation>Sample_Context_Transform</sourceTransformation>
-            <type>dpe</type>
-        </contextDefinitionTfrms>
-        <contextDefinitionTfrms>
-            <sourceTransformation>Sample_Context_Aggregate</sourceTransformation>
-            <type>dpe</type>
-        </contextDefinitionTfrms>
-        <contextDefinitionTfrms>
-            <sourceTransformation>Sample_Context_Group</sourceTransformation>
-            <type>dpe</type>
-        </contextDefinitionTfrms>
         <contextMappings>
             <contextMappingIntents>
                 <mappingIntent>hydration</mappingIntent>
@@ -197,8 +185,8 @@
             <transposable>false</transposable>
         </contextNodes>
         <isActive>true</isActive>
-        <startDate>2026-12-20 00:00:00</startDate>
-        <versionNumber>5</versionNumber>
+        <startDate>2026-01-01 00:00:00</startDate>
+        <versionNumber>1</versionNumber>
     </contextDefinitionVersions>
     <contextTtl>10</contextTtl>
     <description>Sample quote context for DPE examples.</description>
@@ -206,6 +194,5 @@
     <isProtected>false</isProtected>
     <isTransformationEnabled>true</isTransformationEnabled>
     <masterLabel>Sample_Context</masterLabel>
-    <releaseVersion>264.15.9</releaseVersion>
     <title>Sample_Context</title>
 </ContextDefinition>
