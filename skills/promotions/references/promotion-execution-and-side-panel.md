@@ -21,7 +21,10 @@ settings; do it in a disposable org, not a shared one.
 
 Order of setup, and what fails without it [Measured: 2026-12-14, 264.15.3, ent-r1 harness build]:
 
-- Turn the promotions settings on before creating the rule library. With the evaluation, Revenue Cloud and
+- Turn the promotions settings on before creating the rule library. (That includes
+  `enableGlobalPromotionsForRevenueCloud`, which a default build leaves off: while it is on, a person cannot open the
+  product configurator, [measured with no default library and with the flow's library as the
+  default](post-spin-runbook.md#open-the-configurator-again).) With the evaluation, Revenue Cloud and
   catalog switches off (Unified Promotions itself on), a procedure with a Promotion Execution step failed
   the whole pricing call with `SF-Pricing-00024` ("We couldn't retrieve the promotion details needed for
   pricing"). A library created while they were off kept failing after they went on; a new library, with
@@ -61,7 +64,10 @@ returns 400 "Specify valid line item IDs."
 > Read [what the default does to pricing](#what-the-default-does-to-pricing-and-revenue-settings) before step 4.
 
 Turn the promotions settings on first (`cci task run deploy_promotions_settings --org <cci_alias>`): a library
-created while they are off keeps failing (above). The run's user also held `PromotionDesignerBasic` and
+created while they are off keeps failing (above). From then on a person cannot open the product configurator
+([why, and the way back](post-spin-runbook.md#open-the-configurator-again)). With the library that
+`prepare_promotions` creates as the default, Configure hung. [Measured: 2026-12-27, 264, one scratch org] [Open: whether
+it opens with the library of the steps below as the default] The run's user also held `PromotionDesignerBasic` and
 `RevPromotionsManagement`, which step 2 of `prepare_promotions` assigns. [Open: do these calls need them]
 Paths below start after `/services/data/v68.0`.
 
@@ -113,7 +119,9 @@ Paths below start after `/services/data/v68.0`.
 
 [Measured: 2026-12-25, 264, one fresh Enterprise scratch build], with this repo's default pricing procedure, which
 has no Promotion Execution step. The promotions settings were already on in the finished build, so there is no
-comparison with an org that never had them on. Not measured: orders, any other pricing procedure, a second org.
+comparison with an org that never had them on. Not measured: orders, any other pricing procedure. The refused save,
+the loss of pricing and recovery steps 1 and 2 below were the same on a second scratch org, with the flow's library
+as the default [Measured: 2026-12-27, 264].
 
 - **Prices did not move.** One four-line quote priced the same before and after the default was set, with no active
   promotion and with an active automatic one on one of its lines. Get Eligible Promotions returned that promotion;
@@ -146,13 +154,16 @@ an org)
    permission set `RevPromotionsManagement` off the org while the switch was off. A settings deploy could not clear
    the default (field left out or `xsi:nil`: old value kept; empty value: deploy failed)
    [Measured: 2026-12-24, 264, one fresh Enterprise scratch build], and the page's Rule Library list has no empty
-   choice.
+   choice. A deploy that turned `enableGlobalPromotionsForRevenueCloud` off did not clear it either: the default stayed
+   stored and the save was still refused. After such a deploy, turn the setting on again with a deploy, then use the
+   switch on the page. [Measured: 2026-12-27, 264, one scratch org]
 2. Set this repo's default procedure again: `cci task run configure_revenue_settings --org <cci_alias>`, which also
    sets this repo's other Revenue Settings values. If your org has its own values there, select only the pricing
    procedure on the page instead; that save was accepted with no default library set. Check the page after a reload,
    and reprice the quote that failed.
 3. To have promotions on again, deploy the settings: `cci task run deploy_promotions_settings --org <cci_alias>` (the
-   run deployed the same switches from the org's own settings file). The page did not save the switch without a rule
+   run deployed the same switches from the org's own settings file). That blocks the product configurator for a person
+   ([the way back](post-spin-runbook.md#open-the-configurator-again)). The page did not save the switch without a rule
    library; with one it was not tried. Then check that, after a reload, the switch is on and the default pricing
    procedure is still set, that a new retrieve still has no `promoRuleLibraryNameOrgValue`, and that
    `RevPromotionsManagement` is assigned again. In the run the retrieved settings showed the switch on, the other
@@ -164,9 +175,15 @@ promotions and the quote's prices were unchanged.
 ## Line side panel (Promotions tab)
 
 [Measured: 2026-12-16, 264.15.x, ent-r1 harness build, browser]
+- The tab and the permission set below are on the org only while `enableGlobalPromotionsForRevenueCloud` is on, which
+  a default build no longer turns on. While it is on and the org has no default promotions library, a person cannot
+  open the product configurator [Measured: 2026-12-26, 264, one default Enterprise scratch build]; with the flow's
+  library as the default it hangs [Measured: 2026-12-27, 264, one scratch org].
+  [The way back](post-spin-runbook.md#open-the-configurator-again).
 - Assign the standard permission set `RevPromotionsManagement` ("Apply Promotions on Sales Transactions") to
   anyone who opens the tab; a build assigns the licence only, and `prepare_promotions` assigns the set to the
-  running user alone. Without it the tab fails with "Something went
+  running user alone. (On 2026-12-27 the tab said "This page has an error" for that user too, after complete runs of
+  the flow on two scratch orgs. [Open: what else the tab needs]) Without it the tab fails with "Something went
   wrong" because its query cannot read `QuoteLinePriceAdjustment.AppliedPromotionDate` and `CouponCode`. A
   custom permission set granting read and edit on those two fields plus Promotion read fixed the query but the
   promotion-details call still failed server-side, so use the standard set.

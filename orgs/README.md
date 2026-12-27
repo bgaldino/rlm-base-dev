@@ -58,20 +58,31 @@ the build's own clone, because the harness reads the shape from the working tree
 
 ## The Unified Promotions settings
 
-Every shape that lists the `GlobalPromotionsMgmtBasic` feature also turns on the four
-`industriesUnifiedPromotionsSettings` fields (`enableUnifiedPromotions`,
-`enableGlobalPromotionsForRevenueCloud`, `enableGlobalPromotionsEvaluation`,
-`enableGlobalPromotionsProductCatalogManagement`), the same four that
-`unpackaged/post_promotions_settings` deploys. The fields can be set only on an org that has that feature
-[Platform behaviour, traced].
+Every shape that lists the `GlobalPromotionsMgmtBasic` feature also turns on three
+`industriesUnifiedPromotionsSettings` fields: `enableUnifiedPromotions`, `enableGlobalPromotionsEvaluation`
+and `enableGlobalPromotionsProductCatalogManagement`. The fields can be set only on an org that has that
+feature [Platform behaviour, traced].
 
-With the settings on, a new org has the standard permission sets `PromotionDesignerBasic`,
-`DataCloudSegmentAccessForPromotionDesigner` and `RevPromotionsManagement`; without them it has only
-`PromotionViewer` [Measured: 2026-12-20, 264, bare scratch orgs from `ent.json` and `dev.json` with `release: previous`
-added, since neither file pins a release]. The
-settings make the sets available; they assign nothing and create no promotion, context or rule library.
-That setup stays in the on-demand `prepare_promotions` flow (`skills/promotions/SKILL.md`), whose
-first step deploys the same settings for an org that was not created from one of these shapes.
+**Leave the fourth, `enableGlobalPromotionsForRevenueCloud`, out of every shape.** With it on, a person cannot open
+the product configurator on a default build: Configure stops with "We couldn't show promotions because there's no
+active Promotions Rule Library." On a built org Configure opened once this one setting was off, and was blocked again
+once it was back on: on a bundle from the quote line, and on a simple product from the catalog. The evaluation and
+Product Catalog Management settings made no difference when each was turned off alone [Measured: 2026-12-26 and
+2026-12-27, 264, one default Enterprise scratch build]. On an org created without the setting, Configure opened on a
+bundle from both places [Measured: 2026-12-27, 264, one default Enterprise scratch build]. No build step opens the
+configurator, and `verify_quote_to_cash` goes through the API, so a passing build doesn't show the block.
+
+The settings bring standard permission sets with them. With all four on, a new org had `PromotionDesignerBasic`,
+`DataCloudSegmentAccessForPromotionDesigner` and `RevPromotionsManagement`; with none on, only `PromotionViewer`
+[Measured: 2026-12-20, 264, bare scratch orgs from `ent.json` and `dev.json` with `release: previous` added, since
+neither file pins a release]. Turning the fourth off on a built org took `RevPromotionsManagement` away and left the
+others [Measured: 2026-12-26, 264, one default Enterprise scratch build]. An org created with the other three on
+had `PromotionViewer`, `PromotionDesignerBasic` and `DataCloudSegmentAccessForPromotionDesigner`, and no
+`RevPromotionsManagement` [Measured: 2026-12-27, 264, fresh default build from `ent.json` with
+`release: previous` added]. The settings make the
+sets available; they assign nothing and create no promotion, context or rule library. That setup stays in the
+on-demand `prepare_promotions` flow, whose first step deploys all four settings. **After that flow a person cannot
+open the configurator**: read the warning in `skills/promotions/SKILL.md` before you run it.
 `orgs/tfid/*.json` files are template pointers with no `settings`, so this does not apply there.
 
 ## The `MaxBundleDepth:5` feature value
