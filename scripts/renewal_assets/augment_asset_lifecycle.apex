@@ -26,7 +26,7 @@
  *      LifecycleEndDate] -- so events stay valid whatever expiry bucket the
  *      asset is in.
  *   5. Updates the Asset header (CurrentQuantity / CurrentAmount / CurrentMrr)
- *      to the final running state.
+ *      to the state of the segment that covers now.
  *
  * Quantity deltas (DELTAS below) are ABSOLUTE unit changes applied to the running
  * quantity -- a Renewal renews the same qty (0), an Upsell adds (+n), a Downsell
@@ -159,7 +159,8 @@ Map<Id, AssetActionSource> srcByAction = new Map<Id, AssetActionSource>();
 Map<Id, Integer> srcCountByAction = new Map<Id, Integer>();
 for (AssetActionSource s : [SELECT Id, AssetActionId, PricebookEntryId, ProductSellingModelId,
                             UnitPrice, NetUnitPrice, ListPrice,
-                            PeriodBoundary, PeriodBoundaryDay, PeriodBoundaryStartMonth
+                            PeriodBoundary, PeriodBoundaryDay, PeriodBoundaryStartMonth,
+                            ProductSellingModel.SellingModelType
                             FROM AssetActionSource WHERE AssetActionId IN :initialActionByAsset.values()]) {
     srcByAction.put(s.AssetActionId, s);
     srcCountByAction.put(s.AssetActionId,
@@ -215,6 +216,15 @@ for (Id aid : targetIds) {
             + ' initialSaleSources=' + nSrc + ' -- expected 1, 1 and 1) ' + aid); skipped++; continue;
     }
 
+    // The amounts below spread the Initial-Sale amount over the asset's whole term. That
+    // needs a quantity to divide by, and a term: an Evergreen asset's sale amount covers
+    // one period, even when somebody has set an end date on the asset.
+    AssetAction sale = initialSaleByAsset.get(aid);
+    if (sale.QuantityChange == null || sale.QuantityChange == 0
+            || src.ProductSellingModel?.SellingModelType == 'Evergreen') {
+        System.debug('skip (evergreen, or no quantity on the Initial Sale) ' + aid); skipped++; continue;
+    }
+
     // List (pre-discount) vs net (post-discount) per-unit price, from the source.
     Decimal listUnitPrice = (src.ListPrice != null && src.ListPrice != 0) ? src.ListPrice
                           : ((src.UnitPrice != null && src.UnitPrice != 0) ? src.UnitPrice : 0);
@@ -223,11 +233,8 @@ for (Id aid : targetIds) {
     Decimal netUnitPrice  = (src.NetUnitPrice != null) ? src.NetUnitPrice : listUnitPrice;
     // Per-unit BOOKED amount for the whole term, from the Initial-Sale ACTION (Amount /
     // QuantityChange) -- the actual, post-discount figure. AssetActionSource.UnitPrice is
-    // the pre-discount list price, so a discounted asset must NOT be repriced to it. Fall
-    // back to the net unit price only if the action carries no amount.
-    AssetAction sale = initialSaleByAsset.get(aid);
-    Decimal perUnitAmount = (sale.Amount != null && sale.QuantityChange != null && sale.QuantityChange != 0)
-                          ? (sale.Amount / sale.QuantityChange) : netUnitPrice;
+    // the pre-discount list price, so a discounted asset must NOT be repriced to it.
+    Decimal perUnitAmount = sale.Amount / sale.QuantityChange;
     // State periods and the header keep the rate the platform put on the first period,
     // which is 0: Revenue Management doesn't use AssetStatePeriod.Amount.
     Decimal perUnitPeriodAmount = (sp0.Amount != null && sp0.Quantity != null && sp0.Quantity != 0)

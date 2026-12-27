@@ -155,7 +155,7 @@ order and schedule IDs.
 
 ```sql
 -- 6.1: record the amended asset’s periods and actions
-SELECT StartDate, EndDate, Quantity, Mrr, Amount
+SELECT StartDate, EndDate, Quantity, Mrr
 FROM AssetStatePeriod WHERE AssetId = '<asset id>' ORDER BY StartDate
 
 SELECT Type, CategoryEnum, ActionDate, QuantityChange, MrrChange, ProductAmountChange
