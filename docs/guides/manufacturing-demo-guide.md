@@ -219,9 +219,9 @@ A choice on a fuel cell adds the parts it needs, a generator refuses a voltage t
 
 A few answers lead to the products that fit. Steps: [runbook](manufacturing-guided-selling-runbook.md).
 
-**[Find a chemical, step 2](manufacturing-guided-selling-runbook.md#step-chemical-2)**: **Chemicals Guided Selling** selected, then **Start**. The demo uses only the two cards in the second row.
+**[Find a chemical, step 2](manufacturing-guided-selling-runbook.md#step-chemical-2)**: **Chemicals Guided Selling** selected, then **Start**. A build that also has the QuantumBit data shows two more cards.
 
-![Guide Me with four cards and Chemicals Guided Selling selected](manufacturing/img/guided-selling/chemical-2-guide-me-scripts.png)
+![Guide Me with two cards and Chemicals Guided Selling selected](manufacturing/img/guided-selling/chemical-2-guide-me-scripts.png)
 
 **[Find a chemical, step 3](manufacturing-guided-selling-runbook.md#step-chemical-3)**: The three questions answered; **Next** is below them.
 

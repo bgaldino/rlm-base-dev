@@ -44,4 +44,4 @@ The plan uses a single SFDMU pass with one Update-only Product2 object. No recor
 
 ## Notes
 
-This plan imports only Product2 guided-selling field values. OmniStudio guided-selling setup is deployed as metadata from `unpackaged/post_guidedselling`.
+This plan imports only Product2 guided-selling field values. The scripts and questions that use them are deployed from `unpackaged/post_qb_guidedselling`, and the fields and the setting from `unpackaged/post_guidedselling`.
