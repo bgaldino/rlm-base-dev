@@ -117,6 +117,7 @@ foundations:
         - rlm-business-apis
         - sfdmu-data-plans
         - skill-authoring
+        - troubleshooting
 
     - id: revenue-cloud-data-model
       path: skills/revenue-cloud-data-model/SKILL.md
@@ -1078,11 +1079,11 @@ foundations:
       related_skills:
         - asset-lifecycle-changes
         - decision-tables
-        - dro-plans
         - expression-sets
         - pricing-debug
         - pricing-procedures
         - promotions
+        - ramped-quotes
         - toolchain
 
     - id: apex-security-hardening

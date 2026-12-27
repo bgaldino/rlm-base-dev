@@ -191,14 +191,16 @@ the payment later unapplied gave 0, 1,000, 700, 500 and 800 at five dates, as ex
 ## Orders that failed to become assets or schedules
 
 Report on `RevenueTransactionErrorLog` by `Category`: `OrderToAsset`, `OrderItemToAsset` and `OrderToBillingSchedule`. A row stays until a new error with the same
-category and primary record replaces it, so an old row doesn't prove the order is still broken; the platform can also delete a row by itself (an [`AssetizationFailed` refusal](../../troubleshooting/references/feature-and-transaction-errors.md#quote-and-order-api-errors) was gone within a second), so read with `--all-rows`. Reading the object needs the Billing Operations User permission set
-[Dev guide: sforce-api-objects-revenuetransactionerrorlog].
+category and primary record replaces it, so an old row doesn't prove the order is still broken. Reading the object needs the Billing Operations User permission set
+[Dev guide: sforce-api-objects-revenuetransactionerrorlog]. In practice the platform can also delete a row by itself: most
+[`AssetizationFailed` refusals](../../troubleshooting/references/feature-and-transaction-errors.md#quote-and-order-api-errors) went within seconds [Measured: 2026-12-27, 264, default scratch build]. To see
+those, query with `--all-rows` and select `IsDeleted`; a deleted row needs action only if the order's assets are missing.
 
 The log misses orders that were skipped without an error, such as one that never met the flow's entry conditions
 ([billing-setup](../../billing-setup/references/order-to-billing-flow-entry-conditions.md)). So also look for activated orders with no schedule or asset, by comparing
 lists: the ids of activated orders, the `ReferenceEntityId` values on `BillingSchedule`, and the `ReferenceEntityItemId` values (order products) on `AssetActionSource`. Don't rely
-on a `NOT IN` subquery over either lookup: both can point to several objects. A semi-join that filters on such a lookup is known to match nothing without an
-error ([usage and billing errors](../../troubleshooting/references/usage-and-billing-errors.md)), and the `NOT IN` form was not tried [inferred]. A line on a do-not-bill treatment is expected to have no schedule.
+on a `NOT IN` subquery over either lookup: both can point to several objects. A semi-join that filters on such a lookup can match nothing without an
+error ([usage and billing errors](../../troubleshooting/references/usage-and-billing-errors.md)), though `ReferenceEntityItemId IN (SELECT Id FROM OrderItem ...)` did return the rows [Measured: 2026-12-27, 264, default scratch build]; the `NOT IN` form was not tried [inferred]. A line on a do-not-bill treatment is expected to have no schedule.
 
 ## Validation Checks
 

@@ -63,7 +63,7 @@ CCI output, then follow the matching link in the table below.
 | 33 (refresh_all_decision_tables) | Decision table refresh | [Decision Table Errors](references/pricing-and-rating-errors.md#decision-table-errors) |
 | *(any time)* | Claude Code refuses a raw `sf` command before it runs | [Claude Code Refuses a Raw `sf` Command](references/data-and-deploy-errors.md#claude-code-refuses-a-raw-sf-command) |
 | *(post-build, runtime)* | A quote or order price is wrong, missing or stale | [`../pricing-debug/SKILL.md`](../pricing-debug/SKILL.md) |
-| *(post-build, runtime)* | Place and order API errors; `AssetizationFailed` | [Quote and Order API Errors](references/feature-and-transaction-errors.md#quote-and-order-api-errors) |
+| *(post-build, runtime)* | Quote-to-order errors; no asset or fulfillment | [Quote and Order API Errors](references/feature-and-transaction-errors.md#quote-and-order-api-errors) |
 
 ### Sub-files by domain
 

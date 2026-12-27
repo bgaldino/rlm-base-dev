@@ -1,6 +1,6 @@
 # DocGen, UX, PRM, Constraints, DRO and Quote/Order Errors
 
-Failures in the feature bundles and in place, quote-to-order and order API calls (steps 10, 22, 24, 31). Quick Rules, the step table and the diagnostic commands stay in [SKILL.md](../SKILL.md).
+Failures in the feature bundles in place, quote-to-order and order API calls, and in asset creation at activation (steps 10, 22, 24, 31). Quick Rules, the step table and the diagnostic commands stay in [SKILL.md](../SKILL.md).
 
 ## DocGen Errors
 
@@ -232,33 +232,44 @@ process the request because another request to create or update assets is in pro
 
 **Cause:** the flow `RLM_Submit_Order_on_Activation` submits the order to fulfillment and then asks for the assets
 itself [Repo: `force-app/main/default/flows/`]. Fulfillment also creates the assets when its plan completes [Help:
-ind.dro_assetization_in_dynamic_revenue_orchestrator]. If the plan has nothing to wait for, the two requests meet and one is
-refused [inferred from their times]. The other creates the assets. The `large_stx` version of the flow doesn't submit large deals, so
-there this isn't the cause [Repo: `unpackaged/post_large_stx/flows/`].
+ind.dro_assetization_in_dynamic_revenue_orchestrator]. If the plan has nothing to wait for, the two requests can meet, and fulfillment's
+is refused [inferred from its status]. The flow's request creates the assets, and the fulfillment status corrects itself. The `large_stx`
+version of the flow doesn't submit large deals, so there this isn't the cause [Repo: `unpackaged/post_large_stx/flows/`].
 
-Orders activated one after the other [Measured: 2026-12-27, 264, default scratch build]:
+New-sale orders activated one after the other, six of the 21 with an error path added to the flow [Measured: 2026-12-27, 264, default scratch build]:
 
-| New-sale order | Activations | Refused | Assets |
+| Order | Activations | Refused | Assets |
 |---|---|---|---|
-| One line, plan completes at once | 5 | 2 | One per line |
+| One line, plan completes at once | 21 | 10 | One per line |
 | One or three lines whose fulfillment steps wait for a person | 8 | 0 | One per line, while the plan was still in progress |
 
-Neither request can be dropped for every order: with `submitOrder` alone, the one-line order got its asset, but an order whose steps
-wait had none a minute later (one run each) [Measured: 2026-12-27, 264, default scratch build].
+Don't swap the two actions to cure it: with the asset request first, 5 of 20 one-line orders were still refused. Don't drop the flow's
+asset request either: with `submitOrder` alone, an order whose steps wait had no asset a minute later (one run) [Measured: 2026-12-27, 264, default scratch build].
 
-**Fix:** none is needed when both of these hold; both refused orders above passed:
+**Fix:** none is needed when both of these hold; they held for all ten refused orders:
 
-1. `SELECT OrchestrationSbmsStatus FROM Order WHERE Id = '<order>'` reads `Completed`. `Assetization Failed` that stays means
-   the assets or the fulfillment assets were not made: retry [Help: ind.dro_retry_assetization_for_an_order]. While fulfillment
-   steps wait it reads `Decomposed`, so judge again when they are done.
+1. `SELECT OrchestrationSbmsStatus FROM Order WHERE Id = '<order>'` reads `Completed`. While fulfillment steps wait it reads
+   `Decomposed`, so judge again when they are done. If it stays `AssetizationFailed`, correct the cause and then call
+   `createOrUpdateAssetFromOrder` for the order; submitting it again is always rejected [Help: ind.dro_retry_assetization_for_an_order].
+   If it is empty, see the next entry.
 2. Every line that should have an asset has one. For a new sale:
    `SELECT ReferenceEntityItemId, AssetAction.AssetId FROM AssetActionSource WHERE ReferenceEntityItemId IN (SELECT Id FROM OrderItem WHERE OrderId = '<order>')`.
-   Lines of a product that isn't assetizable have none, a ramp's lines share one asset, and a line with detail rows is
-   listed under its `OrderItemDetail` Id ([group-continuity.md](../../asset-lifecycle-changes/references/group-continuity.md#finding-an-assets-group)).
+   This semi-join does return rows, although the lookup can point to several objects [Measured: 2026-12-27, 264, default scratch build]. Lines of a product that isn't assetizable
+   have none, a ramp's segments can share one asset or have one each
+   ([shapes](../../ramped-quotes/references/bundle-children-lifecycle.md#assetization-shape)), and a line with detail rows is listed under its
+   `OrderItemDetail` Id ([group-continuity.md](../../asset-lifecycle-changes/references/group-continuity.md#finding-an-assets-group)).
 
-The platform deleted both refused rows within a second, so only `sf data query --all-rows` shows them [Measured: 2026-12-27, 264, default scratch build]; in one of
-three earlier runs the row stayed on the order [Measured: 2026-12-26, 264, default scratch build].
+The platform deletes most of these rows within seconds, so only `sf data query --all-rows` shows them; a few stay [Measured: 2026-12-27, 264, default scratch build].
 
-Same category, other messages: no assetizable line on the order
-([updates-and-runtime.md](../../dro-plans/references/updates-and-runtime.md)). Same message on a swap:
-[cancel-swap-and-linking.md](../../asset-lifecycle-changes/references/cancel-swap-and-linking.md).
+Same message on a swap: [cancel-swap-and-linking.md](../../asset-lifecycle-changes/references/cancel-swap-and-linking.md).
+
+### An activated order never reaches fulfillment, and `OrchestrationSbmsStatus` is empty
+
+**Cause:** the asset request inside `RLM_Submit_Order_on_Activation` failed. The flow has no error path, so it stops and the submit made just
+before it is undone. The order has no `SalesTransactionFulfillReq` and often no `RevenueTransactionErrorLog` row. Seen with an order whose
+only product isn't assetizable. A second asset request sent by hand during the activation did the same in a test copy of the flow [Measured: 2026-12-27, 264, default scratch build].
+
+**Check:** `SELECT Error, CreatedDate FROM FlowInterview WHERE InterviewStatus = 'Error' ORDER BY CreatedDate DESC`.
+
+**Fix:** submit it by hand: `submitOrder` with the order Id, and read `OrchestrationSbmsStatus` until it is `Completed`. Two of two such orders
+recovered [Measured: 2026-12-27, 264, default scratch build]. Don't send `createOrUpdateAssetFromOrder` while an order is being activated.
