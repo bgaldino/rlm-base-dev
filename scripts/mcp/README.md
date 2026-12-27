@@ -145,7 +145,8 @@ key only).
 
 ## Prerequisites
 
-The org must already have the surface — `cci flow run prepare_mcp --org <cci-alias>`, or
+The org must already have the surface — set `mcp: true` in `cumulusci.yml`, then `cci flow run
+prepare_mcp --org <cci-alias>` (with the flag off, every step of that flow is skipped), or run
 the tasks individually (a new ECA deploy is refused on an org created on 264.15 or
 later) — and the `mcp` feature flag is **off** by default precisely
 because the flow cannot perform step 2 above for anyone. `mcp_org.py` fails with a clear

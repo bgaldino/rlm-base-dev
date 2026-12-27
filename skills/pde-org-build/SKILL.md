@@ -193,5 +193,5 @@ this skill does not repeat. What belongs to this build:
   comparable is a terminal state with no verdict (see `decision-tables` -> **Org read-back**).
 - **Loaded data and settings.** Read back the data plans, deploys and settings the flow wrote as
   `sfdmu-data-plans`, `decision-tables` and `pricing-setup` prescribe for the objects you rely
-  on. The `pde` flag's effect on a given PSL or permission set assignment has no read given
-  here: label it "unverified: human must read back" unless you query it.
+  on. The `pde` flag gates no step, so it changes no PSL or permission set assignment; the
+  profile differs through `billing_ui: false`.

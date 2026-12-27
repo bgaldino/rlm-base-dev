@@ -33,7 +33,7 @@ Permanently purges the whole Recycle Bin, every object, without a preview, on sc
 
 ### `run_qb_extracts`
 
-Run all QB data extract tasks (org → CSV). Use --org to specify source org.
+Run the QB data extract tasks (org → CSV), except extract_qb_price_revision_data, which you run by itself. Use --org to specify source org.
 
 **Steps:**
 

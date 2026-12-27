@@ -59,16 +59,16 @@ both `billing` and `billing_portal`:
 cci flow run prepare_billing_portal --org <org-alias>
 ```
 
-The `prepare_billing_portal` flow runs the following numbered steps:
+The `prepare_billing_portal` flow runs these steps, listed by their step numbers:
 
-1. Create Self-Service Billing Portal community (`create_billing_portal`)
-1. Deploy `post_billing_portal` metadata — only when `billing_portal_deploy` is also true
-1. Publish Self-Service Billing Portal community
-1. Create the sample portal user (`create_billing_portal_sample_user`)
-1. Assign it the `BillingAdvancedExpCloudUserPsl` permission set license (`assign_org_access`, catalog set `billing_portal_licenses`)
-1. Assign it the `BillingExperienceCloudUser` permission set (`assign_org_access`, catalog set `billing_portal_permission_sets`)
+- **Step 1:** Create Self-Service Billing Portal community (`create_billing_portal`)
+- **Step 3:** Deploy `post_billing_portal` metadata — only when `billing_portal_deploy` is also true
+- **Step 5:** Publish Self-Service Billing Portal community
+- **Step 6:** Create the sample portal user (`create_billing_portal_sample_user`)
+- **Step 7:** Assign it the `BillingAdvancedExpCloudUserPsl` permission set license (`assign_org_access`, catalog set `billing_portal_licenses`)
+- **Step 8:** Assign it the `BillingExperienceCloudUser` permission set (`assign_org_access`, catalog set `billing_portal_permission_sets`)
 
-Steps 2-4 are skipped when `billing_portal_deploy` is false: the community is created from the standard template but no custom site content is deployed over it. Steps 6-8 also need `billing_portal_deploy` and the flags of the account they use (`qb`, `tax`, `sample_data`, and `refresh` off).
+Step 3 is skipped when `billing_portal_deploy` is false: the community is created from the standard template and published, but no custom site content is deployed over it. Steps 6-8 also need `billing_portal_deploy` and the flags of the account they use (`qb`, `tax`, `sample_data`, and `refresh` off).
 
 ## Customer access
 
@@ -111,10 +111,6 @@ shows its lines in Invoice Line Viewer.
 
 No repo file is written, so a deployment that fails leaves the working tree unchanged and there is nothing to restore.
 
-This local recovery task does not take `--org`. The shared failure-path limitation and proposed
-in-memory deployment-transform replacement are tracked in
-[`#354`](https://github.com/bgaldino/rlm-base-dev/issues/354).
-
 The retrieved metadata also carried a `newSenderAddress` element (a pending-sender-change artifact set by the org, not required by the deploy) and was dropped entirely rather than placeholdered, matching `post_prm`'s `rlm.network-meta.xml`, which never carries this field either.
 
 ## Portability Notes
@@ -135,8 +131,8 @@ No other portability fixes were needed: `appPageId` references are internally co
 Enable the Billing Portal in `cumulusci.yml`:
 
 ```yaml
-project_config:
-  project__custom__:
+project:
+  custom:
     billing: true                # Required parent feature
     billing_portal: true         # Create the community
     billing_portal_deploy: true  # Also deploy this bundle and publish with it applied; with qb, tax and sample_data on and refresh off, also create the sample portal user

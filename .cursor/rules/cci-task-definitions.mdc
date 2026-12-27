@@ -55,9 +55,9 @@ tasks:
 | `Data Maintenance` | Delete/reset data plans |
 | `Data Management - Extract` | Extract data from org to CSV |
 | `Data Management - Idempotency` | Idempotency tests |
+| `Data Management - Currency` | Exchange rates and converted amounts in the data plans |
 | `UX Personalization` | Flexipage/layout/profile assembly |
 | `E2E Testing` | Robot Framework UI tests |
-| `Partner Relationship Management` | PRM-specific tasks |
 
 ## Feature Flags
 

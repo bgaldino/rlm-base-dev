@@ -1,7 +1,8 @@
 # Manufacturing Demo Runbooks
 
 What to build, who to sign in as, and which runbook shows what, for the Badger
-manufacturing demo.
+manufacturing demo. To see the screens first, open the [picture guide](manufacturing-demo-guide.md): it has the main steps of
+all six runbooks as pictures.
 
 > **Working with a coding agent?** Use the [build-harness](../../skills/build-harness/SKILL.md) skill for the org. Each skill's "Needs" line says what its
 > steps ask of your setup, and [setup-tiers](../../skills/setup-tiers/SKILL.md) checks what
@@ -67,3 +68,7 @@ its administrator; the product configurator was walked only there, because Confi
 later changes were put on it for that walk, as an org already built takes them: the promotions setting off, the generator
 model of the same day, and the whole address on a new contract. That org held the older forecast figures; the figure in
 the forecast runbook was read on another org when it changed. Where a runbook says otherwise, it says so at the step.
+
+On 2026-12-27 all six were walked again from start to end, on one org that the harness had just built from nothing with
+`ent-badger` (commit `83d431446`, release 264), as its administrator and with no change made to the build. The pictures in the
+[picture guide](manufacturing-demo-guide.md) are from that walk.

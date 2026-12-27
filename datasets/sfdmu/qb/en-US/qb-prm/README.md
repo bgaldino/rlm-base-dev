@@ -22,7 +22,7 @@ This plan is executed as **step 8** of the `prepare_prm` flow (when `prm=true` a
 | 9    | `manage_context_definition`       | —                            | Activate the PartnerAccount context definition plan |
 | 10   | flow: `prepare_prm_pricing`       | `prm_pricing`                | Deploy PRM pricing metadata and data |
 
-> **Note:** steps 2/3/5/7 also require `tso` (Trialforce Source Org), which **defaults to `false`** — so on a default dev/ent scratch build those steps (including `assign_permission_sets`) are **skipped**. This plan (step 8) still runs whenever `prm` and `qb` are true, independent of those steps.
+> **Note:** steps 3 and 7 also require `tso` (Trialforce Source Org), which **defaults to `false`** — so on a default dev/ent scratch build those steps (including `assign_permission_sets`) are **skipped**. This plan (step 8) still runs whenever `prm` and `qb` are true, independent of those steps.
 
 ### Task Definition
 
@@ -147,7 +147,7 @@ No auto-numbered Name fields are used as external IDs.
 
 This plan has **no upstream data plan dependencies** — it creates its own Account records.
 
-This plan is independent of the product catalog (qb-pcm) and can be loaded in any order relative to other QB plans. Within the `prepare_prm` flow, metadata deployment, community setup, and permission assignment (steps 1-7) run before this data load (step 8) **when their `when:` conditions are met** — steps 2/3/5/7 require `prm_exp_bundle` and `tso`, so on a default `tso=false` build several are skipped (see the flow table above). The data load itself (step 8) runs whenever `prm` and `qb` are true.
+This plan is independent of the product catalog (qb-pcm) and can be loaded in any order relative to other QB plans. Within the `prepare_prm` flow, metadata deployment, community setup, and permission assignment (steps 1-7) run before this data load (step 8) **when their `when:` conditions are met** — steps 3 and 7 require `prm_exp_bundle` and `tso`, so on a default `tso=false` build both are skipped (see the flow table above). The data load itself (step 8) runs whenever `prm` and `qb` are true.
 
 ## File Structure
 

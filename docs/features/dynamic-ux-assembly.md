@@ -52,7 +52,8 @@ steps:
     when: project_config.project__custom__ux
 ```
 
-To skip UX during testing, pass `ux=false` to the flow or set it in your org definition file.
+To skip UX during testing, set `ux: false` under `project: custom:` in `cumulusci.yml`, or build with a
+harness scenario whose `flag_overrides` turn it off (`ent-lightweight`).
 
 ---
 
@@ -764,11 +765,12 @@ detects this type and skips them with a logged warning. These pages are created 
 `CollectionPlan`** object (object API name verified against a live org). The list view is
 assembled into `post_ux/objects/CollectionPlan/listViews/` only when `collections=true`.
 
-### tso=true not yet validated
+### tso=true pages not checked one by one
 
 The `RLM_Revenue_Cloud` TSO application variant and the two `tso` flexipage patches
 (`RLM_Billing_Home_Page`, `RLM_Collections_Account_Record_Page`) live in `templates/`.
-This document records no live TSO run of them. See the test plan below.
+A full build with `tso` on (harness profile `cdo-template`, which deploys them at step 31)
+passed on 264 on 2026-12-23. The page checks in Phase 3 below have no recorded result.
 
 ---
 
@@ -794,27 +796,30 @@ This document records no live TSO run of them. See the test plan below.
 
 Verify that setting `ux=false` completely skips `prepare_ux` with no side effects:
 
-1. In org definition or flow invocation, set `ux=false`
+1. Set `ux: false` under `project: custom:` in `cumulusci.yml` or, for a harness build, in the scenario's
+   `flag_overrides` (a `prepare_ux` you run yourself reads only `cumulusci.yml`)
 2. Run `prepare_rlm_org` (or just `prepare_ux` directly)
 3. **Expected**: `prepare_ux` step is skipped; no UX metadata deployed; org functional
 4. Confirm `unpackaged/post_ux/` is unchanged after the run
 
 ---
 
-### Phase 3 — tso=true test (pending)
+### Phase 3 — tso=true test (build passed, page checks not recorded)
 
 TSO introduces:
 - `RLM_Revenue_Cloud.app-meta.xml` from `templates/applications/tso/` (different tab set,
   custom branding)
 - 2 TSO flexipage patches from `templates/flexipages/patches/tso/` (the Billing Cases
   components on `RLM_Billing_Home_Page` and the `RLM_Collections_Account_Record_Page`
-  Disputes tab), applied on top of the billing_ui pages
+  Disputes tab), applied on top of the `billing_ui` page and the `collections` page
 - TSO-specific profile app visibility differences
 - App Launcher ordering handled dynamically by `reorder_app_launcher` (no static appMenu)
 
 **Test steps:**
 
-1. Prepare a TSO-capable org (or set `tso=true` in the org definition)
+1. Build the template org with the harness scenario `cdo-template`, or set `tso: true` under
+   `project: custom:` in `cumulusci.yml`. The scenario's flag applies only inside the harness run, so for
+   step 2 set it in your `cumulusci.yml` either way, and don't commit it
 2. Run dry-run to inspect output:
    ```bash
    cci task run assemble_and_deploy_ux -o deploy false        # dry-run: local only, no org needed
@@ -823,8 +828,8 @@ TSO introduces:
    - `unpackaged/post_ux/applications/RLM_Revenue_Cloud.app-meta.xml` comes from
      `templates/applications/tso/` (not quantumbit variant)
    - The `tso` patches appear in the `patches` list of `RLM_Billing_Home_Page` and
-     `RLM_Collections_Account_Record_Page` in `assembly_manifest.json` (needs the
-     `billing_ui` flag too, since those pages come from the `billing_ui` tier)
+     `RLM_Collections_Account_Record_Page` in `assembly_manifest.json` (the
+     first also needs the `billing_ui` flag and the second the `collections` flag, whose tiers ship those pages)
    - Assembly manifest shows `tso: true` in `feature_flags`
 4. Deploy and verify in the org UI:
    - TSO-specific Lightning pages load without component errors
