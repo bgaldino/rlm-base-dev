@@ -311,6 +311,10 @@ def _stream(
             "stop_warning": "",
         }
 
+    def _stop() -> str:
+        _report_lines(f"Stopping: waiting up to {INTERRUPT_GRACE_SECONDS:.0f} seconds for the step to clean up.", on_line)
+        return _stop_and_report(process, command_list, cwd)
+
     try:
         assert process.stdout is not None
         Thread(target=_read_stdout, args=(process.stdout,), daemon=True).start()
@@ -320,7 +324,7 @@ def _stream(
             if drained_any:
                 last_output_at = time.monotonic()
             if stopping() and stop_warning is None and process.poll() is None:
-                stop_warning = _stop_and_report(process, command_list, cwd)
+                stop_warning = _stop()
                 if process.poll() is None:  # not even a kill ended it, and the warning says so
                     break
             if process.poll() is not None:
@@ -337,7 +341,7 @@ def _stream(
         _drain()
     except BaseException as exc:
         if stop_warning is None:
-            stop_warning = _stop_and_report(process, command_list, cwd)
+            stop_warning = _stop()
         _report_lines(stop_warning, on_line)
         _add_warning(exc, stop_warning)
         raise

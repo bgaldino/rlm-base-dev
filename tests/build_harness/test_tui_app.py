@@ -197,6 +197,24 @@ def test_stop_build_says_that_it_is_stopping_and_how_it_ended(monkeypatch, warni
     assert ("NOT CLEANLY" in banner) == bool(warning)
 
 
+def test_the_exit_button_asks_about_the_org_of_the_build_that_runs() -> None:
+    """The button and the keys go the same way, so a failed delete is reported for the right org."""
+    async def scenario() -> str:
+        manager = app.BuildManagerApp()
+        async with manager.run_test() as pilot:
+            manager._exit_org_alias = "the org of an earlier build"
+            _building(manager, cleanup_seconds=0)
+            await manager.push_screen(app.OutputScreen(config=BuildConfig(org_shape="ent", org_alias="demo", days=1)))
+            await pilot.pause()
+            manager.screen.query_one("#exit-button", Button).press()
+            await pilot.pause()
+            assert isinstance(manager.screen, app.ExitConfirmScreen)
+            manager._stop_event.set()
+            return manager._exit_org_alias
+
+    assert asyncio.run(scenario()) == "demo"
+
+
 @pytest.mark.parametrize("why", ["quit again", "the build ended first", "the delete failed", "deleted"])
 def test_the_terminal_says_when_the_org_was_not_deleted(monkeypatch, capsys, why) -> None:
     ran: list[list[str]] = []
@@ -232,6 +250,7 @@ def test_the_terminal_says_when_the_org_was_not_deleted(monkeypatch, capsys, why
 def test_the_program_does_not_end_before_the_running_step_has(monkeypatch, capsys, stop) -> None:
     """Ctrl+Q, a kill or a closed terminal: the build is a daemon thread and would end with the program."""
     ran: list[list[str]] = []
+    impatient = Timer(0.3, os.kill, [os.getpid(), signal.SIGTERM])
 
     def run(manager: app.BuildManagerApp) -> None:
         async def scenario() -> None:
@@ -247,7 +266,7 @@ def test_the_program_does_not_end_before_the_running_step_has(monkeypatch, capsy
                 assert not manager.is_running
 
         asyncio.run(scenario())
-        Timer(0.3, os.kill, [os.getpid(), signal.SIGTERM]).start()  # an impatient second one, during the wait
+        impatient.start()  # a second one, during the wait
 
     monkeypatch.setattr(app.BuildManagerApp, "run", run)
     stops = (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)
@@ -255,6 +274,9 @@ def test_the_program_does_not_end_before_the_running_step_has(monkeypatch, capsy
     try:
         assert entry.main() == 0
     finally:
+        impatient.cancel()
+        if impatient.ident is not None:
+            impatient.join()  # its signal must not land after the handlers are put back
         for number, handler in previous.items():
             signal.signal(number, handler)
     assert ran == [["step cleaned up"]]

@@ -531,6 +531,20 @@ def test_the_grace_period_is_the_documented_one() -> None:
     assert INTERRUPT_GRACE_SECONDS == 30
 
 
+def test_a_stop_says_at_once_that_it_waits(tmp_path, load) -> None:
+    """A person who sees nothing for 30 seconds reaches for `kill -9`."""
+    command, plan, _heard = load
+    seen = []
+    stop_event = Event()
+
+    def on_line(line: str) -> None:
+        seen.append((line, plan.read_text(encoding="utf-8")))
+        stop_event.set()
+
+    run_command_stream(command, cwd=tmp_path, stop_event=stop_event, on_line=on_line)
+    assert ("[harness] Stopping: waiting up to 30 seconds for the step to clean up.", "token") in seen
+
+
 def test_run_command_can_suppress_stdout(tmp_path, capsys) -> None:
     log_path = tmp_path / "scenario.log"
     run_command(

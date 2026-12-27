@@ -534,10 +534,7 @@ class OutputScreen(Screen[None]):
 
     def on_button_pressed(self, event: Button.Pressed) -> None:
         if event.button.id == "exit-button":
-            if self.app.is_run_active():
-                self.app.push_screen(ExitConfirmScreen())
-            else:
-                self.app.exit()
+            self.app.action_safe_exit()
             return
         if event.button.id == "stop-button":
             if self.app.is_run_active():
