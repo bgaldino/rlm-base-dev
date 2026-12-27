@@ -209,6 +209,10 @@ configuration the rules reject can still return `success: true`, with its messag
 in the error log: read both. After Place Quote with `RunAndAllowErrors` there is no log row, and only the
 line's `ValidationResult` shows it, as `Warning` [Measured: 2026-12-14, 264.15.3, ent-r1 harness build]. See
 [quantities-from-attributes.md → Reading a result](quantities-from-attributes.md#reading-a-result).
+`configure` alone is not the whole proof: on the manufacturing generator set model without `@(split = true)` on its generator type, a line of
+quantity 2 was refused by Place itself, and no line was saved for `configure` to read [Measured: 2026-12-26, 264, scratch, one org]. For any type a
+buyer may take more than once, place lines of quantity 1, 2 and 3 with configuration rules on, then read the saved
+lines back (count, quantities, the children each line got).
 Full recipe: [Runtime verification](../../../datasets/constraints/README.md#runtime-verification).
 
 ---

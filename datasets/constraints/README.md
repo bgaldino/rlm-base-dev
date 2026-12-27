@@ -219,7 +219,10 @@ POST /services/data/v68.0/connect/cpq/configurator/actions/configure
 ```
 
 Require a successful model solve without model errors, then repeat after importing
-into already-active versions and cycling them. See the
+into already-active versions and cycling them. `configure` needs a saved line, and Place can refuse a
+line before that: on `RLM_MFG_GeneratorSet` without `@(split = true)` on its generator type, a line of
+quantity 2 was refused by Place and no line was saved [Measured: 2026-12-26, 264, scratch]. For a product a buyer may take more than once, place
+lines of quantity 1, 2 and 3 with configuration rules on and read the saved lines back. See the
 [constraint-model skill](../../skills/constraint-models/SKILL.md) for
 association failure diagnosis and verification details.
 
