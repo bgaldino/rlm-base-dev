@@ -8,10 +8,12 @@ rep can both do this. The sales rep needs a quote of their own: they do not see 
 
 ## Find a chemical
 
-1. On a quote choose **Browse Catalogs** and change the catalog to **Badger Chemicals**. Do this first: the script searches
+1. Make a quote for any account, as in the [sales agreement
+   runbook](manufacturing-sales-agreement-runbook.md#1-quote-the-parts).
+   On it choose **Browse Catalogs** and change the catalog to **Badger Chemicals**. Do this first: the script searches
    the chosen catalog.
 2. Choose **Guide Me**, then the chemicals script.
-3. Answer **Electronics**, **Component Encapsulation**, **Durable and High-Strength**, and finish.
+3. Answer **Electronics**, **Component Encapsulation**, then both **Durable** and **High-Strength**, and finish.
 
 **Expect** the two Epoxy Resins, and nothing else.
 

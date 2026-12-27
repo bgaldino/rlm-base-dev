@@ -33,7 +33,7 @@ you show only the first, still create and activate that order.
 ### From the quote
 
 1. In the quote's arrow menu choose **Create Service Contract**, then **Next**. The page stays on the quote.
-2. Open the account and find the new service contract there.
+2. Open the quote's **Related** tab. The new contract is in the **Service Contracts** list; refresh the page if it is not.
 
 **Expect** a service contract of 15,000 with one line, which names the loader, and four entitlements. It is 15,000 and not
 15,250 because only the service contract's own line is copied; the visit and the other parts become entitlements.
@@ -52,8 +52,8 @@ Completed.
 ## 4. Invoice
 
 1. On the service contract's order, open the arrow menu and choose **Preview Invoices**. Set the date to the day the contract
-   starts and choose **Preview**. **Expect** 275: the visit at 250 plus 25 tax.
-2. Preview again with a date one year later. **Expect** 16,775: 15,250 plus 1,525 tax.
+   starts, ten days after you made its quote, and choose **Preview**. **Expect** 275: the visit at 250 plus 25 tax.
+2. Preview again with a date one year after that start. **Expect** 16,775: 15,250 plus 1,525 tax.
 
    The service contract is billed in arrears and the visit in advance, so the 15,000 is due only at the end of the year.
    Previewing posts nothing.

@@ -46,7 +46,7 @@ is spread over the months: 2 buckets are 1, 1, 0.
    **Adjustment Type**, enter 10, choose **Discount (Percentage)**, and choose **Save** below the lines.
    **Expect** a net unit price of 900 and a total of 1,800.
 3. Choose **Create Sales Agreement**, keep **Schedule Count** at 12, tick **Create Pricing Contract**, then choose **Next**.
-4. On the screen about contract prices, keep Net Unit Price, choose **Create**, and **Create** again.
+4. On the screen about contract prices, select **Net Unit Price**, choose **Create**, and **Create** again.
 
 **Expect** an agreement of 1,800 and a draft contract that names the agreement and holds one price: Extended Warranty at
 900 for one year.
