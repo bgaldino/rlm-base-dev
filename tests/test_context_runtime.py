@@ -485,8 +485,10 @@ def test_clear_runtime_schema_url_encodes_params():
     )
     method, path, _body, _dry = t.calls[-1]
     check("clear-schema is a DELETE", method == "DELETE")
-    check("clear-schema URL-encodes the definition name (space+&)",
-          "RLM%20Sales%20%26%20Ctx" in path)
+    check("clear-schema sends the definition as contextDefinitionDevlName, URL-encoded (space+&)",
+          "?contextDefinitionDevlName=RLM%20Sales%20%26%20Ctx&" in path)
+    check("clear-schema does not send contextDefinitionName, which the endpoint refuses",
+          "contextDefinitionName=" not in path)
     check("clear-schema joins + encodes mapping names",
           "contextMappingNames=A%20B%2CC" in path)
 

@@ -3,7 +3,7 @@
 Read this when a captured article is thin, an article ID returns a 404, a field name finds nothing, text looks glued or
 duplicated, or before you hand-edit a captured article.
 
-- **Data Model articles are thin.** Articles named `ind.*_data_model_*.htm` are usually short (under 500 bytes captured) because the actual ERD is an image. For object schemas, fields, and relationships, use the `revenue-cloud-data-model` skill instead.
+- **Data Model articles are thin.** The Billing articles named `ind.billing_data_model_*.htm` hold about 500 bytes of text or less because the actual ERD is an image. For object schemas, fields, and relationships, use the `revenue-cloud-data-model` skill instead.
 - **Article ID renames are silent.** When Salesforce renames an article between releases, the old ID 404s and the new ID may not be obvious. Two examples from 260→262: `ind.billing_milestone.htm` → `ind.billing_milestone_plans.htm`; `ind.billing_payment_terms.htm` is "Create Payment Terms" (its parent "Define Billing Policies and Billability Rules" is at `ind.billing_policies_and_treatments.htm`). When you encounter a 404, search the new release's manifest by title.
 - **SObject field names vs. Help labels** diverge. The schema field `ShouldCaptureTaxesAtHeader` is labeled "Capture Taxes at Header" in the Help portal. The field `TaxEngineAddress` is referenced indirectly in articles ("the address used for tax calculation"). When verifying a claim that uses a field name, search by both the field name AND the human label.
 - **Image-only content is invisible.** The capture is text-only (innerText). Diagrams, screenshots, and ERDs are not captured. If a Help article relies on an image for the substantive content, the captured markdown is thin.

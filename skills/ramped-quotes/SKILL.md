@@ -100,8 +100,8 @@ The legacy `/commerce/` ramp deal is out of scope; routes and shapes:
 - **DO NOT** rely on an active CML model to add **standalone** products to a ramp segment, or put a one-instance
   rule on a quote-level virtual container (it sees every segment's lines at once). A rule-added child of a ramped
   parent is ramped. Measured detail: [pitfalls.md](references/pitfalls.md#cml-rules-and-ramp-segments).
-- **DO NOT** treat a null `RampIdentifier` on read-back as a graph mistake before checking stale context
-  definitions (sync them), a line a group-level CML `require` added, an `AddProducts` bundle child, a
+- **DO NOT** treat a null `RampIdentifier` on read-back as a graph mistake before checking the field's
+  context binding, a line a group-level CML `require` added, an `AddProducts` bundle child, a
   standalone Evergreen line, or a quote UI-built bundle of an unstamped shape: [pitfalls.md](references/pitfalls.md#null-rampidentifier).
 - **DO NOT** trust a `pricingPref: "System"` reprice to fix a **cloned** segment: delta pricing can skip its stale
   lines. Make the final reprice `Force` and check each ramp line's `PriceWaterfallIdentifier` starts with its own Id
@@ -130,7 +130,7 @@ The legacy `/commerce/` ramp deal is out of scope; routes and shapes:
 | Build a non-ramp quote → order → asset | `scripts/build_quote_to_asset.py`; `skills/txn-data-harness/SKILL.md` |
 | The v68 Connect endpoint catalog (place, clone, ramp-deal, amend/renew/cancel) | `docs/salesforce/264/dev-guide/index.md` (the `/connect/rev/...` routes); `docs/api/transaction-management-apis-reference.md` summarizes it (the dev guide wins) |
 | The RLM object and field model | `skills/revenue-cloud-data-model/SKILL.md` |
-| A null `RampIdentifier` / stale context definitions | `skills/context-service/SKILL.md`; other known causes: [pitfalls.md](references/pitfalls.md#null-rampidentifier) |
+| A null `RampIdentifier` | The context binding and the other known causes: [pitfalls.md](references/pitfalls.md#null-rampidentifier) |
 | Replace the admin flow behind Create Ramp Schedule, or edit a segment's uplift after creation | [custom-ramp-flow.md](references/custom-ramp-flow.md) |
 | A reprice, clone or partial-PATCH result looks wrong | [pitfalls.md](references/pitfalls.md) |
 

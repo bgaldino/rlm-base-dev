@@ -32,10 +32,12 @@ The org's own utilities are used wherever they can be reached headlessly:
    ``RLM_CreateOrdersFromQuote``.
 4. **Activation** — the Draft -> Activated status transition, which is what the
    UI's Activate button does and what ``RLM_Submit_Order_on_Activation`` reacts
-   to. v67.0 exposes no Connect resource for order activation.
+   to. The 264 developer guide documents no Connect resource for order
+   activation.
 
-Endpoints that older Postman collections still list are **gone** in v67.0 and
-return NOT_FOUND: ``/commerce/sales-transactions/actions/place``,
+Endpoints that older Postman collections still list are **gone** and return
+NOT_FOUND to GET and POST at v68.0 (measured 2026-12-27 on a 264 scratch org; at
+v67.0 before that): ``/commerce/sales-transactions/actions/place``,
 ``/commerce/quotes/actions/create-order``, and
 ``/connect/revenue-management/orders/actions/activate``.
 
@@ -605,7 +607,7 @@ def create_order(org, quote_id, timeout, interval):
     calls the standard ``createOrdersFromQuote`` invocable — so calling the
     invocable directly is the identical operation, minus the screen. The Connect
     ``/commerce/quotes/actions/create-order`` resource from older collections is
-    gone in v67.0 (NOT_FOUND).
+    gone (NOT_FOUND at v67.0 and v68.0).
 
     The action is asynchronous: it returns a requestId, and the order appears a
     moment later, so poll for it rather than trusting the immediate response.
@@ -659,11 +661,10 @@ def wait_for_calculation(org, order_id, timeout, interval):
 def activate_order(org, order_id, activation_date):
     """Activate by status transition — the same thing the UI's Activate button does.
 
-    There is no Connect resource for order activation in v67.0: the
+    The 264 developer guide documents no Connect resource for order activation. The
     ``/connect/revenue-management/orders/actions/activate`` endpoint carried by
-    older Postman collections returns NOT_FOUND, and the dev guide exposes only
-    amend/renew/cancel/upgrade/downgrade/swap for revenue-management. Activation
-    is the Draft -> Activated status change, which is what drives assetization and
+    older Postman collections returns NOT_FOUND at v67.0 and v68.0. Activation is the
+    Draft -> Activated status change, which is what drives assetization and
     what the repo's RLM_Submit_Order_on_Activation flow is triggered by.
     """
     apex = f"""
