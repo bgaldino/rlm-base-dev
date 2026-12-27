@@ -49,10 +49,19 @@ def after_gate(flow):
     return text(flow["IsRevenueLifecycleManagement"], "rules/connector/targetReference")
 
 
-standard = elements(REPO / "force-app/main/default" / NAME)
-large = elements(REPO / "unpackaged/post_large_stx" / NAME)
+def orders_sent(flow):
+    """The order Id that the flow's actions are given."""
+    return {text(e, "inputParameters/value/elementReference") if text(e, "inputParameters/name") == "orderId"
+            else None for e in flow.values() if e.tag == NS + "actionCalls"}
+
+
+FLOWS = {"standard": REPO / "force-app/main/default" / NAME,
+         "large_stx": REPO / "unpackaged/post_large_stx" / NAME}
+standard, large = elements(FLOWS["standard"]), elements(FLOWS["large_stx"])
 
 for label, flow in (("standard", standard), ("large_stx", large)):
+    check(f"{label}: the flow is active", text(ET.parse(FLOWS[label]).getroot(), "status"), "Active")
+    check(f"{label}: every action gets the activated order", orders_sent(flow), {"$Record.Id"})
     check(f"{label}: the order is submitted first, then its assets are requested",
           action(flow, "Submit_Order"), ("submitOrder", "CurrentTransaction", "Assetize_Order", None))
     check(f"{label}: a failed asset request goes to the error path, so the submit is kept",
@@ -61,6 +70,8 @@ for label, flow in (("standard", standard), ("large_stx", large)):
     end = flow.get("Keep_Order_Submitted")
     check(f"{label}: the error path ends in an assignment that leads nowhere",
           end is not None and (end.tag, text(end, "connector/targetReference")), (NS + "assignments", None))
+    check(f"{label}: the error path writes to a declared variable",
+          end is not None and flow.get(text(end, "assignmentItems/assignToReference"), end).tag, NS + "variables")
 
 check("standard: an order goes straight to the submit", after_gate(standard), "Submit_Order")
 check("large_stx: an order is first tested for a large deal", after_gate(large), "Is_Large_Deal")
