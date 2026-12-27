@@ -1,6 +1,6 @@
 # DocGen, UX, PRM, Constraints, DRO and Quote/Order Errors
 
-Failures in the feature bundles and in place, quote-to-order and order API calls (steps 10, 22, 24, 31). Quick Rules, the step table and the diagnostic commands stay in [SKILL.md](../SKILL.md).
+Failures in the feature bundles, in place, quote-to-order and order API calls, and in asset creation at activation (steps 10, 22, 24, 31). Quick Rules, the step table and the diagnostic commands stay in [SKILL.md](../SKILL.md).
 
 ## DocGen Errors
 
@@ -225,3 +225,70 @@ a stock procedure tag with no attribute row on the Order lens, found by bisectin
 scratch; one org]. Query the procedure's declared tags on the Order lens, halving the set to find the
 offender. See `rlm-business-apis/references/backdated-asset-lifecycle.md` and `context-service`.
 
+### An activated order logs `AssetizationFailed`: "another request to create or update assets is in progress"
+
+**Symptom:** a `RevenueTransactionErrorLog` row on the order, category `OrderToAsset`, code `AssetizationFailed`: "We couldn't
+process the request because another request to create or update assets is in progress. Try again later."
+
+**Cause:** the flow `RLM_Submit_Order_on_Activation` submits the order to fulfillment and then asks for the assets
+itself [Repo: `force-app/main/default/flows/`]. Fulfillment also creates the assets when its plan completes [Help:
+ind.dro_assetization_in_dynamic_revenue_orchestrator]. If the plan has nothing to wait for, the two requests can meet, and fulfillment's
+is refused [inferred from its status]. The flow's request creates the assets, and the fulfillment status corrects itself. The `large_stx`
+version of the flow doesn't submit large deals, so there this isn't the cause [Repo: `unpackaged/post_large_stx/flows/`].
+
+New-sale orders activated one after the other, six of the 21 with an error path added to the flow [Measured: 2026-12-27, 264, default scratch build]:
+
+| Order | Activations | Refused | Assets |
+|---|---|---|---|
+| One line, plan completes at once | 21 | 10 | One per line |
+| One or three lines whose fulfillment steps wait for a person | 8 | 0 | One per line, while the plan was still in progress |
+
+Don't swap the two actions to cure it: with the asset request first, 5 of 20 one-line orders were still refused. Don't drop the flow's
+asset request either: with `submitOrder` alone, an order whose steps wait had no asset a minute later (one run) [Measured: 2026-12-27, 264, default scratch build].
+
+**Fix:** none is needed when both of these hold; they held for all ten refused orders:
+
+1. `SELECT OrchestrationSbmsStatus FROM Order WHERE Id = '<order>'` reads `Completed`. While fulfillment steps wait it reads
+   `Decomposed`, so judge again when they are done. If it stays `AssetizationFailed`, correct the cause and then call
+   `createOrUpdateAssetFromOrder` for the order; submitting it again is always rejected [Help: ind.dro_retry_assetization_for_an_order].
+   If it is empty, see the next entry.
+2. Every line that should have an asset has one. While fulfillment steps wait, a line can still have none: the flow keeps no record of a failed
+   request of its own, and fulfillment asks again when its plan completes [inferred: not run with a waiting plan]. For a new sale:
+   `SELECT ReferenceEntityItemId, AssetAction.AssetId FROM AssetActionSource WHERE ReferenceEntityItemId IN (SELECT Id FROM OrderItem WHERE OrderId = '<order>')`.
+   This semi-join does return rows, although the lookup can point to several objects [Measured: 2026-12-27, 264, default scratch build]. A standalone product that isn't assetizable has
+   none, and in a bundle the root's setting decides for its components
+   ([when a product becomes an asset](../../product-catalog-modeling/references/selling-models-and-lifecycle.md)); a ramp's segments can share one asset or have one each
+   ([shapes](../../ramped-quotes/references/bundle-children-lifecycle.md#assetization-shape)), and a line with detail rows is listed under its
+   `OrderItemDetail` Id ([group-continuity.md](../../asset-lifecycle-changes/references/group-continuity.md#finding-an-assets-group)).
+
+The platform deletes most of these rows within seconds, so only `sf data query --all-rows` shows them; a few stay [Measured: 2026-12-27, 264, default scratch build].
+
+Same message on a swap: [cancel-swap-and-linking.md](../../asset-lifecycle-changes/references/cancel-swap-and-linking.md).
+
+### An activated order never reaches fulfillment, and `OrchestrationSbmsStatus` is empty
+
+**Cause:** the run of `RLM_Submit_Order_on_Activation` for that order ended in an error, which undoes the submit. The order has no
+`SalesTransactionFulfillReq` and often no `RevenueTransactionErrorLog` row.
+
+- **The org has the flow from before its error path.** There a failed asset request stops the flow just after the submit. Seen with an
+  order whose only product isn't assetizable, and in a test copy of the flow with a second asset request sent by hand during the
+  activation [Measured: 2026-12-27, 264, default scratch build]. The flow in this repo now keeps the submit when that request fails: two orders with no
+  assetizable line and six with a second asset request all reached fulfillment [Measured: 2026-12-27, 264, default scratch build].
+- **The submit itself failed.** That is still a flow error in both versions [Repo: the two versions of the flow].
+
+**Check:** `SELECT Error, CurrentElement, CreatedDate FROM FlowInterview WHERE InterviewStatus = 'Error' AND InterviewLabel LIKE 'RLM Submit Order on Activation%' ORDER BY CreatedDate DESC`,
+near the activation time. Rule out two orders that are not submitted by design, and don't submit those by hand: a large deal on a
+`large_stx` build (`Order.IsLargeDeal` is true; for its missing assets see the
+[build guide](../../../docs/guides/prepare-rlm-org-build-guide.md)), and an order with no `RevenueLifecycleManagement` row in `AppUsageAssignment` [Repo: the
+two versions of the flow].
+
+**Fix:**
+
+1. Correct what `Error` names. If `CurrentElement` is `Assetize_Order`, deploy the current flow from `force-app`, or run `deploy_post_large_stx` on a `large_stx` build.
+2. The platform runs a failed run again by itself, with the flow version active then. Two of two stranded orders were submitted and completed at the next
+   run after the error path was active [Measured: 2026-12-27, 264, default scratch build]. When it stops trying is not known.
+3. If the status stays empty, submit the order by hand: `submitOrder` with the order Id, and read `OrchestrationSbmsStatus` until it is `Completed`, or
+   `Decomposed` while its steps wait for a person. Two of two such orders recovered. A later automatic run is then refused ("Order Already
+   Submitted") and leaves a fulfillment request with status Rejected; the completed order is not changed [Measured: 2026-12-27, 264, default scratch build].
+
+Don't send `createOrUpdateAssetFromOrder` while an order is being activated.

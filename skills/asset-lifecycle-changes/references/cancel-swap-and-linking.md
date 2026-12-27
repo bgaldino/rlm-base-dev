@@ -168,6 +168,14 @@ a quote (Initiate Amendment with `amendRecordId`, listing only assets that can s
 [Measured: 2026-11-30, 264, ent-sb0 scratch build]. On a build without the flag, use the same actions
 the flows call.
 
+### Example: renew fewer seats, amend on an open deal
+
+**"The customer will renew fewer seats than they have; quote the amendment on the deal we already opened."**
+A renewal proposes the asset's own quantity, and the standard Amend creates its own quote with no choice of
+opportunity. The repo's opt-in `asset_lifecycle_actions` flag (needs `quantumbit`, `utils`) ships actions for both: a Renewal Quantity on the asset (it
+applies again at the next renewal until cleared), Amend Assets on an opportunity, and Add Filtered Assets on a quote
+[Measured: 2026-11-30, 264, ent-sb0 scratch build] (what each does, and builds without the flag: above).
+
 ## A renewal keeps its selling model
 
 A renewal stays on the asset's price book entry and selling model, and the request has no input to change them [Platform behaviour, traced]. To move a termed asset to

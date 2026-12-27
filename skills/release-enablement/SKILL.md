@@ -20,7 +20,7 @@ metadata:
 # Release Enablement
 
 <!-- BEGIN GENERATED: needs -->
-**Needs:** To read and plan: these skill files. To run every step: the `sf` CLI or Python, and the repository files a step names (plugin or clone). Paths outside this folder: <https://github.com/bgaldino/rlm-base-dev/tree/main/> (the current release line).
+**Needs:** To read and plan: these skill files. To run every step: the `sf` CLI or Python, and the repository files a step names (plugin or clone). Other paths: from the plugin's or clone's root (`<skill_dir>/../..` in commands), else <https://github.com/bgaldino/rlm-base-dev/tree/main/>.
 <!-- END GENERATED: needs -->
 
 Authoring system for the Revenue Cloud Hands-On Enablement catalog.
@@ -72,12 +72,7 @@ Each release has three public sources: two captured documents, which go under `d
 
 **Capturing release notes from Salesforce Help:**
 
-Use the snapshot tool (`scripts/doc_snapshot/`), not a manual browser capture. The `release_notes` preset sets `subtree_only: true`, so it keeps only the release-notes root and its sidebar descendants:
-
-```bash
-python -m scripts.doc_snapshot help --release 264 --area release_notes              # captures docs/salesforce/264/release-notes/
-python -m scripts.doc_snapshot help --release 264 --area release_notes --mode refresh
-```
+Use the snapshot tool (`scripts/doc_snapshot/`), not a manual browser capture. The `release_notes` preset sets `subtree_only: true`, so it keeps only the release-notes root and its sidebar descendants. The commands are in [`new-release-and-history.md`](references/new-release-and-history.md#capturing-the-release-notes).
 
 For a new release, add it to `scripts/doc_snapshot/presets.yaml` with the tool's `bootstrap` subcommand, then
 re-set the `release_notes` floor (`expect_min_articles`, which bootstrap drops) once you have seen the new
@@ -150,23 +145,7 @@ docs/enablement/264/264-journey-map.md
 
 ### Frontmatter schema
 
-The auto-gen reads frontmatter to populate the cover page, headers, footers, and TOC. Required fields:
-
-```yaml
----
-release_version: 264            # int — RCA package version (current cycle; 262 = Summer '26 = prior GA)
-release_name: "Winter '27"      # str — seasonal name
-api_version: 68.0               # float — Salesforce API version
-area: "Salesforce Pricing"      # str — must match journey map label
-document_version: 0.3           # str — semver-ish, increment within a release cycle
-status: draft                   # outline | draft | review | final
-last_updated: 2026-05-06        # ISO date
-authors: [Brian Galdino]
-data_shape: qb                  # qb | mfg | q3 — which dataset this exercise assumes
-prerequisites: [...]            # list of strings
-sources: [...]                  # list of strings — file paths or URLs that informed this doc
----
-```
+The required fields, with an example: [`authoring-patterns.md`](references/authoring-patterns.md#required-frontmatter-fields).
 
 ### Section structure (after frontmatter)
 
@@ -222,7 +201,7 @@ to pick up the work mid-cycle on any workstation. Read
 | [`authoring-patterns.md`](references/authoring-patterns.md) | Conventions for handling edge cases (upgrade guidance, known issues, sub-features, cross-area features, carry-forward markers, recordings placeholders, QB walkthrough handling, frontmatter, scenario threading, version-aware section metadata, license-scope split). Read this before authoring any exercise file. |
 | [`resume-enablement-work.md`](references/resume-enablement-work.md) | Cross-workstation handoff. Read when starting a fresh conversation in this repo without prior thread context. Provides the 4-step re-orientation, common follow-up task pointers, tool grants checklist, and a standard restart prompt template. |
 | [`auto-gen-plan.md`](references/auto-gen-plan.md) | The planned render pipeline and the manual Pandoc command. Read before building the render task or rendering a PDF or Word file. |
-| [`new-release-and-history.md`](references/new-release-and-history.md) | Adding a release to the snapshot tool, which release files the repo keeps, the change log. Read when a new release starts, or to learn what changed. |
+| [`new-release-and-history.md`](references/new-release-and-history.md) | Adding a release to the snapshot tool, capturing release notes, which files the repo keeps, the change log. Read when a new release starts or a rule changed. |
 
 ## Required Authoring Inputs (read these before authoring)
 
@@ -241,11 +220,11 @@ This skill edits Markdown under `docs/` only; it makes no org writes.
 - Every section has `introduced` and `available`; a section in a per-release extract is also in
   `docs/enablement/master/` (the master is the source).
 - Record and product names come from `docs/enablement/master/qb-scenario-reference.md`.
-- After any capture or index change: `python scripts/doc_snapshot/check.py --release {version}`
+- After any capture or index change: `python "<skill_dir>/../../scripts/doc_snapshot/check.py" --release {version}`
   passes, and `docs/salesforce/{version}/feature-index.md` lists each feature once per area.
 - Relative links resolve: `rg -n '\]\(' docs/enablement/{version}` and open any new target.
 - A walkthrough step that depends on org behavior is unverified until run in a live org; say so.
-- Skill edits: `python scripts/ai/skill_manifest.py --check`.
+- Skill edits, at a clone's root: `python "<skill_dir>/../../scripts/ai/skill_manifest.py" --check`.
 
 ## Related Skills
 
