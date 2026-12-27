@@ -206,10 +206,10 @@ Source: `datasets/sfdmu/qb/en-US/qb-tax/LegalEntity.csv` (qb-tax creates the leg
 
 | Code | Name | UoM Class | Billing Policy |
 |---|---|---|---|
-| `QB-TOKEN` | Quantum Tokens | Token UoM Class | monthlytotal |
-| `UR-CPUTIME` | Compute Time | TIME (minutes) | monthlytotal |
-| `UR-DATASTORAGE` | Data Storage | DATAVOL (TB) | monthlypeak |
-| `UR-DATAXFR` | Data Throughput | DATAVOL (GB) | monthlytotal |
+| `QB-TOKEN` | Quantum Tokens | Token UoM Class | — |
+| `UR-CPUTIME` | Compute Time | TIME (minutes) | dailytotal |
+| `UR-DATASTORAGE` | Data Storage | DATAVOL (TB) | dailypeak |
+| `UR-DATAXFR` | Data Throughput | DATAVOL (GB) | dailytotal |
 | `UR-USD` | USD Resource (monetary commitment) | CURRENCY (USD) | — |
 
 **Plus a sub-resource:** `UR-DATASTORAGE-TKN` and `UR-CPUTIME-TKN` (token-rated variants tied to `QB-TOKEN`)
