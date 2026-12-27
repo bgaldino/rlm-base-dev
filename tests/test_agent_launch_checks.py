@@ -894,6 +894,12 @@ class LaunchChecks(unittest.TestCase):
             with self.subTest(text=text):
                 self.assertTrue(self.cited(text).ok, "the published copy leaves these folders out")
         self.assertFalse(self.cited("`orgs/other/gone.json`").ok, "only the two left-out folders")
+        self.assertFalse(self.cited("`orgs/tfidx/gone.json`").ok, "a folder, not a name prefix")
+        self.write("orgs/internalx/probe.json", "")
+        self.write("orgs/internal/untracked.json", "")
+        self.git("add", "orgs/internalx")
+        self.assertTrue(self.cited("`orgs/internal/dev-r1.json`").ok, "Git decides, and a longer name is another folder")
+        (self.root / "orgs/internal/untracked.json").unlink()
         self.write("orgs/tfid/stub-page.md", "")
         self.git("add", ".")
         self.assertTrue(self.cited("`orgs/tfid/gone.json`").ok, "the published copy keeps only a page there")
@@ -915,6 +921,9 @@ class LaunchChecks(unittest.TestCase):
                 self.assertFalse(pattern.endswith("/"))
                 self.assertTrue(citing.startswith("skills/"))
                 self.assertTrue(reason.strip())
+        for folder in analyzer.PUBLISHED_COPY_OMITS:
+            with self.subTest(folder=folder):
+                self.assertFalse(folder.endswith("/"))
 
     def test_generated_references_are_not_read_for_cited_paths(self):
         self.assertTrue(self.cited("`scripts/ai/gone.py`", GENERATED[0]).ok)
