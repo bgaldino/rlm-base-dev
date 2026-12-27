@@ -93,8 +93,8 @@ FLS) and read/write attributes by **ContextTag**, the vocabulary a context share
 - **DO NOT** name a custom artifact without a **`__c`** suffix on a standard/extended base; **DO NOT** reuse a decision
   table's label/API name as a context tag; **DO NOT** use spaces or special characters in a definition `name`
   (alphanumeric only; use a separate DisplayName).
-- **DO NOT** assume a metadata deploy can activate/deactivate a definition or set the default mapping: those are
-  manual/API steps.
+- **DO NOT** assume a metadata deploy can activate/deactivate an existing definition or change its default mapping:
+  use the API.
 - **DO NOT** run an `Override` upgrade/Sync expecting it to be safe — Override is **destructive** (deletes custom
   artifacts). Prefer `Sync`.
 - **DO NOT** deploy the `.contextDefinition` files in `docs/references/context-definitions/`. They are pre-264,

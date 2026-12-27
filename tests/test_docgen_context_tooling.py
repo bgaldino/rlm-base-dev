@@ -23,6 +23,7 @@ sys.path.insert(0, os.path.join(REPO_ROOT, "scripts", "docgen"))
 from _harness import Harness  # noqa: E402
 
 import scripts.context_service.definition.link_transformation as link  # noqa: E402
+import docgen_template_generate as generate  # noqa: E402
 import docgen_template_manage as manage  # noqa: E402
 from scripts.context_service._client import ContextClientError  # noqa: E402
 
@@ -239,7 +240,8 @@ def test_a_link_to_another_file_is_never_doubled():
 
 def test_template_file_is_the_linked_one():
     def doc(linked, override=None):
-        with mock.patch.object(manage, "_sf_query", lambda q, org: [{"ContentDocumentId": d} for d in linked]), \
+        rows = None if linked is None else [{"ContentDocumentId": d} for d in linked]
+        with mock.patch.object(manage, "_sf_query", lambda q, org: rows), \
                 mock.patch.object(manage, "_find_content_doc", lambda *a, **k: "069ByName"):
             try:
                 return manage._template_doc_id({"Id": "2dt1", "Name": "T"}, "058", "o", override)
@@ -247,7 +249,22 @@ def test_template_file_is_the_linked_one():
                 return exc.code
     check("the linked file wins over a newer file with the same name", doc(["069Own"]) == "069Own")
     check("without a link the name decides", doc([]) == "069ByName")
+    check("a link query that failed is an error, not a missing link", doc(None) == 1)
     check("several linked files need --content-doc-id", doc(["069A", "069B"]) == 1 and doc(["069A", "069B"], "069B") == "069B")
+
+
+def test_generate_uses_the_linked_file():
+    def version(links):
+        def query(q, org):
+            if "DocumentTemplateContentDoc" in q:
+                return links
+            if "FROM ContentVersion" in q:
+                return [{"Id": "068Own" if "069Own" in q else "068ByName"}]
+            return [{"Id": "069ByName"}]
+        with mock.patch.object(generate, "sf_query", query):
+            return generate.resolve_content_version("2dt1", "T", "o")
+    check("generation takes the linked file", version([{"ContentDocumentId": "069Own"}]) == "068Own")
+    check("without a link the name decides", version([]) == "068ByName")
 
 
 def _failed_activation(fn, args, template_active):

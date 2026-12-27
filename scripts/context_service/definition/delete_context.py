@@ -67,7 +67,12 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 from scripts.context_service._apply import Transport  # noqa: E402
-from scripts.context_service._client import ContextClientError, DEFAULT_API_VERSION, eprint  # noqa: E402
+from scripts.context_service._client import (  # noqa: E402
+    ContextClientError,
+    DEFAULT_API_VERSION,
+    eprint,
+    warn_linked_transformations,
+)
 from scripts.context_service._delete import (  # noqa: E402
     ContextDeleter,
     DeletePreflightError,
@@ -152,6 +157,9 @@ def main(argv=None) -> int:
                 eprint("Already inactive; nothing to do (no delete flag given).")
                 summary = {"context_id": context_id, "action": "none", "active": False}
             else:
+                warn_linked_transformations(
+                    transport, context_id,
+                    "this makes them inactive, and activating the context again does not bring them back")
                 deleter.deactivate(context_id)
                 eprint("Deactivated (reversible). Re-run with a delete mode + "
                        "--confirm-delete to hard-delete.")
@@ -169,6 +177,8 @@ def main(argv=None) -> int:
             if inherited:
                 eprint("  Note: this definition extends a standard base; deleting "
                        "the whole definition removes YOUR extension, not the base.")
+            warn_linked_transformations(
+                transport, context_id, "deleting the context definition deletes them too; save them first")
             ordered = None  # single cascade delete, not a per-artifact list
         elif args.custom_teardown:
             ordered = deleter.plan_custom_teardown(catalog)
@@ -184,6 +194,11 @@ def main(argv=None) -> int:
             eprint("\n[preview] No mutation performed. Re-run with --confirm-delete "
                    "to execute" + (" (and --deactivate-first if active)." if active else "."))
             return 0
+
+        if active and args.deactivate_first and not args.delete_definition:
+            warn_linked_transformations(
+                transport, context_id,
+                "this makes them inactive, and activating the context again does not bring them back")
 
         # ---- active-state guard (live-verified block) ------------------- #
         detail = deleter.guard_active_state(

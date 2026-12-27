@@ -85,7 +85,12 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 from scripts.context_service._apply import Transport  # noqa: E402
-from scripts.context_service._client import ContextClientError, DEFAULT_API_VERSION, eprint  # noqa: E402
+from scripts.context_service._client import (  # noqa: E402
+    ContextClientError,
+    DEFAULT_API_VERSION,
+    eprint,
+    warn_linked_transformations,
+)
 from scripts.context_service._mutate import ContextMutator, MutatePreflightError  # noqa: E402
 
 
@@ -238,6 +243,11 @@ def main(argv=None) -> int:
                 hint = " (and --deactivate-first, since a tag delete is blocked while active)"
             eprint(f"\n[preview] No mutation performed. Re-run with --confirm{hint}.")
             return 0
+
+        if args.deactivate_first and active:
+            warn_linked_transformations(
+                transport, context_id,
+                "this makes them inactive, and activating the context again does not bring them back")
 
         # ---- active-state guard (op-specific) ---------------------------- #
         detail = mut.guard_active_state(

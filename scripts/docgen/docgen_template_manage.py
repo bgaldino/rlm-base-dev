@@ -225,11 +225,15 @@ def _template_doc_id(template, library_id, org, content_doc_id_override=None):
         return content_doc_id_override
     rows = _sf_query(
         "SELECT ContentDocumentId FROM DocumentTemplateContentDoc "
-        f"WHERE DocumentTemplateId = '{soql_escape(template['Id'])}'", org) or []
+        f"WHERE DocumentTemplateId = '{soql_escape(template['Id'])}'", org)
+    if rows is None:
+        print("ERROR: could not read the template's file link.", file=sys.stderr)
+        sys.exit(1)
     linked = sorted({r["ContentDocumentId"] for r in rows})
     if len(linked) > 1:
         print(f"ERROR: the template is linked to several files: {', '.join(linked)}. "
-              "Use --content-doc-id <069...> to name one.", file=sys.stderr)
+              "For upload or replace, name one with --content-doc-id <069...>; "
+              "for download, use --version-id <068...>.", file=sys.stderr)
         sys.exit(1)
     return linked[0] if linked else _find_content_doc(template["Name"], library_id, org)
 
@@ -359,7 +363,7 @@ def cmd_status(args):
                 size_kb = cv["ContentSize"] // 1024
                 print(f"    v{cv['VersionNumber']}: {cv['Id']} ({size_kb}KB, {cv['CreatedDate']})")
     except SystemExit:
-        print(f"\n  ContentDocument:   NOT FOUND in library")
+        print(f"\n  ContentDocument:   not resolved (see the error above)")
 
 
 def cmd_deactivate(args):

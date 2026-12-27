@@ -448,6 +448,20 @@ def eprint(*args, **kwargs):
 # Transport adapter (injectable)
 # --------------------------------------------------------------------------- #
 
+def warn_linked_transformations(transport: Any, context_id: str, effect: str) -> List[str]:
+    """Name the DPE definitions linked to a context definition and what is about to happen to them."""
+    try:
+        answer = transport.request("GET", f"/connect/context-definitions/{context_id}/context-transformations",
+                                   dry_run=False)
+    except ContextClientError as exc:
+        eprint(f"WARNING: could not list the linked DPE definitions; {effect} ({exc})")
+        return []
+    names = [t.get("name") for t in (answer or {}).get("contextDefinitionTransformations") or []]
+    if names:
+        eprint(f"WARNING: linked DPE definitions: {', '.join(names)}. {effect[0].upper()}{effect[1:]}.")
+    return names
+
+
 class Transport:
     """Binds the CLI transport to one org / api-version / dry-run setting.
 

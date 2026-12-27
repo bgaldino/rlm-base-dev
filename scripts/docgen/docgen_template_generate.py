@@ -95,8 +95,19 @@ def resolve_template(template_id, org):
     return records[0]
 
 
-def resolve_content_version(template_name, org):
-    """Find the latest ContentVersion ID for a template's binary in the DocGen library."""
+def resolve_content_version(template_id, template_name, org):
+    """The latest ContentVersion Id of the file this template version is linked to.
+
+    Without exactly one link, the newest library file with the template's name. Versions share a name, so that can be
+    another version's file.
+    """
+    links = sf_query(
+        f"SELECT ContentDocumentId FROM DocumentTemplateContentDoc "
+        f"WHERE DocumentTemplateId = '{soql_escape(template_id)}'", org
+    ) or []
+    linked = {r["ContentDocumentId"] for r in links}
+    if len(linked) == 1:
+        return _latest_version(linked.pop(), org)
     safe_name = soql_escape(template_name)
     records = sf_query(
         f"SELECT Id FROM ContentWorkspace "
@@ -115,8 +126,10 @@ def resolve_content_version(template_name, org):
     )
     if not records:
         return None
-    doc_id = records[0]["Id"]
+    return _latest_version(records[0]["Id"], org)
 
+
+def _latest_version(doc_id, org):
     records = sf_query(
         f"SELECT Id FROM ContentVersion "
         f"WHERE ContentDocumentId = '{doc_id}' "
@@ -160,7 +173,7 @@ def build_dgp_body(record_id, template_id, title=None, generate_only=False,
 def create_dgp(record_id, template_id, org, title=None, generate_only=False,
                mapping_method=None, template_name=None):
     """Create a DocumentGenerationProcess record to trigger generation."""
-    content_version_id = resolve_content_version(template_name, org) if template_name else None
+    content_version_id = resolve_content_version(template_id, template_name, org) if template_name else None
     body = build_dgp_body(
         record_id,
         template_id,
@@ -282,7 +295,7 @@ def main():
     print(f"Type: {'Generate' if args.no_convert else 'GenerateAndConvert'}")
 
     if args.dry_run:
-        content_version_id = resolve_content_version(template.get("Name"), args.org)
+        content_version_id = resolve_content_version(template["Id"], template.get("Name"), args.org)
         body = build_dgp_body(
             args.record_id,
             args.template_id,

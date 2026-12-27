@@ -39,6 +39,8 @@ the setup path.
 | `apply_context_plan.py` | **Mutates** | Apply an additive plan (or create a new definition) — same plan logic as `manage_context_definition`, for one-off updates. |
 | `delete_context.py` | **Destructive** | Deactivate (default) or hard-delete a definition / custom artifacts — `--confirm-delete` required for a hard delete. |
 | `mutate_context.py` | **Mutates** | One granular in-place edit (`--set-transient` / `--set-default-mapping` / `--add-tag` / `--add-mapping` / `--remove-tag`) — `--confirm` required. |
+| `link_transformation.py` | **Mutates** | Link a DPE definition to a context definition by metadata deploy; `--list`, `--dry-run`. |
+| `manage_context_filter.py` | **Mutates** | List, read, create, update and delete saved filters; a delete needs `--confirm-delete`. |
 
 **Runtime (context instances — verify-live, gate caveats; see
 `runtime-and-persistence.md`):**

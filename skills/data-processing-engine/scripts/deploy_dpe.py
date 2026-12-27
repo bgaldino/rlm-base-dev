@@ -1,15 +1,15 @@
 #!/usr/bin/env python3
 """Deploy a Data Processing Engine definition, also over one that is active, and read it back.
 
-An active definition cannot be edited, and a formula or data source error shows only when a definition is deployed
-active. So this script:
+An active definition cannot be edited, and a node that nothing uses or a missing composite shows only when a definition
+is deployed active. So this script:
 
   1. saves the org's definition to .metadata-backups/ in the output folder (the current folder, or the repository
      root inside a clone; RLM_OUTPUT_ROOT overrides it)
   2. deactivates it, if it is active, by deploying that copy with status Inactive
   3. deploys the new file with status Active, or Inactive with --keep-inactive
   4. if step 2 or 3 fails, puts the saved copy back as it was, and says so when that fails too
-  5. reads back IsActive and compares the org's nodes with the file's
+  5. reads back IsActive and compares the org's definition with the file
 
 Org access: writes.
 
@@ -89,11 +89,18 @@ def save_backup(name: str, xml_text: str, root: Path) -> Path:
     return path
 
 
-def restore(name: str, backup: str, saved: Path, target_org: str) -> str:
-    """Put an active definition back after a failed deploy; one sentence on what the org now holds."""
+def restore(name: str, backup: str, saved: Path, target_org: str, *, listed: bool, deactivated: bool) -> str:
+    """Put an active definition back after a failed deploy; what the org now holds.
+
+    ``listed`` is whether the org listed it as active before; ``deactivated``, whether step 2 went through.
+    """
     try:
-        if live_state(name, target_org):
-            return f"{name} is still active in the org."
+        now = live_state(name, target_org)
+        if not deactivated and now is listed:
+            return (f"The org still lists {name} as {'active' if listed else 'inactive'}, as before. "
+                    "A deploy that timed out can still finish: check again with list_dpe.py.")
+        if now:
+            return f"{name} is active in the org."
         deploy_xml(name, set_status(backup, True), target_org)
         if live_state(name, target_org):
             return "The previous definition was restored and is active."
@@ -103,29 +110,43 @@ def restore(name: str, backup: str, saved: Path, target_org: str) -> str:
     return f"RESTORE FAILED, {name} IS NOT ACTIVE: {problem} The previous definition is in {saved}."
 
 
+def is_active(listed: bool, stored_xml: str) -> bool:
+    """Whether the platform treats a definition as active.
+
+    Deactivating a context definition leaves its transformations listed as inactive, yet the platform still refuses to
+    edit them as active; the metadata's status tells.
+    """
+    return listed or summarize_definition(stored_xml)["status"] == "Active"
+
+
 def deploy_cycle(name: str, new_xml: str, target_org: str, *, active: bool = True, root: Path) -> str:
     """Run the steps in the module docstring; one line on the outcome, or DpeError."""
-    was_active = live_state(name, target_org)
+    was_active = listed = live_state(name, target_org)
     backup = saved = None
-    if was_active is not None:
+    deactivated = False
+    if listed is not None:
         backup = retrieve(name, target_org)
         if backup is None:
             raise DpeError(f"{name} is in the org but could not be retrieved for a backup; nothing was changed.")
         saved = save_backup(name, backup, root)
         print(f"Saved the org's {name} to {saved}")
-        # Deactivating a context definition leaves its transformations listed as inactive, yet the platform still
-        # refuses to edit them as active; the metadata's status tells.
-        was_active = was_active or summarize_definition(backup)["status"] == "Active"
+        was_active = is_active(listed, backup)
     try:
         if was_active:
             deploy_xml(name, set_status(backup, False), target_org)
+            deactivated = True
         deploy_xml(name, set_status(new_xml, active), target_org)
-    except DpeError as exc:
-        after = restore(name, backup, saved, target_org) if was_active else "It was not active before; nothing to restore."
-        raise DpeError(f"{exc}\n{after}", body="deploy failed") from exc
-    if live_state(name, target_org) is not active:
+    except (DpeError, OSError, KeyboardInterrupt) as exc:
+        after = "It was not active before; nothing to restore."
+        if was_active:
+            after = restore(name, backup, saved, target_org, listed=listed, deactivated=deactivated)
+        raise DpeError(f"{str(exc) or type(exc).__name__}\n{after}", body="deploy failed") from exc
+    try:
+        now, stored = live_state(name, target_org), retrieve(name, target_org)
+    except (DpeError, OSError) as exc:
+        raise DpeError(f"{name} was deployed, but it could not be read back: {exc}", body="read-back failed") from exc
+    if now is not active:
         raise DpeError(f"{name} was deployed, but its IsActive does not read back as {active}.")
-    stored = retrieve(name, target_org)
     if stored is None:
         raise DpeError(f"{name} was deployed, but it could not be retrieved to compare it with the file.")
     differs = differences(set_status(new_xml, active), stored)
@@ -154,6 +175,8 @@ def main(argv=None) -> int:
     try:
         if args.dry_run:
             state = live_state(name, args.target_org)
+            stored = retrieve(name, args.target_org) if state is False else None
+            state = is_active(state, stored) if stored else state
             steps = ([] if state is None else ["save a backup"]) + (["deactivate"] if state else [])
             steps += [f"deploy {'inactive' if args.keep_inactive else 'active'}", "read back"]
             print(f"{name} in {args.target_org} is {'absent' if state is None else 'active' if state else 'inactive'}; "

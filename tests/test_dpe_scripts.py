@@ -202,14 +202,14 @@ def test_status_and_file_names():
 class Org:
     """An org with at most one definition. ``fail`` holds the numbers of the deploys that it refuses."""
 
-    def __init__(self, live, fail=(), stored=None):
-        self.live, self.fail, self.stored, self.deployed = live, fail, stored, []
+    def __init__(self, live, fail=(), stored=None, error=DpeError):
+        self.live, self.fail, self.stored, self.error, self.deployed = live, fail, stored, error, []
 
     def deploy(self, name, xml, org):
         active = "<status>Active</status>" in xml
         self.deployed.append("Active" if active else "Inactive")
         if len(self.deployed) in self.fail:
-            raise DpeError(f"deploy {len(self.deployed)} refused")
+            raise self.error(f"deploy {len(self.deployed)} refused")
         self.live = active
 
     def run(self, **kwargs):
@@ -252,7 +252,15 @@ def test_deploy_failures():
     org = Org(live=True, fail=(1,))
     out = org.run()
     check("a refused deactivation: the cause, and nothing to restore",
-          "deploy 1 refused" in out and "still active" in out and org.deployed == ["Inactive"])
+          "deploy 1 refused" in out and "as active, as before" in out and org.deployed == ["Inactive"])
+    org = Org(live=False, fail=(1,))
+    out = org.run()
+    check("a refused deactivation of one listed as inactive is no failed restore",
+          "as inactive, as before" in out and "RESTORE FAILED" not in out and org.deployed == ["Inactive"])
+    for error in (OSError, KeyboardInterrupt):
+        org = Org(live=True, fail=(2,), error=error)
+        out = org.run()
+        check(f"{error.__name__} during the deploy also restores", "restored and is active" in out and org.live is True)
     org = Org(live=True, fail=(2, 3))
     out = org.run()
     check("a failed restore keeps the first cause and names the copy",
@@ -264,6 +272,25 @@ def test_deploy_failures():
     check("a stored node that differs is an error that names it", out.startswith("ERROR") and "these parts differ from the file: J" in out)
 
 
+def test_failed_read_back():
+    states = iter([None])
+
+    def live(*a):
+        for state in states:
+            return state
+        raise DpeError("no answer", returncode=1)
+
+    with tempfile.TemporaryDirectory() as tmp, mock.patch.object(deploy_dpe, "live_state", live), \
+            mock.patch.object(deploy_dpe, "deploy_xml"):
+        try:
+            deploy_dpe.deploy_cycle("D", XML, "o", root=Path(tmp))
+            exc = None
+        except DpeError as caught:
+            exc = caught
+    check("a failed read-back says that the deploy went through, and exits 1, not 2",
+          exc is not None and "was deployed, but it could not be read back" in str(exc) and _client.exit_code(exc) == 1)
+
+
 def test_deploy_command():
     with tempfile.TemporaryDirectory() as tmp, mock.patch.object(deploy_dpe, "live_state", lambda *a: True), \
             mock.patch.object(deploy_dpe, "deploy_xml") as deploy, mock.patch.dict("os.environ", {"RLM_OUTPUT_ROOT": tmp}):
@@ -271,6 +298,10 @@ def test_deploy_command():
         path.write_text(XML, encoding="utf-8")
         code, out, _ = run_main(deploy_dpe, "--target-org", "o", "--file", str(path), "--dry-run")
         check("--dry-run writes nothing and shows the steps", code == 0 and not deploy.called and "deactivate" in out)
+        with mock.patch.object(deploy_dpe, "live_state", lambda *a: False), \
+                mock.patch.object(deploy_dpe, "retrieve", lambda *a: XML):
+            _, out, _ = run_main(deploy_dpe, "--target-org", "o", "--file", str(path), "--dry-run")
+        check("--dry-run shows the deactivation of one that only its metadata calls active", "deactivate" in out)
         check("a missing file gives 2", run_main(deploy_dpe, "--target-org", "o", "--file", str(path) + "x")[0] == 2)
 
 

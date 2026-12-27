@@ -17,6 +17,8 @@ Coverage (all offline — a fake transport, no org is touched):
     list to the raised error (``partial_deleted``) so the operator is not blind
     to what a reverse-order teardown already removed.
 """
+import contextlib
+import io
 import os
 import sys
 
@@ -203,6 +205,18 @@ def test_execute_success_deletes_all_in_order():
 
 
 # --------------------------------------------------------------------------- #
+
+def test_linked_dpes_are_named():
+    class Linked:
+        def request(self, method, path, body=None, *, dry_run=None):
+            return {"contextDefinitionTransformations": [{"name": "DpeA"}, {"name": "DpeB"}]}
+
+    err = io.StringIO()
+    with contextlib.redirect_stderr(err):
+        names = _client.warn_linked_transformations(Linked(), "11O1", "deleting it deletes them too")
+    check("the linked DPE definitions are named with what happens to them",
+          names == ["DpeA", "DpeB"] and "DpeA, DpeB. Deleting it deletes them too." in err.getvalue())
+
 
 def main():
     return harness.run_groups(globals())
