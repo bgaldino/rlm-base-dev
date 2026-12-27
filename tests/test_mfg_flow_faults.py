@@ -242,8 +242,10 @@ LOOKUPS = {
     "RCA_Create_Quote_From_Contract.Get_Evergreen_Selling_Models": ["SellingModelType EqualTo Evergreen"],
     "RCA_Create_Quote_From_Contract.Get_Evergreen_Product":
         ["IsDefault EqualTo true", "Product2Id In ContractProductIds", "ProductSellingModelId In EvergreenSellingModelIds"],
+    # Both dates belong to the period: the next one starts the day after EndDate. With GreaterThan, an
+    # order dated on the last day of a period found no products.
     "Sales_Agreement_Order_Execution.get_SA_Product_Schedules":
-        ["EndDate GreaterThan Order_Date", "RLM_MFG_SalesAgreementId__c EqualTo salesagreementIdLEFT",
+        ["EndDate GreaterThanOrEqualTo Order_Date", "RLM_MFG_SalesAgreementId__c EqualTo salesagreementIdLEFT",
          "StartDate LessThanOrEqualTo Order_Date"],
     "Sales_Agreement_Order_Execution.Get_Term_Selling_Models": ["SellingModelType EqualTo TermDefined"],
     "Sales_Agreement_Order_Execution.Get_Term_Entry":

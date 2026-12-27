@@ -245,7 +245,7 @@
         </filters>
         <filters>
             <field>EndDate</field>
-            <operator>GreaterThan</operator>
+            <operator>GreaterThanOrEqualTo</operator>
             <value>
                 <elementReference>Order_Date</elementReference>
             </value>
