@@ -573,19 +573,43 @@ def test_a_stop_leaves_out_most_of_the_output_that_still_waits(tmp_path, sigint)
 
 
 def test_the_command_is_stopped_while_the_terminal_takes_no_output(tmp_path, sigint) -> None:
-    pid, gone = [], []
+    pid, gone, stop_event = [], [], Event()
 
     def on_line(line: str) -> None:
         if pid:
             return
-        pid.append(int(line))  # and now the terminal is blocked, until the command is gone
+        pid.append(int(line))
+        stop_event.set()  # and now the terminal is blocked, until the command is gone
         deadline = time.monotonic() + 10
         while not _gone(pid[0]) and time.monotonic() < deadline:
             time.sleep(0.05)
         gone.append(_gone(pid[0]))
 
-    _stop_a_flood(tmp_path, "import os, time; print(os.getpid(), flush=True); time.sleep(60)", on_line)
+    script = "import os, time; print(os.getpid(), flush=True); time.sleep(60)"
+    run_command_stream([sys.executable, "-c", script], cwd=tmp_path, stop_event=stop_event, on_line=on_line)
     assert gone == [True]
+
+
+def test_output_left_out_at_the_very_end_is_counted_too(tmp_path, sigint) -> None:
+    """A process in a session of its own survives the stop and prints on, so no reported line follows."""
+    script = f"import subprocess, sys; subprocess.Popen([sys.executable, '-c', {_FLOOD!r}], start_new_session=True).wait()"
+    lines: list[str] = []
+    result, seconds = _stop_a_flood(tmp_path, script, lambda line: (lines.append(line), time.sleep(0.0005)))
+    assert seconds < 15
+    assert "left out here" in lines[-1]
+
+
+def test_a_stop_that_could_not_be_checked_does_not_count_as_clean(tmp_path, monkeypatch, load) -> None:
+    def broken(process, *_args) -> str:
+        os.killpg(process.pid, signal.SIGKILL)
+        raise RuntimeError("no such luck")
+
+    monkeypatch.setattr(execution, "_stop_and_report", broken)
+    command, _plan, _heard = load
+    stop_event = Event()
+    result = run_command_stream(command, cwd=tmp_path, stop_event=stop_event, on_line=lambda _line: stop_event.set())
+    assert "COULD NOT BE CHECKED" in result["stop_warning"]
+    assert "no such luck" in result["stop_warning"]
 
 
 def test_all_output_is_reported_when_nobody_stops_the_command(tmp_path) -> None:

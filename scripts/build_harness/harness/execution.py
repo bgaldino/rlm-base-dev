@@ -278,6 +278,12 @@ def _stream(
         finally:
             reader_done.set()
 
+    def _report_skipped() -> None:
+        nonlocal skipped
+        if skipped:
+            _report_lines(f"{skipped} lines of output left out here, to end the stop.", on_line)
+            skipped = 0
+
     def _drain() -> bool:
         """Report the lines that wait now, not those that come meanwhile: a command can print faster than this."""
         nonlocal skipped
@@ -288,9 +294,7 @@ def _stream(
             if stop_ended.is_set() and line_queue.qsize() >= LINES_REPORTED_AFTER_STOP:
                 skipped += 1
                 continue
-            if skipped:
-                _report_lines(f"{skipped} lines of output left out here, to end the stop.", on_line)
-                skipped = 0
+            _report_skipped()
             _announce_stop()
             if on_line is not None:
                 on_line(line)
@@ -337,6 +341,11 @@ def _stream(
                 stop_started.set()
                 try:
                     stop_warning = _stop_and_report(process, command_list, cwd)
+                except Exception as exc:  # in the thread nobody would see it, and "" means a clean stop
+                    stop_warning = (
+                        f"THE STOP COULD NOT BE CHECKED: {exc!r}. Before you commit, look for an org's access token with:\n"
+                        "  git grep -l accessToken -- datasets/sfdmu"
+                    )
                 finally:
                     stop_ended.set()
 
@@ -374,6 +383,7 @@ def _stream(
             if not drained_any:
                 time.sleep(0.05)
         _drain()
+        _report_skipped()
         finished.set()
         watcher.join()
     except BaseException as exc:

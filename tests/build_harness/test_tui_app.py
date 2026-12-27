@@ -242,6 +242,46 @@ def test_the_window_keeps_up_with_a_step_that_prints_without_pause(monkeypatch) 
     assert "lines of output are not shown here" in shown
 
 
+@pytest.mark.parametrize("button", ["exit-button", "stop-button"])
+def test_the_end_of_a_run_counts_though_the_window_has_not_shown_it_yet(monkeypatch, button) -> None:
+    """Leaving at once must still delete the failed build's org, and `Stop Build` must not skip the result."""
+    def run_build(*, config, stop_event, emit) -> int:
+        emit(runner.RunEvent(kind=runner.RunEventKind.RUN_STARTED, payload={"total_steps": 1}))
+        emit(runner.RunEvent(kind=runner.RunEventKind.COMMAND_FINISHED,
+                             payload={"phase": "create_org", "step_number": 0, "exit_code": 0}))
+        ready.wait(20)
+        _flood(manager, 0.5)
+        emit(runner.RunEvent(kind=runner.RunEventKind.RUN_FAILED, payload={}))
+        return 10
+
+    async def scenario() -> None:
+        async with manager.run_test(size=(140, 50)) as pilot:
+            manager.persistent_logging_enabled = False
+            manager.delete_org_on_failure = True
+            manager.selected_shape, manager.alias = "ent", "demo"
+            manager.start_build_and_show_output()
+            await pilot.pause(0.5)
+            ready.set()
+            manager._runner_thread.join()  # blocks the window too, so the failure is certain to wait
+            output = manager.screen
+            output.on_button_pressed(Button.Pressed(output.query_one(f"#{button}", Button)))
+            if button == "stop-button":
+                assert manager.screen is output
+                banner = output.query_one("#run-banner", Static)
+                deadline = time.monotonic() + 20
+                while not banner.has_class("banner-visible") and time.monotonic() < deadline:
+                    await asyncio.sleep(0.05)
+                assert str(banner.render()) == "BUILD FAILED"
+        assert deleted == ["demo"]
+
+    deleted: list[str] = []
+    ready = Event()
+    monkeypatch.setattr(app, "run_build", run_build)
+    manager = app.BuildManagerApp()
+    monkeypatch.setattr(manager, "_delete_scratch_org", deleted.append)
+    asyncio.run(scenario())
+
+
 def test_what_a_finished_run_left_waiting_does_not_reach_the_next_one() -> None:
     async def scenario() -> None:
         manager = app.BuildManagerApp()

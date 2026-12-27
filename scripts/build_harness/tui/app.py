@@ -545,6 +545,8 @@ class OutputScreen(Screen[None]):
                 self.query_one("#run-status", Static).update("Stopping")
                 self.query_one("#log", RichLog).write(STOPPING_MESSAGE)
                 return
+            if self.app.has_events_waiting():  # the build is over, and the window shows how in a moment
+                return
             self.app.start_new_build_flow()
             return
         if event.button.id == "open-org-button":
@@ -991,6 +993,9 @@ class BuildManagerApp(App[None]):
     def is_run_active(self) -> bool:
         return self._runner_thread is not None and self._runner_thread.is_alive()
 
+    def has_events_waiting(self) -> bool:
+        return not self._event_queue.empty()
+
     def stop_run_and_wait(self) -> None:
         """Stop a build that is still running and wait for its step to clean up. For use after the app ended."""
         if not self.is_run_active():
@@ -1044,6 +1049,7 @@ class BuildManagerApp(App[None]):
             self._exit_org_alias = self._active_org_alias
             self.push_screen(ExitConfirmScreen())
             return
+        self._drain_events(everything=True)  # a failed build may still have its org to delete
         self.exit()
 
     def get_system_commands(self, screen: Screen) -> Iterable[SystemCommand]:
