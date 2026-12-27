@@ -126,7 +126,7 @@ org fine: CumulusCI 4.10.0 and earlier read an access token that `sf` now redact
 (`pipx upgrade cumulusci`, then `pipx runpip cumulusci install -r robot/requirements.txt`). **Do not** delete or recreate the org,
 and never `cci org remove` a scratch org (it deletes it). Read
 [`environment-and-auth-errors.md`](references/environment-and-auth-errors.md#invalid_auth_header--expired-session-on-a-healthy-scratch-org)
-when the upgrade fails or leaves an older version (Python 3.10, pipx 1.21+), or to work on an older CCI for a one-off.
+when the upgrade fails or leaves an older version (Python 3.10, pipx 1.21+).
 
 ### `NonScratchOrgError` ("This command works with only scratch orgs")
 
