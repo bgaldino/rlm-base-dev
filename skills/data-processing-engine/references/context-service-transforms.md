@@ -79,7 +79,8 @@ case counts.
 - **Taking a link out deletes the definition.** The link is `contextDefinitionTfrms` in the `ContextDefinition`
   metadata. A deploy that leaves out an existing link is refused on an active version ("Transformation with source : X
   is deleted"), and on a deactivated one it deletes the DPE definition itself (Measured). So retrieve, edit and deploy
-  the retrieved file, never an older copy, and save the DPE first if you mean to drop one.
+  the retrieved file, never an older copy, and save the DPE first if you mean to drop one. Deleting the context
+  definition deletes every linked definition too (Measured).
 - Deactivating a context definition makes its linked definitions inactive, and activating it again leaves them so
   (Measured). Their metadata still says `Active`, so a plain deploy is refused; `deploy_dpe.py` deactivates and
   deploys each one again.

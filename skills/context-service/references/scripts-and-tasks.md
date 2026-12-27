@@ -163,5 +163,6 @@ On an **active** context version, adding a plain (non-key) attribute with its ma
 metadata deploy. A `<key>true</key>` attribute fails with "Parent node should be transposable", and changing a
 node's `transposable` fails with "isTransposable changed for node X"; settle key and transposable settings
 before first activation. To link a DPE transformation to a definition, use `link_transformation.py`. Deactivating a
-definition also makes its linked DPE transformations inactive, and activating it again does not bring them back
+definition also makes its linked DPE transformations inactive, activating it again does not bring them back, and
+deleting it deletes them
 [Measured: 2026-12-27, 264, Enterprise scratch org].
