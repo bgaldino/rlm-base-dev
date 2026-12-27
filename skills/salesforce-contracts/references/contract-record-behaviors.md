@@ -98,7 +98,8 @@ contract-information read fails, and (4) order activation, including large-deal 
   start date follows [Quote-to-contract start date](#quote-to-contract-start-date). On a bare `createContract` call,
   `SourceQuoteId`, `ContractTerm`, `RenewalTerm2` and `RenewalTermUnit` stay null. [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build]
   `SourceQuoteId` can differ by user: elsewhere the action filled it for an administrator with edit on the field, and
-  not for a sales representative without it. [Measured: 2026-12-26, 264, ent-mfg scratch]
+  not for a sales representative without it [Measured: 2026-12-26, 264, ent-mfg scratch]. With edit on the field it was
+  filled for that representative too. [Measured: 2026-12-27, 264, ent-mfg scratch]
   The shipped `RLM_CreateContractFromQuote` flow sets `RenewalTerm2` (from `RenewalTermFormula`) and
   `RenewalTermUnit` [Repo: `unpackaged/post_utils/flows/RLM_CreateContractFromQuote.flow-meta.xml`:669-679]; it is the repo's way of getting a renewal term on the contract, which
   [`renewal-asset-creation`](../../renewal-asset-creation/SKILL.md) rule 6 needs.
