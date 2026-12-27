@@ -225,3 +225,27 @@ a stock procedure tag with no attribute row on the Order lens, found by bisectin
 scratch; one org]. Query the procedure's declared tags on the Order lens, halving the set to find the
 offender. See `rlm-business-apis/references/backdated-asset-lifecycle.md` and `context-service`.
 
+### An activated order shows `AssetizationFailed`: "another request to create or update assets is in progress"
+
+**Symptom:** a `RevenueTransactionErrorLog` row on the order (category `OrderToAsset`): "We couldn't process the
+request because another request to create or update assets is in progress. Try again later."
+
+**Cause:** the flow `RLM_Submit_Order_on_Activation` submits the order to fulfillment and then asks for the assets
+itself. Fulfillment also creates the assets when its plan completes. If the plan has nothing to wait for, the two
+requests meet and one is refused. The other creates the assets, and the fulfillment request ends at `AssetizationStatus` Completed.
+
+Measured on activations one at a time [Measured: 2026-12-27, 264, default scratch build]:
+
+| Order | Activations | Refused | Assets |
+|---|---|---|---|
+| One line, plan completes at once | 5 | 2 | One per line |
+| Lines whose fulfillment steps wait for a person | 8 | 0 | One per line, while the plan was still in progress |
+
+Neither request can be dropped for every order. With `submitOrder` alone, a one-line order got its asset, but an order whose steps
+wait had none a minute later, with its plan still in progress (one run each) [Measured: 2026-12-27, 264, default scratch build].
+
+**Fix:** none is needed if the order has one asset per line. Check with
+`SELECT AssetAction.AssetId FROM AssetActionSource WHERE ReferenceEntityItemId IN (SELECT Id FROM OrderItem WHERE OrderId = '<order>') AND AssetAction.CategoryEnum = 'Initial Sale'`.
+If assets are missing, the row is not this case. The platform often deletes the row within a second, so
+`sf data query --all-rows` shows refusals that a plain query misses; in one of three earlier runs it stayed on the
+order [Measured: 2026-12-26, 264, default scratch build].
