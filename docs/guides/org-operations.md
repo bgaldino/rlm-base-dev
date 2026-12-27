@@ -230,7 +230,7 @@ rules are Active with their filter rows (if not, run `activate_ledger_rule_filte
 A table that reads Stale because its last full sync predates the org (the check prints "A full
 refresh clears this; an incremental one does not") needs a full refresh, but nothing shipped here
 can force one: every refresh task sends a non-incremental request, and the platform chooses the
-type unless an admin turns on "Auto Select Refresh for Decision Tables" (Setup, Decision Tables,
+type unless an admin turns on "Refresh Type Auto-Selection Override" (Setup, Decision Tables,
 Settings), which hands the choice back to the request
 [Repo: skills/decision-tables/references/lifecycle-and-refresh.md]. [Open: does a non-incremental
 request then run full on a spun org? Settle it by turning the toggle on in a spun org, running
