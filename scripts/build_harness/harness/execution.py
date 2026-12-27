@@ -312,7 +312,8 @@ def _stream(
         }
 
     def _stop() -> str:
-        _report_lines(f"Stopping: waiting up to {INTERRUPT_GRACE_SECONDS:.0f} seconds for the step to clean up.", on_line)
+        if process.poll() is None:
+            _report_lines(f"Stopping: waiting up to {INTERRUPT_GRACE_SECONDS:.0f} seconds for the step to clean up.", on_line)
         return _stop_and_report(process, command_list, cwd)
 
     try:
@@ -369,14 +370,14 @@ def run_command(
     emit_output: bool = True,
 ) -> Dict[str, Any]:
     started_at = now_utc()
-    with log_path.open("a", encoding="utf-8") as log_handle:
+    # Line by line, also into a file or a pipe: a build that is being watched must not look dead.
+    with log_path.open("a", encoding="utf-8", buffering=1) as log_handle:
         log_handle.write(f"\n[{started_at}] COMMAND: {' '.join(command)}\n")
-        log_handle.flush()
 
         def _handle_line(line: str) -> None:
             log_handle.write(f"{line}\n")
             if emit_output:
-                print(f"{print_prefix}{line}" if print_prefix else line)
+                print(f"{print_prefix}{line}" if print_prefix else line, flush=True)
 
         stream_result = run_command_stream(
             command,

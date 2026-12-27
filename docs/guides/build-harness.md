@@ -348,10 +348,9 @@ If the harness itself is interrupted, `resume` continues from `failed_step` if t
 otherwise from the step after `last_successful_step`; a run interrupted during its first step has no
 checkpoint and cannot be resumed.
 
-Ctrl-C, a plain `kill <pid>` of the harness and closing its terminal all stop it the same way. It sends one
+Ctrl-C, Ctrl-\, a plain `kill <pid>` of the harness and closing its terminal all stop it the same way. It sends one
 interrupt to the running command and everything the command started, and waits up to 30 seconds for the
-command to clean up. Then it kills whatever is left. Pressing Ctrl-C again, or Ctrl-\, does not cut the
-wait short.
+command to clean up. Then it kills whatever is left. Pressing Ctrl-C again does not cut the wait short.
 If the command had to be killed, or a data plan still holds an access token, the harness says so at the end, in
 the log too, and names the process and the files. Without that message the stop was clean.
 `kill -9` skips all of this: the command runs on alone, and a data load can leave the org's access token in a

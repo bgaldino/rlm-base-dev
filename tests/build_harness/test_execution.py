@@ -546,6 +546,34 @@ def test_a_stop_says_at_once_that_it_waits(tmp_path, load) -> None:
     assert ("[harness] Stopping: waiting up to 30 seconds for the step to clean up.", "token") in seen
 
 
+def test_the_stop_line_reaches_a_log_and_a_redirected_output_during_the_wait(tmp_path, load) -> None:
+    command, plan, _heard = load
+    harness = (
+        "from pathlib import Path\nfrom scripts.build_harness.harness import execution\n"
+        "execution.raise_on_stop_signals()\n"
+        f"execution.run_command(Path('.'), {[*command[:-1], '3']!r}, Path({str(tmp_path / 'scenario.log')!r}))\n"
+    )
+    log, output = tmp_path / "scenario.log", tmp_path / "output"
+    with output.open("w") as stdout:
+        process = subprocess.Popen([sys.executable, "-c", harness], cwd=Path(__file__).resolve().parents[2],
+                                   stdout=stdout, stderr=subprocess.DEVNULL)
+    deadline = time.monotonic() + 30
+    while not (plan.exists() and plan.read_text(encoding="utf-8")) and time.monotonic() < deadline:
+        time.sleep(0.05)
+    time.sleep(0.5)  # into the block that cleans up
+    process.send_signal(signal.SIGTERM)
+    while time.monotonic() < deadline:
+        # The plan is read last: "token" then says that the step was still cleaning up.
+        seen = ["Stopping: waiting" in path.read_text(encoding="utf-8") for path in (log, output)]
+        still_cleaning = plan.read_text(encoding="utf-8") == "token"
+        if all(seen) or not still_cleaning:
+            break
+        time.sleep(0.05)
+    process.wait(timeout=30)
+    assert seen == [True, True]
+    assert still_cleaning
+
+
 def test_run_command_can_suppress_stdout(tmp_path, capsys) -> None:
     log_path = tmp_path / "scenario.log"
     run_command(
