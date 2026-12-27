@@ -60,6 +60,17 @@ def filters(element):
     return [tuple(e.text for e in f.iter() if len(e) == 0) for f in element.findall(NS + "filters")]
 
 
+def loose_ends(flow, start):
+    """Second rules, conditions and paths, which the other checks would not see."""
+    found = [name for name, e in flow.items() if e.tag == NS + "decisions"
+             and [len(r.findall(NS + "conditions")) for r in e.findall(NS + "rules")] != [1]]
+    found += [f"filterLogic of {e.tag.split('}')[1]}" for e in (start, flow["Get_ApplicationUsageAssignment"])
+              if text(e, "filterLogic") != "and"]
+    if len(start.findall(NS + "scheduledPaths")) != 1 or start.find(NS + "connector") is not None:
+        found.append("a second path from the start")
+    return found
+
+
 FLOWS = {"standard": REPO / "force-app/main/default" / NAME,
          "large_stx": REPO / "unpackaged/post_large_stx" / NAME}
 standard, large = elements(FLOWS["standard"]), elements(FLOWS["large_stx"])
@@ -74,6 +85,7 @@ for label, flow in (("standard", standard), ("large_stx", large)):
     check(f"{label}: it runs on its own after that change is saved",
           (text(start, "scheduledPaths/pathType"), text(start, "scheduledPaths/connector/targetReference")),
           ("AsyncAfterCommit", "Get_ApplicationUsageAssignment"))
+    check(f"{label}: one start path, and each decision has one rule with one condition", loose_ends(flow, start), [])
     usage, gate = flow["Get_ApplicationUsageAssignment"], flow["IsRevenueLifecycleManagement"]
     check(f"{label}: the usage assignment is looked up for the activated order",
           (text(usage, "object"), filters(usage)),

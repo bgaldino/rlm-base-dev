@@ -278,15 +278,16 @@ Same message on a swap: [cancel-swap-and-linking.md](../../asset-lifecycle-chang
 
 **Check:** `SELECT Error, CurrentElement, CreatedDate FROM FlowInterview WHERE InterviewStatus = 'Error' AND InterviewLabel LIKE 'RLM Submit Order on Activation%' ORDER BY CreatedDate DESC`,
 near the activation time. Rule out two orders that are not submitted by design, and don't submit those by hand: a large deal on a
-`large_stx` build (`Order.IsLargeDeal` is true; for its missing assets see the
-[build guide](../../../docs/guides/prepare-rlm-org-build-guide.md)), and an order with no `RevenueLifecycleManagement` row in `AppUsageAssignment` [Repo: the
+`large_stx` build (`Order.IsLargeDeal` is true; for its missing assets see "A failed asset request on a large order
+shows as a flow error" in the [build guide](../../../docs/guides/prepare-rlm-org-build-guide.md)), and an order with no `RevenueLifecycleManagement` row in `AppUsageAssignment` [Repo: the
 two versions of the flow].
 
 **Fix:**
 
 1. Correct what `Error` names. If `CurrentElement` is `Assetize_Order`, deploy the current flow from `force-app`, or run `deploy_post_large_stx` on a `large_stx` build.
 2. The platform runs a failed run again by itself, with the flow version active then. Two of two stranded orders were submitted and completed at the next
-   run after the error path was active [Measured: 2026-12-27, 264, default scratch build]. When it stops trying is not known.
+   run after the error path was active [Measured: 2026-12-27, 264, default scratch build]. Three runs were seen on an order that
+   kept failing, about 15, 31 and 61 minutes after the failure before each; when it stops trying is not known.
 3. If the status stays empty, submit the order by hand: `submitOrder` with the order Id, and read `OrchestrationSbmsStatus` until it is `Completed`, or
    `Decomposed` while its steps wait for a person. Two of two such orders recovered. A later automatic run is then refused ("Order Already
    Submitted") and leaves a fulfillment request with status Rejected; the completed order is not changed [Measured: 2026-12-27, 264, default scratch build].
