@@ -106,10 +106,17 @@ come from these [Measured: 2026-12-26, 264, scratch]:
   children and no numbers sent, there was no solution. `split`, a default value, `peelable`, `strategy` and
   `domainComputation` did not help. One `constraint` that joins `<relation>.count(<attribute>==1) <= 1` for each
   number with `&&` was solved, up to nine children.
-- **A generator set line of quantity 2 failed Place with "Cannot have a fractional quantity"**, although two lines of
-  quantity 1 solved. The known cause, Constraint Instance Quantity being off (`enableConstraintInstanceQtyAccess`, which
-  `post_constraints` deploys), did not apply: it was on. With the model's earlier text, which found no solution, the
-  line was saved with a Warning instead. The cause is not established.
+- **On `RLM_MFG_GeneratorSet`, a `GeneratorSet` line of quantity 2 failed Place with "Cannot have a fractional quantity"**,
+  although two lines of quantity 1 solved. Constraint Instance Quantity (`enableConstraintInstanceQtyAccess`, which
+  `post_constraints` deploys) was on. `SwitchgearBay` carried `@(split = true)` and `GeneratorSet` did not; with the
+  annotation on `GeneratorSet`, quantity 2, 3 and 8 place as one line per unit. With `split = false` stated, a line of
+  quantity 2 was refused as before, and two generator lines of quantity 1 on one quote had no solution. With the model's earlier text, which found no solution, the line was saved
+  with a Warning instead.
+- **On that model, raising the quantity of an owned `GeneratorSet` line on an amendment is refused** with "Something went
+  wrong while running configuration rules.Child already has a parent." (`PARENT_EXIST`). Of the three texts tried
+  (`split = true`, `split = false`, no annotation), none allowed both that raise and a line of quantity above 1: without
+  the annotation the raise solves but the quantity-2 line is refused. Add the generator as a new line instead; a second
+  line and a change of voltage on the owned line solve.
 - Each failed `constraint` shows its own message: nine rules with one text showed it nine times. Join them.
 
 ## Dates
