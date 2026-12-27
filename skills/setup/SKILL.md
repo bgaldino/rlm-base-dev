@@ -19,7 +19,7 @@ metadata:
 # Setup — Connect an Org, Install Only What Is Missing
 
 <!-- BEGIN GENERATED: needs -->
-**Needs:** To read and plan: these skill files. To run every step: the `sf` CLI, Python and the repository files (plugin or clone); this skill sets up what is missing. Paths outside this folder: <https://github.com/bgaldino/rlm-base-dev/tree/main/> (the current release line).
+**Needs:** To read and plan: these skill files. To run every step: the `sf` CLI, Python and the repository files (plugin or clone); this skill sets up what is missing. Other paths: from the plugin's or clone's root, else <https://github.com/bgaldino/rlm-base-dev/tree/main/>.
 <!-- END GENERATED: needs -->
 
 This skill takes a person from nothing to one outcome: **an org connected through the `sf`

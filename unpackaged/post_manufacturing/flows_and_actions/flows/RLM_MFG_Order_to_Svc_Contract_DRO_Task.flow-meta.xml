@@ -92,8 +92,8 @@
         <dataType>String</dataType>
         <expression>{!get_Svc_Contract_Parent_QL.RLM_MFG_Covered_Asset__r.Name}+&quot; Service Contract&quot;</expression>
     </formulas>
-    <interviewLabel>RLM - Order to Svc Contract - DRO Task {!$Flow.CurrentDateTime}</interviewLabel>
-    <label>RLM MFG - Order to Svc Contract - DRO Task</label>
+    <interviewLabel>Create Service Contract from Order {!$Flow.CurrentDateTime}</interviewLabel>
+    <label>Create Service Contract from Order</label>
     <processMetadataValues>
         <name>BuilderType</name>
         <value>

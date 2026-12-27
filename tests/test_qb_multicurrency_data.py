@@ -55,7 +55,7 @@ import os
 import sys
 from decimal import Decimal, ROUND_HALF_UP
 
-REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+REPO_ROOT = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
 
 RATING = os.path.join(REPO_ROOT, "datasets/sfdmu/qb/en-US/qb-rating")
 # Policies and grants on each ProductUsageResource load from this sibling plan (todo 298).
