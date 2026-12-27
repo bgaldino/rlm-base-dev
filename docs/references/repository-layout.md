@@ -201,8 +201,7 @@ rlm-base-dev/
 │   │   ├── composable-quote-approvals.md
 │   │   ├── dynamic-ux-assembly.md  # Dynamic UX assembly architecture, template layout, patch format, test plan
 │   │   ├── e2e-test-framework.md
-│   │   ├── git-commit-stamping.md
-│   │   └── headless-configurator-context-plan.md
+│   │   └── git-commit-stamping.md
 │   └── salesforce/             # Salesforce Help and developer documentation snapshots (Markdown)
 ├── config/                     # Access catalog (assign_org_access, report_org_access), per-shape baselines, feature flag rules (check_flag_rules), org needs registry (generate_skill_manifest.py)
 ├── orgs/                       # Scratch org definitions
