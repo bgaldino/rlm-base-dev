@@ -11,7 +11,7 @@ import time
 from threading import Event, Thread, Timer
 
 import pytest
-from textual.widgets import Button, Static
+from textual.widgets import Button, RichLog, Static
 
 from scripts.build_harness.harness import execution as entry_signals
 from scripts.build_harness.tui import __main__ as entry
@@ -195,6 +195,64 @@ def test_stop_build_says_that_it_is_stopping_and_how_it_ended(monkeypatch, warni
     assert disabled
     assert banner.startswith("BUILD CANCELLED")
     assert ("NOT CLEANLY" in banner) == bool(warning)
+
+
+def _flood(manager: app.BuildManagerApp, seconds: float) -> None:
+    """Put output lines in the app's queue faster than the window can show them."""
+    line = runner.RunEvent(kind=runner.RunEventKind.COMMAND_OUTPUT, payload={"line": "x" * 60})
+    until = time.monotonic() + seconds
+    while time.monotonic() < until:
+        for _ in range(500):
+            manager._event_queue.put(line)
+        time.sleep(0.001)
+
+
+def test_the_window_keeps_up_with_a_step_that_prints_without_pause(monkeypatch) -> None:
+    """Else no key or button works, Stop Build included, for as long as the step prints."""
+    def run_build(*, config, stop_event, emit) -> int:
+        emit(runner.RunEvent(kind=runner.RunEventKind.RUN_STARTED, payload={"total_steps": 1}))
+        until = time.monotonic() + 8
+        while not stop_event.is_set() and time.monotonic() < until:
+            _flood(manager, 0.1)
+        stopped.append(stop_event.is_set())
+        emit(runner.RunEvent(kind=runner.RunEventKind.RUN_CANCELLED, payload={}))
+        return 130
+
+    async def scenario() -> tuple[float, str]:
+        async with manager.run_test(size=(140, 50)) as pilot:
+            manager.persistent_logging_enabled = False
+            manager.selected_shape, manager.alias = "ent", "demo"
+            manager.start_build_and_show_output()
+            await pilot.pause(0.5)
+            await asyncio.sleep(1)
+            manager.screen.query_one("#stop-button", Button).press()
+            pressed = time.monotonic()
+            banner = manager.screen.query_one("#run-banner", Static)
+            while not banner.has_class("banner-visible") and time.monotonic() < pressed + 20:
+                await asyncio.sleep(0.05)
+            log = manager.screen.query_one("#log", RichLog)
+            return time.monotonic() - pressed, "\n".join(line.text for line in log.lines)
+
+    stopped: list[bool] = []
+    monkeypatch.setattr(app, "run_build", run_build)
+    manager = app.BuildManagerApp()
+    seconds, shown = asyncio.run(scenario())
+    assert stopped == [True]
+    assert seconds < 10
+    assert "lines of output are not shown here" in shown
+
+
+def test_what_a_finished_run_left_waiting_does_not_reach_the_next_one() -> None:
+    async def scenario() -> None:
+        manager = app.BuildManagerApp()
+        async with manager.run_test():
+            _flood(manager, 0.3)
+            manager._event_queue.put(runner.RunEvent(kind=runner.RunEventKind.RUN_CANCELLED, payload={}))
+            manager.start_new_build_flow()
+            assert manager._event_queue.empty()
+            assert manager._lines_not_shown == 0
+
+    asyncio.run(scenario())
 
 
 def test_the_exit_button_asks_about_the_org_of_the_build_that_runs() -> None:

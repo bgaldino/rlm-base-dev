@@ -353,6 +353,8 @@ interrupt to the running command and everything the command started, and waits u
 command to clean up. Then it kills whatever is left. Pressing Ctrl-C again does not cut the wait short.
 If the command had to be killed, or a data plan still holds an access token, the harness says so at the end, in
 the log too, and names the process and the files. Without that message the stop was clean.
+If the step printed faster than the log could take it, a line says how many lines of output were left out.
+The harness itself ends only when the terminal takes its last lines, so resume a terminal paused with Ctrl-S.
 `kill -9` skips all of this: the command runs on alone, and a data load can leave the org's access token in a
 tracked file. A build started with `nohup` keeps running when the terminal closes. Commands run without
 access to the keyboard, so one that asks a question gets no answer. Ctrl-Z pauses the harness only, not the

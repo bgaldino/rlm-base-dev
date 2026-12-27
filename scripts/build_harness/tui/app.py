@@ -38,6 +38,8 @@ LOCAL_SETTINGS_FILE = Path(__file__).with_name("settings.local.json")
 COMPACT_LAYOUT_WIDTH = 120
 TUI_RUNS_ROOT = REPO_ROOT / ".harness" / "tui-runs"
 CCI_UI_COMMAND_TIMEOUT_SECONDS = 60
+# With more events than this waiting, output lines are counted, not shown, so that the window keeps up.
+MAX_LINES_BEHIND = 2000
 STOPPING_MESSAGE = (
     "Stopping the running step so that it can clean up. This ends when it is done, usually within a few "
     f"seconds. A step that has not ended after {INTERRUPT_GRACE_SECONDS:.0f} seconds is killed."
@@ -833,6 +835,7 @@ class BuildManagerApp(App[None]):
         self.flag_overrides: Dict[str, bool] = {}
 
         self._event_queue: "queue.Queue[RunEvent]" = queue.Queue()
+        self._lines_not_shown = 0
         self._stop_event = threading.Event()
         self._runner_thread: Optional[threading.Thread] = None
         self._run_started_monotonic: Optional[float] = None
@@ -1019,7 +1022,7 @@ class BuildManagerApp(App[None]):
         threading.Thread(target=_wait_then_exit, daemon=True).start()
 
     def _finish_exit(self, *, delete_org: bool) -> None:
-        self._drain_events()  # whether this run created the org may only be known now
+        self._drain_events(everything=True)  # whether this run created the org may only be known now
         if delete_org and self._active_org_alias and self._org_created_in_run:
             self._delete_scratch_org(self._active_org_alias)
         elif delete_org and self._active_org_alias:
@@ -1092,6 +1095,8 @@ class BuildManagerApp(App[None]):
         """Return from output screen to step 1 for a fresh run."""
         if self.is_run_active():
             return
+        self._drain_events(everything=True)  # else they would count for the next run
+        self._lines_not_shown = 0
         self._output_screen = None
         self._active_org_alias = ""
         self._org_created_in_run = False
@@ -1127,14 +1132,27 @@ class BuildManagerApp(App[None]):
     def status_label_success(self) -> str:
         return f"Success ({self._completed_steps}/{self._total_steps})"
 
-    def _drain_events(self) -> None:
-        while True:
+    def _drain_events(self, *, everything: bool = False) -> None:
+        """Handle the events that wait, for a moment only: a step can print faster than the window shows it.
+
+        `everything` handles them all, for when the run is over, and then shows no output lines.
+        """
+        until = time.monotonic() + 0.1
+        while everything or time.monotonic() < until:
             try:
                 event = self._event_queue.get_nowait()
             except queue.Empty:
                 if self._emit_unexpected_runner_exit_event():
                     continue
                 return
+            if event.kind == RunEventKind.COMMAND_OUTPUT and (everything or self._event_queue.qsize() > MAX_LINES_BEHIND):
+                self._lines_not_shown += 1
+                continue
+            if self._lines_not_shown and self._output_screen is not None:
+                self._output_screen.query_one("#log", RichLog).write(
+                    f"[harness] {self._lines_not_shown} lines of output are not shown here, for this window to keep up."
+                )
+            self._lines_not_shown = 0
             if event.kind == RunEventKind.RUN_STARTED:
                 self._run_started_monotonic = time.monotonic()
                 self._run_finished_monotonic = None

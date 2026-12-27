@@ -68,14 +68,19 @@ exported win, and one invalid line rejects the whole file with a warning.
 
 `run_command_stream` starts every command in a session, and so a process group, of its own. A Ctrl-C in the
 terminal then reaches the harness alone, and `_stop_command` passes it on: one SIGINT to the whole group, up to
-30 seconds for the command to end, 2 more for what it started, then SIGKILL to the group. Keep three things:
+30 seconds for the command to end, 2 more for what it started, then SIGKILL to the group. Keep four things:
 
 - **SIGINT, not SIGTERM.** Python runs a task's `finally` blocks on SIGINT only. An SFDMU load puts back the `export.json`
   that holds the org's token in one.
 - **One signal, to the group.** `cci` alone would leave `sf` and its workers running. A second SIGINT could cut
   the cleanup short, and one raised at the wrong moment could end the harness before the stop. So `run_command_stream` holds
-  every stop signal for as long as the command runs (`interrupts_held`), looks at them in its loop, and raises
-  KeyboardInterrupt once the command is gone.
+  every stop signal for as long as the command runs (`interrupts_held`), and raises KeyboardInterrupt once the
+  command is gone.
+- **A thread that does nothing else watches for a stop.** The loop that reports the output cannot: a step can print
+  faster than the log takes it, and a paused terminal takes nothing. After the stop, only the last
+  `LINES_REPORTED_AFTER_STOP` waiting lines are reported, with a line that says how many were left out. The TUI has the
+  same problem in `_drain_events`, which runs in the thread that handles keys: it works for a moment at a time, and
+  shows no output lines while more than `MAX_LINES_BEHIND` events wait. Its log files get every line reported to them.
 - **Every stop ends in `_stop_command`.** `raise_on_stop_signals` turns SIGTERM, SIGHUP and SIGQUIT into the
   KeyboardInterrupt that Ctrl-C raises, except a SIGHUP that `nohup` ignores. The TUI's build runs in a daemon
   thread that would end with the process, so `tui/__main__.py` stops it and waits, however the app ended.
