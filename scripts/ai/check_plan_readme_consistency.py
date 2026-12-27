@@ -202,7 +202,7 @@ SKIP_CSV = {"CSVIssuesReport.csv", "MissingParentRecordsReport.csv"}
 
 def csv_index(plan_dir: str) -> dict[str, list[str]]:
     """basename (without .csv) -> [absolute paths] for the plan's source CSVs.
-    SFDMU runtime dirs (source/target/logs) and report CSVs are pruned during the
+    SFDMU runtime dirs (RUNTIME_DIRS) and report CSVs are pruned during the
     walk so counts don't depend on local, gitignored working-tree artifacts."""
     idx: dict[str, list[str]] = {}
     for root, dirs, files in os.walk(plan_dir):

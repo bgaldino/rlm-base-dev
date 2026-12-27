@@ -35,7 +35,7 @@
 #                                last 12 characters
 #   PYTHON=<interpreter>         runs the harness; needs PyYAML. Default:
 #                                .venv/bin/python, else python3
-#   CLEAN_BUILD_ARTIFACTS=true   require/clean post_ux + datasets build churn
+#   CLEAN_BUILD_ARTIFACTS=true   require post_ux + datasets/sfdmu clean, revert them after
 #
 # Exit codes are the harness's: 0 success, 10 build failure (or a crash of the
 # harness), 20 configuration error (also this script's own checks), 30 resume
@@ -50,7 +50,8 @@ CLEAN_BUILD_ARTIFACTS="${CLEAN_BUILD_ARTIFACTS:-true}"
 
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
-# Tracked paths the prepare_rlm_org flow is known to regenerate at runtime.
+# Paths the script requires clean and reverts. The build regenerates tracked files in post_ux only;
+# datasets/sfdmu is a safeguard.
 ARTIFACT_PATHS=(unpackaged/post_ux datasets/sfdmu)
 
 # Never fails: with the terminal gone, a failed printf would end the script (set -e).

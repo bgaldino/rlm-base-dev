@@ -145,7 +145,7 @@ cp scripts/build_harness/scenarios.json /tmp/pde-scenarios.json
 scripts/build_pde_dev_r1.sh --scenarios-file /tmp/pde-scenarios.json
 scripts/build_pde_dev_r1.sh resume <run-id> --scenarios-file /tmp/pde-scenarios.json
 
-# Keep the regenerated post_ux/datasets files for inspection
+# Keep the regenerated post_ux files for inspection
 CLEAN_BUILD_ARTIFACTS=false scripts/build_pde_dev_r1.sh
 ```
 
