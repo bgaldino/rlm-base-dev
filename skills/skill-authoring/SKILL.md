@@ -16,7 +16,7 @@ metadata:
 # Skill Authoring — Lifecycle and Registration
 
 <!-- BEGIN GENERATED: needs -->
-**Needs:** To read and plan: the `sf` CLI or Python, and the repository files a step names (plugin or clone). To run every step: a full clone with the build toolchain (the `toolchain` skill). Paths outside this folder: <https://github.com/bgaldino/rlm-base-dev/tree/main/> (the current release line).
+**Needs:** To read and plan: the `sf` CLI or Python, and the repository files a step names (plugin or clone). To run every step: a full clone with the build toolchain (the `toolchain` skill). Other paths: from the plugin's or clone's root, else <https://github.com/bgaldino/rlm-base-dev/tree/main/>.
 <!-- END GENERATED: needs -->
 
 Use this skill when creating, changing, splitting, registering, or testing an
@@ -259,8 +259,8 @@ Do:
 1. Create `skills/pricing-waterfall-authoring/SKILL.md`.
 2. Include Quick Rules, DO NOT, Entry Conditions, Examples, and Validation
    Checks.
-3. Add `metadata` front matter: `area`, `title`, `router` (see
-   [Index metadata](#index-metadata)).
+3. Add `metadata` front matter: `area`, `title`, `router`, `min_door`, `full_doors`
+   (see [Index metadata](#index-metadata)).
 4. Run `python scripts/ai/generate_skill_manifest.py`. It adds the manifest entry
    and the skill's rows in the `AGENTS.md` index and the router.
 5. Run validation checks and commit all touched files together.
@@ -299,7 +299,6 @@ python scripts/ai/skill_manifest.py --check   # paths resolve; the skill list ma
 python scripts/ai/skill_manifest.py --list-skills foundations
 python scripts/ai/check_skill_staleness.py
 python scripts/ai/check_skill_packaging.py   # plugin manifests, skills.sh.json, no symlinks in a skill
-python scripts/validate_sfdmu_v5_datasets.py
 ```
 
 Also review:

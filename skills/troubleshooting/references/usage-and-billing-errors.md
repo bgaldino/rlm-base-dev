@@ -76,7 +76,8 @@ different error each run.
 
 **Cause:** the filtered field is **polymorphic** (e.g. `BindingObjectId`, which can
 point at Account / Asset / Contract / BindingObjectCustomExt). A semi-join against a
-polymorphic lookup does not resolve — it matches nothing **and reports success**.
+polymorphic lookup can fail to resolve — it matches nothing **and reports success**. Not every such lookup does:
+`AssetActionSource.ReferenceEntityItemId IN (SELECT Id FROM OrderItem ...)` returned its rows [Measured: 2026-12-27, 264, default scratch build]. Test yours on a record you know.
 
 **Fix:** materialise the ids into a `Set<Id>` and bind that:
 

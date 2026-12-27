@@ -24,7 +24,7 @@ metadata:
 # Billing Payments — Payments, Credits, Write-offs, Period Close and the Ledger
 
 <!-- BEGIN GENERATED: needs -->
-**Needs:** To read and plan: these skill files. To run every step: the `sf` CLI or Python, and the repository files a step names (plugin or clone). Paths outside this folder: <https://github.com/bgaldino/rlm-base-dev/tree/main/> (the current release line).
+**Needs:** To read and plan: these skill files. To run every step: the `sf` CLI or Python, and the repository files a step names (plugin or clone). Other paths: from the plugin's or clone's root (`<skill_dir>/../..` in commands), else <https://github.com/bgaldino/rlm-base-dev/tree/main/>.
 <!-- END GENERATED: needs -->
 
 Use this skill once an invoice exists and you must take the money, correct the amount or close the
@@ -134,14 +134,7 @@ A snapshot; the files are the source [Repo]:
 
 ## Discovery
 
-```bash
-sf data query --target-org <sf_alias_or_username> -q "SELECT Id, Name, Status FROM LegalEntity"
-sf data query --target-org <sf_alias_or_username> -q \
-  "SELECT Id, LegalEntityId, AccountingPeriodId, Status, ClosureStage FROM LegalEntyAccountingPeriod"
-sf data query --target-org <sf_alias_or_username> -q "SELECT Id, Name, LegalEntityId, TransactionType, Priority, Status, FilterCriteria FROM GeneralLedgerAcctAsgntRule"
-```
-
-Confirm a field that errors with `sf sobject describe --sobject <Object> --target-org <sf_alias_or_username>`.
+Which legal entities, accounting periods and ledger rules the org holds: [accounting.md](references/accounting.md#discovery-queries).
 
 ## Decisions to ask the customer
 
@@ -178,7 +171,7 @@ invoice?" is this skill; "send a reminder for the overdue invoice" is `collectio
 - Journals exist, when ledger rules are on:
   `sf data query --target-org <sf_alias_or_username> -q "SELECT Id, ActivityDate FROM TransactionJournal LIMIT 20"`. It reads at most 20 rows, so it doesn't
   prove a count or that each source record has its journals; for that use **Ledger rules** below.
-- `python3 scripts/ai/analyze_agent_tooling.py check` passes after edits to this skill.
+- `python3 "<skill_dir>/../../scripts/ai/analyze_agent_tooling.py" check` passes in a clone after edits to this skill.
 
 ### Org read-back
 
@@ -188,7 +181,7 @@ final status, is a failure to investigate. Exceptions and unmeasured cases per i
 [org-read-backs.md](references/org-read-backs.md); read the item before you compare.
 
 - **Payment, credit, unapply, rule-based application.** Wait for: none (the measured calls are synchronous). Run
-  `python -m scripts.txn_data_harness.cli verify --org <sf_alias_or_username> --invoice-ids <ids> [--payment-ids <ids>] --json`
+  `PYTHONPATH="<skill_dir>/../.." python -m scripts.txn_data_harness.cli verify --org <sf_alias_or_username> --invoice-ids <ids> [--payment-ids <ids>] --json`
   and read `checked` and `skipped`: a skip is not a pass. It doesn't find rows you did not name, so also compare the junction row count
   (Line Level: `PaymentLineInvoiceLine`, `CreditMemoLineInvoiceLine`; Header Level: `PaymentLineInvoice`, `CreditMemoInvApplication`) with the
   prior count plus the rows the call should add, and the other level's junction with 0. After an unapply, the original row stays Applied with

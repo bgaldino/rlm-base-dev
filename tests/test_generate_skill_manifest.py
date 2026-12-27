@@ -1015,7 +1015,7 @@ def test_section_gate():
 # --- Doors: what each skill needs from the person's setup -----------------------------
 
 REPO_URL = "https://example.test/org/repo"
-OUTSIDE = f"Paths outside this folder: <{REPO_URL}/tree/main/> (the current release line)."
+OUTSIDE = f"Other paths: from the plugin's or clone's root, else <{REPO_URL}/tree/main/>."
 WS = "the `sf` CLI or Python, and the repository files a step names (plugin or clone)"
 MCP = "a Salesforce MCP Server connector on a prepared org"
 
@@ -1145,10 +1145,14 @@ def test_needs_line():
           line("workstation", ("build",)) == (
               f"**Needs:** To read and plan: {WS}. To run every step: {BUILD}. " + OUTSIDE))
     check("the URL sits in angle brackets so the closing period is not part of it",
-          "/tree/main/> (the current release line)." in line("knowledge", ("build",)))
+          "/tree/main/>." in line("knowledge", ("build",)))
     check("the link comes from the repo_url given, with one trailing slash tolerated",
           gen.needs_line("knowledge", ("build",), repo_url="https://h.test/a/b/").endswith(
-              "<https://h.test/a/b/tree/main/> (the current release line)."))
+              "<https://h.test/a/b/tree/main/>."))
+    check("a skill whose commands name the root says how",
+          line("workstation", ("workstation",), root_in_commands=True).endswith(
+              f"{WS}. Other paths: from the plugin's or clone's root (`<skill_dir>/../..` in commands), "
+              f"else <{REPO_URL}/tree/main/>."))
     check("door_label: the same door once, else minimum arrow full",
           gen.door_label("knowledge", ("knowledge",)) == "knowledge"
           and gen.door_label("build", ("build",)) == "build"
@@ -1243,6 +1247,39 @@ def test_needs_region_written():
                   and ("value" not in kwargs or kwargs["value"] in out), out)
 
 
+def test_root_in_commands():
+    how = "(`<skill_dir>/../..` in commands)"
+    script = '`python "<skill_dir>/../../scripts/x.py"`'
+    for label, body, page, expected in (
+            ("a script command in SKILL.md", script, "", True),
+            ("a script command in a reference file", "", script, True),
+            ("a module command", 'PYTHONPATH="<skill_dir>/../.." python -m scripts.x', "", True),
+            ("the skill's own script", '`python3 "<skill_dir>/scripts/x.py"`', "", False),
+            ("a path without the placeholder", "`python scripts/x.py`", "[x](../../scripts/x.py)", False)):
+        with TemporaryDirectory() as root:
+            needs_tree(root, f"# S\n\n{body}\n")
+            index_write(root, "skills/s/references/r.md", f"# R\n\n{page}\n")
+            index_run("--root", root)
+            check(f"the Needs line names the root in commands: {label}: {expected}",
+                  (how in skill_text(root)) == expected, skill_text(root))
+            text = skill_text(root)
+            index_write(root, "skills/s/SKILL.md", text.replace(body, "") if body else text)
+            index_write(root, "skills/s/references/r.md", "# R\n")
+            index_run("--root", root)
+            check(f"the words go when the command goes: {label}", how not in skill_text(root), skill_text(root))
+
+
+def test_a_page_that_is_not_utf8_is_named():
+    with TemporaryDirectory() as root:
+        needs_tree(root, "# S\n")
+        index_write(root, "skills/s/references/r.md", "# R\n")
+        index_run("--root", root)
+        (Path(root) / "skills/s/references/r.md").write_bytes(b"# R\n\xff\n")
+        code, out = index_run("--root", root)
+        check("a reference file that is not UTF-8 is named in the error",
+              code != 0 and "skills/s/references/r.md" in out and "Traceback" not in out, out)
+
+
 def test_a_region_away_from_the_heading_is_rewritten_in_place():
     body = f"# S\n\nIntro.\n\n{gen.NEEDS_BEGIN}\nSTALE-OLD\n{gen.NEEDS_END}\n\nMore.\n"
     with TemporaryDirectory() as root:
@@ -1285,7 +1322,7 @@ def test_repo_url_from_manifest():
             REPO_URL, "https://example.test/other/place"))
         index_run("--root", root)
         check("the Needs line links the manifest's repo_url",
-              "<https://example.test/other/place/tree/main/> (the" in skill_text(root), skill_text(root))
+              "<https://example.test/other/place/tree/main/>." in skill_text(root), skill_text(root))
     with TemporaryDirectory() as root:
         needs_tree(root, "# S\n")
         index_write(root, ".claude/skill-manifest.yml", "foundations:\n  name: x\n  skills:\n")
@@ -2232,6 +2269,6 @@ def test_org_needs_edge_cases():
 
 
 if __name__ == "__main__":
-    harness = Harness("generate_skill_manifest", expected=478)
+    harness = Harness("generate_skill_manifest", expected=490)
     check = harness.check
     sys.exit(harness.run_groups(globals()))

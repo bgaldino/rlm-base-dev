@@ -4,7 +4,8 @@ Documentation     Resets the test Account and creates an Opportunity and Quote.
 ...               Part 1 of the Quote-to-Order flow. Can be run standalone to prepare
 ...               a Quote for other tests (e.g., order_from_quote, pricing validation).
 ...
-...               Requires a fully provisioned org (run prepare_rlm_org first).
+...               Requires a fully provisioned org with qb, utils, ux and
+...               sample_data on, the defaults (run prepare_rlm_org first).
 ...
 ...               Run via CCI:
 ...                 cci task run robot_setup_quote --org beta

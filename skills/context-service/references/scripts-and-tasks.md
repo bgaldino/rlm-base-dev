@@ -3,7 +3,7 @@
 Read this before running a context task or a helper script whose effect, flags or guards you do not
 know, or to choose between two of them. It holds the task table, the active plans, the full command for
 each helper-script need in `SKILL.md` → *Entry Conditions*, what each script reads or changes, a command
-index, a longer runtime example, and how to read the output the *Org read-back* compares.
+index, an inspection and a runtime example, and how to read the output the *Org read-back* compares.
 
 ## Contents
 
@@ -12,8 +12,10 @@ index, a longer runtime example, and how to read the output the *Org read-back* 
 - [Full commands by need](#full-commands-by-need)
 - [Helper scripts](#helper-scripts)
 - [Helper Script Command Index](#helper-script-command-index)
+- [Inspect an org](#inspect-an-org)
 - [Runtime round trip, with the skeleton and dry-run variants](#runtime-round-trip-with-the-skeleton-and-dry-run-variants)
 - [Reading the check output](#reading-the-check-output)
+- [Active-version edits to know](#active-version-edits-to-know)
 
 ## CCI tasks
 
@@ -59,7 +61,7 @@ The 9 active plans under `datasets/context_plans/` (`Approvals`, `Billing`,
 | Run the full **runtime** lifecycle (hydrate → query → persist) end-to-end | `python scripts/context_service/instance/context_session.py --target-org <sf_alias> --developer-name <name> --data-file records.json --query [--persist --target-mapping-name <m>]` — the script sequences the steps, each a separate `sf api request`, and selects SESSION scope when any of `--query`, `--persist`, `--update-attr`, `--write-tag`, `--keep` is given (a reused `--context-id` also works). SESSION is gated by `SessionScopeContext`, shipped with `ContextServicePilot`, on some orgs; where it is gated, use Apex (`SKILL.md` rule 10). See `runtime-and-persistence.md` |
 | Create / query / persist / delete a runtime instance **individually** (reuse-on org or debugging) | `create_context_instance.py` (`--id-only`) → `query_context_instance.py --context-id <id>` → `persist_context_instance.py --context-id <id> --target-mapping-id <11j…>` → `delete_context_instance.py --context-id <id>` |
 | Read hydrated attribute values by **tag** at runtime | `python scripts/context_service/instance/query_context_instance.py --target-org <sf_alias> --context-id <id> --tags <TAG …> [--leaner]` |
-| Clear a definition's cached **runtime schema** (force re-read after a mapping change) | `python scripts/context_service/instance/delete_context_instance.py --target-org <sf_alias> --clear-schema-cache --developer-name <name>` |
+| Clear a mapping's cached **runtime schema** after changing it (without `--mapping-names`: the default mapping only) | `python scripts/context_service/instance/delete_context_instance.py --target-org <sf_alias> --clear-schema-cache --developer-name <name> --mapping-names <mapping>` |
 | List context **definition interfaces** in an org | `python scripts/context_service/definition/list_context_interfaces.py --target-org <sf_alias> [--interface <name>]` |
 
 ## Helper scripts
@@ -99,7 +101,7 @@ Shared logic in `_runtime.py` / `_resolve.py` / `_runtime_cli.py`):
 | `create_context_instance.py` | **Mutates** | `POST /connect/contexts` — hydrate an instance from a mapping + records; output modes `default` / `--json` / `--id-only` |
 | `query_context_instance.py` | Read-only | `query-record` (flattens the tree with `depth`, decodes stringified compound values) or `--tags … [--leaner]` → `query-tags[-leaner]`. Gated on some orgs (`API_DISABLED_FOR_ORG`, [Measured: date not recorded, 262, org kind not recorded]) |
 | `persist_context_instance.py` | **Mutates** | `persist-records` — write attribute values back to a **target** mapping's SObjects; prints `referenceId`, emits the FK caveat |
-| `delete_context_instance.py` | **Mutates** | Evict one instance (`--context-id`) XOR `--clear-schema-cache --developer-name <name>` (runtime cache — NOT the definition; that is `delete_context.py`) |
+| `delete_context_instance.py` | **Mutates** | Evict one instance (`--context-id`) XOR `--clear-schema-cache --developer-name <name>` (runtime cache of the default mapping, or of `--mapping-names` — NOT the definition; that is `delete_context.py`) |
 | `list_context_interfaces.py` | Read-only | List context definition interfaces (or `--interface NAME` for one) |
 
 ## Helper Script Command Index
@@ -125,6 +127,14 @@ python scripts/context_service/definition/mutate_context.py --target-org <sf-ali
 python scripts/context_service/instance/build_hydration_data.py --target-org <sf-alias> --developer-name <name> --out records.json
 python scripts/context_service/instance/context_session.py --target-org <sf-alias> --developer-name <name> --data-file records.json --query --persist --target-mapping-name <mapping>
 # Also: create_context_instance.py / query_context_instance.py / persist_context_instance.py / delete_context_instance.py
+```
+
+## Inspect an org
+
+```bash
+# Inspect an org (SF CLI alias — NOT the CCI alias)
+python scripts/context_service/definition/describe_context.py --target-org rlm-base__beta \
+  --developer-name RLM_SalesTransactionContext
 ```
 
 ## Runtime round trip, with the skeleton and dry-run variants

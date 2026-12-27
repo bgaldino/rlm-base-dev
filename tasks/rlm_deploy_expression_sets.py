@@ -9,7 +9,7 @@ the deployed version is the one pricing runs:
   them active. The runtime runs one of them: the highest ``Rank`` among enabled
   versions whose date windows overlap, and among null Ranks the earliest created
   (``expression_sets._guards.executing_version`` of the expression-sets skill, measured on 264). In an
-  upgraded org (``ramp264``: v1 to v4, three active) the repo's
+  upgraded org (v1 to v4, three active) the repo's
   ``_V1`` deploys and changes no price (todo packs 172, 175).
 - **A VersionNumber mismatch.** The Metadata API deploy handler matches payload
   versions to org versions by VersionNumber, and its code path suggests a payload

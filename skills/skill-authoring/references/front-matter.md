@@ -114,6 +114,8 @@ metadata:
 - **`destructive`** (optional): `"true"`, beside `writes_org`, when a script of the skill deletes data in an
   org or overwrites data that cannot be restored. The DO NOT section then names that script. The generator
   checks the value; `check_script_contract.py` checks that both are there for a script that says it deletes.
+  The key comes with the script: add it in the PR that moves the script into the skill, not before. The lint
+  reads only Python, so for an Apex script that deletes, add it by hand.
 - **`org_needs`** (optional): what an org must already hold before the skill's commands and
   scripts run: need ids from `config/org_needs.json`, comma-separated with no spaces, or
   `"none"`, which stands alone. See [Org needs](#org-needs).
@@ -124,7 +126,8 @@ metadata:
 The generator also keeps a **Needs** line in each `SKILL.md`, between
 `<!-- BEGIN GENERATED: needs -->` and `<!-- END GENERATED: needs -->` on the lines
 after the first `# ` heading. It inserts the region when absent and rewrites it
-from `min_door` and `full_doors`; never edit between the markers. A skill with no
+from `min_door` and `full_doors`. When a command on a page of the skill names the repository root
+as `<skill_dir>/../..` (in double quotes), the line says so. Never edit between the markers. A skill with no
 `# ` heading, or with only one marker, is refused. `version`, `min_door`, `full_doors`, and
 `mcp_measured` and `org_needs` (when set) are also copied into the skill's manifest entry.
 

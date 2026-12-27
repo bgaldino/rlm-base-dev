@@ -9,6 +9,17 @@ amounts cover invoices and credit memos with Advanced or Billing licenses and pa
 refunds and debit memos with the Billing license only; transaction journals need the
 Billing license [Help: ind.billing_setup_financial_accounting_features]. Confirm first.
 
+## Discovery queries
+
+```bash
+sf data query --target-org <sf_alias_or_username> -q "SELECT Id, Name, Status FROM LegalEntity"
+sf data query --target-org <sf_alias_or_username> -q \
+  "SELECT Id, LegalEntityId, AccountingPeriodId, Status, ClosureStage FROM LegalEntyAccountingPeriod"
+sf data query --target-org <sf_alias_or_username> -q "SELECT Id, Name, LegalEntityId, TransactionType, Priority, Status, FilterCriteria FROM GeneralLedgerAcctAsgntRule"
+```
+
+Confirm a field that errors with `sf sobject describe --sobject <Object> --target-org <sf_alias_or_username>`.
+
 ## Legal entities
 
 A legal entity models how the organization is structured and governs billing treatments,

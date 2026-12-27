@@ -204,6 +204,26 @@ def main():
         composed = False
     check("compose_fails_when_a_shard_redefines_another_shards_object", not composed)
 
+    print("shard stamps name the release they were last verified against")
+    domains = {n: s for n, s in shards.items() if n not in erd_shards.RESERVED}
+    check("split_changes_no_shard_of_the_committed_data", erd_shards.split(erd, domains) == shards)
+    for key, value in (("release", "266"), ("apiVersion", "69.0")):
+        for at in ("metadata", dom):  # the metadata moves on, or one shard is left behind
+            stale = copy.deepcopy(shards)
+            (stale[erd_shards.META]["metadata"] if at == "metadata" else stale[dom]["provenance"])[key] = value
+            named = [n for n in domains if any(p.startswith(f"{n}: ") and key in p for p in erd_shards.shape_problems(stale))]
+            check(f"check_names_every_shard_with_another_{key}_{'all' if at == 'metadata' else 'one'}",
+                  named == (list(domains) if at == "metadata" else [dom]), str(named))
+    refreshed = copy.deepcopy(erd)
+    refreshed["metadata"].update(release="266", apiVersion="69.0", lastRefreshedOn="2027-03-01")
+    restamped = erd_shards.split(refreshed, domains)
+    check("a_refresh_restamps_every_shard_changed_or_not",
+          all(restamped[n]["provenance"] == {**s["provenance"], "release": "266", "apiVersion": "69.0",
+                                             "verifiedOn": "2027-03-01"} for n, s in domains.items()))
+    check("a_refresh_changes_no_shards_objects",
+          all(restamped[n]["objects"] == s["objects"] for n, s in domains.items()))
+    check("a_refreshed_set_has_no_problem", not erd_shards.shape_problems(restamped))
+
     print("generated Mermaid diagrams")
     generated = build_mermaid.build(erd)
     stale = [f for f, c in generated.items()

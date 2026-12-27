@@ -167,7 +167,7 @@ for the amendment linked to the original.
 **Verify in the org:**
 
 1. Open the asset (App Launcher → **Assets**, or Account → **Assets**). Note the current state
-   period's quantity (the asset's own Quantity can be empty or lag), term end and unit
+   period's quantity (the asset's own Quantity stays empty), term end and unit
    price.
 2. In the account's **Assets → Managed Assets** view, select the primary asset,
    choose **Amend**, set the predicted change date, and submit (see
@@ -181,7 +181,7 @@ for the amendment linked to the original.
 5. Back on the asset, open **Asset State Periods** and **Asset Actions**. Run:
 
    ```sql
-   SELECT StartDate, EndDate, Quantity, Mrr, Amount
+   SELECT StartDate, EndDate, Quantity, Mrr
    FROM AssetStatePeriod WHERE AssetId = '<asset id>' ORDER BY StartDate
    ```
 

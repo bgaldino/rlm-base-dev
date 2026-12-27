@@ -115,10 +115,11 @@ narrative. Keep detailed reference material in linked sub-files.
 
 A tool that belongs to one skill lives in that skill's `scripts/` folder, so that it is there when the skill
 is installed alone. A tool that only works on this repository's own files (`templates/`, `docs/`, `datasets/`)
-stays under the top-level `scripts/`. One exception: a tool there that imports only the standard library and that a
-skill's text tells people to run can go on the list in `sync_skill_copies.py`, together with the data files it reads. The skill
-gets generated copies, its text gives the command as `python3 "<skill_dir>/scripts/_shared/<tool>.py"`, and the tool meets the
-table below. Private modules of a larger tool go in a package folder,
+stays under the top-level `scripts/`. Some skills' tools are still under the top-level `scripts/` and move over
+time, so a tool's place there does not make it a repository tool. One exception: a tool there that imports
+only the standard library and that a skill's text tells people to run can go on the list in
+`sync_skill_copies.py`, together with the data files it reads. The skill gets generated copies, its text gives
+the command as `python3 "<skill_dir>/scripts/_shared/<tool>.py"`, and the tool meets the table below. Private modules of a larger tool go in a package folder,
 `scripts/<package>/`.
 
 **Each script:**
@@ -224,6 +225,10 @@ renames it changes every caller: tasks, tests, documents, other scripts. The old
   `-B` keeps Python from writing bytecode into the skill.
 - A path that starts with `scripts/`, `tasks/`, `docs/` or another top-level folder is relative to the
   repository root. For a script it also tells the reader that the step needs the whole repository.
+  Some skills name the root from their own folder instead, `<skill_dir>/../../scripts/verify_org_state.py`, so that the command also
+  starts from a person's own folder. A file started that way finds its root with `Path(__file__).resolve()` or
+  `os.path.realpath`: in a clone the client can give the link under `.claude/skills/` as `<skill_dir>`, and `os.path.abspath`
+  drops the `..` without following it.
 - Another skill's script: name that skill and give no command. `setup` is an exception, because it runs the
   detector in `setup-tiers`. The `expression-sets` commands are another: other skills' pages give them from the
   repository root, as `python3 skills/expression-sets/scripts/<command>.py`, and a step written that way needs

@@ -152,7 +152,7 @@ Gotchas, all measured:
   renew expired or future-dated assets"*. A past start date is accepted, although the dev guide
   says "today's date or a future date" (usage-based assets: only the day after the lifecycle end;
   see the usage bullet above).
-- **Asset quantity:** read `Asset.CurrentQuantity`. `Asset.Quantity` stays null on these assets. After an Evergreen bundle-component reduction `CurrentQuantity` still read the old quantity after activation (read twice; unexplained, one org), so also read the `AssetStatePeriod` covering the date; see asset-lifecycle-changes Quick Rule 6.
+- **Asset quantity:** read `Asset.CurrentQuantity`. `Asset.Quantity` stays null on these assets. It is the quantity of the period covering today, so a change dated ahead doesn't show in it yet; read the `AssetStatePeriod` covering the date too. An old reading after activation was seen once and not reproduced ([verification.md](../../asset-lifecycle-changes/references/verification.md), "Read the asset").
 - **Swap/upgrade/downgrade incoming line** (`inGroup.records[]`, a `QuoteLineItem` POST): give it
   `Product2Id`, `PricebookEntryId`, `UnitPrice`, `Quantity`, `StartDate` (the effective date) and
   `EndDate` (co-term with the outgoing asset's `LifecycleEndDate`). Without `EndDate`: *"Specify
@@ -328,18 +328,18 @@ catalog of your own pass `--sku`, `--to-sku` and `--selling-model`:
 
 ```bash
 # API path
-python scripts/backdated_arc/verify_backdated_billing.py --org <sf-alias> --scenario cancel --account "<acct>"
-python scripts/backdated_arc/verify_backdated_billing.py --org <sf-alias> --scenario transfer \
+python "<skill_dir>/../../scripts/backdated_arc/verify_backdated_billing.py" --org <sf-alias> --scenario cancel --account "<acct>"
+python "<skill_dir>/../../scripts/backdated_arc/verify_backdated_billing.py" --org <sf-alias> --scenario transfer \
     --account "<from>" --target-account "<to>"
-python scripts/backdated_arc/verify_backdated_billing.py --org <sf-alias> --scenario upgrade \
+python "<skill_dir>/../../scripts/backdated_arc/verify_backdated_billing.py" --org <sf-alias> --scenario upgrade \
     --account "<acct>" --to-sku QB-API-MGMT
 # UI path: prepare, make the change in the Managed Asset viewer, then continue from its order(s)
-python scripts/backdated_arc/verify_backdated_billing.py --org <sf-alias> --scenario amend-up \
+python "<skill_dir>/../../scripts/backdated_arc/verify_backdated_billing.py" --org <sf-alias> --scenario amend-up \
     --account "<acct>" --prepare-only
-python scripts/backdated_arc/verify_backdated_billing.py --org <sf-alias> --scenario amend-up \
+python "<skill_dir>/../../scripts/backdated_arc/verify_backdated_billing.py" --org <sf-alias> --scenario amend-up \
     --account "<acct>" --asset <assetId> --effective <same date> --order <orderId>
 # a UI transfer passes both orders, source first
-python scripts/backdated_arc/verify_backdated_billing.py --org <sf-alias> --scenario transfer \
+python "<skill_dir>/../../scripts/backdated_arc/verify_backdated_billing.py" --org <sf-alias> --scenario transfer \
     --account "<from>" --asset <assetId> --effective <same date> --order <sourceOrderId> --order <targetOrderId>
 ```
 
