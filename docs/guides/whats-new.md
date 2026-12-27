@@ -7,7 +7,7 @@ the previous release. For the full history, see the repository's commit log.
 
 ## After 264.14 (not yet tagged)
 
-Scope: what changed on `main` after the `264.14` tag in how you get and use the skills, the new `utils` flag, the `approvals` flag, builds without the QuantumBit brand, the check on contradicting feature flags, the Badger brand, the manufacturing core, data, document templates, rebates and guided selling, guided selling for the sales rep persona, some changes to the build's step order, the journals a sample invoice line gets, and the generator set's terminal housings and generator lines.
+Scope: what changed on `main` after the `264.14` tag in how you get and use the skills, the new `utils` flag, the `approvals` flag, builds without the QuantumBit brand, the check on contradicting feature flags, the Badger brand, the manufacturing core, data, document templates, rebates and guided selling, guided selling for the sales rep persona, some changes to the build's step order, the journals a sample invoice line gets, the generator set's terminal housings and generator lines, and the product configurator on a default build.
 Other changes since the tag are in the commit log until the next release section is written.
 
 ### Highlights
@@ -124,7 +124,72 @@ Other changes since the tag are in the commit log until the next release section
 | `update_currency_rates_csv` now refreshes the `qb`, `q3` and `mfg` data together: the three rate files, and every price, cost, adjustment and usage rate converted from USD. Before, it wrote qb's rate file only, and the rest was done by hand. It stops, writes nothing and names the currency when the service has no rate for one; before, it kept the old rate with a warning. This change alone alters no rate | Run it with `-o dry_run true` first. A script that relied on it writing one file passes `-o csv_path <file>`; a file that is not USD-based is refused. A built org takes new prices and costs from [a reload and a refresh of the pricing decision tables](../../skills/pricing-wiring/references/multicurrency-build.md#refreshing-exchange-rates-in-the-plans), but [not new usage rates](../../datasets/sfdmu/qb/en-US/qb-rates/README.md#reloading-rates-outside-a-full-build--refresh-the-decision-tables) |
 | Three costs of `QB-SUPP-2000` in the default `qb` data now follow the exchange rates like every other converted cost: AUD 1544.6 is now 1544.5, CAD 1521.7 is now 1521.5, CHF 878.9 is now 879 | Nothing. An existing org uses them once `qb-pricing` is loaded again and `refresh_dt_default_pricing` has finished |
 | A build from nothing with `index_and_search` on now gets past step 27, where the build sets up product discovery. Before, it did not: since the flag's first day the build turned on Index and Search before it had started any index, and the org refuses that. The flag worked only on an org that already had an index. A build with the flag on now starts a first index after the prices load (`start_first_search_index`) and waits for it before the setting (`wait_for_search_index`) | Nothing for a build with the flag off: it has no new step. If a build of yours stopped there, run `rebuild_search_index`, wait until it finishes and resume the build, or start a new one from this version. With the flag on, `prepare_pricing_data` run by itself also starts a full index build |
+| A person can open the product configurator on a new default build again. From 21 December 2026 until this change the scratch shapes turned on the setting `enableGlobalPromotionsForRevenueCloud`, and Configure then stopped with "We couldn't show promotions because there's no active Promotions Rule Library." The shapes no longer turn it on. So the standard permission set `RevPromotionsManagement` is no longer on a new default build, and promotions are not shown on its quotes. The flow `prepare_promotions` still turns the setting on, and after it a person cannot open the configurator | Nothing for a new org. For an org already built, see [the settings deploy below](#open-the-configurator-on-an-org-you-already-built). Before you run `prepare_promotions`, read the warning in the [promotions](../../skills/promotions/SKILL.md) skill |
 | The zip is attached only to releases tagged `skills-v<version>` | If no such release is listed yet, use another route |
+
+### Open the configurator on an org you already built
+
+For an org built from one of this repo's scratch shapes between 21 December 2026 and this change, or any org where you ran
+`prepare_promotions`: if Configure stops with "We couldn't show promotions because there's no active Promotions Rule
+Library.", one settings deploy opens it. If Configure hangs behind a spinner instead, read about the default library
+below first. What was measured, and how to turn the setting on again: the
+[promotions runbook](../../skills/promotions/references/post-spin-runbook.md#open-the-configurator-again).
+
+**You get the configurator or promotions on quotes, not both.** Skip this deploy on an org that needs its
+promotions, also where `prepare_promotions` set them up. While the setting is off, the org has no permission set
+`RevPromotionsManagement`, so nobody can use it, and promotions are not shown on quotes. If the default pricing
+procedure has a Promotion Execution step, pricing itself may fail.
+
+**Not enough for an org where someone set a default promotions library.** The default stayed stored, and the next save
+of the default pricing procedure was still refused [Measured: 2026-12-27, 264, one scratch org]. On such an org,
+switch **Promotions for Transactions** off on the Revenue Settings page instead. A default build has no default promotions library.
+[How to check for one](../../skills/promotions/references/promotion-execution-and-side-panel.md#what-the-default-does-to-pricing-and-revenue-settings).
+
+Make a folder `promotions-off` with these two files. The settings file names only that one setting, and the deploy
+left the other promotions settings as they were, whether true or false. Not measured: an org with
+`enableUnifiedPromotions` false or `enableGlblPrmtConstraintModel` true.
+
+`promotions-off/package.xml`:
+
+```xml
+<?xml version="1.0" encoding="UTF-8"?>
+<Package xmlns="http://soap.sforce.com/2006/04/metadata"><types><members>IndustriesUnifiedPromotions</members><name>Settings</name></types><version>68.0</version></Package>
+```
+
+`promotions-off/settings/IndustriesUnifiedPromotions.settings`:
+
+```xml
+<?xml version="1.0" encoding="UTF-8"?>
+<IndustriesUnifiedPromotionsSettings xmlns="http://soap.sforce.com/2006/04/metadata">
+    <enableGlobalPromotionsForRevenueCloud>false</enableGlobalPromotionsForRevenueCloud>
+</IndustriesUnifiedPromotionsSettings>
+```
+
+Retrieve the settings first, so that you can compare:
+
+```bash
+sf project retrieve start -m Settings:IndustriesUnifiedPromotions --target-metadata-dir <folder> --unzip --target-org <sf_alias_or_username>
+```
+
+Deploy the folder:
+
+```bash
+sf project deploy start --metadata-dir promotions-off --target-org <sf_alias_or_username> --wait 15 --json
+```
+
+Retrieve the settings again, into another empty folder: `enableGlobalPromotionsForRevenueCloud` is `false` and the
+others are unchanged. Then reload the quote and choose Configure.
+
+[Measured: 2026-12-27, 264, one default Enterprise scratch build]
+
+### Before you run `prepare_promotions` on a new org
+
+A new org starts with the setting off, and the permission set `RevPromotionsManagement` appears only once step 1 of the
+flow has turned it on. In three complete runs the set was there when step 2 asked for it, and the user got it: on two
+default builds created without the setting, one Enterprise and one Developer, and on a built org whose setting had been
+turned off first [Measured: 2026-12-27, 264, three scratch orgs, one run each]. On the two Enterprise orgs the margin was
+about one second: a timing, not a guarantee. If step 2's summary line shows a number above 0 before "not on this org",
+[run that step again](../../skills/promotions/references/post-spin-runbook.md#setup-flow-prepare_promotions).
 
 ### Moved expression set commands
 

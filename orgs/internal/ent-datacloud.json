@@ -81,7 +81,6 @@
     },
     "industriesUnifiedPromotionsSettings": {
       "enableGlobalPromotionsEvaluation": true,
-      "enableGlobalPromotionsForRevenueCloud": true,
       "enableGlobalPromotionsProductCatalogManagement": true,
       "enableUnifiedPromotions": true
     },
