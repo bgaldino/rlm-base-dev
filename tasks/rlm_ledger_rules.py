@@ -94,9 +94,11 @@ def read_back(org: str, intended: Dict[str, str], *, run: Optional[Callable] = N
         if want == "Inactive":
             right = rule["Status"] == "Inactive"
         else:
+            # The platform ignores the case of Value, but not of the field name, when it matches a line.
             right = (rule["Status"] == "Active" and rule["Priority"] == 0 and len(rows) == 1
-                     and [rows[0][k] for k in ("ObjectName", "ColumnEnum", "CustomCriteriaFieldName", "Operation", "Value")]
-                     == [rule["TransactionType"], "TransactionJournalingCustomField", LEDGER_FIELD, "Equals", want])
+                     and [rows[0][k] for k in ("ObjectName", "ColumnEnum", "CustomCriteriaFieldName", "Operation")]
+                     == [rule["TransactionType"], "TransactionJournalingCustomField", LEDGER_FIELD, "Equals"]
+                     and (rows[0]["Value"] or "").lower() == want.lower())
         if not right:
             expected = want if want == "Inactive" else f"Active, priority 0, one filter row: {LEDGER_FIELD} Equals {want}"
             wrong.append(f"{line} (expected {expected})")

@@ -155,7 +155,10 @@ def squeeze(text):
 
 
 # The conditions that decide what the script writes, reports and refuses. Nothing offline can run Apex, and
-# each of these wrong still compiles, so they are pinned word for word (white space and comments aside).
+# each of these wrong still compiles, so they are pinned word for word (white space and comments aside). Even a
+# harmless rewrite of the script must therefore update the pins. An Apex test class could run the logic instead,
+# but it would have to be deployed to every org. prepare_billing (billing, with qb or mfg) runs the script and
+# reads its result back.
 SCRIPT_LOGIC = {
     "param1 check, and only that, stops the writes": "Boolean checkOnly = modes.contains('check');",
     "reads param1 in full, and refuses an unknown word or strict alone": """
@@ -216,7 +219,7 @@ for (String oldName : REPLACED_BY.keySet()) {
         Boolean rowIsRight = rows.size() == 1
             && rows[0].ObjectName == rule.TransactionType
             && rows[0].ColumnEnum == 'TransactionJournalingCustomField'
-            && rows[0].CustomCriteriaFieldName == FIELD_NAME
+            && FIELD_NAME.equals(rows[0].CustomCriteriaFieldName)
             && rows[0].Operation == 'Equals'
             && rows[0].Value == CLASS_BY_RULE.get(name);
         if (!rows.isEmpty() && !rowIsRight) {
@@ -367,9 +370,14 @@ def test_read_back():
             ("a rule still Inactive", {"rule": {"Status": "Inactive"}}), ("another priority", {"rule": {"Priority": 1}}),
             ("no filter row", {"rows": 0}), ("two filter rows", {"rows": 2}), ("another value", {"row": {"Value": "Product"}}),
             ("another field", {"row": {"CustomCriteriaFieldName": "X__c"}}), ("another operation", {"row": {"Operation": "Contains"}}),
+            ("the field name in another case, which the platform can not evaluate", {"row": {"CustomCriteriaFieldName": FIELD.lower()}}),
+            ("a blank value", {"row": {"Value": None}}),
             ("another object", {"row": {"ObjectName": "CreditMemoLine"}}), ("another column", {"row": {"ColumnEnum": "X"}}),
             ("a retired rule still Active", {"old": {"Status": "Active"}})):
         check(f"{label} is wrong", len(task_module.read_back("me", INTENT, run=org_state(**change))[1]), 1)
+    for value in ("SERVICE", "service"):
+        check(f"the value {value} is right: the platform ignores its case",
+              task_module.read_back("me", INTENT, run=org_state(row={"Value": value}))[1], [])
     check("a rule that is gone is wrong", len(task_module.read_back("me", {**INTENT, "1KN000000000003AAA": "Service"}, run=org_state())[1]), 1)
     check("nothing intended: nothing read", task_module.read_back("me", {}, run=sf(code=1)), ([], []))
     check("finds the intended state in the output", task_module.intended_state(["=== x", "INTENDED " + json.dumps(INTENT)]), INTENT)

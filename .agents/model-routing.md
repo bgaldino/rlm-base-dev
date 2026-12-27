@@ -10,7 +10,7 @@ Use this routing guide when planning or reviewing AI-assisted repository work. P
 | File-presence checks, path checks, generated-reference freshness | Script-only | Validate with deterministic commands rather than model judgment. Examples include checking whether expected files exist, whether paths are referenced, or whether generated docs are stale. |
 | Skill/rule coverage classification | Efficient reasoning model | Use when mapping changed files to relevant `skills/` or `.cursor/rules/` guidance and when classifying whether coverage is complete. |
 | Cross-cutting architecture recommendations | Frontier model | Use when recommendations span tasks, flows, metadata layout, data plans, templates, scripts, or release strategy. |
-| Salesforce release-impact reasoning | Most capable available model | Use for Release 262 impact analysis, feature-flag behavior, edition differences, or compatibility with prior release branches. |
+| Salesforce release-impact reasoning | Most capable available model | Use for release-impact analysis, feature-flag behavior, edition differences, or compatibility with prior release branches. |
 | SFDMU destructive-operation review | Most capable available model | Use for any review involving `operation: Insert`, `deleteOldData: true`, deletion ordering, external IDs, or idempotency risk. |
 | Security/safety review | Most capable available model | Use for credentials, org identity, CLI authentication, access tokens, packaging exposure, network metadata, or destructive automation. |
 | Final report synthesis for multi-domain runs | Frontier or high-context model | Use when a run includes multiple domains or needs to reconcile findings from scripts, skills, data plans, metadata, and docs. |

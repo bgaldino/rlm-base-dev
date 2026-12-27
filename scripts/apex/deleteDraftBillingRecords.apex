@@ -1,4 +1,4 @@
-// Deletes draft billing-related records only. Use before re-running the billing data plan.
+// Deletes draft billing-related records only. Manual cleanup only; the billing data plan reloads without it.
 // Run with: cci task run delete_draft_billing_records --org <alias>
 //
 // CONSTRAINT: Once BillingTreatmentItem or BillingTreatment is moved out of Draft (e.g. Active),

@@ -64,8 +64,10 @@ Driven by the `prepare_agents` flow (`cumulusci.yml`):
 8. `activate_agents` → runs `sf agent activate` for each authoring bundle (except `EXCLUDED_BUNDLES`)
 9. `deploy_agent_permission_sets` → `unpackaged/post_agents/permissionsets` (must run **after** publish/activate: each PS's `<agentAccesses>` compiles to a `botDefinition` reference)
 10. `assign_permission_sets` → `RLM_QuotingAgent`, `RLM_QuotingAssistant`, `RLM_BillingEmployeeAgent`, `RLM_ApprovalAgent` (the `ps_aea` anchor)
+11. `deploy_agent_access` → `unpackaged/post_agent_access` (access to the Revenue Cloud agent tools; needs no published agent)
+12. `assign_permission_sets` → `RLM_AgentAccess`, `RLM_AgentAccessAdmin` (the `ps_agent_access` anchor)
 
-Every step is gated on the `agents` feature flag (`project_config.project__custom__agents`), which is **`true`**, and the ten steps run. `EXCLUDED_BUNDLES` (`tasks/rlm_agents_common.py`) omits a bundle that is on disk but cannot compile. **`RLM_Quoting_Assistant` and `RLM_Revenue_Quote_Management` are excluded for now (todo 538):** a Salesforce platform defect returns an Internal Error when publishing any agent that uses the standard PCM actions FindProducts or GetProductDetails. Both still deploy as source, their permission sets deploy without `<agentAccesses>`, and the `quoting-assistant` test suite cannot run until they return. Only the Billing and Approval agents publish and activate. `deactivate_agents` (step 5) skips excluded bundles too, so on an org built before the defect their published versions stay active. Rerunning `prepare_agents` on such an org keeps both quoting agents active but redeploys `RLM_QuotingAgent` and `RLM_QuotingAssistant` without their agent access, so users lose access to those two agents through them until todo 538 is restored. Standalone task invocation (e.g. `cci task run deploy_agents --org <alias>`) bypasses the gate.
+Every step is gated on the `agents` feature flag (`project_config.project__custom__agents`), which is **`true`**, and the twelve steps run. `EXCLUDED_BUNDLES` (`tasks/rlm_agents_common.py`) omits a bundle that is on disk but cannot compile. **`RLM_Quoting_Assistant` and `RLM_Revenue_Quote_Management` are excluded for now (todo 538):** a Salesforce platform defect returns an Internal Error when publishing any agent that uses the standard PCM actions FindProducts or GetProductDetails. Both still deploy as source, their permission sets deploy without `<agentAccesses>`, and the `quoting-assistant` test suite cannot run until they return. Only the Billing and Approval agents publish and activate. `deactivate_agents` (step 5) skips excluded bundles too, so on an org built before the defect their published versions stay active. Rerunning `prepare_agents` on such an org keeps both quoting agents active but redeploys `RLM_QuotingAgent` and `RLM_QuotingAssistant` without their agent access, so users lose access to those two agents through them until todo 538 is restored. Standalone task invocation (e.g. `cci task run deploy_agents --org <alias>`) bypasses the gate.
 
 ## Why post-deploy publish + activation are required
 
@@ -107,7 +109,7 @@ Use this sequence whenever `.agent` source changes and you want the UI to reflec
 
    ```bash
    cci task run deploy_agent_permission_sets --org <alias>
-   cci task run assign_permission_sets --org <alias>
+   cci task run assign_permission_sets --org <alias> -o api_names "RLM_QuotingAgent,RLM_QuotingAssistant,RLM_BillingEmployeeAgent,RLM_ApprovalAgent"
    ```
 
 5. Verify in Agentforce Builder by selecting the newly active version.
