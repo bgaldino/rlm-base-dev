@@ -89,7 +89,7 @@ count sweep. In order:
    only ONE snapshot per release.
 3. Run `diff_schemas.py` against the PREVIOUS release's committed snapshot, not a live old org. If the pair's report is
    committed, write to `/tmp`: `--report` overwrites its manual caveats.
-4. Change the ERD:
+4. Put the release in `metadata`, then change the ERD:
    - **4a. Additions:** `validate_erd_against_org.py --org <alias> --patch`. The ERD gains a new object only through
      `--add-objects` with `--add-domain`, never by hand, after you confirm the object in the live org. Scope is the
      owner's call: an object that belongs to an adjacent cloud is recorded in the diff report, not added.
@@ -100,7 +100,7 @@ count sweep. In order:
 5. List orphans with `cleanup_orphan_erd_fields.py --dry-run`. Unlike step 2 this wants COMPLEMENTARY shapes: add a
    differently shaped org of the same release, or treat the output strictly as candidates and confirm each by step
    4b's test or the platform's schema definitions.
-6. Rewrite the whole `metadata` block (4b's kept fields go in `note`), run `erd_shards.py split`, then `build_erds.py`.
+6. Finish `metadata` (4b's kept fields go in `note`), run `erd_shards.py split`, then `build_erds.py`.
 7. Re-run step 4a WITHOUT `--patch`. Done means: gaps 0, missing fields 0, missing relationships 0, and orphans reduced
    by exactly the fields you deleted (those 4b kept stay listed).
 

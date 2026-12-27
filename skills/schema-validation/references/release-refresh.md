@@ -53,6 +53,10 @@ python scripts/erd/schema_diff/diff_schemas.py \
   --json /tmp/262-vs-264-diff.json \
   --impact
 
+# 4. Before a script writes the ERD, set `release`, `releaseLabel`, `apiVersion` and `lastRefreshedOn` in the
+#    `metadata` of docs/erds/erd-data.json to this refresh. The first write then brings the stamp of every
+#    shard in docs/erds/data/ to them, changed or not: a stamp names the release a shard was last verified against.
+
 # 4a. Additions: patch what the org has and the ERD lacks. The committed
 #     docs/erds/validation-report.md opens with a hand-written block ("What this reflects"),
 #     so write to /tmp here and in step 7. To commit a new report, copy it over and
@@ -104,12 +108,13 @@ python scripts/erd/cleanup_orphan_erd_fields.py \
   --orgs <merged-org-alias>,<fresh-org-alias> \
   --dry-run --report docs/erds/orphan-candidates.md
 
-# 6. Rewrite the whole `metadata` block (release, apiVersion, baseline*, source,
-#    lastRefreshedOn, note). Put the fields step 4b kept in the new `note`, with any
+# 6. Write the rest of the `metadata` block (baseline*, source, note; the other keys
+#    are set since step 4). Put the fields step 4b kept in the new `note`, with any
 #    earlier caveat that still applies. Then write the hand edits of 4b and 6 to the
 #    per-domain shards, bring the copy of the data in the revenue-cloud-data-model skill up to date, and
 #    regenerate the HTML
 python scripts/erd/erd_shards.py split
+python scripts/erd/erd_shards.py check   # names a shard whose stamp has another release or API version
 python scripts/ai/sync_skill_copies.py
 python scripts/erd/build_erds.py
 
