@@ -1,5 +1,10 @@
 feature: billing_ui
 feature_flag: billing_ui
+# All Invoices tab: the platform's list RelatedInvoices, which holds the invoices made from the order's
+# billing schedules. It needs two things, and shows nothing without either:
+# - the Order page layout carries it, as All_Invoices (templates/layouts/base);
+# - the component is force:relatedListSingleContainer. lst:dynamicRelatedList reports an access error for
+#   this list, to an administrator too, and draws nothing. Check it after a UX capture.
 patches:
   - type: insert_action
     after: "ChangeRecordType"
@@ -112,21 +117,6 @@ patches:
               <itemInstances>
                   <componentInstance>
                       <componentInstanceProperties>
-                          <name>actionNames</name>
-                          <valueList>
-                              <valueListItems>
-                                  <value>SettleInvoices</value>
-                              </valueListItems>
-                          </valueList>
-                      </componentInstanceProperties>
-                      <componentInstanceProperties>
-                          <name>adminFilters</name>
-                      </componentInstanceProperties>
-                      <componentInstanceProperties>
-                          <name>maxRecordsToDisplay</name>
-                          <value>10</value>
-                      </componentInstanceProperties>
-                      <componentInstanceProperties>
                           <name>parentFieldApiName</name>
                           <value>Order.Id</value>
                       </componentInstanceProperties>
@@ -135,47 +125,19 @@ patches:
                           <value>RelatedInvoices</value>
                       </componentInstanceProperties>
                       <componentInstanceProperties>
-                          <name>relatedListDisplayType</name>
-                          <value>ADVGRID</value>
+                          <name>relatedListComponentOverride</name>
+                          <value>NONE</value>
                       </componentInstanceProperties>
                       <componentInstanceProperties>
-                          <name>relatedListFieldAliases</name>
-                          <valueList>
-                              <valueListItems>
-                                  <value>Name</value>
-                              </valueListItems>
-                              <valueListItems>
-                                  <value>TotalAmountWithTax</value>
-                              </valueListItems>
-                              <valueListItems>
-                                  <value>Balance</value>
-                              </valueListItems>
-                              <valueListItems>
-                                  <value>InvoiceDate</value>
-                              </valueListItems>
-                              <valueListItems>
-                                  <value>Status</value>
-                              </valueListItems>
-                          </valueList>
-                      </componentInstanceProperties>
-                      <componentInstanceProperties>
-                          <name>relatedListLabel</name>
-                          <value>All Invoices</value>
+                          <name>rowsToDisplay</name>
+                          <value>10</value>
                       </componentInstanceProperties>
                       <componentInstanceProperties>
                           <name>showActionBar</name>
                           <value>true</value>
                       </componentInstanceProperties>
-                      <componentInstanceProperties>
-                          <name>sortFieldAlias</name>
-                          <value>__DEFAULT__</value>
-                      </componentInstanceProperties>
-                      <componentInstanceProperties>
-                          <name>sortFieldOrder</name>
-                          <value>Default</value>
-                      </componentInstanceProperties>
-                      <componentName>lst:dynamicRelatedList</componentName>
-                      <identifier>lst_dynamicRelatedList7</identifier>
+                      <componentName>force:relatedListSingleContainer</componentName>
+                      <identifier>force_relatedListSingleContainer_allInvoices</identifier>
                   </componentInstance>
               </itemInstances>
               <itemInstances>
