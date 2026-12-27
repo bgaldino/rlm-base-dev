@@ -8,7 +8,7 @@ opens the step it belongs to. Not every step has a picture.
 **Where the pictures are from.** One scratch org that the build harness had just built from nothing with the profile
 `ent-badger`, at commit `83d431446` (release 264), walked as the build's administrator on 2026-12-27. Your org shows other
 dates and record numbers, and your own names for quotes and opportunities. **The parts and the price of a configured generator
-vary** from one generator to the next: do not expect the figures in those pictures.
+vary** from one generator to the next: do not expect the figures in those pictures. **A picture newer than the walk** says so in its caption.
 
 | Part | Runbook |
 |---|---|
