@@ -54,7 +54,9 @@ Current notifications:
 
 To add notification coverage for a new approval dimension:
 
-1. Add one row to `EmailTemplate.csv`.
+1. Add one row to `EmailTemplate.csv`, with `RelatedEntityType` set to the object the approval
+   flow runs on (`Quote`): an alert ignores a template for another object
+   [Help: ind.approvals_email_notification_behavior].
 2. Add one row to `ApprovalAlertContentDef.csv`.
 3. Set `ApprovalFlowApiName` to `RLM_Quote_Smart_Approval`.
 4. Set `ApprovalStepApiName` to the exact `stageSteps/name` value in the flow.
@@ -62,7 +64,7 @@ To add notification coverage for a new approval dimension:
    `ApprovalStepAssignment`.
 6. Set `EmailTemplate.Name` to the template `Name` from `EmailTemplate.csv`.
 
-The Python task creates every template in the CSV and the load links every alert row. No
+The Python task creates every template in the CSV as active and the load links every alert row. No
 code change is required for a normal new step family.
 
 ## Validation

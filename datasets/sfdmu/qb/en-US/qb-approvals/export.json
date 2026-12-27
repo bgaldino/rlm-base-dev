@@ -6,7 +6,7 @@
       "name": "Lightning Email Templates",
       "objects": [
         {
-          "query": "SELECT Name, DeveloperName, Subject, HtmlValue, UiType FROM EmailTemplate WHERE Name LIKE 'RLM%'",
+          "query": "SELECT Name, DeveloperName, Subject, HtmlValue, UiType, RelatedEntityType FROM EmailTemplate WHERE Name LIKE 'RLM%'",
           "operation": "Readonly"
         }
       ]

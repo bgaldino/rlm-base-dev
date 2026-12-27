@@ -10,11 +10,12 @@ Template definitions are stored in:
 The alerts that use the templates are loaded and linked afterwards, by the qb-approvals
 plan (insert_qb_approvals_data).
 
-An approval alert uses its template only when the template is active ("Available for Use"), and a
-template created over REST is inactive unless the call says otherwise.
+An approval alert uses its template only when the template is active ("Available for Use") and its
+entity (RelatedEntityType) is the object the approval runs on. A template created over REST has
+neither unless the call sets them.
 
-The task is idempotent: a template that already exists by Name keeps its content, and is only
-activated if it is inactive.
+The task is idempotent: a template that already exists by Name keeps its content, and only these two
+fields are set if they differ.
 """
 
 import csv
@@ -109,7 +110,7 @@ class CreateApprovalEmailTemplates(BaseSalesforceTask):
 
         names = [t["Name"] for t in templates]
         names_soql = ", ".join(soql_quote(n) for n in names)
-        soql = f"SELECT Id, Name, IsActive FROM EmailTemplate WHERE Name IN ({names_soql})"
+        soql = f"SELECT Id, Name, IsActive, RelatedEntityType FROM EmailTemplate WHERE Name IN ({names_soql})"
         resp = session.get(
             f"{base_url}/query",
             params={"q": soql},
@@ -120,11 +121,12 @@ class CreateApprovalEmailTemplates(BaseSalesforceTask):
 
         for tmpl in templates:
             name = tmpl["Name"]
+            usable = {"IsActive": True, "RelatedEntityType": tmpl["RelatedEntityType"]}
             if name in existing:
-                if existing[name]["IsActive"]:
+                if all(existing[name][field] == value for field, value in usable.items()):
                     self.logger.info("Template already exists, skipping: %s", name)
                 else:
-                    self._activate(base_url, session, existing[name])
+                    self._make_usable(base_url, session, existing[name], usable)
                 continue
 
             payload = {
@@ -135,7 +137,7 @@ class CreateApprovalEmailTemplates(BaseSalesforceTask):
                 "TemplateType": "custom",
                 "UiType": tmpl.get("UiType") or "SFX",
                 "FolderId": folder_id,
-                "IsActive": True,
+                **usable,
             }
             resp = session.post(
                 f"{base_url}/sobjects/EmailTemplate",
@@ -149,14 +151,14 @@ class CreateApprovalEmailTemplates(BaseSalesforceTask):
                     f"Failed to create EmailTemplate '{name}': {resp.text}"
                 )
 
-    def _activate(self, base_url, session, template):
+    def _make_usable(self, base_url, session, template, usable):
         resp = session.patch(
             f"{base_url}/sobjects/EmailTemplate/{template['Id']}",
-            data=json.dumps({"IsActive": True}),
+            data=json.dumps(usable),
             timeout=self._TIMEOUT,
         )
         if not resp.ok:
             raise RuntimeError(
-                f"Failed to activate EmailTemplate '{template['Name']}': {resp.text}"
+                f"Failed to update EmailTemplate '{template['Name']}': {resp.text}"
             )
-        self.logger.info("Activated existing template: %s", template["Name"])
+        self.logger.info("Set existing template active, with its entity: %s", template["Name"])

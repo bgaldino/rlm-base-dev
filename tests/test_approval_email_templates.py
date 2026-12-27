@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
-"""The approval email templates end up active, because an alert uses only an active one.
+"""The approval email templates end up active and on Quote, because an alert uses no other.
 
-create_approval_email_templates creates them over REST, where a template is inactive unless the call
-says otherwise.
+create_approval_email_templates creates them over REST, where a template has neither unless the call
+sets it.
 
 Run from the repo root: python tests/test_approval_email_templates.py (no org; needs requests).
 """
+import csv
 import json
 import logging
 import sys
@@ -19,7 +20,8 @@ from tasks.rlm_create_approval_email_templates import CreateApprovalEmailTemplat
 
 harness = Harness("approval email templates")
 check = harness.equal
-ROW = {"Name": "T", "DeveloperName": "T", "Subject": "s", "HtmlValue": "h", "UiType": "SFX"}
+ROW = {"Name": "T", "DeveloperName": "T", "Subject": "s", "HtmlValue": "h", "UiType": "SFX", "RelatedEntityType": "Quote"}
+PLAN = REPO / "datasets/sfdmu/qb/en-US/qb-approvals/EmailTemplate.csv"
 
 
 def writes(records, ok=True):
@@ -27,20 +29,33 @@ def writes(records, ok=True):
     task = CreateApprovalEmailTemplates.__new__(CreateApprovalEmailTemplates)
     task.logger = logging.getLogger("quiet")
     session = MagicMock()
-    session.get.return_value.json.return_value = {"records": records}
+
+    def query(url, params, **_):  # like the org, return only the fields asked for
+        fields = params["q"].split(" FROM ")[0].replace("SELECT ", "").split(", ")
+        return MagicMock(**{"json.return_value": {"records": [{f: r[f] for f in fields} for r in records]}})
+
+    session.get.side_effect = query
     session.post.return_value.status_code = 201
     session.patch.return_value.ok = ok
     try:
         task._create_templates("https://x", session, [ROW], "folder")
     except RuntimeError:
         return "refused"
-    return [(c[0], c[1][0].rsplit("/", 1)[1], json.loads(c[2]["data"]).get("IsActive"))
+    sent = [(c[0], c[1][0].rsplit("/", 1)[1], json.loads(c[2]["data"]))
             for c in session.method_calls if c[0] in ("post", "patch")]
+    return [(verb, target, body.get("IsActive"), body.get("RelatedEntityType")) for verb, target, body in sent]
 
 
-check("a missing template is created active", writes([]), [("post", "EmailTemplate", True)])
-check("an inactive one is activated", writes([{"Id": "1", "Name": "T", "IsActive": False}]), [("patch", "1", True)])
-check("an active one is left alone", writes([{"Id": "1", "Name": "T", "IsActive": True}]), [])
-check("a refused activation stops the task", writes([{"Id": "1", "Name": "T", "IsActive": False}], ok=False), "refused")
+def held(active, entity):
+    return [{"Id": "1", "Name": "T", "IsActive": active, "RelatedEntityType": entity}]
+
+
+check("a missing template is created usable", writes([]), [("post", "EmailTemplate", True, "Quote")])
+check("an inactive one is repaired", writes(held(False, "Quote")), [("patch", "1", True, "Quote")])
+check("one without an entity is repaired", writes(held(True, None)), [("patch", "1", True, "Quote")])
+check("a usable one is left alone", writes(held(True, "Quote")), [])
+check("a refused repair stops the task", writes(held(False, None), ok=False), "refused")
+with open(PLAN, newline="", encoding="utf-8") as f:
+    check("every shipped template is on Quote", {row["RelatedEntityType"] for row in csv.DictReader(f)}, {"Quote"})
 
 sys.exit(harness.finish())
