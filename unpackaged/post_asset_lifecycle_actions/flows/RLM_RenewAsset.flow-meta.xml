@@ -69,7 +69,7 @@
         </connector>
     </assignments>
     <decisions>
-        <description>A start date in the past, or inside the asset's current term, needs a confirmation first. Without a start date the platform renews from the end of the term.</description>
+        <description>A start date in the past, or not after the last day of the asset's term, needs a confirmation first. Without a start date the platform renews from the end of the term.</description>
         <name>Renewal_Start_Check</name>
         <label>Renewal Start Check</label>
         <locationX>0</locationX>
@@ -101,7 +101,7 @@
             <label>Confirmation needed</label>
         </rules>
     </decisions>
-    <description>Quick action on an Asset. Asks for optional renewal start and end dates and, optionally, an open opportunity of the asset's account, asks for a confirmation when the start date is in the past or inside the current term, and creates a renewal quote for this asset through the standard Initiate Renewal action and opens it. Shown only on root assets (page visibility rule). What the platform refuses is shown as an error, but an asset already renewed is not refused: it can be renewed again.</description>
+    <description>Quick action on an Asset. Asks for optional renewal start and end dates and, optionally, an open opportunity of the asset's account, asks for a confirmation when the start date is in the past or inside the current term, and creates a renewal quote for this asset through the standard Initiate Renewal action and opens it. Shown only on root assets (page visibility rule). What the platform refuses is shown as an error. Do not count on it to refuse an asset already renewed: a termed one was renewed again.</description>
     <dynamicChoiceSets>
         <description>Open opportunities of the asset's account.</description>
         <name>Open_Opportunities</name>
@@ -135,16 +135,16 @@
         <expression>IF(ISBLANK({!Renew_Start_Date}), FALSE, {!Renew_Start_Date} &lt; {!$Flow.CurrentDate})</expression>
     </formulas>
     <formulas>
-        <description>The renewal starts on or before the last day of the asset's current term. Never true for an asset with no end date.</description>
+        <description>The renewal starts on or before the last day of the asset's current term. True for an expired asset too: the quote refunds the days that overlap. Never true for an asset with no end date.</description>
         <name>Is_Early</name>
         <dataType>Boolean</dataType>
         <expression>IF(OR(ISBLANK({!Renew_Start_Date}), ISBLANK({!Get_Asset.LifecycleEndDate})), FALSE, {!Renew_Start_Date} &lt;= {!Term_End_Date})</expression>
     </formulas>
     <formulas>
-        <description>The asset's term ended before today. Never true for an asset with no end date.</description>
+        <description>The asset's term is over at this moment, whatever the user's time zone. Never true for an asset with no end date.</description>
         <name>Is_Expired</name>
         <dataType>Boolean</dataType>
-        <expression>IF(ISBLANK({!Get_Asset.LifecycleEndDate}), FALSE, {!Term_End_Date} &lt; {!$Flow.CurrentDate})</expression>
+        <expression>IF(ISBLANK({!Get_Asset.LifecycleEndDate}), FALSE, {!Get_Asset.LifecycleEndDate} &lt; {!$Flow.CurrentDateTime})</expression>
     </formulas>
     <formulas>
         <description>The last day of the asset's current term, in GMT, as the platform stores it (23:59:59 GMT). DATEVALUE on the datetime would use the user's time zone, a day late east of GMT.</description>
@@ -216,8 +216,23 @@
         </connector>
         <fields>
             <name>RenewText</name>
-            <fieldText>&lt;p&gt;Renew &lt;strong&gt;{!Get_Asset.Name}&lt;/strong&gt; (current quantity {!Get_Asset.CurrentQuantity}). A renewal quote will be created.&lt;/p&gt;</fieldText>
+            <fieldText>&lt;p&gt;Renew &lt;strong&gt;{!Get_Asset.Name}&lt;/strong&gt;. A renewal quote will be created.&lt;/p&gt;</fieldText>
             <fieldType>DisplayText</fieldType>
+        </fields>
+        <fields>
+            <name>QuantityText</name>
+            <fieldText>&lt;p&gt;Current quantity: {!Get_Asset.CurrentQuantity}.&lt;/p&gt;</fieldText>
+            <fieldType>DisplayText</fieldType>
+            <visibilityRule>
+                <conditionLogic>and</conditionLogic>
+                <conditions>
+                    <leftValueReference>Is_Expired</leftValueReference>
+                    <operator>EqualTo</operator>
+                    <rightValue>
+                        <booleanValue>false</booleanValue>
+                    </rightValue>
+                </conditions>
+            </visibilityRule>
         </fields>
         <fields>
             <name>TermText</name>
@@ -243,7 +258,7 @@
         </fields>
         <fields>
             <name>ExpiredText</name>
-            <fieldText>&lt;p&gt;Its term ended on {!Term_End_Date}. Enter a start date to renew it.&lt;/p&gt;</fieldText>
+            <fieldText>&lt;p&gt;Its term ended on {!Term_End_Date}. Enter a start date to renew it. The quote proposes the quantity of its last period.&lt;/p&gt;</fieldText>
             <fieldType>DisplayText</fieldType>
             <visibilityRule>
                 <conditionLogic>and</conditionLogic>
@@ -258,7 +273,7 @@
         </fields>
         <fields>
             <name>NoTermText</name>
-            <fieldText>&lt;p&gt;This asset has no end date, so there is no term to renew: the quote will not change it.&lt;/p&gt;</fieldText>
+            <fieldText>&lt;p&gt;This asset has no end date, so it has no term to renew.&lt;/p&gt;</fieldText>
             <fieldType>DisplayText</fieldType>
             <visibilityRule>
                 <conditionLogic>and</conditionLogic>
@@ -276,7 +291,7 @@
             <dataType>Date</dataType>
             <fieldText>Renewal Start Date</fieldText>
             <fieldType>InputField</fieldType>
-            <helpText>&lt;p&gt;Leave blank to start the day after the current term ends. Required to renew early, to renew an expired asset, or when you enter an end date. Early renewal of a bundle with usage-based components can be refused.&lt;/p&gt;</helpText>
+            <helpText>&lt;p&gt;Leave blank to start the day after the current term ends. Required to renew early, to renew an expired asset, or when you enter an end date. With Revenue Cloud Billing, a usage-based asset cannot renew early, and once expired it renews only from the day after its term ended.&lt;/p&gt;</helpText>
             <inputsOnNextNavToAssocScrn>UseStoredValues</inputsOnNextNavToAssocScrn>
             <isRequired>false</isRequired>
         </fields>
@@ -308,7 +323,7 @@
         <showHeader>true</showHeader>
     </screens>
     <screens>
-        <description>Confirms a renewal that starts in the past or inside the asset's current term. Both texts show when both apply.</description>
+        <description>Confirms a renewal that starts in the past, or not after the last day of the asset's term. Both texts show when both apply.</description>
         <name>Confirm_Renewal_Start</name>
         <label>Confirm Renewal Start</label>
         <locationX>0</locationX>
@@ -336,7 +351,7 @@
         </fields>
         <fields>
             <name>Confirm_Early_Text</name>
-            <fieldText>&lt;p&gt;&lt;strong&gt;This renewal starts on {!Renew_Start_Date}, while the current term still runs, to {!Term_End_Date}.&lt;/strong&gt;&lt;/p&gt;&lt;p&gt;The quote refunds the unused part of the current term and charges the new term from the start date. If the asset was already renewed for this period, this renews the same period again.&lt;/p&gt;</fieldText>
+            <fieldText>&lt;p&gt;&lt;strong&gt;This renewal starts on {!Renew_Start_Date}, on or before the last day of the asset&apos;s term, {!Term_End_Date}.&lt;/strong&gt;&lt;/p&gt;&lt;p&gt;The quote refunds the rest of that term from the start date and charges the new term. If the asset was already renewed for this period, this renews the same period again.&lt;/p&gt;</fieldText>
             <fieldType>DisplayText</fieldType>
             <visibilityRule>
                 <conditionLogic>and</conditionLogic>

@@ -4772,8 +4772,8 @@ flows:
         # providers name Apex classes) and precede prepare_dro and prepare_tax.
         flow: prepare_integrations
       16:
-        # Opt-in asset lifecycle actions. After post_utils (step 1): Amend Assets uses its
-        # quote redirect component, so with utils off this deploy fails. Before prepare_ux
+        # Opt-in asset lifecycle actions. After post_utils (step 1): Amend Assets and the
+        # Asset page's three flows use its quote redirect component, so with utils off this deploy fails. Before prepare_ux
         # (prepare_rlm_org step 31), which places the quick actions and the two fields on the
         # Asset, Opportunity and Quote pages.
         task: deploy_post_asset_lifecycle_actions

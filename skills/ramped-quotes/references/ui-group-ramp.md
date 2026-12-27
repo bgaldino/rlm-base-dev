@@ -93,7 +93,8 @@ These runs changed steps 1, 3 and 4 below and added
      default component can split into two instances: see
      [What a UI-built bundle ramp carries](bundle-children-lifecycle.md#what-a-ui-built-bundle-ramp-carries).
      Amend, assetization and removal results:
-     [bundle-children-lifecycle.md](bundle-children-lifecycle.md). No Amend action was found on the asset pages, so amend
+     [bundle-children-lifecycle.md](bundle-children-lifecycle.md). The build used had no Amend action on the asset pages (the opt-in
+     `asset_lifecycle_actions` flag now adds one), so amend
      and cancel were run through the API on UI-built quotes.
    - **A CML-sized bundle added straight into the segments doesn't come in at its answers' sizes** (2026-11-11,
      two fresh 264 `ent-sb0` scratch orgs, rules on). Added without configuring it first: on one org every

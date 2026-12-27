@@ -39,20 +39,21 @@ Three small screen flows, one per action, each run from the asset's own record p
 
 Each also offers an optional **Opportunity**: the open opportunities of the asset's account. Leave it blank to follow the org's Create Quotes Without Opportunity setting.
 
-- **Not for the sales rep persona yet.** The flows show the asset's `CurrentQuantity`, and neither the persona's permission sets nor `RLM_AssetLifecycleActions` grants read on it: for that user each button opens on the error screen. Amend Assets and Add Filtered Assets fail for the persona on the same field.
+- **Not for the sales rep persona yet.** The flows show the asset's `CurrentQuantity`, and neither the persona's permission sets nor `RLM_AssetLifecycleActions` grants read on it. Run as that user, each button opens on the error screen, and Amend Assets and Add Filtered Assets fail on the same field [Measured: 2026-12-27, 264, scratch org].
 - **Root assets only.** The platform amends, renews and cancels top-level assets; a component alone is refused. The flexipage patch places the three actions first in the Asset page's highlights panel, after Edit, each with a visibility rule that the parent asset's name is blank (`Record.Parent.Name` equal to nothing), so they show on a root asset and not on a component. For a user who cannot read the parent asset this was not measured.
 - **A past date asks first.** With a date before today, each flow shows a confirmation screen that says what it does to billing, in the words of the managed assets list. Previous goes back to the date.
-- **A renewal inside the current term asks first too.** Such a quote refunds the unused part of the term and charges the new one from its start. The Renew screen shows the last day of the current term, which includes any renewal already activated; a start date up to and including that day counts as early. The day is the GMT day the platform stores.
-- **An asset already renewed can be renewed again.** The platform does not refuse it. Without dates the quote is for the term after the renewed one; with a start date inside the renewed term the early-renewal confirmation shows. A renewal quote whose order is not activated yet has not changed the asset, so nothing on the screen tells you of it.
-- **An expired asset needs a start date**, and the Renew screen says so. Without one the platform refuses with "Select Override Renewal Term to renew expired or future-dated assets.", a control this screen does not have: enter a start date.
-- **An asset with no end date has no term to renew.** The screen says so; the quote it makes holds a No Change line.
+- **A renewal that starts before the term is over asks first too.** Such a quote refunds the rest of the term from the start date and charges the new one. This holds for an expired asset as well, for the days that overlap. The Renew screen shows the last day of the current term, which includes any renewal already activated; a start date up to and including that day counts as early. The day is the GMT day the platform stores.
+- **Do not count on a refusal for an asset already renewed.** A termed asset was renewed again (table below). An earlier run on another org refused it, and a usage-based asset with an activated renewal to come is refused ([Renewal stacking](../../skills/asset-lifecycle-changes/references/cancel-swap-and-linking.md#linking-a-renewal-or-amendment), [usage](../../skills/asset-lifecycle-changes/references/amendments-and-attributes.md)). Where it is accepted, without dates the quote is for the term after the renewed one; with a start date inside the renewed term the early-renewal confirmation shows. A renewal quote whose order is not activated yet has not changed the asset, so nothing on the screen tells you of it.
+- **An expired asset needs a start date**, and the Renew screen says so. With the Billing license a usage-based one renews only from the day after its term ended. Its current quantity is 0, so the screen leaves that out; the quote proposes the quantity of its last period. Without a start date the platform refuses with "Select Override Renewal Term to renew expired or future-dated assets.", a control this screen does not have: enter a start date. The message also names assets whose term has not started; that case was not run.
+- **An asset with no end date has no term to renew.** The screen says so, and the quote made for a single evergreen asset holds a No Change line. A root without an end date whose components have one was not run.
+- **An asset sold on a contract** can have a blank Renewal Term and Renewal Term Unit; a renewal is refused until both are set on the asset. The flow has no contract input.
 - What the platform refuses is shown as its own message on the flow's last screen. The flows check nothing else.
 - The renewal quote proposes the asset's own quantity. If the asset has a [Renewal Quantity](#renewal-quantity), it is applied to the quote's line after the quote is priced, so the quantity can change shortly after the quote opens. The Renew screen does not show it.
 - An end date needs a start date; the screen stops an end date alone.
 - The default for "today" is the running user's date; an asset created today in a Pacific org can show a Lifecycle Start of the previous evening, so a start date before the asset's own start is refused.
 - Do not reprice a renewal or cancellation quote after its order is activated.
 
-Each run below went through the screens as an administrator, and the quotes were read back [Measured: 2026-12-27, 264, scratch org]. The assets: one product alone, a bundle of a root and four components, an evergreen asset and a usage asset.
+Each run in this table went through the screens as an administrator, and the quotes were read back [Measured: 2026-12-27, 264, scratch org]. The assets: one product alone, a bundle of a root and four components, an evergreen asset and a usage asset.
 
 | Run | Result |
 |-----|--------|
@@ -61,8 +62,8 @@ Each run below went through the screens as an administrator, and the quotes were
 | Renew, evergreen asset, with and without a start date | Quote of 0 with a No Change line |
 | Renew, start inside the term | Confirmation, then a priced draft quote that refunds the unused part. On the usage asset the platform refused it: "Early renewal for usage-based assets on the org with the Agentforce Revenue Management Billing license aren't supported." |
 | Renew, start on the last day of the term, and the day after | The last day asks; the day after does not |
-| Renew, asset expired | Refused without a start date; with a past one, confirmation and a priced draft quote |
-| Renew again, after the first renewal's order was activated | No refusal: without dates, a quote for the year after; with a start inside the renewed year, the early-renewal confirmation |
+| Renew, asset expired | Refused without a start date; with a past one, confirmation and a priced draft quote; one inside the old term refunded the overlapping days |
+| Renew again, one termed product, after the first renewal's order was activated | No refusal: without dates, a quote for the year after; with a start inside the renewed year, the early-renewal confirmation |
 | Renew, end date only | Stopped on the screen: "Enter a renewal start date when you set an end date." |
 | Cancel, today, on each of the four | Priced draft quote with Cancel lines at negative quantities, components included |
 | Amend and Cancel, date in the past | Confirmation, then a priced draft quote from that date. On the usage asset the platform refused the cancellation: "Operations with dates in the past aren't supported for usage-based products." |

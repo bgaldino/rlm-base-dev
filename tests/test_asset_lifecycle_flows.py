@@ -5,11 +5,13 @@ The three flows of unpackaged/post_asset_lifecycle_actions wrap a standard actio
 None of these rules gives an error at deploy time:
 - A date in the past goes to a confirmation screen before the quote is made, as in the managed assets
   list (flow RLM_ARC_Assets), and the two say the same about billing.
-- A renewal that starts inside the current term goes to the same screen: it refunds the unused term.
+- A renewal that starts on or before the term's last day goes to the same screen: it refunds the rest of
+  that term, for an expired asset too.
 - No route from the first screen reaches the standard action without the check, and the confirmation
   screen has Previous, so the date can be changed.
 - The term's last day is taken in GMT, as the platform stores it, not in the user's time zone.
-- The Renew flow does not say that the platform refuses an asset already renewed: it does not.
+- What is typed reaches the standard action under the right name, and an end date needs a start date.
+- An expired asset is one whose end has passed now; its quantity, which is 0, is not shown.
 
 Run from the repo root: python tests/test_asset_lifecycle_flows.py (no org, no dependencies).
 """
@@ -127,13 +129,16 @@ def test_the_screens_say_what_the_date_does():
           [("Is_Backdated", "EqualTo", "true")])
     check("renew: the early text shows only for an early one", fields["Confirm_Early_Text"][1],
           [("Is_Early", "EqualTo", "true")])
-    check("renew: the early text names the refund", "refunds the unused part" in fields["Confirm_Early_Text"][0], True)
+    check("renew: the early text names the refund", "refunds the rest of that term" in fields["Confirm_Early_Text"][0], True)
 
 
 def test_the_first_renew_screen_says_which_term_it_renews():
     root = load("RLM_RenewAsset")
     fields = shown(named(root, "Renew_Details"))
     has_end = ("Get_Asset.LifecycleEndDate", "IsNull", "false")
+    check("expired means that the end has passed now", formulas(root)["Is_Expired"],
+          "IF(ISBLANK({!Get_Asset.LifecycleEndDate}),FALSE,{!Get_Asset.LifecycleEndDate}<{!$Flow.CurrentDateTime})")
+    check("the quantity is not shown for an expired asset", fields["QuantityText"][1], [("Is_Expired", "EqualTo", "false")])
     check("a running term", fields["TermText"][1], [has_end, ("Is_Expired", "EqualTo", "false")])
     check("a term that is over", fields["ExpiredText"][1], [("Is_Expired", "EqualTo", "true")])
     check("no term", fields["NoTermText"][1], [("Get_Asset.LifecycleEndDate", "IsNull", "true")])
@@ -142,11 +147,30 @@ def test_the_first_renew_screen_says_which_term_it_renews():
     check("the start date's help names an expired asset", "expired asset" in text(start, "helpText"), True)
 
 
-def test_no_text_says_a_renewed_asset_is_refused():
-    description = text(load("RLM_RenewAsset"), "description")
-    check("the flow says it can be renewed again", "already renewed is not refused" in description, True)
-    readme = (BUNDLE / "README.md").read_text(encoding="utf-8")
-    check("the README does not list it as refused", "refuses (an asset already renewed" in readme, False)
+def test_what_is_typed_reaches_the_standard_action():
+    inputs = {
+        "RLM_AmendAsset": {"amendAssetIds": "AmendAssetIds", "amendStartDate": "Amendment_Start_Date",
+                           "quantityChange": "Quantity_Change", "amendOutputType": "Quote",
+                           "amendOpportunityId": "Opportunity_Choice"},
+        "RLM_CancelAsset": {"cancelAssetIds": "CancelAssetIds", "cancelStartDate": "Cancel_Date",
+                            "cancelOutputType": "Quote", "cancelOpportunityId": "Opportunity_Choice"},
+        "RLM_RenewAsset": {"renewAssetIds": "RenewAssetIds", "renewStartDate": "Renew_Start_Date",
+                           "renewEndDate": "Renew_End_Date", "renewOutputType": "Quote",
+                           "renewOpportunityId": "Opportunity_Choice"},
+    }
+    for name, expected in inputs.items():
+        calls = load(name).findall(f"{NS}actionCalls")
+        got = {text(p, "name"): text(p, "value/elementReference") or text(p, "value/stringValue")
+               for p in calls[0].findall(f"{NS}inputParameters")}
+        check(f"{name}: one standard action", len(calls), 1)
+        check(f"{name}: its inputs", got, expected)
+
+
+def test_an_end_date_needs_a_start_date():
+    screen = named(load("RLM_RenewAsset"), "Renew_Details")
+    end = next(f for f in screen.findall(f"{NS}fields") if text(f, "name") == "Renew_End_Date")
+    check("the rule on the end date", "".join((text(end, "validationRule/formulaExpression") or "").split()),
+          "OR(ISBLANK({!Renew_End_Date}),NOT(ISBLANK({!Renew_Start_Date})))")
 
 
 if __name__ == "__main__":
