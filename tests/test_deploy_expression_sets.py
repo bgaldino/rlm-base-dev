@@ -51,7 +51,7 @@ V1 = f"{PRICING}_V1"
 NOW = datetime(2026, 11, 24, tzinfo=timezone.utc)
 # An upgraded org's version chain: three active; v40 ran. No Rank was read
 # there, so these rows carry none (the resolver then falls back to VersionNumber).
-RAMP264 = [
+UPGRADED_CHAIN = [
     {"ApiName": V1, "VersionNumber": 1, "IsActive": True},
     {"ApiName": f"{PRICING}_RLM_Rev_Mgmt_Def_and_Promo_Price_Proc_v20", "VersionNumber": 2,
      "IsActive": False},
@@ -131,7 +131,7 @@ fresh = {PRICING: [{"ApiName": V1, "VersionNumber": 1, "IsActive": True, "Rank":
 check("a fresh single-version org has no finding",
       mod.version_findings([expected()], fresh, NOW) == [])
 
-chain = mod.version_findings([expected()], {PRICING: RAMP264}, NOW)
+chain = mod.version_findings([expected()], {PRICING: UPGRADED_CHAIN}, NOW)
 check("upgraded org's chain (no Rank read): _V1 is active but v40 executes → finding",
       len(chain) == 1 and "does not execute" in chain[0]
       and "Partner_Price_and_Ramp_v40 (v4)" in chain[0], chain)
@@ -139,7 +139,7 @@ check("the chain finding points at editing or re-ranking the executing version",
       chain and "set_step_formula.py" in chain[0] and "re-rank" in chain[0], chain)
 check("without an org, the finding prints no command",
       chain and "describe_expression_set.py" not in chain[0], chain)
-with_org = mod.version_findings([expected()], {PRICING: RAMP264}, NOW, target_org="u@x.test")
+with_org = mod.version_findings([expected()], {PRICING: UPGRADED_CHAIN}, NOW, target_org="u@x.test")
 check("with the org's username, the finding prints a complete read-only inspect command "
       "for the executing version",
       with_org and f"python3 {mod.script_path('describe_expression_set.py')} "
@@ -147,7 +147,7 @@ check("with the org's username, the finding prints a complete read-only inspect 
       f"{PRICING}_RLM_Rev_Mgmt_Def_Partner_Price_and_Ramp_v40 --labels" in with_org[0],
       with_org)
 
-ranked = [dict(r, Rank=r["VersionNumber"]) for r in RAMP264]
+ranked = [dict(r, Rank=r["VersionNumber"]) for r in UPGRADED_CHAIN]
 ranked[0]["Rank"] = 10
 check("Rank decides: the deployed _V1 with the highest Rank executes → no finding",
       mod.version_findings([expected()], {PRICING: ranked}, NOW) == [])
@@ -165,7 +165,7 @@ noop = mod.version_findings(
 check("same DeveloperName under another VersionNumber is a finding, stated factually",
       len(noop) == 1 and "is VersionNumber 2 in the org but 1 in the deployed package"
       in noop[0] and "silent" not in noop[0], noop)
-missing = mod.version_findings([expected()], {PRICING: RAMP264[1:]}, NOW)
+missing = mod.version_findings([expected()], {PRICING: UPGRADED_CHAIN[1:]}, NOW)
 check("a deployed version absent from the org is a finding",
       len(missing) == 1 and "no ExpressionSetVersion named" in missing[0], missing)
 inactive = mod.version_findings(
@@ -173,7 +173,7 @@ inactive = mod.version_findings(
 check("a version deployed Active that reads inactive is a finding",
       len(inactive) == 1 and "inactive" in inactive[0], inactive)
 check("a version deployed Inactive is checked for existence and number only",
-      mod.version_findings([expected(status="Inactive")], {PRICING: RAMP264}, NOW) == [])
+      mod.version_findings([expected(status="Inactive")], {PRICING: UPGRADED_CHAIN}, NOW) == [])
 
 # ---------------------------------------------------------------------------
 print("\n[3] the task")
@@ -231,7 +231,7 @@ check("the read-back takes two queries, not one per definition",
 check("the queries read Rank and the date window",
       "Rank" in ok._sf_client.queries[1] and "StartDateTime" in ok._sf_client.queries[1])
 
-chain_rows = dict(deployed_rows(), **{PRICING: RAMP264})
+chain_rows = dict(deployed_rows(), **{PRICING: UPGRADED_CHAIN})
 failing = make_task("fail", chain_rows, package)
 try:
     failing._check_versions()

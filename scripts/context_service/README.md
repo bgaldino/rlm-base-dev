@@ -460,7 +460,7 @@ Two op-specific guards, both **live-verified** on v67.0:
 > contexts; you reach for these to reproduce and verify what those engines see.
 >
 > All are **verify-live (262 / v67.0, gate caveats below)** and not wired into
-> any CCI flow. Endpoint paths and the create/query-record/persist/query-tags-leaner body
+> any CCI flow; the schema cache clear was run live on 264. Endpoint paths and the create/query-record/persist/query-tags-leaner body
 > shapes are confirmed against the public REST references; the two PATCH bodies
 > (`attributes`, `write-through-tags`) are best-effort — re-verify
 > on a live org. Full narrative in

@@ -54,8 +54,8 @@ def main(argv=None) -> int:
     mode.add_argument("--context-id",
                       help="Evict this runtime instance (DELETE /connect/contexts/{id}).")
     mode.add_argument("--clear-schema-cache", action="store_true",
-                      help="Clear the cached runtime schema for a definition "
-                           "(requires --developer-name).")
+                      help="Clear the cached runtime schema of a definition's mappings "
+                           "(requires --developer-name; see --mapping-names).")
     parser.add_argument("--developer-name",
                         help="Definition developerName for --clear-schema-cache "
                              "(the contextDefinitionDevlName query param).")
@@ -87,7 +87,8 @@ def main(argv=None) -> int:
                 context_definition_name=args.developer_name,
                 mapping_names=args.mapping_names,
             )
-            done = f"runtime schema cache for '{args.developer_name}'"
+            scope = ", ".join(args.mapping_names or []) or "default mapping"
+            done = f"runtime schema cache for '{args.developer_name}' ({scope})"
         else:
             eprint(CONTEXT_ID_SCOPE_NOTE)
             result = client.delete_instance(args.context_id)

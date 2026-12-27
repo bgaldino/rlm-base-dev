@@ -461,9 +461,9 @@ tracked in [`followups.md`](followups.md) → *Billing & invoicing*.
   `[0].errors[0]` = `REQUIRED_FIELD_MISSING` "Select an account."
 
 ### 4. Activate Order — ✅ VERIFIED LIVE (mechanism corrected)
-- **The Postman `POST .../connect/revenue-management/orders/actions/activate`
-  endpoint returns `NOT_FOUND`** (v67.0 on this org, v68.0 on a 264 scratch org) — it is NOT the activation route
-  here. (Also confirmed `connect/revenue-management` namespace is not resolvable.)
+- **The `POST .../connect/revenue-management/orders/actions/activate` of older Postman
+  collections returns `NOT_FOUND`** (v67.0 on this org, v68.0 on a 264 scratch org) — it is NOT the activation route
+  here. (The v67.0 run could not resolve the `connect/revenue-management` namespace either.)
 - **Working mechanism:** plain sObject update —
   `PATCH /services/data/v68.0/sobjects/Order/<id>` body `{ "Status": "Activated" }`.
   `Order.Status` picklist is just `["Draft","Activated"]`. This matches how the
