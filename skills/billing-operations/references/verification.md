@@ -195,7 +195,8 @@ category and primary record replaces it, so an old row doesn't prove the order i
 [Dev guide: sforce-api-objects-revenuetransactionerrorlog].
 
 The log misses orders that were skipped without an error, such as one that never met the flow's entry conditions
-([billing-setup](../../billing-setup/references/order-to-billing-flow-entry-conditions.md)). So also look for activated orders with no schedule or asset, by comparing
+([billing-setup](../../billing-setup/references/order-to-billing-flow-entry-conditions.md)), and a large deal whose asset request failed
+([build guide](../../../docs/guides/prepare-rlm-org-build-guide.md)). So also look for activated orders with no schedule or asset, by comparing
 lists: the ids of activated orders, the `ReferenceEntityId` values on `BillingSchedule`, and the `ReferenceEntityItemId` values (order products) on `AssetActionSource`. Don't rely
 on a `NOT IN` subquery over either lookup: both can point to several objects. A semi-join that filters on such a lookup is known to match nothing without an
 error ([usage and billing errors](../../troubleshooting/references/usage-and-billing-errors.md)), and the `NOT IN` form was not tried [inferred]. A line on a do-not-bill treatment is expected to have no schedule.
