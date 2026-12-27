@@ -376,7 +376,7 @@
         <storeOutputAutomatically>true</storeOutputAutomatically>
     </recordCreates>
     <recordUpdates>
-        <description>Gives the contract the quote&apos;s name, a 12-month term and the billing and shipping address of its own account. Each address field comes from a formula, which keeps what the contract has where the account has no value.</description>
+        <description>Gives the contract the quote&apos;s name and the billing and shipping address of its own account. Each address field comes from a formula, which keeps what the contract has where the account has no value.</description>
         <name>Update_Contract_Fields</name>
         <label>Update Contract Fields</label>
         <locationX>0</locationX>
@@ -415,12 +415,6 @@
             <field>BillingStreet</field>
             <value>
                 <elementReference>ContractBillingStreet</elementReference>
-            </value>
-        </inputAssignments>
-        <inputAssignments>
-            <field>ContractTerm</field>
-            <value>
-                <numberValue>12.0</numberValue>
             </value>
         </inputAssignments>
         <inputAssignments>

@@ -48,6 +48,7 @@ is spread over the months: 2 buckets are 1, 1, 0.
    **Save** appear below the lines. Choose it.
    **Expect** a net unit price of 900 and a total of 1,800.
 3. Choose **Create Sales Agreement**, keep **Schedule Count** at 12, tick **Create Pricing Contract**, then choose **Next**.
+   **Expect** a line under the tick box: every contract price ends with the sales agreement at the latest.
 4. On the screen about contract prices, select **Net Unit Price**, choose **Create**, and **Create** again.
 
 **Expect** an agreement of 1,800 and a draft contract that names the agreement and holds one price: Extended Warranty at
@@ -55,6 +56,13 @@ is spread over the months: 2 buckets are 1, 1, 0.
 
 > **Do not close the dialog on the contract prices screen.** Doing so left a draft agreement with no products behind
 > [Measured: 2026-12-26, 264, ent-mfg harness build, once]. Delete it if that happens.
+
+> **If the first screen refuses the dates,** no agreement and no contract has been saved. A pricing contract starts on the
+> current day in UTC (GMT), or on the first start date of a quote line if that is earlier. The agreement must start on that
+> day or before it, and must not end before a quote line starts. A line without a start date counts as starting on the
+> current day. The rules are the same whichever price option you choose on the next screen, **None** included.
+> The screen offers your own current day as **Start Date**. It refuses that date if a quote line started earlier, for example
+> the day before, or if it is not yet that day in UTC. Enter the date that the message names.
 
 **A quote can make one pricing contract.** A second time, the agreement is made and its contract is not; the screen says so.
 
@@ -67,8 +75,20 @@ is spread over the months: 2 buckets are 1, 1, 0.
 **Expect** the status Activated. The activation also refreshes the pricing tables, which took under a minute. Until they are
 refreshed, a quote from the contract gets the list price.
 
-> **Keep the 12 months.** The warranty's price runs for a year. With a shorter agreement the contract cannot be activated:
-> it may not end after its agreement, nor before its prices.
+> **If the term or the activation is refused, clear the term and activate.** A contract with a term may not end after its
+> agreement, nor before its prices. A term is in whole months from the contract's start, so sometimes none fits: on a weekly
+> agreement, on a one-time agreement that does not end on a whole month, or when the contract starts later than the
+> agreement. A contract without a term can be activated with the **Activate** button, but not from the status path, which asks
+> for a term. It has no end date, and the
+> [price contract document](manufacturing-documents-runbook.md#price-contract) prints none. Clear the term in the Revenue
+> Cloud app: the platform's own contract page, which the Sales app shows, does not save an empty term
+> [Measured: 2026-12-27, 264, ent-mfg scratch].
+
+> **A price made this way ends with the sales agreement at the latest.** A price that would run longer, or has no end, ends on the
+> agreement's last day: a one-time or evergreen price, or a three-year term on a 12-month agreement. The quote line keeps
+> its own term. An agreement that you make from an existing contract does not change the prices of that contract. **Create
+> Sales Agreement** ends the prices once, when it makes the contract. It does not change them when the agreement's end changes
+> later, and it does not check a price that you add later.
 
 ### Quote from the contract
 
