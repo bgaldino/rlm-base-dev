@@ -574,9 +574,9 @@ these conditions; rerun the amendment and cancel checks there.
 - The repo's activation flow, `RLM_Submit_Order_on_Activation`, submits the order, then asks for its assets, in one transaction. An error path on the
   asset request keeps the submit when that request fails; a flow without one loses both. The caught failure is not retried by the flow and leaves no error
   record of its own: the assets of assetizable lines then come from fulfillment, when the plan completes, so an order whose steps wait for a person has none until
-  then. If that request fails too, `OrchestrationSbmsStatus` reads `AssetizationFailed`: correct the cause and call `createOrUpdateAssetFromOrder` [Help:
+  then [inferred: a failed request was measured only on orders that complete at once]. If that request fails too, `OrchestrationSbmsStatus` reads `AssetizationFailed`: correct the cause and call `createOrUpdateAssetFromOrder` [Help:
   ind.dro_retry_assetization_for_an_order]. When no line is assetizable, that status shows for a second or two and nothing needs correcting (see below). A run that ends in an unhandled error is run again by the platform, with the
-  version active then: three more runs were seen, about 15, 31 and 61 minutes after the failure before each. So deploying the error path also cured two orders stranded earlier, at their next run.
+  version active then: three more runs were seen, about 15, 31 and 61 minutes after the failure before each; whether more follow is not known. So deploying the error path also cured two orders stranded earlier, at their next run.
   An order submitted by hand before such a run is refused at each later one ("Order Already Submitted") and gets a fulfillment request with status Rejected; an
   order that had already completed stayed Completed. [Measured: 2026-12-27, 264, default scratch build]
   With `large_stx` on, a large deal is not submitted, and its asset request has no error path [Repo: `unpackaged/post_large_stx/flows/`].
