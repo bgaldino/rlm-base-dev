@@ -189,7 +189,7 @@ trap finish EXIT
 # signal to the script alone would otherwise end it at once, and the revert would
 # change files under a build that is still running. Every signal becomes the
 # Ctrl-C the harness stops cleanly on, sent to its whole group as a terminal would.
-# Only the first one is sent: a second would cut short the running step's cleanup.
+# Only the first one is sent: the harness needs no more, and holds later ones back while it stops.
 harness_pid=""
 stopping=false
 interrupt_harness() {

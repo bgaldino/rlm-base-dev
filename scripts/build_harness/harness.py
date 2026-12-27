@@ -40,7 +40,7 @@ from scripts.build_harness.harness.config import (
     load_scenarios as extract_scenarios,
     select_scenarios,
 )
-from scripts.build_harness.harness.execution import make_run_id
+from scripts.build_harness.harness.execution import make_run_id, raise_on_stop_signals
 from scripts.build_harness.harness.io import (
     ensure_dir,
     load_json,
@@ -519,4 +519,5 @@ def main(argv: Optional[Iterable[str]] = None) -> int:
 
 
 if __name__ == "__main__":
+    raise_on_stop_signals()
     sys.exit(main())

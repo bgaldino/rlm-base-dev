@@ -58,7 +58,7 @@ Do **not** use this skill when:
 - **DO NOT** bypass the TUI/CLI materialized `cci_project` path when validating runtime flag overrides.
 - **DO NOT** edit generated per-scenario `.harness/**/cci_project/cumulusci.yml` as source of truth; edit repo-root `cumulusci.yml` or scenario config instead.
 - **DO NOT** start a harness or TUI build from a git worktree. CCI resolves past it to the enclosing checkout, or finds no project at all (see **Where to run a build**).
-- **DO NOT** kill a run while an SFDMU load is in progress; it can leave the org's access token in a tracked `export.json` (see **Stopping a run**).
+- **DO NOT** stop a run with `kill -9`; it can leave the org's access token in a tracked `export.json` (see **Stopping a run**).
 
 ---
 
@@ -204,10 +204,10 @@ the wrapper does not start and you need the manual launch.
 
 ### Stopping a run
 
-An SFDMU load (`tasks/rlm_sfdmu.py`) writes the target org's access token into the plan's tracked `export.json` and restores the file when the load finishes. A process killed mid-load [never restores it](references/run-artifacts-and-flakes.md#remove-a-leaked-token-from-a-file-you-edited).
+An SFDMU load (`tasks/rlm_sfdmu.py`) writes the target org's access token into the plan's tracked `export.json` and restores the file when the load ends or is interrupted. A load that is killed [never restores it](references/run-artifacts-and-flakes.md#remove-a-leaked-token-from-a-file-you-edited).
 
-- Don't stop a run during an SFDMU load. Let it finish, or stop before it starts.
-- Stop it with Ctrl-C, not `kill`: `kill` ends the harness at once; Ctrl-C waits up to a minute for the running command to clean up.
+- Stop it with Ctrl-C, a plain `kill`, or `Stop Build` or `Exit` in the TUI, and wait until it ends. The running command gets 30 seconds to clean up, then it is killed.
+- Never use `kill -9`: the load then runs on alone.
 - After any interrupted run, check the checkout the build ran from, before committing anything:
 
   ```bash

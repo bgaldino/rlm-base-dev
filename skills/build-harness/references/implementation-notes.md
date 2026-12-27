@@ -64,16 +64,32 @@ exported win, and one invalid line rejects the whole file with a warning.
 
 `prepare_scenario_project_root` creates a temporary `cci_project/` under a run-scoped directory (CLI scenario run dirs, or TUI workspace dirs under `.harness/tui-runs/`). It symlinks most repo entries, copies `scripts/` and `robot/`, and writes a generated `cumulusci.yml` with scenario/effective flags. The `robot/` copy leaves out the repo's `robot/rlm-base/results/` and links that path to `robot_results/` beside `cci_project/`, so Robot logs are private to the run and outlive `cci_project/` cleanup and the clean rebuild on resume. The CLI keeps `robot_results/` in the scenario run dir. The TUI (`tui/runner.py::_remove_workspace_dir`) discards it after a successful build; after a failed or cancelled build that wrote Robot output it keeps `.harness/tui-runs/tui-workspace-<UTC stamp>-<alias>-<suffix>/robot_results/`. Nothing prunes those folders. A Robot wrapper's error names `.../cci_project/robot/rlm-base/results/<suite>_<timestamp>/log.html`; the TUI deletes `cci_project/`, so open the same folder under the sibling `robot_results/` instead. The cleanup guard refuses to delete paths not named `cci_project`.
 
+## Stopping a command
+
+`run_command_stream` starts every command in a session, and so a process group, of its own. A Ctrl-C in the
+terminal then reaches the harness alone, and `_stop_command` passes it on: one SIGINT to the whole group, up to
+30 seconds for the command to end, 2 more for what it started, then SIGKILL to the group. Keep three things:
+
+- **SIGINT, not SIGTERM.** Python runs a task's `finally` blocks on SIGINT only. An SFDMU load puts back the `export.json`
+  that holds the org's token in one.
+- **One signal, to the group.** `cci` alone would leave `sf` and its workers running. A second SIGINT could cut
+  the cleanup short, so the harness holds further ones back while it waits (`interrupts_held`).
+- **Every way out ends in `_stop_command`.** `raise_on_stop_signals` turns SIGTERM and SIGHUP into the
+  KeyboardInterrupt that Ctrl-C raises, except a SIGHUP that `nohup` ignores. The TUI's build runs in a daemon
+  thread that would end with the process, so `tui/__main__.py` stops it and waits, however the app ended.
+
+`kill -9` of the harness cannot be handled: the command runs on.
+
 ## Tests to extend
 
 - `tests/build_harness/test_io.py` - JSON/JSONL/time/directory helpers
 - `tests/build_harness/test_failure.py` - failure signature classification
 - `tests/build_harness/test_config.py` - flags, aliases, safe `when:`, project materialization, cleanup guard
-- `tests/build_harness/test_execution.py` - subprocess streaming, cancellation, org existence checks, and the project-flag check
+- `tests/build_harness/test_execution.py` - subprocess streaming, stopping a command and its process group, org existence checks, and the project-flag check
 - `tests/build_harness/test_provenance.py` - stamp parsing and provenance extraction
 - `tests/build_harness/test_reporting.py` - report composition and analysis artifact generation
 - `tests/build_harness/test_scenario_runner.py` - policy recommendations and scenario orchestration behavior
-- `tests/build_harness/test_tui_app.py` - TUI pure helpers and app-level behavior
+- `tests/build_harness/test_tui_app.py` - TUI pure helpers, app-level behavior, and leaving the TUI during a build
 - `tests/build_harness/test_tui_launcher.py` - `tui-cci` launcher behavior
 - `tests/build_harness/test_tui_runner.py` - TUI build runner wiring and flag-group parser behavior
 - `tests/build_harness/test_harness_cli.py` - run/resume/report/prune/profiles CLI guardrails and path safety

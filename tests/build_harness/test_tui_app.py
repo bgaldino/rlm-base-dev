@@ -2,9 +2,17 @@
 
 from __future__ import annotations
 
+import asyncio
+import os
+import signal
 import sys
-from threading import Event
+import time
+from threading import Event, Thread, Timer
 
+import pytest
+from textual.widgets import Button, Static
+
+from scripts.build_harness.tui import __main__ as entry
 from scripts.build_harness.tui import app, runner
 from scripts.build_harness.tui.state import BuildConfig
 
@@ -75,3 +83,81 @@ def test_stop_and_exit_deletes_only_orgs_created_in_run(monkeypatch) -> None:
     assert any("Skipping delete" in message for message in notices)
     assert exits == [True]
 
+
+def _building(manager: app.BuildManagerApp, *, cleanup_seconds: float, created_org: bool = False) -> list[str]:
+    """Give the app a running build whose step takes a moment to clean up. Returns what happened, in order."""
+    happened: list[str] = []
+    manager._active_org_alias = "demo"
+
+    def run() -> None:
+        manager._stop_event.wait(30)
+        time.sleep(cleanup_seconds)
+        if created_org:
+            manager._event_queue.put(runner.RunEvent(
+                kind=runner.RunEventKind.COMMAND_FINISHED,
+                payload={"phase": "create_org", "step_number": 0, "exit_code": 0}))
+        manager._event_queue.put(runner.RunEvent(kind=runner.RunEventKind.RUN_FAILED, payload={}))
+        happened.append("step cleaned up")
+
+    manager._delete_scratch_org = lambda alias: happened.append(f"deleted {alias}")
+    manager._runner_thread = Thread(target=run, daemon=True)
+    manager._runner_thread.start()
+    return happened
+
+
+@pytest.mark.parametrize("button, deleted", [("keep-exit-button", []), ("delete-exit-button", ["deleted demo"])])
+def test_leaving_a_running_build_waits_for_its_step_and_then_obeys_the_choice(button, deleted) -> None:
+    """The step still cleans up, and is still using the org, after the stop. A failure must not delete a kept org."""
+    async def scenario() -> tuple[list[str], str, bool]:
+        manager = app.BuildManagerApp()
+        async with manager.run_test() as pilot:
+            happened = _building(manager, cleanup_seconds=1.0, created_org=True)
+            manager.action_safe_exit()
+            await pilot.pause()
+            await pilot.click(f"#{button}")
+            await pilot.pause()
+            assert happened == []
+            message = str(manager.screen.query_one("#exit-confirm-message", Static).render())
+            disabled = all(item.disabled for item in manager.screen.query(Button))
+            while manager.is_running and time.monotonic() < deadline:
+                await asyncio.sleep(0.05)
+        return happened, message, disabled
+
+    deadline = time.monotonic() + 20
+    happened, message, disabled = asyncio.run(scenario())
+    assert happened == ["step cleaned up", *deleted]
+    assert "Stopping the running step" in message
+    assert disabled
+
+
+@pytest.mark.parametrize("stop", ["quit", signal.SIGTERM, signal.SIGHUP])
+def test_the_program_does_not_end_before_the_running_step_has(monkeypatch, capsys, stop) -> None:
+    """Ctrl+Q, a kill or a closed terminal: the build is a daemon thread and would end with the program."""
+    ran: list[list[str]] = []
+
+    def run(manager: app.BuildManagerApp) -> None:
+        async def scenario() -> None:
+            async with manager.run_test() as pilot:
+                ran.append(_building(manager, cleanup_seconds=1.0))
+                if stop == "quit":
+                    await pilot.press("ctrl+q")
+                else:
+                    os.kill(os.getpid(), stop)
+                end = time.monotonic() + 20
+                while manager.is_running and time.monotonic() < end:
+                    await asyncio.sleep(0.05)
+                assert not manager.is_running
+
+        asyncio.run(scenario())
+        Timer(0.3, os.kill, [os.getpid(), signal.SIGTERM]).start()  # an impatient second one, during the wait
+
+    monkeypatch.setattr(app.BuildManagerApp, "run", run)
+    stops = (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)
+    previous = {number: signal.signal(number, signal.SIG_DFL) for number in stops}
+    try:
+        assert entry.main() == 0
+    finally:
+        for number, handler in previous.items():
+            signal.signal(number, handler)
+    assert ran == [["step cleaned up"]]
+    assert "Stopping the running step" in capsys.readouterr().err

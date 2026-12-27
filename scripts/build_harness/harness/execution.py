@@ -2,10 +2,12 @@ from __future__ import annotations
 
 import datetime as dt
 import json
+import os
 import re
 import signal
 import subprocess
 import sys
+import threading
 import time
 from collections import deque
 from contextlib import contextmanager
@@ -13,7 +15,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from queue import Empty, Queue
 from threading import Event, Thread
-from typing import Any, Callable, Dict, Iterator, Optional, Sequence, Set, Tuple
+from typing import Any, Callable, Dict, Iterator, List, Optional, Sequence, Set, Tuple
 
 from scripts.build_harness.harness.failure import classify_signature, infer_failure_signature
 from scripts.build_harness.harness.io import now_utc
@@ -27,54 +29,94 @@ def make_run_id() -> str:
     return f"run-{stamp}"
 
 
-# How long an interrupted command gets to clean up after itself before the next, harder signal.
+# How long a stopped command gets to clean up after itself before its process group is killed.
 INTERRUPT_GRACE_SECONDS = 30.0
-# How long an output error waits for an interrupt that is already on its way (see below).
-OUTPUT_ERROR_GRACE_SECONDS = 2.0
+# How long the processes it started get to follow it, once it is gone, before they are killed.
+GROUP_EXIT_GRACE_SECONDS = 2.0
+# How long to wait for a killed command. Only a process stuck in the kernel takes longer.
+KILL_WAIT_SECONDS = 5.0
+
+_STOP_SIGNALS = (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)
+
+
+def raise_on_stop_signals() -> None:
+    """Make a ``kill`` and a closing terminal raise KeyboardInterrupt, as Ctrl-C does.
+
+    By default they end Python at once, and the running command would go on alone: a data load
+    would keep the org's token in a tracked export.json. For a program's own start-up only: it
+    changes the handlers of the whole process.
+
+    SIGINT is set too, because a shell without job control starts ``command &`` with it ignored, and
+    the commands of the build would inherit that and never hear a stop. An ignored SIGHUP is
+    ``nohup``, which asks for the build to outlive the terminal, so it stays.
+    """
+    for stop_signal in _STOP_SIGNALS:
+        if stop_signal != signal.SIGHUP or signal.getsignal(stop_signal) != signal.SIG_IGN:
+            signal.signal(stop_signal, signal.default_int_handler)
 
 
 @contextmanager
-def _stop_command_before_leaving(process: "subprocess.Popen[str]") -> Iterator[None]:
-    """Wait for the command to finish its own cleanup, then re-raise.
+def interrupts_held() -> Iterator[List[int]]:
+    """Collect the signals that would interrupt the block, instead of letting them raise in it.
 
-    Leaving at once would remove the workspace, and tell the caller the build is over, while
-    a step is still restoring files in the checkout (an SFDMU load puts back the export.json
-    that holds the org's token).
-
-    A terminal's Ctrl-C reaches the command as well as the harness, and a second signal could cut
-    its cleanup short, so on an interrupt the command first gets a grace period undisturbed. An
-    interrupt sent to the harness alone (``kill -INT <pid>``) looks the same from here, so the
-    command hears of that one only after the grace period; it then gets a second one before it is
-    killed.
-
-    Any other error, such as a failed print to a closed terminal, says nothing to the command, so
-    it is interrupted soon. Not at once: when a terminal closes, the wrapper script's interrupt to
-    both of them is often a moment behind the failed print, and it counts as the one interrupt.
-
-    Only the command itself is signalled and waited for. A process it started can outlive it.
+    Only Python handlers are replaced, and only the main thread has them, so elsewhere this does nothing.
     """
+    held: List[int] = []
+    previous: Dict[int, Any] = {}
     try:
-        yield
-    except BaseException as error:
-        interrupted = isinstance(error, KeyboardInterrupt)
-        told = False  # Whether this function has interrupted the command.
-        deadline = time.monotonic() + (INTERRUPT_GRACE_SECONDS if interrupted else OUTPUT_ERROR_GRACE_SECONDS)
-        while process.poll() is None:
-            try:
-                process.wait(timeout=max(0.0, deadline - time.monotonic()))
-            except subprocess.TimeoutExpired:
-                if told:
-                    process.kill()
-                else:
-                    process.send_signal(signal.SIGINT)
-                    told = True
-                deadline = time.monotonic() + INTERRUPT_GRACE_SECONDS
-            except KeyboardInterrupt:
-                # A second Ctrl-C does not cut the wait short.
-                if not (interrupted or told):
-                    interrupted = True
-                    deadline = time.monotonic() + INTERRUPT_GRACE_SECONDS
-        raise
+        if threading.current_thread() is threading.main_thread():
+            for stop_signal in _STOP_SIGNALS:
+                handler = signal.getsignal(stop_signal)
+                if callable(handler):
+                    previous[stop_signal] = handler
+                    signal.signal(stop_signal, lambda number, _frame: held.append(number))
+        yield held
+    finally:
+        for stop_signal, handler in previous.items():
+            signal.signal(stop_signal, handler)
+
+
+def _signal_group(process: "subprocess.Popen[str]", number: int) -> bool:
+    """Signal the command's process group. False when no process in it is left to signal."""
+    try:
+        os.killpg(process.pid, number)
+    except (ProcessLookupError, PermissionError):  # macOS: PermissionError when only zombies are left
+        return False
+    return True
+
+
+def _stop_command(process: "subprocess.Popen[str]") -> None:
+    """Interrupt the command and everything it started once, then kill what does not stop.
+
+    Returns when the command has cleaned up. Leaving earlier would remove the workspace, and tell
+    the caller the build is over, while a step is still restoring files in the checkout (an SFDMU
+    load puts back the export.json that holds the org's token). It has to be SIGINT: Python raises
+    KeyboardInterrupt for it and runs its ``finally`` blocks, while SIGTERM ends it at once.
+
+    The command runs in a process group of its own (see run_command_stream), so nothing but this
+    function signals it. It hears one interrupt, whoever stopped the harness and however often: a
+    second one could cut its cleanup short.
+    """
+    while True:
+        try:
+            with interrupts_held():
+                _signal_group(process, signal.SIGINT)
+                try:
+                    process.wait(timeout=INTERRUPT_GRACE_SECONDS)
+                    deadline = time.monotonic() + GROUP_EXIT_GRACE_SECONDS
+                    while _signal_group(process, 0) and time.monotonic() < deadline:
+                        time.sleep(0.05)
+                except subprocess.TimeoutExpired:
+                    pass
+                _signal_group(process, signal.SIGKILL)
+                try:
+                    process.wait(timeout=KILL_WAIT_SECONDS)
+                except subprocess.TimeoutExpired:
+                    pass
+            return
+        except KeyboardInterrupt:
+            # It came before the signals were held or after they were released, so nothing was cut short.
+            continue
 
 
 _PASSWORD_REDACTED = "<redacted>"
@@ -125,51 +167,56 @@ def run_command_stream(
     started = time.monotonic()
     tail = deque(maxlen=250)
     command_list = list(command)
-
-    try:
-        process = subprocess.Popen(
-            command_list,
-            cwd=str(cwd),
-            stdout=subprocess.PIPE,
-            stderr=subprocess.STDOUT,
-            text=True,
-            bufsize=1,
-        )
-    except FileNotFoundError:
-        signature = f"Command not found: {command_list[0]}"
-        if on_line is not None:
-            on_line(signature)
-        return {
-            "duration_seconds": 0.0,
-            "exit_code": 127,
-            "failure_signature": signature,
-            "tail": [],
-        }
-
-    assert process.stdout is not None
     line_queue: "Queue[str]" = Queue()
     reader_done = Event()
     force_detached = False
-    last_output_at = time.monotonic()
+    stopped = False
+    process: "Optional[subprocess.Popen[str]]" = None
 
-    def _read_stdout() -> None:
+    def _read_stdout(stdout: Any) -> None:
         redact = _OrgPasswordRedactor()
         try:
-            for raw_line in process.stdout:
+            for raw_line in stdout:
                 line_queue.put(redact(raw_line.rstrip("\n")))
         finally:
             reader_done.set()
 
-    reader = Thread(target=_read_stdout, daemon=True)
-    reader.start()
+    try:
+        # Held, so that an interrupt cannot come between the start and the moment `process` is known.
+        with interrupts_held() as held:
+            try:
+                process = subprocess.Popen(
+                    command_list,
+                    cwd=str(cwd),
+                    # The command cannot read the terminal from a session of its own, so a prompt
+                    # gets an end of file instead of waiting for an answer nobody can give.
+                    stdin=subprocess.DEVNULL,
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.STDOUT,
+                    text=True,
+                    bufsize=1,
+                    # A process group of its own: a stop then reaches the harness alone, which passes
+                    # it on once, to everything the command started (see _stop_command).
+                    start_new_session=True,
+                )
+            except FileNotFoundError:
+                signature = f"Command not found: {command_list[0]}"
+                if on_line is not None:
+                    on_line(signature)
+                if held:
+                    raise KeyboardInterrupt
+                return {
+                    "duration_seconds": 0.0,
+                    "exit_code": 127,
+                    "failure_signature": signature,
+                    "tail": [],
+                }
+            assert process.stdout is not None
+            Thread(target=_read_stdout, args=(process.stdout,), daemon=True).start()
+        if held:
+            raise KeyboardInterrupt
+        last_output_at = time.monotonic()
 
-    # Grace period to wait after SIGTERM before escalating to SIGKILL, so a
-    # subprocess that ignores (or is slow to honor) SIGTERM cannot wedge the loop.
-    terminate_grace_seconds = 10.0
-    terminate_requested_at: Optional[float] = None
-    killed = False
-
-    with _stop_command_before_leaving(process):
         while True:
             drained_any = False
             try:
@@ -183,14 +230,9 @@ def run_command_stream(
             except Empty:
                 pass
 
-            if stop_event is not None and stop_event.is_set() and process.poll() is None:
-                now = time.monotonic()
-                if terminate_requested_at is None:
-                    process.terminate()
-                    terminate_requested_at = now
-                elif not killed and now - terminate_requested_at > terminate_grace_seconds:
-                    process.kill()
-                    killed = True
+            if stop_event is not None and stop_event.is_set() and not stopped and process.poll() is None:
+                _stop_command(process)
+                stopped = True
 
             if process.poll() is not None:
                 if reader_done.is_set():
@@ -205,6 +247,10 @@ def run_command_stream(
                         pass
                     break
             time.sleep(0.05)
+    except BaseException:
+        if process is not None:
+            _stop_command(process)
+        raise
 
     try:
         process.wait(timeout=30)

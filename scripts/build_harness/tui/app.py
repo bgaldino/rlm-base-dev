@@ -2,14 +2,18 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import queue
 import re
 import secrets
+import signal
 import subprocess
+import sys
 import threading
 import time
 import traceback
+from contextlib import suppress
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, Iterable, List, Optional
@@ -21,6 +25,7 @@ from textual.screen import Screen
 from textual.widgets import Button, DataTable, Footer, Header, Input, Label, RichLog, Static
 
 from scripts.build_harness.harness.config import compose_flags
+from scripts.build_harness.harness.execution import INTERRUPT_GRACE_SECONDS, interrupts_held
 from scripts.build_harness.harness.io import now_utc
 from scripts.build_harness.tui.runner import ROOT as REPO_ROOT
 from scripts.build_harness.tui.runner import load_tui_config, run_build
@@ -32,6 +37,10 @@ LOCAL_SETTINGS_FILE = Path(__file__).with_name("settings.local.json")
 COMPACT_LAYOUT_WIDTH = 120
 TUI_RUNS_ROOT = REPO_ROOT / ".harness" / "tui-runs"
 CCI_UI_COMMAND_TIMEOUT_SECONDS = 60
+STOPPING_MESSAGE = (
+    "Stopping the running step so that it can clean up. This ends when it is done, "
+    f"usually within a few seconds, at most about {INTERRUPT_GRACE_SECONDS:.0f} seconds."
+)
 
 
 def _path_safe_alias_fragment(alias: str) -> str:
@@ -771,12 +780,11 @@ class ExitConfirmScreen(Screen[None]):
         if event.button.id == "back-button":
             self.app.pop_screen()
             return
-        if event.button.id == "keep-exit-button":
-            self.app.stop_and_exit(delete_org=False)
-            return
-        if event.button.id == "delete-exit-button":
-            self.app.stop_and_exit(delete_org=True)
-            return
+        if event.button.id in {"keep-exit-button", "delete-exit-button"}:
+            for button in self.query(Button):
+                button.disabled = True
+            self.query_one("#exit-confirm-message", Static).update(STOPPING_MESSAGE)
+            self.app.stop_and_exit(delete_org=event.button.id == "delete-exit-button")
 
 
 class BuildManagerApp(App[None]):
@@ -821,8 +829,15 @@ class BuildManagerApp(App[None]):
         self._active_org_alias: str = ""
         self._org_created_in_run = False
         self._unexpected_runner_exit_reported = False
+        self._exiting = False
 
     def on_mount(self) -> None:
+        # A kill or a closed terminal quits the app, and __main__ then stops the build. An ignored
+        # SIGHUP is nohup, which asks to outlive the terminal.
+        loop = asyncio.get_running_loop()
+        for stop_signal in (signal.SIGTERM, signal.SIGHUP):
+            if signal.getsignal(stop_signal) != signal.SIG_IGN:
+                loop.add_signal_handler(stop_signal, self.exit)
         self.settings = _load_tui_settings()
         default_shape_raw = str(self.settings.get("default_org_shape", "")).strip()
         self.theme_mode = _parse_theme_mode(self.settings)
@@ -950,10 +965,35 @@ class BuildManagerApp(App[None]):
     def is_run_active(self) -> bool:
         return self._runner_thread is not None and self._runner_thread.is_alive()
 
-    def stop_and_exit(self, *, delete_org: bool) -> None:
+    def stop_run_and_wait(self) -> None:
+        """Stop a build that is still running and wait for its step to clean up. For use after the app ended."""
+        if not self.is_run_active():
+            return
         self.request_stop()
-        if self._runner_thread is not None:
-            self._runner_thread.join(timeout=5)
+        with interrupts_held():
+            with suppress(OSError):  # the terminal may be gone
+                print(STOPPING_MESSAGE, file=sys.stderr, flush=True)
+            self._runner_thread.join()
+
+    def stop_and_exit(self, *, delete_org: bool) -> None:
+        """Stop the build, then exit. The app stays responsive while the running step cleans up."""
+        if self._exiting:
+            return
+        self._exiting = True
+        self.request_stop()
+        if not self.is_run_active():
+            self._finish_exit(delete_org=delete_org)
+            return
+
+        def _wait_then_exit() -> None:
+            self._runner_thread.join()
+            with suppress(RuntimeError):  # the app ended in the meantime
+                self.call_from_thread(self._finish_exit, delete_org=delete_org)
+
+        threading.Thread(target=_wait_then_exit, daemon=True).start()
+
+    def _finish_exit(self, *, delete_org: bool) -> None:
+        self._drain_events()  # whether this run created the org may only be known now
         if delete_org and self._active_org_alias and self._org_created_in_run:
             self._delete_scratch_org(self._active_org_alias)
         elif delete_org and self._active_org_alias:
@@ -964,6 +1004,8 @@ class BuildManagerApp(App[None]):
         self.exit()
 
     def action_safe_exit(self) -> None:
+        if self._exiting:
+            return
         if self.is_run_active():
             self.push_screen(ExitConfirmScreen())
             return
@@ -1090,15 +1132,16 @@ class BuildManagerApp(App[None]):
                     RunEventKind.RUN_CANCELLED: "cancelled",
                 }[event.kind]
                 self._finalize_run_logger(status=status, terminal_payload=event.payload)
-                if event.kind == RunEventKind.RUN_FAILED and self._org_created_in_run and self._active_org_alias:
-                    alias = self._active_org_alias
-                    if self.delete_org_on_failure:
-                        self.notify(f"Build failed. Cleaning up scratch org '{alias}'...", severity="warning")
-                        self._delete_scratch_org(alias)
-                    else:
-                        self.notify(f"Build failed. Scratch org '{alias}' preserved for inspection.", severity="warning")
-                self._active_org_alias = ""
-                self._org_created_in_run = False
+                if not self._exiting:  # else the choice made on the exit screen decides about the org
+                    if event.kind == RunEventKind.RUN_FAILED and self._org_created_in_run and self._active_org_alias:
+                        alias = self._active_org_alias
+                        if self.delete_org_on_failure:
+                            self.notify(f"Build failed. Cleaning up scratch org '{alias}'...", severity="warning")
+                            self._delete_scratch_org(alias)
+                        else:
+                            self.notify(f"Build failed. Scratch org '{alias}' preserved for inspection.", severity="warning")
+                    self._active_org_alias = ""
+                    self._org_created_in_run = False
             if self._output_screen is not None:
                 self._output_screen.handle_event(event)
 

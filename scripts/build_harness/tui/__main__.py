@@ -7,6 +7,7 @@ import traceback
 
 def main() -> int:
     try:
+        from scripts.build_harness.harness.execution import raise_on_stop_signals
         from scripts.build_harness.tui.app import BuildManagerApp
     except ModuleNotFoundError as exc:
         if exc.name in {"textual", "yaml"}:
@@ -20,7 +21,14 @@ def main() -> int:
 
     try:
         app = BuildManagerApp()
-        app.run()
+        try:
+            app.run()
+        finally:
+            # However the app ended (Ctrl+Q, a kill, a crash): the build runs in a daemon thread, which
+            # would end with this process and leave the running step on its own. The app's own signal
+            # handlers are gone by now, so without these a second kill would cut the wait short.
+            raise_on_stop_signals()
+            app.stop_run_and_wait()
         return 0
     except Exception:  # pragma: no cover - defensive startup diagnostics
         traceback.print_exc(file=sys.stderr)
