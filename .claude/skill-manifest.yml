@@ -1082,6 +1082,7 @@ foundations:
         - expression-sets
         - pricing-debug
         - pricing-procedures
+        - product-catalog-modeling
         - promotions
         - ramped-quotes
         - toolchain

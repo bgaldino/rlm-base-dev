@@ -1,6 +1,6 @@
 # DocGen, UX, PRM, Constraints, DRO and Quote/Order Errors
 
-Failures in the feature bundles in place, quote-to-order and order API calls, and in asset creation at activation (steps 10, 22, 24, 31). Quick Rules, the step table and the diagnostic commands stay in [SKILL.md](../SKILL.md).
+Failures in the feature bundles, in place, quote-to-order and order API calls, and in asset creation at activation (steps 10, 22, 24, 31). Quick Rules, the step table and the diagnostic commands stay in [SKILL.md](../SKILL.md).
 
 ## DocGen Errors
 
@@ -254,8 +254,9 @@ asset request either: with `submitOrder` alone, an order whose steps wait had no
    If it is empty, see the next entry.
 2. Every line that should have an asset has one. For a new sale:
    `SELECT ReferenceEntityItemId, AssetAction.AssetId FROM AssetActionSource WHERE ReferenceEntityItemId IN (SELECT Id FROM OrderItem WHERE OrderId = '<order>')`.
-   This semi-join does return rows, although the lookup can point to several objects [Measured: 2026-12-27, 264, default scratch build]. Lines of a product that isn't assetizable
-   have none, a ramp's segments can share one asset or have one each
+   This semi-join does return rows, although the lookup can point to several objects [Measured: 2026-12-27, 264, default scratch build]. A standalone product that isn't assetizable has
+   none, and in a bundle the root's setting decides for its components
+   ([when a product becomes an asset](../../product-catalog-modeling/references/selling-models-and-lifecycle.md)); a ramp's segments can share one asset or have one each
    ([shapes](../../ramped-quotes/references/bundle-children-lifecycle.md#assetization-shape)), and a line with detail rows is listed under its
    `OrderItemDetail` Id ([group-continuity.md](../../asset-lifecycle-changes/references/group-continuity.md#finding-an-assets-group)).
 
@@ -269,7 +270,10 @@ Same message on a swap: [cancel-swap-and-linking.md](../../asset-lifecycle-chang
 before it is undone. The order has no `SalesTransactionFulfillReq` and often no `RevenueTransactionErrorLog` row. Seen with an order whose
 only product isn't assetizable. A second asset request sent by hand during the activation did the same in a test copy of the flow [Measured: 2026-12-27, 264, default scratch build].
 
-**Check:** `SELECT Error, CreatedDate FROM FlowInterview WHERE InterviewStatus = 'Error' ORDER BY CreatedDate DESC`.
+**Check:** `SELECT Error, CreatedDate FROM FlowInterview WHERE InterviewStatus = 'Error' AND InterviewLabel LIKE 'RLM Submit Order on Activation%' ORDER BY CreatedDate DESC`,
+near the activation time. Rule out two orders that are not submitted by design, and don't submit those by hand: a large deal on a
+`large_stx` build (`Order.IsLargeDeal` is true), and an order with no `RevenueLifecycleManagement` row in `AppUsageAssignment` [Repo: the
+two versions of the flow].
 
-**Fix:** submit it by hand: `submitOrder` with the order Id, and read `OrchestrationSbmsStatus` until it is `Completed`. Two of two such orders
+**Fix:** submit it by hand: `submitOrder` with the order Id, and read `OrchestrationSbmsStatus` until it is `Completed`, or `Decomposed` while its steps wait for a person. Two of two such orders
 recovered [Measured: 2026-12-27, 264, default scratch build]. Don't send `createOrUpdateAssetFromOrder` while an order is being activated.
