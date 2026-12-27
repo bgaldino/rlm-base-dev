@@ -267,7 +267,7 @@ def _writeback_page(
     if not failed:
         # What a later assembly will read, not the tree it was written from.
         base_root = ET.fromstring(files[source])
-        refreshed, failed = _refresh_entries(entries, base_root, org_root, org_with, logger)
+        refreshed, failed = _refresh_entries(entries, base_root, org_root, org_with, was, logger)
         if not failed:
             failed = _changed_owners(template_root, entries, base_root, refreshed) + _split_regions(
                 template_root, entries, base_root, refreshed)
@@ -305,7 +305,8 @@ def _out_of_place(patch: Dict[str, Any], org_root: ET.Element, root: ET.Element,
 
 
 def _refresh_entries(
-    entries: List[_Entry], base_root: ET.Element, org_root: ET.Element, org_with: List[ET.Element], logger,
+    entries: List[_Entry], base_root: ET.Element, org_root: ET.Element, org_with: List[ET.Element],
+    was: List[ET.Element], logger,
 ) -> Tuple[List[Optional[Dict[str, Any]]], List[str]]:
     """Each patch re-derived from the org (None: dropped), so that ``base_root`` with them gives the
     org's page; and what stands in the way when there is no such patch."""
@@ -316,7 +317,7 @@ def _refresh_entries(
     for n, entry in enumerate(entries):
         always_there = {name for e, new in zip(entries, refreshed) if new and needs[e.feature] <= needs[entry.feature]
                         for name, _ in patch_items(new)}
-        page = PagePair(base_root, org_with[n], frozenset(template_names | always_there), state)
+        page = PagePair(base_root, org_with[n], frozenset(template_names | always_there), was[n])
         new = refresh_patch(copy.deepcopy(entry.patch), page)
         try:
             with_it, said = _with_patch(state, new)
@@ -424,6 +425,9 @@ def _warn_about_inactive_patches(
                 said.append(notes.messages + [twice for twice in repeated(page) if twice not in repeated(root)])
                 on_page, without = ({(value, child_text(ci, "componentName")) for value, _, ci in listed(r)} for r in (page, root))
                 placed.append(on_page - without)
+        except UxError as error:
+            ctx.logger.warning(f"    the {path.parent.name} patch of {fname}, whose flag is off here, would stop assembly: {error}")
+            continue
         except Exception as error:  # any mistake in the file: assembly with the flag stops on it, this page does not need it
             ctx.logger.warning(f"    the {path.parent.name} patch of {fname}, whose flag is off here, cannot be read: {error!r}")
             continue

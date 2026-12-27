@@ -60,11 +60,12 @@ class PagePair(NamedTuple):
     """A page's regenerated template, and the org page with the patch on it but none of the later ones.
     ``neighbors`` names the items a patch may be placed beside: those of the template and of the
     earlier patches that every build with this one has. Another's can be missing in a build.
-    ``before`` is the page that the patch is applied to: the template with the earlier patches."""
+    ``was`` is the page that the patch was applied to before the org's edits. An entry for what that
+    page had already follows the org only if it said the same: then every patch that names it does."""
     base_root: ET.Element
     org_root: ET.Element
     neighbors: FrozenSet[str] = frozenset()
-    before: Optional[ET.Element] = None
+    was: Optional[ET.Element] = None
 
 
 class PatchOp(NamedTuple):
@@ -212,9 +213,12 @@ def _check_settings(entry: Any, *keys: str) -> None:
                       f"with each of the three in quotes: {entry}")
 
 
-def _not_applied(entry: Any) -> str:
-    """The settings of an entry whose button or field the page has already, for a warning; empty without any."""
-    return " and ".join(key for key in ("uiBehavior", "visibility") if isinstance(entry, dict) and entry.get(key))
+def _check_same(patch_type: str, entry: Any, on_page: List[Any]) -> None:
+    """Refuse an entry with settings for a button or field that the page has already with others: they would not
+    be applied. ``on_page`` is the entry as each one on the page would have it."""
+    if isinstance(entry, dict) and (entry.get("visibility") or entry.get("uiBehavior")) and entry not in on_page:
+        raise UxError(f"{patch_type}: the page has '{entry['name']}' already, with other settings than {entry}. "
+                      "They belong in the template or the patch that adds it")
 
 
 def _append_visibility_rule(item: ET.Element, criteria: List[Dict[str, Any]]) -> None:
@@ -245,22 +249,22 @@ def _apply_insert_action(root: ET.Element, patch: Patch, logger) -> None:
         _check_settings(action)
     for vlist in value_lists(root, "actionNames"):
         children = list(vlist)
-        existing = {item_value(item) for item in children}
+        existing = {item_value(item): item for item in children}
         for i, item in enumerate(children):
             if item_value(item) != anchor:
                 continue
             offset = 0
             for action in actions:
                 name = _action_name(action)
-                if name in existing and _not_applied(action):
-                    logger.warning(f"insert_action: the page has '{name}' already, without the {_not_applied(action)} of this entry")
+                if name in existing:
+                    _check_same("insert_action", action, [_action_entry(action, existing[name])])
                 if not name or name in existing:
                     continue  # missing name or already present, skip
                 new_item = make_value_item(name)
                 if isinstance(action, dict):
                     _append_visibility_rule(new_item, action.get("visibility", []))
                 vlist.insert(i + 1 + offset, new_item)
-                existing.add(name)
+                existing[name] = new_item
                 offset += 1
             return
     logger.warning(f"insert_action anchor '{anchor}' not found in flexipage")
@@ -345,12 +349,23 @@ def _org_visibility(item: ET.Element) -> List[Dict[str, Any]]:
     return criteria
 
 
+def _action_entry(action: Any, item: ET.Element) -> Any:
+    """The ``actions`` entry for ``item``, the button as a page has it: ``action`` itself when that says the same."""
+    criteria = _org_visibility(item)
+    old = action if isinstance(action, dict) else {"name": action}
+    if [_criteria_key(c) for c in criteria] == [_criteria_key(c) for c in old.get("visibility", [])]:
+        return action
+    return {**old, "visibility": criteria} if criteria else old["name"]
+
+
 def refresh_insert_action(patch: Patch, page: PagePair) -> Optional[Patch]:
     """Keep the patch actions still present in the org, with the org's visibility
     criteria. An entry stays a bare name until the org gives it criteria."""
     actions = patch.get("actions", [])
     anchor = patch.get("after")
     names = {_action_name(a) for a in actions}
+    was_list = _insert_action_list(page.was, anchor, ())[0] if page.was is not None else None
+    had = {item_value(item): item for item in value_items(was_list)} if was_list is not None else {}
     vlist, ambiguous = _insert_action_list(page.org_root, anchor, names)
     if ambiguous:
         return patch  # cannot tell which list is the patch's; diff reports the drift
@@ -362,26 +377,12 @@ def refresh_insert_action(patch: Patch, page: PagePair) -> Optional[Patch]:
         if new is None:
             return patch  # nothing to anchor to
         patch = {**patch, "after": new}
-    before_list, _ = _insert_action_list(page.before, patch.get("after"), ()) if page.before is not None else (None, False)
-    had = set(list_values(before_list)) if before_list is not None else set()
     refreshed = []
     for action in actions:
         name = _action_name(action)
-        item = org_items.get(name)
-        if item is None:
-            continue
-        if name in had:
-            refreshed.append(action)  # not this patch's button: the rule it has says nothing about this entry
-            continue
-        org_crit = _org_visibility(item)
-        old_crit = action.get("visibility", []) if isinstance(action, dict) else []
-        if [_criteria_key(c) for c in org_crit] == [_criteria_key(c) for c in old_crit]:
-            refreshed.append(action)
-        elif org_crit:
-            refreshed.append({**(action if isinstance(action, dict) else {"name": name}),
-                              "visibility": org_crit})
-        else:
-            refreshed.append(name)
+        if name in org_items:
+            says_so = name not in had or _action_entry(action, had[name]) == action
+            refreshed.append(_action_entry(action, org_items[name]) if says_so else action)
     if refreshed == actions:
         return patch
     return {**patch, "actions": refreshed} if refreshed else None
@@ -540,15 +541,20 @@ def _field_item(item: ET.Element) -> Optional[str]:
     return child_text(fi, "fieldItem") if fi is not None else None
 
 
-def get_facet_field_items(root: ET.Element) -> List[str]:
-    """All fieldItem values (without 'Record.') across all Facet regions, in document order."""
-    result: List[str] = []
+def _facet_field_instances(root: ET.Element) -> Dict[str, List[ET.Element]]:
+    """The items of each field in the Facet regions, in document order."""
+    found: Dict[str, List[ET.Element]] = {}
     for region in _facet_regions(root):
         for item in findall_elem(region, "itemInstances"):
-            val = _field_item(item)
-            if val:
-                result.append(val[len("Record."):] if val.startswith("Record.") else val)
-    return result
+            field = _field_item(item)
+            if field:
+                found.setdefault(field[len("Record."):] if field.startswith("Record.") else field, []).append(item)
+    return found
+
+
+def get_facet_field_items(root: ET.Element) -> List[str]:
+    """The fields (without 'Record.') in the Facet regions, in document order."""
+    return list(_facet_field_instances(root))
 
 
 def _facet_field_name(entry: Any) -> str:
@@ -621,15 +627,15 @@ def _apply_add_facet_field(root: ET.Element, patch: Patch, logger) -> None:
         )
     for field in fields:
         _check_settings(field, "uiBehavior")
-    existing = set(get_facet_field_items(root))
+    existing = _facet_field_instances(root)
     new = []
     for field in fields:
         name = _facet_field_name(field)
-        if name not in existing:
+        if name in existing:
+            _check_same("add_facet_field", field, [_facet_field_entry(field, item) for item in existing[name]])
+        else:
             new.append(field)
-        elif _not_applied(field):
-            logger.warning(f"add_facet_field: the page has '{name}' already, without the {_not_applied(field)} of this entry")
-        existing.add(name)
+            existing[name] = [_make_field_instance_item(field)]
     if new and not _insert_facet_fields(root, new, after):
         logger.warning(f"add_facet_field: anchor '{after}' not found")
 
@@ -668,15 +674,13 @@ def _refresh_add_facet_field(patch: Patch, page: PagePair) -> Optional[Patch]:
     fields = patch.get("fields", [])
     entries = {_facet_field_name(f): f for f in fields}
     base_fields = set(get_facet_field_items(page.base_root))
-    had = set(get_facet_field_items(page.before)) if page.before is not None else set()
+    had = _facet_field_instances(page.was) if page.was is not None else {}
     relevant = []
-    for region in _facet_regions(page.org_root):
-        for item in findall_elem(region, "itemInstances"):
-            name = (_field_item(item) or "")[len("Record."):]
-            if name not in entries or (name in base_fields and not _not_applied(entries[name])):
-                continue
-            # A field that was there before this patch is not its own: the settings it has say nothing about the entry.
-            relevant.append(entries[name] if name in had else _facet_field_entry(entries[name], item))
+    for name, items in _facet_field_instances(page.org_root).items():
+        if name in entries and name not in base_fields:
+            entry = entries[name]
+            says_so = name not in had or any(_facet_field_entry(entry, item) == entry for item in had[name])
+            relevant.append(_facet_field_entry(entry, items[0]) if says_so else entry)
     if relevant == fields:
         return patch
     return {**patch, "fields": relevant} if relevant else None

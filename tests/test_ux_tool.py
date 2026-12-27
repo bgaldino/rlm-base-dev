@@ -3639,54 +3639,95 @@ def test_assembly_refuses_a_required_button_and_a_list_without_dashes():
             apply_patch(page, patch, logging.getLogger("x"))
 
 
-@pytest.mark.parametrize("kind, key, name", [("add_facet_field", "fields", "ExpirationDate"), ("insert_action", "actions", "Edit")])
-def test_settings_for_what_the_page_has_already_are_named_and_kept(tmp_path, caplog, kind, key, name):
-    """They are not applied: the field or button is the template's. Neither assembly nor the write-back is silent."""
+DRAFT, OTHER = ([{"field": "Record.Status", "operator": "EQUAL", "value": value}] for value in ("Draft", "Other"))
+
+
+def _entries(*patches):
+    """Adds the patches (feature, type, the entry's names) to the Quote page's files, each after its feature's others."""
     import yaml
 
-    entry = {"name": name, "visibility": [{"field": "Record.Status", "operator": "EQUAL", "value": "Draft"}]}
-
     def prepare(flexipages):
-        path = flexipages / "patches" / "approvals" / "RLM_Quote_Record_Page.yml"
-        data = yaml.safe_load(path.read_text(encoding="utf-8"))
-        next(e for e in data["patches"] if e["type"] == kind)[key].append(entry)
-        path.write_text(yaml.safe_dump(data, sort_keys=False), encoding="utf-8")
-    message = f"{kind}: the page has '{name}' already, without the visibility of this entry"
-    one = _OnePage(tmp_path, QUOTE_PAGE, prepare=prepare)
-    assert message in caplog.text
-    caplog.clear()
+        for feature, kind, entry in patches:
+            path = flexipages / "patches" / feature / QUOTE_PAGE.replace(".flexipage-meta.xml", ".yml")
+            data = yaml.safe_load(path.read_text(encoding="utf-8"))
+            after, key = {"insert_action": ("Edit", "actions"), "add_facet_field": ("Description", "fields")}[kind]
+            data["patches"].append({"type": kind, "after": after, key: entry})
+            path.write_text(yaml.safe_dump(data, sort_keys=False), encoding="utf-8")
+    return prepare
+
+
+@pytest.mark.parametrize("kind, first, second", [
+    ("insert_action", None, {"name": "Edit", "visibility": DRAFT}),
+    ("insert_action", {"name": "New2", "visibility": OTHER}, {"name": "New2", "visibility": DRAFT}),
+    ("insert_action", "New2", {"name": "New2", "visibility": DRAFT}),
+    ("add_facet_field", None, {"name": "ExpirationDate", "visibility": DRAFT}),
+    ("add_facet_field", "RLM_New__c", {"name": "RLM_New__c", "uiBehavior": "readonly"}),
+])
+def test_assembly_refuses_other_settings_for_what_the_page_has(tmp_path, kind, first, second):
+    """They would not be applied: a button meant for some users would show to everyone."""
+    with pytest.raises(UxError, match=f"approvals/RLM_Quote_Record_Page.yml: {kind}: the page has '.*' already, with other settings"):
+        _OnePage(tmp_path, QUOTE_PAGE, prepare=_entries(*[("approvals", kind, [e]) for e in (first, second) if e]))
+
+
+def _set_rule(name, value):
+    """Gives the button or field a rule in the org, or takes it off."""
+    def edit(root):
+        item = next((i for i in root.iter(_tag("valueListItems")) if i.findtext(_tag("value")) == name), None)
+        item = _instance(root, f"Record.{name}") if item is None else item
+        for rule in item.findall(_tag("visibilityRule")):
+            item.remove(rule)
+        if value:
+            item.extend(_xml_items(RULE.replace("Record.Name", "Record.Status").replace(">x<", f">{value}<")))
+    return edit
+
+
+@pytest.mark.parametrize("kind, name", [("insert_action", "New2"), ("add_facet_field", "RLM_New__c")])
+@pytest.mark.parametrize("start", [None, DRAFT], ids=["bare", "with a rule"])
+def test_an_edit_reaches_every_patch_that_names_the_button_or_field(tmp_path, kind, name, start):
+    """A build can have either feature without the other."""
+    import yaml
+
+    def entry(rule):
+        return {"name": name, "visibility": rule} if rule else name
+
+    def said():
+        return [e for feature in ("utils", "approvals") for p in yaml.safe_load(one.patch(feature))["patches"]
+                for e in p.get("actions", p.get("fields", [])) if name in (e, isinstance(e, dict) and e["name"])]
+    one = _OnePage(tmp_path, QUOTE_PAGE, prepare=_entries(*[(f, kind, [entry(start)]) for f in ("utils", "approvals")]))
+    before = _snapshot(one.root)
     assert one.write_back(lambda root: None)
-    assert message in caplog.text
-    assert entry in [e for p in yaml.safe_load(one.patch("approvals"))["patches"] for e in p.get(key, [])]
+    assert _snapshot(one.root) == before
+    for value, rule in (("Other", OTHER), (None, None), ("Draft", DRAFT)):
+        assert one.write_back(_set_rule(name, value))
+        assert said() == [entry(rule)] * 2
+        assert one.comes_back()
 
 
-@pytest.mark.parametrize("kind, key, first, second", [
-    ("insert_action", "actions", "Edit", None),
-    ("insert_action", "actions", {"name": "Edit2", "visibility": [{"field": "Record.Status", "operator": "EQUAL", "value": "Draft"}]},
-     {"name": "Edit2", "visibility": [{"field": "Record.Status", "operator": "EQUAL", "value": "Other"}]}),
-    ("add_facet_field", "fields", "RLM_New__c", {"name": "RLM_New__c", "uiBehavior": "readonly"}),
-    ("add_facet_field", "fields", {"name": "RLM_New__c", "uiBehavior": "readonly"}, "RLM_New__c"),
-], ids=["a button of the template", "two rules for one button", "a setting for a patched field", "a patched field with a setting"])
-def test_an_entry_for_what_an_earlier_one_adds_stays_as_it_is(tmp_path, kind, key, first, second):
-    """The button or field on the page is not this entry's, so its rule and setting are not either."""
+@pytest.mark.parametrize("kind, first, second", [
+    ("insert_action", {"name": "New2", "visibility": DRAFT}, "New2"),
+    ("add_facet_field", {"name": "RLM_New__c", "visibility": DRAFT}, "RLM_New__c"),
+])
+def test_a_name_alone_beside_an_entry_with_a_rule_stays_a_name(tmp_path, kind, first, second):
+    """One feature shows it to everyone, the other to some: the page has the rule of the first."""
     import yaml
 
-    def prepare(flexipages):
-        path = flexipages / "patches" / "approvals" / "RLM_Quote_Record_Page.yml"
-        data = yaml.safe_load(path.read_text(encoding="utf-8"))
-        at = next(n for n, e in enumerate(data["patches"]) if e["type"] == kind)
-        anchor = data["patches"][at]["after"]
-        data["patches"][at + 1:at + 1] = [{"type": kind, "after": anchor, key: [e]} for e in (first, second) if e]
-        path.write_text(yaml.safe_dump(data, sort_keys=False), encoding="utf-8")
-    one = _OnePage(tmp_path, QUOTE_PAGE, prepare=prepare)
+    one = _OnePage(tmp_path, QUOTE_PAGE, prepare=_entries(*[("approvals", kind, [e]) for e in (first, second)]))
+    before = _snapshot(one.root)
+    assert one.write_back(lambda root: None)
+    assert _snapshot(one.root) == before
+    assert one.write_back(_set_rule(second, "Other"))
+    assert [p.get("actions", p.get("fields")) for p in yaml.safe_load(one.patch("approvals"))["patches"][-2:]] == [
+        [{**first, "visibility": OTHER}], [second]]
 
-    def rule_on_edit(root):
-        if second is None:
-            next(i for i in root.iter(_tag("valueListItems")) if i.findtext(_tag("value")) == "Edit").extend(_xml_items(RULE))
+
+def test_a_template_buttons_rule_does_not_stay_in_a_patch_that_names_it(tmp_path):
+    one = _OnePage(tmp_path, QUOTE_PAGE, prepare=_entries(("approvals", "insert_action", ["Edit"])))
     before = one.patch("approvals")
-    assert one.write_back(rule_on_edit)
-    assert one.patch("approvals") == before
+    assert one.write_back(_set_rule("Edit", "Draft"))
     assert one.comes_back()
+    assert one.write_back(_set_rule("Edit", None))
+    assert one.comes_back()
+    assert one.patch("approvals") == before
 
 
 def test_a_rule_that_an_off_patch_can_not_apply_any_more_is_named(tmp_path, caplog):
@@ -3709,8 +3750,8 @@ def test_a_rule_that_an_off_patch_can_not_apply_any_more_is_named(tmp_path, capl
         item.find(f".//{_tag('identifier')}").text = "RecordIsLargeDealField"
         region.insert(1, item)
     assert one.write_back(edit)
-    assert re.search("large_stx patch of .*, whose flag is off here, no longer fits the page: add_facet_field: the page has "
-                     "'IsLargeDeal' already, without the uiBehavior and visibility of this entry", caplog.text)
+    assert re.search("large_stx patch of .*, whose flag is off here, would stop assembly: add_facet_field: the page has "
+                     "'IsLargeDeal' already, with other settings", caplog.text)
 
 
 def test_a_button_or_field_listed_twice_is_added_once():
