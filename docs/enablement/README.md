@@ -179,7 +179,7 @@ Status legend: ✅ final · 🚧 draft (under iteration) · ⏳ pending (not yet
 
 | File | Status |
 |---|---|
-| [`264/qb-demo-script.md`](264/qb-demo-script.md) | 🚧 Draft (relabeled from 262 on 2026-10-29; core QB-COMPLETE quote-to-order steps verified on 264; pending SME pass for Setup-UI verification, Known-Bugs population, image capture, Slack canvas publish) |
+| [`264/qb-demo-script.md`](264/qb-demo-script.md) | 🚧 Draft (relabeled from 262 on 2026-10-29; walked on a 264 default build on 2026-12-27; pending SME pass for the rows not walked, Known-Bugs population, image capture, Slack canvas publish) |
 | 264 per-area Hands-On extracts | ⏳ Scaffold only; see [`264/README.md`](264/README.md) |
 
 For an at-a-glance cross-release view, see **[`coverage-matrix.md`](coverage-matrix.md)**.
@@ -311,6 +311,7 @@ Project conventions that affect this work:
 - **2026-05-24** — 262 QB demo script drafted (`262/qb-demo-script.md`) via the `qb-demo-script` SKILL; introduces a new per-release artifact type (SE/partner demo script) alongside the per-area Hands-On extracts.
 - **2026-05-28** — README refreshed for 262 status (this commit). 262 per-area Hands-On extracts intentionally deferred until master coverage broadens — see *Why two-tier?* and the *Per-release 262 artifacts* table for the rationale.
 - **2026-10-29** — QB demo script relabeled to 264 and moved to `264/qb-demo-script.md` (262 orgs no longer exist). The core QB-COMPLETE quote-to-order steps were clicked through on a fresh 264 org; the Browse Catalog, price book and Create Order steps were updated to match, and the QB-COMPLETE Create Order issue is recorded as resolved on 264. Other sections still need the 264 SME pass.
+- **2026-12-27** — QB demo script walked as an administrator on a 264 default build and corrected, Demo Setup and the configurator rows included. Rows that were not walked, or only in part, say so.
 
 ---
 

@@ -1507,13 +1507,13 @@ foundations:
     # `resolve_grounding(..., 'qb_demo_script_{release}')`. Add a new entry
     # each release when the corresponding markdown file is generated.
     qb_demo_script_264:
-      # Relabeled from the 262 draft on 2026-10-29 (262 orgs no longer exist); only the
-      # core QB-COMPLETE quote-to-order steps are verified on 264 so far.
+      # Relabeled from the 262 draft on 2026-10-29 (262 orgs no longer exist) and
+      # walked on a 264 default build on 2026-12-27; rows not walked, or only in part, say so.
       path: docs/enablement/264/qb-demo-script.md
       purpose: "QuantumBit demo-script canvas, Release 264 (Winter '27)"
       produced_by_skill: qb-demo-script
       release: "264"
-      status: draft  # awaits SME pass for Setup-UI, Known Bugs, image capture, Slack publish
+      status: draft  # awaits SME pass for the rows not walked, Known Bugs, image capture, Slack publish
       consumed_by_pmos: []  # PMOS narrative-polish pass is Phase 6.3+, opt-in
 
     feature_index_active:

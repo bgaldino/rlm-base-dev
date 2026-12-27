@@ -429,7 +429,7 @@ New and changed objects, Connect APIs, metadata types, invocable actions and Ape
 
 ### How this index was built
 
-1. Diffing the captured article files (manifest `status: captured`) of 262 and 264, excluding the Contracts area (428 articles, not in 262): 347 new, 7 only in 262, 928 in both.
+1. Diffing the captured article files (manifest `status: captured`) of 262 and 264, excluding the Contracts (428), DocGen (75) and Data Processing Engine (97) areas, which the 262 snapshot does not have: 347 new, 7 only in 262, 928 in both.
 2. Grouping new articles by title patterns to identify features.
 3. Reading sample articles from each feature group.
 4. Computing body-length changes for shared articles.
