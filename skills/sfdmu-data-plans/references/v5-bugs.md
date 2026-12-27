@@ -47,7 +47,7 @@ In `mfg-pcm`, an object that works around one of these two bugs says so in its `
 
 **Problem:** a query with `Parent.Field` and no `ParentId` never writes the lookup. SFDMU logs `Referenced field removed from the script query. It will be added automatically if required`, exits 0, and loads the row with the lookup blank. No missing-parent report is written, and a rerun reports the row as unchanged. `qb-approvals` loaded its alerts without their email templates this way.
 
-**Fix:** name the lookup field too: `ParentId, Parent.Field`. The CSV still carries only `Parent.Field`. An object loaded in two passes is right if any pass that writes it does so. `tests/test_sfdmu_lookup_links.py` checks every tracked plan. [Measured: 2026-12-27, SFDMU 5.8.0, 264, scratch, real loads]
+**Fix:** name the lookup field too: `ParentId, Parent.Field`. The CSV still carries only `Parent.Field`. An object loaded in two passes is right if any pass that writes it does so. `tests/test_sfdmu_lookup_links.py` checks every shipped plan for a queried relationship without its lookup field. [Measured: 2026-12-27, SFDMU 5.8.0, 264, scratch, real loads]
 
 ## Match Keys with an Empty Part
 
