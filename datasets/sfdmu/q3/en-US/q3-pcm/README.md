@@ -89,13 +89,14 @@ ProductCategoryProduct.csv               # 72 records
   segment, and within one batch that segment doesn't exist yet. This was measured on a fresh 264
   build (todo 319). Pass 2 declares Product2 and ProductSellingModel `Readonly`, so the segment
   lookups resolve. `extract_q3_pcm_data` extracts pass 1 only (`object_sets: "[0]"`): pass 2 would
-  re-extract those parents with only Id and Name and overwrite pass 1's files.
+  re-extract those parents with only Id and Name, and ProductClassificationAttr with only two of its fields, and
+  overwrite pass 1's files.
 - **ProductClassificationAttr loads in two passes.** An insert replaces a row's `AttributeNameOverride` and
   `DefaultValue` with the attribute definition's name and default, where the definition has one; an update keeps the
   row's own. Nine of the 20 rows differ from their definition (seven names, such as `Screen Size` against
   `Display_Size`, and two defaults), so with one pass a first load left those nine wrong and only a second load of the
   plan corrected them [Measured: 2026-12-27, 264, scratch]. Pass 2 updates the two fields, matched on `Name`, from
-  the same CSV.
+  the same CSV. An insert copies `IsRequired`, `Description` and `HelpText` too, but no row differs from its definition there.
 - **`QuantityScaleMethod` is blank for `PP001` in `PB001`.** Its quantity is editable, and an insert drops the method
   for such a component while an update sets it, so the former `Proportional` landed only on a second load
   [Measured: 2026-12-27, 264, scratch].

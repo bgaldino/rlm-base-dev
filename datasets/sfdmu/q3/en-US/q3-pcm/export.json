@@ -149,7 +149,7 @@
       ]
     },
     {
-      "name": "Second Pass - FreeTrial ramp segments",
+      "name": "Second Pass - FreeTrial ramp segments, classification attribute values",
       "objects": [
         {
           "query": "SELECT BasedOnId, CanRamp, ConfigureDuringSale, Description, DisplayUrl, Family, Id, IsActive, IsAssetizable, IsSoldOnlyWithOtherProds, Name, ProductCode, QuantityUnitOfMeasure, StockKeepingUnit, Type, UnitOfMeasureId FROM Product2 ORDER BY StockKeepingUnit ASC",
