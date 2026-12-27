@@ -1044,8 +1044,8 @@ def _reverse_insert_after_xml(root, patch, template_root, logger) -> str:
             removed_any = True
         elif _survives(root, template_root, others):
             return FAILED  # moved elsewhere unchanged
-        elif not parents and t_parents:
-            return FAILED  # anchor renamed or gone: the element cannot be checked
+        elif not parents and t_parents and not _component_gone(root, template_root, t_parents):
+            return FAILED  # anchor renamed: the element cannot be checked
         elif tagged(parents) > tagged(t_parents):
             return FAILED  # edited in place beside the anchor
 
@@ -1068,6 +1068,15 @@ def _anchor_parents(root: ET.Element, anchor: str) -> Optional[List[ET.Element]]
         parent for parent in root.iter()
         if any(local_tag(c) == anchor_tag and (c.text or "").strip() == anchor_text for c in parent)
     ]
+
+
+def _component_gone(root: ET.Element, template_root: ET.Element, parents: List[ET.Element]) -> bool:
+    """True when the org removed the components ``parents``, not only renamed them: the page has fewer of
+    their kind than the template. What a patch put into them went with them."""
+    items = [i for i in template_root.iter(f"{SF_NS_TAG}itemInstances") if any(c in parents for c in i)]
+    org_counts, t_counts = _item_kinds(root), _item_kinds(template_root)
+    kinds = {_item_kind(i) for i in items}
+    return len(items) == len(parents) and None not in kinds and all(org_counts[k] < t_counts[k] for k in kinds)
 
 
 def _remove_siblings(parents: List[ET.Element], fragment_elements: List[ET.Element]) -> bool:

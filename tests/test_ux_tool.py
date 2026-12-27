@@ -2508,6 +2508,69 @@ def test_a_patch_keeps_its_regions_when_an_org_without_its_feature_removed_the_a
     assert not [found for found in _dangling_references(out) if found[0] == page]
 
 
+SETTLEMENT_CARD = "runtime_revenue_invoice_settlement_settlementAndAdjustments"
+BILLING_PERMISSIONS = ["RecoveryAPIUser", "CreditMemoAPIUser", "InvoiceOrErrorRecoveryAPI",
+                       "DynamicCommonOrchestratorUser", "ViewAllData"]
+
+
+def _settlement_card(path):
+    page = ET.parse(path).getroot()
+    return page, next(c for c in page.iter(f"{{{NS}}}componentInstance")
+                      if c.findtext(f"{{{NS}}}identifier") == SETTLEMENT_CARD)
+
+
+@pytest.mark.parametrize("changes, ruled", [
+    ((), True), ("quantumbit=false billing_ui=false personas=false".split(), True), (("billing=false",), False)],
+    ids=["defaults", "brand, billing_ui and personas off", "billing off"])
+def test_the_settlement_card_asks_for_a_billing_permission(tmp_path, changes, ruled):
+    """Any one of them shows the card: a user without them cannot read invoices, and it never finishes loading."""
+    page, card = _settlement_card(_assemble_with(tmp_path, *changes) / "flexipages" / ACCOUNT_PAGE)
+    rules = card.findall(f"{{{NS}}}visibilityRule")
+    assert len(rules) == ruled
+    if ruled:
+        assert rules[0].findtext(f"{{{NS}}}booleanFilter") == " OR ".join(
+            str(n + 1) for n in range(len(BILLING_PERMISSIONS)))
+        assert [[c.findtext(f"{{{NS}}}{tag}") for tag in ("leftValue", "operator", "rightValue")]
+                for c in rules[0].iter(f"{{{NS}}}criteria")] == [
+            [f"{{!$Permission.StandardPermission.{name}}}", "EQUAL", "true"] for name in BILLING_PERMISSIONS]
+
+
+@pytest.mark.parametrize("edit, code, changed", [
+    ("a list beside it removed", 0, ["base"]), ("rule taken off", 0, ["patches/billing"]), ("rule edited", 2, []),
+    ("card removed", 0, ["base", "patches/billing"]), ("card renamed", 2, [])])
+def test_writeback_of_the_settlement_cards_rule(repo_copy, caplog, edit, code, changed):
+    from scripts.ux._xml import write_xml
+
+    root, out = repo_copy
+    path = out / "flexipages" / ACCOUNT_PAGE
+    page, card = _settlement_card(path)
+    rule = card.find(f"{{{NS}}}visibilityRule")
+    if edit == "rule taken off":
+        card.remove(rule)
+    elif edit == "card removed":
+        region, item = _with_component(page, lambda c: c is card)
+        region.remove(item)
+    elif edit == "card renamed":
+        card.find(f"{{{NS}}}identifier").text = "org_card"
+    elif edit == "rule edited":
+        rule.find(f"{{{NS}}}criteria/{{{NS}}}leftValue").text = "{!$Permission.StandardPermission.ModifyAllData}"
+    else:
+        region, other = _with_component(page, lambda c: c.findtext(f"{{{NS}}}identifier") == "lst_dynamicRelatedList12")
+        region.remove(other)
+    write_xml(page, path)
+    before = _snapshot(root)
+    assert _apply_drift(root, out) == code
+    after = _snapshot(root)
+    assert [str(p.parent.relative_to("templates/flexipages")) for p in before if after.get(p) != before[p]] == changed
+    if code:
+        assert f"billing: insert XML after <identifier>{SETTLEMENT_CARD}</identifier>" in caplog.text
+    elif edit == "card removed":
+        assert SETTLEMENT_CARD not in path.read_text(encoding="utf-8")
+    else:
+        _, card = _settlement_card(path)
+        assert (card.find(f"{{{NS}}}visibilityRule") is None) == (edit == "rule taken off")
+
+
 def test_writeback_beside_the_parent_account_field_leaves_it_there_once(repo_copy):
     """The second Parent Account stood first in the column that also has the owner and the site."""
     from scripts.ux._xml import write_xml

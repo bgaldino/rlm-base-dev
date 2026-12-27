@@ -1,5 +1,5 @@
 {
-  "assembled_at": "2026-12-27T00:53:08.632705Z",
+  "assembled_at": "2026-12-27T01:32:11.720304Z",
   "feature_flags": {
     "quantumbit": true,
     "billing": true,
@@ -70,6 +70,11 @@
           "feature": "billing",
           "patch_type": "insert_action",
           "description": "insert actions: GenerateStatementOfAccount"
+        },
+        {
+          "feature": "billing",
+          "patch_type": "insert_after_xml",
+          "description": "insert XML after <identifier>runtime_revenue_invoice_settlement_settlementAndAdjustments</identifier>"
         },
         {
           "feature": "payments",

@@ -586,6 +586,8 @@ patch. The usual causes:
   `before_identifier: flexipage_tab5`; with a tab added between them, use
   `after_identifier` with the new tab's identifier. Do not name a component that a later
   entry adds: it is not there yet when the page is assembled
+- a visibility rule that a patch adds to a component of the template was edited, such as the one of
+  the settlement card on the Account page (`billing`). Edit it in the patch
 - a component or field was moved out of a region that a patch adds
 - something already on the page was moved into a tab or section that a patch adds
 - something with regions of its own (tabs, an accordion, a field section, a column) was

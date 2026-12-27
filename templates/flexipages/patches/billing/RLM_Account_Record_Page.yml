@@ -11,3 +11,37 @@ patches:
     after: "CreateCreditMemo"
     actions:
       - "GenerateStatementOfAccount"
+  # Settlement and Adjustments never finishes loading for a user who cannot read invoices. A rule
+  # cannot test object access, so the card asks for any one of these permissions: every user who has
+  # one can read invoices. The four billing ones come with the platform's billing permission sets.
+  - type: insert_after_xml
+    anchor: "<identifier>runtime_revenue_invoice_settlement_settlementAndAdjustments</identifier>"
+    xml: |
+      <visibilityRule>
+          <booleanFilter>1 OR 2 OR 3 OR 4 OR 5</booleanFilter>
+          <criteria>
+              <leftValue>{!$Permission.StandardPermission.RecoveryAPIUser}</leftValue>
+              <operator>EQUAL</operator>
+              <rightValue>true</rightValue>
+          </criteria>
+          <criteria>
+              <leftValue>{!$Permission.StandardPermission.CreditMemoAPIUser}</leftValue>
+              <operator>EQUAL</operator>
+              <rightValue>true</rightValue>
+          </criteria>
+          <criteria>
+              <leftValue>{!$Permission.StandardPermission.InvoiceOrErrorRecoveryAPI}</leftValue>
+              <operator>EQUAL</operator>
+              <rightValue>true</rightValue>
+          </criteria>
+          <criteria>
+              <leftValue>{!$Permission.StandardPermission.DynamicCommonOrchestratorUser}</leftValue>
+              <operator>EQUAL</operator>
+              <rightValue>true</rightValue>
+          </criteria>
+          <criteria>
+              <leftValue>{!$Permission.StandardPermission.ViewAllData}</leftValue>
+              <operator>EQUAL</operator>
+              <rightValue>true</rightValue>
+          </criteria>
+      </visibilityRule>
