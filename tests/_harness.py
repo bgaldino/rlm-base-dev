@@ -84,7 +84,8 @@ def guard_org_access() -> None:
 
     An audit hook cannot be taken out, so the refusal holds until the process ends. It does not see
     what a child process does, a CLI under another name, one started without `subprocess`, or a PATH
-    that the shell itself changes (zsh reads `~/.zshenv`).
+    that the shell itself changes: in `~/.zshenv`, in a machine-wide `zshenv`, or for bash in the file
+    that `BASH_ENV` names.
     """
     global _temp_root
     if _temp_root:

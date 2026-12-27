@@ -217,8 +217,9 @@ def test_output_errors_cannot_turn_a_failure_into_a_pass():
 
 
 # --- No suite reaches an org --------------------------------------------------------------------
-# These cases never start a real CLI, even with the guard broken: `temp-x` holds programs that only
-# write down that they ran, first on the PATH and outside the folder that counts as temporary.
+# With the guard broken, these cases start the programs in `temp-x`, which only write down that they
+# ran: first on the PATH, and outside the folder that counts as temporary. A machine-wide `zshenv` can
+# still put the real CLI first for zsh, so a shell command here is never more than `sf --version`.
 PROGRAMS = """
 import subprocess, tempfile, unittest
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -236,6 +237,7 @@ tempfile.tempdir = os.path.dirname(stand_in)
 outside = os.path.join(HERE, "temp-x")
 os.environ["PATH"] = outside + os.pathsep + os.environ["PATH"]
 os.environ["ZDOTDIR"] = HERE  # else zsh reads ~/.zshenv, which may put the real one first
+os.environ.pop("BASH_ENV", None)  # the same for bash
 def caught(call, *args, **kwargs):
     try:
         call(*args, **kwargs)
@@ -312,14 +314,14 @@ def test_the_program_that_would_run_decides():
     expect_guarded("a stand-in through a shell", """
         h = Harness("demo")
         os.environ["PATH"] = os.path.dirname(stand_in)
-        run = subprocess.run("sf data query | cat", shell=True, capture_output=True, env=dict(os.environ, PATH=os.environ["PATH"] + ":/bin"))
+        run = subprocess.run("sf --version | cat", shell=True, capture_output=True, env=dict(os.environ, PATH=os.environ["PATH"] + ":/bin"))
         h.check("ran", b"temp-sf ran" in run.stdout, run)
         sys.exit(h.finish())
     """, 0, "1/1 checks passed.")
     expect_guarded("the real one through a shell", """
         h = Harness("demo")
         for shell in ("sh", "bash", "zsh"):
-            caught(subprocess.run, "cd . && sf sfdmu run", shell=True, executable="/bin/" + shell)
+            caught(subprocess.run, "cd . && sf --version", shell=True, executable="/bin/" + shell)
         sys.exit(h.finish())
     """, 1, "refused", "3 FAILED: no org access")
     expect_guarded("another program", """
