@@ -15,8 +15,10 @@
  *      (read from the Initial-Sale AssetActionSource) -- so the added
  *      events sit on the asset's actual selling model (e.g. Term Monthly) and billing
  *      alignment, never a hardcoded one. Amounts use the BOOKED (post-discount)
- *      per-unit figure from the Initial-Sale state period, never the list UnitPrice,
- *      so a discounted asset is not silently repriced to list.
+ *      per-unit figure from the Initial-Sale AssetAction, never the list UnitPrice,
+ *      so a discounted asset is not silently repriced to list, and count only the
+ *      term left from the event date, as a real mid-term change does. The state
+ *      period is no source for them: the platform leaves its Amount at 0.
  *   3. Trims the existing full-window AssetStatePeriod to the first segment,
  *      then chains N contiguous, non-overlapping state periods.
  *   4. Inserts one Change AssetAction + AssetActionSource per event, placed at
@@ -136,9 +138,11 @@ Map<Id, Asset> assetById = new Map<Id, Asset>([
 
 // Existing Initial-Sale actions (to reach their AssetActionSource for PBE/PSM/UnitPrice)
 Map<Id, Id> initialActionByAsset = new Map<Id, Id>();
-for (AssetAction aa : [SELECT Id, AssetId FROM AssetAction
+Map<Id, AssetAction> initialSaleByAsset = new Map<Id, AssetAction>();
+for (AssetAction aa : [SELECT Id, AssetId, Amount, QuantityChange FROM AssetAction
                        WHERE AssetId IN :targetIds AND CategoryEnum = 'Initial Sale']) {
     initialActionByAsset.put(aa.AssetId, aa.Id);
+    initialSaleByAsset.put(aa.AssetId, aa);
 }
 // AssetActionSource carries PBE / PSM / pricing (list UnitPrice + post-discount
 // NetUnitPrice + ListPrice) and the full billing alignment (PeriodBoundary plus its
@@ -217,12 +221,17 @@ for (Id aid : targetIds) {
     // Fall back to list ONLY when net is null. A legitimate 0 (a fully-discounted line)
     // must be preserved, not rewritten to the list price.
     Decimal netUnitPrice  = (src.NetUnitPrice != null) ? src.NetUnitPrice : listUnitPrice;
-    // Per-unit BOOKED amount from the Initial-Sale STATE PERIOD (Amount / Quantity) --
-    // the actual, post-discount figure. AssetActionSource.UnitPrice is the pre-discount
-    // list price, so a discounted asset must NOT be repriced to it. Fall back to the net
-    // unit price only if the period carries no amount.
-    Decimal perUnitAmount = (sp0.Amount != null && sp0.Quantity != null && sp0.Quantity != 0)
-                          ? (sp0.Amount / sp0.Quantity) : netUnitPrice;
+    // Per-unit BOOKED amount for the whole term, from the Initial-Sale ACTION (Amount /
+    // QuantityChange) -- the actual, post-discount figure. AssetActionSource.UnitPrice is
+    // the pre-discount list price, so a discounted asset must NOT be repriced to it. Fall
+    // back to the net unit price only if the action carries no amount.
+    AssetAction sale = initialSaleByAsset.get(aid);
+    Decimal perUnitAmount = (sale.Amount != null && sale.QuantityChange != null && sale.QuantityChange != 0)
+                          ? (sale.Amount / sale.QuantityChange) : netUnitPrice;
+    // State periods and the header keep the rate the platform put on the first period,
+    // which is 0: Revenue Management doesn't use AssetStatePeriod.Amount.
+    Decimal perUnitPeriodAmount = (sp0.Amount != null && sp0.Quantity != null && sp0.Quantity != 0)
+                          ? (sp0.Amount / sp0.Quantity) : 0;
     perUnitAmtByAsset.put(aid, perUnitAmount);
     // Per-unit MONTHLY recurring revenue, taken from the Initial-Sale state period
     // (Mrr / Quantity). UnitPrice is per-term, not monthly (e.g. Term Annual unit
@@ -262,18 +271,19 @@ for (Id aid : targetIds) {
         String  cat   = CATS[i];
         Datetime st   = evtDates[i];
         Datetime en   = (i < FRACS.size() - 1) ? evtDates[i+1].addSeconds(-1) : E;
+        Decimal  left = 1 - FRACS[i];                  // share of the term after the event
 
         actionsIns.add(new AssetAction(
             AssetId = aid, Type = 'Change', CategoryEnum = cat,
             ActionDate = st, QuantityChange = delta,
-            MrrChange = delta * perUnitMrr, Amount = delta * perUnitAmount
+            MrrChange = delta * perUnitMrr, Amount = delta * perUnitAmount * left
         ));
         actionAssetIds.add(aid); actionEvtIdx.add(i);
 
         running += delta;
         stateIns.add(new AssetStatePeriod(
             AssetId = aid, Quantity = running,
-            Amount = running * perUnitAmount, Mrr = running * perUnitMrr,
+            Amount = running * perUnitPeriodAmount, Mrr = running * perUnitMrr,
             StartDate = st, EndDate = en,
             SegmentName = AUGMENT_MARKER               // provenance marker for reset
         ));
@@ -294,7 +304,7 @@ for (Id aid : targetIds) {
     Boolean assetCurrent = (S == null || S <= nowDt) && (E == null || E >= nowDt);
     assetUpd.add(new Asset(Id = aid,
         CurrentQuantity = assetCurrent ? curQty : 0,
-        CurrentAmount   = assetCurrent ? curQty * perUnitAmount : 0,
+        CurrentAmount   = assetCurrent ? curQty * perUnitPeriodAmount : 0,
         CurrentMrr      = assetCurrent ? curQty * perUnitMrr : 0));
 }
 
@@ -310,7 +320,8 @@ for (Integer k = 0; k < actionsIns.size(); k++) {
     Asset a = assetById.get(aid);
     AssetActionSource baseSrc = srcByAction.get(initialActionByAsset.get(aid));
     // Preserve the source's real pricing: list UnitPrice, post-discount NetUnitPrice,
-    // and the booked per-unit amount (from the state period) for ProductAmount.
+    // and the booked per-unit amount (from the Initial-Sale action) for ProductAmount,
+    // over the term left from the event, as on the action.
     Decimal listUnitPrice = (baseSrc.ListPrice != null && baseSrc.ListPrice != 0) ? baseSrc.ListPrice
                           : ((baseSrc.UnitPrice != null && baseSrc.UnitPrice != 0) ? baseSrc.UnitPrice : 0);
     // Fall back to list ONLY when net is null -- preserve a legitimate 0 (fully discounted),
@@ -326,7 +337,7 @@ for (Integer k = 0; k < actionsIns.size(); k++) {
     srcIns.add(new AssetActionSource(
         AssetActionId = actionsIns[k].Id,
         TransactionDate = st, StartDate = st, EndDate = en,
-        Quantity = delta, ProductAmount = delta * perUnitAmount,
+        Quantity = delta, ProductAmount = delta * perUnitAmount * (1 - FRACS[i]),
         UnitPrice = listUnitPrice, NetUnitPrice = netUnitPrice, ListPrice = listUnitPrice,
         // Reuse the asset's original billing alignment, not a hardcoded 'Anniversary'
         // (assets built with AlignToCalendar/DayOfPeriod/LastDayOfPeriod keep theirs).

@@ -103,6 +103,11 @@ For each change, record the state after every step:
       as they should until that date [Measured: 2026-12-27, 264, default scratch build]. One earlier run
       still read the old quantity on an Evergreen component after activation [Measured: 2026-11-12, 264, scratch, one org];
       it was not reproduced. If the two disagree, read both again, and take the period covering the date;
+    - `Mrr` after a Term Defined reduction: check how the credit was priced. Priced as one negative row, the new
+      period and the asset kept the old `Mrr` and the action's `MrrChange` was 0 (five reductions, two products: 5 units at 187.50 a month
+      still read 187.50 at 3, then at 2). Priced as a cancel and a recharge (rows of -5 and +3), `Mrr` was right
+      (6,250 to 3,750). Evergreen reductions were right both on a standalone asset and on a bundle component. [Measured: 2026-12-27, 264, default scratch build]
+      For MRR after such a reduction, use quantity x net unit price;
     - `AssetStatePeriodAttribute`: configured answers, one row per attribute per state period (measured on a root); there is no
       `AssetAttribute` object, and number answers read back as `40.0`, so compare as numbers
       [Measured: 2026-11-16, 264, scratch];

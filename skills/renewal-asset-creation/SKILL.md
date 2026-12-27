@@ -57,7 +57,7 @@ File-level reference and provenance: `scripts/renewal_assets/README.md`.
    `augment_asset_lifecycle.apex` layers events onto EXISTING assets, reusing each
    asset's real PBE/PSM/`PeriodBoundary` and its **booked, post-discount** per-unit
    MRR from the Initial-Sale *state period*, never the list `UnitPrice`
-   (pre-discount and per-term). The `Amount` it writes is 0. It **only** touches *pristine* assets (exactly one Initial-Sale action
+   (pre-discount and per-term). It **only** touches *pristine* assets (exactly one Initial-Sale action
    and one state period) and skips any other, so a second run is a **no-op**: to rebuild, run
    `reset_augment.apex` (with `ASSET_IDS`) first. Try one asset first, then scale by `ACCOUNT_NAME_LIKE`.
    `DELTAS` are **absolute** unit changes, not a fraction of base qty. `reset_augment.apex` deletes **only** records carrying augment's provenance marker
@@ -250,8 +250,8 @@ The queries above are the read-back; the driver's own per-asset log is not. Run 
   (the first period per asset is the Initial Sale) and match it to the Asset by `AssetId`: `CurrentMrr` must
   equal that period's `Mrr` (monthly: a `Term Annual` price of 12000 gives 1000), i.e. the quote line's
   net total over the term in months, within half a unit of the currency's precision where the division
-  leaves a remainder. Don't check the period's `Amount`: the platform leaves it 0. The line net total is the
-  Initial Sale `AssetAction.Amount` [Measured: 2026-12-27, 264, default scratch build]. A quote or order left Draft by a failed asset is
+  leaves a remainder. The period's `Amount` stays 0; compare the line net total with
+  `SELECT AssetId, Amount FROM AssetAction WHERE CategoryEnum = 'Initial Sale' AND AssetId IN (<asset Ids>)` [Measured: 2026-12-27, 264, default scratch build]. A quote or order left Draft by a failed asset is
   also a write: `SELECT Id, Status FROM Order WHERE Status = 'Draft' AND Account.Name = '<Account>'`.
 - **Augment and reset:** synchronous Apex; the `AssetAction` and `AssetStatePeriod` group-by queries
   above are the check. Expected `periods` is the same for every asset (default 7: Initial Sale plus 6);
@@ -259,7 +259,7 @@ The queries above are the read-back; the driver's own per-asset log is not. Run 
   reset, group by asset (`SELECT AssetId, CategoryEnum, COUNT(Id) FROM AssetAction WHERE Asset.Account.Name LIKE '<Account>%' GROUP BY AssetId, CategoryEnum`)
   and expect each asset back to one Initial Sale action and one state period whose `EndDate` equals
   `Asset.LifecycleEndDate`, with `Asset.CurrentQuantity`, `CurrentAmount` and `CurrentMrr` equal to that period's
-  values (0 when it is not current now; [`CurrentQuantity`](../asset-lifecycle-changes/references/verification.md)). Augment is
+  values (0 if not current; [detail](../asset-lifecycle-changes/references/verification.md)). Augment is
   additive, so compare against counts taken before the run.
 
 Before the PR: `python -m py_compile scripts/renewal_assets/*.py`, run

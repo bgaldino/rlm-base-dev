@@ -15,11 +15,10 @@ an already-augmented asset rather than layering a duplicate series, so
 `reset_augment.apex` first to rebuild. Smoke on one `ASSET_IDS`, verify, then scale
 by `ACCOUNT_NAME_LIKE`.
 
-**The `Amount` it writes is 0.** The script takes its per-unit amount from the Initial Sale state period, and the
-platform leaves that period's `Amount` at 0. So every action, source and period it adds has amount 0, the upsell and
-downsell included, while `QuantityChange`, `Quantity`, `Mrr` and `MrrChange` are right. A real change carries an amount:
-a one-unit Term Annual reduction with nine months left had an action `Amount` of -337.81 on a price of 450. Don't show
-`AssetAction.Amount` from augmented assets. [Measured: 2026-12-27, 264, default scratch build]
+**Amounts come from the Initial Sale action, prorated.** Each added action gets `AssetAction.Amount` = quantity change x
+the Initial Sale `Amount` per unit x the share of the term left after the event, as a real mid-term change does (a one-unit
+Term Annual reduction with nine months left: -337.81 on a price of 450). The state periods it adds have `Amount` 0, and so
+do the platform's own: Revenue Management doesn't use that field. [Measured: 2026-12-27, 264, default scratch build]
 
 `DELTAS` are **absolute** unit changes (not a fraction of base qty) — tune them to
 your qty.

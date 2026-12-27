@@ -202,8 +202,8 @@ check. Read the stored rows with `sf data query` and compare them with the reque
   asset* in `backdated-asset-lifecycle.md` (`AssetStatePeriod`
   periods and quantities, `Asset` `LifecycleStartDate`, `LifecycleEndDate`, `CurrentQuantity`) must
   equal the amount and effective date you sent, and no period overlaps another. Take the
-  `AssetStatePeriod` covering the effective date as the authority for quantity; `CurrentQuantity` follows
-  the period covering today, so it doesn't show a change dated ahead.
+  `AssetStatePeriod` covering the effective date as the authority for quantity; `CurrentQuantity` shows
+  the sent quantity only once the change is in effect.
 - **Invoice generate and post** (`.../invoices/collection/actions/generate`, `post`). Wait for:
   the invoice `Status` to read Posted; for an invoice with `TotalAmount` below 0 only, also
   the credit memo to appear and the invoice `Balance` to settle (it lags a moment after the

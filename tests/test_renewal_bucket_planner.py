@@ -104,4 +104,13 @@ fixed = m.build_plan(TODAY, per_bucket=2, far_days=180, term_months=12,
                      skus=["QB-DB"], accounts=["A", "B"])
 check("far=180 term=12 no future starts", m.future_start_rows(fixed, TODAY), [])
 
+# The augment script is anonymous Apex, so only its text can be checked offline. The platform leaves
+# AssetStatePeriod.Amount at 0; taking the amounts from there gave every added event an amount of 0.
+with open(os.path.join(_HERE, "..", "scripts", "renewal_assets", "augment_asset_lifecycle.apex"), encoding="utf-8") as fh:
+    apex = " ".join(fh.read().split())
+check("augment takes its amounts from the Initial Sale action",
+      "perUnitAmount = (sale.Amount != null" in apex, True)
+check("augment prorates the action amount", "Amount = delta * perUnitAmount * left" in apex, True)
+check("augment prorates the source amount", "ProductAmount = delta * perUnitAmount * (1 - FRACS[i])" in apex, True)
+
 sys.exit(harness.finish())

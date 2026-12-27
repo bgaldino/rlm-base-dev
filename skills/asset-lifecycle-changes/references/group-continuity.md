@@ -65,9 +65,11 @@ SELECT Id, QuoteLineGroupId, QuoteAction.SourceAssetId FROM QuoteLineItem WHERE 
 The result was two groups with the original names, and each line pointed at the group its asset's order line had
 carried. [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build] Direct DML on quote lines marks the quote Transaction Incomplete and needs a reprice before ordering
 [Help: ind.qocal_limitations_for_using_quote_and_order_capture;
-[`transaction-line-editor/references/import-lines-and-refresh.md`](../../transaction-line-editor/references/import-lines-and-refresh.md)]. 
-**The groups survive reprice, order and activation.** On an amend quote with three lines (two Term Annual, one
-Evergreen, each reduced by 2) and two groups put back this way, `ValidationResult` read `TransactionIncomplete` after
-the direct DML. A System reprice through Place cleared it and left both groups, every line's group and the totals as
-they were. `createOrderFromQuote` then made one `OrderItemGroup` per group with the same name, each `OrderItem` in the
-right one, and the order activated. [Measured: 2026-12-27, 264, default scratch build]
+[`transaction-line-editor/references/import-lines-and-refresh.md`](../../transaction-line-editor/references/import-lines-and-refresh.md)].
+
+**The groups survive reprice, order and activation.** On two amend quotes with two groups put back this way,
+`ValidationResult` read `TransactionIncomplete` after the direct DML. A Place request with `pricingPref: Force` that
+carried only the quote cleared it and left both groups, every line's group and the totals as they were. Use Force
+(or Reprice All): a header-only System request also cleared the mark on the other quote, but a header-only System
+request doesn't price the lines ([verification.md](verification.md)). `createOrdersFromQuote` then made one `OrderItemGroup` per group
+with the same name, each `OrderItem` in the right one, and the order activated. [Measured: 2026-12-27, 264, default scratch build]
