@@ -43,7 +43,7 @@ The repo ships the setup as the on-demand flow `prepare_promotions` (settings, p
 > `enableGlobalPromotionsForRevenueCloud`, and no step sets the org's default promotions library, which the
 > configurator asks for. Configure, from a quote line and from the catalog, stops with "We couldn't show
 > promotions because there's no active Promotions Rule Library.", although the flow's library is Active.
-> [Measured: 2026-12-27, 264, complete runs on two scratch orgs] Setting the flow's library as the default does
+> [Measured: 2026-12-27, 264, complete runs on four scratch orgs] Setting the flow's library as the default does
 > not help: Configure then hangs, and pricing is at risk. Checks through the API do not show the block. Do not run
 > the flow on an org where people configure products. The way back and its cost:
 > [Open the configurator again](references/post-spin-runbook.md#open-the-configurator-again). No setup was found that

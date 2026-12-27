@@ -139,7 +139,7 @@ set `RevPromotionsManagement` ("Apply Promotions on Sales Transactions"). Field 
 applied-date fields fixes only the GraphQL query; `getPromotionDetails` still errors.
 
 **Fix:** assign the permission set to the agent. After it, the tab loads [Measured: 2026-12-16,
-264.15.x, ent-r1 harness build]. That is not enough everywhere: on two scratch orgs, after complete
+264.15.x, ent-r1 harness build]. That is not enough everywhere: on four scratch orgs, after complete
 `prepare_promotions` runs that gave the user the set, the tab said "This page has an error" [Measured: 2026-12-27,
 264]. [Open: what else the tab needs]
 

@@ -184,10 +184,10 @@ others are unchanged. Then reload the quote and choose Configure.
 ### Before you run `prepare_promotions` on a new org
 
 A new org starts with the setting off, and the permission set `RevPromotionsManagement` appears only once step 1 of the
-flow has turned it on. The set was there each time step 2 asked for it, and the user got it: in a complete run on a
-built org whose setting had been turned off first, by about one second, and with the two steps run singly on an org
-created without the setting [Measured: 2026-12-27, 264, two scratch orgs, one run each]. The whole flow was not run on
-an org created without the setting. If step 2's summary line shows a number above 0 before "not on this org",
+flow has turned it on. In three complete runs the set was there when step 2 asked for it, and the user got it: on two
+default builds created without the setting, one Enterprise and one Developer, and on a built org whose setting had been
+turned off first [Measured: 2026-12-27, 264, three scratch orgs, one run each]. On the two Enterprise orgs the margin was
+about one second: a timing, not a guarantee. If step 2's summary line shows a number above 0 before "not on this org",
 [run that step again](../../skills/promotions/references/post-spin-runbook.md#setup-flow-prepare_promotions).
 
 ### Moved expression set commands

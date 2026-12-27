@@ -130,9 +130,11 @@ On demand only; no other flow, default flag or build-harness step calls it. Six 
    Both were assigned as well in a complete run on a built org whose `enableGlobalPromotionsForRevenueCloud` had been
    turned off first. `RevPromotionsManagement` was back about one second before this step asked for it.
    [Measured: 2026-12-27, 264, one Enterprise scratch build with manufacturing data]
-   On an org created without the setting, with no build on it, the set showed before step 1's task had reported success,
-   and the command below then assigned both. [Measured: 2026-12-27, 264, one Enterprise scratch org, one run] Not
-   measured: the whole flow on such an org.
+   A complete run on each of two default builds created without the setting assigned both too. Step 2 found the set on
+   its only try; on the Enterprise one that was one second after step 1, a timing and not a guarantee. [Measured:
+   2026-12-27, 264, one Enterprise and one Developer scratch build]
+   The command below, run by itself, assigned both too. [Measured: 2026-12-27, 264, one Enterprise scratch org created
+   without the setting, no build on it]
    **Check this step's summary line in the log.** The step asks the org once, and a set that is not there yet is
    skipped while the flow goes on. If the line shows a number above 0 before "not on this org", run the step again;
    it leaves alone what the user already holds [Repo: tasks/rlm_access_assign.py]:
@@ -188,7 +190,10 @@ calls, the library step took the reuse branch. [Measured: 2026-11-30, 264, scrat
 
 **Who has this:** any org built from this repo's scratch shapes from 2026-12-21 until the setting was taken out of
 them, whether or not `prepare_promotions` was ever run, and any org where that flow or `deploy_promotions_settings`
-was run. The measurements below are on Enterprise builds; a Developer shape was not tried.
+was run. The measurements below are on Enterprise builds. On a default Developer build created without the setting,
+Configure opened too, from the quote line and from the catalog. [Measured: 2026-12-27, 264, one default Developer
+scratch build] The block after a complete run of the flow, and the way back, were the same there. [Measured: 2026-12-27,
+264, one default Developer scratch build] Not tried on a Developer org: one built with the setting already on.
 
 While `enableGlobalPromotionsForRevenueCloud` is on and the org has no default promotions library, Configure stops
 with "We couldn't show promotions because there's no active Promotions Rule Library.", from a quote line and from the
@@ -261,7 +266,7 @@ To turn the setting on again, run `cci task run deploy_promotions_settings --org
 four, or deploy the same folder with `true`. The configurator is then blocked again. The permission set came back,
 and the user who had held it held it again [Measured: 2026-12-27, 264, one scratch org, one user]; check the
 assignment of every other user who needs it. That brings back the setting and the set, not a working Promotions tab:
-the tab showed an error while the setting was on, after complete runs of the flow too [Measured: 2026-12-27, 264, two
+the tab showed an error while the setting was on, after complete runs of the flow too [Measured: 2026-12-27, 264, four
 scratch orgs].
 
 **Both at once has no measured way today.** No configuration was found that gives promotions on the quote and a

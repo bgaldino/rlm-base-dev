@@ -69,8 +69,9 @@ active Promotions Rule Library." On a built org Configure opened once this one s
 once it was back on: on a bundle from the quote line, and on a simple product from the catalog. The evaluation and
 Product Catalog Management settings made no difference when each was turned off alone [Measured: 2026-12-26 and
 2026-12-27, 264, one default Enterprise scratch build]. On an org created without the setting, Configure opened on a
-bundle from both places [Measured: 2026-12-27, 264, one default Enterprise scratch build]. No build step opens the
-configurator, and `verify_quote_to_cash` goes through the API, so a passing build doesn't show the block.
+bundle from both places [Measured: 2026-12-27, 264, one default Enterprise and one default Developer scratch build].
+No build step opens the configurator, and `verify_quote_to_cash` goes through the API, so a passing build doesn't show
+the block.
 
 The settings bring standard permission sets with them. With all four on, a new org had `PromotionDesignerBasic`,
 `DataCloudSegmentAccessForPromotionDesigner` and `RevPromotionsManagement`; with none on, only `PromotionViewer`

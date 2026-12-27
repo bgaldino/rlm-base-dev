@@ -5209,7 +5209,7 @@ flows:
       turns the settings on again. Needs a promotion-capable product and selling model on the org.
       WARNING: after this flow a person cannot open the product configurator. Step 1 turns on
       enableGlobalPromotionsForRevenueCloud, and no step sets the org's default promotions library, which the configurator asks for
-      (measured after a complete run on two scratch orgs).
+      (measured after a complete run on four scratch orgs).
       Setting this flow's library as that default does not open it either. The promotions skill has the way back.
     steps:
       1:

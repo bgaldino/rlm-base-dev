@@ -183,7 +183,7 @@ promotions and the quote's prices were unchanged.
 - Assign the standard permission set `RevPromotionsManagement` ("Apply Promotions on Sales Transactions") to
   anyone who opens the tab; a build assigns the licence only, and `prepare_promotions` assigns the set to the
   running user alone. (On 2026-12-27 the tab said "This page has an error" for that user too, after complete runs of
-  the flow on two scratch orgs. [Open: what else the tab needs]) Without it the tab fails with "Something went
+  the flow on four scratch orgs. [Open: what else the tab needs]) Without it the tab fails with "Something went
   wrong" because its query cannot read `QuoteLinePriceAdjustment.AppliedPromotionDate` and `CouponCode`. A
   custom permission set granting read and edit on those two fields plus Promotion read fixed the query but the
   promotion-details call still failed server-side, so use the standard set.
