@@ -33,7 +33,8 @@ Another set: **Electronics**, **PCB cleaning**, **Fast Evaporating** gives the t
 - **The generator script gives the same product for nearly every answer.** Only that generator has the certifications the
   questions ask about.
 - **When no product fits every answer, the list is not empty:** it shows products that match some of them.
-- **You cannot stop halfway and continue later.** Save for later is off: guided product selection does not support it [Help].
+- **You cannot stop halfway and continue later.** Save for later is off, because guided product selection does not support it
+  ([Help](../salesforce/264/help/articles/ind.product_catalog_create_and_deploy_assessment_forms_guided_product_selection.htm.md)).
 - **A product loaded after the build is not found** until the search index is
   [rebuilt](../../datasets/search_index/README.md).
 
