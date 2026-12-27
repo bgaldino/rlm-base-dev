@@ -13,11 +13,11 @@ The snapshot tool (`scripts/doc_snapshot/`) drives a real Chromium through Playw
 
 ## Which releases are captured and kept
 
-**Which releases and areas are captured.** Run `python -m scripts.doc_snapshot list` to see every preset, and open the corpus's `index.md` for what has actually been captured. On the active release, a Help preset with a floor (`min N` in `list`) has been verified and captured; one without a floor hasn't been verified yet, so don't treat its text as current-release content. Pre-GA, Salesforce publishes Help one area at a time, and an area can keep serving the previous release's text after the new release's pages appear.
+**Which releases and areas are captured.** Run `PYTHONPATH="<skill_dir>/../.." python -m scripts.doc_snapshot list` to see every preset, and open the corpus's `index.md` for what has actually been captured. On the active release, a Help preset with a floor (`min N` in `list`) has been verified and captured; one without a floor hasn't been verified yet, so don't treat its text as current-release content. Pre-GA, Salesforce publishes Help one area at a time, and an area can keep serving the previous release's text after the new release's pages appear.
 
-**Retention.** The repo keeps the current and previous release's corpora in-tree (today 264 and 262). Older corpora are removed. Help and dev-guide snapshots can be recaptured with `python -m scripts.doc_snapshot` where a preset exists. Hand-curated files (feature indexes, pre-tool release notes) stay in git history. When a new release is captured, remove the oldest corpus in the same change and repair its referrers (`rg -n --hidden -g '!.git' 'salesforce/<release>'`, which also catches relative links).
+**Retention.** The repo keeps the current and previous release's corpora in-tree (today 264 and 262). Older corpora are removed. Help and dev-guide snapshots can be recaptured with `PYTHONPATH="<skill_dir>/../.." python -m scripts.doc_snapshot` where a preset exists. Hand-curated files (feature indexes, pre-tool release notes) stay in git history. When a new release is captured, remove the oldest corpus in the same change and repair its referrers (`rg -n --hidden -g '!.git' 'salesforce/<release>'`, which also catches relative links).
 
-**To refresh or extend a corpus**, use the standalone snapshot tool, `python -m scripts.doc_snapshot`. It needs no org and no CumulusCI. Install steps, modes, options, how to read a discovery result, and the add-an-area and add-a-release recipes are in [`scripts/doc_snapshot/README.md`](../../../scripts/doc_snapshot/README.md). The `revenue-cloud-docs` skill covers only what matters for grounding.
+**To refresh or extend a corpus**, use the standalone snapshot tool, `PYTHONPATH="<skill_dir>/../.." python -m scripts.doc_snapshot`. It needs no org and no CumulusCI. Install steps, modes, options, how to read a discovery result, and the add-an-area and add-a-release recipes are in [`scripts/doc_snapshot/README.md`](../../../scripts/doc_snapshot/README.md). The `revenue-cloud-docs` skill covers only what matters for grounding.
 
 ## Capture guard
 
@@ -41,8 +41,8 @@ To compare releases once both are captured, run `diff -u` on the same article ID
 To refresh the whole guide or a single section, for example after a doc update:
 
 ```bash
-python -m scripts.doc_snapshot dev-guide --release {release} --guide rlm
-python -m scripts.doc_snapshot dev-guide --release {release} --guide rlm --section "Constraint Modeling Language"
+PYTHONPATH="<skill_dir>/../.." python -m scripts.doc_snapshot dev-guide --release {release} --guide rlm
+PYTHONPATH="<skill_dir>/../.." python -m scripts.doc_snapshot dev-guide --release {release} --guide rlm --section "Constraint Modeling Language"
 ```
 
 ## Cross-release diff
@@ -56,3 +56,15 @@ diff -u docs/salesforce/$OLD/help/articles/ind.billing.htm.md \
 ```
 
 This surfaces every wording change, rename, or new content. Particularly useful for catching product renames (Revenue Cloud → Agentforce Revenue Management was visible in nearly every 260→262 article diff).
+
+## Commands
+
+To capture an area when a release ships: `PYTHONPATH="<skill_dir>/../.." python -m scripts.doc_snapshot help --release {release} --area {area}`.
+
+After a capture, `PYTHONPATH="<skill_dir>/../.." python -m scripts.doc_snapshot check --release <release>` and the snapshot tests pass; install
+`scripts/doc_snapshot/requirements.txt` first:
+
+```bash
+python -m pytest -q "<skill_dir>/../../tests/test_snapshot_guard.py" "<skill_dir>/../../tests/test_snapshot_help.py" \
+  "<skill_dir>/../../tests/test_snapshot_site_guide.py"
+```

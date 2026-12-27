@@ -20,7 +20,7 @@ metadata:
 # Release Enablement
 
 <!-- BEGIN GENERATED: needs -->
-**Needs:** To read and plan: these skill files. To run every step: the `sf` CLI or Python, and the repository files a step names (plugin or clone). Paths outside this folder: <https://github.com/bgaldino/rlm-base-dev/tree/main/> (the current release line).
+**Needs:** To read and plan: these skill files. To run every step: the `sf` CLI or Python, and the repository files a step names (plugin or clone). Other paths: from the plugin's or clone's root (`<skill_dir>/../..` in commands), else <https://github.com/bgaldino/rlm-base-dev/tree/main/>.
 <!-- END GENERATED: needs -->
 
 Authoring system for the Revenue Cloud Hands-On Enablement catalog.
@@ -72,12 +72,7 @@ Each release has three public sources: two captured documents, which go under `d
 
 **Capturing release notes from Salesforce Help:**
 
-Use the snapshot tool (`scripts/doc_snapshot/`), not a manual browser capture. The `release_notes` preset sets `subtree_only: true`, so it keeps only the release-notes root and its sidebar descendants:
-
-```bash
-python -m scripts.doc_snapshot help --release 264 --area release_notes              # captures docs/salesforce/264/release-notes/
-python -m scripts.doc_snapshot help --release 264 --area release_notes --mode refresh
-```
+Use the snapshot tool (`scripts/doc_snapshot/`), not a manual browser capture. The `release_notes` preset sets `subtree_only: true`, so it keeps only the release-notes root and its sidebar descendants. The commands are in [`new-release-and-history.md`](references/new-release-and-history.md#capturing-the-release-notes).
 
 For a new release, add it to `scripts/doc_snapshot/presets.yaml` with the tool's `bootstrap` subcommand, then
 re-set the `release_notes` floor (`expect_min_articles`, which bootstrap drops) once you have seen the new
@@ -241,11 +236,11 @@ This skill edits Markdown under `docs/` only; it makes no org writes.
 - Every section has `introduced` and `available`; a section in a per-release extract is also in
   `docs/enablement/master/` (the master is the source).
 - Record and product names come from `docs/enablement/master/qb-scenario-reference.md`.
-- After any capture or index change: `python scripts/doc_snapshot/check.py --release {version}`
+- After any capture or index change: `python "<skill_dir>/../../scripts/doc_snapshot/check.py" --release {version}`
   passes, and `docs/salesforce/{version}/feature-index.md` lists each feature once per area.
 - Relative links resolve: `rg -n '\]\(' docs/enablement/{version}` and open any new target.
 - A walkthrough step that depends on org behavior is unverified until run in a live org; say so.
-- Skill edits: `python scripts/ai/skill_manifest.py --check`.
+- Skill edits: `python "<skill_dir>/../../scripts/ai/skill_manifest.py" --check`.
 
 ## Related Skills
 

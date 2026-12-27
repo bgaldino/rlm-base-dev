@@ -17,7 +17,7 @@ metadata:
 # Ramped Quotes â€” Build & Verify Multi-Year Group Ramps
 
 <!-- BEGIN GENERATED: needs -->
-**Needs:** To read and plan: these skill files. To run every step: the `sf` CLI or Python, and the repository files a step names (plugin or clone). Paths outside this folder: <https://github.com/bgaldino/rlm-base-dev/tree/main/> (the current release line).
+**Needs:** To read and plan: these skill files. To run every step: the `sf` CLI or Python, and the repository files a step names (plugin or clone). Other paths: from the plugin's or clone's root (`<skill_dir>/../..` in commands), else <https://github.com/bgaldino/rlm-base-dev/tree/main/>.
 <!-- END GENERATED: needs -->
 
 Use this skill to build, verify, or report a **multi-year ramped** Revenue Cloud
@@ -192,14 +192,8 @@ The queries are in [verify-and-discover.md](references/verify-and-discover.md) â
   `ParentQuoteLineGroupId` is its Id, `RampUpliftType` on the group equals the value sent (`Compound` or `Standard`), each segment-1 `RampIdentifier` has one line in every segment (lines = products x periods), and each line's
   `UnitPriceUplift` equals the value sent. Line prices equal the expected shape to within half a unit of the currency's
   precision (the engine's uplift is unrounded); sum `NetTotalPrice`, not `TotalPrice`, for TCV.
-- **DeleteSegment:** `Quote.CalculationStatus` is not the check (Quick Rule 4). Before the call, capture the group Id and the Ids of its lines and write the expected-state file: one check per
-  captured Id, each `count: 0`; never count ungrouped ramp-stamped lines by date window. After it, run `python scripts/verify_org_state.py --target-org <sf_alias_or_username>
-  --expect <file>`; its exit code and receipt are the check; a line still there is an orphan (a group-alone
-  delete leaves its lines, with `QuoteLineGroupId` null). Then query that schedule's surviving segments by `StartDate` and
-  compare in writing: each `StartDate` is the previous `EndDate` plus one day.
-- **ConvertToNonRampedGroup:** the same script, file written before the call, expecting `IsRamped` false and `SegmentType` null on the group, and null
-  `RampIdentifier` and `SegmentIdentifier` on every line of it, with the line count. Files and queries for
-  both: [group-action-read-back.md](references/group-action-read-back.md).
+- **DeleteSegment, ConvertToNonRampedGroup:** `Quote.CalculationStatus` is not the check (Quick Rule 4). Before the call, write the
+  expected-state file; after it, run the check script on it. Command, files and queries: [group-action-read-back.md](references/group-action-read-back.md).
 - **Order activation and amend, cancel or renew of a ramped quote:** a ramp that prices correctly can
   still fail here, so read the order and asset rows the follow-on skill names. If you cannot read them,
   say "unverified: human must read back".

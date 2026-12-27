@@ -226,7 +226,8 @@ recognises a plugin copy by the shape of its path (`plugins/cache`), which both 
 Code's and Codex's install folders have: the rule was called from inside each (2026-12-20)
 and stopped in both.
 
-So run scripts from your own folder, not from the install folder:
+So run scripts from your own folder, not from the install folder (the **Needs** line of a skill calls it the
+plugin's root):
 
 ```sh
 # read-back of an org write: the script's full path

@@ -22,7 +22,7 @@ metadata:
 # Billing Operations — Schedules, Invoicing and Tax
 
 <!-- BEGIN GENERATED: needs -->
-**Needs:** To read and plan: these skill files. To run every step: the `sf` CLI or Python, and the repository files a step names (plugin or clone). Paths outside this folder: <https://github.com/bgaldino/rlm-base-dev/tree/main/> (the current release line).
+**Needs:** To read and plan: these skill files. To run every step: the `sf` CLI or Python, and the repository files a step names (plugin or clone). Other paths: from the plugin's or clone's root (`<skill_dir>/../..` in commands), else <https://github.com/bgaldino/rlm-base-dev/tree/main/>.
 <!-- END GENERATED: needs -->
 
 Use this skill after billing is set up (see [billing-setup](../billing-setup/SKILL.md)) and
@@ -184,23 +184,13 @@ the other ([tax.md](references/tax.md)). Not measured here.
 Run per stage; each is a read-back, not a measurement of timing or volume. Each query is capped
 at `LIMIT 20` (add a `WHERE` on the order or run you own, or use `SELECT COUNT()`, to prove a count):
 
-```bash
-# schedules exist after activation (one flow active)
-sf data query --target-org <sf_alias_or_username> -q \
-  "SELECT Id, ReferenceEntityId, BilledAmount FROM BillingSchedule LIMIT 20"
-# invoices from a run
-sf data query --target-org <sf_alias_or_username> -q \
-  "SELECT Id, Status, Balance, InvoiceBatchRunId FROM Invoice ORDER BY CreatedDate DESC LIMIT 20"
-# tax lines on those invoices
-sf data query --target-org <sf_alias_or_username> -q \
-  "SELECT InvoiceLineId, TaxAmount, TaxCode FROM InvoiceLineTax LIMIT 20"
-```
+The queries are in [verification.md](references/verification.md#queries-per-stage).
 
 - Each billing promise has an activated test order whose first invoice has the expected
   period, amount, tax and due date (billing-setup's check; tax has no tested read-back, see *Org read-back*).
 - Posted and draft invoices carry the tax status the customer expects (estimated vs actual).
 - Invoice, line and payment balances agree with what was applied: `cli verify` ([verification.md](references/verification.md)).
-- `python3 scripts/ai/analyze_agent_tooling.py check` passes after edits to this skill.
+- `python3 "<skill_dir>/../../scripts/ai/analyze_agent_tooling.py" check` passes after edits to this skill.
 
 ### Org read-back
 
