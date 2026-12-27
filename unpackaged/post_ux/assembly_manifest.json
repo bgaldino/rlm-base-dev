@@ -1,5 +1,5 @@
 {
-  "assembled_at": "2026-12-27T01:32:11.720304Z",
+  "assembled_at": "2026-12-27T04:06:25.552317Z",
   "feature_flags": {
     "quantumbit": true,
     "billing": true,
@@ -868,6 +868,11 @@
           "feature": "billing",
           "patch_type": "add_layout_assignment",
           "description": "layout: UsageResource-RLM Usage Resource Layout"
+        },
+        {
+          "feature": "collections",
+          "patch_type": "add_app_visibility",
+          "description": "app: RLM_Receivables_Management"
         }
       ]
     },
