@@ -571,6 +571,11 @@ these conditions; rerun the amendment and cancel checks there.
   Call it from a one-element autolaunched flow started by Apex. To wait on technical assetization, poll
   `SalesTransactionFulfillReq.AssetizationStatus` from a chained Queueable: the object is not triggerable and has no
   change event. [Measured: 2026-12-15, 264.15.3, ent-r1 harness build]
+- The repo's activation flow, `RLM_Submit_Order_on_Activation`, submits the order, then asks for its assets, in one transaction. An error path on the
+  asset request keeps the submit when that request fails; a flow without one loses both. A run that ends in an unhandled error is run again by the platform, with the
+  version active then: about 15, 31 and 61 minutes after the failure before it. So deploying the error path also cured two orders stranded earlier, at their next run.
+  An order submitted by hand in the meantime is refused at each later run ("Order Already Submitted") and gets a fulfillment request with status Rejected; the
+  order itself stays Completed. [Measured: 2026-12-27, 264, default scratch build]
 - A new scenario needs `submitSalesTransaction`; activation alone composes no plan. [Measured: 2026-12-16, 264.15.x, ent-r1 harness build]
 - On 264 an order with no assetizable line passes through AssetizationFailed for one to two seconds, logs an
   OrderToAsset error ("We couldn't create assets because we couldn't find order products eligible..."), and ends

@@ -1,12 +1,35 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <Flow xmlns="http://soap.sforce.com/2006/04/metadata">
     <actionCalls>
+        <description>Creates or updates the assets of a large deal. It has no error path on purpose: a large deal is not submitted, so nothing else would create its assets or report the failure. A run that fails is reported as a flow error, and the platform runs it again.</description>
+        <name>Assetize_Large_Order</name>
+        <label>Assetize Large Order</label>
+        <locationX>0</locationX>
+        <locationY>0</locationY>
+        <actionName>createOrUpdateAssetFromOrder</actionName>
+        <actionType>createOrUpdateAssetFromOrder</actionType>
+        <flowTransactionModel>CurrentTransaction</flowTransactionModel>
+        <inputParameters>
+            <name>orderId</name>
+            <value>
+                <elementReference>$Record.Id</elementReference>
+            </value>
+        </inputParameters>
+        <nameSegment>createOrUpdateAssetFromOrder</nameSegment>
+        <offset>0</offset>
+        <storeOutputAutomatically>true</storeOutputAutomatically>
+    </actionCalls>
+    <actionCalls>
+        <description>Creates or updates the order&apos;s assets. If the request fails, the order stays submitted: without the error path the whole run is undone, the submit included. Fulfillment asks for the assets itself when its plan completes.</description>
         <name>Assetize_Order</name>
         <label>Assetize Order</label>
         <locationX>0</locationX>
         <locationY>0</locationY>
         <actionName>createOrUpdateAssetFromOrder</actionName>
         <actionType>createOrUpdateAssetFromOrder</actionType>
+        <faultConnector>
+            <targetReference>Keep_Order_Submitted</targetReference>
+        </faultConnector>
         <flowTransactionModel>CurrentTransaction</flowTransactionModel>
         <inputParameters>
             <name>orderId</name>
@@ -41,6 +64,20 @@
     </actionCalls>
     <apiVersion>68.0</apiVersion>
     <areMetricsLoggedToDataCloud>false</areMetricsLoggedToDataCloud>
+    <assignments>
+        <description>End of the error path. The order stays submitted. The message is kept only in the flow&apos;s run, for a debug log.</description>
+        <name>Keep_Order_Submitted</name>
+        <label>Keep Order Submitted</label>
+        <locationX>0</locationX>
+        <locationY>0</locationY>
+        <assignmentItems>
+            <assignToReference>AssetRequestError</assignToReference>
+            <operator>Assign</operator>
+            <value>
+                <elementReference>$Flow.FaultMessage</elementReference>
+            </value>
+        </assignmentItems>
+    </assignments>
     <decisions>
         <description>Check if the order has an AppUsageType of RevenueLifecycleManagement before calling Order-to-Asset. Otherwise do nothing.</description>
         <name>IsRevenueLifecycleManagement</name>
@@ -85,7 +122,7 @@
                 </rightValue>
             </conditions>
             <connector>
-                <targetReference>Assetize_Order</targetReference>
+                <targetReference>Assetize_Large_Order</targetReference>
             </connector>
             <label>Order Is Large Deal</label>
         </rules>
@@ -159,4 +196,12 @@
         <triggerType>RecordAfterSave</triggerType>
     </start>
     <status>Active</status>
+    <variables>
+        <description>Why the asset request failed.</description>
+        <name>AssetRequestError</name>
+        <dataType>String</dataType>
+        <isCollection>false</isCollection>
+        <isInput>false</isInput>
+        <isOutput>false</isOutput>
+    </variables>
 </Flow>

@@ -1,0 +1,76 @@
+#!/usr/bin/env python3
+"""An activated order still reaches fulfillment when the flow's own asset request fails.
+
+RLM_Submit_Order_on_Activation submits an order to fulfillment, then asks for its assets, in one
+transaction. Without an error path on the asset request a failure there undoes the submit too. The
+flow ships twice, and whichever deploys last wins, so both copies are checked:
+- force-app: every order is submitted.
+- unpackaged/post_large_stx: a large deal is not submitted. Its asset request is an action of its own
+  with NO error path: nothing else would create its assets or report the failure, and the platform
+  runs a failed run again only when the flow does not handle the error.
+
+Run from the repo root: python tests/test_order_activation_flow.py (no org, no dependencies).
+"""
+import sys
+import xml.etree.ElementTree as ET
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from _harness import Harness  # noqa: E402
+
+harness = Harness("order activation flow")
+check = harness.equal
+REPO = Path(__file__).resolve().parents[1]
+NAME = "flows/RLM_Submit_Order_on_Activation.flow-meta.xml"
+NS = "{http://soap.sforce.com/2006/04/metadata}"
+CREATE_ASSETS = "createOrUpdateAssetFromOrder"
+
+
+def text(element, path):
+    """The text at a path such as connector/targetReference, or None."""
+    found = element.find("/".join(NS + part for part in path.split("/")))
+    return None if found is None else found.text
+
+
+def elements(path):
+    """Every named element of the flow, by name."""
+    return {text(e, "name"): e for e in ET.parse(path).getroot() if text(e, "name")}
+
+
+def action(flow, name):
+    """What an action calls, in which transaction, and where it goes after success and after an error."""
+    if name not in flow:
+        return "missing"
+    return tuple(text(flow[name], p) for p in (
+        "actionName", "flowTransactionModel", "connector/targetReference", "faultConnector/targetReference"))
+
+
+def after_gate(flow):
+    return text(flow["IsRevenueLifecycleManagement"], "rules/connector/targetReference")
+
+
+standard = elements(REPO / "force-app/main/default" / NAME)
+large = elements(REPO / "unpackaged/post_large_stx" / NAME)
+
+for label, flow in (("standard", standard), ("large_stx", large)):
+    check(f"{label}: the order is submitted first, then its assets are requested",
+          action(flow, "Submit_Order"), ("submitOrder", "CurrentTransaction", "Assetize_Order", None))
+    check(f"{label}: a failed asset request goes to the error path, so the submit is kept",
+          action(flow, "Assetize_Order"),
+          (CREATE_ASSETS, "CurrentTransaction", None, "Keep_Order_Submitted"))
+    end = flow.get("Keep_Order_Submitted")
+    check(f"{label}: the error path ends in an assignment that leads nowhere",
+          end is not None and (end.tag, text(end, "connector/targetReference")), (NS + "assignments", None))
+
+check("standard: an order goes straight to the submit", after_gate(standard), "Submit_Order")
+check("large_stx: an order is first tested for a large deal", after_gate(large), "Is_Large_Deal")
+gate = large["Is_Large_Deal"]
+check("large_stx: only a large deal skips the submit",
+      (text(gate, "rules/conditions/leftValueReference"), text(gate, "rules/conditions/operator"),
+       text(gate, "rules/conditions/rightValue/booleanValue"), text(gate, "rules/connector/targetReference"),
+       text(gate, "defaultConnector/targetReference")),
+      ("$Record.IsLargeDeal", "EqualTo", "true", "Assetize_Large_Order", "Submit_Order"))
+check("large_stx: a failed asset request of a large deal stays a flow error",
+      action(large, "Assetize_Large_Order"), (CREATE_ASSETS, "CurrentTransaction", None, None))
+
+sys.exit(harness.finish())
