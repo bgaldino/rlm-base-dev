@@ -239,31 +239,48 @@ def test_the_build_uses_these_tasks():
               (f"{cls.__module__}.{cls.__name__}", str(PLAN.relative_to(REPO))))
 
 
-def test_the_added_years_follow_the_rule():
-    """The year before plus 5%, rounded half up; the previous year's orders are its orders; no orders yet."""
-    forecast = [f"{who}{what}" for who in ("SalesAgreement", "Opportunity") for what in ("Revenue", "Quantity")]
-    forecast += [f"RLM_MFG_Acct_Mgr_Forecasted_{what}__c" for what in ("Revenue", "Quantity")]
+def test_the_figures_follow_their_rules():
+    """Revenue is quantity times list price. Later quantities: the year before plus 5%, rounded half up. No orders yet."""
+    pairs = [column for column in FIGURES if "Quantity" in column]
+    forecast = [column for column in pairs if "Order" not in column]
     by_key = {(r["Product.StockKeepingUnit"], r["Period.FullyQualifiedLabel"]): r for r in FACTS}
     check("ten products in each quarter of fiscal 2025 to 2029", Counter(period for _, period in by_key),
           {f"FQ{quarter} FY {year}": 10 for year in range(2025, 2030) for quarter in range(1, 5)})
+    prices = {}
+    for row in read(REPO / "datasets/sfdmu/mfg/en-US/mfg-pricing/PricebookEntry.csv"):
+        prices.setdefault(row["Product2.StockKeepingUnit"], []).append((row["CurrencyIsoCode"], row["UnitPrice"]))
+    skus = sorted({sku for sku, _ in by_key})
+    check("each product has one list price, in USD", [(sku, prices.get(sku)) for sku in skus
+          if [currency for currency, _ in prices.get(sku, [])] != ["USD"]], [])
+    check("five quantities and five revenues", (len(pairs), len(FIGURES)), (5, 10))
+    check("each revenue is its quantity times the list price", [(row["Name"], column) for (sku, _), row in by_key.items()
+          for column in pairs for revenue in [row[column.replace("Quantity", "Revenue")]]
+          if (revenue == "#N/A") != (row[column] == "#N/A")
+          or revenue != "#N/A" and Decimal(revenue) != Decimal(row[column]) * Decimal(prices[sku][0][1])], [])
+    seen = Counter((r["Product.StockKeepingUnit"], *(r[column] for column in FIGURES)) for r in FACTS)
+    check("no two facts of a product share all ten figures, which tell the task their quarter",
+          [facts for facts, count in seen.items() if count > 1], [])
     whole = lambda value: (Decimal(value) * Decimal("1.05")).quantize(Decimal(1), ROUND_HALF_UP)
-    for year in (2027, 2028, 2029):
-        pairs = [(row, by_key[sku, period.replace(str(year), str(year - 1))]) for (sku, period), row in by_key.items()
+    for year in range(2026, 2030):
+        years = [(row, by_key[sku, period.replace(str(year), str(year - 1))]) for (sku, period), row in by_key.items()
                  if period.endswith(str(year))]
-        check(f"{year}: the forecasts are the year before plus 5%", [(new["Name"], c) for new, old in pairs
+        check(f"{year}: the previous year's orders are its orders", [new["Name"] for new, old in years
+              if new["LastYearOrderQuantity"] != old["OrderQuantity"]], [])
+        if year == 2026:
+            continue
+        check(f"{year}: the forecast quantities are the year before plus 5%", [(new["Name"], c) for new, old in years
               for c in forecast if Decimal(new[c]) != whole(old[c])], [])
-        check(f"{year}: the previous year's orders are its orders", [(new["Name"], what) for new, old in pairs
-              for what in ("Revenue", "Quantity") if new[f"LastYearOrder{what}"] != old[f"Order{what}"]], [])
-        check(f"{year}: orders are empty", {new[c] for new, _ in pairs for c in ("OrderRevenue", "OrderQuantity")},
-              {"#N/A"})
+        check(f"{year}: orders are empty", {new["OrderQuantity"] for new, _ in years}, {"#N/A"})
 
 
 def test_the_first_two_years_are_the_sources():
-    """The later years are computed from these 80 rows. Change them on purpose only, with those years and this checksum."""
+    """The later years are computed from these 80 rows. Change them on purpose only, with those years and this checksum.
+
+    An org that holds other figures does not recognise its facts: its next load stops and asks for the quarter."""
     rows = sorted(sorted(row.items()) for row in FACTS if row["Period.FullyQualifiedLabel"][-4:] in ("2025", "2026"))
     check("the 80 facts of fiscal 2025 and 2026 are unchanged",
           (len(rows), hashlib.sha256(json.dumps(rows).encode()).hexdigest()),
-          (80, "203f948b1d0040e0494af72cb1872d4c990284fb8500c02804c79390c0f7a80d"))
+          (80, "7433a76fd51a1727daf1e4cacfaac1381177206d3f12484652fa3c6a03bd6be8"))
 
 
 def test_the_plan_deletes_nothing_and_exports_no_ids():
@@ -480,7 +497,7 @@ def test_read_back_compares_the_values():
         return lambda org: org[FACT][0].update(fields)
 
     run = Load(spoil=on_first(SalesAgreementRevenue=None))
-    check("a blank where a number was sent", "SalesAgreementRevenue sent 7200, org holds blank" in str(run.error), True)
+    check("a blank where a number was sent", f"SalesAgreementRevenue sent {FACTS[0]['SalesAgreementRevenue']}, org holds blank" in str(run.error), True)
     run = Load(spoil=on_first(SalesAgreementRevenue=0.0))
     check("a zero is not a blank", "org holds 0.0" in str(run.error), True)
     blank = next(i for i, row in enumerate(FACTS) if row["OrderRevenue"] == "#N/A")
@@ -568,7 +585,7 @@ def test_the_read_back_reads_a_plan_as_sfdmu_does():
     for label, change in cases.items():
         check(f"{label}: a right load passes", Load(edit=edited(change)).error, None)
         run = Load(edit=edited(change), spoil=lambda org: org[FACT][0].update(SalesAgreementRevenue=1.0))
-        check(f"{label}: a wrong value fails", "SalesAgreementRevenue sent 7200, org holds 1.0" in str(run.error), True)
+        check(f"{label}: a wrong value fails", f"SalesAgreementRevenue sent {FACTS[0]['SalesAgreementRevenue']}, org holds 1.0" in str(run.error), True)
 
     for label, setting in (("only reads", {"operation": "Readonly"}), ("excludes", {"excluded": True})):
         def unsent(_data, objects, _fact, setting=setting):
@@ -692,6 +709,36 @@ def test_which_first_load_it_was():
     other = {**left[FACT][0], "Product": {"StockKeepingUnit": "OTHER"}}
     run = Load({**left, FACT: [other]})
     check("facts of other products only: a first load", (run.error, moved_by(run)), (None, {0}))
+
+
+def test_an_org_with_earlier_figures():
+    """Every figure differs from the file: the load stops and works out the quarter, and that option settles it."""
+    org = after(first_load(today="2027-01-01"))
+    for fact in org[FACT]:
+        fact.update({column: fact[column] * 1000 + 1 for column in FIGURES if fact[column] is not None})
+    ordered = json.loads(json.dumps(org))
+    next(f for f in ordered[FACT] if f["Period"]["FullyQualifiedLabel"] == "FQ3 FY 2027").update(OrderRevenue=5.0, OrderQuantity=1.0)
+    later_only = {**org, FACT: [f for f in org[FACT] if f["Period"]["FullyQualifiedLabel"] != "FQ2 FY 2025"]}
+    for label, held_org, first, wanted in (("as loaded", org, "FQ2 FY 2025", "FQ1 FY 2027"),
+                                           ("with an order added in a later quarter", ordered, "FQ2 FY 2025", "FQ1 FY 2027"),
+                                           ("without its first quarter", later_only, "FQ3 FY 2025", "FQ2 FY 2027")):
+        run = Load(held_org, today="2027-06-15")
+        message = str(run.error)
+        check(f"{label}: stops before loading, says where the facts begin and what follows from it",
+              (type(run.error).__name__, "earlier version of the figures" in message, "Nothing was loaded." in message, run.shell.loads,
+               message.count(f"The org's facts begin in {first}. If the load began there, it is {wanted}.")),
+              ("CommandException", True, True, [], 1))
+        check(f"{label}: warns about a wrong quarter", "with a wrong one the load is not stopped" in message, True)
+
+    def write_figures(org):
+        """What the upsert does to the facts the org already has."""
+        sent = {(row["Product.StockKeepingUnit"], later(row[PERIOD], 1)): held(row) for row in FACTS}
+        for fact in org[FACT]:
+            new = sent[fact["Product"]["StockKeepingUnit"], fact["Period"]["FullyQualifiedLabel"]]
+            fact.update({column: new[column] for column in FIGURES})
+    run = Load(org, today="2027-06-15", options={"last_orders_quarter": "FQ1 FY 2027"}, spoil=write_figures)
+    check("with that quarter: loads over the same facts, and adds none", (run.error, moved_by(run), len(run.shell.org[FACT])),
+          (None, {1}, len(FACTS)))
 
 
 def test_a_renamed_forecast_has_no_say():

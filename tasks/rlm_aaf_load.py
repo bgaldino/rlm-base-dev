@@ -150,12 +150,18 @@ class LoadAAFData(CheckedLoadSFDMUData):
         labels = [period["FullyQualifiedLabel"] for period in periods]
         # A distance is a place in the org's list of quarters less a count in the file.
         distance, held, why = self._distance_on_the_org(org, header, rows, counts, labels)
+        if held and distance is None and why:  # the first quarter the org's facts have
+            place = labels.index(why) + last - min(counts.values())
+            why = f" The org's facts begin in {why}. If the load began there, it is {self._at(labels, place)}."
         if wanted == "current" and distance is None:
             if held:
                 raise _stop(
                     f"The org has {held} fact(s) of this forecast, and their figures do not say which quarters the plan was "
-                    "loaded in. If the forecast is not the plan's, rename it on the org. If its figures were changed by hand, "
-                    f"name the quarter it has the last orders in ({last_label} in the file): -o last_orders_quarter '<label>'")
+                    "loaded in. If the forecast is not the plan's, or its facts have no RLM_MFG_Category__c, rename it on the "
+                    "org. Otherwise it was loaded with an earlier version of the figures, or they were changed by hand. To write "
+                    "the plan's figures over them, name the quarter in which that load put the last orders "
+                    f"({last_label} in the file): -o last_orders_quarter '<label>'. Check it on the org first: with a wrong one "
+                    f"the load is not stopped, and mixes the figures.{why}")
             today = [period["FullyQualifiedLabel"] for period in sf_query_records(
                 org, "SELECT FullyQualifiedLabel FROM Period "
                      "WHERE Type = 'Quarter' AND StartDate <= TODAY AND EndDate >= TODAY")]
@@ -196,7 +202,10 @@ class LoadAAFData(CheckedLoadSFDMUData):
 
     @staticmethod
     def _distance_on_the_org(org: str, header: list, rows: list, counts: dict, labels: list) -> tuple:
-        """`(distance or None, how many facts of the plan's products the org has, why)`, by the figures they hold."""
+        """`(distance or None, how many facts of the plan's products the org has, why)`, by the figures they hold.
+
+        Without a distance, `why` is the first quarter of those facts, or "".
+        """
         figures = [column for column in FIGURES if column in header]
         partners = ", ".join(soql_quote(name) for name in sorted({_key_text(row[PARTNER_NAME]) for row in rows}))
         by_product = {}
@@ -212,7 +221,8 @@ class LoadAAFData(CheckedLoadSFDMUData):
             if all(_same(row[column], fact[column], 6) for column in figures))
         best = votes.most_common(2)
         if not best or (len(best) == 2 and best[0][1] == best[1][1]):
-            return None, len(facts), ""
+            quarters = {value(fact, QUARTER) for fact in facts}
+            return None, len(facts), next((label for label in labels if label in quarters), "")
         return best[0][0], len(facts), f"where the org already has it: {best[0][1]} of {len(facts)} facts match"
 
     @staticmethod

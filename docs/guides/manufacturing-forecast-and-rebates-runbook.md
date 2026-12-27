@@ -13,13 +13,14 @@ An account manager reads one customer's forecast by product and quarter. A rebat
 **What to say.** Each product has the account manager's figure, the opportunities' figure and the sales agreements' figure.
 The org calculates the forecast as their average.
 
-**What to point at.** Sulfuric Acid, the account manager's revenue: 124,984 in the total column.
+**What to point at.** Sulfuric Acid, the account manager's revenue: 3,690,800 in the total column.
 
 - **The total covers all 20 quarters,** also when the page shows seven, so it does not add up to the columns in view.
 - **The quarters depend on the day the org was built.** Orders are filled up to the quarter of the build. Do not name a
   quarter in a script; say "this quarter". To fix the quarters for a script, see
   [the plan's README](../../datasets/sfdmu/mfg/en-US/mfg-aaf/README.md).
-- **Quantities are far larger than revenues.** They are sample figures; do not present them as realistic.
+- **The figures are made up.** Each revenue is its quantity times the product's list price, but the quantities jump from one
+  quarter to the next. Do not talk about a trend.
 
 ## Rebates
 
