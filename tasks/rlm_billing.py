@@ -60,7 +60,7 @@ class CreateSequencePolicies(BaseSalesforceApiTask):
     task_options: Dict[str, Dict[str, Any]] = {
         "plan_dir": {
             "description": (
-                f"Path to the qb-billing plan directory containing SequencePolicies.json. "
+                f"Path to the billing plan directory containing SequencePolicies.json. "
                 f"Defaults to {DEFAULT_PLAN_DIR}."
             ),
             "required": False,

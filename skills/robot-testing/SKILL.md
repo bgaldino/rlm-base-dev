@@ -23,8 +23,8 @@ Use this skill when writing, modifying, or debugging Robot Framework tests.
 
 ## Quick Rules
 
-1. `tests/setup/` = **org configuration automation** (not tests). `tests/e2e/` = **functional tests**.
-2. Setup tests run mid-flow to toggle settings with no API equivalent. E2E tests run after provisioning.
+1. `robot/rlm-base/tests/setup/` = **org configuration automation** (not tests). `robot/rlm-base/tests/e2e/` = **functional tests**.
+2. Setup tests run mid-flow to set in the browser what this build does not set by deploy, mostly settings with no known metadata field. E2E tests run after provisioning.
 3. No `//` comments in JavaScript blocks — Robot joins continuation lines, breaking everything after `//`.
 4. Use `composed: true` on dispatched events to cross shadow DOM boundaries.
 5. Use `self.org_config.username` in Python wrappers for `sf org open -o`.
@@ -89,8 +89,8 @@ org, state that explicitly and mark the change **unverified** (PR label
 
 | Aspect | Setup Tests | E2E Tests |
 |--------|------------|-----------|
-| Location | `tests/setup/` | `tests/e2e/` |
-| Purpose | Configure org settings (no API equivalent) | Validate business workflows |
+| Location | `robot/rlm-base/tests/setup/` | `robot/rlm-base/tests/e2e/` |
+| Purpose | Configure org settings in the browser (reasons: the table below) | Validate business workflows |
 | When they run | Mid-flow in `prepare_rlm_org` | On demand after provisioning |
 | Idempotent? | Yes — detects state before toggling | Yes — resets account first |
 | Headed? | Headless by default | Headless default, headed for debug |
@@ -102,7 +102,7 @@ org, state that explicitly and mark the change **unverified** (PR label
 |-----------|------|-----------|
 | `configure_revenue_settings` | Pricing Procedure, Usage Rating, Instant Pricing, flows | Shadow DOM controls, no API |
 | `configure_core_pricing_setup` | Default Pricing Procedure on CorePricingSetup page | Shadow DOM combobox, no API |
-| `configure_product_discovery_settings` | Default Catalog on Product Discovery Settings page | Shadow DOM combobox, no API |
+| `configure_product_discovery_settings` | Default Catalog, optional search and cache toggles | Shadow DOM controls. The Default Catalog's settings field holds an org-specific record Id; no settings field was found for four of the toggles, and Index and Search was not checked |
 | `enable_analytics` | CRM Analytics + Data Sync toggle | "Enable CRM Analytics" button on `InsightsSetupGettingStarted/home`, found and clicked by in-page shadow-DOM JavaScript only (VF iframe removed in 262+), no API |
 | `enable_clm_context_service` | Context Service for Salesforce Contracts (CLM General Settings) | lightning-input switch, no Metadata API field |
 | `enable_document_builder` | Document Builder toggle | Shadow DOM, no API |
@@ -177,8 +177,8 @@ assignment). A sandboxed agent also needs `toolchain/references/sandboxed-agents
 
 - `robot --dryrun robot/rlm-base/tests/setup/<suite>.robot` resolves keywords and syntax only;
   it is never verification of a behavioral change (see **Verification**).
-- `python scripts/ai/check_robot_session_urls.py` exits 0 on the Robot results of a live run
-  (no session URL in `output.xml` or `log.html`).
+- `python scripts/ai/check_robot_session_urls.py <results dir>` exits 0 on the Robot results of a
+  live run (no session URL in `output.xml` or `log.html`). Name the folder: only then does an empty one fail.
 - `python -m pytest -q tests/test_validate_setup_chrome.py` passes, and `cci task run validate_setup`
   (no org) reports the Chrome and driver pair.
 - Review: no `//` in Robot JavaScript, no authenticated URL in a variable or argument, and a

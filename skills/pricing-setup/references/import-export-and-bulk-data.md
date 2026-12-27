@@ -5,7 +5,7 @@
 > `ind.pricing_considerations_for_importing_and_exporting_pricing_data.htm`, `ind.pricing_sync_pricing_data.htm`,
 > `ind.pricing_update_your_product_price_range_entries_decision_table.htm`,
 > `ind.pricing_create_or_use_predefined_lookup_tables.htm`, `ind.qocal_set_up_multiple_currencies.htm`,
-> `ind.product_catalog_turn_on_list_price_from_cache.htm`; `datasets/sfdmu/qb/en-US/qb-pricing/README.md`. Not live-verified except where tagged [Repo, measured].
+> `ind.product_catalog_turn_on_list_price_from_cache.htm`; `datasets/sfdmu/qb/en-US/qb-pricing/README.md`. Not live-verified except where tagged [Repo, measured] or [Measured].
 
 How to look at pricing records, move pricing metadata between orgs, and get changed records into the decision
 tables pricing reads.
@@ -47,13 +47,13 @@ pricing and rule rows with the source].
 
 Any change to source records (`PricebookEntry`, `CostBookEntry`, `PriceAdjustmentTier`, adjustment and condition rows, contract item prices) does not reach pricing until the decision tables that read them are refreshed. After every load or bulk job: run Sync Pricing Data or refresh the specific tables, then wait for them ([the wait rule](../../decision-tables/SKILL.md#wait-for-fresh-tables-before-pricing); reading Fresh alone isn't proof). Mechanics, per-table refresh, staleness checks and CLI tasks: [decision-tables](../../decision-tables/SKILL.md) (`lifecycle-and-refresh.md`, `build-refresh-tasks.md`). Never run verification on an org while refreshes are still queued.
 
-Predefined-table maintenance: adding maximum-price tracking requires editing Product Price Range Entries (deactivate, add result `MaxRecordedPrice`, finish, activate); otherwise the procedure fails once the max setting is on. New orgs can use Product Price Range Entries V2. [Help: ind.pricing_update_your_product_price_range_entries_decision_table.htm] See [price-tracking](../../pricing-procedures/references/elements/price-tracking.md).
+Predefined-table maintenance: adding maximum-price tracking requires editing Product Price Range Entries (deactivate, add result `MaxRecordedPrice`, finish, activate); otherwise the procedure fails once the max setting is on. New orgs can use Product Price Range Entries V2. [Help: ind.pricing_update_your_product_price_range_entries_decision_table.htm] See [price-tracking](../../pricing-procedures/references/elements/price-tracking.md), and read [its caution](../../pricing-procedures/references/elements/price-tracking.md#before-you-turn-tracking-on-or-off) before turning the setting on.
 
 ## Export and import (packaging)
 
 Moves pricing **metadata**: recipes, decision tables, context definitions, pricing procedures. It does not move price book or adjustment records. [Help: ind.pricing_considerations_for_importing_and_exporting_pricing_data.htm]
 
-Package steps (Setup > Package Manager > New; add components; Upload; install via the URL, choose admins/all users/profiles). Permission: Salesforce Pricing Design Time. [Help: ind.pricing_export_and_import_your_pricing_data.htm]
+Package steps (Setup > Package Manager > New; add components; Upload; install via the URL, choose admins/all users/profiles). Permission: Salesforce Pricing Design Time. [Help: ind.pricing_export_and_import_your_pricing_data.htm] On the one build checked, Quick Find had no Package Manager [Measured: 2026-12-24, 264, used Enterprise scratch build].
 
 | Export | Import |
 |---|---|

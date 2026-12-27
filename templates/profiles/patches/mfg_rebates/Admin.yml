@@ -1,0 +1,6 @@
+feature: mfg_rebates
+feature_flag: mfg_rebates
+# Opens the Rebates app to administrators: an app the UX step creates is open to no profile by itself.
+patches:
+  - type: add_app_visibility
+    application: "RLM_MFG_Rebates"

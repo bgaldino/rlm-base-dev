@@ -49,7 +49,8 @@ Current plans: **Approvals**, **Billing**, **ConstraintEngineNodeStatus**,
 `RLM_SalesTransactionContext` (`Approvals`, `ConstraintEngineNodeStatus`,
 `ContractPricing`, `mfg`, `PartnerAccount`, `PrmPricing`); `Billing`, `DocGen`
 and `Promotions` target their own definitions (`Promotions` extends
-`ExtendedCartEligiblePromotion`, applied only by the on-demand `prepare_promotions` flow). `ContractPricing` is the only one applied in `prepare_core`
+`ExtendedCartEligiblePromotion`, applied only by the on-demand `prepare_promotions` flow). `mfg` is applied by
+`prepare_manufacturing`, with the `mfg` and `mfg_core` flags on. `ContractPricing` is the only one applied in `prepare_core`
 (`extend_context_definitions` step 3), because the base pricing procedure
 references its tag and is first deployed right after.
 

@@ -24,11 +24,11 @@ This is also the behaviour a plan sees when it repeats an object to get a second
 plan without the flag: pass 2 re-read the plan-root CSV of the same name, so the repeat gave pass 2 no
 data of its own. [Measured: 2026-11, 264, PCM plan load] Re-measure after a SFDMU upgrade. To run a plan
 twice for a platform reason (for example PCM's classification-attribute second pass, owned by
-`product-catalog-modeling` -> `catalogs-and-loading.md` step 5, which says when to run it; one pass is enough for QuantumBit [Measured: 2026-11-23, 264]), run the whole plan again rather than add a
+`product-catalog-loading` -> `plan-loading.md` step 5, which says when to run it; one pass is enough for QuantumBit [Measured: 2026-11-23, 264]), run the whole plan again rather than add a
 second object set.
 
 An object declared in several passes needs a file for **each** writable pass. `BillingPolicy` in
-`qb-billing` is `Upsert` in pass 1 and `Update` in pass 3 with an override for pass 3 only, so it
+`qb-billing` is `Upsert` in pass 1 and `Update` in pass 4 with an override for pass 4 only, so it
 needs *both* its root CSV and its per-pass one — 16 objects across 7 plans have that shape. A CSV
 placed in an `object-set-N/` whose pass does not declare the object is **never read**; the validator
 reports it (High) rather than loading it.
@@ -58,7 +58,7 @@ Two shapes owe no root CSV at all:
   anchor, left those lookups silently unresolved. [Measured: 2026-11, 264, PCM plan load]
   [Open: load a `$$` lookup against a CSV-less `Readonly` parent in a plan with no other change, to
   settle whether the two results differ by lookup shape.]
-  Until then, keep a CSV with the `$$` column for any `Readonly` anchor reached that way. `product-catalog-modeling` links here for this fact.
+  Until then, keep a CSV with the `$$` column for any `Readonly` anchor reached that way. `product-catalog-loading` links here for this fact.
   - Convention (todo 151), because the count column used to mean two different things by sight: a
     Readonly object's record count is **org records, not file rows** — it is resolved from the target
     org, and a Readonly CSV that *does* exist is maintained; one is not required for a single-field traversal, and for a `$$` lookup see the open

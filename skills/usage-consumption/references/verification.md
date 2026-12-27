@@ -85,7 +85,9 @@ Design-time checks mirror the offline suite against the org, scoped to the
 QuantumBit SKUs. Runtime checks (`AssetRateCardEntry` currency alignment, and
 per-asset entitlement shape compared across assets of the same product)
 **self-skip when no assets exist**, so a clean run on an empty org is not
-evidence — build assets first.
+evidence — build assets first. Assets bound to an account, contract or custom object pass the
+"has rates" check through `BindingObjectRateCardEntry`; their rate currency and shape are not
+compared, and the log prints a `NOT CHECKED` line with the count.
 
 ```bash
 python scripts/qb_usage.py audit  --org <sf-alias>   # design-time: products, policies, rates
@@ -99,6 +101,10 @@ recorded into: journals, summaries **and** drawdown buckets are all scoped to th
 window. A linked commitment that drew nothing while its anchor rated overage in the
 window FAILS — see `building-usage-assets.md` for the backdated case that produces it.
 `qb_usage.py report` lists buckets unscoped, every period together.
+
+Both correlate usage by grant binding target, not by asset: a summary rated for an account,
+contract or custom object has no `AssetId`, and assets bound to one target share a single row
+[Measured: 2026-12-24, 264, Enterprise scratch] ([binding-targets.md](binding-targets.md)).
 
 ## Reading a suspicious result
 

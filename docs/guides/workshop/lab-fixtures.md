@@ -12,7 +12,7 @@ the build toolchain (`build`), run from a regular clone, not a git worktree
 with `requests` and the repository's files (`workstation`), and has been run that way as
 a dry run from a clone only. The `sf api request` check by hand needs only the Salesforce CLI
 and a signed-in org. This page gives no route without CumulusCI for the flow, the stale
-task, the approver task or the `wait_for_org_readiness` and
+task, the approver task or the `wait_for_org_readiness`, `wait_for_search_index` and
 `check_search_index_readiness` tasks.
 
 Nothing here runs in `prepare_rlm_org`. Every part is opt-in and safe to rerun, with one
@@ -59,10 +59,12 @@ Once the practice entry is staled, this check cannot pass, and that is the lab s
 `Price_Book_Entry_Decision_Table_v2` is one of the flow's tables and stays Stale with no refresh
 running, so after about five minutes the task exits 1 with `No refresh running (stale:
 Price_Book_Entry_Decision_Table_v2)`, while its `Search index:` lines read the build completed
-[Measured: 2026-12-19, 264, scratch, one org]. No `wait_for_org_readiness` option leaves the
-tables out. To check the index alone from then on, run
-`cci task run check_search_index_readiness --org <alias> -o strict true`, which reads no
-decision tables. It reads Ready once any build has completed since the org was created, so it
+[Measured: 2026-12-19, 264, scratch, one org]. To wait for the index
+alone from then on, run `cci task run wait_for_search_index --org <alias>`, which reads no
+decision tables. If `rebuild_search_index` was run with this alias, it counts only a build
+finished after that request; otherwise any build finished since the org was created.
+`cci task run check_search_index_readiness --org <alias> -o strict true` reads it without
+waiting. It reads Ready once any build has completed since the org was created, so it
 can't tell whether a later rebuild has finished; before staling, while the flow's rebuild may
 still be running, it reads Ready too soon after an earlier build [Measured: 2026-12-19, 264,
 scratch, one org]. On a spun org it reads either Not built in this org (the template's build

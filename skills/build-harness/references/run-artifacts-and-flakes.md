@@ -1,7 +1,7 @@
 # Run artifacts and known flakes
 
 Part of the `build-harness` skill ([`SKILL.md`](../SKILL.md)). Read this when looking for a run's files, reading
-`run_summary.json`, pruning old runs, or when a Robot-backed step fails on a fresh org.
+`run_summary.json`, pruning old runs, removing a token an interrupted load left behind, or when a Robot-backed step fails on a fresh org.
 
 ## Run Artifacts to Inspect
 
@@ -19,7 +19,7 @@ CLI harness runs:
 - `.harness/runs/<run_id>/scenarios/<scenario_id>/checkpoint.json`
 - `.harness/runs/<run_id>/scenarios/<scenario_id>/build_provenance.json`
 - `.harness/runs/<run_id>/scenarios/<scenario_id>/scenario.log`
-- `.harness/runs/<run_id>/scenarios/<scenario_id>/robot_results/` - Robot `output.xml`, `log.html` and `report.html` of the scenario's last Robot-backed step
+- `.harness/runs/<run_id>/scenarios/<scenario_id>/robot_results/` - one `<suite>_<timestamp>/` folder per setup-suite run (local time, while the run and workspace stamps are UTC), retries included, each with Robot's `output.xml`, `log.html` and `report.html`
 
 TUI runs, when `persistent_logging` is enabled:
 
@@ -27,7 +27,29 @@ TUI runs, when `persistent_logging` is enabled:
 - `.harness/tui-runs/<run_id>/events.jsonl`
 - `.harness/tui-runs/<run_id>/command-output.log`
 - `.harness/tui-runs/<run_id>/run_summary.json`
-- `.harness/tui-runs/tui-workspace-<UTC stamp>-<alias>-<suffix>/robot_results/` - Robot output of a failed or cancelled build (kept whatever `persistent_logging` says)
+- `.harness/tui-runs/tui-workspace-<UTC stamp>-<alias>-<suffix>/robot_results/` - Robot output of a failed or cancelled build, in the same per-run folders (kept whatever `persistent_logging` says)
+
+## Before you file a log
+
+The harness and the TUI write the `password` row of CumulusCI's org table as `<redacted>`. A log written before that change
+still holds the generated password of the scratch org's administrator, and a search for access tokens does not find it.
+Before you file or share a log, run this check. It must print 0; it counts rows, so it never shows a value:
+
+```bash
+grep -aE '(\[1m| )password([^ ]*\[0m)? {2,}' <log> | grep -avcE '[[<]redacted[]>]( |"|$)'
+```
+
+For a compressed log, unpack it into the same check:
+
+```bash
+gzip -dc <log>.gz | grep -aE '(\[1m| )password([^ ]*\[0m)? {2,}' | grep -avcE '[[<]redacted[]>]( |"|$)'
+```
+
+If it prints more, replace the value in the copy that you file. The check finds the row as printed on one line: a terminal
+narrower than about 50 columns folds the table, so look at such a log by eye. A log also holds the org's username, id and address.
+
+A redacted copy does not clean an earlier commit. If a log was already committed with the value, replace the value in a new
+commit; rewrite history only when the repository's owner says so.
 
 ## The policy in `run_summary.json`
 
@@ -51,13 +73,20 @@ python scripts/build_harness/harness.py run --prune-older-than 7d
 python scripts/build_harness/harness.py report --run-id <run_id> --prune-older-than 7d
 ```
 
+## Remove a leaked token from a file you edited
+
+Measured 2026-11-11: stopping a build during step 8 left the org's token in a tracked
+`datasets/sfdmu/**/export.json`. After such a stop, `git restore` on an `export.json` you had edited would discard your edits.
+Set `"orgs": []` by hand instead, then review the whole diff, because the load also rewrote the file's
+formatting (trailing newline, non-ASCII escapes).
+
 ## Resumable UI flakes on fresh orgs
 
-These Robot-backed steps have failed on a freshly created `ent-sb0` org and then passed on `resume` with no change. The harness classed each failure `unknown`, so `run_summary.json` recommends `resume`. Resume once before investigating; if the same step fails again, open its Robot log and treat it as a real failure.
+These Robot-backed steps have failed on a freshly created `ent-sb0` org and then passed on `resume` with no change. The harness classed each failure `unknown`, so `run_summary.json` recommends `resume`. Resume once before investigating; if the same step fails again, open its Robot log and treat it as a real failure. Do not resume `configure_product_discovery_settings` yet when its error ends by saying that the discover-products flow is lost or unknown: read the flow and restore it first, because the next run takes the flow it finds as the one to keep.
 
 | Step | Robot task | Symptom in `scenario.log` | Seen |
 |------|------------|---------------------------|------|
 | 10 `prepare_docgen` | `enable_document_builder_toggle` | `Keyword '_EnsureToggleByLabel' failed after retrying`, the locator for the `Document Builder` switch not found; the suite's other tests pass | twice |
 | 27 `prepare_pricing_discovery` | `configure_product_discovery_settings` | `Default Catalog "<catalog>" could not be set within 90s`, last error `page_not_ready` (combobox or its shadow elements not yet rendered) | once |
 
-Exit 252 with `ParseError: not well-formed` after the tests passed is not a flake: two builds wrote the same `output.xml`. See [Run several builds at once](org-lifetime-and-parallel-runs.md#run-several-builds-at-once).
+Exit 252 with `ParseError: not well-formed` after the tests passed is not a flake: two runs wrote the same `output.xml`. A setup task on current code cannot cause it. See [Run several builds at once](org-lifetime-and-parallel-runs.md#run-several-builds-at-once).

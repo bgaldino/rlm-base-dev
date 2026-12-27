@@ -672,7 +672,9 @@ Select Catalog By Name
     ...    configure_product_discovery_settings.robot), Browse Catalogs skips the All
     ...    Catalogs picker entirely and opens directly into Browse Products for that
     ...    catalog — there is no datatable to select from and no Next button. Detect
-    ...    that case up front and skip the picker interaction instead of failing.
+    ...    that case up front and skip the picker interaction instead of failing. When the
+    ...    Default Catalog is another one (Badger Equipment, in an org with the manufacturing
+    ...    data and the Badger brand), switch to ${catalog_name} with the page's own Catalog field.
     ...
     ...    The direct-browse heading and the legacy picker datatable are checked together,
     ...    every retry, for the full window the legacy path itself gets (30s) — checking one
@@ -690,6 +692,11 @@ Select Catalog By Name
         Log    Catalog picker skipped — Browse Catalogs opened directly into "${catalog_name}" (Default Catalog configured).
         RETURN
     END
+    IF    "${state}" == "browsing_another"
+        Wait Until Keyword Succeeds    45s    3s    _Switch Catalog In Browse Products    ${catalog_name}
+        Sleep    3s    reason=Allow the catalog's products to load
+        RETURN
+    END
     Wait Until Keyword Succeeds    30s    3s    _Dismiss Or Select Catalog    ${catalog_name}
     Sleep    2s    reason=Allow selection to register
     # Click Next in the flow navigation bar
@@ -701,8 +708,9 @@ _Detect Catalog Picker State
     ...    directly into product browsing for ${catalog_name} (Default Catalog configured; no
     ...    picker datatable will ever appear) or whether the legacy All Catalogs picker
     ...    datatable is present (rows keyed by `data-row-key-value`, same traversal
-    ...    `_Select Catalog Radio Via JS` uses). Returns 'already_browsing', 'picker_present',
-    ...    or 'unknown' if neither has rendered yet — the caller retries on 'unknown'.
+    ...    `_Select Catalog Radio Via JS` uses). Returns 'already_browsing', 'browsing_another'
+    ...    (product browsing, in another catalog), 'picker_present', or 'unknown' if none has
+    ...    rendered yet — the caller retries on 'unknown'.
     [Arguments]    ${catalog_name}
     ${result}=    Execute JavaScript
     ...    return (function(name){
@@ -714,6 +722,9 @@ _Detect Catalog Picker State
     ...        for (var i=0;i<heads.length;i++) {
     ...            if (heads[i].textContent.trim() === ('Catalog: ' + name)) return 'already_browsing';
     ...        }
+    ...        for (var i=0;i<heads.length;i++) {
+    ...            if (heads[i].textContent.trim().indexOf('Catalog: ') === 0) return 'browsing_another';
+    ...        }
     ...        function findRows(root, acc) {
     ...            root.querySelectorAll('tr[data-row-key-value]').forEach(function(el){acc.push(el);});
     ...            root.querySelectorAll('*').forEach(function(el){if(el.shadowRoot)findRows(el.shadowRoot,acc);});
@@ -724,6 +735,38 @@ _Detect Catalog Picker State
     ...    })(arguments[0])
     ...    ARGUMENTS    ${catalog_name}
     RETURN    ${result}
+
+_Switch Catalog In Browse Products
+    [Documentation]    Internal keyword — one step of switching Browse Products to ${catalog_name} with
+    ...    its Catalog field (`button[name="catalogList"]`): open the list, or click the option. Fails,
+    ...    so the caller retries, until the page heading names ${catalog_name}.
+    [Arguments]    ${catalog_name}
+    ${result}=    Execute JavaScript
+    ...    return (function(name){
+    ...        function find(root, selector, acc) {
+    ...            root.querySelectorAll(selector).forEach(function(el){acc.push(el);});
+    ...            root.querySelectorAll('*').forEach(function(el){if(el.shadowRoot)find(el.shadowRoot,selector,acc);});
+    ...            return acc;
+    ...        }
+    ...        var heads = find(document, 'h1,h2', []);
+    ...        for (var i=0;i<heads.length;i++) {
+    ...            if (heads[i].textContent.trim() === ('Catalog: ' + name)) return 'switched';
+    ...        }
+    ...        var list = find(document, 'button[name="catalogList"]', [])[0];
+    ...        if (!list) return 'catalog_field_not_found';
+    ...        if (list.getAttribute('aria-expanded') !== 'true') { list.click(); return 'opened_list'; }
+    ...        var options = find(list.getRootNode(), '[role="option"]', []);
+    ...        for (var i=0;i<options.length;i++) {
+    ...            /* innerText: the label is in the option's own shadow root, where textContent is empty */
+    ...            if (options[i].innerText.trim() === name) { options[i].click(); return 'clicked_option'; }
+    ...        }
+    ...        return 'option_not_found';
+    ...    })(arguments[0])
+    ...    ARGUMENTS    ${catalog_name}
+    Log    Switch catalog JS result: ${result}
+    IF    "${result}" != "switched"
+        Fail    msg=Browse Products is not in catalog "${catalog_name}" yet: ${result} (will retry).
+    END
 
 _Dismiss Or Select Catalog
     [Documentation]    Internal keyword — dismisses any Price Book modal, then selects the catalog.

@@ -29,7 +29,7 @@ Measured traps:
 
 - **Where Browse Catalogs opens depends on the Default Catalog.** With a Default Catalog in Product
   Discovery Settings it skips the catalog picker and opens straight into that catalog. The build sets
-  it to QuantumBit Software when `qb` is on (`configure_product_discovery_settings`, in
+  it to QuantumBit Software when `qb` is on, or to Badger Equipment when `mfg` is on and either `badger` is on or `qb` is off (`configure_product_discovery_settings`, in
   `prepare_pricing_discovery`) [Repo: cumulusci.yml, robot/rlm-base/resources/E2ECommon.robot
   Select Catalog By Name]. On one measured org, Browse Catalogs opened on a catalog that showed
   "No products to show" until the rep switched catalog [Measured: 2026-11, 264, demo org]; the org's
@@ -95,12 +95,35 @@ Measured traps:
   configuration rules, opportunity sync (which also needs **Asynchronous Opportunity Sync** on
   [Help: release-notes.rn_large_txn_sync_large_quotes_to_opportunities]) and CLM Document Generation
   [Help: release-notes.rn_large_txn].
-  **Large-deal pricing failed on the one scratch build measured**, which had `large_stx` on but not the `LargeTransactionPilot` feature:
-  `SF-Pricing-00010`, so no order could be created from the quote [Measured: 2026-11-28, 264, fresh ent-sb0 scratch build]. Whether the
-  pilot feature fixes it is not known. What worked and what failed is in the [build guide](../../../docs/guides/prepare-rlm-org-build-guide.md) (Large deals without the `LargeTransactionPilot` feature). The attribute ceiling is 45,000 by default and
+  **Large-deal pricing fails with this repo's default pricing procedure**: `SF-Pricing-00010` rejects its Map Line Item element
+  (`BreakdownLineMapping`), and a copy without that element fails too. A ListPrice-only procedure could price the same deal. The
+  `LargeTransactionPilot` feature didn't change which steps work
+  [Measured: 2026-12-24, 264, scratch builds with and without the feature, 10 lines at quantity 1]. What works, what fails, which
+  price fields the order steps need and how billing behaves is in the [build guide](../../../docs/guides/prepare-rlm-org-build-guide.md) (Large deals with and without the
+  `LargeTransactionPilot` feature). The attribute ceiling is 45,000 by default and
   60,000 at most [Platform behaviour, traced]. Large transactions need the Product Catalog Management cache, so the org can't use data
   translation, field-level and record-level security aren't supported in them, and the pricing procedure may use only Advanced decision
   tables [Help: ind.product_catalog_product_catalog_management_limits].
+  On a Large Deal quote the Favorite run ends Accepted, which means only that the platform took the save; the run row is not
+  updated after that, so the outcome is the quote's calculation status and line count. On a standard quote it ends Completed
+  when the platform call returns without error. Either run ends Failed, with the reason, when it fails before or during the call. A
+  Running or Accepted row holds the quote's lock for 30 minutes, whether the background save succeeded, failed or is still going,
+  so the next Favorite on a large deal is refused until then; an administrator can delete the row to clear it sooner. A row's
+  owner, the user who first ran a Favorite on that quote, reads its status and reason if they hold `RLM_LargeSalesTransaction`;
+  View All Data opens every row, but those two fields only to a holder of that set. A second user who runs a Favorite on the same
+  quote takes the row over without owning it, so they cannot read their own run's status or reason; the owner can. Not handled:
+  a large save still going after 30 minutes (the next run checks the line limit against a growing count); a queued run that starts
+  after 30 minutes (both runs' lines can land); another save on the quote still pending (not checked: the platform decides, and a
+  refusal ends Failed with the general message); a job stopped before it starts, by lost edit access, a deleted quote or an abort
+  (the row stays Running for 30 minutes); in a multi-currency org, a quote in another currency than the recipe's (refused; a recipe certifies one currency)
+  [Repo: unpackaged/post_large_stx]. `RLM_LargeSalesTransaction` adds to a
+  seller's Revenue Cloud access (this build assigns it with the Sales Representative persona) and cannot replace it: a user
+  holding only that set cannot read `TransactionProcessingType`, `ProductRelatedComponent`, `PricebookEntry.IsDerived` or
+  `Quote.CalculationStatus` [Measured: 2026-12-26, 264, scratch build, Apex tests run as a Minimum Access user]. With the shipped default pricing
+  procedure a large-deal Favorite cannot price: the platform's background pricing fails with `SF-Pricing-00010` and the quote
+  keeps no lines, while the run row says Accepted and holds the quote for 30 minutes [Measured: 2026-12-26, 264, scratch build, Favorite runs of 1,001 and 2,000 lines on Large Deal quotes]. What
+  to change is the same as for any large deal above: removing that element alone isn't enough; a ListPrice-only procedure could
+  price.
   [Open: start a renewal from an asset sold on a large transaction and record whether large-transaction processing is refused]
 
 ## 3. Line groups

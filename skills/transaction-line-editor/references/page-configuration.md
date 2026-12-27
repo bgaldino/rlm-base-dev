@@ -58,9 +58,9 @@ property list or the anchor is missing it logs a warning and adds nothing [Repo:
 `displayFields` list on the page, which on the quote page is the line editor's; it skips a value
 already present and warns if there is no list [Repo: scripts/ux/_patch_ops.py]. The order page
 sets no `displayFields`, so a `displayFields` patch of either type has no list to add to there:
-add the property to the order template first. There is no patch type that removes a column or
-changes a scalar property; change the base template. `insert_after_xml` only inserts an XML fragment
-after an anchor, so at most it can add a property the template lacks.
+add the list with `add_component_property` (`component_identifier`, `property`, `values`), which gives
+a component a list property it does not have, or put it in the order template. There is no patch type
+that removes a column or changes a scalar property; change the base template.
 
 **Value syntax** in the templates [Repo: quote page template]:
 
@@ -102,17 +102,19 @@ in the quote page) and the same with `example=false` (it isn't). Finish with
 
 ### What the two pages ship
 
-What this repo ships today (snapshot, 2026-11-10) [Repo: the two page templates]:
+What this repo ships today (snapshot, 2026-12-26) [Repo: the two page templates]:
 
 | Page | Line editor tab | Components in the tab | Line editor properties set |
 |------|-----------------|-----------------------|----------------------------|
 | Quote | `Quote Lines` (active tab) | Progress Indicator, STLE, Transaction Summary | `displayFields` (14 in the template), `adjustmentTypeFields` (Discount Amount, Discount), `sidepanelDetailFields`, `viewRampDetailFields`, `groupRampFields`, `enableQuickAdd`, `enableSidepanel` |
 | Order | `Standard.Tab.transactionLines` | STLE, Transaction Summary (Progress Indicator is in the header region) | `enableQuickAdd`, `enableSidepanel` only; columns are the component defaults |
 
-Neither page sets the line editor's header action buttons, so both use the default layout. One
-patch touches the line editor: `patches/approvals/RLM_Quote_Record_Page.yml` adds
+Neither page sets the line editor's header action buttons, so both use the default layout. Two
+patches touch the line editor. `patches/approvals/RLM_Quote_Record_Page.yml` adds
 `QuoteLineItem.RLM_Approval__c` with `add_display_field`, gated on `approvals`
-(on by default), so a default build deploys 15 quote columns. The record-page highlights panel (`force_highlightsPanel`
+(on by default), so a default build deploys 15 quote columns. `patches/mfg_core/RLM_Quote_Record_Page.yml`,
+gated on `mfg_core` (off by default), adds unit cost, total cost, margin and the covered asset to
+`sidepanelDetailFields` and changes no column. The record-page highlights panel (`force_highlightsPanel`
 `actionNames`), a separate component, carries `BrowseCatalog` on both pages and
 `CreateRampSchedule` and `QuoteAdjustment` on the quote page.
 
@@ -309,7 +311,9 @@ and capture the property with `ux_tool.py capture-drift`, so the template matche
 - On orders, users need read access to `Order.TotalRoundedLineAmount`, `DiscountPercent` and
   `TotalAmount`.
 - The repo's quote and order pages set `defaultState` false and `displayTotalPriceBreakdown` true
-  [Repo: both page templates].
+  [Repo: both page templates]. With `mfg_core` on, the quote page also sets `footerFields`: subtotal, total
+  cost, discount, margin and grand total, through `add_component_property`
+  [Repo: templates/flexipages/patches/mfg_core/RLM_Quote_Record_Page.yml].
 
 ## 6. Revenue Settings the editor depends on
 

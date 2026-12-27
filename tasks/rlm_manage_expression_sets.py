@@ -396,6 +396,9 @@ class ManageExpressionSets(BaseSalesforceTask):
 
         return version_names
 
+    #: Versions discovered in files .forceignore keeps out of every deploy.
+    _undeployed_versions = frozenset()
+
     def _discover_version_names_from_metadata(self) -> List[str]:
         """Discover version full names from expression set metadata XML files."""
         metadata_path = self._option_text("metadata_path") or "force-app/main/default/expressionSetDefinition"
@@ -408,6 +411,12 @@ class ManageExpressionSets(BaseSalesforceTask):
             raise TaskOptionsError(f"metadata_path does not exist: {metadata_dir}")
         if not metadata_dir.is_dir():
             raise TaskOptionsError(f"metadata_path is not a directory: {metadata_dir}")
+
+        # Only entries that name a file by its exact path count, the form .forceignore uses for these.
+        ignore_file = Path.cwd() / ".forceignore"
+        ignore_lines = ignore_file.read_text(encoding="utf-8").splitlines() if ignore_file.is_file() else []
+        ignored_files = {Path.cwd() / line.strip() for line in ignore_lines if line.strip()}
+        undeployed = set()
 
         version_names: List[str] = []
         pattern = "*.expressionSetDefinition-meta.xml"
@@ -430,6 +439,9 @@ class ManageExpressionSets(BaseSalesforceTask):
                 if elem.text and elem.text.strip()
             ]
             version_names.extend(found_in_file)
+            if xml_file in ignored_files:
+                undeployed.update(found_in_file)
+        self._undeployed_versions = frozenset(undeployed)
 
         deduped = list(dict.fromkeys(version_names))
         self.logger.info(
@@ -438,7 +450,12 @@ class ManageExpressionSets(BaseSalesforceTask):
         return deduped
 
     def _set_version_status_for_names(self, version_names: List[str], status: str):
-        """Set the status for each version name and continue on individual failures."""
+        """Set the status for each version name, then fail if any could not be set.
+
+        A version the org lacks fails an activation: the step exists to leave it running. It is
+        skipped when deactivating, since a first build deactivates versions it has yet to create,
+        and when it was discovered in a file no deploy sends.
+        """
         failures = []
         self.logger.info(
             f"Setting status '{status}' for {len(version_names)} expression set version(s)."
@@ -452,7 +469,8 @@ class ManageExpressionSets(BaseSalesforceTask):
                 )
             except Exception as exc:
                 error_text = str(exc)
-                if "not found by ApiName" in error_text:
+                may_be_absent = status != "Active" or version_full_name in self._undeployed_versions
+                if may_be_absent and "not found by ApiName" in error_text:
                     self.logger.warning(
                         f"⚠️ Skipping '{version_full_name}': version not present in this org."
                     )

@@ -39,7 +39,6 @@ Questions on invoicing: [billing-operations](../../billing-operations/references
 
 - **General ledger rules** cannot be targeted at orders (reported). [Open: try an order-targeted rule] Inserting a `TransactionJournal` is measured
   ([accounting.md](accounting.md#add-a-segment-to-journals)).
-- **A GL rule criterion on a custom field.** Help allows it [Help: ind.billing_general_ledger_account_assignment_rules_criteria]. [Open: add the field, post, and read the journals]
 - **Quote or order creation in a closed period.** The close itself is measured ([accounting.md](accounting.md#what-a-close-checks)); the open check is in
   [accounting.md](accounting.md#closed-periods-and-quotes-or-orders), which also has a
   validation-rule block.

@@ -3,17 +3,31 @@
 > **Auto-generated** by `scripts/ai/generate_cci_reference.py` from `cumulusci.yml`.  
 > Do not edit manually — re-run the script after changing `cumulusci.yml`.
 
-**52 flows** across **5 groups**.
+**55 flows** across **6 groups**.
 
 ---
 
 ## Contents
 
+- [Data Maintenance](#data-maintenance)
 - [Data Management - Extract](#data-management---extract)
 - [Data Management - Idempotency](#data-management---idempotency)
 - [RLM Administration](#rlm-administration)
 - [Revenue Lifecycle Management](#revenue-lifecycle-management)
 - [UX Personalization](#ux-personalization)
+
+## Data Maintenance
+
+### `purge_recycle_bin`
+
+Permanently purges the whole Recycle Bin, every object, without a preview, on scratch orgs only. On any other org this flow skips its step and purges nothing, although CumulusCI still reports the flow as completed. It exists for the build (prepare_rlm_org step 35). To look first, or to purge any other org, run the empty_recycle_bin task: it previews, and purges with -o execute true. The scratch-org guard is on this flow's own step, because CumulusCI ignores a condition on a flow step.
+
+**Steps:**
+
+1. **task** `empty_recycle_bin`  `when: org_config.scratch`
+   - `execute`: `True`
+
+---
 
 ## Data Management - Extract
 
@@ -42,6 +56,24 @@ Run all QB data extract tasks (org → CSV). Use --org to specify source org.
 
 ## Data Management - Idempotency
 
+### `run_mfg_idempotency_tests`
+
+Run the manufacturing data idempotency tests (load twice, assert no new records): mfg-pcm, mfg-pricing, mfg-tax, mfg-billing, mfg-dro, mfg-rebates, mfg-guidedselling-products and mfg-aaf. Use --org to specify an org that holds the manufacturing data. Steps 3 to 9 run only with the flags that load their plans, so set the flags the org was built with. Step 5 sets the filtered ledger rules Active again after the billing test; if that test fails, the flow stops before it, so run activate_ledger_rule_filters by hand.
+
+**Steps:**
+
+1. **task** `test_mfg_pcm_idempotency`
+2. **task** `test_mfg_pricing_idempotency`
+3. **task** `test_mfg_tax_idempotency`  `when: project_config.project__custom__tax and project_config.project__custom__mfg`
+4. **task** `test_mfg_billing_idempotency`  `when: project_config.project__custom__billing and project_config.project__custom__mfg`
+5. **task** `activate_ledger_rule_filters`  `when: project_config.project__custom__billing and project_config.project__custom__mfg`
+6. **task** `test_mfg_dro_idempotency`  `when: project_config.project__custom__dro and project_config.project__custom__mfg`
+7. **task** `test_mfg_rebates_idempotency`  `when: project_config.project__custom__mfg_rebates`
+8. **task** `test_mfg_guidedselling_products_idempotency`  `when: project_config.project__custom__mfg_guidedselling`
+9. **task** `test_mfg_aaf_idempotency`  `when: project_config.project__custom__mfg_aaf and project_config.project__custom__mfg`
+
+---
+
 ### `run_q3_idempotency_tests`
 
 Run all Q3 data idempotency tests (load twice, assert no new records). Use --org to specify a feature-complete q3 org (q3-dro needs DRO; q3-tax/q3-billing need the qb-tax/qb-billing data loaded).
@@ -61,7 +93,7 @@ Run all Q3 data idempotency tests (load twice, assert no new records). Use --org
 
 ### `run_qb_idempotency_tests`
 
-Run all QB data idempotency tests (load twice, assert no new records). Use --org to specify target org.
+Run all QB data idempotency tests (load twice, assert no new records). Use --org to specify target org. The billing test leaves the filtered ledger rules Inactive: run activate_ledger_rule_filters afterwards.
 
 **Steps:**
 
@@ -133,12 +165,14 @@ Assign feature-gated permission set licenses, and the Analytics and template org
 
 ### `check_org_readiness`
 
-Post-spin readiness, read-only: every decision table's freshness verdict (a table whose last full sync predates the org reads Stale: never built here) and whether the search index was built in this org. Run it on a Trialforce-spun org after refresh_all_decision_tables and rebuild_search_index, allowing a few minutes for the index build. In Release 264 a refresh within a day of the template's full sync can run incremental and leave a table Stale (never built here); the refresh tasks send a non-incremental request and cannot force a full one; the platform chooses the type unless an admin turns on Auto Select Refresh for Decision Tables (Setup, Decision Tables, Settings), which hands the choice back to the request (not measured on a spun org). Rerun more than a day after the template's last full sync. Both steps report; to fail on a not-ready result pass each step's strict option, e.g. -o check_decision_table_freshness__param1 strict -o check_search_index_readiness__strict true.
+Post-spin readiness, read-only: every decision table's freshness verdict (a table whose last full sync predates the org reads Stale: never built here), whether the search index was built in this org, and with billing and either qb or mfg on whether the filtered ledger rules are Active with their filter rows. Run it on a Trialforce-spun org after refresh_all_decision_tables and rebuild_search_index, allowing a few minutes for the index build. In Release 264 a refresh within a day of the template's full sync can run incremental and leave a table Stale (never built here); the refresh tasks send a non-incremental request and cannot force a full one; the platform chooses the type unless an admin turns on Auto Select Refresh for Decision Tables (Setup, Decision Tables, Settings), which hands the choice back to the request (not measured on a spun org). Rerun more than a day after the template's last full sync. Every step reports; to fail on a not-ready result pass each step's strict option, e.g. -o check_decision_table_freshness__param1 strict -o check_search_index_readiness__strict true -o activate_ledger_rule_filters__param1 check,strict.
 
 **Steps:**
 
 1. **task** `check_decision_table_freshness`
 2. **task** `check_search_index_readiness`
+3. **task** `activate_ledger_rule_filters`  `when: project_config.project__custom__billing and (project_config.project__custom__qb or project_config.project__custom__mfg)`
+   - `param1`: `check`
 
 ---
 
@@ -230,7 +264,7 @@ Complete CLM data load for a non-scratch (production-style) org: the qb-clm plan
 2. **task** `create_approval_email_templates`  `when: project_config.project__custom__approvals`
 3. **task** `assign_permission_sets`  `when: project_config.project__custom__approvals`
    - `api_names`: `['RLM_Approvals']`
-4. **task** `insert_qb_approvals_data`  `when: project_config.project__custom__qb and project_config.project__custom__approvals`
+4. **task** `insert_qb_approvals_data`  `when: (project_config.project__custom__qb or project_config.project__custom__mfg) and project_config.project__custom__approvals`
 5. **task** `assign_permission_sets`  `when: project_config.project__custom__approvals and project_config.project__custom__tso`
    - `api_names`: `['RLM_ApprovalStatusEdit']`
 
@@ -254,24 +288,29 @@ Add the approval context tags and pricing steps to an org that is already built.
 1. **task** `deploy_post_billing`  `when: project_config.project__custom__billing`
 2. **task** `insert_billing_data`  `when: project_config.project__custom__billing and not project_config.project__custom__refresh and project_config.project__custom__qb`
 3. **task** `insert_q3_billing_data`  `when: project_config.project__custom__billing and project_config.project__custom__tax and not project_config.project__custom__refresh and project_config.project__custom__qb and project_config.project__custom__q3`
-4. **task** `create_sequence_policies`  `when: project_config.project__custom__billing and not project_config.project__custom__refresh and project_config.project__custom__qb`
-5. **task** `activate_flow`  `when: project_config.project__custom__billing`
+4. **task** `insert_mfg_billing_data`  `when: project_config.project__custom__billing and not project_config.project__custom__refresh and project_config.project__custom__mfg`
+5. **task** `create_sequence_policies`  `when: project_config.project__custom__billing and not project_config.project__custom__refresh and project_config.project__custom__qb`
+6. **task** `create_sequence_policies`  `when: project_config.project__custom__billing and not project_config.project__custom__refresh and project_config.project__custom__mfg`
+   - `plan_dir`: `datasets/sfdmu/mfg/en-US/mfg-billing`
+7. **task** `activate_flow`  `when: project_config.project__custom__billing`
    - `developer_names`: `RLM_Order_to_Billing_Schedule_Flow`
-6. **task** `activate_default_payment_term`  `when: project_config.project__custom__billing`
-7. **task** `activate_billing_records`  `when: project_config.project__custom__billing`
-8. **task** `enable_timeline`  `when: project_config.project__custom__billing_ui and not project_config.project__custom__tso`
-9. **task** `deploy_billing_id_settings`  `when: project_config.project__custom__billing`
-10. **task** `deploy_billing_template_settings`  `when: project_config.project__custom__billing`
-11. **task** `create_default_invoice_email_template`  `when: project_config.project__custom__billing`
-12. **task** `deploy_billing_email_template_settings`  `when: project_config.project__custom__billing`
-13. **task** `deploy_post_billing_ui`  `when: project_config.project__custom__billing_ui`
-14. **task** `assign_permission_sets`  `when: project_config.project__custom__billing_ui`
+8. **task** `activate_default_payment_term`  `when: project_config.project__custom__billing`
+9. **task** `validate_billing_structure`  `when: project_config.project__custom__billing and not project_config.project__custom__refresh and (project_config.project__custom__qb or project_config.project__custom__mfg)`
+10. **task** `activate_billing_records`  `when: project_config.project__custom__billing`
+11. **task** `enable_timeline`  `when: project_config.project__custom__billing_ui and not project_config.project__custom__tso`
+12. **task** `deploy_billing_id_settings`  `when: project_config.project__custom__billing`
+13. **task** `deploy_billing_template_settings`  `when: project_config.project__custom__billing`
+14. **task** `create_default_invoice_email_template`  `when: project_config.project__custom__billing`
+15. **task** `deploy_billing_email_template_settings`  `when: project_config.project__custom__billing`
+16. **task** `deploy_post_billing_ui`  `when: project_config.project__custom__billing_ui`
+17. **task** `assign_permission_sets`  `when: project_config.project__custom__billing_ui`
    - `api_names`: `['RLM_BillingUI', 'RLM_BillingUIAssetAttributes', 'RLM_CollectionsDashboard']`
-15. **task** `apply_context_billing_order`  `when: project_config.project__custom__billing and project_config.project__custom__billing_ui`
-17. **task** `recalculate_billing_psg_after_settings`  `when: project_config.project__custom__billing`
-18. **task** `create_invoice_schedulers`  `when: project_config.project__custom__billing and not project_config.project__custom__refresh`
-19. **task** `seed_billing_arrangement_sample`  `when: project_config.project__custom__billing and project_config.project__custom__qb and project_config.project__custom__tax and project_config.project__custom__sample_data and not project_config.project__custom__refresh`
-20. **flow** `prepare_billing_portal`
+18. **task** `apply_context_billing_order`  `when: project_config.project__custom__billing and project_config.project__custom__billing_ui`
+19. **task** `activate_ledger_rule_filters`  `when: project_config.project__custom__billing and (project_config.project__custom__qb or project_config.project__custom__mfg)`
+20. **task** `recalculate_billing_psg_after_settings`  `when: project_config.project__custom__billing`
+21. **task** `create_invoice_schedulers`  `when: project_config.project__custom__billing and not project_config.project__custom__refresh`
+22. **task** `seed_billing_arrangement_sample`  `when: project_config.project__custom__billing and project_config.project__custom__qb and project_config.project__custom__tax and project_config.project__custom__sample_data and not project_config.project__custom__refresh`
+23. **flow** `prepare_billing_portal`
 
 ---
 
@@ -341,6 +380,18 @@ Create Self-Service Billing Portal community and optionally deploy site content.
 10. **task** `manage_expression_sets`  `when: project_config.project__custom__constraints_data and project_config.project__custom__qb`
    - `operation`: `activate_versions`
    - `version_full_names`: `Server2_V1,QuantumBitBundle_V1`
+11. **task** `validate_cml`  `when: project_config.project__custom__constraints_data and project_config.project__custom__mfg`
+   - `data_dirs`: `datasets/constraints/mfg/genSet,datasets/constraints/mfg/fuelCell`
+12. **task** `import_cml`  `when: project_config.project__custom__constraints_data and project_config.project__custom__mfg`
+   - `data_dir`: `datasets/constraints/mfg/genSet`
+13. **task** `import_cml`  `when: project_config.project__custom__constraints_data and project_config.project__custom__mfg`
+   - `data_dir`: `datasets/constraints/mfg/fuelCell`
+14. **task** `manage_expression_sets`  `when: project_config.project__custom__constraints_data and project_config.project__custom__mfg`
+   - `operation`: `deactivate_versions`
+   - `version_full_names`: `RLM_MFG_GeneratorSet_V1,RLM_MFG_Fuel_Cell_V1`
+15. **task** `manage_expression_sets`  `when: project_config.project__custom__constraints_data and project_config.project__custom__mfg`
+   - `operation`: `activate_versions`
+   - `version_full_names`: `RLM_MFG_GeneratorSet_V1,RLM_MFG_Fuel_Cell_V1`
 
 ---
 
@@ -442,6 +493,13 @@ Create Self-Service Billing Portal community and optionally deploy site content.
 4. **task** `insert_qb_guidedselling_products_data`  `when: project_config.project__custom__guidedselling and project_config.project__custom__qb`
 5. **task** `configure_search_index`  `when: project_config.project__custom__guidedselling`
    - `path`: `datasets/search_index/guidedselling.json`
+6. **task** `deploy_post_manufacturing_guidedselling`  `when: project_config.project__custom__mfg_guidedselling`
+7. **task** `assign_permission_sets`  `when: project_config.project__custom__mfg_guidedselling`
+   - `api_names`: `['RLM_MFG_Guided_Selling']`
+8. **task** `insert_mfg_guidedselling_products_data`  `when: project_config.project__custom__mfg_guidedselling`
+9. **task** `configure_search_index`  `when: project_config.project__custom__mfg_guidedselling`
+   - `path`: `datasets/search_index/mfg_guidedselling.json`
+10. **task** `deploy_post_guidedselling_access`  `when: project_config.project__custom__guidedselling`
 
 ---
 
@@ -466,6 +524,41 @@ Deploy the mock integrations (credentials and DRO integration providers) that th
 3. **task** `assign_permission_sets`  `when: project_config.project__custom__large_stx`
    - `api_names`: `['RLM_LargeSalesTransaction']`
 4. **task** `seed_large_deal_billing_treatment`  `when: project_config.project__custom__large_stx and project_config.project__custom__billing`
+5. **task** `seed_large_stx_favorites`  `when: project_config.project__custom__large_stx and project_config.project__custom__qb`
+
+---
+
+### `prepare_manufacturing`
+
+Deploy the manufacturing core on the mfg_core flag: settings, then fields, Apex and access, then flows. One of the flows acts on every new contract that has a source quote. With the mfg flag on too, apply the manufacturing context mappings, and with mfg and dro load the fulfillment data, which names two of those flows. The other manufacturing data loads beside qb's. On the mfg_docgen flag, deploy and activate the manufacturing document templates. On the mfg_aaf flag, which needs mfg and mfg_core, deploy account forecasting and load its data. Last, on the mfg_rebates flag, deploy the rebate metadata and load the sample rebate program. The pages and the apps get their manufacturing parts later, from prepare_ux.
+
+**Steps:**
+
+1. **task** `deploy_post_manufacturing_settings`  `when: project_config.project__custom__mfg_core`
+2. **task** `deploy_post_manufacturing_core`  `when: project_config.project__custom__mfg_core`
+3. **task** `recalculate_permission_set_groups`  `when: project_config.project__custom__mfg_core`
+   - `access_set`: `mfg_core_groups`
+   - `initial_delay_seconds`: `0`
+   - `post_trigger_delay_seconds`: `10`
+4. **task** `assign_org_access`  `when: project_config.project__custom__mfg_core`
+   - `access_set`: `mfg_core_groups`
+5. **task** `deploy_post_manufacturing_flows`  `when: project_config.project__custom__mfg_core`
+6. **task** `apply_context_mfg`  `when: project_config.project__custom__mfg_core and project_config.project__custom__mfg`
+7. **task** `insert_mfg_dro_data`  `when: project_config.project__custom__dro and project_config.project__custom__mfg`
+8. **task** `update_product_fulfillment_decomp_rules`  `when: project_config.project__custom__dro and project_config.project__custom__mfg`
+9. **task** `deploy_post_manufacturing_docgen`  `when: project_config.project__custom__mfg_docgen`
+10. **task** `fix_document_template_binaries`  `when: project_config.project__custom__mfg_docgen`
+   - `templates_dir`: `unpackaged/post_manufacturing_docgen/documentTemplates`
+11. **task** `activate_mfg_docgen_templates`  `when: project_config.project__custom__mfg_docgen`
+12. **task** `deploy_post_manufacturing_aaf_fields`  `when: project_config.project__custom__mfg_aaf`
+13. **task** `deploy_post_manufacturing_aaf_permissions`  `when: project_config.project__custom__mfg_aaf`
+14. **task** `assign_permission_sets`  `when: project_config.project__custom__mfg_aaf`
+   - `api_names`: `['RLM_MFG_AAF']`
+15. **task** `deploy_post_manufacturing_aaf_dim_source`  `when: project_config.project__custom__mfg_aaf`
+16. **task** `deploy_post_manufacturing_aaf_forecast_set`  `when: project_config.project__custom__mfg_aaf`
+17. **task** `insert_mfg_aaf_data`  `when: project_config.project__custom__mfg_aaf and project_config.project__custom__mfg`
+18. **task** `deploy_post_manufacturing_rebates`  `when: project_config.project__custom__mfg_rebates`
+19. **task** `insert_mfg_rebates_data`  `when: project_config.project__custom__mfg_rebates`
 
 ---
 
@@ -513,7 +606,7 @@ Opt-in setup for the partner workshop, in no other flow. Run it on the Trialforc
 
 ### `prepare_personas`
 
-Deploy persona metadata (profiles, permission set groups, permission sets) and an Apex test class (RLM_BillingInvoiceDocumentsAccessTest; a deploy that runs local tests runs every local test in the org, this class included) from unpackaged/post_personas and create the Sales Rep persona user (scratch and non-scratch orgs). Gated by the personas feature flag. Runs as step 29 of prepare_rlm_org, before prepare_ux (step 30), so that persona profile templates are assembled and deployed by the UX assembler in the same pass.
+Deploy persona metadata (profiles, permission set groups, permission sets) and an Apex test class (RLM_BillingInvoiceDocumentsAccessTest; a deploy that runs local tests runs every local test in the org, this class included) from unpackaged/post_personas and create the Sales Rep persona user (scratch and non-scratch orgs). Gated by the personas feature flag. Runs as step 29 of prepare_rlm_org, before prepare_ux (step 31), so that persona profile templates are assembled and deployed by the UX assembler in the same pass.
 
 **Steps:**
 
@@ -544,6 +637,10 @@ Deploy persona metadata (profiles, permission set groups, permission sets) and a
 17. **task** `assign_permission_sets`  `when: project_config.project__custom__personas and project_config.project__custom__docgen`
    - `api_names`: `['RLM_DocGen']`
    - `user_alias`: `salesrep`
+18. **task** `assign_permission_sets`  `when: project_config.project__custom__personas and project_config.project__custom__prm and project_config.project__custom__prm_pricing`
+   - `api_names`: `['RLM_PRM_QuoteCreation']`
+   - `user_alias`: `salesrep`
+19. **task** `grant_guided_selling_access`  `when: project_config.project__custom__personas and project_config.project__custom__guidedselling`
 
 ---
 
@@ -562,6 +659,8 @@ Deploy persona metadata (profiles, permission set groups, permission sets) and a
 1. **task** `insert_quantumbit_pricing_data`  `when: project_config.project__custom__qb`
 2. **task** `insert_q3_pricing_data`  `when: project_config.project__custom__qb and project_config.project__custom__q3`
 3. **task** `insert_qb_price_revision_data`  `when: project_config.project__custom__qb`
+4. **task** `insert_mfg_pricing_data`  `when: project_config.project__custom__mfg`
+5. **task** `start_first_search_index`  `when: (project_config.project__custom__qb or project_config.project__custom__mfg) and project_config.project__custom__index_and_search`
 
 ---
 
@@ -569,12 +668,16 @@ Deploy persona metadata (profiles, permission set groups, permission sets) and a
 
 **Steps:**
 
+0. **task** `wait_for_search_index`  `when: (project_config.project__custom__qb or project_config.project__custom__mfg) and project_config.project__custom__index_and_search`
 1. **task** `reconfigure_pricing_discovery`
-2. **task** `configure_product_discovery_settings`  `when: project_config.project__custom__qb`
+2. **task** `configure_product_discovery_settings`  `when: project_config.project__custom__qb and not (project_config.project__custom__mfg and project_config.project__custom__badger)`
    - `index_and_search`: `$project_config.project__custom__index_and_search`
-3. **task** `configure_search_index`  `when: project_config.project__custom__qb and project_config.project__custom__index_and_search`
+3. **task** `configure_product_discovery_settings`  `when: project_config.project__custom__mfg and (project_config.project__custom__badger or not project_config.project__custom__qb)`
+   - `default_catalog`: `Badger Equipment`
+   - `index_and_search`: `$project_config.project__custom__index_and_search`
+4. **task** `configure_search_index`  `when: (project_config.project__custom__qb or project_config.project__custom__mfg) and project_config.project__custom__index_and_search`
    - `path`: `datasets/search_index/productsearch.json`
-4. **task** `rebuild_search_index`
+5. **task** `rebuild_search_index`
 
 ---
 
@@ -634,12 +737,14 @@ Deploy PRM pricing metadata and data (prm_pricing flag). Deactivates PRM express
 2. **task** `insert_quantumbit_pcm_data`  `when: project_config.project__custom__qb`
 3. **task** `insert_q3_pcm_data`  `when: project_config.project__custom__qb and project_config.project__custom__q3`
 4. **task** `insert_default_configurator_flow`
+5. **task** `deploy_post_mfg_images`  `when: project_config.project__custom__mfg`
+6. **task** `insert_mfg_pcm_data`  `when: project_config.project__custom__mfg`
 
 ---
 
 ### `prepare_promotions`
 
-ON DEMAND ONLY. Never referenced by prepare_rlm_org or any other flow, and gated by no default-on flag, so a default build never sets up a promotion. Turns on the Unified Promotions settings, assigns the running user the two standard promotions permission sets the org has (PromotionDesignerBasic, RevPromotionsManagement), extends the promotions context definition, adds its selling model tag, creates the promotions rule library when the org has no complete one, then runs manage_promotions (create, activate, and with a quote refresh and verify). Pass the promotion file and any options by task name: cci flow run prepare_promotions --org <alias> -o manage_promotions__definition <file> [-o manage_promotions__quote_id <QuoteId>] [-o manage_promotions__operation revert]. A revert leaves the rule library in place. Needs a promotion-capable product and selling model on the org.
+ON DEMAND ONLY. Never referenced by prepare_rlm_org or any other flow, and gated by no default-on flag, so a default build never sets up a promotion. Turns on the Unified Promotions settings, assigns the running user the two standard promotions permission sets the org has (PromotionDesignerBasic, RevPromotionsManagement), extends the promotions context definition, adds its selling model tag, creates the promotions rule library when the org has no complete one, then runs manage_promotions (create, activate, and with a quote refresh and verify). Pass the promotion file and any options by task name: cci flow run prepare_promotions --org <alias> -o manage_promotions__definition <file> [-o manage_promotions__quote_id <QuoteId>] [-o manage_promotions__operation revert]. A revert leaves the rule library in place and the settings on; run it with the manage_promotions task, because step 1 of this flow turns the settings on again. Needs a promotion-capable product and selling model on the org. WARNING: after this flow a person cannot open the product configurator. Step 1 turns on enableGlobalPromotionsForRevenueCloud, and no step sets the org's default promotions library, which the configurator asks for (measured after a complete run on four scratch orgs). Setting this flow's library as that default does not open it either. The promotions skill has the way back.
 
 **Steps:**
 
@@ -671,8 +776,9 @@ ON DEMAND ONLY. Never referenced by prepare_rlm_org or any other flow, and gated
 16. **task** `deploy_post_asset_lifecycle_actions`  `when: project_config.project__custom__quantumbit and project_config.project__custom__asset_lifecycle_actions`
 17. **task** `assign_permission_sets`  `when: project_config.project__custom__quantumbit and project_config.project__custom__asset_lifecycle_actions`
    - `api_names`: `['RLM_AssetLifecycleActions']`
-18. **task** `deploy_post_brand_placeholders`  `when: not project_config.project__custom__quantumbit`
-19. **task** `deploy_quantumbit_analytics_settings`  `when: project_config.project__custom__quantumbit and project_config.project__custom__analytics`
+18. **task** `deploy_post_brand_placeholders`  `when: not project_config.project__custom__quantumbit and not project_config.project__custom__badger`
+19. **task** `deploy_post_analytics_settings`  `when: project_config.project__custom__analytics`
+20. **task** `deploy_post_badger`  `when: project_config.project__custom__badger`
 
 ---
 
@@ -737,10 +843,11 @@ ON DEMAND ONLY. Never referenced by prepare_rlm_org or any other flow, and gated
 27. **flow** `prepare_pricing_discovery`
 28. **flow** `prepare_large_stx`
 29. **flow** `prepare_personas`
-30. **flow** `prepare_ux`
+30. **flow** `prepare_manufacturing`
+31. **flow** `prepare_ux`
 32. **flow** `prepare_scratch`
 33. **flow** `refresh_all_decision_tables`
-35. **task** `empty_recycle_bin`  `when: org_config.scratch`
+35. **flow** `purge_recycle_bin`
 36. **flow** `prepare_mcp`
 37. **flow** `stamp_git_commit`
 38. **task** `wait_for_org_readiness`
@@ -780,8 +887,9 @@ Repair a scratch org created from a snapshot of a prepare_rlm_org build. The bui
 1. **task** `create_tax_engine`  `when: project_config.project__custom__tax`
 2. **task** `insert_tax_data`  `when: project_config.project__custom__tax and not project_config.project__custom__refresh and project_config.project__custom__qb`
 3. **task** `insert_q3_tax_data`  `when: project_config.project__custom__tax and not project_config.project__custom__refresh and project_config.project__custom__qb and project_config.project__custom__q3`
-4. **task** `activate_tax_records`  `when: project_config.project__custom__tax`
-5. **task** `deploy_quote_est_tax_settings`
+4. **task** `insert_mfg_tax_data`  `when: project_config.project__custom__tax and not project_config.project__custom__refresh and project_config.project__custom__mfg`
+5. **task** `activate_tax_records`  `when: project_config.project__custom__tax`
+6. **task** `deploy_quote_est_tax_settings`
    - `deploy_when`: `on`
 
 ---
@@ -845,7 +953,7 @@ Upsert CustomFulfillmentScopeCnfg records from the standard input file. Run manu
 
 ### `prepare_ux`
 
-Assemble and deploy all project UX personalization metadata (flexipages, layouts, applications, profiles) from feature-conditional templates. Runs at step 30 of prepare_rlm_org, after all feature provisioning (including personas at step 29) is complete, ensuring all referenced objects, fields, and components exist before UX metadata is deployed. Step 2 reorders the App Launcher via browser automation.
+Assemble and deploy all project UX personalization metadata (flexipages, layouts, applications, profiles) from feature-conditional templates. Runs at step 31 of prepare_rlm_org, after all feature provisioning (including personas at step 29 and manufacturing at step 30) is complete, ensuring all referenced objects, fields, and components exist before UX metadata is deployed. Step 2 reorders the App Launcher via browser automation.
 
 **Steps:**
 

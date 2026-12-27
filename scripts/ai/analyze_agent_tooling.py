@@ -1301,6 +1301,15 @@ def _mask_inline_code(text: str) -> str:
 
 def _markdown_prose(text: str) -> str:
     """Exclude comments, fenced examples, and inline code from link inspection."""
+    return _mask_inline_code(_markdown_blocks(text))
+
+
+def _markdown_blocks(text: str, code: list[str] | None = None) -> str:
+    """Blank comments and fenced or indented code; code spans stay as written.
+
+    The lines of code go into `code` when it is given.
+    """
+    code = [] if code is None else code
     # Preserve separation and paragraph boundaries: deleting a comment can turn
     # `[label]<!-- note -->(target)` into a link that the source never contained.
     text = re.sub(r"<!--.*?-->", lambda m: re.sub(r"[^\n]", " ", m[0]), text, flags=re.S)
@@ -1357,6 +1366,8 @@ def _markdown_prose(text: str) -> str:
             if (depth == container_depth and match and match[1][0] == marker[0]
                     and container_indent == fence_indent and len(match[1]) >= len(marker) and not match[2].strip()):
                 fence = None
+            else:
+                code.append(line)
             lines.append("")
             paragraph = False
         elif match and (match[1][0] != "`" or "`" not in match[2]):
@@ -1367,8 +1378,9 @@ def _markdown_prose(text: str) -> str:
             lines.append(line)
             paragraph = bool(line.strip()) and not re.match(r"^ {0,3}(?:#{1,6}(?:\s|$)|(?:[-*_][ \t]*){3,}$)", line)
         else:
+            code.append(line)
             lines.append("")
-    return _mask_inline_code("\n".join(lines))
+    return "\n".join(lines)
 
 
 def _markdown_escaped(text: str, index: int) -> bool:
@@ -1608,6 +1620,131 @@ def check_skill_navigation_links(root: Path) -> CheckResult:
                        "; ".join(failures) if failures else f"{checked} local link targets and their fragments resolve and no list item has an unbalanced code-span backtick; {private} private artifact links excluded; external URLs not checked")
 
 
+#: Paths a skill may cite although Git does not track them: (cited path, citing file, why).
+#: The first two are shell-style patterns; a cited path also matches when it is below the
+#: pattern. Describe a class of paths where one exists. Where a skill names one missing path on
+#: purpose, limit the entry to that file, so a citation of it anywhere else still fails.
+CITED_PATH_ALLOWLIST = (
+    # Never tracked: private files, run-time output and per-user files.
+    (".agents/artifacts", "skills/*", "private maintainer repository, cloned here by its users"),
+    ("datasets/bre", "skills/*", "run-time output, per AGENTS.md"),
+    ("datasets/dx", "skills/*", "run-time output, per AGENTS.md"),
+    ("datasets/sfdmu/test", "skills/*", "local scratch data plans"),
+    ("robot/rlm-base/results", "skills/*", "Robot run output"),
+    ("scripts/txn_data_harness/out", "skills/*", "harness run manifests"),
+    ("unpackaged/post_ux/drift_report.json", "skills/*", "UX drift capture output"),
+    ("*/settings.local.json", "skills/*", "per-user settings"),
+    # Not paths in this repository.
+    (".claude/agents", "skills/pmos-integration/*", "folder in the PMOS repository"),
+    ("docs/Releases", "skills/pmos-integration/*", "folder in the PMOS repository"),
+    ("docs/revenue", "skills/revenue-cloud-docs/*", "path on the developer documentation site"),
+    # Files the text says are gone, not built yet, or made up for an example.
+    ("*", "skills/*/references/change-log.md", "a change log names files that were later removed"),
+    ("docs/references/cci-task-reference.md", "skills/doc-consistency/SKILL.md", "removed; the text says not to re-add it"),
+    ("unpackaged/post_mcp_264", "skills/mcp-integration/SKILL.md", "the text says not to reintroduce it"),
+    ("datasets/sfdmu/mfg/en-US/mfg-multicurrency", "skills/audit-review/references/merge-and-review-procedures.md",
+     "removed; named as a past finding"),
+    ("scripts/ramp_deals", "skills/ramped-quotes/references/build-sequence.md", "planned; the text says it has not merged"),
+    ("tasks/rlm_render_enablement.py", "skills/release-enablement/references/auto-gen-plan.md", "planned task"),
+    ("templates/flexipages/patches/example", "skills/transaction-line-editor/*", "example feature name"),
+    ("datasets/sfdmu/qb/en-US/qb-myfeature", "skills/repo-integration/references/new-feature-guide.md", "example feature name"),
+    ("skills/pricing-waterfall-authoring", "skills/skill-authoring/SKILL.md", "example skill name"),
+    ("skills/skill-authoring/scripts", "skills/skill-authoring/*", "shows how to write <skill_dir>; the skill has no script"),
+    ("scripts/apex/deleteMyFeatureData.apex", "skills/repo-integration/references/new-feature-guide.md", "example feature name"),
+)
+
+#: A skill's own folder, as its text writes it. The words after these two patterns end at a quote or a space.
+SKILL_DIR = "<skill_dir>"
+_SKILL_DIR_PATH = re.compile(re.escape(SKILL_DIR) + r"[^\s:\"'`;,()|&\\]*")
+_SCRIPT_PATH = re.compile(r"(?<![\w./<>{}$~*-])(?:\./)?(?:skills/[\w-]+/)?scripts/[^\s\"'`;,()|&\\]+")
+_CODE_SPAN = re.compile(r"(?<![`\\])(`+)(?!`)(.+?)(?<!`)\1(?!`)", re.S)
+
+
+def _cited_path_allowed(path: str, citing: str) -> bool:
+    return any(fnmatch.fnmatchcase(citing, where)
+               and (fnmatch.fnmatchcase(path, pattern) or fnmatch.fnmatchcase(path, pattern + "/*"))
+               for pattern, where, _ in CITED_PATH_ALLOWLIST)
+
+
+def check_skill_cited_paths(root: Path) -> CheckResult:
+    """A repository path in a skill's code spans must be tracked by Git.
+
+    A path is a word of a code span whose first segment is a tracked top-level folder. An
+    ``#anchor``, ``:line`` or ``::NAME`` suffix is dropped. For a glob or placeholder
+    (``tasks/rlm_<name>.py``) only the folders before it are checked. Git decides, not the
+    disk, so untracked output that happens to exist on one workstation does not pass there
+    and fail in CI.
+
+    Two more kinds are read in fenced and indented code too: a path that starts with
+    ``<skill_dir>``, which is the citing skill's folder, and one that starts with ``scripts/`` or
+    ``skills/<skill>/scripts/``. ``scripts/`` always means the top-level folder, because that is what
+    runs from a clone's root, so a skill's own script needs ``<skill_dir>/scripts/``.
+
+    Limit: other paths are never checked, such as ``references/x.md``, ``../other/x.md`` or a
+    misspelled top-level folder, nor any other path in fenced or indented code. A skill's own
+    ``tests/`` shares a name with a top-level folder, so it is looked up in the skill's folder too.
+
+    Not read: comments, and the generated references, whose text comes from ``cumulusci.yml``.
+    """
+    name = "skill cited paths"
+    try:
+        listing = subprocess.run(["git", "-C", str(root), "ls-files", "-z"],
+                                 capture_output=True, text=True, check=True).stdout
+    except (OSError, UnicodeError, subprocess.CalledProcessError) as exc:
+        return CheckResult(name, False, f"cannot read the Git index: {exc}")
+    tracked = set(listing.split("\0")) - {""}
+    if not tracked:  # for example a copy without .git inside an unrelated repository
+        return CheckResult(name, False, "cannot read the Git index: it lists no files here")
+    folders = {posix(parent) for path in tracked for parent in Path(path).parents} - {"."}
+    known = tracked | folders
+    top_level = {path for path in folders if "/" not in path}
+    skills_root = root / SKILLS_ROOT
+    generated = set(generated_reference_files(root))
+    failures = []
+    checked = allowed = 0
+    for path in sorted(skills_root.rglob("*.md")):
+        citing = rel(path, root)
+        if citing in generated:
+            continue
+        code: list[str] = []
+        try:
+            text = _markdown_blocks(path.read_text(encoding="utf-8"), code)
+        except (OSError, UnicodeError) as exc:
+            failures.append(f"{citing}: unreadable ({exc})")
+            continue
+        owner = _owning_skill_dir(path, skills_root)
+        in_code = "\n".join(code)
+        words = [word for block in re.split(r"\n[ \t]*\n", text)
+                 for span in _CODE_SPAN.finditer(block) for word in span[2].split()
+                 if SKILL_DIR not in word]
+        words += _SCRIPT_PATH.findall(in_code) + _SKILL_DIR_PATH.findall(text + "\n" + in_code)
+        for word in words:
+            word = word.strip("[]()\"',;").removeprefix("./")
+            cited = word
+            if word.startswith(SKILL_DIR):
+                if not owner:
+                    failures.append(f"{citing}: cites {word}, but is not in a skill's folder")
+                    continue
+                cited = rel(owner, root) + word[len(SKILL_DIR):]
+            cited = re.split(r"[#:]", cited)[0].rstrip("/.")
+            if "/" not in cited or cited.split("/")[0] not in top_level:
+                continue
+            checked += 1
+            # Keep the folders before the first glob or placeholder segment.
+            cited = re.split(r"/(?=[^/]*(?:[<>{}*?$…]|\.\.\.))", cited)[0]
+            bases = [root, owner] if owner and cited.split("/")[0] == "tests" else [root]
+            if any(rel((base / cited).resolve(), root.resolve()) in known for base in bases):
+                continue
+            if _cited_path_allowed(cited, citing):
+                allowed += 1
+                continue
+            hint = f" (a skill's own script is {SKILL_DIR}/{cited})" if owner and (owner / cited).is_file() else ""
+            failures.append(f"{citing}: cites {word}, which Git does not track{hint}")
+    return CheckResult(name, not failures,
+                       "; ".join(failures) + " (fix or stage the path; if it is meant to be absent, add it to CITED_PATH_ALLOWLIST with the reason)"
+                       if failures else f"{checked} repository paths cited in skill text checked; {allowed} absent ones allowed by CITED_PATH_ALLOWLIST")
+
+
 def run_baseline_checks(root: Path) -> list[CheckResult]:
     return [
         check_required_files(root),
@@ -1626,6 +1763,7 @@ def run_baseline_checks(root: Path) -> list[CheckResult]:
         check_script_reference_parity(root),
         check_instruction_budget(root),
         check_skill_navigation_links(root),
+        check_skill_cited_paths(root),
     ]
 
 

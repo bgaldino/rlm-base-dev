@@ -20,17 +20,9 @@ metadata:
 
 <!-- BEGIN GENERATED: needs -->
 **Needs:** To read and plan: these skill files. To run every step: a full clone with the build toolchain (the `toolchain` skill). Paths outside this folder: <https://github.com/bgaldino/rlm-base-dev/tree/main/> (the current release line).
+
+**Org needs:** run the queries in [org-needs.md](references/org-needs.md) before the first command.
 <!-- END GENERATED: needs -->
-
-<!-- BEGIN GENERATED: org needs -->
-**Org needs.** This skill's commands and scripts read, call or depend on each thing below, so check them before the first one runs. Each query is a read and runs with plain `sf data query` (no Tooling API flag).
-
-| Need | Query | When present | Where it comes from |
-|---|---|---|---|
-| the Global Promotions Management Basic license | `SELECT DeveloperName FROM PermissionSetLicense WHERE DeveloperName = 'GlobalPromotionsMgmtBasicPsl'` | 1 row | the org's licenses; a scratch org gets it from the scratch feature `GlobalPromotionsMgmtBasic` |
-
-Fewer rows than shown, or `IsActive` false: the need is not met. Say which need and where it comes from, and do not run the steps that use it until the person chooses. A query that fails: could not tell; say so, and do not count it as present. Unless a row says otherwise, the queries were measured as an admin user; as another user, treat an empty result as could not tell. A met need shows the thing exists, not that the skill will work.
-<!-- END GENERATED: org needs -->
 
 Use this skill to make a promotion real on an org: a `Promotion` whose rule is compiled into the promotions
 rule library, active, and applied to a quote line by the quote recommendation engine, with a query that
@@ -45,7 +37,18 @@ afterwards [Measured: 2026-11-10, 264, demo org record dates, not a clone test].
 template of an org with a populated promotions library and count RuleLibrary and Promotion rows; control:
 the source org's counts]
 The repo ships the setup as the on-demand flow `prepare_promotions` (settings, permission sets, context, rule library, then
-`manage_promotions`). No other flow calls it and it has no feature flag. [Repo: cumulusci.yml]
+`manage_promotions`). No other flow calls it. [Repo: cumulusci.yml]
+
+> **After `prepare_promotions` a person cannot open the product configurator.** Its step 1 turns on
+> `enableGlobalPromotionsForRevenueCloud`, and no step sets the org's default promotions library, which the
+> configurator asks for. Configure, from a quote line and from the catalog, stops with "We couldn't show
+> promotions because there's no active Promotions Rule Library.", although the flow's library is Active.
+> [Measured: 2026-12-27, 264, complete runs on four scratch orgs] Setting the flow's library as the default does
+> not help: Configure then hangs, and pricing is at risk. Checks through the API do not show the block. Do not run
+> the flow on an org where people configure products. The way back and its cost:
+> [Open the configurator again](references/post-spin-runbook.md#open-the-configurator-again). No setup was found that
+> gives both the configurator and promotions on quotes. [Open: find one] Step 2 can skip a permission set without
+> failing: [check its log line](references/post-spin-runbook.md#setup-flow-prepare_promotions).
 
 ## Quick Rules
 
@@ -61,13 +64,15 @@ The repo ships the setup as the on-demand flow `prepare_promotions` (settings, p
 5. **Pass the org prerequisites before creating anything.** The feature objects can be absent; the task
    reports which. Facts and open checks: [post-spin-runbook.md](references/post-spin-runbook.md#org-prerequisites).
 6. **Run `cci flow run prepare_promotions --org <cci_alias> -o manage_promotions__definition <file>
-   [-o manage_promotions__quote_id <id>]`.** Its last step is `manage_promotions`, so the flow applies the
-   promotion once; use the standalone `cci task run manage_promotions --org <cci_alias> -o definition <file>`
-   only for later promotions or `-o operation revert`. The library step reuses a complete library, creates
-   `GlobalPromotionsManagement` when none is complete (finishing a Draft it left), and never edits an Active
-   library, never deletes one, and never touches a promotion; the cases that stop it (several complete
+   [-o manage_promotions__quote_id <id>]`, after you have read the warning above.** Its last step is
+   `manage_promotions`, so the flow applies the promotion once; use the standalone
+   `cci task run manage_promotions --org <cci_alias> -o definition <file>` only for later promotions or
+   `-o operation revert`. The library step reuses a complete library, creates `GlobalPromotionsManagement`
+   when none is complete (finishing a Draft it left), and never edits an Active library, never deletes one,
+   and never touches a promotion; the cases that stop it (several complete
    libraries, none named `GlobalPromotionsManagement`; an incomplete Active `GlobalPromotionsManagement`,
-   or one with no version) are in runbook step 5. Rerun is safe; revert leaves the library in place.
+   or one with no version) are in runbook step 5. Rerun is safe; revert leaves the library in place and the
+   settings on (Configure stays blocked).
    Runbook: [post-spin-runbook.md](references/post-spin-runbook.md).
 7. **Check the verify query, not the call status.** Refresh answers success when nothing matched
    [Measured: 2026-09-08, 264, demo org, not a fresh build]; only the `QuoteLineItemRecommendation`
@@ -81,9 +86,10 @@ The repo ships the setup as the on-demand flow `prepare_promotions` (settings, p
   an SFDMU plan or a build-harness step. `prepare_promotions` stays on demand. The
   promotions context, the promotions rule library and the recommendation objects are absent on a fresh
   build, and the data is not known to survive a spin. The scratch
-  shapes turn on the four Unified Promotions settings (`orgs/README.md` → **The Unified Promotions
-  settings**), which only makes the standard promotions permission sets available; an org not created
-  from one of those shapes still gets the settings from step 1 of the flow.
+  shapes turn on three of the four Unified Promotions settings (`orgs/README.md` → **The Unified Promotions
+  settings**), which only makes the permission sets `PromotionDesignerBasic` and
+  `DataCloudSegmentAccessForPromotionDesigner` available. Step 1 of the flow turns on all four.
+- **DO NOT** add `enableGlobalPromotionsForRevenueCloud` to a scratch shape: it blocks the configurator (above).
 - **DO NOT** insert `Promotion` rows with SFDMU or the sObject API and expect a match; the rule is never
   compiled. [Measured: 2026-09-08, 264, demo org, not a fresh build]
 - **DO NOT** use the promotion clone endpoint to copy a working promotion; it does not recompile the
@@ -99,8 +105,10 @@ The repo ships the setup as the on-demand flow `prepare_promotions` (settings, p
 | Task | Use |
 |------|-----|
 | Create and apply a promotion on an org after the spin | This skill |
+| Configure stops: "no active Promotions Rule Library" | [post-spin-runbook.md](references/post-spin-runbook.md#open-the-configurator-again) |
 | A promotion did not apply to a line, or two promotions compete | [matching-and-tie-rules.md](references/matching-and-tie-rules.md) |
 | What happens to a promotion when an asset is amended, renewed or cancelled | [promotion-execution-and-side-panel.md](references/promotion-execution-and-side-panel.md#amend-renew-and-cancel) |
+| Set up Get Eligible Promotions, or find out why it returns 500 | [promotion-execution-and-side-panel.md](references/promotion-execution-and-side-panel.md#get-eligible-promotions-the-default-library); read its pricing warning first |
 | Configure the promotion element in a pricing procedure | [../pricing-procedures/references/elements/promotion-execution.md](../pricing-procedures/references/elements/promotion-execution.md) |
 | Pricing setup (books, recipes, selling models) | [../pricing-setup/SKILL.md](../pricing-setup/SKILL.md) |
 | Business API reference for promotion endpoints | [../rlm-business-apis/SKILL.md](../rlm-business-apis/SKILL.md) |
@@ -112,8 +120,8 @@ The repo ships the setup as the on-demand flow `prepare_promotions` (settings, p
 |------|---------|
 | [create-apply-verify.md](references/create-apply-verify.md) | The four calls, request shapes, update path, verify query |
 | [matching-and-tie-rules.md](references/matching-and-tie-rules.md) | Capable-line condition, exclusivity, ties, reading the result |
-| [promotion-execution-and-side-panel.md](references/promotion-execution-and-side-panel.md) | Promotion Execution step path, applied-promotion audit rows, side-panel toggles and permission set, promotions on amend, renew and cancel |
-| [post-spin-runbook.md](references/post-spin-runbook.md) | Org prerequisites, `manage_promotions` apply and revert, what is not known to persist |
+| [promotion-execution-and-side-panel.md](references/promotion-execution-and-side-panel.md) | Promotion Execution step path, applied-promotion audit rows, side-panel toggles and permission set, promotions on amend, renew and cancel. Also the org default promotions library that Get Eligible Promotions needed: with one set, saving this repo's default pricing procedure again was refused and left the org with no default pricing procedure, so pricing failed [Measured: 2026-12-25, 264, one fresh Enterprise scratch build]; and the recovery, which switches promotions off for the whole org |
+| [post-spin-runbook.md](references/post-spin-runbook.md) | Org prerequisites, the way back when Configure is blocked, apply and revert, what is not known to persist |
 
 Shipped helper: `tasks/rlm_promotions.py` (the `manage_promotions` task, in no default build flow; step 6
 of the on-demand `prepare_promotions` flow), the example definition
@@ -216,3 +224,11 @@ Run each query after the write and compare; the task's own "Applied" log line is
   The context definition itself is unverified: human must read back. `QuoteLineItemRecommendation`,
   `RuleLibrary` and `RuleLibraryVersion` are not in the tracked 264 schema, so confirm each field with
   `sf sobject describe` on the org before relying on the queries; treat an unknown field as unconfirmed.
+- **Org default promotions library** (set by hand for Get Eligible Promotions; `prepare_promotions` does not
+  set it): once the settings deploy has finished there is nothing to wait for. Retrieve into a temporary folder:
+  `sf project retrieve start -m Settings:ProductDiscovery --target-metadata-dir <tmp> --unzip --target-org <sf_alias_or_username>`.
+  In the retrieved `ProductDiscovery.settings`, `promoRuleLibraryNameOrgValue` must equal the `ApiName` of the
+  library you meant, not its `Name`: a deploy accepted the `Name`, and the request then returned 500
+  [Measured: 2026-12-25, 264, one fresh Enterprise scratch build]. After the recovery the field must be gone.
+  What a default does to pricing:
+  [the reference](references/promotion-execution-and-side-panel.md#what-the-default-does-to-pricing-and-revenue-settings).

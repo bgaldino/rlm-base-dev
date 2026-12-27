@@ -125,7 +125,7 @@ In XML the JSON string is entity-escaped; the Connect API needs it unescaped.
 | Negotiable_Rating_Procedure (rating, not pricing) | `MapLineItem` (seq 5, top level) | 4 sections from `UsageRatableSummary` to `UsageRatableSummaryCommitmentAssetRate__std` (commitment asset, summary id, commit rate, rating decision date); the standard 18-section set and Advanced Detail Line Pricing do not apply to it |
 
 PRM DISTI, Recalc and Price Distribution procedures do not ship it. Discover with
-`python scripts/expression_sets/describe_expression_set.py --target-org <sf_alias> --developer-name <name> --params`
+`python3 skills/expression-sets/scripts/describe_expression_set.py --target-org <sf_alias> --developer-name <name> --params`
 
 ## Verify
 

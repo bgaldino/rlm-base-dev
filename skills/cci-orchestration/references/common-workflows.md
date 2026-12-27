@@ -1,6 +1,6 @@
 # Common Workflows
 
-Moved from `SKILL.md`; text unchanged. Command recipes for the usual CCI tasks and flows.
+Command recipes for the usual CCI tasks and flows.
 
 ## Common Workflows
 
@@ -50,6 +50,22 @@ cci task info insert_quantumbit_pricing_data
 
 # Flow info
 cci flow info prepare_rlm_org
+```
+
+## Connected (non-scratch) orgs
+
+`cci org connect <alias>` logs in to CCI only; `sf` needs its own login.
+`cci org list` shows the username, typically a real login
+(`user@company.com`), not a generated one.
+
+```bash
+# Sandbox
+cci org connect my-sandbox --sandbox
+sf org login web --alias rlm-base__my-sandbox -r https://test.salesforce.com
+
+# CCI: --org my-sandbox
+# SF CLI: --target-org rlm-base__my-sandbox
+#   or: --target-org user@company.sandbox.com
 ```
 
 ## Write one reference

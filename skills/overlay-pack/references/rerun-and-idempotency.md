@@ -13,7 +13,7 @@ Every step must be safe to run twice. What the proved build learned:
   `Status = Draft` to records already Active was refused on the second load; status
   objects take `skipExistingRecords: true`, as `sfdmu-data-plans` prescribes
   [Measured: 2026-11-17, 264].
-- **Catalog:** load the PCM plan, run `scripts/check_classification_attrs.py` and follow `catalogs-and-loading.md` step 5 for any second pass (one pass is enough for QuantumBit [Measured: 2026-11-23, 264]); a second pass applies classification-attribute values (PCM load fact a), and extract only after the check exits 0.
+- **Catalog:** load the PCM plan, run `scripts/check_classification_attrs.py` and follow `product-catalog-loading` → `plan-loading.md` step 5 for any second pass (one pass is enough for QuantumBit [Measured: 2026-11-23, 264]); a second pass applies classification-attribute values (PCM load fact a), and extract only after the check exits 0.
 - **Procedure overlays:** skip the save when no step is new or changed. Re-saving an
   unchanged active version counted as a change on every run [Measured: 2026-11-17, 264].
 - **CML:** on the proved second load, with the model's version Active, `import_cml` exited

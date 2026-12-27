@@ -3,23 +3,110 @@ from __future__ import annotations
 import datetime as dt
 import json
 import re
+import signal
 import subprocess
+import sys
 import time
 from collections import deque
+from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 from queue import Empty, Queue
 from threading import Event, Thread
-from typing import Any, Callable, Dict, Optional, Sequence, Set, Tuple
+from typing import Any, Callable, Dict, Iterator, Optional, Sequence, Set, Tuple
 
 from scripts.build_harness.harness.failure import classify_signature, infer_failure_signature
 from scripts.build_harness.harness.io import now_utc
-from scripts.sf_errors import sf_error_detail
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))  # scripts/, for the shared helper
+from sf_errors import sf_error_detail  # noqa: E402
 
 
 def make_run_id() -> str:
     stamp = dt.datetime.now(dt.timezone.utc).strftime("%Y%m%dT%H%M%SZ")
     return f"run-{stamp}"
+
+
+# How long an interrupted command gets to clean up after itself before the next, harder signal.
+INTERRUPT_GRACE_SECONDS = 30.0
+# How long an output error waits for an interrupt that is already on its way (see below).
+OUTPUT_ERROR_GRACE_SECONDS = 2.0
+
+
+@contextmanager
+def _stop_command_before_leaving(process: "subprocess.Popen[str]") -> Iterator[None]:
+    """Wait for the command to finish its own cleanup, then re-raise.
+
+    Leaving at once would remove the workspace, and tell the caller the build is over, while
+    a step is still restoring files in the checkout (an SFDMU load puts back the export.json
+    that holds the org's token).
+
+    A terminal's Ctrl-C reaches the command as well as the harness, and a second signal could cut
+    its cleanup short, so on an interrupt the command first gets a grace period undisturbed. An
+    interrupt sent to the harness alone (``kill -INT <pid>``) looks the same from here, so the
+    command hears of that one only after the grace period; it then gets a second one before it is
+    killed.
+
+    Any other error, such as a failed print to a closed terminal, says nothing to the command, so
+    it is interrupted soon. Not at once: when a terminal closes, the wrapper script's interrupt to
+    both of them is often a moment behind the failed print, and it counts as the one interrupt.
+
+    Only the command itself is signalled and waited for. A process it started can outlive it.
+    """
+    try:
+        yield
+    except BaseException as error:
+        interrupted = isinstance(error, KeyboardInterrupt)
+        told = False  # Whether this function has interrupted the command.
+        deadline = time.monotonic() + (INTERRUPT_GRACE_SECONDS if interrupted else OUTPUT_ERROR_GRACE_SECONDS)
+        while process.poll() is None:
+            try:
+                process.wait(timeout=max(0.0, deadline - time.monotonic()))
+            except subprocess.TimeoutExpired:
+                if told:
+                    process.kill()
+                else:
+                    process.send_signal(signal.SIGINT)
+                    told = True
+                deadline = time.monotonic() + INTERRUPT_GRACE_SECONDS
+            except KeyboardInterrupt:
+                # A second Ctrl-C does not cut the wait short.
+                if not (interrupted or told):
+                    interrupted = True
+                    deadline = time.monotonic() + INTERRUPT_GRACE_SECONDS
+        raise
+
+
+_PASSWORD_REDACTED = "<redacted>"
+# A row of the table `cci org info` prints: the name in bold, a gap, the value.
+_TABLE_ROW = re.compile(r"^(?P<start>\s+(?P<bold>\x1b\[1m)?(?P<name>\w+)(?:[^\w\s]\S*)?\s{2,})(?P<value>\S.*)$")
+
+
+class _OrgPasswordRedactor:
+    """Replaces the value in the ``password`` row of CumulusCI's org table, line by line.
+
+    CumulusCI has no option to leave the row out, and the value is the working password that it
+    generated for the org's administrator.
+
+    CumulusCI fits the table to the terminal, so a narrow one folds a long cell onto the next rows:
+    the end of the value, below 40 columns the escape code after the name, below about 30 the name
+    itself. So a bold name that is only the start of ``password`` counts too (no other name in the
+    table starts that way), and the rows after it are redacted whole until the next name or an empty line.
+    """
+
+    def __init__(self) -> None:
+        self._in_folded_value = False
+
+    def __call__(self, line: str) -> str:
+        row = _TABLE_ROW.match(line)
+        if row and (row["name"] == "password" or (row["bold"] and "password".startswith(row["name"]))):
+            self._in_folded_value = bool(row["bold"])
+            return row["start"] + _PASSWORD_REDACTED
+        if self._in_folded_value and (not line.strip() or "\x1b[1m" in line):
+            self._in_folded_value = False
+        if self._in_folded_value:
+            return line[: len(line) - len(line.lstrip())] + _PASSWORD_REDACTED
+        return line
 
 
 def run_command_stream(
@@ -30,7 +117,11 @@ def run_command_stream(
     on_line: Optional[Callable[[str], None]] = None,
     on_detached: Optional[Callable[[], None]] = None,
 ) -> Dict[str, Any]:
-    """Run a command, streaming output lines to callbacks while collecting tail."""
+    """Run a command, streaming output lines to callbacks while collecting tail.
+
+    The one place where the harness and the TUI read a build's output, so the org password is
+    redacted here, before a line reaches a log, a terminal, the tail or a failure signature.
+    """
     started = time.monotonic()
     tail = deque(maxlen=250)
     command_list = list(command)
@@ -62,9 +153,10 @@ def run_command_stream(
     last_output_at = time.monotonic()
 
     def _read_stdout() -> None:
+        redact = _OrgPasswordRedactor()
         try:
             for raw_line in process.stdout:
-                line_queue.put(raw_line.rstrip("\n"))
+                line_queue.put(redact(raw_line.rstrip("\n")))
         finally:
             reader_done.set()
 
@@ -77,41 +169,42 @@ def run_command_stream(
     terminate_requested_at: Optional[float] = None
     killed = False
 
-    while True:
-        drained_any = False
-        try:
-            while True:
-                line = line_queue.get_nowait()
-                drained_any = True
-                last_output_at = time.monotonic()
-                tail.append(line)
-                if on_line is not None:
-                    on_line(line)
-        except Empty:
-            pass
+    with _stop_command_before_leaving(process):
+        while True:
+            drained_any = False
+            try:
+                while True:
+                    line = line_queue.get_nowait()
+                    drained_any = True
+                    last_output_at = time.monotonic()
+                    tail.append(line)
+                    if on_line is not None:
+                        on_line(line)
+            except Empty:
+                pass
 
-        if stop_event is not None and stop_event.is_set() and process.poll() is None:
-            now = time.monotonic()
-            if terminate_requested_at is None:
-                process.terminate()
-                terminate_requested_at = now
-            elif not killed and now - terminate_requested_at > terminate_grace_seconds:
-                process.kill()
-                killed = True
+            if stop_event is not None and stop_event.is_set() and process.poll() is None:
+                now = time.monotonic()
+                if terminate_requested_at is None:
+                    process.terminate()
+                    terminate_requested_at = now
+                elif not killed and now - terminate_requested_at > terminate_grace_seconds:
+                    process.kill()
+                    killed = True
 
-        if process.poll() is not None:
-            if reader_done.is_set():
-                break
-            if not drained_any and time.monotonic() - last_output_at > 1.0:
-                force_detached = True
-                if on_detached is not None:
-                    on_detached()
-                try:
-                    process.stdout.close()
-                except (OSError, ValueError):
-                    pass
-                break
-        time.sleep(0.05)
+            if process.poll() is not None:
+                if reader_done.is_set():
+                    break
+                if not drained_any and time.monotonic() - last_output_at > 1.0:
+                    force_detached = True
+                    if on_detached is not None:
+                        on_detached()
+                    try:
+                        process.stdout.close()
+                    except (OSError, ValueError):
+                        pass
+                    break
+            time.sleep(0.05)
 
     try:
         process.wait(timeout=30)

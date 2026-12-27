@@ -18,9 +18,10 @@ a skill's **Needs** line says when it asks for more, even to plan.
 Running a tool or changing an org needs what that line names, which is
 often the repository's scripts, metadata and datasets outside the skill's own folder: a
 plugin install or a clone carries those, a zip or installer copy of the skills does not.
-Some skills also carry an **Org needs** block under the Needs line: things the org itself must
-hold before their commands and scripts run, with read-only queries that show them. A skill with
-no block has not been checked for this, unless its front matter says `org_needs: "none"`.
+Some skills also carry an **Org needs** line under the Needs line. It points to the skill's
+`references/org-needs.md`: things the org itself must hold before the skill's commands and
+scripts run, with read-only queries that show them. A skill with no such line has not been
+checked for this, unless its front matter says `org_needs: "none"`.
 Private artifacts and PMOS are optional; neither is needed to use this catalog.
 
 ## Skill Router
@@ -63,7 +64,8 @@ toolchain (the `toolchain` skill), and includes `workstation`.
 | Configure pricing elements (Aggregate Price, discounts, Price Revision, DDS, …), element ordering, versions, activation and procedure plans | Pricing Procedures | knowledge → build | [pricing-procedures/SKILL.md](pricing-procedures/SKILL.md) |
 | Set up Salesforce Pricing in an org: enablement, permissions, price/cost books, adjustment schedules, recipes, proration, revision policies, pricing actions | Pricing Setup | knowledge → build | [pricing-setup/SKILL.md](pricing-setup/SKILL.md) |
 | Wire pricing recipes, recipe-table mappings, procedure plans and overlays in this repo's build order | Pricing Wiring | knowledge → build | [pricing-wiring/SKILL.md](pricing-wiring/SKILL.md) |
-| Model a product catalog: product vs attribute vs component, bundles and cardinality, classifications, selling models, lifecycle flags, catalogs and categories | Product Catalog Modeling | knowledge → build | [product-catalog-modeling/SKILL.md](product-catalog-modeling/SKILL.md) |
+| **Load a product catalog** and change it in an org: plan load and its checks, attribute and image edits, browsing and qualification setup, the search index and facets, product deep clone, reading each back | Product Catalog Loading | knowledge → build | [product-catalog-loading/SKILL.md](product-catalog-loading/SKILL.md) |
+| Model a product catalog: product vs attribute vs component, bundles and cardinality, classifications, selling models, lifecycle flags, catalogs and categories | Product Catalog Modeling | knowledge → workstation | [product-catalog-modeling/SKILL.md](product-catalog-modeling/SKILL.md) |
 | Create, apply, verify and revert a Unified Promotion post-spin (manual, never in a build); why a promotion did or did not match a line | Promotions | knowledge → build | [promotions/SKILL.md](promotions/SKILL.md) |
 
 ### Transactions, usage and documents
@@ -94,12 +96,12 @@ toolchain (the `toolchain` skill), and includes `workstation`.
 | Write or review Apex classes and tests (sharing, Id validation, bulk safety) | Apex Authoring | knowledge → workstation | [apex-authoring/SKILL.md](apex-authoring/SKILL.md) |
 | Harden Apex CRUD/FLS (USER_MODE) + permission-set self-sufficiency | Apex Security Hardening | knowledge → workstation | [apex-security-hardening/SKILL.md](apex-security-hardening/SKILL.md) |
 | Run build harness profiles/resume/report | Build Harness | build | [build-harness/SKILL.md](build-harness/SKILL.md) |
-| Work with CCI tasks/flows/CLI, or clean expired orgs and stale SF auth; write a Python CCI task class (`cci-orchestration/references/custom-task-authoring.md`) | CCI Orchestration | knowledge → build | [cci-orchestration/SKILL.md](cci-orchestration/SKILL.md) |
+| Work with CCI tasks/flows/CLI, or clean expired orgs and stale SF auth; preview or empty an org's Recycle Bin (`cci-orchestration/references/recycle-bin.md`); write a Python CCI task class (`cci-orchestration/references/custom-task-authoring.md`) | CCI Orchestration | knowledge → build | [cci-orchestration/SKILL.md](cci-orchestration/SKILL.md) |
 | Run Apex or sf CLI against repo-built orgs from a runner with no repo checkout (refresh decision tables, default app, Einstein and Agentforce enablement) | Headless Org Operations | knowledge → workstation | [headless-org-operations/SKILL.md](headless-org-operations/SKILL.md) |
 | Write or review Lightning Web Components (bindings, ARIA, Jest, lint) | LWC Authoring | knowledge → workstation | [lwc-authoring/SKILL.md](lwc-authoring/SKILL.md) |
 | Reach an org through the Salesforce MCP Server connector (`references/mcp-door.md`), or stand up / inspect / debug the build's MCP surface (hosted + custom servers, ECA, proxy) | MCP Integration | knowledge → build | [mcp-integration/SKILL.md](mcp-integration/SKILL.md) |
 | Write or run an overlay pack (`pack.yml` manifest, loader, post-deploy component check) that loads a private build onto a base build | Overlay Pack | knowledge → build | [overlay-pack/SKILL.md](overlay-pack/SKILL.md) |
-| Build a PDE (or other org type) via runtime-only feature-flag overrides | PDE Org Build | build | [pde-org-build/SKILL.md](pde-org-build/SKILL.md) |
+| Build a PDE org through the build harness, or resume an interrupted one | PDE Org Build | build | [pde-org-build/SKILL.md](pde-org-build/SKILL.md) |
 | Add new code, features, metadata; capture/apply UX drift from org (`repo-integration/references/ux-assembly-retrieve.md`) | Repository Integration | workstation → build | [repo-integration/SKILL.md](repo-integration/SKILL.md) |
 | Write Robot Framework tests | Robot Testing | knowledge → build | [robot-testing/SKILL.md](robot-testing/SKILL.md) |
 | Validate / refresh / certify the ERD against orgs and the platform's schema definitions | Schema Validation | workstation → build | [schema-validation/SKILL.md](schema-validation/SKILL.md) |
@@ -149,17 +151,18 @@ Read it rather than guessing flags:
 | `scripts/docgen/*` (install its `requirements.txt` first) | `document-generation` |
 | `scripts/erd/*` | `schema-validation` |
 | `scripts/context_service/*` | `context-service` |
-| `scripts/expression_sets/*` | `expression-sets` |
+| `skills/expression-sets/scripts/*` | `expression-sets` → `toolkit-scripts.md` |
 | `tasks/rlm_cml.py`, `scripts/constraint_models/*` | `constraint-models` |
 | `scripts/ux/*` | `repo-integration` |
 | `scripts/renewal_assets/*` | `renewal-asset-creation` |
 | `scripts/decision_tables/*` | `decision-tables` |
 | `scripts/mcp/*` | `mcp-integration` |
 | `scripts/txn_data_harness/*` | `txn-data-harness` |
-| `scripts/recycle_bin/*` | `cci-orchestration` → `custom-task-authoring.md` |
+| `tasks/rlm_empty_recycle_bin.py` | `cci-orchestration` → `recycle-bin.md` |
+| `skills/cci-orchestration/scripts/*` | `cci-orchestration` → `recycle-bin.md` |
 | `scripts/run_as_probe.py` | `apex-security-hardening` |
 | `scripts/verify_org_state.py` | `skill-authoring` (Org read-back) |
-| `scripts/ai/build_skills_zip.py`, `check_skill_coverage.py`, `check_skill_packaging.py` | `skill-authoring` |
+| `scripts/ai/build_skills_zip.py`, `check_script_contract.py`, `check_skill_coverage.py`, `check_skill_packaging.py`, `sync_skill_copies.py` | `skill-authoring` |
 | `skills/setup-tiers/scripts/*` | `setup-tiers` |
 | `scripts/ai/propose_skill_doors.py` | `skill-authoring` (Choosing doors) |
 | `skills/implementation-planning/scripts/*` | `implementation-planning` |
@@ -180,7 +183,7 @@ Route by the prefix of a 264 Help article id (`docs/salesforce/264/help/articles
 | Help prefix or cluster | Owning skill |
 |------------------------|--------------|
 | `ind.pricing_` | [pricing-setup] (org setup), [pricing-procedures] (elements, plans), [pricing-debug] (waterfall, logs, runtime) |
-| `ind.product_` | [product-catalog-modeling]; configurator rules: [constraint-models] |
+| `ind.product_` | [product-catalog-modeling]; loading, search index, deep clone: [product-catalog-loading]; configurator rules: [constraint-models] |
 | `ind.qocal_` | [transaction-line-editor], [quote-negotiation-rounds], [asset-lifecycle-changes], [ramped-quotes] as the topic fits; API calls: [rlm-business-apis] |
 | `ind.billing_` setup (policies, treatments, milestones, terms) | [billing-setup] |
 | `ind.billing_` runtime | Invoicing and tax: [billing-operations]; payments, memos, accounting periods and the ledger: [billing-payments]; `ind.billing_collections_*`, dunning, disputes: [collections] |
@@ -209,6 +212,7 @@ Cross-cutting topics:
 [promotions]: promotions/SKILL.md
 [pricing-procedures]: pricing-procedures/SKILL.md
 [pricing-debug]: pricing-debug/SKILL.md
+[product-catalog-loading]: product-catalog-loading/SKILL.md
 [product-catalog-modeling]: product-catalog-modeling/SKILL.md
 [constraint-models]: constraint-models/SKILL.md
 [transaction-line-editor]: transaction-line-editor/SKILL.md

@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Applied when mfg_core=true, to every version of the app, the tso one too: the Sales Agreements tab and page. -->
+<actionOverrides>
+    <actionName>View</actionName>
+    <comment>Action override created by Lightning App Builder during activation.</comment>
+    <content>RLM_MFG_Sales_Agreement_Record_Page</content>
+    <formFactor>Large</formFactor>
+    <skipRecordTypeSelect>false</skipRecordTypeSelect>
+    <type>Flexipage</type>
+    <pageOrSobjectType>SalesAgreement</pageOrSobjectType>
+</actionOverrides>
+<actionOverrides>
+    <actionName>View</actionName>
+    <comment>Action override created by Lightning App Builder during activation.</comment>
+    <content>RLM_MFG_Sales_Agreement_Record_Page</content>
+    <formFactor>Small</formFactor>
+    <skipRecordTypeSelect>false</skipRecordTypeSelect>
+    <type>Flexipage</type>
+    <pageOrSobjectType>SalesAgreement</pageOrSobjectType>
+</actionOverrides>
+<tabs after="standard-Quote">standard-SalesAgreement</tabs>

@@ -17,6 +17,7 @@ metadata:
   router: "Plan a Revenue Cloud implementation from a customer's commercial source (quoting spreadsheet, price list, web store, policies, PRD): mapping, knowledge sources, golden tests, build order, acceptance chain, phases, sessions, prediction ledger"
   min_door: "knowledge"
   full_doors: "build"
+  org_needs: "none"
 ---
 
 # Implementation Planning — From a Commercial Source to a Revenue Cloud Build Plan
@@ -104,7 +105,7 @@ decides it, the golden tests and how the work is split, in the
 |---|---|---|
 | "Model this spreadsheet / store / price list in Revenue Cloud"; "write a build plan for this demo" with an external source | Yes | — |
 | Revising a plan after review | Yes | Keep the decision log and evidence log intact |
-| Modeling or building the catalog | No | `product-catalog-modeling`, then `sfdmu-data-plans` to load it |
+| Modeling or building the catalog | No | `product-catalog-modeling`, then `product-catalog-loading` |
 | Building pricing | No | `pricing-setup`, `pricing-procedures`, `pricing-wiring`, `expression-sets` |
 | Building configuration rules, or sizing quantities from answers | No | `constraint-models` → `quantities-from-attributes.md` |
 | Building the approval matrix | No | `advanced-approvals` |
@@ -183,10 +184,10 @@ Rules that need a live org become spikes, each with the source value it must hit
 prediction checks 1–4 first: a measurement covers only the shape and route it measured.
 
 **Read the org first.** Before a plan relies on what an org has, read it:
-`python3 skills/implementation-planning/scripts/org_truth.py --target-org <sf_alias>`. The script only reads.
+`python3 "<skill_dir>/scripts/org_truth.py" --target-org <sf_alias>`. The script only reads.
+`<skill_dir>` is the absolute path of the folder that holds this `SKILL.md`.
 `unreadable` is not "none", and it does not judge freshness or index readiness: run `check_decision_table_freshness` and
-`check_search_index_readiness`. Read an MCP row as configured, not served. Sections, flags and exit codes:
-`org-truth-probe.md`.
+`check_search_index_readiness`. More: `org-truth-probe.md`.
 
 ### 5. Golden tests
 
@@ -230,7 +231,7 @@ audit, and edits on a copy, with the blind plan kept unchanged
 
 ### 9. Measure the build against the plan
 
-Keep a verification ledger with `scripts/ledger.py`, run from the
+Keep a verification ledger with `ledger.py`, run from the
 plan's folder. Read [the ledger rules](references/measuring-the-build.md#the-verification-ledger) first, and to score
 a later blind
 regeneration.

@@ -1,2 +1,2 @@
-CostBook.Name,Description,IsActive,IsStandard,Name,ValidFrom,ValidTo
-#N/A,#N/A,true,true,Standard Price Book,#N/A,#N/A
+$$Name$IsStandard,CostBook.Name,Description,IsActive,IsStandard,Name,ValidFrom,ValidTo
+Standard Price Book;true,Standard Cost Book,#N/A,true,true,Standard Price Book,#N/A,#N/A

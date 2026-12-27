@@ -84,8 +84,10 @@ unaudited (on 264, seven mfg-aaf and mfg-rebates objects). qb/ja is audited with
 ## Gotchas
 
 - **Org shape is not release.** A field or value missing from one org may be feature-gated or
-  currency-set dependent. Before calling a finding a release change, check it on a second shape or
-  in the release diff (`scripts/erd/schema_diff/`), as the rest of this skill does for the ERD.
+  currency-set dependent. Before calling a finding a release change, check it on a second shape
+  that has the feature on. The release diff (`scripts/erd/schema_diff/`) alone does not settle it: a field whose
+  feature its target build had off is listed as removed there too
+  ([`release-refresh.md`](release-refresh.md#tell-a-retired-field-from-one-the-capture-lacks)).
 - **`required` reads describe, and describe can overstate it.** Some fields report not nillable and
   not defaulted yet are filled by the platform (qb-billing's `BillingTreatmentItem` fields load
   without them). Confirm on a load before adding the field; list it in `KNOWN_FINDINGS` with that
@@ -160,6 +162,8 @@ unaudited (on 264, seven mfg-aaf and mfg-rebates objects). qb/ja is audited with
 - **mfg-only objects** (AAF, rebates) aren't on a qb build, and mfg isn't built for the audit (see
   **Which plans**), so they stay triaged as `object-missing` in `KNOWN_FINDINGS`; a new plan object the
   describe lacks fails the audit.
+- **mfg-only custom fields** (the eight guided selling fields on `Product2`) aren't there either, so they stay triaged as
+  `unknown-field`; `tests/test_flag_rules.py` compares the plan's values with the field files.
 - **The snapshot must match the active release and API version.** `audit` exits 2 on a snapshot whose
   `metadata` records another `release` or `api_version`, or lacks either; recapture it with `snapshot`
   (a stale schema would pass plans the release breaks). A `--target-org` audit always describes at the
@@ -208,7 +212,7 @@ Fresh `ent-sb0` qb build with `clm_data`, `inapp` and `quote_est_tax` on; 135 ob
 findings, all triaged into `KNOWN_FINDINGS`:
 - `AttributePicklist.Code` in four pcm plans and the PRM deal fields (todo 345);
 - qb-clm's `DocumentClauseSet.Category` and `ReferenceRecordAccessType` (todo 346; fixed since, no longer in `KNOWN_FINDINGS`);
-- five in mfg-guidedselling (the mfg rebase list, todo 332);
+- five in mfg-guidedselling (that plan has been removed since, so none is in `KNOWN_FINDINGS` now);
 - qb-accounting's `BillingBatchFilterCriteria` externalId (`JournalEntryRuleName`, copied from the previous object; todo 341; retiring the plan removes it).
 
 Seven mfg-aaf/mfg-rebates objects weren't in the describe; they are triaged as `object-missing` (23 known entries in all).

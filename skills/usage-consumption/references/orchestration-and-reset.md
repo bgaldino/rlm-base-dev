@@ -2,29 +2,75 @@
 
 Read this when a period will not settle or closed empty, when `qb_usage.py orchestrate` exits `1`, `2` or `3` or a wait of
 your own ends too early, when a commitment rate or an overage amount looks wrong, when a
-usage clear did not let you re-test a period, or before changing either reset. Moved from [SKILL.md](../SKILL.md) unchanged, except the text on exit `3`.
+usage clear did not let you re-test a period, or before changing either reset. Goes with [SKILL.md](../SKILL.md).
 
 ## When a period closes
 
 **Book usage into a PAST period.** Drawdown and final rating settle only when a
-period *completes*. A period is picked up for summarising once its end is less than one
-day after the run time (and it has started); run the orchestration after that. Running it
-earlier in the same period (more than about a day before the end) creates nothing, so a demo
-cannot settle the current period early. No other completion trigger was found
-[Platform behaviour, traced in part]. The platform's own orchestration and scheduled
+period *completes*. A period **settles** when its summary is final and drawdown and final rating are done.
+To settle a demo, use a period that ended more than 3 days ago (the default wait below): record its usage, then orchestrate.
+The one-day condition and the wait below are two separate statements about two steps:
+
+- **The one-day condition: zero-usage summaries and the next period.** Once the period has started and its end is less
+  than one day after the run time, a run creates zero-usage summaries (their usage amount is zero) and moves the usage entitlement account to its next billing period
+  once the current one has expired [Platform behaviour, traced].
+- **The wait: when a usage summary is complete.** Help says the process adds a waiting period after the ratable period's
+  end, 3 days by default, which can be changed in the flows. After it the usage summary becomes `UsageSummaryComplete`,
+  drawdown and the net unit rate follow on the day after the wait, and usage added later is ignored for that period
+  [Help, "Orchestrate Usage Management Flow Stages": `ind.um_usage_orchestration_flow_stages`]. So a period that has just
+  ended can stay `InProgress`: run the orchestration again after the wait.
+  - **In this repo.** `RLM_OrchestrateUsageManagement` passes no input to the platform subflows it calls, so it sets no
+    wait of its own [Repo: force-app/main/default/flows/RLM_OrchestrateUsageManagement.flow-meta.xml]. Those subflows are
+    not in the repo. [Open: read in an org what wait the subflow that creates usage summaries uses, and whether the
+    one-day condition is a separate input]
+  - **Measured.** One resource rated daily, with a rating delay of 0 on its policy: a run on 11 December left the days up
+    to 7 December `RatingComplete` and 8 to 11 December `InProgress` (both on `UsageRatableSummary`)
+    [Measured: 2026-12-11, 264, one scratch org, one resource]. Why it still lagged
+    three days with a delay of 0 is not explained, so do not treat the policy's rating delay as the control for the wait.
+    A monthly period was not read through its wait.
+- **A run before the period ends.** It still summarises recorded usage, with provisional amounts. The same run left a
+  monthly resource's December `UsageRatableSummary` `InProgress`, with an amount for the usage so far, while November's was
+  `RatingComplete` [Measured: 2026-12-11, 264, one scratch org]. No such run has been seen to settle its period, so do
+  not plan a demo on settling the current one early.
+
+That settling also needs the move to the next billing period is inferred [Open: read a monthly period's summaries on
+each of the first four days after it ends].
+
+**Usage recorded late.** Follow the runbook's rule, and do not rely on the wait to take late usage: record a period's usage
+before you orchestrate it. The rule was measured
+on June periods read on 24 July, more than three weeks after they ended: usage recorded after a pass had closed June stayed `Pending`
+[Repo: datasets/sfdmu/qb/en-US/qb-rating/README.md]. Help's page says usage is ignored only once the wait is over and the
+summary is complete. Recording usage inside the wait, after an orchestration pass, was not tried.
+
+A later run rates an open period again: with more usage recorded, the ratable summary was rated on the new total, tiers
+included, while the liable summary kept its first amount, because its job did not run that time. The run was about a day
+from the end of its period, so it may already have met the one-day condition
+[Measured: 2026-12-13, 264, one scratch org] [Open: rerun until `Create_Liable_Summary_v4` runs, then compare the liable summary with the ratable one].
+
+The platform's own orchestration and scheduled
 flow templates are Draft with a one-time schedule, so nothing runs them automatically.
 This repo's `RLM_OrchestrateUsageManagement` is different: it is deployed Active with a
 Daily schedule `[Repo: force-app/main/default/flows/RLM_OrchestrateUsageManagement.flow-meta.xml]`,
-so a scheduled run can close an eligible period on its own. A backdated asset's
-past periods are eligible as soon as it exists, so record their usage before the next
-daily run (00:00 UTC); otherwise that run closes them empty, as a first manual pass
-would (Example 1, step 3, in [SKILL.md](../SKILL.md#examples)) `[inferred]`. Not established: how raw usage is aggregated into the summary, and whether the
+so a scheduled run can close a past period on its own. A backdated asset's
+past periods are open to that run as soon as the asset exists, so record their usage before the next
+daily run; otherwise that run closes them empty, as a first manual pass
+would (Example 1, step 3, in [SKILL.md](../SKILL.md#examples)) `[inferred]`. The daily run is at midnight in the
+org's default time zone, not UTC. This repo's flow sets it: a Daily schedule with `<startTime>00:00:00.000Z</startTime>` and no
+time zone of its own. The stored `Z` does not mean UTC: a schedule-triggered flow's start time follows the org's default time zone
+[Help: [schedule-triggered flow considerations](https://help.salesforce.com/s/articleView?id=platform.flow_considerations_trigger_schedule.htm&type=5), live page read 2026-12-25, not in the snapshot].
+On three builds set to Los Angeles, the job's own time zone was `America/Los_Angeles` and its next run 08:00 UTC
+[Measured: 2026-12-25, 264, three scratch orgs, Enterprise and Developer shape]. It fired at 08:00 UTC on those three and on a
+fourth. On the two Developer shape orgs its jobs ran to the end; on the two Enterprise ones it paused at the same step as the runs started by hand
+[Measured: 2026-12-25, 264, four scratch orgs]. None of them shows whether it closes a period empty. To read it on an org:
+`SELECT CronJobDetail.Name, TimeZoneSidKey, PreviousFireTime, NextFireTime FROM CronTrigger WHERE CronJobDetail.Name LIKE 'RLM_OrchestrateUsageManagement%'`. Not established: how raw usage is aggregated into the summary, and whether the
 period dates can be edited.
 
 ## How `orchestrate` decides it is done
 
-The command polls the rating jobs itself, so exit `0` already covers them; treat exit
-`1` as "check again", not as a failed run. Contract is stated at the top of
+The command polls the rating jobs itself, so exit `0` already covers them (the jobs only: a period still inside its wait can stay `InProgress` after an exit `0`); treat exit
+`1` as "check again", not as a failed run, unless it comes with a traceback, usually naming
+`ApexRunError`: then a count of the journals or the jobs, or an Apex run, failed. (A read that only
+describes what the org shows prints "could not read" and does not change the exit code.) Contract is stated at the top of
 `scripts/qb_usage.py`. Before its first pass it reads the org for the Apex class it calls
 (`RLM_UsageOrchestrationController`, deployed with the optional tools in `unpackaged/post_utils`,
 so an org built with `utils` off lacks it) and for the flow `RLM_OrchestrateUsageManagement`. If a
@@ -36,10 +82,25 @@ Exit `0` therefore needs two looks `--quiet-window` seconds apart (default 60) w
 running and none created between them. Once no journal is pending, later passes stop re-running
 orchestration and only poll: each run restarts the chain, so re-running it every pass kept
 the chain busy and the command exited `1` on a healthy org. A step that starts later than that window after the
-previous one is the case the exit code cannot cover, so confirm before verifying
+previous one is the case the exit code cannot cover (a false `0`, or a false `2` while journals are
+pending), so confirm before verifying
 (the `BatchJob` query in [SKILL.md](../SKILL.md#3-orchestrate)).
 
-That query keys on **status, not job name** — deliberately, and so does the script. The
+**Before it calls a stall** (exit `2`) it asks whether a job is running. Journals stay `Pending`
+until the summary job is nearly done, and that job can outlast three passes: about 4 to 9 minutes in
+ten runs with 2 to 11 journals [Measured: 2026-12-24 and 2026-12-25, 264, three scratch orgs, Enterprise and Developer shape]. While any job runs it waits, starting no
+more orchestration, up to `--max-wait` seconds from the first call (default 900; `--passes` and `--interval` do not
+limit this wait), then exits `1` and
+names the jobs still running. With no job running, and none started across `--quiet-window`, it exits `2` and prints
+what the org shows: jobs that failed, and orchestration runs that are **paused** although no job is
+running, with the position of the subscriber that resumes them (`EventBusSubscriber`, topic
+`BatchJobStatusChangedEvent`). Such runs were seen on two Enterprise orgs; the cause is not known, and a
+closed period stays possible [Measured: 2026-12-25, 264, scratch, two orgs]. A paused run is
+normal while its job runs, and the subscriber has no row when nothing is paused. Nothing in this
+repo describes the fields read on `FlowInterview` and `EventBusSubscriber`; live reads showed which
+ones to use [Measured: 2026-12-25, 264, three scratch orgs, Enterprise and Developer shape].
+
+The `BatchJob` query keys on **status, not job name** — deliberately, and so does the script. The
 `_v3` names these jobs carried through 262 are *absent* on 264, not merely renamed, so a
 hand-written wait keyed to a name matches nothing and reads as "rating finished" the
 moment it starts. See `docs/guides/usage-consumption-runbook.md` → *Step 3* for the

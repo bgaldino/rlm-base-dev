@@ -34,7 +34,7 @@ Abbreviation,Code,DisplayValue,IsDefault,Name,Picklist.Name,Sequence,Status,Valu
 #N/A,Ammonia,Ammonia,false,Ammonia,Fuel Type,5,Active,Ammonia
 #N/A,Certification-CSA,Certification-CSA,false,Certification-CSA,standardsAndCompliance,10,Active,Certification-CSA
 #N/A,Continuous Power (COP),Continuous Power (COP),false,Continuous Power (COP),DutyRating,30,Active,Continuous Power (COP)
-#N/A,CSA_C22.2,UL2200 & CSA C22.2,false,CSA_C22.2,gc_certificate,3,Active,UL2200 & CSA C22.2
+#N/A,CSA_C22.2,UL2200 & CSA C22.2,false,CSA_C22.2,gc_certificate,3,Active,CSA_C22.2
 #N/A,Data Center Continuous (DCC),Data Center Continuous (DCC),false,Data Center Continuous (DCC),DutyRating,40,Active,Data Center Continuous (DCC)
 #N/A,Emergency Standby Power (ESP),Emergency Standby Power (ESP),false,Emergency Standby Power (ESP),DutyRating,10,Active,Emergency Standby Power (ESP)
 #N/A,Entrance_Bottom,Bottom,false,Bottom,Entrance Types,5,Active,Bottom

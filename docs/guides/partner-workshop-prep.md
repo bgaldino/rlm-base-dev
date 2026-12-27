@@ -63,9 +63,9 @@ folder with a `SKILL.md` and linked sub-files, readable on GitHub.
 - With a coding agent: install the skills without a clone (a zip, an installer, or in
   Claude Code or Codex a plugin), or clone the repository. The
   [install guide](agent-skill-discovery.md) has the commands, what each route carries
-  and what has been verified. A skills-only install has no scripts or data, so ask the
-  facilitators before relying on a skill that runs a script; the connected-agent path
-  needs a full checkout.
+  and what has been verified. A skills-only install has only the scripts and data inside the
+  skills' own folders, such as the data model lookup. Ask the facilitators before relying on a
+  skill that names a script or data anywhere else; the connected-agent path needs a full checkout.
 - To see what your setup can run, ask the agent to use the
   [`setup-tiers`](../../skills/setup-tiers/SKILL.md) skill.
 
@@ -74,7 +74,7 @@ folder with a `SKILL.md` and linked sub-files, readable on GitHub.
 | Area | Skills |
 |---|---|
 | Learn the platform | [revenue-cloud-data-model](../../skills/revenue-cloud-data-model/SKILL.md), [revenue-cloud-docs](../../skills/revenue-cloud-docs/SKILL.md), [pricing-procedures](../../skills/pricing-procedures/SKILL.md) |
-| Catalog and pricing | [product-catalog-modeling](../../skills/product-catalog-modeling/SKILL.md), [pricing-setup](../../skills/pricing-setup/SKILL.md), [decision-tables](../../skills/decision-tables/SKILL.md), [constraint-models](../../skills/constraint-models/SKILL.md) |
+| Catalog and pricing | [product-catalog-modeling](../../skills/product-catalog-modeling/SKILL.md), [product-catalog-loading](../../skills/product-catalog-loading/SKILL.md), [pricing-setup](../../skills/pricing-setup/SKILL.md), [decision-tables](../../skills/decision-tables/SKILL.md), [constraint-models](../../skills/constraint-models/SKILL.md) |
 | Create a repeatable test transaction | [transaction data harness](../../skills/txn-data-harness/SKILL.md) and the [workshop fixture](workshop/README.md#plan-and-run-a-harness-fixture) |
 | Quote to order, and change | [transaction-line-editor](../../skills/transaction-line-editor/SKILL.md), [ramped-quotes](../../skills/ramped-quotes/SKILL.md), [advanced-approvals](../../skills/advanced-approvals/SKILL.md), [asset-lifecycle-changes](../../skills/asset-lifecycle-changes/SKILL.md) |
 | Usage, rating and billing | [usage-consumption](../../skills/usage-consumption/SKILL.md), [rate-management](../../skills/rate-management/SKILL.md), [billing-setup](../../skills/billing-setup/SKILL.md), [billing-operations](../../skills/billing-operations/SKILL.md), [billing-payments](../../skills/billing-payments/SKILL.md) |

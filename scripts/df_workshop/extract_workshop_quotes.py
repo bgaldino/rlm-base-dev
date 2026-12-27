@@ -37,6 +37,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from sf_errors import sf_error_or_shape  # noqa: E402
+from soql_literal import soql_quote  # noqa: E402
 from types import SimpleNamespace  # noqa: E402
 
 
@@ -44,9 +45,6 @@ def sf_error_text(out, err, rc, *, limit=400):
     """Cause of a failed or wrong-shape `sf --json` call (message first; redacted and capped)."""
     return sf_error_or_shape(SimpleNamespace(stdout=out, stderr=err, returncode=rc), limit=limit)
 
-
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
-from scripts.soql_literal import soql_quote  # noqa: E402
 
 API = "v68.0"
 

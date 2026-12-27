@@ -12,7 +12,7 @@
             <targetReference>SetOutputVariables</targetReference>
         </connector>
         <faultConnector>
-            <targetReference>SetErrorMessage</targetReference>
+            <targetReference>RollBackContract</targetReference>
         </faultConnector>
         <flowTransactionModel>CurrentTransaction</flowTransactionModel>
         <inputParameters>
@@ -80,6 +80,20 @@
                 <elementReference>$Flow.FaultMessage</elementReference>
             </value>
         </assignmentItems>
+        <assignmentItems>
+            <assignToReference>isSuccess</assignToReference>
+            <operator>Assign</operator>
+            <value>
+                <booleanValue>false</booleanValue>
+            </value>
+        </assignmentItems>
+        <assignmentItems>
+            <assignToReference>outputContractId</assignToReference>
+            <operator>Assign</operator>
+        </assignmentItems>
+        <connector>
+            <targetReference>Is_Called_For_Sales_Agreement</targetReference>
+        </connector>
     </assignments>
     <assignments>
         <description>$Label.CreateCntrFromQuoteFlow.Assignment_OutputVariables_Description</description>
@@ -195,10 +209,13 @@
             <conditionLogic>and</conditionLogic>
             <conditions>
                 <leftValueReference>salesAgreementId</leftValueReference>
-                <operator>NotEqualTo</operator>
+                <operator>IsBlank</operator>
+                <rightValue>
+                    <booleanValue>false</booleanValue>
+                </rightValue>
             </conditions>
             <connector>
-                <targetReference>Update_Contract_SalesAgreementId_Field</targetReference>
+                <targetReference>Get_Sales_Agreement_End</targetReference>
             </connector>
             <label>check sales agreement id exists</label>
         </rules>
@@ -270,7 +287,36 @@
             <label>$Label.CreateCntrFromQuoteFlow.DecisionOutcome_ContractDiscount_Label</label>
         </rules>
     </decisions>
+    <decisions>
+        <description>With a sales agreement, returns to the calling flow without a screen, because that flow still has to save the agreement&apos;s products. It reads isSuccess and errorMessage and tells the user itself.</description>
+        <name>Is_Called_For_Sales_Agreement</name>
+        <label>Is Called For Sales Agreement</label>
+        <locationX>0</locationX>
+        <locationY>0</locationY>
+        <defaultConnector>
+            <targetReference>ContractCreationErrorScreen</targetReference>
+        </defaultConnector>
+        <defaultConnectorLabel>No Sales Agreement</defaultConnectorLabel>
+        <rules>
+            <name>Return_To_Calling_Flow</name>
+            <conditionLogic>and</conditionLogic>
+            <conditions>
+                <leftValueReference>salesAgreementId</leftValueReference>
+                <operator>IsBlank</operator>
+                <rightValue>
+                    <booleanValue>false</booleanValue>
+                </rightValue>
+            </conditions>
+            <label>Return To Calling Flow</label>
+        </rules>
+    </decisions>
     <environments>Default</environments>
+    <formulas>
+        <description>The end of the last day of the sales agreement, in UTC, as the platform writes the end of a contract price.</description>
+        <name>LastPriceMoment</name>
+        <dataType>DateTime</dataType>
+        <expression>DATETIMEVALUE(TEXT({!Get_Sales_Agreement_End.EndDate}) &amp; " 23:59:59")</expression>
+    </formulas>
     <interviewLabel>MFG RC - Create Contract From Quote {!$Flow.CurrentDateTime}</interviewLabel>
     <label>RLM MFG RC - Create Contract From Quote</label>
     <processMetadataValues>
@@ -296,6 +342,9 @@
         <connector>
             <targetReference>SetQuoteLineItemsRecordsCountForDiscount</targetReference>
         </connector>
+        <faultConnector>
+            <targetReference>SetErrorMessage</targetReference>
+        </faultConnector>
         <filterLogic>1 AND (2 OR 3)</filterLogic>
         <filters>
             <field>QuoteId</field>
@@ -333,6 +382,9 @@
         <connector>
             <targetReference>SetQuoteLineItemsRecordsCountForPrice</targetReference>
         </connector>
+        <faultConnector>
+            <targetReference>SetErrorMessage</targetReference>
+        </faultConnector>
         <filterLogic>and</filterLogic>
         <filters>
             <field>QuoteId</field>
@@ -353,11 +405,90 @@
         <queriedFields>Id</queriedFields>
         <storeOutputAutomatically>true</storeOutputAutomatically>
     </recordLookups>
+    <recordLookups>
+        <name>Get_Sales_Agreement_End</name>
+        <label>Get Sales Agreement End</label>
+        <locationX>0</locationX>
+        <locationY>0</locationY>
+        <assignNullValuesIfNoRecordsFound>false</assignNullValuesIfNoRecordsFound>
+        <connector>
+            <targetReference>End_Contract_Prices</targetReference>
+        </connector>
+        <faultConnector>
+            <targetReference>RollBackContract</targetReference>
+        </faultConnector>
+        <filterLogic>and</filterLogic>
+        <filters>
+            <field>Id</field>
+            <operator>EqualTo</operator>
+            <value>
+                <elementReference>salesAgreementId</elementReference>
+            </value>
+        </filters>
+        <getFirstRecordOnly>true</getFirstRecordOnly>
+        <object>SalesAgreement</object>
+        <storeOutputAutomatically>true</storeOutputAutomatically>
+    </recordLookups>
+    <recordRollbacks>
+        <description>Undoes everything since the last screen, so a fault in creating the contract or linking it to the sales agreement leaves no partial contract behind.</description>
+        <name>RollBackContract</name>
+        <label>Roll Back Contract</label>
+        <locationX>0</locationX>
+        <locationY>0</locationY>
+        <connector>
+            <targetReference>SetErrorMessage</targetReference>
+        </connector>
+    </recordRollbacks>
+    <recordUpdates>
+        <description>No contract price runs past the sales agreement. As the platform makes them, a one-time or evergreen price has no end date and the price of a term runs as long as the term. The contract itself may not end after its agreement, and a contract with a term needs every price to end with it or before it.</description>
+        <name>End_Contract_Prices</name>
+        <label>End Contract Prices</label>
+        <locationX>0</locationX>
+        <locationY>0</locationY>
+        <connector>
+            <targetReference>Update_Contract_SalesAgreementId_Field</targetReference>
+        </connector>
+        <faultConnector>
+            <targetReference>RollBackContract</targetReference>
+        </faultConnector>
+        <filterLogic>1 AND (2 OR 3)</filterLogic>
+        <filters>
+            <field>ContractId</field>
+            <operator>EqualTo</operator>
+            <value>
+                <elementReference>outputContractId</elementReference>
+            </value>
+        </filters>
+        <filters>
+            <field>EndDate</field>
+            <operator>IsNull</operator>
+            <value>
+                <booleanValue>true</booleanValue>
+            </value>
+        </filters>
+        <filters>
+            <field>EndDate</field>
+            <operator>GreaterThan</operator>
+            <value>
+                <elementReference>LastPriceMoment</elementReference>
+            </value>
+        </filters>
+        <inputAssignments>
+            <field>EndDate</field>
+            <value>
+                <elementReference>LastPriceMoment</elementReference>
+            </value>
+        </inputAssignments>
+        <object>ContractItemPrice</object>
+    </recordUpdates>
     <recordUpdates>
         <name>Update_Contract_SalesAgreementId_Field</name>
         <label>Update Contract SalesAgreementId Field</label>
         <locationX>0</locationX>
         <locationY>0</locationY>
+        <faultConnector>
+            <targetReference>RollBackContract</targetReference>
+        </faultConnector>
         <filterLogic>and</filterLogic>
         <filters>
             <field>Id</field>
@@ -549,6 +680,23 @@
             </styleProperties>
         </fields>
         <nextOrFinishButtonLabel>Create</nextOrFinishButtonLabel>
+        <showFooter>true</showFooter>
+        <showHeader>true</showHeader>
+    </screens>
+    <screens>
+        <description>Shows why the contract could not be created when no sales agreement was passed in.</description>
+        <name>ContractCreationErrorScreen</name>
+        <label>Contract Creation Error</label>
+        <locationX>0</locationX>
+        <locationY>0</locationY>
+        <allowBack>false</allowBack>
+        <allowFinish>true</allowFinish>
+        <allowPause>false</allowPause>
+        <fields>
+            <name>ContractCreationErrorScreen_Message</name>
+            <fieldText>&lt;p&gt;&lt;strong&gt;The contract was not created.&lt;/strong&gt;&lt;/p&gt;&lt;p&gt;{!errorMessage}&lt;/p&gt;&lt;p&gt;Correct the problem, then create the contract again.&lt;/p&gt;</fieldText>
+            <fieldType>DisplayText</fieldType>
+        </fields>
         <showFooter>true</showFooter>
         <showHeader>true</showHeader>
     </screens>

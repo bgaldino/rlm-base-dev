@@ -1,0 +1,284 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<OmniDataTransform xmlns="http://soap.sforce.com/2006/04/metadata">
+    <active>false</active>
+    <assignmentRulesUsed>false</assignmentRulesUsed>
+    <deletedOnSuccess>false</deletedOnSuccess>
+    <errorIgnored>false</errorIgnored>
+    <expectedInputJson>{
+  &quot;StartDate&quot; : &quot;10/29/2025&quot;,
+  &quot;State&quot; : &quot;NY&quot;,
+  &quot;ZipCode&quot; : &quot;31349&quot;,
+  &quot;Street&quot; : &quot;10 Main Rd.&quot;,
+  &quot;Items&quot; : [ {
+    &quot;ItemStartDate&quot; : &quot;10/29/2025&quot;,
+    &quot;ProdName&quot; : &quot;Acetone (ACET-50) - 200L Drum&quot;,
+    &quot;PercentDiscount&quot; : { &quot;Value&quot; : 20 },
+    &quot;ItemEndDate&quot; : &quot;10/28/2026&quot;
+  }, {
+    &quot;ItemStartDate&quot; : &quot;10/29/2025&quot;,
+    &quot;ProdName&quot; : &quot;Acrylic Resin (AR-300) - 1000KG Tote&quot;,
+    &quot;AmountDiscount&quot; : { &quot;Value&quot; : &quot;$20.00&quot; },
+    &quot;ItemEndDate&quot; : &quot;10/28/2026&quot;
+  }, {
+    &quot;ItemStartDate&quot; : &quot;10/29/2025&quot;,
+    &quot;ProdName&quot; : &quot;Acetone (ACET-50) - 200L Drum&quot;,
+    &quot;Price&quot; : 1100,
+    &quot;ItemEndDate&quot; : &quot;10/28/2026&quot;
+  } ],
+  &quot;City&quot; : &quot;New York&quot;,
+  &quot;EndDate&quot; : &quot;10/28/2026&quot;,
+  &quot;AccountName&quot; : &quot;Acme&quot;
+}</expectedInputJson>
+    <expectedOutputJson>{
+  &quot;StartDate&quot; : &quot;10/29/2025&quot;,
+  &quot;State&quot; : &quot;NY&quot;,
+  &quot;ZipCode&quot; : &quot;31349&quot;,
+  &quot;Street&quot; : &quot;10 Main Rd.&quot;,
+  &quot;Items&quot; : [ {
+    &quot;ItemStartDate&quot; : &quot;10/29/2025&quot;,
+    &quot;ProdName&quot; : &quot;Acetone (ACET-50) - 200L Drum&quot;,
+    &quot;PercentDiscount&quot; : { &quot;Value&quot; : 20 },
+    &quot;ItemEndDate&quot; : &quot;10/28/2026&quot;
+  }, {
+    &quot;ItemStartDate&quot; : &quot;10/29/2025&quot;,
+    &quot;ProdName&quot; : &quot;Acrylic Resin (AR-300) - 1000KG Tote&quot;,
+    &quot;AmountDiscount&quot; : { &quot;Value&quot; : &quot;$20.00&quot; },
+    &quot;ItemEndDate&quot; : &quot;10/28/2026&quot;
+  }, {
+    &quot;ItemStartDate&quot; : &quot;10/29/2025&quot;,
+    &quot;ProdName&quot; : &quot;Acetone (ACET-50) - 200L Drum&quot;,
+    &quot;Price&quot; : &quot;$1,100.00&quot;,
+    &quot;ItemEndDate&quot; : &quot;10/28/2026&quot;
+  } ],
+  &quot;City&quot; : &quot;New York&quot;,
+  &quot;EndDate&quot; : &quot;10/28/2026&quot;,
+  &quot;AccountName&quot; : &quot;Acme&quot;
+}</expectedOutputJson>
+    <fieldLevelSecurityEnabled>true</fieldLevelSecurityEnabled>
+    <inputType>JSON</inputType>
+    <isManagedUsingStdDesigner>false</isManagedUsingStdDesigner>
+    <name>RLMMFGPriceContractTransform</name>
+    <nullInputsIncludedInOutput>false</nullInputsIncludedInOutput>
+    <omniDataTransformItem>
+        <disabled>false</disabled>
+        <filterGroup>0.0</filterGroup>
+        <globalKey>63bb761f-47f0-42b0-933a-5df3ab7173c3</globalKey>
+        <inputFieldName>Street</inputFieldName>
+        <inputObjectQuerySequence>0.0</inputObjectQuerySequence>
+        <linkedObjectSequence>0.0</linkedObjectSequence>
+        <name>RLMMFGPriceContractTransform</name>
+        <outputCreationSequence>1.0</outputCreationSequence>
+        <outputFieldName>Street</outputFieldName>
+        <outputObjectName>json</outputObjectName>
+        <requiredForUpsert>false</requiredForUpsert>
+        <upsertKey>false</upsertKey>
+    </omniDataTransformItem>
+    <omniDataTransformItem>
+        <disabled>false</disabled>
+        <filterGroup>0.0</filterGroup>
+        <globalKey>af3846e9-14a3-432e-a14c-fd6932f5d05d</globalKey>
+        <inputFieldName>Items:ItemEndDate</inputFieldName>
+        <inputObjectQuerySequence>0.0</inputObjectQuerySequence>
+        <linkedObjectSequence>0.0</linkedObjectSequence>
+        <name>RLMMFGPriceContractTransform</name>
+        <outputCreationSequence>1.0</outputCreationSequence>
+        <outputFieldName>Items:ItemEndDate</outputFieldName>
+        <outputObjectName>json</outputObjectName>
+        <requiredForUpsert>false</requiredForUpsert>
+        <upsertKey>false</upsertKey>
+    </omniDataTransformItem>
+    <omniDataTransformItem>
+        <disabled>false</disabled>
+        <filterGroup>0.0</filterGroup>
+        <globalKey>b10f3c93-1187-4089-b158-5c718512e3ec</globalKey>
+        <inputFieldName>ZipCode</inputFieldName>
+        <inputObjectQuerySequence>0.0</inputObjectQuerySequence>
+        <linkedObjectSequence>0.0</linkedObjectSequence>
+        <name>RLMMFGPriceContractTransform</name>
+        <outputCreationSequence>1.0</outputCreationSequence>
+        <outputFieldName>ZipCode</outputFieldName>
+        <outputObjectName>json</outputObjectName>
+        <requiredForUpsert>false</requiredForUpsert>
+        <upsertKey>false</upsertKey>
+    </omniDataTransformItem>
+    <omniDataTransformItem>
+        <disabled>false</disabled>
+        <filterGroup>0.0</filterGroup>
+        <globalKey>bb85b6ca-85cc-41b3-b728-28c3d1bfb09d</globalKey>
+        <inputFieldName>State</inputFieldName>
+        <inputObjectQuerySequence>0.0</inputObjectQuerySequence>
+        <linkedObjectSequence>0.0</linkedObjectSequence>
+        <name>RLMMFGPriceContractTransform</name>
+        <outputCreationSequence>1.0</outputCreationSequence>
+        <outputFieldName>State</outputFieldName>
+        <outputObjectName>json</outputObjectName>
+        <requiredForUpsert>false</requiredForUpsert>
+        <upsertKey>false</upsertKey>
+    </omniDataTransformItem>
+    <omniDataTransformItem>
+        <disabled>false</disabled>
+        <filterGroup>0.0</filterGroup>
+        <globalKey>ec630670-c385-493e-ba99-fe9dd1adf2cb</globalKey>
+        <inputFieldName>EndDate</inputFieldName>
+        <inputObjectQuerySequence>0.0</inputObjectQuerySequence>
+        <linkedObjectSequence>0.0</linkedObjectSequence>
+        <name>RLMMFGPriceContractTransform</name>
+        <outputCreationSequence>1.0</outputCreationSequence>
+        <outputFieldName>EndDate</outputFieldName>
+        <outputObjectName>json</outputObjectName>
+        <requiredForUpsert>false</requiredForUpsert>
+        <transformValuesMappings>{ }</transformValuesMappings>
+        <upsertKey>false</upsertKey>
+    </omniDataTransformItem>
+    <omniDataTransformItem>
+        <disabled>false</disabled>
+        <filterGroup>0.0</filterGroup>
+        <globalKey>cfa48ee2-4bcf-4015-8bc1-7da0425cea92</globalKey>
+        <inputFieldName>Items:PercentDiscount:Value</inputFieldName>
+        <inputObjectQuerySequence>0.0</inputObjectQuerySequence>
+        <linkedObjectSequence>0.0</linkedObjectSequence>
+        <name>RLMMFGPriceContractTransform</name>
+        <outputCreationSequence>1.0</outputCreationSequence>
+        <outputFieldName>Items:PercentDiscount:Value</outputFieldName>
+        <outputObjectName>json</outputObjectName>
+        <requiredForUpsert>false</requiredForUpsert>
+        <upsertKey>false</upsertKey>
+    </omniDataTransformItem>
+    <omniDataTransformItem>
+        <disabled>false</disabled>
+        <filterGroup>0.0</filterGroup>
+        <globalKey>37e2ffb2-cd92-44f4-88d1-cfd01a1c3acd</globalKey>
+        <inputFieldName>Items:AmountDiscount:Value</inputFieldName>
+        <inputObjectQuerySequence>0.0</inputObjectQuerySequence>
+        <linkedObjectSequence>0.0</linkedObjectSequence>
+        <name>RLMMFGPriceContractTransform</name>
+        <outputCreationSequence>1.0</outputCreationSequence>
+        <outputFieldName>Items:AmountDiscount:Value</outputFieldName>
+        <outputObjectName>json</outputObjectName>
+        <requiredForUpsert>false</requiredForUpsert>
+        <upsertKey>false</upsertKey>
+    </omniDataTransformItem>
+    <omniDataTransformItem>
+        <disabled>false</disabled>
+        <filterGroup>0.0</filterGroup>
+        <globalKey>4e17a458-c7b9-4072-9019-dc6265103412</globalKey>
+        <inputFieldName>Items:ProdName</inputFieldName>
+        <inputObjectQuerySequence>0.0</inputObjectQuerySequence>
+        <linkedObjectSequence>0.0</linkedObjectSequence>
+        <name>RLMMFGPriceContractTransform</name>
+        <outputCreationSequence>1.0</outputCreationSequence>
+        <outputFieldName>Items:ProdName</outputFieldName>
+        <outputObjectName>json</outputObjectName>
+        <requiredForUpsert>false</requiredForUpsert>
+        <upsertKey>false</upsertKey>
+    </omniDataTransformItem>
+    <omniDataTransformItem>
+        <disabled>false</disabled>
+        <filterGroup>0.0</filterGroup>
+        <globalKey>a14db466-4965-4d44-8bba-da69672f3e2e</globalKey>
+        <inputFieldName>City</inputFieldName>
+        <inputObjectQuerySequence>0.0</inputObjectQuerySequence>
+        <linkedObjectSequence>0.0</linkedObjectSequence>
+        <name>RLMMFGPriceContractTransform</name>
+        <outputCreationSequence>1.0</outputCreationSequence>
+        <outputFieldName>City</outputFieldName>
+        <outputObjectName>json</outputObjectName>
+        <requiredForUpsert>false</requiredForUpsert>
+        <upsertKey>false</upsertKey>
+    </omniDataTransformItem>
+    <omniDataTransformItem>
+        <disabled>false</disabled>
+        <filterGroup>0.0</filterGroup>
+        <globalKey>c6cb8a3d-f0a6-43c9-b0af-a8a787cc3d09</globalKey>
+        <inputFieldName>StartDate</inputFieldName>
+        <inputObjectQuerySequence>0.0</inputObjectQuerySequence>
+        <linkedObjectSequence>0.0</linkedObjectSequence>
+        <name>RLMMFGPriceContractTransform</name>
+        <outputCreationSequence>1.0</outputCreationSequence>
+        <outputFieldName>StartDate</outputFieldName>
+        <outputObjectName>json</outputObjectName>
+        <requiredForUpsert>false</requiredForUpsert>
+        <transformValuesMappings>{ }</transformValuesMappings>
+        <upsertKey>false</upsertKey>
+    </omniDataTransformItem>
+    <omniDataTransformItem>
+        <disabled>false</disabled>
+        <filterGroup>0.0</filterGroup>
+        <globalKey>3956698d-5082-4f26-a047-6c7b883c4814</globalKey>
+        <inputFieldName>Items:ItemStartDate</inputFieldName>
+        <inputObjectQuerySequence>0.0</inputObjectQuerySequence>
+        <linkedObjectSequence>0.0</linkedObjectSequence>
+        <name>RLMMFGPriceContractTransform</name>
+        <outputCreationSequence>1.0</outputCreationSequence>
+        <outputFieldName>Items:ItemStartDate</outputFieldName>
+        <outputObjectName>json</outputObjectName>
+        <requiredForUpsert>false</requiredForUpsert>
+        <upsertKey>false</upsertKey>
+    </omniDataTransformItem>
+    <omniDataTransformItem>
+        <disabled>false</disabled>
+        <filterGroup>0.0</filterGroup>
+        <globalKey>ec74639f-4eb3-45f8-8ecf-3f7c00378376</globalKey>
+        <inputFieldName>AccountName</inputFieldName>
+        <inputObjectQuerySequence>0.0</inputObjectQuerySequence>
+        <linkedObjectSequence>0.0</linkedObjectSequence>
+        <name>RLMMFGPriceContractTransform</name>
+        <outputCreationSequence>1.0</outputCreationSequence>
+        <outputFieldName>AccountName</outputFieldName>
+        <outputObjectName>json</outputObjectName>
+        <requiredForUpsert>false</requiredForUpsert>
+        <upsertKey>false</upsertKey>
+    </omniDataTransformItem>
+    <omniDataTransformItem>
+        <disabled>false</disabled>
+        <filterGroup>0.0</filterGroup>
+        <globalKey>a4dcb6e4-8d97-4953-95af-4d35803575cd</globalKey>
+        <inputFieldName>Items:Price</inputFieldName>
+        <inputObjectQuerySequence>0.0</inputObjectQuerySequence>
+        <linkedObjectSequence>0.0</linkedObjectSequence>
+        <name>RLMMFGPriceContractTransform</name>
+        <outputCreationSequence>1.0</outputCreationSequence>
+        <outputFieldFormat>Currency</outputFieldFormat>
+        <outputFieldName>Items:Price</outputFieldName>
+        <outputObjectName>json</outputObjectName>
+        <requiredForUpsert>false</requiredForUpsert>
+        <transformValuesMappings>{ }</transformValuesMappings>
+        <upsertKey>false</upsertKey>
+    </omniDataTransformItem>
+    <outputType>JSON</outputType>
+    <previewJsonData>{
+  &quot;StartDate&quot; : &quot;10/29/2025&quot;,
+  &quot;State&quot; : &quot;NY&quot;,
+  &quot;ZipCode&quot; : &quot;31349&quot;,
+  &quot;Street&quot; : &quot;10 Main Rd.&quot;,
+  &quot;Items&quot; : [ {
+    &quot;ItemStartDate&quot; : &quot;10/29/2025&quot;,
+    &quot;ProdName&quot; : &quot;Acetone (ACET-50) - 200L Drum&quot;,
+    &quot;PercentDiscount&quot; : { &quot;Value&quot; : 20 },
+    &quot;ItemEndDate&quot; : &quot;10/28/2026&quot;
+  }, {
+    &quot;ItemStartDate&quot; : &quot;10/29/2025&quot;,
+    &quot;ProdName&quot; : &quot;Acrylic Resin (AR-300) - 1000KG Tote&quot;,
+    &quot;AmountDiscount&quot; : { &quot;Value&quot; : &quot;$20.00&quot; },
+    &quot;ItemEndDate&quot; : &quot;10/28/2026&quot;
+  }, {
+    &quot;ItemStartDate&quot; : &quot;10/29/2025&quot;,
+    &quot;ProdName&quot; : &quot;Acetone (ACET-50) - 200L Drum&quot;,
+    &quot;Price&quot; : 1100,
+    &quot;ItemEndDate&quot; : &quot;10/28/2026&quot;
+  } ],
+  &quot;City&quot; : &quot;New York&quot;,
+  &quot;EndDate&quot; : &quot;10/28/2026&quot;,
+  &quot;AccountName&quot; : &quot;Acme&quot;
+}</previewJsonData>
+    <processSuperBulk>false</processSuperBulk>
+    <responseCacheTtlMinutes>0.0</responseCacheTtlMinutes>
+    <rollbackOnError>false</rollbackOnError>
+    <sourceObjectDefault>false</sourceObjectDefault>
+    <synchronousProcessThreshold>0.0</synchronousProcessThreshold>
+    <targetOutputFileName>MFG_Price_Contract(Version 1)</targetOutputFileName>
+    <type>Transform</type>
+    <uniqueName>RLMMFGPriceContractTransform_1</uniqueName>
+    <versionNumber>1.0</versionNumber>
+    <xmlDeclarationRemoved>false</xmlDeclarationRemoved>
+</OmniDataTransform>

@@ -1,4 +1,5 @@
 import { LightningElement, track } from 'lwc'
+import { NavigationMixin } from 'lightning/navigation'
 import { ShowToastEvent } from 'lightning/platformShowToastEvent'
 import getDecisionTables from '@salesforce/apex/RLM_DecisionTableManagerController.getDecisionTables'
 import refreshTables from '@salesforce/apex/RLM_DecisionTableManagerController.refreshTables'
@@ -145,10 +146,21 @@ const COLUMNS = [
             alternativeText: 'View details',
             variant: 'bare'
         }
+    },
+    {
+        type: 'button-icon',
+        fixedWidth: 50,
+        typeAttributes: {
+            iconName: 'utility:new_window',
+            name: 'openInSetup',
+            title: 'Open in Setup',
+            alternativeText: 'Open in Setup',
+            variant: 'bare'
+        }
     }
 ]
 
-export default class RlmDecisionTableManager extends LightningElement {
+export default class RlmDecisionTableManager extends NavigationMixin(LightningElement) {
     @track rows = []
     @track selectedApiNames = []
 
@@ -479,6 +491,19 @@ export default class RlmDecisionTableManager extends LightningElement {
     }
 
     handleRowAction(event) {
+        if (event.detail.action.name === 'openInSetup') {
+            const id = event.detail.row.id
+            // Ids are 15/18 alphanumerics; anything else must not reach a URL.
+            if (id && /^[a-zA-Z0-9]{15,18}$/.test(id)) {
+                // window.open to a Setup URL is blocked by Lightning Web Security, so
+                // this navigates in the current tab.
+                this[NavigationMixin.Navigate]({
+                    type: 'standard__webPage',
+                    attributes: { url: `/lightning/setup/DecisionTables/${id}/view` }
+                })
+            }
+            return
+        }
         if (event.detail.action.name === 'details') {
             this._detailApiName = event.detail.row.apiName
             this._detailFallback = event.detail.row

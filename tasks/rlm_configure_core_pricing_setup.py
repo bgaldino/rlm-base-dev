@@ -18,7 +18,7 @@ except ImportError:
     BaseSalesforceTask = object  # type: ignore
     TaskOptionsError = Exception  # type: ignore
 
-from tasks.robot_utils import check_urllib3_for_robot
+from tasks.robot_utils import check_urllib3_for_robot, robot_results_dir
 
 DEFAULT_SUITE = "robot/rlm-base/tests/setup/configure_core_pricing_setup.robot"
 DEFAULT_OUTPUT_DIR = "robot/rlm-base/results"
@@ -38,7 +38,7 @@ class ConfigureCorePricingSetup(BaseSalesforceTask):
             "required": False,
         },
         "outputdir": {
-            "description": "Directory for Robot output (log.html, report.html, output.xml).",
+            "description": "Parent directory for Robot output; each run gets its own <suite>_<timestamp> folder.",
             "required": False,
         },
         "pricing_procedure": {
@@ -67,8 +67,7 @@ class ConfigureCorePricingSetup(BaseSalesforceTask):
             raise FileNotFoundError(f"Robot suite not found: {suite_path}")
 
         outputdir = self.options.get("outputdir") or DEFAULT_OUTPUT_DIR
-        out_path = repo_root / outputdir
-        out_path.mkdir(parents=True, exist_ok=True)
+        out_path = robot_results_dir(repo_root / outputdir, suite_path)
 
         cmd = [
             sys.executable,

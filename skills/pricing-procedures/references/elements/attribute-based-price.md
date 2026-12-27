@@ -154,7 +154,7 @@ no transform replaces. [Repo]
 |---|---|---|
 | Default, Recalc, PRM_DISTI | `Setattributebasedpricingforlineswithoutderivedpricing` and `...withoutcontractpricing` groups (top-level seq: Default 17/18, Recalc 11/12, PRM_DISTI 15/16), each holding one AttributeDiscount step (seq 2) | Attribute adjustment, derived-free and non-contract variants. [Repo] |
 
-Snapshot only. Discover: `python scripts/expression_sets/describe_expression_set.py --target-org <sf_alias> --developer-name <name> --params`
+Snapshot only. Discover: `python3 skills/expression-sets/scripts/describe_expression_set.py --target-org <sf_alias> --developer-name <name> --params`
 
 ## Verify
 Simulate with `Attribute`, `AttributeValue`, `PriceImpactingAttribute=true` inputs

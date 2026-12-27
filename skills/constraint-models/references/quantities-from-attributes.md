@@ -76,6 +76,9 @@ Where the dev guide and the org disagree, this file follows the org and says so.
 8. **Annotate each component type a rule sizes `@(split = false)`,** unless its lines must
    carry different attribute values. Without it, a downward hand edit split the line
    instead of being rejected `[Measured: M22]`. See [One line per component](#one-line-per-component-split--false).
+   On `RLM_MFG_GeneratorSet`, the top-level generator type needed `@(split = true)`; `false` also refused
+   quantity 2 and had no solution for two lines of quantity 1; with `true`, amend by adding a line, not by raising the owned one. See
+   [A top-level line type that needed `split = true`](#a-top-level-line-type-that-needed-split--true).
 9. **Set `property maxRelationSize` when any relation can exceed 9,999.** That is the
    default cap on every relation, whatever its declared bounds `[Measured: M25]`
    `[Dev guide: cml-relationships]`.
@@ -211,6 +214,34 @@ different attribute values: `split = false` allows only one instance
 solves separately `[Platform behaviour, traced in part]`; in a group ramp a single-line type got one line per
 component in each segment `[Measured: M43]`. The types a virtual `Quote` container holds are a different
 case: see [Checks across top-level lines](#checks-across-top-level-lines-a-virtual-quote-container).
+
+### A top-level line type that needed `@(split = true)`
+
+Quick Rule 8 is for a component a rule sizes. The generator in `RLM_MFG_GeneratorSet` is a different case: no
+rule sets its quantity, it is held by the virtual `System` container (see
+[Checks across top-level lines](#checks-across-top-level-lines-a-virtual-quote-container)), its lines differ by
+`Voltage`, and the switchgear's breaker bays (`SwitchgearBay`, which carries `@(split = true)`) are counted one
+for one against the generators. Which of these traits makes `split = true` necessary was not isolated. Measured
+with configuration rules and Constraint Instance Quantity on, each quote read back after Place, for every cell of
+the `GeneratorSet` column `[Measured: 2026-12-26, 264, scratch, one org]`:
+
+| `split` on the type | A component a rule sizes | `GeneratorSet` |
+|---|---|---|
+| Unset | A second line for the remainder `[Measured: M22]` | Two lines of quantity 1 solved; one line of quantity 2 was refused at Place and no line was saved |
+| `false` | One line at the rule's quantity `[Measured: M23]` | Worse than unset: quantity 2 was still refused, and two lines of quantity 1 had no solution ("You can't add more than one of the same … product", as for container-held types in M41) |
+| `true` | Each unit is its own line `[Platform behaviour, traced]` | A line of quantity 2, 3 or 8 placed as one line per generator, with one breaker bay per generator on the switchgear |
+
+**Reading the refusal.** At Place it reads "Something went wrong while validating the configured bundle. : Cannot
+have a fractional quantity", and it names no type. On this model the cause was the missing `@(split = true)` on
+`GeneratorSet` `[Measured: 2026-12-26, 264, scratch, one org]`. If a top-level type refuses a line above quantity 1 with that message, try `split = true` on it, then
+place lines of quantity 1, 2 and 3 and read the saved lines back.
+
+**On an amendment, add a line; do not raise the owned one.** On the same model with `split = true`, raising the
+quantity of an owned line on an amendment was refused at `configure` with "Something went wrong while running
+configuration rules.Child already has a parent." (`PARENT_EXIST`). Without the annotation the raise solved, but a
+line of quantity 2 was refused, so none of the three annotations tried (unset, `false`, `true`) allowed both a
+line of quantity 2 and that raise. A second line on the amendment solved `[Measured: 2026-12-26, 264, scratch, one org]`.
+More on that model: [measured-cml-behavior.md](measured-cml-behavior.md#owned-assets-and-numbering).
 
 ---
 
@@ -823,7 +854,7 @@ in front of it (step 1 below).
 ### Reading a result
 
 For every answer set, check Place, then look for rule messages in two places, `configure`
-and the error log, a few seconds after Place:
+and the error log, a few seconds after Place. Place Quote with `RunAndAllowErrors` writes no log row; see below the table.
 
 | Where | Seen for a rejected configuration | Require for a valid one |
 |---|---|---|
@@ -831,11 +862,13 @@ and the error log, a few seconds after Place:
 | `configure` | Usually `success: true`, `solverStatus: "error"`, `errors: []`, the rule's message in `messages` `[Measured: M29]` | `success: true`, `solverStatus: "success"`, `errors: []` `[Repo: skills/constraint-models/SKILL.md]` |
 | `RevenueTransactionErrorLog` on the quote | A row with the rule's message in `ConfiguratorErrorMessage` `[Measured: M29]` | No row with a constraint's failure message |
 
-With `Force` or `System` (or the quote-placement "run and allow errors" choice), Place never
+With `Force` or `System` on Place Sales Transaction, Place never
 fails on a rule message, Error or Warning: the messages become error log rows
 and a warning on the line. The rows are written after a successful save, the old ones for
 that source are purged and recreated on every Place, and a bare `configure` neither writes
 nor clears them, so a later `configure` can report success `[Platform behaviour, traced]`.
+Place Quote with `RunAndAllowErrors` also saves the Error but writes no log row; only the line's
+`ValidationResult` shows it, as `Warning` even for an Error rule, so read that too `[Measured: 2026-12-14, 264.15.3, ent-r1 harness build]`.
 `Info` messages aren't logged. When a line save is refused, the refusal comes back and the
 call writes no error logs, so the rule's message is not logged `[Platform behaviour, traced]`.
 

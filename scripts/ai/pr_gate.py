@@ -430,6 +430,35 @@ CHECKS = [
         deps=[], gating=True,
     ),
     dict(
+        name="helper_imports",
+        cmd=["python", "scripts/ai/check_helper_imports.py"],
+        # The modules directly under scripts/ are imported by plain name, never as
+        # `scripts.<name>`: one process that loads both forms holds two copies, and an `except`
+        # misses the other copy's error. Any .py file can bring the package form back, so like
+        # private_refs it always runs; parsing every one takes about three seconds.
+        triggers=["scripts/ai/check_helper_imports.py"], always=True,
+        deps=[], gating=True,
+    ),
+    dict(
+        name="skill_copies",
+        cmd=["python", "scripts/ai/sync_skill_copies.py", "--check"],
+        # A skill's scripts import copies in their own _shared/ folder, written from the modules under
+        # scripts/ and from the files on its list. A source, a copy or a skill script's imports can put them out of step.
+        # Triggers are prefixes, so scripts/ also selects it for files below that it does not read.
+        # tests/test_pr_gate.py fails when a listed file is outside them.
+        triggers=["scripts/", "skills/", "docs/erds/"],
+        # sys.stdlib_module_names needs 3.10.
+        deps=[], min_python=(3, 10), gating=True,
+    ),
+    dict(
+        name="script_contract",
+        cmd=["python", "scripts/ai/check_script_contract.py"],
+        # The scripts inside skill folders keep the contract in skill-authoring's structure.md. It reads
+        # them, each skill's SKILL.md and the names of the modules directly under scripts/.
+        triggers=["scripts/", "skills/"],
+        deps=[], gating=True,
+    ),
+    dict(
         name="post_ux_generated",
         cmd=["python", "scripts/ai/check_do_not_rules.py", "--post-ux"],
         # AGENTS.md DO NOT item 1 (todo 532): unpackaged/post_ux/ must equal a fresh assembly of
@@ -514,9 +543,10 @@ CHECKS = [
     dict(
         name="permission_set_dependencies",
         cmd=["python", "scripts/ai/check_permission_set_dependencies.py"],
-        # Account read depends on Contact read because of the person accounts in the TSO orgs;
-        # a permission set granting one without the other fails at deploy time. It reads every
-        # tracked permission set, so it selects on the suffix rather than a subtree.
+        # A missing label, or read or view all on an object without the same on an object it
+        # depends on (Entitlement without Account, for example), can fail the deploy; the script
+        # holds the pairs. It reads every tracked permission set, so it selects on the suffix
+        # rather than a subtree.
         triggers=["scripts/ai/check_permission_set_dependencies.py"],
         suffixes=[".permissionset-meta.xml"],
         deps=[], gating=True,
@@ -635,6 +665,16 @@ CHECKS = [
         deps=[], gating=True,
     ),
     dict(
+        name="query_erd",
+        cmd=["python", "tests/test_query_erd.py"],
+        # Offline: the data model lookup on small fixtures, and on the real data from its source and
+        # from the skill's copy. Its own check, because the offline suites must not run on docs/erds/:
+        # tests/test_pr_gate.py runs the gate on a path in there.
+        triggers=["tests/_harness.py", "tests/test_query_erd.py", "scripts/ai/query_erd.py", "docs/erds/",
+                  "skills/revenue-cloud-data-model/scripts/"],
+        deps=[], gating=True,
+    ),
+    dict(
         name="postman_collection",
         cmd=["python", "tests/test_validate_collection.py"],
         # Offline: validator rules on small fixture collections, and the checked-in collection
@@ -745,6 +785,7 @@ CHECKS = [
         # the next version. The repo-wide pin check is the always-run api_version_pins. Triggers
         # are the script, its suite, cumulusci.yml (the target it reads), and the files whose lines it asserts on.
         triggers=["tests/_harness.py", "scripts/ai/bump_api_version.py", "tests/test_bump_api_version.py", "cumulusci.yml",
+                  "skills/expression-sets/scripts/expression_sets/_client.py",
                   "scripts/context_service/examples/contextServiceLifecycle.apex",
                   "unpackaged/post_build_support/classes/RLM_DecisionTableManagerController.cls",
                   "unpackaged/post_mcp_custom/classes/RLM_CloneSalesTransaction.cls",
@@ -872,6 +913,36 @@ CHECKS = [
         deps=["cumulusci"], gating=True,
     ),
     dict(
+        name="aaf_tasks",
+        cmd=["python", "tests/test_aaf_tasks.py"],
+        # The mfg-aaf load resolves every parent before SFDMU loads anything and reads the facts
+        # back; the extraction refuses a fact without its category code. Runs the shipped plan.
+        triggers=["tests/_harness.py", "tasks/rlm_aaf_load.py", "tasks/rlm_checked_load.py", "tasks/rlm_sfdmu.py",
+                  "tasks/soql_utils.py", "scripts/sfdmu_id_lookups.py", "scripts/sfdmu_export.py",
+                  "scripts/sfdmu_conditional_steps.py",
+                  "scripts/post_process_extraction.py", "datasets/sfdmu/mfg/en-US/mfg-aaf/",
+                  # The facts' revenues are quantity times these list prices.
+                  "datasets/sfdmu/mfg/en-US/mfg-pricing/PricebookEntry.csv",
+                  # The task classes, plan path, permission set grants and forecast range are pinned.
+                  "cumulusci.yml", "unpackaged/post_manufacturing_aaf/",
+                  "tests/test_aaf_tasks.py"],
+        deps=["cumulusci"], gating=True,
+    ),
+    dict(
+        name="mfg_rebates",
+        cmd=["python", "tests/test_rebates.py"],
+        # The job deploy leaves a job on the org alone and puts the org's own back when a requested
+        # replacement fails; the load stops without that job and reads back what it wrote.
+        triggers=["tests/_harness.py", "tasks/rlm_dpe_definition.py", "tasks/rlm_checked_load.py",
+                  "tasks/rlm_rebates_load.py", "tasks/rlm_sfdmu.py", "tasks/soql_utils.py",
+                  "scripts/sf_errors.py", "scripts/sfdmu_id_lookups.py", "scripts/sfdmu_export.py",
+                  "scripts/sfdmu_conditional_steps.py",
+                  "datasets/sfdmu/mfg/en-US/mfg-rebates/", "unpackaged/post_manufacturing_rebates/",
+                  "scripts/apex/createTestRebateJournal.apex", "cumulusci.yml",
+                  "tests/test_rebates.py"],
+        deps=["cumulusci", "PyYAML"], gating=True,
+    ),
+    dict(
         name="context_node_mapping_merge",
         cmd=["python", "tests/test_context_service_node_mapping_merge.py"],
         # tasks/rlm_context_service.py imports cumulusci and requests unconditionally (as
@@ -879,8 +950,17 @@ CHECKS = [
         # scripts/context_service/_apply.py and the mapping-rule check from the offline
         # validator, so a change to any of them runs this suite.
         triggers=["tasks/rlm_context_service.py", "scripts/context_service/_apply.py",
+                  "scripts/context_service/_stored.py", "scripts/context_service/_payload.py",
                   "scripts/context_service/definition/validate_context_plan.py",
                   "tests/test_context_service_node_mapping_merge.py"],
+        deps=["cumulusci", "requests"], gating=True,
+    ),
+    dict(
+        name="context_stored_state",
+        cmd=["python", "tests/test_context_stored_state.py"],
+        # Runs both apply paths, the CCI task and the scripts, against one fake platform.
+        triggers=["tasks/rlm_context_service.py", "scripts/context_service/",
+                  "tests/test_context_stored_state.py"],
         deps=["cumulusci", "requests"], gating=True,
     ),
     dict(
@@ -906,8 +986,12 @@ CHECKS = [
                   # tests/test_qb_usage_orchestrate.py reads the registry: the names
                   # scripts/usage_tools_check.py looks for must be the `usage-tools` need's.
                   "config/org_needs.json",
-                  # tests/test_collection_plan_page_fields.py reads this page template.
-                  "templates/flexipages/standalone/collections/",
+                  # tests/test_large_stx_favorites.py loads the shipped Favorite file.
+                  "config/large_stx_favorites.json",
+                  # tests/test_mfg_component_names.py reads the manufacturing folders in these, and
+                  # tests/test_collection_plan_page_fields.py a page template in the first.
+                  "templates/flexipages/standalone/", "templates/layouts/", "templates/objects/",
+                  "templates/applications/conditional/",
                   # tests/test_collections_dashboard_access.py reads this app patch.
                   "templates/applications/patches/billing_ui/",
                   # tests/test_deploy_expression_sets.py reads it: what it excludes
@@ -954,6 +1038,16 @@ CHECKS = [
         deps=[], gating=True,
     ),
     dict(
+        name="task_class_loading",
+        cmd=["python", "tests/test_task_class_loading.py"],
+        # Offline: loads every task class of cumulusci.yml, and every module of two toolkits, as `cci`
+        # does. A class can stop loading by an edit to any module it imports, so those folders are inputs. The
+        # suite fails when a skill whose scripts a task uses is missing here.
+        triggers=["tasks/", "scripts/", "skills/cci-orchestration/scripts/", "skills/expression-sets/scripts/",
+                  "cumulusci.yml", "tests/_harness.py", "tests/test_task_class_loading.py"],
+        deps=["cumulusci", "PyYAML"], gating=True,
+    ),
+    dict(
         name="requests_offline_suites",
         cmd=None,  # expanded at runtime — see REQUESTS_SUITES
         # The modules these suites exercise, plus the non-code inputs they read and assert
@@ -994,7 +1088,9 @@ CHECKS = [
                   "tasks/rlm_manage_transaction_processing_types.py",
                   "tasks/rlm_manage_fulfillment_scope_cnfg.py",
                   "tasks/expression_set_schema.py", "tasks/rlm_community.py",
-                  "scripts/expression_sets/", "scripts/recycle_bin/", "tasks/rlm_empty_recycle_bin.py",
+                  "skills/expression-sets/scripts/", "skills/cci-orchestration/scripts/", "tasks/rlm_empty_recycle_bin.py",
+                  # tests/test_empty_recycle_bin.py checks this page's object names and refusal codes.
+                  "skills/cci-orchestration/references/recycle-bin.md",
                   "scripts/sf_token.py",
                   # todo 504: the shared sf --json error helper, and the scripts whose error
                   # branches tests/test_sf_cli.py imports and exercises: every changed site in
@@ -1075,6 +1171,7 @@ CHECKS = [
              "tests/test_external_credentials.py",
              "tests/test_rlm_stamp_commit.py",
              "tests/test_access_catalog.py",
+             "tests/test_guided_selling_access.py",
              "tests/test_brand_independence.py",
              "tests/test_flag_rules.py"],  # run in sequence
         # qb-dro because test_fulfillment_scope_tolerance.py reads its Product2.csv and
@@ -1085,8 +1182,8 @@ CHECKS = [
                   "tests/_harness.py",
                   ".claude/skill-manifest.yml",
                   "datasets/sfdmu/qb/en-US/qb-dro/",
-                  # test_prepare_constraints_validation.py asserts the shipped model set under here.
-                  "datasets/constraints/qb/",
+                  # test_prepare_constraints_validation.py asserts the shipped model sets under here.
+                  "datasets/constraints/",
                   "tests/test_decision_table_tasks.py",
                   "tests/test_cumulusci_when_guards.py",
                   "tests/test_deactivate_changed_decision_tables.py",
@@ -1103,6 +1200,8 @@ CHECKS = [
                   "tests/test_rlm_stamp_commit.py",
                   # test_access_catalog.py checks the shipped catalog and baseline against cumulusci.yml.
                   "config/", "tests/test_access_catalog.py",
+                  # test_guided_selling_access.py also reads the three guided selling bundles (unpackaged/).
+                  "tests/test_guided_selling_access.py",
                   # test_brand_independence.py scans every deployed folder, the page templates and the
                   # qb product plan for a name only the QuantumBit bundle ships, and compares the images
                   # the manufacturing product plan names with the bundle that ships them.
@@ -1111,6 +1210,10 @@ CHECKS = [
                   # test_flag_rules.py checks config/flag_rules.yml against every shipped scenario, and
                   # scans the deployed folders and the page templates as scripts/ux assembles them.
                   "scripts/build_harness/scenarios.json", "scripts/ux/", "tests/test_flag_rules.py",
+                  # It also compares the guided selling answers with the product values and the index fields.
+                  "datasets/sfdmu/mfg/en-US/mfg-guidedselling-products/", "datasets/search_index/",
+                  # It also checks that this script names every manufacturing document template.
+                  "scripts/apex/activateMfgDocgenTemplates.apex",
                   # The doc snapshot CLI reads presets.yaml through PyYAML; its offline
                   # suites live here rather than in STDLIB_SUITES for that reason.
                   "scripts/doc_snapshot/", "tests/test_doc_snapshot_presets.py",
@@ -1146,7 +1249,8 @@ CHECKS = [
         name="robot_session_url_suite",
         cmd=["python", "tests/test_robot_session_url_logging.py"],
         triggers=["robot/", "tasks/", "scripts/ai/check_robot_session_urls.py", "tests/test_robot_session_url_logging.py"],
-        deps=["robotframework", "robotframework-seleniumlibrary"], gating=True,
+        # It also loads every setup-suite task module, one of which imports requests.
+        deps=["robotframework", "robotframework-seleniumlibrary", "requests"], gating=True,
     ),
     dict(
         name="docgen_suite",
@@ -1181,12 +1285,14 @@ CHECKS = [
         # tests/txn_data_harness/test_quote_to_cash.py.
         # scripts/sf_errors.py: harness/execution.py's probe_org reports sf failures through it.
         # scripts/usage_tools_check.py: `cli rate` calls it before it sends any Apex.
+        # scripts/_output_root.py places the run manifests; a test compares with soql_literal.py.
         # cumulusci.yml, force-app/ and unpackaged/: tests/build_harness/test_snapshot_runs.py checks
         # prepare_snapshot_org, and that every Active scheduled flow in those folders is in it.
         triggers=["scripts/build_harness/", "scripts/txn_data_harness/",
                   "tests/build_harness/", "tests/txn_data_harness/", "pyproject.toml",
                   "tui-cci", "tasks/rlm_quote_to_cash.py", "scripts/sf_errors.py",
-                  "scripts/usage_tools_check.py",
+                  "scripts/usage_tools_check.py", "scripts/build_pde_dev_r1.sh",
+                  "scripts/_output_root.py", "scripts/soql_literal.py",
                   "cumulusci.yml", "force-app/", "unpackaged/",
                   # The harness and the TUI check a build's flags through this module before an org exists.
                   "tasks/flag_rules.py", "config/flag_rules.yml"],
@@ -1242,7 +1348,9 @@ CHECKS = [
         cmd=["python", "scripts/ai/check_sfdmu_layering.py"],
         # Cross-plan, so any plan's data can change what it finds: a `$$` lookup that can't
         # resolve, or a record two shapes write with different values (todo 325).
-        triggers=["datasets/sfdmu/", "scripts/ai/check_sfdmu_layering.py", "scripts/sfdmu_export.py"],
+        # docs/erds/erd-data.json tells it which relationships an object has.
+        triggers=["datasets/sfdmu/", "scripts/ai/check_sfdmu_layering.py", "scripts/sfdmu_export.py",
+                  "docs/erds/erd-data.json"],
         deps=[], gating=True,
     ),
     dict(
@@ -1292,7 +1400,9 @@ CHECKS = [
                   "tasks/soql_utils.py",  # rlm_ux_assembly's deploy option (todo 488)
                   "tests/test_ux_tool.py", "pyproject.toml", "unpackaged/post_ux/",
                   # the suite checks templates name none of these outside patches gated on their flag
-                  "unpackaged/post_utils/", "unpackaged/post_approvals/", "unpackaged/post_docgen/"],
+                  "unpackaged/post_utils/", "unpackaged/post_approvals/", "unpackaged/post_docgen/",
+                  # and that the manufacturing permission set shows the tab the app patch adds
+                  "unpackaged/post_manufacturing_core/permissionsets/"],
         deps=["pytest", "PyYAML"], gating=True,
     ),
     dict(
@@ -1322,6 +1432,7 @@ STDLIB_SUITES = [
     "tests/test_agents_common.py",
     "tests/test_analytics_setup_helper.py",
     "tests/test_billing_flow_copies.py",
+    "tests/test_billing_ledger_rules.py",
     "tests/test_bsg_modal_dates_source.py",
     "tests/test_build_billing_ui_module.py",
     "tests/test_build_quote_ramp_args.py",
@@ -1333,6 +1444,8 @@ STDLIB_SUITES = [
     "tests/test_check_private_refs.py",
     "tests/test_check_mirror_safety.py",
     "tests/test_check_docs_entry_paths.py",
+    "tests/test_check_helper_imports.py",
+    "tests/test_check_script_contract.py",
     "tests/test_check_release_refs.py",
     "tests/test_check_skill_coverage.py",
     "tests/test_check_skill_packaging.py",
@@ -1341,16 +1454,24 @@ STDLIB_SUITES = [
     "tests/test_audit_data_plans.py",
     "tests/test_check_sfdmu_layering.py",
     "tests/test_sfdmu_product_view.py",
+    "tests/test_mfg_billing_names.py",
+    "tests/test_mfg_flow_faults.py",
+    "tests/test_mfg_component_names.py",
+    "tests/test_mfg_model_values.py",
+    "tests/test_new_quote_flow.py",
     "tests/test_check_classification_attrs.py",
     "tests/test_claude_hooks.py",
     "tests/test_cml_tool.py",
     "tests/test_commit_signatures.py",
+    "tests/test_configure_product_discovery_settings.py",
     "tests/test_configure_revenue_settings_guard.py",
     "tests/test_context_apply.py",
     "tests/test_context_delete.py",
     "tests/test_context_payload.py",
     "tests/test_context_plan_validator.py",
     "tests/test_context_runtime.py",
+    "tests/test_currency_prices.py",
+    "tests/test_currency_refresh.py",
     "tests/test_decision_tables_client.py",
     "tests/test_decision_tables_toolkit.py",
     "tests/test_deploy_expression_sets.py",
@@ -1362,6 +1483,7 @@ STDLIB_SUITES = [
     "tests/test_generate_skill_manifest.py",
     "tests/test_harness.py",
     "tests/test_implementation_planning_ledger.py",
+    "tests/test_large_stx_favorites.py",
     "tests/test_manage_expression_sets_constraint_activation.py",
     "tests/test_manage_expression_sets_filters.py",
     "tests/test_manage_flows.py",
@@ -1385,15 +1507,18 @@ STDLIB_SUITES = [
     "tests/test_robot_salesforce_api_auth.py",
     "tests/test_run_as_probe.py",
     "tests/test_script_soql_literal.py",
+    "tests/test_sf_rest.py",
     "tests/test_search_index_readiness.py",
     "tests/test_setup_workshop_pack.py",
     "tests/test_sfdmu_id_lookups.py",
+    "tests/test_sfdmu_csv_line_endings.py",
     "tests/test_sfdmu_conditional_steps.py",
     "tests/test_sf_token.py",
     "tests/test_snapshot_attribution.py",
     "tests/test_snapshot_dev_guide.py",
     "tests/test_snapshot_help.py",
     "tests/test_snapshot_site_guide.py",
+    "tests/test_sync_skill_copies.py",
     "tests/test_toolchain_audit.py",
     "tests/test_ui_check.py",
     "tests/test_update_toolchain_cci.py",
@@ -1472,8 +1597,6 @@ CLAIMED_SUITES = _claimed_suites()
 # "nothing runs it" and "we decided not to run it" cannot be confused, and so neither can
 # happen silently: discovery reports anything in tests/ that appears in neither.
 EXCLUDED_SUITES = {
-    "tests/test-cleanup.sh": "integration script — requires a live org",
-    "tests/test-prepare-rlm-org.sh": "integration script — requires a live org",
     "tests/test-update-toolchain-recovery.sh": "integration script — installs from PyPI under real pipx (~10 min)",
 }
 

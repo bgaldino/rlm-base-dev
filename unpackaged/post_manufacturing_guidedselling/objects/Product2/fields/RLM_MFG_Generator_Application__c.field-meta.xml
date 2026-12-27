@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomField xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>RLM_MFG_Generator_Application__c</fullName>
+    <description>Answers to the guided selling question RLM_MFG_Generator_Application that should find this product. The values are that question&apos;s answers, word for word.</description>
+    <inlineHelpText>Used by guided selling to match products to the customer&apos;s answers.</inlineHelpText>
+    <label>Generator Application</label>
+    <required>false</required>
+    <trackHistory>false</trackHistory>
+    <type>MultiselectPicklist</type>
+    <valueSet>
+        <restricted>true</restricted>
+        <valueSetDefinition>
+            <sorted>false</sorted>
+            <value>
+                <fullName>Prime Power (PRP)</fullName>
+                <default>false</default>
+                <label>Prime Power (PRP)</label>
+            </value>
+            <value>
+                <fullName>Emergency Standby Power (ESP)</fullName>
+                <default>false</default>
+                <label>Emergency Standby Power (ESP)</label>
+            </value>
+            <value>
+                <fullName>Continuous Power (COP)</fullName>
+                <default>false</default>
+                <label>Continuous Power (COP)</label>
+            </value>
+            <value>
+                <fullName>Data Center Continuous (DCC)</fullName>
+                <default>false</default>
+                <label>Data Center Continuous (DCC)</label>
+            </value>
+        </valueSetDefinition>
+    </valueSet>
+    <visibleLines>4</visibleLines>
+</CustomField>

@@ -5,6 +5,7 @@ Read-only: SOQL queries and local files. Why: docs/references/org-access-report.
 """
 import json
 import os
+import sys
 import time
 from pathlib import Path
 
@@ -15,6 +16,9 @@ from tasks.access_catalog import (
     identity, load_catalog, load_sets, to_baseline,
 )
 from tasks.soql_utils import option_flag, option_text, project_api_version, soql_quote
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+from _output_root import output_root  # noqa: E402
 
 # Why: skills/cci-orchestration/references/custom-task-authoring.md → Import Pattern.
 try:
@@ -33,8 +37,8 @@ CONNECTION_ATTEMPTS = 3
 DEFAULT_CATALOG = "config/access_catalog.yml"
 STATE_TEXT = {
     "assigned": "assigned",
-    "skipped_absent": "skipped: not on this org (when available)",
-    "skipped_no_seat": "skipped: no free seat on this org (when available)",
+    "skipped_absent": "skipped: it, or what its step gives with it, is not on this org",
+    "skipped_no_seat": "skipped: no free seat on this org",
     "flag_off": "not run: its step's flag is off",
     "undetermined": "could not tell whether its step runs",
     "missing": "MISSING: its step runs, and the org does not have it",
@@ -318,7 +322,6 @@ class ReportOrgAccess(OrgAccessTask):
             raise CatalogError(f"cannot read {path}: {exc}") from None
 
     def _default_output_dir(self, repo_root):
-        from scripts._output_root import output_root
         try:
             root = output_root(repo_root)
         except OSError as exc:

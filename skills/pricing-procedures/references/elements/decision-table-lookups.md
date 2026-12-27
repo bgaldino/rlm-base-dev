@@ -75,7 +75,7 @@ context in a pricing run is the open check under When to use it.
 
 - The table or matrix must exist and be Active/refreshed; stale tables return stale or no rows. Authoring, refresh and freshness: [decision-tables](../../../decision-tables/SKILL.md).
 - Inputs map by column name; mismatched variable names return no match. [inferred]
-- The validator treats both actionTypes as known values (`scripts/expression_sets/_schema.py`). [Repo]
+- The validator treats both actionTypes as known values (`skills/expression-sets/scripts/expression_sets/_schema.py`). [Repo]
 - Dedicated pricing elements (List Price, Price Adjustment Matrix) additionally require recipe table mappings; see [pricing-wiring](../../../pricing-wiring/SKILL.md). Whether generic lookups need one is unconfirmed.
 
 ## Metadata shape
@@ -132,7 +132,7 @@ with JSON `InputData` and `OutputData`. Rows can be written only while the versi
 
 None. Pricing lookups ship as `ListPrice`, `PriceAdjustmentMatrix`, `AttributeDiscount`
 and similar. Discover with
-`python scripts/expression_sets/describe_expression_set.py --target-org <sf_alias> --developer-name <name> --params`
+`python3 skills/expression-sets/scripts/describe_expression_set.py --target-org <sf_alias> --developer-name <name> --params`
 
 ## Verify
 

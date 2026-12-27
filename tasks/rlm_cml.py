@@ -47,11 +47,11 @@ ID_PREFIX_MAP = {
 # spans every `@(...)` on the line, and repeating the group made a non-matching line
 # backtrack exponentially in its annotation count (CodeQL py/redos).
 TYPE_RE = re.compile(
-    r"^\s*type\s+([A-Za-z_][A-Za-z0-9_]*)\s*(?::\s*([A-Za-z_][A-Za-z0-9_]*))?\s*(\{|;)\s*$"
+    r"^\s*(?:@\(.*\)\s*)?type\s+([A-Za-z_][A-Za-z0-9_]*)\s*(?::\s*([A-Za-z_][A-Za-z0-9_]*))?\s*(\{|;)\s*$"
 )
 DEFINE_RE = re.compile(r"^\s*define\s+([A-Za-z_][A-Za-z0-9_]*)\s+\[(.*)\]\s*$")
 RELATION_RE = re.compile(
-    r"^\s*relation\s+([A-Za-z_][A-Za-z0-9_]*)\s*:\s*([A-Za-z_][A-Za-z0-9_]*)"
+    r"^\s*(?:@\(.*\)\s*)?relation\s+([A-Za-z_][A-Za-z0-9_]*)\s*:\s*([A-Za-z_][A-Za-z0-9_]*)"
 )
 EXTERN_RE = re.compile(
     r"^\s*(?:@\(.*\)\s*)?extern\s+([A-Za-z0-9_()]+)\s+([A-Za-z_][A-Za-z0-9_]*)\s*(=\s*[^;]+)?;"
@@ -70,7 +70,8 @@ ANNOTATION_KV_RE = re.compile(
     r"([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(\"[^\"]*\"|[^,\)]+)"
 )
 DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
-CARDINALITY_RE = re.compile(r"\[\s*(\d+)\s*(?:\.\.\s*(\d+))?\s*\]")
+# Matched right after the relation's type name, so a bracket inside an annotation is not read.
+CARDINALITY_RE = re.compile(r"\s*\[\s*(\d+)\s*(?:\.\.\s*(\d+))?\s*\]")
 HEADER_DECL_RE = re.compile(r"^\s*(define|property|extern)\b")
 
 # ---------------------------------------------------------------------------
@@ -149,9 +150,9 @@ def describe_esc_import_failure(
             inline = ", ".join(unique)
         return (
             f"{len(unique)} ESC association(s) could not be resolved: {inline}. "
-            f"This usually means the product catalog (qb-pcm) has not been loaded or "
-            f"contains product names that don't match the constraint data plan. "
-            f"Reload qb-pcm data and retry.",
+            f"This usually means the product catalog the model configures (qb-pcm or "
+            f"mfg-pcm) has not been loaded or contains product names that don't match "
+            f"the constraint data plan. Reload that catalog and retry.",
             overflow,
         )
 
@@ -262,12 +263,20 @@ class CMLBaseTask(BaseSalesforceTask):
 
     # -- REST helpers --------------------------------------------------
 
+    #: What to do when a query is refused: log it and return what was read so far, or raise.
+    _stop_on_failed_query = False
+
+    def _query_failed(self, message: str) -> None:
+        self.logger.error(message)
+        if self._stop_on_failed_query:
+            raise CumulusCIFailure(message)
+
     def soql_query(self, soql: str) -> List[dict]:
         """Execute a SOQL query and return all records (handles pagination)."""
         records = []
         resp = requests.get(self._query_url, headers=self._headers, params={"q": soql})
         if resp.status_code != 200:
-            self.logger.error(f"SOQL query failed ({resp.status_code}): {resp.text}")
+            self._query_failed(f"SOQL query failed ({resp.status_code}): {resp.text}")
             return records
         body = resp.json()
         records.extend(body.get("records", []))
@@ -275,7 +284,7 @@ class CMLBaseTask(BaseSalesforceTask):
             url = f"{self._instance_url}{body['nextRecordsUrl']}"
             resp = requests.get(url, headers=self._headers)
             if resp.status_code != 200:
-                self.logger.error(f"SOQL pagination failed ({resp.status_code}): {resp.text}")
+                self._query_failed(f"SOQL query failed on a later page ({resp.status_code}): {resp.text}")
                 break
             body = resp.json()
             records.extend(body.get("records", []))
@@ -631,6 +640,9 @@ class ImportCML(CMLBaseTask):
       5. Create ExpressionSetConstraintObj records
       6. Delete old ESC records (only if all new ones succeeded)
       7. Upload ConstraintModel blob via PATCH
+
+    A run that cannot finish raises CumulusCIFailure: before step 1 when the model file or the
+    context definition is missing, else at the first step the org refuses. A dry run only logs.
     """
 
     task_options = {
@@ -656,6 +668,9 @@ class ImportCML(CMLBaseTask):
         # unparseable dry_run is a TaskOptionsError naming the option.
         dataset_dirs = requested_names(self.options.get("dataset_dirs"), "dataset_dirs", TaskOptionsError)
         dry_run = option_flag(self.options.get("dry_run"), "dry_run", TaskOptionsError)
+        # An empty answer to a refused query would read as "no such record" and, for the old ESC
+        # rows, leave them in place beside the new ones.
+        self._stop_on_failed_query = not dry_run
         blob_dir = os.path.join(data_dir, "blobs")
 
         self.logger.info(f"Importing CML data from {data_dir} (dry_run={dry_run})")
@@ -677,32 +692,45 @@ class ImportCML(CMLBaseTask):
             esc_list = self.read_csv(os.path.join(data_dir, "ExpressionSetConstraintObj.csv"))
             self.logger.info(f"Loaded {len(esc_list)} ESC records from {data_dir}")
 
+        # Before any write: what the later steps need from the dataset and the org.
+        devname = esdv["DeveloperName"]
+        blob_file = os.path.join(blob_dir, expected_blob_filename(esdv))
+        if not os.path.exists(blob_file):
+            self._cannot_import(devname, f"model file not found: {blob_file}", dry_run)
+        cd_id = self._resolve_context_definition(devname, esdcd, dry_run)
+
         # Step 1: Upsert ExpressionSet.
         # NOTE: creating an ExpressionSet with UsageType=Constraint causes the platform
         # to auto-provision the backing ExpressionSetDefinition + a V1
         # ExpressionSetDefinitionVersion + ExpressionSetVersion (all inactive). This is
         # why Step 2 can *resolve* the ESDV by DeveloperName even on a fresh org where no
         # ExpressionSetDefinition metadata is deployed -- the version was just provisioned
-        # here. (Both shipped QB constraint models rely on this; none ship ESD metadata.)
+        # here. (Every shipped constraint model relies on this; none ship ESD metadata.)
         ess.pop("Id", None)
         ess_id = self._upsert_expression_set(ess, dry_run)
         if not ess_id:
-            self.logger.error("Could not create or update ExpressionSet. Aborting.")
+            self._cannot_import(
+                devname, "its ExpressionSet could not be created or updated (see the error above)", dry_run
+            )
             return
 
         # Step 2: Resolve ESDV (auto-provisioned by the ExpressionSet upsert in Step 1).
-        devname = esdv["DeveloperName"]
         esdv_records = self.soql_query(
             f"SELECT Id FROM ExpressionSetDefinitionVersion WHERE DeveloperName = {soql_quote(devname)}"
         )
         if not esdv_records:
-            self.logger.error(f"Could not find ExpressionSetDefinitionVersion for {devname}")
-            return
+            if dry_run:
+                self.logger.error(
+                    f"Could not find ExpressionSetDefinitionVersion for {devname}. On an org without the model "
+                    f"this is expected: a real run creates it in step 1. No association row was checked."
+                )
+                return
+            self._cannot_import(devname, "the org has no ExpressionSetDefinitionVersion of that name", dry_run)
         esdv_id = esdv_records[0]["Id"]
         self.logger.info(f"Resolved ESDV '{devname}' -> {esdv_id}")
 
         # Step 3: Upsert ESDCD
-        self._upsert_esdcd(esdcd, ess, dry_run)
+        self._upsert_esdcd(devname, cd_id, ess, dry_run)
 
         # Step 4: Build polymorphic maps
         legacy_to_uk, product_names, classification_names, prc_parent_names = (
@@ -817,8 +845,14 @@ class ImportCML(CMLBaseTask):
         # Step 6: Delete old ESC records
         if not import_failed and not dry_run:
             self.logger.info(f"Deleting {len(existing_esc_ids)} old ESC records...")
-            for eid in existing_esc_ids:
-                self.delete_record("ExpressionSetConstraintObj", eid)
+            kept = [eid for eid in existing_esc_ids if not self.delete_record("ExpressionSetConstraintObj", eid)]
+            if kept:
+                raise CumulusCIFailure(
+                    f"Constraint model {devname}: {len(kept)} of {len(existing_esc_ids)} old ESC record(s) could "
+                    f"not be deleted (see the errors above), so the org holds them alongside the new ones. The "
+                    f"ConstraintModel blob was NOT uploaded. Fix the cause and re-run: a clean pass clears it "
+                    f"by itself."
+                )
             self.logger.info("Old ESC records deleted")
         elif import_failed and not dry_run:
             self.logger.warning(
@@ -849,17 +883,43 @@ class ImportCML(CMLBaseTask):
 
         # Step 7: Upload blob
         blob_file = os.path.join(blob_dir, expected_blob_filename(esdv))
-        if os.path.exists(blob_file):
-            if dry_run:
+        if dry_run:
+            if os.path.exists(blob_file):
                 self.logger.info(f"[DRY RUN] Would upload blob {blob_file} to ESDV {esdv_id}")
-            else:
-                self.upload_blob("ExpressionSetDefinitionVersion", esdv_id, "ConstraintModel", blob_file)
-        else:
-            self.logger.warning(f"Blob file not found: {blob_file}")
+        elif not self.upload_blob("ExpressionSetDefinitionVersion", esdv_id, "ConstraintModel", blob_file):
+            raise CumulusCIFailure(
+                f"Constraint model {devname}: the ConstraintModel blob was not accepted (see the error above). "
+                f"The ESC records are the new ones, but the stored model text is still the previous one, or "
+                f"empty on a first import. Fix the cause and re-run."
+            )
 
-        self.logger.info("Import complete")
+        self.logger.info("Dry run finished: nothing was written" if dry_run else "Import complete")
 
     # -- Import helpers ------------------------------------------------
+
+    def _cannot_import(self, devname: str, reason: str, dry_run: bool) -> None:
+        """Log why the model cannot be imported; outside a dry run, fail the task."""
+        message = f"Constraint model {devname} cannot be imported: {reason}"
+        self.logger.error(message)
+        if not dry_run:
+            raise CumulusCIFailure(message)
+
+    def _resolve_context_definition(self, devname: str, esdcd: dict, dry_run: bool) -> Optional[str]:
+        """Id of the ContextDefinition the dataset names (None only in a dry run)."""
+        cd_apiname = (esdcd.get("ContextDefinitionApiName") or "").strip()
+        if not cd_apiname:
+            self._cannot_import(
+                devname,
+                "ExpressionSetDefinitionContextDefinition.csv has no ContextDefinitionApiName. "
+                "Ensure your CML uses a custom Context Definition.",
+                dry_run,
+            )
+            return None
+        records = self.soql_query(f"SELECT Id FROM ContextDefinition WHERE DeveloperName = {soql_quote(cd_apiname)}")
+        if not records:
+            self._cannot_import(devname, f"no ContextDefinition '{cd_apiname}' was found in the org", dry_run)
+            return None
+        return records[0]["Id"]
 
     def _upsert_expression_set(self, record: dict, dry_run: bool) -> Optional[str]:
         """Upsert an ExpressionSet by ApiName. Returns the record Id."""
@@ -887,25 +947,16 @@ class ImportCML(CMLBaseTask):
                 return "DRY_RUN_ID"
             return self.create_record("ExpressionSet", record)
 
-    def _upsert_esdcd(self, esdcd: dict, ess: dict, dry_run: bool):
-        """Upsert ExpressionSetDefinitionContextDefinition."""
+    def _upsert_esdcd(self, devname: str, cd_id: Optional[str], ess: dict, dry_run: bool):
+        """Upsert ExpressionSetDefinitionContextDefinition, linking the set to context definition cd_id."""
+        if not cd_id:
+            return  # A dry run that already logged the missing context definition.
         api_name = ess.get("ApiName", "")
-        cd_apiname = esdcd.get("ContextDefinitionApiName", "").strip()
-        if not cd_apiname:
-            self.logger.error("ESDCD missing ContextDefinitionApiName. Ensure your CML uses a custom Context Definition.")
-            return
-
-        # Resolve ContextDefinition by DeveloperName
-        cd_records = self.soql_query(f"SELECT Id FROM ContextDefinition WHERE DeveloperName = {soql_quote(cd_apiname)}")
-        if not cd_records:
-            self.logger.error(f"Could not find ContextDefinition for '{cd_apiname}'")
-            return
-        cd_id = cd_records[0]["Id"]
 
         # Resolve ExpressionSetDefinition by DeveloperName
         esd_records = self.soql_query(f"SELECT Id FROM ExpressionSetDefinition WHERE DeveloperName = {soql_quote(api_name)}")
         if not esd_records:
-            self.logger.error(f"Could not find ExpressionSetDefinition for '{api_name}'")
+            self._cannot_import(devname, f"the org has no ExpressionSetDefinition '{api_name}'", dry_run)
             return
         esd_id = esd_records[0]["Id"]
 
@@ -918,15 +969,20 @@ class ImportCML(CMLBaseTask):
             record_id = existing[0]["Id"]
             if dry_run:
                 self.logger.info(f"[DRY RUN] Would update ESDCD {record_id} with ContextDefinitionId={cd_id}")
-            else:
-                self.update_record("ExpressionSetDefinitionContextDefinition", record_id, {"ContextDefinitionId": cd_id})
+                return
+            linked = self.update_record(
+                "ExpressionSetDefinitionContextDefinition", record_id, {"ContextDefinitionId": cd_id}
+            )
+            if linked:
                 self.logger.info(f"Updated ESDCD -> {record_id}")
         else:
             payload = {"ContextDefinitionId": cd_id, "ExpressionSetDefinitionId": esd_id}
             if dry_run:
                 self.logger.info(f"[DRY RUN] Would create ESDCD for ESD={esd_id}, CD={cd_id}")
-            else:
-                self.create_record("ExpressionSetDefinitionContextDefinition", payload)
+                return
+            linked = self.create_record("ExpressionSetDefinitionContextDefinition", payload)
+        if not linked:
+            self._cannot_import(devname, "its context definition link was refused (see the error above)", dry_run)
 
     # ``describe_esc_import_failure`` lives at module scope -- see below.
 
@@ -1107,8 +1163,8 @@ class ValidateCML(BaseTask):
             problems = []
             for dd in data_dirs:
                 # Every CSV import_cml reads unconditionally must be present with a
-                # row, so the flow fails here, before any import mutates the org,
-                # rather than part-way through steps 7-8.
+                # row, so the flow fails here, before any import of the same data
+                # set, rather than part-way through steps 7-8 (qb) or 12-13 (mfg).
                 rows_by_file = {}
                 for name in REQUIRED_MODEL_CSVS:
                     path = os.path.join(dd, name)
@@ -1131,7 +1187,7 @@ class ValidateCML(BaseTask):
                 if expected not in present:
                     problems.append(
                         f"{os.path.join(blob_dir, expected)} not found: import_cml would "
-                        f"upload no model (present: {', '.join(present) or 'none'})"
+                        f"stop before its first write (present: {', '.join(present) or 'none'})"
                     )
                     continue
                 unexpected = [name for name in present if name != expected]
@@ -1230,7 +1286,7 @@ class ValidateCML(BaseTask):
                 self.logger.warning(f"  [{severity}] {loc}{message}")
 
         if has_errors:
-            # Step 6 of prepare_constraints guards the imports that follow, so a
+            # Steps 6 and 11 of prepare_constraints guard the imports that follow, so a
             # structural error must stop the flow rather than only be logged.
             raise CumulusCIFailure("CML validation found errors (see the [error] lines above)")
 
@@ -1244,6 +1300,9 @@ class ValidateCML(BaseTask):
         child_types = set()
         defines = {}
         relations = []
+        # (line_no, owning type, relation, target type, min, upper bound or None, sourceContextNode)
+        relation_details = []
+        current_type = None
         type_order_refs = []
         pending_annotations = []
         supported = SUPPORTED_ANNOTATIONS
@@ -1271,6 +1330,11 @@ class ValidateCML(BaseTask):
             if paren_balance < 0:
                 issues.append(("error", line_no, "Unbalanced ')' parenthesis."))
                 paren_balance = 0
+            # Types are top level: the scope ends when the braces balance. A relation on the
+            # line that closes its type still belongs to that type, so keep the owner for this line.
+            owner_type = current_type
+            if brace_balance == 0:
+                current_type = None
 
             define_parsed = self._parse_define(line)
             if define_parsed:
@@ -1305,6 +1369,8 @@ class ValidateCML(BaseTask):
                     child_types.add(base_name)
                 if body_token == ";":
                     abstract_types.add(type_name)
+                else:
+                    current_type = type_name
                 continue
 
             relation_match = RELATION_RE.match(line)
@@ -1319,12 +1385,17 @@ class ValidateCML(BaseTask):
                         issues.append(("warning", line_no, f"Unsupported annotation '{key}' on relation '{rel_name}'."))
                 _validate_annotation_values(keys, values, line_no, issues, f"relation '{rel_name}'")
                 relations.append((line_no, rel_name, rel_type))
-                card_match = CARDINALITY_RE.search(line)
+                card_match = CARDINALITY_RE.match(line, relation_match.end())
+                low, upper = 0, None
                 if card_match:
                     min_val = card_match.group(1)
                     max_val = card_match.group(2)
                     if max_val is not None and int(max_val) < int(min_val):
                         issues.append(("warning", line_no, f"Relation '{rel_name}' cardinality has max < min."))
+                    # `[N]` fixes the count, so it is an upper bound as well as a lower one.
+                    low, upper = int(min_val), int(max_val if max_val is not None else min_val)
+                relation_details.append((line_no, owner_type, rel_name, rel_type, low, upper,
+                                         values.get("sourceContextNode")))
                 order_match = ORDER_RE.search(line)
                 if order_match:
                     for item in order_match.group(1).split(","):
@@ -1432,8 +1503,46 @@ class ValidateCML(BaseTask):
             if base_name and base_name not in types:
                 issues.append(("warning", None, f"Type '{type_name}' extends missing base '{base_name}'."))
 
+        issues.extend(self._asset_relation_issues(types, relation_details))
+
         leaf_types = {t for t in types if t not in child_types and t not in abstract_types}
         return issues, types, relations, leaf_types
+
+    @staticmethod
+    def _asset_relation_issues(types: dict, relation_details: list) -> list:
+        """Warn on the two `Asset`-sourced relation shapes measured to refuse owned accounts.
+
+        An upper bound refuses an account that owns more than it allows. A target type that
+        needs a child of its own (a relation of minimum 1 or more, on the type, a base or a
+        subtype) blocks the account, because an owned asset is read without its children.
+        Both are warnings: the text cannot know what the accounts own.
+        """
+        def ancestors(name):
+            seen = []
+            while types.get(name) and types[name] not in seen:
+                name = types[name]
+                seen.append(name)
+            return seen
+
+        issues = []
+        for line_no, _owner, rel_name, rel_type, _low, upper, source in relation_details:
+            if (source or "").strip().strip("'\"").strip() != "Asset":
+                continue
+            if upper is not None:
+                issues.append(("warning", line_no, (
+                    f"Relation '{rel_name}' reads owned assets with an upper bound of {upper}: "
+                    f"an account that owns more is refused. Leave the bound off.")))
+            family = {rel_type, *ancestors(rel_type)} | {t for t in types if rel_type in ancestors(t)}
+            required = [f"'{owner}.{child_rel}' (at least {low})"
+                        for _ln, owner, child_rel, _child_type, low, _up, _src in relation_details
+                        if owner in family and low >= 1]
+            if required:
+                more = f" and {len(required) - 3} more" if len(required) > 3 else ""
+                issues.append(("warning", line_no, (
+                    f"Relation '{rel_name}' reads owned '{rel_type}' assets, but {', '.join(required[:3])}{more} "
+                    f"must have children: an owned asset is read without its children, so this can block "
+                    f"every configuration on the account. Relate to a type with no required children.")))
+        return issues
 
     @staticmethod
     def _strip_comments(lines: List[str]) -> List[str]:

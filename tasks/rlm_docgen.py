@@ -11,7 +11,7 @@ FixDocumentTemplateBinaries
     when no .dt file is found, when a .dt file cannot be matched to a template,
     or when an upload does not read back.
 
-    Run after deploy_post_docgen + activate_docgen_templates.
+    Run after the templates are deployed, before or after activation.
 """
 import base64
 import glob
@@ -58,7 +58,7 @@ class FixDocumentTemplateBinaries(BaseSalesforceApiTask):
     listing each one, so a build never reports success with a template left
     unchecked.
 
-    Must run after deploy_post_docgen and activate_docgen_templates.
+    Must run after the templates are deployed; activation can come before or after.
     """
 
     task_options = {

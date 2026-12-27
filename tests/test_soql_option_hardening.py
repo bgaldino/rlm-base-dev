@@ -1216,7 +1216,7 @@ def ctx_run(options, plan, resolve_id="CTX"):
         t._post_context_tags = lambda cid, payload, dry_run: calls.append(("tags", dry_run))
         t._log_verification = lambda detail, p: calls.append("verify")
         t._activate_context_definition = lambda cid, dry_run: calls.append(("activate", dry_run))
-        t._translate_mapping_rules = lambda rules, detail, developer_name=None: calls.append("translate") or None
+        t._translate_mapping_rules = lambda rules, detail: calls.append("translate") or None
         try:
             t._run_task()
             return None, calls

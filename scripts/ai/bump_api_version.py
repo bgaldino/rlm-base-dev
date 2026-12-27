@@ -14,7 +14,7 @@ the same pass instead of accumulating.
 Two things it deliberately does NOT touch:
 
   * Version *floors* (`MIN_API_VERSION`) and non-API versions (the SFDMU plugin
-    floor, content-asset `<version>` tags, `32767.0` in gltfFileLoader.js).
+    floor, content-asset `<version>` tags, `32767.0` in RLM_MFG_gltfFileLoader.js).
   * **Provenance** -- text recording what was observed or verified at a past
     release. Rewriting "verified on 262 / v67.0" to say 264/v68.0 would assert a
     verification that never happened. Same reasoning excludes
@@ -96,9 +96,9 @@ EXCLUDED_FILES: dict[str, str] = {
         "metadata.release/apiVersion are provenance describing which orgs the ERD "
         "was extracted from; changes only when the ERD is regenerated"
     ),
-    # Salesforce sample Aura Local Action (c) 2018, vendored verbatim. Ancient
+    # Salesforce sample Aura Local Action (c) 2018, vendored; only the bundle's name is ours. Ancient
     # pins are normal for this pattern and bumping it means retesting Aura.
-    "unpackaged/post_manufacturing_core/aura/OpenSObject/OpenSObject.cmp-meta.xml": (
+    "unpackaged/post_manufacturing_core/aura/RLM_MFG_OpenSObject/RLM_MFG_OpenSObject.cmp-meta.xml": (
         "vendored 2018 Salesforce sample Aura component"
     ),
 }
@@ -338,7 +338,7 @@ def build_rules() -> list[Rule]:
             name="python",
             probe='API_VERSION = "v{ver}"',
             description="Python defaults/fallbacks (any vNN.0 literal; floors untouched)",
-            roots=("tasks", "scripts", "robot"),
+            roots=("tasks", "scripts", "robot", "skills"),
             suffixes=(".py",),
             # Any two-digit version, for the reason spelled out on
             # python-service-path below: this rule used to be capped at 6[67],
@@ -374,7 +374,7 @@ def build_rules() -> list[Rule]:
             name="python-service-path",
             probe='url = "/services/data/v{ver}/sobjects/Account"',
             description="Hardcoded /services/data/vNN.0/ paths embedded in Python strings",
-            roots=("tasks", "scripts", "robot"),
+            roots=("tasks", "scripts", "robot", "skills"),
             suffixes=(".py",),
             # The "python" rule above requires the version to be the *entire*
             # quoted literal, so a version embedded in a longer string is

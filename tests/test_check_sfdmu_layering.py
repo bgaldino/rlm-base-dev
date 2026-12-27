@@ -1,12 +1,19 @@
 #!/usr/bin/env python3
 """Offline tests for scripts/ai/check_sfdmu_layering.py (todo 325).
 
-Each case builds a throwaway datasets/sfdmu tree and asserts what the two checks report.
+Each case builds a throwaway datasets/sfdmu tree and asserts what the three checks report.
 
 - Lookups: a `$$` lookup matching the parent's externalId in the same pass passes, including
   against a Readonly parent declared in pass 2. A self-referential one, a mis-keyed one, one
   whose parent is only in another pass, and one with an excluded parent fail. An empty column
   is skipped. The allowlist suppresses a finding and is recorded as used only while it does.
+- Parent keys: a composite key of relationship fields only fails when the child lacks one of
+  them (upstream #1218, mfg-pcm's old shape). A direct field in the key, a single-field key, a child that has them
+  all, a Readonly child, an excluded parent and a parent in another pass pass. The child names its
+  parent through a dotted field or an Id field; it has a relationship through its query (custom
+  `__c` fields as `__r`, typed fields untyped), its key or the ERD data, unless `excludedFields`
+  drops it, and never through a CSV column alone unless the query is `SELECT all`. Two
+  relationships to one parent give one finding.
 - Shared records: two shapes with different final values conflict, matched on the loading
   plan's key, `$$` lookups and key parts held only in the `$$` column included. The same
   values, a plan's own Draft-then-Active staging, qb/ja against qb/en-US, records an extra key
@@ -15,6 +22,9 @@ Each case builds a throwaway datasets/sfdmu tree and asserts what the two checks
   creates and a lookup set through different parent keys. A stale or missing allowlist entry
   fails the run, per record and per pair of shapes that disagree (qb/ja apart from qb), so a pair
   that agrees today fails once it drifts though another pair still differs (todo 340).
+- Yields: when one plan writes the field only in `skipExistingRecords` passes and the other updates
+  it, the pair is listed as `yields:` and not as a conflict. Two plans that both only create still
+  conflict, judged per record and per field.
 - Intra-shape (todo 337): two plans of one shape writing different values to one field of one
   record conflict, labelled by plan (the todo 336 DisplayUrl replay). The same values, one plan's
   staging, plans of different shapes, and qb/ja against qb/en-US don't; two qb/ja plans are
@@ -141,6 +151,209 @@ LOOKUP_CASES = [
         "qb/en-US/p": ([[dict(SM, excluded=True), PBE]], {
             "PricebookEntry.csv": "Product2.StockKeepingUnit,ProductSellingModel.$$Name$SellingModelType\n"
                                   "X,A;T\n"})}, "declares no ProductSellingModel")),
+]
+
+_CLASS_ATTR = "ProductClassification.Code;AttributeDefinition.Code;AttributeCategory.Code"
+_CLASS_ATTR_CSV = ("$$ProductClassification.Code$AttributeDefinition.Code$AttributeCategory.Code,Name,"
+                   "ProductClassification.Code,AttributeDefinition.Code,AttributeCategory.Code\n"
+                   "PC;AD;AC,N,PC,AD,AC\n")
+
+
+def class_attr_plan(key, op="Upsert", **extra):
+    """mfg-pcm's shape: attribute definitions looking up a classification attribute, which is
+    keyed on `key`. ProductAttributeDefinition has no ProductClassification relationship."""
+    return {"mfg/en-US/p": ([[
+        decl("ProductClassificationAttr", key, **extra),
+        {"query": "SELECT Name, ProductClassificationAttributeId, AttributeDefinition.Code, "
+                  "Product2.StockKeepingUnit FROM ProductAttributeDefinition",
+         "operation": op, "externalId": "AttributeDefinition.Code;Product2.StockKeepingUnit"}]], {
+        "ProductClassificationAttr.csv": _CLASS_ATTR_CSV,
+        "ProductAttributeDefinition.csv":
+            "$$AttributeDefinition.Code$Product2.StockKeepingUnit,AttributeDefinition.Code,"
+            "Product2.StockKeepingUnit,ProductClassificationAttribute.Name\nAD;S,AD,S,N\n"})}
+
+
+def parent_keys(plans, reason=""):
+    return [f for f in L.parent_key_findings(tree(plans)) if reason in f]
+
+
+def widget_plan(child_query, child_header="Name", key="Alpha.Code;Beta.Code", parent="Widget",
+                **child):
+    """A Gadget child of `parent` keyed on `key`. Gadget isn't in the ERD data, so the child has
+    only the relationships its query and key name."""
+    return {"qb/en-US/p": ([[
+        decl(parent, key),
+        {"query": child_query, "operation": "Upsert", "externalId": "Name", **child}]], {
+        f"{parent}.csv": "Name\nW\n",
+        "Gadget.csv": f"{child_header}\nG\n"})}
+
+
+def rate_tier_plan(child_query, child_header="LowerBound", key="Alpha.Code;Beta.Code",
+                   parent="RateCardEntry"):
+    """A RateAdjustmentByTier child (an object the ERD data lists) of `parent` keyed on `key`."""
+    return {"qb/en-US/p": ([[
+        decl(parent, key),
+        {"query": child_query, "operation": "Upsert", "externalId": "LowerBound"}]], {
+        f"{parent}.csv": "Name\nW\n",
+        "RateAdjustmentByTier.csv": f"{child_header}\n1\n"})}
+
+
+def self_parent_plan(other_child=False):
+    """ProductComponentGroup keyed on two relationship fields, with ParentGroup looking up itself;
+    optionally a Gadget child of it too, which has no ParentProduct."""
+    group = decl("ProductComponentGroup", "ParentProduct.StockKeepingUnit;ParentGroup.Code")
+    group["query"] = ("SELECT Code, ParentGroupId, ParentProduct.StockKeepingUnit "
+                      "FROM ProductComponentGroup")
+    decls, files = [group], {"ProductComponentGroup.csv": "Code\nC\n"}
+    if other_child:
+        decls.append({"query": "SELECT Name, ParentGroupId FROM Gadget", "operation": "Upsert",
+                      "externalId": "Name"})
+        files["Gadget.csv"] = "Name\nG\n"
+    return {"qb/en-US/p": ([decls], files)}
+
+
+def parent_key_finding_fails_the_run():
+    """main() exits 1 on the old mfg-pcm shape alone: every other finding is allowlisted away."""
+    root = tree(class_attr_plan(_CLASS_ATTR))
+    names = [n for n in vars(L) if n.startswith("KNOWN_")]
+    saved = {n: getattr(L, n) for n in names}
+    try:
+        for n in names:
+            setattr(L, n, set())
+        bad = L.main(["--root", str(root)])
+        good = L.main(["--root", str(tree(class_attr_plan("Name")))])
+    finally:
+        for n, v in saved.items():
+            setattr(L, n, v)
+    return bad == 1 and good == 0
+
+
+PARENT_KEY_CASES = [
+    ("a composite relationship-only parent key whose child lacks one of the relationships fails (mfg-pcm "
+     "before it matched on Name)", True,
+     parent_keys(class_attr_plan(_CLASS_ATTR), "no ProductClassification relationship")),
+    ("the same parent keyed on a direct field passes", False, parent_keys(class_attr_plan("Name"))),
+    ("a parent keyed on one relationship field passes: SFDMU keeps its prefix", False,
+     parent_keys(class_attr_plan("ProductClassification.Code"))),
+    ("two relationship fields fail like three", True,
+     parent_keys(class_attr_plan("ProductClassification.Code;AttributeDefinition.Code"))),
+    ("a direct field beside the relationships in the parent's key passes", False,
+     parent_keys(class_attr_plan(_CLASS_ATTR + ";Name"))),
+    ("an excluded parent isn't matched through", False,
+     parent_keys(class_attr_plan(_CLASS_ATTR, excluded=True))),
+    ("a Readonly child isn't checked", False, parent_keys(class_attr_plan(_CLASS_ATTR, op="Readonly"))),
+    # RateAdjustmentByTier has its own RateCard, which qb-rates never names: only the schema
+    # file knows, and that plan loads.
+    ("a child that has every relationship of the parent's key passes, known from the ERD data",
+     False, parent_keys({"qb/en-US/p": ([[
+         decl("RateCardEntry", "Product.StockKeepingUnit;RateCard.Name"),
+         {"query": "SELECT RateCardEntryId, Product.StockKeepingUnit, LowerBound FROM RateAdjustmentByTier",
+          "operation": "Upsert", "externalId": "Product.StockKeepingUnit;LowerBound"}]], {
+         "RateCardEntry.csv": "$$Product.StockKeepingUnit$RateCard.Name\nS;R\n",
+         "RateAdjustmentByTier.csv": "$$Product.StockKeepingUnit$LowerBound\nS;1\n"})})),
+    ("a parent in another pass isn't matched through", False, parent_keys({"mfg/en-US/p": (
+        [[class_attr_plan(_CLASS_ATTR)["mfg/en-US/p"][0][0][0]],
+         [class_attr_plan(_CLASS_ATTR)["mfg/en-US/p"][0][0][1]]],
+        class_attr_plan(_CLASS_ATTR)["mfg/en-US/p"][1])})),
+    ("the finding alone fails the run", True, parent_key_finding_fails_the_run()),
+    ("a child naming its parent through a dotted field is checked", True,
+     parent_keys(widget_plan("SELECT Name, Widget.Name FROM Gadget"), "no Alpha, Beta relationship")),
+    ("a child naming its parent through its Id field is checked", True,
+     parent_keys(widget_plan("SELECT Name, WidgetId FROM Gadget"), "no Alpha, Beta relationship")),
+    ("a child whose query names every relationship of the parent's key passes", False,
+     parent_keys(widget_plan("SELECT Name, WidgetId, Alpha.Code, Beta.Code FROM Gadget"))),
+    ("a child whose query names the parent key's custom relationships by field passes", False,
+     parent_keys(widget_plan("SELECT Name, WidgetId, Alpha__c, Beta__c FROM Gadget",
+                             key="Alpha__r.Code;Beta__r.Code"))),
+    ("a typed field of the child matches the parent key's untyped part", False,
+     parent_keys(widget_plan("SELECT Name, WidgetId, Owner$User.Name, Alpha.Code FROM Gadget",
+                             key="Owner.Name;Alpha.Code"))),
+    ("a typed part of the parent's key matches the child's untyped field", False,
+     parent_keys(widget_plan("SELECT Name, WidgetId, OwnerId, Alpha.Code FROM Gadget",
+                             key="Owner$User.Name;Alpha.Code"))),
+    ("a lookup in the child's excludedFields isn't used", False,
+     parent_keys(widget_plan("SELECT Name, WidgetId FROM Gadget", excludedFields=["WidgetId"]))),
+    ("a lookup the query names stays had when excludedFields drops it", False,
+     parent_keys(widget_plan("SELECT Name, WidgetId, AlphaId, Beta.Code FROM Gadget",
+                             excludedFields=["AlphaId"]))),
+    ("a relationship the ERD data lists is had though the child's excludedFields drops its lookup",
+     False,
+     parent_keys({"qb/en-US/p": ([[
+         decl("RateCardEntry", "Product.StockKeepingUnit;RateCard.Name"),
+         {"query": "SELECT RateCardEntryId, Product.StockKeepingUnit, LowerBound FROM RateAdjustmentByTier",
+          "operation": "Upsert", "externalId": "Product.StockKeepingUnit;LowerBound",
+          "excludedFields": ["RateCardId"]}]], {
+         "RateCardEntry.csv": "$$Product.StockKeepingUnit$RateCard.Name\nS;R\n",
+         "RateAdjustmentByTier.csv": "$$Product.StockKeepingUnit$LowerBound\nS;1\n"})})),
+    ("two relationships to one parent give one finding", True,
+     len(parent_keys(widget_plan("SELECT Name, ChildSellingModelId, ParentSellingModelId FROM Gadget",
+                                 parent="ProductSellingModel"), "no Alpha, Beta relationship")) == 1),
+    ("a relationship only the child's CSV shows is had where the ERD data lacks the object", False,
+     parent_keys(widget_plan("SELECT Name, WidgetId FROM Gadget", "Name,Alpha.Code,Beta.Code"))),
+    ("a standard relationship only the CSV shows is lacking where the ERD data lists the object", True,
+     parent_keys(rate_tier_plan("SELECT RateCardEntryId, LowerBound FROM RateAdjustmentByTier",
+                                "LowerBound,Alpha.Code,Beta.Code"), "no Alpha, Beta relationship")),
+    ("a custom relationship only the CSV shows is had: the ERD data lists none", False,
+     parent_keys(rate_tier_plan("SELECT RateCardEntryId, LowerBound FROM RateAdjustmentByTier",
+                                "LowerBound,Alpha__r.Code", key="Alpha__r.Code;RateCard.Name"))),
+    ("a relationship the ERD data lists but the query doesn't name isn't used", False,
+     parent_keys(rate_tier_plan("SELECT Product.StockKeepingUnit, LowerBound FROM RateAdjustmentByTier",
+                                parent="RateCard"))),
+    ("a relationship only the child's key names counts", False,
+     parent_keys({"qb/en-US/p": ([[
+         decl("Widget", "Alpha.Code;Beta.Code"),
+         {"query": "SELECT Name, WidgetId FROM Gadget", "operation": "Upsert",
+          "externalId": "Name;Alpha.Code;Beta.Code"}]], {
+         "Widget.csv": "Name\nW\n", "Gadget.csv": "Name\nG\n"})})),
+    ("the ERD data names the parent of a relationship the map lacks", True,
+     parent_keys({"qb/en-US/p": ([[
+         decl("ProductClassification", "Alpha.Code;Beta.Code"),
+         {"query": "SELECT Name, ChildProductClassificationId FROM ProductRelatedComponent",
+          "operation": "Upsert", "externalId": "Name"}]], {
+         "ProductClassification.csv": "Name\nW\n", "ProductRelatedComponent.csv": "Name\nG\n"})},
+         "no Alpha, Beta relationship")),
+    ("a parent only the child's CSV names is not used: SFDMU ignores the column", False,
+     parent_keys(widget_plan("SELECT Name FROM Gadget", "Name,WidgetId"))),
+    ("with SELECT all the child's CSV headers count", False,
+     parent_keys(widget_plan("SELECT all FROM Gadget", "Name,WidgetId,Alpha.Code,Beta.Code"))),
+    ("with SELECT all a header naming the parent is used", True,
+     parent_keys(widget_plan("SELECT all FROM Gadget", "Name,WidgetId"), "no Alpha, Beta relationship")),
+    ("SELECT ALL in capitals is SELECT all", True,
+     parent_keys(widget_plan("SELECT ALL FROM Gadget", "Name,WidgetId"), "no Alpha, Beta relationship")),
+    ("another multiselect keyword counts the CSV headers like all", True,
+     parent_keys(widget_plan("SELECT readonly_false, updateable_true FROM Gadget", "Name,WidgetId"),
+                 "no Alpha, Beta relationship")),
+    ("a `;` string excludedFields with padding drops the lookup", False,
+     parent_keys(widget_plan("SELECT Name, WidgetId FROM Gadget", excludedFields="Name; WidgetId "))),
+    ("a padded list item and a non-string item in excludedFields", False,
+     parent_keys(widget_plan("SELECT Name, WidgetId FROM Gadget", excludedFields=[5, " WidgetId "]))),
+    ("an excludedFields object is ignored, as SFDMU ignores it", True,
+     parent_keys(widget_plan("SELECT Name, WidgetId FROM Gadget", excludedFields={"WidgetId": True}),
+                 "no Alpha, Beta relationship")),
+    ("excludedFields shapes: list, tuple, `;` string, padding, non-strings, other values", True,
+     L.excluded_fields({"excludedFields": [" A ", 5, "B"]}) == {"A", "B"}
+     and L.excluded_fields({"excludedFields": ("A",)}) == {"A"}
+     and L.excluded_fields({"excludedFields": "A; B"}) == {"A", "B"}
+     and L.excluded_fields({"excludedFields": {"A": 1}}) == set()
+     and L.excluded_fields({"excludedFields": 7}) == set() and L.excluded_fields({}) == set()),
+    ("a custom relationship is set through its __c field", True,
+     L.lookup_field("Alpha__r") == "Alpha__c" and L.lookup_field("Alpha") == "AlphaId"),
+    ("a custom traversal column is written through its __c lookup, and not once that is excluded", True,
+     L.written_columns({"query": "SELECT Name, Alpha__c FROM X"}, ["Name", "Alpha__r.Code"])
+     == ["Name", "Alpha__r.Code"]
+     and L.written_columns({"query": "SELECT Name, Alpha__c FROM X", "excludedFields": ["Alpha__c"]},
+                           ["Name", "Alpha__r.Code"]) == ["Name"]),
+    ("a polymorphic relationship's object isn't the ERD data's list: it falls back past it", True,
+     parent_keys({"qb/en-US/p": ([[
+         decl("RelatedObject", "Alpha.Code;Beta.Code"),
+         {"query": "SELECT Name, RelatedObjectId FROM UsageCmtAssetRelatedObj", "operation": "Upsert",
+          "externalId": "Name"}]], {
+         "RelatedObject.csv": "Name\nW\n", "UsageCmtAssetRelatedObj.csv": "Name\nG\n"})},
+         "no Alpha, Beta relationship")),
+    ("a parent that is the child itself gives no finding (it has its own key's relationships, so the "
+     "skip changes no result)", False, parent_keys(self_parent_plan())),
+    ("the self-parent skip leaves another child of that parent checked", True,
+     parent_keys(self_parent_plan(other_child=True), "child Gadget has no ParentProduct relationship")),
 ]
 
 _SELF_REF = {"qb/en-US/p": ([[decl("ProductComponentGroup", "Code;ParentProduct.StockKeepingUnit")]], {
@@ -323,7 +536,7 @@ SHARED_CASES = [
         "q3/en-US/b": ([[dict(PRS, sourceRecordsFilter="SegmentType = 'Yearly'")]], {
             "ProductRampSegment.csv": "$$Product.StockKeepingUnit$SegmentType,Product.StockKeepingUnit,"
                                       "SegmentType,Label\nX;Yearly,X,Yearly,Two\n"})}, "Label")),
-    # mfg keys selling models on Name alone, so its load overwrites qb's SellingModelType too.
+    # Here mfg keys selling models on Name alone, so its load overwrites qb's SellingModelType too.
     ("a narrower key's load overwrites the wider key's extra key field", True, conflicts({
         "qb/en-US/a": ([[SM]], {"ProductSellingModel.csv":
                                 "$$Name$SellingModelType,Name,SellingModelType\nA;Evergreen,A,Evergreen\n"}),
@@ -624,20 +837,20 @@ def unknown_shared_conflict_fails():
     import contextlib
     import io
     saved = L.KNOWN_SHARED_CONFLICTS
-    L.KNOWN_SHARED_CONFLICTS = saved - {("CurrencyType", "CAD", "ConversionRate", "mfg|qb")}  # AUD stays
+    L.KNOWN_SHARED_CONFLICTS = saved - {("CurrencyType", "CAD", "ConversionRate", "mfg|qb/ja")}  # AUD stays
     try:
         with contextlib.redirect_stdout(io.StringIO()) as out:
             code = L.main([])
         text = out.getvalue()
-        return (code == 1 and "CurrencyType 'CAD' ConversionRate differs between mfg and qb" in text
+        return (code == 1 and "CurrencyType 'CAD' ConversionRate differs between mfg and qb/ja" in text
                 and "CurrencyType 'AUD' ConversionRate differs" not in text
-                and "CAD' ConversionRate differs between mfg and q3" not in text)
+                and "CAD' ConversionRate differs between q3 and qb/ja" not in text)
     finally:
         L.KNOWN_SHARED_CONFLICTS = saved
 
 
 def drifting_pair_fails_though_another_pair_differs():
-    """q3 and qb agree on a rate today while mfg differs from both; when q3 drifts from qb, the run
+    """q3 and qb agree on a rate while mfg differs from both; when q3 drifts from qb, the run
     fails on q3|qb though mfg's entries still allow the field (todo 340)."""
     def ct(rate):
         return ([[decl("CurrencyType", "IsoCode")]],
@@ -647,7 +860,7 @@ def drifting_pair_fails_though_another_pair_differs():
     pairs = lambda plans: sorted(k[3] for k in conflicts(plans, "ConversionRate"))
     if not (pairs(agree) == ["mfg|q3", "mfg|qb"] and pairs(drift) == ["mfg|q3", "mfg|qb", "q3|qb"]):
         return False
-    # And through the run: an allowlist of today's two pairs passes the agreeing tree and fails the
+    # And through the run: an allowlist of those two pairs passes the agreeing tree and fails the
     # drifted one on q3|qb.
     import contextlib
     import io
@@ -795,6 +1008,143 @@ SHARED_CASES += [
 ]
 
 
+UOM_NEW = dict(UOM, skipExistingRecords=True)  # creates a missing unit, never changes one
+UNIT = {"UnitOfMeasure.csv": "UnitCode,Description\nEACH,\n"}
+UNIT_QB = {"UnitOfMeasure.csv": "UnitCode,Description\nEACH,Support Cases\n"}
+
+
+def split(plans):
+    """(conflicting, yielding) as the sorted (record, field, pair) of each."""
+    return tuple(sorted(k[1:] for k in found) for found in L.shared_records(tree(plans)))
+
+
+def yields_are_listed_and_pass():
+    """The run passes with an empty allowlist and `--list` names the field as yielded."""
+    import contextlib
+    import io
+    lists = ("KNOWN_SHARED_CONFLICTS", "KNOWN_INTRA_SHAPE_CONFLICTS", "KNOWN_CASE_COLLISIONS",
+             "KNOWN_CROSS_SHAPE_DELETES", "KNOWN_UNKEYED_WRITES", "KNOWN_UNRESOLVED_LOOKUPS")
+    saved = {n: getattr(L, n) for n in lists}
+    try:
+        for n in lists:
+            setattr(L, n, set())
+        root = tree({"qb/en-US/a": ([[UOM]], UNIT_QB), "mfg/en-US/b": ([[UOM_NEW]], UNIT)})
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            code = L.main(["--root", str(root), "--list"])
+    finally:
+        for n, v in saved.items():
+            setattr(L, n, v)
+    text = out.getvalue()
+    return code == 0 and "yields: UnitOfMeasure 'EACH' Description between mfg and qb" in text and "known:" not in text
+
+
+YIELDED = ("EACH", "Description", "mfg|qb")
+SHARED_CASES += [
+    ("a plan that only creates yields to one that updates", True,
+     split({"qb/en-US/a": ([[UOM]], UNIT_QB), "mfg/en-US/b": ([[UOM_NEW]], UNIT)}) == ([], [YIELDED])),
+    ("two plans that both only create still conflict", True,
+     split({"qb/en-US/a": ([[UOM_NEW]], UNIT_QB), "mfg/en-US/b": ([[UOM_NEW]], UNIT)}) == ([YIELDED], [])),
+    # mfg-billing's shape: pass 1 creates the record, a later pass updates some of its fields.
+    ("a later pass that updates the field ends the yield", True,
+     split({"qb/en-US/a": ([[UOM]], UNIT_QB),
+            "mfg/en-US/b": ([[UOM_NEW], [dict(UOM, operation="Update")]],
+                            {**UNIT, "objectset_source/object-set-2/UnitOfMeasure.csv":
+                             "UnitCode,Description\nEACH,\n"})}) == ([YIELDED], [])),
+    ("one that updates another field doesn't", True,
+     split({"qb/en-US/a": ([[UOM]], UNIT_QB),
+            "mfg/en-US/b": ([[UOM_NEW], [dict(UOM, operation="Update")]],
+                            {**UNIT, "objectset_source/object-set-2/UnitOfMeasure.csv":
+                             "UnitCode,Status\nEACH,Active\n"})}) == ([], [YIELDED])),
+    # The tax treatment's shape: both create it once, and the second pass leaves the field out.
+    ("a plan whose update leaves the field out doesn't settle it", True,
+     split({"qb/en-US/a": ([[UOM_NEW], [dict(UOM, operation="Update")]],
+                           {**UNIT_QB, "objectset_source/object-set-2/UnitOfMeasure.csv":
+                            "UnitCode,Status\nEACH,Active\n"}),
+            "mfg/en-US/b": ([[UOM_NEW]], UNIT)}) == ([YIELDED], [])),
+    ("a pass that updates another record doesn't settle this one", True,
+     split({"qb/en-US/a": ([[UOM_NEW], [UOM]],
+                           {**UNIT_QB, "objectset_source/object-set-2/UnitOfMeasure.csv":
+                            "UnitCode,Description\nGB,Data\n"}),
+            "mfg/en-US/b": ([[UOM_NEW]], UNIT)}) == ([YIELDED], [])),
+    ("a lookup one shape sets and the other clears can yield too", True,
+     split({"qb/en-US/a": ([[UOM]], {"UnitOfMeasure.csv": "UnitCode,UnitOfMeasureClass.Code\nEACH,CAS01\n"}),
+            "mfg/en-US/b": ([[UOM_NEW]], {"UnitOfMeasure.csv": "UnitCode,UnitOfMeasureClass.Name\nEACH,\n"})})
+     == ([], [("EACH", "UnitOfMeasureClass (set in one plan, cleared in another)", "mfg|qb")])),
+    # mfg-billing's pass 3: a Draft record gets the value, an activated one keeps the first load's.
+    ("an update with a WHERE doesn't settle it", True,
+     split({"qb/en-US/a": ([[dict(UOM, query="SELECT all FROM UnitOfMeasure WHERE Status = 'Draft'")]], UNIT_QB),
+            "mfg/en-US/b": ([[UOM_NEW]], UNIT)}) == ([YIELDED], [])),
+    ("nor does one against a plan that always updates", True,
+     split({"qb/en-US/a": ([[UOM]], UNIT_QB),
+            "mfg/en-US/b": ([[UOM_NEW], [dict(UOM, operation="Update",
+                                              query="SELECT all FROM UnitOfMeasure WHERE Status = 'Draft'")]],
+                            {**UNIT, "objectset_source/object-set-2/UnitOfMeasure.csv":
+                             "UnitCode,Description\nEACH,\n"})}) == ([YIELDED], [])),
+    ("nor does an update of a record the plan doesn't create", True,
+     split({"qb/en-US/a": ([[dict(UOM, operation="Update")]], UNIT_QB),
+            "mfg/en-US/b": ([[UOM_NEW]], UNIT)}) == ([YIELDED], [])),
+    ("an update with a lowercase where doesn't either", True,
+     split({"qb/en-US/a": ([[dict(UOM, query="SELECT all FROM UnitOfMeasure where Status = 'Draft'")]], UNIT_QB),
+            "mfg/en-US/b": ([[UOM_NEW]], UNIT)}) == ([YIELDED], [])),
+    ("nor one with a targetRecordsFilter", True,
+     split({"qb/en-US/a": ([[dict(UOM, targetRecordsFilter="Status = 'Draft'")]], UNIT_QB),
+            "mfg/en-US/b": ([[UOM_NEW]], UNIT)}) == ([YIELDED], [])),
+    ("nor one with excludedFromUpdateFields", True,
+     split({"qb/en-US/a": ([[dict(UOM, excludedFromUpdateFields=["Description"])]], UNIT_QB),
+            "mfg/en-US/b": ([[UOM_NEW]], UNIT)}) == ([YIELDED], [])),
+    # The last pass that writes the field decides: here it reaches a Draft record only.
+    ("a plain update before one with a WHERE doesn't settle it", True,
+     split({"qb/en-US/a": ([[UOM], [dict(UOM, operation="Update",
+                                         query="SELECT all FROM UnitOfMeasure WHERE Status = 'Draft'")]],
+                           {**UNIT_QB, "objectset_source/object-set-2/UnitOfMeasure.csv":
+                            "UnitCode,Description\nEACH,Later\n"}),
+            "mfg/en-US/b": ([[UOM_NEW]], UNIT)}) == ([YIELDED], [])),
+    ("a plan that updates the record before creating it doesn't settle it", True,
+     split({"qb/en-US/a": ([[dict(UOM, operation="Update")], [UOM_NEW]],
+                           {**UNIT_QB, "objectset_source/object-set-2/UnitOfMeasure.csv":
+                            "UnitCode,Description\nEACH,Later\n"}),
+            "mfg/en-US/b": ([[UOM_NEW]], UNIT)}) == ([YIELDED], [])),
+    ("nor when the two passes set one lookup through different columns", True,
+     split({"qb/en-US/a": ([[dict(UOM, operation="Update")], [UOM_NEW]],
+                           {"UnitOfMeasure.csv": "UnitCode,UnitOfMeasureClass.Name\nEACH,Cases\n",
+                            "objectset_source/object-set-2/UnitOfMeasure.csv":
+                            "UnitCode,UnitOfMeasureClass.Code\nEACH,CAS01\n"}),
+            "mfg/en-US/b": ([[UOM]], {"UnitOfMeasure.csv": "UnitCode,UnitOfMeasureClass.Code\nEACH,CAS02\n"})})
+     == ([("EACH", "UnitOfMeasureClass.Code", "mfg|qb")], [])),
+    # qb finds the unit by Name, so it misses the one mfg created as `Each`.
+    ("plans that key the object on different fields don't yield", True,
+     split({"qb/en-US/a": ([[decl("UnitOfMeasure", "Name")]],
+                           {"UnitOfMeasure.csv": "Name,UnitCode,Description\nUnit,EACH,Support\n"}),
+            "mfg/en-US/b": ([[UOM_NEW]], {"UnitOfMeasure.csv": "Name,UnitCode,Description\nEach,EACH,Other\n"})})
+     == ([("EACH", "Description", "mfg|qb"), ("EACH", "Name", "mfg|qb")], [])),
+    ("nor does a later pass that keys it on another field", True,
+     split({"qb/en-US/a": ([[UOM_NEW], [decl("UnitOfMeasure", "Name", op="Update")]],
+                           {"UnitOfMeasure.csv": "UnitCode,Name\nEACH,Unit\n",
+                            "objectset_source/object-set-2/UnitOfMeasure.csv":
+                            "UnitCode,Name,Description\nEACH,Unit,Support\n"}),
+            "mfg/en-US/b": ([[UOM_NEW]], {"UnitOfMeasure.csv": "UnitCode,Name,Description\nEACH,Unit,Other\n"})})
+     == ([YIELDED], [])),
+    # One qb plan updates the field and another only creates it, with a value of its own.
+    ("a difference that conflicts for one plan isn't listed as yielding too", True,
+     split({"qb/en-US/a": ([[UOM]], UNIT_QB), "mfg/en-US/b": ([[UOM_NEW]], UNIT),
+            "qb/en-US/c": ([[UOM_NEW]], {"UnitOfMeasure.csv": "UnitCode,Description\nEACH,Third\n"})})
+     == ([YIELDED], [])),
+    ("an Insert doesn't settle it", True,
+     split({"qb/en-US/a": ([[dict(UOM, operation="Insert")]], UNIT_QB),
+            "mfg/en-US/b": ([[UOM_NEW]], UNIT)}) == ([YIELDED], [])),
+    ("nor does a lookup set by an update with a WHERE", True,
+     split({"qb/en-US/a": ([[dict(UOM, query="SELECT all FROM UnitOfMeasure WHERE Status = 'Draft'")]],
+                           {"UnitOfMeasure.csv": "UnitCode,UnitOfMeasureClass.Code\nEACH,CAS01\n"}),
+            "mfg/en-US/b": ([[UOM_NEW]], {"UnitOfMeasure.csv": "UnitCode,UnitOfMeasureClass.Name\nEACH,\n"})})
+     == ([("EACH", "UnitOfMeasureClass (set in one plan, cleared in another)", "mfg|qb")], [])),
+    ("another shape that also updates still conflicts", True,
+     split({"qb/en-US/a": ([[UOM]], UNIT_QB), "mfg/en-US/b": ([[UOM_NEW]], UNIT),
+            "q3/en-US/c": ([[UOM]], {"UnitOfMeasure.csv": "UnitCode,Description\nEACH,Each\n"})})
+     == ([("EACH", "Description", "q3|qb")], [("EACH", "Description", "mfg|q3"), YIELDED])),
+    ("a yielded field is listed and passes the run", True, yields_are_listed_and_pass()),
+]
+
+
 def intra(plans, field=None):
     """Intra-shape conflicts for the tree, kept only on `field` when given."""
     return {k: v for k, v in L.intra_shape_conflicts(tree(plans)).items() if field in (None, k[2])}
@@ -902,6 +1252,8 @@ INTRA_CASES = [
         "procedure-plans": ([[P2_UPDATE]], {"Product2.csv": "StockKeepingUnit,DisplayUrl\nQB-1,/a.png\n"}),
         "scratch_data": ([[P2_UPDATE]], {"Product2.csv": "StockKeepingUnit,DisplayUrl\nQB-1,/b.png\n"})},
         "DisplayUrl")),
+    ("one of them only creating doesn't excuse a difference inside a shape", True, intra({
+        "qb/en-US/a": ([[UOM]], UNIT_QB), "qb/en-US/b": ([[UOM_NEW]], UNIT)}, "Description")),
     ("a new intra-shape conflict fails the run", True, new_intra_conflict_fails()),
     ("a stale intra-shape entry fails the run", True, stale_intra_entry_fails()),
 ]
@@ -954,7 +1306,7 @@ def typed_plain_header_follows_excludedFields():
     return "AssignedToId$User" in L.written_columns(decl, ["Name", "AssignedToId$User"])
 
 
-CASES = LOOKUP_CASES + SHARED_CASES + INTRA_CASES + [
+CASES = LOOKUP_CASES + PARENT_KEY_CASES + SHARED_CASES + INTRA_CASES + [
     ("a polymorphic `Field$Type` lookup's column is written", True, polymorphic_lookup_column_written()),
     ("a typed traversal select keeps its tail", True, polymorphic_select_traversal_written()),
     ("a typed header is written through the selected lookup", True, polymorphic_header_written_via_lookup()),

@@ -152,6 +152,15 @@ check("no changed line uses a floor wording the grammar does not guard", not ung
 marked = list(FORMER.values()) + [n for needles in FLOOR_FILES.values() for n in needles]
 rewritten = [(p, ln.strip()[:80]) for p, ln in changed if any(n in ln for n in marked)]
 check("no former-exclusion or floor line is rewritten", not rewritten, str(rewritten[:3]))
+skill_scripts = {p for p in bump.tracked_files() if re.match(r"skills/[^/]+/scripts/.*\.py$", p)}
+check("the skills hold Python scripts", len(skill_scripts) > 20, str(len(skill_scripts)))
+for rule in bump.build_rules():
+    if rule.name in ("python", "python-service-path"):
+        check(f"rule {rule.name} reads every Python script of the skills", skill_scripts <= set(rule.files()),
+              str(sorted(skill_scripts - set(rule.files()))[:3]))
+CLIENT = "skills/expression-sets/scripts/expression_sets/_client.py"
+check("the pin of the expression set toolkit is rewritten",
+      [ln.strip() for p, ln in changed if p == CLIENT] == [f'DEFAULT_API_VERSION = "{CURRENT}"'], CLIENT)
 after = subprocess.run(["git", "diff", "--no-ext-diff"], cwd=ROOT, capture_output=True, text=True).stdout
 check("dry run wrote nothing", before == after)
 

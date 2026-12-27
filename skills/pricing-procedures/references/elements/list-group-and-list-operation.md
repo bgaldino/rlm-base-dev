@@ -96,11 +96,11 @@ Overlay JSON (Connect): the same, with `advancedCondition` as an object and `pla
 | Procedure | Group (examples) | Purpose |
 |---|---|---|
 | RLM_DefaultPricingProcedure | `Calculatecostandmarginforpricedlines` | filter `ItemUnitCost__std IsNotNull`, then cost/margin formula |
-| RLM_DefaultPricingProcedure | `Applyproratedpricingtoevergreenlines` | evergreen + partial proration + end date set |
+| RLM_DefaultPricingProcedure | `Applyproratedpricingtoevergreenlines` | evergreen + partial proration + transient end date (`itemTransientEndDate`) set |
 | RLM_DefaultPricingProcedure | `Setpricingdateforlineswithcontractpricing` | `IsContracted` true and `PricingDate IsNull` |
 | RLM_DefaultPricingProcedure | `ApplyHeaderPriceOverride`, `ApplyPercentageBasedHeaderDiscount` | header discount branches |
 
-Snapshot; refresh with `python scripts/expression_sets/describe_expression_set.py --target-org <sf_alias> --developer-name <name> --params`.
+Snapshot; refresh with `python3 skills/expression-sets/scripts/describe_expression_set.py --target-org <sf_alias> --developer-name <name> --params`.
 
 ## Verify
 - Simulate with a line that matches and one that does not; the waterfall shows the group's children only for the match [Help].

@@ -95,9 +95,12 @@ otherwise.
 
 A full build goes through the [build harness](#build-harness-and-tui). It creates the
 scratch org, runs the `prepare_rlm_org` flow, records each step and can resume a failed
-or interrupted build. Do not build a fresh org with a bare `cci flow run prepare_rlm_org`
-([AGENTS.md](../../AGENTS.md), DO NOT 10). Running the flow on an org you already have
-is covered under [Deploy to an Existing Org](#deploy-to-an-existing-org).
+or interrupted build. An AI agent always builds through the harness
+([AGENTS.md](../../AGENTS.md), DO NOT 10). A person can instead register the org with
+`cci org scratch ent <alias>` and run `cci flow run prepare_rlm_org --org <alias>`, which
+creates the org and builds it; that run can't resume, so after a failure it starts again
+from the first step. Running the flow on an org you already have is covered under
+[Deploy to an Existing Org](#deploy-to-an-existing-org).
 
 ### Create a Scratch Org
 
@@ -116,13 +119,18 @@ python scripts/build_harness/harness.py run --scenario ent-default --keep-orgs
 python scripts/build_harness/harness.py report --run-id <run_id>
 ```
 
+Run it from the root of your clone, with a Python that has PyYAML: see
+[Before the first build](build-harness.md#before-the-first-build). The report printed at the end
+names the run id and the new org's alias.
+
 Use `ent-default` unless you need Developer Edition (`dev-default`); the scenarios are in
 `scripts/build_harness/scenarios.json` and [`orgs/README.md`](../../orgs/README.md) compares
 the shapes. The `orgs/internal/` shapes pin a Salesforce instance that a typical
-Dev Hub cannot create orgs on; do not use them. The flow the harness runs is
+Dev Hub cannot create orgs on; do not use them unless yours can. The flow the harness runs is
 `prepare_rlm_org`. After the build ends, [verify the org](#verify-your-org).
 
-**The org lasts one day.** Every scenario in `scenarios.json` sets `days` to `1`, and
+**The org lasts one day.** Every scenario in `scenarios.json` except the two PDE
+profiles (30) sets `days` to `1`, and
 `--keep-orgs` only stops the harness deleting the org after a successful build; it does
 not extend the lifetime. For an org you will work in for longer, copy the scenarios file,
 raise `days` on the scenario and pass `--scenarios-file <copy>`; the
@@ -215,9 +223,10 @@ cci task run rebuild_search_index --org <cci-alias>
 cci flow run check_org_readiness --org <cci-alias>
 ```
 
-`check_org_readiness` is read-only. It reports each decision table's freshness and whether the
-Product Catalog search index was built in this org; add `-o check_decision_table_freshness__param1 strict
--o check_search_index_readiness__strict true` to make a not-ready result fail the command.
+`check_org_readiness` is read-only. It reports each decision table's freshness, whether the
+Product Catalog search index was built in this org and, with `billing` and either `qb` or `mfg` on, whether the filtered ledger
+rules are Active with their filter rows (if not, run `activate_ledger_rule_filters`); add `-o check_decision_table_freshness__param1 strict
+-o check_search_index_readiness__strict true -o activate_ledger_rule_filters__param1 check,strict` to make a not-ready result fail the command.
 A table that reads Stale because its last full sync predates the org (the check prints "A full
 refresh clears this; an incremental one does not") needs a full refresh, but nothing shipped here
 can force one: every refresh task sends a non-incremental request, and the platform chooses the
@@ -286,7 +295,7 @@ python scripts/build_harness/harness.py report --run-id <run_id>
 ```
 
 A kept org still expires after its scenario's `days` (1 in the shipped
-`scenarios.json`); for a longer-lived org pass `--scenarios-file` with a copy that sets a
+`scenarios.json`, 30 for the PDE profiles); for a longer-lived org pass `--scenarios-file` with a copy that sets a
 larger `days`.
 
 For a demo or a test run, an org made from a snapshot of an earlier build is much faster than a
@@ -357,7 +366,7 @@ python scripts/build_harness/harness.py run --scenario ent-default --keep-orgs
 ### Assemble and Deploy UX Metadata
 
 ```bash
-# Assemble all UX metadata and deploy (same as step 30)
+# Assemble all UX metadata and deploy (same as step 31)
 cci flow run prepare_ux
 
 # Dry-run only — inspect unpackaged/post_ux/ without deploying
@@ -388,7 +397,7 @@ cci flow run prepare_rlm_org --org <cci-alias>
 cci flow run prepare_constraints --org <org>
 ```
 
-This will validate CML files, import both constraint models (Server2 and QuantumBitBundle), then deactivate and reactivate both versions (`Server2_V1` and `QuantumBitBundle_V1`) so the rebuilt models take effect. See [Constraints Setup](../../docs/guides/constraints-setup.md) for flow details.
+This will validate CML files, import the constraint models (Server2 and QuantumBitBundle with `qb`, RLM_MFG_GeneratorSet and RLM_MFG_Fuel_Cell with `mfg`), then deactivate and reactivate their versions so the rebuilt models take effect. See [Constraints Setup](../../docs/guides/constraints-setup.md) for flow details.
 
 ### Export a Constraint Model
 
@@ -429,17 +438,19 @@ cci task run insert_quantumbit_pcm_data
 
 ```bash
 cci task run insert_billing_data
+# The load sets the filtered ledger rules Inactive; this gives them their filter rows and activates them
+cci task run activate_ledger_rule_filters
 ```
 
-The `prepare_billing` flow deploys Billing Settings in five steps: a three-step cycle (steps 1, 9 and 10) that configures ID-based fields and triggers auto-creation of the default invoice preview and document templates, then two steps (11 and 12) that create and select the email template, which the cycle doesn't create:
+The `prepare_billing` flow deploys Billing Settings in five steps: a three-step cycle (steps 1, 12 and 13) that configures ID-based fields and triggers auto-creation of the default invoice preview and document templates, then two steps (14 and 15) that create and select the email template, which the cycle doesn't create:
 
 1. **Step 1** (`deploy_post_billing`): Enable billing toggles (`enableInvoiceEmailDelivery`, `enableInvoicePdfGeneration` = `true`) and set `billingContextDefinition`
-2. **Step 9** (`deploy_billing_id_settings`): Set context mapping, DPE definition names, and record IDs via XPath transforms; disable invoice toggles (`false`)
-3. **Step 10** (`deploy_billing_template_settings`): Re-enable invoice toggles (`true`) to trigger Salesforce auto-creation of default invoice preview and document templates
-4. **Step 11** (`create_default_invoice_email_template`): Create the Default Invoice Email Template. Billing creates it only from the Setup toggle, never from a Metadata API deploy, so steps 9–10 leave Select Default Email Template empty
-5. **Step 12** (`deploy_billing_email_template_settings`): Select it as `defaultEmailTemplate`
+2. **Step 12** (`deploy_billing_id_settings`): Set context mapping, DPE definition names, and record IDs via XPath transforms; disable invoice toggles (`false`)
+3. **Step 13** (`deploy_billing_template_settings`): Re-enable invoice toggles (`true`) to trigger Salesforce auto-creation of default invoice preview and document templates
+4. **Step 14** (`create_default_invoice_email_template`): Create the Default Invoice Email Template. Billing creates it only from the Setup toggle, never from a Metadata API deploy, so steps 12–13 leave Select Default Email Template empty
+5. **Step 15** (`deploy_billing_email_template_settings`): Select it as `defaultEmailTemplate`
 
-The ID fields (`defaultBillingTreatment`, `defaultLegalEntity`, `defaultTaxTreatment`) use XPath transform SOQL queries to resolve org-specific record IDs at deploy time. The `billingContextDefinition` must be deployed in step 1 (before step 9) because `billingContextSourceMapping` requires it to already be persisted.
+The ID fields (`defaultBillingTreatment`, `defaultLegalEntity`, `defaultTaxTreatment`) use XPath transform SOQL queries to resolve org-specific record IDs at deploy time. The `billingContextDefinition` must be deployed in step 1 (before step 12) because `billingContextSourceMapping` requires it to already be persisted.
 
 For **QuantumBit** (`dro=true`, `qb=true`), `prepare_dro` uses one **qb-dro**
 plan for scratch and non-scratch orgs. `insert_qb_dro_data` replaces

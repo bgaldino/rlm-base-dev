@@ -4,7 +4,7 @@
 > `ind.pricing_define_costs_in_cost_books.htm`, `ind.pricing_price_books_and_cost_books.htm`,
 > `ind.pricing_calculate_margin_by_using_a_standard_cost_book.htm`;
 > `datasets/sfdmu/qb/en-US/qb-pricing/README.md`, `skills/pricing-wiring/SKILL.md`. Not live-verified except
-> where tagged [Measured] (2026-11-11 and 2026-11-30, fresh 264 scratch orgs).
+> where tagged [Measured] (2026-11-11 and 2026-11-30, fresh 264 scratch orgs; 2026-12-24, a used 264 Enterprise scratch build).
 
 A cost book records what a product costs you; each cost book entry is a cost factor stored against a
 product record. It is optional and independent of selling price.
@@ -33,7 +33,7 @@ cost book entries itself, only the decision table over them. [Platform behaviour
 
 Permission: Salesforce Pricing Design Time User. [Help]
 
-1. App Launcher > Price Management > Cost Books > New. Name, validity date range, optionally mark as default. Save.
+1. App Launcher > search **Cost Books** [inferred: the list was opened by its address, not by searching] > New. Help's path is App Launcher > Price Management > Cost Books > New [Help], but that app had no Cost Books tab [Measured: 2026-12-24, 264, used Enterprise scratch build]. Name, validity date range, optionally mark as default. Save. [Help] The form requires Effective From [Measured: 2026-12-24, 264, used Enterprise scratch build].
 2. From the cost book: Related tab > Cost Book Entry > New. Product (each cost factor is a product record), cost, cost currency, date range, optional description. Save. [Help]
 3. Optional: link the book to a price book via the Cost Book field on the price book layout ([price-books.md](./price-books.md#set-it-up)).
 4. For pricing to read it: a decision table over `CostBookEntry`, mapped to the pricing recipe, then refreshed (below).

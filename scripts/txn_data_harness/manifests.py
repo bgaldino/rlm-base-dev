@@ -8,11 +8,14 @@ import json
 import os
 import re
 import stat
+import sys
 from pathlib import Path
 from typing import Any
 
-from .._output_root import output_root
 from .models import Manifest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # scripts/, for the shared helper
+from _output_root import output_root  # noqa: E402
 
 __all__ = [
     "MANIFEST_DIR",

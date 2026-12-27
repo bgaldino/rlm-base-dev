@@ -6,7 +6,8 @@
 > `ind.pricing_configure_pricing_action_button_using_LWC.htm`, `ind.pricing_add_calculate_price_button.htm`,
 > `ind.pricing_calculate_price_of_object.htm`, `ind.pricing_create_constant_resource.htm`; dev guide
 > `meta-pricingactionparameters.md`, `sforce-api-objects-pricingactionparameters.md`;
-> `unpackaged/post_quantumbit/pricingActionParameters/`. Mostly not live-verified.
+> `unpackaged/post_quantumbit/pricingActionParameters/`. Mostly not live-verified; the New
+> dialog was read on a used 264 Enterprise scratch build on 2026-12-24.
 
 A pricing action is a Calculate Price button on a record page. Each action binds an object to a
 context definition, a context mapping and a pricing procedure, so pricing results are stored on
@@ -32,7 +33,7 @@ Prerequisites ("get ready") [Help: ind.pricing_get_ready_to_create_pricing_actio
 ### Standard button (Quote, Order, Contract, Case, Opportunity)
 
 1. Setup > Quick Find "Pricing Action Parameters" > New (permission: Salesforce Pricing Admin).
-2. Pick the object, the extended context definition, a context mapping matching that object, and the pricing procedure.
+2. Pick the object and the extended context definition. Only then does the dialog show **Context Mapping** (required; pick the one matching the object) and **Pricing Procedure** (optional). The definition list also offers the base `__stdctx` definitions; don't pick those. [Measured: 2026-12-24, 264, used Enterprise scratch build]
 3. Set Effective From (date and time); Effective To is optional. Save.
 4. Setup > Object Manager > object > Page Layouts > layout > Buttons palette; drag **Calculate Price**
    into the Salesforce Mobile and Lightning Experience Actions section (permission: Customize Application). Save.
@@ -126,7 +127,7 @@ its context definition
 | No Calculate Price button | Not on page layout | Add via Page Layouts > Buttons |
 | Button errors or nothing computed | No effective parameter for the object, or mapping mismatch | Check Effective From/To; select the mapping for that object |
 | "Record missing" error with a parameter present | Outside its window, or not exactly one effective row | Fix the dates so exactly one row covers now [Platform behaviour, traced] |
-| `PRICING_PROCEDURE_NOT_FOUND` | Blank procedure and no Default Pricing Procedure on the active recipe | Set the parameter's procedure [Platform behaviour, traced] |
+| `PRICING_PROCEDURE_NOT_FOUND` | Blank procedure and no Default Pricing Procedure on the active recipe ([what "active" means](pricing-recipes.md#set-it-up)) | Set the parameter's procedure [Platform behaviour, traced] |
 | Base context not usable | Base context cannot be used directly | Extend it first |
 | Bundle or derived prices wrong | Standard button lacks custom hydration | Use transaction pricing or a custom button |
 | Context cannot be deactivated | A parameter references it | Unlink the parameter first |

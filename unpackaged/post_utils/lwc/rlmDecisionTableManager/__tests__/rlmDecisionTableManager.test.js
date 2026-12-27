@@ -1,3 +1,21 @@
+
+// The stock stub's Navigate is a no-op; record calls so the test can assert them.
+const mockNavigate = jest.fn()
+jest.mock(
+    'lightning/navigation',
+    () => {
+        const Navigate = Symbol('Navigate')
+        const NavigationMixin = (Base) =>
+            class extends Base {
+                [Navigate](...args) {
+                    mockNavigate(...args)
+                }
+            }
+        NavigationMixin.Navigate = Navigate
+        return { NavigationMixin }
+    },
+    { virtual: true }
+)
 import { createElement } from 'lwc'
 import RlmDecisionTableManager from 'c/rlmDecisionTableManager'
 import getDecisionTables from '@salesforce/apex/RLM_DecisionTableManagerController.getDecisionTables'
@@ -65,6 +83,43 @@ async function openDetails(element, row = TABLE) {
 }
 
 describe('c-rlm-decision-table-manager', () => {
+    it('opens the decision table in Setup', async () => {
+        const element = await mount()
+        mockNavigate.mockClear()
+        const table = element.shadowRoot.querySelector('lightning-datatable')
+        table.dispatchEvent(
+            new CustomEvent('rowaction', {
+                detail: { action: { name: 'openInSetup' }, row: { ...TABLE, id: '0IDxx0000000001AAA' } }
+            })
+        )
+        expect(mockNavigate).toHaveBeenCalledWith({
+            type: 'standard__webPage',
+            attributes: { url: '/lightning/setup/DecisionTables/0IDxx0000000001AAA/view' }
+        })
+        expect(element.shadowRoot.querySelector('section[role="dialog"]')).toBeNull()
+    })
+
+    it('offers View details and Open in Setup as labelled row actions', async () => {
+        const element = await mount()
+        const actions = element.shadowRoot
+            .querySelector('lightning-datatable')
+            .columns.filter((c) => c.type === 'button-icon')
+            .map((c) => c.typeAttributes)
+        expect(actions.map((a) => a.name)).toEqual(['details', 'openInSetup'])
+        expect(actions.map((a) => a.alternativeText)).toEqual(['View details', 'Open in Setup'])
+    })
+
+    it.each([undefined, '', 'short', '../../page/home?x=1'])('does not navigate for the row id %p', async (id) => {
+        const element = await mount()
+        const table = element.shadowRoot.querySelector('lightning-datatable')
+        table.dispatchEvent(
+            new CustomEvent('rowaction', {
+                detail: { action: { name: 'openInSetup' }, row: { ...TABLE, id } }
+            })
+        )
+        expect(mockNavigate).not.toHaveBeenCalled()
+    })
+
     // Every mock gets a default, so no test inherits another's implementation (a hung
     // promise, say) and passes or fails by run order.
     beforeEach(() => {

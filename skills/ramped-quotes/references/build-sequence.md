@@ -184,12 +184,13 @@ pricing, where the org has it on, may also skip lines (see [pitfalls.md](pitfall
 to a settled state, then read back ([Read-back](verify-and-discover.md#read-back--the-ramp-schedule)) and
 verify the compounding numerically.
 
-> **Apex-invocable variant.** Some connectors expose clone as a CLASSIC Apex
-> invocable whose args are wrapped in an `inputs` array. `lineScope` lives inside the
-> Apex-defined **`options`** input (with optional `recordTypeId`), not at the top level
-> (`actions-obj-deep-clone-sales-transaction.md`):
-> `{ "inputs": [ { "salesTransactionId": "...", "recordIds": ["..."], "options": { "lineScope": "AllLines" } } ] }`.
-> Same semantics; use whichever the transport exposes.
+> **Invocable variants.** The standard action `deepCloneSalesTransaction` is Flow-only: calls from
+> Apex and REST were refused [Measured: 2026-12-15, 264.15.3, ent-r1 harness build], and it has no line
+> scope ([deep-clone.md](../../quote-negotiation-rounds/references/deep-clone.md)). From Apex, use
+> `ConnectApi.CloneSalesTransactionConnect`. This repo's invocable `RLM_CloneSalesTransaction` also
+> clones a segment; it takes `lineScope` and `recordTypeId` as top-level inputs, not inside `options`
+> [Repo: unpackaged/post_mcp_custom/classes/RLM_CloneSalesTransaction.cls]:
+> `{ "inputs": [ { "salesTransactionId": "...", "recordIds": ["..."], "lineScope": "AllLines" } ] }`.
 
 ## Ramp mechanisms compared
 
@@ -251,6 +252,6 @@ only with a rounding step after the ramp uplift, see `compound-uplift.md`).
 ## Headless toolkit (in development)
 
 A dependency-free `scripts/ramp_deals/` toolkit (schedule math, payload builders, status polling, read-back
-invariants) mirroring `scripts/expression_sets/` is being built on branch `feat/ramp-deals-core`, not yet merged to
+invariants) mirroring `skills/expression-sets/scripts/` is being built on branch `feat/ramp-deals-core`, not yet merged to
 `main`. Until it lands, use the raw Connect calls in this file; when it merges, wire its
 CLIs into this skill's routing.

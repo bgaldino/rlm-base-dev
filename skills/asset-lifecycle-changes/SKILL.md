@@ -130,7 +130,7 @@ Besides the six above:
 
 - [amendments-and-attributes.md](references/amendments-and-attributes.md): read before an amendment of a configured bundle: attribute and answer resets, bundle components, Force and Skip, constraint behaviour, linking a child's `AssetActionSource` row to its parent's.
 - [prices-renewals-credits.md](references/prices-renewals-credits.md): read when reading or promising prices on renewal, cancellation or reduction lines, or credits by selling model; also the amend request's start date and price book, and why the price book can't change once the amendment quote has lines.
-- [lifecycle-recipes.md](references/lifecycle-recipes.md): read for date formats and start rules, end-date and price amendments, billing schedules after a price change, period boundary on amend lines, auto-activation and future-dated guard flows, true cancel versus amend to 0, start date and time zone, scheduled increases, re-banding, rollback and no revive, pause, blocking renewal, merging duplicates, and one asset per unit.
+- [lifecycle-recipes.md](references/lifecycle-recipes.md): read for date formats and start rules, end-date and price amendments, billing schedules after a price change, period boundary on amend lines, auto-activation and future-dated guard flows, true cancel versus amend to 0, start date and time zone, scheduled increases, a temporary price, re-banding, rollback and no revive, pause, blocking renewal, merging duplicates, and one asset per unit.
 
 ## Examples
 
@@ -146,8 +146,8 @@ activate. Check:
 
 `change-policy-mapping.md` has the volume-band question this raises.
 
-Modeling patterns that depend on these behaviours (tier as attribute or products, temporary price
-with a booked revert, early-termination fee): `product-catalog-modeling` → `commercial-patterns.md`.
+Modeling patterns that depend on these behaviours (tiers, temporary price,
+early-termination fee): `product-catalog-modeling` → `commercial-patterns.md`.
 
 **"Cancel the support add-on but keep the device."** If the add-on is a bundle component,
 cancelling it from its own asset is refused, but an amendment of the bundle can do it two ways.

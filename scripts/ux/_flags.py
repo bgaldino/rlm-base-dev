@@ -24,7 +24,7 @@ UX_KNOWN_FLAGS: List[str] = [
     "guidedselling", "tso", "prm", "agents", "docgen",
     "payments", "constraints", "analytics", "procedureplans", "large_stx",
     "collections", "personas", "prm_pricing", "approvals", "asset_lifecycle_actions",
-    "utils",
+    "utils", "badger", "mfg_core", "mfg_rebates", "mfg_aaf",
 ]
 
 #: A tier's gate: the flags that must all be true for it to be assembled. It
@@ -38,32 +38,27 @@ Gate = Tuple[str, ...]
 APPROVALS_GATE: Gate = ("approvals",)
 #: ``deploy_post_prm_pricing`` deploys post_prm_pricing only when both are true.
 PRM_PRICING_GATE: Gate = ("prm", "prm_pricing")
-#: The Account page's fields sit in a different tab, under different names, on the quantumbit
-#: page, so the Partner Info section has one patch for it and one for the base and payments pages.
-PRM_PRICING_STANDARD_GATE: Gate = PRM_PRICING_GATE + ("!quantumbit",)
-PRM_PRICING_QUANTUMBIT_GATE: Gate = PRM_PRICING_GATE + ("quantumbit",)
 #: ``prepare_quantumbit`` deploys post_asset_lifecycle_actions only when both are true.
 ASSET_LIFECYCLE_ACTIONS_GATE: Gate = ("quantumbit", "asset_lifecycle_actions")
-#: The Account page's statement action follows an action only the quantumbit page has, so the
-#: base and payments pages need another anchor.
-BILLING_STANDARD_GATE: Gate = ("billing", "!quantumbit")
-BILLING_QUANTUMBIT_GATE: Gate = ("billing", "quantumbit")
 #: Billing without the custom billing components (post_billing_ui): the pages get
 #: the components the platform ships in their place.
 BILLING_CORE_GATE: Gate = ("billing", "!billing_ui")
-#: The Account page's Billing tab is laid out differently on the quantumbit page
-#: (lists nested in sub-tabs), so each layout has its own billing_core patch.
-BILLING_CORE_STANDARD_GATE: Gate = BILLING_CORE_GATE + ("!quantumbit",)
-BILLING_CORE_QUANTUMBIT_GATE: Gate = BILLING_CORE_GATE + ("quantumbit",)
+
+#: The Badger brand is a patch on the base app, which is assembled with quantumbit and tso off.
+BADGER_GATE: Gate = ("badger", "!quantumbit", "!tso")
+
+#: The manufacturing buttons, fields and Sales Agreement page: mirrors prepare_manufacturing's
+#: deploys of post_manufacturing_core and post_manufacturing/flows_and_actions.
+MFG_CORE_GATE: Gate = ("mfg_core",)
+#: The contract document tab is Contract Lifecycle Management's, so it needs that flag too.
+MFG_CORE_CLM_GATE: Gate = MFG_CORE_GATE + ("clm",)
+#: The rebates card and the Rebates app: mirrors deploy_post_manufacturing_rebates.
+MFG_REBATES_GATE: Gate = MFG_CORE_GATE + ("mfg_rebates",)
+#: The Advanced Forecasts tab: mirrors the deploy_post_manufacturing_aaf_* steps.
+MFG_AAF_GATE: Gate = MFG_CORE_GATE + ("mfg_aaf",)
 
 #: The optional tools (post_utils): mirrors deploy_post_utils (prepare_utils).
 UTILS_GATE: Gate = ("utils",)
-#: The same tools on the Account page, where the layouts differ: the usage sub-tabs of the base and
-#: payments pages, the Reset Account action of the payments page, and both on the quantumbit page.
-#: What is the same on every layout stays in ``utils``.
-UTILS_STANDARD_GATE: Gate = UTILS_GATE + ("!quantumbit",)
-UTILS_PAYMENTS_GATE: Gate = UTILS_GATE + ("payments", "!quantumbit")
-UTILS_QUANTUMBIT_GATE: Gate = UTILS_GATE + ("quantumbit",)
 #: The Account page's Set Up Quote action follows QuickQuote, which the utils patch inserts, so
 #: with utils off it needs another anchor.
 LARGE_STX_UTILS_GATE: Gate = ("large_stx", "utils")
@@ -101,7 +96,6 @@ _STANDALONE_ORDER: List[Tuple[str, Gate]] = [
     ("payments",    ("payments",)),
     ("billing",     ("billing",)),
     ("billing_ui",  ("billing_ui",)),
-    ("quantumbit",  ("quantumbit",)),
     ("tso",         ("tso",)),
     ("constraints", ("constraints",)),
     ("utils",       UTILS_GATE),
@@ -109,6 +103,7 @@ _STANDALONE_ORDER: List[Tuple[str, Gate]] = [
     ("approvals",   APPROVALS_GATE),
     ("collections", ("collections",)),
     ("prm_pricing", PRM_PRICING_GATE),
+    ("mfg_core",    MFG_CORE_GATE),
 ]
 
 #: Flexipage patch directories in apply order, as (gate, patch_dir). The
@@ -117,18 +112,11 @@ _STANDALONE_ORDER: List[Tuple[str, Gate]] = [
 FLEXIPAGE_PATCH_ORDER: List[Tuple[Gate, str]] = [
     (("quantumbit",),    "quantumbit"),
     (UTILS_GATE,         "utils"),
-    (UTILS_STANDARD_GATE,   "utils_standard"),
-    (UTILS_PAYMENTS_GATE,   "utils_payments"),
-    (UTILS_QUANTUMBIT_GATE, "utils_quantumbit"),
     (ASSET_LIFECYCLE_ACTIONS_GATE, "asset_lifecycle_actions"),
     (("guidedselling",), "guidedselling"),
     (("billing",),       "billing"),
-    (BILLING_STANDARD_GATE,   "billing_standard"),
-    (BILLING_QUANTUMBIT_GATE, "billing_quantumbit"),
     (("billing_ui",),    "billing_ui"),
     (BILLING_CORE_GATE,  "billing_core"),
-    (BILLING_CORE_STANDARD_GATE,   "billing_core_standard"),
-    (BILLING_CORE_QUANTUMBIT_GATE, "billing_core_quantumbit"),
     (("payments",),      "payments"),
     (APPROVALS_GATE,     "approvals"),
     (("docgen",),        "docgen"),
@@ -140,17 +128,22 @@ FLEXIPAGE_PATCH_ORDER: List[Tuple[Gate, str]] = [
     (("collections",),   "collections"),
     (("personas",),      "personas"),
     (PRM_PRICING_GATE,   "prm_pricing"),
-    (PRM_PRICING_STANDARD_GATE,   "prm_pricing_standard"),
-    (PRM_PRICING_QUANTUMBIT_GATE, "prm_pricing_quantumbit"),
+    (MFG_CORE_GATE,      "mfg_core"),
+    (MFG_CORE_CLM_GATE,  "mfg_core_clm"),
+    (MFG_REBATES_GATE,   "mfg_rebates"),
 ]
 
-#: RLM_Revenue_Cloud actionOverride patches in apply order, as (gate, patch_dir).
-#: Applied only to non-TSO builds; the TSO template already carries its overrides.
+#: RLM_Revenue_Cloud patches (actionOverrides, tabs, brand values) in apply order, as (gate, patch_dir).
+#: ``!tso``: the TSO template is a version of the app of its own, and these patches are not for it.
+#: A patch without it applies to every version of the app.
 APP_PATCH_ORDER: List[Tuple[Gate, str]] = [
-    (("billing",),     "billing"),
-    (("payments",),    "payments"),
-    (("rates",),       "rates"),
-    (PRM_PRICING_GATE, "prm_pricing"),
+    (("billing", "!tso"),           "billing"),
+    (("payments", "!tso"),          "payments"),
+    (("rates", "!tso"),             "rates"),
+    (PRM_PRICING_GATE + ("!tso",),  "prm_pricing"),
+    (BADGER_GATE,                   "badger"),
+    (MFG_CORE_GATE,                 "mfg_core"),
+    (MFG_AAF_GATE,                  "mfg_aaf"),
 ]
 
 #: Navigation patches for the conditional standalone apps, in apply order, as (gate, patch_dir).
@@ -163,6 +156,14 @@ CONDITIONAL_APP_PATCH_ORDER: List[Tuple[Gate, str]] = [
     (("billing_ui",), "billing_ui"),
 ]
 
+#: Profile patches in apply order, as (gate, patch_dir): ``templates/profiles/patches/{patch_dir}/{profile}.yml``.
+PROFILE_PATCH_ORDER: List[Tuple[Gate, str]] = [
+    (("billing",),     "billing"),
+    (("constraints",), "constraints"),
+    (("prm",),         "prm"),
+    (("collections",), "collections"),
+    (MFG_REBATES_GATE, "mfg_rebates"),
+]
 
 #: Layout template tiers in apply order (last writer wins), as (tier, gate).
 #: Shared by the assembler and writeback.

@@ -127,7 +127,7 @@ top-level order; step sequence is inside the group. [Repo]
 
 Step names above omit the common prefix `Calculatenetunitanditemnettotalpricesafter`.
 
-Snapshot only. Discover: `python scripts/expression_sets/describe_expression_set.py --target-org <sf_alias> --developer-name <name> --params`
+Snapshot only. Discover: `python3 skills/expression-sets/scripts/describe_expression_set.py --target-org <sf_alias> --developer-name <name> --params`
 
 ## Verify
 Simulate with the discount tags populated; waterfall shows the manual step. Check

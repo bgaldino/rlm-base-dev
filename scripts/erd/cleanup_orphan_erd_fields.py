@@ -47,10 +47,14 @@ reliably. This utility supports two safety modes:
                 And note the ceiling on this whole approach: absence is never
                 positive evidence of removal, only a failure to contradict it.
                 A feature neither org enables looks removed in both, however
-                many orgs you add. Positive evidence is the release diff
-                (present in the N-1 snapshot, absent in N) or the platform's
-                schema definitions. Have one of those before --aggressive --apply;
-                treat org absence as a candidate filter, not a verdict.
+                many orgs you add. The release diff has the same ceiling: it
+                also lists fields whose feature the target build had off.
+                Positive evidence is the platform's schema definitions, or a diff
+                removal confirmed as a retirement (the test is in
+                skills/schema-validation/references/release-refresh.md). Have one
+                of those for EVERY listed field before --aggressive --apply,
+                which has no field selector and removes them all; treat org
+                absence as a candidate filter, not a verdict.
 
 Usage:
     # Show candidates without modifying anything
@@ -74,8 +78,8 @@ Usage:
 
     # NB: the 2026-08-15 264 pass used two orgs, which are BOTH Enterprise.
     # Its orphan verdicts therefore rest on a pair that could not disagree about a
-    # shape-gated field. Nothing was deleted on that basis — the 8 retirements came
-    # from the 262->264 release diff and the rest were kept and classified —
+    # shape-gated field. Nothing was deleted on that basis — the 8 fields removed
+    # were in the release diff, since confirmed as retired, and the rest were kept and classified —
     # but do not cite that pass as a model for --aggressive --apply.
 
     # Include custom (__c) fields in the comparison — only when intentionally
@@ -383,8 +387,9 @@ def main():
     parser.add_argument("--safe-only", action="store_true",
                         help="Only act on pdf_artifact orphans (empty description)")
     parser.add_argument("--aggressive", action="store_true",
-                        help="Act on all orphan types. Requires --orgs with 2+ distinct "
-                             "aliases; confirm removal against the release diff or the platform schema definitions "
+                        help="Act on all orphan types: --apply removes every orphan listed. Requires --orgs with 2+ distinct "
+                             "aliases; confirm each removal against the platform schema definitions, or as a retirement by "
+                             "the test in skills/schema-validation/references/release-refresh.md, "
                              "before --apply, since absence is not proof.")
     # --apply and --dry-run are explicitly mutually exclusive. Earlier
     # revisions left both as bare flags, so a user who passed
@@ -435,8 +440,9 @@ def main():
                 "release with COMPLEMENTARY shapes (e.g. an ent org plus a pde org) — "
                 "orphans are unioned across orgs, so two orgs of the same shape cannot "
                 "disagree about a shape-gated field and corroborate nothing. Absence "
-                "across orgs is still only a candidate filter: confirm removal against "
-                "the release diff or the platform schema definitions before --apply."
+                "across orgs is still only a candidate filter, and --apply removes every orphan listed: confirm each against "
+                "the platform schema definitions, or as a retirement by the test in "
+                "skills/schema-validation/references/release-refresh.md, before --apply."
             )
 
     if not args.apply:

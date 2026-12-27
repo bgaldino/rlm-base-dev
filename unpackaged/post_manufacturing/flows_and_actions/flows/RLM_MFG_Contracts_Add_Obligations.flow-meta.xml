@@ -2,7 +2,81 @@
 <Flow xmlns="http://soap.sforce.com/2006/04/metadata">
     <apiVersion>68.0</apiVersion>
     <areMetricsLoggedToDataCloud>false</areMetricsLoggedToDataCloud>
+    <assignments>
+        <description>Terminal fault sink. This flow runs after save on the contract being created, so an unhandled fault would undo the contract itself because one of its default obligations or copied fields could not be saved. Every earlier element sends its fault to the next element, so one failure does not stop the others. Nothing durable is written and no user is told: to find a failure, look for a contract with a source quote and fewer than five obligations, or one without the quote&apos;s name.</description>
+        <name>Absorb_Obligation_Fault</name>
+        <label>Absorb Obligation Fault</label>
+        <locationX>0</locationX>
+        <locationY>0</locationY>
+        <assignmentItems>
+            <assignToReference>obligationFaultMessage</assignToReference>
+            <operator>Assign</operator>
+            <value>
+                <elementReference>$Flow.FaultMessage</elementReference>
+            </value>
+        </assignmentItems>
+    </assignments>
     <environments>Default</environments>
+    <formulas>
+        <description>The account&apos;s value, or the contract&apos;s own where the account has none.</description>
+        <name>ContractBillingCity</name>
+        <dataType>String</dataType>
+        <expression>BLANKVALUE({!$Record.Account.BillingCity}, {!$Record.BillingCity})</expression>
+    </formulas>
+    <formulas>
+        <description>The account&apos;s value, or the contract&apos;s own where the account has none.</description>
+        <name>ContractBillingCountry</name>
+        <dataType>String</dataType>
+        <expression>BLANKVALUE({!$Record.Account.BillingCountry}, {!$Record.BillingCountry})</expression>
+    </formulas>
+    <formulas>
+        <description>The account&apos;s value, or the contract&apos;s own where the account has none.</description>
+        <name>ContractBillingPostalCode</name>
+        <dataType>String</dataType>
+        <expression>BLANKVALUE({!$Record.Account.BillingPostalCode}, {!$Record.BillingPostalCode})</expression>
+    </formulas>
+    <formulas>
+        <description>The account&apos;s value, or the contract&apos;s own where the account has none.</description>
+        <name>ContractBillingState</name>
+        <dataType>String</dataType>
+        <expression>BLANKVALUE({!$Record.Account.BillingState}, {!$Record.BillingState})</expression>
+    </formulas>
+    <formulas>
+        <description>The account&apos;s value, or the contract&apos;s own where the account has none.</description>
+        <name>ContractBillingStreet</name>
+        <dataType>String</dataType>
+        <expression>BLANKVALUE({!$Record.Account.BillingStreet}, {!$Record.BillingStreet})</expression>
+    </formulas>
+    <formulas>
+        <description>The account&apos;s value, or the contract&apos;s own where the account has none.</description>
+        <name>ContractShippingCity</name>
+        <dataType>String</dataType>
+        <expression>BLANKVALUE({!$Record.Account.ShippingCity}, {!$Record.ShippingCity})</expression>
+    </formulas>
+    <formulas>
+        <description>The account&apos;s value, or the contract&apos;s own where the account has none.</description>
+        <name>ContractShippingCountry</name>
+        <dataType>String</dataType>
+        <expression>BLANKVALUE({!$Record.Account.ShippingCountry}, {!$Record.ShippingCountry})</expression>
+    </formulas>
+    <formulas>
+        <description>The account&apos;s value, or the contract&apos;s own where the account has none.</description>
+        <name>ContractShippingPostalCode</name>
+        <dataType>String</dataType>
+        <expression>BLANKVALUE({!$Record.Account.ShippingPostalCode}, {!$Record.ShippingPostalCode})</expression>
+    </formulas>
+    <formulas>
+        <description>The account&apos;s value, or the contract&apos;s own where the account has none.</description>
+        <name>ContractShippingState</name>
+        <dataType>String</dataType>
+        <expression>BLANKVALUE({!$Record.Account.ShippingState}, {!$Record.ShippingState})</expression>
+    </formulas>
+    <formulas>
+        <description>The account&apos;s value, or the contract&apos;s own where the account has none.</description>
+        <name>ContractShippingStreet</name>
+        <dataType>String</dataType>
+        <expression>BLANKVALUE({!$Record.Account.ShippingStreet}, {!$Record.ShippingStreet})</expression>
+    </formulas>
     <interviewLabel>Contracts - Add Obligations {!$Flow.CurrentDateTime}</interviewLabel>
     <label>RLM MFG - Contracts Add Obligations</label>
     <processMetadataValues>
@@ -25,13 +99,16 @@
     </processMetadataValues>
     <processType>AutoLaunchedFlow</processType>
     <recordCreates>
-        <name>Copy_1_of_Product_Conformance</name>
-        <label>Regulatory Compliance and SDS Obligation</label>
+        <name>Regulatory_Compliance_Obligation</name>
+        <label>Regulatory Compliance Obligation</label>
         <locationX>0</locationX>
         <locationY>0</locationY>
         <connector>
-            <targetReference>Copy_2_of_Regulatory_Compliance_and_SDS_Obligation</targetReference>
+            <targetReference>Safe_Handling_and_Use_Obligation</targetReference>
         </connector>
+        <faultConnector>
+            <targetReference>Safe_Handling_and_Use_Obligation</targetReference>
+        </faultConnector>
         <inputAssignments>
             <field>AssigneeUserId</field>
             <value>
@@ -41,13 +118,13 @@
         <inputAssignments>
             <field>Description</field>
             <value>
-                <stringValue>Badger Chemicals commits to producing and transporting the chemical in full compliance with all relevant health, safety, and environmental laws ($\text{e.g., TSCA, REACH}$), and provides the current Safety Data Sheet (SDS) to the buyer upon shipment.</stringValue>
+                <stringValue>Badger will produce and deliver the products in this contract in compliance with the laws and standards that apply to them.</stringValue>
             </value>
         </inputAssignments>
         <inputAssignments>
             <field>Name</field>
             <value>
-                <stringValue>Regulatory Compliance and SDS Obligation</stringValue>
+                <stringValue>Regulatory Compliance Obligation</stringValue>
             </value>
         </inputAssignments>
         <inputAssignments>
@@ -78,13 +155,16 @@
         <storeOutputAutomatically>true</storeOutputAutomatically>
     </recordCreates>
     <recordCreates>
-        <name>Copy_2_of_Regulatory_Compliance_and_SDS_Obligation</name>
-        <label>Safety, Handling, and Compliance Obligation</label>
+        <name>Safe_Handling_and_Use_Obligation</name>
+        <label>Safe Handling and Use Obligation</label>
         <locationX>0</locationX>
         <locationY>0</locationY>
         <connector>
-            <targetReference>Copy_2_of_Safety_Handling_and_Compliance</targetReference>
+            <targetReference>Payment_and_Acceptance_Obligation</targetReference>
         </connector>
+        <faultConnector>
+            <targetReference>Payment_and_Acceptance_Obligation</targetReference>
+        </faultConnector>
         <inputAssignments>
             <field>AssigneeUserId</field>
             <value>
@@ -94,13 +174,13 @@
         <inputAssignments>
             <field>Description</field>
             <value>
-                <stringValue>The Customer commits to handle, store, and use the Products in a manner that strictly complies with all applicable laws, regulations, permits, and, critically, the Manufacturer&apos;s Safety Data Sheet (SDS).</stringValue>
+                <stringValue>The customer will handle, store and use the products in this contract in compliance with the laws, regulations and permits that apply, and according to the documentation supplied with them.</stringValue>
             </value>
         </inputAssignments>
         <inputAssignments>
             <field>Name</field>
             <value>
-                <stringValue>Safety, Handling, and Compliance Obligation</stringValue>
+                <stringValue>Safe Handling and Use Obligation</stringValue>
             </value>
         </inputAssignments>
         <inputAssignments>
@@ -131,10 +211,13 @@
         <storeOutputAutomatically>true</storeOutputAutomatically>
     </recordCreates>
     <recordCreates>
-        <name>Copy_2_of_Safety_Handling_and_Compliance</name>
+        <name>Payment_and_Acceptance_Obligation</name>
         <label>Payment and Acceptance Obligation</label>
         <locationX>0</locationX>
         <locationY>0</locationY>
+        <faultConnector>
+            <targetReference>Absorb_Obligation_Fault</targetReference>
+        </faultConnector>
         <inputAssignments>
             <field>AssigneeUserId</field>
             <value>
@@ -144,13 +227,13 @@
         <inputAssignments>
             <field>Description</field>
             <value>
-                <stringValue>The Customer commits to pay the manufacturer the full agreed-upon price for the Products, in the currency and according to the payment terms specified in the contract. The Customer is also obligated to accept delivery of conforming goods.</stringValue>
+                <stringValue>The customer will pay the full agreed price for the products in this contract, in the currency and on the payment terms that the contract specifies, and will accept delivery of products that conform to it.</stringValue>
             </value>
         </inputAssignments>
         <inputAssignments>
             <field>Name</field>
             <value>
-                <stringValue>Payment and Acceptance</stringValue>
+                <stringValue>Payment and Acceptance Obligation</stringValue>
             </value>
         </inputAssignments>
         <inputAssignments>
@@ -181,13 +264,16 @@
         <storeOutputAutomatically>true</storeOutputAutomatically>
     </recordCreates>
     <recordCreates>
-        <name>Product_Conformance</name>
+        <name>Product_Conformance_Obligation</name>
         <label>Product Conformance Obligation</label>
         <locationX>0</locationX>
         <locationY>0</locationY>
         <connector>
-            <targetReference>Copy_1_of_Product_Conformance</targetReference>
+            <targetReference>Regulatory_Compliance_Obligation</targetReference>
         </connector>
+        <faultConnector>
+            <targetReference>Regulatory_Compliance_Obligation</targetReference>
+        </faultConnector>
         <inputAssignments>
             <field>AssigneeUserId</field>
             <value>
@@ -197,13 +283,13 @@
         <inputAssignments>
             <field>Description</field>
             <value>
-                <stringValue>Badger Chemicals commits to ensuring every batch of the chemical product strictly meets the agreed-upon technical specifications as verified and documented by a Certificate of Analysis (CoA) provided with each shipment.</stringValue>
+                <stringValue>Badger will ensure that the products in this contract meet the agreed specifications.</stringValue>
             </value>
         </inputAssignments>
         <inputAssignments>
             <field>Name</field>
             <value>
-                <stringValue>Product Conformance Commitment</stringValue>
+                <stringValue>Product Conformance Obligation</stringValue>
             </value>
         </inputAssignments>
         <inputAssignments>
@@ -234,13 +320,16 @@
         <storeOutputAutomatically>true</storeOutputAutomatically>
     </recordCreates>
     <recordCreates>
-        <name>Service_Availability_Commitment</name>
-        <label>Delivery Date Obligation</label>
+        <name>On_Time_Delivery_Obligation</name>
+        <label>On-Time Delivery Obligation</label>
         <locationX>0</locationX>
         <locationY>0</locationY>
         <connector>
-            <targetReference>Product_Conformance</targetReference>
+            <targetReference>Product_Conformance_Obligation</targetReference>
         </connector>
+        <faultConnector>
+            <targetReference>Product_Conformance_Obligation</targetReference>
+        </faultConnector>
         <inputAssignments>
             <field>AssigneeUserId</field>
             <value>
@@ -250,13 +339,13 @@
         <inputAssignments>
             <field>Description</field>
             <value>
-                <stringValue>Badger Chemicals will ensure 95% on-time delivery of the products in this contract..</stringValue>
+                <stringValue>Badger will ensure 95% on-time delivery of the products in this contract.</stringValue>
             </value>
         </inputAssignments>
         <inputAssignments>
             <field>Name</field>
             <value>
-                <stringValue>Delivery Date Comittment</stringValue>
+                <stringValue>On-Time Delivery Obligation</stringValue>
             </value>
         </inputAssignments>
         <inputAssignments>
@@ -287,42 +376,45 @@
         <storeOutputAutomatically>true</storeOutputAutomatically>
     </recordCreates>
     <recordUpdates>
-        <description>Update a number of fields on the contract</description>
+        <description>Gives the contract the quote&apos;s name and the billing and shipping address of its own account. Each address field comes from a formula, which keeps what the contract has where the account has no value.</description>
         <name>Update_Contract_Fields</name>
         <label>Update Contract Fields</label>
         <locationX>0</locationX>
         <locationY>0</locationY>
         <connector>
-            <targetReference>Service_Availability_Commitment</targetReference>
+            <targetReference>On_Time_Delivery_Obligation</targetReference>
         </connector>
+        <faultConnector>
+            <targetReference>On_Time_Delivery_Obligation</targetReference>
+        </faultConnector>
         <inputAssignments>
             <field>BillingCity</field>
             <value>
-                <elementReference>$Record.Account.BillingCity</elementReference>
+                <elementReference>ContractBillingCity</elementReference>
             </value>
         </inputAssignments>
         <inputAssignments>
             <field>BillingCountry</field>
             <value>
-                <elementReference>$Record.SourceQuote.QuoteAccount.BillingCountry</elementReference>
+                <elementReference>ContractBillingCountry</elementReference>
+            </value>
+        </inputAssignments>
+        <inputAssignments>
+            <field>BillingPostalCode</field>
+            <value>
+                <elementReference>ContractBillingPostalCode</elementReference>
             </value>
         </inputAssignments>
         <inputAssignments>
             <field>BillingState</field>
             <value>
-                <elementReference>$Record.Account.BillingState</elementReference>
+                <elementReference>ContractBillingState</elementReference>
             </value>
         </inputAssignments>
         <inputAssignments>
             <field>BillingStreet</field>
             <value>
-                <elementReference>$Record.Account.BillingStreet</elementReference>
-            </value>
-        </inputAssignments>
-        <inputAssignments>
-            <field>ContractTerm</field>
-            <value>
-                <numberValue>12.0</numberValue>
+                <elementReference>ContractBillingStreet</elementReference>
             </value>
         </inputAssignments>
         <inputAssignments>
@@ -334,25 +426,31 @@
         <inputAssignments>
             <field>ShippingCity</field>
             <value>
-                <elementReference>$Record.SourceQuote.QuoteAccount.ShippingCity</elementReference>
+                <elementReference>ContractShippingCity</elementReference>
             </value>
         </inputAssignments>
         <inputAssignments>
             <field>ShippingCountry</field>
             <value>
-                <elementReference>$Record.SourceQuote.QuoteAccount.ShippingCountry</elementReference>
+                <elementReference>ContractShippingCountry</elementReference>
+            </value>
+        </inputAssignments>
+        <inputAssignments>
+            <field>ShippingPostalCode</field>
+            <value>
+                <elementReference>ContractShippingPostalCode</elementReference>
             </value>
         </inputAssignments>
         <inputAssignments>
             <field>ShippingState</field>
             <value>
-                <elementReference>$Record.SourceQuote.QuoteAccount.ShippingState</elementReference>
+                <elementReference>ContractShippingState</elementReference>
             </value>
         </inputAssignments>
         <inputAssignments>
             <field>ShippingStreet</field>
             <value>
-                <elementReference>$Record.SourceQuote.QuoteAccount.ShippingStreet</elementReference>
+                <elementReference>ContractShippingStreet</elementReference>
             </value>
         </inputAssignments>
         <inputReference>$Record</inputReference>
@@ -376,4 +474,12 @@
         <triggerType>RecordAfterSave</triggerType>
     </start>
     <status>Active</status>
+    <variables>
+        <description>Holds the fault message of the last obligation, so the fault is handled and the contract is still created. Deliberately not an output and not saved anywhere.</description>
+        <name>obligationFaultMessage</name>
+        <dataType>String</dataType>
+        <isCollection>false</isCollection>
+        <isInput>false</isInput>
+        <isOutput>false</isOutput>
+    </variables>
 </Flow>

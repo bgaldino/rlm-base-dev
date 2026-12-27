@@ -19,13 +19,14 @@ alwaysApply: false
 
 ## Operation Selection
 - **Upsert**: the default — works for direct fields AND relationship-traversal externalIds on the **5.6.4+ floor** (Bugs 3/5 fixed)
-- **Insert + deleteOldData: true**: NOT required for traversal externalIds on 5.6.4+ (that was the pre-5.6.4 workaround). Existing plans still carrying it migrate under the gated `sfdmu-v5-optimization` initiative, not ad hoc.
+- **Insert + deleteOldData: true**: NOT required for traversal externalIds on 5.6.4+ (that was the pre-5.6.4 workaround). No shipped plan carries it any more.
 - **Update**: Modifying existing records only
 - **Readonly**: Reference objects loaded by another plan
 - Never change Upsert → Insert+deleteOldData without a concrete current reason (Bugs 1/2/3/5 are fixed on 5.6.4+ — not valid reasons) and explicit user approval
 
-## v5 Bugs — one live on the 5.6.4 floor
+## v5 Bugs — two live on the 5.6.4 floor
 - Bug 4 (LIVE): a `$$` lookup reference column fails when it's self-referential or its parts aren't the parent's `externalId` — use a simple single-field reference, or key the parent on exactly those parts (non-destructive; `scripts/ai/check_sfdmu_layering.py` flags it)
+- Upstream #1218 (LIVE, 5.8.0): a parent whose composite key has only relationship fields stops the load with `Didn't understand relationship` when its child lacks one of them — key the parent on a unique direct field; keep the operation (`scripts/ai/check_sfdmu_layering.py` flags it)
 - Bugs 1/2/3/5: FIXED at/below 5.6.4 (the floor). Do not apply their old Insert+deleteOldData/direct-field workarounds — Upsert matches on relationship traversals.
 
 ## Object Ordering

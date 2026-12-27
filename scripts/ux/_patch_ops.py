@@ -317,13 +317,15 @@ def refresh_insert_action(patch: Patch, page: PagePair) -> Optional[Patch]:
     org_items: Dict[str, ET.Element] = {item_value(item): item for item in items}
     if anchor and vlist is not None and anchor not in org_items:
         # The org dropped the anchor: re-anchor after the nearest action before
-        # the first inserted one that the patch does not own.
+        # the first inserted one that the patch does not own. One of the template's
+        # own comes first: another patch's can be missing in a build, or added later.
         values = [item_value(item) for item in items]
         first = min(i for i, v in enumerate(values) if v in names)
         preceding = [v for v in values[:first] if v and v not in names]
         if not preceding:
             return patch  # nothing to anchor to; diff reports the drift
-        patch = {**patch, "after": preceding[-1]}
+        own = set(_all_values(page.base_root, "actionNames"))
+        patch = {**patch, "after": ([v for v in preceding if v in own] or preceding)[-1]}
     refreshed = []
     for action in actions:
         name = _action_name(action)
@@ -648,6 +650,20 @@ def _apply_add_component(root: ET.Element, patch: Patch, logger) -> None:
     logger.warning(f"add_component: region '{region_name}' not found")
 
 
+def _property(ci: ET.Element, name: str) -> Optional[str]:
+    return next((child_text(prop, "value") for prop in findall_elem(ci, "componentInstanceProperties")
+                 if child_text(prop, "name") == name), None)
+
+
+def _more_than_a_patch_holds(ci: ET.Element) -> bool:
+    """The org gave the component something an add_component patch has no place
+    for, such as a visibility rule: refreshing the patch would lose it."""
+    plain = {"componentInstanceProperties", "componentName", "identifier"}
+    return any(
+        local_tag(el) not in plain or find_elem(el, "valueList") is not None for el in ci
+    )
+
+
 def _reverse_add_component(root, patch, template_root, logger) -> str:
     identifier = _patch_identifier(patch)
     if not identifier:
@@ -659,6 +675,19 @@ def _reverse_add_component(root, patch, template_root, logger) -> str:
             continue
         item = next((i for i in findall_elem(region, "itemInstances") if _component_item(i, identifier)), None)
         if item is not None:
+            if _more_than_a_patch_holds(find_elem(item, "componentInstance")):
+                logger.error(f"    {identifier} has a visibility rule or a list property, which its patch cannot hold")
+                return FAILED
+            items = findall_elem(region, "itemInstances")
+            for key, offset in (("before_identifier", -1), ("after_identifier", 1)):  # as _apply_add_component
+                anchor = next((i for i in items if patch.get(key) and _component_item(i, patch[key])), None)
+                if anchor is not None:
+                    if items.index(item) != items.index(anchor) + offset:
+                        logger.error(f"    {identifier} is no longer right {key.split('_')[0]} {patch[key]}: replace {key} "
+                                     "in its patch, or move it back in the org")
+                        region.remove(item)  # or it would stand between two others, and they would be reported too
+                        return FAILED
+                    break
             region.remove(item)
             removed = True
             break
@@ -672,14 +701,19 @@ def _reverse_add_component(root, patch, template_root, logger) -> str:
     if copies(root) > copies(template_root):
         return FAILED
     # Not found by identifier: an extra component of the patch's type means the
-    # org renamed it rather than removed it.
+    # org renamed it rather than removed it. A tab or a field section is
+    # recognized by the facet it shows: the page has others, of the org's own or
+    # of patches not reversed yet.
     if not removed:
+        shows = {k: v for k, v in (patch.get("properties") or {}).items() if k in ("body", "columns") and v}
+
         def of_type(tree):
             if tree is None:
                 return 0
             return sum(
                 1 for ci in tree.iter(f"{SF_NS_TAG}componentInstance")
                 if child_text(ci, "componentName") == patch.get("component")
+                and all(_property(ci, k) == v for k, v in shows.items())
             )
         if of_type(root) > of_type(template_root):
             return FAILED
@@ -688,7 +722,7 @@ def _reverse_add_component(root, patch, template_root, logger) -> str:
 
 def _refresh_add_component(patch: Patch, page: PagePair) -> Optional[Patch]:
     """Drop the patch if the component is gone; otherwise carry the org's
-    property values, when they are all plain name/value pairs the patch can hold."""
+    plain name/value properties."""
     identifier = _patch_identifier(patch)
     ci = next(
         (ci for ci in page.org_root.iter(f"{SF_NS_TAG}componentInstance")
@@ -700,12 +734,92 @@ def _refresh_add_component(patch: Patch, page: PagePair) -> Optional[Patch]:
     org_props = {}
     for prop in findall_elem(ci, "componentInstanceProperties"):
         if find_elem(prop, "valueList") is not None:
-            return patch  # structured property: not representable in the patch
+            continue  # an add_component_property patch holds it, or _reverse_add_component had failed
         org_props[child_text(prop, "name")] = child_text(prop, "value") or ""
     old_props = {k: "" if v is None else str(v) for k, v in patch.get("properties", {}).items()}
     if org_props == old_props:
         return patch
     return {**patch, "properties": org_props}
+
+
+# ---------------------------------------------------------------------------
+# add_component_property
+# ---------------------------------------------------------------------------
+
+
+def _component(root: Optional[ET.Element], patch: Patch) -> Optional[ET.Element]:
+    """The page's component an add_component_property patch names; None if absent."""
+    return next((ci for ci in (root.iter(f"{SF_NS_TAG}componentInstance") if root is not None else ())
+                 if child_text(ci, "identifier") == patch.get("component_identifier")), None)
+
+
+def _component_property(ci: Optional[ET.Element], patch: Patch) -> Optional[ET.Element]:
+    return next((prop for prop in (findall_elem(ci, "componentInstanceProperties") if ci is not None else ())
+                 if child_text(prop, "name") == patch.get("property")), None)
+
+
+def _apply_add_component_property(root: ET.Element, patch: Patch, logger) -> None:
+    """Give a component a list property it does not have, in name order: an org returns them so, and an
+    unchanged one then shows no drift. The patch owns the whole property: one the component already has
+    is left alone, with a warning unless it is the same."""
+    if not all(patch.get(key) for key in ("component_identifier", "property", "values")):
+        raise UxError(f"add_component_property patch missing 'component_identifier', 'property' or 'values': {patch}")
+    if not isinstance(patch["values"], list):  # a dash left out: each letter would become a value
+        raise UxError(f"add_component_property patch needs a list of 'values': {patch}")
+    ci = _component(root, patch)
+    if ci is None:
+        logger.warning(f"add_component_property: component '{patch['component_identifier']}' not found")
+        return
+    existing = _component_property(ci, patch)
+    if existing is not None:
+        vlist = find_elem(existing, "valueList")
+        if vlist is None or list_values(vlist) != patch["values"]:
+            logger.warning(f"add_component_property: '{patch['component_identifier']}' already has '{patch['property']}'")
+        return
+    prop = make_elem("componentInstanceProperties")
+    sub_elem(prop, "name", patch["property"])
+    vlist = sub_elem(prop, "valueList")
+    for value in patch["values"]:
+        vlist.append(make_value_item(value))
+    names = [child_text(p, "name") or "" for p in findall_elem(ci, "componentInstanceProperties")]
+    ci.insert(next((i for i, name in enumerate(names) if name > patch["property"]), len(names)), prop)
+
+
+def _reverse_add_component_property(root, patch, template_root, logger) -> str:
+    """Take the property off, whatever its values: _refresh_add_component_property keeps the org's. One
+    the template has itself stays: the patch did not add it. It FAILS where the org's property cannot go
+    back into the patch, or its component was renamed; a deleted component is ABSENT."""
+    ci, own = _component(root, patch), _component(template_root, patch)
+    if ci is None:
+        if own is None:
+            return ABSENT
+        name = child_text(own, "componentName")
+        left, had = (sum(child_text(c, "componentName") == name for c in tree.iter(f"{SF_NS_TAG}componentInstance"))
+                     for tree in (root, template_root))
+        return ABSENT if left < had else FAILED
+    if _component_property(own, patch) is not None:
+        return ABSENT
+    prop = _component_property(ci, patch)
+    if prop is None:
+        return ABSENT
+    vlist = find_elem(prop, "valueList")
+    if vlist is None or any(len(item) != 1 for item in value_items(vlist)):
+        return FAILED  # a single value, or a value with a visibility rule
+    ci.remove(prop)
+    return REMOVED
+
+
+def _refresh_add_component_property(patch: Patch, page: PagePair) -> Optional[Patch]:
+    """Carry the org's values; drop the patch when the org has no such property, or an empty one. A
+    property the template has itself is the template's to change, so the patch stays as it is."""
+    if _component_property(_component(page.base_root, patch), patch) is not None:
+        return patch
+    prop = _component_property(_component(page.org_root, patch), patch)
+    vlist = find_elem(prop, "valueList") if prop is not None else None
+    values = list_values(vlist) if vlist is not None else []
+    if not values:
+        return None
+    return patch if values == patch["values"] else {**patch, "values": values}
 
 
 # ---------------------------------------------------------------------------
@@ -727,7 +841,16 @@ def _apply_insert_after_xml(root: ET.Element, patch: Patch, logger) -> None:
     ET.indent(root, space="    ")
     text = ET.tostring(root, encoding="unicode")
     if anchor not in text:
-        logger.warning(f"insert_after_xml anchor not found: {anchor!r}")
+        fragment = list(parse_fragment(xml_fragment))
+        if any(local_tag(el) != "flexiPageRegions" for el in fragment):
+            logger.warning(f"insert_after_xml anchor not found: {anchor!r}")
+            return
+        # A page finds a region by its name, wherever it is in the file. The
+        # template can lose the region an anchor names when an org without this
+        # patch's feature is written back.
+        logger.warning(f"insert_after_xml: regions added after the last one, give the patch a new anchor; it has {anchor!r}")
+        at = list(root).index(findall_elem(root, "flexiPageRegions")[-1]) + 1
+        root[at:at] = fragment
         return
     idx = text.index(anchor) + len(anchor)
     new_root = ET.fromstring(text[:idx] + "\n" + xml_fragment + text[idx:])
@@ -760,7 +883,8 @@ def _item_kind(item: ET.Element) -> Optional[tuple]:
     for kind, key in (("componentInstance", "componentName"), ("fieldInstance", "fieldItem")):
         el = find_elem(item, kind)
         if el is not None:
-            return (kind, child_text(el, key))
+            # A page has many related lists: which one it is, is part of the kind.
+            return (kind, child_text(el, key), _property(el, "relatedListApiName"))
     return None
 
 
@@ -768,6 +892,60 @@ def _item_kinds(root: Optional[ET.Element]) -> Counter:
     if root is None:
         return Counter()
     return Counter(_item_kind(item) for item in root.iter(f"{SF_NS_TAG}itemInstances"))
+
+
+def _patch_fragment(patch: Patch) -> List[ET.Element]:
+    try:
+        return list(parse_fragment(patch.get("xml") or ""))
+    except ET.ParseError:
+        return []
+
+
+def _item_names(items: Iterable[ET.Element]) -> Set[str]:
+    """Identifiers of page items, and the field (``Record.X``) of those that are fields."""
+    items = list(items)
+    return {i for item in items for i in _identifiers(item)} | {_field_item(item) for item in items} - {None, ""}
+
+
+def _patch_items(patch: Patch) -> Set[str]:
+    """``_item_names`` of what a patch adds."""
+    if patch.get("type") == "add_component":
+        return {_patch_identifier(patch)} - {None, ""}
+    if patch.get("type") == "add_facet_field":
+        return {f"Record.{field}" for field in patch.get("fields", [])}
+    if patch.get("type") == "insert_after_xml":
+        return _item_names(item for el in _patch_fragment(patch) for item in el.iter(f"{SF_NS_TAG}itemInstances"))
+    return set()
+
+
+def _region_names(root: ET.Element) -> Set[str]:
+    return {child_text(r, "name") for r in findall_elem(root, "flexiPageRegions")} - {None, ""}
+
+
+def _patch_regions(patch: Patch) -> Set[str]:
+    """Names of the regions a patch adds."""
+    if patch.get("type") != "insert_after_xml":
+        return set()
+    return {child_text(el, "name") for el in _patch_fragment(patch) if local_tag(el) == "flexiPageRegions"} - {None, ""}
+
+
+def put_into_patch(root: ET.Element, patch: Patch, others: Iterable[Patch], template_root: ET.Element) -> Set[str]:
+    """What the org put into a region ``patch`` adds that cannot be written back:
+    identifiers from the template or from another patch, which would become part
+    of this patch's feature, and new regions (those of a tab set or a field
+    section), which would stay in the template with nothing that shows them."""
+    regions = _patch_regions(patch)
+    if not regions:
+        return set()
+    others = list(others)
+    elsewhere = _page_identifiers(template_root)
+    for other in others:
+        elsewhere |= _patch_items(other)
+    own = [r for r in findall_elem(root, "flexiPageRegions") if child_text(r, "name") in regions]
+    inside = _item_names(item for region in own for item in findall_elem(region, "itemInstances"))
+    known = regions | _region_names(template_root) | {name for other in others for name in _patch_regions(other)}
+    shown = {value.text for region in own for value in region.iter(f"{SF_NS_TAG}value")}
+    return ((inside & elsewhere) - _patch_items(patch)) | (shown & (_region_names(root) - known))
 
 
 def _region_count(root: Optional[ET.Element], region: ET.Element) -> int:
@@ -875,8 +1053,8 @@ def _reverse_insert_after_xml(root, patch, template_root, logger) -> str:
             removed_any = True
         elif _survives(root, template_root, others):
             return FAILED  # moved elsewhere unchanged
-        elif not parents and t_parents:
-            return FAILED  # anchor renamed or gone: the element cannot be checked
+        elif not parents and t_parents and not _component_gone(root, template_root, t_parents):
+            return FAILED  # anchor renamed: the element cannot be checked
         elif tagged(parents) > tagged(t_parents):
             return FAILED  # edited in place beside the anchor
 
@@ -899,6 +1077,15 @@ def _anchor_parents(root: ET.Element, anchor: str) -> Optional[List[ET.Element]]
         parent for parent in root.iter()
         if any(local_tag(c) == anchor_tag and (c.text or "").strip() == anchor_text for c in parent)
     ]
+
+
+def _component_gone(root: ET.Element, template_root: ET.Element, parents: List[ET.Element]) -> bool:
+    """True when the org removed the components ``parents``, not only renamed them: the page has fewer of
+    their kind than the template. What a patch put into them went with them."""
+    items = [i for i in template_root.iter(f"{SF_NS_TAG}itemInstances") if any(c in parents for c in i)]
+    org_counts, t_counts = _item_kinds(root), _item_kinds(template_root)
+    kinds = {_item_kind(i) for i in items}
+    return len(items) == len(parents) and None not in kinds and all(org_counts[k] < t_counts[k] for k in kinds)
 
 
 def _remove_siblings(parents: List[ET.Element], fragment_elements: List[ET.Element]) -> bool:
@@ -997,7 +1184,43 @@ def _same_xml_fragment(a: str, b: str) -> bool:
         return a.strip() == b.strip()
 
 
+def _region_texts(text: str) -> Dict[str, str]:
+    """Each region of an ``indented_text`` page, by name."""
+    found = {}
+    for block in re.findall(r"^    <flexiPageRegions>\n.*?^    </flexiPageRegions>\n", text, re.M | re.S):
+        name = child_text(findall_elem(parse_fragment(block), "flexiPageRegions")[0], "name")
+        if name:
+            found[name] = block
+    return found
+
+
+def _refresh_inserted_regions(patch: Patch, names: List[str], page: PagePair) -> Optional[Patch]:
+    """The patch with its regions as the org has them, looked up by name as the
+    reversal does, so it does not matter what the org has around them."""
+    org, base = _region_texts(page.org_text), _region_texts(page.base_text)
+    kept = [name for name in names if name in org]
+    if not kept:
+        return None
+    new = dict(patch)
+    xml = "".join(org[name] for name in kept)
+    if not _same_xml_fragment(xml, patch["xml"]):
+        new["xml"] = xml
+    if patch.get("anchor", "") not in page.org_text:
+        # The org removed what the regions came after: put them after the
+        # nearest region before them that the template has.
+        before = list(org)[:list(org).index(kept[0])]
+        previous = next((name for name in reversed(before) if name in base), None)
+        if previous is not None:
+            block = base[previous]
+            new["anchor"] = block[block.rindex(f"<name>{previous}</name>"):].rstrip("\n")
+    return new
+
+
 def _refresh_insert_after_xml(patch: Patch, page: PagePair) -> Optional[Patch]:
+    fragment = _patch_fragment(patch)
+    names = [child_text(el, "name") for el in fragment if local_tag(el) == "flexiPageRegions"]
+    if names and all(names) and len(names) == len(fragment):
+        return _refresh_inserted_regions(patch, names, page)
     new_xml = extract_insert_after_xml(page.base_text, page.org_text, patch)
     if new_xml is None:
         return None  # inserted content absent in the org
@@ -1035,6 +1258,11 @@ FLEXIPAGE_OPS: Dict[str, PatchOp] = {
     "add_component": PatchOp(
         _apply_add_component, _reverse_add_component,
         lambda p: f"add component: {p.get('component', '?')}", _refresh_add_component,
+    ),
+    "add_component_property": PatchOp(
+        _apply_add_component_property, _reverse_add_component_property,
+        lambda p: f"add property {p.get('property', '?')} to {p.get('component_identifier', '?')}",
+        _refresh_add_component_property,
     ),
     "insert_after_xml": PatchOp(
         _apply_insert_after_xml, _reverse_insert_after_xml,

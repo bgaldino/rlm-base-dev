@@ -129,7 +129,7 @@ for `CalculationMatrixVersion` do not apply to it [inferred; no row write to a d
 | RLM_PRM_DISTI_Pricing_Procedure | `GetDistributorProgramDiscount` (seq 5) > `LookupDistributorProgramDiscount` (seq 2) | Distributor program discount into transient distributor discount var |
 | RLM_PRM_DISTI_Pricing_Procedure | `GetPartnerProgramDiscount` (seq 7) > `LookupPartnerProgramDiscount` (seq 2) | Partner program discount (`PartnerDiscountPercent`) |
 
-Snapshot only. Discover: `python scripts/expression_sets/describe_expression_set.py --target-org <sf_alias> --developer-name <name> --params`
+Snapshot only. Discover: `python3 skills/expression-sets/scripts/describe_expression_set.py --target-org <sf_alias> --developer-name <name> --params`
 
 ## Verify
 Simulate with the input tags set (e.g. partner account); inspect the output variable

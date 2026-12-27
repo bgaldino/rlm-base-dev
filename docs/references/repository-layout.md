@@ -28,16 +28,16 @@ rlm-base-dev/
 │   ├── flexipages/             # See docs/features/dynamic-ux-assembly.md
 │   │   ├── base/               # Base flexipages, including RLM_Order_Record_Page (moved from force-app)
 │   │   ├── standalone/         # One canonical version per page, one feature dir per page
-│   │   │   ├── quantumbit/     # The QuantumBit Account page
 │   │   │   ├── billing/        # Billing + usage/rating object pages (assembled when billing=true)
-│   │   │   └── ...             # billing_ui, collections, constraints, payments, prm_pricing
+│   │   │   └── ...             # billing_ui, collections, constraints, mfg_core, payments, prm_pricing
 │   │   └── patches/            # YAML semantic patch files per feature (additive component changes)
 │   ├── layouts/
 │   │   ├── base/               # Base layouts (moved from force-app)
 │   │   ├── billing/            # Billing-specific layouts
 │   │   └── constraints/        # OrderItem + QuoteLineItem overrides
 │   ├── applications/           # RLM_Revenue_Cloud variants (base, quantumbit, tso) + standalones
-│   │   └── patches/            # Feature-conditional actionOverride patches (billing, rates)
+│   │   ├── conditional/        # Apps that a flag adds (billing, billing_ui, collections, mfg_rebates)
+│   │   └── patches/            # Feature-conditional app patches: page overrides, tabs, and the Badger header color
 │   ├── appMenus/
 │   │   └── base/               # AppSwitcher snapshot (reference only; not assembled/deployed — order applied via reorder_app_launcher)
 │   ├── objects/                # Object-level UX bindings + compact layouts + list views
@@ -46,34 +46,42 @@ rlm-base-dev/
 │   │   └── collections/        # Collections feature
 │   └── profiles/
 │       ├── base/               # Canonical profiles: Admin, RLM Sales Representative, RLM Custom Partner Community User
-│       └── patches/            # Feature-specific profile patches (billing, constraints, prm)
+│       └── patches/            # Feature-specific profile patches (billing, collections, constraints, mfg_rebates, prm)
 ├── unpackaged/                 # Conditional metadata (deployed based on flags)
 │   ├── pre/                    # Pre-deployment metadata
 │   │   ├── 5_decisiontables/   # Decision tables (structural edits to active ones: deactivate_changed_decision_tables)
 │   │   └── 6_fields/           # Custom fields core context plans map before the first procedure deploy
 │   ├── post_agent_access/      # Revenue Cloud agent tool access permission sets (prepare_agents step 11)
+│   ├── post_analytics_settings/ # The Data Pipelines setting (analytics flag)
 │   ├── post_approvals/         # Approvals metadata
-│   ├── post_badger/            # Badger theme and logos, the manufacturing brand (no build step deploys it yet)
+│   ├── post_badger/            # Badger theme and logos, the manufacturing demo brand (badger flag)
 │   ├── post_billing/           # Billing metadata (objects, flows, settings, quickActions)
-│   ├── post_billing_email_template_settings/ # Selects the Default Invoice Email Template (prepare_billing step 12)
+│   ├── post_billing_email_template_settings/ # Selects the Default Invoice Email Template (prepare_billing step 15)
 │   ├── post_billing_id_settings/ # Billing settings with org-specific record IDs (XPath transforms)
 │   ├── post_billing_template_settings/ # Re-enable invoice toggles (preview/document template auto-creation, cycle step 3)
 │   ├── post_billing_ui/        # Billing UI components, controllers, actions, and permissions
-│   ├── post_brand_placeholders/ # Grey logos for a build with no brand (quantumbit off)
+│   ├── post_brand_placeholders/ # Grey logos for a build with no brand (quantumbit and badger off)
 │   ├── post_build_support/     # What the build itself uses: build stamp type, readiness controller, bulk refresh flow (every build)
 │   ├── post_commerce/          # Commerce metadata
 │   ├── post_constraints/       # Constraints metadata
 │   ├── post_docgen/            # Document Generation metadata
 │   ├── post_guidedselling/     # Guided Selling metadata
+│   ├── post_guidedselling_access/ # Guided Selling for sellers: public group, sharing rules, permission set (guidedselling flag)
 │   ├── post_integrations/      # Mock integrations: credentials, DRO integration providers
-│   ├── post_mfg_images/        # Product images the manufacturing data names (no build step deploys it yet)
+│   ├── post_manufacturing/     # Manufacturing flows and quick actions (mfg_core flag); core_assets and tso_perms: no build step deploys them
+│   ├── post_manufacturing_aaf/ # Manufacturing account forecasting: fields, permission set, dimension, forecast set (mfg_aaf flag)
+│   ├── post_manufacturing_core/ # Manufacturing fields, Apex, permission set and group (mfg_core flag)
+│   ├── post_manufacturing_docgen/ # Manufacturing document templates: sales proposal and price contract (mfg_docgen flag)
+│   ├── post_manufacturing_guidedselling/ # Manufacturing guided selling questions, scripts and product fields (mfg_guidedselling flag)
+│   ├── post_manufacturing_rebates/ # Rebate calculation job and field mappings (mfg_rebates flag)
+│   ├── post_manufacturing_settings/ # Manufacturing, Sales Agreement and Rebate settings, deployed first (mfg_core flag)
+│   ├── post_mfg_images/        # Product images the manufacturing data names (mfg flag)
 │   ├── post_payments/          # Payments webhook site (prepare_payments)
 │   ├── post_prm/               # Partner Relationship Management metadata
 │   ├── post_procedureplans/    # Procedure Plans metadata + RevenueManagement.settings
 │   ├── post_promotions_settings/ # Unified Promotions settings (on-demand prepare_promotions)
 │   ├── post_qb_images/         # Product images the qb data names (prepare_product_data, qb flag)
 │   ├── post_quantumbit/        # QuantumBit theme, brand images and demo-only metadata (quantumbit flag)
-│   ├── post_quantumbit_analytics/ # The brand's CRM Analytics setting (quantumbit and analytics flags)
 │   ├── post_tso/               # TSO-specific metadata
 │   ├── post_ux/                # Assembled UX output (git-tracked); regenerated by assemble_and_deploy_ux — do not edit directly
 │   └── post_utils/             # Optional demo and admin tools (flag utils)
@@ -144,7 +152,7 @@ rlm-base-dev/
 │   ├── bash/                   # Bash scripts
 │   ├── sync_appmenu_from_user.py  # Retrieve running user's App Launcher order into templates/appMenus/base/ (no deploy)
 │   ├── post_process_extraction.py # Add $$ composite key columns after SFDMU extract
-│   ├── expand_currency_pricing_data.py # Regenerate per-currency qb-pricing rows
+│   ├── expand_currency_pricing_data.py # Regenerate per-currency pricing rows (qb, q3, mfg)
 │   ├── expand_currency_rates_data.py   # Regenerate per-currency qb-rates rows
 │   ├── build_quote_to_asset.py    # Build a backdated Quote -> Order -> Asset chain for usage rating
 │   ├── qb_usage.py                # Audit / report / orchestrate the usage-rating pipeline

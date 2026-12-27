@@ -2,16 +2,21 @@
 
 from __future__ import annotations
 
+import importlib.util
 import json
+import os
 import re
+import signal
 import subprocess
 import sys
+import time
 from pathlib import Path
-from threading import Event
+from threading import Event, Timer
 
 import pytest
 
 from scripts.build_harness.harness.execution import (
+    INTERRUPT_GRACE_SECONDS,
     ORG_PROBE_TIMEOUT_SECONDS,
     make_run_id,
     probe_org,
@@ -80,6 +85,161 @@ def test_run_command_stream_honors_stop_event(tmp_path) -> None:
     assert result["exit_code"] != 0
 
 
+@pytest.fixture
+def sigint():
+    """Interrupts work as in a terminal, also when pytest was started with SIGINT ignored (``&`` in a script)."""
+    previous = signal.signal(signal.SIGINT, signal.default_int_handler)
+    yield
+    signal.signal(signal.SIGINT, previous)
+
+
+def _interrupt_once_ready(line: str) -> None:
+    if line == "ready":
+        raise KeyboardInterrupt
+
+
+def test_an_interrupt_waits_for_the_command_to_clean_up(tmp_path, monkeypatch, sigint) -> None:
+    """Ctrl-C reaches the command too: the harness must not leave, or signal it again, while it restores files."""
+    monkeypatch.setattr("scripts.build_harness.harness.execution.OUTPUT_ERROR_GRACE_SECONDS", 0.2)
+    marker = tmp_path / "restored"
+    script = f"import time; print('ready', flush=True); time.sleep(1); open({str(marker)!r}, 'w').close()"
+    with pytest.raises(KeyboardInterrupt):
+        run_command_stream([sys.executable, "-c", script], cwd=tmp_path, on_line=_interrupt_once_ready)
+    assert marker.exists()
+
+
+def test_a_second_interrupt_does_not_cut_the_wait_short(tmp_path, sigint) -> None:
+    marker = tmp_path / "restored"
+    script = f"import time; print('ready', flush=True); time.sleep(1.5); open({str(marker)!r}, 'w').close()"
+    second = Timer(0.5, signal.raise_signal, [signal.SIGINT])
+
+    def interrupt(line: str) -> None:
+        if line == "ready":
+            second.start()
+            raise KeyboardInterrupt
+
+    with pytest.raises(KeyboardInterrupt):
+        run_command_stream([sys.executable, "-c", script], cwd=tmp_path, on_line=interrupt)
+    assert not second.is_alive()
+    assert marker.exists()
+
+
+def test_an_output_error_stops_the_command_before_the_harness_leaves(tmp_path, sigint) -> None:
+    """A closed terminal fails the harness's own print, and nothing has told the command to stop."""
+    marker = tmp_path / "restored"
+    script = (
+        "import signal, time\n"
+        "signal.signal(signal.SIGINT, signal.default_int_handler)\n"
+        "try:\n    print('ready', flush=True); time.sleep(60)\n"
+        f"except KeyboardInterrupt:\n    time.sleep(0.5); open({str(marker)!r}, 'w').close()\n"
+    )
+
+    def closed(line: str) -> None:
+        raise OSError(5, "Input/output error")
+
+    started = time.monotonic()
+    with pytest.raises(OSError):
+        run_command_stream([sys.executable, "-c", script], cwd=tmp_path, on_line=closed)
+    assert marker.exists()
+    assert time.monotonic() - started < 15, "the command was told only after a full grace period"
+
+
+def test_a_closing_terminal_interrupts_the_command_only_once(tmp_path, sigint) -> None:
+    """The print fails first; the wrapper script's interrupt to harness and command comes just after."""
+    marker = tmp_path / "restored"
+    pid_file = tmp_path / "pid"
+    script = (
+        "import os, signal, time\n"
+        "signal.signal(signal.SIGINT, signal.default_int_handler)\n"
+        f"open({str(pid_file)!r}, 'w').write(str(os.getpid()))\n"
+        "try:\n    print('ready', flush=True); time.sleep(60)\n"
+        f"finally:\n    time.sleep(3); open({str(marker)!r}, 'w').close()\n"
+    )
+
+    def interrupt_both() -> None:
+        os.kill(int(pid_file.read_text(encoding="utf-8")), signal.SIGINT)
+        signal.raise_signal(signal.SIGINT)
+
+    def closed(line: str) -> None:
+        Timer(0.3, interrupt_both).start()
+        raise OSError(5, "Input/output error")
+
+    with pytest.raises(OSError):
+        run_command_stream([sys.executable, "-c", script], cwd=tmp_path, on_line=closed)
+    assert marker.exists(), "a second interrupt cut the command's cleanup short"
+
+
+def test_an_interrupt_that_reached_only_the_harness_is_passed_on(tmp_path) -> None:
+    """``kill -INT <harness pid>``: nothing told the command, which holds a token it must take out."""
+    plan = tmp_path / "export.json"
+    plan.write_text("clean", encoding="utf-8")
+    command = (
+        "import signal, time\n"
+        "signal.signal(signal.SIGINT, signal.default_int_handler)\n"
+        f"open({str(plan)!r}, 'w').write('token')\n"
+        "print('ready', flush=True)\n"
+        f"try:\n    time.sleep(60)\nfinally:\n    time.sleep(0.3); open({str(plan)!r}, 'w').write('clean')\n"
+    )
+    harness = (
+        "import signal, sys\nfrom pathlib import Path\n"
+        "from scripts.build_harness.harness import execution\n"
+        "signal.signal(signal.SIGINT, signal.default_int_handler)\n"
+        "execution.INTERRUPT_GRACE_SECONDS = 2.0\n"
+        f"execution.run_command_stream([sys.executable, '-c', {command!r}], cwd=Path('.'),\n"
+        "                             on_line=lambda line: print(line, flush=True))\n"
+    )
+    process = subprocess.Popen([sys.executable, "-c", harness], cwd=Path(__file__).resolve().parents[2],
+                               stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    assert process.stdout is not None
+    assert process.stdout.readline() == "ready\n"
+    assert plan.read_text(encoding="utf-8") == "token"
+    process.send_signal(signal.SIGINT)
+    _, errors = process.communicate(timeout=30)
+    assert "KeyboardInterrupt" in errors
+    assert plan.read_text(encoding="utf-8") == "clean"
+
+
+def test_an_interrupted_command_that_does_not_stop_is_killed(tmp_path, monkeypatch) -> None:
+    """Killed, not terminated: a command that ignores every signal it can must not outlast the harness."""
+    monkeypatch.setattr("scripts.build_harness.harness.execution.INTERRUPT_GRACE_SECONDS", 0.2)
+    marker = tmp_path / "outlasted"
+    script = (
+        "import signal, time\n"
+        "signal.signal(signal.SIGINT, signal.SIG_IGN); signal.signal(signal.SIGTERM, signal.SIG_IGN)\n"
+        f"print('ready', flush=True); time.sleep(5); open({str(marker)!r}, 'w').close()\n"
+    )
+    with pytest.raises(KeyboardInterrupt):
+        run_command_stream([sys.executable, "-c", script], cwd=tmp_path, on_line=_interrupt_once_ready)
+    assert not marker.exists()
+
+
+def test_repeated_interrupts_do_not_postpone_the_kill(tmp_path, monkeypatch, sigint) -> None:
+    monkeypatch.setattr("scripts.build_harness.harness.execution.INTERRUPT_GRACE_SECONDS", 1.0)
+    script = (
+        "import signal, time\n"
+        "signal.signal(signal.SIGINT, signal.SIG_IGN)\n"
+        "print('ready', flush=True); time.sleep(20)\n"
+    )
+    repeats = [Timer(0.4 * n, signal.raise_signal, [signal.SIGINT]) for n in range(1, 4)]
+
+    def interrupt(line: str) -> None:
+        for timer in repeats:
+            timer.start()
+        raise KeyboardInterrupt
+
+    started = time.monotonic()
+    with pytest.raises(KeyboardInterrupt):
+        run_command_stream([sys.executable, "-c", script], cwd=tmp_path, on_line=interrupt)
+    elapsed = time.monotonic() - started
+    assert not any(timer.is_alive() for timer in repeats)
+    assert elapsed < 2.6, f"killed only after {elapsed:.1f}s"
+
+
+def test_the_grace_period_is_the_documented_one() -> None:
+    """Long enough for a data load to restore its plan, short enough to wait for. The guide says 30."""
+    assert INTERRUPT_GRACE_SECONDS == 30
+
+
 def test_run_command_can_suppress_stdout(tmp_path, capsys) -> None:
     log_path = tmp_path / "scenario.log"
     run_command(
@@ -91,6 +251,143 @@ def test_run_command_can_suppress_stdout(tmp_path, capsys) -> None:
     captured = capsys.readouterr()
     assert "hidden-line" not in captured.out
     assert "hidden-line" in log_path.read_text(encoding="utf-8")
+
+
+# An invented value, as long as a generated one. The rows are as `cci org info` prints them (CumulusCI 4.11.0).
+_PASSWORD = "Inv3nted#Value!42abc"
+_BOLD, _RESET = "\x1b[1m", "\x1b[0m"
+_ORG_TABLE = f"""\
+  Org: demo
+ ────────────────────────────────────────────────────────────────────────────
+  {_BOLD}org_type{_RESET}               Enterprise Edition
+  {_BOLD}password{_RESET}               {_PASSWORD}
+  {_BOLD}scratch{_RESET}                True
+  {_BOLD}set_password{_RESET}           True
+  {_BOLD}username{_RESET}               test-demo@example.com
+
+Org expires on Mon Jan 25 21:19:37 2027
+"""
+
+
+def _pieces_in(text: str, value: str = _PASSWORD, size: int = 5) -> list[str]:
+    """Every run of ``size`` characters of the value that the text holds: a folded value is not whole."""
+    return [value[i : i + size] for i in range(len(value) - size + 1) if value[i : i + size] in text]
+
+
+def _script(tmp_path: Path, code: str) -> list[str]:
+    """A command that runs the code from a file: the log also holds the command, which must not hold the value."""
+    path = tmp_path / "command.py"
+    path.write_text(f"import sys\nsys.stdout.reconfigure(encoding='utf-8')\n{code}\n", encoding="utf-8")
+    return [sys.executable, str(path)]
+
+
+def test_the_log_never_holds_the_org_password(tmp_path, capsys) -> None:
+    log_path = tmp_path / "scenario.log"
+    result = run_command(tmp_path, _script(tmp_path, f"print({_ORG_TABLE!r})"), log_path)
+    output = log_path.read_text(encoding="utf-8").split("\n", 2)[2]  # After the line that names the command.
+    assert output == _ORG_TABLE.replace(_PASSWORD, "<redacted>") + "\n"
+    assert not _pieces_in(capsys.readouterr().out)
+    assert not _pieces_in("\n".join(result["tail"]))
+
+
+def test_a_failure_signature_never_holds_the_org_password(tmp_path) -> None:
+    """The signature is the last line when no line names an error, and it goes into the run's JSON files."""
+    row = _ORG_TABLE.splitlines()[3]
+    result = run_command(tmp_path, _script(tmp_path, f"print({row!r}); sys.exit(1)"), tmp_path / "log")
+    assert result["failure_signature"].endswith("<redacted>")
+
+
+def test_a_password_written_in_two_parts_is_redacted(tmp_path) -> None:
+    row = _ORG_TABLE.splitlines()[3]
+    code = (
+        "import time\n"
+        f"sys.stdout.write({row[:-9]!r}); sys.stdout.flush(); time.sleep(0.3)\n"
+        f"sys.stdout.write({row[-9:]!r})\n"  # No newline at the end either.
+    )
+    lines: list[str] = []
+    run_command_stream(_script(tmp_path, code), cwd=tmp_path, on_line=lines.append)
+    assert lines == [row.replace(_PASSWORD, "<redacted>")]
+
+
+@pytest.mark.parametrize(
+    "rows",
+    [
+        # 44 columns: the value goes on in the next row.
+        [f"  {_BOLD}password{_RESET}       Inv3nted#Value!42ab  ", "                       c                    "],
+        # 30 columns: so does the name's escape code.
+        [f"  {_BOLD}password\x1b   Inv3nted#Val  ", "  [0m           ue!42abc      "],
+        # 24 columns: so does the name, and the value takes three rows.
+        [f"  {_BOLD}passwo   Inv3nted  ", f"  rd{_RESET}       #Value!4  ", "              2abc      "],
+    ],
+    ids=["value", "escape-code", "name"],
+)
+def test_a_password_folded_by_a_narrow_terminal_is_redacted(tmp_path, rows) -> None:
+    before = f"  {_BOLD}org_type{_RESET}   Edition  "
+    after = [f"  {_BOLD}scratch{_RESET}   True  ", "             folded  ", "", "    indented output"]
+    text = "\n".join([before, *rows, *after])
+    lines: list[str] = []
+    run_command_stream(_script(tmp_path, f"print({text!r})"), cwd=tmp_path, on_line=lines.append)
+    assert len(lines) == 1 + len(rows) + len(after)
+    assert lines[0] == before
+    assert lines[-len(after):] == after, "the redaction went on past the password's rows"
+    folded = "".join(line.strip() for line in lines[1:-len(after)])
+    assert folded.count("<redacted>") == len(rows)
+    assert not any(piece in folded for piece in ("Inv3", "#Val", "ue!4", "2abc", "c "))
+
+
+def test_the_redaction_ends_with_the_table(tmp_path) -> None:
+    """The password as the last row, and the name without its bold code."""
+    for name in (f"{_BOLD}password{_RESET}", "password"):
+        text = f"  {name}    {_PASSWORD}  \n        \nOrg expires on Mon Jan 25\n    next line"
+        lines: list[str] = []
+        run_command_stream(_script(tmp_path, f"print({text!r})"), cwd=tmp_path, on_line=lines.append)
+        assert lines == [f"  {name}    <redacted>", "        ", "Org expires on Mon Jan 25", "    next line"]
+
+
+def test_a_long_line_does_not_hold_up_the_build(tmp_path) -> None:
+    """A pattern that backtracks over one long indented word would take minutes here."""
+    lines: list[str] = []
+    started = time.monotonic()
+    run_command_stream(_script(tmp_path, "print('  ' + 'a' * 300_000)"), cwd=tmp_path, on_line=lines.append)
+    assert len(lines[0]) == 300_002
+    assert time.monotonic() - started < 10
+
+
+@pytest.mark.skipif(importlib.util.find_spec("cumulusci") is None, reason="needs CumulusCI, for its own table")
+@pytest.mark.parametrize("columns", [200, 80, 44, 40, 30, 24])
+def test_the_table_cumulusci_prints_is_redacted(tmp_path, monkeypatch, columns) -> None:
+    """The rows above are copies; this one fails when CumulusCI changes how it prints the table."""
+    monkeypatch.setenv("COLUMNS", str(columns))
+    code = (
+        "import click\nfrom rich.console import Console\nfrom cumulusci.cli.ui import CliTable\n"
+        f"pairs = [('org_type', 'Edition'), ('password', {_PASSWORD!r}), ('scratch', 'True')]\n"
+        "rows = [[click.style(key, bold=True), value] for key, value in pairs]\n"
+        "Console().print(CliTable([['Org: demo', '']] + rows))\n"
+    )
+    log_path = tmp_path / "scenario.log"
+    result = run_command(tmp_path, _script(tmp_path, code), log_path, emit_output=False)
+    text = log_path.read_text(encoding="utf-8").split("\n", 2)[2]
+    assert result["exit_code"] == 0, text
+    assert "<redacted>" in text
+    assert not _pieces_in(text, size=4)
+    assert "Edition" in text and "True" in text
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        f"  {_BOLD}set_password{_RESET}            True      ",
+        "    Generating scratch org user password with command: sf org   ",
+        "    password. Avoid sharing or logging this output as it        ",
+        "    Running task: set_scratch_org_password",
+        f"  {_BOLD}package{_RESET}   demo",
+    ],
+)
+def test_other_lines_that_name_a_password_are_kept(tmp_path, line) -> None:
+    lines: list[str] = []
+    text = f"{line}\n    next line"
+    run_command_stream(_script(tmp_path, f"print({text!r})"), cwd=tmp_path, on_line=lines.append)
+    assert lines == [line, "    next line"]
 
 
 def _fake_sf(monkeypatch, *, stdout="", returncode=0, stderr="", raises=None, list_payload=None, query=None):

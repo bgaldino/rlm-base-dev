@@ -658,12 +658,11 @@ def main():
 
     if unknown:
         # Reported, not failed. A name CumulusCI does not know is usually a doc on
-        # this branch describing a flow that lives on another one — `prepare_mfg_data`
-        # and `prepare_manufacturing` are documented here and defined in the mfg
-        # series — so failing would force deleting accurate docs or keeping an
-        # allowlist that rots. Printing them by name is what matters: a *renamed*
-        # root subflow shows up in this list instead of taking its citations out of
-        # the audit in silence, which was the actual hole.
+        # this branch describing a flow that lives on another one, so failing would
+        # force deleting accurate docs or keeping an allowlist that rots. Printing
+        # them by name is what matters: a *renamed* root subflow shows
+        # up in this list instead of taking its citations out of the audit in
+        # silence, which was the actual hole.
         print(f"  [note] {sum(len(v) for v in unknown.values())} citation(s) name "
               f"{len(unknown)} thing(s) CumulusCI does not know — not audited:")
         for name, where in sorted(unknown.items()):

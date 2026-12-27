@@ -54,7 +54,7 @@ Activation results measured through `cml_tool.py push` on a bundle with one rela
   [LineItem]`. [M2]
 
 The picklist-default behaviour measured on the same org is in
-[Adding attributes to an existing product](../../product-catalog-modeling/references/attributes-and-classifications.md#adding-attributes-to-an-existing-product).
+[Adding attributes to an existing product](../../product-catalog-loading/references/editing-in-an-org.md#adding-attributes-to-an-existing-product).
 
 ## Rules and what they do
 
@@ -83,6 +83,43 @@ The picklist-default behaviour measured on the same org is in
 - Two-pass pipeline (configure, price, configure) is the workaround when a rule reads a stale
   price. [M]
 - Update-nodes on a picklist attribute needs the `AttributePicklistValue` id. [M]
+- A picklist attribute is compared by the option's `Value`, not its Name, Code or DisplayValue. An option whose Value the
+  model's list does not name fails with `Value '…' is not in domain [...]`, and none of the rules on it run
+  [Measured: 2026-12-25, 264, scratch].
+
+## Owned assets and numbering
+
+Measured on `RLM_MFG_GeneratorSet`, whose [differences from its source](../../../datasets/constraints/README.md#where-the-model-differs-from-its-source)
+come from these [Measured: 2026-12-26, 264, scratch]:
+
+- **A relation from `Asset` to a type with required parts can block every configuration on the account.**
+  The owned item loads without its parts, so its `[1]` relations fail ("Component Number for … need to be
+  between 1 and 1"), even when the rule that uses the relation is off. `closeRelation`, `readOnly` and
+  `disableCardinalityConstraint` did not help. Relate to a component that every owned item has once,
+  needs no parts and carries the attribute you count, with `closeRelation = true`. `validate_cml` warns on
+  this shape.
+- A second type for the owned items is no way out: a product maps to one type in a model, and a type
+  without an association does not activate.
+- **An upper bound on an `Asset` relation refuses the accounts that own more.** With `[0..10]` and eleven
+  owned: "Have 11 components, can't have more than 10 components in Port …". Leave the bound off;
+  `validate_cml` warns on one.
+- A cancelled asset (`CurrentQuantity` 0) is not counted.
+- **`distinct(<relation>.<attribute>)` checks numbers but does not choose them.** With three or more
+  children and no numbers sent, there was no solution. `split`, a default value, `peelable`, `strategy` and
+  `domainComputation` did not help. One `constraint` that joins `<relation>.count(<attribute>==1) <= 1` for each
+  number with `&&` was solved, up to nine children.
+- **On `RLM_MFG_GeneratorSet`, a `GeneratorSet` line of quantity 2 failed Place with "Cannot have a fractional quantity"**,
+  although two lines of quantity 1 solved. Constraint Instance Quantity (`enableConstraintInstanceQtyAccess`, which
+  `post_constraints` deploys) was on. `SwitchgearBay` carried `@(split = true)` and `GeneratorSet` did not; with the
+  annotation on `GeneratorSet`, quantity 2, 3 and 8 place as one line per unit. With `split = false` stated, a line of
+  quantity 2 was refused as before, and two generator lines of quantity 1 on one quote had no solution. With the model's earlier text, which found no solution, the line was saved
+  with a Warning instead.
+- **On that model, raising the quantity of an owned `GeneratorSet` line on an amendment is refused** with "Something went
+  wrong while running configuration rules.Child already has a parent." (`PARENT_EXIST`). Of the three texts tried
+  (`split = true`, `split = false`, no annotation), none allowed both that raise and a line of quantity above 1: without
+  the annotation the raise solves but the quantity-2 line is refused. Add the generator as a new line instead; a second
+  line and a change of voltage on the owned line solve.
+- Each failed `constraint` shows its own message: nine rules with one text showed it nine times. Join them.
 
 ## Dates
 

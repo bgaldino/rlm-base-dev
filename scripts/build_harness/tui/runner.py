@@ -115,7 +115,12 @@ def run_build(config: BuildConfig, stop_event: Event, emit: EventSink) -> int:
 
     all_default_flags = load_default_flags(base_cci)
     effective_flags = compose_flags(all_default_flags, config.flag_overrides)
-    prepare_steps = load_prepare_steps(base_cci)
+    try:
+        prepare_steps = load_prepare_steps(base_cci)
+    except ValueError as exc:
+        emit(RunEvent(kind=RunEventKind.RUN_FAILED, payload={"message": f"Configuration error: {exc}"}))
+        # 20 = harness configuration error, as in harness.py.
+        return 20
     total_steps = len(prepare_steps)
 
     emit(RunEvent(kind=RunEventKind.RUN_STARTED, payload={"total_steps": total_steps}))

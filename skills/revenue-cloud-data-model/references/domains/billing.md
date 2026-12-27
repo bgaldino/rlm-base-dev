@@ -161,5 +161,5 @@ Two custom-type schedules with one key made one invoice:
 
 ## SFDMU Data Plans
 
-- `qb-billing` — 13 distinct objects (16 entries) across 3 passes (draft upsert → activate treatment items → activate treatments/policies). Upstream: `qb-pcm`
+- `qb-billing` — 13 distinct objects (18 entries) across 4 passes (draft upsert → activate treatment items → set each treatment's policy → set each policy's default treatment). Upstream: `qb-pcm`
 - `qb-tax` — 7 distinct objects (9 entries) across 2 passes. Upstream: `qb-pcm`, metadata (tax adapter)

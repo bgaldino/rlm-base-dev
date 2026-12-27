@@ -16,9 +16,9 @@ of the planner), review in three steps:
 
 ## The verification ledger
 
-Keep a verification ledger with [`scripts/ledger.py`](../scripts/ledger.py); its `--help`
-has the commands. Run it from the plan's folder, by its full path in the Foundations clone
-(`skills/implementation-planning/scripts/ledger.py`); for a private plan that folder
+Keep a verification ledger with [`ledger.py`](../scripts/ledger.py); its `--help`
+has the commands. Run it from the plan's folder, by its full path
+(`python3 "<skill_dir>/scripts/ledger.py"`); for a private plan that folder
 is in the pack's repo, since the ledger copies the plan's rows.
 - **Freeze the plan at approval.** Copy it to `plan-as-approved.md` and commit the copy;
   `init --plan` reads that copy, as do the converter's plan-anchor tests. `plan.md` then

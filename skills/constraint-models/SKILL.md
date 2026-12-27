@@ -54,12 +54,10 @@ models are Expression Sets with `UsageType=Constraint`).
 7. **Do not activate overlapping models.** The shipped QB build uses Bundle for
    software and Server2 for hardware. Discover the org's active models before
    changing versions; unrelated model families can be active together.
-8. **Runtime users must be able to see the model's `ExpressionSet` record.** On a cold
-   solver (every template-spun org, since the cache is keyed by org; also any org whose models were activated by an
-   `IsActive` update), the first configuration-rules run redeploys the models as the running user, who needs Read on those rows; the
-   sharing rule `ExpressionSet.RLM_Constraint_Models_Read` in `post_constraints` gives it to all internal users.
-   Without it, every non-admin fails with "Something went wrong while running configuration rules" until an
-   admin runs the rules once. [Detail](references/bundle-records-and-layout.md#a-cold-solver-and-the-running-user).
+8. **Runtime users must be able to see the model's `ExpressionSet` record.** On a cold solver, as in every
+   template-spun org, the first rules run redeploys the models as the running user. Without the sharing rule in
+   `post_constraints`, every non-admin fails with "Something went wrong while running configuration rules" until
+   an admin runs the rules once. [Which orgs, and the rule](references/bundle-records-and-layout.md#a-cold-solver-and-the-running-user).
 
 ## DO NOT
 
@@ -165,7 +163,7 @@ Rules that target quote groups, ramp groups and ramp segments: [ramp-groups.md](
 | [`tooling.md`](references/tooling.md) | You want to check model size, push a model, or scaffold a test classification, products and model from a spec (`scripts/constraint_models/cml_tool.py`). |
 | [`ramp-groups.md`](references/ramp-groups.md) | A group-ramp quote must obey a constraint model. |
 | [`quantities-from-attributes.md`](references/quantities-from-attributes.md) | A model must set component quantities from answers on the bundle (per unit, per N rounded up, zero unless chosen, chained derivations), with `@(split = false)`, `maxRelationSize`, rounding, `parent()`, exclusions, cross-line `Quote` checks, amendments, `Info` messages and headless testing. Read it before writing `ceil()`, `/` or `^` in CML. |
-| [`measured-cml-behavior.md`](references/measured-cml-behavior.md) | A rule, quantity, declaration or Place/gate behavior surprises you on 264: decimal quantities, hide/exclude effects, `productField` FLS, one-active-model, `maxRelationSize` clamping, date and message traps. |
+| [`measured-cml-behavior.md`](references/measured-cml-behavior.md) | A rule, quantity, declaration or Place/gate behavior surprises you on 264: decimal quantities, hide/exclude effects, `productField` FLS, one-active-model, `maxRelationSize` clamping, relations to owned assets, numbering children, date and message traps. |
 | [`tables-and-domains.md`](references/tables-and-domains.md) | A model uses `SalesforceTable` or `domainComputation`: a table that loaded no rows, snapshot and cycle rules, engine-user permissions. |
 | [`configurator-ui-and-flows.md`](references/configurator-ui-and-flows.md) | Messages, configurator flow properties, the Dynamic Addition Flow, or the default Browse and Add modal behave unexpectedly. |
 | [`cml-examples.md`](references/cml-examples.md) | You know what a model must do and want the nearest 264 dev-guide example (rules, annotations, core and business examples), or you need a configuration code derived from the selected components. |
@@ -227,14 +225,14 @@ Before calling a constraint-model change done:
    then diff against the expected set (`ReferenceObjectId` or product code, tag, tag type). A shipped plan
    (`datasets/constraints/`) holds a `Type` row per product and a `Port` row per bundle-member relation (cart-level types have none);
    a model from `cml_tool.py scaffold`
-   holds `Type` rows only, so do not expect `Port` rows there.
+   holds `Port` rows only for spec `components`.
 7. **Exercise the configuration rules.** This is what proves the runtime model was
    rebuilt — nothing above distinguishes a deployed model from a stored one. It does
    **not** require the UI: POST the Product Configurator `configure` action with
    `executeConfigurationRules: true` against a quote line that uses the model. To prove a specific change, make it
    observable (for example a `message(true, "<marker>", "warning")` rule) and look for it in the response
-   `messages`. Read the response **and** `RevenueTransactionErrorLog`: a configuration the rules reject can still return
-   `success: true`, with its message only in the error log.
+   `messages`. Read the response and `RevenueTransactionErrorLog`, or for Place Quote `RunAndAllowErrors` the
+   line's `ValidationResult`: rejections can return `success: true`.
    [What each result looks like](references/import-and-deploy.md#proving-the-runtime-model);
    [full recipe](../../datasets/constraints/README.md#runtime-verification).
 
@@ -242,12 +240,12 @@ Before calling a constraint-model change done:
 
 Checks 1 and 2 are offline; checks 3 to 7 read the org. Together they are the read-back for these writes:
 
-- **Import into a model** (`import_cml`, `cml_tool.py push`, `prepare_constraints` steps 7-8). Wait for:
+- **Import into a model** (`import_cml`, `cml_tool.py push`, `prepare_constraints` steps 7-8, 12-13). Wait for:
   none (synchronous). Run the `ConstraintModel` read
   [above](#read-the-deployed-model-back-out-of-an-org), save the output (`curl ... > $TMPDIR/deployed.cml`, without the
   `grep`, which only finds a marker) and `diff` it against the shipped
   `.ffxblob`. Equal text shows stored only, not that the model is running (check 7).
-- **Deactivate and activate** (`manage_expression_sets`, `prepare_constraints` steps 9-10). Wait for:
+- **Deactivate and activate** (`manage_expression_sets`, `prepare_constraints` steps 9-10, 14-15). Wait for:
   none documented. Query
   `SELECT ApiName, VersionNumber, IsActive, Rank FROM ExpressionSetVersion WHERE ExpressionSetId IN (SELECT Id FROM ExpressionSet WHERE ApiName = '<Model>')`
   with `--use-tooling-api` if refused, and expect the version you changed to be the one with

@@ -127,8 +127,8 @@ TAG_ITEM = (
 #   (wrap it, see below) [Measured: 2026-12-24, 264, scratch].
 
 # --- Operations done through SObject REST ---------------------------------- #
-# MappedContextDefinition on a ContextNodeMapping and IsTransient on a
-# ContextAttribute (Connect PATCH can't do these). Relationship-traversal
+# MappedContextDefinition on a ContextNodeMapping (the Connect POST that adds one
+# refuses the property) and IsTransient on a ContextAttribute. Relationship-traversal
 # hydration (ContextAttributeMapping + ContextAttrHydrationDetail) goes this way
 # too; the context-node-mappings PATCH also took both hops of an existing
 # two-hop mapping, with childDetails wrapped as

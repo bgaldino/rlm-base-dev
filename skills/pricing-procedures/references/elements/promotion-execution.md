@@ -94,7 +94,7 @@ Runtime errors [Platform behaviour, traced]: Advanced supports line scope only (
 
 None (no `PromotionExecution`, `GPMPromotionExecution` or `AdvancedPromotionExecution`
 step in the shipped procedures). Discover live:
-`python scripts/expression_sets/describe_expression_set.py --target-org <sf_alias> --developer-name <name> --params`
+`python3 skills/expression-sets/scripts/describe_expression_set.py --target-org <sf_alias> --developer-name <name> --params`
 
 ## Verify
 
@@ -105,7 +105,7 @@ output for the discount; confirm GPM promotion setup first (outside this skill).
 
 | Symptom / error | Cause | Fix |
 |---|---|---|
-| The whole pricing call fails with `SF-Pricing-00024` ("We couldn't retrieve the promotion details needed for pricing") | The org's promotions settings are off, or the step's rule library was created while they were off | Turn the settings on, then create a new library and its promotions: [setup order](../../../promotions/references/promotion-execution-and-side-panel.md#promotion-execution-step-path) [Measured: 2026-12-14, 264.15.3, ent-r1 harness build] |
+| The whole pricing call fails with `SF-Pricing-00024` ("We couldn't retrieve the promotion details needed for pricing") | The org's promotions settings are off, or the step's rule library was created while they were off | Turn the settings on, then create a new library and its promotions: [setup order](../../../promotions/references/promotion-execution-and-side-panel.md#promotion-execution-step-path) [Measured: 2026-12-14, 264.15.3, ent-r1 harness build]. One of these settings can stop a person from opening the product configurator: [read this first](../../../promotions/references/post-spin-runbook.md#open-the-configurator-again) |
 | Promotion not applied | Promotion not set up or not active in GPM | Verify in GPM (inferred) |
 | Propagation procedure misprices | Propagation plus `PromotionExecution` (or Advanced, Communications subtype) in one procedure | Do not combine [Help][Platform behaviour, traced] |
 | Save fails: the rule library "either doesn't exist, its context definition isn't the same…" | Rule library missing, on another context definition, or not a promotions library | Create the library on the procedure's context definition [Platform behaviour, traced] |

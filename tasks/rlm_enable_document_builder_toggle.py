@@ -16,7 +16,7 @@ except ImportError:
     BaseSalesforceTask = object  # type: ignore
     TaskOptionsError = Exception  # type: ignore
 
-from tasks.robot_utils import check_urllib3_for_robot
+from tasks.robot_utils import check_urllib3_for_robot, robot_results_dir
 
 # Relative to repo root (project_config.repo_root when running under CCI)
 DEFAULT_SUITE = "robot/rlm-base/tests/setup/enable_document_builder.robot"
@@ -32,7 +32,7 @@ class EnableDocumentBuilderToggle(BaseSalesforceTask):
             "required": False,
         },
         "outputdir": {
-            "description": "Directory for Robot output (log.html, report.html, output.xml).",
+            "description": "Parent directory for Robot output; each run gets its own <suite>_<timestamp> folder.",
             "required": False,
         },
     }
@@ -58,8 +58,7 @@ class EnableDocumentBuilderToggle(BaseSalesforceTask):
             raise FileNotFoundError(f"Robot suite not found: {suite_path}")
 
         outputdir = self.options.get("outputdir") or DEFAULT_OUTPUT_DIR
-        out_path = repo_root / outputdir
-        out_path.mkdir(parents=True, exist_ok=True)
+        out_path = robot_results_dir(repo_root / outputdir, suite_path)
 
         # Use same Python as CCI (e.g. pipx venv) so injected robot package is found
         cmd = [

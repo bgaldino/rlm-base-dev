@@ -1,0 +1,48 @@
+[
+  {
+    "name": "US Invoice Numbering Policy",
+    "description": "Applicable to all Invoices with Legal Entity US",
+    "effectiveFromDateTime": "2024-01-01",
+    "isActive": true,
+    "dateStampFormat": "MM-YYYY",
+    "sequenceMode": "Gapless",
+    "targetObject": "Invoice",
+    "sequencePattern": "INV-US-{Date}-{SequenceValue}",
+    "sequenceStartNumber": 1,
+    "incrementByNumber": 1,
+    "minimumSequenceNumberWidth": 6,
+    "timeZone": "America/Los_Angeles",
+    "selectionConditions": [
+      {
+        "conditionNumber": 1,
+        "filterField": "LegalEntityId",
+        "filterFieldType": "Reference",
+        "filterValue": "Default Legal Entity - US",
+        "operator": "Equals"
+      }
+    ]
+  },
+  {
+    "name": "US Credit Memo Numbering Policy",
+    "description": "Applies to all Credit Memos with Legal Entity US",
+    "effectiveFromDateTime": "2024-01-01",
+    "isActive": true,
+    "dateStampFormat": "MM-YYYY",
+    "sequenceMode": "Gapless",
+    "targetObject": "CreditMemo",
+    "sequencePattern": "CM-US-{Date}-{SequenceValue}",
+    "sequenceStartNumber": 1,
+    "incrementByNumber": 1,
+    "minimumSequenceNumberWidth": 6,
+    "timeZone": "America/Los_Angeles",
+    "selectionConditions": [
+      {
+        "conditionNumber": 1,
+        "filterField": "LegalEntityId",
+        "filterFieldType": "Reference",
+        "filterValue": "Default Legal Entity - US",
+        "operator": "Equals"
+      }
+    ]
+  }
+]

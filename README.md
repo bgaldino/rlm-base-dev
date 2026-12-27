@@ -128,7 +128,7 @@ the installer do not carry those, the plugin and a clone do.
 | Plan a build from a customer's quoting spreadsheet, price list or RFP before anything is built | [Implementation planning](skills/implementation-planning/SKILL.md) · [Overlay pack](skills/overlay-pack/SKILL.md) |
 | Understand Revenue Cloud objects and relationships | [Data model](skills/revenue-cloud-data-model/SKILL.md) |
 | Build integrations and work with Revenue Cloud APIs | [Business APIs](skills/rlm-business-apis/SKILL.md) |
-| Turn commercial offerings into a product catalog | [Product catalog modeling](skills/product-catalog-modeling/SKILL.md) · [Constraint models](skills/constraint-models/SKILL.md) |
+| Turn commercial offerings into a product catalog, then load it | [Product catalog modeling](skills/product-catalog-modeling/SKILL.md) · [Product catalog loading](skills/product-catalog-loading/SKILL.md) · [Constraint models](skills/constraint-models/SKILL.md) |
 | Set up pricing and control how a price is calculated | [Pricing setup](skills/pricing-setup/SKILL.md) · [Pricing procedures](skills/pricing-procedures/SKILL.md) · [Pricing wiring](skills/pricing-wiring/SKILL.md) (this repository's build order) |
 | Find out why a price is wrong | [Pricing debug](skills/pricing-debug/SKILL.md) |
 | Edit procedures or fix a stale lookup | [Expression sets](skills/expression-sets/SKILL.md) · [Decision tables](skills/decision-tables/SKILL.md) |
@@ -200,17 +200,31 @@ In order:
 
 1. **Set up the workstation** with one of the paths above, then confirm it with
    `cci task run validate_setup` (no org needed).
-2. **Get an org.** Either build a scratch org from this repository (log in to a Dev Hub,
-   then `cci org scratch ent <alias>`), or connect an org spun from a Trialforce template.
-3. **Build it** (scratch org): `cci flow run prepare_rlm_org --org <alias>`, roughly 45 to 75
-   minutes for a full configuration [inferred]. A spun org already carries the build; run the
-   post-spin checks instead.
+2. **Get an org.** Either log in to a Dev Hub, so that step 3 can create a scratch org, or
+   connect an org spun from a Trialforce template.
+3. **Build it** (scratch org). From the root of your clone, run the
+   [build harness](docs/guides/build-harness.md#before-the-first-build):
+
+   ```bash
+   python scripts/build_harness/harness.py run --scenario ent-default --keep-orgs
+   ```
+
+   Its Python needs PyYAML: use `.venv/bin/python` for `python` if yours lacks it.
+   It creates the scratch org and builds it, roughly 45 to 75 minutes for a full configuration
+   [inferred]. It records each step and can `resume` a failed or interrupted build. The org
+   lasts [one day](docs/guides/org-operations.md#create-a-scratch-org) unless you raise `days`.
+
+   To use plain CumulusCI instead, register the org with `cci org scratch ent <alias>`, then run
+   `cci flow run prepare_rlm_org --org <alias>`, which creates the org and builds it. That run
+   can't resume: after a failure it starts again from the first step.
+
+   A spun org already carries the build; run the post-spin checks instead.
 4. **Verify it** with [Verify your org](docs/guides/org-operations.md#verify-your-org).
 5. **Learn, maintain and extend** with the [skills](#start-with-a-skill),
    the [data plans](docs/guides/data-plans.md) and the [outcome guide](docs/guides/outcome-guide.md).
 
-Steps 2 to 4 are in the [org quick start](docs/guides/org-operations.md#quick-start). For repeatable
-builds with progress reporting and resume support, use the [build harness](docs/guides/build-harness.md).
+Steps 2 to 4 are in the [org quick start](docs/guides/org-operations.md#quick-start). The other
+harness scenarios, resuming and reports are in the [build harness guide](docs/guides/build-harness.md).
 
 ### macOS Environment Setup
 

@@ -48,10 +48,11 @@ python scripts/audit_data_plans.py audit                              # committe
 python scripts/audit_data_plans.py audit --target-org <sf_alias> --plans qb/en-US   # live describe
 ```
 
-To check for a populated `$$` lookup column that cannot resolve (Bug 4), and for plans that write different values to the
+To check for a populated `$$` lookup column that cannot resolve (Bug 4), for a parent key that stops its child's load
+([#1218](v5-bugs.md#1218--a-composite-parent-key-of-relationship-fields-only)), and for plans that write different values to the
 same record, run the layering check (no org needed; exit 1 on a finding its known lists don't hold, or a listed one that is gone):
 
 ```bash
 python scripts/ai/check_sfdmu_layering.py            # check
-python scripts/ai/check_sfdmu_layering.py --list     # every shared and intra-shape conflict, known or not
+python scripts/ai/check_sfdmu_layering.py --list     # every shared and intra-shape conflict, known or not, and where a create-only plan yields
 ```

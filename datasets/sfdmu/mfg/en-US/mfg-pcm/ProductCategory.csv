@@ -27,4 +27,4 @@ GeneratorCatalog,Generators,#N/A,true,Generators,#N/A,10
 GeneratorCatalog,Solar Panels,#N/A,true,Solar Panels,#N/A,20
 GeneratorCatalog,Switchgears,#N/A,true,Switchgears,#N/A,6
 Service Contracts,Tiers,#N/A,true,Tiers,#N/A,1
-Service Contracts,Warranty,#N/A,true,Warranty,#N/A,2
+Service Contracts,MFG-WARRANTY,#N/A,true,Warranty,#N/A,2

@@ -7,7 +7,7 @@ type, not what is missing or where it comes from. When the flow cannot be starte
 class answers only that the orchestration could not be started.
 
 `usage_tools_problems` runs the two reads that the `usage-tools` need in
-`config/org_needs.json` stands for (the queries a skill's Org needs block prints) and
+`config/org_needs.json` stands for (the queries a skill's `references/org-needs.md` lists) and
 returns one plain sentence for each thing a read did not find: the class, or the flow.
 A read shows what the running user can see, so each sentence says "was not found" and
 allows that the user may not be able to see it.
@@ -22,7 +22,8 @@ and the command then behaves as it did before this check existed:
   `FlowDefinitionView.ApiName` carries the prefix has not been verified, so this is a
   warning too.
 
-Reads only (`sf data query`). Stdlib only.
+Reads only (`sf data query`). Stdlib only. Import it by its plain name, with ``scripts/`` on
+``sys.path`` (``scripts/ai/check_helper_imports.py`` says why).
 """
 from __future__ import annotations
 
@@ -30,8 +31,8 @@ import subprocess
 import sys
 from typing import Callable, List, Optional
 
-from scripts.sf_errors import parse_sf_json, sf_error_detail
-from scripts.soql_literal import soql_quote
+from sf_errors import parse_sf_json, sf_error_detail
+from soql_literal import soql_quote
 
 # Both names are checked against config/org_needs.json by tests/test_qb_usage_orchestrate.py.
 USAGE_CLASS = "RLM_UsageOrchestrationController"

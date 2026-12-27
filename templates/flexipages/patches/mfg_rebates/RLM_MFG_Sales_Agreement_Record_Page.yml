@@ -1,0 +1,13 @@
+feature: mfg_rebates
+feature_flag: mfg_rebates
+# Adds the platform's rebates card to the sidebar, above the products of the agreement. It shows the
+# rebates that apply; its tab with the eligible ones is off.
+patches:
+  - type: add_component
+    region: sidebar
+    before_identifier: force_relatedListSingleContainer
+    component: industries_mfg_rebates:rebatesCard
+    identifier: industries_mfg_rebates_rebatesCard
+    properties:
+      appliedRebateTypeTabCheckbox: "true"
+      eligibleRebateTypeTabCheckbox: "false"

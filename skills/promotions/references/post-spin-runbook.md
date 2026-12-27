@@ -72,7 +72,7 @@ QuoteRecommendation|QuoteLineItemRecommendation'` over `cumulusci.yml`, `tasks/`
 through browser automation, which that search cannot fully rule out. [Open: repeat the direct
 `RuleLibrary` insert, the promotions `GET` and the refresh action on a complete build; control: the same
 probes on this partial build. The describe, count and permission-set probes were repeated: see the
-complete-build paragraph below]
+paragraph on the 2026-12-21 complete build below]
 Given these probes, the task would stop on a fresh build, first at the missing promotions rule library and,
 with a quote, at the missing recommendation objects, and report which. [inferred]
 On the scratch org used to test the flow, `QuoteLineItemRecommendation` was not describable and
@@ -90,27 +90,61 @@ without the field, and the task never sets it. [Repo: tasks/rlm_promotions.py]
 [Open: on a freshly built org with Data Cloud, confirm turning Revenue Insights on afterwards makes the
 object describable; control: the same probes before and after enabling it]
 
-On a COMPLETE default build from a shape that turns the four Unified Promotions settings on
-(`orgs/README.md` → **The Unified Promotions settings**), two things differ: `PromotionProduct`
-is describable, and the standard permission sets `PromotionDesignerBasic`,
-`DataCloudSegmentAccessForPromotionDesigner` and `RevPromotionsManagement` exist beside `PromotionViewer`
-(the build assigns none of them; `prepare_promotions` assigns the first and the third to the running user). Re-read and unchanged: `Promotion` and `RuleLibrary` are describable,
+The scratch shapes turn on three of the four Unified Promotions settings, all but
+`enableGlobalPromotionsForRevenueCloud` (`orgs/README.md` → **The Unified Promotions settings**). A COMPLETE default
+build on an org created that way passed. It has the standard permission sets `PromotionViewer`,
+`PromotionDesignerBasic` and `DataCloudSegmentAccessForPromotionDesigner`, no `RevPromotionsManagement`, 0 `Promotion`
+rows and only a `Dfo` rule library. [Measured: 2026-12-27, 264, enterprise scratch shape, fresh default build through
+the build harness] `PromotionProduct` is describable there too. [Measured: 2026-12-27, 264, two Enterprise scratch
+orgs with those three settings on] On the same build a person could configure: Configure opened on a bundle, from the
+quote line and from the catalog, and an option added there was saved to the quote with its price. The side panel had
+no Promotions tab. [Measured: 2026-12-27, 264, the same build, in a browser, as the administrator] It opened from both
+places for the build's sales rep too. [Measured: 2026-12-27, 264, the same build, by Login As from the administrator's
+session; nothing was saved as that user]
+
+From 2026-12-21 until that one was taken out they turned on all four. A COMPLETE default build from such a shape
+differs in two things from the partial build in the table above: `PromotionProduct` is describable, and the standard
+permission sets `PromotionDesignerBasic`, `DataCloudSegmentAccessForPromotionDesigner` and `RevPromotionsManagement`
+exist beside `PromotionViewer` (the build assigns none of them; `prepare_promotions` assigns the first and the third
+to the running user). Re-read and unchanged: `Promotion` and `RuleLibrary` are describable,
 `Promotion` has 0 rows, only a `Dfo` rule library exists, and `QuoteLineItemRecommendation` and
 `QuoteRecommendationSummary` are absent. Not repeated: the direct `RuleLibrary` insert, the promotions
 `GET` and the refresh action. The build completed and the quote-to-cash check
 (`verify_quote_to_cash`) passed on it, so the settings did not break that check.
 [Measured: 2026-12-21, 264, enterprise scratch shape, fresh default build through the build harness]
+That check goes through the API. In a browser the product configurator was blocked on such a build:
+[Open the configurator again](#open-the-configurator-again).
 
 ## Setup flow: `prepare_promotions`
 
 On demand only; no other flow, default flag or build-harness step calls it. Six steps, each safe to rerun:
 
 1. `deploy_promotions_settings` deploys `IndustriesUnifiedPromotions` settings (Evaluation, ForRevenueCloud,
-   ProductCatalogManagement, UnifiedPromotions).
+   ProductCatalogManagement, UnifiedPromotions). The second one, `enableGlobalPromotionsForRevenueCloud`, is not
+   in the scratch shapes, and with it on a person cannot open the product configurator:
+   [Open the configurator again](#open-the-configurator-again).
 2. `assign_org_access` (set `promotions_permission_sets`) assigns the running user `PromotionDesignerBasic`
    (create and manage promotions) and `RevPromotionsManagement` (apply them on a quote or order). An org that
    lacks one, or has no free seat of the licence `PromotionDesignerBasic` needs, is a recorded skip.
    [Measured: 2026-12-21, 264, enterprise scratch shape with the four settings on: both assigned and read back]
+   Both were assigned as well in a complete run on a built org whose `enableGlobalPromotionsForRevenueCloud` had been
+   turned off first. `RevPromotionsManagement` was back about one second before this step asked for it.
+   [Measured: 2026-12-27, 264, one Enterprise scratch build with manufacturing data]
+   A complete run on each of two default builds created without the setting assigned both too. Step 2 found the set on
+   its only try; on the Enterprise one that was one second after step 1, a timing and not a guarantee. [Measured:
+   2026-12-27, 264, one Enterprise and one Developer scratch build]
+   The command below, run by itself, assigned both too. [Measured: 2026-12-27, 264, one Enterprise scratch org created
+   without the setting, no build on it]
+   **Check this step's summary line in the log.** The step asks the org once, and a set that is not there yet is
+   skipped while the flow goes on. If the line shows a number above 0 before "not on this org", run the step again;
+   it leaves alone what the user already holds [Repo: tasks/rlm_access_assign.py]:
+
+   ```bash
+   cci task run assign_org_access --org <cci_alias> -o access_set promotions_permission_sets
+   ```
+
+   If the number stays above 0, the org does not have the set the next line names: see
+   [Org prerequisites](#org-prerequisites).
 3. `extend_context_promotions` creates the context `ExtendedCartEligiblePromotion` by extending the standard
    cart context.
 4. `apply_context_promotions` applies the context plan `Promotions`, which adds the attribute
@@ -152,6 +186,92 @@ changed") and the promotion; afterwards there was one promotions library and one
 [Measured: 2026-11-30, 264, fresh build] On a scratch org whose library was built by hand with the same
 calls, the library step took the reuse branch. [Measured: 2026-11-30, 264, scratch org]
 
+## Open the configurator again
+
+**Who has this:** any org built from this repo's scratch shapes from 2026-12-21 until the setting was taken out of
+them, whether or not `prepare_promotions` was ever run, and any org where that flow or `deploy_promotions_settings`
+was run. The measurements below are on Enterprise builds. On a default Developer build created without the setting,
+Configure opened too, from the quote line and from the catalog. [Measured: 2026-12-27, 264, one default Developer
+scratch build] The block after a complete run of the flow, and the way back, were the same there. [Measured: 2026-12-27,
+264, one default Developer scratch build] Not tried on a Developer org: one built with the setting already on.
+
+While `enableGlobalPromotionsForRevenueCloud` is on and the org has no default promotions library, Configure stops
+with "We couldn't show promotions because there's no active Promotions Rule Library.", from a quote line and from the
+catalog. A complete run of the flow does not change that: the configurator asks for the org's default library, and no
+step sets one. [Measured: 2026-12-26 on default builds before the flow, 2026-12-27 after it on a default build and
+one with manufacturing data, 264, scratch orgs built from this repo, as the administrator]
+
+Setting the flow's library as the default does not open it either. Configure then hung behind a spinner, for three
+minutes from the line and two from the catalog, and the next save of the default pricing procedure was refused, which
+left the org with no default pricing procedure. [Measured: 2026-12-27, 264, one scratch org] More on that risk:
+[promotion-execution-and-side-panel.md](promotion-execution-and-side-panel.md#what-the-default-does-to-pricing-and-revenue-settings).
+[Open: whether another library as the default, on `RLM_SalesTransactionContext`, opens it]
+
+Turning off that one setting opened the configurator at once: on a bundle from the quote line, and on a simple product
+and later a bundle from the catalog. A changed quantity and an added option were saved to the quote.
+[Measured: 2026-12-26 and 2026-12-27, 264, one default Enterprise scratch build]
+
+**Do not do this on an org that uses promotions.** While the setting is off, the org has no permission set
+`RevPromotionsManagement`, so nobody can use it, and the quote line's side panel has no Promotions tab. The flow's rule
+library and promotion stayed on the org. If the default pricing procedure has a Promotion Execution step, pricing
+itself may fail: with this setting and two others off, every pricing call failed with `SF-Pricing-00024`
+([step path](promotion-execution-and-side-panel.md#promotion-execution-step-path)). This setting off alone was not
+tried with such a procedure.
+
+**If someone set a default promotions library on the org, turning the setting off by a deploy is not enough.** The
+default stayed stored, and the next save of the default pricing procedure was still refused. On such an org, switch
+**Promotions for Transactions** off on the Revenue Settings page instead: that turned the same setting off and
+cleared the default, and the procedure saved again. [Measured: 2026-12-27, 264, one scratch org] Nothing in this
+repo's build or in the flow sets a default. How to see whether one is set, and the recovery steps: the same section of
+[promotion-execution-and-side-panel.md](promotion-execution-and-side-panel.md#what-the-default-does-to-pricing-and-revenue-settings).
+
+Make a folder `promotions-off` with these two files. The settings file names only that one setting, and the deploy
+left the other promotions settings as they were, whether true or false. Not measured: an org with
+`enableUnifiedPromotions` false or `enableGlblPrmtConstraintModel` true.
+
+`promotions-off/package.xml`:
+
+```xml
+<?xml version="1.0" encoding="UTF-8"?>
+<Package xmlns="http://soap.sforce.com/2006/04/metadata"><types><members>IndustriesUnifiedPromotions</members><name>Settings</name></types><version>68.0</version></Package>
+```
+
+`promotions-off/settings/IndustriesUnifiedPromotions.settings`:
+
+```xml
+<?xml version="1.0" encoding="UTF-8"?>
+<IndustriesUnifiedPromotionsSettings xmlns="http://soap.sforce.com/2006/04/metadata">
+    <enableGlobalPromotionsForRevenueCloud>false</enableGlobalPromotionsForRevenueCloud>
+</IndustriesUnifiedPromotionsSettings>
+```
+
+Retrieve the settings first, so that you can compare:
+
+```bash
+sf project retrieve start -m Settings:IndustriesUnifiedPromotions --target-metadata-dir <folder> --unzip --target-org <sf_alias_or_username>
+```
+
+Deploy the folder:
+
+```bash
+sf project deploy start --metadata-dir promotions-off --target-org <sf_alias_or_username> --wait 15 --json
+```
+
+Retrieve the settings again, into another empty folder: `enableGlobalPromotionsForRevenueCloud` is `false` and the
+others are unchanged. Then reload the quote and choose Configure.
+
+[Measured: 2026-12-27, 264, one default Enterprise scratch build]
+
+To turn the setting on again, run `cci task run deploy_promotions_settings --org <cci_alias>`, which turns on all
+four, or deploy the same folder with `true`. The configurator is then blocked again. The permission set came back,
+and the user who had held it held it again [Measured: 2026-12-27, 264, one scratch org, one user]; check the
+assignment of every other user who needs it. That brings back the setting and the set, not a working Promotions tab:
+the tab showed an error while the setting was on, after complete runs of the flow too [Measured: 2026-12-27, 264, four
+scratch orgs].
+
+**Both at once has no measured way today.** No configuration was found that gives promotions on the quote and a
+configurator a person can use. [Open: find one]
+
 ## Apply
 
 Run live without a quote on an org that has a promotions library: create (rule compiled into the library),
@@ -180,7 +300,7 @@ definition's or the incumbent offers the larger discount (the largest discount w
 | `productCode`, `sellingModel` | The line's `Product2.ProductCode` and `ProductSellingModel.Name` |
 | `discountType`, `discountValue` | `AmountOff` or `PercentageOff`, and the amount |
 | `deactivateOnApply` | Names of incumbent promotions to switch off (equal-discount ties) |
-| `ruleLibraryName` | Only when the org has several promotions libraries |
+| `ruleLibraryName` | Only when the org has several promotions libraries. For Get Eligible Promotions, give the `Name` (not the `ApiName`) of the org default library: [the default library](promotion-execution-and-side-panel.md#get-eligible-promotions-the-default-library) |
 
 3. Preview, then run:
 
@@ -221,6 +341,10 @@ Deactivate and reactivate both matter: reverting only the new promotion leaves a
 the incumbent was switched off. [Measured: 2026-09-08, 264, demo org, not a fresh build] The `Promotion`
 row stays; the task never deletes a promotion or a library. [Repo: tasks/rlm_promotions.py]
 
+A revert does not open the configurator again: it leaves the promotions settings on. Revert with the task, not with
+`prepare_promotions`, whose step 1 turns them on again. [Repo: cumulusci.yml, tasks/rlm_promotions.py] The way back is
+[Open the configurator again](#open-the-configurator-again).
+
 ## Delete (by hand)
 
 A promotion deletes as an ordinary record, in this order: revert (or refresh) the quotes it applies to,
@@ -249,6 +373,8 @@ Keep, per org: the definition file, the promotion id, the quote id and the verif
 
 | Symptom | Cause | Fix |
 |---------|-------|-----|
+| Configure stops with "there's no active Promotions Rule Library" | `enableGlobalPromotionsForRevenueCloud` is on | [Open the configurator again](#open-the-configurator-again) |
+| Configure hangs behind a spinner | That setting is on and a default promotions library is set | The same section |
 | "Not available on this org: ..." | Feature objects absent | Prerequisites above |
 | "Expected exactly one promotions rule library" | None or several | Create or name it; set `ruleLibraryName` |
 | Active, but no Applied row names it | Line not capable, or an equal or larger discount wins | Matching file |

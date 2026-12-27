@@ -1,0 +1,6 @@
+feature: collections
+feature_flag: collections
+# Opens the Receivables Management app to administrators: an app the UX step creates is open to no profile by itself.
+patches:
+  - type: add_app_visibility
+    application: "RLM_Receivables_Management"

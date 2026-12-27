@@ -68,8 +68,9 @@ setup can run, see [Get set up](#get-set-up) below.
 | I want to… | Ask the agent to… | Skill |
 |---|---|---|
 | Turn commercial offerings into a product catalog | Decide product vs attribute vs component, bundle shape, selling models, catalogs | [Product catalog modeling](../../skills/product-catalog-modeling/SKILL.md) |
+| Load the catalog, change it or how reps browse it in an org, index it or copy a product | Load a plan and check it, edit records, change the browse flow or qualification procedure, rebuild the search index, deep clone, and read each change back | [Product catalog loading](../../skills/product-catalog-loading/SKILL.md) |
 | Control what can be configured together | Write or debug bundle rules and explain why a rule did not take effect | [Constraint models](../../skills/constraint-models/SKILL.md) |
-| Load the catalog as data | Author or review an SFDMU data plan with safe reload behavior | [SFDMU data plans](../../skills/sfdmu-data-plans/SKILL.md) |
+| Write or fix a data plan | Author or review an SFDMU data plan with safe reload behavior | [SFDMU data plans](../../skills/sfdmu-data-plans/SKILL.md) |
 
 ## Price it
 
@@ -151,11 +152,11 @@ toolchain (`build`). If you work in an org somebody else built, start from
 | I want to… | Ask the agent to… | Skill |
 |---|---|---|
 | Set up my workstation to build orgs | Audit and install the toolchain without breaking it | [Toolchain](../../skills/toolchain/SKILL.md) |
-| Build or change an org | Run, sequence and flag the build flows | [CCI orchestration](../../skills/cci-orchestration/SKILL.md) |
-| Repeat a build with progress and resume | Run a harness profile and report | [Build harness](../../skills/build-harness/SKILL.md) |
+| Build a new org | Build it through the harness, with progress and a report, and resume a failed build | [Build harness](../../skills/build-harness/SKILL.md) |
+| Change an org you already have | Run single flows and tasks, and choose feature flags | [CCI orchestration](../../skills/cci-orchestration/SKILL.md) |
 | Layer a customer-specific pack on a base build | Define or run a private overlay pack: manifest, loader behavior, resume and rerun checks | [Overlay pack](../../skills/overlay-pack/SKILL.md) |
 | Operate a built org from a runner with no checkout | Produce paste-ready anonymous Apex (refresh decision tables, set the default app, enable Einstein and Agentforce settings) | [Headless org operations](../../skills/headless-org-operations/SKILL.md) |
-| Build a partner development org | Apply the runtime-only feature overrides and verify they revert | [PDE org build](../../skills/pde-org-build/SKILL.md) |
+| Build a partner development org | Choose the shape first: on 264 the default one stops at step 3. Then build it through the harness with its build-only flags, resume it if it stops, and check the checkout is left clean | [PDE org build](../../skills/pde-org-build/SKILL.md) |
 | Connect an agent to an org through MCP | Stand up and inspect the MCP servers and client login | [MCP integration](../../skills/mcp-integration/SKILL.md) |
 | Add a feature or metadata | Place it in the right directory and order | [Repository integration](../../skills/repo-integration/SKILL.md) |
 | Pull UX changes made in an org back into source | Capture, review and apply drift | [UX assembly and retrieve](../../skills/repo-integration/references/ux-assembly-retrieve.md) |
@@ -224,7 +225,7 @@ Chain skills in this order. Each step names the decision or proof it produces.
 5. [Collections](../../skills/collections/SKILL.md): recover what is overdue.
 
 **Prove quote to cash on a scratch org**
-1. [CCI orchestration](../../skills/cci-orchestration/SKILL.md): build the org.
+1. [Build harness](../../skills/build-harness/SKILL.md): build the org.
 2. [Transaction data harness](../../skills/txn-data-harness/SKILL.md):
    run a quote through order, activation, invoice, credit and payment; the
    [Quote-to-Cash Runbook](quote-to-cash-runbook.md) has the one command and the
