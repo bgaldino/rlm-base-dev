@@ -268,6 +268,15 @@ def clear_credentials_under(directory: str, warn) -> List[str]:
     return cleared
 
 
+def _uncleared_export_json(folder: str, names: List[str]) -> List[str]:
+    """For copytree: leave out an export.json that still holds a token, because it could not be parsed."""
+    if EXPORT_JSON_FILENAME in names:
+        with open(os.path.join(folder, EXPORT_JSON_FILENAME), "rb") as f:
+            if b"accessToken" in f.read():
+                return [EXPORT_JSON_FILENAME]
+    return []
+
+
 def copy_plan_to_temp(plan_dir: str, warn) -> str:
     """A copy of the plan outside the checkout, for one load. Returns its path; the caller deletes it.
 
@@ -295,7 +304,7 @@ def copy_plan_to_temp(plan_dir: str, warn) -> str:
     return temp_dir
 
 
-def finish_temp_plan(temp_dir: str, plan_dir: str, logger) -> None:
+def finish_temp_plan(temp_dir: str, plan_dir: str, logger, plan_stays: bool = True) -> None:
     """Delete a load's temp copy, after putting SFDMU's output (source/, target/, reports/) beside the plan.
 
     Never raises: the load has already passed or failed, and that is what the task must report."""
@@ -315,7 +324,7 @@ def finish_temp_plan(temp_dir: str, plan_dir: str, logger) -> None:
                 saved.append(f"{name}/")
             except OSError as e:
                 logger.warning(f"Could not keep SFDMU's {name}/ in {plan_dir}: {e}")
-    if saved:  # the paths that SFDMU printed are in the temp copy
+    if saved and plan_stays:  # the paths that SFDMU printed are in the temp copy
         logger.info(f"What SFDMU wrote is in {plan_dir}: {', '.join(saved)}")
     shutil.rmtree(temp_dir, ignore_errors=True)
     if os.path.exists(temp_dir):
@@ -1015,14 +1024,14 @@ class TestSFDMUIdempotency(SFDXBaseTask, BaseSalesforceTask):
         },
         "persist_extraction_output": {
             "description": (
-                "If true and use_extraction_roundtrip is true, write extraction and processed "
-                "output to a persistent directory derived from the plan directory, rather than "
-                "a temp dir. The base path is computed by going two levels up from the plan "
+                "If true and use_extraction_roundtrip is true, keep the extraction and processed "
+                "output: when the roundtrip ends, it is copied from its temp dir to a persistent "
+                "directory derived from the plan directory. The base path is computed by going two levels up from the plan "
                 "directory's parent, then appending extractions/<plan>/<timestamp>/. For the "
                 "standard layout (<root>/<dataset>/<locale>/<plan>), this places output at "
                 "<root>/extractions/<plan>/<timestamp>/ (e.g. "
                 "datasets/sfdmu/extractions/qb-rating/2026-03-02T120000/). "
-                "Omit or false to use a temp dir only."
+                "Omit or false to keep nothing."
             ),
             "required": False,
         },
@@ -1164,7 +1173,9 @@ class TestSFDMUIdempotency(SFDXBaseTask, BaseSalesforceTask):
                     raise CommandException(str(exc))
             self._run_load_in(work, strict)
         finally:
-            finish_temp_plan(work, plan_dir, self.logger)
+            # The other plan is the roundtrip's processed extract, itself in a temp folder.
+            finish_temp_plan(work, plan_dir, self.logger,
+                             plan_stays=plan_dir == self.options.get("pathtoexportjson", "datasets/sfdmu/"))
 
     def _assigned_to_user_name(self) -> Optional[str]:
         """The target org user's Name when dynamic_assigned_to_user is set (queried once), else None."""
@@ -1371,8 +1382,8 @@ class TestSFDMUIdempotency(SFDXBaseTask, BaseSalesforceTask):
                     clear_credentials_under(work_dir, self.logger.warning)
                     if keep_dir:
                         try:
-                            shutil.copytree(work_dir, keep_dir, dirs_exist_ok=True)
-                            self.logger.info(f"Kept the extraction and processed output in: {keep_dir}")
+                            shutil.copytree(work_dir, keep_dir, dirs_exist_ok=True, ignore=_uncleared_export_json)
+                            self.logger.info(f"Kept what the extraction roundtrip wrote in: {keep_dir}")
                         except OSError as e:
                             self.logger.warning(f"Could not keep the extraction output in {keep_dir}: {e}")
                     shutil.rmtree(work_dir, ignore_errors=True)

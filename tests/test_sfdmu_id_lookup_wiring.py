@@ -877,6 +877,20 @@ with tempfile.TemporaryDirectory() as _root:
                        under_root=[p for p in pathlib.Path(_root).rglob("export.json") if "accessToken" in p.read_text()])
         raise RuntimeError("the extract failed")
 
+    # The second load's plan is in the roundtrip's temp folder, so naming it would point at nothing.
+    _told = []
+    _idem.logger = type("L", (), {**dict.fromkeys(("warning", "error"), lambda *_a, **_k: None),
+                                  "info": lambda _s, m, *_a, **_k: _told.append(m)})()
+    _idem._run_load_in = lambda work, _strict=True: (pathlib.Path(work) / "target").mkdir()
+    rs.TestSFDMUIdempotency._run_load_once(_idem)
+    _own = [m for m in _told if "What SFDMU wrote" in m]
+    _processed = pathlib.Path(_root) / "processed"
+    shutil.copytree(_plan, _processed, ignore=shutil.ignore_patterns("target"))
+    rs.TestSFDMUIdempotency._run_load_once(_idem, str(_processed))
+    check("idempotency: a load says where its output is for the plan itself, not for the roundtrip's extract",
+          (len(_own), [m for m in _told if "What SFDMU wrote" in m][1:]), (1, []))
+    shutil.rmtree(_plan / "target")
+
     _idem._run_extract_once = _extract
     try:
         _idem._run_task()
@@ -890,6 +904,13 @@ with tempfile.TemporaryDirectory() as _root:
     check("idempotency: its output is kept without the token, and the temp folder is gone",
           (sorted(p.name for p in _kept), [json.loads(p.read_text())["orgs"] for p in _kept if p.suffix == ".json"],
            os.path.exists(_during["dir"])), (["Account.csv", "export.json"], [[]], False))
+with tempfile.TemporaryDirectory() as _root:
+    for _name, _text in (("cleared", '{"orgs": []}'), ("broken", '{"orgs": [{"accessToken": "00Dx!TOKEN')):
+        (pathlib.Path(_root) / "work" / _name).mkdir(parents=True)
+        (pathlib.Path(_root) / "work" / _name / "export.json").write_text(_text)
+    shutil.copytree(f"{_root}/work", f"{_root}/kept", ignore=rs._uncleared_export_json)
+    check("idempotency: an export.json whose token could not be cleared is not kept",
+          sorted(str(p.relative_to(_root)) for p in pathlib.Path(_root, "kept").rglob("*.json")), ["kept/cleared/export.json"])
 for options, needle in (({"use_extraction_roundtrip": ["true"]}, "use_extraction_roundtrip must be a single value"),
                         ({"persist_extraction_output": "maybe"}, "persist_extraction_output must be true or false"),
                         ({"dynamic_assigned_to_user": ["true"]}, "dynamic_assigned_to_user must be a single value")):
