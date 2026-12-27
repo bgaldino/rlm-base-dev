@@ -804,6 +804,7 @@ class Polling(unittest.TestCase):
                  if t != "assign_permission_sets" and not t.startswith("refresh_dt_")]
         self.assertEqual(later, [
             "deploy_post_large_stx_settings", "deploy_post_large_stx", "seed_large_deal_billing_treatment",
+            "seed_large_stx_favorites",  # custom metadata records naming price book entries; no product change
             "set_personas_org_wide_defaults", "deploy_post_personas", "recalculate_personas_sales_rep_psg",
             "create_personas_sales_rep_user", "assign_personas_sales_rep_psg", "verify_personas_org_wide_defaults",
             "grant_guided_selling_access",  # one user's license, sets and group; no product
