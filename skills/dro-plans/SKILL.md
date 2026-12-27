@@ -171,8 +171,8 @@ configuration with `sf data query ... --target-org <sf_alias_or_username>`; a `c
 
 - **Dataset load or targeted update** (`insert_qb_dro_data` with `-o pathtoexportjson`, `sf sfdmu run`,
   a REST PATCH). Wait for: none (SFDMU is synchronous); exit 0 is not the check, so read the task's own
-  row-error check and log (`fail_on_row_errors`, default true) rather than output files, because the task
-  runs the plan in a temp copy. Query each loaded object by the key in its CSV, for example
+  row-error check and log (`fail_on_row_errors`, default true) rather than output files, because those
+  beside the plan can be an earlier run's. Query each loaded object by the key in its CSV, for example
   `SELECT Name, StepType, Scope, StepDefinitionGroup.Name FROM FulfillmentStepDefinition` and
   `SELECT Name, DependencyScope, FulfillmentStepDefinition.Name, DependsOnStepDefinition.Name FROM FulfillmentStepDependencyDef`,
   likewise `FulfillmentStepDefinitionGroup`, `ProductFulfillmentScenario`, `ProductFulfillmentDecompRule`
