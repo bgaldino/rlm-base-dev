@@ -286,6 +286,8 @@ What it does and does not show:
   `Any` included. So put filtered rules in front of the general one [Measured: 2026-12-24, 264, scratch].
 - **Filter on the line's own fields.** A path to a related record is stored without complaint and fails at posting. A formula field that reads the related record works, and needs no
   field access for anyone [Measured: 2026-12-24, 264, scratch].
+- **Spell the field name exactly.** A row with `rlm_ledger_class__c` was stored, failed at posting, and the line fell to the general rule. The value's case does not matter:
+  a row with `SERVICE` matched a line of class `Service` [Measured: 2026-12-27, 264, scratch].
 - **Add filter rows (`BillingBatchFilterCriteria`) while the rule is Inactive**, then activate it. The API can create a row, not change or delete one; Define Criteria on the rule
   can remove it [Measured: 2026-12-24, 264, scratch].
 - **Mirror it on `CreditMemoLine`.** A credit and a void both post through those rules, so without the mirror they leave the deferred account standing.

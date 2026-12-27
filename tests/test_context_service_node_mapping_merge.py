@@ -25,6 +25,10 @@ from tasks.rlm_context_service import ManageContextDefinition  # noqa: E402
 
 from cumulusci.core.exceptions import CumulusCIException, TaskOptionsError  # noqa: E402  (after `tasks`: see that module)
 
+from _harness import guard_org_access  # noqa: E402  (tests/ is on sys.path when run directly)
+
+guard_org_access()
+
 NM_ID = "11bNM0000000001"
 
 

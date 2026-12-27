@@ -7,12 +7,13 @@ products and quantities and an untouched build.
 
 ## 1. Quote the parts
 
-1. Open the account **Infinitech**, choose **New Opportunity**, fill it in and save.
-2. On the opportunity, choose **New Quote**, name it and save. The page stays on the opportunity; the quote is in its Quotes
+1. <a id="step-1-1"></a>Open the account **Infinitech**, choose **New Opportunity**, fill it in and save. The page stays on the account; the
+   green message has a link to the new opportunity.
+2. <a id="step-1-2"></a>On the opportunity, choose **New Quote**, name it and save. The page stays on the opportunity; the quote is in its Quotes
    list.
 3. Open the quote and choose **Browse Catalogs**. If it asks for a price book, keep Standard Price Book
    and save.
-4. Search for each product, set the quantity, choose **Add**, then **Close**.
+4. <a id="step-1-4"></a>Search for each product, set the quantity, choose **Add**, then **Close**.
 
 | Product | Quantity | Unit price | Total |
 |---|---|---|---|
@@ -24,8 +25,8 @@ products and quantities and an untouched build.
 
 ## 2. Create the sales agreement
 
-1. On the quote, open the arrow menu beside the buttons and choose **Create Sales Agreement**.
-2. Set **Schedule Count** to 3, keep Monthly, and choose **Next**.
+1. <a id="step-2-1"></a>On the quote, open the arrow menu beside the buttons and choose **Create Sales Agreement**.
+2. <a id="step-2-2"></a>Set **Schedule Count** to 3, keep Monthly, and choose **Next**.
 
 **Expect** a draft agreement, open on its Agreement Terms tab: three products over three months, 7,950 in all. Each quantity
 is spread over the months: 2 buckets are 1, 1, 0.
@@ -34,8 +35,8 @@ is spread over the months: 2 buckets are 1, 1, 0.
 
 ## 3. Order the first month
 
-1. On the agreement, choose **Create Order**, then **Next**.
-2. Tick the products and choose **Next**.
+1. On the agreement, choose **Create Order**. Keep the date it offers, which is tomorrow, and choose **Next**.
+2. <a id="step-3-2"></a>Tick the products and choose **Next**.
 
 **Expect** a draft order that starts tomorrow, with quantities 1, 1 and 2: USD 3,200.
 
@@ -43,13 +44,13 @@ is spread over the months: 2 buckets are 1, 1, 0.
 
 1. Make a second quote. In **Browse Catalogs**, change the catalog to **Service Contracts** and add **Extended Warranty**,
    quantity 2, at 1,000 a year.
-2. Give a discount, so that the contract's price differs from the list price. On the quote line, double-click the cell under
+2. <a id="step-4-2"></a>Give a discount, so that the contract's price differs from the list price. On the quote line, double-click the cell under
    **Adjustment Type**, enter 10 and choose **Discount (Percentage)**. Click outside the cell; only then does
    **Save** appear below the lines. Choose it.
    **Expect** a net unit price of 900 and a total of 1,800.
-3. Choose **Create Sales Agreement**, keep **Schedule Count** at 12, tick **Create Pricing Contract**, then choose **Next**.
+3. <a id="step-4-3"></a>Choose **Create Sales Agreement**, keep **Schedule Count** at 12, tick **Create Pricing Contract**, then choose **Next**.
    **Expect** a line under the tick box: every contract price ends with the sales agreement at the latest.
-4. On the screen about contract prices, select **Net Unit Price**, choose **Create**, and **Create** again.
+4. <a id="step-4-4"></a>On the screen about contract prices, select **Net Unit Price**, choose **Create**, and **Create** again.
 
 **Expect** an agreement of 1,800 and a draft contract that names the agreement and holds one price: Extended Warranty at
 900 for one year.
@@ -70,7 +71,7 @@ is spread over the months: 2 buckets are 1, 1, 0.
 
 1. Open the contract. On the Details tab set **Contract Term (months)** to 12 and save. **Expect** an end date one year after
    the start.
-2. Choose **Activate**, and **Activate** again.
+2. <a id="step-activate-2"></a>Choose **Activate**, and **Activate** again.
 
 **Expect** the status Activated. The activation also refreshes the pricing tables, which took under a minute. Until they are
 refreshed, a quote from the contract gets the list price.
@@ -92,7 +93,7 @@ refreshed, a quote from the contract gets the list price.
 
 ### Quote from the contract
 
-1. On the contract, choose **New Quote**, name it, then choose **Next** twice. On a draft contract the action is in the arrow
+1. <a id="step-contract-quote-1"></a>On the contract, choose **New Quote**, name it, then choose **Next** twice. On a draft contract the action is in the arrow
    menu.
 
 **Expect** a quote with one line, Extended Warranty at the contract's 900 beside a list price of 1,000, for one year.
@@ -100,10 +101,10 @@ refreshed, a quote from the contract gets the list price.
 ### Order more than one year
 
 1. Activate the agreement, then choose **Create Order** and **Next**. With one product, the list shows a radio button.
-2. Select the product, set **Number of Terms** to 3 and choose **Next**. A value of 0, 1.5 or 1,201 is refused: "Enter a
+2. <a id="step-order-2"></a>Select the product, set **Number of Terms** to 3 and choose **Next**. A value of 0, 1.5 or 1,201 is refused: "Enter a
    whole number from 1 to 1,200."
 
-**Expect** a draft order of 2,700 that runs for three years.
+**Expect** a draft order of 2,700 that runs for three years: one unit at 900 a year.
 
 ## Good to know
 

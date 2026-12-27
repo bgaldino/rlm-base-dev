@@ -12,8 +12,9 @@ rep can both do this. The sales rep needs a quote of their own: they do not see 
    runbook](manufacturing-sales-agreement-runbook.md#1-quote-the-parts).
    On it choose **Browse Catalogs** and change the catalog to **Badger Chemicals**. Do this first: the script searches
    the chosen catalog.
-2. Choose **Guide Me**, then the chemicals script.
-3. Answer **Electronics**, **Component Encapsulation**, then both **Durable** and **High-Strength**, and finish.
+2. <a id="step-chemical-2"></a>Choose **Guide Me**, then **Chemicals Guided Selling**, then **Start**.
+3. <a id="step-chemical-3"></a>Answer **Electronics**, **Component Encapsulation**, then both **Durable** and **High-Strength**, and choose
+   **Next**.
 
 **Expect** the two Epoxy Resins, and nothing else.
 
@@ -22,8 +23,8 @@ Another set: **Electronics**, **PCB cleaning**, **Fast Evaporating** gives the t
 ## Find a generator
 
 1. Change the catalog to **Power Management**.
-2. Choose **Guide Me**, then the power management script.
-3. Answer **Prime Power (PRP)** and finish.
+2. Choose **Guide Me**, then **Power Management Guided Selling**, then **Start**.
+3. <a id="step-generator-3"></a>Answer **Prime Power (PRP)** and choose **Next**.
 
 **Expect** the FESBA Generator Set.
 
