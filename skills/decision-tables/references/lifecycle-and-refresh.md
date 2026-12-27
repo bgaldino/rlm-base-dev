@@ -304,7 +304,7 @@ describe it) and confirmed on a fresh 264 build, 2026-10-27:
 - The org preference **`AutoSelectRefreshDT`** turns this **off**. Its Setup toggle,
   "Refresh Type Auto-Selection Override" (Setup → Decision Tables → Settings; off on a
   default build), is an **opt-out**: ON suppresses auto-selection, and the request decides
-  again. [Label measured: 2026-12-27, 264, Enterprise scratch org]
+  again. [Measured: 2026-12-27, 264, Enterprise scratch org: label, path and default state]
 - **Freshness is the later of `LastSyncDate` and `LastIncrementalSyncDate`**, the rule
   the Decision Table app page uses. 264 Setup shows only the full date. A
   price book entry table should always run full under auto-select, because its
