@@ -127,7 +127,7 @@ private class RLM_SetUpQuoteAsyncServiceTest {
         RLM_SetUpQuoteAsyncService.graceSecondsOverride = 0;
         RLM_SetUpQuoteAsyncService.quietSecondsOverride = 0;
         // A fresh quote's default calculation status must not decide whether a batch has settled.
-        RLM_SetUpQuoteRunStore.calculationStatusOverride = 'Completed';
+        RLM_SetUpQuoteRunStore.calculationStatusOverride = 'CompletedWithPricing';
     }
 
     private static RLM_SetUpQuoteAsyncService.RunPlan plan(String mode, Id quoteId, Integer startingLines, List<Integer> deltas) {
@@ -420,6 +420,65 @@ private class RLM_SetUpQuoteAsyncServiceTest {
         Map<String, Object> failed = env(RLM_SetUpQuoteAsyncService.continueRun(manualRun));
         System.assertEquals('Failed', failed.get('status'));
         System.assert(String.valueOf(failed.get('errorMessage')).contains('3 lines'), String.valueOf(failed));
+    }
+
+    @IsTest
+    static void aPartlySavedCsvFailsEvenAboveItsEstimate() {
+        Fixture f = buildFixture('SqCsvPartial', false);
+        fastSettle();
+        RLM_SetUpQuoteRunStore.calculationStatusOverride = 'PartialSaveSuccess';
+        StubBatches batches = new StubBatches();
+        batches.target = f;
+        batches.linesPerCall = 3;
+        RLM_SetUpQuoteAsyncService.batchGateway = batches;
+        RLM_SetUpQuoteAsyncService.largeDealPatcher = new StubPatcher();
+        Id runId = (Id) start(plan('CSV', f.quote.Id, 0, new List<Integer>{ 2 })).get('runId');
+
+        System.assertEquals('Waiting', statusOf(runId));
+        Map<String, Object> failed = env(RLM_SetUpQuoteAsyncService.continueRun(runId));
+
+        System.assertEquals('Failed', failed.get('status'), 'A partial save must not complete the run.');
+        System.assert(String.valueOf(failed.get('errorMessage')).contains('error log'), String.valueOf(failed));
+        System.assertEquals(null, runRow(runId).RLM_Payload_Content_Version_Id__c);
+    }
+
+    @IsTest
+    static void calculationStatusesAreBucketed() {
+        // Every Quote.CalculationStatus value in the 264 picklist, by bucket.
+        List<String> failed = new List<String>{
+            'TaxCalculationFailed', 'PriceCalculationFailed', 'SaveFailedOrIncomplete', 'QuoteRequestPartiallySaved',
+            'QuoteRequestFailed', 'ConfigurationFailed', 'ReconciliationFailed', 'GroupRampConfigurationFailed',
+            'ImportQLIFailed', 'PstBaseStepFailed', 'PartialSaveSuccess', 'ARCStepFailed', 'CloneFailed'
+        };
+        List<String> unsettled = new List<String>{
+            'TaxCalculationWaiting', 'TaxCalculationInProcess', 'PriceCalculationQueued', 'PriceCalculationInProgress',
+            'Saving', 'ConfigurationInProgress', 'ReconciliationInProgress', 'QueuedForConfiguration',
+            'QueuedForPricingAndSaving', 'QueuedForPricing', 'QueuedForSaving', 'ImportQLIInProgress',
+            'ContextHydrationInProgress', 'QueuedForARC', 'ARCInProgress', 'QueuedForClone', 'CloneInProgress'
+        };
+        List<String> settled = new List<String>{
+            null, 'NotStarted', 'TaxCalculationSuccess', 'CompletedWithoutPricing', 'CompletedWithPricing',
+            'CompletedWithTax', 'ImportQLISuccess'
+        };
+        for (String status : failed) {
+            System.assert(RLM_SetUpQuoteRunStore.isCalculationFailed(status), status + ' is a failure.');
+            System.assert(!RLM_SetUpQuoteRunStore.isCalculationUnsettled(status), status + ' has settled.');
+        }
+        for (String status : unsettled) {
+            System.assert(RLM_SetUpQuoteRunStore.isCalculationUnsettled(status), status + ' is still running.');
+            System.assert(!RLM_SetUpQuoteRunStore.isCalculationFailed(status), status + ' is not a failure.');
+        }
+        for (String status : settled) {
+            System.assert(!RLM_SetUpQuoteRunStore.isCalculationFailed(status), status + ' is not a failure.');
+            System.assert(!RLM_SetUpQuoteRunStore.isCalculationUnsettled(status), status + ' has settled.');
+        }
+        // A value the org's picklist holds but no bucket names (a later release adds one) fails here.
+        Set<String> named = new Set<String>(failed);
+        named.addAll(unsettled);
+        named.addAll(settled);
+        for (Schema.PicklistEntry entry : Schema.SObjectType.Quote.fields.CalculationStatus.getPicklistValues()) {
+            System.assert(named.contains(entry.getValue()), entry.getValue() + ' needs a bucket in this test and in the run store.');
+        }
     }
 
     @IsTest

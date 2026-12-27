@@ -26,11 +26,9 @@ public without sharing class RLM_SetUpQuoteRunStore {
     private static final Set<String> TERMINAL_TRACKER_FAILURE = new Set<String>{
         'Failed', 'Failure', 'Error', 'Canceled', 'Cancelled', 'CompletedWithFailures'
     };
-    private static final Set<String> UNSETTLED_CALCULATION = new Set<String>{
-        'ConfigurationInProgress', 'ContextHydrationInProgress', 'PricingInProgress', 'PriceCalculationInProgress',
-        'QueuedForConfiguration', 'QueuedForPricing', 'QueuedForPricingAndSaving', 'PriceCalculationQueued',
-        'TaxInProgress', 'TaxCalculationWaiting', 'TaxCalculationInProcess', 'ReconciliationInProgress',
-        'ImportQLIInProgress', 'QueuedForSaving', 'Saving', 'Pending'
+    /** Calculation statuses that end a save with lines missing; neither name contains "fail". */
+    private static final Set<String> PARTIAL_SAVE_CALCULATION = new Set<String>{
+        'QuoteRequestPartiallySaved', 'PartialSaveSuccess'
     };
     private static final List<String> PST_JOB_TYPES = new List<String>{ 'PSTBaseJob', 'PSTConfig', 'PSTPrice', 'PSTPersist' };
 
@@ -284,8 +282,8 @@ public without sharing class RLM_SetUpQuoteRunStore {
             : String.valueOf(quote.get('CalculationStatus'));
         result.groupCount = quote.get('LineGroupCount') == null ? 0 : Integer.valueOf(quote.get('LineGroupCount'));
         result.largeDeal = largeDealOverride != null ? largeDealOverride : (hasLargeDealField && quote.get('IsLargeDeal') == true);
-        result.calculationUnsettled = result.calculationStatus != null && UNSETTLED_CALCULATION.contains(result.calculationStatus);
-        result.calculationFailed = result.calculationStatus != null && result.calculationStatus.toLowerCase().contains('fail');
+        result.calculationUnsettled = isCalculationUnsettled(result.calculationStatus);
+        result.calculationFailed = isCalculationFailed(result.calculationStatus);
         result.lineCount = [SELECT COUNT() FROM QuoteLineItem WHERE QuoteId = :quoteId WITH SYSTEM_MODE];
 
         Datetime floorTime = since == null ? Datetime.now().addHours(-1) : since.addSeconds(-5);
@@ -332,5 +330,21 @@ public without sharing class RLM_SetUpQuoteRunStore {
         ];
         result.errorCount = errors.size();
         return result;
+    }
+
+    /** A calculation still running: queued, in progress, waiting, or saving (the rule the Robot quote poller uses). */
+    @TestVisible
+    private static Boolean isCalculationUnsettled(String calculationStatus) {
+        return calculationStatus != null
+            && (calculationStatus.contains('Queued') || calculationStatus.endsWith('InProgress')
+                || calculationStatus.endsWith('InProcess') || calculationStatus.endsWith('Waiting')
+                || calculationStatus == 'Saving');
+    }
+
+    /** A failed or partly saved calculation: any status naming a failure, or a partial save. */
+    @TestVisible
+    private static Boolean isCalculationFailed(String calculationStatus) {
+        return calculationStatus != null
+            && (calculationStatus.toLowerCase().contains('fail') || PARTIAL_SAVE_CALCULATION.contains(calculationStatus));
     }
 }
