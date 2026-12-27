@@ -354,6 +354,7 @@ def _stream(
             if stopping():
                 if process.poll() is None or not reader_done.is_set():  # what it started may still run, and print
                     _stop()
+                stop_ended.set()  # also when only output is left to report
                 return
 
     # A thread of its own: reporting a line can take long, or wait for a terminal that takes no output.

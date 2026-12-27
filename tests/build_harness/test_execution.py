@@ -590,6 +590,16 @@ def test_the_command_is_stopped_while_the_terminal_takes_no_output(tmp_path, sig
     assert gone == [True]
 
 
+def test_a_stop_after_the_command_ended_leaves_out_output_too(tmp_path) -> None:
+    script = "for number in range(20_000): print('row', number)"
+    lines: list[str] = []
+    result, seconds = _stop_a_flood(tmp_path, script, lambda line: (lines.append(line), time.sleep(0.001)), after_seconds=1.0)
+    assert seconds < 10
+    assert result["exit_code"] == 0
+    assert any("left out here" in line for line in lines)
+    assert lines[-1] == "row 19999"
+
+
 def test_output_left_out_at_the_very_end_is_counted_too(tmp_path, sigint) -> None:
     """A process in a session of its own survives the stop and prints on, so no reported line follows."""
     script = f"import subprocess, sys; subprocess.Popen([sys.executable, '-c', {_FLOOD!r}], start_new_session=True).wait()"
