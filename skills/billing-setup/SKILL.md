@@ -44,7 +44,7 @@ records and line values. Objects: `revenue-cloud-data-model` → `references/dom
    Place Sales Transaction with configuration Skip refused a Term Defined line without one [Measured: M1]. With Force or
    System it derived Annual from an Annual selling model [Measured: 2026-12-18, 264, one harness build]. The
    configurator's pricing step fills it only for a Months or Annual term unit [Platform behaviour, traced]. With
-   Change Billing Frequency off on the product's treatments, the data-plan README reports, a line whose frequency
+   Change Billing Frequency off on the product's treatments, the README reports, a Term Defined line whose frequency
    differs from the pricing term can't be created by any route [Repo: `datasets/sfdmu/qb/en-US/qb-billing/README.md`].
    [Rule 2 in full](references/billing-frequency.md#quick-rule-2-in-full).
 3. **A frequency that differs from the pricing term needs a billing treatment on the line.**

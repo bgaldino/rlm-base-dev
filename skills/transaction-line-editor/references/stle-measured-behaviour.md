@@ -104,10 +104,10 @@
   The Quote binding is presumably what a quote-only save needs [inferred]; the Order mapping with an `sObjectField` and the
   `OrderItem` field are what carry the value into an order (a shipped Order mapping with no
   `sObjectField` makes the attribute resolvable but leaves its value empty on Order output; see
-  [context-service](../../context-service/SKILL.md)). [Open: whether a quote-only save works without the Order
+  [context-service, mapping on both lenses](../../context-service/references/authoring-and-lifecycle.md)). [Open: whether a quote-only save works without the Order
   half was not isolated.]
   Unmapped line fields are silently dropped by PST and not copied quote-to-order; a value set by DML survives
-  [T15] (`../../context-service/SKILL.md`). One unmapped Quote header field was kept by a Place PATCH
+  [T15]. One unmapped Quote header field was kept by a Place PATCH
   (`../../rlm-business-apis/references/measured-api-recipes.md`).
 - A QuoteLineItem validation rule that reads the account must use `Quote.QuoteAccount` (`Quote.Account` does not
   compile). Help says a formula can't span a derived lookup, and names `Quote.AccountId` and
@@ -182,4 +182,4 @@ need the refresh, and the setup guide lists no such requirement [Open: whether s
   the call fails with `INVALID_PERIOD_BOUNDARY`. A Place PATCH needs the Quote record in the graph. A quote
   placed before the decision tables refreshed prices the root 0 [T16].
 - **Line identity.** Re-adding a deleted child through the API with the original line Id keeps the Id,
-  discount and manual fields [T15] (`../../constraint-models/SKILL.md`).
+  discount and manual fields [T15].

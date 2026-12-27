@@ -154,7 +154,7 @@ python scripts/erd/orphan_batch_helper.py apply --batch 4
 # complementary shapes. It used to default to a 260/262 pair, so this command silently
 # classified orphans against the wrong release.
 python scripts/erd/orphan_batch_helper.py validate --batch 4 \
-  --orgs rlm-base__264ent,rlm-base__264pde
+  --orgs <sf_alias_ent>,<sf_alias_pde>
 ```
 
 ## The Three Orphan Classifications

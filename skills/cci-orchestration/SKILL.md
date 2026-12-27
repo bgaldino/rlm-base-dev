@@ -126,9 +126,9 @@ For this project (`rlm-base`):
 
 | CCI Alias | SF CLI Alias | Username (example) |
 |-----------|-------------|-------------------|
-| `beta` | `rlm-base__beta` | `test-ngmbbmqzezhx@example.com` |
+| `beta` | `rlm-base__beta` | `test-abc123def456@example.com` |
 | `dev-sb0` | `rlm-base__dev-sb0` | `test-abc123def456@example.com` |
-| `tfid-cdo` | `rlm-base__cdo_mar4` | `test-jfzdy5ykbhi1@example.com` |
+| `tfid-cdo` | `rlm-base__tfid-cdo` | `test-def456abc123@example.com` |
 
 ### Which identifier to use where
 
