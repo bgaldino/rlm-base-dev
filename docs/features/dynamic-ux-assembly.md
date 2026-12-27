@@ -636,6 +636,12 @@ compare the reassembled page with the page in the org:
 - An `insert_after_xml` patch of single items (Order and Product pages) can lose an item
   when the org moved it, or added, moved, changed or removed one beside it. The entry is
   then removed or cut short: restore it from git.
+- Such a patch can also take in an item that is not its own. On the Order page, a field moved
+  to just below Fulfillment Plan or Billing Profile, or just above or below Billing
+  Arrangement, is written into the `billing_ui` patch, with no warning. If the field came from
+  another feature's patch, such as the sales agreement (`mfg_core`) or the large deal field
+  (`large_stx`), a build without that feature then shows it too. In the diff of `templates/`,
+  check that each such entry still holds only its own field; if not, take the other one out.
 - Of two regions with the same name, where a patch adds one of them, only one comes back.
 - A property of an `add_component` component is written back as a name and a value: a
   `<type>` in it is dropped, and a property without a value gets an empty one.
