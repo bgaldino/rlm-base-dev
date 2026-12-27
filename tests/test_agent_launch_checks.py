@@ -888,12 +888,17 @@ class LaunchChecks(unittest.TestCase):
             with self.subTest(text=text):
                 self.assertTrue(self.cited(text).ok)
         self.assertFalse(self.cited("`datasets/breaking/x.json`").ok, "a pattern covers a folder, not a name prefix")
-        self.write("orgs/README.md", "")
+        self.write("orgs/probe.json", "")
         self.git("add", ".")
-        for text in ("`orgs/tfid/README.md`", "`orgs/internal/dev-r1.json`", "`orgs/tfid/*.json`"):
+        for text in ("`orgs/tfid/probe.json`", "`orgs/internal/dev-r1.json`", "`orgs/tfid/*.json`"):
             with self.subTest(text=text):
                 self.assertTrue(self.cited(text).ok, "the published copy leaves these folders out")
         self.assertFalse(self.cited("`orgs/other/gone.json`").ok, "only the two left-out folders")
+        self.write("orgs/tfid/probe.json", "")
+        self.git("add", ".")
+        self.assertTrue(self.cited("`orgs/tfid/probe.json`").ok)
+        self.assertFalse(self.cited("`orgs/tfid/gone.json`").ok, "where the folder is tracked, a missing file fails")
+        self.assertTrue(self.cited("`orgs/internal/dev-r1.json`").ok, "the other folder is still absent")
         self.write("docs/fixture-page.md", "")
         self.git("add", ".")
         only_there = "`docs/references/cci-task-reference.md`"

@@ -1634,9 +1634,6 @@ CITED_PATH_ALLOWLIST = (
     ("scripts/txn_data_harness/out", "skills/*", "harness run manifests"),
     ("unpackaged/post_ux/drift_report.json", "skills/*", "UX drift capture output"),
     ("*/settings.local.json", "skills/*", "per-user settings"),
-    # Tracked here but left out of the published copy, where a skill still names them.
-    ("orgs/internal", "skills/*", "maintainer org definitions, not in the published copy"),
-    ("orgs/tfid", "skills/*", "template org definitions, not in the published copy"),
     # Not paths in this repository.
     (".claude/agents", "skills/pmos-integration/*", "folder in the PMOS repository"),
     ("docs/Releases", "skills/pmos-integration/*", "folder in the PMOS repository"),
@@ -1655,6 +1652,11 @@ CITED_PATH_ALLOWLIST = (
     ("skills/skill-authoring/scripts", "skills/skill-authoring/*", "shows how to write <skill_dir>; the skill has no script"),
     ("scripts/apex/deleteMyFeatureData.apex", "skills/repo-integration/references/new-feature-guide.md", "example feature name"),
 )
+
+#: Folders tracked here but left out of the published copy, where skills still name them. A
+#: citation inside one is allowed only where the folder is absent, so here a missing file in it
+#: still fails.
+PUBLISHED_COPY_OMITS = ("orgs/internal", "orgs/tfid")
 
 #: A skill's own folder, as its text writes it. The words after these two patterns end at a quote or a space.
 SKILL_DIR = "<skill_dir>"
@@ -1738,7 +1740,9 @@ def check_skill_cited_paths(root: Path) -> CheckResult:
             bases = [root, owner] if owner and cited.split("/")[0] == "tests" else [root]
             if any(rel((base / cited).resolve(), root.resolve()) in known for base in bases):
                 continue
-            if _cited_path_allowed(cited, citing):
+            if _cited_path_allowed(cited, citing) or any(
+                    (cited == folder or cited.startswith(folder + "/")) and folder not in folders
+                    for folder in PUBLISHED_COPY_OMITS):
                 allowed += 1
                 continue
             hint = f" (a skill's own script is {SKILL_DIR}/{cited})" if owner and (owner / cited).is_file() else ""
