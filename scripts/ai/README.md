@@ -269,7 +269,9 @@ Two check modes:
   top-level folder, so it is looked up in the skill's folder too. A path that is absent on purpose (run-time output, another repository, a
   removed file the text warns about) needs an entry, with its reason, in
   `CITED_PATH_ALLOWLIST`; limit the entry to the citing file unless it covers a whole
-  class of paths.
+  class of paths. `PUBLISHED_COPY_OMITS` names the folders the published copy leaves out
+  (`orgs/internal/`, `orgs/tfid/`): a path in one passes only where the folder holds nothing
+  but Markdown, as in that copy, so here a missing file in it still fails.
 
   The sub-file registration check guards a structural invariant: the parent
   `SKILL.md` is the *only* registry for sub-files, since `AGENTS.md` carries no

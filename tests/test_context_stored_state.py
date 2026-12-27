@@ -38,6 +38,10 @@ from scripts.context_service.definition import (  # noqa: E402
     trace_context,
 )
 
+from _harness import guard_org_access  # noqa: E402  (tests/ is on sys.path when run directly)
+
+guard_org_access()
+
 DEFINITION = "Ctx"
 CONTEXT_ID = "11OCTX"
 # context node id -> (name, {attribute: attribute id})
