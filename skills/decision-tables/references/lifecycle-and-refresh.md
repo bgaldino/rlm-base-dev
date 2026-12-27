@@ -302,8 +302,9 @@ describe it) and confirmed on a fresh 264 build, 2026-10-27:
 - `IsIncrementalSyncEnabled` is **not consulted** (a Salesforce engineer: "not
   consequential"). LowVolume tables reject an explicit incremental request.
 - The org preference **`AutoSelectRefreshDT`** turns this **off**. Its Setup toggle,
-  "Auto Select Refresh for Decision Tables" (Setup → Decision Tables → Settings), is
-  an **opt-out**: ON suppresses auto-selection, and the request decides again.
+  "Refresh Type Auto-Selection Override" (Setup → Decision Tables → Settings; off on a
+  default build), is an **opt-out**: ON suppresses auto-selection, and the request decides
+  again. [Label measured: 2026-12-27, 264, Enterprise scratch org]
 - **Freshness is the later of `LastSyncDate` and `LastIncrementalSyncDate`**, the rule
   the Decision Table app page uses. 264 Setup shows only the full date. A
   price book entry table should always run full under auto-select, because its

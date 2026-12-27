@@ -5504,7 +5504,7 @@ flows:
       the index build. In Release 264 a refresh within a day of the template's full
       sync can run incremental and leave a table Stale (never built here); the refresh
       tasks send a non-incremental request and cannot force a full one; the platform
-      chooses the type unless an admin turns on Auto Select Refresh for Decision Tables
+      chooses the type unless an admin turns on Refresh Type Auto-Selection Override
       (Setup, Decision Tables, Settings), which hands the choice back to the request
       (not measured on a spun org). Rerun more than a day after the template's last
       full sync. Every step reports; to fail on a not-ready result pass each step's strict
