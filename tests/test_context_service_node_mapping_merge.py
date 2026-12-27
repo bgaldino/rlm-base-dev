@@ -608,11 +608,11 @@ class RefusedRequestTest(unittest.TestCase):
                     _run_task(FULL_PLAN, org, context_definition_id="11OCTX")
 
     def test_a_refusal_after_deactivating_says_the_definition_is_inactive(self):
-        org = _FakeOrg(refuse_at=5, refusal=REFUSALS["an HTTP error"])
+        org = _FakeOrg(refuse_at=6, refusal=REFUSALS["an HTTP error"])
         with self.assertRaisesRegex(CumulusCIException, "deactivated 11OCTX and has not"):
             _run_task(FULL_PLAN, org, context_definition_id="11OCTX")
         self.assertFalse(org.active)
-        org = _FakeOrg(refuse_at=5, refusal=REFUSALS["an HTTP error"])
+        org = _FakeOrg(refuse_at=6, refusal=REFUSALS["an HTTP error"])
         with self.assertRaises(CumulusCIException) as raised:
             _run_task({**FULL_PLAN, "deactivateBefore": False}, org, context_definition_id="11OCTX")
         self.assertNotIn("deactivated", str(raised.exception))
@@ -621,7 +621,7 @@ class RefusedRequestTest(unittest.TestCase):
         def lost():
             raise requests.ConnectionError("reset")
 
-        org = _FakeOrg(refuse_at=5, refusal=lost)
+        org = _FakeOrg(refuse_at=6, refusal=lost)
         with self.assertRaisesRegex(CumulusCIException, "(?s)GET .*reset.*deactivated 11OCTX and"):
             _run_task(FULL_PLAN, org, context_definition_id="11OCTX")
 
@@ -631,7 +631,7 @@ class RefusedRequestTest(unittest.TestCase):
             response.status_code, response._content = 200, b"<html>maintenance</html>"
             return response
 
-        org = _FakeOrg(refuse_at=5, refusal=page)
+        org = _FakeOrg(refuse_at=6, refusal=page)
         with self.assertRaisesRegex(
                 CumulusCIException, "(?s)GET .*11OCTX.*HTTP 200.*maintenance.*deactivated 11OCTX and"):
             _run_task(FULL_PLAN, org, context_definition_id="11OCTX")
