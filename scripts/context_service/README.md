@@ -574,7 +574,8 @@ python scripts/context_service/instance/persist_context_instance.py --target-org
   --context-id "$CID" --target-mapping-id 11j...
 python scripts/context_service/instance/delete_context_instance.py --target-org rlm-base__beta --context-id "$CID"
 
-# clear a definition's cached runtime schema (not the definition)
+# clear a definition's cached runtime schema (not the definition); without --mapping-names,
+# its default mapping only
 python scripts/context_service/instance/delete_context_instance.py --target-org rlm-base__beta \
   --clear-schema-cache --developer-name RLM_SalesTransactionContext
 ```

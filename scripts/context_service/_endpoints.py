@@ -168,7 +168,7 @@ CONTEXT_QUERY_TAGS = "connect/contexts/query-tags"             # POST (59.0)
 CONTEXT_QUERY_TAGS_LEANER = "connect/contexts/query-tags-leaner"  # POST (66.0)
 CONTEXT_WRITE_THROUGH_TAGS = "connect/contexts/write-through-tags"  # PATCH (63.0)
 CONTEXT_PERSIST_RECORDS = "connect/contexts/persist-records"   # POST (59.0)
-# DELETE + ?contextDefinitionName=&contextMappingNames= — evicts the cached
+# DELETE + ?contextDefinitionDevlName=&contextMappingNames= — evicts the cached
 # runtime schema so the next hydration re-reads the definition (65.0).
 CONTEXT_RUNTIME_SCHEMA_CLEAR = "connect/context-runtime-schema/clear"  # DELETE (65.0)
 # Definition interfaces are not tied to a specific definition instance.

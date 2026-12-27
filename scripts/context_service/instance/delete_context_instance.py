@@ -8,7 +8,9 @@ Two mutually-exclusive modes:
 * clear schema cache — ``--clear-schema-cache --developer-name NAME
   [--mapping-names …]`` → ``DELETE /connect/context-runtime-schema/clear`` — evict
   the cached **runtime schema** for a definition so the next hydration re-reads it
-  (use after changing a definition's mappings while testing).
+  (use after changing a definition's mappings while testing). Without
+  ``--mapping-names`` only the default mapping is cleared. HTTP 204 is not proof: the
+  endpoint gives it for a definition name that does not exist too.
 
 ⚠️  **EXPERIMENTAL / verify-live (262 / v67.0).** Not build-critical, not wired
 into any CCI flow. This is **not** the design-time definition delete — that is
@@ -22,7 +24,7 @@ Usage:
     python scripts/context_service/instance/delete_context_instance.py \
         --target-org rlm-base__beta --context-id <uuid>
 
-    # clear the cached runtime schema for a definition (all mappings)
+    # clear the cached runtime schema for a definition (its default mapping)
     python scripts/context_service/instance/delete_context_instance.py \
         --target-org rlm-base__beta --clear-schema-cache \
         --developer-name RLM_SalesTransactionContext
@@ -55,9 +57,10 @@ def main(argv=None) -> int:
                            "(requires --developer-name).")
     parser.add_argument("--developer-name",
                         help="Definition developerName for --clear-schema-cache "
-                             "(the contextDefinitionName query param).")
+                             "(the contextDefinitionDevlName query param).")
     parser.add_argument("--mapping-names", nargs="+", metavar="NAME",
-                        help="Restrict --clear-schema-cache to these mapping names.")
+                        help="Mappings to clear with --clear-schema-cache "
+                             "(default: the definition's default mapping only).")
     parser.add_argument("--api-version", default=DEFAULT_API_VERSION,
                         help=f"API version (default {DEFAULT_API_VERSION}).")
     parser.add_argument("--dry-run", action="store_true",
@@ -70,7 +73,7 @@ def main(argv=None) -> int:
 
     if args.clear_schema_cache and not args.developer_name:
         eprint("Error: --clear-schema-cache requires --developer-name "
-               "(the contextDefinitionName to evict).")
+               "(the definition to evict).")
         return 2
 
     transport = Transport(target_org=args.target_org, api_version=args.api_version,
