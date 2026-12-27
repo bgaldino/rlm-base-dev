@@ -365,7 +365,7 @@ Source: `datasets/sfdmu/qb/en-US/qb-billing/`
 
 The plan also names task assignment rules, value transforms and their groups, but ships no rows for them.
 
-> **Known build-side bug:** 260 has a known issue where `ExecuteOnRuleId` is not generated on `INSERT` of `ProductFulfillmentDecompRule` / `ProductFulfillmentScenario` / `FulfillmentStepDefinition` / `FulfillmentTaskAssignmentRule`. The `update_product_fulfillment_decomp_rules` Apex task is run as Step 5 of `prepare_dro` to trigger ruleset generation by editing-and-resaving each PFDR record. (Confirmed in #rlm-office-hours.)
+> **Conditions:** no shipped rule, scenario or step has one. Step 5 of `prepare_dro` (`update_product_fulfillment_decomp_rules`) re-saves the decomposition rules for a 260 bug that 264 no longer has: a ruleset is now created when a rule with a condition is inserted.
 
 Source: `datasets/sfdmu/qb/en-US/qb-dro/`
 

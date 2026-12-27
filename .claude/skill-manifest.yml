@@ -1077,6 +1077,7 @@ foundations:
         - skills/troubleshooting/references/environment-and-auth-errors.md
       related_skills:
         - decision-tables
+        - dro-plans
         - expression-sets
         - pricing-debug
         - pricing-procedures

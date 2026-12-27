@@ -481,7 +481,8 @@ Q3 moved onto the qb tax and billing data carries q3's own tax and billing recor
 (with the Canada entity in USD) and can't be converted in place; build a fresh one.
 
 In `prepare_dro` step 5 → `update_product_fulfillment_decomp_rules`, an Apex
-update applies the workaround for the Release 260 ExecuteOnRuleId-on-insert bug.
+update re-saves every decomposition rule. It was written for a Release 260 bug
+(`ExecuteOnRuleId` not created on insert) that 264 no longer has.
 That step runs whenever `dro=true`. See the
 [generated flow](../../skills/cci-orchestration/references/flows-reference.md#prepare_dro)
 for the complete sequence and conditions.
