@@ -8,7 +8,8 @@ Documentation     Adds products to a Quote, creates and activates an Order, and 
 ...               If QUOTE_ID is not provided (or left empty when run via CCI wrapper),
 ...               this suite creates a fresh Quote via setup_quote steps.
 ...
-...               Requires a fully provisioned org with qb=true (run prepare_rlm_org first).
+...               Requires a fully provisioned org with qb, utils, ux and
+...               sample_data on, the defaults (run prepare_rlm_org first).
 ...
 ...               Run via CCI (no QUOTE_ID override; will create a new Quote if needed).
 ...                 cci task run robot_order_from_quote --org beta

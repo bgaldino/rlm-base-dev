@@ -224,6 +224,26 @@ The base template covers frontmatter, but authoring practice has converged on th
 - `prerequisites`: org-level setup the reader must have done before starting any feature in this exercise. List the full org build first: the `prepare_rlm_org` flow, through the build harness (scenario `ent-default`, a one-day org unless you raise `days`). Copy the wording from `docs/enablement/_template/exercise-template.md`.
 - `data_shape`: `qb` for QuantumBit (current default), `mfg` for Manufacturing-shape, `q3` for the q3 shape. Affects which dataset README to look up product names from.
 
+### Required frontmatter fields
+
+The auto-gen reads frontmatter to populate the cover page, headers, footers, and TOC. Required fields:
+
+```yaml
+---
+release_version: 264            # int — RCA package version (current cycle; 262 = Summer '26 = prior GA)
+release_name: "Winter '27"      # str — seasonal name
+api_version: 68.0               # float — Salesforce API version
+area: "Salesforce Pricing"      # str — must match journey map label
+document_version: 0.3           # str — semver-ish, increment within a release cycle
+status: draft                   # outline | draft | review | final
+last_updated: 2026-05-06        # ISO date
+authors: [Brian Galdino]
+data_shape: qb                  # qb | mfg | q3 — which dataset this exercise assumes
+prerequisites: [...]            # list of strings
+sources: [...]                  # list of strings — file paths or URLs that informed this doc
+---
+```
+
 ---
 
 ---

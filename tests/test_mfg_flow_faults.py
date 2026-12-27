@@ -697,6 +697,10 @@ def test_one_time_agreement():
     check("the end date may be the start date, not a day before it",
           text(fields.get("End_Date", ET.Element("missing")), "validationRule/formulaExpression"),
           "{!End_Date} >= {!Start_Date}")
+    count = fields.get("Schedule_Count", ET.Element("missing"))
+    check("a schedule count below 1 is refused at the count, whatever else is chosen",
+          (text(count, "validationRule/formulaExpression"), text(count, "validationRule/errorMessage")),
+          ("{!Schedule_Count} >= 1", "<p>Enter a schedule count of 1 or more.</p>"))
 
 
 def test_contract_prices_end_with_the_agreement():
@@ -726,6 +730,26 @@ def test_contract_prices_end_with_the_agreement():
                         "{!lastLineStart} <= {!AgreementLastDay}, TRUE)")):
         check(f"{name}: the screen checks the dates before the agreement is saved",
               text(fields.get(name, ET.Element("missing")), "validationRule/formulaExpression"), rule)
+    # The words that tell the user what to do. A rule that is right and a message that is not still stops them.
+    for name, path, words in (
+            ("Start_Date", "validationRule/errorMessage",
+             "<p>The pricing contract would start on {!PricingContractStart}, and it can't start before the sales agreement. "
+             "Choose that date or an earlier one. A pricing contract starts on the current day in UTC (GMT), or on the first "
+             "start date of a quote line if that is earlier.</p>"),
+            ("End_Date", "validationRule/errorMessage", "<p>Enter an end date that is on or after the start date.</p>"),
+            ("Create_Pricing_Contract", "validationRule/errorMessage",
+             "<p>A quote line starts after the sales agreement ends, so its price can't be in the pricing contract. Make the "
+             "agreement longer, or clear this box. A line without a start date counts as starting on the current day.</p>"),
+            ("Contract_Price_End_Note", "fieldText",
+             "<p>Every contract price ends with the sales agreement at the latest, also one-time and evergreen prices and the "
+             "prices of longer terms. The quote lines keep their own terms.</p>")):
+        check(f"{name}: the text of the screen", text(fields.get(name, ET.Element("missing")), path), words)
+    root = flows["Create_Sales_Agreement_From_Quote"]
+    dates = ("AgreementEndDate", "AgreementEndMonth", "AgreementLastDay", "FirstLineStartNext", "LastLineStartNext",
+             "LineStart", "PricingContractStart", "TodayInUtc", "firstLineStart", "lastLineStart")
+    check("the dates are dates", [n for n in dates if text(named(root, n), "dataType") != "Date"], [])
+    check("the first and last line start are empty until a line is read",
+          [n for n in ("firstLineStart", "lastLineStart") if named(root, n).find(NS + "value") is not None], [])
     note = fields.get("Contract_Price_End_Note", ET.Element("missing"))
     check("the note shows with Create Pricing Contract",
           [(text(c, "leftValueReference"), text(c, "operator"), value(c, "rightValue"))
@@ -734,6 +758,10 @@ def test_contract_prices_end_with_the_agreement():
 
 def test_step_error_screen():
     root = ET.parse(FLOWS / "RLM_MFG_Order_to_Svc_Contract_DRO_Task.flow-meta.xml").getroot()
+    # Launch Flow on a fulfillment step shows the flow's own label as the heading of the window.
+    check("the flow that a fulfillment step opens has a heading for its user",
+          (text(root, "label"), text(root, "interviewLabel")),
+          ("Create Service Contract from Order", "Create Service Contract from Order {!$Flow.CurrentDateTime}"))
     screens = {text(s, "name"): s for s in root.findall(NS + "screens")}
     for read in root.findall(NS + "recordLookups"):
         screen = screens.get(text(read, "faultConnector/targetReference"))

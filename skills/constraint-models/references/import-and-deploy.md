@@ -155,7 +155,7 @@ running the old one through this exact cycle, and a cold org stayed cold after a
 
 `prepare_constraints` imports Server2 and Bundle in steps 7-8, deactivates their
 versions in step 9, and activates both in step 10. Steps 12-15 do the same for the
-manufacturing models with `mfg` on. Every activated version must
+manufacturing models with `mfg` on. Both need `constraints_data`. Every activated version must
 also be deactivated first: an import into an active version stores the blob without
 redeploying the runtime, and activation alone would be a no-op. The cycle is a
 no-op on a fresh build where imports create inactive versions.

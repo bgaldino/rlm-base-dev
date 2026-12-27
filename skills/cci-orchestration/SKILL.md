@@ -21,7 +21,7 @@ metadata:
 # CumulusCI Orchestration Skill
 
 <!-- BEGIN GENERATED: needs -->
-**Needs:** To read and plan: these skill files. To run every step: a full clone with the build toolchain (the `toolchain` skill). Paths outside this folder: <https://github.com/bgaldino/rlm-base-dev/tree/main/> (the current release line).
+**Needs:** To read and plan: these skill files. To run every step: a full clone with the build toolchain (the `toolchain` skill). Other paths: from the plugin's or clone's root, else <https://github.com/bgaldino/rlm-base-dev/tree/main/>.
 <!-- END GENERATED: needs -->
 
 CumulusCI (CCI) is the automation engine for this Salesforce project. This skill covers general CCI
@@ -228,7 +228,7 @@ prepare_rlm_org
 ├── 4. prepare_payments
 ├── 5. deploy_full (force-app/main/default)
 ├── 6. prepare_price_adjustment_schedules
-├── 7. prepare_quantumbit (build support, tools [utils], approvals, brand)
+├── 7. prepare_quantumbit (build support, tools [utils], approvals, brand, integrations)
 ├── 8. prepare_product_data (qb product images, PCM with their URLs, Q3, org-default configurator flow, then mfg images and PCM [mfg])
 ├── 9. prepare_pricing_data (pricing reload in place, CPI price revision data, mfg pricing [mfg]; first search index [index_and_search])
 ├── 10. prepare_docgen
@@ -241,7 +241,7 @@ prepare_rlm_org
 ├── 17. prepare_rating (reload in place + activate for rating+rates)
 ├── 18. apply_context_approvals [approvals]
 ├── 19. activate_and_deploy_expression_sets (with the approval steps when approvals is on)
-├── 20. prepare_tso (TSO-specific PSGs, permission sets, deploy)
+├── 20. prepare_tso (tso; template org permission sets on every build)
 ├── 21. prepare_procedureplans
 ├── 22. prepare_prm
 ├── 23. prepare_agents
@@ -253,7 +253,7 @@ prepare_rlm_org
 ├── 29. prepare_personas [gated on personas]
 ├── 30. prepare_manufacturing [gated on mfg_core; mfg context plan and fulfillment data on mfg; document templates on mfg_docgen; account forecasting on mfg_aaf; rebates on mfg_rebates]
 ├── 31. prepare_ux [gated on ux]
-├── 32. prepare_scratch (scratch-only Account, Contact, BillingAccount data)
+├── 32. prepare_scratch [gated on sample_data] (any org type)
 ├── 33. refresh_all_decision_tables
 ├── 35. purge_recycle_bin (scratch orgs only)
 ├── 36. prepare_mcp [gated on mcp; custom server on mcp_custom_server]

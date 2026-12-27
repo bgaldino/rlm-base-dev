@@ -16,13 +16,13 @@ below. It only runs SOQL queries [Repo: scripts/txn_data_harness/verify.py].
 
 ```bash
 # ids from a harness manifest (repeat --manifest for several; --latest reads only the newest)
-python -m scripts.txn_data_harness.cli verify --org <sf-alias> --manifest <run-id-or-path>
+PYTHONPATH="<skill_dir>/../.." python -m scripts.txn_data_harness.cli verify --org <sf-alias> --manifest <run-id-or-path>
 # ids by hand; add --payment-ids for a payment with no applications, --credit-memo-ids
 # for a memo applied to nothing, --payment-schedule-ids for payment schedules
-python -m scripts.txn_data_harness.cli verify --org <sf-alias> \
+PYTHONPATH="<skill_dir>/../.." python -m scripts.txn_data_harness.cli verify --org <sf-alias> \
   --invoice-ids <invoiceId>,<invoiceId> --payment-ids <paymentId> --json
 # force the level, for example as a negative control
-python -m scripts.txn_data_harness.cli verify --org <sf-alias> \
+PYTHONPATH="<skill_dir>/../.." python -m scripts.txn_data_harness.cli verify --org <sf-alias> \
   --invoice-ids <invoiceId> --expect-level header
 ```
 
@@ -202,7 +202,7 @@ error ([usage and billing errors](../../troubleshooting/references/usage-and-bil
 
 ## Validation Checks
 
-- `python -m pytest tests/txn_data_harness/test_verify_billing.py` runs every check
+- `PYTHONPATH="<skill_dir>/../.." python -m pytest --pyargs tests.txn_data_harness.test_verify_billing` (`tests/txn_data_harness/test_verify_billing.py`) runs every check
   against recorded query results, plus one failing case per check. The line-level
   fixture exercises the balance checks; the header-level fixture asserts that the
   invoice, payment and credit memo balances pass against the header rows, that the line
@@ -212,3 +212,17 @@ error ([usage and billing errors](../../troubleshooting/references/usage-and-bil
 - On a live org, `--expect-level` set to the wrong level must exit 1 naming
   `application_level`. Use an invoice with application rows or a `SettlementLevel`: an
   invoice with neither is skipped, so it cannot fail.
+
+## Queries per stage
+
+```bash
+# schedules exist after activation (one flow active)
+sf data query --target-org <sf_alias_or_username> -q \
+  "SELECT Id, ReferenceEntityId, BilledAmount FROM BillingSchedule LIMIT 20"
+# invoices from a run
+sf data query --target-org <sf_alias_or_username> -q \
+  "SELECT Id, Status, Balance, InvoiceBatchRunId FROM Invoice ORDER BY CreatedDate DESC LIMIT 20"
+# tax lines on those invoices
+sf data query --target-org <sf_alias_or_username> -q \
+  "SELECT InvoiceLineId, TaxAmount, TaxCode FROM InvoiceLineTax LIMIT 20"
+```
