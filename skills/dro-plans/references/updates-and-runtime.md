@@ -571,11 +571,15 @@ these conditions; rerun the amendment and cancel checks there.
   Call it from a one-element autolaunched flow started by Apex. To wait on technical assetization, poll
   `SalesTransactionFulfillReq.AssetizationStatus` from a chained Queueable: the object is not triggerable and has no
   change event. [Measured: 2026-12-15, 264.15.3, ent-r1 harness build]
-- A new scenario needs `submitSalesTransaction`; activation alone composes no plan. [Measured: 2026-12-16, 264.15.x, ent-r1 harness build]
+- A new scenario needs `submitSalesTransaction`; activation alone composed no plan. [Measured: 2026-12-16, 264.15.x, ent-r1 harness build]
+  The exception is an order with a `RevenueLifecycleManagement` `AppUsageAssignment`: `RLM_Submit_Order_on_Activation` submits it on
+  activation [Repo: `force-app/main/default/flows/`], and those got a plan; with the assignment removed first, none did. [Measured: 2026-12-27, 264, default scratch build]
 - On 264 an order with no assetizable line passes through AssetizationFailed for one to two seconds, logs an
   OrderToAsset error ("We couldn't create assets because we couldn't find order products eligible..."), and ends
   Completed; the fulfillment order stays Draft. Automation keyed on AssetizationFailed sees a false failure:
   re-check after a delay and exclude those OrderToAsset logs from error reports. [Measured: 2026-12-15, 264.15.3, ent-r1 harness build]
+  Activated through this repo's flow, such an order never reaches fulfillment: see
+  [the troubleshooting entry](../../troubleshooting/references/feature-and-transaction-errors.md#quote-and-order-api-errors).
 
 ### Fulfillment orders
 - `FulfillmentOrderLineItem.FulfillmentOrderId` is required, insert-only. Two identical commercial lines each

@@ -38,11 +38,21 @@ calls, and the full error table, are in
 ## The second message, and `RenewalPricingType`
 
 A second message, "All assets in a request must have values for RenewalTermUnit, RenewalTerm, and
-RenewalPricingType.", is raised for assets with a `LifecycleEndDate` [Platform behaviour, traced]. [Open: reproduce the message
-and establish whether `initiateRenewal` reaches that path.] The Asset API documents a `RenewalPricingType` field
-(API 55.0+) [Dev guide: sforce_api_objects_asset.htm], and `docs/erds/erd-data.json` lists it, but on this org it is absent from the Asset describe and from
+RenewalPricingType.", is raised for assets with a `LifecycleEndDate` [Platform behaviour, traced], but neither `initiateRenewal` nor the
+Connect `assets/actions/renew` returned it. [Measured: 2026-12-27, 264, default scratch build] What they returned for one asset:
+
+| Asset | Result |
+|---|---|
+| Term Annual with an end date and no contract, `RenewalTerm` and unit empty, with or without dates | The first message, without `RenewalPricingType` |
+| Term Annual, both values set | Renewal quote created |
+| Evergreen, no end date, both values empty (`initiateRenewal` only) | Renewal quote created |
+| Evergreen cancelled from a future date (so it has an end date), both values empty | "We couldn't renew the asset because it's already been canceled." |
+| Evergreen whose `LifecycleEndDate` was set by a direct update, term set (`initiateRenewal` only) | "The asset state periods must be continuous through the asset lifecycle. …" |
+
+So the second message was not seen in these cases; `RenewalTerm` and `RenewalTermUnit` are the fields to fill. The Asset API documents a `RenewalPricingType` field
+(API 55.0+) [Dev guide: sforce_api_objects_asset.htm], and `docs/erds/erd-data.json` lists it, but on the org measured on 18 December it is absent from the Asset describe and from
 `Schema` field maps, and a SOQL select of it fails, run as System Administrator; that contradicts the
-documentation. [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build]
+documentation. [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build] The describe on a default build still has no such field. [Measured: 2026-12-27, 264, default scratch build]
 
 ## `renewContractId`
 

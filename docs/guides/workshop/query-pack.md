@@ -76,7 +76,7 @@ SELECT Id, Status, ApprovalChainName, AssignedToId FROM ApprovalWorkItem WHERE R
 -- Lab 3.3
 SELECT Id, Status, EffectiveDate FROM Order WHERE Id = '<originalOrderId>'
 
--- Asset.Quantity is null; read CurrentQuantity (it can lag after an amendment: check the periods)
+-- Asset.Quantity is null; read CurrentQuantity (the period covering today; a change dated ahead shows only in the periods)
 SELECT Id, Name, CurrentQuantity, CurrentMrr, PricingSource, LifecycleStartDate, LifecycleEndDate,
        Product2.StockKeepingUnit
 FROM Asset WHERE Id = '<licenseAssetId>'
@@ -155,7 +155,7 @@ order and schedule IDs.
 
 ```sql
 -- 6.1: record the amended asset’s periods and actions
-SELECT StartDate, EndDate, Quantity, Mrr, Amount
+SELECT StartDate, EndDate, Quantity, Mrr
 FROM AssetStatePeriod WHERE AssetId = '<asset id>' ORDER BY StartDate
 
 SELECT Type, CategoryEnum, ActionDate, QuantityChange, MrrChange, ProductAmountChange
