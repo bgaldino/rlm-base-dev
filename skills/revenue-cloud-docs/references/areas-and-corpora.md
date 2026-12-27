@@ -2,7 +2,7 @@
 
 Read this when you need an area's root article or ID prefix, when a claim is about an Agentforce subagent or about
 collections, when you filter on frontmatter or the manifest, or when you cite the industries guide. It holds the area
-table, the agent article map, the frontmatter and manifest fields, which industries pages keep their atlas text, and the
+table, the agent article map, the frontmatter and manifest fields, the developer guide's file paths, which industries pages keep their atlas text, and the
 five-step check of a Trailhead claim.
 
 ## Per-area snapshots
@@ -78,6 +78,12 @@ fetched_at: "2026-05-11"
 ```
 
 ## Developer guide pages
+
+| Path | Purpose |
+|---|---|
+| `docs/salesforce/{release}/dev-guide/articles/{page_id}.md` | One captured guide page, markdown body + YAML frontmatter. `page_id` is the site slug (`rlm-get-started`); a 262 or older corpus still uses atlas ids (`rlm_get_started.htm`) |
+| `docs/salesforce/{release}/dev-guide/manifest.json` | Machine index: page status, section, parent, `doc_version` (atlas) or `api_version` (site), file path |
+| `docs/salesforce/{release}/dev-guide/index.md` | Human index: stats + pages grouped by TOC section |
 
 Cross-references between pages are rewritten to point at sibling `./<page_id>.md` files, so you can follow links inside the corpus. **Frontmatter** carries `page_id`, `title`, `source_url`, `release`, `release_name`, `deliverable`, `section` (the top-level TOC section), `parent_page`, and `fetched_at`.
 

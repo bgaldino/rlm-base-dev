@@ -200,3 +200,16 @@ Help says an amended or renewed asset keeps its price book and currency [Help:
       term) doesn't compare with the quote directly: the quote counts the line for its
       pricing term count, not the term ([change-policy-mapping.md](change-policy-mapping.md)
       → Questions to settle in the plan).
+
+## Example: renew at each lot's price with an uplift
+
+The Quick Rules are those of [SKILL.md](../SKILL.md#quick-rules).
+
+**"Renew at each lot's current price plus N%, and raise support by N% too."** Put the price
+revision policy and `UnitPriceUplift` on the new-sale Term Defined lines; lots added by
+amendment inherit them. Renew the root with a start and an end date, so each lot renews at its own price
+plus the uplift (Quick Rule 4). Evergreen support isn't uplifted by the renewal: after it
+activates, amend the root dated on the renewal start and set the support lines' new
+`UnitPrice` with configuration `Force` (Quick Rules 3 and 5). Report the renewal total from
+`GrandTotal`, and a combined total by adding the support change yourself: no single record
+holds both.
