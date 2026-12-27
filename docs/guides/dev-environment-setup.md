@@ -1378,9 +1378,21 @@ Robot reinstall, or `scripts/bash/update-toolchain.sh`.
 
 CI (`.github/workflows/prepare-rlm-org.yml`) pins 4.11.0. The repo no longer
 exports the old `SF_TEMP_SHOW_SECRETS=true` shim for CumulusCI (a few scripts
-still set it on their own `sf` calls); if you added it to `~/.zshenv`
-or a LaunchAgent, remove it (see
-[cci-sf-cli-token-workaround.md](cci-sf-cli-token-workaround.md)).
+still set it on their own `sf` calls). The flag makes `sf org display` print
+access tokens in plain text, and `sf` announced that it stops working on
+October 28, 2026. If you added it for yourself, remove it: delete the
+`export SF_TEMP_SHOW_SECRETS=true` line from `~/.zshenv`, and if you also set it
+for apps started from the macOS Dock with a LaunchAgent, unload that too (use the
+name you gave the file):
+
+```bash
+launchctl unload -w ~/Library/LaunchAgents/<your-label>.plist
+rm ~/Library/LaunchAgents/<your-label>.plist
+launchctl unsetenv SF_TEMP_SHOW_SECRETS
+```
+
+A new script that needs a token takes it from `scripts/sf_token.py`
+(`org_auth(alias)`) instead of reading `sf org display`.
 
 ---
 

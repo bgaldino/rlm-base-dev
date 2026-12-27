@@ -164,7 +164,6 @@ rlm-base-dev/
 │   ├── guides/                 # How-to setup and build process docs
 │   │   ├── agent-skill-discovery.md
 │   │   ├── build-harness.md
-│   │   ├── cci-sf-cli-token-workaround.md
 │   │   ├── constraints-setup.md
 │   │   ├── contract-pricing.md
 │   │   ├── data-plans.md

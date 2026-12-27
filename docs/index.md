@@ -72,7 +72,6 @@ flow ordering and feature-flag conditions.
 | [Lightning Themes](guides/lightning-themes.md) | How the build deploys and activates the QuantumBit theme without clicks (`activeThemeName` in `LightningExperience` settings), and how to ship your own theme the same way |
 | [Known limitations for Release 264](guides/known-limitations-264.md) | Features the build does not provision (approvals add-ons, tax engine extension, payment gateways, Data 360 billing features) |
 | [Prepare RLM Org Build Guide](guides/prepare-rlm-org-build-guide.md) | Walkthrough of the `prepare_rlm_org` flow steps |
-| [CCI / SF CLI Token Workaround](guides/cci-sf-cli-token-workaround.md) | `INVALID_AUTH_HEADER` on a healthy scratch org — fixed in CumulusCI 4.10.1; history and personal cleanup |
 | [Build Harness](guides/build-harness.md) | Build harness profiles, resume, and reporting |
 
 ## Analysis & Planning
