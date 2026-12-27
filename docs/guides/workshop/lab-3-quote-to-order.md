@@ -57,8 +57,8 @@ training org the admin reviews (advanced-approvals, "What the repo ships").
 
 **Assets and amendments.** Activating an order creates assets, with state periods that record quantity and
 value over time. The asset's own `Quantity` stays empty. Read quantity from the state
-periods: the skill records `CurrentQuantity` still showing the old quantity after an
-amendment was activated. Amend, renew and cancel act on the
+periods: `CurrentQuantity` is only the period covering today, so an amendment dated ahead
+doesn't show in it yet. Amend, renew and cancel act on the
 asset, not on the original quote, and produce **lifecycle quotes**: an amendment quote
 carries delta lines co-termed to the asset, and its account sits in `QuoteAccountId`.
 Where the delta's price comes from depends on the asset's `PricingSource`
