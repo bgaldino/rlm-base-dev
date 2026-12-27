@@ -159,7 +159,7 @@ Read quote values before activation for cancellations as well as renewals.
 ## Opt-in actions for renewal quantity and linking
 
 A renewal proposes the asset's own quantity, and the standard Amend creates its own quote
-with no choice of opportunity. The repo's opt-in `asset_lifecycle_actions` flag ships both as actions
+with no choice of opportunity. The repo's opt-in `asset_lifecycle_actions` flag (needs `quantumbit` and `utils`) ships both as actions
 ([unpackaged/post_asset_lifecycle_actions/README.md](../../../unpackaged/post_asset_lifecycle_actions/README.md)):
 a Renewal Quantity on the asset that is applied to the renewal quote's Renew lines once it is priced
 (it stays on the asset until cleared, so it applies again at the next renewal),

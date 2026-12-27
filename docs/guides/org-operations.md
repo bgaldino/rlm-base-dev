@@ -609,7 +609,7 @@ per-plan README before another run.
 
 - Check feature flags in `cumulusci.yml` match your org's capabilities
 - Review deployment logs for specific error messages
-- Some features require specific licenses (e.g., Einstein, QuantumBit)
+- Some features require specific licenses (e.g., Einstein, CLM)
 
 ### Constraint Import Errors
 

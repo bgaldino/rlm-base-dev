@@ -98,11 +98,11 @@ project:
   custom:
 
     # ── Org Type & Mode ────────────────────────────────────────────────────────
-    qbrix: false              # Use xDO base layer (disable for orgs without xDO licenses)
+    qbrix: false              # Marks a build meant for internal distribution. No step reads it yet
     tso: false                # Trialforce Source Org: Copilot groups, the post_tso bundle, the orchestration process manager permission set, the PRM site bundle (with prm_exp_bundle). Template licenses are assigned on any build, when the org has them.
-    pde: false                # Partner Development Environment (DE, no qbrix or custom UX)
-    trial: false              # Public Trial org (EE, no qbrix or custom UX)
-    refresh: false            # Data refresh mode — skips insert steps during re-runs
+    pde: false                # Partner Development Environment (Developer Edition). No step reads it: builds detect the edition through org_config.org_type
+    trial: false              # Public Trial org (Enterprise Edition). No step reads it
+    refresh: false            # Data refresh mode — skips the tax, billing, rating and rates data loads and the billing setup and sample steps that follow them; the other data loads still run
 
     # ── Core Revenue Cloud Features ────────────────────────────────────────────
     billing: true             # Billing
@@ -162,7 +162,7 @@ project:
     mfg_aaf: false            # Manufacturing account forecasting (post_manufacturing_aaf, and mfg-aaf in datasets/sfdmu/mfg): the forecast set RLM_MFG_CategoryForecastSet by product category and product, three forecast fields, the RLM_MFG_AAF permission set for the build user, and 200 sample forecast facts for the account Acme. With ux on, the Revenue Cloud app gets the Advanced Forecasts tab. Needs mfg and mfg_core
     quantumbit: true          # QuantumBit brand: theme, logos, the demo setup guide on the Home page
     badger: false             # Badger brand (post_badger): theme, logos, app header color. Turn quantumbit off with it: an org can have only one brand, and check_flag_rules stops a build with both on
-    product_dataset: qb       # Default product dataset
+    product_dataset: qb       # No step reads it: the qb, q3 and mfg flags choose the data
     ux: true                  # Assemble and deploy dynamic UX (set false to skip prepare_ux entirely)
     sample_data: true         # Sample data
 
@@ -606,7 +606,7 @@ tasks:
       A second test runs Generate Renewal Quote on that renewal Opportunity (tag
       renewal) and checks the quote renews the product; a third runs the flow
       contract-first (tag contract) and checks the renewal Opportunity's ContractId.
-      Requires a provisioned org with qb=true (run prepare_rlm_org first).
+      Requires a provisioned org with qb, utils, ux and sample_data on (run prepare_rlm_org first).
     class_path: tasks.rlm_robot_e2e.RunE2ETests
     options:
       suite: robot/rlm-base/tests/e2e/quote_to_order.robot
@@ -3191,9 +3191,9 @@ tasks:
 #--------------------#
 # DATA MAINTENANCE    #
 #--------------------#
-# Delete / reset data plan records in dependency order. Use before re-running
-# a data plan to avoid duplicates (e.g. before test_*_idempotency). Add tasks
-# here for each plan that has a delete script (rates, rating, billing, etc.).
+# Delete data plan records in dependency order: a manual, full teardown. The
+# plans reload in place, so a re-run or a test_*_idempotency task needs none of
+# these first. One task for each plan that has a delete script.
 
   delete_quantumbit_pricing_data:
     group: Data Maintenance
@@ -3280,7 +3280,7 @@ tasks:
 
   delete_draft_billing_records:
     group: Data Maintenance
-    description: Delete all draft billing-related records (BillingTreatmentItem, BillingTreatment, BillingPolicy, PaymentTermItem, PaymentTerm) in dependency order. Use before re-running the billing data plan to avoid duplicates.
+    description: Delete all draft billing-related records (BillingTreatmentItem, BillingTreatment, BillingPolicy, PaymentTermItem, PaymentTerm) in dependency order. Manual cleanup only; the billing data plan reloads in place and does not need it first.
     class_path: cumulusci.tasks.apex.anon.AnonymousApexTask
     options:
       path: scripts/apex/deleteDraftBillingRecords.apex
@@ -6167,7 +6167,7 @@ flows:
 
   run_qb_extracts:
     group: Data Management - Extract
-    description: Run all QB data extract tasks (org → CSV). Use --org to specify source org.
+    description: Run the QB data extract tasks (org → CSV), except extract_qb_price_revision_data, which you run by itself. Use --org to specify source org.
     steps:
       1:
         task: extract_qb_pcm_data
