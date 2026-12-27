@@ -326,6 +326,11 @@ def test_where_findings_go():
 def test_the_count():
     with toy({"skills/toy/scripts/kit/more.py": "", "skills/other/scripts/__init__.py": ""}) as root:
         check("the files of all skills are counted", "check_script_contract: 4 file(s), 0" in run(root)[2], run(root)[2])
+        check("the output says how many skills were read", "the scripts/ folders of 2 skill(s)" in run(root)[2], run(root)[2])
+    with toy({"skills/other/SKILL.md": "", "scripts/toy_tool.py": ORG}) as root:
+        code, _, out = run(root)
+        check("a skill without scripts is not counted, and a tool under the top-level scripts/ is named as not checked",
+              code == 0 and "folders of 1 skill(s). Not checked: tools under the top-level scripts/" in out, out)
 
 
 def test_cannot_run():
@@ -918,6 +923,6 @@ def test_every_script_in_skills_is_run():
 
 
 if __name__ == "__main__":
-    harness = Harness("script contract", expected=314)
+    harness = Harness("script contract", expected=316)
     check = harness.check
     sys.exit(harness.run_groups(globals()))

@@ -187,8 +187,8 @@ Help says an amended or renewed asset keeps its price book and currency [Help:
       credits, and the reduction credit above is measured. A reduction of an Evergreen
       bundle component by 2 of 5 (one lot), ordered and activated through Skip plus a
       `QuoteAction` Amend edit (the test bundle lacked a required child, which `Skip` let through), gave a new state period at the reduced quantity and one credit
-      schedule for the 2 [Measured: 2026-11-12, 264, scratch, one org]; read the state period, because
-      `Asset.CurrentQuantity` still showed the old quantity after activation (unexplained).
+      schedule for the 2 [Measured: 2026-11-12, 264, scratch, one org]. Read the quantity from the state period
+      (`Asset.CurrentQuantity`: [verification.md](verification.md), "Read the asset").
       A reduction across two lots on a complete bundle, through `Force` with rules on, is
       measured too: a root answer change that moved part of an Evergreen monthly component's
       quantity to another component credited one period in one last-in-first-out detail row
@@ -200,3 +200,16 @@ Help says an amended or renewed asset keeps its price book and currency [Help:
       term) doesn't compare with the quote directly: the quote counts the line for its
       pricing term count, not the term ([change-policy-mapping.md](change-policy-mapping.md)
       → Questions to settle in the plan).
+
+## Example: renew at each lot's price with an uplift
+
+The Quick Rules are those of [SKILL.md](../SKILL.md#quick-rules).
+
+**"Renew at each lot's current price plus N%, and raise support by N% too."** Put the price
+revision policy and `UnitPriceUplift` on the new-sale Term Defined lines; lots added by
+amendment inherit them. Renew the root with a start and an end date, so each lot renews at its own price
+plus the uplift (Quick Rule 4). Evergreen support isn't uplifted by the renewal: after it
+activates, amend the root dated on the renewal start and set the support lines' new
+`UnitPrice` with configuration `Force` (Quick Rules 3 and 5). Report the renewal total from
+`GrandTotal`, and a combined total by adding the support change yourself: no single record
+holds both.
