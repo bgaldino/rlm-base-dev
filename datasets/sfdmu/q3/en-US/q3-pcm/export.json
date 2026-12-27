@@ -169,6 +169,12 @@
           "externalId": "Product.StockKeepingUnit;ProductSellingModel.SellingModelType;SegmentType",
           "sourceRecordsFilter": "SegmentType = 'FreeTrial'",
           "$comment": "FreeTrial segments, after pass 1 has loaded the Yearly/Custom segment each one needs."
+        },
+        {
+          "query": "SELECT AttributeNameOverride, DefaultValue, Id, Name FROM ProductClassificationAttr ORDER BY Name ASC",
+          "operation": "Update",
+          "externalId": "Name",
+          "$comment": "An insert copies these two from the attribute definition; an update sets the plan's values."
         }
       ]
     }

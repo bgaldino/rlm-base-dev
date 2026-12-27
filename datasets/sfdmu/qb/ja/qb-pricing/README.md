@@ -9,7 +9,7 @@ SFDMU data plan for the Japanese QuantumBit pricing: currency types, the standar
 ## Org shape
 
 - **JPY corporate.** `CurrencyType.csv` has JPY as the corporate currency (rate 1) and six others as JPY-per-unit rates. A JPY-corporate scratch org comes from a definition with `"country": "JP"`; this repo's is the `ent-sb0-jp` shape (`orgs/internal/ent-sb0-jp.json`).
-- **Don't layer it with a USD shape.** qb/ja's schedules, adjustments and rates are in JPY (its price book carries USD entries alongside the JPY ones); loading it into an org built with qb, q3 or mfg would change their corporate currency's rates and schedules. `check_sfdmu_layering.py` lists the currency and date differences with mfg and q3 as known conflicts on that ground.
+- **Don't layer it with a USD shape.** qb/ja's schedules, adjustments and rates are in JPY (its price book carries USD entries alongside the JPY ones); loading it into an org built with qb, q3 or mfg would change their corporate currency's rates and schedules. `check_sfdmu_layering.py` lists the currency differences with mfg and q3 as known conflicts on that ground.
 
 ## Price adjustment schedules
 
