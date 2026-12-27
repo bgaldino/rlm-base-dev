@@ -42,8 +42,8 @@ on a 264 org (measured); flow support is not].
 
 `createContract`, called by the quote-to-contract flow override in Revenue Settings, defaults `StartDate` to the GMT calendar
 date, not the user's or the org's. For a user east of UTC in the early hours the default is yesterday. The start date is the
-earliest line start only when that is earlier than the GMT date. `StartDate` stays editable on a Draft contract and `EndDate`
-recalculates when `ContractTerm` is set [Platform behaviour, traced]. To default to local
+earliest line start only when that is earlier than the GMT date [Measured: 2026-12-26, 264, ent-mfg scratch]. `StartDate`
+stays editable on a Draft contract and `EndDate` recalculates when `ContractTerm` is set [Platform behaviour, traced]. To default to local
 time, clone the quote-to-contract flow and correct the date after the action [Open: not built; whether a before-save flow on
 Contract fires for `createContract` inserts].
 
@@ -94,9 +94,11 @@ contract-information read fails, and (4) order activation, including large-deal 
   Read-back: wait for the order `Status` to be Activated and the asset to exist, then
   `SELECT AssetId, ContractId FROM AssetContractRelationship WHERE AssetId IN ('<asset>')`; expect one row per new
   asset pointing at the contract (it returned the one row, the contract used). [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build]
-- `createContract` from a quote with `CONTRACT_HEADER_ONLY` sets `Quote.ContractId` to the new contract and its start
-  date to today; on a bare `createContract` call, `SourceQuoteId`, `ContractTerm`, `RenewalTerm2` and
-  `RenewalTermUnit` stay null. [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build]
+- `createContract` from a quote with `CONTRACT_HEADER_ONLY` sets `Quote.ContractId` to the new contract; its
+  start date follows [Quote-to-contract start date](#quote-to-contract-start-date). On a bare `createContract` call,
+  `SourceQuoteId`, `ContractTerm`, `RenewalTerm2` and `RenewalTermUnit` stay null. [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build]
+  `SourceQuoteId` can differ by user: elsewhere the action filled it for an administrator with edit on the field, and
+  not for a sales representative without it. [Measured: 2026-12-26, 264, ent-mfg scratch]
   The shipped `RLM_CreateContractFromQuote` flow sets `RenewalTerm2` (from `RenewalTermFormula`) and
   `RenewalTermUnit` [Repo: `unpackaged/post_utils/flows/RLM_CreateContractFromQuote.flow-meta.xml`:669-679]; it is the repo's way of getting a renewal term on the contract, which
   [`renewal-asset-creation`](../../renewal-asset-creation/SKILL.md) rule 6 needs.
@@ -120,7 +122,8 @@ contract-information read fails, and (4) order activation, including large-deal 
   Weekly, Annual; the dev guide documents Annual and Months only, so this list goes beyond it. [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build]
 - `syncQuoteOpportunity` is listed under `/services/data/v68.0/actions/standard` and is callable over REST; on a quote
   with no opportunity it returns "We couldn't find any opportunity associated with" the quote. [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build]
-- Both create paths stamp today's date as the start date. Cheapest route to a chosen date: create the contract
+- Both create paths stamp today's date as the start date, except for a quote with an earlier line start
+  ([Quote-to-contract start date](#quote-to-contract-start-date)). Cheapest route to a chosen date: create the contract
   header-only, set the dates, add item prices, then activate. [Measured: 2026-12-15 to 2026-12-16, 264.15.3, ent-r1 harness build]
 
 ## Locks on an activated contract

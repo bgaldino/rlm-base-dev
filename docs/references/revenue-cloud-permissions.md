@@ -281,6 +281,8 @@ These Salesforce-managed PSGs are assigned in these contexts:
 
 `prepare_manufacturing` recalculates the group and assigns it to the build user, and to nobody else: the scratch shape has one Rebate Management seat and two Sales Agreement seats [Measured: 2026-12-24, 264, ent-mfg scratch].
 
+**A seller without the whole group.** Someone who makes sales agreements needs `RLM_MFG_RCA`, the platform set Manufacturing Sales Agreements (`ManufacturingSalesAgreementsPsl`) with its license, and the platform set Product Catalog Features for Sales Agreements (`ProductCatalogMgmtForSalesAgr`): without the last one, an agreement from a quote with the same product on two lines is refused [Measured: 2026-12-26, 264, ent-mfg scratch]. The pricing contract also needs the CreateContract API set (`RevLifecycleManagementCreateContractApi`) [Help: ind.qocal_create_contract_revenue_cloud], which the sales representative persona has. A contract that this persona made with the sets above had no source quote, so the flow that adds the sample obligations did not run [Measured: 2026-12-26, 264, ent-mfg scratch].
+
 **The Rebates app and the forecast tab.** The app `RLM_MFG_Rebates` (`mfg_rebates`) is opened by the `Admin` profile that step 31 deploys, and by no permission set. Its tabs, and the Advanced Forecasts tab (`mfg_aaf`), are standard tabs; no set in this repository turns on those of the rebate and forecast objects. The System Administrator profile showed them all [Measured: 2026-12-26, 264, ent-mfg scratch]. Access to the rebate and forecast objects comes from the platform sets in `RLM_MFG_scratch`, so the build gives it to the build user only.
 
 ---
