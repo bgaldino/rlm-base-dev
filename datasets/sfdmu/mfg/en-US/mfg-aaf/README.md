@@ -43,9 +43,13 @@ each of twenty quarters: the current one, the seven before it and the twelve aft
 **In the files** the quarters are `FQ1 FY 2025` to `FQ4 FY 2029`, and the last one with orders is `FQ4 FY 2026`. The task moves
 them all by the same number of quarters: [the quarters move at load](#the-quarters-move-at-load).
 
-**The figures for 2027 to 2029** (the file's years) come from the same product and quarter of the year before. Account manager, opportunity and
-sales agreement are that value plus 5%, rounded half up to a whole number. The previous year's orders are that year's orders,
-so they are filled for 2027 and empty after it. Orders are empty from 2027 on.
+**The figures are made up.** Each revenue is its quantity times the product's list price in [`mfg-pricing`](../mfg-pricing/README.md),
+in dollars. If you change one of those prices, change the revenues too: a test compares them. The quantities, 27 to 1,155, follow no
+trend from one quarter to the next, and the measures of one fact can lie far apart. The files name no currency, so the org sets it.
+
+**The years** (the file's). For 2027 to 2029, the account manager, opportunity and sales agreement quantities are those of the same product
+and quarter of the year before plus 5%, rounded half up to a whole number. Orders are empty from 2027 on. The previous year's
+orders are that year's orders, so they are filled for 2026 and 2027 and empty after them. For 2025 they are figures of their own.
 
 **The account.** This plan creates `Acme`, with only a name, when the org has none, and uses the org's own when it has one.
 A load changes no other field of it. If two accounts are named `Acme`, the task stops before it loads anything.
@@ -98,14 +102,35 @@ to 2030, and two made from a template had fiscal 2020 to 2030 (264, 2026-12-26).
 
 - **Only this forecast's quarters are set at load.** The dates do not follow the calendar afterwards: an org built in one quarter
   shows the same quarters a year later.
-- **Figures changed by hand.** The task recognises a fact by its ten figures. If none of the facts still has the plan's figures,
-  or as many point to one move as to another, it stops before loading and asks for `last_orders_quarter`. Give it the quarter in
-  which that forecast has its last orders. With another one the load is not stopped, and the plan's figures are written into the
-  wrong quarters.
+- **Figures that are not the file's.** The task recognises a fact by its ten figures. If none of the facts still has the plan's figures,
+  or as many point to one move as to another, it stops before loading and asks for `last_orders_quarter`:
+  [what to do](#an-org-that-has-other-figures).
 - **Decimals in a plan of your own.** The two account manager fields hold whole numbers. If your file gives them decimals, the
   task does not recognise those facts on a second load, and stops the same way.
 - **The last quarters can hold 0,** one for each quarter that `last_orders_quarter` lies ahead of the current one: see
   [below](#a-last-quarter-without-a-forecast).
+
+### An org that has other figures
+
+The plan's figures were replaced once: in the earlier ones, quantities were in the hundreds of thousands and revenues in the thousands. An org loaded with
+those, or whose figures were all changed by hand, stops at its next load. That is also so for `prepare_manufacturing`, which then does not reach the
+rebates, and for the reload test. Nothing is loaded. To put the new figures in, load once with the quarter in which the first
+load put the last orders:
+
+```bash
+cci task run insert_mfg_aaf_data --org <org> -o last_orders_quarter "FQ4 FY 2026"
+```
+
+The message works the quarter out from the first one the org's facts have. That is right unless somebody has added
+a fact in an earlier quarter, or deleted all the facts of the load's first quarter. **Check it:** with another quarter the load is
+not stopped. It adds facts, and leaves the earlier figures in the quarters it does not reach.
+
+**Do not do this if the facts have no category** (`RLM_MFG_Category__c`), which means they were loaded before the fields had their present names. The load would
+add 200 facts beside them. Rename that forecast instead:
+[the old names](../../../../../unpackaged/post_manufacturing_aaf/README.md#an-org-that-has-the-components-under-their-old-names).
+
+The load writes over the ten figures of every fact, so a figure changed by hand is lost. Later loads need no option. To keep the
+earlier forecast, rename it on the org instead: the load then adds a new one beside it.
 
 ## The forecasted revenue and quantity
 

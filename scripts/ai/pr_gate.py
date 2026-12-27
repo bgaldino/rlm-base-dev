@@ -921,6 +921,8 @@ CHECKS = [
                   "tasks/soql_utils.py", "scripts/sfdmu_id_lookups.py", "scripts/sfdmu_export.py",
                   "scripts/sfdmu_conditional_steps.py",
                   "scripts/post_process_extraction.py", "datasets/sfdmu/mfg/en-US/mfg-aaf/",
+                  # The facts' revenues are quantity times these list prices.
+                  "datasets/sfdmu/mfg/en-US/mfg-pricing/PricebookEntry.csv",
                   # The task classes, plan path, permission set grants and forecast range are pinned.
                   "cumulusci.yml", "unpackaged/post_manufacturing_aaf/",
                   "tests/test_aaf_tasks.py"],
