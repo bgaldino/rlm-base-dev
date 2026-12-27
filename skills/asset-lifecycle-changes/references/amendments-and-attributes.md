@@ -276,6 +276,13 @@
       ordered and activated with 0 messages and no error log [Measured: 2026-11-12, 264,
       scratch, one org]. A renewal of the root without the held lines wasn't run; by the
       root-only amendment result above, include them in the renewal request [inferred].
+    - **A split line: add a line, do not raise the owned one.** On the manufacturing generator set model, whose
+      generator type carries `@(split = true)` (each unit its own line), raising the quantity of an owned line with `quantityChange`
+      was refused at `configure`: "Something went wrong while running configuration rules.Child already has a
+      parent." (`PARENT_EXIST`). A second line of the product on the same amendment solved [Measured: 2026-12-26,
+      264, scratch, one org]. Without the annotation the raise solved there, but a
+      new line of quantity 2 was refused: see constraint-models →
+      [A top-level line type that needed `split = true`](../../constraint-models/references/quantities-from-attributes.md#a-top-level-line-type-that-needed-split--true).
 
 ## Linking a child's source row to its parent's (custom lookups)
 
