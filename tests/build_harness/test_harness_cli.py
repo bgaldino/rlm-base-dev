@@ -322,8 +322,8 @@ def _git(repo, *args, check=False) -> subprocess.CompletedProcess:
     return subprocess.run(["git", *args], cwd=str(repo), capture_output=True, text=True, check=check)
 
 
-def _tested_record_problem(tested, repo) -> str:
-    """Why someone with a clone of main could not find what a `tested` record names, or ""."""
+def _tested_record_problem(tested) -> str:
+    """What is wrong with the form of a `tested` record, or "". Needs no git history."""
     if {"release", "date"} - set(tested):
         return "needs a release and a date"
     if ("commit" in tested) == ("branch_commit" in tested):
@@ -335,25 +335,58 @@ def _tested_record_problem(tested, repo) -> str:
         # A squash merge leaves this commit out of main, so the record names the pull request that has it.
         number = tested.get("pull_request")
         return "" if isinstance(number, int) and number > 0 else "branch_commit needs its pull_request number"
+    return ""
+
+
+def _not_on_main(commit, repo) -> str:
+    """Why `commit` is not on main, or "". Skips the test when this clone lacks the history to tell.
+
+    The required check always has it: tests/test_pr_gate.py holds its checkout to the full history.
+    """
     # In a contributor's clone origin is the fork, whose main can be old; this repository is upstream.
     mains = [ref for ref in ("upstream/main", "origin/main")
              if _git(repo, "rev-parse", "--verify", "--quiet", ref).returncode == 0]
     if not mains:
-        return "cannot be checked: this clone has no upstream/main or origin/main (fetch it)"
+        pytest.skip("this clone has no upstream/main or origin/main to look for the commit on")
     if any(_git(repo, "merge-base", "--is-ancestor", commit, ref).returncode == 0 for ref in mains):
         return ""
+    if _git(repo, "rev-parse", "--is-shallow-repository").stdout.strip() == "true":
+        pytest.skip(f"this clone is shallow, so commit {commit} may be on main before its history starts")
     return (
         f"commit {commit} is not on {' or '.join(mains)}. Fetch this repository's main first; if it is still "
         "not there, record a build of a branch as branch_commit and pull_request"
     )
 
 
-def test_every_tested_record_leads_to_what_was_tested() -> None:
+def _tested_records() -> dict:
     scenarios = load_json(harness.DEFAULT_SCENARIOS_FILE)["scenarios"]
-    records = {item["scenario_id"]: item["tested"] for item in scenarios if item.get("tested")}
-    assert records
-    problems = {name: _tested_record_problem(tested, harness.ROOT) for name, tested in records.items()}
+    return {item["scenario_id"]: item["tested"] for item in scenarios if item.get("tested")}
+
+
+def test_every_tested_record_says_what_was_tested() -> None:
+    problems = {name: _tested_record_problem(tested) for name, tested in _tested_records().items()}
+    assert problems
     assert {name: problem for name, problem in problems.items() if problem} == {}
+
+
+def test_every_tested_commit_is_on_main() -> None:
+    commits = {name: tested["commit"] for name, tested in _tested_records().items() if "commit" in tested}
+    problems = {name: _not_on_main(commit, harness.ROOT) for name, commit in commits.items()}
+    assert {name: problem for name, problem in problems.items() if problem} == {}
+
+
+def test_a_tested_record_has_one_of_the_two_forms() -> None:
+    def problem(**fields) -> str:
+        return _tested_record_problem({"release": "264", "date": "2026-12-23", **fields})
+
+    sha = "0123456789"
+    assert problem(commit=sha) == ""
+    assert problem(branch_commit=sha, pull_request=7) == ""
+    assert "pull_request" in problem(branch_commit=sha)
+    for name in ("commit", "branch_commit"):
+        assert "not a commit SHA" in problem(**{name: "main", "pull_request": 7})
+    assert "not both" in problem(commit=sha, branch_commit=sha, pull_request=7)
+    assert "release" in _tested_record_problem({"commit": sha})
 
 
 def test_a_tested_record_may_not_name_a_branch_commit_as_if_it_were_on_main(tmp_path) -> None:
@@ -363,32 +396,34 @@ def test_a_tested_record_may_not_name_a_branch_commit_as_if_it_were_on_main(tmp_
         _git(tmp_path, *options, "commit", "-q", "--allow-empty", "-m", message, check=True)
         return _git(tmp_path, "rev-parse", "HEAD", check=True).stdout.strip()
 
-    def problem(**fields) -> str:
-        return _tested_record_problem({"release": "264", "date": "2026-12-23", **fields}, tmp_path)
+    def problem(commit: str) -> str:
+        try:
+            return _not_on_main(commit, tmp_path)
+        except pytest.skip.Exception as skipped:  # else a wrong skip would skip this test too, and hide itself
+            return f"skipped: {skipped}"
 
     _git(tmp_path, "init", "-q", check=True)
     old_main = commit("an old main")
     on_main = commit("main")
     on_branch = commit("branch")
-    assert "no upstream/main or origin/main" in problem(commit=on_main)
+    assert problem(on_main).startswith("skipped: this clone has no upstream/main or origin/main")
 
     _git(tmp_path, "update-ref", "refs/remotes/origin/main", on_main, check=True)
-    assert problem(commit=on_main) == ""
-    assert "not on origin/main" in problem(commit=on_branch)
-    assert "not on origin/main" in problem(commit="0" * 40)
+    assert problem(on_main) == ""
+    assert "is not on origin/main" in problem(on_branch)
+    assert "is not on origin/main" in problem("0" * 40)
     # A fork's clone: origin/main is behind, upstream/main is this repository's.
     _git(tmp_path, "update-ref", "refs/remotes/origin/main", old_main, check=True)
-    assert "not on origin/main" in problem(commit=on_main)
+    assert "not on origin/main" in problem(on_main)
     _git(tmp_path, "update-ref", "refs/remotes/upstream/main", on_main, check=True)
-    assert problem(commit=on_main) == ""
-    assert "not on upstream/main or origin/main" in problem(commit=on_branch)
+    assert problem(on_main) == ""
+    assert "not on upstream/main or origin/main" in problem(on_branch)
 
-    assert problem(branch_commit=on_branch, pull_request=7) == ""
-    assert "pull_request" in problem(branch_commit=on_branch)
-    for name in ("commit", "branch_commit"):
-        assert "not a commit SHA" in problem(**{name: "main", "pull_request": 7})
-    assert "not both" in problem(commit=on_main, branch_commit=on_branch, pull_request=7)
-    assert "release" in _tested_record_problem({"commit": on_main}, tmp_path)
+    # A shallow clone still finds what its history holds, and cannot judge what came before.
+    _git(tmp_path, "update-ref", "-d", "refs/remotes/origin/main", check=True)
+    (tmp_path / ".git" / "shallow").write_text(on_main + "\n", encoding="utf-8")
+    assert problem(on_main) == ""
+    assert problem(old_main).startswith("skipped: this clone is shallow")
 
 
 def test_profiles_show_prints_lines_for_project_custom(capsys, monkeypatch) -> None:
