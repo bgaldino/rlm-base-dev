@@ -480,7 +480,6 @@ tasks:
 | `Data Management - Idempotency` | Idempotency tests |
 | `UX Personalization` | Flexipage/layout/profile assembly |
 | `E2E Testing` | Robot Framework UI tests |
-| `Partner Relationship Management` | PRM-specific tasks |
 | `Data Management - Currency` | Currency rate updates |
 | `RLM Administration` | Flow group for the `stamp_git_commit` flow |
 

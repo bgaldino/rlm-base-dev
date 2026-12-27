@@ -297,9 +297,9 @@ tell from public ones remain your check; PR bodies and commit messages are not s
 6. **UX templates** — edits in `templates/`, never `unpackaged/post_ux/`
 7. **Profile/object rules** — force-app profiles stay classAccesses-only
 8. **PRM Network email** — repo uses placeholder only; the deploy task substitutes in the package
-9. **Edition flags** — `pde`, `trial` change PSL/PS assignments and feature
-   availability; verify `when:` guards match the target edition. Developer Edition
-   detection is now automatic via `org_config.org_type`
+9. **Edition flags** — `pde` and `trial` are declared but no step reads them. Verify
+   that `when:` guards use `org_config.org_type` (detects Developer Edition) and that license
+   differences go through `config/access_catalog.yml`
 
 ---
 

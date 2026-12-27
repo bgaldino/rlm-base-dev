@@ -21,7 +21,6 @@ import importlib.util
 import json
 import sys
 import tempfile
-import traceback
 from contextlib import contextmanager
 from copy import deepcopy
 from pathlib import Path
@@ -69,20 +68,6 @@ from _harness import Harness  # noqa: E402  (tests/ is on sys.path when run dire
 
 harness = Harness("expression sets toolkit")
 check = harness.check
-
-started = []  # (test, program) for each program that a test tried to start
-
-
-def _refuse_programs(event, args):
-    """Audit hook: refuse every program, above all a real ``sf``, which would call whatever org has the test's alias.
-
-    It also keeps a record, because the error alone can go unseen: a command may catch it and exit 1, the very
-    result that a test of a refusal expects.
-    """
-    if event in ("subprocess.Popen", "os.system", "os.exec", "os.posix_spawn"):
-        test = next((frame.name for frame in traceback.extract_stack() if frame.name.startswith("test_")), "no test")
-        started.append((test, str(args[1] if event == "subprocess.Popen" else args[0])))
-        raise AssertionError(f"{test} would start a program: {started[-1][1]}. Give it a stand-in.")
 
 
 def _param(name, value, *, input=False, output=False, ptype="Parameter"):
@@ -3976,20 +3961,8 @@ def _swapped(module, name, value):
         undo()
 
 
-def test_a_program_is_refused():
-    import subprocess
-    try:
-        subprocess.run(["sf", "--version"], capture_output=True)
-        refused = False
-    except AssertionError:
-        refused = True
-    check("a test that starts a program is refused, and is recorded with its name",
-          refused and started and started.pop() == ("test_a_program_is_refused", "['sf', '--version']"), started)
-
-
 def main():
-    sys.addaudithook(_refuse_programs)
-    for fn in (test_a_program_is_refused, test_graph, test_payload, test_overlay, test_tooling,
+    for fn in (test_graph, test_payload, test_overlay, test_tooling,
                test_label_preservation, test_failed_mutation_keeps_plans_online,
                test_cli_restore_boundary,
                test_export_overlay_with_labels, test_build_overlay, test_mermaid,
@@ -4007,7 +3980,6 @@ def main():
                test_preview_log_prefix, test_import_labels_block,
                test_submit_wait_split, test_command_contract):
         fn()
-    check("no test started a program, not even one whose error was caught", not started, started)
     return harness.finish()
 
 

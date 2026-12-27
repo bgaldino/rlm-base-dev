@@ -237,8 +237,9 @@ with TemporaryDirectory() as parent:
     check("a Foundations checkout is not taken for PMOS as self",
           found.identity != "verified-self", (found.path, found.identity))
 
-    # CONTRIBUTING.md has contributors clone their fork: another owner, the same repo.
-    fork = clone(parent, "rlm-base-dev-fork", remote="https://github.com/alice/rlm-base-dev",
+    # CONTRIBUTING.md has contributors clone their fork: another owner, the same repo (named
+    # from URL, so the test holds wherever the repository is published).
+    fork = clone(parent, "rlm-base-dev-fork", remote="https://github.com/alice/" + URL.rsplit("/", 1)[1],
                  surfaces=FOUNDATIONS_SURFACES)
     found = skill_manifest._discover_repo(FOUNDATIONS, manifest_root=fork)
     check("a contributor's fork resolves its own section to itself",
