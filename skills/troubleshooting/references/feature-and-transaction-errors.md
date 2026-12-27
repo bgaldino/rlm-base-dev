@@ -167,6 +167,8 @@ insert; the 260 bug that needed a second save is gone.
 **Fix:** read `ConditionData` on the rule. If it is empty, load or set it; the
 JSON shape and the validator messages are in
 [conditions and rule libraries](../../dro-plans/references/authoring-and-deployment.md#3-conditions-and-rule-libraries).
+If the condition is there and the lookup is still empty, the rule may date from 260 in an org
+that was upgraded since: save the rule once more and read it again [inferred].
 
 ---
 
