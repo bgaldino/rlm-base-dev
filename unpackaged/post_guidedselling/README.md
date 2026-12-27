@@ -1,6 +1,6 @@
 # Guided Selling Metadata
 
-This bundle deploys what every guided selling script needs, whatever the build's data: `ProductGuidedSelection_Integration_English_1`, which each script embeds to save the answers, the Product Discovery setting, three Product2 fields and the permission set `RLM_Guided_Selling`.
+This bundle deploys the shared part of guided selling, whatever the build's data: `ProductGuidedSelection_Integration_English_1`, which each script embeds to save the answers, and the Product Discovery setting. It also has three Product2 fields, which only QuantumBit Solution Builder uses, and their permission set `RLM_Guided_Selling`.
 
 **It has no script for a seller to pick.** **Guide Me** offers every active guided selling script in the org, so a script belongs with the products it finds:
 

@@ -65,8 +65,8 @@ rlm-base-dev/
 │   ├── post_commerce/          # Commerce metadata
 │   ├── post_constraints/       # Constraints metadata
 │   ├── post_docgen/            # Document Generation metadata
-│   ├── post_guidedselling/     # Guided Selling: what every script needs (guidedselling flag)
-│   ├── post_guidedselling_access/ # Guided Selling for sellers: public group, sharing rules, permission set (guidedselling flag)
+│   ├── post_guidedselling/     # Guided Selling: the shared part (guidedselling flag)
+│   ├── post_guidedselling_access/ # Guided Selling for sellers: public group, sharing rules, permission set (guidedselling flag, with qb or mfg_guidedselling)
 │   ├── post_integrations/      # Mock integrations: credentials, DRO integration providers
 │   ├── post_manufacturing/     # Manufacturing flows and quick actions (mfg_core flag); core_assets and tso_perms: no build step deploys them
 │   ├── post_manufacturing_aaf/ # Manufacturing account forecasting: fields, permission set, dimension, forecast set (mfg_aaf flag)

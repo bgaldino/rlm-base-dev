@@ -748,7 +748,7 @@ longer be needed for the batch create; nothing watches for this.
 | `prm` + `prm_exp_bundle` + `tso` | -- | -- | `RLM_PRM` |
 | `agents` | -- | Copilot (2) | `RLM_QuotingAgent`, `RLM_QuotingAssistant`, `RLM_BillingEmployeeAgent`, `RLM_ApprovalAgent` |
 | `guidedselling` | -- | -- | `OmniStudioAdmin`, `ProductCatalogManagementAdministrator`, `RLM_Guided_Selling` |
-| `guidedselling` + `personas` | `OmniStudioDesigner` (salesrep user) | -- | `OmniStudioExecution`, `RLM_Guided_Selling_Seller` (salesrep user) |
+| `guidedselling` + `personas` + (`qb` or `mfg_guidedselling`) | `OmniStudioDesigner` (salesrep user) | -- | `OmniStudioExecution`, `RLM_Guided_Selling_Seller` (salesrep user) |
 | `mfg_guidedselling` | -- | -- | `RLM_MFG_Guided_Selling` |
 | `mfg_core` | -- | `RLM_MFG_scratch` | -- |
 | `mfg_aaf` | -- | -- | `RLM_MFG_AAF` |

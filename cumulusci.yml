@@ -1889,8 +1889,8 @@ tasks:
   deploy_post_guidedselling:
     group: Revenue Lifecycle Management
     description: >
-      Deploy what every guided selling script needs (unpackaged/post_guidedselling): the integration script that saves
-      the answers, the setting, three product fields and their permission set. The scripts a seller picks are in
+      Deploy the shared part of guided selling (unpackaged/post_guidedselling): the integration script that saves the
+      answers, the setting, and three product fields with their permission set. The scripts a seller picks are in
       deploy_post_qb_guidedselling and deploy_post_manufacturing_guidedselling.
     class_path: cumulusci.tasks.salesforce.Deploy
     options:
@@ -5834,8 +5834,8 @@ flows:
         options:
           path: datasets/search_index/mfg_guidedselling.json
       10:
-        # On qb, like the product values these scripts search for (step 4): without them Guide Me
-        # would offer two scripts that find nothing.
+        # On qb, like the QuantumBit products that these scripts ask about: without them Guide Me
+        # would offer two scripts for products that the org does not have.
         task: deploy_post_qb_guidedselling
         when: project_config.project__custom__guidedselling and project_config.project__custom__qb
       11:

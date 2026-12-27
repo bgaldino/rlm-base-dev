@@ -377,6 +377,24 @@ class ShippedFilesTest(unittest.TestCase):
         self.assertEqual(offered, [])
         self.assertEqual(list(SHARED_BUNDLE.rglob("*.aq*-meta.xml")), [], "its questions belong with a script")
 
+    def test_the_quantumbit_bundle_has_every_question_its_scripts_ask(self):
+        """The org takes a script whose question is missing only if it already has the question."""
+        ns = "{http://soap.sforce.com/2006/04/metadata}"
+        asked = {e.findtext(f"{ns}name") for p in (QB_BUNDLE / "omniScripts").glob("*-meta.xml")
+                 for e in ET.parse(p).getroot().iter()
+                 if e.findtext(f"{ns}designerCustomizationType") == "Discovery Framework"
+                 and e.findtext(f"{ns}type") in ("Select", "Multi-select", "Radio", "Checkbox", "Text", "Text Area")}
+        shipped = {_file(p)["developerName"][0] for p in (QB_BUNDLE / "AssessmentQuestions").glob("*-meta.xml")}
+        self.assertTrue(asked)
+        self.assertEqual(asked - shipped, set())
+
+    def test_each_task_deploys_its_own_bundle(self):
+        tasks = yaml.safe_load((REPO / "cumulusci.yml").read_text())["tasks"]
+        for task, bundle in (("deploy_post_guidedselling", SHARED_BUNDLE), ("deploy_post_qb_guidedselling", QB_BUNDLE),
+                             ("deploy_post_manufacturing_guidedselling", MFG_BUNDLE),
+                             ("deploy_post_guidedselling_access", BUNDLE)):
+            self.assertEqual(REPO / tasks[task]["options"]["path"], bundle, task)
+
     def test_the_sellers_set_reads_what_a_script_needs_and_nothing_else(self):
         body = _file(BUNDLE / "permissionsets" / f"{SELLER_SET}.permissionset-meta.xml")
         self.assertEqual(set(body), {"description", "label", "hasActivationRequired", "fieldPermissions", "objectPermissions"})

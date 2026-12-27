@@ -2076,7 +2076,7 @@
 
 ### `deploy_post_guidedselling`
 
-**Description:** Deploy what every guided selling script needs (unpackaged/post_guidedselling): the integration script that saves the answers, the setting, three product fields and their permission set. The scripts a seller picks are in deploy_post_qb_guidedselling and deploy_post_manufacturing_guidedselling.
+**Description:** Deploy the shared part of guided selling (unpackaged/post_guidedselling): the integration script that saves the answers, the setting, and three product fields with their permission set. The scripts a seller picks are in deploy_post_qb_guidedselling and deploy_post_manufacturing_guidedselling.
 
 **Class:** `cumulusci.tasks.salesforce.Deploy`
 

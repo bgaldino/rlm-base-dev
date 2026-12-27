@@ -7,7 +7,7 @@ The two guided selling scripts for the QuantumBit products, with their 13 assess
 | `GuidedSelling_Wizard_English_1` | QuantumBit Solution Builder |
 | `QuantumBit_GuidedSelling_English_1` | Solution Explorer |
 
-`prepare_guidedselling` step 10 → `deploy_post_qb_guidedselling` deploys it when `guidedselling` and `qb` are on. The flag is `qb` because the scripts find products by the values that `qb-guidedselling-products` sets, and that plan loads with `qb`: in a build without them, **Guide Me** would offer two scripts that find nothing.
+`prepare_guidedselling` step 10 → `deploy_post_qb_guidedselling` deploys it when `guidedselling` and `qb` are on. The flag is `qb` because both scripts ask about QuantumBit products, which load with `qb`, as do the product values behind Solution Builder's questions (`qb-guidedselling-products`). In a build without them, **Guide Me** would offer two scripts for products that the org does not have.
 
 It needs [`post_guidedselling`](../post_guidedselling/README.md), deployed first: both scripts embed its integration script, and the product fields are there. That page also has [what a seller needs](../post_guidedselling/README.md#access-for-sellers) and the note on product search.
 
