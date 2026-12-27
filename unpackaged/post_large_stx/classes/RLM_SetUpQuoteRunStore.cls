@@ -121,7 +121,6 @@ public without sharing class RLM_SetUpQuoteRunStore {
             RLM_Current_Batch__c = 0,
             RLM_Expected_Line_Count__c = expectedLineCount,
             RLM_Persisted_Line_Count__c = 0,
-            RLM_Retry_Count__c = 0,
             RLM_Started_At__c = Datetime.now(),
             RLM_State_JSON__c = stateJson,
             RLM_Payload_Content_Version_Id__c = payloadVersionId
@@ -142,7 +141,7 @@ public without sharing class RLM_SetUpQuoteRunStore {
         List<RLM_Setup_Quote_Run__c> rows = lockRow == true
             ? [
                 SELECT Id, RLM_Quote_Id__c, RLM_Mode__c, RLM_Status__c, RLM_Current_Batch__c, RLM_Expected_Line_Count__c,
-                    RLM_Persisted_Line_Count__c, RLM_Retry_Count__c, RLM_Last_Error__c, RLM_State_JSON__c,
+                    RLM_Persisted_Line_Count__c, RLM_Last_Error__c, RLM_State_JSON__c,
                     RLM_Started_At__c, RLM_Completed_At__c, RLM_Payload_Content_Version_Id__c, LastModifiedDate
                 FROM RLM_Setup_Quote_Run__c
                 WHERE Id = :runId AND CreatedById = :userId
@@ -152,7 +151,7 @@ public without sharing class RLM_SetUpQuoteRunStore {
             ]
             : [
                 SELECT Id, RLM_Quote_Id__c, RLM_Mode__c, RLM_Status__c, RLM_Current_Batch__c, RLM_Expected_Line_Count__c,
-                    RLM_Persisted_Line_Count__c, RLM_Retry_Count__c, RLM_Last_Error__c, RLM_State_JSON__c,
+                    RLM_Persisted_Line_Count__c, RLM_Last_Error__c, RLM_State_JSON__c,
                     RLM_Started_At__c, RLM_Completed_At__c, RLM_Payload_Content_Version_Id__c, LastModifiedDate
                 FROM RLM_Setup_Quote_Run__c
                 WHERE Id = :runId AND CreatedById = :userId
@@ -203,7 +202,6 @@ public without sharing class RLM_SetUpQuoteRunStore {
             RLM_Current_Batch__c = run.RLM_Current_Batch__c,
             RLM_Expected_Line_Count__c = run.RLM_Expected_Line_Count__c,
             RLM_Persisted_Line_Count__c = run.RLM_Persisted_Line_Count__c,
-            RLM_Retry_Count__c = run.RLM_Retry_Count__c,
             RLM_Last_Error__c = run.RLM_Last_Error__c,
             RLM_State_JSON__c = run.RLM_State_JSON__c,
             RLM_Completed_At__c = run.RLM_Completed_At__c,
@@ -264,8 +262,9 @@ public without sharing class RLM_SetUpQuoteRunStore {
     /**
      * Reads what the platform's records say about the quote's save since `since`: its status,
      * line and group counts, the async work it started (and, with includeUnscopedPst, the
-     * Place Sales Transaction jobs the running user started that name no record) and the
-     * errors it logged. Returns counts and flags only.
+     * Place Sales Transaction jobs the running user started since then that name no record)
+     * and the errors it logged. A job that names no record may be another of the user's
+     * transactions, so it can only make the run wait, never fail it. Returns counts and flags only.
      */
     public static Settlement readSettlement(Id quoteId, Datetime since, Boolean includeUnscopedPst) {
         requireChecked(quoteId);
@@ -293,7 +292,7 @@ public without sharing class RLM_SetUpQuoteRunStore {
         Id userId = UserInfo.getUserId();
         List<AsyncOperationTracker> trackers = includeUnscopedPst == true
             ? [
-                SELECT Status, LastModifiedDate
+                SELECT Status, LastModifiedDate, ReferenceEntityId
                 FROM AsyncOperationTracker
                 WHERE CreatedDate >= :floorTime
                 AND (
@@ -304,7 +303,7 @@ public without sharing class RLM_SetUpQuoteRunStore {
                 LIMIT 2000
             ]
             : [
-                SELECT Status, LastModifiedDate
+                SELECT Status, LastModifiedDate, ReferenceEntityId
                 FROM AsyncOperationTracker
                 WHERE CreatedDate >= :floorTime AND ReferenceEntityId = :quoteId
                 WITH SYSTEM_MODE
@@ -313,7 +312,9 @@ public without sharing class RLM_SetUpQuoteRunStore {
         result.trackerCount = trackers.size();
         for (AsyncOperationTracker tracker : trackers) {
             if (TERMINAL_TRACKER_FAILURE.contains(tracker.Status)) {
-                result.failedCount++;
+                if (tracker.ReferenceEntityId == quoteId) {
+                    result.failedCount++;
+                }
             } else if (!TERMINAL_TRACKER_SUCCESS.contains(tracker.Status)) {
                 result.pendingCount++;
             }

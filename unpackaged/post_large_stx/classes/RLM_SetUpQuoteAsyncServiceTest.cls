@@ -18,9 +18,12 @@ private class RLM_SetUpQuoteAsyncServiceTest {
         public Integer calls = 0;
         public Integer linesPerCall = 0;
         public Fixture target;
+        public String runStatusAtSubmit;
 
         public String submit(String inputJson) {
             calls++;
+            List<RLM_Setup_Quote_Run__c> runs = [SELECT RLM_Status__c FROM RLM_Setup_Quote_Run__c WITH SYSTEM_MODE ORDER BY CreatedDate DESC LIMIT 1];
+            runStatusAtSubmit = runs.isEmpty() ? null : runs[0].RLM_Status__c;
             if (linesPerCall > 0 && target != null) {
                 addLines(target, linesPerCall);
             }
@@ -28,7 +31,7 @@ private class RLM_SetUpQuoteAsyncServiceTest {
         }
     }
 
-    /** Stands in for the Large Deal patch; by default the quote reads as a Large Deal afterwards, as the platform leaves it. */
+    /** Stands in for the Large Deal patch; by default the quote then reads as a Large Deal. */
     private class StubPatcher implements RLM_SetUpQuoteAsyncService.LargeDealPatcher {
         public Integer calls = 0;
         public Boolean takesEffect = true;
@@ -163,8 +166,8 @@ private class RLM_SetUpQuoteAsyncServiceTest {
         return result;
     }
 
-    private static Map<String, Object> env(String json) {
-        return (Map<String, Object>) JSON.deserializeUntyped(json);
+    private static Map<String, Object> env(String body) {
+        return (Map<String, Object>) JSON.deserializeUntyped(body);
     }
 
     private static Map<String, Object> start(RLM_SetUpQuoteAsyncService.RunPlan p) {
@@ -173,7 +176,7 @@ private class RLM_SetUpQuoteAsyncServiceTest {
 
     private static RLM_Setup_Quote_Run__c runRow(Id runId) {
         return [
-            SELECT Id, RLM_Quote_Id__c, RLM_Mode__c, RLM_Status__c, RLM_Current_Batch__c, RLM_Retry_Count__c,
+            SELECT Id, RLM_Quote_Id__c, RLM_Mode__c, RLM_Status__c, RLM_Current_Batch__c,
                 RLM_Last_Error__c, RLM_State_JSON__c, RLM_Payload_Content_Version_Id__c
             FROM RLM_Setup_Quote_Run__c
             WHERE Id = :runId
@@ -456,8 +459,8 @@ private class RLM_SetUpQuoteAsyncServiceTest {
     }
 
     @IsTest
-    static void aTransientRejectionIsRetriedOnceThenFails() {
-        Fixture f = buildFixture('SqRetry', false);
+    static void aRejectedBatchIsNeverSentAgain() {
+        Fixture f = buildFixture('SqNoResend', false);
         fastSettle();
         StubBatches batches = new StubBatches();
         batches.replies.add(LOCK_REPLY);
@@ -465,43 +468,27 @@ private class RLM_SetUpQuoteAsyncServiceTest {
         RLM_SetUpQuoteAsyncService.largeDealPatcher = new StubPatcher();
         Id runId = (Id) start(plan('MANUAL', f.quote.Id, 0, new List<Integer>{ 0 })).get('runId');
 
-        Map<String, Object> retrying = env(RLM_SetUpQuoteAsyncService.continueRun(runId));
-        System.assertEquals('Queued', retrying.get('status'));
-        System.assertEquals(1, retrying.get('retryCount'));
-        // The retry waits; asking again does not submit.
-        System.assertEquals('Queued', statusOf(runId));
+        // Even a lock: a refused batch may already have saved part of its groups or lines.
+        System.assertEquals('Failed', statusOf(runId));
+        System.assertEquals('Failed', statusOf(runId));
         System.assertEquals(1, batches.calls);
-
-        releaseRetryDelay(runId);
-        batches.replies.add(LOCK_REPLY);
-        Map<String, Object> failed = env(RLM_SetUpQuoteAsyncService.continueRun(runId));
-        System.assertEquals(2, batches.calls);
-        System.assertEquals('Failed', failed.get('status'), 'Only one retry is made.');
     }
 
     @IsTest
-    static void aTransientRejectionThatSucceedsOnRetryCompletes() {
-        Fixture f = buildFixture('SqRetryOk', false);
+    static void aBatchIsSentOnlyOnceTheRunIsWaiting() {
+        Fixture f = buildFixture('SqClaim', false);
         fastSettle();
         StubBatches batches = new StubBatches();
-        batches.replies.add(LOCK_REPLY);
         RLM_SetUpQuoteAsyncService.batchGateway = batches;
         RLM_SetUpQuoteAsyncService.largeDealPatcher = new StubPatcher();
         Id runId = (Id) start(plan('MANUAL', f.quote.Id, 0, new List<Integer>{ 0 })).get('runId');
-        System.assertEquals('Queued', statusOf(runId));
 
-        releaseRetryDelay(runId);
+        RLM_SetUpQuoteAsyncService.Outcome sent = RLM_SetUpQuoteAsyncService.advance(runId, false);
 
-        System.assertEquals('Waiting', statusOf(runId));
-        System.assertEquals('Completed', statusOf(runId));
-    }
-
-    private static void releaseRetryDelay(Id runId) {
-        RLM_Setup_Quote_Run__c row = runRow(runId);
-        Map<String, Object> state = (Map<String, Object>) JSON.deserializeUntyped(row.RLM_State_JSON__c);
-        state.put('notBefore', null);
-        row.RLM_State_JSON__c = JSON.serialize(state);
-        update as system row;
+        // A failure after the send leaves the run Waiting, never Queued to send the batch again.
+        System.assertEquals('Waiting', batches.runStatusAtSubmit);
+        System.assertEquals(true, sent.progressed);
+        System.assertEquals('Waiting', runRow(runId).RLM_Status__c);
     }
 
     @IsTest
@@ -540,26 +527,6 @@ private class RLM_SetUpQuoteAsyncServiceTest {
         RLM_SetUpQuoteRunStore.largeDealOverride = true;
         System.assertEquals('Waiting', statusOf(runId));
         System.assertEquals(1, batches.calls);
-    }
-
-    @IsTest
-    static void theRetryAllowanceStartsAgainForTheNextBatch() {
-        Fixture f = buildFixture('SqRetryReset', false);
-        fastSettle();
-        StubBatches batches = new StubBatches();
-        batches.replies.add(LOCK_REPLY);
-        RLM_SetUpQuoteAsyncService.batchGateway = batches;
-        RLM_SetUpQuoteAsyncService.largeDealPatcher = new StubPatcher();
-        Id runId = (Id) start(plan('MANUAL', f.quote.Id, 0, new List<Integer>{ 0, 0 })).get('runId');
-        System.assertEquals('Queued', statusOf(runId));
-        System.assertEquals(1, runRow(runId).RLM_Retry_Count__c.intValue());
-        releaseRetryDelay(runId);
-        System.assertEquals('Waiting', statusOf(runId));
-
-        System.assertEquals('Queued', statusOf(runId));
-
-        System.assertEquals(1, runRow(runId).RLM_Current_Batch__c.intValue());
-        System.assertEquals(0, runRow(runId).RLM_Retry_Count__c.intValue());
     }
 
     @IsTest
@@ -609,7 +576,7 @@ private class RLM_SetUpQuoteAsyncServiceTest {
         System.assertEquals(false, status.get('terminal'));
         System.assertEquals(0, batches.calls);
         for (String key : new List<String>{
-            'busy', 'largeDealUpgradePending', 'runId', 'expectedLineCount', 'persistedLineCount', 'currentBatch', 'totalBatches', 'retryCount',
+            'busy', 'largeDealUpgradePending', 'runId', 'expectedLineCount', 'persistedLineCount', 'currentBatch', 'totalBatches',
             'errorMessage', 'startedAt', 'completedAt', 'favoriteLargeDealUpgradePending'
         }) {
             System.assert(status.containsKey(key), 'The envelope lacks ' + key);
@@ -777,7 +744,11 @@ private class RLM_SetUpQuoteAsyncServiceTest {
         StubBatches batches = new StubBatches();
         RLM_SetUpQuoteAsyncService.batchGateway = batches;
         RLM_SetUpQuoteAsyncService.largeDealPatcher = new StubPatcher();
-        Id realRun = (Id) start(plan('MANUAL', f.quote.Id, 0, new List<Integer>{ 0 })).get('runId');
+        // Inserted directly: startRun would queue the run's own job, which Test.stopTest also runs.
+        RLM_Setup_Quote_Run__c real = new RLM_Setup_Quote_Run__c(
+            RLM_Quote_Id__c = f.quote.Id, RLM_Mode__c = 'MANUAL', RLM_Status__c = 'Queued');
+        insert as system real;
+        Id realRun = real.Id;
 
         Test.startTest();
         System.enqueueJob(new RLM_SetUpQuoteAsyncService.RunJob(f.account.Id, 0));
@@ -787,6 +758,51 @@ private class RLM_SetUpQuoteAsyncServiceTest {
         System.assertEquals(0, batches.calls);
         System.assertEquals('Queued', runRow(realRun).RLM_Status__c);
         System.assertEquals(1, [SELECT COUNT() FROM RLM_Setup_Quote_Run__c WITH SYSTEM_MODE]);
+    }
+
+    @IsTest
+    static void theBuilderStartsANewJobForAFavoriteRunWhoseJobStopped() {
+        Fixture f = buildFixture('SqRevive', false);
+        fastSettle();
+        RLM_FavoriteInvocable.pstGateway = new StubPst();
+        RLM_SetUpQuoteAsyncService.largeDealPatcher = new StubPatcher();
+        Id runId = (Id) start(favoritePlan(f, 3)).get('runId');
+        System.assertEquals(1, liveJobs(), 'Starting the run queues its job.');
+        for (AsyncApexJob job : [SELECT Id FROM AsyncApexJob WHERE ApexClass.Name = 'RLM_SetUpQuoteAsyncService' AND Status = 'Queued']) {
+            System.abortJob(job.Id);
+        }
+        System.assertEquals(0, liveJobs());
+
+        RLM_SetUpQuoteAsyncService.continueRun(runId);
+        System.assertEquals(1, liveJobs(), 'The builder queued a new job.');
+        RLM_SetUpQuoteAsyncService.continueRun(runId);
+        System.assertEquals(1, liveJobs(), 'Not a second one while the first is queued.');
+    }
+
+    private static Integer liveJobs() {
+        return [
+            SELECT COUNT() FROM AsyncApexJob
+            WHERE ApexClass.Name = 'RLM_SetUpQuoteAsyncService' AND Status IN ('Holding', 'Queued', 'Preparing', 'Processing')
+        ];
+    }
+
+    @IsTest
+    static void aFavoriteDoesNotBeginWhenTheQuoteLinesChangedAfterTheStart() {
+        System.assert(Schema.SObjectType.Quote.fields.getMap().containsKey('islargedeal'), 'This test needs the Quote.IsLargeDeal field.');
+        Fixture f = buildFixture('SqFavChanged', true);
+        fastSettle();
+        StubPst pst = new StubPst();
+        RLM_FavoriteInvocable.pstGateway = pst;
+        RLM_SetUpQuoteAsyncService.largeDealPatcher = new StubPatcher();
+        Id runId = (Id) start(favoritePlan(f, 3)).get('runId');
+        addLines(f, 1);
+
+        RLM_SetUpQuoteAsyncService.Outcome failed = RLM_SetUpQuoteAsyncService.advance(runId, true);
+
+        System.assertEquals('Failed', failed.run.RLM_Status__c);
+        System.assert(failed.run.RLM_Last_Error__c.contains('lines changed'), failed.run.RLM_Last_Error__c);
+        System.assertEquals(0, [SELECT COUNT() FROM RLM_Add_Products_Run__c WITH SYSTEM_MODE], 'The Favorite run was never begun.');
+        System.assertEquals(0, pst.calls);
     }
 
     // ---- stored plans ----
@@ -810,7 +826,7 @@ private class RLM_SetUpQuoteAsyncServiceTest {
     // ---- access ----
 
     @IsTest
-    static void aUserWhoCannotEditTheQuoteCannotStartOrReadARun() {
+    static void aUserWhoCannotEditTheQuoteCannotStartARunOrReachAnothersRun() {
         Fixture f = buildFixture('SqNoAccess', false);
         RLM_SetUpQuoteAsyncService.batchGateway = new StubBatches();
         RLM_SetUpQuoteAsyncService.largeDealPatcher = new StubPatcher();
@@ -928,13 +944,5 @@ private class RLM_SetUpQuoteAsyncServiceTest {
         System.assertEquals(0, s.pendingCount);
         System.assertEquals(0, s.failedCount);
         System.assertEquals(0, s.errorCount);
-    }
-
-    @IsTest
-    static void transientTextIsRecognisedAndOtherTextIsNot() {
-        System.assertEquals(true, RLM_SetUpQuoteAsyncService.isTransient('UNABLE_TO_LOCK_ROW: row locked'));
-        System.assertEquals(true, RLM_SetUpQuoteAsyncService.isTransient('The request Timeout expired'));
-        System.assertEquals(false, RLM_SetUpQuoteAsyncService.isTransient('The product is not in the price book'));
-        System.assertEquals(false, RLM_SetUpQuoteAsyncService.isTransient(null));
     }
 }

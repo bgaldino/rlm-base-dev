@@ -17,11 +17,13 @@
  * - a plan holds at most MAX_BATCHES batches, MANUAL batches up to 2,000 lines, CSV batches
  *   up to 4,000, a Favorite up to 5,000, a quote up to 15,000;
  * - a run is not resumed once it has failed; start a new one;
- * - one retry of a batch whose submission hit a transient platform error, none for a Favorite;
+ * - a batch the Set Up Quote service does not accept ends the run; it is never sent again,
+ *   because a refused batch may already have added some groups or lines (check the quote
+ *   before starting a new run);
  * - the background job is one chain of delayed jobs; where the platform allows only a few
  *   chained jobs (Developer and trial orgs) it can stop early, and the browser then carries
- *   a MANUAL or CSV run alone, while a Favorite run (placed only by the job) waits until the
- *   job runs again or its row goes stale;
+ *   a MANUAL or CSV run alone and starts a new job for a Favorite run (placed only by the
+ *   job); with the browser closed, such a run waits until the builder is opened again;
  * - before the first batch of a run that marks the quote Large Deal, the run waits until the
  *   quote reads as a Large Deal and the platform has no async work running for it;
  * - the platform's own error text is logged, never shown.
@@ -43,13 +45,8 @@ public with sharing class RLM_SetUpQuoteAsyncService {
     private static final Integer QUIET_SECONDS = 30;
     private static final Integer WAIT_TIMEOUT_SECONDS = 3600;
     private static final Integer UPGRADE_TIMEOUT_SECONDS = 600;
-    private static final Integer RETRY_DELAY_SECONDS = 60;
     private static final Integer MAX_JOB_ATTEMPTS = 120;
     private static final Integer CLEANUP_BATCH = 50;
-    private static final List<String> TRANSIENT_TEXT = new List<String>{
-        'gack', 'unknown_exception', 'something went wrong', 'timeout', 'temporar', 'unable_to_lock_row',
-        'record currently unavailable', 'currently being worked on', 'service unavailable'
-    };
 
     private static final String GENERIC_MESSAGE =
         'The Set Up Quote builder could not complete this request. Ask an administrator to check the debug log.';
@@ -90,7 +87,6 @@ public with sharing class RLM_SetUpQuoteAsyncService {
         public Integer expectedGroupCount = 0;
         public Datetime submittedAt;
         public Datetime queuedAt;
-        public Datetime notBefore;
         public Boolean upgradePending = false;
         public Datetime upgradeSubmittedAt;
         public String favoriteStep;
@@ -106,6 +102,8 @@ public with sharing class RLM_SetUpQuoteAsyncService {
         public Boolean immediate = false;
         /** True once the platform has been asked to save lines: a later surprise fails the run rather than resubmitting. */
         public Boolean dispatched = false;
+        /** True when this step saved the run (a new status, batch or Favorite step). */
+        public Boolean progressed = false;
     }
 
     /** The one place a batch is handed to the Set Up Quote service, so a test can stand in for it. */
@@ -232,7 +230,13 @@ public with sharing class RLM_SetUpQuoteAsyncService {
     @AuraEnabled(cacheable=false)
     public static String continueRun(Id runId) {
         try {
-            return envelope(advance(runId, false));
+            Outcome out = advance(runId, false);
+            // Only the job places a Favorite: when its chain has stopped (the platform's chain
+            // limit, or an error the job could not catch), the builder starts a new one.
+            if (out.run.RLM_Mode__c == MODE_FAVORITE && !isTerminal(out.run.RLM_Status__c) && !hasLiveJob()) {
+                tryEnqueue(runId, 0, false);
+            }
+            return envelope(out);
         } catch (Exception e) {
             return isLockError(e) ? busyEnvelope(runId) : errorEnvelope(e);
         }
@@ -463,16 +467,13 @@ public with sharing class RLM_SetUpQuoteAsyncService {
         return out;
     }
 
-    /** Submits the run's next MANUAL or CSV batch, and moves the run to Waiting. */
+    /** Moves the run to Waiting, then submits its next MANUAL or CSV batch. */
     private static void submitBatch(Outcome out) {
         RLM_Setup_Quote_Run__c run = RLM_SetUpQuoteRunStore.loadRun(out.run.Id, true);
         out.run = run;
         out.state = readState(run);
         RunState state = out.state;
         if (run.RLM_Status__c != RLM_SetUpQuoteRunStore.QUEUED) {
-            return;
-        }
-        if (state.notBefore != null && Datetime.now() < state.notBefore) {
             return;
         }
         Id quoteId = (Id) run.RLM_Quote_Id__c;
@@ -489,6 +490,17 @@ public with sharing class RLM_SetUpQuoteAsyncService {
         if (batchIndex == 0 && before != plan.startingLineCount) {
             throw new RunException('The quote\'s lines changed before the run started. Start a new run.');
         }
+        Integer removal = batch.expectedLineRemoval == null ? 0 : batch.expectedLineRemoval;
+        Integer delta = batch.expectedLineDelta == null ? 0 : batch.expectedLineDelta;
+        state.expectedAfterBatch = before - removal + delta;
+        Integer groups = batch.expectedGroupCount == null ? 0 : batch.expectedGroupCount;
+        state.expectedGroupCount = Math.max(state.expectedGroupCount, groups);
+        state.submittedAt = Datetime.now();
+        run.RLM_Last_Error__c = null;
+        // Waiting before the batch is sent: if anything later fails, the run is never left Queued to send it again.
+        if (!save(out, RLM_SetUpQuoteRunStore.WAITING, batchIndex)) {
+            return;
+        }
         Boolean accepted = false;
         String detail;
         out.dispatched = true;
@@ -500,26 +512,10 @@ public with sharing class RLM_SetUpQuoteAsyncService {
             detail = e.getMessage();
         }
         if (!accepted) {
+            // Not sent again: a refused batch may already have saved some of its groups or lines.
             System.debug(LoggingLevel.ERROR, 'Set Up Quote batch ' + batchIndex + ' was not accepted: ' + detail);
-            Boolean unchanged = RLM_SetUpQuoteRunStore.readSettlement(quoteId, null, false).lineCount == before;
-            if (unchanged && isTransient(detail) && intOf(run.RLM_Retry_Count__c) < 1) {
-                run.RLM_Retry_Count__c = 1;
-                state.notBefore = Datetime.now().addSeconds(RETRY_DELAY_SECONDS);
-                save(out, RLM_SetUpQuoteRunStore.QUEUED, batchIndex);
-                return;
-            }
             finish(out, RLM_SetUpQuoteRunStore.FAILED, BATCH_FAILED_MESSAGE);
-            return;
         }
-        Integer removal = batch.expectedLineRemoval == null ? 0 : batch.expectedLineRemoval;
-        Integer delta = batch.expectedLineDelta == null ? 0 : batch.expectedLineDelta;
-        state.expectedAfterBatch = before - removal + delta;
-        Integer groups = batch.expectedGroupCount == null ? 0 : batch.expectedGroupCount;
-        state.expectedGroupCount = Math.max(state.expectedGroupCount, groups);
-        state.submittedAt = Datetime.now();
-        state.notBefore = null;
-        run.RLM_Last_Error__c = null;
-        save(out, RLM_SetUpQuoteRunStore.WAITING, batchIndex);
     }
 
     /** Reads what the platform did with the submitted batch, and moves the run on when it is settled. */
@@ -573,7 +569,6 @@ public with sharing class RLM_SetUpQuoteAsyncService {
             return;
         }
         run.RLM_Current_Batch__c = batchIndex + 1;
-        run.RLM_Retry_Count__c = 0;
         state.queuedAt = Datetime.now();
         state.submittedAt = null;
         if (save(out, RLM_SetUpQuoteRunStore.QUEUED, batchIndex, RLM_SetUpQuoteRunStore.WAITING)) {
@@ -601,6 +596,10 @@ public with sharing class RLM_SetUpQuoteAsyncService {
             if (state.upgradePending == true && !upgradeFinished(out, quoteId)) {
                 return;
             }
+            // Checked before the Favorite's run begins, so a refusal leaves its run row free.
+            if (RLM_SetUpQuoteRunStore.readSettlement(quoteId, null, false).lineCount != state.startingLineCount) {
+                throw new RunException('The quote\'s lines changed before the Favorite was added. Start a new run.');
+            }
             state.favoriteToken = RLM_FavoriteInvocable.beginValidatedFavorite(quoteId, batch.targetCount, favoriteName);
             state.favoriteStep = 'run';
             if (save(out, RLM_SetUpQuoteRunStore.QUEUED, 0)) {
@@ -609,10 +608,13 @@ public with sharing class RLM_SetUpQuoteAsyncService {
             return;
         }
         // Nothing is written before the platform save; the lock on the run row is all this step holds.
+        // A second placement is refused by the Favorite's run token, so this step may stay Queued if it fails.
+        // Timed from before the save, so the settle reads every record the save starts.
+        Datetime dispatchedAt = Datetime.now();
         out.dispatched = true;
         RLM_FavoriteInvocable.runValidatedFavoriteWithToken(quoteId, batch.targetCount, favoriteName, state.favoriteToken);
         state.expectedAfterBatch = state.startingLineCount + batch.targetCount;
-        state.submittedAt = Datetime.now();
+        state.submittedAt = dispatchedAt;
         save(out, RLM_SetUpQuoteRunStore.WAITING, 0);
     }
 
@@ -652,6 +654,7 @@ public with sharing class RLM_SetUpQuoteAsyncService {
         run.RLM_Status__c = toStatus;
         run.RLM_State_JSON__c = JSON.serialize(out.state);
         Boolean saved = RLM_SetUpQuoteRunStore.saveRun(run, fromStatus, fromBatch);
+        out.progressed = out.progressed || saved;
         if (!saved) {
             // Another request moved the run first; report where it stands now.
             out.run = RLM_SetUpQuoteRunStore.loadRun(run.Id, false);
@@ -695,12 +698,14 @@ public with sharing class RLM_SetUpQuoteAsyncService {
 
         public void execute(QueueableContext context) {
             Boolean immediate = false;
+            Boolean progressed = false;
             try {
                 Outcome out = advance(runId, true);
                 if (isTerminal(out.run.RLM_Status__c)) {
                     return;
                 }
                 immediate = out.immediate;
+                progressed = out.progressed;
             } catch (RunException e) {
                 // The run is gone: nothing to advance.
                 System.debug(LoggingLevel.WARN, 'Set Up Quote background step stopped: ' + e.getMessage());
@@ -713,10 +718,27 @@ public with sharing class RLM_SetUpQuoteAsyncService {
                 // A locked row or another passing error: log it and try again later.
                 System.debug(LoggingLevel.WARN, 'Set Up Quote background step did not run: ' + e.getMessage());
             }
-            if (attempt < MAX_JOB_ATTEMPTS) {
+            // The attempt count limits a run that stops moving, not a long one: progress starts it again.
+            if (progressed) {
+                tryEnqueue(runId, 1, immediate);
+            } else if (attempt < MAX_JOB_ATTEMPTS) {
                 tryEnqueue(runId, attempt + 1, immediate);
             }
         }
+    }
+
+    /** True when the running user has a job of this class queued or running (any of their runs). */
+    private static Boolean hasLiveJob() {
+        Id userId = UserInfo.getUserId();
+        return [
+            SELECT COUNT()
+            FROM AsyncApexJob
+            WHERE ApexClass.Name = 'RLM_SetUpQuoteAsyncService'
+            AND JobType = 'Queueable'
+            AND Status IN ('Holding', 'Queued', 'Preparing', 'Processing')
+            AND CreatedById = :userId
+            WITH SYSTEM_MODE
+        ] > 0;
     }
 
     /** Queues the run's job; returns false when the platform refuses (the queue or chain limit). */
@@ -783,20 +805,6 @@ public with sharing class RLM_SetUpQuoteAsyncService {
         return status == RLM_SetUpQuoteRunStore.COMPLETED || status == RLM_SetUpQuoteRunStore.FAILED;
     }
 
-    @TestVisible
-    private static Boolean isTransient(String text) {
-        if (String.isBlank(text)) {
-            return false;
-        }
-        String lowered = text.toLowerCase();
-        for (String marker : TRANSIENT_TEXT) {
-            if (lowered.contains(marker)) {
-                return true;
-            }
-        }
-        return false;
-    }
-
     private static Integer secondsSince(Datetime value) {
         if (value == null) {
             return 0;
@@ -860,7 +868,6 @@ public with sharing class RLM_SetUpQuoteAsyncService {
             'persistedLineCount' => settlement != null && !terminal ? settlement.lineCount : intOf(run.RLM_Persisted_Line_Count__c),
             'currentBatch' => intOf(run.RLM_Current_Batch__c),
             'totalBatches' => out.state == null ? 1 : out.state.totalBatches,
-            'retryCount' => intOf(run.RLM_Retry_Count__c),
             'errorMessage' => run.RLM_Last_Error__c,
             'startedAt' => run.RLM_Started_At__c,
             'completedAt' => run.RLM_Completed_At__c,
