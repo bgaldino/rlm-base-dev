@@ -1,5 +1,5 @@
 {
-  "assembled_at": "2026-12-26T09:46:40.356075Z",
+  "assembled_at": "2026-12-26T21:20:27.530603Z",
   "feature_flags": {
     "quantumbit": true,
     "billing": true,
@@ -26,7 +26,9 @@
     "asset_lifecycle_actions": false,
     "utils": true,
     "badger": false,
-    "mfg_core": false
+    "mfg_core": false,
+    "mfg_rebates": false,
+    "mfg_aaf": false
   },
   "scope": {
     "type": "all",

@@ -88,6 +88,7 @@ class ManufacturingNames(unittest.TestCase):
     def test_every_template_starts_with_the_prefix(self):
         found = components(REPO, TEMPLATES)
         self.assertIn("templates/flexipages/standalone/mfg_core/RLM_MFG_Sales_Agreement_Record_Page.flexipage-meta.xml", found)
+        self.assertIn("templates/applications/conditional/mfg_rebates/RLM_MFG_Rebates.app-meta.xml", found)
         self.assertEqual(misnamed(found), {}, "start the name with RLM_MFG_")
 
     def test_a_template_without_the_prefix_is_found(self):

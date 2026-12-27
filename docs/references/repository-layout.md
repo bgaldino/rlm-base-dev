@@ -36,6 +36,7 @@ rlm-base-dev/
 │   │   ├── billing/            # Billing-specific layouts
 │   │   └── constraints/        # OrderItem + QuoteLineItem overrides
 │   ├── applications/           # RLM_Revenue_Cloud variants (base, quantumbit, tso) + standalones
+│   │   ├── conditional/        # Apps that a flag adds (billing, billing_ui, collections, mfg_rebates)
 │   │   └── patches/            # Feature-conditional app patches: page overrides, tabs, and the Badger header color
 │   ├── appMenus/
 │   │   └── base/               # AppSwitcher snapshot (reference only; not assembled/deployed — order applied via reorder_app_launcher)
@@ -45,7 +46,7 @@ rlm-base-dev/
 │   │   └── collections/        # Collections feature
 │   └── profiles/
 │       ├── base/               # Canonical profiles: Admin, RLM Sales Representative, RLM Custom Partner Community User
-│       └── patches/            # Feature-specific profile patches (billing, constraints, prm)
+│       └── patches/            # Feature-specific profile patches (billing, constraints, mfg_rebates, prm)
 ├── unpackaged/                 # Conditional metadata (deployed based on flags)
 │   ├── pre/                    # Pre-deployment metadata
 │   │   ├── 5_decisiontables/   # Decision tables (structural edits to active ones: deactivate_changed_decision_tables)

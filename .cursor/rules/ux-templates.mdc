@@ -34,7 +34,7 @@ That directory is fully regenerated on every `assemble_and_deploy_ux` run. Edit 
 ## Profiles
 - `force-app` profile is stripped to classAccesses only — never add layoutAssignment or applicationVisibilities there
 - Full profiles live in `templates/profiles/base/`
-- Feature patches in `templates/profiles/patches/{feature}/`
+- Feature patches in `templates/profiles/patches/{feature}/`, gated by `scripts/ux/_flags.PROFILE_PATCH_ORDER`
 
 ## Objects
 - Compact layouts and list views in `templates/objects/{feature}/`

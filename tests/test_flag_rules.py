@@ -885,7 +885,7 @@ class Scan(unittest.TestCase):
         # As scripts/ux assembles them: one version of the main app, and the conditional apps.
         apps = [(("tso",), "tso"), (("quantumbit", "!tso"), "quantumbit"), (("!quantumbit", "!tso"), "base"),
                 (ux.BILLING_CORE_GATE, "conditional/billing"), (("billing_ui",), "conditional/billing_ui"),
-                (("collections",), "conditional/collections")]
+                (("collections",), "conditional/collections"), (ux.MFG_REBATES_GATE, "conditional/mfg_rebates")]
         apps += [(gate, f"patches/{folder}") for gate, folder in ux.APP_PATCH_ORDER]
         pages += [(gate, APPS / folder) for gate, folder in apps]
         other = REPO / "templates"

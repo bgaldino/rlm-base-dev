@@ -87,6 +87,7 @@ templates/
 │       ├── large_stx_no_utils/         # RLM_Account_Record_Page, utils=false
 │       ├── mfg_core/                   # Account, Contract, Order and Quote record pages
 │       ├── mfg_core_clm/               # RLM_Contract_Record_Page, clm=true as well
+│       ├── mfg_rebates/                # Quote and Sales Agreement record pages (the rebates card)
 │       ├── payments/                   # RLM_Account_Record_Page (the Billing tab's Payments sub-tab)
 │       ├── personas/                   # RLM_Quote_Record_Page
 │       ├── prm_pricing/                # Account and Quote record pages
@@ -103,11 +104,13 @@ templates/
 │   ├── tso/                            # RLM_Revenue_Cloud TSO variant (selected when tso=true)
 │   ├── patches/                        # RLM_Revenue_Cloud actionOverrides: billing, payments, rates, prm_pricing;
 │   │                                   #   RLM_Revenue_Cloud header color: badger; Sales Agreements tab and page: mfg_core;
+│   │                                   #   Advanced Forecasts tab: mfg_aaf;
 │   │                                   #   billing_ui/standard__CollectionConsole: Collections Dashboard tab (conditional-app nav patch)
 │   └── conditional/
 │       ├── billing/                    # standard__BillingConsole (billing=true)
 │       ├── billing_ui/                 # standard__BillingConsole variant (billing_ui=true)
-│       └── collections/                # CollectionConsole + Receivables Management (conditional)
+│       ├── collections/                # CollectionConsole + Receivables Management (conditional)
+│       └── mfg_rebates/                # RLM_MFG_Rebates (mfg_core=true and mfg_rebates=true)
 ├── objects/
 │   ├── base/                           # Object UX bindings, compact layouts and list views from force-app
 │   │   ├── Asset/, Contract/, Order/, OrderItem/, Quote/, QuoteLineItem/,
@@ -129,6 +132,7 @@ templates/
     └── patches/
         ├── billing/Admin.yml           # Adds billing layout assignments (billing=true)
         ├── constraints/Admin.yml       # No-op (layout content changes, names unchanged)
+        ├── mfg_rebates/Admin.yml       # Opens the Rebates app to administrators (mfg_core=true and mfg_rebates=true)
         └── prm/
             └── RLM Custom Partner Community User.yml   # Adds PRM layout assignments (prm=true)
 ```
@@ -153,7 +157,7 @@ application template.
    *(Canonical order defined in `scripts/ux/_flags._STANDALONE_ORDER`; assembly, retrieve, diff and writeback all use this shared constant)*
 
 **Patch application** (additive, in deploy order):
-`quantumbit → utils → asset_lifecycle_actions → guidedselling → billing → billing_ui → billing_core → payments → approvals → docgen → tso → constraints → large_stx → large_stx_utils → large_stx_no_utils → collections → personas → prm_pricing → mfg_core → mfg_core_clm`
+`quantumbit → utils → asset_lifecycle_actions → guidedselling → billing → billing_ui → billing_core → payments → approvals → docgen → tso → constraints → large_stx → large_stx_utils → large_stx_no_utils → collections → personas → prm_pricing → mfg_core → mfg_core_clm → mfg_rebates`
 *(Canonical order defined in `scripts/ux/_flags.FLEXIPAGE_PATCH_ORDER`)*
 
 `billing_core` is the alternative to `billing_ui`, not an addition: its gate is `billing` on and
@@ -201,6 +205,8 @@ deploy. Most gates are the tier's own flag; these mirror more than one flag:
 | `prm_pricing` (standalone, patch, `RLM_Revenue_Cloud` app patch) | `prm and prm_pricing` | `deploy_post_prm_pricing` |
 | `badger` (`RLM_Revenue_Cloud` app patch) | `badger`, and `quantumbit` and `tso` off | `deploy_post_badger`; the base app |
 | `mfg_core_clm` (patch) | `mfg_core and clm` | `prepare_manufacturing` → `deploy_post_manufacturing_core`; Contract Lifecycle Management provides the component |
+| `mfg_rebates` (patch, Rebates app, `Admin` profile patch) | `mfg_core and mfg_rebates` | `prepare_manufacturing` → `deploy_post_manufacturing_rebates`; the page and the access to the rebate objects ship with `mfg_core` |
+| `mfg_aaf` (`RLM_Revenue_Cloud` app patch) | `mfg_core and mfg_aaf` | `prepare_manufacturing` → `deploy_post_manufacturing_aaf_forecast_set`; the access to the forecast objects ships with `mfg_core` |
 | `asset_lifecycle_actions` (patch) | `quantumbit and asset_lifecycle_actions` | `prepare_quantumbit` → `deploy_post_asset_lifecycle_actions` |
 
 The `approvals` patch is gated on its own flag, as `prepare_approvals` deploys
@@ -289,6 +295,12 @@ uses. There is no manufacturing copy of a page.
 | Contract | The Create Sales Agreement and New Quote buttons, the sales agreement, a Pricing Schedule tab and, with `clm` on, a Contract tab with the contract's document |
 | Sales Agreement | A page of its own, `RLM_MFG_Sales_Agreement_Record_Page`. Its Details tab shows the page layout assigned to the user, by default the platform's Sales Agreement Layout: an org refuses field sections on a page for this object, and a dynamic related list on it shows nothing, so its lists are classic ones, which need the list on that layout too [Measured: 2026-12-26, 264, ent-mfg scratch]. That layout does not show the agreement's contract (`RLM_MFG_Contract__c`) |
 
+**With `mfg_rebates` on too**, the platform's rebates card (`industries_mfg_rebates:rebatesCard`) is on two pages: on an
+Incentives tab of the Quote page, after Approvals, and in the sidebar of the Sales Agreement page. It lists the rebates that
+apply, with the quantity counted and the amount; its tab for eligible rebates is off.
+[What it counts](../../unpackaged/post_manufacturing_rebates/README.md#the-rebates-card). The flag also adds the Rebates app
+([below](#applications)).
+
 **Who sees cost and margin.** Everyone who can read the fields; the page has no rule of its own.
 
 | Fields | Read comes from |
@@ -330,8 +342,8 @@ the bundle of the brand that is on, or with no brand on from `unpackaged/post_br
 
 The app then takes the patches in `templates/applications/patches/{feature}/`, in the order and with
 the gates of `scripts/ux/_flags.APP_PATCH_ORDER`: `billing`, `payments`, `rates`, `prm_pricing`
-(gated on `prm and prm_pricing`, like its Channel Program pages), `badger` and `mfg_core`.
-All but `mfg_core` have `tso` off in their gate: the TSO template is a version of its own, which
+(gated on `prm and prm_pricing`, like its Channel Program pages), `badger`, `mfg_core` and `mfg_aaf`.
+All but the last two have `tso` off in their gate: the TSO template is a version of its own, which
 carries the page choices of the first three itself.
 
 The `badger` patch is a brand patch: with `badger` on and `quantumbit` off it sets
@@ -344,11 +356,22 @@ manufacturing scratch shape, the app's header was white [Measured: 2026-12-24, 2
 
 The `mfg_core` patch adds the Sales Agreements tab after Quotes, and the Sales Agreement page, to every version of
 the app. A tab goes after the app's last one, or after the one named in its `after` attribute
-(`<tabs after="standard-Quote">`); naming a tab the app does not have fails the assembly. The `mfg` flag adds data only, and the assembler does not read it. It does not read `mfg_rebates` either: that flag adds a job, field mappings and data, and nothing on a page. Nor `mfg_guidedselling`, which adds questions, scripts and product fields, and puts none of them on a page.
+(`<tabs after="standard-Quote">`); naming a tab the app does not have fails the assembly. The `mfg_aaf` patch adds the Advanced Forecasts tab after Products,
+also to every version. The `mfg` flag adds data only, and the assembler does not read it. Nor does it read `mfg_guidedselling`, which adds questions, scripts and product fields, and puts none of them on a page.
 
 **Conditional standalone apps** (copied when their flag is active):
 - `standard__BillingConsole` — when `billing=true` (`conditional/billing/`) or `billing_ui=true` (`conditional/billing_ui/`)
 - `standard__CollectionConsole`, `RLM_Receivables_Management` — when `collections=true`
+- `RLM_MFG_Rebates` — when `mfg_core=true` and `mfg_rebates=true`
+
+`RLM_MFG_Rebates` (label Rebates) is a console app with eight tabs, all of standard objects: Rebate Programs, Accounts,
+Opportunities, Quotes, Sales Agreements, Orders, Rebate Claims and Transaction Journals. Accounts, opportunities, quotes,
+sales agreements and orders open on the same pages as in the Revenue Cloud app: the app names the Account, Opportunity and
+Sales Agreement pages itself, and the Quote and Order pages come from the object. A transaction journal opens on the platform's
+page, not on `RLM_Transaction_Journal_Record_Page`: that one is for the ledger and usage, and leaves out the product and the
+rebate payouts. The `mfg_rebates` patch of the `Admin` profile opens the app to System Administrators. For other
+users, assign the app in Setup or in a permission set; they also need access to the
+[rebate objects](../references/revenue-cloud-permissions.md#manufacturing-psg-set-mfg_core_groups----mfg_core-true).
 
 A conditional app then takes the navigation patches of `scripts/ux/_flags.CONDITIONAL_APP_PATCH_ORDER`
 whose gate is on: `templates/applications/patches/{feature}/{app}.patch.xml`, holding bare `<tabs>` and
@@ -378,6 +401,7 @@ place components from that bundle): an app naming a tab the org does not have fa
 | `patches/billing/Admin.yml` | `billing=true` | Adds `GeneralLedgerAccount`, `InvoiceLine`, `UsageResource` layout assignments |
 | `patches/constraints/Admin.yml` | `constraints=true` | No-op (layout names unchanged; only content differs) |
 | `patches/prm/RLM Custom Partner Community User.yml` | `prm=true` | Adds 12 PRM object layout assignments |
+| `patches/mfg_rebates/Admin.yml` | `mfg_core=true` and `mfg_rebates=true` | Opens the `RLM_MFG_Rebates` app to administrators |
 
 ### Compact Layouts and List Views (`objects`)
 
@@ -567,10 +591,15 @@ patch. The usual causes:
 - something with regions of its own (tabs, an accordion, a field section, a column) was
   put into such a tab or section
 
-Edit the patch file by hand then, or write back the other pages one at a time with
-`writeback --name <file> --apply`. When the log names several patches of one page, start
-with the first: the others can be a result of it. An `add_component` entry cannot hold
-a visibility rule: take the rule off in the org.
+For example, the Incentives tab of the Quote page (`mfg_rebates`) names the Approvals tab before
+it. The write-back stops when only one of the two is dragged, when another tab is put between
+them, and when the Incentives tab gets a new identifier or a visibility rule. Dragging both
+together, or giving either one a new title, is written back.
+
+When the write-back stops, edit the patch file by hand, or write back the other pages one
+at a time with `writeback --name <file> --apply`. When the log names several patches of one
+page, start with the first: the others can be a result of it. An `add_component` entry
+cannot hold a visibility rule: take the rule off in the org.
 
 It does not see everything. After each write-back, read the diff of `templates/`, and
 compare the reassembled page with the page in the org:
@@ -581,8 +610,16 @@ compare the reassembled page with the page in the org:
   be on the page of a build with the flag off, with no tab that shows it. An item added
   there under the identifier of a deleted one stops the write-back, as if it had moved.
 - An `add_component` component comes last in its tab or section when its entry names no
-  neighbor, or when that neighbor is no longer there. Its place in the org is then not
-  written back.
+  neighbor, or when that neighbor is no longer there: the org removed it, moved it to another
+  tab or section, or gave it a new identifier. The component stays on the page; only its
+  place in the org is not written back. Unless it was last in the org too, `apply-drift`
+  reports the page as drifted (exit 0 without `--fail-on-drift`). Writing back and
+  reassembling again does not clear that, and a deploy then puts the component last in the
+  org as well. To keep the org's order, name a new neighbor in the entry by hand.
+  `writeback --apply` and `assemble` alone say nothing. Two cases with
+  `mfg_rebates` on: the rebates card of the Sales Agreement page, when that happens to the
+  products list below it; and the Incentives tab, when the Approvals tab was removed or got a
+  new identifier and there is also a tab after Incentives, or Incentives was moved.
 - An `add_facet_field` field goes back to its place in the patch, without a visibility
   rule or a required or read-only setting the org gave it. The diff of `templates/` does
   not show such a setting; only the comparison with the org's page does.
