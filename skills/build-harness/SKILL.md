@@ -152,13 +152,13 @@ Add `--format json` to `run`, `resume` or `report`.
 
 ### Run harness tests
 
-Quick Rule 5 has the command. If the repo-scoped TUI venv is missing, [create it first](references/implementation-notes.md#create-the-tui-venv).
+Quick Rule 5 has the command. If the TUI venv is missing, [create it first](references/implementation-notes.md#create-the-tui-venv).
 
 ## Run Artifacts to Inspect
 
 `.harness/runs/<run_id>/` holds a CLI run's `run_summary.json` and `report.md`; its `scenarios/<scenario_id>/` holds
-`scenario.log`, `step_results.jsonl` and `robot_results/` (one `<suite>_<timestamp>/` per suite run). For the full list, and
-the TUI's files, see [`run-artifacts-and-flakes.md`](references/run-artifacts-and-flakes.md#run-artifacts-to-inspect).
+`scenario.log`, `step_results.jsonl` and `robot_results/` (a folder per suite run). For the full list, the TUI's
+files and the check before filing a log, see [`run-artifacts-and-flakes.md`](references/run-artifacts-and-flakes.md#run-artifacts-to-inspect).
 
 ## Resume and Failure Policy
 

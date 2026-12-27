@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import importlib.util
 import json
 import os
 import re
@@ -250,6 +251,143 @@ def test_run_command_can_suppress_stdout(tmp_path, capsys) -> None:
     captured = capsys.readouterr()
     assert "hidden-line" not in captured.out
     assert "hidden-line" in log_path.read_text(encoding="utf-8")
+
+
+# An invented value, as long as a generated one. The rows are as `cci org info` prints them (CumulusCI 4.11.0).
+_PASSWORD = "Inv3nted#Value!42abc"
+_BOLD, _RESET = "\x1b[1m", "\x1b[0m"
+_ORG_TABLE = f"""\
+  Org: demo
+ ────────────────────────────────────────────────────────────────────────────
+  {_BOLD}org_type{_RESET}               Enterprise Edition
+  {_BOLD}password{_RESET}               {_PASSWORD}
+  {_BOLD}scratch{_RESET}                True
+  {_BOLD}set_password{_RESET}           True
+  {_BOLD}username{_RESET}               test-demo@example.com
+
+Org expires on Mon Jan 25 21:19:37 2027
+"""
+
+
+def _pieces_in(text: str, value: str = _PASSWORD, size: int = 5) -> list[str]:
+    """Every run of ``size`` characters of the value that the text holds: a folded value is not whole."""
+    return [value[i : i + size] for i in range(len(value) - size + 1) if value[i : i + size] in text]
+
+
+def _script(tmp_path: Path, code: str) -> list[str]:
+    """A command that runs the code from a file: the log also holds the command, which must not hold the value."""
+    path = tmp_path / "command.py"
+    path.write_text(f"import sys\nsys.stdout.reconfigure(encoding='utf-8')\n{code}\n", encoding="utf-8")
+    return [sys.executable, str(path)]
+
+
+def test_the_log_never_holds_the_org_password(tmp_path, capsys) -> None:
+    log_path = tmp_path / "scenario.log"
+    result = run_command(tmp_path, _script(tmp_path, f"print({_ORG_TABLE!r})"), log_path)
+    output = log_path.read_text(encoding="utf-8").split("\n", 2)[2]  # After the line that names the command.
+    assert output == _ORG_TABLE.replace(_PASSWORD, "<redacted>") + "\n"
+    assert not _pieces_in(capsys.readouterr().out)
+    assert not _pieces_in("\n".join(result["tail"]))
+
+
+def test_a_failure_signature_never_holds_the_org_password(tmp_path) -> None:
+    """The signature is the last line when no line names an error, and it goes into the run's JSON files."""
+    row = _ORG_TABLE.splitlines()[3]
+    result = run_command(tmp_path, _script(tmp_path, f"print({row!r}); sys.exit(1)"), tmp_path / "log")
+    assert result["failure_signature"].endswith("<redacted>")
+
+
+def test_a_password_written_in_two_parts_is_redacted(tmp_path) -> None:
+    row = _ORG_TABLE.splitlines()[3]
+    code = (
+        "import time\n"
+        f"sys.stdout.write({row[:-9]!r}); sys.stdout.flush(); time.sleep(0.3)\n"
+        f"sys.stdout.write({row[-9:]!r})\n"  # No newline at the end either.
+    )
+    lines: list[str] = []
+    run_command_stream(_script(tmp_path, code), cwd=tmp_path, on_line=lines.append)
+    assert lines == [row.replace(_PASSWORD, "<redacted>")]
+
+
+@pytest.mark.parametrize(
+    "rows",
+    [
+        # 44 columns: the value goes on in the next row.
+        [f"  {_BOLD}password{_RESET}       Inv3nted#Value!42ab  ", "                       c                    "],
+        # 30 columns: so does the name's escape code.
+        [f"  {_BOLD}password\x1b   Inv3nted#Val  ", "  [0m           ue!42abc      "],
+        # 24 columns: so does the name, and the value takes three rows.
+        [f"  {_BOLD}passwo   Inv3nted  ", f"  rd{_RESET}       #Value!4  ", "              2abc      "],
+    ],
+    ids=["value", "escape-code", "name"],
+)
+def test_a_password_folded_by_a_narrow_terminal_is_redacted(tmp_path, rows) -> None:
+    before = f"  {_BOLD}org_type{_RESET}   Edition  "
+    after = [f"  {_BOLD}scratch{_RESET}   True  ", "             folded  ", "", "    indented output"]
+    text = "\n".join([before, *rows, *after])
+    lines: list[str] = []
+    run_command_stream(_script(tmp_path, f"print({text!r})"), cwd=tmp_path, on_line=lines.append)
+    assert len(lines) == 1 + len(rows) + len(after)
+    assert lines[0] == before
+    assert lines[-len(after):] == after, "the redaction went on past the password's rows"
+    folded = "".join(line.strip() for line in lines[1:-len(after)])
+    assert folded.count("<redacted>") == len(rows)
+    assert not any(piece in folded for piece in ("Inv3", "#Val", "ue!4", "2abc", "c "))
+
+
+def test_the_redaction_ends_with_the_table(tmp_path) -> None:
+    """The password as the last row, and the name without its bold code."""
+    for name in (f"{_BOLD}password{_RESET}", "password"):
+        text = f"  {name}    {_PASSWORD}  \n        \nOrg expires on Mon Jan 25\n    next line"
+        lines: list[str] = []
+        run_command_stream(_script(tmp_path, f"print({text!r})"), cwd=tmp_path, on_line=lines.append)
+        assert lines == [f"  {name}    <redacted>", "        ", "Org expires on Mon Jan 25", "    next line"]
+
+
+def test_a_long_line_does_not_hold_up_the_build(tmp_path) -> None:
+    """A pattern that backtracks over one long indented word would take minutes here."""
+    lines: list[str] = []
+    started = time.monotonic()
+    run_command_stream(_script(tmp_path, "print('  ' + 'a' * 300_000)"), cwd=tmp_path, on_line=lines.append)
+    assert len(lines[0]) == 300_002
+    assert time.monotonic() - started < 10
+
+
+@pytest.mark.skipif(importlib.util.find_spec("cumulusci") is None, reason="needs CumulusCI, for its own table")
+@pytest.mark.parametrize("columns", [200, 80, 44, 40, 30, 24])
+def test_the_table_cumulusci_prints_is_redacted(tmp_path, monkeypatch, columns) -> None:
+    """The rows above are copies; this one fails when CumulusCI changes how it prints the table."""
+    monkeypatch.setenv("COLUMNS", str(columns))
+    code = (
+        "import click\nfrom rich.console import Console\nfrom cumulusci.cli.ui import CliTable\n"
+        f"pairs = [('org_type', 'Edition'), ('password', {_PASSWORD!r}), ('scratch', 'True')]\n"
+        "rows = [[click.style(key, bold=True), value] for key, value in pairs]\n"
+        "Console().print(CliTable([['Org: demo', '']] + rows))\n"
+    )
+    log_path = tmp_path / "scenario.log"
+    result = run_command(tmp_path, _script(tmp_path, code), log_path, emit_output=False)
+    text = log_path.read_text(encoding="utf-8").split("\n", 2)[2]
+    assert result["exit_code"] == 0, text
+    assert "<redacted>" in text
+    assert not _pieces_in(text, size=4)
+    assert "Edition" in text and "True" in text
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        f"  {_BOLD}set_password{_RESET}            True      ",
+        "    Generating scratch org user password with command: sf org   ",
+        "    password. Avoid sharing or logging this output as it        ",
+        "    Running task: set_scratch_org_password",
+        f"  {_BOLD}package{_RESET}   demo",
+    ],
+)
+def test_other_lines_that_name_a_password_are_kept(tmp_path, line) -> None:
+    lines: list[str] = []
+    text = f"{line}\n    next line"
+    run_command_stream(_script(tmp_path, f"print({text!r})"), cwd=tmp_path, on_line=lines.append)
+    assert lines == [line, "    next line"]
 
 
 def _fake_sf(monkeypatch, *, stdout="", returncode=0, stderr="", raises=None, list_payload=None, query=None):
