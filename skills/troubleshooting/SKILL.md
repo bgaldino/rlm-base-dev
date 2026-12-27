@@ -63,7 +63,7 @@ CCI output, then follow the matching link in the table below.
 | 33 (refresh_all_decision_tables) | Decision table refresh | [Decision Table Errors](references/pricing-and-rating-errors.md#decision-table-errors) |
 | *(any time)* | Claude Code refuses a raw `sf` command before it runs | [Claude Code Refuses a Raw `sf` Command](references/data-and-deploy-errors.md#claude-code-refuses-a-raw-sf-command) |
 | *(post-build, runtime)* | A quote or order price is wrong, missing or stale | [`../pricing-debug/SKILL.md`](../pricing-debug/SKILL.md) |
-| *(post-build, runtime)* | Place, quote-to-order and order API errors | [Quote and Order API Errors](references/feature-and-transaction-errors.md#quote-and-order-api-errors) |
+| *(post-build, runtime)* | Place and order API errors; `AssetizationFailed` after activation | [Quote and Order API Errors](references/feature-and-transaction-errors.md#quote-and-order-api-errors) |
 
 ### Sub-files by domain
 
@@ -76,7 +76,7 @@ above resolve inside it.
 | `references/permissions-and-context-errors.md` | A permission set group, field visibility or context definition fails (step 1) |
 | `references/pricing-and-rating-errors.md` | Decision tables, expression sets, PURs or rate cards fail or look stale (steps 2-3, 17, 33) |
 | `references/usage-and-billing-errors.md` | Rated usage reads zero, journals stay pending, billing or tax records will not delete or activate (steps 12-13) |
-| `references/feature-and-transaction-errors.md` | DocGen, UX assembly, PRM, constraints, DRO, or the place, quote-to-order and order APIs fail (steps 10, 22, 24, 31) |
+| `references/feature-and-transaction-errors.md` | DocGen, UX assembly, PRM, constraints, DRO, the place and order APIs, or asset creation at activation, fail (steps 10, 22, 24, 31) |
 | [`environment-and-auth-errors.md`](references/environment-and-auth-errors.md) | `sf`, `node` or an org alias is not found, `INVALID_AUTH_HEADER`, `NonScratchOrgError`, CumulusCI on the wrong Python, Chrome or ChromeDriver errors |
 | [`large-deal-preprocess-reference.md`](references/large-deal-preprocess-reference.md) | A large-deal Prepare for Activation flow fails |
 

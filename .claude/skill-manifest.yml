@@ -1076,7 +1076,9 @@ foundations:
         - skills/troubleshooting/references/usage-and-billing-errors.md
         - skills/troubleshooting/references/environment-and-auth-errors.md
       related_skills:
+        - asset-lifecycle-changes
         - decision-tables
+        - dro-plans
         - expression-sets
         - pricing-debug
         - pricing-procedures

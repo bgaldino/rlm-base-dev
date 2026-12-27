@@ -225,27 +225,40 @@ a stock procedure tag with no attribute row on the Order lens, found by bisectin
 scratch; one org]. Query the procedure's declared tags on the Order lens, halving the set to find the
 offender. See `rlm-business-apis/references/backdated-asset-lifecycle.md` and `context-service`.
 
-### An activated order shows `AssetizationFailed`: "another request to create or update assets is in progress"
+### An activated order logs `AssetizationFailed`: "another request to create or update assets is in progress"
 
-**Symptom:** a `RevenueTransactionErrorLog` row on the order (category `OrderToAsset`): "We couldn't process the
-request because another request to create or update assets is in progress. Try again later."
+**Symptom:** a `RevenueTransactionErrorLog` row on the order, category `OrderToAsset`, code `AssetizationFailed`: "We couldn't
+process the request because another request to create or update assets is in progress. Try again later."
 
 **Cause:** the flow `RLM_Submit_Order_on_Activation` submits the order to fulfillment and then asks for the assets
-itself. Fulfillment also creates the assets when its plan completes. If the plan has nothing to wait for, the two
-requests meet and one is refused. The other creates the assets, and the fulfillment request ends at `AssetizationStatus` Completed.
+itself [Repo: `force-app/main/default/flows/`]. Fulfillment also creates the assets when its plan completes [Help:
+ind.dro_assetization_in_dynamic_revenue_orchestrator]. If the plan has nothing to wait for, the two requests meet and one is
+refused [inferred from their times]. The other creates the assets. The `large_stx` version of the flow doesn't submit large deals, so
+there this isn't the cause [Repo: `unpackaged/post_large_stx/flows/`].
 
-Measured on activations one at a time [Measured: 2026-12-27, 264, default scratch build]:
+Orders activated one after the other [Measured: 2026-12-27, 264, default scratch build]:
 
-| Order | Activations | Refused | Assets |
+| New-sale order | Activations | Refused | Assets |
 |---|---|---|---|
 | One line, plan completes at once | 5 | 2 | One per line |
-| Lines whose fulfillment steps wait for a person | 8 | 0 | One per line, while the plan was still in progress |
+| One or three lines whose fulfillment steps wait for a person | 8 | 0 | One per line, while the plan was still in progress |
 
-Neither request can be dropped for every order. With `submitOrder` alone, a one-line order got its asset, but an order whose steps
-wait had none a minute later, with its plan still in progress (one run each) [Measured: 2026-12-27, 264, default scratch build].
+Neither request can be dropped for every order: with `submitOrder` alone, the one-line order got its asset, but an order whose steps
+wait had none a minute later (one run each) [Measured: 2026-12-27, 264, default scratch build].
 
-**Fix:** none is needed if the order has one asset per line. Check with
-`SELECT AssetAction.AssetId FROM AssetActionSource WHERE ReferenceEntityItemId IN (SELECT Id FROM OrderItem WHERE OrderId = '<order>') AND AssetAction.CategoryEnum = 'Initial Sale'`.
-If assets are missing, the row is not this case. The platform often deletes the row within a second, so
-`sf data query --all-rows` shows refusals that a plain query misses; in one of three earlier runs it stayed on the
-order [Measured: 2026-12-26, 264, default scratch build].
+**Fix:** none is needed when both of these hold; both refused orders above passed:
+
+1. `SELECT OrchestrationSbmsStatus FROM Order WHERE Id = '<order>'` reads `Completed`. `Assetization Failed` that stays means
+   the assets or the fulfillment assets were not made: retry [Help: ind.dro_retry_assetization_for_an_order]. While fulfillment
+   steps wait it reads `Decomposed`, so judge again when they are done.
+2. Every line that should have an asset has one. For a new sale:
+   `SELECT ReferenceEntityItemId, AssetAction.AssetId FROM AssetActionSource WHERE ReferenceEntityItemId IN (SELECT Id FROM OrderItem WHERE OrderId = '<order>')`.
+   Lines of a product that isn't assetizable have none, a ramp's lines share one asset, and a line with detail rows is
+   listed under its `OrderItemDetail` Id ([group-continuity.md](../../asset-lifecycle-changes/references/group-continuity.md#finding-an-assets-group)).
+
+The platform deleted both refused rows within a second, so only `sf data query --all-rows` shows them [Measured: 2026-12-27, 264, default scratch build]; in one of
+three earlier runs the row stayed on the order [Measured: 2026-12-26, 264, default scratch build].
+
+Same category, other messages: no assetizable line on the order
+([updates-and-runtime.md](../../dro-plans/references/updates-and-runtime.md)). Same message on a swap:
+[cancel-swap-and-linking.md](../../asset-lifecycle-changes/references/cancel-swap-and-linking.md).

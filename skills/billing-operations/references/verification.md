@@ -191,7 +191,7 @@ the payment later unapplied gave 0, 1,000, 700, 500 and 800 at five dates, as ex
 ## Orders that failed to become assets or schedules
 
 Report on `RevenueTransactionErrorLog` by `Category`: `OrderToAsset`, `OrderItemToAsset` and `OrderToBillingSchedule`. A row stays until a new error with the same
-category and primary record replaces it, so an old row doesn't prove the order is still broken. Reading the object needs the Billing Operations User permission set
+category and primary record replaces it, so an old row doesn't prove the order is still broken; the platform can also delete a row by itself (an [`AssetizationFailed` refusal](../../troubleshooting/references/feature-and-transaction-errors.md#quote-and-order-api-errors) was gone within a second), so read with `--all-rows`. Reading the object needs the Billing Operations User permission set
 [Dev guide: sforce-api-objects-revenuetransactionerrorlog].
 
 The log misses orders that were skipped without an error, such as one that never met the flow's entry conditions
