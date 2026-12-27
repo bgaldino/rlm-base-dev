@@ -2,6 +2,7 @@
 """Offline tests for scripts/ux/ (UX assembly + drift tooling). sf is stubbed."""
 
 import copy
+import difflib
 import json
 import logging
 import re
@@ -2325,6 +2326,15 @@ def test_the_account_page_gets_partner_info_and_the_statement_action(tmp_path, e
     assert ids.index("flexipage_fieldSection_partner_info") == ids.index("flexipage_fieldSection2") + 1
 
 
+@pytest.mark.parametrize("changes", [(), ("quantumbit=false",), ("badger=true",), ("prm_pricing=false", "utils=false")],
+                         ids=lambda c: ",".join(c) or "defaults")
+def test_the_account_page_shows_each_field_once(tmp_path, changes):
+    text = (_assemble_with(tmp_path, *changes) / "flexipages" / ACCOUNT_PAGE).read_text(encoding="utf-8")
+    fields = re.findall(r"<fieldItem>([^<]+)</fieldItem>", text)
+    assert "Record.ParentId" in fields
+    assert sorted({f for f in fields if fields.count(f) > 1}) == []
+
+
 def test_the_account_page_has_one_source():
     assert [p.parent.name for p in (REPO_ROOT / "templates" / "flexipages").rglob(ACCOUNT_PAGE)] == ["base"]
 
@@ -2496,6 +2506,26 @@ def test_a_patch_keeps_its_regions_when_an_org_without_its_feature_removed_the_a
     assert ux_tool.main(["apply-drift", *paths, *off]) == 0
     assert ux_tool.main(["assemble", *paths]) == 0
     assert not [found for found in _dangling_references(out) if found[0] == page]
+
+
+def test_writeback_beside_the_parent_account_field_leaves_it_there_once(repo_copy):
+    """The second Parent Account stood first in the column that also has the owner and the site."""
+    from scripts.ux._xml import write_xml
+
+    root, out = repo_copy
+    template = root / "templates/flexipages/base" / ACCOUNT_PAGE
+    before = template.read_text(encoding="utf-8")
+    path = out / "flexipages" / ACCOUNT_PAGE
+    page = ET.parse(path).getroot()
+    region, site = next((r, i) for r in page.iter(f"{{{NS}}}flexiPageRegions") for i in r
+                        if i.findtext(f"{{{NS}}}fieldInstance/{{{NS}}}fieldItem") == "Record.Site")
+    region.remove(site)
+    write_xml(page, path)
+    assert _apply_drift(root, out) == 0
+    after = template.read_text(encoding="utf-8")
+    assert after.count("<fieldItem>Record.ParentId</fieldItem>") == 1
+    gone = [line for line in difflib.ndiff(before.splitlines(), after.splitlines()) if line[0] in "+-"]
+    assert len(gone) == 10 and all(line[0] == "-" for line in gone)  # the site field, and nothing else
 
 
 def test_apply_drift_drops_the_payments_tab_the_org_removed(repo_copy):
