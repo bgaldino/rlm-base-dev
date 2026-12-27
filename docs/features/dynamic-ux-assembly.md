@@ -297,6 +297,7 @@ uses. There is no manufacturing copy of a page.
 | Quote | The Create Sales Agreement and Create Service Contract buttons; total cost, margin and sales agreement in the details; unit cost, total cost, margin and the covered asset in the line's side panel; cost and margin in the summary's footer; the Service Contracts related list |
 | Order | The sales agreement |
 | Contract | The Create Sales Agreement and New Quote buttons, the sales agreement, a Pricing Schedule tab and, with `clm` on, a Contract tab with the contract's document |
+| Service Contract | The Entitlements list, through a page layout ([Layouts](#layouts)): there is no page file for it |
 | Sales Agreement | A page of its own, `RLM_MFG_Sales_Agreement_Record_Page`. Its Details tab shows the page layout assigned to the user, by default the platform's Sales Agreement Layout: an org refuses field sections on a page for this object, and a dynamic related list on it shows nothing, so its lists are classic ones, which need the list on that layout too [Measured: 2026-12-26, 264, ent-mfg scratch]. That layout does not show the agreement's contract (`RLM_MFG_Contract__c`) |
 
 **With `mfg_rebates` on too**, the platform's rebates card (`industries_mfg_rebates:rebatesCard`) is on two pages: on an

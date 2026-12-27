@@ -43,6 +43,7 @@ you show only the first, still create and activate that order.
 
 - **To show the loader,** open the contract, then its line.
 - **To show the entitlements,** open the contract's **Related** tab: the **Entitlements** list is below the contract's lines.
+  An org built before the page had this list shows them under **Entitlements** in the App Launcher.
 - **The contract and its entitlements are Inactive** until their start date, ten days after you made the quote.
 
 ### From the order's fulfillment
