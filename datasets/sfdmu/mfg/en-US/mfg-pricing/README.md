@@ -19,7 +19,7 @@
 | 7 | Pricebook2 | 1 | Upsert | Name;IsStandard | 1 |
 | 8 | PriceAdjustmentSchedule | 1 | Upsert | Name | 3 |
 | 9 | PriceAdjustmentTier | 1 | Upsert | PriceAdjustmentSchedule.Name;Product2.StockKeepingUnit;ProductSellingModel.Name;ProductSellingModel.SellingModelType;TierType;TierValue;LowerBound;CurrencyIsoCode;EffectiveFrom | 26 |
-| 10 | AttributeBasedAdjRule | 1 | Upsert | Name | 3 |
+| 10 | AttributeBasedAdjRule | 1 | Upsert | Name | 2 |
 | 11 | AttributeAdjustmentCondition | 1 | Upsert | AttributeBasedAdjRule.Name;AttributeDefinition.Code;Product.StockKeepingUnit | 2 |
 | 12 | AttributeBasedAdjustment | 1 | Upsert | AttributeBasedAdjRule.Name;PriceAdjustmentSchedule.Name;Product.StockKeepingUnit;ProductSellingModel.Name;CurrencyIsoCode | 2 |
 | 13 | BundleBasedAdjustment | 1 | Upsert | PriceAdjustmentSchedule.Name;Product.StockKeepingUnit;ParentProduct.StockKeepingUnit;RootBundle.StockKeepingUnit;ProductSellingModel.Name;ParentProductSellingModel.Name;RootProductSellingModel.Name;CurrencyIsoCode | 0 |
@@ -41,7 +41,7 @@ CostBook.csv                             # 1 record
 Pricebook2.csv                           # 1 record
 PriceAdjustmentSchedule.csv              # 3 records
 PriceAdjustmentTier.csv                  # 26 records
-AttributeBasedAdjRule.csv                # 3 records
+AttributeBasedAdjRule.csv                # 2 records
 AttributeAdjustmentCondition.csv         # 2 records
 AttributeBasedAdjustment.csv             # 2 records
 BundleBasedAdjustment.csv                # 0 records
