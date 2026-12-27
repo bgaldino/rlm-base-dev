@@ -269,6 +269,21 @@ class TestLoadPrepareSteps:
         with pytest.raises(ValueError, match="sets options, ui_options"):
             load_prepare_steps({"flows": {"prepare_rlm_org": {"steps": steps}}})
 
+    @pytest.mark.parametrize("key, value", [("ignore_failure", False), ("options", {}), ("options", None)])
+    def test_refuses_a_setting_by_its_presence(self, key, value) -> None:
+        with pytest.raises(ValueError, match=f"sets {key}"):
+            load_prepare_steps({"flows": {"prepare_rlm_org": {"steps": {1: {"task": "one", key: value}}}}})
+
+    def test_a_flow_step_with_both_settings_gets_both_pieces_of_advice(self) -> None:
+        # A wrapper helps the options but not ignore_failure, so the message has to say both.
+        steps = {1: {"flow": "one", "options": {"a": {"b": 1}}, "ignore_failure": True}}
+        with pytest.raises(ValueError) as error:
+            load_prepare_steps({"flows": {"prepare_rlm_org": {"steps": steps}}})
+        message = str(error.value)
+        assert "prepare_rlm_org step 1 (one) sets options, ignore_failure." in message
+        assert "Wrap the step in a flow" in message
+        assert "set it on the task steps inside that flow" in message
+
 
 class TestEvaluateWhenBaseline:
     """Pin down current evaluate_when behavior for the AST-based evaluator.
