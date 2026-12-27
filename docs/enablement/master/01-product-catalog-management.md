@@ -10,7 +10,7 @@ data_shape: qb
 scenario_anchor: infinitech-cloud-deal
 prerequisites:
   - "Target org built by the `prepare_rlm_org` flow, through the build harness (scenario `ent-default`, a one-day org unless you raise `days`; see `docs/guides/build-harness.md`) or with a bare `cci flow run prepare_rlm_org`"
-  - "QuantumBit catalog loaded (`qb=true`) — 162 products, 18 classifications, 3 catalogs, 18 categories, 5 bundles, 27 component groups"
+  - "QuantumBit catalog loaded (`qb=true`) — 314 products, 18 classifications, 3 catalogs, 18 categories, 87 bundles, 109 component groups"
   - "QuantumBitBundle + Server2 CML constraint models active (default in QB orgs with `constraints=true`, `constraints_data=true`)"
 sources:
   - "docs/enablement/master/qb-scenario-reference.md — canonical QB scenario reference"
@@ -81,11 +81,11 @@ For the full scenario context — customer accounts, partner channel, multi-LE s
 | Product Catalogs | `CAT-QB-HW` (Hardware) · `CAT-QB-SFT` (Software) · `CAT-QB-SRV` (Services) |
 | Product Categories | 18 categories — Software, Hardware, Services with hierarchies |
 | Product Classifications | 18 classifications — Server, Memory, CPU, NIC, Storage, API Type, Software, Database, Subscription, Bundles, Services |
-| Top-level bundles | `QB-COMPLETE` (Software flagship) · `QB-QRack-750` (Hardware with nested groups) · `QB-BDL-R750` (Server) · `QB-BDL-STND` (Starter) · `QB-BDL-SRVC` (Pro Services) |
-| Component groups | 27 groups, including nested (Computing → Cooling, Storage → Hard Drives, PCIe → GPUs/I/O/Networking) |
+| Main bundles | `QB-COMPLETE` (Software flagship) · `QB-QRack-750` (Hardware with nested groups) · `QB-BDL-R750` (Server) · `QB-BDL-STND` (Starter) · `QB-BDL-SRVC` (Pro Services, a component of QB-COMPLETE) · `PROD-455868158` (OmniRack) |
+| Component groups | 109 groups, including nested (Computing → Cooling/Processor, Storage → Hard Drives/Solid State Drives, PCIe → GPUs/I/O/Networking) |
 | Constraint Rules | **QuantumBitBundle CML** (61 ESC, 33 software products) + **Server2 CML** (81 ESC, 41 hardware products) — active on default. |
 | Attributes | 39 Attribute Definitions, 17 Product Attribute Definitions, 87 Picklist Values |
-| Sample products | 162 commercial products, 5 bundles |
+| Sample products | 314 products, 87 of them bundles |
 
 ---
 
@@ -120,12 +120,12 @@ The PCM data model has 11 core objects (Product2, ProductCategory, ProductClassi
 
 > **Version:** introduced foundational · available all · *Scenario step: PCM Foundation 2*
 
-The QuantumBit org provisions **162 commercial products** across hardware, software, services, and usage-rated entitlements. Every product is a `Product2` record with:
+The QuantumBit org provisions **314 products** across hardware, software, services, and usage-rated entitlements. Every product is a `Product2` record with:
 
 - **`StockKeepingUnit`** — the SKU, used as the externalId for cross-system references
 - **`Name`** — display label
 - **`Family`** — high-level grouping (Software / Hardware / Services / etc.)
-- **`Type`** — `Bundle` for top-level bundles, blank for individual products
+- **`Type`** — `Bundle` for bundles, blank for individual products
 - **`ConfigureDuringSale`** — `Allowed` / `Not Allowed` (whether sales reps can configure it on a quote)
 - **`CanRamp`** — whether the product supports ramp deals
 - **`Status`** — Active / Draft / Archived
@@ -155,7 +155,7 @@ QB provisions **3 Sales Catalogs** with **18 Categories** distributed across the
 | **QuantumBit Software** | `CAT-QB-SFT` | API, Bundle, Licenses, Maintenance, Subscription, Training (sort-ordered for navigation) |
 | **QuantumBit Services** | `CAT-QB-SRV` | Services |
 
-Each Product2 is associated to one or more categories via `ProductCategoryProduct`. QB has **98 product-category associations** wiring 162 products into the 18 categories.
+Each Product2 is associated to one or more categories via `ProductCategoryProduct`. QB has **101 product-category associations** across the 18 categories.
 
 **Walkthrough — explore the catalog hierarchy:**
 
@@ -259,7 +259,7 @@ QuantumBit has **10 Selling Models** that define how products relate to time and
 - **Term Monthly / Quarterly / Semi-Annual / Weekly** — same pattern with different cadence (Term Weekly is sold on one example product, QuantumBit Subscription)
 - **Evergreen Annual / Monthly / Quarterly / Semi-Annual** — same cadence, no defined end date
 
-Each Product2 has a `ProductSellingModelOption` for each applicable selling model — QB has **115 PSMO records** wiring products to their applicable models.
+Each Product2 has a `ProductSellingModelOption` for each applicable selling model — QB has **268 PSMO records** wiring products to their applicable models.
 
 For Infinitech's deal:
 - **QB-COMPLETE software**: Term Annual (3-year)
@@ -273,17 +273,17 @@ For Infinitech's deal:
 
 # Part 2: Bundles and Component Groups
 
-> **Why grouped:** bundles are how QuantumBit packages products for sale. The 5 top-level bundles (especially QB-COMPLETE and QB-QRack-750) are the demo anchors for almost every PCM and Pricing capability.
+> **Why grouped:** bundles are how QuantumBit packages products for sale. The 5 bundles below (especially QB-COMPLETE and QB-QRack-750) are the demo anchors for almost every PCM and Pricing capability.
 
-## Section 8: Bundles Overview — QB's 5 top-level bundles {#bundles-overview}
+## Section 8: Bundles Overview — the 5 bundles the walkthroughs use {#bundles-overview}
 
 > **Version:** introduced foundational · available all · *Scenario step: Bundles 1*
 
-A **Bundle** is a Product2 with `Type = Bundle` that groups other products together via `ProductRelatedComponent` rows. QB has **5 top-level bundles**:
+A **Bundle** is a Product2 with `Type = Bundle` that groups other products together via `ProductRelatedComponent` rows. QB has 87; the walkthroughs use these **5**:
 
 | SKU | Name | Profile |
 |---|---|---|
-| `QB-COMPLETE` | QuantumBit Complete Solution | Flagship multi-domain (Software + Add-Ons + Services + Maintenance + Training + Usage). 7 component groups, ~25 child products. **Constraints: QuantumBitBundle CML applied.** |
+| `QB-COMPLETE` | QuantumBit Complete Solution | Flagship multi-domain (Software + Add-Ons + Services + Maintenance + Training + Usage). 6 component groups, 20 child products. **Constraints: QuantumBitBundle CML applied.** |
 | `QB-QRack-750` | QuantumBit Q-Rack 750 | Hardware bundle with **nested component groups** (Computing, PCIe, Storage, Cooling — multi-level). **Constraints: Server2 CML applied.** |
 | `QB-BDL-R750` | PowerSwerve R750 Rack Server | Single-server bundle (4 flat groups: CPU, Memory, HDD, NIC, each min/max=1) |
 | `QB-BDL-STND` | QuantumBit Starter | Entry-tier bundle (Maintenance + Training, each min/max=1) |
@@ -294,16 +294,16 @@ A **Bundle** is a Product2 with `Type = Bundle` that groups other products toget
 **Walkthrough — explore QB-COMPLETE structure:**
 
 1. App Launcher → **Products** → search `QB-COMPLETE`.
-2. Open the record. Note Type = `Bundle`, Family = `Software` (parent classification).
-3. Open the **Bundle** tab. See the 7 component groups: Software, Add-Ons, Services, Maintenance, Training, Usage, Maintenance & Support.
-4. Expand each group. The Usage group (`QB-PCG-USAGE`) has min/max = 1 — **exactly one** usage product is required per bundle.
+2. Open the record. Note Type = `Bundle`, Family = `Bundle`.
+3. Open the **Bundle** tab. See the 6 component groups: Software, Add-Ons, Services, Training, Maintenance & Support, Consumption.
+4. Expand each group. The Consumption group (`QB-PCG-USAGE`) has min/max = 1 — **exactly one** usage product is required per bundle.
 
 **Walkthrough — explore QB-QRack-750 nested structure:**
 
 1. Search `QB-QRack-750`. Open the record.
 2. Open the **Bundle** tab. Note nested groups:
-   - Computing → Cooling (sub-group)
-   - Storage → Hard Drives (sub-group)
+   - Computing → Cooling / Processor (sub-groups)
+   - Storage → Hard Drives / Solid State Drives (sub-groups)
    - PCIe → GPUs / I/O / Networking (sub-groups)
    - Memory, Power Supply (top-level)
 3. Each sub-group enforces its own min/max constraints (e.g., Cooling requires 1–2 components selected).
@@ -316,7 +316,7 @@ A **Bundle** is a Product2 with `Type = Bundle` that groups other products toget
 
 A **Component Group** (`ProductComponentGroup`) defines a *slot* within a bundle — what kinds of products can go in, how many, and in what order.
 
-QB has **27 Component Groups** distributed across the 5 bundles. Key fields:
+QB has **109 Component Groups**, 27 of them on the 5 bundles above. Key fields:
 
 - `Code` — externalId
 - `MaxBundleComponents` — upper bound (blank = unlimited)
@@ -328,8 +328,8 @@ QB has **27 Component Groups** distributed across the 5 bundles. Key fields:
 
 | Component Group | Min | Max | Purpose |
 |---|---|---|---|
-| `PCG-QB-SOFTWARE` | (open) | (open) | Software components: QB-API, QB-API-MGMT, QB-API-REQT, QB-AUT-CRED, QB-FLO-STRT |
-| `PCG-QB-ADDONS` | (open) | (open) | Optional add-ons |
+| `PCG-QB-SOFTWARE` | (open) | (open) | Software components: QB-API, QB-API-MGMT, QB-API-REQT |
+| `PCG-QB-ADDONS` | (open) | (open) | Optional add-ons: QB-AUT-CRED, QB-FLO-STRT, QB-MSG-STRT |
 | `PCG-QB-SERVICES` | (open) | (open) | Professional services products |
 | `PCG-QB-MAINT` | (open) | (open) | Software Maintenance |
 | `PCG-QB-TRAINING` | (open) | (open) | Training products |
@@ -353,6 +353,7 @@ QB-QRack-750 demonstrates **multi-level nested component groups** — groups wit
 ```
 QB-QRack-750 (Bundle)
 ├── Computing (group, sequence 1)
+│   ├── Processor (sub-group, sequence 1, min 1, max 2)
 │   └── Cooling (sub-group, sequence 2, min 1, max 2)
 ├── Memory (group, sequence 2)
 ├── PCIe (group, sequence 4)
@@ -360,7 +361,8 @@ QB-QRack-750 (Bundle)
 │   ├── I/O (sub-group)
 │   └── Networking (sub-group)
 ├── Storage (group)
-│   └── Hard Drives (sub-group)
+│   ├── Hard Drives (sub-group)
+│   └── Solid State Drives (sub-group, max 4)
 └── Power Supply (group, sequence 5)
 ```
 
@@ -385,7 +387,7 @@ QB-QRack-750 (Bundle)
 
 **For Infinitech:** the catalog admin can open `QB-COMPLETE` → Constraint tab and see all rules from the **QuantumBitBundle CML** that apply to it. Same for `QB-QRack-750` → Constraint tab → all **Server2 CML** rules.
 
-**Cross-area pointer:** detailed constraint authoring lives in the **master Configurator exercise** (`docs/enablement/master/03-product-configurator.md`). This section in PCM covers the *visibility* of constraints in the product record context.
+**Cross-area pointer:** detailed constraint authoring will live in the **master Configurator exercise**, which is not written yet; until then use the `constraint-models` skill (`skills/constraint-models/SKILL.md`). This section in PCM covers the *visibility* of constraints in the product record context.
 
 > **Detailed walkthrough:** `docs/enablement/258/Product Catalog Management - Winter '26 Revenue Cloud - External.pdf` § Product Centric Constraint Rules UX.
 
@@ -469,7 +471,7 @@ For Infinitech: the Robot Resellers sales rep handles primarily Software deals, 
 
 256 added **Indexed Products** support for catalogs up to **20 million products**. Sales reps can search by name, description, product code, and stock keeping unit at scale.
 
-For QuantumBit: with only 162 products today, the scaling concern is minor. But as customer customers (like manufacturers with 100K+ SKU catalogs) adopt PCM, this is critical.
+For QuantumBit: with only 314 products today, the scaling concern is minor. But as customer customers (like manufacturers with 100K+ SKU catalogs) adopt PCM, this is critical.
 
 > **Detailed walkthrough:** `docs/enablement/256/Summer '25 - Product Catalog Management.pdf` § Search Products in Large Catalogs Faster.
 
@@ -686,7 +688,7 @@ The capstone exercise of this master. Set up the QuantumBit catalog so it's read
 2. **Browse the catalog** — navigate Hardware / Software / Services. Use search and filter facets (262 dynamic, 260 search/filter limits).
 3. **Multi-select** — bulk-add 30+ Software products in one action (260 enhancement).
 4. **Configure QB-COMPLETE bundle** — for Pre-Prod environment, choose Software components, Add-Ons, Services, Maintenance, Training, exactly 1 Usage product (QB-DB).
-5. **Configure QB-QRack-750 server** — exercise nested groups (Computing → Cooling, Storage → Hard Drives, PCIe → GPUs/I/O/Networking) per the Server2 CML.
+5. **Configure QB-QRack-750 server** — exercise nested groups (Computing → Cooling/Processor, Storage → Hard Drives/Solid State Drives, PCIe → GPUs/I/O/Networking) per the Server2 CML.
 6. **Translate select product names** to French and German for Infinitech's EU office.
 7. **Generate product descriptions** for 5 new internal products via Agentforce.
 8. **Set Auto-Renewal default** on QB-COMPLETE.
