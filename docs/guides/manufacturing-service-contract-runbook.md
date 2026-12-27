@@ -42,9 +42,9 @@ you show only the first, still create and activate that order.
 
 1. On the quote choose **Create Order**, **Create Single Order**, **Finish**. Open the order and activate it.
 2. On the order's **Fulfillment** tab choose **View Orchestration Plan**. **Expect** five steps, two of them done already.
-3. Open the step **Work Order Completed** and choose **Complete**. Open the step itself: the menu on its card in the plan is
-   disabled.
-4. Open the step **Create Service Contract**, which is now In Progress. Choose **Launch Flow**, then **Next**.
+3. Click the card **Work Order Completed** to select it, then choose **Complete** in its arrow menu. The menu is greyed out
+   until the card is selected.
+4. The card **Create Service Contract** is now In Progress. Select it, choose **Launch Flow** in its arrow menu, then **Next**.
 
 **Expect** the same result as from the quote: 15,000, one line, four entitlements. The new contract opens, and the step is
 Completed.
