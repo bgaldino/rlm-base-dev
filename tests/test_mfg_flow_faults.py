@@ -20,6 +20,8 @@ Rules, most of them broken before, none of which gives an error at deploy time:
 - The values a refactoring could drop with no deploy error are in VALUES, and the lookup filters and
   sorts that decide which records are used are in LOOKUPS.
 - The sample obligations of a new contract have the names and texts in OBLIGATIONS.
+- A new contract's address comes from its own account, never from the quote's. Where the account has no
+  value, the contract keeps its own: writing the empty value would erase what a user typed.
 - A screen asks for a number of terms only when a product is sold for a term, and for a start date only
   when one is sold for a term or billed until it is cancelled. The most terms it takes is the maximum
   of the Apex classes.
@@ -318,8 +320,13 @@ ASSIGNMENTS = {
         ["ScheduleEntryIds Add each_Product_Schedule.RLM_MFG_PricebookEntryId__c"],
     "Sales_Agreement_Order_Execution.Collect_Term_Selling_Model": ["TermSellingModelIds Add each_Term_Selling_Model.Id"],
 }
+# A new contract's address, field by field: its own account's value, or the contract's where the account has none.
+ADDRESS_FIELDS = [side + part for side in ("Billing", "Shipping")
+                  for part in ("Street", "City", "State", "PostalCode", "Country")]
 # Formulas whose value goes into a message or a saved record.
 FORMULAS = {
+    **{f"Contracts_Add_Obligations.Contract{field}":
+       f"BLANKVALUE({{!$Record.Account.{field}}}, {{!$Record.{field}}})" for field in ADDRESS_FIELDS},
     # Every name so far, then this one, with the line number: a product can be on two unpriced lines.
     "Create_Sales_Agreement_From_Quote.UnpricedLineNamesNext":
         'IF(ISBLANK({!unpricedLineNames}), "", {!unpricedLineNames} + ", ") + '
@@ -332,6 +339,8 @@ VALUES = {
     "Add_QuoteLineItem_to_Quote.Build_Quote_Line_Graph.productIds": "ProductIds",
     "Add_QuoteLineItem_to_Quote.Build_Quote_Line_Graph.startDate": "StartDate",
     "Contracts_Add_Obligations.Update_Contract_Fields.ContractTerm": "12.0",
+    "Contracts_Add_Obligations.Update_Contract_Fields.Name": "$Record.SourceQuote.Name",
+    **{f"Contracts_Add_Obligations.Update_Contract_Fields.{field}": f"Contract{field}" for field in ADDRESS_FIELDS},
     # The loop reuses one record, so the mark is taken off for each line before the first of a repeat gets it.
     "Create_Sales_Agreement_From_Quote.Mark_for_Actuals_Calculation.IsActualsCalculationProduct": "true",
     "Create_Sales_Agreement_From_Quote.Set_new_SA_Product.IsActualsCalculationProduct": "false",
@@ -565,6 +574,11 @@ def test_sample_obligations():
               (text(element, "object"), values.get("ReferenceObjectId"), values.get("StartDate"), values.get("Status")),
               ("Obligation", "$Record.Id", "$Record.StartDate", "Compliant"))
     check("the sample obligations are the five in OBLIGATIONS, word for word", sorted(got), sorted(OBLIGATIONS))
+
+
+def test_contract_address_source():
+    path = FLOWS / "RLM_MFG_Contracts_Add_Obligations.flow-meta.xml"
+    check("the contract address takes nothing from the quote's account", "QuoteAccount" in path.read_text(encoding="utf-8"), False)
 
 
 def test_discount_is_not_copied():
