@@ -3,8 +3,9 @@
  * batches the platform saves in the background, and reports progress to the builder.
  *
  * The browser drives the run: it calls startRun once, then continueRun until the status is
- * Completed or Failed. One delayed background job also advances the run, so a closed browser
- * does not strand it; a Favorite run is placed only by that job. The run's state lives on a
+ * Completed or Failed. A chain of background jobs also advances the run (at once after a step,
+ * after a delay while it waits), so a closed browser does not strand it; a Favorite run is
+ * placed only by that job. The run's state lives on a
  * Set Up Quote Run row (RLM_Setup_Quote_Run__c), written only by RLM_SetUpQuoteRunStore after
  * this class has confirmed, as the running user, that the quote may be edited. The plan is
  * kept in a file owned by the user and deleted when the run ends.
@@ -24,6 +25,11 @@
  *   chained jobs (Developer and trial orgs) it can stop early, and the browser then carries
  *   a MANUAL or CSV run alone and starts a new job for a Favorite run (placed only by the
  *   job); with the browser closed, such a run waits until the builder is opened again;
+ * - the builder starts a new job only when the user has no job of this class running, for any
+ *   run, and two builders asking at once can start two chains (a Favorite is still placed once);
+ * - a Favorite's lines are checked against the quote when its run begins, not again at the
+ *   save; lines changed between the two make the run fail after the save;
+ * - an error a step does not expect ends the run (Failed); only a locked run row is retried;
  * - before the first batch of a run that marks the quote Large Deal, the run waits until the
  *   quote reads as a Large Deal and the platform has no async work running for it;
  * - the platform's own error text is logged, never shown.
@@ -45,7 +51,7 @@ public with sharing class RLM_SetUpQuoteAsyncService {
     private static final Integer QUIET_SECONDS = 30;
     private static final Integer WAIT_TIMEOUT_SECONDS = 3600;
     private static final Integer UPGRADE_TIMEOUT_SECONDS = 600;
-    private static final Integer MAX_JOB_ATTEMPTS = 120;
+    @TestVisible private static final Integer MAX_JOB_ATTEMPTS = 120;
     private static final Integer CLEANUP_BATCH = 50;
 
     private static final String GENERIC_MESSAGE =
@@ -153,6 +159,10 @@ public with sharing class RLM_SetUpQuoteAsyncService {
     /** Test seams: replace the settle waits, which a test cannot sit through. */
     @TestVisible private static Integer graceSecondsOverride;
     @TestVisible private static Integer quietSecondsOverride;
+    /** Thrown at the start of the next step, to stand in for an error the step did not expect. */
+    @TestVisible private static Exception stepFailure;
+    /** The attempt number of the last job this transaction queued; null when none. */
+    @TestVisible private static Integer queuedAttempt;
 
     // ---- entry points ----
 
@@ -433,6 +443,11 @@ public with sharing class RLM_SetUpQuoteAsyncService {
         }
         Boolean favorite = out.run.RLM_Mode__c == MODE_FAVORITE;
         try {
+            if (stepFailure != null) {
+                Exception failure = stepFailure;
+                stepFailure = null;
+                throw failure;
+            }
             if (status == RLM_SetUpQuoteRunStore.QUEUED) {
                 if (favorite) {
                     if (fromJob) {
@@ -452,11 +467,13 @@ public with sharing class RLM_SetUpQuoteAsyncService {
             System.debug(LoggingLevel.ERROR, 'Set Up Quote run store: ' + e.getMessage());
             finish(out, RLM_SetUpQuoteRunStore.FAILED, GENERIC_MESSAGE);
         } catch (Exception e) {
-            if (out.dispatched != true) {
+            if (out.dispatched != true && isLockError(e)) {
+                // Another transaction holds the run's row: the caller answers busy or tries later.
                 throw e;
             }
-            // The platform was already asked to save lines; do not ask again. End the run instead.
-            System.debug(LoggingLevel.ERROR, 'Set Up Quote step failed after the save was requested: ' + e.getMessage() + '\n' + e.getStackTraceString());
+            // An error the step did not expect ends the run: it is not sent again, and a run left
+            // Queued would block the quote and keep the builder waiting.
+            System.debug(LoggingLevel.ERROR, 'Set Up Quote step failed' + (out.dispatched == true ? ' after the save was requested: ' : ': ') + e.getMessage() + '\n' + e.getStackTraceString());
             RLM_Setup_Quote_Run__c current = RLM_SetUpQuoteRunStore.loadRun(runId, false);
             if (current != null) {
                 out.run = current;
@@ -608,7 +625,8 @@ public with sharing class RLM_SetUpQuoteAsyncService {
             return;
         }
         // Nothing is written before the platform save; the lock on the run row is all this step holds.
-        // A second placement is refused by the Favorite's run token, so this step may stay Queued if it fails.
+        // A second placement is refused by the Favorite's run token. Once the save is asked for, an
+        // error ends the run; only a failure Apex cannot catch leaves this step Queued.
         // Timed from before the save, so the settle reads every record the save starts.
         Datetime dispatchedAt = Datetime.now();
         out.dispatched = true;
@@ -715,7 +733,7 @@ public with sharing class RLM_SetUpQuoteAsyncService {
                 System.debug(LoggingLevel.WARN, 'Set Up Quote background step stopped: ' + e.getMessage());
                 return;
             } catch (Exception e) {
-                // A locked row or another passing error: log it and try again later.
+                // A locked row (any other error has already ended the run): try again later.
                 System.debug(LoggingLevel.WARN, 'Set Up Quote background step did not run: ' + e.getMessage());
             }
             // The attempt count limits a run that stops moving, not a long one: progress starts it again.
@@ -750,6 +768,7 @@ public with sharing class RLM_SetUpQuoteAsyncService {
             } else {
                 System.enqueueJob(job, 1);
             }
+            queuedAttempt = attempt;
             return true;
         } catch (Exception e) {
             System.debug(LoggingLevel.WARN, 'Set Up Quote background job was not queued: ' + e.getMessage());

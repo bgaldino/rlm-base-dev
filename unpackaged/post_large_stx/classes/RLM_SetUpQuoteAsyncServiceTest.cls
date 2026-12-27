@@ -779,6 +779,56 @@ private class RLM_SetUpQuoteAsyncServiceTest {
         System.assertEquals(1, liveJobs(), 'Not a second one while the first is queued.');
     }
 
+    @IsTest
+    static void theJobQueuesItselfAgainByWhetherTheRunMoved() {
+        Fixture f = buildFixture('SqChain', false);
+        fastSettle();
+        StubBatches batches = new StubBatches();
+        RLM_SetUpQuoteAsyncService.batchGateway = batches;
+        StubPatcher patcher = new StubPatcher();
+        patcher.takesEffect = false;
+        RLM_SetUpQuoteAsyncService.largeDealPatcher = patcher;
+        Id runId = (Id) start(plan('MANUAL', f.quote.Id, 0, new List<Integer>{ 0 })).get('runId');
+
+        // Run in this transaction (not queued), so each job's own enqueue is observable.
+        RLM_SetUpQuoteAsyncService.queuedAttempt = null;
+        new RLM_SetUpQuoteAsyncService.RunJob(runId, 5).execute(null);
+        System.assertEquals(0, batches.calls, 'The quote is not a Large Deal yet.');
+        System.assertEquals(6, RLM_SetUpQuoteAsyncService.queuedAttempt, 'A run that did not move uses up an attempt.');
+
+        RLM_SetUpQuoteAsyncService.queuedAttempt = null;
+        new RLM_SetUpQuoteAsyncService.RunJob(runId, RLM_SetUpQuoteAsyncService.MAX_JOB_ATTEMPTS).execute(null);
+        System.assertEquals(null, RLM_SetUpQuoteAsyncService.queuedAttempt, 'The last attempt queues no job.');
+
+        RLM_SetUpQuoteRunStore.largeDealOverride = true;
+        new RLM_SetUpQuoteAsyncService.RunJob(runId, RLM_SetUpQuoteAsyncService.MAX_JOB_ATTEMPTS).execute(null);
+        System.assertEquals(1, batches.calls, 'The batch was sent.');
+        System.assertEquals(1, RLM_SetUpQuoteAsyncService.queuedAttempt, 'A run that moved starts its attempts again.');
+    }
+
+    @IsTest
+    static void anUnexpectedErrorEndsTheRunAndALockedRowDoesNot() {
+        Fixture f = buildFixture('SqUnexpected', false);
+        fastSettle();
+        StubBatches batches = new StubBatches();
+        RLM_SetUpQuoteAsyncService.batchGateway = batches;
+        RLM_SetUpQuoteAsyncService.largeDealPatcher = new StubPatcher();
+        Id runId = (Id) start(plan('MANUAL', f.quote.Id, 0, new List<Integer>{ 0 })).get('runId');
+
+        RLM_SetUpQuoteAsyncService.stepFailure = new StepException('UNABLE_TO_LOCK_ROW: the row is locked');
+        Map<String, Object> busy = (Map<String, Object>) JSON.deserializeUntyped(RLM_SetUpQuoteAsyncService.continueRun(runId));
+        System.assertEquals(true, busy.get('busy'));
+        System.assertEquals('Queued', runRow(runId).RLM_Status__c, 'A locked row leaves the run as it was.');
+
+        RLM_SetUpQuoteAsyncService.stepFailure = new StepException('something the step did not expect');
+        Map<String, Object> ended = (Map<String, Object>) JSON.deserializeUntyped(RLM_SetUpQuoteAsyncService.continueRun(runId));
+        System.assertEquals('Failed', runRow(runId).RLM_Status__c);
+        System.assertEquals(0, batches.calls, 'Nothing was sent.');
+        System.assert(!String.valueOf(ended).contains('did not expect'), 'The error text is not shown.');
+    }
+
+    private class StepException extends Exception {}
+
     private static Integer liveJobs() {
         return [
             SELECT COUNT() FROM AsyncApexJob
