@@ -853,7 +853,7 @@ class BuildManagerApp(App[None]):
         self._unexpected_runner_exit_reported = False
         self._exiting = False
         self._exit_org_alias = ""  # the org the exit screen asks about
-        self.org_not_deleted = ""  # for the terminal, when the app ends: the org it should have deleted
+        self.org_not_deleted = ""  # for the terminal, when the app ends: the last build's org, if it should be gone and is not
         self.stop_warning = ""  # what the last stop left behind; "" when it was clean
 
     def on_mount(self) -> None:
@@ -1113,7 +1113,7 @@ class BuildManagerApp(App[None]):
             return
         self._drain_events(everything=True)  # else they would count for the next run
         self._lines_not_shown = 0
-        self.org_not_deleted = ""  # the app goes on, and its notice said so
+        self.org_not_deleted = ""  # the next build may use the name again
         self._output_screen = None
         self._active_org_alias = ""
         self._org_created_in_run = False
@@ -1204,8 +1204,7 @@ class BuildManagerApp(App[None]):
                         alias = self._active_org_alias
                         if self.delete_org_on_failure:
                             self.notify(f"Build failed. Cleaning up scratch org '{alias}'...", severity="warning")
-                            if everything:  # the app ends, so a notice that the delete failed would not be seen
-                                self.org_not_deleted = alias
+                            self.org_not_deleted = alias  # the notice of a failed delete is gone in seconds
                             self._delete_scratch_org(alias)
                         else:
                             self.notify(f"Build failed. Scratch org '{alias}' preserved for inspection.", severity="warning")
