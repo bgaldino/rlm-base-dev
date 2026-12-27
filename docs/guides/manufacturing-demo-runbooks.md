@@ -57,4 +57,6 @@ Do the first two in this order on a new org; the others stand alone.
 ## Checked on
 
 The steps in these runbooks were walked in a browser on 2026-12-26, on a scratch org that the harness had just built from
-nothing with `ent-badger` (release 264), as its administrator. Where a runbook says otherwise, it says so at the step.
+nothing with `ent-badger` (release 264), as its administrator. The rebates card, the Rebates app and the Advanced Forecasts
+tab are newer than that org. They were opened the same day on a second new org, built with the same profile plus the
+QuantumBit data. Where a runbook says otherwise, it says so at the step.

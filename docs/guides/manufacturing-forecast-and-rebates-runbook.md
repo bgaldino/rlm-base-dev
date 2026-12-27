@@ -23,12 +23,22 @@ The org calculates the forecast as their average.
 
 ## Rebates
 
-**Do this ahead of a demo.** A calculation took four and a half minutes, adding a transaction needs a command, and no page
-used here shows the total.
+### Show the rebate on a quote
+
+1. Open the **Rebates** app from the App Launcher, then **Global Incentive Program**. This is the program, Active from 2025 to 2030.
+2. Make a quote for **Acme** and add 25 of any product, for example the Dirt Bucket.
+3. Open the quote's **Incentives** tab. **Expect** one rebate type, **Vol Qty**: 25 units, 3 tiers crossed, $250.00.
+
+A sales agreement has the same card in its sidebar. It counts what was bought, not what is planned, so a new agreement shows
+0 units and $0.00 until the program holds purchases for Acme.
+
+### Add up what a member has bought
+
+**Do this ahead of a demo.** A calculation took four and a half minutes, and adding a transaction needs a command.
 
 1. Add a transaction for the program's member, Acme: 10 units, USD 1,000, dated today.
 2. Run the job **RLM_MFG_Aggregate_by_Member_Rebates** and wait until it is Completed.
-3. Read the total.
+3. Read the total with the query, or on the card: it adds this total to the record's own quantity.
 
 The commands for the three steps are in
 [Calculate rebates for the sample program](../../unpackaged/post_manufacturing_rebates/README.md#calculate-rebates-for-the-sample-program).
@@ -36,4 +46,4 @@ The commands for the three steps are in
 **Expect** one record for Acme, rebate type Vol Qty and the current quarter: 10 units and 1,000. After a second transaction
 and a second run, **the same record** shows 20 and 2,000.
 
-**Do not promise a payment.** The job totals purchases. It works out neither the tier reached nor an amount to pay.
+**Do not promise a payment.** The job totals purchases. The card shows the tiers crossed and an amount, but no payment is made.
