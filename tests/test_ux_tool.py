@@ -3303,6 +3303,16 @@ def test_add_component_property_adds_once_and_warns_when_it_cannot(caplog):
         apply_patch(root, {**patch, "property": "c", "values": "Q.A"}, log)
 
 
+def test_order_all_invoices_list_has_its_layout_entry_and_a_component_that_shows_it(assembled):
+    """Without either, the tab stays empty after the order is invoiced, and no deploy reports it."""
+    page = ET.parse(assembled / "flexipages/RLM_Order_Record_Page.flexipage-meta.xml").getroot()
+    shown_by = [c.findtext(f"{{{NS}}}componentName") for c in page.iter(f"{{{NS}}}componentInstance")
+                if "RelatedInvoices" in [v.text for v in c.iter(f"{{{NS}}}value")]]
+    assert shown_by == ["force:relatedListSingleContainer"]
+    layout = ET.parse(assembled / "layouts/Order-RLM Order Layout.layout-meta.xml").getroot()
+    assert "All_Invoices" in [r.text for r in layout.iter(f"{{{NS}}}relatedList")]
+
+
 # --- a page edit is written back whole, or the write-back stops and names it -----------------------
 
 RULE = ("<visibilityRule><criteria><leftValue>{!Record.Name}</leftValue><operator>EQUAL</operator>"
