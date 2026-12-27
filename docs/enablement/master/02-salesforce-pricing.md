@@ -72,7 +72,7 @@ For the full scenario context — customer accounts (Infinitech, Global Media), 
 | Bundle-Based Adjustment | `QB-API` inside `QB-COMPLETE` — automatic 5% Percentage |
 | Attribute-Based Adjustment | `QB-API` with `ATTR-QB-API` attribute → Override prices: Flex $10K · Pre-Prod $12K · Prod $15K · Gov $8.5K |
 | Constraint validation | `QuantumBitBundle` CML enforces required usage product, valid software combinations |
-| Nested-bundle pricing (260) | `QB-QRack-750` Computing → Cooling, Storage → Hard Drives, PCIe → GPUs/I/O/Networking |
+| Nested-bundle pricing (260) | `QB-QRack-750` Computing → Cooling/Processor, Storage → Hard Drives/Solid State Drives, PCIe → GPUs/I/O/Networking |
 | Customer | Infinitech (San Francisco, US LE) — sourced from `scratch_data` |
 
 ---
@@ -109,14 +109,14 @@ The engine is **procedure-driven**: instead of a single "calculate price" rule, 
 
 A **Price Book** (`Pricebook2`) is a catalog of prices. Each price book has many **Price Book Entries** (`PricebookEntry`), one per Product × Selling Model × Currency combination.
 
-QB orgs ship with the **Standard Price Book** (the default and only price book in QB) and **114 PricebookEntry records** spanning the QB catalog × applicable selling models. The catalog supports 10 selling models, so a single product like QB-API has multiple entries (one per Term-Defined frequency, one per Evergreen frequency, etc.).
+QB orgs ship with the **Standard Price Book** (the default and only price book in QB) and **1,869 PricebookEntry records** (267 in each of 7 currencies) spanning the QB catalog × applicable selling models. The catalog supports 10 selling models, so a single product can have several entries: QB-API has three in each currency (Term Annual, Term Monthly and Evergreen Monthly).
 
 **Walkthrough — Inspect Infinitech-relevant pricing entries:**
 
 1. Open **App Launcher → Pricing → Price Books**.
 2. Open the **Standard Price Book**.
 3. View the related **Price Book Entries** list. Filter for `QB-API` to see all the entries.
-4. You'll see entries for Term Annual, Term Monthly, Evergreen Annual, etc., each with a UnitPrice. The Term Annual entry is the one that matters for Infinitech's standard 3-year deal.
+4. You'll see entries for Term Annual, Term Monthly and Evergreen Monthly in each currency, each with a UnitPrice. The Term Annual entry is the one that matters for Infinitech's standard 3-year deal.
 
 **Cost Books** (`CostBook`) track internal costs and are linked to Price Books via the `Pricebook2.CostBookId` field. The QuantumBit pricing plan loads a cost book and its `CostBookEntry` rows (`datasets/sfdmu/qb/en-US/qb-pricing/`), and the default pricing procedure turns them into line cost and margin (`skills/pricing-setup/examples/cost-and-margin.md`).
 
@@ -170,13 +170,13 @@ For Infinitech's deal:
 - **QB-QRack-750 hardware**: One-Time
 - **QB-DB usage product**: Term Annual (with usage rating layered on top via Usage Management)
 
-The selling model is a **dimension of the PricebookEntry** — that's why QB-API has separate entries for Term Annual ($X) and Term Monthly ($X/12). When pricing runs, it picks the entry matching the selling model on the line item.
+The selling model is a **dimension of the PricebookEntry** — that's why QB-API has separate entries for Term Annual ($15,000), Term Monthly ($1,500) and Evergreen Monthly ($2,000). When pricing runs, it picks the entry matching the selling model on the line item.
 
 ---
 
 # Part 2: Adjustment Types — anchored to QB-COMPLETE
 
-> **Why grouped:** these four adjustment types are the foundation of pricing logic in Salesforce. The standing QB data wires each one to a specific QB-COMPLETE component, so you'll see all four firing on the same Infinitech quote line.
+> **Why grouped:** these four adjustment types are the foundation of pricing logic in Salesforce. The standing QB data wires volume, bundle and attribute adjustments to QB-COMPLETE components. Derived pricing has to be configured first (Section 8).
 
 ## Section 5: Volume Adjustments — QB-MSG-STRT tiered demo {#volume-adjustment}
 
@@ -190,7 +190,7 @@ A **Volume Adjustment** uses a **Price Adjustment Schedule** of type `Volume` to
 | 11 – 15 | 15% off |
 | 16 + | 25% off |
 
-(All `Range`-type tiers, USD, configured against the **Standard Price Adjustment Tier** schedule.)
+(All `Range`-type tiers, one set per currency, configured against the **Standard Price Adjustment Tier** schedule.)
 
 **Walkthrough — Apply Volume Adjustment to Infinitech's QB-MSG-STRT order:**
 
@@ -210,7 +210,7 @@ A **Volume Adjustment** uses a **Price Adjustment Schedule** of type `Volume` to
 
 > **Version:** introduced foundational · available all · *Scenario step: Adjustment Demo 2*
 
-A **Bundle-Based Adjustment** modifies the price of a child product based on its position in a bundle hierarchy. The standing QB data has **2 Bundle-Based Adjustments**, both targeting **QB-API** when sold inside the **QB-COMPLETE** root bundle:
+A **Bundle-Based Adjustment** modifies the price of a child product based on its position in a bundle hierarchy. The standing QB data has **2 Bundle-Based Adjustments** in each of 7 currencies, both targeting **QB-API** when sold inside the **QB-COMPLETE** root bundle:
 
 - **Adjustment Type:** Percentage
 - **Adjustment Value:** 5%
@@ -238,7 +238,7 @@ The adjustment fires automatically when QB-API appears in a bundle whose `RootBu
 
 > **Version:** introduced foundational · available all · *Scenario step: Adjustment Demo 3*
 
-An **Attribute-Based Adjustment** modifies the price of a product based on the value of one of its attributes. The standing QB data wires **4 Attribute-Based Adjustments** onto **QB-API** keyed by the `ATTR-QB-API` attribute (environment):
+An **Attribute-Based Adjustment** modifies the price of a product based on the value of one of its attributes. The standing QB data wires **4 Attribute-Based Adjustments** in each of 7 currencies onto **QB-API** keyed by the `ATTR-QB-API` attribute (environment):
 
 | `ATTR-QB-API` value | Adjustment Type | Adjustment Value |
 |---|---|---|
@@ -247,7 +247,7 @@ An **Attribute-Based Adjustment** modifies the price of a product based on the v
 | Prod | Override | $15,000 |
 | Gov | Override | $8,500 |
 
-(All `Override` type, all Term Annual, USD.)
+(All `Override` type, all Term Annual; USD values shown.)
 
 **Override type** means: the attribute value *replaces* the listed price entirely, not adjusts it by a percentage. So when QB-API has its environment attribute set to `Prod`, the price becomes $15,000/year regardless of the underlying List Price.
 
@@ -270,7 +270,9 @@ An **Attribute-Based Adjustment** modifies the price of a product based on the v
 
 > **Version:** introduced foundational · available all · *Scenario step: Adjustment Demo 4*
 
-**Derived Pricing** computes one product's price from another product in the same bundle. The standing QB data has **2 PricebookEntryDerivedPrice records** that demonstrate this pattern.
+**Derived Pricing** computes one product's price from another product in the same bundle. The QB data ships no `PricebookEntryDerivedPrice` record: Software Maintenance (`QB-SUPP-2000`) has a fixed price, so the walkthrough below does not work on the data as shipped.
+
+> **Before you configure one:** the product's `UnitPrice` must be 0 in every currency, or the price counts twice, and its price book entries must be deleted and inserted again, because `IsDerived` is set only at insert. The shipped derived prices were withdrawn because activating an order that contained the product failed, so stop the demo at the quote. Details: `datasets/sfdmu/qb/en-US/qb-pricing/README.md`.
 
 The classic use case: *Software Maintenance* should always be **20% of the underlying Software's price**. Rather than maintaining separate maintenance prices, you derive maintenance from software.
 
@@ -278,10 +280,10 @@ The classic use case: *Software Maintenance* should always be **20% of the under
 
 1. Open the QB-COMPLETE configuration for Infinitech.
 2. Add a Software product (e.g., QB-API at Prod = $15,000) and Software Maintenance.
-3. The Derived Pricing element on Software Maintenance computes: `Software Maintenance price = Software price × 0.20 = $3,000`.
+3. Once you have configured it, the Derived Pricing element on Software Maintenance computes: `Software Maintenance price = Software price × 0.20 = $3,000`.
 4. If you change the QB-API attribute from Prod to Gov ($8,500), the Maintenance price recomputes to $1,700.
 
-> **Note:** Specific derived pricing examples wired in QB are limited to 2 entries — the foundational structure is in place but customer implementations typically extend this. For Infinitech walkthroughs, demonstrate the wiring on existing Software/Maintenance pairs, then the 260 Promotions / Price Propagation walkthroughs (later) build on this.
+> **Note:** Derived Pricing can't share a pricing procedure with Price Propagation or Promotions (both later).
 
 ---
 
@@ -413,7 +415,7 @@ This formula multiplies `ItemListPrice__c` by `ItemPremium__c / 10000` (basis-po
 
 # Part 6: Multi-Level / Hierarchical Pricing — anchored to QB-QRack-750
 
-> **Why grouped:** Spring '26's Price Propagation feature lets pricing flow through nested bundle hierarchies. QB-QRack-750 has the right structural shape — Computing → Cooling, Storage → Hard Drives, PCIe → GPUs/I/O/Networking — for this demo.
+> **Why grouped:** Spring '26's Price Propagation feature lets pricing flow through nested bundle hierarchies. QB-QRack-750 has the right structural shape — Computing → Cooling/Processor, Storage → Hard Drives/Solid State Drives, PCIe → GPUs/I/O/Networking — for this demo.
 
 ## Section 15: Price Propagation — Smarter Quote Calculations {#price-propagation}
 
@@ -651,7 +653,7 @@ Deploying and using the package needs the Revenue Cloud Advanced license and the
 
 > **Version:** introduced foundational · available all · *Scenario step: Synthesis*
 
-The capstone exercise of the workshop. Build a single end-to-end quote for Infinitech that exercises every Pricing capability covered in the prior sections.
+The capstone exercise of the workshop. Build a single end-to-end quote for Infinitech that exercises the Pricing capabilities covered in the prior sections, except Derived Pricing.
 
 ### The deal
 
@@ -661,7 +663,7 @@ Infinitech is signing a 3-year deal across 3 environments (Pre-Prod, Prod, Gov).
   - **QB-API** at the appropriate environment attribute (Pre-Prod = $12K override, Prod = $15K, Gov = $8.5K) — all benefit from the **5% Bundle Adjustment** (Section 6)
   - **QB-MSG-STRT** at quantity 18 — qualifies for the **25% Volume tier** (Section 5)
   - One usage product (`QB-DB`) per bundle (required by `QB-PCG-USAGE` min/max=1 — see QB Scenario Reference)
-  - Software Maintenance — derived as 20% of Software (Section 8 Derived Pricing)
+  - Software Maintenance — at its fixed price. Don't use the Section 8 derived price here: it can't share a pricing procedure with Price Propagation or Promotions
 - **2 × QB-QRack-750 servers** for the Prod environment, configured via:
   - **Server2 CML** (port-type constraints valid)
   - **Price Propagation** (260, Section 15) — ascending rollup from individual hardware components → sub-groups → bundle total

@@ -121,7 +121,7 @@ Your goal: confirm the technical walkthroughs work — that the configuration st
 1. Read **[`master/qb-scenario-reference.md`](master/qb-scenario-reference.md)** end to end
 2. Read **[`master/02-salesforce-pricing.md`](master/02-salesforce-pricing.md)** § 5–8 (Volume / Bundle / Attribute / Derived adjustments) and § 15–16 (Price Propagation)
 3. Read **[`master/01-product-catalog-management.md`](master/01-product-catalog-management.md)** § 8–11 (Bundles, Component Groups, Constraint Rules)
-4. Spot-check by running through a walkthrough in a 260 org
+4. Spot-check by running through a walkthrough in a 264 org
 
 **Feedback I want from you:**
 
@@ -254,7 +254,6 @@ Several optional QB enhancements documented in [`master/qb-scenario-reference.md
 - Multi-LE BillingAccounts on Infinitech (currently 1 BillingAccount, US LE only)
 - Pre-built starter Opportunity / Quote for Infinitech
 - Sample Contracts for CLM exercises
-- Non-USD PricebookEntry overlays
 
 None block the workshop scenario; they'd improve fidelity.
 
