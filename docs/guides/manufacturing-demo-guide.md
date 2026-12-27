@@ -282,3 +282,7 @@ A sales proposal from a quote, and a price contract from a contract. Steps: [run
 **[Price contract, step 4](manufacturing-documents-runbook.md#step-contract-4)**: The price table with one row: Extended Warranty, one year, $900.00.
 
 ![Price contract PDF with one row in its price table](manufacturing/img/documents/contract-4-price-table-900.png)
+
+**[Price contract, step 4](manufacturing-documents-runbook.md#step-contract-4)**: The Word file and the PDF under **Notes & Attachments**, at the bottom of the contract's **Related** tab. This picture was taken after the walk: the list is newer than that build.
+
+![Notes & Attachments on the contract with one Word file and one PDF](manufacturing/img/documents/contract-4-word-and-pdf-on-contract.png)

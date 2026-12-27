@@ -2969,6 +2969,20 @@ def test_an_app_patch_refuses_a_tab_after_one_the_app_lacks(tmp_path, apply):
     assert app.read_text(encoding="utf-8") == before
 
 
+@pytest.mark.parametrize("extra", [(), ("quantumbit=false",), ("mfg_core=true", "quantumbit=false"), ("tso=true",)])
+def test_the_contract_page_lists_the_contracts_files_last(tmp_path, extra):
+    """A document generated for a contract is otherwise on no page. The list needs its entry in the layout too."""
+    out = _assemble_with(tmp_path, *extra)
+    page = out / "flexipages" / "RLM_Contract_Record_Page.flexipage-meta.xml"
+    related = dict(_tabs_and_components(page, "maintabs"))["Standard.Tab.relatedLists"]
+    name, props = related[-1]
+    assert (name, props["relatedListApiName"], props["parentFieldApiName"]) == (
+        "force:relatedListSingleContainer", "CombinedAttachments", "Contract.Id")
+    assert _page_values(out, "RLM_Contract_Record_Page").count("CombinedAttachments") == 1
+    layout = ET.parse(out / "layouts" / "Contract-RLM Contract Layout.layout-meta.xml").getroot()
+    assert "RelatedNoteList" in [e.text for e in layout.iter(f"{{{NS}}}relatedList")]
+
+
 def test_mfg_core_gates_mirror_the_deploy_steps():
     from scripts.ux import _flags
 
