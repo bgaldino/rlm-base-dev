@@ -8,7 +8,7 @@
 
 - Overall status: **PASS**
 - Required files: **6/6** present
-- Skills inventoried: **376** Markdown files under `skills/`
+- Skills inventoried: **382** Markdown files under `skills/`
 - Cursor rules inventoried: **12** `.mdc` files under `.cursor/rules/`
 - AGENTS.md skill references: **9** checked, **0** missing
 - Generated CCI references: **3/3** present
@@ -89,6 +89,7 @@
 - `skills/cci-orchestration/references/flows-reference.md`
 - `skills/cci-orchestration/references/org-cleanup.md`
 - `skills/cci-orchestration/references/project-configuration.md`
+- `skills/cci-orchestration/references/recycle-bin.md`
 - `skills/cci-orchestration/references/tasks-reference.md`
 - `skills/collections/SKILL.md`
 - `skills/collections/references/building-collections-uis.md`
@@ -139,6 +140,7 @@
 - `skills/document-generation/references/extract-engine-reference.md`
 - `skills/document-generation/references/item-types-and-template-record.md`
 - `skills/document-generation/references/large-files-and-limits.md`
+- `skills/document-generation/references/org-needs.md`
 - `skills/document-generation/references/quote-line-attributes-and-rep-access.md`
 - `skills/document-generation/references/template-lifecycle-and-testing.md`
 - `skills/document-generation/references/troubleshooting.md`
@@ -155,6 +157,7 @@
 - `skills/expression-sets/references/metadata-vs-connect.md`
 - `skills/expression-sets/references/multi-version-orgs.md`
 - `skills/expression-sets/references/toolkit-quick-start-and-examples.md`
+- `skills/expression-sets/references/toolkit-scripts.md`
 - `skills/headless-org-operations/SKILL.md`
 - `skills/headless-org-operations/references/operations.md`
 - `skills/implementation-planning/SKILL.md`
@@ -274,6 +277,7 @@
 - `skills/promotions/SKILL.md`
 - `skills/promotions/references/create-apply-verify.md`
 - `skills/promotions/references/matching-and-tie-rules.md`
+- `skills/promotions/references/org-needs.md`
 - `skills/promotions/references/post-spin-runbook.md`
 - `skills/promotions/references/promotion-execution-and-side-panel.md`
 - `skills/qb-demo-script/SKILL.md`
@@ -393,10 +397,12 @@
 - `skills/troubleshooting/references/pricing-and-rating-errors.md`
 - `skills/troubleshooting/references/usage-and-billing-errors.md`
 - `skills/txn-data-harness/SKILL.md`
+- `skills/txn-data-harness/references/org-needs.md`
 - `skills/txn-data-harness/references/scenario-kinds.md`
 - `skills/txn-data-harness/references/settlement.md`
 - `skills/txn-data-harness/references/workflow-and-commands.md`
 - `skills/usage-consumption/SKILL.md`
+- `skills/usage-consumption/references/binding-targets.md`
 - `skills/usage-consumption/references/building-usage-assets.md`
 - `skills/usage-consumption/references/orchestration-and-reset.md`
 - `skills/usage-consumption/references/usage-operations.md`
