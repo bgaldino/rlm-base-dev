@@ -802,9 +802,10 @@ private class RLM_SetUpQuoteAsyncServiceTest {
         System.assertEquals(null, RLM_SetUpQuoteAsyncService.queuedAttempt, 'The last attempt queues no job.');
 
         RLM_SetUpQuoteAsyncService.queuedAttempt = null;
-        new RLM_SetUpQuoteAsyncService.RunJob(runId, 5, 'Waiting:0').execute(null);
+        new RLM_SetUpQuoteAsyncService.RunJob(runId, 5, 'Waiting:' + runRow(runId).RLM_Current_Batch__c).execute(null);
         System.assertEquals(1, RLM_SetUpQuoteAsyncService.queuedAttempt, 'A step the builder took starts the attempts again.');
 
+        RLM_SetUpQuoteAsyncService.queuedAttempt = null;
         RLM_SetUpQuoteRunStore.largeDealOverride = true;
         new RLM_SetUpQuoteAsyncService.RunJob(runId, RLM_SetUpQuoteAsyncService.MAX_JOB_ATTEMPTS, queued).execute(null);
         System.assertEquals(1, batches.calls, 'The batch was sent.');
@@ -855,6 +856,14 @@ private class RLM_SetUpQuoteAsyncServiceTest {
         System.assertEquals(RLM_SetUpQuoteAsyncService.GENERIC_MESSAGE, answer.get('errorMessage'));
         System.assertEquals('Waiting', runRow(runId).RLM_Status__c, 'The run waits on and is tried again.');
         System.assertEquals(0, batches.calls);
+
+        // Past the wait's time limit the same error ends the run.
+        Map<String, Object> state = (Map<String, Object>) JSON.deserializeUntyped(runRow(runId).RLM_State_JSON__c);
+        state.put('submittedAt', Datetime.now().addHours(-2));
+        update as system new RLM_Setup_Quote_Run__c(Id = runId, RLM_State_JSON__c = JSON.serialize(state));
+        RLM_SetUpQuoteAsyncService.stepFailure = new StepException('a read that failed');
+        RLM_SetUpQuoteAsyncService.continueRun(runId);
+        System.assertEquals('Failed', runRow(runId).RLM_Status__c);
     }
 
     @IsTest

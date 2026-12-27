@@ -30,11 +30,11 @@
  * - a Favorite's lines are checked against the quote when its run begins, not again at the
  *   save; lines changed between the two make the run fail after the save;
  * - before the save is requested, a locked row, or an error while the run only waits, is tried
- *   again; any other error a step does not expect, a lock during a Favorite's checks, and
- *   any error after the save is requested end the run (Failed);
+ *   again (the builder is answered with the fixed message meanwhile), until the wait's time
+ *   limit passes; any other error a step does not expect, a lock during a Favorite's checks or
+ *   at its run token, and any error after the save is requested end the run (Failed);
  * - the job gives up after MAX_JOB_ATTEMPTS attempts (about two hours) in which the run took no
- *   step; an error that recurs while the run waits keeps it Waiting until then, and the builder
- *   is answered with the fixed message meanwhile;
+ *   step;
  * - before the first batch of a run that marks the quote Large Deal, the run waits until the
  *   quote reads as a Large Deal and the platform has no async work running for it;
  * - the platform's own error text is logged, never shown.
@@ -474,9 +474,12 @@ public with sharing class RLM_SetUpQuoteAsyncService {
             finish(out, RLM_SetUpQuoteRunStore.FAILED, GENERIC_MESSAGE);
         } catch (Exception e) {
             Boolean onlyWaiting = status == RLM_SetUpQuoteRunStore.WAITING || out.state.upgradePending == true;
-            if (out.dispatched != true && (isLockError(e) || onlyWaiting)) {
-                // A locked row, or an error while the run only waits: the run stays as it was and
-                // is tried again (an error that recurs leaves it waiting until the job gives up).
+            Boolean waitOver = status == RLM_SetUpQuoteRunStore.WAITING
+                ? secondsSince(out.state.submittedAt) > WAIT_TIMEOUT_SECONDS
+                : out.state.upgradePending == true && secondsSince(out.state.upgradeSubmittedAt) > UPGRADE_TIMEOUT_SECONDS;
+            if (out.dispatched != true && (isLockError(e) || (onlyWaiting && !waitOver))) {
+                // A locked row, or an error while the run only waits and its time limit has not
+                // passed: the run stays as it was and is tried again.
                 throw e;
             }
             // Any other error the step did not expect ends the run: it is not sent again, and a
