@@ -148,6 +148,7 @@ experience-bundle-package*
 extracted
 datasets/**/source
 datasets/**/target
+datasets/**/reports
 datasets/**/CSVIssuesReport.csv
 datasets/**/MissingParentRecordsReport.csv
 datasets/sfdmu/test

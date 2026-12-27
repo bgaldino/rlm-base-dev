@@ -18,7 +18,7 @@
 #   * The build regenerates files under unpackaged/post_ux/ (UX assembly) and
 #     puts SFDMU's ignored output under datasets/sfdmu/ in the checkout. The script
 #     REQUIRES those paths to be clean before it starts, then reverts all churn
-#     there on exit (tracked + untracked): success, failure, Ctrl-C or a kill
+#     there on exit (tracked + untracked, not ignored): success, failure, Ctrl-C or a kill
 #     other than -9. It first lets the harness stop, so no file changes under it.
 #
 # Usage:
