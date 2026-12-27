@@ -18,7 +18,7 @@ metadata:
 # Revenue Cloud Data Model
 
 <!-- BEGIN GENERATED: needs -->
-**Needs:** To read and plan: these skill files. To run every step: the `sf` CLI or Python, and the repository files a step names (plugin or clone). Paths outside this folder: <https://github.com/bgaldino/rlm-base-dev/tree/main/> (the current release line).
+**Needs:** To read and plan: these skill files. To run every step: the `sf` CLI or Python, and the repository files a step names (plugin or clone). Other paths: from the plugin's or clone's root (`<skill_dir>/../..` in commands), else <https://github.com/bgaldino/rlm-base-dev/tree/main/>.
 <!-- END GENERATED: needs -->
 
 Revenue Cloud v68.0 (Winter '27 / Release 264) — **265 objects, 4,290 platform fields, 1,111 relationships** across 9 domains.
@@ -86,9 +86,7 @@ Counts are every object in `erd-data.json` carrying that domain, **including** t
 `(Core Object)` variants — the only reading under which they sum to the 265 above
 (excluding those variants gives 239). `Advanced Approvals` folds into Approvals, as
 it does in `DOMAIN_MAP` (`scripts/erd/build_erds.py`), which is what makes 9 domains
-out of 14 raw labels. `python tests/test_erd_doc_counts.py` enforces both, here and
-in every `references/domains/*.md`; these numbers had drifted to describe nothing measurable
-before it existed, so refresh the data and rerun rather than editing a cell.
+out of 14 raw labels. Before you edit a count: [release-history.md](references/release-history.md#the-per-domain-counts).
 
 ## Central Object: Product2
 
@@ -208,7 +206,7 @@ For live org introspection, use the Salesforce DX MCP `run_soql_query` tool.
 
 This skill is read-only reference; it writes nothing to an org.
 
-- `python tests/test_erd_doc_counts.py` passes: the headline counts and every per-domain count in this
+- `python "<skill_dir>/../../tests/test_erd_doc_counts.py"` passes: the headline counts and every per-domain count in this
   skill and `references/domains/*.md` equal `docs/erds/erd-data.json`.
 - A named object or field resolves: `query_erd.py describe <Object>` lists it. A custom
   `__c` field is never in the ERD; check it with `sf sobject describe --sobject <Object> --target-org <sf_alias_or_username>`.
