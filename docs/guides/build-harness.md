@@ -42,7 +42,7 @@ Each scenario includes:
 - `flag_overrides`
 - `notes`
 - `in_matrix` (optional, `true` when absent): `false` makes the scenario a [profile](#profiles), built only when named
-- `tested` (profiles): the date, commit and release of the last build that passed and was read back, or `null`. Filled in by hand
+- `tested` (profiles): the last build that passed and was read back, or `null`: its release, date and `commit` on `main`, or, for a build of a branch, its `branch_commit` and `pull_request`. Filled in by hand
 
 `flag_overrides` are merged with `project.custom` defaults in `cumulusci.yml`.
 The harness materializes each scenario into a scenario-scoped CCI project root with
@@ -331,7 +331,12 @@ none of the step's other settings. A top-level step that sets `options`, `ignore
 therefore refused before any org is created or contacted: `run` and `resume` exit with `20`, and the TUI shows
 a failed run with the same message. Put the step in a flow of its own that sets them, and run that flow from
 the top level, as `purge_recycle_bin` does. CumulusCI ignores `ignore_failure` on a flow step, so set that one
-on task steps only.
+on task steps only. The refusal goes by the key, not its value: `ignore_failure: false` or an empty `options:`
+is refused too.
+
+`run` reads the steps in `cumulusci.yml` and selects the scenarios before it creates the run folder, so after an
+error there you can fix it and start again with the same `--run-id`. A wrong value inside a scenario
+(`org_shape`, `days`, `flag_overrides`) is found later: if `.harness/runs/<run_id>/` exists, use a new id.
 
 On each successful step, it writes `checkpoint.json`:
 

@@ -8,7 +8,7 @@ opens the step it belongs to. Not every step has a picture.
 **Where the pictures are from.** One scratch org that the build harness had just built from nothing with the profile
 `ent-badger`, at commit `83d431446` (release 264), walked as the build's administrator on 2026-12-27. Your org shows other
 dates and record numbers, and your own names for quotes and opportunities. **The parts and the price of a configured generator
-vary** from one generator to the next: do not expect the figures in those pictures.
+vary** from one generator to the next: do not expect the figures in those pictures. **A picture newer than the walk** says so in its caption.
 
 | Part | Runbook |
 |---|---|
@@ -151,9 +151,9 @@ Sell a machine, sell the service contract that covers it, create the contract in
 
 ![Fulfillment plan with the step Create Service Contract completed](manufacturing/img/service-contract/3-order-4-plan-step-completed.png)
 
-**[From the order's fulfillment, step 4](manufacturing-service-contract-runbook.md#step-order-4)**: The **Entitlements** list, which you open from the App Launcher. It has eight because both ways were shown; one contract gives four. They are Inactive until their start date.
+**[From the order's fulfillment, step 4](manufacturing-service-contract-runbook.md#step-order-4)**: The contract's **Related** tab, with its line and its four entitlements. They are Inactive until their start date. This picture was taken after the walk: the list is newer than that build.
 
-![Entitlements list with eight entitlements for Infinitech](manufacturing/img/service-contract/3-order-4-entitlements-both-contracts.png)
+![Service contract with one contract line and four entitlements](manufacturing/img/service-contract/3-order-4-entitlements-on-contract.png)
 
 **[Step 4.1](manufacturing-service-contract-runbook.md#step-4-1)**: Preview at the contract's start: 275, the visit and its tax.
 
@@ -282,3 +282,7 @@ A sales proposal from a quote, and a price contract from a contract. Steps: [run
 **[Price contract, step 4](manufacturing-documents-runbook.md#step-contract-4)**: The price table with one row: Extended Warranty, one year, $900.00.
 
 ![Price contract PDF with one row in its price table](manufacturing/img/documents/contract-4-price-table-900.png)
+
+**[Price contract, step 4](manufacturing-documents-runbook.md#step-contract-4)**: The Word file and the PDF under **Notes & Attachments**, at the bottom of the contract's **Related** tab. This picture was taken after the walk: the list is newer than that build.
+
+![Notes & Attachments on the contract with one Word file and one PDF](manufacturing/img/documents/contract-4-word-and-pdf-on-contract.png)

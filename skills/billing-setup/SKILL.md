@@ -44,7 +44,7 @@ records and line values. Objects: `revenue-cloud-data-model` → `references/dom
    Place Sales Transaction with configuration Skip refused a Term Defined line without one [Measured: M1]. With Force or
    System it derived Annual from an Annual selling model [Measured: 2026-12-18, 264, one harness build]. The
    configurator's pricing step fills it only for a Months or Annual term unit [Platform behaviour, traced]. With
-   Change Billing Frequency off on the product's treatments, the data-plan README reports, a line whose frequency
+   Change Billing Frequency off on the product's treatments, the README reports, a Term Defined line whose frequency
    differs from the pricing term can't be created by any route [Repo: `datasets/sfdmu/qb/en-US/qb-billing/README.md`].
    [Rule 2 in full](references/billing-frequency.md#quick-rule-2-in-full).
 3. **A frequency that differs from the pricing term needs a billing treatment on the line.**
@@ -208,12 +208,8 @@ Advance*. Then:
 Check the first invoice's period against the period-boundary examples
 [Help: `ind.billing_field_combination_requirements`].
 
-**"Services billed in milestones" with no milestones named.** Sell the service on a
-one-time selling model and place the line with `BillingFrequency` `MilestonePlan` and the
-milestone treatment in `BillingTreatmentId` [Measured: M5]. Leaving the treatment to the
-product's policy wasn't placed. Put the milestone names,
-types, offsets and shares in the plan as open decisions, and test the plan's milestones
-after order activation.
+**"Services billed in milestones" with no milestones named:**
+[the worked example](references/milestone-billing.md#example-services-billed-in-milestones-none-named).
 
 **"Net 60 needs Finance approval."** The shipped approval already routes it. For billing,
 add a `Net 60` payment term with a 60-day Period-Based item, activate it, and set the

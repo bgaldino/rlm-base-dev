@@ -42,9 +42,8 @@ you show only the first, still create and activate that order.
 15,250 because only the service contract's own line is copied; the visit and the other parts become entitlements.
 
 - **To show the loader,** open the contract, then its line.
-- **To show the entitlements,** open **Entitlements** from the App Launcher; the pages of the contract and of its line do not list
-  them. If the list is empty or shows fewer than four, change its view to
-  **All Entitlements**.
+- **To show the entitlements,** open the contract's **Related** tab: the **Entitlements** list is below the contract's lines.
+  An org built before the page had this list shows them under **Entitlements** in the App Launcher.
 - **The contract and its entitlements are Inactive** until their start date, ten days after you made the quote.
 
 ### From the order's fulfillment

@@ -301,7 +301,8 @@ CONTEXT-to-CONTEXT mappings so referenced IDs exist.
 > `PATCH sobjects/ContextAttrHydrationDetail/{id}` with `QueryAttribute`. Take the id from the
 > Connect GET, or for a binding it leaves out from a child subquery on
 > `ContextAttributeMapping` (`authoring-and-lifecycle.md` → *Gotchas*): a SOQL list or filter
-> on that object itself returns no rows [Measured: 2026-12-24, 264, scratch].
+> on that object itself returns no rows [Measured: 2026-12-24, 264, scratch]. Then
+> [clear the mapping's runtime schema cache](runtime-and-persistence.md#clearing-the-runtime-schema-cache).
 >
 > See `authoring-and-lifecycle.md` → *Activation & deactivation* for the per-endpoint matrix
 > and `docs/references/context-service-patch-shapes.md` for the payloads.

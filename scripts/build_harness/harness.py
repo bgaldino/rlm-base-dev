@@ -139,6 +139,14 @@ def cmd_run(args: argparse.Namespace) -> int:
         if len(args.scenario or []) != 1:
             raise ValueError("--snapshot needs exactly one --scenario, matching the org the snapshot was taken from")
     _maybe_prune_runs(args.prune_older_than, quiet=json_output)
+
+    # Before the run folder exists, so that an error here leaves the run id free for a retry.
+    cci = load_cci(CCI_FILE)
+    default_flags = load_default_flags(cci)
+    steps = load_prepare_steps(cci, _flow_for(args.snapshot))
+    all_scenarios = load_scenarios_from_file(Path(args.scenarios_file))
+    selected = select_scenarios(all_scenarios, args.scenario)
+
     run_id = args.run_id or make_run_id()
     if not args.run_id:
         suffix = 2
@@ -158,12 +166,6 @@ def cmd_run(args: argparse.Namespace) -> int:
         return EXIT_CONFIG_ERROR
     ensure_dir(run_dir)
     ensure_dir(run_dir / "scenarios")
-
-    cci = load_cci(CCI_FILE)
-    default_flags = load_default_flags(cci)
-    steps = load_prepare_steps(cci, _flow_for(args.snapshot))
-    all_scenarios = load_scenarios_from_file(Path(args.scenarios_file))
-    selected = select_scenarios(all_scenarios, args.scenario)
 
     scenarios_file = Path(args.scenarios_file)
     run_manifest = {
@@ -396,7 +398,7 @@ def _tested_text(scenario: Dict[str, Any]) -> str:
     if not tested:
         return "not tested"
     if isinstance(tested, dict):
-        return ", ".join(f"{key} {value}" for key, value in tested.items())
+        return ", ".join(f"{key.replace('_', ' ')} {value}" for key, value in tested.items())
     return str(tested)
 
 

@@ -71,4 +71,5 @@ the forecast runbook was read on another org when it changed. Where a runbook sa
 
 On 2026-12-27 all six were walked again from start to end, on one org that the harness had just built from nothing with
 `ent-badger` (commit `83d431446`, release 264), as its administrator and with no change made to the build. The pictures in the
-[picture guide](manufacturing-demo-guide.md) are from that walk.
+[picture guide](manufacturing-demo-guide.md) are from that walk, except where a caption says otherwise. A step changed since
+then was checked on the same org, with the change deployed to it.

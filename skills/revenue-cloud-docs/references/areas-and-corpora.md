@@ -2,8 +2,8 @@
 
 Read this when you need an area's root article or ID prefix, when a claim is about an Agentforce subagent or about
 collections, when you filter on frontmatter or the manifest, or when you cite the industries guide. It holds the area
-table, the agent article map, the frontmatter and manifest fields, the developer guide's file paths, which industries pages keep their atlas text, and the
-five-step check of a Trailhead claim.
+table, the agent article map, the frontmatter and manifest fields, the developer guide's file paths, which industries
+pages keep their atlas text, and the five-step check of a Trailhead claim.
 
 ## Per-area snapshots
 
@@ -48,10 +48,10 @@ The subagents under **Agentforce for Revenue Cloud** operate inside specific fun
 
 ```bash
 # WRONG — misses ind.qocal_agentforce_quote_mgmt.htm and similar:
-grep -l "Quote Management" docs/salesforce/264/help/articles/ind.rev_agent_*.md
+grep -l "Quote Management" "<skill_dir>/../../docs/salesforce/264/help/articles/"ind.rev_agent_*.md
 
 # RIGHT — catches both topic-reference and how-to articles:
-grep -l "Quote Management" docs/salesforce/264/help/articles/*.md
+grep -l "Quote Management" "<skill_dir>/../../docs/salesforce/264/help/articles/"*.md
 ```
 
 To get full agent coverage you need the `agents` preset (the dedicated area) **plus** every functional area's snapshot. Without the functional-area snapshots, you'll have agent topic descriptions but no how-to / use-case grounding.
@@ -95,7 +95,7 @@ Most of that guide covers other Industries clouds, so the preset captures only t
 
 Two Help areas sit beside the Revenue areas on the 264 release because DocGen and Context Service transformations depend on them: **`docgen`** (`ind.sf_docgen_*`, Salesforce Document Generation: Context Service mapping, context filters, transformations, plug-ins) and **`dpe`** (`ind.dpe_*`, Data Processing Engine: nodes, context definitions as data sources, JSON writebacks, on-demand runs, monitoring). Their developer reference is the Data Processing Engine section of the industries guide above.
 
-## Verifying a Module 2 v2 claim against the snapshot
+## Checking a Trailhead claim against the snapshot
 
 Trailhead module work involves making product claims and citing Help articles in the Resources section. Before authoring a passage or accepting one in SME review:
 

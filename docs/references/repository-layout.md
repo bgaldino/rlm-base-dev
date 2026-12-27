@@ -34,7 +34,8 @@ rlm-base-dev/
 │   ├── layouts/
 │   │   ├── base/               # Base layouts (moved from force-app)
 │   │   ├── billing/            # Billing-specific layouts
-│   │   └── constraints/        # OrderItem + QuoteLineItem overrides
+│   │   ├── constraints/        # OrderItem + QuoteLineItem overrides
+│   │   └── mfg_core/           # Service contract layout with the Entitlements list
 │   ├── applications/           # RLM_Revenue_Cloud variants (base, quantumbit, tso) + standalones
 │   │   ├── conditional/        # Apps that a flag adds (billing, billing_ui, collections, mfg_rebates)
 │   │   └── patches/            # Feature-conditional app patches: page overrides, tabs, and the Badger header color
@@ -46,7 +47,7 @@ rlm-base-dev/
 │   │   └── collections/        # Collections feature
 │   └── profiles/
 │       ├── base/               # Canonical profiles: Admin, RLM Sales Representative, RLM Custom Partner Community User
-│       └── patches/            # Feature-specific profile patches (billing, collections, constraints, mfg_rebates, prm)
+│       └── patches/            # Feature-specific profile patches (billing, collections, constraints, mfg_core, mfg_rebates, prm)
 ├── unpackaged/                 # Conditional metadata (deployed based on flags)
 │   ├── pre/                    # Pre-deployment metadata
 │   │   ├── 5_decisiontables/   # Decision tables (structural edits to active ones: deactivate_changed_decision_tables)
@@ -164,7 +165,6 @@ rlm-base-dev/
 │   ├── guides/                 # How-to setup and build process docs
 │   │   ├── agent-skill-discovery.md
 │   │   ├── build-harness.md
-│   │   ├── cci-sf-cli-token-workaround.md
 │   │   ├── constraints-setup.md
 │   │   ├── contract-pricing.md
 │   │   ├── data-plans.md
@@ -201,8 +201,7 @@ rlm-base-dev/
 │   │   ├── composable-quote-approvals.md
 │   │   ├── dynamic-ux-assembly.md  # Dynamic UX assembly architecture, template layout, patch format, test plan
 │   │   ├── e2e-test-framework.md
-│   │   ├── git-commit-stamping.md
-│   │   └── headless-configurator-context-plan.md
+│   │   └── git-commit-stamping.md
 │   └── salesforce/             # Salesforce Help and developer documentation snapshots (Markdown)
 ├── config/                     # Access catalog (assign_org_access, report_org_access), per-shape baselines, feature flag rules (check_flag_rules), org needs registry (generate_skill_manifest.py)
 ├── orgs/                       # Scratch org definitions

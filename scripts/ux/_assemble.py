@@ -10,7 +10,7 @@ Supported metadata types:
   flexipages   — patch-based XML assembly (insert_action, add_display_field,
                   add_sales_txn_line_editor_field, add_facet_field, add_component,
                   add_component_property, raw insert_after_xml)
-  layouts      — copy base + conditional overrides (billing, constraints)
+  layouts      — copy base + conditional overrides (billing, constraints, mfg_core)
   applications — copy from versioned templates based on active features
   profiles     — strip-and-build: base grants + feature layout patches
   objects      — compactLayouts, listViews and object actionOverrides

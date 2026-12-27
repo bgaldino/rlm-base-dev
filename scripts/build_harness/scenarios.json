@@ -57,7 +57,8 @@
       "tested": {
         "release": "264",
         "date": "2026-12-23",
-        "commit": "8e1ed0b81"
+        "branch_commit": "8e1ed0b81",
+        "pull_request": 1206
       },
       "notes": "Every default capability and the qb sample products, with grey placeholder logos and unbranded pages. The base to build your own brand on."
     },
@@ -79,7 +80,8 @@
       "tested": {
         "release": "264",
         "date": "2026-12-23",
-        "commit": "8e1ed0b81"
+        "branch_commit": "8e1ed0b81",
+        "pull_request": 1206
       },
       "notes": "Platform features configured, plus the qb data. No custom pages, optional tools, quote approvals, document generation, sales rep persona or custom billing components. Partner pricing, constraint models, guided selling, collections and agents stay on."
     },
@@ -95,7 +97,8 @@
       "tested": {
         "release": "264",
         "date": "2026-12-23",
-        "commit": "8e1ed0b81"
+        "branch_commit": "8e1ed0b81",
+        "pull_request": 1206
       },
       "notes": "The template org: the default content plus the template bundle and its app. Needs a dev hub that can create orgs from the shape's template."
     },
