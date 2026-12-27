@@ -3,18 +3,17 @@
 > **Generated:** 2026-05-24 by `skills/qb-demo-script/SKILL.md`
 > **Source canvas (260):** prior-release Slack canvas (not linked here)
 > **Salesforce Release:** 264 (Winter '27) · API v68.0
-> **Relabeled to 264 (2026-10-29):** 262 orgs no longer exist, so this is the current script. It was generated as
-> the 262 draft. On a fresh 264 org on 2026-10-29 these steps were clicked through and match 264: New Opportunity,
-> New Quote, Browse Catalog (price book, catalog), adding QuantumBit Complete Solution on TermDefined Annual,
-> Configure (switching Operating System to Redhat moved Base Core Count to 8; the rule message itself wasn't checked),
-> Save & Exit, and **Create Order**. Every other step, including the QB API,
-> Services and Software Maintenance configuration rows and the "What's new in 262" notes, still describes 262
-> and needs the SME pass below before it's relied on for 264.
-> **Status:** DRAFT. Requires SME pass for Setup-UI verification, Known-Bugs population, image capture, and Slack canvas publish.
+> **Walked on 264 (2026-12-27):** the steps below were clicked through as an administrator on a default build with the
+> QuantumBit data, and corrected to what the org shows. A row marked "Not walked on 264" was not clicked through: it
+> still describes the 262 draft, so try it on your org before you rely on it. Other notes in italics say where the walk
+> stopped short (a page seen but no payment taken, a command not run).
+> **Start in the Revenue Cloud app.** The account, order and invoice pages differ per app: the account's Assets, Billing
+> and Usage tabs are on the Revenue Cloud app's page, not on the plain page other apps show.
+> **Status:** DRAFT. Requires an SME pass for the rows marked "Not walked on 264" or walked only in part, Known-Bugs population, image capture, and Slack canvas publish.
 > **Grounded on:**
 > - `docs/enablement/master/qb-scenario-reference.md` (canonical demo data — Infinitech / Global Media accounts, QB-COMPLETE / QB-QRack-750 SKUs, QB Q-Rack 750 / QB Complete Solution / QB Services Project bundles)
 > - Prior-release (260) Slack canvas, held in a private maintainer notes repo (source of the 6 persona names + bios; personas are stable release-to-release and **not yet** in `qb-scenario-reference.md` — migration tracked separately so future regenerations don't depend on that private source)
-> - `docs/salesforce/264/help/articles/` (1,703-article Help portal mirror; current grounding for 264 checks)
+> - `docs/salesforce/264/help/articles/` (1,875-article Help portal mirror; current grounding for 264 checks)
 > - `docs/salesforce/262/help/articles/` (935-article Help portal mirror; 262 draft grounding, provenance)
 > - `cumulusci.yml` `project.custom` (feature flag defaults)
 
@@ -96,7 +95,7 @@ Please provide feedback on demo errors, issues, and missing functionality in the
 
 ## What's New in 262 (Summer '26)
 
-> SME pass required to confirm each item against the 262 Help snapshot (`docs/salesforce/262/help/`) and its GA vs Beta vs Preview status before publishing to consumer-facing canvas.
+> These features arrived with 262 and are the background for the "New in 262" notes below. What a 264 default build shows of each is in the click paths. An SME pass must confirm GA, Beta or Preview status against the 264 Help snapshot (`docs/salesforce/264/help/`) before publishing to a consumer-facing canvas.
 
 **Headline highlights (RCA):**
 - Accelerated Deal Approvals in Slack
@@ -125,7 +124,7 @@ Please provide feedback on demo errors, issues, and missing functionality in the
 
 ## Demo Setup [required]
 
-> Verified against `cumulusci.yml` `project.custom`. SME pass required to capture Setup UI changes; verify against a live 264 org (Salesforce Go was heavily updated in 262).
+> Verified against `cumulusci.yml` `project.custom`. Setup pages checked on a 264 default build on 2026-12-27; the billing portal steps were not walked.
 
 ::: {.layout}
 ::: {.column}
@@ -136,22 +135,21 @@ Please provide feedback on demo errors, issues, and missing functionality in the
 ::: {.layout}
 ::: {.column}
 ### Build Catalog Index
-From the Revenue Cloud App Homepage in your freshly created org, find the *Click here to Build Catalog Index* section and click the link.
-This will kickoff the process which will take roughly 2-10 minutes.
+On the home page of the Revenue Cloud app, open the **Catalog Index** section and click **Build Catalog Index**.
+The page tells you to allow up to 15 minutes.
 ![placeholder][img-PLACEHOLDER-build-catalog-index]
 :::
 ::: {.column}
 ### Refresh Decision Tables
-In the meantime, navigate back to the Revenue Cloud App Homepage and find the **Decision Table Manager** section.
+In the meantime, navigate back to the Revenue Cloud App Homepage and find the **Decision Tables** section (the Decision Table Manager).
 It lists every decision table with a freshness verdict. Click **Refresh all shown** — that is the direct replacement for the old refresh-all flow, and it is enabled straight away. (**Refresh selected** stays disabled until you tick rows, and **Refresh stale only** until something is actually stale.) The component then polls until they finish.
-**262 NOTE:** with CSV-Based Decision Tables now GA, you can also upload custom CSV-sourced DTs (max 100K rows per CSV DT, 500 CSV DTs per org). See the 262 Help snapshot (`docs/salesforce/262/help/`). **264 caveat:** rows loaded with the repo's decision-table scripts before 2026-11-30 were posted without a file-import version, so the lookup didn't match them; the uploader now loads into the version and its rows match in the lookup, but a Price Adjustment Matrix over them hasn't been re-run (see the [decision-tables skill](../../../skills/decision-tables/references/examples-and-platform-facts.md)).
+You can also upload your own CSV-based decision tables. **Caveat:** rows loaded with the repo's decision-table scripts before 2026-11-30 were posted without a file-import version, so the lookup didn't match them; the uploader now loads into the version and its rows match in the lookup, but a Price Adjustment Matrix over them hasn't been re-run (see the [decision-tables skill](../../../skills/decision-tables/references/examples-and-platform-facts.md)).
 ![placeholder][img-PLACEHOLDER-refresh-decision-tables]
 :::
 ::: {.column}
 ### Approval Emails (optional)
-Navigate to Setup → 'Einstein' → 'Einstein Generative AI' → 'Einstein Setup' and click 'Turn On Einstein'.
-Do a browser refresh.
-Navigate to Setup → 'Einstein' → 'Einstein Sales' → 'Einstein for Sales' and click 'Turn On Sales Emails'.
+Nothing to turn on for Einstein: after a build, Setup → **Einstein Setup** already shows it on.
+There is no 'Einstein for Sales' page with 'Turn On Sales Emails' in Setup on 264.
 ![placeholder][img-PLACEHOLDER-approval-emails]
 :::
 :::
@@ -174,25 +172,29 @@ Publish your community.
 :::
 ::: {.column}
 ### Revenue Cloud Agents
-Navigate to Setup → Salesforce Go.
-In search, enter "agentforce for revenue" → select Set Up → select Turn On.
-**262 NOTE:** Salesforce Go received setup-automation enhancements in 262 — verify the exact navigation path against a live 264 org before publishing.
+Nothing to turn on after a build: Setup → **Salesforce Go** shows **Agentforce for Revenue** as Completed.
+The org has the **Approval Agent** and the **Billing Assistant**. It has no quoting agent (see the Quoting Agent section).
 ![placeholder][img-PLACEHOLDER-rc-agents]
 :::
 :::
 
 ::: {.layout}
 ::: {.column}
-### Slack Approvals Setup (NEW in 262)
-For the Slack Accelerated Deal Approvals feature (per the 264 Help snapshot): first connect the org to your Slack workspace, then from Setup open **Approval Settings** and turn on **Notify Reviewers on Slack** and **Notify Submitters on Slack**. To post to a shared channel (Advanced Approvals only): find and copy the Slack channel ID (channel details, About tab); if the channel is private, add the Salesforce app to it first. Then, from Setup, open Flows, open the flow that contains the approval step, open the step, set Approver Type to Group or Queue, specify the group or queue, select **Send Approval Notification to Slack Channel**, enter the channel ID in the Slack Channel ID field, and save and activate the flow. *(SME to confirm in a live 264 org; these steps come from the Help articles, not a click-through.)*
+### Slack Approvals Setup
+For the Slack Accelerated Deal Approvals feature (per the 264 Help snapshot): first connect the org to your Slack workspace, then from Setup open **Approval Settings** and turn on **Notify Approvers in Slack** and **Notify Submitters in Slack** (the Help calls them "Notify Reviewers on Slack" and "Notify Submitters on Slack"). A build leaves both at **Don't Send**. To post to a shared channel (Advanced Approvals only): find and copy the Slack channel ID (channel details, About tab); if the channel is private, add the Salesforce app to it first. Then, from Setup, open Flows, open the flow that contains the approval step, open the step, set Approver Type to Group or Queue, specify the group or queue, select **Send Approval Notification to Slack Channel**, enter the channel ID in the Slack Channel ID field, and save and activate the flow. *(The two settings were seen on a 264 org. The other steps come from the Help articles: no Slack workspace was connected.)*
 **Required for the Approvals demo flow.** Verify against 264 Help: `docs/salesforce/264/help/articles/ind.approvals_slack.htm.md` (related: `ind.approvals_slack_considerations.htm.md`, `ind.approvals_slack_channel_notifications.htm.md`, `ind.approvals_turn_on_slack_notifs.htm.md`).
 ![placeholder][img-PLACEHOLDER-slack-approvals-setup]
 :::
 ::: {.column}
-### Constraint Rules in Product Discovery (NEW in 262)
-Navigate to Setup → Revenue Cloud → Product Discovery → Configure Constraint Rules.
-Enable "Real-time compatibility enforcement" toggle.
-**SME pass needed:** verify exact toggle label against a live 264 org.
+### Approvers
+A build leaves the approver groups empty, so nobody receives the approval request. To show the approval itself, run
+`cci task run assign_approver_group_members --org <alias>` once: it makes you a member of the Manager, Director and VP groups (add other users with `-o param1 <username>,<username>`). Without it you can still
+submit, preview the route and see the request wait. Members can then get approval emails if the org delivers email (Setup → **Deliverability**).
+:::
+::: {.column}
+### Constraint Rules in Product Discovery
+Nothing to turn on after a build. The setting is on the Setup page **Product Discovery Settings**:
+**Transaction Preview, Configuration Rules, Product Recommendations, and Auto Save**, and it is already enabled.
 ![placeholder][img-PLACEHOLDER-product-discovery-constraints]
 :::
 :::
@@ -207,7 +209,7 @@ Enable "Real-time compatibility enforcement" toggle.
 ::: {.column}
 ### :utility-knife: Account Utilities
 Navigate to the Account screen and use the action dropdown to find 'Reset Account'. It is for admins only: it shows to a user with Modify All Data and View All Data.
-Account utilities allows you to choose which data you would like to clear from your account.
+Account utilities allow you to choose which data you would like to clear from your account.
 ![placeholder][img-PLACEHOLDER-account-utilities]
 :::
 ::: {.column}
@@ -216,14 +218,14 @@ Navigate to Usage Tab on Account → Add Usage.
 Select Asset → add Single Entry or Upload CSV → Upload Usage.
 Process Usage once the usage is recorded, and press it more than once (*may take 15-20 min*). It processes every account in the org.
 View Usage once workflow services confirm completion.
+*(Not walked on 264: no usage was loaded or processed.)*
 ![placeholder][img-PLACEHOLDER-usage-management-tool]
 :::
 ::: {.column}
-### Create Ramp Schedule (GA in 262, Summer '26)
-Navigate to an empty quote → Create Ramp Schedule.
-Edit *Ramp Schedule Name*, *Type*, and *Start Date* (*as needed*) → add Discount/Uplifts (*as needed*) → Create.
-Add Products to first ramp segment (*will be displayed option upon save to add to current & subsequent segments or only first segment*) → Reprice All.
-**262 NEW:** Trial segments and prorated stub periods are now supported (was preview in 260, GA in 262). See the 262 Help snapshot (`docs/salesforce/262/help/`).
+### Create Ramp Schedule
+Navigate to an empty quote → **Create Ramp Schedule**.
+The dialog proposes a complete schedule: a 30-day trial at 100% discount, three yearly segments and a prorated last one (40 months). Edit *Ramp Schedule Name*, *Segment Type* (Annual or Custom), *Start Date*, *Duration*, *Trial Segment*, and the discount or uplift per segment (*as needed*) → **Create**.
+Add Products to first ramp segment (*will be displayed option upon save to add to current & subsequent segments or only first segment*) → Reprice All. *(Adding products to segments: not walked on 264.)*
 ![placeholder][img-PLACEHOLDER-create-ramp-schedule]
 :::
 :::
@@ -231,8 +233,7 @@ Add Products to first ramp segment (*will be displayed option upon save to add t
 ::: {.layout}
 ::: {.column}
 **Quick Quote**
-Navigate to top right dropdown of Account Record.
-Select 'Quick Quote'.
+On an account, click the **Quick Quote** button at the top right.
 *Opportunity and quote records get auto-created, as well as standard pricebook defaulted, immediately bringing you to the quote record.*
 ![placeholder][img-PLACEHOLDER-quick-quote]
 :::
@@ -242,7 +243,7 @@ Select 'Quick Quote'.
 
 ## Known Bugs & Issues to Avoid
 
-> SME pass required to populate from 262 release notes + active issue tracker. Carry-over candidates from 260 listed below; verify each against 262 before publishing.
+> Checked on a 264 default build on 2026-12-27 where a line says so. An SME pass must still add new items from the 264 release notes and the active issue tracker.
 
 ::: {.layout}
 ::: {.column}
@@ -250,15 +251,19 @@ Select 'Quick Quote'.
 :::
 :::
 
-:x: **CARRY-OVER FROM 260 — VERIFY:** Manage Header Adjustments not functional with the default QuantumBit Pricing Procedure
+:white_check_mark: **WORKS ON 264 — Manage Header Adjustment:** with the default QuantumBit pricing procedure, a 10% header adjustment took a quote from USD 88,000 to USD 79,200 and lowered the net price of every line (2026-12-27).
 
-:x: **CARRY-OVER FROM 260 — VERIFY:** Delta Pricing for Quote and Orders — confirm if the 258-era bugs were resolved by 262
+:x: **Open Configure on an older org:** on an org built before the promotions setting was corrected, **Configure** stops with "no active Promotions Rule Library". See [Open the configurator on an org you already built](../../guides/whats-new.md#open-the-configurator-on-an-org-you-already-built).
 
-:x: **CARRY-OVER FROM 260 — VERIFY:** Advanced Transaction Detail Line Pricing — confirm if the 258-era bugs were resolved by 262
+:x: **No Write Off button on the invoice:** a build ships the action but puts it on no invoice page. Use the command in [Write off an invoice](../../guides/quote-to-cash-runbook.md#write-off-an-invoice).
+
+:x: **CARRY-OVER — VERIFY:** Delta Pricing for Quote and Orders — the setting is on after a 264 build; whether the 258-era bugs are gone was not checked
+
+:x: **CARRY-OVER — VERIFY:** Advanced Transaction Detail Line Pricing — the setting is on after a 264 build; whether the 258-era bugs are gone was not checked
 
 :white_check_mark: **RESOLVED ON 264 — QuantumBit Complete Solution → Create Order:** an earlier API investigation found that the bundle's *root* line could be left without an End Date or term, so **Create Order** failed with "Pricing Term Count must be greater than zero". On a fresh 264 org (Oct 2026) the click path in this script gives the root its term (End Date one year out, Term 1 Annual) and Create Order succeeds. If you ever do see that message, set **End Date** (or **Subscription Term**) on the QuantumBit Complete Solution root line, click **Reprice All**, then **Create Order** again.
 
-:warning: **NEW IN 262 — POPULATE FROM RELEASE NOTES:** SME pass against `salesforce-release-notes-summer-26-2026-05-07.pdf` (Revenue Management section, p. 720+) for net-new bugs and Beta-feature limitations.
+:warning: **POPULATE FROM RELEASE NOTES:** SME pass against the 264 release notes for new bugs and Beta-feature limitations.
 
 ---
 
@@ -295,19 +300,19 @@ Anne Wei's role in Sales Ops at QuantumBit involves supporting the sales team an
 ### Shaun Holter
 ![placeholder][img-PLACEHOLDER-persona-shaun]
 As a Renewals Manager at QuantumBit, Shaun is responsible for managing the overall renewal process for customers. His role involves proactively engaging with existing customers to ensure timely renewals, negotiating terms and pricing, and collaborating with sales and customer success teams to maximize customer retention and revenue growth.
-**NEW USE CASE FOR 262:** Shaun's Renewal flow now leverages **Early Renewal for Ramped Asset** — start a new (often larger/longer) subscription ahead of schedule, replacing the remainder of an existing ramp schedule.
+**USE CASE:** Shaun's Renewal flow now leverages **Early Renewal for Ramped Asset**: start a new (often larger/longer) subscription ahead of schedule, replacing the remainder of an existing ramp schedule.
 :::
 ::: {.column}
 ### Beth Henderson
 ![placeholder][img-PLACEHOLDER-persona-beth]
 Beth's role on the Order Management team at QuantumBit involves processing and managing customer orders for the company's various products. She ensures accuracy in order processing, coordinates with various departments such as sales, inventory management, and shipping to fulfill orders efficiently, and handles any inquiries or issues related to orders from customers. In addition, she monitors order trends to identify potential bottlenecks or process improvements and collaborates with operations to streamline workflows.
-**NEW USE CASE FOR 262:** Beth's DRO flow now leverages **DRO & OMS Interop (Beta)** for real-time sync between DRO and OMS, eliminating dual-platform reconciliation.
+**USE CASE:** Beth follows an activated order through **Dynamic Revenue Orchestrator**: decomposition and the orchestration plan. (DRO & OMS Interop, Beta, is not set up by a build.)
 :::
 ::: {.column}
 ### Jeane Claude Perrier
 ![placeholder][img-PLACEHOLDER-persona-jeane-claude]
 Jean Claude manages billing processes to ensure accurate invoicing, revenue recognition, and customer satisfaction, while collaborating with teams like Sales, Finance, and Customer Success.
-**NEW USE CASE FOR 262:** Jeane Claude's Billing flow now leverages **Streaming Invoice Processing**, **Upgraded Invoice Batch Run**, and **Refund Orchestration**.
+**USE CASE:** Jeane Claude's Billing flow now leverages **Streaming Invoice Processing**, **Upgraded Invoice Batch Run**, and **Refund Orchestration**.
 :::
 :::
 
@@ -325,71 +330,70 @@ Jean Claude manages billing processes to ensure accurate invoicing, revenue reco
 
 |**Click Path/Action**|**Talk Track**|**Screenshot**|
 |  ---  |  ---  |  ---  |
-|- Click on the accounts navigation<br><br>- Click on the **Infinitech** account<br><br>- Click Related|Hi, I'm Kristen an Account Executive at QuantumBit. Conversations with **Infinitech** are progressing extremely well, and they would like to receive a budgetary quote.<br><br>As you can see by the looks of this account, **Infinitech** is a new prospect, so we don't have a lot of information about them yet, but our quote information will drive a wealth of valuable data when it's complete. But first, I must create an opportunity.|![placeholder][img-PLACEHOLDER-account-infinitech]|
-|- Click **New Opportunity**|I'll begin by completing any essential information about this opportunity.<br><br>This step is crucial as it lays the groundwork for the tailored quote the customer has requested.|![placeholder][img-PLACEHOLDER-create-opportunity]|
+|- Open the **Revenue Cloud** app and click **Accounts**<br><br>- Click on the **Infinitech** account|Hi, I'm Kristen an Account Executive at QuantumBit. Conversations with **Infinitech** are progressing extremely well, and they would like to receive a budgetary quote.<br><br>As you can see by the looks of this account, **Infinitech** is a new prospect, so we don't have a lot of information about them yet, but our quote information will drive a wealth of valuable data when it's complete. But first, I must create an opportunity.|![placeholder][img-PLACEHOLDER-account-infinitech]|
+|- Click **New Opportunity** (button at the top right; the form is prefilled) and **Save**<br><br>- You stay on the account: open the opportunity from the link in the confirmation|I'll begin by completing any essential information about this opportunity.<br><br>This step is crucial as it lays the groundwork for the tailored quote the customer has requested.|![placeholder][img-PLACEHOLDER-create-opportunity]|
 |- Click "**New Quote**" (top right)|Revenue Lifecycle Management eliminates the need for Deal Desk or cumbersome spreadsheets by integrating everything directly with the opportunity.<br><br>To start the quoting process, I click on "New Quote".|![placeholder][img-PLACEHOLDER-new-quote]|
-|- Add a Quote Name and any other required fields<br><br>- Click "Save"<br><br>- Navigate to your newly created quote record|Salesforce has populated most of the important information for me, leaving room for additional input where it matters.<br><br>Upon saving, the quote is generated and attached to the opportunity. Now I'm ready to start adding products.|![placeholder][img-PLACEHOLDER-save-quote]|
-|- Click 'Browse Catalog' button<br><br>- Confirm '**Standard Price Book**' and click **Save**|As I browse the catalog, I will first be prompted to select a Price Book, so that the relevant prices will be displayed for the products. **NEW in 262:** Product Discovery now enforces Constraint Rules in real time as you browse — incompatible products surface inline, recommendations appear as you select.|![placeholder][img-PLACEHOLDER-browse-catalog]|
+|- The Quote Name is filled in ("New Quote For Infinitech"); change it if you like and click "Save"<br><br>- You stay on the opportunity: open the quote from its **Quotes** related list|Salesforce has populated most of the important information for me, leaving room for additional input where it matters.<br><br>Upon saving, the quote is generated and attached to the opportunity. Now I'm ready to start adding products.|![placeholder][img-PLACEHOLDER-save-quote]|
+|- Click the **Browse Catalogs** button<br><br>- In **Choose Price Book**, confirm '**Standard Price Book**' and click **Save**|As I browse the catalog, I will first be prompted to select a Price Book, so that the relevant prices will be displayed for the products. **NEW in 262:** Product Discovery now enforces Constraint Rules in real time as you browse — incompatible products surface inline, recommendations appear as you select.|![placeholder][img-PLACEHOLDER-browse-catalog]|
 ||Once I've selected the appropriate Price Book, the catalog browser opens and I can switch to the catalog I want to explore.|![placeholder][img-PLACEHOLDER-select-catalog]|
 |## :solution-found: Product Configuration - QuantumBit Complete Solution|||
 |- The catalog browser opens on the '**QuantumBit Software**' catalog (switch catalogs with the selector at the top right)|As a QuantumBit Account Executive, I have a large product catalog to choose from, but RLM makes it easy to find the exact product suite I'm looking for.|![placeholder][img-PLACEHOLDER-software-catalog]|
-|- Select the 'Bundle' category<br><br>- Find the "**QuantumBit Complete Solution**" (SKU: **QB-COMPLETE**)<br><br>- Choose the Buying Option for your product by clicking the Price Tag icon, choosing an option, and hitting '**Add**'<br>(We recommend using the 'TermDefined Annual' option to keep amendments simple)<br><br>- Adding the product saves it to the quote (a confirmation appears); click **Close** to return to the quote|At QuantumBit, we have a lot of products in our catalog where in the past accurately selecting what I needed for a quote required tribal knowledge. By selecting the appropriate category, I can quickly filter through the product catalog to easily find what my customer needs and how they want to buy.|![placeholder][img-PLACEHOLDER-qb-complete-add]|
-|- Once the quote has been updated and the products appear on the **Quote Lines** tab, click the dropdown next to the 'QuantumBit Complete Solution' parent line item, and choose '**Configure**'|I've selected the product my customer needs but I need to go and configure this to their specific asks.|![placeholder][img-PLACEHOLDER-qb-complete-configure]|
+|- Select the 'Bundle' category<br><br>- Find the "**QuantumBit Complete Solution**" (SKU: **QB-COMPLETE**)<br><br>- Choose the Buying Option for your product by clicking the Price Tag icon, choosing an option, and hitting '**Add**'<br>('TermDefined Annual' is preselected; keep it, it keeps amendments simple)<br><br>- Adding the product saves it to the quote (a confirmation appears); click **Close** to return to the quote<br><br>- The quote now has 5 lines and a total of USD 91,000: the bundle, QuantumBit Database, API Access Requests (AEH) x 100, QB API Management Solution, Professional Services Daily Rate x 250|At QuantumBit, we have a lot of products in our catalog where in the past accurately selecting what I needed for a quote required tribal knowledge. By selecting the appropriate category, I can quickly filter through the product catalog to easily find what my customer needs and how they want to buy.|![placeholder][img-PLACEHOLDER-qb-complete-add]|
+|- Once the quote has been updated and the products appear on the **Quote Lines** tab, click the dropdown next to the 'QuantumBit Complete Solution' parent line item, and choose '**Configure**'<br><br>_The Configure rows, and the Q-Rack 750 rows after them, change the quote. The figures in the later rows (USD 88,000, the invoice, the order and plan counts) are for the bundle as added: to match them, leave Configure with **Cancel** and do not add the server, or show both on a second quote._|I've selected the product my customer needs but I need to go and configure this to their specific asks.|![placeholder][img-PLACEHOLDER-qb-complete-configure]|
 |- First thing to highlight is the general layout of the configurator (Config, Summary, Subtotals)<br><br>- Navigate to the top of the configurator and choose '**Redhat Enterprise Linux**' for your **Operating System** attribute<br><br>- Configuration Rules have now been included that will drive compatibility between the attributes and product selections|**NEW in 262:** the configurator now supports Group and Ramp Segment Scope Rules — transaction scope rules apply correctly to Quote Groups and Ramp Segments. Previously, scope rules failed when groups were present.|![placeholder][img-PLACEHOLDER-configurator-os]|
-|- Notice when **Operating System** was changed a rule message showed up at the top of the screen identifying that a rule has been enforced on the **Tech Specs** attribute<br><br>- The **Tech Specs** attribute is now locked down to a value of **8** and cannot be changed without adjusting the **Operating System** attribute|||
-|- Find **QB API Management Solution** (SKU: **QB-API**)<br><br>- Select any Purchasing Option|This solution is complete with the products, training, and services at termed subscriptions or one time. My customer needs the API Management Solution and we've agreed upon annual terms. However, this can be sold at monthly or perpetual too at different amounts based on how my customer wants to purchase.|![placeholder][img-PLACEHOLDER-qb-api-purchasing]|
-|- If the user chooses to increase the quantity of '**QB API Solution**' the '**Additional API**' product becomes required.||![placeholder][img-PLACEHOLDER-qb-api-additional]|
-|- Notice the **message** indicating the rule has fired at the top of the screen<br><br>- Also highlight that the '**Additional API**' product has been auto-selected and is not deselect-able||![placeholder][img-PLACEHOLDER-qb-api-rule-fired]|
-|- Find the **Additional API** product and click the configuration icon (gear) aligned to the left<br><br>- Set **API_Type** to **Prod**<br><br>- Click **Save**|My customer needs some additional API's as well, to be charged monthly. I can go a step further and determine the type of API's to be quoted. I can see the associated price updated and the default quantity of 10. Thanks to logic working in the background based off my selections, I can trust that I'm always initially building a technically valid quote.|![placeholder][img-PLACEHOLDER-additional-api-config]|
-|- Scroll down to **Services**<br><br>- Deselect **Professional Services Daily Rate**<br><br>- Select **QuantumBit Service Project**<br><br>- Click the configuration icon (gear) aligned to the left|Based on conversations with my customer, I know they're interested in our professional service offerings as well. It's easy for me to add resources at an hourly rate or select from a more predefined scope of work, but for today I'm going to build out a bespoke professional services project for my customer|![placeholder][img-PLACEHOLDER-services-quantum-bit-service-project]|
-|- Open **Engineering_Resources**<br><br>- Select **Implementation Engineer**<br><br>- Click **Save**|If I expand this project, I can see some predefined resources already are included for me. I can additionally configure additional resources as needed.|![placeholder][img-PLACEHOLDER-implementation-engineer]|
-|- Click **Update Prices**<br><br>* Update Prices does not appear when using Instant Pricing.<br><br>- Click **Save & Exit**<br><br>- Close the Product Selection window (if necessary)<br><br>* Notice the price update in the Quote Summary section.<br><br>- **Refresh** screen to see the Quote Line Items|Finalizing the configurations I've made and updating pricing, I can trust I've built a technically valid quote.|![placeholder][img-PLACEHOLDER-update-prices-1]|
+|- Open the **Tech Specs** tab: **Base Core Count** went from 4 to **8**, and 8 is now the only choice<br><br>- The change shows in the Summary on the right too. No rule message appears|A rule keeps the attributes compatible: with Red Hat, fewer than 8 base cores is no longer on offer.||
+|- On the **Software** tab, find **QB API Management Solution** (SKU: **QB-API-MGMT**). It is already selected, and its Purchasing Option is fixed at Term Annual, USD 12,000|This solution is complete with the products, training, and services at termed subscriptions or one time. My customer needs the API Management Solution and we've agreed upon annual terms.|![placeholder][img-PLACEHOLDER-qb-api-purchasing]|
+|- Set the quantity of '**QB API Management Solution**' to **5**: from 5 up, the '**Additional API**' product is required. A lower quantity does not trigger the rule||![placeholder][img-PLACEHOLDER-qb-api-additional]|
+|- Highlight that the '**Additional API**' product has been selected for you (quantity 1) and that clearing its checkbox has no effect. No rule message appears||![placeholder][img-PLACEHOLDER-qb-api-rule-fired]|
+|- Find the **Additional API** product and click the configuration icon (gear) at the end of its row<br><br>- Set **Type** from Flex to **Prod**: its net price goes from USD 9,500 to USD 14,250<br><br>- Click **Save**|My customer needs an additional API as well. I can go a step further and determine the type of API to be quoted, and I can see the price update. Thanks to logic working in the background based off my selections, I can trust that I'm always initially building a technically valid quote.|![placeholder][img-PLACEHOLDER-additional-api-config]|
+|- Scroll down to **Services**<br><br>- Deselect **Professional Services Daily Rate**<br><br>- Select **QuantumBit Services Project**<br><br>- Click the configuration icon (gear) at the end of its row|Based on conversations with my customer, I know they're interested in our professional service offerings as well. It's easy for me to add resources at an hourly rate or select from a more predefined scope of work, but for today I'm going to build out a bespoke professional services project for my customer|![placeholder][img-PLACEHOLDER-services-quantum-bit-service-project]|
+|- Look through **Engineering Resources**, **Project Management** and **Solution Architecture**: all eight resources are already selected, at quantity 8 (USD 21,600 in all)<br><br>- Change a quantity or clear a resource if you like (Project Manager is required) → **Save**|If I open this project, I can see the predefined resources that are included for me. I can adjust them as needed.|![placeholder][img-PLACEHOLDER-implementation-engineer]|
+|- Click **Update Prices**<br><br>* Update Prices does not appear when using Instant Pricing.<br><br>- Click **Save & Exit**<br><br>* Notice the price update in the Quote Summary section: with the choices above the quote has 14 lines and a total of USD 112,350.|Finalizing the configurations I've made and updating pricing, I can trust I've built a technically valid quote.|![placeholder][img-PLACEHOLDER-update-prices-1]|
 |- _Skip on a default build: Software Maintenance ships with a fixed price, so this works only after you configure a derived price._<br><br>- In order to show **DERIVED PRICING** be sure to select the '**Software Maintenance**' product in your configuration<br><br>- Including the maintenance product will highlight the ability to price a product off of other factors in the configuration or quote, in this case the '**Software Maintenance**' price will be 20% of the total software included on the quote||![placeholder][img-PLACEHOLDER-software-maintenance-derived]|
-|- To show more robust quote line decomposition for **DRO** be sure to include the '**API Access Requests (AEH)**' product in your configuration.||![placeholder][img-PLACEHOLDER-aeh-product]|
+|- To show more robust quote line decomposition for **DRO** keep the '**API Access Requests (AEH)**' product in your configuration: the bundle includes it by default.||![placeholder][img-PLACEHOLDER-aeh-product]|
 |- Click **Update Prices**<br><br>* Update Prices does not appear when using Instant Pricing.<br><br>- Click **Save & Exit**<br><br>- Close the Product Selection window (if necessary)|Finalizing the configurations I've made and updating pricing, I can trust I've built a technically valid quote.|![placeholder][img-PLACEHOLDER-update-prices-2]|
 |- Once configuration is complete, click 'Save & Exit' to return to the quote line screen||![placeholder][img-PLACEHOLDER-config-save-exit]|
 |## :solution-in-progress: Product Configuration - QuantumBit Q-Rack 750 Rack Server|||
-|From the Quote, click **Browse Catalog**|My customer is interested in purchasing our state-of-the-art Server (**QB-QRack-750**) for an AI use-case.||
-|Navigate to the "**QuantumBit Hardware**" Catalog<br><br>**Server → QuantumBit Q-Rack 750 Rack Server →** Click the **Gear Icon** to configure|I have access to an Enterprise Product Catalog that contains multiple catalogs to pick and choose from. Since my customer is interested in purchasing state-of-the-art hardware, we will navigate through our **QuantumBit Hardware Catalog.**<br><br>As a seller, I am able to navigate through the various categories giving me an E-Commerce like product browsing experience.<br><br>Once I've found the appropriate product offering, I will proceed with configuring the solution|![placeholder][img-PLACEHOLDER-qrack-browse]|
-|Highlight the **Attribute Categories** & **Component Groups**|Our configurator is built on a powerful, constraint-based rules engine. As I select the critical **attributes** and **components** for the customer's solution, the engine automatically filters out all incompatible options. This guarantees we are building a technically valid solution every time.|![placeholder][img-PLACEHOLDER-qrack-attributes]|
-|Scroll down & showcase both **Gold & Platinum Processors** available|I am able to pick and choose from both Gold & Platinum level processors since I have a General Workload.|![placeholder][img-PLACEHOLDER-qrack-processors]|
+|From the Quote, click **Browse Catalogs**|My customer is interested in purchasing our state-of-the-art Server (**QB-QRack-750**) for an AI use-case.||
+|Navigate to the "**QuantumBit Hardware**" Catalog<br><br>**Server → QuantumBit Q-Rack 750** (third in the list) **→** Click the **Gear Icon** to configure|I have access to an Enterprise Product Catalog that contains multiple catalogs to pick and choose from. Since my customer is interested in purchasing state-of-the-art hardware, we will navigate through our **QuantumBit Hardware Catalog.**<br><br>As a seller, I am able to navigate through the various categories giving me an E-Commerce like product browsing experience.<br><br>Once I've found the appropriate product offering, I will proceed with configuring the solution|![placeholder][img-PLACEHOLDER-qrack-browse]|
+|Highlight the **Attribute Categories** (General, Storage, PCIe & Power) & **Component Groups** (Computing, Memory, Storage, PCIe, Power Supply). The server opens at USD 38,687|Our configurator is built on a powerful, constraint-based rules engine. As I select the critical **attributes** and **components** for the customer's solution, the engine automatically filters out all incompatible options. This guarantees we are building a technically valid solution every time.|![placeholder][img-PLACEHOLDER-qrack-attributes]|
+|Scroll down & showcase both **Gold & Platinum Processors** available: three Gold, four Platinum|I am able to pick and choose from both Gold & Platinum level processors since I have a General Workload.|![placeholder][img-PLACEHOLDER-qrack-processors]|
 |Scroll down & showcase the options of **CPU Cooling** that are available|Similarly, I also have the option to upgrade to a Liquid Cooling system. However, the air cooling for General Workloads is sufficient for this use-case.|![placeholder][img-PLACEHOLDER-qrack-cooling]|
 |Scroll up & navigate to the **Workload** attribute → Select **"AI"**|My customer specified that they are interested in an AI Workload. As I update the attribute, the constraint engine has done all of the heavy lifting for me as a seller.|![placeholder][img-PLACEHOLDER-qrack-workload-ai]|
-|Highlight **3D Visual Updating** Dynamically by adding a GPU<br><br>Highlight how constraints update values dynamically → **Socket Configuration = Dual**|First, as you can see it automatically added a GPU which is visually represented in our 3D Visual model that is provided by our Visualization Partner RenderDraw.<br><br>Second, the constraint engine automatically updated the Socket Configuration to Dual, meaning that it must contain two processors.|![placeholder][img-PLACEHOLDER-qrack-3d-gpu]|
-|Scroll down to the **Processor Group** → Show that **Gold Level Processors** are **Constrained**|And just like that, you can see the rules engine at work. Notice two things happened automatically: the processor list is now filtered to show only the compatible Platinum-level options. And second, the quantity has been set to 2, because the system knows this is a Dual Socket Configuration. There's no need to cross-reference a manual or worry about mistakes; the system ensures the configuration is valid.|![placeholder][img-PLACEHOLDER-qrack-processor-constrained]|
-|*(rest of QB Q-Rack 750 click-path verbatim from 260 — verify against 262 for any UI changes; the constraint engine behavior is unchanged at the model level)*|*(continued — Memory, Storage, PCIe, Power Supply sections from 260 carry over)*|*(image markers continue)*|
+|Highlight how constraints update values dynamically → **Socket Configuration = Dual**, and a **QB-Accel NovaX150** GPU in the Summary<br><br>_Skip the 3D visual on a default build: the build does not install the partner's visualization, so the page shows a photo._|First, as you can see it automatically added a GPU.<br><br>Second, the constraint engine automatically updated the Socket Configuration to Dual, meaning that it must contain two processors.|![placeholder][img-PLACEHOLDER-qrack-3d-gpu]|
+|Scroll down to the **Processor Group** → Show that **Gold Level Processors** are **Constrained**: only Platinum is listed, with two of the 8352M selected<br><br>Under **Cooling**, the heat sink is gone and two **QB Liquid Coolers** are selected<br><br>**Save & Exit**: the server adds USD 50,803 to the quote|And just like that, you can see the rules engine at work. Notice two things happened automatically: the processor list is now filtered to show only the compatible Platinum-level options. And second, the quantity has been set to 2, because the system knows this is a Dual Socket Configuration. There's no need to cross-reference a manual or worry about mistakes; the system ensures the configuration is valid.|![placeholder][img-PLACEHOLDER-qrack-processor-constrained]|
+|*(rest of the QB Q-Rack 750 click path: Memory, Storage, PCIe, Power Supply. Not written out here. The groups are there on 264, but their options were not walked.)*|||
 |## :solution-needed: Product Configuration - QuantumBit Professional Services Project|||
-|*(verbatim from 260 — Services Project configuration is unchanged in 262 unless the 262 Help snapshot (`docs/salesforce/262/help/`) shows otherwise; SME pass to confirm)*|||
+|*(Selling the Services Project on its own is not written out here, and was not walked on 264. Inside the bundle it is the Services step above.)*|||
 |## :price-tag: Pricing|||
-|- Find the quote line dropdown to explore more detail about each product||![placeholder][img-PLACEHOLDER-pricing-explore]|
+|- Open the arrow at the end of a quote line: **View**, **Clone**, **Configure**, **Delete**||![placeholder][img-PLACEHOLDER-pricing-explore]|
 |- _Skip on a default build (no derived price ships)._<br><br>- Highlight the **DERIVED PRICE** on the '**Software Maintenance**' product||![placeholder][img-PLACEHOLDER-pricing-software-maint-derived]|
-|- Modify the discount field & click '**Save**'|After configuring a technically valid solution for my customer, I'm taken to the quote and quote line details where I can adjust my deal. Using RLM, I can add discounts at the individual product level. **NEW in 262:** Decimal Currency Value Scale — you can now configure up to 6 decimal places for unit-level prices and discount fields on Product Discovery, Quote, and Order pages (default and minimum is 2). Note: only Unit Pricing and Unit Adjustment fields support high scale; final total fields still truncate to 2.|![placeholder][img-PLACEHOLDER-pricing-discount]|
+|- On the QuantumBit Database line, double-click the cell under **Adjustment Type**, enter **25**, choose **Discount (Percentage)** in the list beside it, click elsewhere, and click '**Save**' (without a type the entry is dropped)<br><br>- On the bundle as added, the total drops from USD 91,000 to USD 88,000 and the **Approval** column shows **Director**<br><br>- To discount the whole quote instead: **Manage Header Adjustment** → Percentage → 10 → **Apply**|After configuring a technically valid solution for my customer, I'm taken to the quote and quote line details where I can adjust my deal. Using RLM, I can add discounts at the individual product level. Prices can also carry more decimals (Setup → **Revenue Settings** → *Decimal Places for Unit Price*, off after a build): up to 6 decimal places for unit-level prices and discount fields on Product Discovery, Quote, and Order pages (default and minimum is 2). Note: only Unit Pricing and Unit Adjustment fields support high scale; final total fields still truncate to 2.|![placeholder][img-PLACEHOLDER-pricing-discount]|
 |## :ramps: Ramping & Grouping (NEW in 262: Guided Ramp Schedule with Trials)|||
-|*(Carry over the 260 ramp click-path; ADD the 262 trial-segment use case below)*|||
-|**262 NEW USE CASE — Free Trial Ramp:** From an empty quote → **Create Ramp Schedule** → set Type=Yearly → Start Date today. **Add a Trial Segment** with duration 30 days (no charge). **Add Subscription Segment** of 11 months. Save.|This shows the **Guided Ramp Schedule with Trial Segments** feature new in 262. Replaces slow manual cloning for multi-year ramp deals. Supports free/trial segments + stub periods at start/end.|![placeholder][img-PLACEHOLDER-ramp-trial-segment]|
-|*(rest of standard QB ramp click-path: 3-segment yearly ramp, Manage Usage Resources for Quantum Tokens, etc.)*|||
+|**Free Trial Ramp.** Use an empty quote (**Quick Quote** on the account makes one) → **Create Ramp Schedule**.<br><br>- The dialog opens filled in: Annual, 40 months, prorated segment at the end, **Trial Segment** Yes with 30 days at 100% discount<br><br>- The table shows Trial, Year 1, Year 2, Year 3 and Year 4 - Pro-rated; click a cell to change a discount or uplift<br><br>- Click **Create**: the quote shows one group for the schedule with the five segments under it|This shows the **Guided Ramp Schedule with Trial Segments** feature. It replaces slow manual cloning for multi-year ramp deals. It supports free/trial segments + stub periods at start/end.|![placeholder][img-PLACEHOLDER-ramp-trial-segment]|
+|*(Adding products to the segments and Manage Usage Resources for Quantum Tokens: not walked on 264.)*|||
 |**Continued in the [Asset Lifecycle](#asset-lifecycle) section**|||
 |## :document-3870: Document Generation|||
-|- Navigate to the **Quote Document** tab on the quote record and choose the format for your quote document and click "**Next**"|After I've received all the necessary approvals for my quote, I can go and actually generate that customer facing document. **NEW in 262:** DocGen now uses the Client-Side LWC for faster preview, Context-DPE Transformations for richer template binding, and Dynamic Watermarks driven by tokens.|![placeholder][img-PLACEHOLDER-docgen-format]|
-|- Add attachments to the quote document and click "**Next**" again||![placeholder][img-PLACEHOLDER-docgen-attachments]|
-|- Allow the Quote to generate|It was a breeze to generate a document with terms and pricing I outlined in the quote. This document looks fantastic and is completely on brand. I'm going to close out the preview and send to my future customer.|![placeholder][img-PLACEHOLDER-docgen-preview]|
-|- Examine your Quote and scroll to the top to find the download buttons.|Since the deal has been approved, the quote is ready for Customer Delivery. Now I'm also able to download this quote as a PDF or Word file to send to my customer. I can also send it for esignature using Docusign.|![placeholder][img-PLACEHOLDER-docgen-download]|
-|## :approval_60-1: Advanced Approvals (NEW in 262: Slack Approvals + Preview UX)|||
-|- Add discounts of varying amounts to software lines|Continuing as a sales rep, I want to work with my customer on pricing so I can ensure this deal gets done.|![placeholder][img-PLACEHOLDER-approvals-discounts]|
-|- Notice the ability '**Preview**' on the **Approvals** tab. **NEW in 262:** the Preview UX is enhanced — multi-stakeholder serial approvals are visualized.||![placeholder][img-PLACEHOLDER-approvals-preview-ux]|
-|- Click **Preview** to understand where the approvals must route.||![placeholder][img-PLACEHOLDER-approvals-preview]|
-|- Navigate to down carrot in top right corner and select **Submit for Approval** → **Submit**|I can see the discount changes I've made have triggered a need for an approval before I can send this quote off to my customer.|![placeholder][img-PLACEHOLDER-approvals-submit]|
-|**262 NEW: Slack Approval Routing.** Switch to the Slack channel set on the approval step (or the reviewer's Slack direct message). Approve directly from the Slack message. **Required setup:** see "Slack Approvals Setup" in Demo Setup section above.|This is the **Accelerated Deal Approvals in Slack** feature new in 262. Approvers don't need to log into Salesforce to approve — the approval card is delivered to Slack with full context and inline approve/reject.|![placeholder][img-PLACEHOLDER-approvals-slack]|
-|- Navigate to **App Manager** and search & select **Approvals** app<br><br>- Select **Review Pending Approvals**|For the in-Salesforce flow: switching hats to an admin/approver role, in the Approvals app I'm able to see a list view of all the requests that need my attention.|![placeholder][img-PLACEHOLDER-approvals-pending]|
-|- Navigate to the down carrot on the line of the approval request<br>- Select **Review**||![placeholder][img-PLACEHOLDER-approvals-review]|
-|- Select as **Approved** or **Rejected** → **Confirm** → Refresh browser||![placeholder][img-PLACEHOLDER-approvals-decision]|
-|- Navigate to **Home** tab in **Approvals** app<br><br>- Select **Review Submitted Approvals**<br><br>- Highlight the **status** of your approval request reflecting as "*Approved*"|Now switching back to the sales rep view, with the new revenue cloud I'm able to review everything I've submitted for approval and what status it is in.|![placeholder][img-PLACEHOLDER-approvals-status]|
-|## :agentforce: AgentForce Quoting Agent (Enhanced in 262)|||
-|Ensure you've gone through the setup steps<br><br>Open the Einstein Window, pin it, and select the *Revenue Quote Management* agent<br><br>**Note:** fresh builds don't publish this agent for now because of a platform defect (todo 538); skip this whole AgentForce Quoting Agent section until it is restored.||![placeholder][img-PLACEHOLDER-agent-pin]|
+|- Click **Create Proposal** at the top of the quote<br><br>- One dialog holds everything: **Output Document Name** (filled in), **Document Template**, and the attachments|Now I can generate the customer facing document. (The org does not require the approval first.) **NEW in 262:** DocGen now uses the Client-Side LWC for faster preview, Context-DPE Transformations for richer template binding, and Dynamic Watermarks driven by tokens.|![placeholder][img-PLACEHOLDER-docgen-format]|
+|- Add files under the attachments if you want them in the document, then click "**Next**"||![placeholder][img-PLACEHOLDER-docgen-attachments]|
+|- Allow the document to generate: the PDF preview opens in about half a minute|It was a breeze to generate a document with terms and pricing I outlined in the quote. This document looks fantastic and is completely on brand. I'm going to close out the preview and send to my future customer.|![placeholder][img-PLACEHOLDER-docgen-preview]|
+|- Use the download or print icon in the bar of the PDF preview<br><br>- The quote also keeps the file, as PDF and as Word|The quote is ready for customer delivery. I'm also able to download this quote as a PDF or Word file to send to my customer. I can also send it for esignature using Docusign.|![placeholder][img-PLACEHOLDER-docgen-download]|
+|## :approval_60-1: Advanced Approvals (Slack Approvals + Preview UX)|||
+|- Add discounts of varying amounts to software lines: 15% to under 25% needs the Manager, 25% to under 35% the Director, 35% and up the VP|Continuing as a sales rep, I want to work with my customer on pricing so I can ensure this deal gets done.|![placeholder][img-PLACEHOLDER-approvals-discounts]|
+|- Open the **Approvals** tab and notice the **Preview** button on the Approval Workflow card||![placeholder][img-PLACEHOLDER-approvals-preview-ux]|
+|- Click **Preview** to see the route: for a 25% discount, Manager and then Director||![placeholder][img-PLACEHOLDER-approvals-preview]|
+|- Open the arrow menu at the top right and select **Submit for Approval**, add a comment if you like → **Submit**<br><br>- The quote stays in Draft; refresh the **Approvals** tab to see the request waiting for the Manager group|I can see the discount changes I've made have triggered a need for an approval before I can send this quote off to my customer.|![placeholder][img-PLACEHOLDER-approvals-submit]|
+|**Slack Approval Routing.** Switch to the Slack channel set on the approval step (or the reviewer's Slack direct message). Approve directly from the Slack message. **Required setup:** see "Slack Approvals Setup" in Demo Setup section above.<br><br>_Not walked on 264._|This is the **Accelerated Deal Approvals in Slack** feature. Approvers don't need to log into Salesforce to approve — the approval card is delivered to Slack with full context and inline approve/reject.|![placeholder][img-PLACEHOLDER-approvals-slack]|
+|- App Launcher → **Approvals**<br><br>- On the home page, select **Review My Approval Work Items**<br><br>_The list is empty until you are in the approver groups: see Approvers in the Demo Setup._|For the in-Salesforce flow: switching hats to an admin/approver role, in the Approvals app I'm able to see a list view of all the requests that need my attention.|![placeholder][img-PLACEHOLDER-approvals-pending]|
+|- Navigate to the down arrow on the line of the approval request<br>- Select **Review**<br><br>_Or decide on the quote itself: **Approvals** tab → **Work Guide** → **Approve** or **Reject** → **Finish**._||![placeholder][img-PLACEHOLDER-approvals-review]|
+|- Select **Approve the work item** or **Reject the work item** → **Confirm** → refresh the list: after the Manager approves, the Director's request is there<br><br>- After the Director rejects, submit the quote again: Smart Approval approves the Manager level by itself, because the discount is still in the range that level approved, and only the Director decides again<br><br>_The quote stays in Draft after either decision._||![placeholder][img-PLACEHOLDER-approvals-decision]|
+|- Go back to the **Home** tab in the **Approvals** app<br><br>- Select **Manage My Approval Submissions**<br><br>- Highlight the **status** of your approval request: Approved or Rejected once it is decided|Now switching back to the sales rep view, with the new revenue cloud I'm able to review everything I've submitted for approval and what status it is in.|![placeholder][img-PLACEHOLDER-approvals-status]|
+|## :agentforce: AgentForce Quoting Agent (Enhanced in 262): skip on a default build|||
+|Ensure you've gone through the setup steps<br><br>Open the Einstein Window, pin it, and select the *Revenue Quote Management* agent<br><br>**Note:** fresh builds don't publish this agent for now because of a platform defect; skip this whole AgentForce Quoting Agent section until it is restored.||![placeholder][img-PLACEHOLDER-agent-pin]|
 |The Revenue Cloud AgentForce Quoting Agent is designed to be used on the Opportunity of any Account in Salesforce.<br><br>Use a prompt like:<br>'Create a new business quote on this opportunity, starting today for 12 months. Add 1 of the QuantumBit Complete Solution'<br>OR<br>'Create a new business quote on this opportunity, starting today for 12 months. Add 5 of the QuantumBit Subscription at a 25% discount and 1 of the QuantumBit Database.'||![placeholder][img-PLACEHOLDER-agent-prompt]|
 |Einstein will now automate the creation of the quote and add the appropriate products. Navigate to the quote that was created from the agent's links or by refreshing the opportunity.|||
 |If you would like, apply a discount via the agent: 'On the [insert quote name] quote, apply a 15% discount to the QuantumBit Subscription and summarize and open the quote.'|||
-|Once you are happy with your quote click the 'Generate PDF' button on the quote. Review the Document.|||
+|Once you are happy with your quote click **Create Proposal** at the top of the quote. Review the Document.|||
 |Use the prompt 'summarize this quote' for a quote summary.||![placeholder][img-PLACEHOLDER-agent-summarize]|
 |Continue with 'draft an email using this summary' for the email draft.||![placeholder][img-PLACEHOLDER-agent-email]|
 
@@ -403,25 +407,25 @@ Jean Claude manages billing processes to ensure accurate invoicing, revenue reco
 :::
 :::
 
-> **What's new in 262:** DRO Templates (Beta), DRO & OMS Interop (Beta), Future-Dated and Backdated Amendments and Renewals support.
+> **What's new in 262:** DRO Templates (Beta), DRO & OMS Interop (Beta), Future-Dated and Backdated Amendments and Renewals support (needs time-awareness, which a build leaves off: see [Time-aware fulfillment](../../guides/known-limitations-264.md#time-aware-fulfillment)).
 
 |**Click Path/Action**|**Talk Track**|**Screenshot**|
 |  ---  |  ---  |  ---  |
-|- When ready, click '**Create Order**', choose '**Create Single Order**', and click '**Finish**' to finalize your quote (Redirect to Order is on by default, so the new order opens).||![placeholder][img-PLACEHOLDER-dro-create-order]|
-|- Click on the newly created Order|Now from the perspective of Beth in Sales Ops, all the information created in the quote is available automatically in the Order details.|![placeholder][img-PLACEHOLDER-dro-order-detail]|
-|- Evaluate Order Items|From within the order, I see all the items that were quoted previously, now order items.|![placeholder][img-PLACEHOLDER-dro-order-items]|
-|*Make Sure Bill to Contact is entered in Order Details prior to activation*<br><br>- If you're not planning on showing DRO, move chevron to 'Activated'|I'll manually activate this order and this will kick off the creation of the contract to keep track of my customer's active spend.|![placeholder][img-PLACEHOLDER-dro-activate]|
-|Start in the Dynamic Revenue Orchestration App. Before starting, make sure you have a pre-staged drafted order. The order should have the QB complete solution ramped over two years.<br><br>**Year 1:** QB-COMPLETE Qty 1, QB Services Project Qty 1, Additional API Qty 10, AEH Qty 100<br>**Year 2:** QB-COMPLETE Qty 1, QB Services Project Qty 1, Additional API Qty 15, AEH Qty 125|As a SalesOps manager, I start my day in the Dynamic Revenue Orchestrator home page.|![placeholder][img-PLACEHOLDER-dro-home]|
-|Click into your pre-staged drafted order|I can see I have one draft order that needs my review.|![placeholder][img-PLACEHOLDER-dro-draft-order]|
-|Showcase the "Lines" tab on the order to talk through the breakdown of this order|*(verbatim from 260 — order line breakdown narrative is unchanged at the data-model level)*|![placeholder][img-PLACEHOLDER-dro-lines]|
-|Click the fulfillment/decomposition details tab|My order provisioning process doesn't have to stop here.|![placeholder][img-PLACEHOLDER-dro-decomposition]|
-|*(verbatim 260 click-path for decomposition toggling: Project Service → 1 fulfillment line; Finance Service → All decomposed; AEH 2-line ramp; QB API Management consolidated)*|||
-|Click into the **Orchestration Plan**|Another awesome feature is the **Orchestration Plan**, where I can get a quick and visual understanding of what has been green or red-lit in my order process.|![placeholder][img-PLACEHOLDER-dro-orch-plan]|
-|*(verbatim 260 click-path for Orchestration Plan: Red Warning hover, Blue Calendar hover for ramp, milestone-based billing step)*|||
-|Switch tabs into the **Order Analytics Dashboard**|This order is just one of many. For my orders across the board, I rely on our OOTB Order Analytics Dashboard, powered by Revenue Management Intelligence.|![placeholder][img-PLACEHOLDER-dro-analytics-dashboard]|
-|Scroll down to see the order staging report|Instead of digging through multiple systems, I can see the exact source statuses of where my orders are sitting.|![placeholder][img-PLACEHOLDER-dro-staging-report]|
-|**262 NEW: DRO Templates (Beta).** Navigate to Setup → Dynamic Revenue Orchestrator → Templates → Browse Pre-built Templates. Apply a template to a draft order to bootstrap orchestration steps.|This shows the **DRO Templates** feature new in 262 (Beta). Pre-built orchestration templates eliminate the need to author orchestration plans from scratch for common order types.|![placeholder][img-PLACEHOLDER-dro-templates]|
-|**262 NEW: DRO & OMS Interop (Beta).** Switch to the OMS app. Notice the order is reflected in real-time. Make a status change in OMS — verify it propagates back to DRO without manual reconciliation.|This is the **DRO & OMS Interop** Beta feature — addresses the prior gap where teams had to manage two non-synced platforms. SME pass needed to confirm exact navigation and verify the Beta is enabled in the demo org.|![placeholder][img-PLACEHOLDER-dro-oms-interop]|
+|- When ready, click '**Create Order**', choose '**Create Single Order**', and click '**Finish**' (Redirect to Order is on by default, so the new order opens).<br><br>_This works on a quote in Draft, even while its approval is pending._||![placeholder][img-PLACEHOLDER-dro-create-order]|
+|- Look at the order page: tabs **Lines**, **Details**, **Billing Arrangement**, **Schedules**, **All Invoices**, **Fulfillment**, **Related**|Now from the perspective of Beth in Sales Ops, all the information created in the quote is available automatically in the Order details.|![placeholder][img-PLACEHOLDER-dro-order-detail]|
+|- Evaluate the order items on the **Lines** tab|From within the order, I see all the items that were quoted previously, now order items.|![placeholder][img-PLACEHOLDER-dro-order-items]|
+|*The Bill To Contact comes from the account; check it in **Details** before you activate.*<br><br>- Click **Activate** → **Activate**<br><br>- The build does not create a contract at this point: the flow for it ships switched off. To show one, use **New Contract** in the arrow menu|I'll activate this order. That creates the customer's assets and the billing schedules, and starts fulfillment.|![placeholder][img-PLACEHOLDER-dro-activate]|
+|App Launcher → **Dynamic Revenue Orchestrator**. The home page lists active fulfillment plans, failed steps and today's tasks.<br><br>Use the order you just activated: decomposition and the plan exist only after activation. For a richer story, prepare and activate an order with the QB complete solution ramped over two years (_not walked on 264_).<br><br>**Year 1:** QB-COMPLETE Qty 1, QB Services Project Qty 1, Additional API Qty 10, AEH Qty 100<br>**Year 2:** QB-COMPLETE Qty 1, QB Services Project Qty 1, Additional API Qty 15, AEH Qty 125|As a SalesOps manager, I start my day in the Dynamic Revenue Orchestrator home page.|![placeholder][img-PLACEHOLDER-dro-home]|
+|Open the navigation menu → **Orders** → your activated order|I can see the order that needs my review.|![placeholder][img-PLACEHOLDER-dro-draft-order]|
+|Showcase the "Lines" tab on the order to talk through the breakdown of this order|These are the products as they were sold.|![placeholder][img-PLACEHOLDER-dro-lines]|
+|Open the **Fulfillment** tab: order products on the left, decomposed lines on the right (5 and 6 for the bundle as added). Before activation the tab is empty|My order provisioning process doesn't have to stop here.|![placeholder][img-PLACEHOLDER-dro-decomposition]|
+|Click the link icon on a line to see what it belongs to: **Finance Service**, for example, covers four order products|||
+|Click **View Orchestration Plan** on the bar in the same tab|Another awesome feature is the **Orchestration Plan**, where I can see at a glance which steps are done and which are waiting.|![placeholder][img-PLACEHOLDER-dro-orch-plan]|
+|Point out the lanes per product, the step cards (green Completed, blue In Progress, Pending) and the clock icon on a step that waits for a person. The plan of the bundle as added has 10 steps|||
+|_Skip on a default build: the org has no Order Analytics Dashboard. It comes with Revenue Management Intelligence, which the build does not set up._|This order is just one of many. For my orders across the board, I rely on our OOTB Order Analytics Dashboard, powered by Revenue Management Intelligence.|![placeholder][img-PLACEHOLDER-dro-analytics-dashboard]|
+|_Skip on a default build: it is part of the same dashboard._|Instead of digging through multiple systems, I can see the exact source statuses of where my orders are sitting.|![placeholder][img-PLACEHOLDER-dro-staging-report]|
+|**Orchestration template (optional).** Setup → **Salesforce Go** → Revenue Cloud → Data Packs → **High Tech Order Orchestration Template**. Installing it cannot be undone, so use an org you can throw away.<br><br>_Seen in Salesforce Go; not installed in the 264 walk._|A ready-made orchestration template saves authoring the plan from scratch for a common order type.|![placeholder][img-PLACEHOLDER-dro-templates]|
+|_Skip on a default build: the build does not set up DRO & OMS Interop (Beta)._|With the interop set up, an order's status stays in step between DRO and Order Management.|![placeholder][img-PLACEHOLDER-dro-oms-interop]|
 |Close out|With Dynamic Revenue Orchestration, my daily manual tasks have become much more automated.||
 
 ---
@@ -438,8 +442,10 @@ Jean Claude manages billing processes to ensure accurate invoicing, revenue reco
 
 |**Click Path/Action**|**Talk Track**|**Screenshot**|
 |  ---  |  ---  |  ---  |
-|*(All 260 click-path content for Asset Lifecycle carries over — verify against 262. Add the 262-NEW use case below.)*|||
-|**262 NEW: Early Renewal for Ramped Asset.** From the activated 3-year ramp, navigate to the Ramped Asset → Renew Asset → set Renewal Start Date to a future date mid-segment. The renewal quote replaces the remainder of the existing ramp schedule with new ramp segments.|This is the **Early Renewal for Ramped Asset** feature new in 262. Use cases: (a) end a 3-year ramp after 2 years for a renegotiated 2-year contract, (b) consolidate ramped + non-ramped assets in a single renewal quote.|![placeholder][img-PLACEHOLDER-asset-early-renewal]|
+|Revenue Cloud app → **Infinitech** → **Assets** tab. **Managed Assets** lists what the activated order created|The customer's assets come straight from the order.||
+|**Amend.** Select the QuantumBit Complete Solution asset → **Amend** → keep today's date → **Submit**. An amendment quote opens with the 5 lines at quantity 0 and a total of 0. Enter the change in quantity on a line, then **Create Order**<br><br>_Walked up to the amendment quote._|I only quote the difference; what the customer already has stays as it is.||
+|**Renew.** Select the asset → **Renew** → **Automatic Renewal** → **Submit**<br><br>_The dialog was opened on 264 but not submitted._|A renewal quote starts where the current term ends.||
+|**Early Renewal for Ramped Asset.** Select the ramped asset → **Renew** → **Override Renewal Term** → set **Renewal Term Start Date** (End Date is optional), and select **Create a ramp schedule** if the new term should ramp → **Submit**. The dialog says that the unused part of the current term is refunded by a quote or order.<br><br>_The dialog was opened on 264 but not submitted, and not on a ramped asset._|This is the **Early Renewal for Ramped Asset** feature. Use cases: (a) end a 3-year ramp after 2 years for a renegotiated 2-year contract, (b) consolidate ramped + non-ramped assets in a single renewal quote.|![placeholder][img-PLACEHOLDER-asset-early-renewal]|
 
 ---
 
@@ -455,22 +461,22 @@ Jean Claude manages billing processes to ensure accurate invoicing, revenue reco
 
 |**Click Path/Action**|**Talk Track**|**Screenshot**|
 |  ---  |  ---  |  ---  |
-|App Launcher :app-launcher-81: → Billing app|Revenue Cloud is a cross-functional operating layer. The product catalog, pricing rules, and billing logic all live on the single unified data model — sales can quote with confidence, Finance can reconcile and forecast in real time, and RevOps gains the telemetry to iterate on pricing and packaging every sprint.||
-|Billing App → Quote → Order → Billing Schedules|As a billing operations persona I have all the information I need on the billing app what we call billing 360.|![placeholder][img-PLACEHOLDER-billing-360]|
-|From Billing App → Navigate to pre-seeded Quote with Bundle of products|Revenue Cloud Billing is designed to work seamlessly with our CPQ engine upstream without the need for extensive integration.||
-|Go to order which is generated and Activate the Order. Highlight the Billing schedule groups/schedules generated.|Once the quote is converted to the order. Upon order activation, Revenue Cloud Billing immediately generates an accurate record of my billable products in the Billing Schedules object. **NEW in 262:** Streaming Invoice Processing handles invoice generation as a near-real-time stream rather than batch waits.|![placeholder][img-PLACEHOLDER-billing-schedules]|
-|Highlight that invoices can be automated by leveraging the invoice scheduler or you can create ad-hoc invoices.|Automate invoice generation by leveraging the scheduler. **NEW in 262:** the Upgraded Invoice Batch Run improves throughput and observability for large batch runs.|![placeholder][img-PLACEHOLDER-invoice-scheduler]|
-|Show the invoice which was generated at the account level and highlight the invoice lines and the template|In addition to generating the invoice data, we can also generate the invoice document and send it via email to your end customer.||
-|**262 NEW: Billing Settlements Central.** Navigate to the new Settlements Central app. Show the unified view of settlements across multiple billing schedules.|This is the **Billing Settlements Central** feature new in 262 — a centralized view for billing settlements across orders.|![placeholder][img-PLACEHOLDER-billing-settlements-central]|
-|**262 NEW: Advanced Amendments + Amendments with Milestone Billing.** Open an active subscription. Initiate Amendment. Notice the new Advanced Amendment flow with milestone-billing alignment.|This shows the **Advanced Amendments** + **Amendments with Milestone Billing** features new in 262 — covers complex amendment scenarios that previously required manual workarounds.|![placeholder][img-PLACEHOLDER-billing-amendments]|
-|Highlight payment scheduler and collect payment using the payment component on the invoice page|RCB supports various payment methods like CC, ACH with payment gateways like Stripe, Adyen.|![placeholder][img-PLACEHOLDER-payment-scheduler]|
-|On the invoice page → Write off invoice|In the event the balance is uncollectable, you have the option to write off the invoice balance.||
-|**262 NEW: Refund Orchestration.** From a paid invoice, initiate a Refund. Show the new orchestration flow that handles partial / full refunds with downstream system propagation.|This is the **Refund Orchestration** feature new in 262 — refund processing now includes orchestration for downstream propagation.|![placeholder][img-PLACEHOLDER-billing-refund-orchestration]|
-|Show collection plans and payment promises|*(verbatim from 260 — collection plans + payment promises behavior is unchanged at the data-model level; SME pass to confirm)*||
-|Transaction journal → GL Account period summary|Revenue cloud billing optionally can be configured to act as an AR subledger.||
-|Go to Account → Contact → click on experience user|With our Billing Portal built on Experience cloud you are able to expose the billing portal to your end users.||
-|Salesforce lightning → Go to invoice → Invoice line with usage → Initiate the billing agent|Revenue cloud which is built on core now can take advantage of Agentic AI capabilities.||
-|Click on RMI Dashboard for Billing analytics|Running your business, numbers/KPIs are important to gauge how your billing operations are running. With Tabnext and RMI we are able to expose the key KPIs metrics your organization cares about.||
+|App Launcher :app-launcher-81: → **Billing**. The home page is the **Billing Operations Console**: invoices, draft invoices, batch runs, credit memos, failed invoices and error logs|Revenue Cloud is a cross-functional operating layer. The product catalog, pricing rules, and billing logic all live on the single unified data model — sales can quote with confidence, Finance can reconcile and forecast in real time, and RevOps gains the telemetry to iterate on pricing and packaging every sprint.||
+|Revenue Cloud app → account → **Billing** tab: invoices, payments, and **Settlements & Adjustments**|As a billing operations persona I have all the information I need on the billing app what we call billing 360.|![placeholder][img-PLACEHOLDER-billing-360]|
+|Revenue Cloud app → the quote with the bundle|Revenue Cloud Billing is designed to work seamlessly with our CPQ engine upstream without the need for extensive integration.||
+|Open the order you activated → **Schedules** tab. The bundle as added gives 8 billing schedules. The list shows the billing schedule groups of the whole account, so on an account with earlier orders you see more|Once the quote is converted to the order. Upon order activation, Revenue Cloud Billing immediately generates an accurate record of my billable products in the Billing Schedules object. **NEW in 262:** Streaming Invoice Processing handles invoice generation as a near-real-time stream rather than batch waits.|![placeholder][img-PLACEHOLDER-billing-schedules]|
+|On demand: order → arrow menu → **Generate Invoices** → keep the dates and **Draft** → **Generate**. The draft appears within a minute on **All Invoices** after you reload the page (on an org built before the fix of 2026-12-27 that tab stays empty: use the account's **Billing** tab), due in 30 days: for the bundle as added with the 25% QuantumBit Database discount, USD 88,000 plus 10% tax, USD 96,800. Open it and click **Post Draft Invoice**<br><br>Automated: Billing app → Home → **Next Invoice Run** → **New Schedule** (_not walked on 264_)|Automate invoice generation by leveraging the scheduler. **NEW in 262:** the Upgraded Invoice Batch Run improves throughput and observability for large batch runs.|![placeholder][img-PLACEHOLDER-invoice-scheduler]|
+|Billing app → open the invoice: **Invoice Lines**, **Line Summary**, **Journal Entries**, and Invoice Health on the right<br><br>Click **Generate Invoice Document**: the PDF opens in seconds and is kept on the invoice|In addition to generating the invoice data, we can also generate the invoice document and send it via email to your end customer.||
+|**Settlements.** Revenue Cloud app → account → **Billing** tab → **Settlements & Adjustments**: invoices, payments, credit memos and debit memos, with **Apply Credits** and **Apply Payments**<br><br>_The Billing app has a **Billing Central Dashboard** item, but on a default build it opens on "No apps yet". For Billing Settlements Central, the Help says an admin adds it through App Manager._|Everything open on this account, and what can settle it, is in one place.|![placeholder][img-PLACEHOLDER-billing-settlements-central]|
+|**Advanced Amendments + Amendments with Milestone Billing.** Open an active subscription. Initiate Amendment. Notice the new Advanced Amendment flow with milestone-billing alignment.<br><br>_Not walked on 264._|This shows the **Advanced Amendments** + **Amendments with Milestone Billing** features. They cover complex amendment scenarios that used to need manual workarounds.|![placeholder][img-PLACEHOLDER-billing-amendments]|
+|Revenue Cloud app → posted invoice: **Apply Payment**, or the **Merchant-Submitted Payment** component on the right (needs a merchant account)<br><br>_The page was seen; no payment was taken on 264._|RCB supports various payment methods like CC, ACH with payment gateways like Stripe, Adyen.|![placeholder][img-PLACEHOLDER-payment-scheduler]|
+|Write off the invoice with the command in [Write off an invoice](../../guides/quote-to-cash-runbook.md#write-off-an-invoice), then refresh the invoice. A build puts no Write Off button on the invoice page<br><br>_The command was not run in this walk._|In the event the balance is uncollectable, you have the option to write off the invoice balance.||
+|**Refund Orchestration.** From a paid invoice, initiate a Refund. Show the new orchestration flow that handles partial / full refunds with downstream system propagation.<br><br>_Not walked on 264._|This is the **Refund Orchestration** feature: refund processing includes orchestration for downstream propagation.|![placeholder][img-PLACEHOLDER-billing-refund-orchestration]|
+|Show collection plans and payment promises: see [Payments & Collections](#payments--collections)|||
+|Transaction journal → GL Account period summary<br><br>_Not walked on 264._|Revenue cloud billing optionally can be configured to act as an AR subledger.||
+|_Skip on a default build: the billing portal is off (`billing_portal`)._ Account → Contact → log in as the portal user|With our Billing Portal built on Experience cloud you are able to expose the billing portal to your end users.||
+|Salesforce lightning → Go to invoice → Invoice line with usage → Initiate the billing agent<br><br>_The build has the Billing Assistant; the conversation was not walked on 264._|Revenue cloud which is built on core now can take advantage of Agentic AI capabilities.||
+|_Skip on a default build: Revenue Management Intelligence is not set up, so there is no billing dashboard._|Running your business, numbers/KPIs are important to gauge how your billing operations are running. With Tabnext and RMI we are able to expose the key KPIs metrics your organization cares about.||
 
 ---
 
@@ -486,12 +492,12 @@ Jean Claude manages billing processes to ensure accurate invoicing, revenue reco
 
 |**Click Path/Action**|**Talk Track**|**Screenshot**|
 |  ---  |  ---  |  ---  |
-|App Launcher :app-launcher-81: → Collections app|||
-|Highlight payment scheduler and collect payment using the payment component on the invoice page|RCB supports various payment methods like CC, ACH with payment gateways like Stripe, Adyen.||
-|On the invoice page → Write off invoice|In the event the balance is uncollectable, you have the option to write off the invoice balance.||
-|Show collection plans and payment promises|RCB has full collection and dunning capabilities. As a collection agent or collection manager I can take a look at my assigned collection plans.||
-|**262 NEW: Collections Agent.** Initiate the Collections Agent on an overdue invoice. Use a prompt like 'draft a dunning email for this invoice and schedule a follow-up call'. Show the generated dunning artifact.|This is the **Collections Agent** feature new in 262 — Agentforce-powered collections workflow that drafts dunning communications and schedules follow-ups.|![placeholder][img-PLACEHOLDER-collections-agent]|
-|**262 NEW: OOB Dunning Template.** Show the new out-of-the-box dunning template (replaces hand-authored templates from 260).|This is the **OOB Dunning Template** new in 262 — pre-built dunning communication template, eliminates the prior need to author from scratch.|![placeholder][img-PLACEHOLDER-collections-dunning-template]|
+|App Launcher :app-launcher-81: → **Billing - Collections**. The home page lists the collection plans; the navigation menu has the **Collections Specialist Console** and the **Collections Dashboard**|||
+|Revenue Cloud app → posted invoice: **Apply Payment**, or the **Merchant-Submitted Payment** component on the right (needs a merchant account)<br><br>_The page was seen; no payment was taken on 264._|RCB supports various payment methods like CC, ACH with payment gateways like Stripe, Adyen.||
+|Write off the invoice with the command in [Write off an invoice](../../guides/quote-to-cash-runbook.md#write-off-an-invoice), then refresh the invoice. A build puts no Write Off button on the invoice page<br><br>_The command was not run in this walk._|In the event the balance is uncollectable, you have the option to write off the invoice balance.||
+|Show collection plans and payment promises. The list is empty after a build: a plan needs an overdue invoice<br><br>_Not walked on 264._|RCB has full collection and dunning capabilities. As a collection agent or collection manager I can take a look at my assigned collection plans.||
+|**Collections Agent.** Initiate the Collections Agent on an overdue invoice. Use a prompt like 'draft a dunning email for this invoice and schedule a follow-up call'. Show the generated dunning artifact.<br><br>_Not walked on 264._|This is the **Collections Agent** feature: an Agentforce-powered collections workflow that drafts dunning communications and schedules follow-ups.|![placeholder][img-PLACEHOLDER-collections-agent]|
+|**Dunning template (optional).** Setup → **Salesforce Go** → Revenue Cloud → Data Packs → **Dunning Orchestration Solution**. Installing it cannot be undone, so use an org you can throw away.<br><br>_Seen in Salesforce Go; not installed in the 264 walk._|A ready-made dunning solution saves authoring the communication from scratch.|![placeholder][img-PLACEHOLDER-collections-dunning-template]|
 
 ---
 
@@ -507,8 +513,8 @@ Jean Claude manages billing processes to ensure accurate invoicing, revenue reco
 
 |**Click Path/Action**|**Talk Track**|**Screenshot**|
 |  ---  |  ---  |  ---  |
-|*(All 260 click-path content for Usage Management & Rating carries over verbatim. Set QuantumBit DataBase product Start Date to a past date for ratable demo. Add Price By Usage. Process activated Usage. Mature Usage scheduled flow. SME pass to verify against 262.)*|||
-|**262 NEW: Usage Product Guided Setup.** From Setup, navigate to the new Usage Product Guided Setup wizard. Walk through the streamlined onboarding flow.|This is the **Usage Product Guided Setup** enhancement new in 262 — replaces multi-step manual setup with a guided wizard.|![placeholder][img-PLACEHOLDER-usage-guided-setup]|
+|Revenue Cloud app → account → **Usage** tab → **Add Usage**, then **Process Usage**. The steps are in the Usage Management Tool part of the Demo Setup; worked scenarios are in [the consumption demo guide](../../guides/qb-consumption-demo-scenarios.md)<br><br>_The tab was seen on 264; loading and rating usage was not walked._|||
+|**Usage Product Guided Setup.** Setup has no page for it. See the Help article "Configure a Usage-Based Product with Guided Workflow"<br><br>_Not walked on 264._|This is the **Usage Product Guided Setup** enhancement: a guided wizard in place of a manual setup in many steps.|![placeholder][img-PLACEHOLDER-usage-guided-setup]|
 
 ---
 
@@ -520,11 +526,11 @@ Jean Claude manages billing processes to ensure accurate invoicing, revenue reco
 :::
 :::
 
-> **What's new in 262:** *(Verify against the 262 Help snapshot (`docs/salesforce/262/help/`) and the Summer '26 release notes Revenue Management Intelligence section. SME pass required.)*
+> **Skip on a default build:** the build does not set up Revenue Management Intelligence. The only standard report dashboards in the org are the partner ones.
 
 |**Click Path/Action**|**Talk Track**|**Screenshot**|
 |  ---  |  ---  |  ---  |
-|*(All 260 click-path content for RMI carries over. SME pass to verify dashboards and KPIs match 262 packaging.)*|||
+|*(No click path: set up Revenue Management Intelligence first.)*|||
 
 ---
 
@@ -540,16 +546,15 @@ Jean Claude manages billing processes to ensure accurate invoicing, revenue reco
 
 |**Click Path/Action**|**Talk Track**|**Screenshot**|
 |  ---  |  ---  |  ---  |
-|App Launcher → Contracts app|||
-|*(All 260 click-path content for Salesforce Contracts carries over. Add the 262-NEW use cases below.)*|||
-|**262 NEW: AI-Supported Bulk Contract Extraction.** Navigate to Contracts → Bulk Import → Upload Legacy Contract PDFs. Show the extraction job pulling metadata (parties, terms, renewal dates, line items) from a batch of PDFs.|This is the **AI-Supported Bulk Contract Extraction** feature new in 262 — protect margins and unlock historical data trapped in legacy contract PDFs. Particularly valuable for renewals where pre-Salesforce contracts need to be visible alongside current ones.|![placeholder][img-PLACEHOLDER-contracts-bulk-extraction]|
-|**262 NEW: Advanced Approvals for Contracts.** From a contract record, initiate Advanced Approvals. Walk through the multi-stakeholder serial workflow (Legal → Finance → CRO).|This is the **Advanced Approvals for Contracts** feature new in 262 — multi-stakeholder serial approval workflows on Contracts (now leveraging the unified Approvals framework).|![placeholder][img-PLACEHOLDER-contracts-advanced-approvals]|
+|App Launcher → **Salesforce Contracts** (navigation: Contracts, Document Clause Sets, Document Clauses)|||
+|**AI-Supported Bulk Contract Extraction.** Navigate to Contracts → Bulk Import → Upload Legacy Contract PDFs. Show the extraction job pulling metadata (parties, terms, renewal dates, line items) from a batch of PDFs.<br><br>_Not walked on 264._|This is the **AI-Supported Bulk Contract Extraction** feature: protect margins and unlock historical data trapped in legacy contract PDFs. Particularly valuable for renewals where pre-Salesforce contracts need to be visible alongside current ones.|![placeholder][img-PLACEHOLDER-contracts-bulk-extraction]|
+|**Advanced Approvals for Contracts.** From a contract record, initiate Advanced Approvals. Walk through the multi-stakeholder serial workflow (Legal → Finance → CRO).<br><br>_Not walked on 264._|This is the **Advanced Approvals for Contracts** feature: multi-stakeholder serial approval workflows on Contracts (now leveraging the unified Approvals framework).|![placeholder][img-PLACEHOLDER-contracts-advanced-approvals]|
 
 ---
 
 ## Image Marker Reference
 
-> All `[img-PLACEHOLDER-*]` markers are placeholder slugs. Real Slack file IDs are substituted at canvas-publish time. SME pass required to capture screenshots against the 262 demo org.
+> All `[img-PLACEHOLDER-*]` markers are placeholder slugs. Real Slack file IDs are substituted at canvas-publish time. SME pass required to capture screenshots against a 264 demo org.
 
 ```
 img-PLACEHOLDER-quantumbit-hero
@@ -683,17 +688,16 @@ img-PLACEHOLDER-contracts-advanced-approvals
 - Added AI-Supported Bulk Contract Extraction + Advanced Approvals for Contracts to Salesforce Contracts (which expanded materially in 262)
 - Annotated personas with 262-specific use cases (Shaun → Early Renewal; Beth → DRO/OMS Interop; Jeane Claude → Streaming/Batch/Refund)
 
-**262 deltas requiring SME pass before publishing:**
+**264 walk (2026-12-27):** every section above was walked on a default build except the billing portal setup, the rows marked "Not walked on 264" or "Skip on a default build", and the rows whose note says how far the walk went.
+
+**Still needs an SME pass before publishing:**
 - TFID identifier (pending 264 publication; the 262 placeholder is retired)
 - DOT files Drive folder URL (pending 264 deploy)
-- Setup UI screenshots (Salesforce Go was heavily updated in 262; capture against a live 264 org)
-- Known Bugs list (carry-over verification + populate net-new from `salesforce-release-notes-summer-26-2026-05-07.pdf` p. 720+)
-- Slack Approvals setup: steps now follow the 264 Help articles; live-org confirmation still pending
-- Product Discovery Constraint Rules toggle label (verify against a live 264 org)
-- DRO Templates Beta enablement (verify Beta is gated correctly in demo org)
-- DRO & OMS Interop Beta enablement (verify both apps available)
-- The 262 features whose tier is still unconfirmed (Approval Preview Enhancements, Responsive & Maximized Quoting UX, Increased Display Count of Attributes, Deep Clone Enhancements, Quote Extensibility Enhancements, Future-Dated/Backdated Amendments, RCB-cross-listed items)
-- Verbatim 260 sections marked "carry over — verify": Q-Rack 750 detail, Services Project, RMI dashboards, Standard Payments & Collections flow
+- Setup UI screenshots, captured against a live 264 org
+- Known Bugs list (new items from the 264 release notes)
+- Slack Approvals: the steps follow the 264 Help articles; no Slack workspace was connected
+- The rows marked "Not walked on 264" or walked only in part, above all payments and refunds, write-off, collections, usage, and the contract features
+- The click paths that are not written out here: the rest of the Q-Rack 750, the Services Project on its own, and usage
 
 **Image substitution:** All `[img-PLACEHOLDER-*]` markers must be replaced with real Slack file IDs at canvas-publish time. Recommended: capture screenshots against a 264 demo org built with the build harness (`python scripts/build_harness/harness.py run --scenario ent-default --keep-orgs`; the org lasts one day unless you raise `days`, see `docs/guides/build-harness.md`) with full feature flags, upload via Slack file upload API, substitute the markers via search-replace.
 

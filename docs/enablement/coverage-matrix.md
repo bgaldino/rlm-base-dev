@@ -14,7 +14,7 @@ Working document tracking what enablement artifacts exist across releases, what'
 | `258/` *(label only)* | 258 | Winter '26 | Exercise drafts (some incomplete, PDF) |
 | (none) | 260 | Spring '26 | Per-release drafts removed |
 | (none) | 262 | Summer '26 | **Prior GA reference** — Help snapshot (935 articles) landed; QB demo script drafted (moved to `264/`); per-area Hands-On extracts pending master sign-off |
-| `264/` | 264 | Winter '27 | **Current release cycle** — scaffold only. The 264 Help snapshot (1,703 articles) and feature index are populated from the Help corpus; authoring is blocked on tier verification; the Revenue release notes are captured (PR #480) and cross-referenced into it, with note-backed rows provisionally GA, Invoice Risk Scoring Pilot and three note-less New rows tier-unknown until confirmed at GA (feature freeze 2026-08-14; GA waves 2026-09-05 → 2026-10-10) |
+| `264/` | 264 | Winter '27 | **Current release cycle** — scaffold only. The 264 Help snapshot (1,875 articles) and feature index are populated from the Help corpus; authoring is blocked on tier verification; the Revenue release notes are captured (PR #480) and cross-referenced into it, with note-backed rows provisionally GA, Invoice Risk Scoring Pilot and three note-less New rows tier-unknown until confirmed at GA (feature freeze 2026-08-14; GA waves 2026-09-05 → 2026-10-10) |
 
 > *Label only* = the **`248/`–`258/`** values appear in carry-forward citations across the catalog as non-clickable identifiers for external PDFs that live outside git (see `docs/enablement/README.md` § *Directory map*). They are **not** directories in this checkout. `264/` exists as a real per-release directory.
 
@@ -48,7 +48,7 @@ In addition to the per-area Hands-On extracts tracked above, `docs/enablement/{v
 
 | File | Release | Status | Source |
 |---|---|---|---|
-| [`264/qb-demo-script.md`](264/qb-demo-script.md) | 264 | 🚧 Draft (relabeled from the 262 draft, 2026-10-29) | Generated 2026-05-24 via [`skills/qb-demo-script/SKILL.md`](../../skills/qb-demo-script/SKILL.md); pending SME pass for Setup-UI verification, Known-Bugs population, image capture, Slack canvas publish |
+| [`264/qb-demo-script.md`](264/qb-demo-script.md) | 264 | 🚧 Draft (relabeled from the 262 draft, 2026-10-29; walked on 264, 2026-12-27) | Generated 2026-05-24 via [`skills/qb-demo-script/SKILL.md`](../../skills/qb-demo-script/SKILL.md); pending SME pass for the rows not walked, Known-Bugs population, image capture, Slack canvas publish |
 
 ### Notes on draft state of 258 PDFs
 
