@@ -75,9 +75,9 @@ The example data used in exercises has changed across releases. This affects how
 | 256 (Su'25) | **"QuantumBit (SmartBytes company)"** | First clear use of QB |
 | 258 (W'26) | Generic Setup-driven instructions | Few specific data references |
 
-The current `rlm-base-dev` data plan (`datasets/sfdmu/qb/`) builds the **QuantumBit** catalog — 162 products across 28 PCM objects, with structured attributes, classifications, and bundles. This is the org shape that any new Winter '26 (or later) exercises should align to.
+The current `rlm-base-dev` data plan (`datasets/sfdmu/qb/`) builds the **QuantumBit** catalog — 314 products across 28 PCM objects, with structured attributes, classifications, and bundles. This is the org shape that any new Winter '26 (or later) exercises should align to.
 
-The older `scratch_data` plan still exists in the repo but is the legacy shape (Accounts like "Global Media", "Infinitech").
+The customer accounts (Infinitech, Global Media and seven more) come from the `scratch_data` plan, which the build loads when `sample_data` is on (the default).
 
 ---
 

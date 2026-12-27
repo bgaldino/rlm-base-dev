@@ -426,6 +426,9 @@ hydration id), or a DELETE of the `ContextAttributeMapping` row and then the gra
 POST (new ids). All three were read back on an active and an inactive version
 [Measured: 2026-12-24, 264, scratch].
 
+After a re-point, clear the mapping's cached runtime schema; until then a new context can still read the
+old field ([how](../../skills/context-service/references/runtime-and-persistence.md#clearing-the-runtime-schema-cache)).
+
 **Finding the id.** Do not list this object with SOQL: an unfiltered query, and one
 filtered on `ContextAttributeMappingId` or `Id`, returned no rows for rows that exist.
 Take the id from the child subquery on `ContextAttributeMapping`
@@ -448,7 +451,7 @@ Every row was measured on an active version [Measured: 2026-12-24, 264, scratch]
 | SObject REST `PATCH` of a tag's `Title` or a mapping's `Description` | BLOCKED | `RECORD_UPDATE_FAILED`. Deactivate first. |
 | SObject REST `PATCH sobjects/ContextNodeMapping/{id}` (`MappedContextDefinition`) | ALLOWED | Silent success. |
 | SObject REST `PATCH sobjects/ContextAttributeMapping/{id}` (`Description`) | ALLOWED | |
-| SObject REST `PATCH sobjects/ContextAttrHydrationDetail/{id}` (`QueryAttribute`) | ALLOWED | Re-points one binding. |
+| SObject REST `PATCH sobjects/ContextAttrHydrationDetail/{id}` (`QueryAttribute`) | ALLOWED | Re-points one binding; then [clear the runtime schema cache](../../skills/context-service/references/runtime-and-persistence.md#clearing-the-runtime-schema-cache). |
 | Connect `POST context-definitions/{id}/context-nodes`, `…/context-tags`, `…/context-mappings` | ALLOWED | INSERT of a new artifact. |
 | Connect `POST context-nodes/{id}/context-attributes` | ALLOWED | INSERT of a new artifact. |
 | Connect `POST context-mappings/{id}/context-node-mappings` (new shell) | ALLOWED | INSERT of a new artifact. |
@@ -506,7 +509,7 @@ Every error below was observed live against the mutation endpoints. `<field>` /
 | `RECORD_UPDATE_FAILED: "Cannot modify/delete an active context definition"` | Modify/delete of an existing artifact on an active version    | Deactivate first (see A2 shared lifecycle guard); reactivate after |
 | `MAX_LIMIT_EXCEEDED: "Version already exists for this Context Definition"` | Attempted to insert a second `ContextDefinitionVersion`         | The version is a 1:1 singleton — deactivate/reactivate bumps `VersionNumber` in place; do not create a second version |
 | A `context-node-mappings` PATCH returns 200 but a row it sent has no field binding | The row was sent without `hydrationDetails` [Measured: 2026-12-24, 264, scratch] | Re-send the row with its full `hydrationDetails`, or leave it out of the body |
-| `INVALID_INPUT: "The context mapping can only have one ContextSObjectHydrationInfo object…"` | A granular `context-attribute-mappings` PATCH sent hydration for a row already bound to an SObject field, whether a new field or the same one [Measured: 2026-12-24, 264, scratch] | Same field: leave `hydrationDetails` out. New field: SObject REST PATCH of the row's `ContextAttrHydrationDetail` (`QueryAttribute`) |
+| `INVALID_INPUT: "The context mapping can only have one ContextSObjectHydrationInfo object…"` | A granular `context-attribute-mappings` PATCH sent hydration for a row already bound to an SObject field, whether a new field or the same one [Measured: 2026-12-24, 264, scratch] | Same field: leave `hydrationDetails` out. New field: SObject REST PATCH of the row's `ContextAttrHydrationDetail` (`QueryAttribute`), then [clear the runtime schema cache](../../skills/context-service/references/runtime-and-persistence.md#clearing-the-runtime-schema-cache) |
 | `INVALID_INPUT: "Context Mapping … cannot have both SObject and Context hydration infos"` | Both kinds of hydration in one context mapping [Measured: 2026-12-24, 264, scratch] | Put them in separate context mappings |
 | `DATA_MAPPING_NOT_FOUND` on activation after a mapping edit | A `context-mappings` PATCH left out `isDefault` and cleared the default [Measured: 2026-12-24, 264, scratch] | PATCH the mapping with `isDefault` before activating |
 | PATCH returns `isSuccess: true` but siblings vanish | Recorded on 262 / v67.0 for the `context-node-mappings` PATCH; not reproduced on 264 [Measured: 2026-12-24, 264, scratch] | Re-emit every existing custom row with its hydration, or add a single binding with `mutate_context.py --add-mapping` (SObject REST POST pair, never touches siblings) |

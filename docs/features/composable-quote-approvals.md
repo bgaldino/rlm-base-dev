@@ -218,7 +218,9 @@ Run these checks before treating an approval-flow change as ready:
   those steps don't exist yet, so the task fails. Check whether your edit needs the context version
   deactivated: adding or re-pointing an attribute mapping does not, changing the context mapping
   itself (its default flag or description) does (the matrix in
-  `skills/context-service/references/authoring-and-lifecycle.md`). Reprice before testing.
+  `skills/context-service/references/authoring-and-lifecycle.md`). After re-pointing an attribute
+  mapping, clear its context mapping's [runtime schema cache](../../skills/context-service/references/runtime-and-persistence.md#clearing-the-runtime-schema-cache).
+  Reprice before testing.
 - Preview Approvals doesn't show steps whose entry conditions depend on the
   `QueryApprovalData` background step's subflow. The Help workaround, mock output values set
   in Flow Builder, edits the flow: do it only in a throwaway version that is never committed

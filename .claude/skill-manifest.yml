@@ -117,6 +117,7 @@ foundations:
         - rlm-business-apis
         - sfdmu-data-plans
         - skill-authoring
+        - troubleshooting
 
     - id: revenue-cloud-data-model
       path: skills/revenue-cloud-data-model/SKILL.md
@@ -208,7 +209,7 @@ foundations:
 
     - id: renewal-asset-creation
       path: skills/renewal-asset-creation/SKILL.md
-      version: "1.2.0"
+      version: "1.2.1"
       min_door: "workstation"
       full_doors: "build"
       purpose: "Create renewal-ready assets across the 4 expiry windows (reusing build_quote_to_asset.py) and layer Renewal/Upsell/Downsell lifecycle event history"
@@ -232,7 +233,7 @@ foundations:
 
     - id: rlm-business-apis
       path: skills/rlm-business-apis/SKILL.md
-      version: "2.1.2"
+      version: "2.1.3"
       min_door: "knowledge"
       full_doors: "workstation"
       org_needs: "none"
@@ -767,7 +768,7 @@ foundations:
 
     - id: decision-tables
       path: skills/decision-tables/SKILL.md
-      version: "2.1.2"
+      version: "2.1.3"
       min_door: "knowledge"
       full_doors: "build"
       purpose: "BRE Decision Table inspect/author/manage: the definition-vs-data model, Tooling setup objects, Metadata and Tooling definition writes, explicit lifecycle commands, async refresh, CSV data, and recipe-mapping trace"
@@ -1076,11 +1077,14 @@ foundations:
         - skills/troubleshooting/references/usage-and-billing-errors.md
         - skills/troubleshooting/references/environment-and-auth-errors.md
       related_skills:
+        - asset-lifecycle-changes
         - decision-tables
         - expression-sets
         - pricing-debug
         - pricing-procedures
+        - product-catalog-modeling
         - promotions
+        - ramped-quotes
         - toolchain
 
     - id: apex-security-hardening

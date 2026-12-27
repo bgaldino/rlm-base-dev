@@ -1,6 +1,7 @@
 # Milestone Billing for Services
 
 Moved from `SKILL.md`; text unchanged. Milestone billing, including what to decide when a source names no milestones.
+An `Mn` tag is a row in [measured-264.md](measured-264.md).
 
 ## Milestone billing for services
 
@@ -132,3 +133,11 @@ order product or quote line item [Help: `ind.billing_milestone_create`]; whether
 added line links to its billing schedule is part of the same open item. Until it is measured,
 record milestone billing for amendment-added services as an open decision in the plan.
 
+## Example: services billed in milestones, none named
+
+**"Services billed in milestones" with no milestones named.** Sell the service on a
+one-time selling model and place the line with `BillingFrequency` `MilestonePlan` and the
+milestone treatment in `BillingTreatmentId` [Measured: M5]. Leaving the treatment to the
+product's policy wasn't placed. Put the milestone names,
+types, offsets and shares in the plan as open decisions, and test the plan's milestones
+after order activation.

@@ -43,6 +43,7 @@ its package, org-access refuses every access line but `none`; the PR that moves 
 
 What this does not check, and a reviewer has to:
 
+- A skill's tool that is still under the top-level `scripts/`. The last line of the output says so.
 - The lint checks that the access word is present and consistent with the options and the metadata, not that it
   is true; whether a script that says "reads" really only reads is the reviewer's to find out.
 - Whether a script reads a file outside its skill, and where it writes its files. The reviewer checks both by
@@ -203,20 +204,21 @@ def listed_tools(scripts):
 
 
 def findings(root):
-    """(number of files, one line of text per finding)."""
+    """(number of files, number of skills they are in, one line of text per finding)."""
     helpers = {p.stem for p in (root / "scripts").glob("*.py")}
-    count, out = 0, []
+    count, skills, out = 0, 0, []
     for scripts in script_folders(root):
         own = [p for p in files_in(scripts) if p.suffix == ".py" and p.relative_to(scripts).parts[0] != SHARED]
         tools = [p for p in listed_tools(scripts) if p.exists()]  # a missing one is for sync_skill_copies.py
         trees = {p: parsed(p) for p in own + tools}
         imports = {p: set(imported(trees[p])) for p in own}
         count += len(trees)
+        skills += bool(trees)
         for path, tree in trees.items():
             rel = path.relative_to(root).as_posix()
             out += [f"{rel}: {rule}: {message}"
                     for rule, message in file_findings(path, tree, scripts.parent, own, helpers, imports)]
-    return count, out
+    return count, skills, out
 
 
 def main(argv, root=REPO):
@@ -224,13 +226,15 @@ def main(argv, root=REPO):
         print("usage: check_script_contract.py", file=sys.stderr)
         return 2
     try:
-        count, problems = findings(Path(root).resolve())
+        count, skills, problems = findings(Path(root).resolve())
     except (CopyError, OSError) as exc:
         print(f"check_script_contract: {exc}", file=sys.stderr)
         return 2
     for problem in problems:
         print(problem)
     print(f"check_script_contract: {count} file(s), {len(problems)} finding(s)")
+    print(f"Read: the scripts/ folders of {skills} skill(s). Not checked: tools under the top-level scripts/, "
+          "including those that belong to a skill.")
     return 1 if problems else 0
 
 

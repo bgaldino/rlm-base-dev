@@ -10,7 +10,7 @@ metadata:
   area: transactions
   title: "Renewal Asset Creation"
   router: "Create renewal-ready assets across the 4 expiry windows + layer lifecycle event history"
-  version: "1.2.0"
+  version: "1.2.1"
   writes_org: "true"
   min_door: "workstation"
   full_doors: "build"
@@ -19,7 +19,7 @@ metadata:
 # Renewal Asset Creation — expiry-bucket spread + lifecycle event history
 
 <!-- BEGIN GENERATED: needs -->
-**Needs:** To read and plan: the `sf` CLI or Python, and the repository files a step names (plugin or clone). To run every step: a full clone with the build toolchain (the `toolchain` skill). Paths outside this folder: <https://github.com/bgaldino/rlm-base-dev/tree/main/> (the current release line).
+**Needs:** To read and plan: the `sf` CLI or Python, and the repository files a step names (plugin or clone). To run every step: a full clone with the build toolchain (the `toolchain` skill). Other paths: from the plugin's or clone's root, else <https://github.com/bgaldino/rlm-base-dev/tree/main/>.
 <!-- END GENERATED: needs -->
 
 Use this skill to produce renewal-ready Revenue Cloud **Assets** the realistic
@@ -48,24 +48,20 @@ File-level reference and provenance: `scripts/renewal_assets/README.md`.
    per asset.
 3. **Accounts must pre-exist.** The builder resolves accounts by name and does not
    create them. Reset an account (no existing asset for the SKU) or rely on the
-   per-run `--allow-existing-asset` the driver passes so a repeat SKU on the same
-   account still waits for a genuinely NEW asset id.
+   per-run `--allow-existing-asset` the driver passes, so a repeat SKU on the
+   account still waits for a NEW asset id.
 4. **Renewal term products skip usage verification.** `build_quote_to_asset.py`
-   asserts usage buckets (it was built for usage anchors); the driver passes
-   `--skip-usage-verify` by default so a plain term product isn't failed for
-   carrying none. Pass `--verify-usage` for usage-anchor SKUs (QB-DB etc.).
+   asserts usage buckets; the driver passes `--skip-usage-verify` by default, so a
+   plain term product isn't failed for carrying none. Pass `--verify-usage` for usage-anchor SKUs (QB-DB etc.).
 5. **Augment is additive, pristine-only, and read-your-work.**
    `augment_asset_lifecycle.apex` layers events onto EXISTING assets, reusing each
    asset's real PBE/PSM/`PeriodBoundary` and its **booked, post-discount** per-unit
-   amount + MRR from the Initial-Sale *state period*, never the list `UnitPrice`
-   (pre-discount and per-term). It **only** touches *pristine* assets — exactly one Initial-Sale action
-   and one state period; any asset that already carries lifecycle history is skipped
-   (logged), never modified. A second run is therefore a **no-op**: run
-   `reset_augment.apex` (scoped to `ASSET_IDS`) first to rebuild. Smoke on one `ASSET_IDS`, verify, then scale
-   by `ACCOUNT_NAME_LIKE`.
-   `DELTAS` are **absolute** unit changes (not a fraction of base qty) — tune them to
-   your qty. `reset_augment.apex` deletes **only** records carrying augment's provenance marker
-   `RLM_AUGMENT_LIFECYCLE`, never by the generic `Type='Change'`, and refuses entirely an
+   MRR from the Initial-Sale *state period*, never the list `UnitPrice`
+   (pre-discount and per-term). It **only** touches *pristine* assets (exactly one Initial-Sale action
+   and one state period) and skips any other, so a second run is a **no-op**: to rebuild, run
+   `reset_augment.apex` (with `ASSET_IDS`) first. Try one asset first, then scale by `ACCOUNT_NAME_LIKE`.
+   `DELTAS` are **absolute** unit changes, not a fraction of base qty. `reset_augment.apex` deletes **only** records carrying augment's provenance marker
+   `RLM_AUGMENT_LIFECYCLE`, and refuses entirely an
    asset that gained real renewal/amendment history *after* augment. Before you change either script, or
    when one skips or refuses an asset, read [augment-and-reset.md](references/augment-and-reset.md).
 6. **An asset's renewal term is not the quote line's `SubscriptionTerm`.** At
@@ -128,7 +124,7 @@ File-level reference and provenance: `scripts/renewal_assets/README.md`.
 | Give existing assets a realistic Renewal/Upsell/Downsell lifecycle timeline | Yes — the augment Apex |
 | One renewable termed asset to exercise a reprice/price-revision path | Yes (or `build_quote_to_asset.py` directly for a single account) |
 | A usage-rating demo (assets with usage wallets/buckets) | No → `build_quote_to_asset.py` directly (it verifies usage buckets by default — `--verify-usage` is a `build_renewal_buckets.py` flag, not one this script takes); see `usage-consumption/SKILL.md` |
-| Seed transaction/invoice demo data (stops before assets) | No → `txn-data-harness/SKILL.md` |
+| Bulk quotes, orders, invoices; no backdated assets | No → `txn-data-harness/SKILL.md` |
 | Prep a DF Hands-On workshop clone | No → `df-workshop-setup/SKILL.md` |
 | Renew, amend or cancel the assets once they exist (credits, Opportunity linking, stacked renewals) | No → `asset-lifecycle-changes` → `cancel-swap-and-linking.md`; timing: `lifecycle-recipes.md` |
 
@@ -246,16 +242,16 @@ The queries above are the read-back; the driver's own per-asset log is not. Run 
 - **Bucket build (quote, order, activation):** the builder polls `Quote.CalculationStatus`, then
   `Order.CalculationStatus`, then activates the order; wait for its final summary, then read the Asset
   queries. Record `SELECT COUNT() FROM Asset WHERE Account.Name = '<Account>'` before the run: the build
-  appends, so after it the count must be before plus `4 x --per-bucket` split across the accounts (a
+  appends, so the new count must be the old plus `4 x --per-bucket` split across accounts (a
   smaller delta is a failed asset, a larger one a leftover or a second build; the bucket driver passes `--allow-existing-asset` on every run, so this count is
   the only duplicate check). Each asset's
   `LifecycleEndDate` must fall in the window the dry run printed, and `Product2.StockKeepingUnit` must be the planned SKU.
-  Read `SELECT AssetId, StartDate, EndDate, Mrr, Amount FROM AssetStatePeriod WHERE AssetId IN (<asset Ids>) ORDER BY AssetId, StartDate`
+  Read `SELECT AssetId, StartDate, EndDate, Mrr FROM AssetStatePeriod WHERE AssetId IN (<asset Ids>) ORDER BY AssetId, StartDate`
   (the first period per asset is the Initial Sale) and match it to the Asset by `AssetId`: `CurrentMrr` must
   equal that period's `Mrr` (monthly: a `Term Annual` price of 12000 gives 1000), i.e. the quote line's
   net total over the term in months, within half a unit of the currency's precision where the division
-  leaves a remainder; `Amount` must
-  equal the line net total. A quote or order left Draft by a failed asset is
+  leaves a remainder. The period's `Amount` stays 0; compare the line net total with
+  `SELECT AssetId, Amount FROM AssetAction WHERE CategoryEnum = 'Initial Sale' AND AssetId IN (<asset Ids>)` [Measured: 2026-12-27, 264, default scratch build]. A quote or order left Draft by a failed asset is
   also a write: `SELECT Id, Status FROM Order WHERE Status = 'Draft' AND Account.Name = '<Account>'`.
 - **Augment and reset:** synchronous Apex; the `AssetAction` and `AssetStatePeriod` group-by queries
   above are the check. Expected `periods` is the same for every asset (default 7: Initial Sale plus 6);
@@ -263,7 +259,7 @@ The queries above are the read-back; the driver's own per-asset log is not. Run 
   reset, group by asset (`SELECT AssetId, CategoryEnum, COUNT(Id) FROM AssetAction WHERE Asset.Account.Name LIKE '<Account>%' GROUP BY AssetId, CategoryEnum`)
   and expect each asset back to one Initial Sale action and one state period whose `EndDate` equals
   `Asset.LifecycleEndDate`, with `Asset.CurrentQuantity`, `CurrentAmount` and `CurrentMrr` equal to that period's
-  values (0 when it is not current now). Augment is
+  values (0 if not current; [detail](../asset-lifecycle-changes/references/verification.md)). Augment is
   additive, so compare against counts taken before the run.
 
 Before the PR: `python -m py_compile scripts/renewal_assets/*.py`, run

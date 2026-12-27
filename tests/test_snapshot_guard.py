@@ -17,13 +17,13 @@ import sys
 import tempfile
 from pathlib import Path
 
-sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.realpath(__file__))))
 
 from scripts.doc_snapshot import guard  # noqa: E402
 from scripts.doc_snapshot.dev_guide import DevGuideSnapshot  # noqa: E402
 from scripts.doc_snapshot.help_portal import HelpSnapshot  # noqa: E402
 
-FIX = Path(__file__).parent / "fixtures" / "doc_snapshot_guard"
+FIX = Path(__file__).resolve().parent / "fixtures" / "doc_snapshot_guard"
 
 
 from _harness import Harness  # noqa: E402  (tests/ is on sys.path when run directly)

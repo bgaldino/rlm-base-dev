@@ -59,17 +59,17 @@ Source: `datasets/sfdmu/qb/en-US/qb-pcm/ProductCategory.csv`
 
 Source: `datasets/sfdmu/qb/en-US/qb-pcm/ProductClassification.csv`
 
-### Products (162 total)
+### Products (314 total)
 
 **By the numbers:**
-- 162 commercial products
+- 314 products, 151 of them `PROD-*` (the OmniRack rack and its parts, all but one)
 - 17 Product Attribute Definitions linked to products
 - 39 Attribute Definitions in total (39 attributes across the 18 classifications)
 - 87 Attribute Picklist Values
 
-Source: `datasets/sfdmu/qb/en-US/qb-pcm/Product2.csv` (162 rows)
+Source: `datasets/sfdmu/qb/en-US/qb-pcm/Product2.csv` (314 rows)
 
-### Top-Level Bundles (5)
+### Main Bundles (6)
 
 | SKU | Name | Description |
 |---|---|---|
@@ -77,23 +77,24 @@ Source: `datasets/sfdmu/qb/en-US/qb-pcm/Product2.csv` (162 rows)
 | `QB-BDL-R750` | PowerSwerve R750 Rack Server | Server bundle (CPU + Memory + HDD + NIC) |
 | `QB-QRack-750` | QuantumBit Q-Rack 750 | Server bundle with **nested component groups** (Computing, PCIe, Storage, Cooling — multi-level hierarchy) |
 | `QB-BDL-STND` | QuantumBit Starter | Entry-tier bundle (Maintenance + Training) |
-| `QB-BDL-SRVC` | QuantumBit Services Project | Professional services bundle (Engineering Resources + PM + Solution Architecture) |
+| `QB-BDL-SRVC` | QuantumBit Services Project | Professional services bundle (Engineering Resources + PM + Solution Architecture); also a component of `QB-COMPLETE` |
+| `PROD-455868158` | QuantumBit - OmniRack DC42 Series | Multi-level rack bundle |
 
-### Component Groups (27 total)
+### Component Groups (109 total)
 
-Distributed across the 5 bundles. Includes both flat groupings and nested hierarchies:
+The 109 groups are on 87 bundles; the five listed here have 27 of them, and the rest are in the OmniRack hierarchy. Includes both flat groupings and nested hierarchies:
 
-- **QB-COMPLETE** uses 7 groups: Software, Training, Add-Ons, Services, Maintenance & Support (+ a Usage component group `QB-PCG-USAGE` with min/max=1 enforcing exactly one usage selection)
+- **QB-COMPLETE** uses 6 groups: Software, Training, Add-Ons, Services, Maintenance & Support, and Consumption (`QB-PCG-USAGE`, with min/max=1 enforcing exactly one usage selection)
 - **QB-BDL-R750** uses 4 flat groups: Processor, Memory Capacity, Hard Drive, Network Adapter (each min/max=1)
-- **QB-QRack-750** uses **nested groups** — Computing (with sub-groups Cooling, GPUs); Storage (with sub-group Hard Drives); PCIe (with sub-groups GPUs, I/O, Networking); plus Memory, Power Supply
+- **QB-QRack-750** uses **nested groups** — Computing (with sub-groups Cooling, Processor); Storage (with sub-groups Hard Drives, Solid State Drives); PCIe (with sub-groups GPUs, I/O, Networking); plus Memory, Power Supply
 - **QB-BDL-STND** uses 2 groups: Maintenance, Training (each min/max=1)
 - **QB-BDL-SRVC** uses 3 groups: Engineering Resources, Project Management, Solution Architecture
 
-Source: `datasets/sfdmu/qb/en-US/qb-pcm/ProductComponentGroup.csv` (27 rows)
+Source: `datasets/sfdmu/qb/en-US/qb-pcm/ProductComponentGroup.csv` (109 rows)
 
 ### Bundle-to-Component Relationships
 
-84 ProductRelatedComponent rows define which child products attach to which bundle in which component group. Source: `datasets/sfdmu/qb/en-US/qb-pcm/ProductRelatedComponent.csv`
+234 ProductRelatedComponent rows define which child products attach to which bundle in which component group. Source: `datasets/sfdmu/qb/en-US/qb-pcm/ProductRelatedComponent.csv`
 
 ---
 
@@ -114,7 +115,7 @@ Source: `datasets/sfdmu/qb/en-US/qb-pcm/ProductComponentGroup.csv` (27 rows)
 | Evergreen - Quarterly | Evergreen | 1 Quarterly |
 | Evergreen - Semi-Annual | Evergreen | 1 Semi-Annual |
 
-115 ProductSellingModelOption rows bind products to their applicable selling models.
+268 ProductSellingModelOption rows bind products to their applicable selling models.
 
 Source: `datasets/sfdmu/qb/en-US/qb-pcm/ProductSellingModel.csv` + `ProductSellingModelOption.csv`
 
@@ -126,14 +127,14 @@ Source: `datasets/sfdmu/qb/en-US/qb-pcm/ProductSellingModel.csv` + `ProductSelli
 |---|---|---|
 | `Pricebook2` | 1 (Standard Price Book) | USD-currency |
 | `PriceAdjustmentSchedule` | 3 (Standard Attribute / Bundle / Volume schedules) | All USD |
-| `PriceAdjustmentTier` | 3 | Range-type tiers |
-| `PricebookEntry` | 114 | Products + selling-model variants |
+| `PriceAdjustmentTier` | 21 | Range-type tiers; 3 in each of 7 currencies |
+| `PricebookEntry` | 1,869 | Products + selling-model variants; 267 in each of 7 currencies |
 | `AttributeBasedAdjRule` | 4 | |
 | `AttributeAdjustmentCondition` | 4 | |
-| `AttributeBasedAdjustment` | 4 | |
-| `BundleBasedAdjustment` | 2 | |
-| `PricebookEntryDerivedPrice` | 2 | Derived pricing relationships |
-| `CostBook` / `CostBookEntry` | 0 (excluded) | Not provisioned by default |
+| `AttributeBasedAdjustment` | 28 | 4 in each of 7 currencies |
+| `BundleBasedAdjustment` | 14 | 2 in each of 7 currencies |
+| `PricebookEntryDerivedPrice` | 0 | None shipped; Software Maintenance has a fixed price |
+| `CostBook` / `CostBookEntry` | 1 / 623 | Linked to the Standard Price Book |
 
 Source: `datasets/sfdmu/qb/en-US/qb-pricing/`
 
@@ -143,10 +144,10 @@ The standing pricing data wires each Salesforce Pricing **adjustment type** to s
 
 | Pricing Feature | Records | Wired to | Behavior |
 |---|---|---|---|
-| **Bundle-Based Adjustment** | 2 | `QB-API` (Term Annual) inside `QB-COMPLETE` | 5% Percentage discount when QB-API is sold as part of QB-COMPLETE root bundle |
-| **Attribute-Based Adjustment** | 4 | `QB-API` with `ATTR-QB-API` environment attribute (Term Annual) | Override-type prices: **Flex = $10,000 · Pre-Prod = $12,000 · Prod = $15,000 · Gov = $8,500** |
-| **Volume Adjustment (PriceAdjustmentTier)** | 3 | `QB-MSG-STRT` (Additional Messages QB Starter, Term Annual) | Tiered Percentage discount: **5–10 units → 10% off · 11–15 → 15% off · 16+ → 25% off** |
-| **Derived Pricing** | 2 (PricebookEntryDerivedPrice) | Configured for sub-bundle relationships | Products derive prices from contributing products in the bundle |
+| **Bundle-Based Adjustment** | 14 (2 per currency) | `QB-API` (Term Annual) inside `QB-COMPLETE` | 5% Percentage discount when QB-API is sold as part of QB-COMPLETE root bundle |
+| **Attribute-Based Adjustment** | 28 (4 per currency) | `QB-API` with `ATTR-QB-API` environment attribute (Term Annual) | Override-type prices (USD): **Flex = $10,000 · Pre-Prod = $12,000 · Prod = $15,000 · Gov = $8,500** |
+| **Volume Adjustment (PriceAdjustmentTier)** | 21 (3 per currency) | `QB-MSG-STRT` (Additional Messages QB Starter, Term Annual) | Tiered Percentage discount: **5–10 units → 10% off · 11–15 → 15% off · 16+ → 25% off** |
+| **Derived Pricing** | 0 | Nothing: the data ships no derived price | A walkthrough has to configure one (see `datasets/sfdmu/qb/en-US/qb-pricing/README.md` first) |
 
 **For workshop authoring:** when demonstrating Salesforce Pricing features, anchor walkthroughs on these specific products.
 
@@ -201,7 +202,7 @@ Source: `datasets/sfdmu/qb/en-US/qb-tax/LegalEntity.csv` (qb-tax creates the leg
 
 ## 6. Usage Management
 
-### Usage Resources (4)
+### Usage Resources (5, plus 2 token variants)
 
 | Code | Name | UoM Class | Billing Policy |
 |---|---|---|---|
@@ -209,6 +210,7 @@ Source: `datasets/sfdmu/qb/en-US/qb-tax/LegalEntity.csv` (qb-tax creates the leg
 | `UR-CPUTIME` | Compute Time | TIME (minutes) | monthlytotal |
 | `UR-DATASTORAGE` | Data Storage | DATAVOL (TB) | monthlypeak |
 | `UR-DATAXFR` | Data Throughput | DATAVOL (GB) | monthlytotal |
+| `UR-USD` | USD Resource (monetary commitment) | CURRENCY (USD) | — |
 
 **Plus a sub-resource:** `UR-DATASTORAGE-TKN` and `UR-CPUTIME-TKN` (token-rated variants tied to `QB-TOKEN`)
 
@@ -240,13 +242,13 @@ awk -F, 'NR>1 && $0 ~ /QB-PCG-USAGE/' datasets/sfdmu/qb/en-US/qb-pcm/ProductRela
 
 | Object | Records |
 |---|---|
-| `UnitOfMeasure` | 12 |
+| `UnitOfMeasure` | 18 |
 | `UnitOfMeasureClass` | 5 (Token, TIME, DATAVOL, etc.) |
-| `UsageResourceBillingPolicy` | 3 (monthlytotal, monthlypeak, etc.) |
+| `UsageResourceBillingPolicy` | 5 (monthlytotal, monthlypeak, etc.) |
 | `UsageGrantRenewalPolicy` | 1 |
 | `UsageGrantRolloverPolicy` | 1 |
 | `UsageOveragePolicy` | 2 |
-| `UsageCommitmentPolicy` | 1 |
+| `UsageCommitmentPolicy` | 2 |
 
 Source: `datasets/sfdmu/qb/en-US/qb-rating/` (policies and grants on each PUR: `qb-rating-entitlements/`)
 
@@ -310,10 +312,10 @@ Source: `datasets/constraints/qb/QuantumBitBundle/` (active) + `datasets/constra
 
 | Tier | Discount Rate | Min Deal Size | Deal Expiration Days | Description |
 |---|---|---|---|---|
-| **Platinum** | 6% | — | — | Top tier — white-glove treatment, marketing reimbursement, concierge support |
-| **Gold** | 15% | $20,000 | 60 | Higher caps, advanced warranty, partner marketplace, lead sharing |
-| **Silver** | — | — | — | Better marketing/co-op rates, support tools |
-| **Bronze** | — | — | — | Entry tier — basic deal registration + sales support |
+| **Platinum** | 15% | — | — | Top tier — white-glove treatment, marketing reimbursement, concierge support |
+| **Gold** | 10% | $20,000 | 60 | Higher caps, advanced warranty, partner marketplace, lead sharing |
+| **Silver** | 5% | — | — | Better marketing/co-op rates, support tools |
+| **Bronze** | 2% | — | — | Entry tier — basic deal registration + sales support |
 
 Source: `datasets/sfdmu/qb/en-US/qb-prm/`
 
@@ -340,7 +342,7 @@ Source: `datasets/sfdmu/qb/en-US/qb-tax/`
 |---|---|
 | Legal Entities | 7 (US, Canada, EU, UK, AU, CH, JP; read from qb-tax) |
 | Billing Treatments | 15 (Advance + Arrears per LE, plus Milestone) |
-| Billing Policies | 2 (Advance, Arrears) |
+| Billing Policies | 3 (Advance, Arrears, Milestone - Software) |
 | Payment Terms | Default Payment Term, Net 45 |
 | Billing Treatment Items | per-treatment line items |
 | Payment Retry Rules | provisioned |
@@ -351,18 +353,17 @@ Source: `datasets/sfdmu/qb/en-US/qb-billing/`
 
 ## 11. Dynamic Revenue Orchestration (DRO)
 
-`qb-dro` provisions a single-pass plan with 14 design-time DRO objects:
+`qb-dro` is a single-pass plan. It loads rows for these 9 design-time DRO objects:
 
 - FulfillmentStepDefinitionGroups
 - FulfillmentStepDefinitions (with dynamic user resolution)
 - FulfillmentStepDependencyDefs
 - ProductFulfillmentDecompRules
-- ProductDecompEnrichmentRules
 - ProductFulfillmentScenarios
 - FulfillmentFalloutRules + FulfillmentStepJeopardyRules
-- FulfillmentTaskAssignmentRules
 - FulfillmentWorkspaces + WorkspaceItems
-- ValueTransform Groups + ValueTransforms
+
+The plan also names task assignment rules, value transforms and their groups, but ships no rows for them.
 
 > **Known build-side bug:** 260 has a known issue where `ExecuteOnRuleId` is not generated on `INSERT` of `ProductFulfillmentDecompRule` / `ProductFulfillmentScenario` / `FulfillmentStepDefinition` / `FulfillmentTaskAssignmentRule`. The `update_product_fulfillment_decomp_rules` Apex task is run as Step 5 of `prepare_dro` to trigger ruleset generation by editing-and-resaving each PFDR record. (Confirmed in #rlm-office-hours.)
 
@@ -373,8 +374,7 @@ Source: `datasets/sfdmu/qb/en-US/qb-dro/`
 ## 12. Approvals
 
 `qb-approvals` provisions:
-- `ApprovalAlertContentDef` records
-- `EmailTemplate` records (for approval notifications)
+- `ApprovalAlertContentDef` records, which point at the `RLM*` email templates already in the org (the plan reads those and does not load them)
 
 Source: `datasets/sfdmu/qb/en-US/qb-approvals/`
 
@@ -407,8 +407,8 @@ Source: `datasets/sfdmu/qb/en-US/qb-clm/`
 
 | Object | Records |
 |---|---|
-| Account | **Infinitech** (San Francisco, US, Technology) · **Global Media / GBM** (Toronto, Canada, Media) |
-| Contact | Seth Wilson @ Infinitech · Geoff Minor + Carole White @ Global Media |
+| Account (9) | **Infinitech** (San Francisco, US, Technology) · **Global Media / GBM** (Toronto, Canada, Media) · seven more, not used by the workshop |
+| Contact (17) | Seth Wilson @ Infinitech · Geoff Minor + Carole White @ Global Media · contacts of the other accounts |
 | BillingAccount | **Infinitech Billing Account** (USD, Default Payment Term, DefaultInvoiceTemplate, Bill-To: Seth Wilson) |
 
 **Workshop role assignments:**
@@ -453,9 +453,9 @@ The QB org is rich and well-constructed for workshops. With customers in `scratc
 - ✅ Multi-Legal-Entity (7 LEs covering NA + EU + UK + AU + CH + JP with Advance + Arrears Billing Treatments per LE)
 - ✅ Two CML constraint models active: QuantumBitBundle + Server2 with full Port/Type semantics 
 - ✅ Component groups with min/max quantity enforcement (QB-COMPLETE Usage = exactly 1, QB-BDL-R750 components each = exactly 1)
-- ✅ Nested component groups (QB-QRack-750: Computing → Cooling, Storage → Hard Drives, PCIe → GPUs / I/O / Networking)
-- ✅ Pricing-feature wiring on QB-COMPLETE — Bundle (QB-API 5%), Attribute (QB-API environment override), Volume (QB-MSG-STRT tiered), Derived (2 entries)
-- ✅ All 9 SellingModel records (One-Time + 4 Term-Defined frequencies + 4 Evergreen frequencies)
+- ✅ Nested component groups (QB-QRack-750: Computing → Cooling / Processor, Storage → Hard Drives / Solid State Drives, PCIe → GPUs / I/O / Networking)
+- ✅ Pricing-feature wiring on QB-COMPLETE — Bundle (QB-API 5%), Attribute (QB-API environment override), Volume (QB-MSG-STRT tiered)
+- ✅ All 10 SellingModel records (One-Time + 5 Term-Defined frequencies + 4 Evergreen frequencies)
 - ✅ All 10 usage-product variants (multi-resource, token, monetary, quantity, commitment flat/each/tiered/bounded, target-bound packs)
 - ✅ DRO fulfillment scenarios for QB products
 - ✅ Tax engine + treatments per LE
@@ -468,7 +468,6 @@ The QB org is rich and well-constructed for workshops. With customers in `scratc
 | **Multi-LE BillingAccounts on the same customer** | Currently Infinitech has 1 BillingAccount (US LE). Multi-region demos need per-LE BillingAccounts on the same Account. | Optional: extend `scratch_data/BillingAccount.csv` with additional per-LE BillingAccount records for Infinitech (e.g., Canada LE for a Toronto branch, UK LE for a London branch). |
 | **Pre-built starter Opportunity / Quote for Infinitech** | Master exercises need a starting Quote to demonstrate downstream features (approvals, DRO, billing) without forcing every workshop attendee to manually configure a long quote first. | Optional: add a small `qb-opportunities` plan with 1–2 sample Opportunity + Quote records that exercise bundle config + ramp + multi-product-mix. |
 | **Sample contracts for CLM exercises** | Existing `qb-clm` is design-time templates; no actual customer contracts to amend. | Optional: add 1–2 sample Contract records linked to Infinitech. |
-| **Non-USD PricebookEntries** | Multi-currency is provisioned, but PricebookEntries are USD-only. | Optional: per-currency PriceBookEntry overlays for sample bundles (e.g., GBP variants for UK-LE walkthroughs). |
 | **Pre-built Price Propagation rules** | Price Propagation feature requires nested groups (✅ in QB-QRack-750) and a configured propagation table (no pre-built). | **Treat as a feature** — workshop attendees configure the propagation table during the Price Propagation walkthrough, exercising the Spring '26 Pricing Propagation Preview design-time tooling. |
 
 > None of these are blocking. The workshop scenario below is fully runnable against the current QB data shape.
@@ -490,13 +489,13 @@ The QB org is rich and well-constructed for workshops. With customers in `scratc
 > - **QB-QRack-750** server racks for hardware deployment, with the **Server2 CML** enforcing valid CPU + Memory + Cooling + Power + Networking + Storage combinations across nested component groups
 > - **Term Annual** selling model for software subscriptions; **One-Time** for hardware
 > - Optional: secondary customer footprint via **Global Media** (Toronto, Canada LE) for multi-account demos
-> - Optional: deal flowed through **Robot Resellers** (Reseller Program: Platinum tier with 6% discount) for PRM walkthroughs
+> - Optional: deal flowed through **Robot Resellers** (Reseller Program: Silver tier with 5% discount) for PRM walkthroughs
 >
 > Per-office multi-LE billing as needed: US LE for HQ, Canada LE for Global Media demos, EU/UK LE for international expansion examples.
 
 This scenario:
 
-- **Threads through every master exercise** — PCM (catalog setup), Pricing (all four feature types live in QB-COMPLETE), Configurator (CML for both software + hardware bundles), Transaction Mgmt (multi-product quote with ramps + approvals), Approvals (high-value tiered approval), DRO (multi-bundle fulfillment), Usage (the QB-COMPLETE usage component group), Invoice/Billing (Infinitech BillingAccount → Default Payment Term → invoices), Context Service (the data layer powering all of this)
+- **Threads through every master exercise** — PCM (catalog setup), Pricing (bundle, attribute and volume pricing live in QB-COMPLETE; derived pricing has to be configured), Configurator (CML for both software + hardware bundles), Transaction Mgmt (multi-product quote with ramps + approvals), Approvals (high-value tiered approval), DRO (multi-bundle fulfillment), Usage (the QB-COMPLETE usage component group), Invoice/Billing (Infinitech BillingAccount → Default Payment Term → invoices), Context Service (the data layer powering all of this)
 - **Uses every major QB capability already provisioned**
 - **Requires zero data plan additions** to run end-to-end (the optional gaps above improve fidelity but aren't blocking)
 - **Multi-LE demonstrable** via Global Media (Canada) as a secondary customer, or by adding per-LE BillingAccounts on Infinitech as a small `scratch_data` enhancement

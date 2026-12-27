@@ -95,10 +95,12 @@ for (String name : CLASS_BY_RULE.keySet()) {
     for (GeneralLedgerAcctAsgntRule rule : found) {
         List<BillingBatchFilterCriteria> rows = rowsByRule.containsKey(rule.Id)
             ? rowsByRule.get(rule.Id) : new List<BillingBatchFilterCriteria>();
+        // Apex == ignores case, and so does the platform when it compares a line with Value. It does not for the
+        // field name: a row that spells it in another case fails at posting, so that part is compared exactly.
         Boolean rowIsRight = rows.size() == 1
             && rows[0].ObjectName == rule.TransactionType
             && rows[0].ColumnEnum == 'TransactionJournalingCustomField'
-            && rows[0].CustomCriteriaFieldName == FIELD_NAME
+            && FIELD_NAME.equals(rows[0].CustomCriteriaFieldName)
             && rows[0].Operation == 'Equals'
             && rows[0].Value == CLASS_BY_RULE.get(name);
         if (!rows.isEmpty() && !rowIsRight) {

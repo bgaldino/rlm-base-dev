@@ -17,7 +17,7 @@ metadata:
 # Apex Security Hardening — USER_MODE / CRUD-FLS + Permission-Set Self-Sufficiency
 
 <!-- BEGIN GENERATED: needs -->
-**Needs:** To read and plan: these skill files. To run every step: the `sf` CLI or Python, and the repository files a step names (plugin or clone). Paths outside this folder: <https://github.com/bgaldino/rlm-base-dev/tree/main/> (the current release line).
+**Needs:** To read and plan: these skill files. To run every step: the `sf` CLI or Python, and the repository files a step names (plugin or clone). Other paths: from the plugin's or clone's root (`<skill_dir>/../..` in commands), else <https://github.com/bgaldino/rlm-base-dev/tree/main/>.
 <!-- END GENERATED: needs -->
 
 > Canonical workflow for making Apex (and the permission set that backs it)
@@ -196,11 +196,11 @@ through the Tooling API, runs it with `sf apex run test --synchronous`, prints t
 as JSON and deletes the class (`--keep-class` leaves it).
 
 ```bash
-python scripts/run_as_probe.py --target-org <sf_alias> --username <user> \
+python "<skill_dir>/../../scripts/run_as_probe.py" --target-org <sf_alias> --username <user> \
     --query "SELECT Id FROM Contract"                       # rows visible to the user
-python scripts/run_as_probe.py --target-org <sf_alias> --username <user> \
+python "<skill_dir>/../../scripts/run_as_probe.py" --target-org <sf_alias> --username <user> \
     --query "SELECT Id FROM Contract WHERE Status = 'Draft'" --dml update   # or --dml delete
-python scripts/run_as_probe.py --target-org <sf_alias> --username <user> \
+python "<skill_dir>/../../scripts/run_as_probe.py" --target-org <sf_alias> --username <user> \
     --insert Contract --set AccountId=<id> --set Status=Draft --set StartDate=2026-12-01
 ```
 
@@ -222,7 +222,7 @@ python scripts/run_as_probe.py --target-org <sf_alias> --username <user> \
   1, `systemModeRows` 2) and a System Administrator saw 2; before the rule existed the
   test user saw 2 [Measured: 2026-11-30, 264 scratch org]. Rule detail:
   `salesforce-contracts/references/sharing-and-access.md`.
-- Offline test: `python tests/test_run_as_probe.py` (generated Apex and the `sf` commands).
+- Offline test: `python "<skill_dir>/../../tests/test_run_as_probe.py"` (generated Apex and the `sf` commands).
 
 ## The gotchas table (hard-won)
 

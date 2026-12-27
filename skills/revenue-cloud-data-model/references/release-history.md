@@ -76,7 +76,7 @@ only `Name`, `RatingDelayDuration` and `RatingPeriod`. Full diff at
 ⚠ **The second-org cross-validation is not a committed artifact.** The 2026-08-15 capture was dual-sourced, and its second extraction was not stored, so the repo does not carry two 2 MB snapshots per release. The committed 2026-11-29 capture is a single build with no second-org check. To cross-validate it, extract the ERD's own object list from a second org of the same release and diff:
 
 ```bash
-python scripts/erd/schema_diff/extract_schema.py --org <second-alias> \
+python "<skill_dir>/../../scripts/erd/schema_diff/extract_schema.py" --org <second-alias> \
     --output /tmp/crossval.json
 ```
 
@@ -101,3 +101,9 @@ reduce the ERD-side count.
 Internal-only (not committed; intentionally git-ignored):
 - `.agents/artifacts/topics/orphan-fields/orphan-field-ownership.json` — per-entity ownership classification for 127 verified entities (used by the `orphan_batch_helper.py` workflow; not required to audit any claim in this skill).
 - `docs/erds/orphan-candidates-after-batch*.md` — per-batch orphan classification reports produced by the cleanup workflow. The final outcome of the cleanup is already baked into `erd-data.json` and `validation-report.md`; the intermediate batch reports are local artifacts only.
+
+## The per-domain counts
+
+`python "<skill_dir>/../../tests/test_erd_doc_counts.py"` enforces the Domain Overview counts in `SKILL.md`, with the
+rule for making them, and the count in every `references/domains/*.md`. These numbers had drifted to describe
+nothing measurable before it existed, so refresh the data and rerun rather than editing a cell.

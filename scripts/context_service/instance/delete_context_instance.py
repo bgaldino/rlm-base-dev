@@ -8,9 +8,12 @@ Two mutually-exclusive modes:
 * clear schema cache — ``--clear-schema-cache --developer-name NAME
   [--mapping-names …]`` → ``DELETE /connect/context-runtime-schema/clear`` — evict
   the cached **runtime schema** for a definition so the next hydration re-reads it
-  (use after changing a definition's mappings while testing).
+  (use after changing a definition's mappings while testing). Without
+  ``--mapping-names`` only the default mapping is cleared. HTTP 204 is not proof: the
+  endpoint gives it for a definition name that does not exist too.
 
-⚠️  **EXPERIMENTAL / verify-live (262 / v67.0).** Not build-critical, not wired
+⚠️  **EXPERIMENTAL.** The schema cache clear was run live on 264; the instance delete
+is verify-live (262 / v67.0). Not build-critical, not wired
 into any CCI flow. This is **not** the design-time definition delete — that is
 ``delete_context.py`` (deactivate / hard-delete a ContextDefinition). This script
 only touches the runtime cache. Auth is delegated to the ``sf`` CLI — no access
@@ -22,7 +25,7 @@ Usage:
     python scripts/context_service/instance/delete_context_instance.py \
         --target-org rlm-base__beta --context-id <uuid>
 
-    # clear the cached runtime schema for a definition (all mappings)
+    # clear the cached runtime schema for a definition (its default mapping)
     python scripts/context_service/instance/delete_context_instance.py \
         --target-org rlm-base__beta --clear-schema-cache \
         --developer-name RLM_SalesTransactionContext
@@ -51,13 +54,14 @@ def main(argv=None) -> int:
     mode.add_argument("--context-id",
                       help="Evict this runtime instance (DELETE /connect/contexts/{id}).")
     mode.add_argument("--clear-schema-cache", action="store_true",
-                      help="Clear the cached runtime schema for a definition "
-                           "(requires --developer-name).")
+                      help="Clear the cached runtime schema of a definition's mappings "
+                           "(requires --developer-name; see --mapping-names).")
     parser.add_argument("--developer-name",
                         help="Definition developerName for --clear-schema-cache "
-                             "(the contextDefinitionName query param).")
+                             "(the contextDefinitionDevlName query param).")
     parser.add_argument("--mapping-names", nargs="+", metavar="NAME",
-                        help="Restrict --clear-schema-cache to these mapping names.")
+                        help="Mappings to clear with --clear-schema-cache "
+                             "(default: the definition's default mapping only).")
     parser.add_argument("--api-version", default=DEFAULT_API_VERSION,
                         help=f"API version (default {DEFAULT_API_VERSION}).")
     parser.add_argument("--dry-run", action="store_true",
@@ -70,7 +74,7 @@ def main(argv=None) -> int:
 
     if args.clear_schema_cache and not args.developer_name:
         eprint("Error: --clear-schema-cache requires --developer-name "
-               "(the contextDefinitionName to evict).")
+               "(the definition to evict).")
         return 2
 
     transport = Transport(target_org=args.target_org, api_version=args.api_version,
@@ -83,11 +87,14 @@ def main(argv=None) -> int:
                 context_definition_name=args.developer_name,
                 mapping_names=args.mapping_names,
             )
-            done = f"runtime schema cache for '{args.developer_name}'"
+            scope = ", ".join(args.mapping_names or []) or "default mapping"
+            done = f"runtime schema cache for '{args.developer_name}' ({scope})"
+            note = " HTTP 204 is not proof: read a tag through the mapping in a new context."
         else:
             eprint(CONTEXT_ID_SCOPE_NOTE)
             result = client.delete_instance(args.context_id)
             done = f"instance {args.context_id}"
+            note = ""
     except ContextClientError as exc:
         eprint(f"Error: {exc}")
         return 1
@@ -99,7 +106,7 @@ def main(argv=None) -> int:
     if args.json:
         print(json.dumps(result if isinstance(result, (dict, list)) else {}, indent=2))
     else:
-        eprint(f"Cleared {done}.")
+        eprint(f"Cleared {done}.{note}")
     return 0
 
 

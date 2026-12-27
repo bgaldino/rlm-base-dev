@@ -1,11 +1,11 @@
 ---
 # Frontmatter is the source of truth for the eventual auto-gen.
 # Render scripts read these fields to build cover page, headers, footers.
-release_version: 260           # RCA package version (e.g. 260, 262)
-release_name: "Spring '26"      # Seasonal name
-api_version: 66.0               # Salesforce API version
+release_version: 264           # RCA package version (e.g. 262, 264)
+release_name: "Winter '27"      # Seasonal name
+api_version: 68.0               # Salesforce API version
 area: "Salesforce Pricing"      # Functional area name (must match journey map label)
-document_version: 0.1           # Semver-ish; increment as the doc matures (0.1 outline → 0.2 research applied → 0.3 review-ready → 1.0 final)
+document_version: 0.1           # Float; increment as the doc matures (0.1 outline → 0.2 research applied → 0.3 review-ready → 1.0 final)
 status: outline                 # outline | draft | review | final  (matches document_version progression)
 last_updated: 2026-05-06
 authors:
@@ -87,4 +87,4 @@ The auto-gen reads the structure literally — keep section headers consistent.
 - For pricing-specific data (price books, adjustment schedules), use names from `datasets/sfdmu/qb/en-US/qb-pricing/`.
 - Screenshots: capture against an org built by the `prepare_rlm_org` flow, through the build harness (`python scripts/build_harness/harness.py run --scenario ent-default --keep-orgs`; the org lasts one day unless you raise `days`, see `docs/guides/build-harness.md`), so visuals match user environment.
 - New features that depend on org setup not in `prepare_rlm_org` should call out the prerequisite explicitly at the top of the feature section.
-- "Carry-forward features" list keeps each release exercise scoped to net-new content. Readers reference prior-release exercise PDFs in the historical archive (`docs/enablement/258/` and earlier) for stable features.
+- "Carry-forward features" list keeps each release exercise scoped to net-new content. Readers reference prior-release exercise PDFs in the historical archive (258 and earlier, kept outside this repository) for stable features.
