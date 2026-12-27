@@ -1437,11 +1437,11 @@ foundations:
   # Grounding artifacts (referenced by skills above; here for direct lookup)
   grounding:
     help_corpus_active:
-      # 264 capture of 2026-11-23 (Winter '27, Help rebranded to "Revenue Cloud").
+      # 264 capture of 2026-11-23 (Winter '27, Help rebranded to "Revenue Cloud"), plus DocGen and DPE on 2026-12-17.
       path: docs/salesforce/264/help/articles/
       manifest: docs/salesforce/264/help/manifest.json
       index: docs/salesforce/264/help/index.md
-      article_count: 1703  # = len(manifest.json articles) = files on disk, verified 2026-11-24; hand-kept (the generator covers only foundations.skills)
+      article_count: 1875  # = len(manifest.json articles) = files on disk, verified 2026-12-27; hand-kept (the generator covers only foundations.skills)
       release: "264"
       season: "Winter '27"
       api_version: v68.0

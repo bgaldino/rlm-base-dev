@@ -1,6 +1,6 @@
 # Release 264 (Winter '27) — Feature Index
 
-**Per-area inventory of features in Winter '27 / Release 264, derived from the Salesforce Help portal snapshot.** Release 264 reached its cutover on 2026-09-16. The Help snapshot (1,703 articles in 12 areas) was recaptured on 2026-11-23. This index inventories 11 of those areas, 1,275 articles: configurator, transaction_mgmt, billing, pcm, dro, pricing, rating, usage, agents, approvals and collections. The 428-article `salesforce_contracts` area has no 262 counterpart to diff against and is outside the per-area inventory (see the `salesforce-contracts` skill).
+**Per-area inventory of features in Winter '27 / Release 264, derived from the Salesforce Help portal snapshot.** Release 264 reached its cutover on 2026-09-16. The Help snapshot (1,875 articles in 14 areas) was recaptured on 2026-11-23, and the DocGen and Data Processing Engine areas were added on 2026-12-17. This index inventories 11 of those areas, 1,275 articles: configurator, transaction_mgmt, billing, pcm, dro, pricing, rating, usage, agents, approvals and collections. The 428-article `salesforce_contracts` area has no 262 counterpart to diff against and is outside the per-area inventory (see the `salesforce-contracts` skill), and so are `docgen` (75 articles) and `dpe` (97).
 
 > **Status:** the index was first written during the API v68.0 GA rollout (waves 2026-09-05 → 2026-10-10) and updated for the 2026-11-23 recapture. The feature inventory comes from the Help corpus only. The Winter '27 release notes are published on Help, and their Revenue section is captured under `docs/salesforce/264/release-notes/` (PR #480) and cross-referenced below (**Release-Note Cross-Reference**). A live 264 org remains the ground truth for behavioral verification.
 
@@ -8,14 +8,14 @@
 
 | File | Description |
 |---|---|
-| [`help/`](help/) | Salesforce Help snapshot: 1,703 articles in 12 areas, recaptured 2026-11-23 (capture began 2026-09-04). Collections is captured (97 articles). The Contracts area (428 articles) is outside the per-area inventory. |
+| [`help/`](help/) | Salesforce Help snapshot: 1,875 articles in 14 areas, recaptured 2026-11-23 (capture began 2026-09-04; DocGen and Data Processing Engine added 2026-12-17). Collections is captured (97 articles). The Contracts (428), DocGen (75) and Data Processing Engine (97) areas are outside the per-area inventory. |
 | [`release-notes/`](release-notes/) | Winter '27 (264) Revenue release notes under `release-notes.rn_revenue.htm`, captured by `python -m scripts.doc_snapshot help --release 264 --area release_notes` and mapped in **Release-Note Cross-Reference**. The notes label no feature Beta or Pilot. Invoice Risk Scoring (Pilot) is labelled only in Help. |
 | *(not captured)* | Sources outside Help and the release notes, so features without Help or release-note coverage are unverified. |
 
 ## Change Summary
 
 **Corpus comparison (264 vs 262, the 11 inventoried areas):**
-- **Total articles:** 1,275 (264) vs 935 (262), net +340 articles. The 264 manifest holds 1,703 articles in all; the other 428 are the Contracts area, which 262 does not have.
+- **Total articles:** 1,275 (264) vs 935 (262), net +340 articles. The 264 manifest holds 1,875 articles in all; the other 600 are the Contracts (428), DocGen (75) and Data Processing Engine (97) areas, which the 262 snapshot does not have.
 - **New in 264:** 347 articles
 - **Only in 262:** 7 articles (5 billing, 2 transaction management; see **Articles in 262 but not in the 264 capture**)
 - **Shared articles:** 928 articles (many with material body changes)
