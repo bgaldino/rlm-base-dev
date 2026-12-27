@@ -168,7 +168,7 @@ Sell a machine, sell the service contract that covers it, create the contract in
 
 ![Generate Invoices dialog with the status Posted](manufacturing/img/service-contract/4.3-generate-invoices-posted.png)
 
-**[Step 4.3](manufacturing-service-contract-runbook.md#step-4-3)**: The invoice on the account's **Billing** tab, in the **Invoices** list below Settlements & Adjustments. The Settlements & Adjustments table shows the dates one day earlier.
+**[Step 4.3](manufacturing-service-contract-runbook.md#step-4-3)**: The invoice on the account's **Billing** tab, in the **Invoices** list below Settlements & Adjustments. Settlements & Adjustments shows the dates one day early to a user west of UTC, as here.
 
 ![Billing tab of the account with one posted invoice of USD 48,840](manufacturing/img/service-contract/4.3-invoice-on-account-billing-tab.png)
 
