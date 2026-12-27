@@ -73,8 +73,9 @@ terminal then reaches the harness alone, and `_stop_command` passes it on: one S
 - **SIGINT, not SIGTERM.** Python runs a task's `finally` blocks on SIGINT only. An SFDMU load puts back the `export.json`
   that holds the org's token in one.
 - **One signal, to the group.** `cci` alone would leave `sf` and its workers running. A second SIGINT could cut
-  the cleanup short, so the harness holds further ones back while it waits (`interrupts_held`).
-- **Every way out ends in `_stop_command`.** `raise_on_stop_signals` turns SIGTERM and SIGHUP into the
+  the cleanup short, so the harness holds further ones back while it waits (`interrupts_held`). It also holds them
+  during `poll` (`_ended`): one raised in there can lock the process object for good.
+- **Every stop ends in `_stop_command`.** `raise_on_stop_signals` turns SIGTERM and SIGHUP into the
   KeyboardInterrupt that Ctrl-C raises, except a SIGHUP that `nohup` ignores. The TUI's build runs in a daemon
   thread that would end with the process, so `tui/__main__.py` stops it and waits, however the app ended.
 

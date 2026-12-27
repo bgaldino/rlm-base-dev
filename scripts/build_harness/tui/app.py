@@ -39,8 +39,8 @@ COMPACT_LAYOUT_WIDTH = 120
 TUI_RUNS_ROOT = REPO_ROOT / ".harness" / "tui-runs"
 CCI_UI_COMMAND_TIMEOUT_SECONDS = 60
 STOPPING_MESSAGE = (
-    "Stopping the running step so that it can clean up. This ends when it is done, "
-    f"usually within a few seconds, at most about {INTERRUPT_GRACE_SECONDS:.0f} seconds."
+    "Stopping the running step so that it can clean up. This ends when it is done, usually within a few "
+    f"seconds. A step that has not ended after {INTERRUPT_GRACE_SECONDS:.0f} seconds is killed."
 )
 
 
@@ -850,6 +850,7 @@ class BuildManagerApp(App[None]):
         self._org_created_in_run = False
         self._unexpected_runner_exit_reported = False
         self._exiting = False
+        self.org_not_deleted = ""  # the org the person asked to delete on the way out, until that has run
         self.stop_warning = ""  # what the last stop left behind; "" when it was clean
 
     def on_mount(self) -> None:
@@ -1004,6 +1005,7 @@ class BuildManagerApp(App[None]):
         if self._exiting:
             return
         self._exiting = True
+        self.org_not_deleted = self._active_org_alias if delete_org else ""
         self.request_stop()
         if not self.is_run_active():
             self._finish_exit(delete_org=delete_org)
@@ -1011,13 +1013,15 @@ class BuildManagerApp(App[None]):
 
         def _wait_then_exit() -> None:
             self._runner_thread.join()
-            with suppress(RuntimeError):  # the app ended in the meantime
-                self.call_from_thread(self._finish_exit, delete_org=delete_org)
+            if self.is_running:
+                with suppress(RuntimeError):  # it ended just now
+                    self.call_from_thread(self._finish_exit, delete_org=delete_org)
 
         threading.Thread(target=_wait_then_exit, daemon=True).start()
 
     def _finish_exit(self, *, delete_org: bool) -> None:
         self._drain_events()  # whether this run created the org may only be known now
+        self.org_not_deleted = ""
         if delete_org and self._active_org_alias and self._org_created_in_run:
             self._delete_scratch_org(self._active_org_alias)
         elif delete_org and self._active_org_alias:

@@ -76,6 +76,36 @@ def interrupts_held() -> Iterator[List[int]]:
             signal.signal(stop_signal, handler)
 
 
+def _ended(process: "subprocess.Popen[str]") -> bool:
+    """``process.poll() is not None``, with an interrupt raised after it and never inside it.
+
+    One that is raised inside poll can leave the lock that poll takes locked for good. The end of the
+    command would then never be noticed, and a stop would sit out every wait.
+    """
+    with interrupts_held() as held:
+        ended = process.poll() is not None
+    if held:
+        raise KeyboardInterrupt
+    return ended
+
+
+def _command_environment() -> Dict[str, str]:
+    """The environment, with the terminal's width in it.
+
+    CumulusCI wraps its messages to the terminal's width, and without one to 80 columns. The command has
+    no terminal, and a wrapped message is no longer recognised as one worth a retry.
+    """
+    environment = dict(os.environ)
+    if "COLUMNS" not in environment:
+        for descriptor in (0, 1, 2):
+            with suppress(OSError):
+                columns = os.get_terminal_size(descriptor).columns
+                if columns > 0:
+                    environment["COLUMNS"] = str(columns)
+                    break
+    return environment
+
+
 def _signal_group(process: "subprocess.Popen[str]", number: int) -> bool:
     """Signal the command's process group. False when no process in it is left to signal."""
     try:
@@ -124,32 +154,32 @@ def _stop_command(process: "subprocess.Popen[str]") -> bool:
 def _stop_and_report(process: "subprocess.Popen[str]", command: Sequence[str], cwd: Path) -> str:
     """Stop the command. Returns what the stop left behind, for a person to read, or "" for a clean stop."""
     cleaned_up = _stop_command(process)
-    lines = []
-    if not cleaned_up:
-        lines.append(
-            f"THE STEP DID NOT STOP within {INTERRUPT_GRACE_SECONDS:.0f} seconds, so it could not clean up: "
-            f"process {process.pid}, {' '.join(command)}"
-        )
-        lines.append(
-            f"It is STILL RUNNING and may still write to the org. Look at it with: ps -p {process.pid}"
-            if process.poll() is None
-            else "It was killed, with everything it had started."
-        )
-    # The one thing a data load must not leave behind. Looked for after a clean stop too.
-    plans = (cwd / "datasets" / "sfdmu").resolve()
-    leaked = []
+    lines: List[str] = []
     with interrupts_held():
+        if not cleaned_up:
+            lines.append(
+                f"THE STEP DID NOT STOP within {INTERRUPT_GRACE_SECONDS:.0f} seconds, so it could not clean up: "
+                f"process {process.pid}, {' '.join(command)}"
+            )
+            lines.append(
+                f"It is STILL RUNNING and may still write to the org. Look at it with: ps -p {process.pid}"
+                if process.poll() is None
+                else "It was killed, with everything it had started."
+            )
+        # The one thing a data load must not leave behind. Looked for after a clean stop too.
+        plans = (cwd / "datasets" / "sfdmu").resolve()
+        leaked = []
         for path in sorted(plans.rglob("export.json")):
             with suppress(OSError):
                 if b"accessToken" in path.read_bytes():
                     leaked.append(path)
-    if leaked:
-        lines.append("DO NOT COMMIT these files, they hold an org's access token (unless a load is still using them):")
-        lines.extend(f"  {path}" for path in leaked)
-        lines.append("Undo each with `git restore`, or set its orgs to [] by hand if you had edited it.")
-    elif lines:
-        lines.append("No data plan holds an access token now. Before you commit, check again with:")
-        lines.append("  git grep -l accessToken -- datasets/sfdmu")
+        if leaked:
+            lines.append("DO NOT COMMIT these files, they hold an org's access token (unless a load is still using them):")
+            lines.extend(f"  {path}" for path in leaked)
+            lines.append("Undo each with `git restore`, or set its orgs to [] by hand if you had edited it.")
+        elif lines:
+            lines.append("No data plan holds an access token now. Before you commit, check again with:")
+            lines.append("  git grep -l accessToken -- datasets/sfdmu")
     return "\n".join(lines)
 
 
@@ -225,6 +255,7 @@ def run_command_stream(
                     # The command cannot read the terminal from a session of its own, so a prompt
                     # gets an end of file instead of waiting for an answer nobody can give.
                     stdin=subprocess.DEVNULL,
+                    env=_command_environment(),
                     stdout=subprocess.PIPE,
                     stderr=subprocess.STDOUT,
                     text=True,
@@ -264,10 +295,10 @@ def run_command_stream(
             except Empty:
                 pass
 
-            if stop_event is not None and stop_event.is_set() and stop_warning is None and process.poll() is None:
+            if stop_event is not None and stop_event.is_set() and stop_warning is None and not _ended(process):
                 stop_warning = _stop_and_report(process, command_list, cwd)
 
-            if process.poll() is not None:
+            if _ended(process):
                 if reader_done.is_set():
                     break
                 if not drained_any and time.monotonic() - last_output_at > 1.0:

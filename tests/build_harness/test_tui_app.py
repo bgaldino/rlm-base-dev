@@ -12,6 +12,7 @@ from threading import Event, Thread, Timer
 import pytest
 from textual.widgets import Button, Static
 
+from scripts.build_harness.harness import execution as entry_signals
 from scripts.build_harness.tui import __main__ as entry
 from scripts.build_harness.tui import app, runner
 from scripts.build_harness.tui.state import BuildConfig
@@ -193,6 +194,28 @@ def test_stop_build_says_that_it_is_stopping_and_how_it_ended(monkeypatch, warni
     assert disabled
     assert banner.startswith("BUILD CANCELLED")
     assert ("NOT CLEANLY" in banner) == bool(warning)
+
+
+def test_quitting_again_during_the_wait_says_that_the_org_was_kept(monkeypatch, capsys) -> None:
+    ran: list[list[str]] = []
+
+    def run(manager: app.BuildManagerApp) -> None:
+        async def scenario() -> None:
+            async with manager.run_test() as pilot:
+                ran.append(_building(manager, cleanup_seconds=1.5, created_org=True))
+                manager.stop_and_exit(delete_org=True)
+                await pilot.press("ctrl+q")
+                end = time.monotonic() + 20
+                while manager.is_running and time.monotonic() < end:
+                    await asyncio.sleep(0.05)
+
+        asyncio.run(scenario())
+
+    monkeypatch.setattr(app.BuildManagerApp, "run", run)
+    monkeypatch.setattr(entry_signals, "raise_on_stop_signals", lambda: None)
+    assert entry.main() == 0
+    assert ran == [["step cleaned up"]]
+    assert "'demo' was NOT deleted" in capsys.readouterr().err
 
 
 @pytest.mark.parametrize("stop", ["quit", signal.SIGTERM, signal.SIGHUP])

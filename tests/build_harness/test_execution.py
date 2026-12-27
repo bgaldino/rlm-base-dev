@@ -291,8 +291,79 @@ def test_the_harness_command_sets_the_stop_signals(nohup) -> None:
 def test_the_command_has_a_session_of_its_own_and_no_input(tmp_path) -> None:
     """A command that could read the terminal from there would be suspended, or steal the Build Manager's keys."""
     script = "import os, sys; print(os.getsid(0) == os.getpgrp() == os.getpid(), repr(sys.stdin.read()))"
-    result = run_command_stream([sys.executable, "-c", script], cwd=tmp_path)
+    reader, writer = os.pipe()
+    os.write(writer, b"typed")
+    os.close(writer)
+    own_input = os.dup(0)
+    os.dup2(reader, 0)
+    try:
+        result = run_command_stream([sys.executable, "-c", script], cwd=tmp_path)
+    finally:
+        os.dup2(own_input, 0)
+        os.close(own_input)
+        os.close(reader)
     assert result["tail"] == ["True ''"]
+
+
+@pytest.mark.parametrize("already_set, expected", [(None, "160"), ("99", "99")])
+def test_the_command_learns_the_width_of_the_terminal(tmp_path, monkeypatch, already_set, expected) -> None:
+    """Without it CumulusCI wraps at 80 columns, and a wrapped timeout message is not retried any more."""
+    monkeypatch.setattr(execution.os, "get_terminal_size", lambda _descriptor: os.terminal_size((160, 50)))
+    if already_set:
+        monkeypatch.setenv("COLUMNS", already_set)
+    else:
+        monkeypatch.delenv("COLUMNS", raising=False)
+    script = "import os; print(os.environ.get('COLUMNS'))"
+    assert run_command_stream([sys.executable, "-c", script], cwd=tmp_path)["tail"] == [expected]
+
+
+def test_without_a_terminal_the_width_is_left_alone(monkeypatch) -> None:
+    def no_terminal(_descriptor):
+        raise OSError
+
+    monkeypatch.setattr(execution.os, "get_terminal_size", no_terminal)
+    monkeypatch.delenv("COLUMNS", raising=False)
+    assert "COLUMNS" not in execution._command_environment()
+
+
+def test_an_interrupt_during_poll_is_raised_after_it(tmp_path, monkeypatch, load, sigint) -> None:
+    """Raised inside, it can leave poll's lock locked: the end of the command is then never seen."""
+    command, plan, _heard = load
+    poll = subprocess.Popen.poll
+    ready, finished = [], []
+
+    def interrupted_poll(process):
+        if ready and not finished:
+            signal.raise_signal(signal.SIGINT)
+            finished.append(True)
+        return poll(process)
+
+    monkeypatch.setattr(subprocess.Popen, "poll", interrupted_poll)
+    with pytest.raises(KeyboardInterrupt):
+        run_command_stream(command, cwd=tmp_path, on_line=ready.append)
+    assert finished
+    assert plan.read_text(encoding="utf-8") == "clean"
+
+
+def test_what_the_command_started_gets_a_moment_to_follow_it(tmp_path, sigint) -> None:
+    done = tmp_path / "done"
+    child = (
+        "import signal, sys, time\n"
+        f"def interrupted(*_):\n    time.sleep(0.5); open({str(done)!r}, 'w').close(); sys.exit()\n"
+        "signal.signal(signal.SIGINT, interrupted)\n"
+        "print('up', flush=True); time.sleep(30)\n"
+    )
+    command = (
+        "import signal, subprocess, sys, time\n"
+        f"child = subprocess.Popen([sys.executable, '-c', {child!r}], stdout=subprocess.PIPE)\n"
+        "child.stdout.readline(); print('ready', flush=True); time.sleep(30)\n"
+    )
+    stop_event = Event()
+    run_command_stream(
+        [sys.executable, "-c", command], cwd=tmp_path, stop_event=stop_event,
+        on_line=lambda line: stop_event.set() if line == "ready" else None,
+    )
+    assert done.exists()
 
 
 _DEAF_LOAD = (

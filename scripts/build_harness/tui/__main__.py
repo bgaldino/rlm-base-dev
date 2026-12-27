@@ -30,9 +30,11 @@ def main() -> int:
             # handlers are gone by now, so without these a second kill would cut the wait short.
             raise_on_stop_signals()
             app.stop_run_and_wait()
-            if app.stop_warning:
-                with suppress(OSError):  # the terminal may be gone
+            with suppress(OSError):  # the terminal may be gone
+                if app.stop_warning:
                     print(app.stop_warning, file=sys.stderr, flush=True)
+                if app.org_not_deleted:  # quit a second time, during the wait
+                    print(f"The scratch org '{app.org_not_deleted}' was NOT deleted.", file=sys.stderr, flush=True)
         return 0
     except Exception:  # pragma: no cover - defensive startup diagnostics
         traceback.print_exc(file=sys.stderr)

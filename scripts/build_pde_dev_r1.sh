@@ -77,8 +77,8 @@ python_rc=0
   2>/dev/null || python_rc=$?
 if [[ $python_rc -eq 3 ]]; then
   # Started with "&" from a script or an agent's shell, this inherits an ignored
-  # SIGINT, and so would the harness: nothing could then stop the build cleanly.
-  # bash cannot restore an inherited ignore, so start again with the default.
+  # SIGINT. bash cannot trap or restore a signal it was started with ignored, so the
+  # handler below would never hear a Ctrl-C: start again with the default.
   exec "$PYTHON" -c 'import os, signal, sys
 signal.signal(signal.SIGINT, signal.SIG_DFL)
 os.execvp("bash", ["bash", *sys.argv[1:]])' "scripts/${BASH_SOURCE[0]##*/}" "$@"
