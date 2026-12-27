@@ -10,7 +10,8 @@ products and quantities and an untouched build.
 1. Open the account **Infinitech**, choose **New Opportunity**, fill it in and save.
 2. On the opportunity, choose **New Quote**, name it and save. The page stays on the opportunity; the quote is in its Quotes
    list.
-3. Open the quote and choose **Browse Catalogs**. The first time it asks for a price book: keep Standard Price Book and save.
+3. Open the quote and choose **Browse Catalogs**. If it asks for a price book, keep Standard Price Book
+   and save.
 4. Search for each product, set the quantity, choose **Add**, then **Close**.
 
 | Product | Quantity | Unit price | Total |
@@ -43,7 +44,8 @@ is spread over the months: 2 buckets are 1, 1, 0.
 1. Make a second quote. In **Browse Catalogs**, change the catalog to **Service Contracts** and add **Extended Warranty**,
    quantity 2, at 1,000 a year.
 2. Give a discount, so that the contract's price differs from the list price. On the quote line, double-click the cell under
-   **Adjustment Type**, enter 10, choose **Discount (Percentage)**, and choose **Save** below the lines.
+   **Adjustment Type**, enter 10 and choose **Discount (Percentage)**. Click outside the cell; only then does
+   **Save** appear below the lines. Choose it.
    **Expect** a net unit price of 900 and a total of 1,800.
 3. Choose **Create Sales Agreement**, keep **Schedule Count** at 12, tick **Create Pricing Contract**, then choose **Next**.
 4. On the screen about contract prices, select **Net Unit Price**, choose **Create**, and **Create** again.

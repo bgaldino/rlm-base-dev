@@ -31,17 +31,20 @@ The profile's org lives one day. For a longer one, raise `days` in a copy of the
 - **Pick products from the catalog.** A quote's **Browse Catalogs** opens on the catalog Badger Equipment; the list at the
   top right changes it. Some products in the data, such as the part `0155-2341-10` and the GPS tracker subscription, are in
   no catalog, so nobody can find them there.
-- **Expect a message about promotions** when you add a product: "Failed to fetch promotions for the products. Promotion rule
-  library is missing or not configured." The product is added all the same.
+- **A new build shows no message about promotions.** An org built from 2026-12-21 until the fix of 2026-12-26 does, when you
+  add a product: "Failed to fetch promotions for the products. Promotion rule library is missing or not configured." The
+  product is added all the same, but Configure does not open on such an org until you
+  [turn one setting off](whats-new.md#open-the-configurator-on-an-org-you-already-built).
 
 ## Which runbook
 
-Do the first two in this order on a new org. Documents uses a quote and a contract from the first; the other two stand alone.
+Do the first two in this order on a new org. Documents uses a quote and a contract from the first; the other three stand alone.
 
 | Runbook | Shows |
 |---|---|
 | [Sales agreement](manufacturing-sales-agreement-runbook.md) | a quote becomes a sales agreement, the agreement makes orders, and its prices become a contract that a new quote uses |
 | [Service contract](manufacturing-service-contract-runbook.md) | sell a machine, sell the service contract for it, create the contract from the quote or from fulfillment, preview and post the invoices |
+| [Product configurator](manufacturing-configurator-runbook.md) | a fuel cell's certificate adds its equipment; a generator refuses a voltage its standard does not cover; a second generator brings a switchgear |
 | [Guided selling](manufacturing-guided-selling-runbook.md) | answer a few questions and get the products that fit |
 | [Forecast and rebates](manufacturing-forecast-and-rebates-runbook.md) | the account forecast by product and quarter; a rebate program's totals |
 | [Documents](manufacturing-documents-runbook.md) | a branded sales proposal and a price contract |
@@ -56,7 +59,11 @@ Do the first two in this order on a new org. Documents uses a quote and a contra
 
 ## Checked on
 
-The steps in these runbooks were walked in a browser on 2026-12-26, on a scratch org that the harness had just built from
-nothing with `ent-badger` (release 264), as its administrator. The rebates card, the Rebates app and the Advanced Forecasts
-tab are newer than that org. They were opened the same day on a second new org, built with the same profile plus the
-QuantumBit data. Where a runbook says otherwise, it says so at the step.
+The steps in the runbooks other than the product configurator were walked in a browser on 2026-12-26, on a scratch org
+that the harness had just built from nothing with `ent-badger` (release 264), as its administrator. The rebates card, the
+Rebates app and the Advanced Forecasts tab are newer than that org. They were opened the same day on a second new org,
+built with the same profile plus the QuantumBit data. All six were then walked from start to end on that second org, as
+its administrator; the product configurator was walked only there, because Configure did not open on the first. Three
+later changes were put on it for that walk, as an org already built takes them: the promotions setting off, the generator
+model of the same day, and the whole address on a new contract. That org held the older forecast figures; the figure in
+the forecast runbook was read on another org when it changed. Where a runbook says otherwise, it says so at the step.
