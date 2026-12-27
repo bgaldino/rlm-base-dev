@@ -30,14 +30,15 @@ The org calculates the forecast as their average.
    runbook](manufacturing-sales-agreement-runbook.md#1-quote-the-parts), and add 25 of any product,
    for example the Dirt Bucket.
 3. Open the quote's **Incentives** tab. **Expect** one rebate type, **Vol Qty**: 25 units, 3 tiers crossed, $250.00.
-   Once a total is stored for Acme (below), its units are added: with 10 stored units, 35 and $350.00.
+   Once a total is stored for Acme in the current quarter (below), its units are added: with 10 stored units, 35 and $350.00.
 
 A sales agreement has the same card in its sidebar. It counts what was bought, not what is planned, so a new agreement shows
-0 units and $0.00 until the program holds purchases for Acme.
+0 units and $0.00 until the program holds a total for Acme in the current quarter.
 
 ### Add up what a member has bought
 
 **Do this ahead of a demo.** A calculation took four and a half minutes, and adding a transaction needs a command.
+Do it in the same calendar quarter as the demo: the card counts only the current quarter's total.
 
 1. Add a transaction for the program's member, Acme: 10 units, USD 1,000, dated today.
 2. Run the job **RLM_MFG_Aggregate_by_Member_Rebates** and wait until it is Completed.
