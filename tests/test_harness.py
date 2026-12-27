@@ -18,7 +18,7 @@ sys.path.insert(0, HERE)
 
 from _harness import Harness  # noqa: E402
 
-harness = Harness("shared harness mechanism", expected=96)
+harness = Harness("shared harness mechanism", expected=98)
 check = harness.check
 
 
@@ -312,9 +312,10 @@ def test_the_program_that_would_run_decides():
     """, 0, "1/1 checks passed.")
     expect_guarded("the real one through a shell", """
         h = Harness("demo")
-        caught(subprocess.run, "cd . && sf sfdmu run", shell=True)
+        for shell in ("sh", "bash", "zsh"):
+            caught(subprocess.run, "cd . && sf sfdmu run", shell=True, executable="/bin/" + shell)
         sys.exit(h.finish())
-    """, 1, "refused", "1 FAILED: no org access")
+    """, 1, "refused", "3 FAILED: no org access")
     expect_guarded("another program", """
         h = Harness("demo")
         h.check("ran", subprocess.run([sys.executable, "-c", "pass"]).returncode == 0)
@@ -346,6 +347,11 @@ def test_a_suite_without_a_harness_is_guarded():
     expect_guarded("unittest, the error caught", suite.format('caught(subprocess.run, ["sf"])'), 1,
                    "OK", "ORG ACCESS REFUSED: test_a would run ['sf']")
     expect_guarded("unittest, a stand-in", suite.format("subprocess.run([stand_in])"), 0, "OK")
+    expect_guarded("the conftest.py that pytest loads for every suite", f"""
+        import runpy
+        runpy.run_path({os.path.join(HERE, "conftest.py")!r})
+        caught(subprocess.run, ["sf"])
+    """, 1, "ORG ACCESS REFUSED")
 
 
 # --- New suites use the shared harness (todo 568) -------------------------------------------------

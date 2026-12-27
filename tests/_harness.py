@@ -70,9 +70,10 @@ def guard_org_access() -> None:
     """Refuse a real org CLI and every connection for the rest of this process.
 
     A suite must not call a real `sf`, `sfdx` or `cci`: with a default org set, such a call acts on
-    that org. Those three run only from the temporary folder, where a test writes its stand-in, also
-    when the call goes through a shell (`shell=True`); `git`, `python` and other programs are left
-    alone. A connection is refused whatever it goes to, this machine included.
+    that org. Those three run only from the temporary folder, where a test writes its stand-in; `git`,
+    `python` and other programs are left alone. In a shell command (`shell=True`) every word that names
+    one of the three counts, but not one with quotes or other signs around it. A connection is
+    refused whatever it goes to, this machine included.
 
     Creating a `Harness` calls this, and `conftest.py` calls it for every suite that pytest runs. A
     suite that hands itself to unittest is covered only if it calls this itself, at module level.
