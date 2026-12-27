@@ -18,6 +18,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, Iterable, List, Optional
 
+from rich.text import Text
 from textual import events
 from textual.app import App, ComposeResult, SystemCommand
 from textual.containers import Horizontal, Vertical, VerticalScroll
@@ -541,6 +542,9 @@ class OutputScreen(Screen[None]):
         if event.button.id == "stop-button":
             if self.app.is_run_active():
                 self.app.request_stop()
+                event.button.disabled = True
+                self.query_one("#run-status", Static).update("Stopping")
+                self.query_one("#log", RichLog).write(STOPPING_MESSAGE)
                 return
             self.app.start_new_build_flow()
             return
@@ -606,7 +610,10 @@ class OutputScreen(Screen[None]):
         if event.kind == RunEventKind.RUN_CANCELLED:
             status.update("Cancelled")
             log.write(str(payload.get("message", "Run cancelled.")))
-            self._show_run_banner("BUILD CANCELLED", "banner-cancelled")
+            if self.app.stop_warning:  # its text is in the output already
+                self._show_run_banner("BUILD CANCELLED, BUT NOT CLEANLY: READ THE END OF THE OUTPUT", "banner-failed")
+            else:
+                self._show_run_banner("BUILD CANCELLED", "banner-cancelled")
             self._set_stop_button_mode(is_running=False)
             return
 
@@ -760,9 +767,19 @@ class ExitConfirmScreen(Screen[None]):
                 yield Static("", id="actions-spacer")
                 yield Button("Keep Org and Exit", id="keep-exit-button", variant="warning")
                 yield Button("Delete Org and Exit", id="delete-exit-button", variant="error")
+                yield Button("Exit", id="leave-button", variant="primary")
         yield Footer()
 
+    def show_stop_warning(self, warning: str) -> None:
+        """The step has ended, but not cleanly: only leaving is left, once the person has read why that matters."""
+        self.query_one(".section-title", Static).update("The Build Did Not Stop Cleanly")
+        self.query_one("#exit-confirm-message", Static).update(Text(warning))
+        for button in self.query(Button):
+            button.display = button.id == "leave-button"
+            button.disabled = not button.display
+
     def on_mount(self) -> None:
+        self.query_one("#leave-button", Button).display = False
         self._apply_responsive_layout()
 
     def on_resize(self, _: events.Resize) -> None:
@@ -779,6 +796,9 @@ class ExitConfirmScreen(Screen[None]):
     def on_button_pressed(self, event: Button.Pressed) -> None:
         if event.button.id == "back-button":
             self.app.pop_screen()
+            return
+        if event.button.id == "leave-button":
+            self.app.exit()
             return
         if event.button.id in {"keep-exit-button", "delete-exit-button"}:
             for button in self.query(Button):
@@ -830,6 +850,7 @@ class BuildManagerApp(App[None]):
         self._org_created_in_run = False
         self._unexpected_runner_exit_reported = False
         self._exiting = False
+        self.stop_warning = ""  # what the last stop left behind; "" when it was clean
 
     def on_mount(self) -> None:
         # A kill or a closed terminal quits the app, and __main__ then stops the build. An ignored
@@ -888,6 +909,7 @@ class BuildManagerApp(App[None]):
         self._total_steps = 0
         self._running_step_numbers.clear()
         self._stop_event.clear()
+        self.stop_warning = ""
         self._org_created_in_run = False
         self._unexpected_runner_exit_reported = False
         with self._run_logger_lock:
@@ -919,6 +941,8 @@ class BuildManagerApp(App[None]):
         self._active_org_alias = config.org_alias
 
         def _emit(event: RunEvent) -> None:
+            if event.kind == RunEventKind.STOP_WARNING:
+                self.stop_warning = str(event.payload["message"])
             logger: Optional[PersistentRunLogger]
             with self._run_logger_lock:
                 logger = self._run_logger
@@ -1001,10 +1025,15 @@ class BuildManagerApp(App[None]):
                 f"Skipping delete for '{self._active_org_alias}': org was not created in this run.",
                 severity="warning",
             )
+        if self.stop_warning and isinstance(self.screen, ExitConfirmScreen):
+            self.screen.show_stop_warning(self.stop_warning)
+            return
         self.exit()
 
     def action_safe_exit(self) -> None:
         if self._exiting:
+            if self.stop_warning and not self.is_run_active():  # it is on the screen, and stays in the terminal
+                self.exit()
             return
         if self.is_run_active():
             self.push_screen(ExitConfirmScreen())

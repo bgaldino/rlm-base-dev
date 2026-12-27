@@ -12,9 +12,11 @@ import sys
 import time
 from pathlib import Path
 from threading import Event, Timer
+from types import SimpleNamespace
 
 import pytest
 
+from scripts.build_harness.harness import execution
 from scripts.build_harness.harness.execution import (
     INTERRUPT_GRACE_SECONDS,
     ORG_PROBE_TIMEOUT_SECONDS,
@@ -291,6 +293,60 @@ def test_the_command_has_a_session_of_its_own_and_no_input(tmp_path) -> None:
     script = "import os, sys; print(os.getsid(0) == os.getpgrp() == os.getpid(), repr(sys.stdin.read()))"
     result = run_command_stream([sys.executable, "-c", script], cwd=tmp_path)
     assert result["tail"] == ["True ''"]
+
+
+_DEAF_LOAD = (
+    "import signal, sys, time\n"
+    "signal.signal(signal.SIGINT, signal.SIG_IGN)\n"
+    "open(sys.argv[1], 'w').write('accessToken')\n"
+    "print('ready', flush=True); time.sleep(30)\n"
+)
+
+
+@pytest.mark.parametrize("stopped_by", ["event", "interrupt"])
+def test_a_stop_that_was_not_clean_says_so_and_names_the_file(tmp_path, monkeypatch, sigint, stopped_by) -> None:
+    """Nobody may take a killed data load for a clean stop: its plan still holds the org's token."""
+    monkeypatch.setattr("scripts.build_harness.harness.execution.INTERRUPT_GRACE_SECONDS", 0.5)
+    plan = tmp_path / "datasets" / "sfdmu" / "qb" / "export.json"
+    plan.parent.mkdir(parents=True)
+    stop_event = Event()
+    lines = []
+
+    def on_line(line: str) -> None:
+        lines.append(line)
+        if line == "ready":
+            stop_event.set()
+            if stopped_by == "interrupt":
+                raise KeyboardInterrupt
+
+    command = [sys.executable, "-c", _DEAF_LOAD, str(plan)]
+    if stopped_by == "event":
+        warning = run_command_stream(command, cwd=tmp_path, stop_event=stop_event, on_line=on_line)["stop_warning"]
+    else:
+        with pytest.raises(KeyboardInterrupt) as caught:
+            run_command_stream(command, cwd=tmp_path, on_line=on_line)
+        warning = "\n".join(getattr(caught.value, "__notes__", [])) or "\n".join(lines)
+    for text in (warning, "\n".join(lines)):
+        assert "THE STEP DID NOT STOP" in text
+        assert "It was killed" in text
+        assert f"  {plan}\n" in text.split("DO NOT COMMIT")[1]
+
+
+def test_a_stop_reports_a_process_it_could_not_end(tmp_path, monkeypatch) -> None:
+    monkeypatch.setattr(execution, "_stop_command", lambda _process: False)
+    process = SimpleNamespace(pid=4711, poll=lambda: None)
+    report = execution._stop_and_report(process, ["cci", "flow", "run", "x"], tmp_path)
+    assert "STILL RUNNING" in report
+    assert "ps -p 4711" in report
+
+
+def test_a_clean_stop_reports_nothing(tmp_path, load) -> None:
+    command, plan, _heard = load
+    (tmp_path / "datasets" / "sfdmu").mkdir(parents=True)
+    (tmp_path / "datasets" / "sfdmu" / "export.json").write_text('{"objects": []}', encoding="utf-8")
+    stop_event = Event()
+    result = run_command_stream(command, cwd=tmp_path, stop_event=stop_event, on_line=lambda _line: stop_event.set())
+    assert result["stop_warning"] == ""
 
 
 def test_a_command_that_does_not_stop_is_killed_with_what_it_started(tmp_path, monkeypatch, sigint) -> None:

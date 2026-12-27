@@ -10,7 +10,7 @@ import sys
 import threading
 import time
 from collections import deque
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from dataclasses import dataclass
 from pathlib import Path
 from queue import Empty, Queue
@@ -85,18 +85,20 @@ def _signal_group(process: "subprocess.Popen[str]", number: int) -> bool:
     return True
 
 
-def _stop_command(process: "subprocess.Popen[str]") -> None:
+def _stop_command(process: "subprocess.Popen[str]") -> bool:
     """Interrupt the command and everything it started once, then kill what does not stop.
 
-    Returns when the command has cleaned up. Leaving earlier would remove the workspace, and tell
-    the caller the build is over, while a step is still restoring files in the checkout (an SFDMU
-    load puts back the export.json that holds the org's token). It has to be SIGINT: Python raises
-    KeyboardInterrupt for it and runs its ``finally`` blocks, while SIGTERM ends it at once.
+    Returns when the command has cleaned up; False when it had to be killed before it did. Leaving
+    earlier would remove the workspace, and tell the caller the build is over, while a step is still
+    restoring files in the checkout (an SFDMU load puts back the export.json that holds the org's
+    token). It has to be SIGINT: Python raises KeyboardInterrupt for it and runs its ``finally``
+    blocks, while SIGTERM ends it at once.
 
     The command runs in a process group of its own (see run_command_stream), so nothing but this
     function signals it. It hears one interrupt, whoever stopped the harness and however often: a
     second one could cut its cleanup short.
     """
+    cleaned_up = True
     while True:
         try:
             with interrupts_held():
@@ -107,16 +109,48 @@ def _stop_command(process: "subprocess.Popen[str]") -> None:
                     while _signal_group(process, 0) and time.monotonic() < deadline:
                         time.sleep(0.05)
                 except subprocess.TimeoutExpired:
-                    pass
+                    cleaned_up = False
                 _signal_group(process, signal.SIGKILL)
                 try:
                     process.wait(timeout=KILL_WAIT_SECONDS)
                 except subprocess.TimeoutExpired:
                     pass
-            return
+            return cleaned_up
         except KeyboardInterrupt:
             # It came before the signals were held or after they were released, so nothing was cut short.
             continue
+
+
+def _stop_and_report(process: "subprocess.Popen[str]", command: Sequence[str], cwd: Path) -> str:
+    """Stop the command. Returns what the stop left behind, for a person to read, or "" for a clean stop."""
+    cleaned_up = _stop_command(process)
+    lines = []
+    if not cleaned_up:
+        lines.append(
+            f"THE STEP DID NOT STOP within {INTERRUPT_GRACE_SECONDS:.0f} seconds, so it could not clean up: "
+            f"process {process.pid}, {' '.join(command)}"
+        )
+        lines.append(
+            f"It is STILL RUNNING and may still write to the org. Look at it with: ps -p {process.pid}"
+            if process.poll() is None
+            else "It was killed, with everything it had started."
+        )
+    # The one thing a data load must not leave behind. Looked for after a clean stop too.
+    plans = (cwd / "datasets" / "sfdmu").resolve()
+    leaked = []
+    with interrupts_held():
+        for path in sorted(plans.rglob("export.json")):
+            with suppress(OSError):
+                if b"accessToken" in path.read_bytes():
+                    leaked.append(path)
+    if leaked:
+        lines.append("DO NOT COMMIT these files, they hold an org's access token (unless a load is still using them):")
+        lines.extend(f"  {path}" for path in leaked)
+        lines.append("Undo each with `git restore`, or set its orgs to [] by hand if you had edited it.")
+    elif lines:
+        lines.append("No data plan holds an access token now. Before you commit, check again with:")
+        lines.append("  git grep -l accessToken -- datasets/sfdmu")
+    return "\n".join(lines)
 
 
 _PASSWORD_REDACTED = "<redacted>"
@@ -170,7 +204,7 @@ def run_command_stream(
     line_queue: "Queue[str]" = Queue()
     reader_done = Event()
     force_detached = False
-    stopped = False
+    stop_warning: Optional[str] = None
     process: "Optional[subprocess.Popen[str]]" = None
 
     def _read_stdout(stdout: Any) -> None:
@@ -230,9 +264,8 @@ def run_command_stream(
             except Empty:
                 pass
 
-            if stop_event is not None and stop_event.is_set() and not stopped and process.poll() is None:
-                _stop_command(process)
-                stopped = True
+            if stop_event is not None and stop_event.is_set() and stop_warning is None and process.poll() is None:
+                stop_warning = _stop_and_report(process, command_list, cwd)
 
             if process.poll() is not None:
                 if reader_done.is_set():
@@ -247,9 +280,15 @@ def run_command_stream(
                         pass
                     break
             time.sleep(0.05)
-    except BaseException:
+    except BaseException as exc:
         if process is not None:
-            _stop_command(process)
+            stop_warning = _stop_and_report(process, command_list, cwd)
+            if stop_warning:
+                # Into the log, and again as the last thing on the screen: a traceback follows the first.
+                with interrupts_held(), suppress(Exception, KeyboardInterrupt):
+                    _report_lines(stop_warning, on_line)
+                if hasattr(exc, "add_note"):  # Python 3.11
+                    exc.add_note(stop_warning)
         raise
 
     try:
@@ -266,6 +305,8 @@ def run_command_stream(
                 on_line(line)
     except Empty:
         pass
+    if stop_warning:
+        _report_lines(stop_warning, on_line)
 
     duration = round(time.monotonic() - started, 3)
     signature = infer_failure_signature(list(tail))
@@ -276,7 +317,14 @@ def run_command_stream(
         "exit_code": int(process.returncode),
         "failure_signature": signature,
         "tail": list(tail)[-20:],
+        "stop_warning": stop_warning or "",
     }
+
+
+def _report_lines(text: str, on_line: Optional[Callable[[str], None]]) -> None:
+    if on_line is not None:
+        for line in text.splitlines():
+            on_line(f"[harness] {line}")
 
 
 def run_command(

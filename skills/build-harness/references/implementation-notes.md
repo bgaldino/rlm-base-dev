@@ -78,6 +78,10 @@ terminal then reaches the harness alone, and `_stop_command` passes it on: one S
   KeyboardInterrupt that Ctrl-C raises, except a SIGHUP that `nohup` ignores. The TUI's build runs in a daemon
   thread that would end with the process, so `tui/__main__.py` stops it and waits, however the app ended.
 
+`_stop_and_report` then looks at the result: whether the command had to be killed, whether it is still there, and
+which `export.json` under `datasets/sfdmu` holds a token. Its text goes to the log and to the exception's note,
+and in the TUI, as a `STOP_WARNING` event, to the banner, the exit screen and the terminal.
+
 `kill -9` of the harness cannot be handled: the command runs on.
 
 ## Tests to extend

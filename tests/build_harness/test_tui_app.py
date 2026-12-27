@@ -84,7 +84,9 @@ def test_stop_and_exit_deletes_only_orgs_created_in_run(monkeypatch) -> None:
     assert exits == [True]
 
 
-def _building(manager: app.BuildManagerApp, *, cleanup_seconds: float, created_org: bool = False) -> list[str]:
+def _building(
+    manager: app.BuildManagerApp, *, cleanup_seconds: float, created_org: bool = False, warning: str = ""
+) -> list[str]:
     """Give the app a running build whose step takes a moment to clean up. Returns what happened, in order."""
     happened: list[str] = []
     manager._active_org_alias = "demo"
@@ -96,6 +98,7 @@ def _building(manager: app.BuildManagerApp, *, cleanup_seconds: float, created_o
             manager._event_queue.put(runner.RunEvent(
                 kind=runner.RunEventKind.COMMAND_FINISHED,
                 payload={"phase": "create_org", "step_number": 0, "exit_code": 0}))
+        manager.stop_warning = warning
         manager._event_queue.put(runner.RunEvent(kind=runner.RunEventKind.RUN_FAILED, payload={}))
         happened.append("step cleaned up")
 
@@ -130,6 +133,68 @@ def test_leaving_a_running_build_waits_for_its_step_and_then_obeys_the_choice(bu
     assert disabled
 
 
+def test_leaving_after_an_unclean_stop_shows_what_is_left_before_the_window_closes() -> None:
+    warning = "THE STEP DID NOT STOP: process 4711, /plans/export.json [x]"
+
+    async def scenario() -> None:
+        manager = app.BuildManagerApp()
+        async with manager.run_test() as pilot:
+            _building(manager, cleanup_seconds=0.2, warning=warning)
+            manager.action_safe_exit()
+            await pilot.pause()
+            await pilot.click("#keep-exit-button")
+            message = manager.screen.query_one("#exit-confirm-message", Static)
+            while "4711" not in str(message.render()) and time.monotonic() < deadline:
+                await asyncio.sleep(0.05)
+            assert str(message.render()) == warning
+            assert manager.is_running
+            assert [item.id for item in manager.screen.query(Button) if item.display] == ["leave-button"]
+            await pilot.pause()
+            await pilot.click("#leave-button")
+            while manager.is_running and time.monotonic() < deadline:
+                await asyncio.sleep(0.05)
+            assert not manager.is_running
+
+    deadline = time.monotonic() + 20
+    asyncio.run(scenario())
+
+
+@pytest.mark.parametrize("warning", ["", "THE STEP DID NOT STOP"])
+def test_stop_build_says_that_it_is_stopping_and_how_it_ended(monkeypatch, warning) -> None:
+    def run_build(*, config, stop_event, emit) -> int:
+        emit(runner.RunEvent(kind=runner.RunEventKind.RUN_STARTED, payload={"total_steps": 1}))
+        stop_event.wait(20)
+        time.sleep(1.0)
+        if warning:
+            emit(runner.RunEvent(kind=runner.RunEventKind.STOP_WARNING, payload={"message": warning}))
+        emit(runner.RunEvent(kind=runner.RunEventKind.RUN_CANCELLED, payload={}))
+        return 130
+
+    async def scenario() -> tuple[str, bool, str]:
+        manager = app.BuildManagerApp()
+        async with manager.run_test(size=(140, 50)) as pilot:
+            manager.persistent_logging_enabled = False
+            manager.selected_shape, manager.alias = "ent", "demo"
+            manager.start_build_and_show_output()
+            await pilot.pause(0.5)
+            button = manager.screen.query_one("#stop-button", Button)
+            button.press()
+            await pilot.pause(0.3)
+            stopping = str(manager.screen.query_one("#run-status", Static).render()), button.disabled
+            banner = manager.screen.query_one("#run-banner", Static)
+            deadline = time.monotonic() + 20
+            while not banner.has_class("banner-visible") and time.monotonic() < deadline:
+                await asyncio.sleep(0.05)
+            return (*stopping, str(banner.render()))
+
+    monkeypatch.setattr(app, "run_build", run_build)
+    status, disabled, banner = asyncio.run(scenario())
+    assert status == "Stopping"
+    assert disabled
+    assert banner.startswith("BUILD CANCELLED")
+    assert ("NOT CLEANLY" in banner) == bool(warning)
+
+
 @pytest.mark.parametrize("stop", ["quit", signal.SIGTERM, signal.SIGHUP])
 def test_the_program_does_not_end_before_the_running_step_has(monkeypatch, capsys, stop) -> None:
     """Ctrl+Q, a kill or a closed terminal: the build is a daemon thread and would end with the program."""
@@ -138,7 +203,7 @@ def test_the_program_does_not_end_before_the_running_step_has(monkeypatch, capsy
     def run(manager: app.BuildManagerApp) -> None:
         async def scenario() -> None:
             async with manager.run_test() as pilot:
-                ran.append(_building(manager, cleanup_seconds=1.0))
+                ran.append(_building(manager, cleanup_seconds=1.0, warning="THE STEP DID NOT STOP"))
                 if stop == "quit":
                     await pilot.press("ctrl+q")
                 else:
@@ -160,4 +225,6 @@ def test_the_program_does_not_end_before_the_running_step_has(monkeypatch, capsy
         for number, handler in previous.items():
             signal.signal(number, handler)
     assert ran == [["step cleaned up"]]
-    assert "Stopping the running step" in capsys.readouterr().err
+    printed = capsys.readouterr().err
+    assert "Stopping the running step" in printed
+    assert "THE STEP DID NOT STOP" in printed

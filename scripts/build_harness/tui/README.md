@@ -81,6 +81,7 @@ the TUI falls back to the first shape in the list.
 - Command Palette writes user overrides to `settings.local.json` (keeps repo defaults clean)
 - `Ctrl+X`, `Esc`, or `Exit` to quit (`Exit` is available on every screen)
 - Quitting during a build stops the running step and waits for it to clean up, usually a few seconds and about 30 at most. `Delete Org and Exit` deletes the org after that. Don't end the wait with `kill -9`: a stopped data load may still have to take the org's access token out of a tracked file
+- `Stop Build` and quitting both say when a step did not stop in time and was killed, and name the process and the files to check before you commit
 
 ## Notes
 

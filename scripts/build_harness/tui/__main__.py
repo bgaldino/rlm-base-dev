@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import sys
 import traceback
+from contextlib import suppress
 
 def main() -> int:
     try:
@@ -29,6 +30,9 @@ def main() -> int:
             # handlers are gone by now, so without these a second kill would cut the wait short.
             raise_on_stop_signals()
             app.stop_run_and_wait()
+            if app.stop_warning:
+                with suppress(OSError):  # the terminal may be gone
+                    print(app.stop_warning, file=sys.stderr, flush=True)
         return 0
     except Exception:  # pragma: no cover - defensive startup diagnostics
         traceback.print_exc(file=sys.stderr)

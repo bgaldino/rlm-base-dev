@@ -284,7 +284,8 @@ TUI behavior:
   - completion banner on success/failure/cancel
   - `Stop Build` button while running that switches to `New Build` after completion
 - Leaving during a build (`Exit`, `Ctrl+Q`, a plain `kill`, a closed terminal) stops the running step first and
-  waits for it to clean up, about 30 seconds at most
+  waits for it to clean up, about 30 seconds at most. If the step had to be killed, the exit screen or the
+  terminal says so, and names the process and any data plan that still holds an access token
 - On run failure, attempts scratch delete only when the org was created in that same run
 
 ## `when:` evaluation semantics
@@ -350,6 +351,8 @@ checkpoint and cannot be resumed.
 Ctrl-C, a plain `kill <pid>` of the harness and closing its terminal all stop it the same way. It sends one
 interrupt to the running command and everything the command started, and waits up to 30 seconds for the
 command to clean up. Then it kills whatever is left. Pressing Ctrl-C again does not cut the wait short.
+If the command had to be killed, or a data plan still holds an access token, the harness says so at the end, in
+the log too, and names the process and the files. Without that message the stop was clean.
 `kill -9` skips all of this: the command runs on alone, and a data load can leave the org's access token in a
 tracked file. A build started with `nohup` keeps running when the terminal closes. Commands run without
 access to the keyboard, so one that asks a question gets no answer.
