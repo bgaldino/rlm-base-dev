@@ -751,7 +751,7 @@ private class RLM_SetUpQuoteAsyncServiceTest {
         Id realRun = real.Id;
 
         Test.startTest();
-        System.enqueueJob(new RLM_SetUpQuoteAsyncService.RunJob(f.account.Id, 0));
+        System.enqueueJob(new RLM_SetUpQuoteAsyncService.RunJob(f.account.Id, 0, null));
         Test.stopTest();
 
         // A job for an Id that is no run submits nothing and touches no run.
@@ -791,17 +791,22 @@ private class RLM_SetUpQuoteAsyncServiceTest {
         Id runId = (Id) start(plan('MANUAL', f.quote.Id, 0, new List<Integer>{ 0 })).get('runId');
 
         // Run in this transaction (not queued), so each job's own enqueue is observable.
+        String queued = RLM_SetUpQuoteAsyncService.stepMark(runRow(runId));
         RLM_SetUpQuoteAsyncService.queuedAttempt = null;
-        new RLM_SetUpQuoteAsyncService.RunJob(runId, 5).execute(null);
+        new RLM_SetUpQuoteAsyncService.RunJob(runId, 5, queued).execute(null);
         System.assertEquals(0, batches.calls, 'The quote is not a Large Deal yet.');
         System.assertEquals(6, RLM_SetUpQuoteAsyncService.queuedAttempt, 'A run that did not move uses up an attempt.');
 
         RLM_SetUpQuoteAsyncService.queuedAttempt = null;
-        new RLM_SetUpQuoteAsyncService.RunJob(runId, RLM_SetUpQuoteAsyncService.MAX_JOB_ATTEMPTS).execute(null);
+        new RLM_SetUpQuoteAsyncService.RunJob(runId, RLM_SetUpQuoteAsyncService.MAX_JOB_ATTEMPTS, queued).execute(null);
         System.assertEquals(null, RLM_SetUpQuoteAsyncService.queuedAttempt, 'The last attempt queues no job.');
 
+        RLM_SetUpQuoteAsyncService.queuedAttempt = null;
+        new RLM_SetUpQuoteAsyncService.RunJob(runId, 5, 'Waiting:0').execute(null);
+        System.assertEquals(1, RLM_SetUpQuoteAsyncService.queuedAttempt, 'A step the builder took starts the attempts again.');
+
         RLM_SetUpQuoteRunStore.largeDealOverride = true;
-        new RLM_SetUpQuoteAsyncService.RunJob(runId, RLM_SetUpQuoteAsyncService.MAX_JOB_ATTEMPTS).execute(null);
+        new RLM_SetUpQuoteAsyncService.RunJob(runId, RLM_SetUpQuoteAsyncService.MAX_JOB_ATTEMPTS, queued).execute(null);
         System.assertEquals(1, batches.calls, 'The batch was sent.');
         System.assertEquals(1, RLM_SetUpQuoteAsyncService.queuedAttempt, 'A run that moved starts its attempts again.');
     }
@@ -849,6 +854,24 @@ private class RLM_SetUpQuoteAsyncServiceTest {
         System.assertEquals(false, answer.get('success'));
         System.assertEquals(RLM_SetUpQuoteAsyncService.GENERIC_MESSAGE, answer.get('errorMessage'));
         System.assertEquals('Waiting', runRow(runId).RLM_Status__c, 'The run waits on and is tried again.');
+        System.assertEquals(0, batches.calls);
+    }
+
+    @IsTest
+    static void anErrorWhileTheUpgradeIsPendingLeavesTheRunQueued() {
+        Fixture f = buildFixture('SqUpgradeError', false);
+        fastSettle();
+        StubBatches batches = new StubBatches();
+        RLM_SetUpQuoteAsyncService.batchGateway = batches;
+        StubPatcher patcher = new StubPatcher();
+        patcher.takesEffect = false;
+        RLM_SetUpQuoteAsyncService.largeDealPatcher = patcher;
+        Id runId = (Id) start(plan('MANUAL', f.quote.Id, 0, new List<Integer>{ 0 })).get('runId');
+
+        RLM_SetUpQuoteAsyncService.stepFailure = new StepException('a read that failed');
+        RLM_SetUpQuoteAsyncService.continueRun(runId);
+
+        System.assertEquals('Queued', runRow(runId).RLM_Status__c, 'The run still waits for the upgrade.');
         System.assertEquals(0, batches.calls);
     }
 

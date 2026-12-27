@@ -32,8 +32,9 @@
  * - before the save is requested, a locked row, or an error while the run only waits, is tried
  *   again; any other error a step does not expect, a lock during a Favorite's checks, and
  *   any error after the save is requested end the run (Failed);
- * - with the browser closed, the job gives up after MAX_JOB_ATTEMPTS attempts (about two hours)
- *   in which the run did not move;
+ * - the job gives up after MAX_JOB_ATTEMPTS attempts (about two hours) in which the run took no
+ *   step; an error that recurs while the run waits keeps it Waiting until then, and the builder
+ *   is answered with the fixed message meanwhile;
  * - before the first batch of a run that marks the quote Large Deal, the run waits until the
  *   quote reads as a Large Deal and the platform has no async work running for it;
  * - the platform's own error text is logged, never shown.
@@ -224,7 +225,7 @@ public with sharing class RLM_SetUpQuoteAsyncService {
                 largeDealPatcher.patch(quoteId);
             }
             // A Favorite is placed only by the job, so a run it cannot reach is refused up front.
-            Boolean enqueued = tryEnqueue(run.Id, 0, favorite && !state.upgradePending);
+            Boolean enqueued = tryEnqueue(run.Id, 0, favorite && !state.upgradePending, stepMark(run));
             if (!enqueued && favorite) {
                 throw new RunException('The background job could not be started. Try again in a few minutes.');
             }
@@ -249,7 +250,7 @@ public with sharing class RLM_SetUpQuoteAsyncService {
             // Only the job places a Favorite: when its chain has stopped (the platform's chain
             // limit, or an error the job could not catch), the builder starts a new one.
             if (out.run.RLM_Mode__c == MODE_FAVORITE && !isTerminal(out.run.RLM_Status__c) && !hasLiveJob()) {
-                tryEnqueue(runId, 0, false);
+                tryEnqueue(runId, 0, false, stepMark(out.run));
             }
             return envelope(out);
         } catch (Exception e) {
@@ -474,8 +475,8 @@ public with sharing class RLM_SetUpQuoteAsyncService {
         } catch (Exception e) {
             Boolean onlyWaiting = status == RLM_SetUpQuoteRunStore.WAITING || out.state.upgradePending == true;
             if (out.dispatched != true && (isLockError(e) || onlyWaiting)) {
-                // A locked row, or a failed read while the run waits (which writes nothing and has
-                // its own time limit): the run stays as it was and is tried again.
+                // A locked row, or an error while the run only waits: the run stays as it was and
+                // is tried again (an error that recurs leaves it waiting until the job gives up).
                 throw e;
             }
             // Any other error the step did not expect ends the run: it is not sent again, and a
@@ -715,22 +716,27 @@ public with sharing class RLM_SetUpQuoteAsyncService {
     public class RunJob implements Queueable, Database.AllowsCallouts {
         private final Id runId;
         private final Integer attempt;
+        // The run's step when this job was queued, so a step the builder took counts as progress.
+        private final String seen;
 
-        public RunJob(Id runId, Integer attempt) {
+        public RunJob(Id runId, Integer attempt, String seen) {
             this.runId = runId;
             this.attempt = attempt;
+            this.seen = seen;
         }
 
         public void execute(QueueableContext context) {
             Boolean immediate = false;
             Boolean progressed = false;
+            String mark = seen;
             try {
                 Outcome out = advance(runId, true);
                 if (isTerminal(out.run.RLM_Status__c)) {
                     return;
                 }
                 immediate = out.immediate;
-                progressed = out.progressed;
+                mark = stepMark(out.run);
+                progressed = out.progressed == true || mark != seen;
             } catch (RunException e) {
                 // The run is gone: nothing to advance.
                 System.debug(LoggingLevel.WARN, 'Set Up Quote background step stopped: ' + e.getMessage());
@@ -744,13 +750,20 @@ public with sharing class RLM_SetUpQuoteAsyncService {
                 // try again later.
                 System.debug(LoggingLevel.WARN, 'Set Up Quote background step did not run: ' + e.getMessage());
             }
-            // The attempt count limits a run that stops moving, not a long one: progress starts it again.
+            // The attempt count limits a run that stops moving, not a long one: a step taken by this
+            // job or by the builder starts it again.
             if (progressed) {
-                tryEnqueue(runId, 1, immediate);
+                tryEnqueue(runId, 1, immediate, mark);
             } else if (attempt < MAX_JOB_ATTEMPTS) {
-                tryEnqueue(runId, attempt + 1, immediate);
+                tryEnqueue(runId, attempt + 1, immediate, mark);
             }
         }
+    }
+
+    /** The run's step (status and batch): a change means the run moved. */
+    @TestVisible
+    private static String stepMark(RLM_Setup_Quote_Run__c run) {
+        return run.RLM_Status__c + ':' + run.RLM_Current_Batch__c;
     }
 
     /** True when the running user has a job of this class queued or running (any of their runs). */
@@ -768,9 +781,9 @@ public with sharing class RLM_SetUpQuoteAsyncService {
     }
 
     /** Queues the run's job; returns false when the platform refuses (the queue or chain limit). */
-    private static Boolean tryEnqueue(Id runId, Integer attempt, Boolean immediate) {
+    private static Boolean tryEnqueue(Id runId, Integer attempt, Boolean immediate, String seen) {
         try {
-            RunJob job = new RunJob(runId, attempt);
+            RunJob job = new RunJob(runId, attempt, seen);
             if (immediate) {
                 System.enqueueJob(job);
             } else {
