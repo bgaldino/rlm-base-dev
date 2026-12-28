@@ -236,7 +236,7 @@
         </fields>
         <fields>
             <name>TermText</name>
-            <fieldText>&lt;p&gt;Its current term, with any renewal already activated, ends on {!Term_End_Date}. Without a start date, the renewal starts the day after.&lt;/p&gt;</fieldText>
+            <fieldText>&lt;p&gt;Its current term, with any renewal already activated, ends on {!Term_End_Date}. Without a start date, the renewal starts the day after. If it was cancelled, it cannot be renewed.&lt;/p&gt;</fieldText>
             <fieldType>DisplayText</fieldType>
             <visibilityRule>
                 <conditionLogic>and</conditionLogic>
@@ -291,7 +291,7 @@
             <dataType>Date</dataType>
             <fieldText>Renewal Start Date</fieldText>
             <fieldType>InputField</fieldType>
-            <helpText>&lt;p&gt;Leave blank to start the day after the current term ends. Required to renew early, to renew an expired asset or one whose term has not started, or when you enter an end date. With Revenue Cloud Billing, a usage-based asset, or a bundle with a usage-based component, cannot renew early, and once expired a usage-based asset renews only from the day after its term ended.&lt;/p&gt;</helpText>
+            <helpText>&lt;p&gt;Leave blank to start the day after the current term ends. Required to renew early, to renew an expired asset, or when you enter an end date. With Revenue Cloud Billing, a usage-based asset, or a bundle with a usage-based component, cannot renew early, and once expired a usage-based asset renews only from the day after its term ended.&lt;/p&gt;</helpText>
             <inputsOnNextNavToAssocScrn>UseStoredValues</inputsOnNextNavToAssocScrn>
             <isRequired>false</isRequired>
         </fields>
