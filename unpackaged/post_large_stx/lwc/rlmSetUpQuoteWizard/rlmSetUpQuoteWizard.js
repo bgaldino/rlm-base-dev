@@ -70,6 +70,10 @@ const LARGE_DEAL_UNSETTLED_CALCULATION_STATUSES = [
 const LARGE_DEAL_THRESHOLD = 500;
 const MANUAL_GROUPED_PROJECTED_TOTAL_LIMIT = 5000;
 const MANUAL_UNGROUPED_PROJECTED_TOTAL_LIMIT = 4999;
+const MANUAL_TOTAL_LIMIT_MESSAGE =
+  "Manual Set Up Quote supports a projected total of at most 5,000 lines. Reduce the request to 5,000 or fewer lines.";
+const UNGROUPED_TOTAL_LIMIT_MESSAGE =
+  "Ungrouped manual Set Up Quote supports a projected total of at most 4,999 lines. To use 5,000 lines, assign every line to a quote line group.";
 const PRODUCT_SET_QUANTUMBIT = "QUANTUMBIT";
 const PRODUCT_SET_SAMPLE = "SAMPLE";
 const SAMPLE_BUNDLE_IDENTIFIER = "BE2:L-BF-1114";
@@ -4718,7 +4722,7 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
         quoteId: plan.quoteId || null,
         success: false,
         errorMessage:
-          "Manual Set Up Quote supports a projected total of at most 5,000 lines. Reduce the request to 5,000 or fewer lines.",
+          MANUAL_TOTAL_LIMIT_MESSAGE,
       };
     }
     if (
@@ -4730,7 +4734,7 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
         quoteId: plan.quoteId || null,
         success: false,
         errorMessage:
-          "Ungrouped manual Set Up Quote supports a projected total of at most 4,999 lines. To use 5,000 lines, assign every line to a quote line group.",
+          UNGROUPED_TOTAL_LIMIT_MESSAGE,
       };
     }
     const started = await this.startAsyncPlan(plan);
@@ -4899,11 +4903,7 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
     let stablePolls = 0;
     const maxAttempts =
       LARGE_DEAL_MAX_POLL_ATTEMPTS + LARGE_DEAL_SETTLE_EXTENSION_ATTEMPTS;
-    const session = this._runSession;
     for (let attempt = 1; attempt <= maxAttempts; attempt++) {
-      if (session !== this._runSession) {
-        throw new Error(RUN_CONTINUES_MESSAGE);
-      }
       lastStatus = await this.readSetUpQuoteStatus(quoteId);
       if (this.isFavoriteLikeMode && lastStatus.favoriteErrorMessage) {
         throw new Error(lastStatus.favoriteErrorMessage);
@@ -5083,6 +5083,26 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
         success: false,
         errorMessage: REPEAT_BUY_LINE_LIMIT_MESSAGE,
       };
+    }
+    if (!payload.csvImportLineItemsJson && !payload.repeatBuyAssignmentsJson) {
+      // The run refuses these totals too, but only after the quote exists.
+      if (expectedLines > MANUAL_GROUPED_PROJECTED_TOTAL_LIMIT) {
+        return {
+          quoteId: null,
+          success: false,
+          errorMessage: MANUAL_TOTAL_LIMIT_MESSAGE,
+        };
+      }
+      if (
+        expectedLines > MANUAL_UNGROUPED_PROJECTED_TOTAL_LIMIT &&
+        Number(payload.ungroupedProductCount) > 0
+      ) {
+        return {
+          quoteId: null,
+          success: false,
+          errorMessage: UNGROUPED_TOTAL_LIMIT_MESSAGE,
+        };
+      }
     }
     if (
       !payload.csvImportLineItemsJson &&
