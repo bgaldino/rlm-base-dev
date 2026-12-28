@@ -129,6 +129,7 @@ private class RLM_PSTCreatePayloadAndRunTest {
         return RLM_PSTAddPayloadRequest.builder()
             .withHeaderType(RLM_PSTAddPayloadRequest.HeaderType.Quote)
             .withHeaderId('0Q0000000000001CAA')
+            .withOneTimeCount(1)
             .withDiscovery(useDiscovery)
             .withDiscoveryCatalogId(catalogId)
             .build();
@@ -441,5 +442,69 @@ private class RLM_PSTCreatePayloadAndRunTest {
 
         // The header, two groups and three lines.
         System.assert(records.size() >= 5, 'built ' + records.size());
+    }
+
+    private static void assertRefused(RLM_PSTAddPayloadRequest request, String expectedMessage) {
+        try {
+            RLM_PSTCreatePayloadAndRun.buildRecords(request);
+            System.assert(false, 'Expected the request to be refused.');
+        } catch (RLM_PSTAddPayloadRequest.PSTAddPayloadRequestException expected) {
+            System.assertEquals(expectedMessage, expected.getMessage());
+        }
+    }
+
+    @IsTest
+    static void aRoleWithNothingLeftAfterDiscoveryIsRefusedByName() {
+        ProductSellingModel model = insertOneTimeModel();
+        Product2 unlisted = new Product2(Name = 'PST-EMPTY-DISC', ProductCode = 'PST-EMPTY-DISC', IsActive = true);
+        Product2 elsewhere = new Product2(Name = 'PST-ELSEWHERE', ProductCode = 'PST-ELSEWHERE', IsActive = true);
+        insert new List<Product2>{ unlisted, elsewhere };
+        insertSampledEntry(unlisted, model);
+        // Discovery lists a product that has no one-time entry.
+        RLM_PSTCreatePayloadAndRun.discoveryGateway = new FakeDiscovery(new List<List<Id>>{ new List<Id>{ elsewhere.Id } });
+
+        assertRefused(
+            sampledRequest(true, null),
+            'No one-time product is left to sample. Product discovery listed none of this kind for the quote.'
+        );
+    }
+
+    @IsTest
+    static void aRoleWithNothingLeftAfterTheConfigurationCheckIsRefusedByName() {
+        ProductSellingModel model = insertOneTimeModel();
+        insertSampledEntry(RLM_ProductConfigShapeTest.productNeedingAChoice('PST-EMPTY-CFG'), model);
+
+        assertRefused(
+            sampledRequest(false, null),
+            'No one-time product is left to sample. Left out because they need a choice with no default: 1.'
+        );
+    }
+
+    @IsTest
+    static void aSampledRoleIsRefusedWhenAnotherRoleNamesItsEntries() {
+        PricebookEntry pbe = insertEntry('PST-OTHER-NAMED');
+        RLM_PSTAddPayloadRequest request = RLM_PSTAddPayloadRequest.builder()
+            .withHeaderType(RLM_PSTAddPayloadRequest.HeaderType.Quote)
+            .withHeaderId('0Q0000000000001CAA')
+            .withOneTimeIds(new Map<String, Object>{ String.valueOf(pbe.Id) => 1 })
+            .withTermedCount(2)
+            .build();
+
+        assertRefused(
+            request,
+            'No termed product is left to sample. Another role names its entries, so set this role\'s count to 0 or name its entries too.'
+        );
+    }
+
+    @IsTest
+    static void aRoleThatAddsNoLinesIsNotRead() {
+        insertOneTimeModel();
+        RLM_PSTAddPayloadRequest request = RLM_PSTAddPayloadRequest.builder()
+            .withHeaderType(RLM_PSTAddPayloadRequest.HeaderType.Quote)
+            .withHeaderId('0Q0000000000001CAA')
+            .build();
+
+        System.assertEquals(1, RLM_PSTCreatePayloadAndRun.buildRecords(request).size());
+        System.assertEquals(0, RLM_PSTCreatePayloadAndRun.ONE_TIME_PRODUCTS.size());
     }
 }

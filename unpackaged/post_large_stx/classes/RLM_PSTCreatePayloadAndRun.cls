@@ -142,10 +142,10 @@ public with sharing class RLM_PSTCreatePayloadAndRun {
                 );
             }
         }
-        ONE_TIME_PRODUCTS = getOneTimeProducts();
-        TERMED_PRODUCTS = getTermedProducts();
-        EVERGREEN_PRODUCTS = getEverGreenProducts();
-        BUNDLE_PRODUCTS = getBundleProducts();
+        ONE_TIME_PRODUCTS = loadRole('one-time', request.oneTimeCount, specifiedOneTimeIds, 0);
+        TERMED_PRODUCTS = loadRole('termed', request.termedCount, specifiedTermedIds, 1);
+        EVERGREEN_PRODUCTS = loadRole('evergreen', request.evergreenCount, specifiedEvergreenIds, 2);
+        BUNDLE_PRODUCTS = loadRole('bundle', request.bundleCount, specifiedBundleIds, 3);
         discoveryProductIds = null; // the filter belongs to this request only
         Boolean isQuote = request.headerType == RLM_PSTAddPayloadRequest.HeaderType.Quote;
 
@@ -189,6 +189,35 @@ public with sharing class RLM_PSTCreatePayloadAndRun {
         return listOfRecords;
     }
 
+
+    /** Products the last sampled read left out because they need a choice with no default. */
+    private static Integer lastExcluded = 0;
+
+    /**
+     * One role's products. A role that adds no lines is not read. A role asked to sample lines
+     * with nothing left to sample is refused here, before a line is built from nothing.
+     */
+    private static List<Map<String, Object>> loadRole(String role, Integer count, Map<String, Object> named, Integer kind) {
+        Boolean sampled = !hasEntries(named) && count != null && count > 0;
+        if (!sampled && !hasEntries(named)) {
+            return new List<Map<String, Object>>();
+        }
+        lastExcluded = 0;
+        List<Map<String, Object>> products = kind == 0 ? getOneTimeProducts()
+            : kind == 1 ? getTermedProducts()
+            : kind == 2 ? getEverGreenProducts()
+            : getBundleProducts();
+        if (sampled && products.isEmpty()) {
+            String why = namedEntriesOnly
+                ? ' Another role names its entries, so set this role\'s count to 0 or name its entries too.'
+                : (discoveryProductIds != null ? ' Product discovery listed none of this kind for the quote.' : '')
+                    + (lastExcluded > 0 ? ' Left out because they need a choice with no default: ' + lastExcluded + '.' : '');
+            throw new RLM_PSTAddPayloadRequest.PSTAddPayloadRequestException(
+                'No ' + role + ' product is left to sample.' + why
+            );
+        }
+        return products;
+    }
 
     /**
      * The products Get Products lists for the request, page by page. The end is a page with no
@@ -584,6 +613,7 @@ public with sharing class RLM_PSTCreatePayloadAndRun {
         }
         for (PricebookEntry pbe : entries) {
             if (needingAChoice.containsKey(pbe.Product2Id)) {
+                lastExcluded++;
                 continue;
             }
             productMaps.add(new Map<String, Object>{

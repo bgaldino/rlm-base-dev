@@ -3,6 +3,10 @@ public class RLM_ProductConfigShapeTest {
     private static Integer counter = 0;
 
     private static AttributeDefinition newDefinition() {
+        return newDefinition(null);
+    }
+
+    private static AttributeDefinition newDefinition(Id picklistId) {
         counter++;
         String developerName = 'RLMTest_Shape_' + counter;
         AttributeDefinition definition = new AttributeDefinition(
@@ -10,7 +14,8 @@ public class RLM_ProductConfigShapeTest {
             Label = developerName,
             DeveloperName = developerName,
             Code = developerName.toUpperCase(),
-            DataType = 'Text',
+            DataType = picklistId == null ? 'Text' : 'Picklist',
+            PicklistId = picklistId,
             IsActive = true
         );
         insert definition;
@@ -35,7 +40,16 @@ public class RLM_ProductConfigShapeTest {
         String defaultValue,
         String status
     ) {
-        AttributeDefinition definition = newDefinition();
+        return classificationAttr(classificationId, newDefinition(), isRequired, defaultValue, status);
+    }
+
+    private static ProductClassificationAttr classificationAttr(
+        Id classificationId,
+        AttributeDefinition definition,
+        Boolean isRequired,
+        String defaultValue,
+        String status
+    ) {
         ProductClassificationAttr row = new ProductClassificationAttr(
             Name = definition.Name,
             ProductClassificationId = classificationId,
@@ -177,5 +191,36 @@ public class RLM_ProductConfigShapeTest {
         String warning = RLM_ProductConfigShape.warningText(new List<String>{ 'G', 'B', 'A', 'F', 'E', 'D', 'C' });
         System.assert(warning.contains('A, B, C, D, E and 2 more.'), warning);
         System.assert(!warning.contains('F'), warning);
+    }
+
+    /** A picklist attribute whose one value has the given status and default flag. */
+    private static AttributeDefinition picklistDefinition(Boolean valueIsDefault, String valueStatus) {
+        counter++;
+        AttributePicklist picklist = new AttributePicklist(Name = 'RLMTest Shape List ' + counter, DataType = 'Text', Status = 'Active');
+        insert picklist;
+        insert new AttributePicklistValue(
+            Name = 'Value ' + counter, PicklistId = picklist.Id, Code = 'V' + counter, Value = 'Value ' + counter,
+            Status = valueStatus, IsDefault = valueIsDefault
+        );
+        return newDefinition(picklist.Id);
+    }
+
+    @IsTest
+    static void aPicklistWithAnActiveDefaultValueHasADefault() {
+        ProductClassification classification = newClassification();
+        classificationAttr(classification.Id, picklistDefinition(true, 'Active'), true, null, 'Active');
+        Product2 product = newProduct('SHAPE-PICK', classification.Id);
+        System.assert(RLM_ProductConfigShape.needingAChoice(ids(product)).isEmpty());
+    }
+
+    @IsTest
+    static void aPicklistWithNoActiveDefaultValueStillNeedsAChoice() {
+        ProductClassification noDefault = newClassification();
+        classificationAttr(noDefault.Id, picklistDefinition(false, 'Active'), true, null, 'Active');
+        Product2 plain = newProduct('SHAPE-PICK-NONE', noDefault.Id);
+        ProductClassification inactiveDefault = newClassification();
+        classificationAttr(inactiveDefault.Id, picklistDefinition(true, 'Inactive'), true, null, 'Active');
+        Product2 inactive = newProduct('SHAPE-PICK-INACTIVE', inactiveDefault.Id);
+        System.assertEquals(2, RLM_ProductConfigShape.needingAChoice(new Set<Id>{ plain.Id, inactive.Id }).size());
     }
 }

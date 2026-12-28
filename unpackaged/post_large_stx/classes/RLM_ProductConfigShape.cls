@@ -8,7 +8,8 @@
  *
  * Which attributes a product has: its classification's active attributes (Product2.BasedOnId),
  * where a row on the product itself for the same attribute replaces the classification's row.
- * Rows that apply only inside a bundle (OverrideContextId set) are not read.
+ * Rows that apply only inside a bundle (OverrideContextId set) are not read. A picklist
+ * attribute counts as having a default when its list has an active default value.
  */
 public with sharing class RLM_ProductConfigShape {
     private static final Integer NAMES_SHOWN = 5;
@@ -63,6 +64,16 @@ public with sharing class RLM_ProductConfigShape {
             }
             ownNeeds.get(row.Product2Id).put(row.AttributeDefinitionId, row.Status == 'Active' && needsChoice(row.IsRequired, row.DefaultValue));
         }
+        // A picklist attribute whose list has an active default value has a default, whatever
+        // DefaultValue says. Only attributes that would be flagged are looked up.
+        Set<Id> candidateAttributes = new Set<Id>();
+        for (Map<Id, Boolean> byAttr : classNeeds.values()) {
+            addNeeding(byAttr, candidateAttributes);
+        }
+        for (Map<Id, Boolean> byAttr : ownNeeds.values()) {
+            addNeeding(byAttr, candidateAttributes);
+        }
+        Set<Id> withPicklistDefault = attributesWithPicklistDefault(candidateAttributes);
         for (Product2 p : products.values()) {
             Map<Id, Boolean> byAttribute = new Map<Id, Boolean>();
             if (p.BasedOnId != null && classNeeds.containsKey(p.BasedOnId)) {
@@ -71,11 +82,52 @@ public with sharing class RLM_ProductConfigShape {
             if (ownNeeds.containsKey(p.Id)) {
                 byAttribute.putAll(ownNeeds.get(p.Id));
             }
-            if (byAttribute.values().contains(true)) {
-                flagged.put(p.Id, label(p));
+            for (Id attributeId : byAttribute.keySet()) {
+                if (byAttribute.get(attributeId) == true && !withPicklistDefault.contains(attributeId)) {
+                    flagged.put(p.Id, label(p));
+                    break;
+                }
             }
         }
         return flagged;
+    }
+
+    private static void addNeeding(Map<Id, Boolean> byAttribute, Set<Id> target) {
+        for (Id attributeId : byAttribute.keySet()) {
+            if (byAttribute.get(attributeId) == true) {
+                target.add(attributeId);
+            }
+        }
+    }
+
+    /** Of the given attributes, those that are picklists with an active default value. */
+    private static Set<Id> attributesWithPicklistDefault(Set<Id> attributeIds) {
+        Set<Id> result = new Set<Id>();
+        if (attributeIds.isEmpty()) {
+            return result;
+        }
+        Map<Id, Set<Id>> attributesByPicklist = new Map<Id, Set<Id>>();
+        for (AttributeDefinition definition : [
+            SELECT Id, PicklistId FROM AttributeDefinition
+            WHERE Id IN :attributeIds AND PicklistId != NULL
+            WITH USER_MODE
+        ]) {
+            if (!attributesByPicklist.containsKey(definition.PicklistId)) {
+                attributesByPicklist.put(definition.PicklistId, new Set<Id>());
+            }
+            attributesByPicklist.get(definition.PicklistId).add(definition.Id);
+        }
+        if (attributesByPicklist.isEmpty()) {
+            return result;
+        }
+        for (AttributePicklistValue value : [
+            SELECT PicklistId FROM AttributePicklistValue
+            WHERE PicklistId IN :attributesByPicklist.keySet() AND IsDefault = true AND Status = 'Active'
+            WITH USER_MODE
+        ]) {
+            result.addAll(attributesByPicklist.get(value.PicklistId));
+        }
+        return result;
     }
 
     /**
