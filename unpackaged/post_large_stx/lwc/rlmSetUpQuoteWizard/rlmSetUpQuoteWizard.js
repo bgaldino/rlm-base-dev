@@ -3303,14 +3303,15 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
       // No groups, so the Product counts step (and its preview) is skipped:
       // read the quote's current lines to decide on Large Deal here.
       try {
+        this.hierarchyValidationError = null;
         this.loading = true;
         this.setupProgressMessage = "Reading current quote status";
         const status = await this.readSetUpQuoteStatus(this.quoteId);
         this._csvCurrentLineCount = status.qliCount || status.lineItemCount || 0;
-      } catch {
-        // Unknown current lines: the file alone decides; the run still
-        // refuses a standard quote that would reach 500 lines.
-        this._csvCurrentLineCount = 0;
+      } catch (e) {
+        this.hierarchyValidationError =
+          e.body?.message || e.message || String(e);
+        return;
       } finally {
         this.loading = false;
         this.setupProgressMessage = "";
@@ -3600,6 +3601,13 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
     this.csvFileError = null;
     this.csvSummary = null;
     this.csvFileName = null;
+    // A hidden file input keeps its file, so picking it again fires no change.
+    const inputs = this.template
+      ? this.template.querySelectorAll('input[type="file"]')
+      : [];
+    inputs.forEach((input) => {
+      input.value = "";
+    });
   }
 
   _readHierarchyEditSnapshot() {
@@ -3651,6 +3659,8 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
       this.importMethod = "favorite";
     } else if (rail === "productSet") {
       this.importMethod = "productSet";
+    } else if (rail === "existing") {
+      this.importMethod = "manual";
     }
     this.modifyHierarchyRail = rail;
   }
