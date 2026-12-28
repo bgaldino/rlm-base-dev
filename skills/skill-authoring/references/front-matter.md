@@ -183,8 +183,10 @@ the org definitions under `orgs/` name a scratch feature each (`BillingAdvanced`
 `UsageManagement`, `ContractsAI`, `GlobalPromotionsMgmtBasic`), and the Collections and
 Recovery license, so each of those is apart
 [Measured: 2026-12-27, 264, Developer scratch org with the base feature alone]. Pricing has
-no scratch feature of its own under `orgs/` and is treated as part of Revenue Cloud; that is
-a decision, not something the read shows.
+no scratch feature of its own under `orgs/`. This reference treats it as part of Revenue
+Cloud, so no skill declares a pricing license. That is its working assumption: the read does
+not show it, and nobody has decided it.
+[Open: which licenses count as Revenue Cloud itself]
 
 A scratch org cannot show the reverse. That same org holds 64 permission set licenses, among
 them the Billing, document generation designer, contract management and Data Processing
@@ -202,7 +204,7 @@ could not be read back, and for no usage or billing setting, and a setting left 
 an object. So this does not show which feature brings Dynamic Revenue Orchestrator (whether
 `ActionableEventOrchestration` does is not measured), usage, rating or billing schedules.
 `ApprovalSubmission` is present, which does not show whether a Revenue Cloud org can lack
-Advanced Approvals. Which other licenses count as Revenue Cloud itself is not decided. The document generation
+Advanced Approvals. The document generation
 license, `DocumentTemplate` and, through the Tooling API, `McpServerDefinition` are present
 without the scratch features `DocGen` and `SalesforceHostedMCP`, so what those two add is not
 measured]
@@ -221,7 +223,7 @@ repository provides when no org you can reach holds it yet; say why in the pull 
 | `promotions` | `"promotions-license"` | A license one query shows; its runbook checks the same license before the flow. The rule library is not a need: the skill's own on-demand flow creates it (rule 2) |
 | `document-generation` | `"docgen-bundle"` | Its read-back queries one permission set, which stands in for the optional bundle; the bundle's templates are not listed one by one. It is for template and data mapper work on an org already built: the flow that deploys the bundle is what provides it |
 | `billing-operations`, `billing-payments`, `billing-setup` | `"billing-license"` | A feature the skill is about: their queries read Billing objects, which need the Billing license, and none of their commands checks for it first. Help names a Revenue Cloud Billing license of its own; no scratch feature here is named for it |
-| `collections` | `"billing-license,billing-advanced-license,collections-bundle"` | The same license, the Billing Advanced one its specialist permission needs, and the flows and permission set of an optional bundle. The flow that deploys the bundle runs only when its build flag is on, so it does not count as the skill creating it (rule 2). The Collections and Recovery license behind the specialist set is not declared yet. [Open: declare it; an org with the base feature alone lacks it and a built org holds it] |
+| `collections` | `"billing-license,billing-advanced-license,collections-bundle"` | The same license, the Billing Advanced one its specialist permission needs, and the flows and permission set of an optional bundle. The flow that deploys the bundle runs only when its build flag is on, so it does not count as the skill creating it (rule 2). The Collections and Recovery license is not declared: the managed Billing specialist set is under the Billing Advanced license, and the Collections and Recovery license covers two other managed sets, `CollectionsAndRecoveryAdmin` and `CollectionsAndRecoverySpecialist` [Measured: 2026-12-28, 264, Enterprise scratch org]. [Open: whether Billing collections works on an org without that license; the build assigns it, and an org with the base feature alone lacks both it and Billing Advanced, so no org read so far holds one without the other] |
 | `expression-sets`, `pricing-debug` | `"none"` | A default that flags override: the headless pricing script looks up this repository's sales transaction context definition and its quote mapping unless given others. The sentence beside the command says so |
 | `rlm-business-apis` | `"none"` | A helper in a sub-file: a verifier that assumes the qb sample catalog, and says so. The skill is also a reference for nine API domains, several on a feature of their own: named variants |
 | `sfdmu-data-plans` | `"none"` | Named variants: it loads whichever plan the reader names, and some plans carry custom fields of an optional bundle. Its plan dependency graph names the bundle beside each qb plan that does |
