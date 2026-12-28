@@ -171,6 +171,9 @@ uses the `billing_ui` pages and their custom `rlm*` components. With it off, the
 still has get the components the platform ships: Billing Schedule Details on
 `RLM_Billing_Schedule_Group`, Invoice Aging and Billing Schedule Groups Overview on the Billing tab
 of `RLM_Account_Record_Page`, and Invoice Aging on `RLM_Collections_Account_Record_Page`.
+Billing Schedule Groups Overview is there only for a user with one of the permissions that its rule in the
+patch names: three that come with the platform's billing permission sets, and View All Data. For a user who
+cannot read billing schedule groups, it never finishes loading.
 
 The `qbrix` patch takes New Opportunity, New Case, New Lead and Share off the highlights panel of
 `RLM_Asset_Record_Page`. The flag is off by default, and the base page keeps all four.
