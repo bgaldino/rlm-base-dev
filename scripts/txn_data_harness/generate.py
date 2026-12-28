@@ -286,7 +286,7 @@ def main(
     # ----- resolve the run plan (specs -> concrete account/product) -----
     try:
         specs = load_scenarios(args)
-    except ConfigError as exc:
+    except Exception as exc:  # noqa: BLE001 - whatever a config file makes it raise, it cannot be used
         print(f"ERROR: bad config:\n  {exc}", file=sys.stderr)
         return 4
     try:
@@ -297,7 +297,7 @@ def main(
     except ConfigError as exc:
         print(f"ERROR: bad config:\n  {exc}", file=sys.stderr)
         return 4
-    except DiscoveryError as exc:
+    except (DiscoveryError, SfApiError) as exc:
         print(f"ERROR: could not resolve a scenario's account/product:\n  {exc}",
               file=sys.stderr)
         return 3

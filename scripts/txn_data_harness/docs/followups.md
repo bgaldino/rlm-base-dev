@@ -405,7 +405,7 @@ Line Level and Header Level are live-verified on 264; everything below is not.
   ([contract](contracts-billing-settlement.md#refunds-without-a-gateway)).
   - `[gap]` Gateway refunds (the Refund button's `ConnectApi.Payments.refund`,
     and the unreferenced-refunds process action, which needs a
-    `SavedPaymentMethod`) wait for a payment gateway (pack 255).
+    `SavedPaymentMethod`) wait for a payment gateway.
   - `[probe]` Header Level: does a `CreditMemoRefund` row move the memo's
     `NetRefundsApplied` the same way? `cli refund --credit-memo` refuses there and
     `cli verify` skips a memo with one.
@@ -421,7 +421,7 @@ Line Level and Header Level are live-verified on 264; everything below is not.
   ([invoice runs](contracts-billing-settlement.md#invoice-scheduler-runs),
   [payment schedules](contracts-billing-settlement.md#payment-schedules)).
   - `[gap]` A payment batch run that processes an item: Ready for Processing needs
-    a `SavedPaymentMethod`, so a payment gateway and merchant account (pack 255).
+    a `SavedPaymentMethod`, so a payment gateway and merchant account.
     Then measure the payment, its application rows, the item and schedule statuses
     and rollups, and the Failed and Apply Failed paths; `cli verify` skips a
     schedule whose items left Draft or Canceled.

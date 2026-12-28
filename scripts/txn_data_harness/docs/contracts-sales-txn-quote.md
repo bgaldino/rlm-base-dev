@@ -492,8 +492,8 @@ tracked in [`followups.md`](followups.md) → *Billing & invoicing*.
     `Status=ReadyForInvoicing` / later `CompletelyBilled`,
     `ReferenceEntityId=<orderId>`, `BillingAccountId=<acct>`, `TotalAmount=450`.
     Poll by `ReferenceEntityId` and treat the OrderItem count as a lower bound,
-    not an exact ceiling. Bundle re-probe on 2026-06-25 (`QB-COMPLETE`, order
-    `00000247`) produced 5 OrderItems and 7 ready BillingSchedules because one
+    not an exact ceiling. Bundle re-probe on 2026-06-25 (`QB-COMPLETE`)
+    produced 5 OrderItems and 7 ready BillingSchedules because one
     component item produced multiple schedules.
   - `Asset`: no direct order FK, but a deterministic one-hop linkage via
     `AssetActionSource` (see §4d "Asset attribution" below). Poll

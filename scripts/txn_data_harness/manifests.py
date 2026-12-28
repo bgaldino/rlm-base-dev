@@ -222,6 +222,14 @@ def load_manifest(run_id_or_path: str, manifest_dir: Path = MANIFEST_DIR) -> Man
         manifest = Manifest.from_dict(data)
     except (AttributeError, KeyError, TypeError, ValueError) as exc:
         raise ManifestReadError(f"manifest {path} is not a run file: {exc!r}") from exc
+    empty = Manifest(run_id="")
+    for name in manifest.__dataclass_fields__:
+        value, default = getattr(manifest, name), getattr(empty, name)
+        block = name in {"settlement", "settlement_baseline"} and value is not None
+        if (isinstance(default, list) and not isinstance(value, list)) or (
+                block and not isinstance(value, dict)) or (
+                name == "lines" and not all(isinstance(line, dict) for line in value)):
+            raise ManifestReadError(f"manifest {path} is not a run file: '{name}' has the wrong shape")
     manifest.source_path = path.resolve()
     return manifest
 

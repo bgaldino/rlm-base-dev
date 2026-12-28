@@ -79,7 +79,7 @@ This resolves auth + discovery and prints the planned account/product/pricebook,
 the stages each spec would run, and any stage caps — **without creating anything**.
 Always start here to confirm discovery picked sane records. `cli run --dry-run` does the same.
 
-On the commands that act on records you already have (`step`, `rate`, `quote-to-cash`, `unapply`,
+On the other commands that write (`step`, `rate`, `quote-to-cash`, `unapply`,
 `apply-rules`, `credit-memo`, `write-off`, `refund`, `invoice-run`, `payment-schedule`), `--dry-run`
 only prints the org and what the command was asked to do. It does not read the org and checks
 nothing. Without it they write at once.

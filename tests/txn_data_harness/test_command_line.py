@@ -182,7 +182,10 @@ def test_no_sf_and_no_sign_in_end_with_2(start, command) -> None:
 
 
 @pytest.mark.parametrize("content", [None, "{not json", "[1]", "{}", '{"kind": "sales_txn_quote", "nope": 1}',
-                                     '{"kind": "sales_transaction"}'])
+                                     '{"kind": "sales_transaction"}',
+                                     '{"kind": "sales_txn_quote", "run_id": "q", "lines": 5}',
+                                     '{"kind": "sales_txn_quote", "run_id": "q", "lines": [5]}',
+                                     '{"kind": "sales_txn_quote", "run_id": "q", "settlement": "zz"}'])
 @pytest.mark.parametrize("command", ["inspect", "step", "unapply"])
 def test_a_run_file_that_cannot_be_read_ends_with_2_before_the_org(start, tmp_path, command, content) -> None:
     file = tmp_path / "run.json"
@@ -201,6 +204,38 @@ def test_a_run_file_that_cannot_be_read_ends_with_2_before_the_org(start, tmp_pa
 def test_nothing_to_read_or_a_bad_age_ends_with_2(start, arguments) -> None:
     done = start(*arguments)
     assert done.returncode == 2 and len(done.stderr.splitlines()) == 1
+
+
+@pytest.mark.parametrize("command", COMMANDS)
+def test_an_sf_that_cannot_be_started_ends_with_2(start, tmp_path, command) -> None:
+    (tmp_path / "bin" / "sf").chmod(0o644)
+    done = start(command, "--target-org", "x", *COMMANDS[command])
+    assert done.returncode == 2 and "sf CLI on PATH cannot be started" in done.stderr, done.stderr
+
+
+@pytest.mark.parametrize("content", [None, b"\xff\xfe\x00", b"defaults: {target_stage: [x]}", b"scenarios: [{target_stage: [x]}]",
+                                     b"scenarios: [{kind: [x]}]", b"{"])
+@pytest.mark.parametrize("command", ["plan", "run"])
+def test_a_config_that_cannot_be_used_ends_with_4(monkeypatch, tmp_path, capsys, command, content) -> None:
+    config = tmp_path / "config"
+    config.mkdir() if content is None else config.write_bytes(content)
+    monkeypatch.setattr(cli.generate.SfRestClient, "from_alias", lambda *a, **k: object())
+    monkeypatch.setattr(cli.generate, "discover", lambda *a, **k: object())
+    monkeypatch.setattr(cli.generate, "manifest_dir_problem", lambda create: None)
+    monkeypatch.setattr(cli, "manifest_dir_problem", lambda create: None)
+    assert cli.main([command, "--target-org", "x", "--config", str(config)]) == 4
+    assert "ERROR: bad config:" in capsys.readouterr().err
+
+
+def test_a_refused_read_while_accounts_are_resolved_ends_with_3(monkeypatch, capsys) -> None:
+    def refuse(*_):
+        raise cli.SfApiError(500, "down", "GET", "/query")
+
+    monkeypatch.setattr(cli.generate.SfRestClient, "from_alias", lambda *a, **k: object())
+    monkeypatch.setattr(cli.generate, "discover", lambda *a, **k: object())
+    monkeypatch.setattr(cli.SCENARIO_HANDLERS["sales_txn_quote"], "resolve", refuse)
+    assert cli.main(["plan", "--target-org", "x"]) == 3
+    assert "could not resolve" in capsys.readouterr().err
 
 
 def test_help_needs_no_package_and_a_run_names_the_one_that_is_missing(start) -> None:

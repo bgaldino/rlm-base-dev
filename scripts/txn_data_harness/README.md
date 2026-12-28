@@ -152,9 +152,9 @@ The flags above are those of `plan` and `run`; `<command> --help` lists the othe
 and what it was asked to act on. It does not read the org and checks nothing. Without `--dry-run`
 these commands write at once; there is no question first.
 
-Exit codes: `0` success · `1` a scenario, a step or a check failed, or the work was refused ·
-`2` bad options, no `sf`, no sign-in to the org, a missing Python package, or a run file that cannot be
-read · `3` discovery/resolution · `4` bad config, or no writable folder for run files (`3` and `4`:
+Exit codes: `0` success · `1` a scenario, a step or a check failed, or `step` or `rate` refused the work ·
+`2` bad options, no `sf`, no sign-in to the org, a missing Python package, a run file that cannot be
+read, or `unapply` or a command for one account, invoice, payment or credit memo refused the work · `3` discovery/resolution · `4` bad config, or no writable folder for run files (`3` and `4`:
 `plan`, `run` and `quote-to-cash` only, refused before any write).
 
 ### Output & progress
@@ -450,7 +450,7 @@ a fresh batch with a new run id (by design).
   creates a billing batch scheduler per call, which can't be deleted; it creates
   none when the account has nothing to invoice. `cli payment-schedule` leaves the
   item Draft and no payment batch is run: an item needs a saved payment method,
-  and so a payment gateway, before a run will process it (pack 255). It does not
+  and so a payment gateway, before a run will process it. It does not
   cancel an invoice's automatic schedule to make another. Measured at Line Level
   only.
 - **Composite batching intentionally skipped.** The lifecycle is async-poll-bound,

@@ -9,8 +9,9 @@ call nothing. prune deletes run files, and only with --confirm.
 
 Exit codes:
   0  done
-  1  a scenario, a step or a check failed, or the work was refused
-  2  bad options, no sf CLI, no sign-in to the org, a missing Python package, a run file that cannot be read
+  1  a scenario, a step or a check failed, or step or rate refused the work
+  2  bad options, no sf CLI, no sign-in to the org, a missing Python package, a run file that cannot be read,
+     or unapply or a command for one account, invoice, payment or credit memo refused the work
   3  run, plan, quote-to-cash: the org lacks an account, a product or a setting that the run needs
   4  run, plan, quote-to-cash: a config that cannot be used, or no folder for the run files
 """
@@ -627,6 +628,8 @@ def _error_message(exc: Exception) -> str:
         return f"Salesforce request failed: {exc}"
     if isinstance(exc, FileNotFoundError) and exc.filename == "sf":
         return "the sf CLI was not found on PATH"
+    if isinstance(exc, PermissionError) and exc.filename == "sf":
+        return "the sf CLI on PATH cannot be started: permission denied"
     if isinstance(exc, OSError):
         return f"could not run a command or read a file: {exc}"
     return f"unexpected {type(exc).__name__}: {exc}"
@@ -1858,7 +1861,7 @@ def main(argv: Optional[list[str]] = None) -> int:
             return refused
     try:
         return args.func(args)
-    except (ManifestReadError, SfCliError, FileNotFoundError) as exc:
+    except (ManifestReadError, SfCliError, FileNotFoundError, PermissionError) as exc:
         print(f"ERROR: {_error_message(exc)}", file=sys.stderr)
         return 2
     except (ConfigError, DiscoveryError, LifecycleError, ValueError) as exc:

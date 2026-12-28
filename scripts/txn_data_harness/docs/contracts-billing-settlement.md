@@ -636,7 +636,7 @@ account's payments and credit memos before calling again.
 Measured live on 2026-11-28 (264 scratch org, Line Level, API 68.0) on a
 one-line Posted invoice (495.00, half paid, 247.50 open). Billing Settings had
 Apply Credits to Posted Invoices, Convert Negative Invoice Lines and the
-converted-memo application on (the build's values). Todo 520.
+converted-memo application on (the build's values).
 
 | Call | Response |
 |---|---|
@@ -790,7 +790,7 @@ Measured live on 2026-11-28 (264 scratch org, Line Level, API 68.0) on ingested
 Posted invoices: unpaid with two untaxed lines; unpaid with an 8% taxed line and
 an untaxed line; one line credited by a standalone memo and one open; a taxed
 one-line invoice part paid and part credited; and one with a converted negative
-line. Todo 521. The repo's `RLM_WriteOffInvoices` screen flow
+line. The repo's `RLM_WriteOffInvoices` screen flow
 (`unpackaged/post_collections`) calls the same platform action as the
 `writeOffInvoices` invocable action, with reason code "Bad Debt".
 
@@ -870,8 +870,7 @@ balance checks still cover the memo as a credit).
 Measured live on 2026-11-28 (264 scratch org, Line Level, API 68.0, no
 `PaymentGateway` record) on External payments from `cli quote-to-cash` (one
 over-paid, its rest open after applying to the invoice) and a standalone one,
-and on standalone credit memos. Todo 522. Gateway refunds are out of scope
-(pack 255).
+and on standalone credit memos. Gateway refunds are out of scope.
 
 **The gateway routes refuse.** The repo's `RLM_RefundController`
 (`unpackaged/post_payments_ext`, the Refund button) calls
@@ -961,7 +960,7 @@ flagged unapplied without its measured Unapplied pair skips.
 ## Invoice scheduler runs
 
 [Measured: 2026-11-28, 264, scratch org, Line Level] API 68.0, user time zone
-America/Los_Angeles. Todo 523. An invoice scheduler can be run on demand and
+America/Los_Angeles. An invoice scheduler can be run on demand and
 scoped to one account; it can't be deleted afterwards, so the harness
 creates one only when the account has something to invoice.
 
@@ -1015,7 +1014,7 @@ report. The default target date is the machine's local date.
 [Measured: 2026-11-28, 264, scratch org, Line Level] API 68.0, Billing Settings'
 automatic payment schedule creation on, the Default Payment Schedule Treatment's
 Grouping Source Account with no due date window, no `PaymentGateway`,
-`MerchantAccount` or `SavedPaymentMethod` record. Todo 523.
+`MerchantAccount` or `SavedPaymentMethod` record.
 
 **Automatic at post.** Each invoice posted (through the post action or by a
 Posted scheduler run) got a Draft `PaymentSchedule` for its total and one Draft
@@ -1079,7 +1078,7 @@ the other counters null; the scheduler then read `Inactive`.
 
 The harness does not drive a payment run: nothing can be processed without a
 gateway. That, and what a run writes (payments, `PaymentLineInvoice` or
-`PaymentLineInvoiceLine` rows, item and schedule statuses), waits for pack 255.
+`PaymentLineInvoiceLine` rows, item and schedule statuses), waits for a payment gateway.
 
 `cli payment-schedule --target-org <sf-alias> --invoice <Posted Invoice Id> [--amount N]
 [--date YYYY-MM-DD]` reports and checks the invoice's Draft or Open schedule when it

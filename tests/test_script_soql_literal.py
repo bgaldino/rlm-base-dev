@@ -7,7 +7,7 @@ scripts/soql_literal.py carries tasks/soql_utils.py's `soql_quote` rule for scri
 `tasks/`: backslash, quote, newline and carriage return. Every escaper todo 502 changed must turn a
 NASTY value into exactly `soql_quote(NASTY)` (or its inside), and verify_backdated_billing.py quotes the
 Ids the org returns and refuses an `--asset`/`--order` that is not a whole record Id.
-The txn_data_harness escapers need `requests`; tests/txn_data_harness/test_apply_rules.py covers them.
+The txn_data_harness escapers are covered elsewhere: tests/txn_data_harness/test_apply_rules.py.
 """
 import importlib
 import importlib.util

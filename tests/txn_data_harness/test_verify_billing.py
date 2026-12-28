@@ -1233,7 +1233,7 @@ def test_cli_verify_other_os_error_exits_two(monkeypatch, capsys):
         raise PermissionError(13, "Permission denied", "sf")
     monkeypatch.setattr(auth, "resolve_auth", boom)
     rc = cli.main(["verify", "--target-org", "fake", "--invoice-ids", LINE_INVOICES[0], "--json"])
-    _assert_error_exit(rc, capsys, "could not run a command or read a file")
+    _assert_error_exit(rc, capsys, "the sf CLI on PATH cannot be started")
 
 
 @pytest.mark.parametrize("argv, fragment", [
