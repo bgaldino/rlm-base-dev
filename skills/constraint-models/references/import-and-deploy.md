@@ -267,7 +267,7 @@ repo's tasks use `[Repo: tasks/rlm_cml.py]`: create the `ExpressionSet`
 `ExpressionSetDefinitionVersion.ConstraintModel` while the version is inactive, create the
 `ExpressionSetConstraintObj` rows, then activate through the constraint-version resource.
 The Metadata API does not carry the CML body, and the constraint-version resource and the
-Constraint Studio APIs are not in the 264 developer guide `[Open: not in the 264 developer guide]`. `scripts/constraint_models/cml_tool.py push` does this for a single
+Constraint Studio APIs are not in the 264 developer guide `[Open: not in the 264 developer guide]`. `cml_tool.py push` does this for a single
 model ([tooling.md](tooling.md)).
 
 Writing the field directly does not validate the CML: a sObject write stored an invalid or

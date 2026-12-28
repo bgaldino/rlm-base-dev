@@ -42,7 +42,7 @@ If the query of step 5 fails, read the error before you act on it:
 
 ## The scripts check fails
 
-Step 5's second command runs `scripts/decision_tables/list_decision_tables.py`. It prints a count, such as `42 decision table(s), 8 usageType(s):`. `(no decision tables found)` also
+Step 5's second command runs `skills/decision-tables/scripts/list_decision_tables.py`. It prints a count, such as `42 decision table(s), 8 usageType(s):`. `(no decision tables found)` also
 means the scripts work; the org has none, or the user cannot see them. If it fails while step 5's
 query worked, the connection is fine: the org may not have Revenue Cloud, or the user may lack access
 to it [inferred]. Report the error the same way, and do not change permissions to get past it.

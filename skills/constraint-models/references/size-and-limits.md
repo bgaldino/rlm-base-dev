@@ -28,10 +28,10 @@ fails with "You reached the size limit for this constraint model."
 `[Measured: 2026-11-26, 264 (USA796), ent-sb0 harness build]`. So an oversized
 `import_cml` succeeds, and the limit only bites when someone later saves the model in
 Constraint Builder or through the resource. A model that imports cleanly can therefore
-become impossible to save. Check the size at authoring time:
+become impossible to save. Check the size at authoring time (`<skill_dir>` is the folder of this skill's `SKILL.md`):
 
 ```bash
-python scripts/constraint_models/cml_tool.py size --target-org <sf_alias_or_username> --limit <bytes>
+python3 "<skill_dir>/scripts/cml_tool.py" size --target-org <sf_alias_or_username> --limit <bytes>
 ```
 
 It prints each constraint model version's byte length (from the stored blob, not the

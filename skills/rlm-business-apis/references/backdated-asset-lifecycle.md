@@ -60,7 +60,9 @@ doesn't need replacing:
 - **Ours on top:** the `RLM_ARC_AssetValidator` pre-check (blocks swap/upgrade/downgrade,
   transfer and rollback for the asset types 264 Help still excludes), separate Swap/Upgrade/
   Downgrade choices, English labels, and a **confirmation screen for every backdated date**
-  (amend/cancel, renew, transfer, swap/upgrade/downgrade), which Help recommends.
+  (amend/cancel, renew, transfer, swap/upgrade/downgrade), which Help recommends. When the platform refuses an
+  amendment, renewal or cancellation, a screen shows the reason, and the viewer still gets it to mark the row
+  [Measured: 2026-12-27, 264, scratch]. A refused swap, upgrade, downgrade, transfer or rollback goes only to the viewer [Repo: the flow].
 
 To diff against a newer template: Flow Builder → open *Amend, Renew, and Cancel Assets* → Save
 As a new flow (don't activate) → retrieve it. The template itself can't be retrieved (it's a

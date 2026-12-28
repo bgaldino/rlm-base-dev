@@ -21,9 +21,9 @@
       OpportunityLineItem.AssetId, the asset a renewal line renews, and Consolidate
       Renewals filters the account's assets on Asset.CurrentQuantity. Without read on
       them a non-admin's run stops with "No such column". Read only: neither flow
-      writes them. Amend Assets and Add Filtered Assets
-      (unpackaged/post_asset_lifecycle_actions) read Asset.CurrentQuantity the same
-      way and rely on this grant. tests/test_renewal_quotes_access.py holds this.
+      writes them. Amend Assets, Add Filtered Assets and
+      the Amend, Renew and Cancel Asset flows (unpackaged/post_asset_lifecycle_actions)
+      read Asset.CurrentQuantity the same way and rely on this grant. tests/test_renewal_quotes_access.py holds this.
     -->
     <classAccesses>
         <apexClass>RLM_RenewalAssetLock</apexClass>

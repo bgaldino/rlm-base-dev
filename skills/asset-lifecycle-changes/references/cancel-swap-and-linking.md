@@ -172,6 +172,10 @@ when the start date is in the past [Measured: 2026-12-27, 264, scratch]. On a bu
 actions the flows call; they don't ask before a past date, and
 [refuse one for usage-based products](../../rlm-business-apis/references/backdated-asset-lifecycle.md).
 
+The same flag puts Amend, Renew and Cancel quick actions on the Asset page of a root asset (none on a component), each with an
+optional opportunity. A past date, and a renewal that starts inside the current term, ask for a confirmation before the quote is
+made [Measured: 2026-12-27, 264, scratch org]. The results per case are in the bundle README.
+
 ### Example: renew fewer seats, amend on an open deal
 
 **"The customer will renew fewer seats than they have; quote the amendment on the deal we already opened."**
@@ -193,6 +197,9 @@ Each way makes a new asset. After expiry nothing links it to the old one, and a 
 [Measured: 2026-12-13, 264.15.3, ent-r1 harness build] [Open: run the catch-up invoices]. A ramped asset can't be swapped, so cancel or let it end and sell the evergreen entry new.
 
 ## Finding assets that are already renewed
+
+The managed assets list on the Account page doesn't say that an asset already has a renewal, whether ordered or still on a draft quote
+([what a person sees, and two queries for one asset](../../troubleshooting/references/feature-and-transaction-errors.md#the-managed-assets-list-renews-an-asset-a-second-time-without-a-remark)).
 
 The stacking limits are under [Linking a renewal or amendment](#linking-a-renewal-or-amendment): a second renewal can be accepted, even for a
 period already renewed, so build the list yourself. Query `AssetAction` rows with `CategoryEnum` `Renewals`, leave out any that another action

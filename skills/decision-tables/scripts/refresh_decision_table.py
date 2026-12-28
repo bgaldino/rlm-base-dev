@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Queue a full or incremental BRE Decision Table refresh.
+"""Queue a full or incremental BRE Decision Table refresh (mutating, preview by default).
 
 The command uses the standard ``refreshDecisionTable`` action. Refresh is
 asynchronous, previews by default, and requires ``--confirm`` to write.
@@ -8,7 +8,14 @@ Versioned CSV tables also require ``--version-number``.
 ⚠ In Release 264 the request does not fix the type that runs: without
 ``--incremental`` the platform chooses full or incremental itself (org preference
 ``AutoSelectRefreshDT``), and it does not consult ``isIncrementalSyncEnabled``. So
-completion is the later of ``LastSyncDate`` and ``LastIncrementalSyncDate``.
+completion is the later of ``LastSyncDate`` and ``LastIncrementalSyncDate``: read
+both back with ``describe_decision_table.py``.
+
+Org access: writes.
+
+Exit codes: 0 queued or previewed, which does not say that the refresh finished; 1 a call failed, Salesforce refused,
+or the org has no such table; 2 wrong options, no ``sf`` CLI, or no connection or sign-in to the org. A connection or
+sign-in lost after a write was sent gives 1.
 """
 
 import argparse
@@ -16,28 +23,34 @@ import json
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from scripts.decision_tables._client import (  # noqa: E402
-    DEFAULT_API_VERSION,
-    DecisionTableClientError,
-    Transport,
-    eprint,
-    fail_json,
-)
-from scripts.decision_tables._lifecycle import LifecycleEngine, LifecycleError  # noqa: E402
-from scripts.decision_tables._resolve import (  # noqa: E402
-    ResolveError,
-    resolve_decision_table,
-)
+HERE = Path(__file__).resolve().parent
+sys.path[:0] = [str(HERE), str(HERE / "_shared")]
+_no_bytecode = sys.dont_write_bytecode
+sys.dont_write_bytecode = True  # a run leaves no __pycache__ in the skill's folder
+try:
+    from decision_tables._client import (  # noqa: E402
+        DEFAULT_API_VERSION,
+        DecisionTableClientError,
+        Transport,
+        eprint,
+        exit_code,
+        fail_json,
+    )
+    from decision_tables._lifecycle import LifecycleEngine, LifecycleError  # noqa: E402
+    from decision_tables._options import OneOrg  # noqa: E402
+    from decision_tables._resolve import (  # noqa: E402
+        ResolveError,
+        resolve_decision_table,
+    )
+finally:
+    sys.dont_write_bytecode = _no_bytecode
 
 
 def main(argv=None) -> int:
-    parser = argparse.ArgumentParser(
-        description="Refresh a BRE Decision Table's cached data (asynchronous "
-                    "refreshDecisionTable action). MUTATING (preview by default; --confirm).",
-    )
+    parser = argparse.ArgumentParser(description=__doc__,
+                                     formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument(
-        "--target-org", required=True,
+        "--target-org", action=OneOrg, required=True,
         help="SF CLI alias or username; not a CCI org alias.",
     )
     parser.add_argument("--developer-name", required=True,
@@ -61,6 +74,7 @@ def main(argv=None) -> int:
     preview = not args.confirm
     transport = Transport(args.target_org, api_version=args.api_version,
                           dry_run=preview, logger=eprint)
+    eprint(f"Org: {args.target_org}")
     engine = LifecycleEngine(transport, logger=eprint)
 
     # Resolve for a clearer error than a bare action failure, and to echo status.
@@ -68,7 +82,7 @@ def main(argv=None) -> int:
         table_row = resolve_decision_table(transport, args.developer_name)
     except (DecisionTableClientError, ResolveError) as exc:
         return fail_json(args.json, f"Error: {exc}",
-                         {"action": "refresh", "developerName": args.developer_name})
+                         {"action": "refresh", "developerName": args.developer_name}, code=exit_code(exc, transport))
 
     # The REQUESTED mode, kept as "full"/"incremental" for JSON consumers. Without
     # --incremental no incremental is requested and, in Release 264, the platform
@@ -96,7 +110,7 @@ def main(argv=None) -> int:
     except (DecisionTableClientError, LifecycleError) as exc:
         return fail_json(args.json, f"FAILED: {exc}",
                          {"action": "refresh", "developerName": args.developer_name,
-                          "id": table_row.get("Id"), "mode": mode})
+                          "id": table_row.get("Id"), "mode": mode}, code=exit_code(exc, transport))
 
     summary = {"action": "refresh", "developerName": args.developer_name,
                "id": table_row.get("Id"), "mode": mode,

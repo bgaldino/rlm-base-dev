@@ -11,8 +11,8 @@ import subprocess
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from scripts.decision_tables import _client  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "skills" / "decision-tables" / "scripts"))
+from decision_tables import _client  # noqa: E402
 
 
 from _harness import Harness  # noqa: E402  (tests/ is on sys.path when run directly)
@@ -209,6 +209,27 @@ def test_csv_transport_shapes_and_timeout():
         _client.subprocess.run = original_run
 
 
+def test_transport_remembers_a_write():
+    print("test_transport_remembers_a_write")
+    original = _client._run_sf
+    _client._run_sf = lambda *a, **k: _completed(stdout="{}")
+    try:
+        for label, call in (("Connect", lambda t: t.connect("POST", "connect/x", {})),
+                            ("Tooling", lambda t: t.tooling_sobject("PATCH", "DecisionTable", "0lDxx", body={})),
+                            ("ContentVersion", lambda t: t.content_version_insert("rows", "A\n1\n")),
+                            ("CSV file", lambda t: t.upload_decision_table_csv("0lDxx", "068xx", 1))):
+            dry = _client.Transport("rlm-base__test", dry_run=True, logger=lambda *_: None)
+            call(dry)
+            check(f"a previewed {label} write is not counted", dry.wrote is False)
+            live = _client.Transport("rlm-base__test")
+            live.connect("GET", "connect/x")
+            check(f"a read before the {label} write is not counted", live.wrote is False)
+            call(live)
+            check(f"a sent {label} write is counted", live.wrote is True)
+    finally:
+        _client._run_sf = original
+
+
 def main():
     for test in (
         test_request_shape_and_empty_response,
@@ -216,6 +237,7 @@ def main():
         test_errors_preserve_salesforce_details,
         test_query_pagination_preserves_tooling_path,
         test_csv_transport_shapes_and_timeout,
+        test_transport_remembers_a_write,
     ):
         test()
     return harness.finish()

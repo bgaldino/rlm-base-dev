@@ -92,6 +92,7 @@ templates/
 │       ├── payments/                   # RLM_Account_Record_Page (the Billing tab's Payments sub-tab)
 │       ├── personas/                   # RLM_Quote_Record_Page
 │       ├── prm_pricing/                # Account and Quote record pages
+│       ├── qbrix/                      # RLM_Asset_Record_Page (takes four standard actions off)
 │       ├── quantumbit/                 # RLM_Home_Page_Default
 │       ├── tso/                        # RLM_Billing_Home_Page, RLM_Collections_Account_Record_Page
 │       └── utils/                      # 5 pages: Account, Asset, Opportunity and Quote record pages, Home page
@@ -161,7 +162,7 @@ application template.
    *(Canonical order defined in `scripts/ux/_flags._STANDALONE_ORDER`; assembly, retrieve, diff and writeback all use this shared constant)*
 
 **Patch application** (additive, in deploy order):
-`quantumbit → utils → asset_lifecycle_actions → guidedselling → billing → billing_ui → billing_core → payments → approvals → docgen → tso → constraints → large_stx → large_stx_utils → large_stx_no_utils → collections → personas → prm_pricing → mfg_core → mfg_core_clm → mfg_rebates`
+`quantumbit → utils → asset_lifecycle_actions → guidedselling → billing → billing_ui → billing_core → payments → approvals → docgen → tso → constraints → large_stx → large_stx_utils → large_stx_no_utils → collections → personas → prm_pricing → mfg_core → mfg_core_clm → mfg_rebates → qbrix`
 *(Canonical order defined in `scripts/ux/_flags.FLEXIPAGE_PATCH_ORDER`)*
 
 `billing_core` is the alternative to `billing_ui`, not an addition: its gate is `billing` on and
@@ -170,6 +171,9 @@ uses the `billing_ui` pages and their custom `rlm*` components. With it off, the
 still has get the components the platform ships: Billing Schedule Details on
 `RLM_Billing_Schedule_Group`, Invoice Aging and Billing Schedule Groups Overview on the Billing tab
 of `RLM_Account_Record_Page`, and Invoice Aging on `RLM_Collections_Account_Record_Page`.
+
+The `qbrix` patch takes New Opportunity, New Case, New Lead and Share off the highlights panel of
+`RLM_Asset_Record_Page`. The flag is off by default, and the base page keeps all four.
 
 Only the `utils` patches place a component `unpackaged/post_utils` ships: no template outside them
 names one, so a build with `utils` off assembles pages that need none of them
@@ -243,6 +247,15 @@ patches:
     after: "CreateContract"   # Insert after this action value; omit to append
     actions:
       - "Quote.RLM_Submit_for_Approval"
+
+  - type: insert_action
+    after: "Edit"
+    actions:
+      - name: "Asset.RLM_AmendAsset"          # Form with a visibility rule; every criterion must hold
+        visibility:
+          - field: "Record.Parent.Name"
+            operator: "EQUAL"
+            value: ""                         # Blank or left out: shows when the field is blank
 
   - type: remove_action
     action: "Quote.RLM_Create_Proposal"  # Remove action before reinserting at new position

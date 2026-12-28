@@ -10,8 +10,9 @@ metadata:
   area: configuration
   title: "Decision Tables"
   router: "Inspect/author/manage, refresh, diagnose, or verify decision tables"
-  version: "2.1.3"
+  version: "2.2.0"
   writes_org: "true"
+  destructive: "true"
   min_door: "knowledge"
   full_doors: "build"
 ---
@@ -89,8 +90,9 @@ cache with no invalidation, and every symptom below is the same bug:
   predates the org. A Trialforce spin inherits the template's timestamps.
 - **DO NOT** add a name to a `dt_*_decision_tables` list without confirming the table
   exists in an org **built with that feature flag on**.
-- **DO NOT** run destructive toolkit probing against `beta`; use a disposable scratch
-  org. Read-only list/describe/diff/trace operations are safe.
+- **DO NOT** run `delete_decision_table.py` or `update_decision_table.py` (it replaces every column) with
+  `--confirm` without the user's yes for that org and table. Probe in a disposable scratch org, never
+  `beta`. The list, describe, diff, trace and dump scripts only read.
 - **DO NOT** pass access tokens to toolkit scripts. They delegate authentication to the
   `sf` CLI and take an SF CLI alias via `--target-org`, not a CCI alias.
 - **DO NOT** use the raw Connect Definitions POST/PATCH/DELETE resources as a
@@ -118,8 +120,9 @@ Not this skill: authoring the pricing procedures that *consume* a lookup
 
 ## Toolkit and authoring routes
 
-`scripts/decision_tables/` inspects, compares and samples tables, uploads CSV rows, and writes, activates
-and refreshes; build-critical deploy and refresh stay in CCI.
+This skill's scripts inspect, compare and sample tables, upload CSV rows, and write, activate and refresh;
+build-critical deploy and refresh stay in CCI. Run one as `python3 "<skill_dir>/scripts/<script>"`;
+`<skill_dir>` is this file's folder.
 `references/authoring-and-data-model.md` has the script per goal, first commands, setup objects, metadata
 shape, enums and CSV upload contract; `references/discovery.md` has queries for an org's tables,
 sources, criteria and columns, and the `DecisionTableParameter` edge cases.
@@ -164,11 +167,10 @@ a full refresh: `references/lifecycle-and-refresh.md` → *Release 264 chooses t
 
 ### Wait for fresh tables before pricing
 
-`refresh_all_decision_tables` returns before the tables are fresh. On one fresh 264 org some stayed
-Stale for about three minutes; on another, a quote priced about half a minute after the flow returned
-got empty volume and cost lookups, with no error: do not assume stale-but-complete data mid-refresh.
-Measured detail and `wait_for_org_readiness`: `references/lifecycle-and-refresh.md` → *After the
-refresh flow returns*.
+`refresh_all_decision_tables` returns before the tables are fresh, by minutes on a fresh org, and a quote
+priced mid-refresh can get empty lookups with no error: do not assume stale-but-complete data mid-refresh.
+Measured times and `wait_for_org_readiness`: `references/lifecycle-and-refresh.md` → *After the refresh
+flow returns*.
 
 Before pricing:
 
@@ -202,20 +204,18 @@ refresh must not take the contract with it.
 1. Add the metadata under its `unpackaged/post_*/decisionTables/`.
 2. Add its **`DeveloperName`** to the `dt_*_decision_tables` anchor in `cumulusci.yml` whose feature
    flag gates the same functionality.
-3. Verify against an org built **with that flag on**; a listed name missing where the flag is off is
-   correct, not drift.
+3. Check that the name resolves in an org built **with that flag on**; a listed name missing where the
+   flag is off is correct, not drift.
 4. Run `python scripts/ai/generate_cci_reference.py`.
 
 ## Validation Checks
 
 - `python tests/test_decision_tables_toolkit.py` passes offline.
-- `python scripts/ai/skill_manifest.py --check` resolves this skill and its sub-files.
 - `cci task run check_decision_table_freshness --org <cci_alias>` reports every table with a
   verdict, and the count matches the `DecisionTable` row count in the org.
+- Each name added to a `dt_*_decision_tables` list resolves in an org built with its flag on.
 - A table you deliberately made stale (edit any object it reads) flips to Stale and the
   reason names that object.
-- Any name added to a `dt_*_decision_tables` list resolves to a real `DeveloperName` in
-  an org built with that feature flag on.
 
 ### Org read-back
 
@@ -276,7 +276,7 @@ Check the tables you wrote, and record `T0` (UTC) before the write.
   behave.
 - `references/examples-and-platform-facts.md`: setup-object DML, source counts, Trialforce stamps, the
   readiness check, the table-to-object map, a wrong price with right data.
-- `scripts/decision_tables/README.md`: toolkit commands and safety model.
+- `references/toolkit-scripts.md`: toolkit commands and safety model.
 - `docs/references/decision-table-api-reference.md`: every object, API and error;
   `docs/references/decision-table-examples.md`: CCI operations.
 - `skills/troubleshooting/SKILL.md`: build and deploy failures.

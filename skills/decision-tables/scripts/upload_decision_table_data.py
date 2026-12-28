@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Append CSV rows to a version of a ``CsvUpload`` Decision Table.
+"""Append CSV rows to a version of a ``CsvUpload`` Decision Table (mutating, preview by default).
 
 The command validates headers, resolves the file-import version, creates a
 ``ContentVersion``, submits its id to the Connect file resource for that version,
@@ -9,6 +9,18 @@ command previews by default and requires ``--confirm`` to write.
 The version matters: rows posted without ``versionNumber`` are accepted and
 listed by the unscoped data GET, but belong to no version, so the lookup answers
 No Match. Setup's Upload CSV → Add Data sends the version number.
+
+Afterward, refresh an Active version (``refresh_decision_table.py --version-number
+N``); activate a Draft version with ``activate_decision_table.py`` when it is the
+table's only version, otherwise in Setup on the version page. Read the rows back
+with ``dump_decision_table_data.py --version-number N``.
+
+Org access: writes.
+
+Exit codes: 0 loaded or previewed; 1 refused, such as a missing column or an unclear version, a call failed, the
+import did not end as ``Completed`` in time, or the org has no such table; 2 wrong options, a CSV file that cannot be
+read or is empty, no ``sf`` CLI, or no connection or sign-in to the org. A connection or sign-in lost after a write was
+sent gives 1.
 """
 
 import argparse
@@ -19,15 +31,23 @@ import sys
 import time
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from scripts.decision_tables._client import (  # noqa: E402
-    DEFAULT_API_VERSION,
-    DecisionTableClientError,
-    Transport,
-    eprint,
-    fail_json,
-)
-from scripts.decision_tables._resolve import ResolveError, load_definition  # noqa: E402
+HERE = Path(__file__).resolve().parent
+sys.path[:0] = [str(HERE), str(HERE / "_shared")]
+_no_bytecode = sys.dont_write_bytecode
+sys.dont_write_bytecode = True  # a run leaves no __pycache__ in the skill's folder
+try:
+    from decision_tables._client import (  # noqa: E402
+        DEFAULT_API_VERSION,
+        DecisionTableClientError,
+        Transport,
+        eprint,
+        exit_code,
+        fail_json,
+    )
+    from decision_tables._options import OneOrg  # noqa: E402
+    from decision_tables._resolve import ResolveError, load_definition  # noqa: E402
+finally:
+    sys.dont_write_bytecode = _no_bytecode
 
 
 def _read_csv(path):
@@ -151,16 +171,10 @@ def _wait_for_upload_status(transport, record_id, previous_status):
 
 
 def main(argv=None) -> int:
-    parser = argparse.ArgumentParser(
-        description="Append CSV rows to a CsvUpload Decision Table (two-phase: "
-                    "ContentVersion → Connect /file). MUTATING (preview by default; "
-                    "--confirm to upload). Afterward, refresh an Active version "
-                    "(refresh_decision_table.py --version-number N); activate a Draft "
-                    "version with activate_decision_table.py when it is the table's "
-                    "only version, otherwise in Setup on the version page.",
-    )
+    parser = argparse.ArgumentParser(description=__doc__,
+                                     formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument(
-        "--target-org", required=True,
+        "--target-org", action=OneOrg, required=True,
         help="SF CLI alias or username; not a CCI org alias.",
     )
     parser.add_argument("--developer-name", required=True,
@@ -179,19 +193,20 @@ def main(argv=None) -> int:
 
     try:
         csv_text, header = _read_csv(args.csv)
-    except (OSError, ValueError) as exc:
+    except (OSError, ValueError, csv.Error) as exc:
         return fail_json(args.json, f"Error: could not read CSV '{args.csv}': {exc}",
-                         {"action": "upload", "developerName": args.developer_name})
+                         {"action": "upload", "developerName": args.developer_name}, code=2)
 
     preview = not args.confirm
     transport = Transport(args.target_org, api_version=args.api_version,
                           dry_run=preview, logger=eprint)
+    eprint(f"Org: {args.target_org}")
 
     try:
         defn = load_definition(transport, args.developer_name)
     except (DecisionTableClientError, ResolveError) as exc:
         return fail_json(args.json, f"Error: {exc}",
-                         {"action": "upload", "developerName": args.developer_name})
+                         {"action": "upload", "developerName": args.developer_name}, code=exit_code(exc, transport))
 
     table_row = defn["table"]
     record_id = table_row["Id"]
@@ -263,7 +278,7 @@ def main(argv=None) -> int:
         summary.setdefault(
             "phase", "file-upload" if summary.get("fileId") else "content-version"
         )
-        return fail_json(args.json, f"FAILED: {exc}", summary)
+        return fail_json(args.json, f"FAILED: {exc}", summary, code=exit_code(exc, transport))
 
     if upload_status != "Completed":
         return fail_json(

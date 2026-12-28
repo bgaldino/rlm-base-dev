@@ -10,14 +10,15 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(REPO), str(REPO / "scripts"), str(REPO / "tests"),
+                str(REPO / "skills" / "constraint-models" / "scripts"), str(REPO / "skills" / "decision-tables" / "scripts"),
                 str(REPO / "skills" / "expression-sets" / "scripts")]
 
 import sf_rest as m  # noqa: E402
 from _harness import Harness  # noqa: E402
 import audit_data_plans as audit  # noqa: E402
 import sfdmu_product_view as view  # noqa: E402
-from scripts.constraint_models import cml_tool as cml  # noqa: E402
-from scripts.decision_tables import _client as dt  # noqa: E402
+import cml_tool as cml  # noqa: E402
+from decision_tables import _client as dt  # noqa: E402
 from expression_sets import _client as es  # noqa: E402
 
 harness = Harness("sf_rest")
@@ -275,7 +276,7 @@ def test_the_three_scripts():
         out.seek(0), out.truncate()
         with FakeSf((1, EXPIRED, "")) as sf, contextlib.redirect_stderr(out), contextlib.redirect_stdout(out):
             code = call()
-        equal(f"{name}: an expired session ends with its exit code", code, 1 if name == "cml_tool" else 2)
+        equal(f"{name}: an expired session ends with exit code 2", code, 2)
         equal(f"{name}: with its text", ("sf api request GET" in out.getvalue(), EXPIRED in out.getvalue()), (not terse, True))
         equal(f"{name}: with its log switch", {call[1]["env"].get("SF_DISABLE_LOG_FILE") for call in sf.calls}, {None if terse else "true"})
 

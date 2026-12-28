@@ -153,10 +153,10 @@ Read it rather than guessing flags:
 | `scripts/erd/*` | `schema-validation` |
 | `scripts/context_service/*` | `context-service` |
 | `skills/expression-sets/scripts/*` | `expression-sets` → `toolkit-scripts.md` |
-| `tasks/rlm_cml.py`, `scripts/constraint_models/*` | `constraint-models` |
+| `tasks/rlm_cml.py`, `skills/constraint-models/scripts/*` | `constraint-models` |
 | `scripts/ux/*` | `repo-integration` |
 | `scripts/renewal_assets/*` | `renewal-asset-creation` |
-| `scripts/decision_tables/*` | `decision-tables` |
+| `skills/decision-tables/scripts/*` | `decision-tables` → `toolkit-scripts.md` |
 | `skills/mcp-integration/scripts/*` | `mcp-integration` → `client-tooling.md` |
 | `scripts/txn_data_harness/*` | `txn-data-harness` |
 | `tasks/rlm_empty_recycle_bin.py` | `cci-orchestration` → `recycle-bin.md` |

@@ -359,11 +359,13 @@ foundations:
         - revenue-cloud-data-model
         - rlm-business-apis
         - transaction-line-editor
+        - troubleshooting
 
     - id: billing-setup
       path: skills/billing-setup/SKILL.md
       min_door: "knowledge"
       full_doors: "workstation"
+      org_needs: "billing-license"
       purpose: "Billing setup: billing frequency vs the selling model on quote, order and asset lines, billing policies and treatments (advance, arrears, exclude), milestone billing for services, payment terms and the shipped approval, and what the repo's billing build ships"
       consumed_by_pmos: []
       provenance: 264 Help and dev-guide snapshot, repo billing wiring, and headless quote-line placements on a QuantumBit build (2026-11-10)
@@ -376,6 +378,7 @@ foundations:
         - skills/billing-setup/references/billing-frequency.md
         - skills/billing-setup/references/treatment-selection.md
         - skills/billing-setup/references/verification.md
+        - skills/billing-setup/references/org-needs.md
       related_skills:
         - billing-operations
         - billing-payments
@@ -438,6 +441,7 @@ foundations:
       path: skills/billing-operations/SKILL.md
       min_door: "knowledge"
       full_doors: "workstation"
+      org_needs: "billing-license"
       purpose: "Billing after setup: invoicing, tax, payments, credits, ledger"
       consumed_by_pmos: []
       provenance: 264 Help and dev-guide snapshot, read not measured (2026-11-13)
@@ -449,6 +453,7 @@ foundations:
         - skills/billing-operations/references/scheduler-and-invoice-measured.md
         - skills/billing-operations/references/org-read-backs.md
         - skills/billing-operations/references/shipped-and-decisions.md
+        - skills/billing-operations/references/org-needs.md
       related_skills:
         - asset-lifecycle-changes
         - billing-payments
@@ -463,6 +468,7 @@ foundations:
       path: skills/collections/SKILL.md
       min_door: "knowledge"
       full_doors: "workstation"
+      org_needs: "billing-license,billing-advanced-license,collections-bundle"
       purpose: "Billing collections: plans, promises to pay, dunning, late fees, disputes, write-offs, specialist permissions and personas, repo collections tier, safe reads"
       consumed_by_pmos: []
       provenance: 264 Help snapshot plus live measurements on 264 scratch builds (2026-11-26 and 2026-11-27); write-off completion measured 2026-11-28 and 2026-12-11; dunning and late-fee flow not measured
@@ -474,6 +480,7 @@ foundations:
         - skills/collections/references/building-collections-uis.md
         - skills/collections/references/verification.md
         - skills/collections/references/troubleshooting.md
+        - skills/collections/references/org-needs.md
       related_skills:
         - billing-operations
         - billing-payments
@@ -769,7 +776,7 @@ foundations:
 
     - id: decision-tables
       path: skills/decision-tables/SKILL.md
-      version: "2.1.3"
+      version: "2.2.0"
       min_door: "knowledge"
       full_doors: "build"
       purpose: "BRE Decision Table inspect/author/manage: the definition-vs-data model, Tooling setup objects, Metadata and Tooling definition writes, explicit lifecycle commands, async refresh, CSV data, and recipe-mapping trace"
@@ -785,6 +792,7 @@ foundations:
         - docs/references/decision-table-api-reference.md
         - skills/decision-tables/references/build-refresh-tasks.md
         - skills/decision-tables/references/freshness-verdicts.md
+        - skills/decision-tables/references/toolkit-scripts.md
       related_skills:
         - pricing-debug
         - pricing-procedures
@@ -794,19 +802,19 @@ foundations:
         - usage-consumption
       tooling:
         # Read-only inspectors using sf CLI transport.
-        - scripts/decision_tables/list_decision_tables.py
-        - scripts/decision_tables/describe_decision_table.py
-        - scripts/decision_tables/diff_decision_tables.py
-        - scripts/decision_tables/trace_decision_table.py
-        - scripts/decision_tables/dump_decision_table_data.py
+        - skills/decision-tables/scripts/list_decision_tables.py
+        - skills/decision-tables/scripts/describe_decision_table.py
+        - skills/decision-tables/scripts/diff_decision_tables.py
+        - skills/decision-tables/scripts/trace_decision_table.py
+        - skills/decision-tables/scripts/dump_decision_table_data.py
         # Guarded lifecycle mutators preview by default (--confirm to write).
-        - scripts/decision_tables/create_decision_table.py
-        - scripts/decision_tables/update_decision_table.py
-        - scripts/decision_tables/activate_decision_table.py
-        - scripts/decision_tables/deactivate_decision_table.py
-        - scripts/decision_tables/refresh_decision_table.py
-        - scripts/decision_tables/delete_decision_table.py
-        - scripts/decision_tables/upload_decision_table_data.py
+        - skills/decision-tables/scripts/create_decision_table.py
+        - skills/decision-tables/scripts/update_decision_table.py
+        - skills/decision-tables/scripts/activate_decision_table.py
+        - skills/decision-tables/scripts/deactivate_decision_table.py
+        - skills/decision-tables/scripts/refresh_decision_table.py
+        - skills/decision-tables/scripts/delete_decision_table.py
+        - skills/decision-tables/scripts/upload_decision_table_data.py
         - scripts/apex/checkDecisionTableFreshness.apex
       caveats:
         - "Endpoints target 264 / v68.0; enums and behavior were live-verified on 262 / v67.0 and are NOT yet re-verified on 264 — re-verify against a 264 org"
@@ -1376,9 +1384,10 @@ foundations:
 
     - id: billing-payments
       path: skills/billing-payments/SKILL.md
-      version: "1.1.0"
+      version: "1.2.0"
       min_door: "knowledge"
       full_doors: "workstation"
+      org_needs: "billing-license"
       purpose: 'Payments, credits, write-offs, period close and the ledger on billed invoices in Revenue Cloud: apply cash or credit to an invoice, unapply it, payment runs, saved payment methods, retries, lockbox matching, refunds, credit memos, debit memos and turning one into an invoice, legal entities, accounting periods, general ledger accounts and rules, and transaction journals. Use when taking or applying a payment, crediting an invoice or writing off what a payment left, asking why a payment run charged or skipped an item, closing or reopening an accounting period, or finding a missing or doubled journal. Invoice runs, previews, voids and tax: billing-operations. Dunning and overdue accounts: collections. Billing frequency, policies, treatments and payment terms: billing-setup. Schema: revenue-cloud-data-model.'
       consumed_by_pmos: []
       sub_skills:
@@ -1386,6 +1395,7 @@ foundations:
         - skills/billing-payments/references/open-questions.md
         - skills/billing-payments/references/org-read-backs.md
         - skills/billing-payments/references/payments-and-credits.md
+        - skills/billing-payments/references/org-needs.md
       related_skills:
         - billing-operations
         - billing-setup

@@ -15,16 +15,19 @@ metadata:
   area: transactions
   title: "Billing Payments"
   router: "**Settle and account for invoices**: payments and payment runs, application rules, refunds, credit and debit memos, write-offs, legal entities, period close, ledger rules and journals"
-  version: "1.1.0"
+  version: "1.2.0"
   writes_org: "true"
   min_door: "knowledge"
   full_doors: "workstation"
+  org_needs: "billing-license"
 ---
 
 # Billing Payments — Payments, Credits, Write-offs, Period Close and the Ledger
 
 <!-- BEGIN GENERATED: needs -->
 **Needs:** To read and plan: these skill files. To run every step: the `sf` CLI or Python, and the repository files a step names (plugin or clone). Other paths: from the plugin's or clone's root (`<skill_dir>/../..` in commands), else <https://github.com/bgaldino/rlm-base-dev/tree/main/>.
+
+**Org needs:** run the queries in [org-needs.md](references/org-needs.md) before the first command.
 <!-- END GENERATED: needs -->
 
 Use this skill once an invoice exists and you must take the money, correct the amount or close the
