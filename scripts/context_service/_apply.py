@@ -170,13 +170,13 @@ class ContextApplier:
         the parent link is expected to be absent there — logged, never raised.
         """
         node_id_by_name: Dict[str, str] = {}
-        if existing_detail and not self.dry_run:
+        if existing_detail:
             node_id_by_name.update(_index_node_ids(existing_detail))
         path = ep.NODE_COLLECTION.format(context_definition_id=context_id)
         ordered_defs = _order_nodes_parent_first(
             node_defs, known_parents=set(node_id_by_name)
         )
-        if not self.dry_run:
+        if existing_detail is not None:  # the dry run of a create has no definition to look in
             _refuse_unknown_parents(ordered_defs, set(node_id_by_name))
         batch_names = {
             n.get("name") for n in ordered_defs
@@ -205,7 +205,7 @@ class ContextApplier:
                         f"creating '{node_name}' as a root."
                     )
                 else:
-                    self.log(f"Parent node '{parent_name}' of '{node_name}' has no id in a dry run.")
+                    self.log(f"Parent node '{parent_name}' of '{node_name}' has no id yet: this is a dry run.")
             self.log(f"Creating context node: {node_name}")
             resp = self._write("POST", path, {"contextNodes": [node_payload]})
             if self.dry_run:
@@ -771,6 +771,7 @@ class ContextApplier:
     ) -> Dict[str, Any]:
         """Apply one plan. Returns a summary dict (``context_id``, ``created``,
         ``verification`` if verify)."""
+        _payload.refuse_unreadable_entries(plan)
         developer_name = developer_name or plan.get("developerName")
         if activate is None:
             activate = _payload.as_bool(plan.get("activate"))

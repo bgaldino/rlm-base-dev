@@ -180,7 +180,7 @@ When `mappingType` is `CONTEXT`, the utility:
 
 The Connect read of a definition leaves out a stored field binding when the running user has no access to the field. The task reads the stored bindings with SOQL as well. It leaves such a row out of its update, so the binding stays, and names it in a warning. If it cannot read the stored bindings, or they do not account for what the definition read shows, it fails before it writes to those mappings. It also refuses a row in a plan's own `contextMappingUpdates` for an attribute that is already bound when the row carries no binding of its own, because the write would clear it, and a node mapping, attribute mapping or attribute id that the definition read does not show in the same form, because it cannot tell what that is bound to. It refuses a row whose attribute id is not the one that its attribute mapping id maps as well. New node mappings need a `contextMappings` entry apart from existing ones. All of this is checked before the first of a plan's `contextMappingUpdates` is written; its `mappingRules` are written earlier. A row with a different binding is written, and a warning names a stored binding that it replaces and the read did not show.
 
-It refuses in the same way a second entry for one existing node mapping, an attribute that is sent twice for one node mapping, an attribute of another node, and `hydrationDetails` that is not an object of lists. Mapping rules are held to the same: all rules for one node of one mapping must name the same `sObject`.
+It refuses in the same way a second entry for one existing node mapping, an attribute that is sent twice for one node mapping, an attribute of another node, and `hydrationDetails` that is not an object of lists. Mapping rules are held to the same: all rules for one existing node mapping must name the same `sObject`. For a new one, the platform refuses such rules [Measured: 2026-12-28, 264, scratch]. A node, attribute or tag entry without its `name` or `nodeName` is refused before the first write.
 
 A row in `contextMappingUpdates` for an attribute that is mapped already is refused when it leaves out its `contextAttributeMappingId`, because the platform may add a second row for the attribute. The id belongs to one org, so in a plan for more than one org write the binding as a rule in `mappingRules`: a rule finds the attribute's row itself, so the same plan can run again, and another plan can name the same attribute. If two plans bind one attribute of one mapping to different fields, the plan applied last wins, and nothing says that it replaced the other's binding.
 
@@ -197,6 +197,7 @@ A rule on a field that does not exist in the org is refused on a definition made
 It does not cover:
 
 - A binding to something other than the plan asks for. `verify` reports another object or field. It does not report another source of a `CONTEXT` rule, which an apply leaves as it is, or a traversal that reaches the same field name over another relationship. For a traversal in the place of another binding, the task warns and `apply_context_plan.py` fails.
+- The properties of an attribute that exists already, such as its data type; `isTransient` is set.
 - The raw sections `contextNodes`, `contextTags` and `contextMappingUpdates`.
 - The default mapping.
 - `mappingRules` when `translate_plan` is false, and rules for the attribute `TransactionType` that are not `CONTEXT` rules, which the task skips on purpose.
@@ -210,7 +211,7 @@ Usually nothing has to be undone: correct the cause and apply the plan again: it
 | `POST connect/context-definitions` | The run created the definition: `delete_context.py --delete-definition` takes it away with all that is in it |
 | `POST` of nodes, attributes, tags or context mappings | `delete_context.py --delete-artifact` for each one that the plan names and that was not there before |
 | `PATCH` or `POST` of `context-node-mappings`, `ContextAttributeMapping` or `ContextAttrHydrationDetail` | An attribute that was not mapped before: `delete_context.py --delete-artifact attr-mapping`, or `node-mapping` for a node that was not. A binding that was replaced: apply a rule with the old field, which only an export or a snapshot from before the run shows. If the old binding was a traversal, delete the attribute mapping first, because an apply does not put a traversal in the place of another binding |
-| `PATCH sobjects/ContextNodeMapping` | It set `MappedContextDefinition` on a node mapping that had none. Deleting that node mapping takes it away; no script here empties the value |
+| `PATCH sobjects/ContextNodeMapping` | It set `MappedContextDefinition`. On a node mapping that the run created, delete the node mapping. On an older one, apply `contextMappingUpdates` with the old `mappedContextDefinitionName`; no script here empties the value |
 | `PATCH` of `ContextAttribute` or of the default mapping | `mutate_context.py --set-transient` or `--set-default-mapping` with the old value |
 
 Then activate the definition if the run had deactivated it, and compare it with the state before the run (`diff_context.py`).

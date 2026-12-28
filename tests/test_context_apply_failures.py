@@ -216,7 +216,7 @@ class Org:
 
 # ---- the two paths ---- #
 
-def run_task(org, *plans):
+def run_task(org, *plans, dry_run=False):
     """The task's log, and the exception it ended with, or None."""
     def request(method, url, **kwargs):
         path = url.split("/v68.0/")[1]
@@ -247,7 +247,7 @@ def run_task(org, *plans):
             path = os.path.join(tmp, "plan.json")
             with open(path, "w", encoding="utf-8") as handle:
                 json.dump({"contexts": list(plans)}, handle)
-            task.options = {"plan_file": path}
+            task.options = {"plan_file": path, "dry_run": dry_run}
             task._run_task()
     except (CumulusCIException, KeyboardInterrupt) as exc:
         error = exc
@@ -256,11 +256,13 @@ def run_task(org, *plans):
     return f"{out.getvalue()}\n{error or ''}", error
 
 
-def run_script(org, *plans):
+def run_script(org, *plans, dry_run=False):
     """What the script prints, and the exception or exit code it ended with, or None."""
     def connect(method, path, body=None, **kwargs):
         if path.startswith("query?"):
             return {"records": org.soql(parse_qs(urlparse(path).query)["q"][0]), "done": True}
+        if kwargs.get("dry_run") and method != "GET":
+            return {}
         try:
             status, answer = org.get(path.lstrip("/")) if method == "GET" else org.write(method, path, body)
         except Lost as lost:
@@ -270,7 +272,7 @@ def run_script(org, *plans):
                                              error_codes=[e["errorCode"] for e in answer], body=json.dumps(answer))
         return answer
 
-    argv = ["--target-org", "x", "--skip-lint"]
+    argv = ["--target-org", "x", "--skip-lint", *(["--dry-run"] if dry_run else [])]
     if any(p.get("deactivateBefore") for p in plans):  # the script does not read it from the plan
         argv.append("--deactivate-before")
     out, error = io.StringIO(), None
@@ -361,14 +363,40 @@ class CreateFlowTest:
         self.assertIsNone(error, log)
         self.assertEqual(org.content()["nodes"]["Child"][0], "Base")
 
-    def test_an_attribute_or_tag_without_a_node_name_fails_the_run(self):
+    def test_an_entry_that_would_be_skipped_is_refused_before_a_write(self):
         org = self.created()
-        for section, entry in (("contextAttributesByName", {"node": "Quote", "name": "New"}),
-                               ("contextTagsByName", {"node": "Quote", "name": "New"})):
-            with self.subTest(section=section):
-                log, error = self.apply(org, {"developerName": "Ctx", section: [entry]})
+        org.writes.clear()
+        for section, bad in (("contextAttributesByName", [{"node": "Quote", "name": "New"}]),
+                             ("contextAttributesByName", ["New"]),
+                             ("contextTagsByName", [{"node": "Quote", "name": "New"}]),
+                             ("contextTagsByName", [{"nodeName": "Quote", "tagName": "New"}]),
+                             ("contextNodeDefinitions", [{"nodeName": "New"}]),
+                             ("contextNodeDefinitions", {"contextNodes": [{"name": "New"}]})):
+            with self.subTest(section=section, bad=bad):
+                log, error = self.apply(org, {**MORE, section: bad})
                 self.assertIsNotNone(error)
-                self.assertIn("(no nodeName)", log)
+                self.assertIn(section, log)
+                self.assertEqual(org.writes, [])
+
+    def test_a_dry_run_refuses_an_unknown_parent_too(self):
+        org = self.created()
+        org.writes.clear()
+        for parent, fails in (("Mistyped", True), ("Quote", False)):
+            log, error = self.apply(org, {"developerName": "Ctx", "contextNodeDefinitions": [
+                {"name": "Third", "parentNodeName": parent}]}, dry_run=True)
+            self.assertEqual(bool(error), fails, log)
+            self.assertEqual("Third under Mistyped" in log, fails)
+        self.assertEqual(org.writes, [])
+
+    def test_a_parent_whose_creation_returns_no_id_fails_before_its_child(self):
+        org = Org(known=False)
+        write, detail = org.write, org.detail
+        org.write = lambda method, path, body: (
+            (200, {"isSuccess": True}) if "contextNodes" in (body or {}) else write(method, path, body))
+        log, error = self.apply(org, NEW)
+        self.assertIsNotNone(error)
+        self.assertRegex(log, "Line.*root")
+        self.assertEqual(org.nodes, {})
 
     def test_parents_that_form_a_circle_fail_before_a_node_is_written(self):
         org = self.created()
@@ -520,7 +548,7 @@ class InactiveTest:
 
     def test_a_mistake_in_the_plan_that_shows_after_it(self):
         org = self.existing()
-        log, error = self.apply(org, {**MORE, "contextTagsByName": {"name": "T"}})
+        log, error = self.apply(org, {**MORE, "contextNodeDefinitions": [{"name": "Third", "parentNodeName": "Mistyped"}]})
         self.assertIsNotNone(error)
         self.assertEqual(log.count(self.NOTE), 1)
 

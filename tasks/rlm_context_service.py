@@ -45,6 +45,7 @@ from context_service._apply import (  # noqa: E402  (after the path bootstrap ab
 )
 from context_service._client import (  # noqa: E402
     LEFT_INACTIVE, ContextClientError, active_query, is_refusal, written_text)
+from context_service._payload import refuse_unreadable_entries  # noqa: E402
 from context_service._stored import with_stored_bindings  # noqa: E402
 from context_service.definition.validate_context_plan import (  # noqa: E402
     PlanResult,
@@ -197,7 +198,12 @@ class ManageContextDefinition(SFDXBaseTask, BaseSalesforceTask):
                     context_plan = {**nested_plan, **context_plan}
                 plans.append(context_plan)
 
-        # Every context's rules, before the first context is changed.
+        # Every context's entries and rules, before the first context is changed.
+        for context_plan in plans:
+            try:
+                refuse_unreadable_entries(context_plan)
+            except ValueError as error:
+                raise TaskOptionsError(str(error)) from error
         if self._flag("translate_plan", True):
             for context_plan in plans:
                 _check_mapping_rules(context_plan)
@@ -530,7 +536,7 @@ class ManageContextDefinition(SFDXBaseTask, BaseSalesforceTask):
         node_id_by_name: Dict[str, str] = {}
         # Pre-populate from existing nodes so parentNodeName references work when adding
         # child nodes beneath parents that already exist in the context definition.
-        if existing_detail and not dry_run:
+        if existing_detail:
             versions = existing_detail.get("contextDefinitionVersionList", []) if isinstance(existing_detail, dict) else []
             nodes = versions[0].get("contextNodes", []) if versions else []
 
@@ -556,7 +562,7 @@ class ManageContextDefinition(SFDXBaseTask, BaseSalesforceTask):
         )
         try:
             node_defs = _order_nodes_parent_first(node_defs, known_parents=set(node_id_by_name))
-            if not dry_run:
+            if existing_detail is not None:  # the dry run of a create has no definition to look in
                 _refuse_unknown_parents(node_defs, set(node_id_by_name))
         except ValueError as error:
             raise TaskOptionsError(str(error)) from error

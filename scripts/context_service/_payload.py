@@ -92,6 +92,20 @@ def _child_nodes(node: Dict[str, Any]) -> List[Dict[str, Any]]:
     return []
 
 
+def refuse_unreadable_entries(plan: Dict[str, Any]) -> None:
+    """Raise ``ValueError`` for a node, attribute or tag entry that an apply would skip without a word."""
+    needed = {"contextNodeDefinitions": ("name",), "contextAttributesByName": ("nodeName", "name"),
+              "contextTagsByName": ("nodeName", "name")}
+    for section, keys in needed.items():
+        entries = plan.get(section) or []
+        if not isinstance(entries, list):
+            raise ValueError(f"{section} must be a list. Nothing was written for this plan.")
+        for i, entry in enumerate(entries):
+            if not isinstance(entry, dict) or not all(entry.get(key) for key in keys):
+                raise ValueError(f"{section}[{i}] must be an object with {' and '.join(keys)}. "
+                                 "Nothing was written for this plan.")
+
+
 def collect_node_names(detail: Dict[str, Any]) -> set:
     """Port of ``_collect_node_names`` (rlm_context_service.py:1494-1516)."""
     names: set = set()
@@ -1025,17 +1039,17 @@ def plan_verification(detail: Dict[str, Any], plan: Dict[str, Any]) -> Dict[str,
     # compared. Build the expected set from the plan and subtract what was found.
     found_attr_set = set(found_attrs)
     expected_attrs = {
-        f"{a.get('nodeName') or '(no nodeName)'}.{a.get('name')}"
+        f"{a.get('nodeName')}.{a.get('name')}"
         for a in attrs_by_name
-        if isinstance(a, dict) and a.get("name")
+        if isinstance(a, dict) and a.get("nodeName") and a.get("name")
     }
     missing_attrs = sorted(expected_attrs - found_attr_set)
 
     found_tag_set = set(found_tags)
     expected_tags = {
-        (t.get("nodeName") or "(no nodeName)") + (f".{t['attributeName']}" if t.get("attributeName") else "") + f":{t['name']}"
+        t["nodeName"] + (f".{t['attributeName']}" if t.get("attributeName") else "") + f":{t['name']}"
         for t in tags_by_name
-        if isinstance(t, dict) and t.get("name")
+        if isinstance(t, dict) and t.get("nodeName") and t.get("name")
     }
     missing_tags = sorted(expected_tags - found_tag_set)
 
