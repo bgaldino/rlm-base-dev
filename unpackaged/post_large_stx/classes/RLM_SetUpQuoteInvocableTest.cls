@@ -1096,4 +1096,29 @@ private class RLM_SetUpQuoteInvocableTest {
         System.assertEquals(isoDay(today.addMonths(6).addDays(-1)), (String) graph[1].record.fieldValues.get('EndDate'), 'the six-month line ends after six months, not twelve');
     }
 
+    @IsTest
+    static void testImportedLinesAreNumberedInFileOrderWithinEachGroup() {
+        insertPortableProduct('ORD-1');
+        String rowA = '{"portableVersion":2,"path":"0","productIdentifier":"ORD-1","sellingModelType":"OneTime","quantity":"1"}';
+        String rowB = '{"portableVersion":2,"path":"1","productIdentifier":"ORD-1","sellingModelType":"OneTime","quantity":"1"}';
+        RLM_SetUpQuoteInvocable.CsvImportResolution res = RLM_SetUpQuoteInvocable.resolveCsvImportRows(
+            '[' + String.join(new List<String>{ rowA, rowB, rowA, rowA, rowB }, ',') + ']', Test.getStandardPricebookId(), null);
+        List<RevSalesTrxn.RecordWithReferenceRequest> graph = new List<RevSalesTrxn.RecordWithReferenceRequest>();
+        Map<String, String> groups = new Map<String, String>{ '0' => 'refG0', '1' => 'refG1' };
+        System.assertEquals(5, RLM_SetUpQuoteInvocable.addLineItemsFromCsvImport(res, groups, graph, new List<Integer>{ 0 }, '@{refHeader.id}'), 'five lines');
+        List<Object> orders = new List<Object>();
+        for (RevSalesTrxn.RecordWithReferenceRequest r : graph) orders.add(r.record.fieldValues.get('SortOrder'));
+        System.assertEquals(new List<Object>{ 1, 1, 2, 3, 2 }, orders, 'numbered 1, 2, 3 in file order inside each group');
+    }
+
+    @IsTest
+    static void testImportedLineKeepsTheBuildersOwnSortOrder() {
+        insertPortableProduct('ORD-2');
+        String row = '{"portableVersion":2,"productIdentifier":"ORD-2","sellingModelType":"OneTime","quantity":"1","sortOrder":4001}';
+        RLM_SetUpQuoteInvocable.CsvImportResolution res = RLM_SetUpQuoteInvocable.resolveCsvImportRows('[' + row + ']', Test.getStandardPricebookId(), null);
+        List<RevSalesTrxn.RecordWithReferenceRequest> graph = new List<RevSalesTrxn.RecordWithReferenceRequest>();
+        RLM_SetUpQuoteInvocable.addLineItemsFromCsvImport(res, new Map<String, String>(), graph, new List<Integer>{ 0 }, '@{refHeader.id}');
+        System.assertEquals(4001, graph[0].record.fieldValues.get('SortOrder'), 'a later batch continues the file\'s numbering');
+    }
+
 }

@@ -3106,6 +3106,7 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
     };
     const tree = buildTree();
     const lineItemsWithPath = [];
+    const sortOrderByPath = new Map();
     let invalidPortablePlacementCount = 0;
     for (let r = 1; r < lines.length; r++) {
       let cells = parseRow(lines[r]);
@@ -3149,7 +3150,11 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
           productIdentifier = productIdentifier.slice(0, lastComma).trim();
         }
       }
-      const lineItem = { path, productIdentifier, quantity: qty };
+      // Keep the file's order inside each group: a batch of a long file restarts nothing.
+      const orderKey = path === null ? "" : String(path);
+      const sortOrder = (sortOrderByPath.get(orderKey) || 0) + 1;
+      sortOrderByPath.set(orderKey, sortOrder);
+      const lineItem = { path, productIdentifier, quantity: qty, sortOrder };
       if (isPortable) {
         lineItem.portableVersion = 2;
         lineItem.sellingModelType = (cells[7] || "").trim();

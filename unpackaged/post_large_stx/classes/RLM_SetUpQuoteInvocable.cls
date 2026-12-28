@@ -2000,6 +2000,7 @@ public with sharing class RLM_SetUpQuoteInvocable {
         if (items == null || items.isEmpty()) return 0;
         Integer lineIndex = lineIndexHolder[0];
         Integer linesAdded = 0;
+        Map<String, Integer> sortByGroup = new Map<String, Integer>();
         for (Integer rowIndex = 0; rowIndex < items.size(); rowIndex++) {
             Map<String, Object> item = csvRow(items[rowIndex]);
             String path = item != null && item.containsKey('path') && item.get('path') != null ? String.valueOf(item.get('path')) : null;
@@ -2018,6 +2019,7 @@ public with sharing class RLM_SetUpQuoteInvocable {
             if (pbe == null) continue;
             RevSalesTrxn.RecordResource lineRec = new RevSalesTrxn.RecordResource(QuoteLineItem.getSObjectType(), 'POST');
             lineRec.fieldValues = buildQuoteLineItemFields(pbe, quoteIdRef, quoteLineGroupIdRef, qty, csvDecimal(csvString(item, 'pricingTerm')), csvString(item, 'pricingTermUnit'));
+            lineRec.fieldValues.put('SortOrder', csvLineSortOrder(item, quoteLineGroupIdRef, sortByGroup));
             listOfRecords.add(new RevSalesTrxn.RecordWithReferenceRequest('refLine' + lineIndex, lineRec));
             lineIndex++;
             linesAdded++;
@@ -2056,6 +2058,7 @@ public with sharing class RLM_SetUpQuoteInvocable {
         if (items == null || items.isEmpty()) return 0;
         Integer lineIndex = lineIndexHolder[0];
         Integer linesAdded = 0;
+        Map<String, Integer> sortByGroup = new Map<String, Integer>();
         for (Integer rowIndex = 0; rowIndex < items.size(); rowIndex++) {
             Map<String, Object> item = csvRow(items[rowIndex]);
             String path = item != null && item.containsKey('path') && item.get('path') != null ? String.valueOf(item.get('path')) : null;
@@ -2072,12 +2075,26 @@ public with sharing class RLM_SetUpQuoteInvocable {
             if (pbe == null) continue;
             RevSalesTrxn.RecordResource lineRec = new RevSalesTrxn.RecordResource(QuoteLineItem.getSObjectType(), 'POST');
             lineRec.fieldValues = buildQuoteLineItemFields(pbe, quoteIdRef, groupTarget, qty, csvDecimal(csvString(item, 'pricingTerm')), csvString(item, 'pricingTermUnit'));
+            lineRec.fieldValues.put('SortOrder', csvLineSortOrder(item, groupTarget, sortByGroup));
             listOfRecords.add(new RevSalesTrxn.RecordWithReferenceRequest('refLine' + lineIndex, lineRec));
             lineIndex++;
             linesAdded++;
         }
         lineIndexHolder[0] = lineIndex;
         return linesAdded;
+    }
+
+    /**
+     * The line's place among its group's lines. A row that carries its own position in the file
+     * (the builder numbers rows per group, so a long file split into batches keeps one order) uses
+     * it; otherwise lines are numbered 1, 2, 3 ... in file order within each group of this request.
+     */
+    private static Integer csvLineSortOrder(Map<String, Object> item, String groupKey, Map<String, Integer> sortByGroup) {
+        Decimal given = csvDecimal(csvString(item, 'sortOrder'));
+        if (isPositiveWholeNumber(given)) return given.intValue();
+        Integer next = (sortByGroup.containsKey(groupKey) ? sortByGroup.get(groupKey) : 0) + 1;
+        sortByGroup.put(groupKey, next);
+        return next;
     }
 
     /** Same as addLineItemsFromCsvImport but QuoteLineItem has no QuoteLineGroupId (path not matched to groups). */
@@ -2091,6 +2108,7 @@ public with sharing class RLM_SetUpQuoteInvocable {
         if (items == null || items.isEmpty()) return 0;
         Integer lineIndex = lineIndexHolder[0];
         Integer linesAdded = 0;
+        Map<String, Integer> sortByGroup = new Map<String, Integer>();
         for (Integer rowIndex = 0; rowIndex < items.size(); rowIndex++) {
             Map<String, Object> item = csvRow(items[rowIndex]);
             String productIdentifier = item != null && item.containsKey('productIdentifier') ? String.valueOf(item.get('productIdentifier')) : null;
@@ -2101,6 +2119,7 @@ public with sharing class RLM_SetUpQuoteInvocable {
             if (pbe == null) continue;
             RevSalesTrxn.RecordResource lineRec = new RevSalesTrxn.RecordResource(QuoteLineItem.getSObjectType(), 'POST');
             lineRec.fieldValues = buildQuoteLineItemFields(pbe, quoteIdRef, null, qty, csvDecimal(csvString(item, 'pricingTerm')), csvString(item, 'pricingTermUnit'));
+            lineRec.fieldValues.put('SortOrder', csvLineSortOrder(item, '', sortByGroup));
             listOfRecords.add(new RevSalesTrxn.RecordWithReferenceRequest('refLine' + lineIndex, lineRec));
             lineIndex++;
             linesAdded++;
