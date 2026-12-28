@@ -5868,12 +5868,21 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
         const status = typeof raw === "string" ? JSON.parse(raw) : raw;
         if (status?.success === true) {
           const lines = Number(status.qliCount ?? status.lineItemCount ?? -1);
-          if (lines === 0 && !(Number(status.pendingAsyncCount) > 0)) {
+          const groups = Number(status.groupCount) || 0;
+          if (
+            lines === 0 &&
+            groups === 0 &&
+            !(Number(status.pendingAsyncCount) > 0)
+          ) {
             advice =
               " The new quote was created before its lines were added and is still there, empty: open it to try again, or delete it.";
-          } else if (lines > 0 || Number(status.pendingAsyncCount) > 0) {
+          } else if (
+            lines > 0 ||
+            groups > 0 ||
+            Number(status.pendingAsyncCount) > 0
+          ) {
             advice =
-              " The new quote was created and already holds lines, or its run is not finished: check it before running again.";
+              " The new quote was created and already holds groups or lines, or its run is not finished: check it before running again.";
           }
         }
       } catch {
@@ -5888,6 +5897,7 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
   }
 
   async submitRun() {
+    const runSession = this._runSession;
     this.loading = true;
     this.setupProgressMessage = "Running Set Up Quote";
     this.result = null;
@@ -6095,6 +6105,8 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
         errorMessage: e.body?.message || e.message || String(e),
       };
     }
+    // A closed builder has nothing to show or navigate to.
+    if (runSession !== this._runSession) return;
     await this.noteCreatedQuoteLeftBehind();
     if (this._groupDeletesApplied && this.result?.success !== true) {
       this.result = {

@@ -817,10 +817,11 @@ describe("an earlier failed run does not refuse a later one", () => {
 
 describe("a failed create says what it left behind", () => {
   const fail = { success: false, errorMessage: "Lines could not be added." };
-  const read = (qliCount, pendingAsyncCount = 0) =>
+  const read = (qliCount, pendingAsyncCount = 0, groupCount = 0) =>
     getSetUpQuoteStatus.mockResolvedValue({
       success: true,
       qliCount,
+      groupCount,
       pendingAsyncCount,
     });
 
@@ -861,6 +862,18 @@ describe("a failed create says what it left behind", () => {
     expect(wiz.result.errorMessage).not.toMatch(/empty|delete|try again/);
     expect(wiz.result.errorMessage).toContain("may still be adding lines");
     expect(getSetUpQuoteStatus).not.toHaveBeenCalled();
+  });
+
+  test("groups saved with no lines is not called empty", async () => {
+    read(0, 0, 3);
+    const wiz = makeWizard({
+      _createdQuoteId: QUOTE_ID,
+      activeAsyncRunId: null,
+      result: { ...fail },
+    });
+    await wiz.noteCreatedQuoteLeftBehind();
+    expect(wiz.result.errorMessage).not.toMatch(/empty|delete|try again/);
+    expect(wiz.result.errorMessage).toContain("check it before running again");
   });
 
   test("work still pending on the quote is not called empty", async () => {

@@ -323,7 +323,7 @@ private class RLM_SetUpQuoteInvocableTest {
     }
 
     @IsTest
-    static void testGetSetUpQuoteStatus_OnlyAFailureOfThePresentRunIsCounted() {
+    static void testGetSetUpQuoteStatus_FailureWindowStartAndNoCountsWithoutRows() {
         // Error logs and async trackers cannot be created in a test, so the window is checked
         // at its source: no window counts nothing, a window starts where the caller says.
         Long nowMs = Datetime.now().getTime();
