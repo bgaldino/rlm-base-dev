@@ -19,6 +19,14 @@ interactive shell.
 
 ---
 
+## Node.js not found: why the script and not `nvm install`
+
+When nvm already has a Node, `scripts/bash/update-toolchain.sh` installs the new Node and `sf` under it, then sets nvm's
+default to the exact version. A standalone `nvm install` first can move a floating default to a Node without `sf`. The
+script lists other npm globals and does not move them.
+
+---
+
 ## "Org not found" or "auth failed" errors
 
 CCI and `sf` CLI maintain **separate org registries** with different aliases.

@@ -2,7 +2,8 @@
 
 A customer owns a machine. You sell a service contract for it, create the contract, and invoice both.
 
-**Before you start:** [the org, the user and the app](manufacturing-demo-runbooks.md).
+**Before you start:** [the org, the user and the app](manufacturing-demo-runbooks.md). Use the administrator: the build's sales
+rep [cannot activate the orders or open the administrator's service contract](manufacturing-demo-runbooks.md#what-the-sales-rep-cannot-do).
 
 ## 1. Give the account a machine
 

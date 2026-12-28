@@ -95,6 +95,30 @@ sharing*). Don't re-check OWD, FLS or PSLs for this symptom. For a user who shou
 the standard Accounts Receivables Admin permission set (`RevenueLifecycleManagementAccountingAdmin`,
 Billing license) includes View All on the object.
 
+### The sales rep cannot activate an order, or open a service contract
+
+Both are limits of the build's sales rep persona by design, not faults [Measured: 2026-12-27, 264, scratch, as that user].
+
+- **Activating an order** is refused: "You don't have permission to activate Orders." The build does not give the persona
+  the user permission Activate Orders, because orders are open to every internal user, so it would cover every order in
+  the org, and activating one starts its billing and changes assets. The rep makes the order and someone else, such as the
+  build's administrator, activates it. With only that permission added (it needs Read and Edit on Order), the rep's activation worked.
+- **A service contract** (a build with `mfg_core`) that someone else owns is not found. Service contracts are private, and
+  the administrator owns those the sample steps make. The rep can read entitlement records but not which contract each
+  belongs to, because that user cannot read `Entitlement.ServiceContractId`; so the contract's Entitlements list is left out too.
+  Showing a contract with its entitlements takes both: access to the records (measured with View All on the object; a
+  read-only sharing rule should do, not tried) and read on that field. Either one alone did not. Don't assign
+  `RLM_MFG_RCA` for this: it also lets the user create and edit service contracts.
+
+### The sales rep does not see a renewal opportunity
+
+**Cause:** opportunities are private, and a renewal opportunity belongs to the user whose order activation created it. The
+sales rep persona cannot activate orders (above), so that is someone else, and the rep gets "not found" for the
+opportunity [Measured: 2026-12-27, 264, scratch, on accounts the administrator owns].
+
+**Fix:** the owner or an administrator changes the opportunity's owner to the rep. Then Generate Renewal Quote and
+Consolidate Renewals work for the rep. Consolidate Renewals offers only the renewals the rep can see, so hand over each one.
+
 ---
 
 ## Context Definition Errors
