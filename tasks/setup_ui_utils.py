@@ -59,7 +59,7 @@ def how_to_set_up(state: str = MISSING, detail: str = "") -> str:
         return "Set CHROME_BINARY to a browser that runs, or unset it" + ("" if own else f" and run: {SETUP_COMMAND}")
     if own:
         return f"{PYTHON_VARIABLE} is set, so repair that environment by hand (in Docker: pull or rebuild the image)"
-    return f"{'Repair it' if state == BROKEN else 'Set it up once per clone'} with: {SETUP_COMMAND}"
+    return f"{'Repair it' if state == BROKEN else 'Set it up'} with: {SETUP_COMMAND}"
 
 
 def install_setup_ui(repo_root: Path, start_over: bool = False) -> None:
