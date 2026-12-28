@@ -1467,6 +1467,7 @@ STDLIB_SUITES = [
     "tests/test_mfg_flow_faults.py",
     "tests/test_mfg_component_names.py",
     "tests/test_mfg_model_values.py",
+    "tests/test_amend_past_date_confirm.py",
     "tests/test_new_quote_flow.py",
     "tests/test_check_classification_attrs.py",
     "tests/test_claude_hooks.py",
