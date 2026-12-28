@@ -79,6 +79,10 @@ const DEFAULT_FAVORITE = "Gold";
 const FAVORITE_LARGE_DEAL_THRESHOLD = 2000;
 const REPEAT_BUY_LINE_LIMIT_MESSAGE =
   "Create from previous quotes saves at most 2,000 lines in one request. Deselect some source quotes or lines, then run again.";
+const HIERARCHY_LINE_LIMIT_MESSAGE =
+  "A new group hierarchy saves at most 2,000 lines in one run. Import the lines from a CSV file, or build the hierarchy with fewer lines and add the rest to its groups afterwards.";
+const RUN_CONTINUES_MESSAGE =
+  "The builder was closed. The run continues in the background; open the builder on this record to follow it.";
 const EXPORT_POLL_INTERVAL_MS = 3000;
 const EXPORT_MAX_AUTO_POLLS = 200;
 
@@ -191,6 +195,7 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
   _exportClockTimer;
   _stepFocusTimer;
   _exportSessionId = 0;
+  _runSession = 0;
   /** True once the selected groups were deleted ahead of a background run. */
   _groupDeletesApplied = false;
   _exportPollInFlightSession = null;
@@ -204,6 +209,7 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
 
   disconnectedCallback() {
     this._exportSessionId += 1;
+    this._runSession += 1;
     window.clearTimeout(this._exportPollTimer);
     window.clearTimeout(this._stepFocusTimer);
     window.clearTimeout(this._quoteLinePreviewTimer);
@@ -4746,7 +4752,15 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
   async monitorAsyncRun(runId) {
     let lastStatus = null;
     let consecutiveLockPollErrors = 0;
+    const session = this._runSession;
     for (let attempt = 0; attempt < 400; attempt += 1) {
+      if (session !== this._runSession) {
+        return {
+          quoteId: this.quoteId || null,
+          success: false,
+          errorMessage: RUN_CONTINUES_MESSAGE,
+        };
+      }
       const raw = await continueAsyncRun({ runId });
       lastStatus = typeof raw === "string" ? JSON.parse(raw) : raw;
       if (!lastStatus || lastStatus.success !== true) {
@@ -4778,7 +4792,11 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
         ": " +
         String(lastStatus.status || "Working");
       if (lastStatus.terminal === true) {
-        window.localStorage.removeItem("rlmSetupQuoteActiveRunId");
+        if (
+          window.localStorage.getItem("rlmSetupQuoteActiveRunId") === runId
+        ) {
+          window.localStorage.removeItem("rlmSetupQuoteActiveRunId");
+        }
         this.activeAsyncRunId = null;
         return {
           quoteId: lastStatus.quoteId || null,
@@ -4881,7 +4899,11 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
     let stablePolls = 0;
     const maxAttempts =
       LARGE_DEAL_MAX_POLL_ATTEMPTS + LARGE_DEAL_SETTLE_EXTENSION_ATTEMPTS;
+    const session = this._runSession;
     for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+      if (session !== this._runSession) {
+        throw new Error(RUN_CONTINUES_MESSAGE);
+      }
       lastStatus = await this.readSetUpQuoteStatus(quoteId);
       if (this.isFavoriteLikeMode && lastStatus.favoriteErrorMessage) {
         throw new Error(lastStatus.favoriteErrorMessage);
@@ -5062,6 +5084,20 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
         errorMessage: REPEAT_BUY_LINE_LIMIT_MESSAGE,
       };
     }
+    if (
+      !payload.csvImportLineItemsJson &&
+      !payload.repeatBuyAssignmentsJson &&
+      expectedGroups > 0 &&
+      expectedLines > LARGE_DEAL_COMPLEX_BATCH_QLI_LIMIT
+    ) {
+      // A second batch would create every group again, so a new hierarchy
+      // saves at most one batch.
+      return {
+        quoteId: null,
+        success: false,
+        errorMessage: HIERARCHY_LINE_LIMIT_MESSAGE,
+      };
+    }
     this.setupProgressMessage = "Creating empty quote for Large Deal setup";
     const step1 = await this.callSetUpQuote(step1Payload);
     if (!step1 || step1.success !== true || !step1.quoteId) {
@@ -5093,9 +5129,6 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
     }
     if (step2Payload.repeatBuyAssignmentsJson) {
       return this.runRepeatBuyLines(step2Payload, expectedGroups, expectedLines);
-    }
-    if (expectedLines > LARGE_DEAL_COMPLEX_BATCH_QLI_LIMIT) {
-      return this.runLargeDealHierarchyBatches(step2Payload);
     }
     const ungroupedCount = Number(step2Payload.ungroupedProductCount);
     if (
@@ -5169,66 +5202,6 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
         " line item(s)." +
         shortNote,
     };
-  }
-
-  async runLargeDealHierarchyBatches(payload) {
-    const initialStatus = await this.readSetUpQuoteStatus(payload.quoteId);
-    const startingLines =
-      initialStatus.qliCount || initialStatus.lineItemCount || 0;
-    const expectedGroups = this.getProjectedNewGroupCount(payload);
-    let expectedLinesAdded = 0;
-    const firstBatchExtraLines =
-      this.getProjectedNewLineCount({
-        ...payload,
-        productCountsJson: "{}",
-      }) + this.getProjectedExistingGroupLineCount(payload);
-    const countBatchLimit =
-      LARGE_DEAL_COMPLEX_BATCH_QLI_LIMIT - firstBatchExtraLines;
-    if (countBatchLimit <= 0) {
-      return {
-        quoteId: payload.quoteId,
-        success: false,
-        errorMessage:
-          "One-time hierarchy additions fill the certified 2000-line batch. Reduce ungrouped or existing-group additions.",
-      };
-    }
-    const countBatches = this.splitExistingGroupCountsIntoBatches(
-      payload.productCountsJson,
-      payload.productSetMode,
-      countBatchLimit,
-    );
-    if (!countBatches.length) {
-      return this.runLargeDealModifyBatches(payload);
-    }
-    const batches = countBatches.map((counts, index) => {
-      const batchPayload = {
-        ...payload,
-        productCountsJson: JSON.stringify(counts),
-        ungroupedProductCount:
-          index === 0 ? payload.ungroupedProductCount : 0,
-        groupsToDeleteJson: index === 0 ? payload.groupsToDeleteJson : null,
-        groupRenamesJson: index === 0 ? payload.groupRenamesJson : null,
-        newSubgroupsJson: index === 0 ? payload.newSubgroupsJson : null,
-        existingGroupCountsJson:
-          index === 0 ? payload.existingGroupCountsJson : null,
-      };
-      const expectedLineDelta = this.getProjectedNewLineCount(batchPayload);
-      expectedLinesAdded += expectedLineDelta;
-      return {
-        kind: "SETUP_QUOTE_HIERARCHY",
-        inputJson: JSON.stringify(batchPayload),
-        expectedLineDelta,
-        expectedGroupCount: expectedGroups,
-      };
-    });
-    return this.runAsyncPlan({
-      version: 1,
-      mode: "MANUAL",
-      quoteId: payload.quoteId,
-      startingLineCount: startingLines,
-      expectedLineCount: startingLines + expectedLinesAdded,
-      batches,
-    });
   }
 
   async runLargeDealCsvBatches(payload) {
@@ -5346,6 +5319,7 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
       const batchPayload = {
         ...payload,
         productCountsJson: "{}",
+        hierarchyJson: index === 0 ? payload.hierarchyJson : '{"parents":[]}',
         groupsToDeleteJson: index === 0 ? payload.groupsToDeleteJson : null,
         groupRenamesJson: index === 0 ? payload.groupRenamesJson : null,
         newSubgroupsJson: index === 0 ? payload.newSubgroupsJson : null,
@@ -5732,6 +5706,7 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
           if (
             !payload.csvImportLineItemsJson &&
             !payload.groupRenamesJson &&
+            !payload.newSubgroupsJson &&
             this.getProjectedNewLineCount(payload) +
               this.getProjectedExistingGroupLineCount(payload) ===
               0 &&
