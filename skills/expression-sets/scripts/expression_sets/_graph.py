@@ -17,7 +17,7 @@ turns on:
     the bound ContextDefinition provides). Declare nothing.
 
 Reference harvesting and custom-ref detection are imported from the package's
-vendored validator ``._schema`` (``_step_variable_refs``, ``_is_custom_ref``,
+validator ``._schema`` (``_step_variable_refs``, ``_is_custom_ref``,
 ``_IDENTIFIER_RE``) so trace's "satisfied"/scope logic stays aligned with the
 overlay validator and the two can never diverge. In-package import only — the
 toolkit is self-contained and imports nothing from ``tasks/``.

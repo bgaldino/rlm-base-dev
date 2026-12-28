@@ -182,8 +182,7 @@ Objects in the `objects` array must be ordered **parent → child**. SFDMU delet
 | The catalog after a layered or partly failed load | `python scripts/sfdmu_product_view.py capture`, then `compare` (read-only; exit 1 on any difference) |
 
 A plan outside the repo is skipped and the README check can still pass with zero plans checked: read the "Checked N" count.
-After a load run in the plan directory, delete `reports/` (not gitignored). Read
-[`validation-tools.md`](references/validation-tools.md) for one-plan and live-org forms, a new release's snapshot, or a plan
+Read [`validation-tools.md`](references/validation-tools.md) for one-plan and live-org forms, a new release's snapshot, or a plan
 kept outside the repo.
 
 ## Validation Checks
@@ -201,8 +200,8 @@ Offline, no org (run these first; details in *Review Checklist* and *Validation 
   used org). Record `T0` (UTC) before the load. Wait for: none; SFDMU is synchronous and exit 0 is not the check (Quick Rule 9). Any
   decision table that reads the loaded objects is refreshed separately: read that back under
   `decision-tables`. Row errors: for a CCI load the task's own row-error check (`fail_on_row_errors`,
-  default true) and its log are the check, because a load run in a temp copy leaves no `<plan>/target/`
-  of its own. After a direct `sf sfdmu run`, read `<plan>/target/[object-set-N/]<Object>_<operation>_target.csv`,
+  default true) and its log are the check. The load runs in a temp copy and then puts `source/`, `target/` and `reports/`
+  beside the plan. After a direct `sf sfdmu run`, read `<plan>/target/[object-set-N/]<Object>_<operation>_target.csv`,
   only files modified after `T0`: every row's `Errors` must be `#N/A`, empty, or a rejection the plan lists in
   `ignore_row_errors_for` with that error text. Then, for each non-excluded object, query the org
   for the rows the plan owns, keyed on its `export.json` `externalId` fields, for example

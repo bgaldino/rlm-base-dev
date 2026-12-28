@@ -33,7 +33,7 @@ Permanently purges the whole Recycle Bin, every object, without a preview, on sc
 
 ### `run_qb_extracts`
 
-Run the QB data extract tasks (org → CSV), except extract_qb_price_revision_data, which you run by itself. Use --org to specify source org.
+Run all QB data extract tasks (org → CSV). Use --org to specify source org.
 
 **Steps:**
 
@@ -51,6 +51,7 @@ Run the QB data extract tasks (org → CSV), except extract_qb_price_revision_da
 12. **task** `extract_qb_prm_data`  `when: project_config.project__custom__prm and project_config.project__custom__qb`
 13. **task** `extract_qb_approvals_data`  `when: project_config.project__custom__qb and project_config.project__custom__approvals`
 14. **task** `extract_qb_prm_pricing_data`  `when: project_config.project__custom__prm and project_config.project__custom__prm_pricing and project_config.project__custom__qb`
+15. **task** `extract_qb_price_revision_data`
 
 ---
 
@@ -499,7 +500,8 @@ Create Self-Service Billing Portal community and optionally deploy site content.
 8. **task** `insert_mfg_guidedselling_products_data`  `when: project_config.project__custom__mfg_guidedselling`
 9. **task** `configure_search_index`  `when: project_config.project__custom__mfg_guidedselling`
    - `path`: `datasets/search_index/mfg_guidedselling.json`
-10. **task** `deploy_post_guidedselling_access`  `when: project_config.project__custom__guidedselling`
+10. **task** `deploy_post_qb_guidedselling`  `when: project_config.project__custom__guidedselling and project_config.project__custom__qb`
+11. **task** `deploy_post_guidedselling_access`  `when: project_config.project__custom__guidedselling and (project_config.project__custom__qb or project_config.project__custom__mfg_guidedselling)`
 
 ---
 
@@ -640,7 +642,7 @@ Deploy persona metadata (profiles, permission set groups, permission sets) and a
 18. **task** `assign_permission_sets`  `when: project_config.project__custom__personas and project_config.project__custom__prm and project_config.project__custom__prm_pricing`
    - `api_names`: `['RLM_PRM_QuoteCreation']`
    - `user_alias`: `salesrep`
-19. **task** `grant_guided_selling_access`  `when: project_config.project__custom__personas and project_config.project__custom__guidedselling`
+19. **task** `grant_guided_selling_access`  `when: project_config.project__custom__personas and project_config.project__custom__guidedselling and (project_config.project__custom__qb or project_config.project__custom__mfg_guidedselling)`
 
 ---
 

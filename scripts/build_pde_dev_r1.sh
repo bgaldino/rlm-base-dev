@@ -16,9 +16,9 @@
 # This script adds what the harness does not do:
 #   * It always keeps the org (the harness deletes a successful one by default).
 #   * The build regenerates files under unpackaged/post_ux/ (UX assembly) and
-#     writes to datasets/sfdmu/ (SFDMU export.json) in the checkout. The script
+#     puts SFDMU's ignored output under datasets/sfdmu/ in the checkout. The script
 #     REQUIRES those paths to be clean before it starts, then reverts all churn
-#     there on exit (tracked + untracked): success, failure, Ctrl-C or a kill
+#     there on exit (tracked + untracked, not ignored): success, failure, Ctrl-C or a kill
 #     other than -9. It first lets the harness stop, so no file changes under it.
 #
 # Usage:
@@ -35,7 +35,7 @@
 #                                last 12 characters
 #   PYTHON=<interpreter>         runs the harness; needs PyYAML. Default:
 #                                .venv/bin/python, else python3
-#   CLEAN_BUILD_ARTIFACTS=true   require/clean post_ux + datasets build churn
+#   CLEAN_BUILD_ARTIFACTS=true   require post_ux + datasets/sfdmu clean, revert them after
 #
 # Exit codes are the harness's: 0 success, 10 build failure (or a crash of the
 # harness), 20 configuration error (also this script's own checks), 30 resume
@@ -50,7 +50,8 @@ CLEAN_BUILD_ARTIFACTS="${CLEAN_BUILD_ARTIFACTS:-true}"
 
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
-# Tracked paths the prepare_rlm_org flow is known to regenerate at runtime.
+# Paths the script requires clean and reverts. The build regenerates tracked files in post_ux only;
+# datasets/sfdmu is a safeguard.
 ARTIFACT_PATHS=(unpackaged/post_ux datasets/sfdmu)
 
 # Never fails: with the terminal gone, a failed printf would end the script (set -e).
@@ -77,8 +78,8 @@ python_rc=0
   2>/dev/null || python_rc=$?
 if [[ $python_rc -eq 3 ]]; then
   # Started with "&" from a script or an agent's shell, this inherits an ignored
-  # SIGINT, and so would the harness: nothing could then stop the build cleanly.
-  # bash cannot restore an inherited ignore, so start again with the default.
+  # SIGINT. bash cannot trap or restore a signal it was started with ignored, so the
+  # handler below would never hear a Ctrl-C: start again with the default.
   exec "$PYTHON" -c 'import os, signal, sys
 signal.signal(signal.SIGINT, signal.SIG_DFL)
 os.execvp("bash", ["bash", *sys.argv[1:]])' "scripts/${BASH_SOURCE[0]##*/}" "$@"
@@ -136,9 +137,9 @@ fi
 if [[ -n "$changes" ]]; then
   printf '%s\n' "$changes" >&2
   die "uncommitted changes under ${ARTIFACT_PATHS[*]}." \
-      "The build regenerates and then reverts these paths, which would discard them." \
+      "This script reverts these paths when the build ends, which would discard them." \
       "Your own edits: commit or stash them first. Left by a build that was killed: revert them;" \
-      "do not commit or stash them, an export.json there can hold the org's access token." \
+      "do not commit or stash them, an export.json that an older version left there can hold an org's access token." \
       "CLEAN_BUILD_ARTIFACTS=false skips this check and the revert."
 fi
 
@@ -150,7 +151,7 @@ fi
 rc=130
 finish() {
   # Nothing may cut the revert short: not a second Ctrl-C, not a closed terminal.
-  trap '' INT TERM HUP PIPE
+  trap '' INT TERM HUP QUIT PIPE
   local reverted=true
   if [[ "$CLEAN_BUILD_ARTIFACTS" == "true" ]]; then
     # Unstages too: git checkout alone would restore a staged change from the index.
@@ -189,7 +190,7 @@ trap finish EXIT
 # signal to the script alone would otherwise end it at once, and the revert would
 # change files under a build that is still running. Every signal becomes the
 # Ctrl-C the harness stops cleanly on, sent to its whole group as a terminal would.
-# Only the first one is sent: a second would cut short the running step's cleanup.
+# Only the first one is sent: the harness needs no more, and holds later ones back while it stops.
 harness_pid=""
 stopping=false
 interrupt_harness() {
@@ -201,7 +202,7 @@ interrupt_harness() {
   stopping=true
   log "Stopping the harness; waiting for the running step to clean up."
 }
-trap interrupt_harness INT TERM HUP
+trap interrupt_harness INT TERM HUP QUIT
 
 log "Harness ${MODE}: profile ${SCENARIO}, run ${RUN_ID}. Log: .harness/runs/${RUN_ID}/scenarios/${SCENARIO}/scenario.log"
 if [[ "$SCENARIO" == "pde" ]]; then
@@ -215,7 +216,7 @@ set +m
 # bash 3.2 loses a signal sent to a process it has only just started. Until
 # harness_pid is set the handler only notes the signal, and it is passed on below.
 # The pause ignores Ctrl-C, which would otherwise end it, and the script with it.
-(trap '' INT TERM HUP; sleep 0.2) || true
+(trap '' INT TERM HUP QUIT; sleep 0.2) || true
 harness_pid=$!
 if [[ "$stopping" == "true" ]]; then kill -INT -- "-${harness_pid}" 2>/dev/null || true; fi
 # A signal ends wait early, so wait again until the harness is gone.

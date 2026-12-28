@@ -122,6 +122,9 @@ private class RLM_QuoteItemTriggerTest {
 
     @IsTest
     static void eachLineInheritsItsAssetsLatestStatusWhateverTheInsertOrder() {
+        if (!RLM_ConstraintNodeStatusTestData.canInsertHistory()) {
+            return;
+        }
         Fixture f = buildFixture();
         // Asset A's latest action is inserted first, asset B's last: only ActionDate picks both right.
         Asset assetA = newAsset(f, 'RLM Constraint Status Asset A');
@@ -161,7 +164,7 @@ private class RLM_QuoteItemTriggerTest {
     static void presetStatusIsNotOverwritten() {
         Fixture f = buildFixture();
         Asset a = newAsset(f, 'RLM Constraint Status Asset');
-        seedAssetHistory(a.Id, true, '{"node":"latest"}', '{"node":"older"}');
+        useHistory(a.Id, new List<String>{ '{"node":"latest"}', '{"node":"older"}' });
         QuoteAction amend = quoteAction(f, a.Id, 'Amend');
         QuoteLineItem line = amendLine(f, amend.Id, PRESET_STATUS);
         QuoteLineItem sourced = sourcedLine(f);
@@ -174,10 +177,20 @@ private class RLM_QuoteItemTriggerTest {
         Assert.areEqual(PRESET_STATUS, statusOf(line.Id), 'A status already on the line is kept');
     }
 
+    /** Gives the asset this history in memory, newest first, so the test runs on every org. */
+    private static void useHistory(Id assetId, List<String> newestFirst) {
+        if (RLM_ConstraintNodeStatusHandler.testHistory == null) {
+            RLM_ConstraintNodeStatusHandler.testHistory = new List<AssetActionSource>();
+        }
+        RLM_ConstraintNodeStatusHandler.testHistory.addAll(
+            RLM_ConstraintNodeStatusTestData.historyOf(assetId, newestFirst)
+        );
+    }
+
     /** An amend line on an asset with a recorded status, to insert alongside the line under test. */
     private static QuoteLineItem sourcedLine(Fixture f) {
         Asset a = newAsset(f, 'RLM Constraint Status Asset');
-        seedAssetHistory(a.Id, true, '{"node":"latest"}', '{"node":"older"}');
+        useHistory(a.Id, new List<String>{ '{"node":"latest"}', '{"node":"older"}' });
         return amendLine(f, quoteAction(f, a.Id, 'Amend').Id, null);
     }
 
@@ -211,24 +224,24 @@ private class RLM_QuoteItemTriggerTest {
     }
 
     @IsTest
-    static void onlyTheLatestActionIsRead() {
+    static void newestRowsWithoutAnAttributeListArePassedOver() {
+        // What an amendment with order output left before RLM_OrderItemTrigger (blank), and what a
+        // rules-off order leaves (an empty list): neither protects the answers, so the older one is used.
+        String listed = RLM_ConstraintNodeStatusTestData.listing('answer');
         Fixture f = buildFixture();
-        Asset a = newAsset(f, 'RLM Constraint Status Asset');
-        // The older action has a status; the latest has none. Only the latest action counts.
-        AssetAction older = assetAction(a.Id, Datetime.now().addDays(-30));
-        actionSources(older.Id, new List<String>{ '{"node":"older"}' });
-        AssetAction latest = assetAction(a.Id, Datetime.now().addDays(-1));
-        actionSources(latest.Id, new List<String>{ null });
-        QuoteAction amend = quoteAction(f, a.Id, 'Amend');
-        QuoteLineItem line = amendLine(f, amend.Id, null);
-        QuoteLineItem sourced = sourcedLine(f);
+        List<QuoteLineItem> lines = new List<QuoteLineItem>();
+        for (String newestStatus : new List<String>{ null, '{"cfgStatus":"Changed","attributes":[]}' }) {
+            Asset a = newAsset(f, 'RLM Constraint Status Asset');
+            useHistory(a.Id, new List<String>{ newestStatus, listed });
+            lines.add(amendLine(f, quoteAction(f, a.Id, 'Amend').Id, null));
+        }
 
         Test.startTest();
-        insert new List<QuoteLineItem>{ sourced, line };
+        insert lines;
         Test.stopTest();
 
-        Assert.areEqual('{"node":"latest"}', statusOf(sourced.Id), 'The sourced line in the same batch is stamped');
-        Assert.isNull(statusOf(line.Id), 'An older action\'s status is not used when the latest action has none');
+        Assert.areEqual(listed, statusOf(lines[0].Id), 'A blank newest row does not hide the older status');
+        Assert.areEqual(listed, statusOf(lines[1].Id), 'An empty list does not hide the older status');
     }
 
     @IsTest

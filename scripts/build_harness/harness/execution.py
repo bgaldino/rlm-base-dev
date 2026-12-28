@@ -2,18 +2,21 @@ from __future__ import annotations
 
 import datetime as dt
 import json
+import os
 import re
 import signal
 import subprocess
 import sys
+import tempfile
+import threading
 import time
 from collections import deque
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from dataclasses import dataclass
 from pathlib import Path
-from queue import Empty, Queue
+from queue import Queue
 from threading import Event, Thread
-from typing import Any, Callable, Dict, Iterator, Optional, Sequence, Set, Tuple
+from typing import Any, Callable, Dict, Iterator, List, Optional, Sequence, Set, Tuple
 
 from scripts.build_harness.harness.failure import classify_signature, infer_failure_signature
 from scripts.build_harness.harness.io import now_utc
@@ -27,54 +30,136 @@ def make_run_id() -> str:
     return f"run-{stamp}"
 
 
-# How long an interrupted command gets to clean up after itself before the next, harder signal.
+# How long a stopped command gets to clean up after itself before its process group is killed.
 INTERRUPT_GRACE_SECONDS = 30.0
-# How long an output error waits for an interrupt that is already on its way (see below).
-OUTPUT_ERROR_GRACE_SECONDS = 2.0
+# How long the processes it started get to follow it, once it is gone, before they are killed.
+GROUP_EXIT_GRACE_SECONDS = 2.0
+# How long to wait for a killed command. Only a process stuck in the kernel takes longer.
+KILL_WAIT_SECONDS = 5.0
+# A stop ends soon even when the command left more output than the log or the terminal takes in that time.
+LINES_REPORTED_AFTER_STOP = 1000
+
+_STOP_SIGNALS = (signal.SIGINT, signal.SIGTERM, signal.SIGHUP, signal.SIGQUIT)
+
+
+def raise_on_stop_signals() -> None:
+    """Make a ``kill``, a closing terminal and Ctrl-\\ raise KeyboardInterrupt, as Ctrl-C does.
+
+    By default they end Python at once, and the running command would go on alone, and go on writing
+    to the org. For a program's own start-up only: it
+    changes the handlers of the whole process.
+
+    SIGINT is set too, because a shell without job control starts ``command &`` with it ignored, and
+    the commands of the build would inherit that and never hear a stop. An ignored SIGHUP is
+    ``nohup``, which asks for the build to outlive the terminal, so it stays.
+    """
+    for stop_signal in _STOP_SIGNALS:
+        if stop_signal != signal.SIGHUP or signal.getsignal(stop_signal) != signal.SIG_IGN:
+            signal.signal(stop_signal, signal.default_int_handler)
 
 
 @contextmanager
-def _stop_command_before_leaving(process: "subprocess.Popen[str]") -> Iterator[None]:
-    """Wait for the command to finish its own cleanup, then re-raise.
+def interrupts_held() -> Iterator[List[int]]:
+    """Collect the signals that would interrupt the block, instead of letting them raise in it.
 
-    Leaving at once would remove the workspace, and tell the caller the build is over, while
-    a step is still restoring files in the checkout (an SFDMU load puts back the export.json
-    that holds the org's token).
-
-    A terminal's Ctrl-C reaches the command as well as the harness, and a second signal could cut
-    its cleanup short, so on an interrupt the command first gets a grace period undisturbed. An
-    interrupt sent to the harness alone (``kill -INT <pid>``) looks the same from here, so the
-    command hears of that one only after the grace period; it then gets a second one before it is
-    killed.
-
-    Any other error, such as a failed print to a closed terminal, says nothing to the command, so
-    it is interrupted soon. Not at once: when a terminal closes, the wrapper script's interrupt to
-    both of them is often a moment behind the failed print, and it counts as the one interrupt.
-
-    Only the command itself is signalled and waited for. A process it started can outlive it.
+    Only Python handlers are replaced, and only the main thread has them, so elsewhere this does nothing.
     """
+    held: List[int] = []
+    if threading.current_thread() is not threading.main_thread():
+        yield held
+        return
+    previous = {number: handler for number in _STOP_SIGNALS if callable(handler := signal.getsignal(number))}
     try:
-        yield
-    except BaseException as error:
-        interrupted = isinstance(error, KeyboardInterrupt)
-        told = False  # Whether this function has interrupted the command.
-        deadline = time.monotonic() + (INTERRUPT_GRACE_SECONDS if interrupted else OUTPUT_ERROR_GRACE_SECONDS)
-        while process.poll() is None:
-            try:
-                process.wait(timeout=max(0.0, deadline - time.monotonic()))
-            except subprocess.TimeoutExpired:
-                if told:
-                    process.kill()
-                else:
-                    process.send_signal(signal.SIGINT)
-                    told = True
-                deadline = time.monotonic() + INTERRUPT_GRACE_SECONDS
-            except KeyboardInterrupt:
-                # A second Ctrl-C does not cut the wait short.
-                if not (interrupted or told):
-                    interrupted = True
-                    deadline = time.monotonic() + INTERRUPT_GRACE_SECONDS
-        raise
+        for number in previous:
+            signal.signal(number, lambda caught, _frame: held.append(caught))
+        yield held
+    finally:
+        # Blocked, so that one that comes now cannot raise with only some of the handlers put back.
+        signal.pthread_sigmask(signal.SIG_BLOCK, _STOP_SIGNALS)
+        for number, handler in previous.items():
+            signal.signal(number, handler)
+        signal.pthread_sigmask(signal.SIG_UNBLOCK, _STOP_SIGNALS)
+
+
+def _command_environment() -> Dict[str, str]:
+    """The environment, with the terminal's width in it.
+
+    CumulusCI wraps its messages to the terminal's width, and without one to 80 columns. The command has
+    no terminal, and a wrapped message is no longer recognised as one worth a retry.
+    """
+    environment = dict(os.environ)
+    if "COLUMNS" not in environment:
+        for descriptor in (0, 1, 2):
+            with suppress(OSError):
+                columns = os.get_terminal_size(descriptor).columns
+                if columns > 0:
+                    environment["COLUMNS"] = str(columns)
+                    break
+    return environment
+
+
+def _signal_group(process: "subprocess.Popen[str]", number: int) -> bool:
+    """Signal the command's process group. False when no process in it is left to signal."""
+    try:
+        os.killpg(process.pid, number)
+    except (ProcessLookupError, PermissionError):  # macOS: PermissionError when only zombies are left
+        return False
+    return True
+
+
+def _stop_command(process: "subprocess.Popen[str]") -> bool:
+    """Interrupt the command and everything it started once, then kill what does not stop.
+
+    Returns when the command has cleaned up; False when it had to be killed before it did. Leaving
+    earlier would remove the workspace, and tell the caller the build is over, while a step is still
+    restoring files in the checkout, or deleting the copy of a data plan that holds the org's token.
+    It has to be SIGINT: Python raises KeyboardInterrupt for it and runs its ``finally`` blocks, while
+    SIGTERM ends it at once.
+
+    The command runs in a process group of its own (see run_command_stream), so nothing but this
+    function signals it. It hears one interrupt, whoever stopped the harness and however often: a
+    second one could cut its cleanup short.
+    """
+    cleaned_up = True
+    _signal_group(process, signal.SIGINT)
+    try:
+        process.wait(timeout=INTERRUPT_GRACE_SECONDS)
+        deadline = time.monotonic() + GROUP_EXIT_GRACE_SECONDS
+        while _signal_group(process, 0) and time.monotonic() < deadline:
+            time.sleep(0.05)
+    except subprocess.TimeoutExpired:
+        cleaned_up = False
+    _signal_group(process, signal.SIGKILL)
+    with suppress(subprocess.TimeoutExpired):
+        process.wait(timeout=KILL_WAIT_SECONDS)
+    return cleaned_up
+
+
+def _stop_and_report(process: "subprocess.Popen[str]", command: Sequence[str]) -> str:
+    """Stop the command. Returns what the stop left behind, for a person to read, or "" for a clean stop."""
+    cleaned_up = _stop_command(process)
+    lines: List[str] = []
+    if not cleaned_up:
+        lines.append(
+            f"THE STEP DID NOT STOP within {INTERRUPT_GRACE_SECONDS:.0f} seconds, so it could not clean up: "
+            f"process {process.pid}, {' '.join(command)}"
+        )
+        lines.append(
+            f"It is STILL RUNNING and may still write to the org. Look at it with: ps -p {process.pid}"
+            if process.poll() is None
+            else "It was killed, with every process in its group."
+        )
+        lines.append("It may have left changed files in the checkout: look at `git status` before you commit.")
+        # Data loads and extracts run in a temp copy of their plan and delete it at the end (tasks/rlm_sfdmu.py).
+        left = []
+        for path in sorted(Path(tempfile.gettempdir()).glob("sfdmu_*/export.json")):
+            with suppress(OSError):
+                if b"accessToken" in path.read_bytes():
+                    left.append(path.parent)
+        if left:
+            lines.append("DELETE these folders, they hold an org's access token (unless a data load is still using them):")
+            lines.extend(f"  {path}" for path in left)
+    return "\n".join(lines)
 
 
 _PASSWORD_REDACTED = "<redacted>"
@@ -121,19 +206,112 @@ def run_command_stream(
 
     The one place where the harness and the TUI read a build's output, so the org password is
     redacted here, before a line reaches a log, a terminal, the tail or a failure signature.
+
+    Stop signals are held from before the command starts until it is gone, so however many arrive and
+    whenever, none can end the harness while the command runs on. They stop the command, as
+    `stop_event` does, and KeyboardInterrupt follows once it has cleaned up.
     """
+    result: Dict[str, Any] = {}
+    with interrupts_held() as held:
+        try:
+            result = _stream(
+                command,
+                cwd=cwd,
+                stopping=lambda: bool(held) or (stop_event is not None and stop_event.is_set()),
+                on_line=on_line,
+                on_detached=on_detached,
+            )
+        except Exception as exc:
+            if not held:
+                raise
+            # The terminal that closed, or the `tee` that ended, with the same stop.
+            result["stop_warning"] = "\n".join(getattr(exc, "__notes__", []))
+    if held:
+        interrupt = KeyboardInterrupt()
+        _add_warning(interrupt, result["stop_warning"])
+        raise interrupt
+    return result
+
+
+def _add_warning(exc: BaseException, warning: str) -> None:
+    """Show the warning again after the traceback, as the last thing on the screen."""
+    if warning and hasattr(exc, "add_note"):  # Python 3.11
+        exc.add_note(warning)
+
+
+def _report_lines(text: str, on_line: Optional[Callable[[str], None]]) -> None:
+    """Each line by itself: `on_line` writes the log before the terminal, and the terminal may be gone."""
+    if on_line is not None:
+        for line in text.splitlines():
+            with suppress(Exception):
+                on_line(f"[harness] {line}")
+
+
+def _stream(
+    command: Sequence[str],
+    *,
+    cwd: Path,
+    stopping: Callable[[], bool],
+    on_line: Optional[Callable[[str], None]],
+    on_detached: Optional[Callable[[], None]],
+) -> Dict[str, Any]:
     started = time.monotonic()
     tail = deque(maxlen=250)
     command_list = list(command)
+    line_queue: "Queue[str]" = Queue()
+    reader_done = Event()
+    force_detached = False
+    stop_warning: Optional[str] = None
+    stop_lock = threading.Lock()
+    stop_started, stop_ended, finished = Event(), Event(), Event()
+    stop_announced = False
+    skipped = 0
+
+    def _read_stdout(stdout: Any) -> None:
+        redact = _OrgPasswordRedactor()
+        try:
+            for raw_line in stdout:
+                line_queue.put(redact(raw_line.rstrip("\n")))
+        finally:
+            reader_done.set()
+
+    def _report_skipped() -> None:
+        nonlocal skipped
+        if skipped:
+            _report_lines(f"{skipped} lines of output left out here, to end the stop.", on_line)
+            skipped = 0
+
+    def _drain() -> bool:
+        """Report the lines that wait now, not those that come meanwhile: a command can print faster than this."""
+        nonlocal skipped
+        waiting = line_queue.qsize()
+        for _ in range(waiting):
+            line = line_queue.get_nowait()
+            tail.append(line)
+            if stop_ended.is_set() and line_queue.qsize() >= LINES_REPORTED_AFTER_STOP:
+                skipped += 1
+                continue
+            _report_skipped()
+            _announce_stop()
+            if on_line is not None:
+                on_line(line)
+        return waiting > 0
 
     try:
         process = subprocess.Popen(
             command_list,
             cwd=str(cwd),
+            # The command cannot read the terminal from a session of its own, so a prompt
+            # gets an end of file instead of waiting for an answer nobody can give.
+            stdin=subprocess.DEVNULL,
+            env=_command_environment(),
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,
             text=True,
             bufsize=1,
+            # A process group of its own: a stop then reaches the harness alone, which passes
+            # it on once, to everything the command started (see _stop_command).
+            start_new_session=True,
         )
     except FileNotFoundError:
         signature = f"Command not found: {command_list[0]}"
@@ -144,92 +322,89 @@ def run_command_stream(
             "exit_code": 127,
             "failure_signature": signature,
             "tail": [],
+            "stop_warning": "",
         }
 
-    assert process.stdout is not None
-    line_queue: "Queue[str]" = Queue()
-    reader_done = Event()
-    force_detached = False
-    last_output_at = time.monotonic()
+    def _announce_stop() -> None:
+        nonlocal stop_announced
+        if stop_started.is_set() and not stop_announced:
+            stop_announced = True
+            _report_lines(f"Stopping: waiting up to {INTERRUPT_GRACE_SECONDS:.0f} seconds for the step to clean up.", on_line)
 
-    def _read_stdout() -> None:
-        redact = _OrgPasswordRedactor()
-        try:
-            for raw_line in process.stdout:
-                line_queue.put(redact(raw_line.rstrip("\n")))
-        finally:
-            reader_done.set()
+    def _stop() -> None:
+        nonlocal stop_warning
+        with stop_lock:
+            if stop_warning is None:
+                stop_started.set()
+                try:
+                    stop_warning = _stop_and_report(process, command_list)
+                except Exception as exc:  # in the thread nobody would see it, and "" means a clean stop
+                    stop_warning = (
+                        f"THE STOP COULD NOT BE CHECKED: {exc!r}. The step may still run, and may have left changed files\n"
+                        f"in the checkout, or a data plan with an org's access token in {tempfile.gettempdir()}/sfdmu_*."
+                    )
+                finally:
+                    stop_ended.set()
 
-    reader = Thread(target=_read_stdout, daemon=True)
-    reader.start()
+    def _watch_for_stop() -> None:
+        while not finished.wait(0.05):
+            if stopping():
+                if process.poll() is None or not reader_done.is_set():  # what it started may still run, and print
+                    _stop()
+                stop_ended.set()  # also when only output is left to report
+                return
 
-    # Grace period to wait after SIGTERM before escalating to SIGKILL, so a
-    # subprocess that ignores (or is slow to honor) SIGTERM cannot wedge the loop.
-    terminate_grace_seconds = 10.0
-    terminate_requested_at: Optional[float] = None
-    killed = False
-
-    with _stop_command_before_leaving(process):
+    # A thread of its own: reporting a line can take long, or wait for a terminal that takes no output.
+    watcher = Thread(target=_watch_for_stop, daemon=True)
+    try:
+        assert process.stdout is not None
+        Thread(target=_read_stdout, args=(process.stdout,), daemon=True).start()
+        watcher.start()
+        last_output_at = time.monotonic()
         while True:
-            drained_any = False
-            try:
-                while True:
-                    line = line_queue.get_nowait()
-                    drained_any = True
-                    last_output_at = time.monotonic()
-                    tail.append(line)
-                    if on_line is not None:
-                        on_line(line)
-            except Empty:
-                pass
-
-            if stop_event is not None and stop_event.is_set() and process.poll() is None:
-                now = time.monotonic()
-                if terminate_requested_at is None:
-                    process.terminate()
-                    terminate_requested_at = now
-                elif not killed and now - terminate_requested_at > terminate_grace_seconds:
-                    process.kill()
-                    killed = True
-
+            drained_any = _drain()
+            _announce_stop()
+            if (drained_any or stop_started.is_set()) and not stop_ended.is_set():
+                last_output_at = time.monotonic()
+            if stop_ended.is_set() and process.poll() is None:  # not even a kill ended it, and the warning says so
+                break
             if process.poll() is not None:
                 if reader_done.is_set():
                     break
-                if not drained_any and time.monotonic() - last_output_at > 1.0:
+                if time.monotonic() - last_output_at > 1.0:
+                    # Something the command started still has its output open. The reader is left to it:
+                    # closing the output here would wait for that process to end.
                     force_detached = True
                     if on_detached is not None:
                         on_detached()
-                    try:
-                        process.stdout.close()
-                    except (OSError, ValueError):
-                        pass
                     break
-            time.sleep(0.05)
+            if not drained_any:
+                time.sleep(0.05)
+        _drain()
+        _report_skipped()
+        finished.set()
+        watcher.join()
+    except BaseException as exc:
+        if process.poll() is None:
+            stop_started.set()
+            _announce_stop()
+        _stop()
+        finished.set()
+        _report_lines(stop_warning or "", on_line)
+        _add_warning(exc, stop_warning or "")
+        raise
+    _report_lines(stop_warning or "", on_line)
 
-    try:
-        process.wait(timeout=30)
-    except subprocess.TimeoutExpired:
-        process.kill()
-        process.wait()
-
-    try:
-        while True:
-            line = line_queue.get_nowait()
-            tail.append(line)
-            if on_line is not None:
-                on_line(line)
-    except Empty:
-        pass
-
-    duration = round(time.monotonic() - started, 3)
+    exit_code = process.returncode if process.returncode is not None else -signal.SIGKILL
     signature = infer_failure_signature(list(tail))
-    if force_detached and int(process.returncode or 0) == 0 and not signature:
+    if force_detached and exit_code == 0 and not signature:
         signature = "process exited with stdout detached"
     return {
-        "duration_seconds": duration,
-        "exit_code": int(process.returncode),
+        "duration_seconds": round(time.monotonic() - started, 3),
+        "exit_code": int(exit_code),
         "failure_signature": signature,
         "tail": list(tail)[-20:],
+        "stop_warning": stop_warning or "",
     }
 
 
@@ -242,14 +417,14 @@ def run_command(
     emit_output: bool = True,
 ) -> Dict[str, Any]:
     started_at = now_utc()
-    with log_path.open("a", encoding="utf-8") as log_handle:
+    # Line by line, also into a file or a pipe: a build that is being watched must not look dead.
+    with log_path.open("a", encoding="utf-8", buffering=1) as log_handle:
         log_handle.write(f"\n[{started_at}] COMMAND: {' '.join(command)}\n")
-        log_handle.flush()
 
         def _handle_line(line: str) -> None:
             log_handle.write(f"{line}\n")
             if emit_output:
-                print(f"{print_prefix}{line}" if print_prefix else line)
+                print(f"{print_prefix}{line}" if print_prefix else line, flush=True)
 
         stream_result = run_command_stream(
             command,

@@ -1,6 +1,6 @@
 # Minimum required version of CumulusCI to run this project. 4.10.1 is the first
 # release that reads the access token when `sf` redacts it; older versions fail
-# with INVALID_AUTH_HEADER (docs/guides/cci-sf-cli-token-workaround.md).
+# with INVALID_AUTH_HEADER (docs/guides/dev-environment-setup.md).
 minimum_cumulusci_version: "4.10.1"
 
 #-------------------------#
@@ -1888,16 +1888,29 @@ tasks:
 
   deploy_post_guidedselling:
     group: Revenue Lifecycle Management
-    description: Deploy Guided Selling metadata
+    description: >
+      Deploy the shared part of guided selling (unpackaged/post_guidedselling): the integration script that saves the
+      answers, the setting, and three product fields with their permission set. The scripts a seller picks are in
+      deploy_post_qb_guidedselling and deploy_post_manufacturing_guidedselling.
     class_path: cumulusci.tasks.salesforce.Deploy
     options:
       path: unpackaged/post_guidedselling
+
+  deploy_post_qb_guidedselling:
+    group: Revenue Lifecycle Management
+    description: >
+      Deploy the QuantumBit guided selling questions and scripts (unpackaged/post_qb_guidedselling). Run after
+      deploy_post_guidedselling: both scripts embed the integration script that it deploys.
+    class_path: cumulusci.tasks.salesforce.Deploy
+    options:
+      path: unpackaged/post_qb_guidedselling
 
   deploy_post_guidedselling_access:
     group: Revenue Lifecycle Management
     description: >
       Deploy what gives sellers access to guided selling (unpackaged/post_guidedselling_access): a public group, two
-      sharing rules and a permission set. Run after deploy_post_guidedselling, then run grant_guided_selling_access for each seller.
+      sharing rules and a permission set. Run it once the org has a guided selling script (deploy_post_qb_guidedselling or
+      deploy_post_manufacturing_guidedselling), then run grant_guided_selling_access for each seller.
     class_path: cumulusci.tasks.salesforce.Deploy
     options:
       path: unpackaged/post_guidedselling_access
@@ -2360,7 +2373,7 @@ tasks:
 
   update_product_fulfillment_decomp_rules:
     group: Revenue Lifecycle Management
-    description: Update ProductFulfillmentDecompRule after DRO load. TEMPORARY FIX (260 bug) ExecuteOnRuleId not created on INSERT; re-save triggers ruleset generation. See scripts/apex/updateProductFulfillmentDecompRules.apex.
+    description: Re-save every ProductFulfillmentDecompRule in the org after the DRO load. Written for a 260 bug (ExecuteOnRuleId not created on INSERT) that 264 no longer has; on 264 it changes nothing on a fresh load, but it still corrects SourceIdentifier values an earlier mfg-dro load left behind. See scripts/apex/updateProductFulfillmentDecompRules.apex.
     class_path: cumulusci.tasks.apex.anon.AnonymousApexTask
     options:
       path: scripts/apex/updateProductFulfillmentDecompRules.apex
@@ -3449,9 +3462,11 @@ tasks:
     class_path: tasks.rlm_sfdmu.ExtractSFDMUData
     options:
       pathtoexportjson: *q3_pcm_dataset
-      # Pass 1 only: pass 2 just loads the FreeTrial ramp segments, and on an extract it
-      # re-fetches its parents (Product2, ProductSellingModel) and their lookups with only Id and
-      # Name, overwriting pass 1's full files (todo 319). Pass 1 extracts every segment.
+      # Pass 1 only: pass 2 loads the FreeTrial ramp segments and updates two fields of
+      # ProductClassificationAttr. On an extract it re-fetches the segments' parents (Product2,
+      # ProductSellingModel) and their lookups with only Id and Name, and ProductClassificationAttr
+      # with only those two fields and its Name, overwriting pass 1's full files (todo 319).
+      # Pass 1 extracts every segment and every attribute field.
       object_sets: "[0]"
 
   extract_q3_pricing_data:
@@ -3648,7 +3663,7 @@ tasks:
         ProrationPolicy: "duplicate value found"
       # Keep the roundtrip off, or give the extract object_sets [0] as extract_q3_pcm_data does:
       # an all-pass extract lets pass 2 overwrite pass 1's Product2/UnitOfMeasure/classification
-      # files with Id and Name only (todo 319).
+      # files with Id and Name only, and its ProductClassificationAttr file with two fields (todo 319).
       use_extraction_roundtrip: false
 
   test_q3_pricing_idempotency:
@@ -5821,10 +5836,16 @@ flows:
         options:
           path: datasets/search_index/mfg_guidedselling.json
       10:
-        # A deploy of its own, after step 2: the org refuses a sharing rule on a script type or
-        # usage type that no script in it has yet, and one deploy handles the rules first.
+        # On qb, like the QuantumBit products that these scripts ask about: without them Guide Me
+        # would offer two scripts for products that the org does not have.
+        task: deploy_post_qb_guidedselling
+        when: project_config.project__custom__guidedselling and project_config.project__custom__qb
+      11:
+        # A deploy of its own, after the scripts: the org refuses a sharing rule on a script type or
+        # usage type that no script in it has yet, and one deploy handles the rules first. So it
+        # runs only when step 6 or step 10 has brought a script.
         task: deploy_post_guidedselling_access
-        when: project_config.project__custom__guidedselling
+        when: project_config.project__custom__guidedselling and (project_config.project__custom__qb or project_config.project__custom__mfg_guidedselling)
 
   prepare_analytics:
     group: Revenue Lifecycle Management
@@ -6158,16 +6179,16 @@ flows:
         # RLM_Guided_Selling_Seller, not RLM_Guided_Selling: that set also lets its holder change
         # the answers stored on products.
         #
-        # Gated on guidedselling, which gates the bundle that ships the set, the group and the
+        # Gated like prepare_guidedselling step 11, which ships the set, the group and the
         # sharing rules. The flags are checked, not whether they landed: running prepare_personas
         # on its own needs prepare_guidedselling's deploys run first (prepare_rlm_org runs them in
         # prepare_guidedselling, before prepare_personas).
         task: grant_guided_selling_access
-        when: project_config.project__custom__personas and project_config.project__custom__guidedselling
+        when: project_config.project__custom__personas and project_config.project__custom__guidedselling and (project_config.project__custom__qb or project_config.project__custom__mfg_guidedselling)
 
   run_qb_extracts:
     group: Data Management - Extract
-    description: Run the QB data extract tasks (org → CSV), except extract_qb_price_revision_data, which you run by itself. Use --org to specify source org.
+    description: Run all QB data extract tasks (org → CSV). Use --org to specify source org.
     steps:
       1:
         task: extract_qb_pcm_data
@@ -6204,6 +6225,9 @@ flows:
       14:
         task: extract_qb_prm_pricing_data
         when: project_config.project__custom__prm and project_config.project__custom__prm_pricing and project_config.project__custom__qb
+      # Ungated like steps 1-9. Last so that the steps above keep their numbers; an extract only reads.
+      15:
+        task: extract_qb_price_revision_data
 
   run_qb_idempotency_tests:
     group: Data Management - Idempotency

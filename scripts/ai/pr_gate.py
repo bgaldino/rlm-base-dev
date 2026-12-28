@@ -899,15 +899,13 @@ CHECKS = [
         name="sfdmu_id_lookup_wiring",
         cmd=["python", "tests/test_sfdmu_id_lookup_wiring.py"],
         # LoadSFDMUData's parent-Id lookup step (todo 298): the sf CLI org is never the access
-        # token, and Ids resolve in a temp copy that leaves the tracked plan untouched. Also
+        # token, and every load runs in a temp copy that leaves the tracked plan untouched. Also
         # DeleteSFDMUData's named-sobjects teardown of the all-Upsert qb-pricing plan.
         triggers=["tests/_harness.py", "tasks/rlm_sfdmu.py", "scripts/sfdmu_id_lookups.py", "scripts/sfdmu_export.py",
                   "tasks/soql_utils.py",  # rlm_sfdmu's boolean and sobjects options (todo 488)
                   "datasets/sfdmu/qb/en-US/qb-rating-entitlements/",
                   "datasets/sfdmu/qb/en-US/qb-rating/",
                   "datasets/sfdmu/qb/en-US/qb-pricing/",
-                  # The export.json byte-restore cases load q3-rates in place (todo 319).
-                  "datasets/sfdmu/q3/en-US/q3-rates/",
                   # TestSFDMUIdempotency's AssignedTo placeholder case copies qb-dro (todo 329).
                   "datasets/sfdmu/qb/en-US/qb-dro/",
                   "tests/test_sfdmu_id_lookup_wiring.py"],
@@ -1055,12 +1053,8 @@ CHECKS = [
         # against — the shipped overlay examples and the export fixture. The paths are the ones the
         # trigger-coverage rule named when this check was first added with guessed ones: a suite that
         # reads a file no trigger selects is a suite that can be invalidated without being run.
-        # `tasks/expression_set_schema.py` is imported directly by
-        # `tests/test_expression_set_schema.py:21`, and was missing here: a change to the module was
-        # covered by no check that runs its own tests. The trigger-coverage rule this comment cites
-        # reads the paths a suite *opens*, not the modules it *imports*, which is the whole reason the
-        # gap survived — so the suite now asserts import coverage too, and the sweep behind that rule
-        # found this to be the only instance.
+        # The trigger-coverage rule reads the paths a suite *opens*, not the modules it *imports*, so
+        # `tests/test_pr_gate.py` asserts import coverage too.
         triggers=["tasks/rlm_expression_set_connect.py", "tasks/rlm_cml.py",
                   # tests/test_expression_set_schema.py imports the shared check() aggregator.
                   "tests/_harness.py",
@@ -1088,7 +1082,7 @@ CHECKS = [
                   "tasks/rlm_extend_stdctx.py", "tasks/rlm_manage_decision_tables.py",
                   "tasks/rlm_manage_transaction_processing_types.py",
                   "tasks/rlm_manage_fulfillment_scope_cnfg.py",
-                  "tasks/expression_set_schema.py", "tasks/rlm_community.py",
+                  "tasks/rlm_community.py",
                   "skills/expression-sets/scripts/", "skills/cci-orchestration/scripts/", "tasks/rlm_empty_recycle_bin.py",
                   # tests/test_empty_recycle_bin.py checks this page's object names and refusal codes.
                   "skills/cci-orchestration/references/recycle-bin.md",
@@ -1201,7 +1195,7 @@ CHECKS = [
                   "tests/test_rlm_stamp_commit.py",
                   # test_access_catalog.py checks the shipped catalog and baseline against cumulusci.yml.
                   "config/", "tests/test_access_catalog.py",
-                  # test_guided_selling_access.py also reads the three guided selling bundles (unpackaged/).
+                  # test_guided_selling_access.py also reads the four guided selling bundles (unpackaged/).
                   "tests/test_guided_selling_access.py",
                   # test_brand_independence.py scans every deployed folder, the page templates and the
                   # qb product plan for a name only the QuantumBit bundle ships, and compares the images
@@ -1492,6 +1486,7 @@ STDLIB_SUITES = [
     "tests/test_manage_expression_sets_filters.py",
     "tests/test_manage_flows.py",
     "tests/test_mcp_scripts_security.py",
+    "tests/test_order_activation_flow.py",
     "tests/test_org_cleanup.py",
     "tests/test_org_truth.py",
     "tests/test_output_root.py",

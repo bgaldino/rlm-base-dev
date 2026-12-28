@@ -98,7 +98,8 @@ templates/
 ├── layouts/
 │   ├── base/                           # 18 base layouts (moved from force-app/main/default/layouts/)
 │   ├── billing/                        # 3 billing-specific layouts
-│   └── constraints/                    # 2 constraints overrides (OrderItem, QuoteLineItem)
+│   ├── constraints/                    # 2 constraints overrides (OrderItem, QuoteLineItem)
+│   └── mfg_core/                       # ServiceContract-RLM_MFG_Service_Contract_Layout
 ├── applications/
 │   ├── base/                           # RLM_Revenue_Cloud.app-meta.xml (core/minimal)
 │   ├── quantumbit/                     # RLM_Revenue_Cloud QB variant (selected when quantumbit=true)
@@ -134,6 +135,7 @@ templates/
         ├── billing/Admin.yml           # Adds billing layout assignments (billing=true)
         ├── collections/Admin.yml       # Opens the Receivables Management app to administrators (collections=true)
         ├── constraints/Admin.yml       # No-op (layout content changes, names unchanged)
+        ├── mfg_core/                   # Admin and RLM Sales Representative: the service contract layout (mfg_core=true)
         ├── mfg_rebates/Admin.yml       # Opens the Rebates app to administrators (mfg_core=true and mfg_rebates=true)
         └── prm/
             └── RLM Custom Partner Community User.yml   # Adds PRM layout assignments (prm=true)
@@ -295,6 +297,7 @@ uses. There is no manufacturing copy of a page.
 | Quote | The Create Sales Agreement and Create Service Contract buttons; total cost, margin and sales agreement in the details; unit cost, total cost, margin and the covered asset in the line's side panel; cost and margin in the summary's footer; the Service Contracts related list |
 | Order | The sales agreement |
 | Contract | The Create Sales Agreement and New Quote buttons, the sales agreement, a Pricing Schedule tab and, with `clm` on, a Contract tab with the contract's document |
+| Service Contract | The Entitlements list, through a page layout ([Layouts](#layouts)): there is no page file for it |
 | Sales Agreement | A page of its own, `RLM_MFG_Sales_Agreement_Record_Page`. Its Details tab shows the page layout assigned to the user, by default the platform's Sales Agreement Layout: an org refuses field sections on a page for this object, and a dynamic related list on it shows nothing, so its lists are classic ones, which need the list on that layout too [Measured: 2026-12-26, 264, ent-mfg scratch]. That layout does not show the agreement's contract (`RLM_MFG_Contract__c`) |
 
 **With `mfg_rebates` on too**, the platform's rebates card (`industries_mfg_rebates:rebatesCard`) is on two pages: on an
@@ -325,8 +328,13 @@ price a quote, so mute the line fields in the permission set group (not tested h
 1. `templates/layouts/base/` — always
 2. `templates/layouts/billing/` — when `billing=true`
 3. `templates/layouts/constraints/` — when `constraints=true` (overrides `OrderItem` and `QuoteLineItem`)
+4. `templates/layouts/mfg_core/` — when `mfg_core=true` (adds the service contract layout)
 
 No patching — layouts are copied as-is.
+
+**The service contract layout** (`RLM_MFG_Service_Contract_Layout`) is the platform's own plus the Entitlements list. The
+build's sales rep gets the layout without that list [Measured: 2026-12-27, 264, ent-badger scratch]. The likely reason: that user
+cannot read `Entitlement.ServiceContractId`, which `RLM_MFG_RCA` gives and the build does not assign to the sales rep.
 
 **Spring '26 note**: `AssetStatePeriod-RLM Asset State Period Layout` requires four new fields
 (`SegmentName`, `SegmentType`, `RampIdentifier`, `SegmentIdentifier`) as of API v66.
@@ -410,6 +418,7 @@ place components from that bundle): an app naming a tab the org does not have fa
 | `patches/constraints/Admin.yml` | `constraints=true` | No-op (layout names unchanged; only content differs) |
 | `patches/prm/RLM Custom Partner Community User.yml` | `prm=true` | Adds 12 PRM object layout assignments |
 | `patches/collections/Admin.yml` | `collections=true` | Opens the `RLM_Receivables_Management` app to administrators |
+| `patches/mfg_core/Admin.yml`, `patches/mfg_core/RLM Sales Representative.yml` | `mfg_core=true` | Assign the service contract layout |
 | `patches/mfg_rebates/Admin.yml` | `mfg_core=true` and `mfg_rebates=true` | Opens the `RLM_MFG_Rebates` app to administrators |
 
 ### Compact Layouts and List Views (`objects`)

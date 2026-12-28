@@ -59,9 +59,9 @@ scenarios file with `build-harness` directly.
    by Ctrl-C or `kill`, `1` built but the generated files could not be reverted), not on the
    visible log tail, which a terminal can cut off on a long build. The full log is
    `.harness/runs/<run-id>/scenarios/<profile>/scenario.log`.
-5. The build regenerates files under `unpackaged/post_ux/` and writes to
-   `datasets/sfdmu/` in the checkout. The script **requires those paths to be clean
-   before it starts** and reverts all churn there on exit.
+5. The build regenerates files under `unpackaged/post_ux/` and puts SFDMU's output (ignored by
+   git) under `datasets/sfdmu/` in the checkout. The script **requires those paths to be clean
+   before it starts** and reverts all churn there on exit, except files git ignores.
    `CLEAN_BUILD_ARTIFACTS=false` skips both.
 6. Your dev hub must be able to create orgs from the shape's template (see
    `orgs/tfid/README.md`). `SHAPE=dev-r1` needs no
@@ -79,8 +79,8 @@ scenarios file with `build-harness` directly.
 - **DO NOT** hand-edit `unpackaged/post_ux/` to "fix" build output: it is
   generated (see `repo-integration/references/ux-assembly-retrieve.md`).
 - **DO NOT** change the `pde`/`billing_ui` defaults in the committed `cumulusci.yml`.
-- **DO NOT** commit or stash churn that a killed build left behind: an `export.json`
-  can hold the org's access token (`build-harness` → **Stopping a run**).
+- **DO NOT** commit or stash churn that a killed build left behind: revert it. An `export.json`
+  that an older version left there can hold an org's access token (`build-harness` → **Stopping a run**).
 
 ## Entry Conditions
 
@@ -108,8 +108,8 @@ The script adds what the harness does not do (see its source for the exact logic
    build a different org from the one asked for.
 3. Picks a run id that differs between two builds started in the same second.
 4. Always passes `--keep-orgs`.
-5. On exit, reverts all churn under those two paths: on success, on failure, and on Ctrl-C,
-   `kill` or a closed terminal. For those three it passes a Ctrl-C to the harness, which
+5. On exit, reverts all churn under those two paths, except files git ignores: on success, on failure, and on Ctrl-C,
+   Ctrl-\, `kill` or a closed terminal. For those it passes a Ctrl-C to the harness, which
    waits for the running step to clean up, and reverts only once the harness has ended.
 
 A script that is killed outright (`kill -9`, a power cut) reverts nothing. The next run or
@@ -145,7 +145,7 @@ cp scripts/build_harness/scenarios.json /tmp/pde-scenarios.json
 scripts/build_pde_dev_r1.sh --scenarios-file /tmp/pde-scenarios.json
 scripts/build_pde_dev_r1.sh resume <run-id> --scenarios-file /tmp/pde-scenarios.json
 
-# Keep the regenerated post_ux/datasets files for inspection
+# Keep the regenerated post_ux files for inspection
 CLEAN_BUILD_ARTIFACTS=false scripts/build_pde_dev_r1.sh
 ```
 

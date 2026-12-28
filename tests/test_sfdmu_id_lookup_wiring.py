@@ -5,9 +5,9 @@
 can't: which org the `sf` CLI is pointed at (never the access token); that Ids resolve in a temp
 copy without the SFDMU runtime dirs; that a whole `_run_task` (SFDMU stubbed) of a lookups plan
 leaves the tracked plan byte-for-byte unchanged on success, a bad option and a failed lookup; and
-that a plan loaded in place has its credentials cleared after a failed run, is untouched by an
-early failure, and never has the access token logged. A load, filtered or not, also restores
-the exact bytes of export.json it read (todo 319).
+that every load, lookups or not, runs in a temp copy, so the access token is never in the tracked
+plan, not even when the load is killed, and is never logged; and that SFDMU's output ends up beside
+the plan.
 
 Also `TestSFDMUIdempotency`'s second-load rule for a listed insert rejection both loads have, its
 `dynamic_assigned_to_user` option resolving the DRO placeholder on both loads (todo 329), and
@@ -24,8 +24,11 @@ import json
 import os
 import pathlib
 import shutil
+import signal
+import subprocess
 import sys
 import tempfile
+import time
 
 REPO = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO))
@@ -70,7 +73,7 @@ before = {p.relative_to(plan): p.read_bytes() for p in plan.rglob("*") if p.is_f
 task = rs.LoadSFDMUData.__new__(rs.LoadSFDMUData)
 task.org_config = scratch
 task.options = {}
-task.logger = type("L", (), {"info": lambda *_a, **_k: None})()
+task.logger = type("L", (), {"info": lambda *_a, **_k: None, "warning": lambda *_a, **_k: None})()
 task.pathtoexportjson = str(plan)
 task._temp_plan_dir = None
 queries = []
@@ -128,12 +131,17 @@ class _FakeScratch(ScratchOrgConfig):
     instance_url = "https://example.my.salesforce.com"
 
 
-def run_task(options, query, plan_src=None, exit_code=0, org_config=None, sfdmu_output="", runs=None):
-    """Run _run_task on a fresh copy of `plan_src`; return (before, after, error, temp, logs)."""
+def run_task(options, query, plan_src=None, exit_code=0, org_config=None, sfdmu_output="", runs=None, edit=None,
+             sfdmu=None):
+    """Run _run_task on a fresh copy of `plan_src`; return (before, after, error, temp, logs).
+
+    `edit(plan)` changes the copy first; `sfdmu(plan, folder)` stands in for the run in `folder`."""
     work = pathlib.Path(tempfile.mkdtemp())
     copy = work / "plan"
     shutil.copytree(plan_src or REPO / "datasets/sfdmu/qb/en-US/qb-rating-entitlements", copy,
                     ignore=shutil.ignore_patterns(*rs.SFDMU_RUNTIME_DIRS))
+    if edit:
+        edit(copy)
     snapshot = lambda: {p.relative_to(copy): p.read_bytes() for p in copy.rglob("*") if p.is_file()}
     before = snapshot()
     t = rs.LoadSFDMUData.__new__(rs.LoadSFDMUData)
@@ -147,7 +155,15 @@ def run_task(options, query, plan_src=None, exit_code=0, org_config=None, sfdmu_
     done.returncode = exit_code
     done.stdout = done.stderr = sfdmu_output
     saved = (rs.sf_query_records, rs.subprocess.run)
-    rs.sf_query_records, rs.subprocess.run = query, lambda *_a, **_k: (runs.append(_a[0] if _a else _k) if runs is not None else None, done)[1]
+
+    def fake_run(command, *_a, **_k):
+        if runs is not None:
+            runs.append(command)
+        if sfdmu:
+            sfdmu(copy, pathlib.Path(command.split(" -p ", 1)[1].split(" ", 1)[0]))
+        return done
+
+    rs.sf_query_records, rs.subprocess.run = query, fake_run
     error = None
     try:
         t._run_task()
@@ -183,31 +199,118 @@ check("failed lookup: IdLookupError surfaces", type(error).__name__, "IdLookupEr
 check("failed lookup: tracked plan unchanged", after == before, True)
 check("failed lookup: temp copy removed", bool(temp) and not os.path.exists(temp), True)
 
-# A plan with no lookups loads in place, so cleanup itself must restore the file.
+# A plan with no lookups runs in a temp copy too: SFDMU reads the access token from export.json.
 PLAIN = REPO / "datasets/sfdmu/qb/en-US/qb-rating"
-plain_export = (PLAIN / "export.json").read_text()
-before, after, error, temp, logs = run_task({}, org_with_every_pur, plan_src=PLAIN, exit_code=1)
-check("in place, SFDMU fails: the command error surfaces", type(error).__name__, "CommandException")
-restored = json.loads(after[pathlib.Path("export.json")])
-check("in place, SFDMU fails: credentials cleared from export.json", restored.get("orgs"), [])
-check("in place, SFDMU fails: object sets intact",
-      restored["objectSets"] == json.loads(plain_export)["objectSets"], True)
-check("the access token is never logged", any("00Dxx!TOKEN" in m for m in logs), False)
-# A load restores the exact bytes it read: re-dumping dropped a trailing newline and escaped
-# non-ASCII text, so the plan showed as modified after every load (todo 319).
-NEWLINE_PLAN = REPO / "datasets/sfdmu/q3/en-US/q3-rates"
-check("fixture: q3-rates export.json ends with a newline",
-      (NEWLINE_PLAN / "export.json").read_bytes().endswith(b"\n"), True)
+seen_runs = []
+
+
+def sfdmu_with_output(plan_dir, folder):
+    """What SFDMU does to its folder, and where the token is while it runs."""
+    seen_runs.append((folder != plan_dir, "00Dxx!TOKEN" in (folder / "export.json").read_text(),
+                      any(b"00Dxx!TOKEN" in p.read_bytes() for p in plan_dir.rglob("*") if p.is_file())))
+    for name in rs.SFDMU_RUNTIME_DIRS:
+        (folder / name).mkdir()
+        (folder / name / "new.csv").write_text("this run\n")
+
+
+def with_old_output(plan_dir):
+    (plan_dir / "target").mkdir()
+    (plan_dir / "target" / "old.csv").write_text("an earlier run\n")
+
+
+OUTPUT = {pathlib.Path(name) / "new.csv" for name in rs.SFDMU_RUNTIME_DIRS}
 for code in (0, 1):
-    before, after, error, temp, logs = run_task({}, org_with_every_pur, plan_src=NEWLINE_PLAN, exit_code=code)
-    check(f"in place (exit {code}): export.json byte-for-byte unchanged",
-          after[pathlib.Path("export.json")] == before[pathlib.Path("export.json")], True)
-before, after, error, temp, logs = run_task({"object_sets": "[0]"}, org_with_every_pur, plan_src=NEWLINE_PLAN)
-check("in place, filtered run: export.json byte-for-byte unchanged",
-      after[pathlib.Path("export.json")] == before[pathlib.Path("export.json")], True)
-before, after, error, temp, logs = run_task({"object_sets": "[0]"}, org_with_every_pur, plan_src=PLAIN, exit_code=1)
-check("in place, filtered run fails: every object set restored",
-      json.loads(after[pathlib.Path("export.json")])["objectSets"] == json.loads(plain_export)["objectSets"], True)
+    del seen_runs[:]
+    before, after, error, temp, logs = run_task({}, org_with_every_pur, plan_src=PLAIN, exit_code=code,
+                                                edit=with_old_output, sfdmu=sfdmu_with_output)
+    check(f"plain plan (exit {code}): the load's own result", type(error).__name__,
+          "CommandException" if code else "NoneType")
+    check(f"plain plan (exit {code}): the token is in the temp copy while SFDMU runs, never in the plan",
+          seen_runs, [(True, True, False)])
+    check(f"plain plan (exit {code}): SFDMU's output is beside the plan, in place of the last run's",
+          set(after) - set(before), OUTPUT)
+    check(f"plain plan (exit {code}): ...and nothing else changed",
+          {p for p in before if after.get(p) != before[p]}, {pathlib.Path("target/old.csv")})
+    check(f"plain plan (exit {code}): the temp copy is removed", bool(temp) and not os.path.exists(temp), True)
+    check(f"plain plan (exit {code}): the access token is never logged", any("00Dxx!TOKEN" in m for m in logs), False)
+filtered = []
+before, after, error, temp, logs = run_task(
+    {"object_sets": "[0]"}, org_with_every_pur, plan_src=PLAIN,
+    sfdmu=lambda _plan, folder: filtered.append(len(json.loads((folder / "export.json").read_text())["objectSets"])))
+check("object_sets [0]: SFDMU gets one object set, the plan is unchanged", (filtered, after == before), ([1], True))
+
+
+def older_pass_1(plan_dir):
+    """Pass 1's file in objectset_source differs from the one in the plan's root."""
+    (plan_dir / "objectset_source" / "object-set-1").mkdir(parents=True, exist_ok=True)
+    (plan_dir / "objectset_source" / "object-set-1" / "UsageResource.csv").write_text("Code\nPASS1\n")
+
+
+synced_root = []
+before, after, error, temp, logs = run_task(
+    {"sync_objectset_source_to_source": "true"}, org_with_every_pur, plan_src=PLAIN, edit=older_pass_1,
+    sfdmu=lambda _plan, folder: synced_root.append((folder / "UsageResource.csv").read_text()))
+check("sync_objectset_source_to_source: pass 1's file is what SFDMU reads, the tracked one is unchanged",
+      (synced_root, after[pathlib.Path("UsageResource.csv")] == before[pathlib.Path("UsageResource.csv")]),
+      (["Code\nPASS1\n"], True))
+
+
+def with_leaked_token(plan_dir):
+    """What a killed load left behind when it still ran in the plan."""
+    export = json.loads((plan_dir / "export.json").read_text())
+    export["orgs"] = [{"name": "x", "accessToken": "00Dold!TOKEN"}]
+    (plan_dir / "export.json").write_text(json.dumps(export))
+
+
+before, after, error, temp, logs = run_task({}, org_with_every_pur, plan_src=PLAIN, edit=with_leaked_token)
+check("a token an earlier load left in the plan: removed, and the person is told",
+      (error, json.loads(after[pathlib.Path("export.json")])["orgs"],
+       len([m for m in logs if "named an org under" in m])), (None, [], 1))
+check("...without printing it", any("00Dold!TOKEN" in m for m in logs), False)
+
+for remove, wanted in ((lambda plan_dir: shutil.rmtree(plan_dir), "Path to export.json is not valid"),
+                       (lambda plan_dir: (plan_dir / "export.json").unlink(), "export.json is missing")):
+    before, after, error, temp, logs = run_task({}, org_with_every_pur, plan_src=PLAIN, edit=remove)
+    check(f"no plan to copy: {wanted}, no temp copy", (type(error).__name__, wanted in str(error), temp),
+          ("FileNotFoundError", True, None))
+
+print("LoadSFDMUData: a killed load")
+KILLED = """
+import os, pathlib, sys
+sys.path[:0] = [sys.argv[1], sys.argv[1] + "/tests"]
+import tasks.rlm_sfdmu as rs
+from cumulusci.core.config import ScratchOrgConfig
+class Scratch(ScratchOrgConfig):
+    access_token, instance_url = "00Dxx!TOKEN", "https://example.my.salesforce.com"
+task = rs.LoadSFDMUData.__new__(rs.LoadSFDMUData)
+task.org_config = Scratch({"username": "scratch@example.com"}, "dev")
+task.options = {"pathtoexportjson": sys.argv[2]}
+task.logger = type("L", (), dict.fromkeys(("info", "warning", "error"), lambda *_a, **_k: None))()
+task._load_keychain = lambda: None
+task._run_task()
+"""
+work = pathlib.Path(tempfile.mkdtemp())
+(work / "bin").mkdir(), (work / "tmp").mkdir()
+shutil.copytree(PLAIN, work / "plan", ignore=shutil.ignore_patterns(*rs.SFDMU_RUNTIME_DIRS))
+(work / "bin" / "sf").write_text(f"#!/bin/sh\ntouch '{work}/running'\nexec sleep 60\n")
+(work / "bin" / "sf").chmod(0o755)
+before = {p.relative_to(work): p.read_bytes() for p in (work / "plan").rglob("*") if p.is_file()}
+load = subprocess.Popen([sys.executable, "-c", KILLED, str(REPO), str(work / "plan")], start_new_session=True,
+                        env={**os.environ, "PATH": f"{work}/bin:{os.environ['PATH']}", "TMPDIR": str(work / "tmp")})
+try:
+    deadline = time.monotonic() + 60
+    while not (work / "running").exists() and load.poll() is None and time.monotonic() < deadline:
+        time.sleep(0.05)
+    check("the load was running when it was killed", ((work / "running").exists(), load.poll()), (True, None))
+finally:
+    os.killpg(load.pid, signal.SIGKILL)
+    load.wait()
+check("killed: the plan is byte-for-byte unchanged",
+      {p.relative_to(work): p.read_bytes() for p in (work / "plan").rglob("*") if p.is_file()} == before, True)
+left = list((work / "tmp").glob(rs.TEMP_PLAN_PREFIX + "*"))
+check("killed: the token is only in the temp copy, which no other user can read",
+      [("00Dxx!TOKEN" in (p / "export.json").read_text(), p.stat().st_mode & 0o077) for p in left], [(True, 0)])
+shutil.rmtree(work, ignore_errors=True)
 
 # `-o dynamic_assigned_to_user false` arrives as the string "false": it must disable the option
 # (the stubbed run returns no JSON, so a User Name query would fail the task).
@@ -259,7 +362,7 @@ def prep_runtime_steps(options):
     t.options = {"pathtoexportjson": str(PLAIN), **options}
     t.org_config = _FakeScratch({"username": "scratch@example.com"}, "dev")
     t.logger = _Log()
-    for step in ("_load_keychain", "_apply_dynamic_assigned_to_user", "_apply_parent_id_lookups",
+    for step in ("_load_keychain", "_ensure_temp_plan_copy", "_apply_dynamic_assigned_to_user", "_apply_parent_id_lookups",
                  "_apply_conditional_steps", "_sync_objectset_source_to_source", "_prepare_export_json_file"):
         setattr(t, step, lambda step=step: steps.append(step))
     try:
@@ -283,7 +386,7 @@ for value, applied in ((" true ", True), ("on", True), ("y", True), ("", False),
           (error, "_apply_dynamic_assigned_to_user" in steps), (None, applied))
 error, steps = prep_runtime_steps({"simulation": " true ", "sync_objectset_source_to_source": "on"})
 check("_prep_runtime: valid values run every step (the refusals above are not vacuous)",
-      (error, steps), (None, ["_load_keychain", "_apply_parent_id_lookups", "_apply_conditional_steps",
+      (error, steps), (None, ["_load_keychain", "_ensure_temp_plan_copy", "_apply_parent_id_lookups", "_apply_conditional_steps",
                               "_sync_objectset_source_to_source", "_prepare_export_json_file"]))
 
 def row_errors_outcome(fail_on_row_errors):
@@ -298,7 +401,7 @@ def row_errors_outcome(fail_on_row_errors):
     warned = []
     t.logger = type("L", (), {"info": lambda *_a, **_k: None, "warning": lambda _s, m, *_a, **_k: warned.append(m)})()
     try:
-        t._check_row_errors({})
+        t._check_row_errors()
         return "warned" if warned else "nothing"
     except rs.CommandException:
         return "failed"
@@ -333,25 +436,50 @@ for code in (0, 1):
     check(f"accesstoken option + SFDMU echo (exit {code}): neither token logged at any level",
           [m for m in logs if "PERSISTENT_TOKEN" in m or "OPTION_TOKEN" in m], [])
 before, after, error, temp, logs = run_task({"object_sets": "[7]"}, org_with_every_pur, plan_src=PLAIN)
-check("in place, bad object_sets: the option error surfaces", type(error).__name__, "TaskOptionsError")
-check("in place, bad object_sets: export.json byte-for-byte unchanged",
-      after[pathlib.Path("export.json")] == before[pathlib.Path("export.json")], True)
-# The same rule on LoadSFDMUData: a failed restore after a successful load fails the task, and
-# after a failed load the load's own error is the one raised (#666 review).
-saved_restore = rs._restore_export_json
-rs._restore_export_json = lambda *_a, **_k: (_ for _ in ()).throw(IOError("disk full"))
-try:
-    before, after, error, temp, logs = run_task({}, org_with_every_pur, plan_src=PLAIN)
-    check("load succeeds, restore fails: the task fails", type(error).__name__, "OSError")
-    before, after, error, temp, logs = run_task({}, org_with_every_pur, plan_src=PLAIN, exit_code=1)
-    check("load fails, restore fails: the load's error is kept", type(error).__name__, "CommandException")
-    # A lookup plan loads from a temp copy whose export.json holds the token: it is removed even
-    # when the restore raises (#666 review).
-    before, after, error, temp, logs = run_task({}, org_with_every_pur)
-    check("restore fails on a temp copy: the task fails", type(error).__name__, "OSError")
-    check("...and the temp copy is still removed", bool(temp) and not os.path.exists(temp), True)
-finally:
-    rs._restore_export_json = saved_restore
+check("bad object_sets: the option error surfaces", type(error).__name__, "TaskOptionsError")
+check("bad object_sets: the plan is unchanged, the temp copy is removed",
+      (after == before, bool(temp) and not os.path.exists(temp)), (True, True))
+# What goes wrong while cleaning up is reported, and never replaces the load's own result.
+saved_rmtree, saved_copytree = rs.shutil.rmtree, rs.shutil.copytree
+
+
+def no_rmtree(path, *a, **k):
+    if rs.TEMP_PLAN_PREFIX not in str(path):
+        saved_rmtree(path, *a, **k)
+
+
+def no_output_copy(src, dst, *a, **k):
+    if os.path.basename(src) in rs.SFDMU_RUNTIME_DIRS:
+        raise OSError("disk full")
+    return saved_copytree(src, dst, *a, **k)
+
+
+for code, wanted in ((0, "NoneType"), (1, "CommandException")):
+    rs.shutil.rmtree = no_rmtree
+    try:
+        before, after, error, temp, logs = run_task({}, org_with_every_pur, plan_src=PLAIN, exit_code=code)
+    finally:
+        rs.shutil.rmtree = saved_rmtree
+    check(f"the temp copy cannot be deleted (exit {code}): the load's result stands, and the person is told where it is",
+          (type(error).__name__, any(f"Could not delete {temp}" in m for m in logs)), (wanted, True))
+    check(f"...and its export.json, with the token, is gone all the same (exit {code})",
+          os.path.exists(os.path.join(temp, "export.json")), False)
+    shutil.rmtree(temp)
+    rs.shutil.copytree = no_output_copy
+    try:
+        before, after, error, temp, logs = run_task({}, org_with_every_pur, plan_src=PLAIN, exit_code=code,
+                                                    sfdmu=sfdmu_with_output)
+    finally:
+        rs.shutil.copytree = saved_copytree
+    check(f"the output cannot be kept (exit {code}): said, the load's result stands, the temp copy is removed",
+          (type(error).__name__, len([m for m in logs if "Could not keep SFDMU's" in m]), os.path.exists(temp)),
+          (wanted, 3, False))
+    check(f"...and nothing claims that the output is beside the plan (exit {code})",
+          [m for m in logs if "What SFDMU wrote" in m], [])
+    before, after, error, temp, logs = run_task({}, org_with_every_pur, plan_src=PLAIN, exit_code=code,
+                                                sfdmu=sfdmu_with_output)
+    check(f"the output is kept (exit {code}): the log says where, since the paths that SFDMU printed are gone",
+          [m.split(": ")[-1] for m in logs if "What SFDMU wrote" in m], ["source/, target/, reports/"])
 
 print("ExtractSFDMUData: the token is never logged")
 extract_logs = []
@@ -500,15 +628,19 @@ idem_dir.mkdir()
 LISTED = "duplicate value found: Name duplicates value on record with id: x"
 
 
-def fake_load(rejections, stamp):
-    """Write `<path>: (count, error)` target files with an explicit mtime, so the second load's
-    files always differ from the first load's baseline, whatever the filesystem's resolution."""
-    def run(*_a, **_k):
+idem_seen = []
+
+
+def fake_load(rejections):
+    """Write `<path>: (count, error)` target files where the load runs."""
+    def run(command, *_a, **_k):
+        folder = pathlib.Path(command.split(" -p ", 1)[1].split(" ", 1)[0])
+        idem_seen.append((folder != idem_dir, "00Dxx!TOKEN" in (folder / "export.json").read_text(),
+                          "00Dxx!TOKEN" in (idem_dir / "export.json").read_text()))
         for rel, (n, error) in rejections.items():
-            path = idem_dir / "target" / rel
+            path = folder / "target" / rel
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text("Name,Errors\n" + "".join(f"r{i},{error}\n" for i in range(n)))
-            os.utime(path, (stamp, stamp))
         return type("R", (), {"returncode": 0, "stdout": "", "stderr": ""})()
     return run
 
@@ -532,9 +664,9 @@ def two_loads(first, second):
     shutil.rmtree(idem_dir / "target", ignore_errors=True)
     try:
         for load, (rejections, strict) in enumerate(((first, False), (second, True)), 1):
-            rs.subprocess.run = fake_load(rejections, 1_000_000 + 100 * load)
+            rs.subprocess.run = fake_load(rejections)
             try:
-                task._run_load_in(str(idem_dir), strict=strict)
+                task._run_load_once(str(idem_dir), strict=strict)
             except rs.CommandException as exc:
                 return f"load {load} failed: " + ", ".join(
                     o for o in ("ProrationPolicy", "Widget") if o in str(exc))
@@ -560,44 +692,14 @@ check("two passes: each pass's own repeated rejections pass",
       two_loads({PP: (5, LISTED), PP2: (1, LISTED)}, {PP: (5, LISTED), PP2: (1, LISTED)}), "passed")
 idem_bytes = '{\n  "objects": [],\n  "note": "café"\n}\n'.encode()
 (idem_dir / "export.json").write_bytes(idem_bytes)
-two_loads({}, {})
+del idem_seen[:]
+two_loads({}, {"Widget_update_target.csv": (1, LISTED)})
 check("idempotency load: export.json byte-for-byte unchanged (newline, non-ASCII)",
       (idem_dir / "export.json").read_bytes() == idem_bytes, True)
-
-
-def restore_fails(*_a, **_k):
-    raise IOError("disk full")
-
-
-# A restore that fails after a successful load must fail the task, since export.json may still
-# hold the access token; after a failed load the load's own error is kept (#666 review).
-saved_restore = rs._restore_export_json
-rs._restore_export_json = restore_fails
-try:
-    task, saved_run = idem_task(), rs.subprocess.run
-    rs.subprocess.run = fake_load({}, 1_000_500)
-    try:
-        task._run_load_in(str(idem_dir), strict=False)
-        outcome = "returned"
-    except IOError:
-        outcome = "IOError"
-    finally:
-        rs.subprocess.run = saved_run
-    check("idempotency load succeeds, restore fails: the task fails", outcome, "IOError")
-    task = idem_task()
-    rs.subprocess.run = lambda *_a, **_k: type("R", (), {"returncode": 1, "stdout": "", "stderr": ""})()
-    try:
-        task._run_load_in(str(idem_dir), strict=False)
-        outcome = "returned"
-    except rs.CommandException:
-        outcome = "CommandException"
-    except IOError:
-        outcome = "IOError"
-    finally:
-        rs.subprocess.run = saved_run
-    check("idempotency load fails, restore fails: the load's error is kept", outcome, "CommandException")
-finally:
-    rs._restore_export_json = saved_restore
+check("idempotency load: the token is in a temp copy while SFDMU runs, never in the plan",
+      idem_seen, [(True, True, False)] * 2)
+check("idempotency load: SFDMU's output is beside the plan",
+      (idem_dir / "target" / "Widget_update_target.csv").is_file(), True)
 shutil.rmtree(idem_root, ignore_errors=True)
 
 print("TestSFDMUIdempotency: dynamic_assigned_to_user resolves the placeholder on both loads")
@@ -721,18 +823,17 @@ def idem_branch(options):
     t._run_post_load_apex_if_configured = lambda: None
     t._get_record_counts = lambda sobjects: {}
 
-    def makedirs(path, exist_ok=False):
+    def copytree(_src, _dst, **_kwargs):
         seen.append("persist")
-        raise _Stop()
 
     def mkdtemp(prefix=""):
         seen.append("temp")
-        return "/nonexistent/sfdmu_idem_extract_probe"
+        return saved[1](prefix=prefix)
 
     def copy2(src, dst):
         raise _Stop()
-    saved = (rs.os.makedirs, rs.tempfile.mkdtemp, rs.shutil.copy2)
-    rs.os.makedirs, rs.tempfile.mkdtemp, rs.shutil.copy2 = makedirs, mkdtemp, copy2
+    saved = (rs.shutil.copytree, rs.tempfile.mkdtemp, rs.shutil.copy2)
+    rs.shutil.copytree, rs.tempfile.mkdtemp, rs.shutil.copy2 = copytree, mkdtemp, copy2
     try:
         t._run_task()
     except _Stop:
@@ -740,7 +841,7 @@ def idem_branch(options):
     except Exception as exc:  # noqa: BLE001 - reported as the outcome
         seen.append(f"{type(exc).__name__}: {exc}")
     finally:
-        rs.os.makedirs, rs.tempfile.mkdtemp, rs.shutil.copy2 = saved
+        rs.shutil.copytree, rs.tempfile.mkdtemp, rs.shutil.copy2 = saved
     return seen
 
 
@@ -750,12 +851,62 @@ for value in (" true ", "on", "y"):
     check(f"idempotency: use_extraction_roundtrip {value!r} takes the roundtrip branch (temp dir)",
           idem_branch({"use_extraction_roundtrip": value}), ["temp"])
     check(f"idempotency: persist_extraction_output {value!r} keeps the roundtrip output",
-          idem_branch({"use_extraction_roundtrip": "true", "persist_extraction_output": value}), ["persist"])
+          idem_branch({"use_extraction_roundtrip": "true", "persist_extraction_output": value}), ["temp", "persist"])
 for value in ("false", "", None):
     check(f"idempotency: use_extraction_roundtrip {value!r} re-runs from source",
           idem_branch({"use_extraction_roundtrip": value}), ["plain"])
     check(f"idempotency: persist_extraction_output {value!r} uses a temp dir",
           idem_branch({"use_extraction_roundtrip": "true", "persist_extraction_output": value}), ["temp"])
+with tempfile.TemporaryDirectory() as _root:
+    _plan = pathlib.Path(_root) / "qb" / "en-US" / "plan"
+    _plan.mkdir(parents=True)
+    (_plan / "export.json").write_text('{"objects": [{"query": "SELECT Id FROM Account"}], "orgs": []}')
+    _idem = rs.TestSFDMUIdempotency.__new__(rs.TestSFDMUIdempotency)
+    _idem.options = {"pathtoexportjson": str(_plan), "use_extraction_roundtrip": True, "persist_extraction_output": True}
+    _idem.org_config = _FakeScratch({"username": "scratch@example.com"}, "dev")
+    _idem.logger = type("L", (), dict.fromkeys(("info", "warning", "error"), lambda *_a, **_k: None))()
+    _idem._load_keychain = _idem._run_post_load_apex_if_configured = lambda: None
+    _idem._run_load_once = lambda *_a, **_k: None
+    _idem._get_record_counts = lambda sobjects: {}
+    _during = {}
+
+    def _extract(work_dir):
+        (pathlib.Path(work_dir) / "Account.csv").write_text("Id\n")
+        _broken = pathlib.Path(work_dir) / "processed" / "export.json"  # cut off: it cannot be parsed, or cleared
+        _broken.parent.mkdir()
+        _broken.write_text('{"orgs": [{"accessToken": "00Dx!TOKEN')
+        _during.update(dir=work_dir, orgs=json.loads((pathlib.Path(work_dir) / "export.json").read_text())["orgs"],
+                       mode=os.stat(work_dir).st_mode & 0o777,
+                       under_root=[p for p in pathlib.Path(_root).rglob("export.json") if "accessToken" in p.read_text()])
+        raise RuntimeError("the extract failed")
+
+    # The second load's plan is in the roundtrip's temp folder, so naming it would point at nothing.
+    _told = []
+    _idem.logger = type("L", (), {**dict.fromkeys(("warning", "error"), lambda *_a, **_k: None),
+                                  "info": lambda _s, m, *_a, **_k: _told.append(m)})()
+    _idem._run_load_in = lambda work, _strict=True: (pathlib.Path(work) / "target").mkdir()
+    rs.TestSFDMUIdempotency._run_load_once(_idem)
+    _own = [m for m in _told if "What SFDMU wrote" in m]
+    _processed = pathlib.Path(_root) / "processed"
+    shutil.copytree(_plan, _processed, ignore=shutil.ignore_patterns("target"))
+    rs.TestSFDMUIdempotency._run_load_once(_idem, str(_processed))
+    check("idempotency: a load says where its output is for the plan itself, not for the roundtrip's extract",
+          (len(_own), [m for m in _told if "What SFDMU wrote" in m][1:]), (1, []))
+    shutil.rmtree(_plan / "target")
+
+    _idem._run_extract_once = _extract
+    try:
+        _idem._run_task()
+        _failed = "no error"
+    except RuntimeError as exc:
+        _failed = str(exc)
+    check("idempotency: a failed extract is what the task reports", _failed, "the extract failed")
+    check("idempotency: the extract that is kept has the token only outside the plan's tree, for its owner alone",
+          (len(_during["orgs"]), _during["under_root"], _during["mode"]), (1, [], 0o700))
+    _kept = [p for p in (pathlib.Path(_root) / "extractions" / "plan").glob("*/**/*") if p.is_file()]
+    check("idempotency: its output is kept without the token, and the temp folder is gone",
+          (sorted(p.name for p in _kept), [p.name for p in _kept if "accessToken" in p.read_text()],
+           os.path.exists(_during["dir"])), (["Account.csv", "export.json"], [], False))
 for options, needle in (({"use_extraction_roundtrip": ["true"]}, "use_extraction_roundtrip must be a single value"),
                         ({"persist_extraction_output": "maybe"}, "persist_extraction_output must be true or false"),
                         ({"dynamic_assigned_to_user": ["true"]}, "dynamic_assigned_to_user must be a single value")):
@@ -856,7 +1007,7 @@ def no_credential(org, soql):
 cond = rs.LoadSFDMUData.__new__(rs.LoadSFDMUData)
 cond.org_config = scratch
 cond.options = {}
-cond.logger = type("L", (), {"info": lambda *_a, **_k: None})()
+cond.logger = type("L", (), {"info": lambda *_a, **_k: None, "warning": lambda *_a, **_k: None})()
 cond.pathtoexportjson = str(src_plan)
 cond._temp_plan_dir = None
 saved_query = rs.sf_query_records

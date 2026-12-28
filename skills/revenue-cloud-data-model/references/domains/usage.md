@@ -205,8 +205,9 @@ recording, orchestrating, verifying, resetting — use
 `docs/guides/usage-consumption-runbook.md`.
 
 These rules came from **live verification**, not the doc snapshots: the dev guide
-gives object/field shape and Help gives one-line value definitions, but neither
-documents drawdown ordering or interaction.
+gives object/field shape, and Help says which grant is used first (the one that expires
+first, by default: `ind.um_buckets_and_drawdowns`), but neither documents how a commitment
+and a grant interact.
 
 ### Usage is always recorded against the ANCHOR
 

@@ -42,7 +42,7 @@ Each scenario includes:
 - `flag_overrides`
 - `notes`
 - `in_matrix` (optional, `true` when absent): `false` makes the scenario a [profile](#profiles), built only when named
-- `tested` (profiles): the date, commit and release of the last build that passed and was read back, or `null`. Filled in by hand
+- `tested` (profiles): the last build that passed and was read back, or `null`: its release, date and `commit` on `main`, or, for a build of a branch, its `branch_commit` and `pull_request`. Filled in by hand
 
 `flag_overrides` are merged with `project.custom` defaults in `cumulusci.yml`.
 The harness materializes each scenario into a scenario-scoped CCI project root with
@@ -99,9 +99,9 @@ to the repo and copies `scripts/` and `robot/`. Robot output
 (`robot/rlm-base/results`) is linked to `scenarios/<scenario_id>/robot_results/`,
 so each run (with its own `--run-id`) keeps its own Robot output, one
 `<suite>_<timestamp>/` folder per suite run. That timestamp is the machine's local time; the
-harness's own run and workspace stamps are UTC. Other steps that write into linked repo folders (SFDMU
-`export.json`, the settings files under `unpackaged/pre/2_settings/`, site XML patches, `unpackaged/post_ux/`) are not
-isolated yet.
+harness's own run and workspace stamps are UTC. Data loads run in a temp copy
+of their plan and share only the output they keep beside it. Other steps that write into linked repo folders (the settings
+files under `unpackaged/pre/2_settings/`, site XML patches, `unpackaged/post_ux/`) are not isolated yet.
 
 ## Before the first build
 
@@ -126,9 +126,9 @@ isolated yet.
 - **An interrupted build prints no report.** The run id that `resume` needs is then the newest folder name
   under `.harness/runs/`, and the alias is in its `scenarios/<scenario_id>/scenario_manifest.json`. With no
   `checkpoint.json` in that scenario folder, the build stopped before its first step ended: it can't
-  resume, so start a new `run`. Before you commit anything, check that a stopped data load left no access
-  token in a tracked file:
-  [Stopping a run](../../skills/build-harness/SKILL.md#stopping-a-run).
+  resume, so start a new `run`. Before you commit anything, look at `git status`: a stopped step can
+  leave changed files in the checkout.
+  [Stopping a run](../../skills/build-harness/SKILL.md#stopping-a-run) has the details.
 
 ## Commands
 
@@ -283,6 +283,9 @@ TUI behavior:
   - command output and pass/fail status
   - completion banner on success/failure/cancel
   - `Stop Build` button while running that switches to `New Build` after completion
+- Leaving during a build (`Exit`, `Ctrl+Q`, a plain `kill` of the Python process, a closed terminal) stops the
+  running step first and waits up to 30 seconds for it to clean up. If the step had to be killed, the exit screen or the
+  terminal says so, and names the process and any copy of a data plan that still holds an access token
 - On run failure, attempts scratch delete only when the org was created in that same run
 
 ## `when:` evaluation semantics
@@ -348,12 +351,22 @@ On each successful step, it writes `checkpoint.json`:
 If a step fails, `failed_step` and failure metadata are written. `resume` continues from the failed step.
 If the harness itself is interrupted, `resume` continues from `failed_step` if the checkpoint has one,
 otherwise from the step after `last_successful_step`; a run interrupted during its first step has no
-checkpoint and cannot be resumed. On Ctrl-C the harness waits up to
-30 seconds for the running command to clean up. If the command is still running then, the harness sends
-it an interrupt of its own, waits up to 30 seconds more, and then kills it. An interrupt sent to the
-harness process alone (`kill -INT <pid>`) therefore also lets the command clean up, 30 seconds later.
-If the harness can no longer print, because its terminal or pipe closed, it interrupts the command after
-2 seconds.
+checkpoint and cannot be resumed.
+
+Ctrl-C, Ctrl-\, a plain `kill <pid>` of the harness and closing its terminal all stop it the same way. It sends one
+interrupt to the running command and everything the command started, and waits up to 30 seconds for the
+command to clean up. Then it kills whatever is left. Pressing Ctrl-C again does not cut the wait short.
+If the command had to be killed, the harness says so at the end, in the log too, and names the process and what a
+data load left behind. Without that message the stop was clean.
+If much output still waited when the step had stopped, only the last 1,000 lines are reported, and the log says how many
+were left out. The Build Manager's window also leaves out lines while a step prints faster than it can show them. Its log
+files have those, unless `persistent_logging` is off.
+The harness itself ends only when the terminal takes its last lines, so resume a terminal paused with Ctrl-S.
+`kill -9` skips all of this: the command runs on alone. A data load works in a temp copy of its plan, so even a
+killed one leaves the org's access token in the system's temp folder (`sfdmu_load_*`), never in the checkout.
+
+A build started with `nohup` keeps running when the terminal closes. Commands run without access to the
+keyboard, so one that asks a question gets no answer. Ctrl-Z pauses the harness only, not the running command.
 
 Resume safety guard:
 
