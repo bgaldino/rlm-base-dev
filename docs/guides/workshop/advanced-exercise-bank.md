@@ -31,9 +31,10 @@ tracks.
 
 ## Status of this bank
 
-**Every exercise below is not yet run on a training org.** The prompts, queries and
-expected values come from the skills and the repository. None has been checked against a
-live org by the author. Where a figure comes from a skill's own measurement, the
+**Every exercise below is not yet run on a training org**, except where a line carries its
+own `[Measured: ...]` tag. The prompts, queries and
+expected values come from the skills and the repository. Apart from those tagged
+lines, none has been checked against a live org by the author. Where a figure comes from a skill's own measurement, the
 exercise says so. If your org disagrees, the org wins: write the difference down and
 report it (see "Report a gap" in [keep learning](keep-learning.md)).
 
@@ -404,8 +405,9 @@ Scope:   read only first. Only on an org I own, build one renewal quote per poli
 Proof:   cite the files, tag each claim, mark anything inferred.
 ```
 
-- **Verify in an org:** `SELECT StartDate, NetUnitPrice, ApplUnitPriceUpliftPct,
-  PriceRevisionPolicyId FROM QuoteLineItem WHERE QuoteId = '<id>' ORDER BY StartDate`.
+- **Verify in an org:** `SELECT StartDate, NetTotalPrice, ApplUnitPriceUpliftPct,
+  PriceRevisionPolicyId FROM QuoteLineItem WHERE QuoteId = '<id>' ORDER BY StartDate`. The renewal line's
+  `NetUnitPrice` can be blank; at quantity 1 for one year the line total is the unit price.
 - **A strong answer includes:** neither policy is attached to a product in the seed,
   so you set the policy on each renewal line (as in Lab 6.3 step 4); the CPI rate depends
   on the renewal line's date (`qb-price-revision/IndexRate.csv`: 3.2 for 2026, 3 for 2027,
@@ -434,7 +436,7 @@ Proof:   cite the files, tag each claim, mark anything inferred.
 ```
 
 - **Verify in an org:** Setup, Context Definitions, the definition from Lab 1.4, the
-  Mappings tab.
+  **Map Data** tab.
 - **A strong answer includes:** extend, do not clone, the standard definition; the field
   needs a node attribute and a mapping; `IsActive` is on the version and deactivation is
   blocked while consumers are active; many edits and deletes on an active version

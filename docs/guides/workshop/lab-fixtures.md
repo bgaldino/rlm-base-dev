@@ -192,8 +192,8 @@ quote, one opportunity, one order with three items, one asset and three billing 
 no invoice change. A second dry run and write run reported all seven in place with nothing
 further changed, and a dry run of `lab6-evergreen` alone found its Draft invoice without
 sending a request. The old default-named ramp stayed beside the new one. The later commits
-differ only by the removed quantity rule, the oldest-first ordering with its count in the report,
-the output fixes, and the changes below; none was rerun live.
+differ only by the removed quantity rule, the oldest-first ordering with its count in the report
+and the output fixes; the 2026-12-27 run below used the current code.
 
 On a fresh Release 264 Enterprise scratch org from the default build, with the current code
 [Measured: 2026-12-27, 264, Enterprise scratch]: the readiness check passed after

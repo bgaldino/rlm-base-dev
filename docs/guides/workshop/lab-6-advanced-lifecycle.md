@@ -391,8 +391,8 @@ schedule** and set the segment type and duration.
 <summary>Measured result: open after you predict</summary>
 
 Every new segment priced at **0**. The quote also credited what was left of the old ramp,
-so its total was negative (USD −2,129.42 for the 1 / 2 / 3 ramp renewed at once for 36
-months) [Measured: 2026-12-27, 264, Enterprise scratch]. Do not send such a
+so its total was negative (USD −2,129.42 for the 1 / 2 / 3 ramp, renewed for 36 months from
+31 days into its first year) [Measured: 2026-12-27, 264, Enterprise scratch]. Do not send such a
 quote to a customer.
 
 </details>
