@@ -50,7 +50,7 @@ class Org:
             self.robot = cmd
             if self.on_robot:
                 self.on_robot(self.settings)
-            return subprocess.CompletedProcess(cmd, self.robot_rc, "", "")
+            return subprocess.CompletedProcess(cmd, self.robot_rc, "", "No module named robot" if self.robot_rc else "")
         if cmd[cmd.index("--target-org") + 1:][:1] != ["user@example.com"]:
             raise AssertionError(f"not sent to the task's org: {cmd}")
         self.calls.append({"retrieve": "read", "query": "find", "deploy": "deploy"}[cmd[2]])
@@ -190,6 +190,11 @@ error = run(org := Org(SOFTWARE, robot_rc=1, on_robot=lambda s: s.pop(FLOW)), pc
 check("a failed suite that lost a field says both, and the harness does not retry it",
       ("exit code 1" in str(error), f"{FLOW} is empty" in str(error), str(error).splitlines()[-1]), (True, True, pd.SETTINGS_NOT_KEPT))
 quiet.addHandler(handler)
+records.clear()
+error = run(Org(SOFTWARE, robot_rc=1, fail=5), pcm_cache=True)
+check("a failed suite and a failed read after it: the error says both, and the log has Robot's output",
+      ("exit code 1" in str(error), "could not be read back" in str(error), str(error).splitlines()[-1],
+       any("No module named robot" in r for r in records)), (True, True, pd.SETTINGS_NOT_KEPT, True))
 records.clear()
 run(Org(SOFTWARE), pcm_cache=True)
 check("a toggle run logs the settings from before it", any("before the toggles" in r and "RLM_DiscoverProducts" in r for r in records), True)

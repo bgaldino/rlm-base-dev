@@ -520,6 +520,7 @@ class PerRunResultsTest(RobotRunMixin, unittest.TestCase):
                     stubs.append(mock.patch.object(module, "check_pricing_procedure_context"))
                 if module_name == "rlm_configure_product_discovery_settings":
                     stubs.append(mock.patch.object(module, "set_default_catalog", return_value=False))
+                    stubs.append(mock.patch.object(module, "read_settings", return_value={}))
                 if module_name == "rlm_reorder_app_launcher":
                     stubs.append(mock.patch.object(task, "_build_ordered_app_ids", return_value="app1"))
                 logging.disable(logging.CRITICAL)
