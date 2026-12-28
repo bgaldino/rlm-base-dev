@@ -7,6 +7,7 @@ import re
 import signal
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 from collections import deque
@@ -44,8 +45,8 @@ _STOP_SIGNALS = (signal.SIGINT, signal.SIGTERM, signal.SIGHUP, signal.SIGQUIT)
 def raise_on_stop_signals() -> None:
     """Make a ``kill``, a closing terminal and Ctrl-\\ raise KeyboardInterrupt, as Ctrl-C does.
 
-    By default they end Python at once, and the running command would go on alone: a data load
-    would keep the org's token in a tracked export.json. For a program's own start-up only: it
+    By default they end Python at once, and the running command would go on alone, and go on writing
+    to the org. For a program's own start-up only: it
     changes the handlers of the whole process.
 
     SIGINT is set too, because a shell without job control starts ``command &`` with it ignored, and
@@ -111,9 +112,9 @@ def _stop_command(process: "subprocess.Popen[str]") -> bool:
 
     Returns when the command has cleaned up; False when it had to be killed before it did. Leaving
     earlier would remove the workspace, and tell the caller the build is over, while a step is still
-    restoring files in the checkout (an SFDMU load puts back the export.json that holds the org's
-    token). It has to be SIGINT: Python raises KeyboardInterrupt for it and runs its ``finally``
-    blocks, while SIGTERM ends it at once.
+    restoring files in the checkout, or deleting the copy of a data plan that holds the org's token.
+    It has to be SIGINT: Python raises KeyboardInterrupt for it and runs its ``finally`` blocks, while
+    SIGTERM ends it at once.
 
     The command runs in a process group of its own (see run_command_stream), so nothing but this
     function signals it. It hears one interrupt, whoever stopped the harness and however often: a
@@ -134,7 +135,7 @@ def _stop_command(process: "subprocess.Popen[str]") -> bool:
     return cleaned_up
 
 
-def _stop_and_report(process: "subprocess.Popen[str]", command: Sequence[str], cwd: Path) -> str:
+def _stop_and_report(process: "subprocess.Popen[str]", command: Sequence[str]) -> str:
     """Stop the command. Returns what the stop left behind, for a person to read, or "" for a clean stop."""
     cleaned_up = _stop_command(process)
     lines: List[str] = []
@@ -148,20 +149,16 @@ def _stop_and_report(process: "subprocess.Popen[str]", command: Sequence[str], c
             if process.poll() is None
             else "It was killed, with every process in its group."
         )
-    # The one thing a data load must not leave behind. Looked for after a clean stop too.
-    plans = (cwd / "datasets" / "sfdmu").resolve()
-    leaked = []
-    for path in sorted(plans.rglob("export.json")):
-        with suppress(OSError):
-            if b"accessToken" in path.read_bytes():
-                leaked.append(path)
-    if leaked:
-        lines.append("DO NOT COMMIT these files, they hold an org's access token (unless a load is still using them):")
-        lines.extend(f"  {path}" for path in leaked)
-        lines.append("Undo each with `git restore`, or set its orgs to [] by hand if you had edited it.")
-    elif lines:
-        lines.append("No data plan holds an access token now. Before you commit, check again with:")
-        lines.append("  git grep -l accessToken -- datasets/sfdmu")
+        lines.append("It may have left changed files in the checkout: look at `git status` before you commit.")
+        # Data loads and extracts run in a temp copy of their plan and delete it at the end (tasks/rlm_sfdmu.py).
+        left = []
+        for path in sorted(Path(tempfile.gettempdir()).glob("sfdmu_*/export.json")):
+            with suppress(OSError):
+                if b"accessToken" in path.read_bytes():
+                    left.append(path.parent)
+        if left:
+            lines.append("DELETE these folders, they hold an org's access token (unless a data load is still using them):")
+            lines.extend(f"  {path}" for path in left)
     return "\n".join(lines)
 
 
@@ -340,11 +337,11 @@ def _stream(
             if stop_warning is None:
                 stop_started.set()
                 try:
-                    stop_warning = _stop_and_report(process, command_list, cwd)
+                    stop_warning = _stop_and_report(process, command_list)
                 except Exception as exc:  # in the thread nobody would see it, and "" means a clean stop
                     stop_warning = (
-                        f"THE STOP COULD NOT BE CHECKED: {exc!r}. Before you commit, look for an org's access token with:\n"
-                        "  git grep -l accessToken -- datasets/sfdmu"
+                        f"THE STOP COULD NOT BE CHECKED: {exc!r}. The step may still run, and may have left changed files\n"
+                        f"in the checkout, or a data plan with an org's access token in {tempfile.gettempdir()}/sfdmu_*."
                     )
                 finally:
                     stop_ended.set()

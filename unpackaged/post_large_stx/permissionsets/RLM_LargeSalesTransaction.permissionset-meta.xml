@@ -24,6 +24,10 @@
         <apexClass>RLM_SetUpQuoteAsyncService</apexClass>
         <enabled>true</enabled>
     </classAccesses>
+    <classAccesses>
+        <apexClass>RLM_QuoteExportService</apexClass>
+        <enabled>true</enabled>
+    </classAccesses>
     <customMetadataTypeAccesses>
         <!-- The Favorite service reads its recipes WITH USER_MODE. -->
         <enabled>true</enabled>

@@ -177,22 +177,22 @@ has no repo step to run: its agent is registered in the Headless Toolkit app and
 (`references/salesforce-mcp-server.md`, *Registering an agent and connecting a client*).
 
 ```bash
-# Org side, from this repo. Needs the mcp feature flag on for the flow path:
+# Org side, from this repo. The flow needs the mcp flag on:
 cci task run deploy_post_mcp --org <cci-alias>            # refused on an org created on 264.15+ (Quick Rule 1)
 cci task run deploy_post_mcp_custom --org <cci-alias>      # custom server only
 cci task run configure_mcp_servers --org <cci-alias>       # -o custom_server False: hosted only
 cci task run configure_mcp_servers --org <cci-alias> -o platform_servers True
 
-# Or the whole flow (deploy, assign RLM_McpSalesTransactions, configure), gated on the flag:
+# Or the whole flow (deploy, assign RLM_McpSalesTransactions, configure), if the flag is on:
 cci flow run prepare_mcp --org <cci-alias>
 
-# Custom server only: the flow assigns the clone permission set to the running user. Each other MCP user:
+# Custom server only: the flow assigns the clone permission set to the running user. Others:
 sf org assign permset --name RLM_McpSalesTransactions --on-behalf-of <username> --target-org <sf_alias_or_username>
 
-# Client side, from this repo:
-eval "$(python3 scripts/mcp/mcp_org.py env <sf-alias>)"   # RLM_MCP_ORG / RLM_MCP_ECA / ...
-python3 scripts/mcp/mcp_auth.py login
-python3 scripts/mcp/mcp_multiplex_proxy.py --prime
+# Client side. mcp_org.py show prints the address:
+eval "$(python3 scripts/mcp/mcp_org.py env <sf-alias>)"
+python3 scripts/mcp/mcp_auth.py login --instance <address>
+python3 scripts/mcp/mcp_multiplex_proxy.py --prime --instance <address>
 ```
 
 Client environment variables, and the steps without the custom server, are in

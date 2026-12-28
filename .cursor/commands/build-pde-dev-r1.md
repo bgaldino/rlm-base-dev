@@ -46,7 +46,7 @@ how to delete the scratch org it may have left: start a new build.
 The script:
 
 1. Requires `unpackaged/post_ux/` and `datasets/sfdmu/` to be **clean** before
-   starting, because the build regenerates and the script then reverts them. Aborts with
+   starting, because the script reverts both when the build ends. Aborts with
    guidance if they are not. Skip this with `CLEAN_BUILD_ARTIFACTS=false`.
 2. Picks a run id, `pde-<datetime>-<pid>`, so that two builds started in the same second
    still differ. The org's CCI alias is `pde-` (`pde-dev-` for `dev-r1`)
@@ -55,7 +55,7 @@ The script:
    `prepare_rlm_org` step by step and records each step under `.harness/runs/<run-id>/`. It
    always passes `--keep-orgs`, so the finished org is not deleted.
 4. On exit (success, failure, Ctrl-C, or a `kill` other than `-9`) reverts all churn under
-   those two paths, tracked edits and build-created files, once the harness has ended.
+   those two paths, tracked edits and build-created files except those git ignores, once the harness has ended.
 
 Options after the command go to the harness. For another lifetime or alias prefix, edit a
 copy of `scripts/build_harness/scenarios.json` (keep the scenario ids) and pass

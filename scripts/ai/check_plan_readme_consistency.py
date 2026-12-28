@@ -191,18 +191,18 @@ def load_plan(export_json: str, data: dict | None = None) -> dict:
     return out
 
 
-# SFDMU runtime-artifact dirs — gitignored (datasets/**/source/**, target/**, logs).
+# SFDMU runtime-artifact dirs — gitignored (datasets/**/source/**, target/**, reports/**, logs).
 # They hold per-run snapshots (e.g. Product2_source.csv, *_insert_target.csv) that
 # must not feed into counts; pruning them keeps results deterministic across working
 # trees and matches a clean CI checkout regardless of whether SFDMU has been run.
-RUNTIME_DIRS = {"source", "target", "logs"}
+RUNTIME_DIRS = {"source", "target", "reports", "logs"}
 # Gitignored SFDMU report files that would otherwise add spurious index entries.
 SKIP_CSV = {"CSVIssuesReport.csv", "MissingParentRecordsReport.csv"}
 
 
 def csv_index(plan_dir: str) -> dict[str, list[str]]:
     """basename (without .csv) -> [absolute paths] for the plan's source CSVs.
-    SFDMU runtime dirs (source/target/logs) and report CSVs are pruned during the
+    SFDMU runtime dirs (RUNTIME_DIRS) and report CSVs are pruned during the
     walk so counts don't depend on local, gitignored working-tree artifacts."""
     idx: dict[str, list[str]] = {}
     for root, dirs, files in os.walk(plan_dir):

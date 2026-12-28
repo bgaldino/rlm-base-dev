@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <CustomField xmlns="http://soap.sforce.com/2006/04/metadata">
     <fullName>RLM_State_JSON__c</fullName>
-    <description>Small progress cursor for the run; the batch plan itself is stored in the file the payload field points to.</description>
+    <description>Small progress cursor for the run; the batch plan itself is stored in the file the payload field points to. A quote export keeps its snapshot, summary and file Ids here and has no payload file.</description>
     <externalId>false</externalId>
     <label>State JSON</label>
     <length>32768</length>
