@@ -19,8 +19,8 @@ the org.
 what it created and does not read them back: compare them with ``SELECT ConstraintModelTagType, ConstraintModelTag,
 ReferenceObjectId FROM ExpressionSetConstraintObj WHERE ExpressionSetId = '<expressionset id>'``.
 
-Exit codes: 0 done or previewed; 1 a call failed, a check did not hold, the spec has errors, the org has no such model,
-or a model is over ``--limit``; 2 wrong options, a file that cannot be read or written, a picklist code too long for the
+Exit codes: 0 done or previewed; 1 a call failed, a check did not hold, the org has no such model, or a model is over
+``--limit``; 2 wrong options, a file that cannot be read or written, a spec with errors, a picklist code too long for the
 org, no ``sf`` CLI, or no connection or sign-in to the org. After a write was sent a failure is always 1.
 
     # byte length of every constraint model version (add --limit <bytes> for a share)
@@ -39,6 +39,7 @@ org, no ``sf`` CLI, or no connection or sign-in to the org. After a write was se
 import argparse
 import base64
 import json
+import os
 import re
 import sys
 import unicodedata
@@ -421,9 +422,16 @@ def cmd_scaffold(t, args):
         spec = json.loads(read_text(args.spec))
     except ValueError as exc:
         raise InputFileError(f"{args.spec} is not JSON: {exc}") from exc
-    validate_spec(spec)
-    if args.out and (not Path(args.out).parent.is_dir() or Path(args.out).is_dir()):
-        raise InputFileError(f"cannot write {args.out}: it needs a file name in a folder that exists")
+    try:
+        validate_spec(spec)
+    except SfRestError as exc:
+        raise InputFileError(str(exc)) from exc
+    if args.out:
+        out = Path(args.out)
+        if not out.parent.is_dir() or out.is_dir():
+            raise InputFileError(f"cannot write {out}: it needs a file name in a folder that exists")
+        if not os.access(out if out.exists() else out.parent, os.W_OK):
+            raise InputFileError(f"cannot write {out}: no permission")
     if not args.confirm:
         comps = [c for p in spec["products"] for c in p.get("components", [])]
         groups = sum(1 for p in spec["products"] if p.get("components"))
@@ -554,7 +562,8 @@ def main(argv=None):
         if name == "scaffold":
             s.add_argument("--spec", required=True,
                            help="JSON spec; names and codes derive from its prefix. An org whose AttributePicklist "
-                                "has a Code gets <prefix>_<dev> there, the same on every run")
+                                "has a Code gets <prefix>_<dev> there, the same on every run, "
+                                "so the org refuses a second run of the same spec as a duplicate")
             s.add_argument("--out", help="write created ids to this JSON file")
     args = p.parse_args(argv)
     eprint(f"Org: {args.target_org}")

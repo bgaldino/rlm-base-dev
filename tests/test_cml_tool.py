@@ -447,7 +447,7 @@ def test_bad_spec_writes_and_reads_nothing():
             w = Watch()
             try:
                 cml_tool.cmd_scaffold(w, argparse.Namespace(spec=str(sp), confirm=confirm, out=None))
-            except cml_tool.SfRestError:
+            except cml_tool.InputFileError:
                 pass
             else:
                 raise AssertionError(f"bad spec accepted (confirm={confirm})")
@@ -549,6 +549,9 @@ def test_a_sign_in_lost_after_a_write_exits_1():
         # The sign-in can also go at the read of the model itself, which is not a call of the transport.
         rc, _, _, sent = _run(_commands(td)[0], lambda m, p: (1, "") if p.endswith("/ConstraintModel") else _rows(ACTIVE))
         assert (rc, sent) == (2, ["GET"] * 3), (rc, sent)
+        expired = 1, '[{"errorCode": "INVALID_SESSION_ID"}]'
+        rc, _, _, _ = _run(_commands(td)[0], lambda m, p: expired if p.endswith("/ConstraintModel") else _rows(ACTIVE))
+        assert rc == 2, rc
 
 
 def test_a_file_that_cannot_be_used_exits_2_before_any_call():
@@ -561,6 +564,58 @@ def test_a_file_that_cannot_be_used_exits_2_before_any_call():
             for path in (Path(td) / "none", Path(td), latin, *([broken] if name == "scaffold" else [])):
                 rc, out, err, sent = _run([name, "--target-org", "some-org", *extra, option, str(path), "--confirm"], None)
                 assert (rc, out, sent) == (2, "", []) and str(path) in err, (name, path, rc, err, sent)
+
+
+def test_a_spec_with_errors_exits_2_before_any_call():
+    import tempfile
+    with tempfile.TemporaryDirectory() as td:
+        argv = _commands(td)[3]
+        (Path(td) / "spec.json").write_text('{"prefix": "P", "attrs": [], "products": []}')
+        for options in (argv, argv[:-1]):
+            rc, out, err, sent = _run(options, None)
+            assert (rc, out, sent) == (2, "", []) and "needs a non-empty 'attrs'" in err, (options, rc, err, sent)
+
+
+def test_an_out_file_without_permission_stops_scaffold_before_any_call():
+    import os
+    import tempfile
+    if os.geteuid() == 0:  # root may write anywhere
+        return
+    with tempfile.TemporaryDirectory() as td:
+        argv, folder, kept = _commands(td)[3], Path(td) / "locked", Path(td) / "kept.json"
+        folder.mkdir()
+        kept.write_text("old")
+        folder.chmod(0o555)
+        kept.chmod(0o444)
+        try:
+            for path in (folder / "ids.json", kept):
+                rc, out, err, sent = _run([*argv, "--out", str(path)], None)
+                assert (rc, out, sent) == (2, "", []) and f"cannot write {path}" in err, (path, rc, err, sent)
+        finally:
+            folder.chmod(0o755)
+        assert kept.read_text() == "old"
+
+
+def test_a_file_that_fails_to_be_written_exits_2_before_a_write_and_1_after():
+    import json
+    import tempfile
+    from unittest import mock
+
+    def org(method, path):
+        if method != "GET":
+            return 0, json.dumps({"id": "X", "success": True})
+        return (0, "old text\n") if path.endswith("/ConstraintModel") else _rows(ACTIVE)
+
+    def full(self, text):
+        raise OSError(28, "No space left on device")
+
+    with tempfile.TemporaryDirectory() as td:
+        _, _, push, scaffold = _commands(td)
+        with mock.patch.object(Path, "write_text", full):
+            rc, _, err, sent = _run(push, org)  # the copy of the old model
+            assert rc == 2 and "No space left" in err and set(sent) == {"GET"}, (rc, err, sent)
+            rc, _, err, sent = _run([*scaffold, "--out", str(Path(td) / "ids.json")], org)
+            assert rc == 1 and "No space left" in err and "POST" in sent, (rc, err, sent)
 
 
 def test_an_out_file_in_no_folder_stops_scaffold_before_any_call():

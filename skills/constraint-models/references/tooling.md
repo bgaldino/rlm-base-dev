@@ -13,11 +13,11 @@ this skill's `SKILL.md`.
 
 Mutating commands print a preview unless `--confirm` is given. `scaffold` prints the ids it
 created, including `groups`, `components` and `ports` for spec `components`; without `--out`, a failure part-way prints none.
-The folder of the `--out` file has to exist: the tool checks that before it creates anything.
+The tool has to be able to write the `--out` file, in a folder that exists: it checks that before it creates anything.
 
-Exit codes: 0 done or previewed; 1 a call failed, a check did not hold, the spec has errors, the org has no such model,
-or a model is over `--limit`; 2 wrong options, a file that cannot be read, a picklist code too long for the org, no `sf` CLI, or no connection or sign-in to
-the org. After a write was sent a failure is always 1. Each command prints its org to stderr.
+Exit codes: 0 done or previewed; 1 a call failed, a check did not hold, the org has no such model, or a model is over
+`--limit`; 2 wrong options, a file that cannot be read or written, a spec with errors, a picklist code too long for
+the org, no `sf` CLI, or no connection or sign-in to the org. After a write was sent a failure is always 1. Each command prints its org to stderr.
 
 ```bash
 python3 "<skill_dir>/scripts/cml_tool.py" size --target-org <sf_alias_or_username>
