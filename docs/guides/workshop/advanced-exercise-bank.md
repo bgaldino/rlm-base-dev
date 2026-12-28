@@ -840,9 +840,7 @@ Proof:   cite the files, tag each claim, mark anything inferred.
 
 - **Verify in an org:** the repo's worked example (`docs/guides/qb-consumption-demo-scenarios.md`)
   gives commitment 27,777.78 raw at 0.90, anchor grant 10,000 raw, overage 38,722.22 raw
-  times 0.90 = 34,850. Compare yours. The same document flags scenario 6's drawdown figure as
-  predating the current pack grant sizes (this worked example is scenario 7), so treat
-  the numbers as a method check. Read
+  times 0.90 = 34,850. Compare yours: this is its scenario 7, measured on 264. Read
   `RateCard` (`Name`, `Type`, `EffectiveFrom`, `EffectiveTo`) and
   `ProductUsageResourcePolicy` as in Lab 4.3.
 - **A strong answer includes:** commitment drains first; `UsageRatableSummary.OverageQuantity`
