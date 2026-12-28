@@ -31,7 +31,9 @@ python3 skills/expression-sets/scripts/list_expression_sets.py --target-org <sf_
   controller writes (an empty value clears it). [Platform behaviour, traced]
   `RevenueManagementSettings` documents no such field. [Metadata API: `meta-revenuemanagementsettings`]
   For a build with no browser step, the Robot task `configure_revenue_settings`
-  (`-o pricing_procedure "<name>"`) drives the same page.
+  (`-o pricing_procedure "<name>"`) drives the same page. It also sets the usage rating
+  procedure and the create-orders flow, by default to this repository's; on an org that has
+  others, pass `-o usage_rating_procedure` and `-o create_orders_flow` too.
   [Repo: tasks/rlm_configure_revenue_settings.py]
   A Metadata retrieve does not carry it: after the task switched it, the RevenueManagement settings retrieve
   was byte-identical, none of 219 Settings types named it, and Tooling has no RevenueManagementSettings
@@ -123,7 +125,9 @@ is only a warning (--strict fails on every warning, that one included).
 Only for a change to the tracked `force-app` procedure XML, on a disposable or freshly
 built org: `cci task run deploy_expression_sets --org <cci_alias>`. It deploys the TRACKED
 XML (not your clone) with placeholders resolved, so it cannot validate a clone or new
-version. It overwrites the org's copy, and an active version blocks the deploy: the
+version. It resolves them by querying the org, by name, for three price adjustment schedules
+of the sample pricing data and for the decision tables the procedures look up
+[Repo: cumulusci.yml], so the org must be one this repository built with that data loaded. It overwrites the org's copy, and an active version blocks the deploy: the
 `prepare_expression_sets` flow deactivates versions first and
 `activate_and_deploy_expression_sets` flips the tracked Drafts back to Active and fails
 when a deployed version is not the one that executes; with the `approvals` flag on it also adds the approval

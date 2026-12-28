@@ -10,10 +10,11 @@ metadata:
   area: configuration
   title: "Pricing Procedures"
   router: "Configure pricing elements (Aggregate Price, discounts, Price Revision, DDS, …), element ordering, versions, activation and procedure plans"
-  version: "3.1.4"
+  version: "3.1.5"
   writes_org: "true"
   min_door: "knowledge"
   full_doors: "build"
+  org_needs: "none"
 ---
 
 # Pricing Procedures — Element Configuration and Ongoing Management

@@ -279,7 +279,7 @@ foundations:
 
     - id: transaction-line-editor
       path: skills/transaction-line-editor/SKILL.md
-      version: "2.0.2"
+      version: "2.0.3"
       min_door: "knowledge"
       full_doors: "build"
       org_needs: "none"
@@ -652,9 +652,10 @@ foundations:
 
     - id: pricing-procedures
       path: skills/pricing-procedures/SKILL.md
-      version: "3.1.4"
+      version: "3.1.5"
       min_door: "knowledge"
       full_doors: "build"
+      org_needs: "none"
       purpose: "Pricing procedure element configuration (one sub-file per pricing element: Aggregate Price, Price Revision incl. compound ramp uplift, discounts, DDS, Rounding, …), element ordering rules, discovery procedures, versions, activation and procedure plans"
       consumed_by_pmos: [spec, technical-review]
       provenance: hand-authored from the 264 Help corpus + dev guide + shipped expressionSetDefinition XML + traced platform behaviour for element parameters and validation
@@ -1248,6 +1249,7 @@ foundations:
       path: skills/pde-org-build/SKILL.md
       min_door: "build"
       full_doors: "build"
+      org_needs: "none"
       purpose: "Build a PDE org through the build harness and resume an interrupted build, with a self-reverting script + Cloud-Agent command"
       consumed_by_pmos: []
       tooling:
