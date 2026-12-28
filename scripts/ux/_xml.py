@@ -1,4 +1,6 @@
 """Salesforce metadata XML helpers shared by assembly, diff and writeback."""
+import copy
+import io
 import re
 import xml.etree.ElementTree as ET
 from pathlib import Path
@@ -12,16 +14,15 @@ SF_NS_TAG = f"{{{SF_NS}}}"
 ET.register_namespace("", SF_NS)
 
 
-def write_xml(root: ET.Element, dest: Path) -> None:
-    """Write an ElementTree Element to a file with XML declaration."""
-    dest.parent.mkdir(parents=True, exist_ok=True)
+def xml_text(root: ET.Element) -> str:
+    """``root`` as the text of a metadata file, with XML declaration."""
     ET.indent(root, space="    ")
-    tree = ET.ElementTree(root)
-    tree.write(str(dest), encoding="unicode", xml_declaration=True)
+    out = io.StringIO()
+    ET.ElementTree(root).write(out, encoding="unicode", xml_declaration=True)
     # ElementTree uses single quotes and writes encoding="us-ascii" in the
     # declaration when using encoding="unicode". Fix both to match Salesforce
     # convention: double quotes, UTF-8, and trailing newline.
-    text = dest.read_text(encoding="utf-8")
+    text = out.getvalue()
     # Normalize the XML declaration to Salesforce convention (double quotes).
     # ET may produce: version='1.0', encoding='us-ascii'|'utf-8'|'UTF-8'
     text = text.replace("<?xml version='1.0'", '<?xml version="1.0"')
@@ -42,13 +43,33 @@ def write_xml(root: ET.Element, dest: Path) -> None:
     text = re.sub(r"(<value>)(.*?)(</value>)", _requote_value, text)
     if not text.endswith("\n"):
         text += "\n"
-    dest.write_text(text, encoding="utf-8")
+    return _keep_returns(text)
+
+
+def _keep_returns(text: str) -> str:
+    """XML ``text`` with its carriage returns escaped: as they are, they would be read back as line feeds."""
+    return text.replace("\r", "&#13;")
+
+
+def write_xml(root: ET.Element, dest: Path) -> None:
+    """Write an ElementTree Element to a file with XML declaration."""
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    dest.write_text(xml_text(root), encoding="utf-8")
 
 
 def indented_text(root: ET.Element) -> str:
     """Indent ``root`` in place and return its serialization."""
     ET.indent(root, space="    ")
-    return ET.tostring(root, encoding="unicode")
+    return _keep_returns(ET.tostring(root, encoding="unicode"))
+
+
+def fragment_text(element: ET.Element, depth: int) -> str:
+    """An element of a page that ``indented_text`` has indented, as it stands there,
+    ``depth`` levels deep. A namespace other than the metadata one is declared in it."""
+    alone = copy.copy(element)
+    alone.tail = None
+    text = _keep_returns(ET.tostring(alone, encoding="unicode")).replace(f' xmlns="{SF_NS}"', "", 1)
+    return "    " * depth + text + "\n"
 
 
 def normalize_xml(element: ET.Element) -> str:
