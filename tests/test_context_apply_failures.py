@@ -126,6 +126,9 @@ class Org:
             return 400, ERROR
         if failing and self.how == "refused in a 200 body":
             return 200, {"isSuccess": False, "message": "refused here"}
+        if path == f"connect/context-definitions/{ID}" and body["isActive"] == "true" and not any(
+                m["default"] for m in self.mappings.values()):
+            return 400, [{"errorCode": "DATA_MAPPING_NOT_FOUND", "message": "no default mapping"}]
         answer = self.store(method.upper(), path, body)
         if failing:
             raise Lost(path)
@@ -290,7 +293,8 @@ def on_each_path(cases):
 
 
 NEW = {
-    "developerName": "Ctx", "create": True, "activate": True, "defaultMapping": "QuoteMap",
+    "developerName": "Ctx", "create": True, "activate": True,
+    "contextMappingUpdates": {"contextMappings": [{"name": "QuoteMap", "isDefault": True}]},
     "contextNodeDefinitions": [{"name": "Quote"}, {"name": "Line", "parentNodeName": "Quote"}],
     "contextMappings": {"contextMappings": [{"name": "QuoteMap"}, {"name": "CtxMap"}]},
     "contextAttributesByName": [
@@ -336,6 +340,14 @@ class CreateFlowTest:
             log, error = self.apply(org, again)
             self.assertIsNone(error, log)
             self.assertEqual(org.content(), content)
+
+    def test_a_plan_that_names_the_current_default_mapping_runs_on_an_active_definition(self):
+        org = self.created()
+        content = org.content()
+        log, error = self.apply(org, {"developerName": "Ctx", "activate": True, "contextMappingUpdates": {
+            "contextMappings": [{"name": "QuoteMap", "isDefault": True}]}})
+        self.assertIsNone(error, log)
+        self.assertEqual(org.content(), content)
 
     def test_each_write_refused_in_turn_fails_and_the_same_plan_finishes_it(self):
         whole = self.created()

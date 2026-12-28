@@ -368,6 +368,9 @@ class ContextApplier:
                         for nm_id in _written_node_mapping_ids(normalized, answer, self.dry_run):
                             self._set_mapped_context_definition(nm_id, mapped_ctx_def)
                 continue
+            if _is_the_default_already(mapping, detail):
+                self.log(f"{mapping.get('name') or context_mapping_id} is the default mapping already; skipping.")
+                continue
             remaining.append(mapping)
         if remaining:
             # The remaining branch is a Connect PATCH against
@@ -1025,6 +1028,14 @@ def _iter_context_mappings(detail: Dict[str, Any]):
     for mapping in mappings or []:
         if isinstance(mapping, dict):
             yield mapping
+
+
+def _is_the_default_already(update: Any, detail: Optional[Dict[str, Any]]) -> bool:
+    """Whether a mapping update only makes the current default mapping the default, as a second run of a plan does."""
+    return (isinstance(update, dict) and set(update) <= {"name", "contextMappingId", "isDefault"}
+            and _payload.as_bool(update.get("isDefault"))
+            and any(m.get("contextMappingId") == update.get("contextMappingId") and _payload.as_bool(m.get("isDefault"))
+                    for m in _iter_context_mappings(detail or {})))
 
 
 def _index_node_mapping_ids(detail: Dict[str, Any]) -> Dict[tuple, str]:
