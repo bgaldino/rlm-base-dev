@@ -205,7 +205,9 @@ class ContextApplier:
                         f"creating '{node_name}' as a root."
                     )
                 else:
-                    self.log(f"Parent node '{parent_name}' of '{node_name}' has no id yet: this is a dry run.")
+                    self.log(f"Parent node '{parent_name}' of '{node_name}' has no id yet: this is a dry run."
+                             + ("" if parent_name in batch_names else " It is not in the plan either: a real run "
+                                "refuses it unless the base has it."))
             self.log(f"Creating context node: {node_name}")
             resp = self._write("POST", path, {"contextNodes": [node_payload]})
             if self.dry_run:

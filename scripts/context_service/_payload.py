@@ -93,16 +93,19 @@ def _child_nodes(node: Dict[str, Any]) -> List[Dict[str, Any]]:
 
 
 def refuse_unreadable_entries(plan: Dict[str, Any]) -> None:
-    """Raise ``ValueError`` for a node, attribute or tag entry that an apply would skip without a word."""
+    """Raise ``ValueError`` for a section or an entry of it that an apply would skip without a word."""
     needed = {"contextNodeDefinitions": ("name",), "contextAttributesByName": ("nodeName", "name"),
-              "contextTagsByName": ("nodeName", "name")}
+              "contextTagsByName": ("nodeName", "name"), "contextMappings": ("name",), "contextMappingUpdates": ()}
     for section, keys in needed.items():
         entries = plan.get(section) or []
+        if section.startswith("contextMapping") and entries:
+            section += ".contextMappings"
+            entries = entries.get("contextMappings") if isinstance(entries, dict) else None
         if not isinstance(entries, list):
             raise ValueError(f"{section} must be a list. Nothing was written for this plan.")
         for i, entry in enumerate(entries):
             if not isinstance(entry, dict) or not all(entry.get(key) for key in keys):
-                raise ValueError(f"{section}[{i}] must be an object with {' and '.join(keys)}. "
+                raise ValueError(f"{section}[{i}] must be an object{' with ' if keys else ''}{' and '.join(keys)}. "
                                  "Nothing was written for this plan.")
 
 

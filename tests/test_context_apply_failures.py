@@ -370,6 +370,10 @@ class CreateFlowTest:
                              ("contextAttributesByName", ["New"]),
                              ("contextTagsByName", [{"node": "Quote", "name": "New"}]),
                              ("contextTagsByName", [{"nodeName": "Quote", "tagName": "New"}]),
+                             ("contextMappings", {"contextMappings": ["New"]}),
+                             ("contextMappings", {"contextMappings": [{"title": "New"}]}),
+                             ("contextMappingUpdates", [{"name": "CtxMap", "isDefault": True}]),
+                             ("contextMappingUpdates", {"contextMappings": ["CtxMap"]}),
                              ("contextNodeDefinitions", [{"nodeName": "New"}]),
                              ("contextNodeDefinitions", {"contextNodes": [{"name": "New"}]})):
             with self.subTest(section=section, bad=bad):
@@ -387,6 +391,24 @@ class CreateFlowTest:
             self.assertEqual(bool(error), fails, log)
             self.assertEqual("Third under Mistyped" in log, fails)
         self.assertEqual(org.writes, [])
+
+    def test_the_dry_run_of_a_create_warns_of_a_parent_that_the_plan_lacks(self):
+        for parent in ("Mistyped", "Quote"):
+            log, error = self.apply(Org(known=False), {
+                "developerName": "Ctx", "create": True, "contextNodeDefinitions": [
+                    {"name": "Quote"}, {"name": "Line", "parentNodeName": parent}]}, dry_run=True)
+            self.assertIsNone(error, log)
+            self.assertEqual("a real run refuses it unless the base has it" in log, parent == "Mistyped", log)
+
+    def test_a_definition_that_the_org_does_not_return_fails_the_run(self):
+        org = self.created()
+        get, org.writes = org.get, []
+        org.get = lambda path: (
+            (200, {"isSuccess": False, "errorMessage": "x"}) if path == f"connect/context-definitions/{ID}" else get(path))
+        log, error = self.apply(org, {"contextDefinitionId": ID, "developerName": "Ctx", "contextTagsByName": [
+            {"nodeName": "Quote", "name": "New"}]})
+        self.assertIsNotNone(error)
+        self.assertRegex(log, "did not return|was refused")
 
     def test_a_parent_whose_creation_returns_no_id_fails_before_its_child(self):
         org = Org(known=False)

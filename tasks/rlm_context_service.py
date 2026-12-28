@@ -566,6 +566,7 @@ class ManageContextDefinition(SFDXBaseTask, BaseSalesforceTask):
                 _refuse_unknown_parents(node_defs, set(node_id_by_name))
         except ValueError as error:
             raise TaskOptionsError(str(error)) from error
+        batch_names = {n.get("name") for n in node_defs}
         for node_def in node_defs:
             node_name = node_def.get("name")
             if not node_name:
@@ -579,7 +580,12 @@ class ManageContextDefinition(SFDXBaseTask, BaseSalesforceTask):
                 parent_id = node_id_by_name.get(parent_name)
                 if parent_id:
                     node_payload["parentNodeId"] = parent_id
-                elif not dry_run:
+                elif dry_run:
+                    if parent_name not in batch_names:
+                        self.logger.warning(
+                            "Parent node '%s' of '%s' is not in the plan: a real run refuses it unless the base has it.",
+                            parent_name, node_name)
+                else:
                     raise CumulusCIException(
                         f"The answer to the creation of node '{parent_name}' has no id, so '{node_name}' would be "
                         "stored as a root instead of under it.")
