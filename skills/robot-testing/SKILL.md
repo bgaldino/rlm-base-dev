@@ -11,6 +11,7 @@ metadata:
   writes_org: "true"
   min_door: "knowledge"
   full_doors: "build"
+  org_needs: "none"
 ---
 
 # Robot Framework Testing
@@ -116,8 +117,8 @@ org, state that explicitly and mark the change **unverified** (PR label
 |-----------|------|-------------|
 | `quote_to_order` | Full Reset→Opp→Quote→Products→**Configure bundle**→Order→Assets→**Renewal Opp**, then **Generate Renewal Quote** on that renewal Opportunity | `prepare_rlm_org`, default flags |
 | `setup_quote` | Part 1: Reset→Opp→Quote | Same |
-| `order_from_quote` | Part 2: Products→Order→Assets | A Quote must exist |
-| `reset_account` | Reset Account via QuickAction | An account must exist |
+| `order_from_quote` | Part 2: Products→Order→Assets | Same |
+| `reset_account` | Reset Account via QuickAction | Same as `quote_to_order` |
 | `line_editor_helpers` | Line editor quick add and Create Ramp Schedule, each on its own API-made quote | Same as `quote_to_order` |
 
 ---
