@@ -29,10 +29,13 @@ from context_service._apply import (  # noqa: E402  (after the path bootstrap ab
     _connect_rules,
     _existing_node_mapping_children,
     _existing_sobject_hydration,
-    _index_node_mapping_ids,
     _match_traversal,
     _merge_existing_attribute_mappings,
+    _node_mapping_id_for,
+    _refuse_traversals_from_another_object,
+    _row_for_traversal,
     _node_mapping_ids,
+    _node_mapping_ids_of_rules,
     _order_nodes_parent_first,
     _refuse_unknown_parents,
     _refuse_unsafe_rows,
@@ -45,7 +48,7 @@ from context_service._apply import (  # noqa: E402  (after the path bootstrap ab
 )
 from context_service._client import (  # noqa: E402
     _MUTATION_TIMEOUT, LEFT_INACTIVE, ContextClientError, active_query, is_refusal, written_text)
-from context_service._payload import refuse_unreadable_entries  # noqa: E402
+from context_service._payload import node_mapping_for, refuse_unreadable_entries  # noqa: E402
 from context_service._stored import with_stored_bindings  # noqa: E402
 from context_service.definition.validate_context_plan import (  # noqa: E402
     PlanResult,
@@ -1000,11 +1003,10 @@ class ManageContextDefinition(SFDXBaseTask, BaseSalesforceTask):
           parent: source SObject + relationship field (e.g. Quote.Account)
           child:  target SObject + field, linked via ParentHydrationDetailId (e.g. Account.Name)
         """
-        node_mapping_id_index = _index_node_mapping_ids(detail)
         _, attr_index = self._collect_context_indexes(detail, {})
-        rule_ids = {node_mapping_id_index.get((r.get("mappingName"), r.get("contextNode"))) for r in rules}
-        existing_hydration = _existing_sobject_hydration(
-            self._stored(with_stored_bindings, detail, self._soql, rule_ids - {None}))
+        detail = self._stored(with_stored_bindings, detail, self._soql, _node_mapping_ids_of_rules(detail, rules))
+        self._stored(_refuse_traversals_from_another_object, detail, rules)
+        existing_hydration = _existing_sobject_hydration(detail)
 
         for rule in rules:
             attr_name = rule.get("contextAttribute")
@@ -1017,7 +1019,7 @@ class ManageContextDefinition(SFDXBaseTask, BaseSalesforceTask):
             if not all([attr_name, mapping_name, node_name, s_object, s_object_field, child_s_object, child_s_object_field]):
                 continue
 
-            node_mapping_id = node_mapping_id_index.get((mapping_name, node_name))
+            node_mapping_id = _node_mapping_id_for(detail, rule)
             if not node_mapping_id:
                 self.logger.warning(
                     "Cannot resolve node mapping for %s (mapping=%s, node=%s); skipping%s",
@@ -1036,7 +1038,9 @@ class ManageContextDefinition(SFDXBaseTask, BaseSalesforceTask):
             existing_mappings = self._soql(soql)
 
             if existing_mappings:
-                keeper_id = existing_mappings[0]["Id"]
+                keeper_id = _row_for_traversal(
+                    [row["Id"] for row in existing_mappings], existing_hydration,
+                    s_object, s_object_field, child_s_object, child_s_object_field)
             else:
                 # No ContextAttributeMapping yet — create one via SObject API.
                 attr_id = attr_index.get((node_name, attr_name))
@@ -1603,7 +1607,7 @@ class ManageContextDefinition(SFDXBaseTask, BaseSalesforceTask):
                             return attr_map.get("contextAttributeMappingId")
             return None
 
-        # Group attribute mappings by (mappingId, nodeId, sObject) so all attributes for the
+        # Group attribute mappings by (mappingId, nodeId, node mapping, sObject) so all attributes for the
         # same node land in a single node-mapping POST rather than one per rule (which causes
         # DUPLICATE_VALUE errors when the node mapping already exists from the first rule).
         grouped: Dict[tuple, Dict] = {}
@@ -1625,12 +1629,7 @@ class ManageContextDefinition(SFDXBaseTask, BaseSalesforceTask):
                 self.logger.warning(f"Mapping id not found for rule: {mapping_name}")
                 continue
 
-            node_map_meta = None
-            for existing in mapping_meta.get("contextNodeMappings", []) or []:
-                if existing.get("contextNodeName") == node_name:
-                    node_map_meta = existing
-                    break
-
+            node_map_meta = node_mapping_for(mapping_meta, rule)
             node_id = (node_map_meta or {}).get("contextNodeId") or node_index.get(node_name)
             if not node_id:
                 self.logger.warning(f"Context node id not found for rule: {mapping_name} -> {node_name}")
@@ -1729,7 +1728,8 @@ class ManageContextDefinition(SFDXBaseTask, BaseSalesforceTask):
 
             # An existing node mapping has its object: a rule that leaves it out belongs with the others.
             s_object = rule.get("sObject") or (node_map_meta or {}).get("sObjectName")
-            group_key = (mapping_id, node_id, (s_object or "").casefold())
+            group_key = (
+                mapping_id, node_id, (node_map_meta or {}).get("contextNodeMappingId"), (s_object or "").casefold())
             if group_key not in grouped:
                 # For child nodes, derive mappedContextNodeId from the hierarchy so that CS
                 # DocGen can resolve repeating-section records (e.g. QuoteLineItems for Line).

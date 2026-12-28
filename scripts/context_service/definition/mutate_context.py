@@ -33,6 +33,8 @@ Ops (mutually exclusive):
   --add-mapping NODE.ATTR MAPPING FIELD    Bind an attribute to an SObject field
                                            on an existing node mapping (granular,
                                            sibling-safe insert; runs while active).
+                                           FIELD is Object.Field where the mapping
+                                           has two node mappings for the node.
   --remove-tag TAGNAME                     Remove a custom tag (delete; blocked
                                            while active — use --deactivate-first).
 
@@ -160,7 +162,8 @@ def main(argv=None) -> int:
     op.add_argument("--add-mapping", nargs=3,
                     metavar=("NODE.ATTR", "MAPPING", "SOBJECT_FIELD"),
                     help="Bind an attribute to an SObject field on an existing node "
-                         "mapping (granular, sibling-safe insert; runs while active).")
+                         "mapping (granular, sibling-safe insert; runs while active). Give "
+                         "Object.Field where the mapping has two node mappings for the node.")
     op.add_argument("--remove-tag", metavar="TAGNAME",
                     help="Remove a custom tag (a delete; blocked while active).")
 

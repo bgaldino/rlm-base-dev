@@ -427,7 +427,7 @@ def _validate_child_parent_reference_mappings(
     engine cannot associate hydrated child records with their parent node. This
     is especially visible in Document Generation repeating sections.
 
-    The translator applies rules per ``(mappingId, nodeId, sObject)`` group
+    The translator applies rules per ``(mappingId, nodeId, node mapping, sObject)`` group
     (``tasks/rlm_context_service.py`` — ``grouped``/``group_key``), so each
     ``(mappingName, sObject)`` group on a child node needs its **own**
     ParentReference rule. Checking the node's rules in aggregate would let one
@@ -545,6 +545,21 @@ def _validate_tags(plan: Dict[str, Any], result: PlanResult, loc: str):
             )
 
 
+def _validate_mapping_sections(plan: Dict[str, Any], result: PlanResult, loc: str):
+    """The two sections that hold a ``contextMappings`` list; an apply refuses any other shape."""
+    for section, needs_name in (("contextMappings", True), ("contextMappingUpdates", False)):
+        if not plan.get(section):
+            continue
+        entries = plan[section].get("contextMappings") if isinstance(plan[section], dict) else None
+        if not isinstance(entries, list):
+            result.add(Severity.ERROR, f"{section} must be an object with a contextMappings list", loc)
+            continue
+        for idx, entry in enumerate(entries):
+            if not isinstance(entry, dict) or (needs_name and not entry.get("name")):
+                result.add(Severity.ERROR, "entry must be an object" + (" with a name" if needs_name else ""),
+                           f"{loc}.{section}.contextMappings[{idx}]")
+
+
 def _validate_plan_object(plan: Dict[str, Any], result: PlanResult, loc: str):
     if not isinstance(plan, dict):
         result.add(Severity.ERROR, "plan must be a JSON object", loc)
@@ -571,6 +586,7 @@ def _validate_plan_object(plan: Dict[str, Any], result: PlanResult, loc: str):
 
     _validate_nodes(plan, result, loc)
     _validate_attributes(plan, result, loc)
+    _validate_mapping_sections(plan, result, loc)
     _validate_mapping_rules(plan, result, loc)
     _validate_quote_order_parity(plan, result, loc)
     _validate_child_parent_reference_mappings(plan, result, loc)

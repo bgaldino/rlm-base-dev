@@ -27,8 +27,8 @@ from tasks.rlm_context_service import ManageContextDefinition  # noqa: E402
 from cumulusci.core.exceptions import CumulusCIException  # noqa: E402  (after `tasks`: see that module)
 
 from scripts.context_service import _client, _payload  # noqa: E402
-from scripts.context_service._apply import ContextApplier, _is_the_default_already  # noqa: E402
-from scripts.context_service._mutate import ContextMutator  # noqa: E402
+from scripts.context_service._apply import ContextApplier, _is_the_default_already, verify_plan  # noqa: E402
+from scripts.context_service._mutate import ContextMutator, MutatePreflightError  # noqa: E402
 from scripts.context_service.definition import apply_context_plan  # noqa: E402
 
 from _harness import guard_org_access  # noqa: E402  (tests/ is on sys.path when run directly)
@@ -104,7 +104,7 @@ class Org:
                       "ParentHydrationDetailId": row["hops"][n - 1][0] if n else None}
                      for n, h in enumerate(row["hops"])]}}
                 for nm_id, nm in self.node_mappings().items() if nm_id in ids
-                for row_id, row in nm["rows"].items() if not by_name or row["name"] in ids]
+                for row_id, row in reversed(nm["rows"].items()) if not by_name or row["name"] in ids]  # the newest first
 
     def get(self, path):
         if path.endswith("/context-transformations"):
@@ -131,6 +131,10 @@ class Org:
         if path == f"connect/context-definitions/{ID}" and body["isActive"] == "true" and not any(
                 m["default"] for m in self.mappings.values()):
             return 400, [{"errorCode": "DATA_MAPPING_NOT_FOUND", "message": "no default mapping"}]
+        if path.endswith("/ContextAttrHydrationDetail") and any(
+                row_id == body["ContextAttributeMappingId"] and row["context"]
+                for nm in self.node_mappings().values() for row_id, row in nm["rows"].items()):  # measured on 264
+            return 400, [{"errorCode": "INVALID_INPUT", "message": "cannot have both SObject and Context hydration infos"}]
         answer = self.store(method.upper(), path, body)
         if failing:
             raise Lost(path)
@@ -157,7 +161,8 @@ class Org:
                 self.mappings[m["name"]] = {"id": self.new_id("11j"), "default": False, "nodes": {}}
         elif kind == "context-mappings":
             for m in body["contextMappings"]:
-                next(v for v in self.mappings.values() if v["id"] == m["contextMappingId"])["default"] = True
+                for stored in self.mappings.values():
+                    stored["default"] = stored["id"] == m["contextMappingId"]
         elif kind == "context-tags":
             attributes = {a["id"]: a for n in self.nodes.values() for a in n["attributes"].values()}
             nodes = {n["id"]: n for n in self.nodes.values()}
@@ -191,6 +196,7 @@ class Org:
             nm_id = nm.get("contextNodeMappingId") or self.new_id("11b")
             stored = mapping["nodes"].setdefault(nm_id, {
                 "node": nm["contextNodeId"], "object": nm.get("sObjectName"), "definition": None, "rows": {}})
+            stored["object"] = nm.get("sObjectName") or stored["object"]
             for row in nm["attributeMappings"]["contextAttributeMappings"]:
                 details = row.get("hydrationDetails") or {}
                 stored["rows"][row.get("contextAttributeMappingId") or self.new_id("11c")] = {
@@ -506,6 +512,24 @@ class CreateFlowTest:
         self.assertIsNotNone(error, log)
         self.assertEqual(len(org.writes), 1)
 
+    def test_a_second_plan_in_an_unreadable_shape_stops_the_run_before_the_first_one_is_applied(self):
+        for section in ({"contextMappingUpdates": [{"name": "QuoteMap"}]},
+                        {"contextMappings": {"contextMappings": [{"description": "no name"}]}}):
+            with self.subTest(section=section):
+                org = Org(known=False)
+                log, error = self.apply(org, NEW, {"developerName": "Other", **section})
+                self.assertIsNotNone(error)
+                self.assertIn(next(iter(section)), log)
+                self.assertEqual(org.writes, [])
+
+    def test_the_last_of_two_defaults_in_one_plan_stays(self):
+        org = Org(known=False)
+        self.assertIsNone(self.apply(org, NEW)[1])
+        updates = [{"name": name, "isDefault": True} for name in ("CtxMap", "QuoteMap")]
+        log, error = self.apply(org, {**MORE, "contextMappingUpdates": {"contextMappings": updates}})
+        self.assertIsNone(error, log)
+        self.assertEqual({k: m["default"] for k, m in org.mappings.items()}, {"QuoteMap": True, "CtxMap": False})
+
     def test_a_lookup_that_fails_is_not_read_as_no_such_definition(self):
         for status, code in ((401, "INVALID_SESSION_ID"), (403, "INSUFFICIENT_ACCESS"), (500, "UNKNOWN_EXCEPTION")):
             with self.subTest(status=status):
@@ -518,6 +542,282 @@ class CreateFlowTest:
         org = Org(known=False)
         org.lookup = 404, [{"errorCode": "NOT_FOUND", "message": "no"}]
         self.assertIsNone(self.apply(org, NEW)[1])
+
+
+@on_each_path
+class TwoNodeMappingsTest:
+    """One context mapping has two node mappings for the node Quote, one for each object, as a standard definition has."""
+
+    def org(self, first=(), second=()):
+        """``first`` and ``second``: the attribute rows of the two, as name -> hops."""
+        org = Org(known=False)
+        self.assertIsNone(self.apply(org, NEW)[1])
+        mapping, quote = org.mappings["QuoteMap"], org.nodes["Quote"]
+        mapping["nodes"] = {
+            nm_id: {"node": quote["id"], "object": s_object, "definition": None, "rows": {
+                f"11c{nm_id}{name}": {"attribute": quote["attributes"][name]["id"], "name": name, "context": [],
+                                      "hops": [(org.new_id("11P"), *hop) for hop in hops]}
+                for name, hops in dict(rows).items()}}
+            for nm_id, s_object, rows in (("11bFIRST", "Quote", first), ("11bSECOND", "Cache", second))}
+        org.writes.clear()
+        return org
+
+    def stored(self, org):
+        nodes = org.mappings["QuoteMap"]["nodes"]
+        self.assertEqual([nm["object"] for nm in nodes.values()], ["Quote", "Cache"])
+        return {nm_id: {row["name"]: [h[1:] for h in row["hops"]] for row in nm["rows"].values()}
+                for nm_id, nm in org.mappings["QuoteMap"]["nodes"].items()}
+
+    TRAVERSAL = NEW["mappingRules"][1]
+    HOPS = [("Quote", "AccountId"), ("Account", "Name")]
+
+    def test_a_traversal_that_the_second_one_holds_is_not_written_again(self):
+        # Earlier versions of both paths wrote to the last one.
+        for first in ({}, {"Account": []}, {"Account": self.HOPS[:1]}):
+            with self.subTest(first=first):
+                org = self.org(first, {"Account": self.HOPS})
+                log, error = self.apply(org, {"developerName": "Ctx", "mappingRules": [self.TRAVERSAL]})
+                self.assertIsNone(error, log)
+                self.assertEqual(org.writes, [])
+
+    def test_a_row_bound_from_the_object_of_the_rule_is_taken_where_it_is(self):
+        org = self.org({}, {"Account": self.HOPS[:1]})
+        log, error = self.apply(org, {"developerName": "Ctx", "mappingRules": [self.TRAVERSAL]})
+        self.assertIsNone(error, log)
+        self.assertEqual(self.stored(org), {"11bFIRST": {}, "11bSECOND": {"Account": self.HOPS}})
+
+    def test_a_rule_is_written_to_the_one_for_its_object(self):
+        cache = {"mappingName": "QuoteMap", "contextNode": "Quote", "sObject": "Cache"}
+        rules = [{**cache, "contextAttribute": "Total", "sObjectField": "Sum"},
+                 {**cache, "contextAttribute": "Account", "sObjectField": "AccountId",
+                  "childSObject": "Account", "childSObjectField": "Name"}]
+        first = {"Total": [("Quote", "TotalPrice")], "Account": self.HOPS}
+        for second in ({}, {"Total": [], "Account": []}):
+            with self.subTest(second=second):
+                org = self.org(first, second)
+                log, error = self.apply(org, {"developerName": "Ctx", "mappingRules": rules})
+                self.assertIsNone(error, log)
+                self.assertEqual(self.stored(org), {"11bFIRST": first, "11bSECOND": {
+                    "Total": [("Cache", "Sum")], "Account": [("Cache", "AccountId"), ("Account", "Name")]}})
+
+    def test_a_simple_rule_does_not_send_its_object_to_the_other_one(self):
+        # A traversal from Quote that an earlier version stored there does not make it one for Quote.
+        cache = {"Account": self.HOPS, "Total": [("Cache", "Sum")]}
+        org = self.org({}, cache)
+        log, error = self.apply(org, {"developerName": "Ctx", "mappingRules": [
+            {"mappingName": "QuoteMap", "contextNode": "Quote", "sObject": "Quote",
+             "contextAttribute": "Account", "sObjectField": "AccountId"}]})
+        self.assertIsNone(error, log)
+        self.assertEqual(self.stored(org), {"11bFIRST": {"Account": [("Quote", "AccountId")]}, "11bSECOND": cache})
+
+    CONTEXT = {"mappingName": "QuoteMap", "contextNode": "Quote", "contextAttribute": "Total", "mappingType": "CONTEXT",
+               "sourceContextNode": "Line", "sourceContextAttribute": "Quantity"}
+
+    def test_a_context_rule_goes_to_the_one_that_is_bound_from_a_context(self):
+        for first in ({}, {"Total": []}, {"Total": [("Quote", "TotalPrice")]}):
+            for definition in ("Ctx", None):
+                with self.subTest(first=first, definition=definition):
+                    org = self.org(first, {"Total": []})
+                    second = org.mappings["QuoteMap"]["nodes"]["11bSECOND"]
+                    second["rows"]["11c11bSECONDTotal"]["context"] = [{"queryAttribute": "x"}]
+                    second["definition"] = definition
+                    log, error = self.apply(org, {"developerName": "Ctx", "mappingRules": [self.CONTEXT]})
+                    self.assertIsNone(error, log)
+                    self.assertEqual(len(org.writes), 0 if definition else 1)
+                    self.assertEqual(second["definition"], "Ctx")
+                    result = verify_plan(org.detail(), {"developerName": "Ctx", "mappingRules": [self.CONTEXT]}, org.soql)
+                    self.assertTrue(result["ok"], result)
+                    second["definition"] = None
+                    result = verify_plan(org.detail(), {"developerName": "Ctx", "mappingRules": [self.CONTEXT]}, org.soql)
+                    self.assertEqual(result["mapped_definition_gaps"], ["QuoteMap/Quote"])
+
+    def test_two_for_the_same_object_each_keep_their_rows(self):
+        org = self.org({"Account": []}, {"Total": []})
+        nodes = org.mappings["QuoteMap"]["nodes"]
+        nodes["11bSECOND"]["object"] = "Quote"
+        rule = {"mappingName": "QuoteMap", "contextNode": "Quote", "sObject": "Quote"}
+        log, error = self.apply(org, {"developerName": "Ctx", "mappingRules": [
+            {**rule, "contextAttribute": "Total", "sObjectField": "TotalPrice"},
+            {**rule, "contextAttribute": "Account", "sObjectField": "AccountId"}]})
+        self.assertIsNone(error, log)
+        self.assertEqual([[(row["name"], row["hops"][0][2]) for row in nm["rows"].values()] for nm in nodes.values()],
+                         [[("Account", "AccountId")], [("Total", "TotalPrice")]])
+
+    def test_each_of_two_rules_for_one_attribute_is_checked(self):
+        rule = {"mappingName": "QuoteMap", "contextNode": "Quote", "contextAttribute": "Total"}
+        rules = [{**rule, "sObject": "Quote", "sObjectField": "TotalPrice"}, {**rule, "sObject": "Cache", "sObjectField": "Sum"}]
+        for order in (rules, rules[::-1]):
+            org = self.org({"Total": []}, {"Total": [("Cache", "Sum")]})
+            store = org.store
+            org.store = lambda method, path, body: {} if "context-node-mappings" in path else store(method, path, body)
+            with self.subTest(first=order[0]["sObject"]):
+                log, error = self.apply(org, {"developerName": "Ctx", "mappingRules": order})
+                self.assertIsNotNone(error)
+                self.assertIn("the binding of Quote.Total in QuoteMap, which is mapped but bound to nothing", log)
+                org = self.org({}, {"Total": [("Cache", "Sum")]})
+                result = verify_plan(org.detail(), {"mappingRules": order}, org.soql)
+                self.assertEqual(result["missing_rules"], [("QuoteMap", "Quote", "Total")])
+
+    def test_the_other_one_is_no_mismatch(self):
+        org = self.org({"Total": [("Quote", "TotalPrice")]}, {"Total": [("Cache", "Sum")]})
+        rule = {"mappingName": "QuoteMap", "contextNode": "Quote", "contextAttribute": "Total"}
+        for s_object, field in (("Quote", "TotalPrice"), ("Cache", "Sum")):
+            result = verify_plan(org.detail(), {"mappingRules": [{**rule, "sObject": s_object, "sObjectField": field}]}, org.soql)
+            self.assertEqual((result["binding_mismatches"], len(result["matched_rules"]), result["ok"]), ([], 1, True))
+
+    def test_add_mapping_finds_the_row_on_the_second_one(self):
+        for first in ({}, {"Total": []}, {"Total": [("Quote", "TotalPrice")]}):
+            with self.subTest(first=first):
+                org = self.org(first, {"Total": [("Cache", "Sum")]})
+                plan = ContextMutator(mock.Mock(soql=org.soql, dry_run=False), logger=str).plan_add_mapping(
+                    org.detail(), "Total", "QuoteMap", "Sum")
+                self.assertTrue(plan["noop"])
+
+    def test_add_mapping_asks_for_the_object(self):
+        def plan(org, field):
+            return ContextMutator(mock.Mock(soql=org.soql, dry_run=False), logger=str).plan_add_mapping(
+                org.detail(), "Total", "QuoteMap", field)
+
+        for first, second in (({}, {}), ({"Total": [("Quote", "TotalPrice")]}, {}), ({}, {"Total": []})):
+            org = self.org(first, second)
+            with self.subTest(first=first, second=second):
+                with self.assertRaisesRegex(MutatePreflightError, "more than one node mapping, for Quote, Cache.*Object.Field"):
+                    plan(org, "Sum")
+                with self.assertRaisesRegex(MutatePreflightError, "no node mapping for Order, only for Quote, Cache"):
+                    plan(org, "Order.Sum")
+                change = plan(org, "cache.Sum")
+                self.assertEqual((change["node_mapping_id"], change["sObject"], change["field"], change["noop"], change["repair"]),
+                                 ("11bSECOND", "Cache", "Sum", False, bool(second)))
+        org.mappings["QuoteMap"]["nodes"]["11bFIRST"]["object"] = None
+        with self.assertRaisesRegex(MutatePreflightError, r"for \(none\), Cache"):
+            plan(org, "Sum")
+        with self.assertRaisesRegex(MutatePreflightError, "No field given"):
+            plan(org, "Cache.")
+        org = self.org({}, {"Total": []})
+        org.mappings["QuoteMap"]["nodes"]["11bSECOND"]["rows"]["11c11bSECONDTotal"]["context"] = [{"queryAttribute": "x"}]
+        with self.assertRaisesRegex(MutatePreflightError, "is mapped from a context"):
+            plan(org, "Cache.Sum")
+        org = self.org({"Total": [("Quote", "TotalPrice")]}, {})
+        self.assertTrue(plan(org, "Quote.TotalPrice")["noop"])
+        del org.mappings["QuoteMap"]["nodes"]["11bSECOND"]
+        with self.assertRaisesRegex(MutatePreflightError, "already bound to Quote.TotalPrice"):
+            plan(org, "Sum")
+
+    def test_a_traversal_looks_at_the_bound_one_of_two_rows(self):
+        for s_object, hops, stored in (("Quote", self.HOPS[:1], self.HOPS), ("Quote", [("Quote", "OwnerId")], [("Quote", "OwnerId")]),
+                                       ("Order", [("Quote", "AccountId")], [("Quote", "AccountId")])):
+            with self.subTest(s_object=s_object, hops=hops):
+                org = self.org({"Account": hops})
+                nodes = org.mappings["QuoteMap"]["nodes"]
+                del nodes["11bSECOND"]
+                rows = nodes["11bFIRST"]["rows"]
+                rows["11cNEW"] = {**rows["11c11bFIRSTAccount"], "hops": []}
+                self.apply(org, {"developerName": "Ctx", "mappingRules": [{**self.TRAVERSAL, "sObject": s_object}]})
+                self.assertEqual([[h[1:] for h in r["hops"]] for r in rows.values()], [stored, []])
+                if stored == self.HOPS:  # nor at a newer one that is bound to something else
+                    row = rows["11c11bFIRSTAccount"]
+                    row["hops"], rows["11cNEW"]["hops"] = row["hops"][:1], [("11Pother", "Quote", "OwnerId")]
+                    self.apply(org, {"developerName": "Ctx", "mappingRules": [self.TRAVERSAL]})
+                    self.assertEqual([h[1:] for h in row["hops"]], self.HOPS)
+
+    def test_a_stored_traversal_passes_again(self):
+        for s_object, hidden in (("Order", False), ("Order", True), ("QUOTE", False)):
+            with self.subTest(s_object=s_object, hidden=hidden):
+                org = self.org({"Account": [("Quote" if s_object != "Order" else s_object, "AccountId"), ("Account", "Name")]})
+                nodes = org.mappings["QuoteMap"]["nodes"]
+                del nodes["11bSECOND"]
+                read = org.detail
+                if hidden:
+                    def without():
+                        detail = read()
+                        for mapping in detail["contextDefinitionVersionList"][0]["contextMappings"]:
+                            for node_map in mapping["contextNodeMappings"]:
+                                for row in node_map["attributeMappings"]:
+                                    row["contextAttrHydrationDetailList"] = []
+                        return detail
+                    org.detail = without
+                log, error = self.apply(org, {"developerName": "Ctx", "mappingRules": [{**self.TRAVERSAL, "sObject": s_object}]})
+                self.assertIn("Traversal hydration already exists for Account", log)
+                self.assertEqual(org.writes, [])
+                if hidden:  # by the platform, because a field is missing, which the check after the writes says
+                    self.assertIn("Missing: the field Order.AccountId and Account.Name", log)
+                else:
+                    self.assertIsNone(error, log)
+
+    def test_a_new_traversal_ignores_the_case_of_the_object(self):
+        org = self.org()
+        del org.mappings["QuoteMap"]["nodes"]["11bSECOND"]
+        log, error = self.apply(org, {"developerName": "Ctx", "mappingRules": [{**self.TRAVERSAL, "sObject": "QUOTE"}]})
+        self.assertIsNone(error, log)
+
+    def test_a_second_row_for_the_attribute_on_one_node_mapping(self):
+        total, account = NEW["mappingRules"][0], self.TRAVERSAL
+        full, half = self.HOPS, self.HOPS[:1]
+        for rule, first, second in ((total, [[("Quote", "TotalPrice")], []], []), (account, [full, []], []), (account, [[], full], []),
+                                    (account, [full, half], []), (account, [full, [("Quote", "OwnerId")]], []),
+                                    (account, [half], [[], full])):
+            with self.subTest(rule=rule["contextAttribute"], first=first, second=second):
+                org, name = self.org(), rule["contextAttribute"]
+                nodes = org.mappings["QuoteMap"]["nodes"].values()
+                for nm, rows in zip(nodes, (first, second)):
+                    nm["rows"] = {org.new_id("11c"): {
+                        "attribute": org.nodes["Quote"]["attributes"][name]["id"], "name": name, "context": [],
+                        "hops": [(org.new_id("11P"), *hop) for hop in hops]} for hops in rows}
+                log, error = self.apply(org, {"developerName": "Ctx", "mappingRules": [rule]})
+                self.assertIsNone(error, log)
+                self.assertEqual([len(nm["rows"]) for nm in nodes], [len(first), len(second)])
+                self.assertEqual([[[h[1:] for h in r["hops"]] for r in nm["rows"].values()] for nm in nodes], [first, second])
+
+    def test_another_object_for_the_only_one_is_refused(self):
+        # The platform accepts it (measured on 264): no row bound from the old object is sent, so it sees none.
+        for rows in ({}, {"Total": []}):
+            org = self.org({}, {})
+            nodes = org.mappings["QuoteMap"]["nodes"]
+            del nodes["11bSECOND"]
+            nodes["11bFIRST"]["rows"] = {f"11c{n}": {"attribute": org.nodes["Quote"]["attributes"][n]["id"], "name": n, "context": [], "hops": h}
+                                         for n, h in rows.items()}
+            with self.subTest(rows=rows):
+                rule = {"mappingName": "QuoteMap", "contextNode": "Quote", "sObject": "Order",
+                        "contextAttribute": "Account", "sObjectField": "AccountId"}
+                for more in ({}, {"childSObject": "Account", "childSObjectField": "Name"}):
+                    log, error = self.apply(org, {"developerName": "Ctx", "mappingRules": [{**rule, **more}]})
+                    self.assertIsNotNone(error)
+                    self.assertIn("names sObject Order for ContextNodeMapping 11bFIRST (QuoteMap/Quote), which is one for Quote", log)
+                    self.assertEqual(org.writes, [])
+
+    def test_a_traversal_for_an_attribute_that_is_mapped_from_a_context_fails(self):
+        for s_object, text in (("Quote", "cannot have both SObject and Context"), ("Order", "None of these traversal rules was written")):
+            org = self.org({"Account": []}, {})
+            nodes = org.mappings["QuoteMap"]["nodes"]
+            del nodes["11bSECOND"]
+            row = nodes["11bFIRST"]["rows"]["11c11bFIRSTAccount"]
+            row["context"] = [{"queryAttribute": "x"}]
+            with self.subTest(s_object=s_object):
+                log, error = self.apply(org, {"developerName": "Ctx", "mappingRules": [{**self.TRAVERSAL, "sObject": s_object}]})
+                self.assertIsNotNone(error)
+                self.assertIn(text, log)
+                self.assertEqual((len(org.writes), row["hops"]), (int(s_object == "Quote"), []))
+
+    def test_add_mapping_sees_a_binding_that_the_read_hides(self):
+        org = self.org({"Total": []}, {"Total": [("Cache", "Sum")]})
+        detail = org.detail()
+        for mapping in detail["contextDefinitionVersionList"][0]["contextMappings"]:
+            for node_map in mapping["contextNodeMappings"]:
+                for row in node_map["attributeMappings"]:
+                    row["contextAttrHydrationDetailList"] = []
+        plan = ContextMutator(mock.Mock(soql=org.soql, dry_run=False), logger=str).plan_add_mapping(
+            detail, "Total", "QuoteMap", "Sum")
+        self.assertTrue(plan["noop"])
+
+    def test_rules_for_both_go_to_both(self):
+        rule = {"mappingName": "QuoteMap", "contextNode": "Quote", "contextAttribute": "Total"}
+        org = self.org()
+        log, error = self.apply(org, {"developerName": "Ctx", "mappingRules": [
+            {**rule, "sObject": "Quote", "sObjectField": "TotalPrice"},
+            {**rule, "contextAttribute": "Account", "sObject": "Cache", "sObjectField": "AccountId"}]})
+        self.assertIsNone(error, log)
+        self.assertEqual(self.stored(org), {
+            "11bFIRST": {"Total": [("Quote", "TotalPrice")]}, "11bSECOND": {"Account": [("Cache", "AccountId")]}})
 
 
 @on_each_path
@@ -544,15 +844,17 @@ class InactiveTest:
             self.assertTrue(org.active)
 
     def test_a_deactivation_that_ends_in_a_server_error_may_have_gone_through(self):
-        org = self.existing()
-        write = org.write
-        org.write = lambda method, path, body: (
-            (500, [{"errorCode": "UNKNOWN_EXCEPTION", "message": "x"}]) if body.get("isActive") == "false"
-            else write(method, path, body))
-        log, error = self.apply(org, MORE)
-        self.assertIsNotNone(error)
-        self.assertEqual(log.count(self.NOTE), 1)
-        self.assertNotIn("Already written", log)
+        for status, code in ((500, "UNKNOWN_EXCEPTION"), (503, "SERVER_UNAVAILABLE")):
+            with self.subTest(code=code):
+                org = self.existing()
+                write = org.write
+                org.write = lambda method, path, body: (
+                    (status, [{"errorCode": code, "message": "x"}]) if body.get("isActive") == "false"
+                    else write(method, path, body))
+                log, error = self.apply(org, MORE)
+                self.assertIsNotNone(error)
+                self.assertEqual(log.count(self.NOTE), 1)
+                self.assertNotIn("Already written", log)
 
     def test_a_deactivation_is_not_in_the_list_of_writes(self):
         org = self.existing(fail_at=1)
@@ -632,7 +934,9 @@ class LeftInactiveTest(unittest.TestCase):
         self.assertRegex("\n".join(said), r"Already written by this run: POST sobjects/ContextAttributeMapping\.")
 
     def test_which_answers_leave_the_state_open(self):
-        for codes, named in ((["RECORD_UPDATE_FAILED"], 0), (["UNKNOWN_EXCEPTION"], 1), ([], 1)):
+        for codes, named in ((["RECORD_UPDATE_FAILED"], 0), (["INVALID_SESSION_ID"], 0), (["UNABLE_TO_LOCK_ROW"], 0), (["INSUFFICIENT_ACCESS_OR_READONLY"], 0),
+                             (["UNKNOWN_EXCEPTION"], 1), (["SERVER_UNAVAILABLE"], 1), ([], 1),
+                             (["RECORD_UPDATE_FAILED", "SERVER_UNAVAILABLE"], 1)):
             said = []
             transport = mock.Mock(dry_run=False)
             transport.request.side_effect = _client.ContextClientError("no", error_codes=codes)

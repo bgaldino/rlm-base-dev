@@ -45,6 +45,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 from scripts.context_service._apply import ContextApplier, Transport  # noqa: E402
+from scripts.context_service._payload import refuse_unreadable_entries  # noqa: E402
 from scripts.context_service._client import ContextClientError, DEFAULT_API_VERSION, OneOrg, eprint  # noqa: E402
 from scripts.context_service.definition.validate_context_plan import validate_manifest  # noqa: E402
 
@@ -208,6 +209,14 @@ def main(argv=None) -> int:
     except (ValueError, OSError, json.JSONDecodeError) as exc:
         eprint(f"Failed to load plan: {exc}")
         return 2
+
+    # Every plan's entries, before the first plan is applied.
+    for plan in plans:
+        try:
+            refuse_unreadable_entries(plan)
+        except ValueError as exc:
+            eprint(f"FAILED for {args.developer_name or plan.get('developerName') or '(inline)'}: {exc}")
+            return 1
 
     activate = None
     if args.activate:

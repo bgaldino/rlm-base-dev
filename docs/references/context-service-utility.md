@@ -182,7 +182,9 @@ The Connect read of a definition leaves out a stored field binding when the runn
 
 It refuses in the same way a second entry for one existing node mapping, an attribute that is sent twice for one node mapping, an attribute of another node, and `hydrationDetails` that is not an object of lists. Mapping rules are held to the same: all rules for one existing node mapping must name the same `sObject`. For a new one, the platform refuses such rules [Measured: 2026-12-28, 264, scratch]. A section or entry in the wrong shape, such as a node, attribute, tag or context mapping without its `name` or `nodeName`, is refused before the first write.
 
-A row in `contextMappingUpdates` for an attribute that is mapped already is refused when it leaves out its `contextAttributeMappingId`, because the platform may add a second row for the attribute. The id belongs to one org, so in a plan for more than one org write the binding as a rule in `mappingRules`: a rule finds the attribute's row itself, so the same plan can run again, and another plan can name the same attribute. Two plans may bind one attribute of one mapping only to the same source: otherwise the order of the applies can decide which source stays, and a run can end with success all the same. `tests/test_context_plan_validator.py` holds the mapping rules of the plans in `datasets/context_plans/` to this, without `archive/`.
+A context mapping can hold two node mappings for one node, one for each object, as `DocExtrctPersistenceMapping` of `ContractsExtractionContext__stdctx` does for `ContractCache` [Measured: 2026-12-28, 264, scratch]. A rule then goes to the one for its `sObject`. A traversal rule stays where its binding is stored already, on either of the two, and `verify` reports a mismatch when that is the one for the other object. A rule that names no object, as most `CONTEXT` rules, goes to the one where the attribute is bound as the rule asks (for a `CONTEXT` rule: from a context), or else to the one where it is mapped, or else to the first. `mutate_context.py --add-mapping` does not choose: it asks for the field as `Object.Field` there, unless one of the two has the field bound already.
+
+A row in `contextMappingUpdates` for an attribute that is mapped already is refused when it leaves out its `contextAttributeMappingId`, because the platform may add a second row for the attribute. The id belongs to one org, so in a plan for more than one org write the binding as a rule in `mappingRules`: a rule finds the attribute's row itself, so the same plan can run again, and another plan can name the same attribute. Two plans may bind one attribute of one mapping only to the same source: otherwise the order of the applies can decide which source stays, and a run can end with success all the same. `tests/test_context_plan_validator.py` holds the mapping rules of the plans in `datasets/context_plans/` to this, without `archive/`. Two plans must also name the same object for one node mapping: a rule for another object, or such an entry in `contextMappingUpdates`, is refused before it is written. (A traversal rule for an attribute that is bound to a field already is not: it is treated as on any other node mapping.) The platform accepts both kinds: a field rule can change the object of the node mapping, and after a traversal rule every later field rule for the node mapping is refused (`INVALID_DEFINITION`) [Measured: 2026-12-28, 264, scratch].
 
 ### Refused Requests
 
@@ -196,7 +198,7 @@ A rule on a field that does not exist in the org is refused on a definition made
 
 It does not cover:
 
-- A binding to something other than the plan asks for. `verify` reports another object or field. It does not report another source of a `CONTEXT` rule, which an apply leaves as it is, or a traversal that reaches the same field name over another relationship. For a traversal in the place of another binding, the task warns and `apply_context_plan.py` fails.
+- A binding to something other than the plan asks for. `verify` reports another object or field. It does not report another source of a `CONTEXT` rule, which an apply leaves as it is, or a traversal that reaches the same field name over another relationship. For a traversal in the place of another field binding, the task warns and `apply_context_plan.py` fails; in the place of a mapping from a context, the platform refuses it, and both fail [Measured: 2026-12-28, 264, scratch].
 - The properties of an attribute that exists already, such as its data type; `isTransient` is set.
 - The raw sections `contextNodes`, `contextTags` and `contextMappingUpdates`.
 - The default mapping.
@@ -204,7 +206,7 @@ It does not cover:
 
 ### Undoing a Failed Run
 
-Usually nothing has to be undone. Correct the cause and apply the plan again: that adds only what is missing, and writes the bindings of field rules once more with the same values. An apply does not move a node, and it does not replace the binding of an attribute with a traversal or with another source of a `CONTEXT` rule. So if you corrected one of these in the plan, delete the node or the attribute mapping first; otherwise the old state stays, and the task can end with success. The name for `delete_context.py --delete-artifact attr-mapping` has the form `Mapping/Node.Attribute`. To go back instead, work from the list of writes in the message and from the plan, in this order. The scripts are in `scripts/context_service/definition/`; each previews without its confirm option.
+Usually nothing has to be undone. Correct the cause and apply the plan again: that adds only what is missing, and writes the bindings of field rules once more with the same values. An apply does not move a node, and it does not replace the binding of an attribute with a traversal or with another source of a `CONTEXT` rule. So if you corrected one of these in the plan, delete the node or the attribute mapping first; otherwise the old state stays, and the task can end with success. The name for `delete_context.py --delete-artifact attr-mapping` has the form `Mapping/Node.Attribute`. Where two rows have that name, the script lists their ids; give the id instead. To go back instead, work from the list of writes in the message and from the plan, in this order. The scripts are in `scripts/context_service/definition/`; each previews without its confirm option.
 
 | Listed write | How to undo it |
 |--------------|----------------|
@@ -214,7 +216,7 @@ Usually nothing has to be undone. Correct the cause and apply the plan again: th
 | `PATCH sobjects/ContextNodeMapping` | It set `MappedContextDefinition`. On a node mapping that the run created, delete the node mapping. On an older one, apply `contextMappingUpdates` with the old `mappedContextDefinitionName`; no script here empties the value |
 | `PATCH` of `ContextAttribute` or of the default mapping | `mutate_context.py --set-transient` or `--set-default-mapping` with the old value |
 
-Then activate the definition if the run had deactivated it, and compare it with the state before the run (`diff_context.py`).
+Then activate the definition if the run had deactivated it, and compare it with the state before the run (`diff_context.py`). Where a context mapping has two node mappings for one node, that script compares only the last one.
 
 ### Verification Mode
 

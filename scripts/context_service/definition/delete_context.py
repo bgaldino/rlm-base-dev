@@ -109,7 +109,7 @@ def main(argv=None) -> int:
     mode.add_argument("--delete-artifact", nargs=2, metavar=("KIND", "NAME"),
                       help="Delete one artifact: KIND in "
                            "{node,attribute,tag,mapping,node-mapping,attr-mapping}, "
-                           "NAME its (qualified) name.")
+                           "NAME its (qualified) name or its id.")
     mode.add_argument("--delete-definition", action="store_true",
                       help="Delete the WHOLE definition (platform cascade).")
 

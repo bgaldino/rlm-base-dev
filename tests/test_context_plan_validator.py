@@ -126,6 +126,19 @@ def test_committed_plans_pass():
         check(f"committed manifest lints clean: {Path(m).parent.name}", not r.errors)
 
 
+def test_mapping_sections_in_the_wrong_shape_error():
+    for section, value, wanted in (
+            ("contextMappingUpdates", [{"name": "M"}], "contextMappingUpdates must be an object"),
+            ("contextMappings", {"contextMappings": {"name": "M"}}, "contextMappings must be an object"),
+            ("contextMappings", {"contextMappings": [{"description": "x"}]}, "entry must be an object with a name"),
+            ("contextMappingUpdates", {"contextMappings": ["M"]}, "entry must be an object")):
+        r = _validate({**_minimal_extend_plan(), section: value})
+        check(f"{section} {json.dumps(value)} errors", _has(_errors(r), wanted))
+    r = _validate({**_minimal_extend_plan(), "contextMappings": {"contextMappings": [{"name": "M"}]},
+                   "contextMappingUpdates": {"contextMappings": [{"contextMappingId": "11j1", "isDefault": True}]}})
+    check("both sections in the right shape pass", not r.errors)
+
+
 SOURCE_KEYS = {"SOBJECT": ("sObject", "sObjectField", "childSObject", "childSObjectField"),
                "CONTEXT": ("sourceContextNode", "sourceContextAttribute")}
 

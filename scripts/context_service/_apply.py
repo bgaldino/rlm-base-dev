@@ -16,6 +16,7 @@ IsTransient, traversal hydration) go through ``Transport.sobject`` /
 ``Transport.soql``.
 """
 
+import re
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from . import _client
@@ -29,6 +30,10 @@ from ._stored import (
     not_shown_text,
     with_stored_bindings,
 )
+
+# Error codes that mean the platform did not do what was asked. After any other, a server error for one, it may have.
+_REFUSALS = re.compile(r"REFUSED|RECORD_UPDATE_FAILED|NOT_FOUND|REQUEST_LIMIT_EXCEEDED|UNABLE_TO_LOCK_ROW|JSON_PARSER_ERROR"
+                       r"|API_DISABLED_FOR_ORG|INVALID_\w+|INSUFFICIENT_ACCESS\w*")
 
 
 # --------------------------------------------------------------------------- #
@@ -296,6 +301,7 @@ class ContextApplier:
         stored = with_stored_bindings(detail, self.t.soql, _node_mapping_ids(mappings)) if detail else None
         _refuse_unsafe_rows(mappings, stored)
         existing_children = _existing_node_mapping_children(stored)
+        defaults = sum(isinstance(m, dict) and _payload.as_bool(m.get("isDefault")) for m in mappings)
         remaining = []
         for mapping in mappings:
             if not isinstance(mapping, dict):
@@ -371,7 +377,7 @@ class ContextApplier:
                         for nm_id in _written_node_mapping_ids(normalized, answer, self.dry_run):
                             self._set_mapped_context_definition(nm_id, mapped_ctx_def)
                 continue
-            if _is_the_default_already(mapping, detail):
+            if defaults == 1 and _is_the_default_already(mapping, detail):
                 self.log(f"{mapping.get('name') or context_mapping_id} is the default mapping already; skipping.")
                 continue
             remaining.append(mapping)
@@ -423,8 +429,10 @@ class ContextApplier:
             ``_client.soql_literal`` so a stray quote yields a valid literal, not
             malformed SOQL.
         """
-        node_mapping_id_index = _index_node_mapping_ids(detail)
         _, attr_index = _payload.collect_context_indexes(detail, {})
+        # A hop the GET does not show is stored all the same, and must not be added again.
+        detail = with_stored_bindings(detail, self.t.soql, _node_mapping_ids_of_rules(detail, rules))
+        _refuse_traversals_from_another_object(detail, rules)
 
         # Resolve each usable rule to its keys once. A rule whose node mapping
         # can't be resolved is misconfigured for this definition (we could
@@ -441,7 +449,7 @@ class ContextApplier:
             if not all([attr_name, mapping_name, node_name, s_object, s_object_field,
                         child_s_object, child_s_object_field]):
                 continue
-            node_mapping_id = node_mapping_id_index.get((mapping_name, node_name))
+            node_mapping_id = _node_mapping_id_for(detail, rule)
             if not node_mapping_id:
                 self.log(f"Cannot resolve node mapping for {attr_name} "
                          f"(mapping={mapping_name}, node={node_name}); skipping"
@@ -457,15 +465,12 @@ class ContextApplier:
             })
         if not prepared:
             return
-        # A hop the GET does not show is stored all the same, and must not be added again.
-        detail = with_stored_bindings(detail, self.t.soql, {p["node_mapping_id"] for p in prepared})
 
         # One batched probe for existing ContextAttributeMapping rows, keyed by
-        # (attr_name, node_mapping_id). ORDER BY CreatedDate DESC + setdefault
-        # keeps the most-recent row per key (matching the original's existing[0]).
+        # (attr_name, node_mapping_id), the most recent one first.
         attr_names = sorted({p["attr_name"] for p in prepared})
         nm_ids = sorted({p["node_mapping_id"] for p in prepared})
-        cam_by_key: Dict[tuple, str] = {}
+        cam_by_key: Dict[tuple, List[str]] = {}
         for row in self.t.soql(
             f"SELECT Id,CreatedDate,ContextInputAttributeName,ContextNodeMappingId "
             f"FROM ContextAttributeMapping "
@@ -475,7 +480,8 @@ class ContextApplier:
         ):
             key = (row.get("ContextInputAttributeName"), row.get("ContextNodeMappingId"))
             if row.get("Id"):
-                cam_by_key.setdefault(key, row["Id"])
+                cam_by_key.setdefault(key, []).append(row["Id"])
+        existing_hydration = _existing_sobject_hydration(detail)
 
         # Resolve a keeper ContextAttributeMapping id for each rule, creating the
         # row when absent (creation is per-record; it can't be batched here).
@@ -496,7 +502,9 @@ class ContextApplier:
         dropped: List[str] = []
         conflicts: List[str] = []
         for p in prepared:
-            keeper_id = cam_by_key.get((p["attr_name"], p["node_mapping_id"]))
+            keeper_id = _row_for_traversal(
+                cam_by_key.get((p["attr_name"], p["node_mapping_id"])) or [], existing_hydration,
+                p["s_object"], p["s_object_field"], p["child_s_object"], p["child_s_object_field"])
             if not keeper_id:
                 if not p["attr_id"]:
                     self.log(f"Cannot create ContextAttributeMapping for {p['attr_name']}: "
@@ -518,8 +526,6 @@ class ContextApplier:
             p["keeper_id"] = keeper_id
 
         if any(p.get("keeper_id") for p in prepared):
-            existing_hydration = _existing_sobject_hydration(detail)
-
             for p in prepared:
                 keeper_id = p.get("keeper_id")
                 if not keeper_id:
@@ -605,7 +611,7 @@ class ContextApplier:
                 raise _client.ContextClientError(f"the org refused to set isActive of {context_id}: {answer}",
                                                  error_codes=["REFUSED"])
         except _client.ContextClientError as exc:
-            if new and exc.error_codes and not exc.has_error_code("UNKNOWN_EXCEPTION"):  # that one is an HTTP 500
+            if new and exc.error_codes and all(_REFUSALS.fullmatch(code) for code in exc.error_codes):
                 self._left_inactive.remove(context_id)  # refused: it is as it was
             if not is_active and exc.has_error_code("RECORD_UPDATE_FAILED"):
                 raise _client.ContextClientError(
@@ -773,7 +779,6 @@ class ContextApplier:
     ) -> Dict[str, Any]:
         """Apply one plan. Returns a summary dict (``context_id``, ``created``,
         ``verification`` if verify)."""
-        _payload.refuse_unreadable_entries(plan)
         developer_name = developer_name or plan.get("developerName")
         if activate is None:
             activate = _payload.as_bool(plan.get("activate"))
@@ -1044,22 +1049,27 @@ def _is_the_default_already(update: Any, detail: Optional[Dict[str, Any]]) -> bo
                     for m in _iter_context_mappings(detail or {})))
 
 
-def _index_node_mapping_ids(detail: Dict[str, Any]) -> Dict[tuple, str]:
-    """(mapping_name, node_name) -> contextNodeMappingId across all mappings.
+def _mapped_nodes(detail: Dict[str, Any]) -> set:
+    """The ``(mapping_name, node_name)`` of every node mapping."""
+    return {(m.get("name") or m.get("title"), n.get("contextNodeName"))
+            for m in _iter_context_mappings(detail) for n in m.get("contextNodeMappings") or []
+            if isinstance(n, dict) and n.get("contextNodeMappingId")}
 
-    The first one where a mapping has two for one node, which is the one that a rule is written to.
-    """
-    index: Dict[tuple, str] = {}
+
+def _node_mapping_id_for(detail: Dict[str, Any], rule: Dict[str, Any]) -> Optional[str]:
+    """The id of the node mapping that ``rule`` belongs to (:func:`_payload.node_mapping_for`), or None."""
     for mapping in _iter_context_mappings(detail):
-        m_name = mapping.get("name") or mapping.get("title")
-        for node_map in mapping.get("contextNodeMappings", []) or []:
-            if not isinstance(node_map, dict):
-                continue
-            n_name = node_map.get("contextNodeName")
-            n_map_id = node_map.get("contextNodeMappingId")
-            if m_name and n_name and n_map_id:
-                index.setdefault((m_name, n_name), n_map_id)
-    return index
+        if (mapping.get("name") or mapping.get("title")) == rule.get("mappingName"):
+            return (_payload.node_mapping_for(mapping, rule) or {}).get("contextNodeMappingId")
+    return None
+
+
+def _node_mapping_ids_of_rules(detail: Dict[str, Any], rules: List[Dict[str, Any]]) -> set:
+    """The ids of all node mappings for the nodes that ``rules`` name, also where a mapping has two for one node."""
+    named = {(r.get("mappingName"), r.get("contextNode")) for r in rules}
+    return {n["contextNodeMappingId"] for m in _iter_context_mappings(detail) for n in m.get("contextNodeMappings") or []
+            if isinstance(n, dict) and n.get("contextNodeMappingId")
+            and (m.get("name") or m.get("title"), n.get("contextNodeName")) in named}
 
 
 def _node_mapping_ids(mappings: List[Any]) -> set:
@@ -1091,6 +1101,33 @@ def _sends_a_binding(row: Dict[str, Any]) -> bool:
         for entries in details.values() if isinstance(entries, list) for entry in entries)
 
 
+def _other_object_text(new: str, nm_id: str, label: str, old: str, not_sent: str) -> str:
+    return (f"The plan names sObject {new} for ContextNodeMapping {nm_id} ({label}), which is one for {old}. None of these "
+            f"{not_sent}. Correct the plan, or delete the node mapping first with "
+            f"delete_context.py --delete-artifact node-mapping.")
+
+
+def _refuse_traversals_from_another_object(detail: Dict[str, Any], rules: List[Dict[str, Any]]) -> None:
+    """Raise if a traversal rule would bind an attribute from another object than the one of its node mapping.
+
+    ``detail`` is the definition read with its stored bindings. SObject REST stores such a row, and from then on the
+    platform refuses every field rule for the node mapping. An attribute that is bound to a field already is left as it
+    is, or gets its second hop, so it is not looked at here.
+    """
+    for rule in rules:
+        for mapping in _iter_context_mappings(detail):
+            if (mapping.get("name") or mapping.get("title")) != rule.get("mappingName"):
+                continue
+            node_map = _payload.node_mapping_for(mapping, rule) or {}
+            old, new = node_map.get("sObjectName"), rule.get("sObject")
+            if old and new and old.casefold() != new.casefold() and not any(
+                    row.get("contextAttrHydrationDetailList") for row in node_map.get("attributeMappings") or []
+                    if isinstance(row, dict) and row.get("contextAttributeName") == rule.get("contextAttribute")):
+                raise _client.ContextClientError(_other_object_text(
+                    new, node_map.get("contextNodeMappingId"), f"{rule['mappingName']}/{rule.get('contextNode')}", old,
+                    "traversal rules was written"))
+
+
 def _refuse_unsafe_rows(mappings: List[Any], detail: Optional[Dict[str, Any]]) -> None:
     """Raise if a payload's row would clear a stored binding or map an attribute twice, or if that cannot be told.
 
@@ -1100,7 +1137,8 @@ def _refuse_unsafe_rows(mappings: List[Any], detail: Optional[Dict[str, Any]]) -
     without a check. A row for an attribute that is mapped must give the id of its row, or the platform may
     add a second one. The row and attribute id of one row must also belong together, and the
     attribute to the node of the node mapping. An existing node mapping may stand in the payload once:
-    each entry is filled up from this same read, so a second one would undo the first.
+    each entry is filled up from this same read, so a second one would undo the first. It keeps its object: the
+    platform refuses another one when it sees a row bound from the old one, but a row that is not sent it does not see.
     """
     existing = _existing_node_mapping_children(detail)
     node_of_attribute = {i: node for (node, _), i in _payload.collect_context_indexes(detail)[1].items()}
@@ -1109,6 +1147,9 @@ def _refuse_unsafe_rows(mappings: List[Any], detail: Optional[Dict[str, Any]]) -
         n["contextNodeMappingId"]: (m.get("name") or m.get("title") or "?", n.get("contextNodeName") or "?")
         for m in _iter_context_mappings(detail or {}) for n in m.get("contextNodeMappings") or []
         if isinstance(n, dict) and n.get("contextNodeMappingId")}
+    object_of = {n["contextNodeMappingId"]: n.get("sObjectName")
+                 for m in _iter_context_mappings(detail or {}) for n in m.get("contextNodeMappings") or []
+                 if isinstance(n, dict) and n.get("contextNodeMappingId")}
 
     def unknown(what: str) -> None:
         raise _client.ContextClientError(
@@ -1136,6 +1177,9 @@ def _refuse_unsafe_rows(mappings: List[Any], detail: Optional[Dict[str, Any]]) -
                 f"undo the first. None of these mapping updates was sent. Put its attributes in one entry; mapping "
                 f"rules for one node of one mapping must name the same sObject.")
         seen.add(nm_id)
+        old, new = object_of.get(nm_id), node_map.get("sObjectName")
+        if old and new and old.casefold() != new.casefold():
+            raise _client.ContextClientError(_other_object_text(new, nm_id, label, old, "mapping updates was sent"))
         attributes_seen = set()
         by_row = {r.get("contextAttributeMappingId"): r for r in existing[nm_id]}
         by_attribute = {r.get("contextAttributeId"): r for r in existing[nm_id]}
@@ -1244,14 +1288,14 @@ def definitions_to_set(
     mapping (measured on 264, API v68.0, 2026-12-24). A rule counts only when its attribute is
     mapped from a context now: one that was skipped says nothing about its node mapping.
     """
-    index = _index_node_mapping_ids(detail)
     from_context = _mapped_from_a_context(detail)
     label_by_id: Dict[str, str] = {}
     notes = []
     for rule in context_rules:
         key = (rule.get("mappingName"), rule.get("contextNode"))
-        if (index.get(key), rule.get("contextAttribute")) in from_context:
-            label_by_id[index[key]] = "/".join(key)
+        nm_id = _node_mapping_id_for(detail, rule)
+        if (nm_id, rule.get("contextAttribute")) in from_context:
+            label_by_id[nm_id] = "/".join(key)
         else:
             notes.append(f"{key[0]}/{key[1]}.{rule.get('contextAttribute')} is not mapped from a context "
                          f"(a dry run maps nothing), so MappedContextDefinition={name} is not set for it.")
@@ -1267,21 +1311,19 @@ def definitions_to_set(
 def verify_plan(detail: Dict[str, Any], plan: Dict[str, Any], soql) -> Dict[str, Any]:
     """``_payload.plan_verification`` against what the definition stores, not only what the GET shows."""
     rules = [r for r in plan.get("mappingRules") or [] if isinstance(r, dict)]
-    index = _index_node_mapping_ids(detail)
-    ids = {(r.get("mappingName"), r.get("contextNode")): None for r in rules}
-    ids = {key: index[key] for key in ids if key in index}
-    result = _payload.plan_verification(with_stored_bindings(detail, soql, ids.values()), plan)
+    detail = with_stored_bindings(detail, soql, _node_mapping_ids_of_rules(detail, rules))
+    result = _payload.plan_verification(detail, plan)
     from_context = _mapped_from_a_context(detail)
     context_ids = {
-        "/".join(key): ids[key] for r in rules if (r.get("mappingType") or "").upper() == "CONTEXT"
-        for key in [(r.get("mappingName"), r.get("contextNode"))]
-        if key in ids and (ids[key], r.get("contextAttribute")) in from_context
+        nm_id: f"{r.get('mappingName')}/{r.get('contextNode')}"
+        for r in rules if (r.get("mappingType") or "").upper() == "CONTEXT"
+        for nm_id in [_node_mapping_id_for(detail, r)] if (nm_id, r.get("contextAttribute")) in from_context
     }
-    stored = mapped_definitions(context_ids.values(), soql)
+    stored = mapped_definitions(context_ids, soql)
     accepted = {plan.get("developerName"), detail.get("developerName"), detail.get("contextDefinitionId")}
     result["mapped_definition_gaps"] = sorted(
         label + (f" (it is {stored[i]})" if stored[i] else "")
-        for label, i in context_ids.items() if not stored[i] or stored[i] not in accepted)
+        for i, label in context_ids.items() if not stored[i] or stored[i] not in accepted)
     result["ok"] = result["ok"] and not result["mapped_definition_gaps"]
     return result
 
@@ -1303,7 +1345,6 @@ def not_stored(detail: Dict[str, Any], plan: Dict[str, Any], soql, translate_pla
     if not _payload._version0(detail):
         return ["the whole plan, because the read returned no version of the definition"]
     result = verify_plan(detail, {**plan, "mappingRules": rules, "contextMappingUpdates": None}, soql)
-    asked = {(r.get("mappingName"), r.get("contextNode"), r.get("contextAttribute")): r for r in rules}
     attributes = _payload.collect_context_indexes(detail)[1]
     no_source = {
         f"attribute {source[0]}.{source[1]}, which the rule for {r.get('contextNode')}.{r.get('contextAttribute')} "
@@ -1312,8 +1353,15 @@ def not_stored(detail: Dict[str, Any], plan: Dict[str, Any], soql, translate_pla
         for source in [(r.get("sourceContextNode"), r.get("sourceContextAttribute"))] if source not in attributes}
 
     # A rule that names no field, or a source attribute instead, asks nothing of a hidden binding.
-    hidden = [key for key in result["hidden"] if asked[key].get("sObject") and asked[key].get("sObjectField")]
-    no_field = _fields_the_org_lacks([asked[key] for key in hidden], soql)
+    hidden = [r for r in result["hidden"] if r.get("sObject") and r.get("sObjectField")]
+    no_field = _fields_the_org_lacks(hidden, soql)
+
+    def place(rule: Dict[str, Any]) -> str:
+        return f"{rule.get('contextNode')}.{rule.get('contextAttribute')} in {rule.get('mappingName')}"
+
+    def delete_command(rule: Dict[str, Any]) -> str:
+        return ("delete_context.py --delete-artifact attr-mapping "
+                f"'{rule.get('mappingName')}/{rule.get('contextNode')}.{rule.get('contextAttribute')}'")
 
     def source(rule: Dict[str, Any]) -> str:
         if (rule.get("mappingType") or "").upper() == "CONTEXT":
@@ -1332,18 +1380,14 @@ def not_stored(detail: Dict[str, Any], plan: Dict[str, Any], soql, translate_pla
         + [f"tag {name}" for name in result["missing_tags"]]
         + sorted(no_source)
         + [f"the mapping of {node}.{attribute} in {mapping}" for mapping, node, attribute in result["missing_rules"]]
-        + [f"the binding of {key[1]}.{key[2]} in {key[0]}, which is mapped but bound to nothing "
-           f"(the plan asks for {source(asked[key])}"
-           + ("; an apply leaves this row alone, so delete it first with delete_context.py --delete-artifact attr-mapping "
-              f"'{key[0]}/{key[1]}.{key[2]}'"
-              if (asked[key].get("mappingType") or "").upper() == "CONTEXT" else "") + ")" for key in result["unbound"]]
-        + [f"the second hop of {key[1]}.{key[2]} in {key[0]} (the plan asks for {source(asked[key])})"
-           for key in result["half_bound"]]
-        + [f"the field {' and '.join(no_field[i])}, which {key[1]}.{key[2]} in {key[0]} is mapped to"
+        + [f"the binding of {place(r)}, which is mapped but bound to nothing (the plan asks for {source(r)}"
+           + (f"; an apply leaves this row alone, so delete it first with {delete_command(r)}"
+              if (r.get("mappingType") or "").upper() == "CONTEXT" else "") + ")" for r in result["unbound"]]
+        + [f"the second hop of {place(r)} (the plan asks for {source(r)})" for r in result["half_bound"]]
+        + [f"the field {' and '.join(fields)}, which {place(r)} is mapped to"
            + (" (an apply does not replace a traversal: to correct the plan, delete the mapping first with "
-              f"delete_context.py --delete-artifact attr-mapping '{key[0]}/{key[1]}.{key[2]}')"
-              if asked[key].get("childSObjectField") else "")
-           for i, key in enumerate(hidden) if no_field[i]]
+              f"{delete_command(r)})" if r.get("childSObjectField") else "")
+           for r, fields in zip(hidden, no_field) if fields]
         + [f"the MappedContextDefinition of {label}" for label in result["mapped_definition_gaps"]
            if not label.endswith(")")]
     )
@@ -1383,7 +1427,7 @@ def _connect_rules(
     needs the node mapping to exist. So one whose node mapping does not exist yet goes in
     the write too, which creates the node mapping with the attribute mapped but not bound.
     """
-    existing = _index_node_mapping_ids(detail)
+    existing = _mapped_nodes(detail)
     return [
         r for r in sobject_rules
         if not r.get("childSObjectField")
@@ -1563,6 +1607,14 @@ def _match_traversal(
     if current.casefold() == first.casefold() and hop.get("contextAttrHydrationDetailId"):
         return "first_hop_only", hop["contextAttrHydrationDetailId"]
     return "different", f"it is bound to {current}, the rule asks for {wanted}"
+
+
+def _row_for_traversal(row_ids: List[str], existing_hydration: Dict[str, List[Dict[str, Any]]], *hops: str) -> Optional[str]:
+    """The one of ``row_ids`` to look at for a traversal: the row that has its ``hops``, or else its first hop, or else
+    another binding, or else the first row; None without rows."""
+    states = ["present", "first_hop_only", "different"]
+    return min(row_ids, default=None, key=lambda i: states.index(
+        _match_traversal(existing_hydration[i], *hops)[0]) if existing_hydration.get(i) else len(states))
 
 
 def _merge_existing_attribute_mappings(

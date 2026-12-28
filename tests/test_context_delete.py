@@ -507,6 +507,26 @@ def test_the_org_is_named_once():
             check(f"{name}: {label} is refused", code == 2 and words in err.getvalue(), err.getvalue()[-200:])
 
 
+def test_two_rows_with_one_name_are_told_apart_by_id():
+    catalog = [{**_art("attr-mapping", "M/N.A", i, path=f"/attr-mapping/{i}"), "object": o, "baseReference": b}
+               for i, o, b in (("11R1", "Quote", "Base/A"), ("11R2", "Cache", None))]
+    plan = _deleter(FakeTransport()).plan_target_deletion
+    try:
+        plan(catalog, kind="attr-mapping", name="M/N.A")
+        text = ""
+    except _delete.DeletePreflightError as exc:
+        text = str(exc)
+    check("a name that two rows have is refused, with their ids and objects", "M/N.A 11R1 for Quote (inherited), M/N.A 11R2 for Cache" in text, text)
+    detail = {"contextDefinitionVersionList": [{"contextMappings": [{"contextMappingId": "11j1", "name": "M", "contextNodeMappings": [
+        {"contextNodeMappingId": "11b1", "contextNodeName": "N", "sObjectName": "Quote", "attributeMappings": [
+            {"contextAttributeMappingId": "11R1", "contextAttributeName": "A"}]}]}]}]}
+    check("the catalog has the object of a node mapping and of its rows",
+          {a["kind"]: a.get("object") for a in _delete.build_artifact_catalog(detail, "11O1")} ==
+          {"mapping": None, "node-mapping": "Quote", "attr-mapping": "Quote"})
+    check("the id picks one", [a["id"] for a in plan(catalog, kind="attr-mapping", name="11R2")] == ["11R2"])
+    check("an id of another kind picks nothing", _delete._match_targets(catalog, "attribute", "11R2") == [])
+
+
 def test_no_script_reads_the_org_another_way():
     folder = os.path.dirname(os.path.dirname(os.path.abspath(delete_context.__file__)))
     names = {f"{sub}/{name}" for sub in ("definition", "instance") for name in os.listdir(os.path.join(folder, sub))

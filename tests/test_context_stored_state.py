@@ -860,7 +860,7 @@ class VerifyTest:
         platform.add_node_mapping("11jQuote", "11oItem", "QuoteLineItem", "11bSecond", {"Product": []})
         rule = {**field_rule("Product", "Product2Id"), "childSObject": "Product2", "childSObjectField": "Secret__c"}
         result = _payload.plan_verification(platform.detail(), plan(rule))
-        self.assertEqual(result["half_bound"], [("QuoteMap", "Item", "Product")])
+        self.assertEqual([r["contextAttribute"] for r in result["half_bound"]], ["Product"])
 
     def test_context_rules_of_one_node_mapping_may_name_its_object_or_not(self):
         for first, second in (({}, {"sObject": "quotelineitem"}), ({"sObject": "QuoteLineItem"}, {})):
@@ -1011,7 +1011,7 @@ class UnsafePayloadTest:
         # Some standard definitions map one node twice in one context mapping.
         for nm_id in ("11bItem", "11bSecond"):
             platform = FakePlatform()
-            platform.add_node_mapping("11jQuote", "11oItem", "Quote", "11bSecond", {})
+            platform.add_node_mapping("11jQuote", "11oItem", "QuoteLineItem", "11bSecond", {})
             entry = {**self.entry("Status"), "contextNodeMappingId": nm_id}
             with self.subTest(node_mapping=nm_id):
                 self.apply(platform, self.updates([entry]))
