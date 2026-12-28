@@ -75,6 +75,35 @@
       "source": "the optional collections bundle",
       "basis": "measured",
       "measured": "2026-12-27, 264, Enterprise scratch org"
+    },
+    "build-support": {
+      "title": "the decision table controller and its bulk refresh flow",
+      "look_for": [
+        {"apex_class": "RLM_DecisionTableManagerController", "from": "unpackaged/post_build_support"},
+        {"flow": "RLM_Refresh_Decision_Tables_Bulk", "from": "unpackaged/post_build_support"}
+      ],
+      "source": "the build-support bundle, which every build deploys",
+      "basis": "measured",
+      "measured": "2026-12-27, 264, Enterprise scratch org"
+    },
+    "rate-management-license": {
+      "title": "the Rate Management licenses",
+      "look_for": [
+        {"license": "RatingDesignTimePsl"},
+        {"license": "RatingRunTimePsl"}
+      ],
+      "source": "the org's licenses",
+      "basis": "measured",
+      "measured": "2026-12-27, 264, Enterprise scratch org"
+    },
+    "usage-management-license": {
+      "title": "the Usage Management license",
+      "look_for": [
+        {"license": "UsageRunTimePsl", "scratch_feature": "UsageManagement"}
+      ],
+      "source": "the org's licenses",
+      "basis": "measured",
+      "measured": "2026-12-27, 264, Enterprise scratch org"
     }
   }
 }
