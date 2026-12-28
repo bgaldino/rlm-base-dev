@@ -56,6 +56,11 @@ config, edit the per-scenario `count:` (or comment scenarios out) instead.
 | Prove an org can carry a quote to an applied payment (writes records) | `python -m scripts.txn_data_harness.cli quote-to-cash ...`, or `cci task run verify_quote_to_cash` |
 | Reverse a settled run's payment and credit applications (either level; writes records) | `python -m scripts.txn_data_harness.cli unapply ...` |
 | Apply an account's open payments and credits by the Billing Settings rules, then verify (writes records) | `python -m scripts.txn_data_harness.cli apply-rules ...` |
+| Credit a Posted invoice with a standalone credit memo, then verify (writes records) | `python -m scripts.txn_data_harness.cli credit-memo ...` |
+| Write off a Posted invoice's open balance, then verify (writes records) | `python -m scripts.txn_data_harness.cli write-off ...` |
+| Refund a payment's or a Posted credit memo's open balance without a payment gateway, then verify (writes records) | `python -m scripts.txn_data_harness.cli refund ...` |
+| Run an invoice scheduler now for one account's billing schedules, then verify the invoices (writes records; a scheduler can't be deleted) | `python -m scripts.txn_data_harness.cli invoice-run ...` |
+| Give a Posted invoice a Draft payment schedule and item, or report the one it has, then verify (writes records) | `python -m scripts.txn_data_harness.cli payment-schedule ...` |
 
 ## Standard Workflow
 
@@ -152,10 +157,9 @@ not produce. `scripts/build_quote_to_asset.py` builds that chain reproducibly
 (Opportunity → Quote via Place Sales Transaction → Order via `createOrdersFromQuote`
 → activation → asset), then verifies the usage buckets.
 
-Its module docstring is the live-verified reference for **which v67.0 endpoints are
-gone** (`/commerce/sales-transactions/actions/place`,
+Its module docstring is the live-verified reference for **which endpoints are gone** (`/commerce/sales-transactions/actions/place`,
 `/commerce/quotes/actions/create-order`,
-`/connect/revenue-management/orders/actions/activate` all return NOT_FOUND) and the
+`/connect/revenue-management/orders/actions/activate` all return NOT_FOUND, last measured at v68.0) and the
 billing-frequency rule for TermDefined lines
 ([billing-setup](../../billing-setup/SKILL.md) item 3). Use Place, as the script does:
 direct `QuoteLineItem` DML gives un-priced, inconsistent lines without the derived children

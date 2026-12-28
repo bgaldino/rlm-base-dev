@@ -293,7 +293,7 @@ private class RLM_FavoriteInvocableTest {
             System.assert(expected.getMessage().contains('valid quote Id'), expected.getMessage());
         }
         try {
-            RLM_FavoriteInvocable.executeValidatedFavoriteNow(account.Id, 1, 'Gold');
+            RLM_FavoriteInvocable.beginValidatedFavorite(account.Id, 1, 'Gold');
             System.assert(false, 'Expected an Account Id to be refused.');
         } catch (RLM_FavoriteService.FavoriteConfigurationException expected) {
             System.assert(expected.getMessage().contains('valid quote Id'), expected.getMessage());
@@ -1120,5 +1120,72 @@ private class RLM_FavoriteInvocableTest {
             insert new PermissionSetAssignment(AssigneeId = runner.Id, PermissionSetId = shipped[0].Id);
         }
         return runner;
+    }
+
+    // ---- begin / run with a token (the async service's two steps) ----
+
+    @IsTest
+    static void beginWritesTheRunningRowAndPlacesNothing() {
+        Fixture f = buildFixture('InvBegin', false);
+        StubGateway gateway = new StubGateway();
+        RLM_FavoriteInvocable.pstGateway = gateway;
+
+        String token = RLM_FavoriteInvocable.beginValidatedFavorite(f.quote.Id, 3, f.favorite);
+
+        System.assertEquals(0, gateway.calls);
+        RLM_Add_Products_Run__c row = runRow(f.quote.Id);
+        System.assertEquals('Running', row.RLM_Status__c);
+        System.assertEquals(token, row.RLM_Run_Token__c);
+    }
+
+    @IsTest
+    static void runWithTheTokenPlacesTheLinesAndSettlesTheRow() {
+        Fixture f = buildFixture('InvTokenRun', false);
+        StubGateway gateway = new StubGateway();
+        RLM_FavoriteInvocable.pstGateway = gateway;
+        String token = RLM_FavoriteInvocable.beginValidatedFavorite(f.quote.Id, 3, f.favorite);
+        // The service runs the second step in a later transaction, where nothing is checked yet.
+        RLM_FavoriteInvocable.checkedQuotes.clear();
+
+        RLM_FavoriteInvocable.runValidatedFavoriteWithToken(f.quote.Id, 3, f.favorite, token);
+
+        System.assertEquals(1, gateway.calls);
+        System.assertEquals(3, gateway.last.oneTimeIds.get(String.valueOf(f.pbe.Id)));
+        System.assertEquals('Completed', runRow(f.quote.Id).RLM_Status__c);
+    }
+
+    @IsTest
+    static void runWithAnotherRunsTokenLeavesTheRowAlone() {
+        Fixture f = buildFixture('InvTokenOther', false);
+        StubGateway gateway = new StubGateway();
+        RLM_FavoriteInvocable.pstGateway = gateway;
+        String token = RLM_FavoriteInvocable.beginValidatedFavorite(f.quote.Id, 3, f.favorite);
+
+        try {
+            RLM_FavoriteInvocable.runValidatedFavoriteWithToken(f.quote.Id, 3, f.favorite, token + '-other');
+            System.assert(false, 'Expected another run\'s token to be refused.');
+        } catch (RLM_FavoriteService.FavoriteConfigurationException expected) {
+            System.assert(expected.getMessage().contains('no longer current'), expected.getMessage());
+        }
+
+        System.assertEquals(0, gateway.calls, 'Nothing is placed for a token that is not the row\'s.');
+        RLM_Add_Products_Run__c row = runRow(f.quote.Id);
+        System.assertEquals('Running', row.RLM_Status__c);
+        System.assertEquals(token, row.RLM_Run_Token__c);
+    }
+
+    @IsTest
+    static void runWithTheTokenRefusesAQuoteTheUserCannotEdit() {
+        Fixture f = buildFixture('InvTokenNoAccess', false);
+        User reader = userWithoutQuoteAccess();
+        System.runAs(reader) {
+            try {
+                RLM_FavoriteInvocable.runValidatedFavoriteWithToken(f.quote.Id, 1, f.favorite, 'token');
+                System.assert(false, 'Expected a user without access to be refused.');
+            } catch (RLM_FavoriteService.FavoriteConfigurationException expected) {
+                System.assert(String.isNotBlank(expected.getMessage()));
+            }
+        }
+        System.assertEquals(0, runRows(f.quote.Id));
     }
 }

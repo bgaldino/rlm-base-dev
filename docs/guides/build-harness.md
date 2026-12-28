@@ -42,7 +42,7 @@ Each scenario includes:
 - `flag_overrides`
 - `notes`
 - `in_matrix` (optional, `true` when absent): `false` makes the scenario a [profile](#profiles), built only when named
-- `tested` (profiles): the date, commit and release of the last build that passed and was read back, or `null`. Filled in by hand
+- `tested` (profiles): the last build that passed and was read back, or `null`: its release, date and `commit` on `main`, or, for a build of a branch, its `branch_commit` and `pull_request`. Filled in by hand
 
 `flag_overrides` are merged with `project.custom` defaults in `cumulusci.yml`.
 The harness materializes each scenario into a scenario-scoped CCI project root with
@@ -283,6 +283,9 @@ TUI behavior:
   - command output and pass/fail status
   - completion banner on success/failure/cancel
   - `Stop Build` button while running that switches to `New Build` after completion
+- Leaving during a build (`Exit`, `Ctrl+Q`, a plain `kill` of the Python process, a closed terminal) stops the
+  running step first and waits up to 30 seconds for it to clean up. If the step had to be killed, the exit screen or the
+  terminal says so, and names the process and any data plan that still holds an access token
 - On run failure, attempts scratch delete only when the org was created in that same run
 
 ## `when:` evaluation semantics
@@ -331,7 +334,12 @@ none of the step's other settings. A top-level step that sets `options`, `ignore
 therefore refused before any org is created or contacted: `run` and `resume` exit with `20`, and the TUI shows
 a failed run with the same message. Put the step in a flow of its own that sets them, and run that flow from
 the top level, as `purge_recycle_bin` does. CumulusCI ignores `ignore_failure` on a flow step, so set that one
-on task steps only.
+on task steps only. The refusal goes by the key, not its value: `ignore_failure: false` or an empty `options:`
+is refused too.
+
+`run` reads the steps in `cumulusci.yml` and selects the scenarios before it creates the run folder, so after an
+error there you can fix it and start again with the same `--run-id`. A wrong value inside a scenario
+(`org_shape`, `days`, `flag_overrides`) is found later: if `.harness/runs/<run_id>/` exists, use a new id.
 
 On each successful step, it writes `checkpoint.json`:
 
@@ -343,12 +351,21 @@ On each successful step, it writes `checkpoint.json`:
 If a step fails, `failed_step` and failure metadata are written. `resume` continues from the failed step.
 If the harness itself is interrupted, `resume` continues from `failed_step` if the checkpoint has one,
 otherwise from the step after `last_successful_step`; a run interrupted during its first step has no
-checkpoint and cannot be resumed. On Ctrl-C the harness waits up to
-30 seconds for the running command to clean up. If the command is still running then, the harness sends
-it an interrupt of its own, waits up to 30 seconds more, and then kills it. An interrupt sent to the
-harness process alone (`kill -INT <pid>`) therefore also lets the command clean up, 30 seconds later.
-If the harness can no longer print, because its terminal or pipe closed, it interrupts the command after
-2 seconds.
+checkpoint and cannot be resumed.
+
+Ctrl-C, Ctrl-\, a plain `kill <pid>` of the harness and closing its terminal all stop it the same way. It sends one
+interrupt to the running command and everything the command started, and waits up to 30 seconds for the
+command to clean up. Then it kills whatever is left. Pressing Ctrl-C again does not cut the wait short.
+If the command had to be killed, or a data plan still holds an access token, the harness says so at the end, in
+the log too, and names the process and the files. Without that message the stop was clean.
+If much output still waited when the step had stopped, only the last 1,000 lines are reported, and the log says how many
+were left out. The Build Manager's window also leaves out lines while a step prints faster than it can show them. Its log
+files have those, unless `persistent_logging` is off.
+The harness itself ends only when the terminal takes its last lines, so resume a terminal paused with Ctrl-S.
+`kill -9` skips all of this: the command runs on alone, and a data load can leave the org's access token in a
+tracked file. A build started with `nohup` keeps running when the terminal closes. Commands run without
+access to the keyboard, so one that asks a question gets no answer. Ctrl-Z pauses the harness only, not the
+running command.
 
 Resume safety guard:
 

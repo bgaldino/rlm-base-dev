@@ -1,0 +1,6 @@
+feature: mfg_core
+feature_flag: mfg_core
+# Gives administrators the service contract layout with the list of entitlements. The platform's own layout has no such list.
+patches:
+  - type: add_layout_assignment
+    layout: "ServiceContract-RLM_MFG_Service_Contract_Layout"

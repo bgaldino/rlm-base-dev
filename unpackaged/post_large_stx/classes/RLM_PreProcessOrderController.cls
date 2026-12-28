@@ -16,12 +16,18 @@
 public with sharing class RLM_PreProcessOrderController {
 
     private static final Set<String> DONE_STATUSES = new Set<String>{ 'Completed' };
-    private static final Set<String> FAILED_STATUSES = new Set<String>{ 'Failed', 'Failure', 'Canceled', 'Cancelled' };
+    // A job that ended CompletedWithFailures did not do all its work: it is failed
+    // unless Validation completed (see isPreprocessFailed).
+    @TestVisible
+    private static final Set<String> FAILED_STATUSES = new Set<String>{
+        'CompletedWithFailures', 'Failed', 'Failure', 'Canceled', 'Cancelled'
+    };
     private static final String ACTIVATED_STATUS = 'Activated';
 
     // AsyncOperationTracker terminal statuses (the job is no longer running).
+    @TestVisible
     private static final Set<String> TRACKER_TERMINAL_STATUSES = new Set<String>{
-        'Completed', 'Failed', 'Failure', 'Canceled', 'Cancelled'
+        'Completed', 'CompletedWithFailures', 'Failed', 'Failure', 'Canceled', 'Cancelled'
     };
 
     // Order.CalculationStatus buckets. Used to classify a
@@ -329,9 +335,9 @@ public with sharing class RLM_PreProcessOrderController {
                 return errorJson('Order not found or not accessible.');
             }
             Order o = orders[0];
-            Boolean failed = trackerStatus != null && FAILED_STATUSES.contains(trackerStatus);
-            Boolean trackerDone = trackerStatus != null && DONE_STATUSES.contains(trackerStatus);
             Boolean validationComplete = isValidationComplete(o.PreprocessingStatus);
+            Boolean failed = isPreprocessFailed(trackerStatus, validationComplete);
+            Boolean trackerDone = trackerStatus != null && DONE_STATUSES.contains(trackerStatus);
             return JSON.serialize(new Map<String, Object>{
                 'success' => true,
                 'trackerStatus' => trackerStatus,
@@ -340,6 +346,9 @@ public with sharing class RLM_PreProcessOrderController {
                 'done' => trackerDone || validationComplete,
                 'failed' => failed,
                 'ready' => validationComplete,
+                // Validated, but a later step (billing, tax or usage-rate treatment) failed.
+                'laterStepFailed' => validationComplete && trackerStatus != null
+                    && FAILED_STATUSES.contains(trackerStatus),
                 'activated' => ACTIVATED_STATUS.equalsIgnoreCase(o.Status)
             });
         } catch (Exception e) {
@@ -361,6 +370,16 @@ public with sharing class RLM_PreProcessOrderController {
         } catch (Exception e) {
             return errorJson(e.getMessage());
         }
+    }
+
+    /**
+     * A failed tracker blocks activation only when Validation (bit 0) did not complete:
+     * a job that ends CompletedWithFailures after validating (a later step such as
+     * billing treatment failed) still leaves the order ready to activate.
+     */
+    @TestVisible
+    private static Boolean isPreprocessFailed(String trackerStatus, Boolean validationComplete) {
+        return !validationComplete && trackerStatus != null && FAILED_STATUSES.contains(trackerStatus);
     }
 
     /** Bit 0 (Validation) is the only bit activation unconditionally requires. */

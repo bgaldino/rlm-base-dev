@@ -59,7 +59,7 @@ End-to-end workflow for keeping `docs/erds/erd-data.json` aligned to canonical R
 | `scripts/erd/erd_schema.py`, `docs/erds/schema/*.json` | JSON Schemas for the shards, `_meta` and `relationships`; `erd_shards.py check` enforces them (field `type` vocabulary, flag spelling, relationship types) | none |
 | `scripts/erd/build_mermaid.py` | Generates the ten `docs/erds/*.mermaid` files from `erd-data.json`; `--check` fails on stale output | `docs/erds/*.mermaid` |
 | `tests/test_erd_field_gate.py` | Offline gate (pr_gate `erd_field_gate`): fields against the snapshot, schemas, Mermaid, viewer payload, each with a negative control | none |
-| `scripts/erd/erd_shards.py` | `docs/erds/data/` holds per-domain shards (objects plus a provenance stamp), `relationships.json` and `_meta.json`; `erd-data.json` is their composition and stays committed so `query_erd.py` and `build_erds.py` read it unchanged. `check` fails when they disagree, or a stamp key is missing. Every ERD writer (`--patch`, `--add-objects`, the cleanup scripts) calls its `save()`; after a hand edit run `split`. The Contracts extension stays a separate file: it has its own metadata, is merged at load time and is verified from its own snapshot | `docs/erds/data/*.json` |
+| `scripts/erd/erd_shards.py` | `docs/erds/data/` holds per-domain shards (objects plus a provenance stamp), `relationships.json` and `_meta.json`; `erd-data.json` is their composition and stays committed so `query_erd.py` and `build_erds.py` read it unchanged. `check` fails when they disagree, or when a stamp lacks a key or names another release or API version than `metadata`. Every ERD writer (`--patch`, `--add-objects`, the cleanup scripts) calls its `save()`; after a hand edit run `split`. The Contracts extension stays a separate file: it has its own metadata, is merged at load time and is verified from its own snapshot | `docs/erds/data/*.json` |
 | `scripts/erd/build_erds.py` | Regenerate interactive HTML from `erd-data.json` | `docs/erds/revenue-cloud-erd.html` |
 | `scripts/erd/orphan_batch_helper.py` | Batch workflow helper (prepare/apply/validate cycles) | Multiple |
 | `scripts/ai/query_erd.py` | Query ERD content (describe/relationships/domain/path/search) | Stdout |
@@ -89,7 +89,7 @@ count sweep. In order:
    only ONE snapshot per release.
 3. Run `diff_schemas.py` against the PREVIOUS release's committed snapshot, not a live old org. If the pair's report is
    committed, write to `/tmp`: `--report` overwrites its manual caveats.
-4. Change the ERD:
+4. Put the release in `metadata`, then change the ERD:
    - **4a. Additions:** `validate_erd_against_org.py --org <alias> --patch`. The ERD gains a new object only through
      `--add-objects` with `--add-domain`, never by hand, after you confirm the object in the live org. Scope is the
      owner's call: an object that belongs to an adjacent cloud is recorded in the diff report, not added.
@@ -100,7 +100,7 @@ count sweep. In order:
 5. List orphans with `cleanup_orphan_erd_fields.py --dry-run`. Unlike step 2 this wants COMPLEMENTARY shapes: add a
    differently shaped org of the same release, or treat the output strictly as candidates and confirm each by step
    4b's test or the platform's schema definitions.
-6. Rewrite the whole `metadata` block (4b's kept fields go in `note`), run `erd_shards.py split`, then `build_erds.py`.
+6. Finish `metadata` (4b's kept fields go in `note`), run `erd_shards.py split` and `check`, `scripts/ai/sync_skill_copies.py`, then `build_erds.py`.
 7. Re-run step 4a WITHOUT `--patch`. Done means: gaps 0, missing fields 0, missing relationships 0, and orphans reduced
    by exactly the fields you deleted (those 4b kept stay listed).
 
@@ -137,25 +137,8 @@ The release's platform definition is the canonical truth for what fields exist o
 
 ### C. Batch-process a long orphan list
 
-Use `scripts/erd/orphan_batch_helper.py` to iterate through orphan classification:
-
-```bash
-# Prepare next batch input (top 20 by orphan count); written under the system temp folder
-# unless --output-dir says otherwise.
-python scripts/erd/orphan_batch_helper.py prepare --batch 4 --size 20
-
-# Dispatch researcher with the input JSON, merge findings into
-# .agents/artifacts/topics/orphan-fields/orphan-field-ownership.json (in the private clone; without it,
-# keep the file elsewhere and pass --ownership-json <path> to apply), then:
-python scripts/erd/orphan_batch_helper.py apply --batch 4
-
-# Re-validate and produce the next orphan report. --orgs is REQUIRED, has no default,
-# and rejects a repeated alias: pass two distinct orgs on the target release with
-# complementary shapes. It used to default to a 260/262 pair, so this command silently
-# classified orphans against the wrong release.
-python scripts/erd/orphan_batch_helper.py validate --batch 4 \
-  --orgs rlm-base__264ent,rlm-base__264pde
-```
+`scripts/erd/orphan_batch_helper.py` takes a long list 20 objects at a time: prepare, apply, validate (two distinct,
+complementary orgs). The commands: [`orphan-pitfalls.md`](references/orphan-pitfalls.md#batch-process-a-long-orphan-list).
 
 ## The Three Orphan Classifications
 

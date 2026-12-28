@@ -33,7 +33,7 @@ Permanently purges the whole Recycle Bin, every object, without a preview, on sc
 
 ### `run_qb_extracts`
 
-Run the QB data extract tasks (org → CSV), except extract_qb_price_revision_data, which you run by itself. Use --org to specify source org.
+Run all QB data extract tasks (org → CSV). Use --org to specify source org.
 
 **Steps:**
 
@@ -51,6 +51,7 @@ Run the QB data extract tasks (org → CSV), except extract_qb_price_revision_da
 12. **task** `extract_qb_prm_data`  `when: project_config.project__custom__prm and project_config.project__custom__qb`
 13. **task** `extract_qb_approvals_data`  `when: project_config.project__custom__qb and project_config.project__custom__approvals`
 14. **task** `extract_qb_prm_pricing_data`  `when: project_config.project__custom__prm and project_config.project__custom__prm_pricing and project_config.project__custom__qb`
+15. **task** `extract_qb_price_revision_data`
 
 ---
 

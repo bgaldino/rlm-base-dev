@@ -145,7 +145,7 @@ jobs:
 
       # CumulusCI 4.10.1 and later read the scratch-org token with `sf org auth
       # show-access-token` when `sf org display` redacts it, so no step needs
-      # SF_TEMP_SHOW_SECRETS (see docs/guides/cci-sf-cli-token-workaround.md).
+      # SF_TEMP_SHOW_SECRETS (see docs/guides/dev-environment-setup.md).
       - name: Create scratch org
         run: |
           cci org scratch "$SCRATCH_CONFIG" "$ORG_ALIAS" --default

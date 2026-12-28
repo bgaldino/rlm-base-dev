@@ -508,7 +508,7 @@ def first_party_imports(suite):
 
     The third question in this family, and the one nothing asked. The rule above covers the suite
     *file*; the trigger-coverage rule covers the paths a suite *opens*. Neither reads its `import`
-    statements, so `tests/test_expression_set_schema.py` could import `tasks/expression_set_schema.py`
+    statements, so `tests/test_expression_set_schema.py` could import a module of `tasks/`
     while no check triggering on that module ran the tests for it — a change to the code was covered by
     a selection that excluded the suite exercising it. Editing the module selected `skill_manifest`,
     `stdlib_offline_suites` and `yaml_offline_suites`, none of which runs it.
@@ -573,7 +573,7 @@ check("a check triggers on the modules its own suites import, so a change to the
 check("that rule can see an uncovered import, rather than passing because the trigger lists happen "
       "to be complete today",
       first_party_imports("tests/test_expression_set_schema.py")
-      >= {"tasks/expression_set_schema.py"})
+      >= {"tasks/rlm_expression_set_connect.py"})
 check("that rule also sees a module beside the suite (`from _harness import Harness` is "
       "tests/_harness.py), so a harness change selects every check that runs a suite importing it",
       "tests/_harness.py" in first_party_imports("tests/test_manage_flows.py"),

@@ -101,10 +101,15 @@ cci task run manage_transaction_processing_types -o operation list
 
 The `unpackaged/post_constraints` bundle contains metadata that must deploy **after** the constraint fields exist. This includes:
 
-- `RLM_QuoteItemTrigger`, and its test class `RLM_QuoteItemTriggerTest` in `classes/`
+- `RLM_QuoteItemTrigger` and `RLM_OrderItemTrigger`: give each new amendment, renewal or cancellation line the asset's saved
+  `RLM_ConstraintEngineNodeStatus__c`, so the next solve keeps the customer's answers
+  ([what was measured](../../skills/asset-lifecycle-changes/references/amendments-and-attributes.md#order-output-and-saved-answers)). Help lists
+  both as a setup step. They share `RLM_ConstraintNodeStatusHandler`; the test classes are in `classes/`
 - `RLM_AssetActionSourceTrigger`, and its test class `RLM_AssetActionSourceTriggerTest`: fills a
   blank `RLM_ConstraintEngineNodeStatus__c` on each new asset action source from its order product
-  (directly, or through the order product detail), so the next amendment keeps the configurator's answers
+  (directly, or through the order product detail), so the next amendment keeps the configurator's answers.
+  On an org with the manufacturing licenses a test can't insert these rows, so no test covers this trigger there: check it by
+  activating an order, and expect a deploy that enforces trigger coverage to report it
 - `RLM_ConstraintEngineNodeStatus__c` fields on AssetActionSource, OrderItem, and QuoteLineItem
 - `RLM_Constraints.permissionset-meta.xml`
 - IndustriesConstraints and ProductDiscovery settings

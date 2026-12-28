@@ -816,8 +816,8 @@ def main(argv=None):
         fa, ra, fr = patch_erd(erd_data, diffs)
         fixed = patch_drift(erd_data, diffs)
         print(f"  Corrected {fixed} existing fields")
-        # Writes erd-data.json and the per-domain shards; only shards whose objects changed
-        # get a fresh provenance stamp.
+        # Writes erd-data.json and the per-domain shards; a shard whose objects changed, or whose
+        # stamp names another release than the metadata, gets a fresh provenance stamp.
         erd_shards.save(erd_data, erd_path, verified={
             "release": erd_data["metadata"].get("release", ""),
             "apiVersion": erd_data["metadata"].get("apiVersion", "")})

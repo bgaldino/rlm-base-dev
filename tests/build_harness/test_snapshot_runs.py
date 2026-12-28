@@ -118,6 +118,14 @@ def test_snapshot_flow_without_steps_is_refused() -> None:
         load_prepare_steps({"flows": {}}, SNAPSHOT_FLOW)
 
 
+@pytest.mark.parametrize("target", ["task", "flow"])
+@pytest.mark.parametrize("key, value", [("options", {"a": 1}), ("ignore_failure", True), ("ui_options", {"a": {}})])
+def test_snapshot_flow_refuses_a_step_setting_the_runners_would_drop(target, key, value) -> None:
+    steps = {1: {"task": "one"}, 2: {target: "two", key: value}}
+    with pytest.raises(ValueError, match=rf"prepare_snapshot_org step 2 \(two\) sets {key}\."):
+        load_prepare_steps({"flows": {SNAPSHOT_FLOW: {"steps": steps}}}, SNAPSHOT_FLOW)
+
+
 def _run_args(**overrides) -> argparse.Namespace:
     values = {
         "run_id": "run-snap",
