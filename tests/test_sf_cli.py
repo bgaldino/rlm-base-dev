@@ -294,7 +294,7 @@ def check_more_sites():
         printed("docgen_template_manage _sf_query", lambda: tman._sf_query("SELECT Id FROM X", "o"))
         printed("docgen_template_manage _sf_update", lambda: tman._sf_update("X", "a01", "A=1", "o"))
 
-        mcp_org = load(REPO / "scripts/mcp/mcp_org.py", "t_mcp_org")
+        mcp_org = load(REPO / "skills/mcp-integration/scripts/mcp_org.py", "t_mcp_org")
         raised("mcp_org _retrieve_consumer_key", lambda: mcp_org._retrieve_consumer_key("al"))
 
         ui = load(REPO / "scripts/ui_check/ui_check.py", "t_ui_check")

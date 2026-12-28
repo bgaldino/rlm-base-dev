@@ -2,9 +2,15 @@
 """write_connector_config.py — write a folder's .mcp.json so an agent opened there
 gets the org's MCP servers with no hand-wiring.
 
-    python3 scripts/mcp/write_connector_config.py <sf-alias>              # into $PWD
-    python3 scripts/mcp/write_connector_config.py <sf-alias> <dir> [dir…] # into each
-    python3 scripts/mcp/write_connector_config.py <sf-alias> --prime      # …and warm the cache
+    python3 "<skill_dir>/scripts/write_connector_config.py" --target-org <sf-alias>              # into $PWD
+    python3 "<skill_dir>/scripts/write_connector_config.py" --target-org <sf-alias> <dir> [dir…] # into each
+    python3 "<skill_dir>/scripts/write_connector_config.py" --target-org <sf-alias> --prime      # …and warm the cache
+
+Org access: reads.
+It writes the .mcp.json of each folder you name, and mcp_org.py's file in your home folder.
+
+Exit 0 when done, 1 when the org could not be read, a file was left unwritten or --prime failed, 2 for wrong options, no
+`sf` CLI or an org that nobody is signed in to.
 
 WHY A PROJECT-SCOPED FILE AT ALL
     A .mcp.json auto-loads for the directory the agent opens, so there is no scope or
@@ -37,16 +43,24 @@ ONE SERVER, NO PROXY
     .mcp.json is gitignored on purpose. With a secret in it, that matters more, not less.
     Never commit one.
 """
+import argparse
 import json
 import os
+import shlex
 import subprocess
 import sys
 import tempfile
+from pathlib import Path
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-REPO = os.path.dirname(os.path.dirname(HERE))
-PROXY = os.path.join(HERE, "mcp_multiplex_proxy.py")
-RESOLVER = os.path.join(HERE, "mcp_org.py")
+HERE = Path(__file__).resolve().parent
+sys.path[:0] = [str(HERE), str(HERE / "_shared")]
+_no_bytecode = sys.dont_write_bytecode
+sys.dont_write_bytecode = True  # a run leaves no __pycache__ in the skill's folder
+try:
+    import mcp_org  # noqa: E402
+finally:
+    sys.dont_write_bytecode = _no_bytecode
+PROXY = str(HERE / "mcp_multiplex_proxy.py")
 
 # One connector name, because the proxy is what fans several upstream servers into it.
 CONNECTOR_NAME = "revenue-cloud"
@@ -57,8 +71,6 @@ DIRECT_CALLBACK_PORT = 8080
 def resolve(alias):
     """Resolve in-process (not via `mcp_org.py json`): the secret is never printed, so it
     cannot be read from a subprocess's stdout -- ask mcp_org for it directly."""
-    sys.path.insert(0, HERE)
-    import mcp_org
     resolved = mcp_org.resolve(alias)
     resolved["consumer_secret"] = mcp_org.get_consumer_secret(alias)
     return resolved
@@ -114,8 +126,9 @@ def is_direct(resolved, env):
 
 def sign_in(resolved):
     """The two commands that sign in to this org from any shell."""
-    return (f'eval "$(python3 scripts/mcp/mcp_org.py env {resolved["alias"]})", then '
-            f'python3 scripts/mcp/mcp_auth.py login --instance {resolved["instance"]}')
+    resolver, auth = (shlex.quote(str(HERE / name)) for name in ("mcp_org.py", "mcp_auth.py"))
+    return (f'eval "$(python3 {resolver} env --target-org {shlex.quote(resolved["alias"])})", then '
+            f'python3 {auth} login --instance {resolved["instance"]}')
 
 
 def proxy_entry(instance, env):
@@ -187,24 +200,18 @@ def write_config(directory, entry):
     return path
 
 
-def display(path):
-    """Show a repo-relative path when inside the repo, else an absolute one."""
-    relative = os.path.relpath(path, REPO)
-    return relative if not relative.startswith("..") else path
-
-
 def main(argv):
-    args = [a for a in argv[1:] if not a.startswith("-")]
-    if "-h" in argv or "--help" in argv:
-        print(__doc__)
-        return 0
-    if not args or not args[0].strip():
-        print("name the org: write_connector_config.py <sf-alias> [folder ...]", file=sys.stderr)
-        return 2
+    parser = argparse.ArgumentParser(prog="write_connector_config.py", description=__doc__, allow_abbrev=False,
+                                     formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--target-org", metavar="ALIAS", required=True, action=mcp_org.OneOrg,
+                        help="the org: an sf CLI alias or username")
+    parser.add_argument("folders", nargs="*", metavar="folder", help="where to write .mcp.json (default: the current folder)")
+    parser.add_argument("--prime", action="store_true", help="fetch each server's tool list into the proxy's cache too")
+    args = parser.parse_args(argv[1:])
 
-    alias = args[0]
+    alias = args.target_org
     print(f"org: {alias}", file=sys.stderr)
-    directories = args[1:] or [os.getcwd()]
+    directories = args.folders or [os.getcwd()]
 
     resolved = resolve(alias)
     env = build_env(resolved)
@@ -233,11 +240,11 @@ def main(argv):
     written = []
     for directory in directories:   # one line each, at once: a later folder may stop the run
         written.append(write_config(directory, entry))
-        print(f"  wrote {display(written[-1])}")
+        print(f"  wrote {written[-1]}")
 
-    if "--prime" in argv and direct:
+    if args.prime and direct:
         print("  --prime skipped: it warms the proxy's cache, and there is no proxy here.")
-    elif "--prime" in argv:
+    elif args.prime:
         print("  priming tool-list cache…")
         proxy_env = dict(os.environ, **env)
         if "SF_CSEC" not in env:
@@ -254,7 +261,7 @@ def main(argv):
 
     print(
         f"""
-  Next: QUIT the agent and REOPEN it on {display(written[0])[:-len('/.mcp.json')] or '.'}
+  Next: QUIT the agent and REOPEN it on {os.path.dirname(written[0])}
   Connectors do not hot-reload, and a folder without a .mcp.json loads none at all."""
     )
     return 0

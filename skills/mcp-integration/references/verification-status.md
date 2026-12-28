@@ -77,7 +77,7 @@ gateway answers 500, the clone class does not compile, or a scratch org comes up
   beside it. `-o operation list` labels the old record "pre-264 name; superseded by
   revenue_revenue_cloud". [Repo: tasks/rlm_mcp.py]
 - [Open: gateway path of revenue-cloud on 264. Client tooling keeps `industries/revenue-cloud`
-  (`HOSTED_SERVER` in `scripts/mcp/mcp_org.py`), verified only 2026-10-17 with no release
+  (`HOSTED_SERVER` in `mcp_org.py`), verified only 2026-10-17 with no release
   named; if the path follows the registered domain it is `revenue/revenue-cloud`. Settle on a
   264 org with the pilot permission: activate `revenue_revenue_cloud`, then call
   `https://api.salesforce.com/platform/mcp/v1/d/<My Domain prefix>/revenue/revenue-cloud` and

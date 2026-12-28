@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Offline security invariants for scripts/mcp/ (no org, no network, no real secrets).
+Offline security invariants for the scripts of the mcp-integration skill (no org, no network, no real secrets).
 
     python tests/test_mcp_scripts_security.py
 
@@ -21,13 +21,14 @@ import contextlib
 import importlib
 import json
 import os
+import shlex
 import stat
 import sys
 import tempfile
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
-MCP = REPO / "scripts" / "mcp"
+MCP = REPO / "skills" / "mcp-integration" / "scripts"
 sys.path.insert(0, str(MCP))
 
 SECRET = "SUPERSECRET-consumer-value-123"
@@ -101,9 +102,9 @@ def test_mcp_org(tmp):
         rv, _, _ = capture(ro._user_id, "al")
         ro._sf_json = real_sf
         check("an unreadable user id fails the resolve", isinstance(rv, str) and "user id" in rv, str(rv))
-        _, out, _ = capture(ro.main, ["mcp_org.py", "env", "al"])
+        _, out, _ = capture(ro.main, ["mcp_org.py", "env", "--target-org", "al"])
         check("env exports SF_USER_ID", "export SF_USER_ID='005U'" in out, out)
-        printed = "".join("".join(capture(ro.main, ["mcp_org.py", c, "al"])[1:]) for c in ("json", "show", "env"))
+        printed = "".join("".join(capture(ro.main, ["mcp_org.py", c, "--target-org", "al"])[1:]) for c in ("json", "show", "env"))
         check("the CLI's access token is never printed or saved",
               "CLI-TOKEN" not in printed + Path(prof).read_text())
         # The alias re-pointed at another user of the same org: a new lookup and a new key.
@@ -137,16 +138,16 @@ def test_mcp_org(tmp):
         check("resolve() result carries no secret", SECRET not in json.dumps(r) and "consumer_secret" not in r)
         check("no temp files left behind", [f for f in os.listdir(tmp) if f.startswith(".tmp-")] == [])
         for cmd in ("json", "show", "env"):
-            _, out, err = capture(ro.main, ["mcp_org.py", cmd, "al"])
+            _, out, err = capture(ro.main, ["mcp_org.py", cmd, "--target-org", "al"])
             check(f"mcp_org {cmd} does not print the secret (env var set)", SECRET not in out + err)
         os.environ.pop("SF_CSEC")
-        _, out, err = capture(ro.main, ["mcp_org.py", "env", "al"])
+        _, out, err = capture(ro.main, ["mcp_org.py", "env", "--target-org", "al"])
         check("env WITHOUT SF_AUTH_MODE=client_credentials emits no jq secret line and unsets SF_CSEC",
               SECRET not in out + err and "jq -r" not in out and "unset SF_CSEC" in out, out)
         check("env does not pin the server list (RLM_MCP_CUSTOM_SERVER stays effective)",
               "SF_MCP_SERVERS" not in out, out)
         os.environ["SF_AUTH_MODE"] = "client_credentials"
-        _, out, err = capture(ro.main, ["mcp_org.py", "env", "al"])
+        _, out, err = capture(ro.main, ["mcp_org.py", "env", "--target-org", "al"])
         check("env (secret only in profile, client_credentials opted in) emits jq read, not the value",
               SECRET not in out + err and "jq -r" in out and "client_credentials" in out)
         os.environ.pop("SF_AUTH_MODE")
@@ -161,10 +162,10 @@ def test_mcp_org(tmp):
         os.environ.pop("SF_CSEC")
         # Overrides left over from another org's eval are unset on a switch, not inherited.
         os.environ.update(SF_MCP_SERVERS="x/y", SF_MCP_BASE="https://gw.invalid/a")
-        _, out, _ = capture(ro.main, ["mcp_org.py", "env", "al"])
+        _, out, _ = capture(ro.main, ["mcp_org.py", "env", "--target-org", "al"])
         check("env for the same org keeps its server and base overrides", "unset SF_MCP" not in out, out)
         os.environ["RLM_MCP_SETTINGS_FOR"] = "https://other.example.com"
-        _, out, _ = capture(ro.main, ["mcp_org.py", "env", "al"])
+        _, out, _ = capture(ro.main, ["mcp_org.py", "env", "--target-org", "al"])
         check("env switching orgs unsets the other org's SF_MCP_SERVERS and SF_MCP_BASE",
               "unset SF_MCP_SERVERS SF_MCP_BASE" in out, out)
         os.environ.pop("RLM_MCP_SETTINGS_FOR"); os.environ.pop("SF_MCP_SERVERS"); os.environ.pop("SF_MCP_BASE")
@@ -375,7 +376,7 @@ def test_write_connector_config(tmp):
     wc.resolve, out = (lambda alias: resolved), io.StringIO()
     with contextlib.redirect_stdout(out), contextlib.redirect_stderr(io.StringIO()):
         try:
-            wc.main(["x", "al", empty, d])
+            wc.main(["x", "--target-org", "al", empty, d])
         except SystemExit:
             pass
     check("a run that stops at the second folder has said that it wrote the first", "wrote " in out.getvalue()
@@ -388,7 +389,7 @@ def test_write_connector_config(tmp):
     real_run = wc.subprocess.run
     wc.subprocess.run = lambda *a, **k: ran.append(a)
     try:
-        rv, out, _ = capture(wc.main, ["x", "al", d, "--prime"])
+        rv, out, _ = capture(wc.main, ["x", "--target-org", "al", d, "--prime"])
     finally:
         wc.subprocess.run = real_run
     check("direct main: writes, skips --prime, never runs the proxy",
@@ -397,12 +398,13 @@ def test_write_connector_config(tmp):
     wc.resolve = lambda alias: both
     wc.subprocess.run = lambda *a, **k: ran.append(a[0]) or type("Done", (), {"returncode": 1})
     try:
-        rv, out, _ = capture(wc.main, ["x", "al", d, "--prime"])
+        rv, out, _ = capture(wc.main, ["x", "--target-org", "al", d, "--prime"])
     finally:
         wc.subprocess.run = real_run
     check("--prime names the org to the proxy, and the advice after a failure names it too",
           rv == 1 and ran == [[sys.executable, wc.PROXY, "--prime", "--instance", both["instance"]]]
-          and out.count(f"mcp_org.py env al)\", then python3 scripts/mcp/mcp_auth.py login --instance {both['instance']}") == 2, f"{rv} {ran} {out!r}")
+          and out.count(f"python3 {shlex.quote(str(MCP / 'mcp_org.py'))} env --target-org al)\", then python3 "
+                        f"{shlex.quote(str(MCP / 'mcp_auth.py'))} login --instance {both['instance']}") == 2, f"{rv} {ran} {out!r}")
 
 
 def test_mcp_auth(tmp):

@@ -1,8 +1,14 @@
 #!/usr/bin/env python3
 """mcp_org.py — resolve a target org for the MCP client tooling from its sf CLI alias.
 
-The alias is given on every run. No environment variable stands in for it: one set earlier
-in the shell would pick the org without a word.
+The alias is given on every run, as --target-org. No environment variable stands in for it: one set
+earlier in the shell would pick the org without a word.
+
+Org access: reads.
+It keeps what it resolved in ~/.rlm_mcp_orgs.json (RLM_MCP_PROFILES), readable by you alone.
+
+Exit 0 when done, 1 when the org could not be read or the file not be written, 2 for wrong options, no `sf` CLI or an
+org that nobody is signed in to.
 
 WHAT IT RESOLVES (and why no secret is needed)
     instance URL  <- `sf org display --target-org <alias>`  (authoritative, always current)
@@ -21,18 +27,26 @@ this script drops settings left from another one, and the other two, which take 
 --instance, refuse to use them (see _env_is_for).
 
 USAGE
-    python3 mcp_org.py env  <alias>     # shell exports:  eval "$(mcp_org.py env <sf-alias>)"
-                                         # (never prints a consumer secret; needs `jq` if the
-                                         #  secret lives only in the profile file)
-    python3 mcp_org.py show <alias>     # human-readable, key fingerprinted not printed
-    python3 mcp_org.py json <alias>     # machine-readable
-    python3 mcp_org.py list             # every alias with a cached profile
+    # shell exports (never a consumer secret; needs `jq` if the secret lives only in the profile file)
+    eval "$(python3 "<skill_dir>/scripts/mcp_org.py" env --target-org <sf-alias>)"
+    # human-readable, key fingerprinted not printed
+    python3 "<skill_dir>/scripts/mcp_org.py" show --target-org <sf-alias>
+    python3 "<skill_dir>/scripts/mcp_org.py" json --target-org <sf-alias>      # machine-readable
+    python3 "<skill_dir>/scripts/mcp_org.py" refresh --target-org <sf-alias>   # read the consumer key from the org again
+    python3 "<skill_dir>/scripts/mcp_org.py" list                              # every alias with a cached profile
 """
-import contextlib, hashlib, json, os, re, shlex, subprocess, sys, tempfile, urllib.parse, zipfile
+import argparse, contextlib, hashlib, json, os, re, shlex, subprocess, sys, tempfile, urllib.parse, zipfile
+from pathlib import Path
 
-REPO_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # scripts/: sf_errors
-from sf_errors import sf_error_or_shape  # noqa: E402
+HERE = Path(__file__).resolve().parent
+sys.path[:0] = [str(HERE), str(HERE / "_shared")]
+_no_bytecode = sys.dont_write_bytecode
+sys.dont_write_bytecode = True  # a run leaves no __pycache__ in the skill's folder
+try:
+    from sf_errors import sf_error_or_shape  # noqa: E402
+finally:
+    sys.dont_write_bytecode = _no_bytecode
+REPO_ROOT = str(Path(__file__).resolve().parents[3])   # of the clone; a relative path in a setting counts from here
 try:
     import fcntl                      # POSIX only; the lock degrades to a no-op elsewhere
 except ImportError:
@@ -143,8 +157,16 @@ def _auth_mode():
     return os.environ.get("SF_AUTH_MODE", "").strip().lower().replace("-", "_")
 
 
+def _stop(message):
+    print(message, file=sys.stderr)
+    raise SystemExit(2)
+
+
 def _sf_json(args):
-    out = subprocess.run(args, capture_output=True, text=True).stdout
+    try:
+        out = subprocess.run(args, capture_output=True, text=True).stdout
+    except FileNotFoundError:
+        _stop("FATAL: the sf CLI is not installed, or not on the PATH")
     i = out.find("{")                      # CLI warnings prepend non-JSON noise
     if i < 0:
         raise SystemExit(f"FATAL: no JSON from: {' '.join(args)}")
@@ -269,10 +291,10 @@ def _user_id(alias):
 
 def resolve(alias, refresh=False):
     if not (alias or "").strip():
-        raise SystemExit("FATAL: name the org: an sf CLI alias")
+        _stop("FATAL: name the org: an sf CLI alias")
     d = _sf_json(["sf", "org", "display", "--target-org", alias, "--json"])
     if d.get("status") != 0:
-        raise SystemExit(f"FATAL: '{alias}' is not an authenticated sf alias")
+        _stop(f"FATAL: '{alias}' is not an authenticated sf alias")
     res = d["result"]
     instance = res["instanceUrl"].rstrip("/")
 
@@ -366,19 +388,35 @@ def _fp(s):
     return hashlib.sha256(s.encode()).hexdigest()[:12]
 
 
+class OneOrg(argparse.Action):
+    """An org, given once and not blank."""
+
+    def __call__(self, parser, namespace, value, option_string=None):
+        name, mark = max(self.option_strings, key=len), f"_{self.dest}_given"
+        if hasattr(namespace, mark):
+            parser.error(f"{name} is given more than once; give it once")
+        if not (value or "").strip():
+            parser.error(f"{name} is blank, as an unset shell variable gives; name an org")
+        setattr(namespace, mark, True)
+        setattr(namespace, self.dest, value)
+
+
 def main(argv):
-    cmd = argv[1] if len(argv) > 1 else "show"
-    alias = argv[2] if len(argv) > 2 else None
+    parser = argparse.ArgumentParser(prog="mcp_org.py", description=__doc__, allow_abbrev=False,
+                                     formatter_class=argparse.RawDescriptionHelpFormatter)
+    commands = parser.add_subparsers(dest="command", required=True)
+    for name, what in (("show", "print what was resolved"), ("env", "print it as shell exports"),
+                       ("json", "print it as JSON"), ("refresh", "read the consumer key from the org again, then show")):
+        sub = commands.add_parser(name, help=what, allow_abbrev=False)
+        sub.add_argument("--target-org", metavar="ALIAS", required=True, action=OneOrg, help="the org: an sf CLI alias or username")
+    commands.add_parser("list", help="print every alias with a cached profile", allow_abbrev=False)
+    args = parser.parse_args(argv[1:])
+    cmd = args.command
     if cmd == "list":
         for a, p in sorted(_load_profiles().items()):
             print(f"  {a:20s} {p.get('instance','')}  key:{_fp(p.get('consumer_key',''))}")
         return 0
-    if cmd not in ("show", "env", "json", "refresh"):
-        print("usage: mcp_org.py show|env|json|refresh <sf-alias>, or mcp_org.py list", file=sys.stderr)
-        return 2
-    if not (alias or "").strip():
-        print(f"name the org: mcp_org.py {cmd} <sf-alias>", file=sys.stderr)
-        return 2
+    alias = args.target_org
     print(f"org: {alias}", file=sys.stderr)   # stdout is for the exports of `env` and the JSON
     r = resolve(alias, refresh=(cmd == "refresh"))
     if cmd == "json":
