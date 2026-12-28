@@ -673,24 +673,24 @@ def check_settlement_stage(
 
 def _load_file(path: str) -> dict:
     if not os.path.exists(path):
-        raise ConfigError(f"config file not found: {path}")
+        raise ConfigUnusable(f"config file not found: {path}")
     with open(path) as f:
         text = f.read()
     # JSON is a YAML subset; PyYAML parses both, but only import it when needed.
     try:
         import yaml
     except ImportError as exc:  # pragma: no cover - yaml is a hard dep in practice
-        raise ConfigError(
+        raise ConfigUnusable(
             "PyYAML is required to read --config files (pip install pyyaml)"
         ) from exc
     try:
         data = yaml.safe_load(text)
     except yaml.YAMLError as exc:
-        raise ConfigError(f"could not parse config {path}: {exc}") from exc
+        raise ConfigUnusable(f"could not parse config {path}: {exc}") from exc
     if data is None:
         return {}
     if not isinstance(data, dict):
-        raise ConfigError(f"config {path} must be a mapping at the top level")
+        raise ConfigUnusable(f"config {path} must be a mapping at the top level")
     return data
 
 

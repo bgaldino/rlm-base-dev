@@ -9,11 +9,11 @@ call nothing. prune deletes run files, and only with --confirm.
 
 Exit codes:
   0  done
-  1  a scenario, a step or a check failed, a run file could not be saved, or step or rate refused the work or
-     had a request to the org fail
+  1  a scenario, a step or a check failed, run or step could not save a run file, or step or rate refused the
+     work or had a request to the org fail
   2  bad options, no sf CLI, no sign-in to the org, a missing Python package, a run file that cannot be read,
-     or verify, unapply or a command for one account, invoice, payment or credit memo refused the work or had
-     a request to the org fail (an expired session)
+     or verify, unapply or a command for one account, invoice, payment or credit memo refused the work or got
+     no answer to its first request to the org (an expired session)
   3  run, plan, quote-to-cash: the org lacks an account, a product or a setting that the run needs, or did not
      answer the reads for them (an expired session)
   4  run, plan, quote-to-cash: a config that cannot be used, or no folder for the run files
@@ -646,6 +646,13 @@ def _error_message(exc: Exception) -> str:
     return f"unexpected {type(exc).__name__}: {exc}"
 
 
+def _say_unsaved(exc: Exception) -> None:
+    """After a run that a file error stopped: its records may be in the org and in no run file."""
+    if isinstance(exc, OSError) and not isinstance(exc, _REQUEST_ERRORS) and exc.filename != "sf":
+        print("If that was a run file being saved, the org may hold records that no run file names.",
+              file=sys.stderr)
+
+
 QUOTE_TO_CASH_CONFIG = (
     Path(__file__).resolve().parent / "scenarios" / "sales_txn_quote" / "20-quote-to-cash.yaml"
 )
@@ -684,6 +691,7 @@ def _cmd_quote_to_cash(args: argparse.Namespace) -> int:
         code = generate.main(run, on_batch=lambda result, manifests: batch.extend(manifests))
     except Exception as exc:  # noqa: BLE001 - exit 1 means short or failed, never an error
         print(f"ERROR: quote-to-cash run: {_error_message(exc)}", file=sys.stderr)
+        _say_unsaved(exc)
         return 2
     if not batch:
         print(f"ERROR: quote-to-cash: the run did not start (exit {code})", file=sys.stderr)
@@ -1886,8 +1894,7 @@ def main(argv: Optional[list[str]] = None) -> int:
         if exc.filename == "sf":
             return 2
         if args.command == "run":
-            print("A run file may not have been saved: the org may hold records that no run file "
-                  "names.", file=sys.stderr)
+            _say_unsaved(exc)
         return 1
 
 

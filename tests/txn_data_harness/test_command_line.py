@@ -255,11 +255,12 @@ def test_step_sends_nothing_when_its_config_cannot_be_used(monkeypatch, tmp_path
     monkeypatch.setattr(cli, "discover", lambda *a, **k: object())
     monkeypatch.setattr(cli, "execute_step", lambda *a: pytest.fail("a step was sent"))
     config = tmp_path / "config.yaml"
-    config.write_text("scenarios: [{kind: [x]}]")
-    for bad in (tmp_path, config):
+    for content, reason in (("scenarios: [{kind: [x]}]", "the config cannot be used"), ("[1]", "must be a mapping"),
+                            ("scenarios: [", "could not parse config"), (None, "config file not found")):
+        config.write_text(content) if content else config.unlink()
         assert cli.main(["step", "--target-org", "x", "--manifest", str(file),
-                         "--to-stage", stage, "--config", str(bad)]) == 1
-        assert "ERROR: the config cannot be used" in capsys.readouterr().err
+                         "--to-stage", stage, "--config", str(config)]) == 1
+        assert reason in capsys.readouterr().err
 
 
 @pytest.mark.parametrize("code", [errno.EACCES, errno.ENOSPC])
@@ -280,8 +281,9 @@ def test_a_run_file_that_cannot_be_saved_is_failed_work(monkeypatch, tmp_path, c
     assert "the org may hold records that it does not name" in capsys.readouterr().err
     monkeypatch.setattr(cli.generate, "main", full)
     monkeypatch.setattr(cli, "manifest_dir_problem", lambda create: None)
-    assert cli.main(["run", "--target-org", "x"]) == 1
-    assert "the org may hold records that no run file names" in capsys.readouterr().err
+    for command, ends in (("run", 1), ("quote-to-cash", 2)):
+        assert cli.main([command, "--target-org", "x"]) == ends
+        assert "the org may hold records that no run file names" in capsys.readouterr().err
 
 
 def test_unapply_refuses_a_settlement_it_cannot_read(start, tmp_path) -> None:
