@@ -890,7 +890,7 @@ def plan_verification(detail: Dict[str, Any], plan: Dict[str, Any]) -> Dict[str,
 
     matched_rules = []
     context_gaps = []
-    bound, unbound, half_bound = set(), [], []
+    bound, unbound, half_bound, whole = set(), [], [], set()
     hidden_bindings = []
     binding_mismatches = []
     for mapping in version0.get("contextMappings", []):
@@ -960,6 +960,8 @@ def plan_verification(detail: Dict[str, Any], plan: Dict[str, Any]) -> Dict[str,
                         asked_hops = [hop.casefold() for hop in _expected_hydration_hops(rule)]
                         if len(asked_hops) == 2 and [hop.casefold() for hop in actual_hops] == asked_hops[:1]:
                             half_bound.append(key)
+                        else:
+                            whole.add(key)
                         if _binding_mismatch(rule, sobject, actual_hops):
                             binding_mismatches.append({
                                 "mapping": mapping_name,
@@ -1130,7 +1132,7 @@ def plan_verification(detail: Dict[str, Any], plan: Dict[str, Any]) -> Dict[str,
     result["hydration_gaps"] = hydration_gaps
     # One mapping can have two node mappings for one node; a binding on either answers the rule.
     result["unbound"] = [key for key in unbound if key not in bound]
-    result["half_bound"] = half_bound
+    result["half_bound"] = [key for key in half_bound if key not in whole]
     result["hidden_bindings"] = hidden_bindings
     result["binding_mismatches"] = binding_mismatches
     result["missing_nodes"] = missing_nodes

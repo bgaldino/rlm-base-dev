@@ -209,7 +209,8 @@ Usually nothing has to be undone: correct the cause and apply the plan again, wh
 |--------------|----------------|
 | `POST connect/context-definitions` | The run created the definition: `delete_context.py --delete-definition` takes it away with all that is in it |
 | `POST` of nodes, attributes, tags or context mappings | `delete_context.py --delete-artifact` for each one that the plan names and that was not there before |
-| `PATCH` or `POST` of `context-node-mappings`, `ContextAttributeMapping` or `ContextAttrHydrationDetail` | A binding that was replaced comes back by applying a rule with the old field, which only an export or a snapshot from before the run shows |
+| `PATCH` or `POST` of `context-node-mappings`, `ContextAttributeMapping` or `ContextAttrHydrationDetail` | An attribute that was not mapped before: `delete_context.py --delete-artifact attr-mapping`, or `node-mapping` for a node that was not. A binding that was replaced: apply a rule with the old field, which only an export or a snapshot from before the run shows. If the old binding was a traversal, delete the attribute mapping first, because an apply does not put a traversal in the place of another binding |
+| `PATCH sobjects/ContextNodeMapping` | It set `MappedContextDefinition` on a node mapping that had none. Deleting that node mapping takes it away; no script here empties the value |
 | `PATCH` of `ContextAttribute` or of the default mapping | `mutate_context.py --set-transient` or `--set-default-mapping` with the old value |
 
 Then activate the definition if the run had deactivated it, and compare it with the state before the run (`diff_context.py`).

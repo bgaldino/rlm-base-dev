@@ -430,6 +430,23 @@ class InactiveTest:
             self.assertNotIn(self.NOTE, log)
             self.assertTrue(org.active)
 
+    def test_a_deactivation_that_ends_in_a_server_error_may_have_gone_through(self):
+        org = self.existing()
+        write = org.write
+        org.write = lambda method, path, body: (
+            (500, [{"errorCode": "UNKNOWN_EXCEPTION", "message": "x"}]) if body.get("isActive") == "false"
+            else write(method, path, body))
+        log, error = self.apply(org, MORE)
+        self.assertIsNotNone(error)
+        self.assertEqual(log.count(self.NOTE), 1)
+        self.assertNotIn("Already written", log)
+
+    def test_a_deactivation_is_not_in_the_list_of_writes(self):
+        org = self.existing(fail_at=1)
+        log, error = self.apply(org, MORE)
+        self.assertIsNotNone(error)
+        self.assertNotIn("Already written", log)
+
     def test_a_deactivation_without_an_answer_may_have_gone_through(self):
         org = self.existing(fail_at=0, how="lost")
         log, error = self.apply(org, MORE)

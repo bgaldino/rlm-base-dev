@@ -29,6 +29,7 @@ from context_service._apply import (  # noqa: E402  (after the path bootstrap ab
     _connect_rules,
     _existing_node_mapping_children,
     _existing_sobject_hydration,
+    _index_node_mapping_ids,
     _match_traversal,
     _merge_existing_attribute_mappings,
     _node_mapping_ids,
@@ -977,24 +978,7 @@ class ManageContextDefinition(SFDXBaseTask, BaseSalesforceTask):
           parent: source SObject + relationship field (e.g. Quote.Account)
           child:  target SObject + field, linked via ParentHydrationDetailId (e.g. Account.Name)
         """
-        # Build indexes needed to create ContextAttributeMapping records.
-        versions = detail.get("contextDefinitionVersionList", []) if isinstance(detail, dict) else []
-        mappings = versions[0].get("contextMappings", []) if versions else []
-
-        # node_mapping_id_index: (mapping_name, node_name) → contextNodeMappingId
-        node_mapping_id_index: Dict[tuple, str] = {}
-        for mapping in mappings or []:
-            if not isinstance(mapping, dict):
-                continue
-            m_name = mapping.get("name") or mapping.get("title")
-            for node_map in mapping.get("contextNodeMappings", []) or []:
-                if not isinstance(node_map, dict):
-                    continue
-                n_name = node_map.get("contextNodeName")
-                n_map_id = node_map.get("contextNodeMappingId")
-                if m_name and n_name and n_map_id:
-                    node_mapping_id_index[(m_name, n_name)] = n_map_id
-
+        node_mapping_id_index = _index_node_mapping_ids(detail)
         _, attr_index = self._collect_context_indexes(detail, {})
         rule_ids = {node_mapping_id_index.get((r.get("mappingName"), r.get("contextNode"))) for r in rules}
         existing_hydration = _existing_sobject_hydration(

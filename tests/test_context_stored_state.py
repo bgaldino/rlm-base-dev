@@ -829,6 +829,31 @@ class VerifyTest:
                 self.apply(FakePlatform(hidden={"Family"}), plan(
                     {**field_rule("Status", first), "childSObject": "Product2", "childSObjectField": "Family"}))
 
+    def test_a_rule_that_names_no_field_asks_nothing_of_a_hidden_binding(self):
+        no_field = {k: v for k, v in field_rule("Total", "").items() if k != "sObjectField"}
+        for rule in (no_field, context_rule("Item", "Total", "Asset", "AssetStatus", mapping="QuoteMap")):
+            with self.subTest(rule=rule):
+                self.apply(FakePlatform(hidden={"TotalPrice"}), plan(rule))
+
+    def test_with_two_node_mappings_for_a_node_a_traversal_is_stored_on_the_first(self):
+        rule = {**field_rule("Status", "Product2Id"), "childSObject": "Product2", "childSObjectField": "Family"}
+        hops = [("QuoteLineItem", "Product2Id"), ("Product2", "Family")]
+        for hidden in (set(), {"Family"}, {"Product2Id"}):
+            with self.subTest(hidden=hidden):
+                platform = FakePlatform(hidden=hidden)
+                platform.add_node_mapping("11jQuote", "11oItem", "QuoteLineItem", "11bSecond", {})
+                self.apply(platform, plan(rule))
+                self.assertEqual(platform.binding("11bItem", "Status"), hops)
+                self.assertEqual(platform.node_mappings["11bSecond"]["rows"], {})
+
+    def test_a_second_node_mapping_with_half_the_traversal_does_not_fail_the_run(self):
+        platform = FakePlatform()
+        platform.add_node_mapping("11jQuote", "11oItem", "QuoteLineItem", "11bSecond", {
+            "Product": [("QuoteLineItem", "Product2Id")]})
+        self.apply(platform, plan(
+            {**field_rule("Product", "Product2Id"), "childSObject": "Product2", "childSObjectField": "Secret__c"}))
+        self.assertEqual(platform.writes, [])
+
     def test_with_two_node_mappings_for_a_node_the_check_reads_the_one_that_was_written(self):
         platform = FakePlatform(hidden={"Hidden__c"})
         platform.add_node_mapping("11jQuote", "11oItem", "Quote", "11bSecond", {})

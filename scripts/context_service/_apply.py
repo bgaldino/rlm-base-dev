@@ -689,7 +689,7 @@ class ContextApplier:
                 f"Definition {context_id} is ACTIVE, and '{op_label}' modifies an "
                 f"existing artifact — the platform blocks that on an active version "
                 f"(\"Cannot modify/delete an active context definition\"). Re-apply "
-                f"with deactivate_before=True (CLI: --deactivate-first). Note: "
+                f"with deactivate_before=True (apply_context_plan.py: --deactivate-before). Note: "
                 f"deactivation is itself blocked while an Expression Set references "
                 f"this definition; detach the reference first if that happens."
             ),
@@ -1305,7 +1305,9 @@ def not_stored(detail: Dict[str, Any], plan: Dict[str, Any], soql, translate_pla
         for r in rules if (r.get("mappingType") or "").upper() == "CONTEXT"
         for source in [(r.get("sourceContextNode"), r.get("sourceContextAttribute"))] if source not in attributes}
 
-    no_field = _fields_the_org_lacks([asked[key] for key in result["hidden"]], soql)
+    # A rule that names no field, or a source attribute instead, asks nothing of a hidden binding.
+    hidden = [key for key in result["hidden"] if asked[key].get("sObject") and asked[key].get("sObjectField")]
+    no_field = _fields_the_org_lacks([asked[key] for key in hidden], soql)
 
     def source(rule: Dict[str, Any]) -> str:
         if (rule.get("mappingType") or "").upper() == "CONTEXT":
@@ -1329,7 +1331,7 @@ def not_stored(detail: Dict[str, Any], plan: Dict[str, Any], soql, translate_pla
         + [f"the second hop of {key[1]}.{key[2]} in {key[0]} (the plan asks for {source(asked[key])})"
            for key in result["half_bound"]]
         + [f"the field {' and '.join(no_field[i])}, which {key[1]}.{key[2]} in {key[0]} is mapped to"
-           for i, key in enumerate(result["hidden"]) if no_field[i]]
+           for i, key in enumerate(hidden) if no_field[i]]
         + [f"the MappedContextDefinition of {label}" for label in result["mapped_definition_gaps"]
            if not label.endswith(")")]
     )
