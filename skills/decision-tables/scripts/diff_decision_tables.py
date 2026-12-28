@@ -1,5 +1,11 @@
 #!/usr/bin/env python3
-"""Structurally diff two BRE Decision Table definitions (read-only)."""
+"""Structurally diff two BRE Decision Table definitions, in one org or across two (read-only).
+
+Org access: reads.
+
+Exit codes: 0 compared, whether or not they differ; 1 a call failed, or an org has no such table; 2 wrong options, no
+``sf`` CLI, or no connection or sign-in to an org.
+"""
 
 import argparse
 import json
@@ -7,17 +13,25 @@ import sys
 from collections import Counter
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from scripts.decision_tables._client import (  # noqa: E402
-    DEFAULT_API_VERSION,
-    DecisionTableClientError,
-    Transport,
-    eprint,
-)
-from scripts.decision_tables._resolve import (  # noqa: E402
-    ResolveError,
-    load_definition,
-)
+HERE = Path(__file__).resolve().parent
+sys.path[:0] = [str(HERE), str(HERE / "_shared")]
+_no_bytecode = sys.dont_write_bytecode
+sys.dont_write_bytecode = True  # a run leaves no __pycache__ in the skill's folder
+try:
+    from decision_tables._client import (  # noqa: E402
+        DEFAULT_API_VERSION,
+        DecisionTableClientError,
+        Transport,
+        eprint,
+        exit_code,
+    )
+    from decision_tables._options import OneOrg  # noqa: E402
+    from decision_tables._resolve import (  # noqa: E402
+        ResolveError,
+        load_definition,
+    )
+finally:
+    sys.dont_write_bytecode = _no_bytecode
 
 # Table-level attributes worth diffing, taken from the head record. Runtime
 # observations such as lastSyncDate / refreshStatus / uploadStatus are
@@ -218,16 +232,15 @@ def _print_delta(name_a, name_b, delta):
 
 
 def main(argv=None) -> int:
-    parser = argparse.ArgumentParser(
-        description="Structurally diff two Decision Tables (or one across two orgs). Read-only.",
-    )
+    parser = argparse.ArgumentParser(description=__doc__,
+                                     formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument(
-        "--target-org", required=True,
+        "--target-org", action=OneOrg, required=True,
         help="SF CLI alias for table A — NOT the CCI alias.",
     )
     parser.add_argument("--developer-name", required=True, help="DeveloperName of table A.")
     parser.add_argument("--other", required=True, help="DeveloperName of table B.")
-    parser.add_argument("--other-org",
+    parser.add_argument("--other-org", action=OneOrg,
                         help="SF CLI alias for table B (default: same as --target-org).")
     parser.add_argument("--api-version", default=DEFAULT_API_VERSION,
                         help=f"API version (default {DEFAULT_API_VERSION}).")
@@ -238,12 +251,13 @@ def main(argv=None) -> int:
     org_b = args.other_org or args.target_org
     transport_a = Transport(org_a, api_version=args.api_version)
     transport_b = Transport(org_b, api_version=args.api_version)
+    eprint(f"Org: {org_a}" if org_a == org_b else f"Orgs: {org_a} (table A), {org_b} (table B)")
     try:
         defn_a = load_definition(transport_a, args.developer_name)
         defn_b = load_definition(transport_b, args.other)
     except (DecisionTableClientError, ResolveError) as exc:
         eprint(f"Error: {exc}")
-        return 1
+        return exit_code(exc)
 
     delta = diff_definitions(defn_a, defn_b)
     name_a = f"{args.developer_name}@{org_a}"

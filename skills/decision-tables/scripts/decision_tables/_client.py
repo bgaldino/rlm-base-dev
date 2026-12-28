@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional
 from urllib.parse import quote
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "_shared"))
 import sf_rest  # noqa: E402
 from sf_rest import eprint  # noqa: E402,F401
 
@@ -25,6 +25,20 @@ DEFINITIONS_PATH = f"{CONNECT_BASE}/definitions"
 
 class DecisionTableClientError(sf_rest.SfRestError):
     """Raised when a CLI call fails in a way the caller should surface."""
+
+
+def exit_code(exc: Exception, transport: Any = None) -> int:
+    """The exit code for a failure: 2 when there is no ``sf``, or no connection or sign-in to the org, else 1.
+
+    ``sf`` prints whatever the org answers, so a failure without an answer means that it never got through: it does
+    not know the org, could not sign in or could not reach it. Its many messages for that are not read. Always 1 once
+    ``transport`` has sent a write: 2 tells the caller that nothing was done.
+    """
+    if not isinstance(exc, DecisionTableClientError) or getattr(transport, "wrote", False):
+        return 1
+    if isinstance(exc.__cause__, FileNotFoundError) or sf_rest._AUTH_CODES.intersection(exc.error_codes):
+        return 2
+    return 2 if exc.returncode and not exc.body else 1
 
 
 def _run_sf(args: List[str], *, input_text: Optional[str] = None,
@@ -331,13 +345,19 @@ class Transport:
         self.api_version = api_version
         self.dry_run = dry_run
         self.logger = logger or eprint
+        self.wrote = False  # a write was sent, whatever came of it
+
+    def _dry(self, method: str, dry_run: Optional[bool]) -> bool:
+        dry_run = self.dry_run if dry_run is None else dry_run
+        self.wrote = self.wrote or not (dry_run or method.upper() in sf_rest.READS)
+        return dry_run
 
     def connect(self, method: str, path: str, body: Any = None,
                 *, dry_run: Optional[bool] = None, timeout: Optional[int] = None) -> Any:
         return connect_request(
             method, path, body,
             target_org=self.target_org, api_version=self.api_version,
-            dry_run=self.dry_run if dry_run is None else dry_run,
+            dry_run=self._dry(method, dry_run),
             logger=self.logger, timeout=timeout,
         )
 
@@ -353,7 +373,7 @@ class Transport:
         return tooling_sobject_request(
             method, sobject, record_id, suffix, body,
             target_org=self.target_org, api_version=self.api_version,
-            dry_run=self.dry_run if dry_run is None else dry_run,
+            dry_run=self._dry(method, dry_run),
             logger=self.logger,
         )
 
@@ -371,7 +391,7 @@ class Transport:
         return content_version_insert(
             title, csv_text, path_on_client=path_on_client,
             target_org=self.target_org, api_version=self.api_version,
-            dry_run=self.dry_run if dry_run is None else dry_run,
+            dry_run=self._dry("POST", dry_run),
             logger=self.logger,
         )
 
@@ -381,7 +401,7 @@ class Transport:
         return upload_decision_table_csv(
             record_id, file_id, version_number,
             target_org=self.target_org, api_version=self.api_version,
-            dry_run=self.dry_run if dry_run is None else dry_run,
+            dry_run=self._dry("POST", dry_run),
             logger=self.logger,
         )
 

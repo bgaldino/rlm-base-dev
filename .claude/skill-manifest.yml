@@ -769,7 +769,7 @@ foundations:
 
     - id: decision-tables
       path: skills/decision-tables/SKILL.md
-      version: "2.1.3"
+      version: "2.2.0"
       min_door: "knowledge"
       full_doors: "build"
       purpose: "BRE Decision Table inspect/author/manage: the definition-vs-data model, Tooling setup objects, Metadata and Tooling definition writes, explicit lifecycle commands, async refresh, CSV data, and recipe-mapping trace"
@@ -785,6 +785,7 @@ foundations:
         - docs/references/decision-table-api-reference.md
         - skills/decision-tables/references/build-refresh-tasks.md
         - skills/decision-tables/references/freshness-verdicts.md
+        - skills/decision-tables/references/toolkit-scripts.md
       related_skills:
         - pricing-debug
         - pricing-procedures
@@ -794,19 +795,19 @@ foundations:
         - usage-consumption
       tooling:
         # Read-only inspectors using sf CLI transport.
-        - scripts/decision_tables/list_decision_tables.py
-        - scripts/decision_tables/describe_decision_table.py
-        - scripts/decision_tables/diff_decision_tables.py
-        - scripts/decision_tables/trace_decision_table.py
-        - scripts/decision_tables/dump_decision_table_data.py
+        - skills/decision-tables/scripts/list_decision_tables.py
+        - skills/decision-tables/scripts/describe_decision_table.py
+        - skills/decision-tables/scripts/diff_decision_tables.py
+        - skills/decision-tables/scripts/trace_decision_table.py
+        - skills/decision-tables/scripts/dump_decision_table_data.py
         # Guarded lifecycle mutators preview by default (--confirm to write).
-        - scripts/decision_tables/create_decision_table.py
-        - scripts/decision_tables/update_decision_table.py
-        - scripts/decision_tables/activate_decision_table.py
-        - scripts/decision_tables/deactivate_decision_table.py
-        - scripts/decision_tables/refresh_decision_table.py
-        - scripts/decision_tables/delete_decision_table.py
-        - scripts/decision_tables/upload_decision_table_data.py
+        - skills/decision-tables/scripts/create_decision_table.py
+        - skills/decision-tables/scripts/update_decision_table.py
+        - skills/decision-tables/scripts/activate_decision_table.py
+        - skills/decision-tables/scripts/deactivate_decision_table.py
+        - skills/decision-tables/scripts/refresh_decision_table.py
+        - skills/decision-tables/scripts/delete_decision_table.py
+        - skills/decision-tables/scripts/upload_decision_table_data.py
         - scripts/apex/checkDecisionTableFreshness.apex
       caveats:
         - "Endpoints target 264 / v68.0; enums and behavior were live-verified on 262 / v67.0 and are NOT yet re-verified on 264 — re-verify against a 264 org"

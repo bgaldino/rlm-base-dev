@@ -1043,7 +1043,8 @@ CHECKS = [
         # Offline: loads every task class of cumulusci.yml, and every module of two toolkits, as `cci`
         # does. A class can stop loading by an edit to any module it imports, so those folders are inputs. The
         # suite fails when a skill whose scripts a task uses is missing here.
-        triggers=["tasks/", "scripts/", "skills/cci-orchestration/scripts/", "skills/expression-sets/scripts/",
+        triggers=["tasks/", "scripts/", "skills/cci-orchestration/scripts/", "skills/decision-tables/scripts/",
+                  "skills/expression-sets/scripts/",
                   "cumulusci.yml", "tests/_harness.py", "tests/test_task_class_loading.py"],
         deps=["cumulusci", "PyYAML"], gating=True,
     ),
