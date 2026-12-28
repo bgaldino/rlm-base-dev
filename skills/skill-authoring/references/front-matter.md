@@ -146,7 +146,9 @@ Something is a need when both are true:
 2. No step of the skill creates it on the org the skill is used against. A step that runs only
    inside a full build, or only when a build flag is on, does not count as creating it. Nor
    does a step of the build that the skill names as the way to get the thing, when the
-   skill's other commands assume the thing is already there.
+   skill's other commands assume the thing is already there. A skill whose own step is the
+   full build does create what that build deploys: what its read-back reads afterwards is
+   the build's result, not a need.
 
 A platform license or feature the skill is about is a need when one query can show it. Applied
 state (an overlay applied, a job patched, a procedure active) and a setting no query shows stay
@@ -239,6 +241,8 @@ repository provides when no org you can reach holds it yet; say why in the pull 
 | `odt-authoring` | `"omnistudio-license"` | A feature the skill is about: data mappers, which Help puts under the OmniStudio licenses [Help: ind.sf_contracts_permission_set_licenses_for_salesforce_contracts_]. Its commands read and write `OmniDataTransform` records, and one posts to the OmniStudio data mapper endpoint. The document generation license is not its need: the skill is for mapper work apart from templates, and `document-generation` declares that license. The mapper names in its commands are arguments, not needs |
 | `advanced-approvals` | `"approvals-bundle"` | Its headless test submits through an Apex class and a flow of an optional bundle, and that route needs the class access the bundle's permission set grants. The skill also names what deploys the bundle: the flow `prepare_approvals`, whose every step is gated on a build flag, and the task `deploy_post_approvals`, which has no gate when run alone. Those are the build's steps, which the skill reads back and offers for an org that lacks the bundle. Its own commands assume the bundle is there, so this does not count as the skill creating it (rule 2), as for `collections`. The pricing overlay that writes the approval level and the context plan that maps its fields are applied state, left to the skill's own steps. Advanced Approvals itself is not declared: Help names no permission set license for it that one query can show, and an org with the base feature alone holds `ApprovalSubmission`, so whether it is apart from Revenue Cloud is not decided |
 | `repo-integration`, `transaction-line-editor` | `"none"` | Their page deploy sends pages, layouts, profiles and applications that refer to fields and components of the core metadata, the build-support bundle and feature bundles, and to platform objects. No command of either skill reads or calls those, so they are not needs (rule 1); one sentence beside the deploy says what the org must hold first. Their other commands read an org's pages or a context definition the reader names, and need nothing to be there. On an org with the base feature alone, a check-only deploy of the 28 assembled base pages refused 19 and passed 9, and the errors name what is missing, for instance "The object type you specified UsageSummary is invalid" [Measured: 2026-12-28, 264, Developer scratch org with the base feature alone, check-only deploy] |
+| `pricing-procedures` | `"none"` | Its commands list, describe and trace whichever procedure the reader names, and its read-back queries the version the reader changed. It names this repository's default procedure only to say that the org may not run it. No pricing license is declared, by the working assumption above |
+| `pde-org-build` | `"none"` | Its step is the full build, so it creates what its read-back reads (rule 2): the build stamp, the readiness wait and the decision table freshness check all read what that build has just deployed |
 
 Each id is defined once in `config/org_needs.json`, and only while a skill names it:
 
