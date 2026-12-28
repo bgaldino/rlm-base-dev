@@ -484,14 +484,17 @@ def test_ingest_invoice_action_failure_surfaces(fake_client, billable_account) -
         ingest_invoice(fake_client, billable_account, _basic_lines(), "DEMO")
 
 
+@pytest.mark.parametrize("tracker_status", ["Failed", "Failure", "CompletedWithFailures"])
 def test_ingest_invoice_tracker_failure_surfaces(
-    fake_client, billable_account, no_sleep
+    fake_client, billable_account, no_sleep, tracker_status
 ) -> None:
+    # Failure and CompletedWithFailures are the tracker's own failed end states; each
+    # stops the poll at once instead of waiting out the deadline.
     fake_client.post_responses.append({
         "invoices": [{"invoiceId": "1nvX", "success": True, "statusURL": "/sURL"}]
     })
-    fake_client.get_responses.append({"Status": "Failed"})
-    with pytest.raises(LifecycleError, match="ingest_invoice tracker Failed") as exc_info:
+    fake_client.get_responses.append({"Status": tracker_status})
+    with pytest.raises(LifecycleError, match=f"ingest_invoice tracker {tracker_status}") as exc_info:
         ingest_invoice(
             fake_client, billable_account, _basic_lines(), "DEMO",
             status="Posted",

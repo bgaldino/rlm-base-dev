@@ -529,6 +529,9 @@ these conditions; rerun the amendment and cancel checks there.
   Cloud org, and the order ignores the condition [Platform behaviour, traced: the scenario save step runs condition validation and rule
   creation only without the unified product catalog]. Create scenario conditions through the UI or a path that
   saves the rule. [Measured: 2026-12-15, 264.15.3, ent-r1 harness build]
+- Task assignment rules behave like decomposition rules and step definitions: the RuleSet is there straight after the
+  insert. For a scenario, saving the record again, or writing its `ConditionData` again, still creates no rule.
+  [Measured: 2026-12-27, 264, Apex DML on one default scratch build]
 
 ### Fan-out, scope and timing
 - Decomposition makes one technical line per source line, not per unit. A quantity-3 line gave one fulfillment

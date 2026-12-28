@@ -120,7 +120,7 @@ stay Private. The rule covers internal users only; external (Experience Cloud) u
 access from it. On an org built before that change, deploy only the rule, not the whole
 `post_constraints` bundle (that bundle re-applies the repo's IndustriesConstraints and
 ProductDiscovery settings over any later org changes, and redeploys `RLM_QuoteItemTrigger`,
-`RLM_AssetActionSourceTrigger` and their test classes; a deploy that contains Apex runs all local Apex tests on a production-type org):
+`RLM_OrderItemTrigger`, `RLM_AssetActionSourceTrigger`, their handler and test classes; a deploy that contains Apex runs all local Apex tests on a production-type org):
 
 ```bash
 sf project deploy start --source-dir unpackaged/post_constraints/sharingRules --target-org <sf_alias>
@@ -159,12 +159,16 @@ single-model cycle is enough.
 
 ### ProductFulfillmentDecompRule missing ExecuteOnRuleId
 
-**Cause:** Salesforce 260 platform bug — `ExecuteOnRuleId` not created on
-INSERT.
+**Cause:** the rule has no condition, or its condition did not save. An empty
+`ExecuteOnRuleId` is right for a rule without `ConditionData`, which is every
+rule `qb-dro` and `mfg-dro` ship. On 264 the platform creates the ruleset at
+insert; the 260 bug that needed a second save is gone.
 
-**Fix:** The `update_product_fulfillment_decomp_rules` task re-saves the
-records to trigger ruleset generation. If it still fails, manually re-save
-in Setup.
+**Fix:** read `ConditionData` on the rule. If it is empty, load or set it; the
+JSON shape and the validator messages are in
+[conditions and rule libraries](../../dro-plans/references/authoring-and-deployment.md#3-conditions-and-rule-libraries).
+If the condition is there and the lookup is still empty, the rule may date from 260 in an org
+that was upgraded since: save the rule once more and read it again [inferred].
 
 ---
 

@@ -38,9 +38,15 @@
 
 ## Null RampIdentifier
 
-- **DO NOT** treat a null `RampIdentifier` on read-back as a graph mistake — it
-  usually means the org's **context definitions are stale**; a Context Definition
-  sync fixes it (see `skills/context-service/SKILL.md`). Other known causes: a line a
+- **DO NOT** treat a null `RampIdentifier` on read-back as a graph mistake before checking the
+  field's **context binding**: in `RLM_SalesTransactionContext`, mapping `QuoteEntitiesMapping`,
+  the attribute `ItemRampIdentifier` has to point at `QuoteLineItem.RampIdentifier`. With it pointed
+  at another field of the line, a new two-segment group ramp had a null `RampIdentifier` on both lines
+  and the `RDI…` value in that other field; pointed back, the next ramp was stamped again
+  [Measured: 2026-12-27, 264, scratch, one org]. Read the binding first, and correct it if it is
+  wrong (`skills/context-service/SKILL.md`). Minutes after the change the runtime still used the old
+  binding, and used the new one once the runtime schema cache was cleared. Whether an upgraded org can
+  lack this binding, and whether a definition sync adds it, wasn't measured. Other known causes: a line a
   group-level CML `require` added (DO NOT above), a one-time or evergreen bundle child added with
   `AddProducts` into ramped segments (Quick Rule 9), a standalone Evergreen line
   ([ui-group-ramp.md](ui-group-ramp.md)), and a quote UI-built bundle of an unstamped shape

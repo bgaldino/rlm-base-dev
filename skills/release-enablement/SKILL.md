@@ -54,7 +54,7 @@ The catalog has **two complementary artifact types**, both authored in this repo
 1. **DO NOT edit `docs/enablement/{248,252,254,256,258}/`** — frozen historical artifacts.
 2. **DO NOT** edit per-release extracts (`docs/enablement/{version}/...`) and silently diverge from master.
    - **Intended steady state (once render task ships):** master is the only editable source — extracts are regenerated, never hand-edited.
-   - **Current reality (until then):** if a fix is faster to apply directly to the extract (typo, version-header sync, frontmatter normalization), edit the extract **and** mirror the same change back to the corresponding master file in the same PR. The “Authoring workflow → Step 5 (Carry-back to master)” section enforces this.
+   - **Current reality (until then):** if a fix is faster to apply directly to the extract (typo, version-header sync, frontmatter normalization), edit the extract **and** mirror the same change back to the corresponding master file in the same PR.
    - In either era, never let an extract drift from master without explicit, recorded justification.
 3. **DO NOT** commit, cite or derive content from non-public release materials. This repository is public: author from GA Help, the public release notes and a live org, and name only public sources in frontmatter `sources:`.
 4. **DO NOT** invent feature details. If the source material doesn't have configuration steps for a feature, mark `[NEEDS REVIEW]` and ask — don't fill gaps with plausible-sounding guesses.

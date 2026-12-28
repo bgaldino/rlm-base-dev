@@ -452,7 +452,7 @@ class NodeLine(unittest.TestCase):
         # shells, and a nested shell kept the repo's Node only by nvm's auto-use. The ~/.zshenv
         # NVM block is the one way.
         files = sorted(set(STALE_SCAN_FILES + GUIDE_FILES))
-        self.assertIn("docs/guides/cci-sf-cli-token-workaround.md", files, "no guides found")
+        self.assertIn("docs/guides/dev-environment-setup.md", GUIDE_FILES, "no guides found")
         for rel in files:
             with self.subTest(file=rel):
                 text = read(rel)

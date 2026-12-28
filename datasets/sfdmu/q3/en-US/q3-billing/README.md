@@ -33,10 +33,19 @@ Product2.csv                             # 78 records
 
 ## Notes
 
-- **Mapping source:** the q3 source org's products (2026-11-02): 17 'Billing Policy - Arrears', 9
-  'Billing Policy - Advance', and 52 with no billing policy. Both policy names exist in qb-billing.
-  The 52 rows with a blank `BillingPolicy.Name` are written as a null `BillingPolicyId`. On a fresh build
-  that matches the product's existing value, so nothing changes.
+- **Which policy a product gets.** All 47 products with a term or evergreen selling model have a policy: 35
+  'Billing Policy - Advance' and 12 'Billing Policy - Arrears'. Of the other 31, which are sold
+  one-time only or have no selling model, 6 are on Arrears, 3 on Advance and 22 have no policy. Both policies come
+  from qb-billing.
+  - The mapping started as a copy of the q3 source org's products (2026-11-02), where 30 of the 47 had no
+    policy and no reason was recorded. Such a product was still billed in advance, but its
+    invoice lines never posted as deferred revenue: the
+    [ledger class](../../../../../skills/billing-payments/references/accounting.md#the-filtered-rules)
+    treats a product without a policy as not billed in advance.
+  - 29 of the 30 now have Advance, as every recurring qb product does. The other, `DEF001`, is a usage definition
+    product with no price; it has Arrears, as qb's definition products do.
+  - For the 22 without a policy, the blank `BillingPolicy.Name` is written as a null `BillingPolicyId`, so a reload
+    also clears a policy set by hand on one of them.
 - **`BillingPolicy` is `Readonly`.** It only resolves `BillingPolicy.Name`; qb-billing owns the records,
   so this plan ships no BillingPolicy CSV. Load qb-billing first.
 - **Needs qb-tax as well.** qb-billing's treatments reference the 7 qb legal entities, which qb-tax

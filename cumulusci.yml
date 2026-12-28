@@ -1,6 +1,6 @@
 # Minimum required version of CumulusCI to run this project. 4.10.1 is the first
 # release that reads the access token when `sf` redacts it; older versions fail
-# with INVALID_AUTH_HEADER (docs/guides/cci-sf-cli-token-workaround.md).
+# with INVALID_AUTH_HEADER (docs/guides/dev-environment-setup.md).
 minimum_cumulusci_version: "4.10.1"
 
 #-------------------------#
@@ -2360,7 +2360,7 @@ tasks:
 
   update_product_fulfillment_decomp_rules:
     group: Revenue Lifecycle Management
-    description: Update ProductFulfillmentDecompRule after DRO load. TEMPORARY FIX (260 bug) ExecuteOnRuleId not created on INSERT; re-save triggers ruleset generation. See scripts/apex/updateProductFulfillmentDecompRules.apex.
+    description: Re-save every ProductFulfillmentDecompRule in the org after the DRO load. Written for a 260 bug (ExecuteOnRuleId not created on INSERT) that 264 no longer has; on 264 it changes nothing on a fresh load, but it still corrects SourceIdentifier values an earlier mfg-dro load left behind. See scripts/apex/updateProductFulfillmentDecompRules.apex.
     class_path: cumulusci.tasks.apex.anon.AnonymousApexTask
     options:
       path: scripts/apex/updateProductFulfillmentDecompRules.apex
@@ -6167,7 +6167,7 @@ flows:
 
   run_qb_extracts:
     group: Data Management - Extract
-    description: Run the QB data extract tasks (org → CSV), except extract_qb_price_revision_data, which you run by itself. Use --org to specify source org.
+    description: Run all QB data extract tasks (org → CSV). Use --org to specify source org.
     steps:
       1:
         task: extract_qb_pcm_data
@@ -6204,6 +6204,9 @@ flows:
       14:
         task: extract_qb_prm_pricing_data
         when: project_config.project__custom__prm and project_config.project__custom__prm_pricing and project_config.project__custom__qb
+      # Ungated like steps 1-9. Last so that the steps above keep their numbers; an extract only reads.
+      15:
+        task: extract_qb_price_revision_data
 
   run_qb_idempotency_tests:
     group: Data Management - Idempotency

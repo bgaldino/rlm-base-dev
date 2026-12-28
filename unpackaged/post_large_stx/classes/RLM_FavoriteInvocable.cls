@@ -271,22 +271,46 @@ public with sharing class RLM_FavoriteInvocable {
     }
 
     /**
-     * Runs one validated Favorite inside the caller's transaction.
-     * The caller owns orchestration and settlement, so this method does not
-     * enqueue a nested job.
+     * First half of a validated Favorite run for a caller that orchestrates the run itself
+     * (the Set Up Quote builder's async service): checks the quote, the Favorite and the line
+     * ceiling, writes the quote's run row as Running, and returns the token that identifies
+     * the run on it. It places nothing. Call runValidatedFavoriteWithToken in a later
+     * transaction, so the row is committed before the platform save starts.
      */
-    public static void executeValidatedFavoriteNow(
+    public static String beginValidatedFavorite(
         Id quoteId,
         Integer targetCount,
         String favoriteDeveloperName
     ) {
         RLM_FavoriteService.validateRequestedCount(targetCount);
         validateBeforeRun(quoteId, targetCount, favoriteDeveloperName);
+        return beginRun(quoteId);
+    }
+
+    /**
+     * Second half: places the Favorite's lines for a run begun by beginValidatedFavorite and
+     * settles the run row. It writes nothing before the platform save. A token that is not the
+     * one the quote's row is Running with is refused before anything is placed, so a run that
+     * was settled or taken over is never placed again. A failure is thrown to the caller after
+     * the row is marked Failed. The caller owns any job; this method does not enqueue one.
+     */
+    public static void runValidatedFavoriteWithToken(
+        Id quoteId,
+        Integer targetCount,
+        String favoriteDeveloperName,
+        String runToken
+    ) {
+        requireEditAccess(quoteId);
+        if (String.isBlank(runToken) || !new RunRowStore().isRunningWithToken(quoteId, runToken)) {
+            throw new RLM_FavoriteService.FavoriteConfigurationException(
+                'This Favorite run is no longer current. Start it again.'
+            );
+        }
         Input payload = new Input();
         payload.headerId = String.valueOf(quoteId);
         payload.targetCount = targetCount;
         payload.favoriteDeveloperName = favoriteDeveloperName;
-        payload.runToken = beginRun(quoteId);
+        payload.runToken = runToken;
         runAddProductsSync(payload, true);
     }
 
@@ -494,6 +518,22 @@ public with sharing class RLM_FavoriteInvocable {
                 running.Id = lockedRowId;
                 update as system running;
             }
+        }
+
+        /** True when the quote's row is Running with this token; locks the row until the transaction ends. */
+        @TestVisible
+        public Boolean isRunningWithToken(Id quoteId, String token) {
+            requireChecked(quoteId);
+            String quoteIdText = String.valueOf(quoteId);
+            List<RLM_Add_Products_Run__c> rows = [
+                SELECT RLM_Status__c, RLM_Run_Token__c
+                FROM RLM_Add_Products_Run__c
+                WHERE RLM_Quote_Id__c = :quoteIdText
+                WITH SYSTEM_MODE
+                LIMIT 1
+                FOR UPDATE
+            ];
+            return !rows.isEmpty() && rows[0].RLM_Run_Token__c == token && rows[0].RLM_Status__c == 'Running';
         }
 
         /**

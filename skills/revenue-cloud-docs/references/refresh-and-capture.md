@@ -51,8 +51,8 @@ When a release ships, snapshot the matching area, then:
 
 ```bash
 OLD=262; NEW=264   # the prior and the newly captured release
-diff -u docs/salesforce/$OLD/help/articles/ind.billing.htm.md \
-        docs/salesforce/$NEW/help/articles/ind.billing.htm.md
+diff -u "<skill_dir>/../../docs/salesforce/$OLD/help/articles/ind.billing.htm.md" \
+        "<skill_dir>/../../docs/salesforce/$NEW/help/articles/ind.billing.htm.md"
 ```
 
 This surfaces every wording change, rename, or new content. Particularly useful for catching product renames (Revenue Cloud → Agentforce Revenue Management was visible in nearly every 260→262 article diff).

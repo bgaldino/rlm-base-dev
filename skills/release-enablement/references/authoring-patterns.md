@@ -234,7 +234,7 @@ release_version: 264            # int — RCA package version (current cycle; 26
 release_name: "Winter '27"      # str — seasonal name
 api_version: 68.0               # float — Salesforce API version
 area: "Salesforce Pricing"      # str — must match journey map label
-document_version: 0.3           # str — semver-ish, increment within a release cycle
+document_version: 0.3           # float — increment within a release cycle (0.10 would read as 0.1)
 status: draft                   # outline | draft | review | final
 last_updated: 2026-05-06        # ISO date
 authors: [Brian Galdino]

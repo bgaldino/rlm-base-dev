@@ -82,6 +82,42 @@ private class RLM_PreProcessOrderControllerTest {
     }
 
     @isTest
+    static void testEnqueuePreprocess_StandardOrder_ReachesTheAction() {
+        // A standard order skips the pricing gate, and with validation not done and no
+        // preprocess tracker in flight the idempotency guard lets it through to the
+        // preprocess action. Whether that action accepts the job in a test context is
+        // the platform's; either way the answer is the action's, never a skip.
+        Order o = buildOrderWithItem(false);
+        Test.startTest();
+        Map<String, Object> m = (Map<String, Object>) JSON.deserializeUntyped(
+            RLM_PreProcessOrderController.enqueuePreprocess(o.Id)
+        );
+        Test.stopTest();
+        System.assertNotEquals('pricing_not_committed', m.get('phase'), 'A standard order is not held for pricing');
+        System.assertNotEquals(true, m.get('alreadyEnqueued'), 'Nothing is in flight, so nothing is skipped');
+        if (m.get('success') == true) {
+            System.assert(m.containsKey('requestId'), 'An accepted job returns its request id');
+        } else {
+            String err = String.valueOf(m.get('errorMessage'));
+            System.assert(
+                err.startsWith('Preprocess failed:') || err == 'Preprocess action returned no result.',
+                'A refusal is the preprocess action\'s: ' + err
+            );
+        }
+    }
+
+    @isTest
+    static void testIsPreprocessFailed_ValidationWins() {
+        // A validated order is ready even when a later preprocess step failed.
+        System.assertEquals(false, RLM_PreProcessOrderController.isPreprocessFailed('CompletedWithFailures', true));
+        System.assertEquals(false, RLM_PreProcessOrderController.isPreprocessFailed('Failure', true));
+        System.assertEquals(true, RLM_PreProcessOrderController.isPreprocessFailed('CompletedWithFailures', false));
+        System.assertEquals(true, RLM_PreProcessOrderController.isPreprocessFailed('Failure', false));
+        System.assertEquals(false, RLM_PreProcessOrderController.isPreprocessFailed('InProgress', false));
+        System.assertEquals(false, RLM_PreProcessOrderController.isPreprocessFailed(null, false));
+    }
+
+    @isTest
     static void testEnqueuePreprocess_LargeDeal_NotCommitted() {
         // A fresh large-deal order has no committed pricing, so enqueue must refuse
         // and report the pricing_not_committed phase (never enqueues against unpriced lines).
@@ -163,6 +199,38 @@ private class RLM_PreProcessOrderControllerTest {
                 'Status ' + status + ' classified into the wrong bucket'
             );
         }
+    }
+
+    @isTest
+    static void testTrackerStatuses_AllValuesBucketed() {
+        // AsyncOperationTracker.Status picklist (Submitted, InProgress, Completed,
+        // CompletedWithFailures, Failure). The object is not creatable, so the sets are
+        // checked directly: a job still running is not terminal; a job that ended with
+        // failures is terminal and failed, so the screen stops waiting and says so.
+        Map<String, List<Boolean>> expected = new Map<String, List<Boolean>>{
+            'Submitted' => new List<Boolean>{ false, false },
+            'InProgress' => new List<Boolean>{ false, false },
+            'Completed' => new List<Boolean>{ true, false },
+            'CompletedWithFailures' => new List<Boolean>{ true, true },
+            'Failure' => new List<Boolean>{ true, true }
+        };
+        for (String status : expected.keySet()) {
+            System.assertEquals(
+                expected.get(status)[0],
+                RLM_PreProcessOrderController.TRACKER_TERMINAL_STATUSES.contains(status),
+                'Status ' + status + ': wrong terminal classification'
+            );
+            System.assertEquals(
+                expected.get(status)[1],
+                RLM_PreProcessOrderController.FAILED_STATUSES.contains(status),
+                'Status ' + status + ': wrong failed classification'
+            );
+        }
+        // Every failed status is also terminal, so no failed job counts as still running.
+        System.assert(
+            RLM_PreProcessOrderController.TRACKER_TERMINAL_STATUSES.containsAll(RLM_PreProcessOrderController.FAILED_STATUSES),
+            'A failed status is missing from the terminal set'
+        );
     }
 
     @isTest

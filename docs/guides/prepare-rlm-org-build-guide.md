@@ -307,7 +307,7 @@ With `dro` on it needs `mfg_core`, because two fulfillment steps name flows that
 
 ## How Long Does It Take?
 
-A typical `prepare_rlm_org` run with a full demo configuration (QuantumBit data shape, billing, tax, rating, DRO, CLM with `clm_data`, constraints, PRM, and DocGen all enabled) takes approximately 45–75 minutes for a scratch org, depending on network conditions and Salesforce instance load. Note that `clm_data` defaults to `false`, so CLM reference data is not loaded in a literal default run. The longest individual steps are typically `deploy_full` (metadata deployment), the billing data load (four passes), and the decision table refresh and the readiness wait (step 38, usually a few minutes, up to 20) at the end.
+A default `prepare_rlm_org` build of a scratch org takes about 35 to 55 minutes when no step has to be run again; a template org build (the `cdo-template` scenario) took 66, 11 of them creating the org. `clm_data` is `false` by default, so these times do not include the CLM reference data. The longest steps are the metadata deployment in `prepare_core` (6 to 9 minutes for the whole step), then `prepare_billing`, `prepare_prm` and `prepare_ux` (2 to 4 minutes each). The readiness wait at the end (step 38) took under a minute; it can wait up to 20. [Measured: 2026-10 to 2026-12, 264, harness builds]
 
 ---
 
