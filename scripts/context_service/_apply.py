@@ -51,11 +51,34 @@ class ContextApplier:
         # .claude/plans/context-service-followup-fixes.md).
         self._deactivate_first = False
         self._left_inactive: List[str] = []  # what this run deactivated and has not activated again
+        self._written: List[str] = []  # what this run wrote, activation aside
+
+    # ---- writes ----------------------------------------------------------- #
+
+    def _write(self, method: str, path: str, body: Any) -> Any:
+        """One write; a failure that the org reports in an HTTP 200 answer raises like any other."""
+        return self._accepted(f"{method} {path}", self.t.request(method, path, body))
+
+    def _write_record(self, method: str, sobject: str, record_id: Optional[str], body: Dict[str, Any]) -> Any:
+        return self._accepted(f"{method} sobjects/{sobject}", self.t.sobject(method, sobject, record_id, body))
+
+    def _accepted(self, what: str, answer: Any) -> Any:
+        if _client.is_refusal(answer):
+            codes = [e["errorCode"] for e in (answer if isinstance(answer, list) else [answer])
+                     if isinstance(e, dict) and e.get("errorCode")]
+            raise _client.ContextClientError(f"The org refused {what}: {answer}", error_codes=codes or ["REFUSED"])
+        if not self.dry_run:
+            self._written.append(what)
+        return answer
 
     # ---- definition resolution / creation -------------------------------- #
 
     def resolve_definition_id(self, developer_name: str) -> Optional[str]:
-        """Find a definition id by developerName (list, then direct lookup)."""
+        """Find a definition id by developerName (list, then direct lookup).
+
+        None means that the org said there is no such definition. Any other failure raises: the caller would
+        create a second definition, or report that there is none.
+        """
         resp = self.t.request("GET", f"{ep.DEFINITION_COLLECTION}?includeInactive=true")
         for item in _client.normalize_definition_list(resp):
             if _client.definition_developer_name(item) == developer_name:
@@ -65,8 +88,10 @@ class ContextApplier:
             direct = self.t.request(
                 "GET", ep.DEFINITION_ITEM.format(context_definition_id=developer_name)
             )
-        except _client.ContextClientError:
-            return None
+        except _client.ContextClientError as exc:
+            if exc.has_error_code("NOT_FOUND"):
+                return None
+            raise
         if isinstance(direct, dict) and direct.get("isSuccess") is not False:
             return direct.get("contextDefinitionId")
         return None
@@ -81,7 +106,7 @@ class ContextApplier:
         payload = _payload.build_create_payload(plan)
         self.log(f"Creating context definition: {payload.get('developerName')}")
         try:
-            resp = self.t.request("POST", ep.DEFINITION_COLLECTION, payload)
+            resp = self._write("POST", ep.DEFINITION_COLLECTION, payload)
         except _client.ContextClientError as exc:
             if exc.has_error_code("UNKNOWN_EXCEPTION"):
                 # Base context not provisioned on this edition.
@@ -98,7 +123,9 @@ class ContextApplier:
                     f"Context definition '{plan.get('developerName')}' already "
                     f"exists; recovering id."
                 )
-                return self.resolve_definition_id(plan.get("developerName"))
+                context_id = self.resolve_definition_id(plan.get("developerName"))
+                if context_id:
+                    return context_id
             raise
         if self.dry_run:
             return "dry-run-id"
@@ -106,13 +133,15 @@ class ContextApplier:
             ctx_id = resp.get("contextDefinitionId") or resp.get("id")
             if ctx_id:
                 return ctx_id
-            self.log(f"Create response missing contextDefinitionId: {resp}")
-        return None
+        raise _client.ContextClientError(
+            f"The answer to creating {payload.get('developerName')} has no contextDefinitionId: {resp}")
 
     def fetch_detail(self, context_id: str) -> Dict[str, Any]:
         resp = self.t.request(
             "GET", ep.DEFINITION_ITEM.format(context_definition_id=context_id)
         )
+        if _client.is_refusal(resp):
+            raise _client.ContextClientError(f"The org did not return context definition {context_id}: {resp}")
         if isinstance(resp, list):
             return resp[0] if len(resp) == 1 and isinstance(resp[0], dict) else {}
         return resp or {}
@@ -174,7 +203,7 @@ class ContextApplier:
                     self.log(f"Parent node '{parent_name}' not declared in this plan "
                              f"for '{node_name}'; creating as root (link skipped).")
             self.log(f"Creating context node: {node_name}")
-            resp = self.t.request("POST", path, {"contextNodes": [node_payload]})
+            resp = self._write("POST", path, {"contextNodes": [node_payload]})
             if self.dry_run:
                 continue
             node_id = _first_created_node_id(resp)
@@ -188,7 +217,7 @@ class ContextApplier:
                 node_id_by_name[node_name] = found
 
     def _post_mapping_shells(self, context_id: str, filtered: Dict[str, Any]) -> None:
-        self.t.request(
+        self._write(
             "POST", ep.MAPPING_COLLECTION.format(context_definition_id=context_id), filtered
         )
 
@@ -205,13 +234,13 @@ class ContextApplier:
                 {k: v for k, v in attr.items() if k != "contextNodeId"}
             )
         for node_id, attrs in by_node.items():
-            self.t.request(
+            self._write(
                 "POST", ep.ATTRIBUTE_COLLECTION.format(context_node_id=node_id),
                 {"contextAttributes": attrs},
             )
 
     def _post_tags(self, context_id: str, tags: List[Dict[str, Any]]) -> None:
-        self.t.request(
+        self._write(
             "POST", ep.TAG_COLLECTION.format(context_definition_id=context_id),
             {"contextTags": tags},
         )
@@ -220,7 +249,7 @@ class ContextApplier:
         for u in updates:
             self.log(f"Updating ContextAttribute {u['node_name']}.{u['name']} "
                      f"IsTransient={u['is_transient']}")
-            self.t.sobject(
+            self._write_record(
                 "PATCH", ep.SOBJECT_CONTEXT_ATTRIBUTE, u["context_attribute_id"],
                 {"IsTransient": u["is_transient"]},
             )
@@ -330,7 +359,7 @@ class ContextApplier:
                         )
                     self.log(f"{verb} {len(normalized)} node mapping(s) for "
                              f"mappingId={context_mapping_id}")
-                    answer = self.t.request(verb, nm_path, body)
+                    answer = self._write(verb, nm_path, body)
                     mapped_ctx_def = mapping.get("mappedContextDefinitionName")
                     if mapped_ctx_def:
                         for nm_id in _written_node_mapping_ids(normalized, answer, self.dry_run):
@@ -352,12 +381,12 @@ class ContextApplier:
             if not isinstance(mapping, dict):
                 continue
             mapping = {k: v for k, v in mapping.items() if k != "name"}
-            self.t.request("PATCH", path, {"contextMappings": [_payload.strip_none(mapping)]})
+            self._write("PATCH", path, {"contextMappings": [_payload.strip_none(mapping)]})
 
     def _set_mapped_context_definition(self, node_mapping_id: str, developer_name: str) -> None:
         self.log(f"Setting MappedContextDefinition={developer_name} on "
                  f"ContextNodeMapping {node_mapping_id}")
-        self.t.sobject(
+        self._write_record(
             "PATCH", ep.SOBJECT_CONTEXT_NODE_MAPPING, node_mapping_id,
             {"MappedContextDefinition": developer_name},
         )
@@ -465,7 +494,7 @@ class ContextApplier:
                              f"attr_id unresolved")
                     p["keeper_id"] = None
                     continue
-                cam_resp = self.t.sobject(
+                cam_resp = self._write_record(
                     "POST", ep.SOBJECT_CONTEXT_ATTRIBUTE_MAPPING, None,
                     {
                         "ContextNodeMappingId": p["node_mapping_id"],
@@ -506,7 +535,7 @@ class ContextApplier:
                     self.log(f"Creating traversal hydration for {p['attr_name']}: "
                              f"{p['s_object']}.{p['s_object_field']} -> "
                              f"{p['child_s_object']}.{p['child_s_object_field']}")
-                    parent_resp = self.t.sobject(
+                    parent_resp = self._write_record(
                         "POST", ep.SOBJECT_CONTEXT_ATTR_HYDRATION_DETAIL, None,
                         {"ContextAttributeMappingId": keeper_id, "ObjectName": p["s_object"],
                          "QueryAttribute": p["s_object_field"]},
@@ -518,7 +547,7 @@ class ContextApplier:
                         self.log(f"Failed to get parent hydration detail id for {p['attr_name']}")
                         dropped.append(p["attr_name"])
                         continue
-                child_resp = self.t.sobject(
+                child_resp = self._write_record(
                     "POST", ep.SOBJECT_CONTEXT_ATTR_HYDRATION_DETAIL, None,
                     {"ContextAttributeMappingId": keeper_id, "ObjectName": p["child_s_object"],
                      "QueryAttribute": p["child_s_object_field"], "ParentHydrationDetailId": parent_id},
@@ -583,7 +612,12 @@ class ContextApplier:
             self._left_inactive.remove(context_id)
 
     def after_failure(self, reactivate: bool = False) -> None:
-        """Say which definitions a failed run may have left inactive; with ``reactivate``, first try to activate them."""
+        """Say what a failed run had written, and which definitions it may have left inactive.
+
+        With ``reactivate``, first try to activate those.
+        """
+        if self._written:
+            self.log(_client.written_text(self._written))
         for context_id in list(self._left_inactive):
             try:
                 if reactivate:
@@ -685,7 +719,7 @@ class ContextApplier:
                      f"definition's mappings; cannot set it as default.")
             return False
         self.log(f"Setting '{mapping_name}' as the default context mapping.")
-        self.t.request(
+        self._write(
             "PATCH", ep.MAPPING_COLLECTION.format(context_definition_id=context_id),
             {"contextMappings": [
                 {"contextMappingId": mapping_id, "isDefault": "true", "name": mapping_name}
@@ -818,6 +852,7 @@ class ContextApplier:
         self._apply_tags(context_id, plan, detail)
 
         result = {"context_id": context_id, "created": False}
+        self._check_stored(context_id, plan, translate_plan)
         if verify:
             result["verification"] = self._verification(context_id, plan)
         if activate:
@@ -833,6 +868,8 @@ class ContextApplier:
                 )
             self._ensure_default_mapping(context_id, plan, pre_active)
             self._set_active(context_id, True)
+        elif context_id in self._left_inactive:
+            self.log(_client.LEFT_INACTIVE.format(context_id))
         return result
 
     def _run_create_flow(self, context_id, developer_name, plan, *,
@@ -841,7 +878,7 @@ class ContextApplier:
         if node_defs:
             self._create_nodes_hierarchical(context_id, node_defs)
         elif plan.get("contextNodes"):
-            self.t.request(
+            self._write(
                 "POST", ep.NODE_COLLECTION.format(context_definition_id=context_id),
                 plan["contextNodes"],
             )
@@ -884,6 +921,7 @@ class ContextApplier:
         self._apply_tags(context_id, plan, detail)
 
         result = {"context_id": context_id, "created": created}
+        self._check_stored(context_id, plan, translate_plan)
         if verify:
             result["verification"] = self._verification(context_id, plan)
         if activate:
@@ -936,6 +974,14 @@ class ContextApplier:
             self.log(note)
         for nm_id in to_set:
             self._set_mapped_context_definition(nm_id, name)
+
+    def _check_stored(self, context_id, plan, translate_plan) -> None:
+        """Raise when something the plan names is not in the definition after all writes."""
+        if self.dry_run:
+            return
+        missing = not_stored(self.fetch_detail(context_id), plan, self.t.soql, translate_plan)
+        if missing:
+            raise _client.ContextClientError(not_stored_text(context_id, missing))
 
     def _verification(self, context_id, plan) -> Dict[str, Any]:
         """Compare the plan with what the definition holds now, hidden bindings included."""
@@ -1022,15 +1068,18 @@ def _sends_a_binding(row: Dict[str, Any]) -> bool:
 
 
 def _refuse_unsafe_rows(mappings: List[Any], detail: Optional[Dict[str, Any]]) -> None:
-    """Raise if a payload's row would clear a stored binding, or if that cannot be told.
+    """Raise if a payload's row would clear a stored binding or map an attribute twice, or if that cannot be told.
 
     ``detail`` is the definition read with its stored bindings. The node mapping, row and
     attribute ids that the payload gives must be ones that the read has, in the same form:
     there is no matching of other forms, because a row that is not recognised would be sent
-    without a check. The row and attribute id of one row must also belong together.
+    without a check. The row and attribute id of one row must also belong together, and the
+    attribute to the node of the node mapping. An existing node mapping may stand in the payload once:
+    each entry is filled up from this same read, so a second one would undo the first.
     """
     existing = _existing_node_mapping_children(detail)
-    attributes = set(_payload.collect_context_indexes(detail)[1].values())
+    node_of_attribute = {i: node for (node, _), i in _payload.collect_context_indexes(detail)[1].items()}
+    node_of_mapping = {i: key for key, i in _index_node_mapping_ids(detail or {}).items()}
 
     def unknown(what: str) -> None:
         raise _client.ContextClientError(
@@ -1046,10 +1095,19 @@ def _refuse_unsafe_rows(mappings: List[Any], detail: Optional[Dict[str, Any]]) -
                 f"{mapping.get('name') or mapping.get('contextMappingId')}. None of these mapping updates was "
                 f"sent. Give the new node mappings an entry of their own.")
 
+    seen = set()
     for node_map in (n for mapping in mappings for n in _node_maps(mapping) if n.get("contextNodeMappingId")):
         nm_id = node_map["contextNodeMappingId"]
         if nm_id not in existing:
             unknown(f"ContextNodeMapping {nm_id}")
+        label = "/".join(node_of_mapping.get(nm_id, ("?", "?")))
+        if nm_id in seen:
+            raise _client.ContextClientError(
+                f"The plan has more than one entry for ContextNodeMapping {nm_id} ({label}), and the second would "
+                f"undo the first. None of these mapping updates was sent. Put its attributes in one entry; mapping "
+                f"rules for one node of one mapping must name the same sObject.")
+        seen.add(nm_id)
+        attributes_seen = set()
         by_row = {r.get("contextAttributeMappingId"): r for r in existing[nm_id]}
         by_attribute = {r.get("contextAttributeId"): r for r in existing[nm_id]}
         for row in _attribute_rows(node_map):
@@ -1058,7 +1116,7 @@ def _refuse_unsafe_rows(mappings: List[Any], detail: Optional[Dict[str, Any]]) -
                 unknown(f"an attribute mapping with no id on ContextNodeMapping {nm_id}")
             if row_id and row_id not in by_row:
                 unknown(f"ContextAttributeMapping {row_id} on ContextNodeMapping {nm_id}")
-            if attribute_id and attribute_id not in attributes:
+            if attribute_id and attribute_id not in node_of_attribute:
                 unknown(f"ContextAttribute {attribute_id} on ContextNodeMapping {nm_id}")
             if row_id and attribute_id and by_row[row_id].get("contextAttributeId") != attribute_id:
                 raise _client.ContextClientError(
@@ -1067,7 +1125,17 @@ def _refuse_unsafe_rows(mappings: List[Any], detail: Optional[Dict[str, Any]]) -
                     f"{by_row[row_id].get('contextAttributeName')} ({by_row[row_id].get('contextAttributeId')}). "
                     f"None of these mapping updates was sent. Give the row's own attribute id, or "
                     f"leave the row id out if the attribute has no row yet.")
+            if attribute_id and node_of_attribute[attribute_id] != node_of_mapping.get(nm_id, (None, None))[1]:
+                raise _client.ContextClientError(
+                    f"The plan sends ContextAttribute {attribute_id} on ContextNodeMapping {nm_id} ({label}), but it "
+                    f"is an attribute of node {node_of_attribute[attribute_id]}. None of these mapping updates was sent.")
             current = by_row.get(row_id) or by_attribute.get(attribute_id)
+            sent_attribute = attribute_id or current.get("contextAttributeId")
+            if sent_attribute in attributes_seen:
+                raise _client.ContextClientError(
+                    f"The plan sends ContextAttribute {sent_attribute} on ContextNodeMapping {nm_id} ({label}) more "
+                    f"than once. None of these mapping updates was sent. Leave one row or rule for it.")
+            attributes_seen.add(sent_attribute)
             if current and _binding_of(current) and not _sends_a_binding(row):
                 hops = current.get("contextAttrHydrationDetailList")
                 raise _client.ContextClientError(
@@ -1075,6 +1143,13 @@ def _refuse_unsafe_rows(mappings: List[Any], detail: Optional[Dict[str, Any]]) -
                     f"a binding in hydrationDetails, which would clear its binding to "
                     f"{describe_hydration(hops) if hops else 'another context'}. None of these mapping updates "
                     f"was sent. Add the binding to that row, or leave the row out.")
+            details = row.get("hydrationDetails")
+            if details is not None and not (isinstance(details, dict) and all(
+                    isinstance(entries, list) for entries in details.values() if entries is not None)):
+                raise _client.ContextClientError(
+                    f"The hydrationDetails that the plan sends for ContextAttribute {sent_attribute} on "
+                    f"ContextNodeMapping {nm_id} ({label}) must be an object that holds lists, such as "
+                    f"{{\"contextAttrHydrationDetails\": [...]}}; it is {details}. None of these mapping updates was sent.")
 
 
 def _binding_of(row: Dict[str, Any]) -> Optional[Dict[str, Any]]:
@@ -1163,6 +1238,55 @@ def verify_plan(detail: Dict[str, Any], plan: Dict[str, Any], soql) -> Dict[str,
         for label, i in context_ids.items() if not stored[i] or stored[i] not in accepted)
     result["ok"] = result["ok"] and not result["mapped_definition_gaps"]
     return result
+
+
+def not_stored(detail: Dict[str, Any], plan: Dict[str, Any], soql, translate_plan: bool = True) -> List[str]:
+    """What the plan names and the definition does not hold after the writes, one text each.
+
+    A name that does not resolve is skipped on the way, and the platform accepts a rule on a field that does not
+    exist and stores the attribute bound to nothing, so neither shows in an answer. A binding to something else than
+    the plan asks is not listed (it was left as it is on purpose), nor are the raw ``contextNodes``, ``contextTags``
+    and ``contextMappingUpdates`` blocks, which name what they write by id, nor the default mapping, which can be set
+    after this.
+    """
+    rules = [r for r in plan.get("mappingRules") or [] if isinstance(r, dict)] if translate_plan else []
+    # translate_mapping_rules skips these on purpose.
+    rules = [r for r in rules if r.get("contextAttribute") != "TransactionType"
+             or (r.get("mappingType") or "").upper() == "CONTEXT"]
+    result = verify_plan(detail, {**plan, "mappingRules": rules}, soql)
+    asked = {(r.get("mappingName"), r.get("contextNode"), r.get("contextAttribute")): r for r in rules}
+    attributes = _payload.collect_context_indexes(detail)[1]
+    no_source = {
+        f"attribute {source[0]}.{source[1]}, which the rule for {r.get('contextNode')}.{r.get('contextAttribute')} "
+        f"in {r.get('mappingName')} reads"
+        for r in rules if (r.get("mappingType") or "").upper() == "CONTEXT"
+        for source in [(r.get("sourceContextNode"), r.get("sourceContextAttribute"))] if source not in attributes}
+
+    def source(rule: Dict[str, Any]) -> str:
+        if (rule.get("mappingType") or "").upper() == "CONTEXT":
+            return f"{rule.get('sourceContextNode')}.{rule.get('sourceContextAttribute')}"
+        text = f"{rule.get('sObject')}.{rule.get('sObjectField')}"
+        if rule.get("childSObjectField"):
+            text += f" -> {rule.get('childSObject')}.{rule['childSObjectField']}"
+        return f"{text}; does every field exist in the org?"
+
+    return (
+        [f"node {name}" for name in result["missing_nodes"]]
+        + [f"context mapping {name}" for name in result["missing_mappings"]]
+        + [f"attribute {name}" for name in result["missing_attrs"]]
+        + [f"tag {name}" for name in result["missing_tags"]]
+        + sorted(no_source)
+        + [f"the mapping of {node}.{attribute} in {mapping}" for mapping, node, attribute in result["missing_rules"]]
+        + [f"the binding of {key[1]}.{key[2]} in {key[0]}, which is mapped but bound to nothing "
+           f"(the plan asks for {source(asked[key])})" for key in result["unbound"]]
+        + [f"the MappedContextDefinition of {label}" for label in result["mapped_definition_gaps"]
+           if not label.endswith(")")]
+    )
+
+
+def not_stored_text(context_id: str, missing: List[str]) -> str:
+    return (f"The plan was sent, but context definition {context_id} does not hold all of it. Missing: "
+            + "; ".join(missing) + ". Correct the plan or the org, then apply it again.")
 
 
 def _connect_rules(

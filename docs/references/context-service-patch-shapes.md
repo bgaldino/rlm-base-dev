@@ -126,7 +126,9 @@ where the GET did not show the stored binding [Measured: 2026-12-24, 264, scratc
 > mapping, row or attribute id that the GET does not show in the same form (for a mapped
 > attribute, the id under `attributeMappings`). A row whose attribute id is not
 > the one its row id maps and a list that mixes node mappings with and without
-> `contextNodeMappingId` are refused too. A missing `contextAttributeMappingId` is not
+> `contextNodeMappingId` are refused too, as are a second entry for one node mapping, an
+> attribute sent twice or of another node, and `hydrationDetails` that is not an object of
+> lists. A missing `contextAttributeMappingId` is not
 > by itself a reason to refuse: if such a row for a mapped attribute passes the checks above,
 > the apply sends it, with a warning that names the id of the stored row. A plan's
 > `mappingRules` are written before its `contextMappingUpdates` are checked.

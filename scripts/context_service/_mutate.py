@@ -80,7 +80,7 @@ from ._apply import (
 )
 from ._client import Transport
 from ._delete import ContextDeleter, DeletePreflightError, build_artifact_catalog
-from ._stored import with_stored_bindings
+from ._stored import describe_hydration, with_stored_bindings
 
 
 # --------------------------------------------------------------------------- #
@@ -438,9 +438,8 @@ class ContextMutator:
             # (there is no CAM to update, and POSTing a second detail would leave
             # two source fields on one attribute). Surface an actionable conflict
             # rather than exiting 0 while silently leaving the old binding intact.
-            existing_fields = existing.get("fields") or []
-            matches = requested_binding in existing_fields
-            if not matches:
+            # The whole chain is compared: a traversal that starts at the requested field binds another one.
+            if existing["hydration"].casefold() != requested_binding.casefold():
                 current = existing.get("hydration") or "(unknown)"
                 raise MutatePreflightError(
                     f"{node_name}.{target['name']} on '{mapping_name}' is already "
@@ -590,16 +589,15 @@ def _existing_attr_binding(detail: Dict[str, Any], node_mapping_id: str,
     one so a retry after a partial failure can finish the job::
 
         {"cam_id": <ContextAttributeMappingId | None>,
-         "hydration": <"Obj.Field, ..." | None>,   # None => no source field yet
-         "fields":    [<"Obj.Field">, ...],          # structured hops (for match)
-         "complete":  <bool>}                        # True only when hydration exists
+         "hydration": <"Obj.Field -> Other.Field" | None>,  # every hop; None => no source field yet
+         "complete":  <bool>}                               # True only when hydration exists
 
     A CAM created without its ``ContextAttrHydrationDetail`` (e.g. the process
     died between the two POSTs) reports ``complete=False`` so the caller repairs
-    it rather than reporting a bound-but-unusable mapping as a no-op. ``fields``
-    is the list form of ``hydration`` so a caller can decide whether an existing
-    complete binding actually **matches** the requested sObject+field (a true
-    no-op) versus points at a *different* field (a rebind conflict).
+    it rather than reporting a bound-but-unusable mapping as a no-op. ``hydration``
+    lets a caller decide whether an existing complete binding actually **matches**
+    the requested sObject+field (a true no-op) versus points at a *different* field
+    (a rebind conflict).
     """
     for mapping in _iter_context_mappings(detail):
         for node_map in mapping.get("contextNodeMappings", []) or []:
@@ -616,17 +614,15 @@ def _existing_attr_binding(detail: Dict[str, Any], node_mapping_id: str,
                     continue
                 if attr_map.get("contextAttributeId") != attr_id:
                     continue
-                fields = [
-                    f"{h.get('sObjectDomain') or h.get('objectName') or sobj}."
-                    f"{h.get('queryAttribute')}"
+                hops = [
+                    {**h, "sObjectDomain": h.get("sObjectDomain") or h.get("objectName") or sobj}
                     for h in (attr_map.get("contextAttrHydrationDetailList") or [])
                     if isinstance(h, dict) and h.get("queryAttribute")
                 ]
                 return {
                     "cam_id": attr_map.get("contextAttributeMappingId"),
-                    "hydration": ", ".join(fields) if fields else None,
-                    "fields": fields,
-                    "complete": bool(fields),
+                    "hydration": describe_hydration(hops) if hops else None,
+                    "complete": bool(hops),
                 }
     return None
 

@@ -324,7 +324,8 @@ CONTEXT-to-CONTEXT mappings so referenced IDs exist.
 
 **2. Relationship-traversal (chained hydration)** — a SOBJECT rule that carries
 `childSObject` / `childSObjectField` to hydrate across a relationship hop.
-**Plans apply it via SObject REST**, not through the Connect PATCH; the validator emits an INFO note when it sees `childSObjectField`.
+**Plans apply it via SObject REST.** The Connect PATCH also takes both hops, for a row that already has them
+(`docs/references/context-service-patch-shapes.md`); the validator emits an INFO note when it sees `childSObjectField`.
 
 **3. CONTEXT-to-CONTEXT** — one context attribute sourced from another:
 
@@ -363,10 +364,15 @@ base** or **create-new** (`"create": true`). Recognized keys:
 | `contextAttributesByName` | Attributes: `nodeName`, `name`, `dataType`, `fieldType`, optional `isTransient` |
 | `contextMappings` | Mapping shells (name/description) + `generateInputMappings` / `generateSObjectMappings` |
 | `mappingRules` | The three mapping types above (`mappingName`, `contextNode`, `contextAttribute`, `mappingType`, `sObject`/`sObjectField` \| `sourceContext*` \| `childSObject*`) |
-| `contextTagsByName` | Context tags (the expression-set contract) |
-| `contextMappingUpdates` | In-place updates to existing mappings, written after `mappingRules`. For an attribute that is mapped already, give the row's `contextAttributeMappingId`, its `contextAttributeId` and its full `hydrationDetails`, with the ids exactly as the definition read returns them. A row with its binding but without the row id is sent with only a warning, and the platform may add a second row for the attribute [Measured: 2026-12-24, 264, scratch] |
+| `contextTagsByName` | Context tags (the expression-set contract); with `attributeName` on that attribute, without it on the node |
+| `contextNodes` / `contextTags` | Raw Connect bodies, posted on every run: a second run fails with `DUPLICATE_VALUE`. Prefer `contextNodeDefinitions` and `contextTagsByName`, which skip what exists |
+| `contextMappingUpdates` | In-place updates to existing mappings, written after `mappingRules`. For an attribute that is mapped already, give the row's `contextAttributeMappingId`, its `contextAttributeId` and its full `hydrationDetails`, with the ids exactly as the definition read returns them. A row with its binding but without the row id is sent with only a warning, and the platform may add a second row for the attribute [Measured: 2026-12-24, 264, scratch]. Give each existing node mapping one entry and each attribute one row. A new node mapping (no `contextNodeMappingId`) is posted on every run, so it works once |
 | `defaultMapping` | Name of the mapping to flag `isDefault:true` before activation (required to activate a freshly-created definition — else `DATA_MAPPING_NOT_FOUND`) |
 | `activate` | Activate the version after applying |
+
+After the writes the apply reads the definition again and **fails when something the plan names is not there**: an
+unresolved name, or a rule whose attribute is bound to nothing because the field does not exist. What it does not
+cover: `docs/references/context-service-utility.md` → *The Check After the Writes*.
 
 **`__c`-suffix rule (scoped).** The `__c` convention distinguishes custom
 artifacts *added to a standard/extended base* from inherited standard names, so

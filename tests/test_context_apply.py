@@ -425,6 +425,14 @@ class NewNodeMappingTransport(RecordingTransport):
             self.soql_responses = _cam_probe_response()
         return {}
 
+    def sobject(self, method, sobject, record_id=None, body=None, *, dry_run=None):
+        answer = super().sobject(method, sobject, record_id, body)
+        if sobject == _apply.ep.SOBJECT_CONTEXT_ATTR_HYDRATION_DETAIL:
+            self.node_mapping["attributeMappings"][0].setdefault("contextAttrHydrationDetailList", []).append(
+                {"contextAttrHydrationDetailId": answer["id"], "sObjectDomain": body["ObjectName"],
+                 "queryAttribute": body["QueryAttribute"], "childDetails": []})
+        return answer
+
 
 def test_traversal_rule_alone_creates_its_node_mapping():
     # No plain rule names the node, so nothing else would create its node mapping

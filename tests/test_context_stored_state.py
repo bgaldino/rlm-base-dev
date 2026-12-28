@@ -480,10 +480,15 @@ class HiddenSiblingTest:
 
     def test_a_context_mapping_that_reads_back_without_node_mappings_does_not_matter(self):
         platform = FakePlatform()
-        detail = platform.detail()
-        detail["contextDefinitionVersionList"][0]["contextMappings"].append(
-            {"name": "Shell", "contextMappingId": "11jShell", "contextNodeMappings": None})
-        platform.detail = lambda: copy.deepcopy(detail)
+        read = platform.detail
+
+        def detail():
+            answer = read()
+            answer["contextDefinitionVersionList"][0]["contextMappings"].append(
+                {"name": "Shell", "contextMappingId": "11jShell", "contextNodeMappings": None})
+            return answer
+
+        platform.detail = detail
         self.apply(platform, self.PLAN)
         self.assertEqual(platform.binding("11bItem", "Status"), [("QuoteLineItem", "Status__c")])
 
@@ -636,13 +641,15 @@ class MappedDefinitionTest:
     def test_a_rule_that_was_not_applied_does_not_set_it(self):
         # The source does not exist, so the quote's own node mapping is not mapped from a context.
         platform = FakePlatform()
-        log = self.apply(platform, plan(
-            context_rule("Item", "Total", "Asset", "Mistyped", mapping="QuoteMap"),
-            context_rule("Item", "Status", "Asset", "Mistyped", mapping="QuoteMap")), verify=True)
+        with self.assertRaises(FAILURES) as raised:
+            self.apply(platform, plan(
+                context_rule("Item", "Total", "Asset", "Mistyped", mapping="QuoteMap"),
+                context_rule("Item", "Status", "Asset", "Mistyped", mapping="QuoteMap")), verify=True)
         self.assertEqual(platform.writes, [])
-        # Verify names the rules, and does not ask for a definition that does not belong there.
-        self.assertIn("missing hydration detail for Item.Total", log)
-        self.assertNotIn("MappedContextDefinition NOT", log)
+        # It names the rules, and does not ask for a definition that does not belong there.
+        self.assertRegex(str(raised.exception), "Asset.Mistyped, which the rule for Item.Total in QuoteMap reads")
+        self.assertIn("the mapping of Item.Status in QuoteMap", str(raised.exception))
+        self.assertNotIn("MappedContextDefinition", str(raised.exception))
 
     def own_name(self, **answer):
         """Apply a plan whose own ``contextMappingUpdates`` names the definition of a new node mapping."""
@@ -687,18 +694,75 @@ class VerifyTest:
         self.assertNotIn("missing hydration detail", log)
         self.assertRegex(log, "Item.Status in QuoteMap.*QuoteLineItem.Status__c.*not show")
 
-    def test_a_binding_that_is_not_stored_is_reported_as_missing(self):
-        platform = FakePlatform()
-        write = platform.write
+    def test_a_binding_to_a_field_that_does_not_exist_fails_the_run(self):
+        # The platform accepts it, and stores the attribute bound to nothing (measured on 264).
+        for verify in (False, True):
+            platform = FakePlatform()
+            write = platform.write
 
-        def drop(method, path, body):  # what the platform does for a field that does not exist
-            answer = write(method, path, body)
-            platform.row("11bItem", "Status")["hops"] = []
+            def drop(method, path, body):
+                answer = write(method, path, body)
+                platform.row("11bItem", "Status")["hops"] = []
+                return answer
+
+            platform.write = drop
+            with self.subTest(verify=verify), self.assertRaisesRegex(
+                    FAILURES, r"Missing: the binding of Item.Status in QuoteMap.*QuoteLineItem\.Status__c.*exist"):
+                self.apply(platform, plan(field_rule("Status", "Status__c")), verify=verify)
+
+    def test_a_name_that_does_not_resolve_fails_the_run(self):
+        # Each is skipped with a warning on the way; the rest of the plan is written.
+        good = field_rule("Status", "Status__c")
+        for more, named in (
+                ({"mappingRules": [good, {**good, "mappingName": "Mistyped"}]}, "context mapping Mistyped"),
+                ({"mappingRules": [good, {**good, "contextNode": "Mistyped"}]}, "the mapping of Mistyped.Status"),
+                ({"mappingRules": [good, {**good, "contextAttribute": "Mistyped"}]}, "the mapping of Item.Mistyped"),
+                ({"contextAttributesByName": [{"nodeName": "Mistyped", "name": "A"}]}, "attribute Mistyped.A"),
+                ({"contextTagsByName": [{"nodeName": "Mistyped", "name": "T"}]}, "tag Mistyped:T"),
+                ({"contextTagsByName": [{"nodeName": "Item", "attributeName": "Mistyped", "name": "T"}]},
+                 "tag Item.Mistyped:T")):
+            platform = FakePlatform()
+            with self.subTest(named=named):
+                with self.assertRaisesRegex(FAILURES, f"does not hold all of it. Missing: .*{named}"):
+                    self.apply(platform, {**plan(good), **more})
+                self.assertEqual(platform.binding("11bItem", "Status"), [("QuoteLineItem", "Status__c")])
+
+    def test_a_tag_of_a_node_is_looked_for_on_the_node(self):
+        tags = {**plan(), "contextTagsByName": [{"nodeName": "Item", "name": "ItemTag"}]}
+        platform = FakePlatform()
+        read = platform.detail
+        platform.write = lambda method, path, body: {"isSuccess": True}  # the tag does not take effect
+        with self.assertRaisesRegex(FAILURES, "Missing: tag Item:ItemTag"):
+            self.apply(platform, tags)
+
+        def detail():
+            answer = read()
+            for node in answer["contextDefinitionVersionList"][0]["contextNodes"]:
+                if node["name"] == "Item":
+                    node["tags"] = [{"name": "ItemTag"}]
             return answer
 
-        platform.write = drop
-        log = self.apply(platform, plan(field_rule("Status", "Status__c")), verify=True)
-        self.assertIn("missing hydration detail for Item.Status", log)
+        platform.detail = detail
+        self.apply(platform, tags)
+
+    def test_a_dry_run_does_not_ask_for_what_it_did_not_write(self):
+        platform = FakePlatform()
+        self.apply(platform, plan(field_rule("Status", "Status__c")), dry_run=True)
+        self.assertEqual(platform.writes, [])
+
+    def test_a_rule_that_is_skipped_on_purpose_is_not_missing(self):
+        platform = FakePlatform()
+        attributes = {**NODES["11oItem"][1], "TransactionType": "11nTransactionType"}
+        with mock.patch.dict(NODES, {"11oItem": ("Item", attributes)}):
+            self.apply(platform, plan(field_rule("TransactionType", "Type"), field_rule("Status", "Status__c")))
+        self.assertEqual(platform.binding("11bItem", "Status"), [("QuoteLineItem", "Status__c")])
+
+    def test_an_attribute_that_is_bound_to_something_else_does_not_fail_the_run(self):
+        # It is left as it was, with a warning: another plan or a user may have bound it.
+        platform = FakePlatform()
+        before = platform.content()
+        self.apply(platform, plan(context_rule("Item", "Total", "Asset", "AssetStatus", mapping="QuoteMap")))
+        self.assertEqual(platform.content(), before)
 
     def test_a_context_rule_is_not_reported_as_missing_a_field(self):
         platform = FakePlatform()
@@ -714,9 +778,8 @@ class VerifyTest:
             return {} if path.startswith("sobjects/ContextNodeMapping/") else write(method, path, body)
 
         platform.write = ignore
-        log = self.apply(platform, plan(context_rule("Asset", "AssetStatus", "Item", "Total")), verify=True)
-        self.assertRegex(log, "MappedContextDefinition NOT.*CtxMap/Asset")
-        self.assertNotIn("Verification: OK", log)
+        with self.assertRaisesRegex(FAILURES, "Missing: the MappedContextDefinition of CtxMap/Asset"):
+            self.apply(platform, plan(context_rule("Asset", "AssetStatus", "Item", "Total")))
 
     def test_a_node_mapping_that_names_another_definition_is_reported(self):
         platform = FakePlatform()
@@ -732,15 +795,73 @@ class VerifyTest:
         self.apply(platform, rules)
         nm_id = next(i for i, nm in platform.node_mappings.items() if nm["mapping"] == "11jCtx")
         platform.row(nm_id, "AssetStatus")["context"] = []
-        self.assertIn("missing hydration detail for Asset.AssetStatus", self.apply(platform, rules, verify=True))
+        with self.assertRaisesRegex(FAILURES, r"the binding of Asset.AssetStatus in CtxMap.*asks for Item\.Total"):
+            self.apply(platform, rules)
 
     def test_what_differs_from_the_plan_is_reported(self):
         platform = FakePlatform()
         platform.write = lambda method, path, body: {}  # nothing takes effect
-        log = self.apply(platform, {**plan(field_rule("Total", "ListPrice")), "contextMappings": {
-            "contextMappings": [{"name": "Absent"}]}}, verify=True)
+        log = self.apply(platform, plan(field_rule("Total", "ListPrice")), verify=True)
         self.assertRegex(log, "(?s)(binding differs from the plan|binding MISMATCH).*Total")
-        self.assertIn("Absent", log.partition("erification")[2])
+        with self.assertRaisesRegex(FAILURES, "Missing: context mapping Absent"):
+            self.apply(platform, {"developerName": DEFINITION, "contextMappings": {
+                "contextMappings": [{"name": "Absent"}]}})
+
+
+@on_each_path
+class UnsafePayloadTest:
+    """What is refused before the first of the mapping updates is written."""
+
+    def refused(self, platform, plan_, *named):
+        with self.assertRaises(FAILURES) as raised:
+            self.apply(platform, plan_)
+        for text in named:
+            self.assertIn(text, str(raised.exception))
+        self.assertEqual(platform.writes, [])
+
+    @staticmethod
+    def entry(attribute, node="Item", **more):
+        node_id = {"Item": "11oItem", "Asset": "11oAsset"}[node]
+        return {"contextNodeMappingId": f"11b{node}", "contextNodeId": node_id,
+                "sObjectName": "QuoteLineItem", "attributeMappings": [{
+                    "contextAttributeId": f"11n{attribute}", "contextInputAttributeName": attribute,
+                    "hydrationDetails": {"contextAttrHydrationDetails": [
+                        {"sObjectDomain": "QuoteLineItem", "queryAttribute": "Other__c"}]}, **more}]}
+
+    @staticmethod
+    def updates(*mappings):
+        return {"developerName": DEFINITION, "contextMappingUpdates": {"contextMappings": [
+            {"name": "QuoteMap", "contextNodeMappings": node_maps} for node_maps in mappings]}}
+
+    def test_two_entries_for_one_node_mapping(self):
+        # Each is filled up from the same read, so the second would send back what the first replaced.
+        status, other = self.entry("Status"), self.entry("Status")
+        for mappings in (([status, other],), ([status], [other])):
+            with self.subTest(entries=[len(m) for m in mappings]):
+                self.refused(FakePlatform(), self.updates(*mappings), "more than one entry", "11bItem", "QuoteMap/Item")
+
+    def test_rules_for_one_node_mapping_with_different_objects(self):
+        self.refused(FakePlatform(), plan(field_rule("Status", "Status__c"),
+                                          {**field_rule("Total", "Amount"), "sObject": "Quote"}),
+                     "more than one entry", "QuoteMap/Item", "same sObject")
+
+    def test_one_attribute_twice(self):
+        entry = self.entry("Status")
+        entry["attributeMappings"] *= 2
+        self.refused(FakePlatform(), self.updates([entry]), "11nStatus", "more than once")
+        self.refused(FakePlatform(), plan(field_rule("Status", "A__c"), field_rule("Status", "B__c")),
+                     "11nStatus", "more than once")
+
+    def test_an_attribute_of_another_node(self):
+        self.refused(FakePlatform(), self.updates([self.entry("AssetQuantity")]),
+                     "11nAssetQuantity", "QuoteMap/Item", "node Asset")
+
+    def test_hydration_details_that_hold_no_list(self):
+        one = {"sObjectDomain": "QuoteLineItem", "queryAttribute": "Other__c"}
+        for details in ({"contextAttrHydrationDetails": one}, [one], "Other__c"):
+            with self.subTest(details=details):
+                self.refused(FakePlatform(), self.updates([self.entry("Status", hydrationDetails=details)]),
+                             "11nStatus", "must be an object that holds lists")
 
 
 class AddMappingTest(unittest.TestCase):
@@ -753,6 +874,15 @@ class AddMappingTest(unittest.TestCase):
 
     def test_the_same_field_is_already_bound(self):
         self.assertTrue(self.plan("Covered_Asset__c")["noop"])
+
+    def test_a_traversal_that_starts_at_the_field_is_a_conflict_not_a_no_op(self):
+        platform = FakePlatform()
+        with self.assertRaisesRegex(MutatePreflightError, r"QuoteLineItem\.Product2Id -> Product2\.Secret__c"):
+            ContextMutator(Transport(platform)).plan_add_mapping(
+                platform.detail(), "Item.Product", "QuoteMap", "Product2Id")
+
+    def test_letter_case_is_not_another_field(self):
+        self.assertTrue(self.plan("covered_asset__C")["noop"])
 
     def test_another_field_is_a_conflict_not_a_repair(self):
         with self.assertRaisesRegex(MutatePreflightError, "Covered_Asset__c"):

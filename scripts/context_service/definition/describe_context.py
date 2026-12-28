@@ -29,6 +29,7 @@ from scripts.context_service import _model  # noqa: E402
 from scripts.context_service._client import (  # noqa: E402
     ContextClientError,
     DEFAULT_API_VERSION,
+    OneOrg,
     active_version,
     connect_get,
     definition_developer_name,
@@ -132,7 +133,7 @@ def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description="Describe a Context Definition.")
     parser.add_argument(
         "--target-org",
-        required=True,
+        action=OneOrg, required=True,
         help="SF CLI alias or username (e.g. rlm-base__beta) — NOT the CCI alias.",
     )
     group = parser.add_mutually_exclusive_group(required=True)

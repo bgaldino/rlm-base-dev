@@ -72,6 +72,31 @@ def _extract_error_codes(text: str) -> List[str]:
     return []
 
 
+def is_refusal(answer: Any) -> bool:
+    """True when the body of an HTTP 2xx answer still reports a failure.
+
+    Connect answers ``isSuccess: false`` (a GET of an unknown definition does, with HTTP 200),
+    SObject REST ``success: false``, and an error list has an ``errorCode`` per entry.
+    """
+    return any(
+        isinstance(entry, dict)
+        and (entry.get("isSuccess") is False or entry.get("success") is False or bool(entry.get("errorCode")))
+        for entry in (answer if isinstance(answer, list) else [answer])
+    )
+
+
+LEFT_INACTIVE = "Context definition {} is INACTIVE: this run deactivated it and was not asked to activate it."
+
+
+def written_text(written: List[str]) -> str:
+    """One line on the writes that a failed run had made, ``written`` naming each; "" when there are none."""
+    if not written:
+        return ""
+    counts = {what: written.count(what) for what in written}
+    return "Already written by this run: " + ", ".join(
+        what + (f" ({n} times)" if n > 1 else "") for what, n in counts.items()) + "."
+
+
 def _run_sf(
     args: List[str], *, input_text: Optional[str] = None, timeout: int = _REQUEST_TIMEOUT
 ) -> subprocess.CompletedProcess:
@@ -450,14 +475,14 @@ def eprint(*args, **kwargs):
 # --------------------------------------------------------------------------- #
 
 class OneOrg(argparse.Action):
-    """Refuse a second ``--target-org``, of which argparse would keep the last without a word, and a blank one."""
+    """Refuse an org option given twice, of which argparse would keep the last without a word, and a blank one."""
 
     def __call__(self, parser, namespace, value, option_string=None):
         mark = f"_{self.dest}_given"
         if hasattr(namespace, mark):
-            parser.error("--target-org is given more than once; give it once")
+            parser.error(f"{option_string} is given more than once; give it once")
         if not value.strip():
-            parser.error("--target-org is blank, as an unset shell variable gives; name an org")
+            parser.error(f"{option_string} is blank, as an unset shell variable gives; name an org")
         setattr(namespace, mark, True)
         setattr(namespace, self.dest, value)
 

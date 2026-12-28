@@ -831,8 +831,11 @@ def plan_verification(detail: Dict[str, Any], plan: Dict[str, Any]) -> Dict[str,
     Result keys: ``matched_rules`` (list of dicts), ``missing_rules`` (list of
     ``(mapping, node, attr)`` tuples), ``found_attrs`` (sorted names),
     ``found_tags`` (sorted ``node.attr:tag`` strings), ``missing_attrs`` /
-    ``missing_tags`` (declared-but-absent, sorted), ``hydration_gaps`` (matched
-    rules with no hydration detail, input-only ones aside), ``hidden_bindings`` (matched rules whose
+    ``missing_tags`` (declared-but-absent, sorted; a node's own tag is ``node:tag``),
+    ``hydration_gaps`` (matched
+    rules with no hydration detail, input-only ones aside), ``unbound`` (the
+    ``(mapping, node, attr)`` of those whose attribute is bound to nothing at all, neither a
+    field nor another context), ``hidden_bindings`` (matched rules whose
     stored binding the definition read does not show; not a gap), ``binding_mismatches`` (matched
     rules whose org ``sObjectName`` / hydration ``queryAttribute`` chain differs
     from the plan's requested ``sObject`` / ``sObjectField`` / traversal),
@@ -855,6 +858,7 @@ def plan_verification(detail: Dict[str, Any], plan: Dict[str, Any]) -> Dict[str,
         "missing_attrs": [],
         "missing_tags": [],
         "hydration_gaps": [],
+        "unbound": [],
         "hidden_bindings": [],
         "binding_mismatches": [],
         "missing_nodes": [],
@@ -878,11 +882,12 @@ def plan_verification(detail: Dict[str, Any], plan: Dict[str, Any]) -> Dict[str,
         (r.get("mappingName"), r.get("contextNode"), r.get("contextAttribute")): r
         for r in mapping_rules if isinstance(r, dict)
     }
-    tags_by_name = plan.get("contextTagsByName", []) or []
-    attrs_by_name = plan.get("contextAttributesByName", []) or []
+    tags_by_name = [t for t in plan.get("contextTagsByName") or [] if isinstance(t, dict)]
+    attrs_by_name = [a for a in plan.get("contextAttributesByName") or [] if isinstance(a, dict)]
 
     matched_rules = []
     context_gaps = []
+    unbound = []
     hidden_bindings = []
     binding_mismatches = []
     for mapping in version0.get("contextMappings", []):
@@ -930,6 +935,10 @@ def plan_verification(detail: Dict[str, Any], plan: Dict[str, Any]) -> Dict[str,
                             else "contextAttrHydrationDetailList")),
                         "wantsField": wants_field,
                     })
+                    if (is_context or wants_field) and not (
+                            attr.get("contextAttrHydrationDetailList")
+                            or attr.get("contextAttrContextHydrationDetailList")):
+                        unbound.append(key)
                     if is_context and not matched_rules[-1]["hasHydrationDetail"]:
                         context_gaps.append((node_name, attr_name, mapping_name, sobject))
                     if attr.get(NOT_SHOWN):
@@ -971,6 +980,10 @@ def plan_verification(detail: Dict[str, Any], plan: Dict[str, Any]) -> Dict[str,
             if not isinstance(node, dict):
                 continue
             node_name = node.get("name")
+            node_tags = _client.node_tag_names(node)
+            found_tags.extend(
+                f"{node_name}:{t['name']}" for t in tags_by_name
+                if t.get("nodeName") == node_name and not t.get("attributeName") and t.get("name") in node_tags)
             for attr in _node_attrs(node):
                 if not isinstance(attr, dict):
                     continue
@@ -1008,10 +1021,9 @@ def plan_verification(detail: Dict[str, Any], plan: Dict[str, Any]) -> Dict[str,
 
     found_tag_set = set(found_tags)
     expected_tags = {
-        f"{t.get('nodeName')}.{t.get('attributeName')}:{t.get('name')}"
+        t["nodeName"] + (f".{t['attributeName']}" if t.get("attributeName") else "") + f":{t['name']}"
         for t in tags_by_name
-        if isinstance(t, dict) and t.get("nodeName") and t.get("attributeName")
-        and t.get("name")
+        if isinstance(t, dict) and t.get("nodeName") and t.get("name")
     }
     missing_tags = sorted(expected_tags - found_tag_set)
 
@@ -1109,6 +1121,7 @@ def plan_verification(detail: Dict[str, Any], plan: Dict[str, Any]) -> Dict[str,
     result["missing_attrs"] = missing_attrs
     result["missing_tags"] = missing_tags
     result["hydration_gaps"] = hydration_gaps
+    result["unbound"] = unbound
     result["hidden_bindings"] = hidden_bindings
     result["binding_mismatches"] = binding_mismatches
     result["missing_nodes"] = missing_nodes

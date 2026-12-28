@@ -36,9 +36,11 @@ from context_service._apply import (  # noqa: E402  (after the path bootstrap ab
     _record_id,
     _written_node_mapping_ids,
     definitions_to_set,
+    not_stored,
+    not_stored_text,
     verify_plan,
 )
-from context_service._client import ContextClientError  # noqa: E402
+from context_service._client import LEFT_INACTIVE, ContextClientError, is_refusal, written_text  # noqa: E402
 from context_service._stored import with_stored_bindings  # noqa: E402
 from context_service.definition.validate_context_plan import (  # noqa: E402
     PlanResult,
@@ -55,19 +57,8 @@ class ContextRequestRefused(CumulusCIException):
     not_found = False
     # The parsed answer, when there was one.
     body = None
-
-
-def _is_refusal(body: Any) -> bool:
-    """True when a 2xx response body still reports a failure.
-
-    Connect answers ``isSuccess: false`` (a GET of an unknown definition does, with HTTP 200),
-    SObject REST ``success: false``, and an error list has an ``errorCode`` per entry.
-    """
-    return any(
-        isinstance(entry, dict)
-        and (entry.get("isSuccess") is False or entry.get("success") is False or bool(entry.get("errorCode")))
-        for entry in (body if isinstance(body, list) else [body])
-    )
+    # True when the platform clearly refused, so that what was asked for did not happen.
+    answered = False
 
 
 def _check_mapping_rules(plan: Dict[str, Any]) -> None:
@@ -83,8 +74,10 @@ def _check_mapping_rules(plan: Dict[str, Any]) -> None:
 
 
 class ManageContextDefinition(SFDXBaseTask, BaseSalesforceTask):
-    # The definitions this run deactivated and has not activated again, for the refusal message.
+    # For the message of a run that fails: the definitions it deactivated and has not activated again
+    # (one whose deactivation got no answer too), and the writes it made.
     _deactivated_ids: tuple = ()
+    _written: tuple = ()
 
     task_options = {
         "access_token": {
@@ -204,8 +197,28 @@ class ManageContextDefinition(SFDXBaseTask, BaseSalesforceTask):
         if self._flag("translate_plan", True):
             for context_plan in plans:
                 _check_mapping_rules(context_plan)
-        for context_plan in plans:
-            self._run_plan_for_context(context_plan)
+        try:
+            for context_plan in plans:
+                self._run_plan_for_context(context_plan)
+        except (ContextRequestRefused, TaskOptionsError) as error:
+            state = self._state_after_failure()
+            if not state:
+                raise
+            raise type(error)(f"{error}\n{state}") from error
+        except BaseException:  # Ctrl-C too
+            if self._state_after_failure():
+                self.logger.error(self._state_after_failure())
+            raise
+
+    def _state_after_failure(self) -> str:
+        """What a failed run had written, and which definitions it may have left inactive; "" for neither."""
+        lines = [written_text(list(self._written))]
+        if self._deactivated_ids:
+            lines.append(
+                f"This run deactivated {', '.join(self._deactivated_ids)} and has not confirmed "
+                "activating it again; check that it is active."
+            )
+        return "\n".join(line for line in lines if line)
 
     def _run_plan_for_context(self, plan: Dict[str, Any]):
         # Every boolean option, before this context's first request.
@@ -248,8 +261,6 @@ class ManageContextDefinition(SFDXBaseTask, BaseSalesforceTask):
 
         if deactivate_before and self._is_context_active(context_id):
             self._set_context_active(context_id, False, dry_run)
-            if not dry_run:
-                self._deactivated_ids += (context_id,)
 
         # Snapshot before changes; re-fetch after mutations for accurate verification.
         detail = self._fetch_context_definition(context_id)
@@ -344,9 +355,25 @@ class ManageContextDefinition(SFDXBaseTask, BaseSalesforceTask):
         if verify:
             detail = self._fetch_context_definition(context_id)
             self._log_verification(detail, plan)
+        self._check_stored(context_id, plan, translate_plan, dry_run)
 
         if activate:
             self._activate_context_definition(context_id, dry_run)
+        elif context_id in self._deactivated_ids:
+            self.logger.warning(LEFT_INACTIVE.format(context_id))
+
+    def _check_stored(self, context_id: str, plan: Dict[str, Any], translate_plan: bool, dry_run: bool) -> None:
+        """Fail when something the plan names is not in the definition after all writes.
+
+        A name that does not resolve is skipped with a warning on the way, and the platform accepts a rule on a
+        field that is not deployed and binds nothing, so neither would fail the task.
+        """
+        if dry_run:
+            return
+        missing = self._stored(
+            not_stored, self._fetch_context_definition(context_id), plan, self._soql, translate_plan)
+        if missing:
+            raise ContextRequestRefused(not_stored_text(context_id, missing))
 
     def _create_context_definition_record(self, plan: Dict[str, Any], dry_run: bool) -> Optional[str]:
         """POST to connect/context-definitions to create a new context definition.
@@ -473,6 +500,7 @@ class ManageContextDefinition(SFDXBaseTask, BaseSalesforceTask):
         if verify:
             detail = self._fetch_context_definition(context_id)
             self._log_verification(detail, plan)
+        self._check_stored(context_id, plan, translate_plan, dry_run)
 
         # 8. Activate.
         if activate:
@@ -582,11 +610,12 @@ class ManageContextDefinition(SFDXBaseTask, BaseSalesforceTask):
         }
         return url, headers
 
-    def _make_request(self, method, url, dry_run=False, **kwargs) -> Any:
+    def _make_request(self, method, url, dry_run=False, record=True, **kwargs) -> Any:
         """Send one request and return its parsed body; raise ``ContextRequestRefused`` if refused.
 
         Every caller relies on the raise: a refusal that is only logged lets a build step pass
-        with nothing applied.
+        with nothing applied. A write is remembered for the message of a run that fails later, unless
+        ``record`` is false.
         """
         if dry_run:
             self.logger.info(f"[dry-run] {method.upper()} {url} {kwargs.get('json')}")
@@ -595,31 +624,26 @@ class ManageContextDefinition(SFDXBaseTask, BaseSalesforceTask):
         try:
             response = requests.request(method, url, **kwargs)
         except requests.RequestException as error:
-            raise self._refused(f"{method.upper()} {url} failed: {error}") from error
+            raise ContextRequestRefused(f"{method.upper()} {url} failed: {error}") from error
         body = None
         if response.ok:
             try:
                 body = response.json() if response.text else {}
-                if not _is_refusal(body):
+                if not is_refusal(body):
+                    if record and method != "get":
+                        self._written += (f"{method.upper()} {url.partition(f'/v{self.api_version}/')[2]}",)
                     return body
             except requests.JSONDecodeError:
                 pass  # not an answer of this API: refused below, with its text
-        refused = self._refused(
+        refused = ContextRequestRefused(
             f"{method.upper()} {url} was refused (HTTP {response.status_code}): {response.text}"
         )
         refused.body = body
+        refused.answered = 400 <= response.status_code < 500 or body is not None
         refused.not_found = response.status_code == 404 or (
             isinstance(body, dict) and body.get("isSuccess") is False
         )
         raise refused
-
-    def _refused(self, message: str) -> ContextRequestRefused:
-        if self._deactivated_ids:
-            message += (
-                f"\nThis run deactivated {', '.join(self._deactivated_ids)} and has not confirmed "
-                "activating it again; check that it is active."
-            )
-        return ContextRequestRefused(message)
 
     def _resolve_context_definition_id(self, developer_name: str) -> Optional[str]:
         url, headers = self._build_url_and_headers("connect/context-definitions")
@@ -932,7 +956,7 @@ class ManageContextDefinition(SFDXBaseTask, BaseSalesforceTask):
         try:
             return function(*args)
         except ContextClientError as error:
-            raise self._refused(str(error)) from error
+            raise ContextRequestRefused(str(error)) from error
 
     def _apply_traversal_hydration(
         self, rules: List[Dict[str, Any]], detail: Dict[str, Any], dry_run: bool
@@ -1077,7 +1101,7 @@ class ManageContextDefinition(SFDXBaseTask, BaseSalesforceTask):
         """The id of a row a traversal rule just created; without one the rule is not applied."""
         record_id = _record_id(response)
         if not record_id:
-            raise self._refused(
+            raise ContextRequestRefused(
                 f"No id returned for the {what} of {attr_name}, so its traversal is not bound: {response}"
             )
         return record_id
@@ -1108,7 +1132,7 @@ class ManageContextDefinition(SFDXBaseTask, BaseSalesforceTask):
                 raise
             answer = exc.body
         if not isinstance(answer, dict) or not isinstance(answer.get("contextDefinitionTransformations"), list):
-            raise self._refused(f"GET {url} answered without the list of linked definitions: {answer}")
+            raise ContextRequestRefused(f"GET {url} answered without the list of linked definitions: {answer}")
         names = [t.get("name") for t in answer["contextDefinitionTransformations"]]
         if names:
             self.logger.warning(
@@ -1123,7 +1147,17 @@ class ManageContextDefinition(SFDXBaseTask, BaseSalesforceTask):
             f"connect/context-definitions/{context_id}"
         )
         payload = {"isActive": "true" if is_active else "false"}
-        self._make_request("patch", url, headers=headers, json=payload, dry_run=dry_run)
+        before = self._deactivated_ids
+        if not is_active and not dry_run:
+            self._deactivated_ids += (context_id,)  # also when the answer is lost
+        try:
+            self._make_request("patch", url, headers=headers, json=payload, dry_run=dry_run, record=False)
+        except ContextRequestRefused as refused:
+            if refused.answered:
+                self._deactivated_ids = before  # it is as it was
+            raise
+        if is_active:
+            self._deactivated_ids = tuple(i for i in self._deactivated_ids if i != context_id)
 
     def _collect_context_indexes(self, detail: Dict[str, Any], plan: Dict[str, Any]):
         if not isinstance(detail, dict):
@@ -1803,12 +1837,7 @@ class ManageContextDefinition(SFDXBaseTask, BaseSalesforceTask):
                 self.logger.warning("Verification: missing: %s: %s", what, ", ".join(result[key]))
 
     def _activate_context_definition(self, context_id: str, dry_run: bool):
-        url, headers = self._build_url_and_headers(
-            f"connect/context-definitions/{context_id}"
-        )
-        payload = {"isActive": "true"}
-        self._make_request("patch", url, headers=headers, json=payload, dry_run=dry_run)
-        self._deactivated_ids = tuple(i for i in self._deactivated_ids if i != context_id)
+        self._set_context_active(context_id, True, dry_run)
 
     @abstractmethod
     def get_keychain_class(self):
