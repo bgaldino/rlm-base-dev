@@ -7,8 +7,9 @@ authoritative table is `docs/references/revenue-cloud-permissions.md`.
 ## Licenses
 
 - The collections user needs the **Billing** and **Billing Advanced** permission set licenses and
-  the managed **Billing Collections and Recovery Specialist** set (`BillingCollectionsAndRecoverySpecialist`,
-  native `CollectionsAndRecoveryPsl`). The build always assigns the native license
+  the managed **Billing Collections and Recovery Specialist** set (`BillingCollectionsAndRecoverySpecialist`),
+  which is under the Billing Advanced license [Measured: 2026-12-28, 264, Enterprise scratch org].
+  The build always assigns the running user the native `CollectionsAndRecoveryPsl` license as well
   [Repo: cumulusci.yml] and does not assign the managed set; an admin assigns it
   [Help: ind.billing_collections_specialist_console_setup].
 - The `CollectionsAndRecoverySpecialist` **user permission needs Billing Advanced**: a Billing-only

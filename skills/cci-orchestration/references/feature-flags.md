@@ -226,14 +226,14 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 
 ### `constraints` (default: `True`)
 
-- `prepare_constraints` step 1 → `insert_qb_transactionprocessingtypes_data`
-- `prepare_constraints` step 2 → `deploy_post_constraints`
+- `prepare_constraints` step 1 → `deploy_post_constraints`
+- `prepare_constraints` step 2 → `insert_qb_transactionprocessingtypes_data`
 - `prepare_constraints` step 3 → `assign_permission_sets`
 - `prepare_constraints` step 4 → `apply_context_constraint_engine_node_status`
 
 ### `constraints_data` (default: `True`)
 
-- `prepare_constraints` step 1 → `insert_qb_transactionprocessingtypes_data`
+- `prepare_constraints` step 2 → `insert_qb_transactionprocessingtypes_data`
 - `prepare_constraints` step 5 → `enable_constraints_settings`
 - `prepare_constraints` step 6 → `validate_cml`
 - `prepare_constraints` step 7 → `import_cml`

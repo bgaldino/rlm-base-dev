@@ -183,12 +183,14 @@ the org definitions under `orgs/` name a scratch feature each (`BillingAdvanced`
 `UsageManagement`, `ContractsAI`, `GlobalPromotionsMgmtBasic`), and the Collections and
 Recovery license, so each of those is apart
 [Measured: 2026-12-27, 264, Developer scratch org with the base feature alone]. Pricing has
-no scratch feature of its own under `orgs/` and is treated as part of Revenue Cloud; that is
-a decision, not something the read shows.
+no scratch feature of its own under `orgs/`. This reference treats pricing as part of
+Revenue Cloud, so no skill declares a pricing license. The read does not show that and nobody
+has decided it: it is an assumption this reference works from.
+[Open: which licenses count as Revenue Cloud itself]
 
 A scratch org cannot show the reverse. That same org holds 64 permission set licenses, among
-them the Billing, document generation designer, contract management and Data Processing
-Engine licenses and both rating licenses
+them the Billing, document generation designer, OmniStudio, contract management and Data
+Processing Engine licenses and both rating licenses
 [Measured: 2026-12-27, 264, Developer scratch org with the base feature alone]. So a license
 present on a scratch org does not show that its feature is part of Revenue Cloud; one that is
 absent is certainly apart. For a feature not named here, read such an org before you declare.
@@ -202,12 +204,12 @@ could not be read back, and for no usage or billing setting, and a setting left 
 an object. So this does not show which feature brings Dynamic Revenue Orchestrator (whether
 `ActionableEventOrchestration` does is not measured), usage, rating or billing schedules.
 `ApprovalSubmission` is present, which does not show whether a Revenue Cloud org can lack
-Advanced Approvals. Which other licenses count as Revenue Cloud itself is not decided. The document generation
+Advanced Approvals. The document generation
 license, `DocumentTemplate` and, through the Tooling API, `McpServerDefinition` are present
 without the scratch features `DocGen` and `SalesforceHostedMCP`, so what those two add is not
 measured]
-[Open: `txn-data-harness` (Usage Management) and `document-generation` (document generation)
-declared their needs before the first kind was decided, and neither declares that feature]
+[Open: `txn-data-harness` declared its needs before the first kind was decided, and does not
+declare Usage Management]
 
 Measure before you declare. Run each query of a new need on an org of the active release that
 holds the thing, and on one that does not where such an org exists, and record the first in
@@ -219,9 +221,9 @@ repository provides when no org you can reach holds it yet; say why in the pull 
 |---|---|---|
 | `txn-data-harness` | `"qb-catalog,usage-tools"` | Its scenario files name sample products, and its rating stage calls an Apex class from an optional bundle, which starts a flow. The active tax treatment is not a need: its Active status is applied state, and the harness looks for it at the start and, when there is none, stops with instructions at the stage that ingests a Posted invoice |
 | `promotions` | `"promotions-license"` | A license one query shows; its runbook checks the same license before the flow. The rule library is not a need: the skill's own on-demand flow creates it (rule 2) |
-| `document-generation` | `"docgen-bundle"` | Its read-back queries one permission set, which stands in for the optional bundle; the bundle's templates are not listed one by one. It is for template and data mapper work on an org already built: the flow that deploys the bundle is what provides it |
+| `document-generation` | `"docgen-license,omnistudio-license,docgen-bundle"` | Two features the skill is about, and an optional bundle. Help asks for an OmniStudio license to use data mappers and a document generation license to generate [Help: ind.sf_contracts_permission_set_licenses_for_salesforce_contracts_]. Its read-back queries one permission set, which stands in for the bundle; the bundle's templates are not listed one by one. It is for template and data mapper work on an org already built: the flow that deploys the bundle is what provides it |
 | `billing-operations`, `billing-payments`, `billing-setup` | `"billing-license"` | A feature the skill is about: their queries read Billing objects, which need the Billing license, and none of their commands checks for it first. Help names a Revenue Cloud Billing license of its own; no scratch feature here is named for it |
-| `collections` | `"billing-license,billing-advanced-license,collections-bundle"` | The same license, the Billing Advanced one its specialist permission needs, and the flows and permission set of an optional bundle. The flow that deploys the bundle runs only when its build flag is on, so it does not count as the skill creating it (rule 2). The Collections and Recovery license behind the specialist set is not declared yet. [Open: declare it; an org with the base feature alone lacks it and a built org holds it] |
+| `collections` | `"billing-license,billing-advanced-license,collections-bundle"` | The same license, the Billing Advanced one its specialist permission needs, and the flows and permission set of an optional bundle. The flow that deploys the bundle runs only when its build flag is on, so it does not count as the skill creating it (rule 2). The Collections and Recovery license is not declared: the skill says the product of that name is a different one, and no command of the skill reads anything of it. The managed Billing specialist set is under the Billing Advanced license [Measured: 2026-12-28, 264, Enterprise scratch org]. [Open: whether `CollectionPlan` exists on an org that holds the Billing Advanced license without the Collections and Recovery license. An org with the base feature alone lacks both licenses and the object, a built org holds all three, and no org read so far holds one license without the other] |
 | `expression-sets`, `pricing-debug` | `"none"` | A default that flags override: the headless pricing script looks up this repository's sales transaction context definition and its quote mapping unless given others. The sentence beside the command says so |
 | `rlm-business-apis` | `"none"` | A helper in a sub-file: a verifier that assumes the qb sample catalog, and says so. The skill is also a reference for nine API domains, several on a feature of their own: named variants |
 | `sfdmu-data-plans` | `"none"` | Named variants: it loads whichever plan the reader names, and some plans carry custom fields of an optional bundle. Its plan dependency graph names the bundle beside each qb plan that does |
@@ -229,6 +231,8 @@ repository provides when no org you can reach holds it yet; say why in the pull 
 | `headless-org-operations`, `overlay-pack`, `pricing-wiring` | `"build-support"` | Each runs, as a step, the decision table freshness check or the bulk refresh, which call an Apex class and a flow from the bundle that every build of this repository deploys. No step of these skills deploys the bundle, and an org this repository did not build has neither |
 | `rate-management` | `"rate-management-license,usage-management-license,build-support"` | A feature the skill is about: its own two licenses, which every scratch org holds, and the Usage Management license, because Help enables Rate Management after Usage Management, in its settings. It also runs the freshness check in its read-back. [Open: whether Rate Management can be enabled without the Usage Management license] |
 | `pricing-setup` | `"none"` | A helper the skill does not depend on: the skill is for any org, and one command of its discovery block and one of a sub-file run the freshness check. The note beside each says it works only on an org this repository built |
+| `salesforce-contracts` | `"contracts-license"` | A feature the skill is about: contract lifecycle and clause work, which Help puts under two permission set licenses, Contract Lifecycle Management User and Clause Management User [Help: ind.sf_contracts_permission_set_licenses_for_salesforce_contracts_]. The need looks for both. Every scratch org holds them, so only the met side is measured (above). The sample data and clause sets are not needs: the load tasks the skill names are its own steps (rule 2). The Contracts AI license, which an org with the base feature alone lacks, is not declared: no command of the skill uses that feature |
+| `odt-authoring` | `"omnistudio-license"` | A feature the skill is about: data mappers, which Help puts under the OmniStudio licenses [Help: ind.sf_contracts_permission_set_licenses_for_salesforce_contracts_]. Its commands read and write `OmniDataTransform` records, and one posts to the OmniStudio data mapper endpoint. The document generation license is not its need: the skill is for mapper work apart from templates, and `document-generation` declares that license. The mapper names in its commands are arguments, not needs |
 
 Each id is defined once in `config/org_needs.json`, and only while a skill names it:
 

@@ -104,6 +104,34 @@
       "source": "the org's licenses",
       "basis": "measured",
       "measured": "2026-12-27, 264, Enterprise scratch org"
+    },
+    "contracts-license": {
+      "title": "the Salesforce Contracts licenses",
+      "look_for": [
+        {"license": "ContractManagementUser"},
+        {"license": "ClauseManagementUser"}
+      ],
+      "source": "the org's licenses",
+      "basis": "measured",
+      "measured": "2026-12-28, 264, Enterprise scratch org"
+    },
+    "docgen-license": {
+      "title": "the document generation designer license",
+      "look_for": [
+        {"license": "DocGenDesignerPsl"}
+      ],
+      "source": "the org's licenses",
+      "basis": "measured",
+      "measured": "2026-12-28, 264, Enterprise scratch org"
+    },
+    "omnistudio-license": {
+      "title": "the OmniStudio license",
+      "look_for": [
+        {"license": "OmniStudioDesigner"}
+      ],
+      "source": "the org's licenses",
+      "basis": "measured",
+      "measured": "2026-12-28, 264, Enterprise scratch org"
     }
   }
 }

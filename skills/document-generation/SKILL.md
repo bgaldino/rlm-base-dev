@@ -12,7 +12,7 @@ metadata:
   writes_org: "true"
   min_door: "knowledge"
   full_doors: "build"
-  org_needs: "docgen-bundle"
+  org_needs: "docgen-license,omnistudio-license,docgen-bundle"
 ---
 
 # OmniStudio Document Generation

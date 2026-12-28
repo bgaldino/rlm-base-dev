@@ -27,6 +27,7 @@ insert_quantumbit_prm_pricing_data:
   class_path: tasks.rlm_sfdmu.LoadSFDMUData
   options:
     pathtoexportjson: "datasets/sfdmu/qb/en-US/qb-prm-pricing"
+    ignore_dropped_fields: ["ChannelProgramLevel.RLM_Deal_Expiration_Days__c", "ChannelProgramLevel.RLM_Minimum_Deal_Size__c"]
 
 delete_quantumbit_prm_pricing_data:
   class_path: tasks.rlm_sfdmu.DeleteSFDMUData
@@ -67,7 +68,7 @@ plan leaves them unchanged. `check_sfdmu_layering.py` fails if they drift apart 
 
 `ChannelProgramLevel.RLM_Deal_Expiration_Days__c` and `RLM_Minimum_Deal_Size__c` come from
 `deploy_post_prm` (only with `prm_exp_bundle` and `tso`), not from this overlay's metadata. On other
-builds SFDMU drops the two columns; they stay because those builds load their values (todo 345).
+builds SFDMU drops the two columns, which the load task allows (`ignore_dropped_fields`); they stay because those builds load their values (todo 345).
 
 ## Idempotency
 

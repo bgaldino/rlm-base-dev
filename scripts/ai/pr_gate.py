@@ -908,6 +908,8 @@ CHECKS = [
                   "datasets/sfdmu/qb/en-US/qb-pricing/",
                   # TestSFDMUIdempotency's AssignedTo placeholder case copies qb-dro (todo 329).
                   "datasets/sfdmu/qb/en-US/qb-dro/",
+                  # A field the org lacks fails the load: the cases load the shipped transaction types.
+                  "datasets/sfdmu/qb/en-US/qb-transactionprocessingtypes/",
                   "tests/test_sfdmu_id_lookup_wiring.py"],
         deps=["cumulusci"], gating=True,
     ),
@@ -1178,7 +1180,8 @@ CHECKS = [
              "tests/test_access_catalog.py",
              "tests/test_guided_selling_access.py",
              "tests/test_brand_independence.py",
-             "tests/test_flag_rules.py"],  # run in sequence
+             "tests/test_flag_rules.py",
+             "tests/test_load_order.py"],  # run in sequence
         # qb-dro because test_fulfillment_scope_tolerance.py reads its Product2.csv and
         # FulfillmentStepDefinition.csv and asserts the banner's count matches them — adding a
         # usage product to that dataset invalidates the assertion, so it has to select this.
@@ -1215,7 +1218,9 @@ CHECKS = [
                   # test_flag_rules.py checks config/flag_rules.yml against every shipped scenario, and
                   # scans the deployed folders and the page templates as scripts/ux assembles them.
                   "scripts/build_harness/scenarios.json", "scripts/ux/", "tests/test_flag_rules.py",
-                  # It also compares the guided selling answers with the product values and the index fields.
+                  # test_load_order.py compares the custom fields every plan fills with those deployed before it.
+                  "datasets/sfdmu/", "scripts/sfdmu_export.py", "tests/test_load_order.py",
+                  # test_flag_rules.py also compares the guided selling answers with the product values and the index fields.
                   "datasets/sfdmu/mfg/en-US/mfg-guidedselling-products/", "datasets/search_index/",
                   # It also checks that this script names every manufacturing document template.
                   "scripts/apex/activateMfgDocgenTemplates.apex",
