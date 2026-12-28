@@ -441,7 +441,7 @@ private class RLM_PSTCreatePayloadAndRunTest {
         List<RevSalesTrxn.RecordWithReferenceRequest> records = RLM_PSTCreatePayloadAndRun.buildRecords(request);
 
         // The header, two groups and three lines.
-        System.assert(records.size() >= 5, 'built ' + records.size());
+        System.assertEquals(6, records.size());
     }
 
     private static void assertRefused(RLM_PSTAddPayloadRequest request, String expectedMessage) {
@@ -498,7 +498,11 @@ private class RLM_PSTCreatePayloadAndRunTest {
 
     @IsTest
     static void aRoleThatAddsNoLinesIsNotRead() {
-        insertOneTimeModel();
+        ProductSellingModel model = insertOneTimeModel();
+        Product2 plain = new Product2(Name = 'PST-UNREAD', ProductCode = 'PST-UNREAD', IsActive = true);
+        insert plain;
+        // A one-time entry exists, so a read of the role would find it.
+        insertSampledEntry(plain, model);
         RLM_PSTAddPayloadRequest request = RLM_PSTAddPayloadRequest.builder()
             .withHeaderType(RLM_PSTAddPayloadRequest.HeaderType.Quote)
             .withHeaderId('0Q0000000000001CAA')
