@@ -4,6 +4,7 @@
 Run:  python tests/test_cml_tool.py
 """
 
+import functools
 import sys
 from pathlib import Path
 
@@ -29,6 +30,19 @@ class FakeTransport:
         return {}
 
 
+def _restores_the_tool(test):
+    """The test replaces functions of the tool; put them back, so that the others run the real ones."""
+    @functools.wraps(test)
+    def run():
+        saved = dict(vars(cml_tool))
+        try:
+            test()
+        finally:
+            vars(cml_tool).update(saved)
+    return run
+
+
+@_restores_the_tool
 def test_cml_tool():
     rep = cml_tool.size_report("a" * 600 + "é", 1000)  # é is two bytes
     assert rep["bytes"] == 602 and rep["percent"] == 60.2 and not rep["over"], rep
@@ -442,6 +456,110 @@ def test_validate_spec_accepts_realistic_specs():
                             "products": [{"name": "Kit", "tag": "Kit"}]})
     cml_tool.validate_spec({"prefix": "p", "attrs": [{"dev": "Color2", "values": ["S"]}],
                             "products": [{"name": "Kit", "tag": "Kit"}]})
+
+
+ACTIVE = {"Id": "V", "ApiName": "M_V1", "VersionNumber": 1, "IsActive": True, "ExpressionSetId": "E",
+          "ExpressionSet": {"ApiName": "M"}}
+
+
+def _run(argv, answer):
+    """main() with only the `sf` process replaced: its exit code, output, errors, and the method of each call.
+
+    `answer(method, path)` gives (return code, standard output), or raises.
+    """
+    import contextlib
+    import io
+    import subprocess
+    from unittest import mock
+    sent, out, err = [], io.StringIO(), io.StringIO()
+
+    def sf(command, **kw):
+        method = command[command.index("-X") + 1] if "-X" in command else "GET"
+        assert command[0] == "sf" and command[command.index("--target-org") + 1] == "some-org", command
+        sent.append(method)
+        code, text = answer(method, command[4])
+        return subprocess.CompletedProcess(command, code, text, "" if text else "No authorization information found")
+
+    with mock.patch("subprocess.run", sf), contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+        try:
+            rc = cml_tool.main(argv)
+        except SystemExit as exc:
+            rc = exc.code
+    return rc, out.getvalue(), err.getvalue(), sent
+
+
+def _rows(*rows):
+    import json
+    return 0, json.dumps({"records": list(rows), "done": True})
+
+
+def _commands(td):
+    """Each command that calls the org, with files that it can read."""
+    import json
+    model, spec = Path(td) / "m.cml", Path(td) / "spec.json"
+    model.write_text("type LineItem;\n")
+    spec.write_text(json.dumps({"prefix": "P", "attrs": [{"dev": "A", "values": ["v"]}],
+                                "products": [{"name": "K", "tag": "K"}]}))
+    push = ["push", "--target-org", "some-org", "--api-name", "M", "--file", str(model)]
+    return (["size", "--target-org", "some-org"], push, [*push, "--confirm"],
+            ["scaffold", "--target-org", "some-org", "--spec", str(spec), "--confirm"])
+
+
+def test_no_sf_or_no_sign_in_exits_2_and_a_refused_call_1():
+    import tempfile
+
+    def no_sf(method, path):
+        raise FileNotFoundError("sf")
+
+    cases = ((no_sf, 2), (lambda m, p: (1, ""), 2), (lambda m, p: (1, '[{"errorCode": "INVALID_SESSION_ID"}]'), 2),
+             (lambda m, p: (1, '[{"errorCode": "INVALID_FIELD"}]'), 1))
+    with tempfile.TemporaryDirectory() as td:
+        for argv in _commands(td):
+            for answer, expected in cases:
+                rc, out, err, sent = _run(argv, answer)
+                assert (rc, out, sent) == (expected, "", ["GET"]), (argv, expected, rc, out, sent)
+                assert err.startswith("Org: some-org\n"), err
+
+
+def test_a_sign_in_lost_after_a_write_exits_1():
+    import tempfile
+
+    def lost_after_a_write():
+        state = {"wrote": False}
+
+        def answer(method, path):
+            state["wrote"] = state["wrote"] or method != "GET"
+            if state["wrote"]:
+                return 1, ""
+            return (0, "old text\n") if path.endswith("/ConstraintModel") else _rows(ACTIVE)
+        return answer
+
+    with tempfile.TemporaryDirectory() as td:
+        for argv in _commands(td)[2:]:
+            rc, _, _, sent = _run(argv, lost_after_a_write())
+            assert rc == 1 and "GET" != sent[-1], (argv, rc, sent)
+        # The sign-in can also go at the read of the model itself, which is not a call of the transport.
+        rc, _, _, sent = _run(_commands(td)[0], lambda m, p: (1, "") if p.endswith("/ConstraintModel") else _rows(ACTIVE))
+        assert (rc, sent) == (2, ["GET"] * 3), (rc, sent)
+
+
+def test_a_file_that_cannot_be_used_exits_2_before_any_call():
+    import tempfile
+    with tempfile.TemporaryDirectory() as td:
+        latin, broken = Path(td) / "latin.cml", Path(td) / "broken.json"
+        latin.write_bytes(b"\xff\xfe")
+        broken.write_text("{")
+        for name, option, extra in (("push", "--file", ["--api-name", "M"]), ("scaffold", "--spec", [])):
+            for path in (Path(td) / "none", Path(td), latin, *([broken] if name == "scaffold" else [])):
+                rc, out, err, sent = _run([name, "--target-org", "some-org", *extra, option, str(path), "--confirm"], None)
+                assert (rc, out, sent) == (2, "", []) and str(path) in err, (name, path, rc, err, sent)
+
+
+def test_one_org_is_named():
+    for argv, text in ((["size"], "required: --target-org"), (["size", "--target-org", " "], "--target-org is blank"),
+                       (["size", "--target-org", "some-org", "--target", "other"], "--target-org is given more than once")):
+        rc, _, err, sent = _run(argv, None)
+        assert (rc, sent) == (2, []) and text in err, (argv, rc, err)
 
 
 from _harness import Harness  # noqa: E402  (tests/ is on sys.path when run directly)

@@ -8,6 +8,20 @@ Shipped models (``datasets/constraints/``) go through the CCI tasks
 measuring a model, cycling a one-off model, and building a disposable catalog
 plus constraint model for an experiment. Skill: ``skills/constraint-models``.
 
+Org access: deletes.
+``size`` only reads. ``push`` replaces the stored text of a model. It first saves the old text to ``<file>.previous``,
+but only when the version is active: the text of an inactive version is gone. ``scaffold`` creates records and deletes
+none. ``push`` and ``scaffold`` preview unless ``--confirm`` is given; the preview of ``scaffold`` reads the spec and not
+the org.
+
+``push`` reads the stored text and the version's state back and fails when they differ. ``scaffold`` prints the ids of
+what it created and does not read them back: compare them with ``SELECT ConstraintModelTagType, ConstraintModelTag,
+ReferenceObjectId FROM ExpressionSetConstraintObj WHERE ExpressionSetId = '<expressionset id>'``.
+
+Exit codes: 0 done or previewed; 1 a call failed, a check did not hold, the spec has errors, the org has no such model,
+or a model is over ``--limit``; 2 wrong options, a file that cannot be read or written, no ``sf`` CLI, or no connection
+or sign-in to the org. After a write was sent a failure is always 1.
+
     # byte length of every constraint model version (add --limit <bytes> for a share)
     python scripts/constraint_models/cml_tool.py size --target-org <sf_alias>
 
@@ -30,10 +44,64 @@ import unicodedata
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from sf_rest import SfRestError, Transport, eprint, run_sf  # noqa: E402
+from sf_rest import (  # noqa: E402
+    _AUTH_CODES,
+    READS,
+    SfRestError,
+    Transport,
+    eprint,
+    error_codes,
+    run_sf,
+)
 from soql_literal import soql_text  # noqa: E402
 
 DEFAULT_CONTEXT = "RLM_SalesTransactionContext"
+
+
+class InputFileError(Exception):
+    """A file that the options name cannot be used."""
+
+
+class OneOrg(argparse.Action):
+    """Refuse a second org, of which argparse would keep the last without a word, and a blank one."""
+
+    def __call__(self, parser, namespace, value, option_string=None):
+        if hasattr(namespace, "_target_org_given"):
+            parser.error("--target-org is given more than once; give it once")
+        if not value.strip():
+            parser.error("--target-org is blank, as an unset shell variable gives; name an org")
+        namespace._target_org_given = True
+        namespace.target_org = value
+
+
+class OrgTransport(Transport):
+    """Knows whether a write was sent, whatever came of it."""
+
+    wrote = False
+
+    def connect(self, method, path, body=None):
+        self.wrote = self.wrote or method.upper() not in READS
+        return super().connect(method, path, body)
+
+
+def exit_code(exc, transport):
+    """2 when there is no ``sf``, or no connection or sign-in to the org, else 1; always 1 once a write was sent.
+
+    ``sf`` prints whatever the org answers, so a call that failed without an answer never got through.
+    """
+    if transport.wrote:
+        return 1
+    if isinstance(exc.__cause__, FileNotFoundError) or _AUTH_CODES.intersection(exc.error_codes):
+        return 2
+    return 2 if exc.returncode and not exc.body else 1
+
+
+def read_text(path):
+    """The text of an input file as it stands, line ends included."""
+    try:
+        return Path(path).read_bytes().decode("utf-8")
+    except (OSError, UnicodeDecodeError) as exc:
+        raise InputFileError(f"cannot read {path}: {getattr(exc, 'strerror', None) or exc}") from exc
 
 
 def size_report(model_text, limit=None):
@@ -81,7 +149,8 @@ def read_model(t, version):
             f"{esdv_id(t, version)}/ConstraintModel")
     res = run_sf(["api", "request", "rest", path, "--target-org", t.target_org], timeout=120)
     if res.returncode != 0:
-        raise SfRestError(f"reading the model failed: {(res.stdout or res.stderr)[:300]}")
+        raise SfRestError(f"reading the model failed: {(res.stdout or res.stderr)[:300]}",
+                          error_codes=error_codes(res.stdout), body=res.stdout.strip(), returncode=res.returncode)
     # the CLI appends one newline to the printed body
     return res.stdout[:-1] if res.stdout.endswith("\n") else res.stdout
 
@@ -138,12 +207,12 @@ def save_previous(t, version, path):
 
 
 def cmd_push(t, args):
+    data = read_text(args.file).encode("utf-8")
     versions = constraint_versions(t, args.api_name)
     if not versions:
         raise SfRestError(f"no constraint model named {args.api_name}")
     version = next((v for v in versions if v["IsActive"]), versions[-1])
     version["_esdv"] = esdv_id(t, version)
-    data = Path(args.file).read_bytes()
     rep = size_report(data.decode("utf-8"), args.limit)
     eprint(f"{version['ApiName']} (version {version['VersionNumber']}, "
            f"{'active' if version['IsActive'] else 'inactive'}): {fmt_size(rep)}")
@@ -322,14 +391,18 @@ def _create(t, obj, rec):
 
 
 def cmd_scaffold(t, args):
-    spec = json.loads(Path(args.spec).read_text())
+    try:
+        spec = json.loads(read_text(args.spec))
+    except ValueError as exc:
+        raise InputFileError(f"{args.spec} is not JSON: {exc}") from exc
     validate_spec(spec)
     if not args.confirm:
         comps = [c for p in spec["products"] for c in p.get("components", [])]
         groups = sum(1 for p in spec["products"] if p.get("components"))
         eprint(f"preview: would create {len(spec['attrs'])} attributes, "
                f"{len(spec['products'])} products and one constraint set, "
-               f"{groups} component groups, {len(comps)} related components and {len(comps)} Port rows")
+               f"{groups} component groups, {len(comps)} related components and {len(comps)} Port rows; "
+               "the org was not read")
         return 0
     pre = spec["prefix"]
     pb = _one(t, "SELECT Id FROM Pricebook2 WHERE IsStandard = true", "standard price book")
@@ -432,7 +505,7 @@ def main(argv=None):
     sub = p.add_subparsers(dest="cmd", required=True)
     for name, fn in (("size", cmd_size), ("push", cmd_push), ("scaffold", cmd_scaffold)):
         s = sub.add_parser(name)
-        s.add_argument("--target-org", required=True, help="SF CLI alias or username")
+        s.add_argument("--target-org", action=OneOrg, required=True, help="SF CLI alias or username")
         s.set_defaults(fn=fn)
         if name != "scaffold":
             s.add_argument("--api-name", required=(name == "push"), help="ExpressionSet ApiName")
@@ -450,11 +523,16 @@ def main(argv=None):
             s.add_argument("--spec", required=True)
             s.add_argument("--out", help="write created ids to this JSON file")
     args = p.parse_args(argv)
+    eprint(f"Org: {args.target_org}")
+    t = OrgTransport(args.target_org)
     try:
-        return args.fn(Transport(args.target_org), args)
+        return args.fn(t, args)
     except SfRestError as exc:
         eprint(str(exc))
-        return 1
+        return exit_code(exc, t)
+    except (InputFileError, OSError) as exc:  # OSError: a file that cannot be written
+        eprint(str(exc))
+        return 1 if t.wrote else 2
 
 
 if __name__ == "__main__":

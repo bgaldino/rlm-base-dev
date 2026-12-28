@@ -275,7 +275,7 @@ def test_the_three_scripts():
         out.seek(0), out.truncate()
         with FakeSf((1, EXPIRED, "")) as sf, contextlib.redirect_stderr(out), contextlib.redirect_stdout(out):
             code = call()
-        equal(f"{name}: an expired session ends with its exit code", code, 1 if name == "cml_tool" else 2)
+        equal(f"{name}: an expired session ends with exit code 2", code, 2)
         equal(f"{name}: with its text", ("sf api request GET" in out.getvalue(), EXPIRED in out.getvalue()), (not terse, True))
         equal(f"{name}: with its log switch", {call[1]["env"].get("SF_DISABLE_LOG_FILE") for call in sf.calls}, {None if terse else "true"})
 
