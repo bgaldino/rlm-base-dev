@@ -259,4 +259,31 @@ check("split: a NEW kind of error on a listed object still fails", [i["object"] 
 known, unknown = se.split_known_row_errors(_items, {})
 check("split: nothing listed -> everything fails", (len(known), len(unknown)), (0, 3))
 
+# --- parse_dropped_fields / count_filled_rows ----------------------------------
+# SFDMU's own words, captured from 5.8.0: a field the org lacks is a warning on stderr, exit code 0.
+_warnings = """Warning: \x1b[33m[19:39:37.841] [WARNING] [WARNING] {Product2.NoLookA.UnitCode} Referenced field removed from the script query. It will be added automatically if required.\x1b[0m
+Warning: \x1b[33m[19:39:38.65] [WARNING] [WARNING] {Product2.NoLookAId} Missing in the Target and will be excluded from the migration.\x1b[0m
+Warning: \x1b[33m[19:39:38.65] [WARNING] [WARNING] {Product2.NoLookC__c} Missing in the Target and will be excluded from the migration.\x1b[0m
+Warning: [WARNING] {Thing__c.Old} Missing in both Source and Target and will be excluded from the migration.
+Warning: \x1b[33m[19:39:38.66] [WARNING] [WARNING] {Product2.NoLookAId} Missing in the Target and will be excluded from the migration.\x1b[0m
+"""
+check("dropped fields: each once, in order; a referenced field moved out of the query is not one",
+      se.parse_dropped_fields(_warnings),
+      [("Product2", "NoLookAId"), ("Product2", "NoLookC__c"), ("Thing__c", "Old")])
+check("dropped fields: none in a clean run", se.parse_dropped_fields(""), [])
+
+with tempfile.TemporaryDirectory() as plan:
+    _write(plan, "Product2.csv", "\ufeffName,ruleengine,Blank,NoLookA.UnitCode,NoLookC__r.$$A$B,NoLookAIdea\n"
+                                 "a,X,,Each,k;l,z\nb,#N/A, ,,,z\nc,Y,,Each,,z\n")
+    _write(plan, "objectset_source/object-set-2/Product2.csv", "Name,OnlyPass2\na,1\n")
+    _write(plan, "source/Product2_source.csv", "Name,FromSfdmu\na,1\n")
+    _write(plan, "source/object-set-2/Product2.csv", "Name,FromSfdmu\na,1\n")
+    filled = lambda field, obj="Product2": se.count_filled_rows(plan, obj, field)
+    check("filled rows: blank and #N/A hold no value, and the header's case does not matter", filled("RuleEngine"), 2)
+    check("filled rows: a column with only blanks", filled("Blank"), 0)
+    check("filled rows: a lookup's values are in its relationship column", (filled("NoLookAId"), filled("NoLookC__c")), (2, 1))
+    check("filled rows: a later pass's own file counts", filled("OnlyPass2"), 1)
+    check("filled rows: SFDMU's own output does not", filled("FromSfdmu"), 0)
+    check("filled rows: no such column, no such file", (filled("Nope"), filled("Name", "Account")), (0, 0))
+
 sys.exit(harness.finish())

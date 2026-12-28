@@ -1990,7 +1990,7 @@
 
 ### `deploy_post_asset_lifecycle_actions`
 
-**Description:** Deploy the asset lifecycle quick actions (flag asset_lifecycle_actions): Amend Assets on Opportunity (Initiate Amendment with the opportunity), Add Filtered Assets on Quote (root lifecycle assets with quantity, not already on the quote, added with Initiate Amendment), and Asset.RLM_Renewal_Quantity__c, which an async after-save Quote flow applies to a renewal quote's lines once it is priced. Needs post_utils (Amend Assets uses its quote redirect component).
+**Description:** Deploy the asset lifecycle quick actions (flag asset_lifecycle_actions): Amend Assets on Opportunity (Initiate Amendment with the opportunity), Add Filtered Assets on Quote (root lifecycle assets with quantity, not already on the quote, added with Initiate Amendment), Amend, Renew and Cancel quick actions on the Asset record page (root assets only), and Asset.RLM_Renewal_Quantity__c, which an async after-save Quote flow applies to a renewal quote's lines once it is priced. Needs post_utils (Amend Assets and the Asset-record actions use its quote redirect component).
 
 **Class:** `cumulusci.tasks.salesforce.Deploy`
 
@@ -3031,6 +3031,7 @@
 
 - `pathtoexportjson`: `datasets/sfdmu/mfg/en-US/mfg-pcm`
 - `ignore_row_errors_for`: `{'ProrationPolicy': 'duplicate value found'}`
+- `ignore_dropped_fields`: `['AttributePicklist.Code']`
 
 ---
 
@@ -3128,6 +3129,7 @@
 
 - `pathtoexportjson`: `datasets/sfdmu/q3/en-US/q3-pcm`
 - `ignore_row_errors_for`: `{'ProrationPolicy': 'duplicate value found'}`
+- `ignore_dropped_fields`: `['AttributePicklist.Code']`
 
 ---
 
@@ -3298,6 +3300,7 @@
 
 - `pathtoexportjson`: `datasets/sfdmu/qb/en-US/qb-pcm`
 - `ignore_row_errors_for`: `{'ProrationPolicy': 'duplicate value found'}`
+- `ignore_dropped_fields`: `['AttributePicklist.Code']`
 
 ---
 
@@ -3322,6 +3325,7 @@
 **Options:**
 
 - `pathtoexportjson`: `datasets/sfdmu/qb/en-US/qb-prm`
+- `ignore_dropped_fields`: `['ChannelProgramLevel.RLM_Deal_Expiration_Days__c', 'ChannelProgramLevel.RLM_Minimum_Deal_Size__c', 'ChannelProgramLe...`
 
 ---
 
@@ -3334,6 +3338,7 @@
 **Options:**
 
 - `pathtoexportjson`: `datasets/sfdmu/qb/en-US/qb-prm-pricing`
+- `ignore_dropped_fields`: `['ChannelProgramLevel.RLM_Deal_Expiration_Days__c', 'ChannelProgramLevel.RLM_Minimum_Deal_Size__c']`
 
 ---
 

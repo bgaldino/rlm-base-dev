@@ -1676,6 +1676,16 @@ def _coerce_spec(merged: dict[str, Any], where: str):
 
 
 def load_scenarios(args: Any, settlement_stage: Optional[str] = None):
+    """The scenarios of the run; ``ConfigError`` for any file they cannot be read from."""
+    try:
+        return _load_scenarios(args, settlement_stage)
+    except ConfigError:
+        raise
+    except Exception as exc:  # noqa: BLE001 - a folder, no permission, a list where a name belongs
+        raise ConfigError(f"the config cannot be used: {type(exc).__name__}: {exc}") from exc
+
+
+def _load_scenarios(args: Any, settlement_stage: Optional[str]):
     """Resolve the run into a list of un-resolved scenario specs.
 
     No ``--config`` -> one spec from CLI flags + built-ins. With ``--config``,

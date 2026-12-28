@@ -37,11 +37,6 @@ DEFINITION_COLLECTION = "connect/context-definitions"
 DEFINITION_ITEM = "connect/context-definitions/{context_definition_id}"
 DEFINITION_UPGRADES = "connect/context-definitions/upgrades"  # PATCH, upgradeMode Sync/Preview/Override
 DEFINITION_QUERY_TAGS = "connect/context-definitions/query-tags"
-# Context Definition Filters (criteria that refine/limit data operations).
-DEFINITION_FILTERS = "connect/context-definitions/{context_definition_id}/filters"  # GET, POST
-DEFINITION_FILTER_ITEM = (
-    "connect/context-definitions/{context_definition_id}/filters/{filter_id}"
-)  # GET, PATCH, DELETE
 
 # --- Undocumented-but-functional (docs omit these; code + live runs prove them) #
 #   * PATCH DEFINITION_ITEM with {"isActive": "true"|"false"} activates/deactivates

@@ -58,6 +58,7 @@ toolchain (the `toolchain` skill), and includes `workstation`.
 |-------------|-------|-------|-------------|
 | Edit/ship/debug Constraint models (CML) — configurator bundle rules, `.ffxblob` | Constraint Models | knowledge → build | [constraint-models/SKILL.md](constraint-models/SKILL.md) |
 | Read/extend/apply/deploy/upgrade Context Definitions; inspect/validate context plans | Context Service | knowledge → build | [context-service/SKILL.md](context-service/SKILL.md) |
+| Read, author, deploy, run and monitor **DPE definitions** (BatchCalcJobDefinition); compute document totals and groups with a context transformation | Data Processing Engine | knowledge → workstation | [data-processing-engine/SKILL.md](data-processing-engine/SKILL.md) |
 | Inspect/author/manage, refresh, diagnose, or verify decision tables | Decision Tables | knowledge → build | [decision-tables/SKILL.md](decision-tables/SKILL.md) |
 | Author/CRUD Expression Sets (Connect/Metadata API) and build step overlays | Expression Sets | knowledge → build | [expression-sets/SKILL.md](expression-sets/SKILL.md) |
 | Find out why a price is wrong, missing or stale: symptom table, waterfall, price logs, Operations Console, headless checks, Force/System/Skip, runtime limits | Pricing Debug | knowledge → build | [pricing-debug/SKILL.md](pricing-debug/SKILL.md) |
@@ -152,11 +153,11 @@ Read it rather than guessing flags:
 | `scripts/erd/*` | `schema-validation` |
 | `scripts/context_service/*` | `context-service` |
 | `skills/expression-sets/scripts/*` | `expression-sets` → `toolkit-scripts.md` |
-| `tasks/rlm_cml.py`, `scripts/constraint_models/*` | `constraint-models` |
+| `tasks/rlm_cml.py`, `skills/constraint-models/scripts/*` | `constraint-models` |
 | `scripts/ux/*` | `repo-integration` |
 | `scripts/renewal_assets/*` | `renewal-asset-creation` |
-| `scripts/decision_tables/*` | `decision-tables` |
-| `scripts/mcp/*` | `mcp-integration` |
+| `skills/decision-tables/scripts/*` | `decision-tables` → `toolkit-scripts.md` |
+| `skills/mcp-integration/scripts/*` | `mcp-integration` → `client-tooling.md` |
 | `scripts/txn_data_harness/*` | `txn-data-harness` |
 | `tasks/rlm_empty_recycle_bin.py` | `cci-orchestration` → `recycle-bin.md` |
 | `skills/cci-orchestration/scripts/*` | `cci-orchestration` → `recycle-bin.md` |
@@ -168,6 +169,7 @@ Read it rather than guessing flags:
 | `skills/implementation-planning/scripts/*` | `implementation-planning` |
 | `scripts/df_workshop/*` | `df-workshop-setup` |
 | `scripts/ai/query_erd.py` | `revenue-cloud-data-model` |
+| `skills/data-processing-engine/scripts/*` | `data-processing-engine` |
 | `scripts/doc_snapshot/*` | `revenue-cloud-docs` |
 | `scripts/ai/skill_manifest.py`, `generate_skill_manifest.py` | `pmos-integration` |
 | `scripts/ai/check_branch_scope.py` | `audit-review` → **Step −1** |

@@ -19,7 +19,7 @@ All mutators preview by default and write only with `--confirm`.
 | Trace recipe-table mappings | `trace_decision_table.py` |
 | Sample a table's rows: uploaded rows for `CsvUpload`, **live source-object rows** for sObject tables (`SELECT ... LIMIT n`, no `ORDER BY`, so never proof of a refresh), none for `ContextDefinition` | `dump_decision_table_data.py` |
 | Upload `CsvUpload` rows | `upload_decision_table_data.py` (loads into a file-import version, `--version-number` when there are several. Then refresh an Active version with `refresh_decision_table.py --version-number N`; activate a Draft version with `activate_decision_table.py` when it is the table's only version, otherwise in Setup on the version page. Rows loaded without a version answer No Match; see *CSV Based tables* below) |
-| Create/update/activate/deactivate/delete | Preview-by-default Tooling commands under `scripts/decision_tables/` |
+| Create/update/activate/deactivate/delete | Preview-by-default Tooling commands in this skill's `scripts/` (`references/toolkit-scripts.md`) |
 | Build-critical deploy and refresh | CCI tasks and flows in `cumulusci.yml` |
 
 Start with:
@@ -28,8 +28,8 @@ Start with:
 SF_ORG="your-sf-alias"
 TABLE="your-decision-table-api-name"
 
-python scripts/decision_tables/list_decision_tables.py --target-org "$SF_ORG"
-python scripts/decision_tables/describe_decision_table.py \
+python3 "<skill_dir>/scripts/list_decision_tables.py" --target-org "$SF_ORG"
+python3 "<skill_dir>/scripts/describe_decision_table.py" \
   --target-org "$SF_ORG" --developer-name "$TABLE"
 ```
 
@@ -390,4 +390,4 @@ These Metadata/Tooling enum sets are the source of truth for canonical specs and
 - Companion sub-file: `lifecycle-and-refresh.md` (deploy, activate/deactivate,
   refresh, recipe mappings).
 - Exhaustive reference: `docs/references/decision-table-api-reference.md`.
-- Toolkit: `scripts/decision_tables/README.md` (`_schema.py` encodes these enums).
+- Toolkit: `toolkit-scripts.md` (the scripts' `decision_tables/_schema.py` encodes these enums).

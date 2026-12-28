@@ -1,6 +1,6 @@
 # Posted invoices at volume — the full chain, many times.
 #
-#   python -m scripts.txn_data_harness.generate --org <sf-alias> \
+#   python -m scripts.txn_data_harness.cli run --target-org <sf-alias> \
 #       --config scripts/txn_data_harness/scenarios/sales_txn_quote/05-posted-invoices-volume.yaml \
 #       --concurrency 3
 #

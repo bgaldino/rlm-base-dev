@@ -18,3 +18,33 @@ patches:
     region: Facet-3ac6c9dd-b997-4d75-9d31-eccf3a91a13b
     component: runtime_revenue_billingschedules:billingScheduleGroupsOverview
     identifier: runtime_revenue_billingschedules_billingScheduleGroupsOverview
+  # Billing Schedule Groups Overview never finishes loading for a user who cannot read billing
+  # schedule groups. A rule cannot test object access, so the box asks for any one of these
+  # permissions: every user who has one can read them. The three billing ones come with the
+  # platform's billing permission sets.
+  - type: insert_after_xml
+    anchor: "<identifier>runtime_revenue_billingschedules_billingScheduleGroupsOverview</identifier>"
+    xml: |
+      <visibilityRule>
+          <booleanFilter>1 OR 2 OR 3 OR 4</booleanFilter>
+          <criteria>
+              <leftValue>{!$Permission.StandardPermission.InvoicePreview}</leftValue>
+              <operator>EQUAL</operator>
+              <rightValue>true</rightValue>
+          </criteria>
+          <criteria>
+              <leftValue>{!$Permission.StandardPermission.InvoiceOrErrorRecoveryAPI}</leftValue>
+              <operator>EQUAL</operator>
+              <rightValue>true</rightValue>
+          </criteria>
+          <criteria>
+              <leftValue>{!$Permission.StandardPermission.BillingTransactionToBSApiUser}</leftValue>
+              <operator>EQUAL</operator>
+              <rightValue>true</rightValue>
+          </criteria>
+          <criteria>
+              <leftValue>{!$Permission.StandardPermission.ViewAllData}</leftValue>
+              <operator>EQUAL</operator>
+              <rightValue>true</rightValue>
+          </criteria>
+      </visibilityRule>

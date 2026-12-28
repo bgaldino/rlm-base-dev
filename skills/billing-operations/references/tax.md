@@ -139,7 +139,7 @@ Read from a logging adapter, with Billing on and Add Estimated Taxes to Quotes a
     multi-currency was enabled), tax fails with "Decision Table lookup failed"
     (`TAX_INTERNAL_ERROR`) and a refresh does not add the column. Write a spec for a copy of the
     table with the same parameters plus a `CurrencyIsoCode` input (Equals, `doesConsiderNullValue`
-    false), create it with `scripts/decision_tables/create_decision_table.py --spec` (see the
+    false), create it with `create_decision_table.py --spec` (in the
     `decision-tables` skill), and point the engine's `DecisionTableId` at the copy.
 
 ## Estimated tax with negative lines

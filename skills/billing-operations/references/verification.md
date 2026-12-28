@@ -16,13 +16,13 @@ below. It only runs SOQL queries [Repo: scripts/txn_data_harness/verify.py].
 
 ```bash
 # ids from a harness manifest (repeat --manifest for several; --latest reads only the newest)
-PYTHONPATH="<skill_dir>/../.." python -m scripts.txn_data_harness.cli verify --org <sf-alias> --manifest <run-id-or-path>
+PYTHONPATH="<skill_dir>/../.." python -m scripts.txn_data_harness.cli verify --target-org <sf-alias> --manifest <run-id-or-path>
 # ids by hand; add --payment-ids for a payment with no applications, --credit-memo-ids
 # for a memo applied to nothing, --payment-schedule-ids for payment schedules
-PYTHONPATH="<skill_dir>/../.." python -m scripts.txn_data_harness.cli verify --org <sf-alias> \
+PYTHONPATH="<skill_dir>/../.." python -m scripts.txn_data_harness.cli verify --target-org <sf-alias> \
   --invoice-ids <invoiceId>,<invoiceId> --payment-ids <paymentId> --json
 # force the level, for example as a negative control
-PYTHONPATH="<skill_dir>/../.." python -m scripts.txn_data_harness.cli verify --org <sf-alias> \
+PYTHONPATH="<skill_dir>/../.." python -m scripts.txn_data_harness.cli verify --target-org <sf-alias> \
   --invoice-ids <invoiceId> --expect-level header
 ```
 
@@ -47,7 +47,7 @@ Exit codes:
   query or login, a failed connection (including the `--api-version latest` lookup), or
   an `sf` CLI that is not on `PATH`, or any other unexpected error (named with its
   type). An `ERROR:` line goes to stderr; with `--json`, stdout gets
-  `{"ok": false, "error": "..."}`. A usage error (no `--org`, an unknown
+  `{"ok": false, "error": "..."}`. A usage error (no `--target-org`, an unknown
   `--expect-level` value, an unrecognized or extra argument) is reported by argparse
   instead: usage text and the error on stderr, exit 2, and, when the command line
   contains the token `--json`, one `{"ok": false, "error": "usage: ..."}` object on

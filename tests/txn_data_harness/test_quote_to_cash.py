@@ -28,11 +28,11 @@ def _manifest(run_id="DEMO-1", stage="payment_applied", error=None) -> Manifest:
 @pytest.fixture
 def harness(monkeypatch, tmp_path):
     """Fake generator, manifest files and verify; record what was called."""
-    state = {"argv": None, "batch": [_manifest()], "code": 0, "fetched": None,
+    state = {"run": None, "batch": [_manifest()], "code": 0, "fetched": None,
              "report": {"ok": True, "checked": 2, "skipped": 0, "results": []}}
 
-    def fake_main(argv, on_batch=None):
-        state["argv"] = argv
+    def fake_main(args, on_batch=None):
+        state["run"] = args
         if state["batch"] is not None and on_batch is not None:
             on_batch(object(), list(state["batch"]))
         return state["code"]
@@ -58,17 +58,17 @@ def harness(monkeypatch, tmp_path):
 
 
 def test_pass_runs_serially_and_verifies_the_recorded_ids(harness, capsys):
-    assert cli.main(["quote-to-cash", "--org", "x"]) == 0
-    argv = harness["argv"]
-    assert argv[argv.index("--concurrency") + 1] == "1"
-    assert argv[argv.index("--config") + 1] == str(cli.QUOTE_TO_CASH_CONFIG)
+    assert cli.main(["quote-to-cash", "--target-org", "x"]) == 0
+    run = harness["run"]
+    assert run.target_org == "x" and run.concurrency == 1 and run.dry_run is False
+    assert run.config == cli.QUOTE_TO_CASH_CONFIG
     assert harness["fetched"] == EXPECTED
     assert "QUOTE-TO-CASH: pass (1 scenario(s) at payment_applied: DEMO-1)" in capsys.readouterr().out
 
 
 def test_a_short_stage_fails_without_verifying(harness, capsys):
     harness["batch"] = [_manifest(stage="invoice_posted")]
-    assert cli.main(["quote-to-cash", "--org", "x"]) == 1
+    assert cli.main(["quote-to-cash", "--target-org", "x"]) == 1
     out = capsys.readouterr().out
     assert "FAIL: DEMO-1 reached invoice_posted, not payment_applied" in out
     assert harness["fetched"] is None
@@ -77,32 +77,32 @@ def test_a_short_stage_fails_without_verifying(harness, capsys):
 def test_a_failed_scenario_fails_with_its_error(harness, capsys):
     harness["batch"] = [_manifest(stage="invoice_posted", error="boom")]
     harness["code"] = 1
-    assert cli.main(["quote-to-cash", "--org", "x"]) == 1
+    assert cli.main(["quote-to-cash", "--target-org", "x"]) == 1
     assert "FAIL: DEMO-1 reached invoice_posted, not payment_applied: boom" in capsys.readouterr().out
 
 
 def test_a_nonzero_run_fails_even_when_every_stage_was_reached(harness):
     harness["code"] = 1
-    assert cli.main(["quote-to-cash", "--org", "x"]) == 1
+    assert cli.main(["quote-to-cash", "--target-org", "x"]) == 1
     assert harness["fetched"] is None
 
 
 def test_a_run_that_never_started_returns_its_code(harness, capsys):
     harness["batch"] = None
     harness["code"] = 3
-    assert cli.main(["quote-to-cash", "--org", "x"]) == 3
+    assert cli.main(["quote-to-cash", "--target-org", "x"]) == 3
     assert "the run did not start (exit 3)" in capsys.readouterr().err
 
 
 def test_a_failed_check_fails(harness, capsys):
     harness["report"] = {"ok": False, "checked": 2, "skipped": 0, "results": []}
-    assert cli.main(["quote-to-cash", "--org", "x"]) == 1
+    assert cli.main(["quote-to-cash", "--target-org", "x"]) == 1
     assert "QUOTE-TO-CASH: fail (a check failed)" in capsys.readouterr().out
 
 
 def test_nothing_checked_is_a_failure(harness, capsys):
     harness["report"] = {"ok": True, "checked": 0, "skipped": 3, "results": []}
-    assert cli.main(["quote-to-cash", "--org", "x"]) == 1
+    assert cli.main(["quote-to-cash", "--target-org", "x"]) == 1
     assert "no balance was checked" in capsys.readouterr().out
 
 
@@ -110,7 +110,7 @@ def test_a_verify_error_is_exit_2(harness, monkeypatch, capsys):
     def refused(*_a, **_k):
         raise cli.SfApiError(401, '[{"errorCode": "INVALID_SESSION_ID"}]', "GET", "/query")
     monkeypatch.setattr(cli.billing_verify, "fetch_records", refused)
-    assert cli.main(["quote-to-cash", "--org", "x"]) == 2
+    assert cli.main(["quote-to-cash", "--target-org", "x"]) == 2
     err = capsys.readouterr().err
     assert "quote-to-cash verify: Salesforce request failed" in err
     # The run completed: the error names its runs and the verify, not a new run.
@@ -119,13 +119,13 @@ def test_a_verify_error_is_exit_2(harness, monkeypatch, capsys):
 
 def test_ids_are_deduplicated_across_scenarios(harness):
     harness["batch"] = [_manifest("DEMO-1-001"), _manifest("DEMO-1-002")]
-    assert cli.main(["quote-to-cash", "--org", "x"]) == 0
+    assert cli.main(["quote-to-cash", "--target-org", "x"]) == 0
     assert harness["fetched"] == EXPECTED
 
 
 def test_shipped_config_targets_payment_applied_with_settlement():
-    specs = load_scenarios(cli.generate.parse_args(
-        ["--org", "x", "--config", str(cli.QUOTE_TO_CASH_CONFIG)]))
+    specs = load_scenarios(cli.parse_args(
+        ["run", "--target-org", "x", "--config", str(cli.QUOTE_TO_CASH_CONFIG)]))
     assert specs and all(s.target_stage == "payment_applied" for s in specs)
     assert all(s.settlement is not None for s in specs)
 
@@ -141,7 +141,7 @@ def _task_module():
 def test_task_runs_the_harness_command_with_the_username():
     task = _task_module()
     assert task.harness_command("py", "u@example.com") == [
-        "py", "-m", "scripts.txn_data_harness.cli", "quote-to-cash", "--org", "u@example.com"]
+        "py", "-m", "scripts.txn_data_harness.cli", "quote-to-cash", "--target-org", "u@example.com"]
     assert task.harness_command("py", "u@example.com", "a.yaml")[-2:] == ["--config", "a.yaml"]
 
 
@@ -150,14 +150,14 @@ def test_task_command_parses_as_the_cli_subcommand():
     cmd = task.harness_command(sys.executable, "u@example.com", "a.yaml")
     args = cli.parse_args(cmd[3:])
     assert args.func is cli._cmd_quote_to_cash
-    assert args.org == "u@example.com" and str(args.config) == "a.yaml"
+    assert args.target_org == "u@example.com" and str(args.config) == "a.yaml"
 
 
 def test_an_error_in_the_run_is_exit_2_not_a_verdict(harness, monkeypatch, capsys):
-    def no_sf(argv, on_batch=None):
+    def no_sf(args, on_batch=None):
         raise FileNotFoundError(2, "No such file or directory", "sf")
     monkeypatch.setattr(cli.generate, "main", no_sf)
-    assert cli.main(["quote-to-cash", "--org", "x"]) == 2
+    assert cli.main(["quote-to-cash", "--target-org", "x"]) == 2
     captured = capsys.readouterr()
     assert "quote-to-cash run: the sf CLI was not found on PATH" in captured.err
     assert "QUOTE-TO-CASH" not in captured.out
@@ -168,14 +168,14 @@ def test_a_config_not_targeting_payment_applied_is_refused_before_any_write(
     cfg = tmp_path / "c.yaml"
     cfg.write_text("defaults: {kind: sales_txn_quote}\n"
                    "scenarios:\n  - {account: Infinitech, target_stage: invoice_posted}\n")
-    assert cli.main(["quote-to-cash", "--org", "x", "--config", str(cfg)]) == 4
-    assert harness["argv"] is None  # the generator never ran
+    assert cli.main(["quote-to-cash", "--target-org", "x", "--config", str(cfg)]) == 4
+    assert harness["run"] is None  # the generator never ran
     assert "must target payment_applied, not invoice_posted" in capsys.readouterr().err
 
 
 def test_an_unreadable_config_is_exit_4(harness, tmp_path, capsys):
-    assert cli.main(["quote-to-cash", "--org", "x", "--config", str(tmp_path / "none.yaml")]) == 4
-    assert harness["argv"] is None
+    assert cli.main(["quote-to-cash", "--target-org", "x", "--config", str(tmp_path / "none.yaml")]) == 4
+    assert harness["run"] is None
     assert "bad config" in capsys.readouterr().err
 
 
@@ -206,7 +206,7 @@ def test_generate_hands_the_batch_manifests_to_on_batch(monkeypatch, tmp_path) -
     monkeypatch.setattr(generate, "write_batch_report",
                         lambda report, d: (d / "r.json", d / "r.md"))
     seen = []
-    assert generate.main(["--org", "o", "--concurrency", "1"],
+    assert generate.main(cli.parse_args(["run", "--target-org", "o", "--concurrency", "1"]),
                          on_batch=lambda r, ms: seen.append((r, ms))) == 0
     assert seen == [(result, [manifest])]
 
@@ -215,8 +215,8 @@ def test_a_malformed_config_value_is_exit_4_not_a_traceback(harness, tmp_path, c
     cfg = tmp_path / "c.yaml"
     cfg.write_text("defaults: {kind: sales_txn_quote, target_stage: [payment_applied]}\n"
                    "scenarios:\n  - {account: Infinitech}\n")
-    assert cli.main(["quote-to-cash", "--org", "x", "--config", str(cfg)]) == 4
-    assert harness["argv"] is None
+    assert cli.main(["quote-to-cash", "--target-org", "x", "--config", str(cfg)]) == 4
+    assert harness["run"] is None
     assert "bad config" in capsys.readouterr().err
 
 
@@ -243,25 +243,22 @@ def test_task_raises_on_a_nonzero_exit(monkeypatch, returncode):
     else:
         task._run_task()
     cmd, cwd = calls[0]
-    assert cwd == "/repo" and cmd[-2:] == ["--org", "u@example.com"]
+    assert cwd == "/repo" and cmd[-2:] == ["--target-org", "u@example.com"]
 
 
 def test_settlement_warnings_are_printed(harness, capsys):
     m = _manifest()
     m.settlement_warnings = ["invoice already had applications before settlement"]
     harness["batch"] = [m]
-    assert cli.main(["quote-to-cash", "--org", "x"]) == 0
+    assert cli.main(["quote-to-cash", "--target-org", "x"]) == 0
     assert "WARNING: DEMO-1: invoice already had applications" in capsys.readouterr().out
 
 
 def test_connection_options_reach_the_run(harness):
-    assert cli.main(["quote-to-cash", "--org", "x", "--api-version", "67.0",
+    assert cli.main(["quote-to-cash", "--target-org", "x", "--api-version", "67.0",
                      "--transport", "cli", "--poll-timeout", "30", "-vv"]) == 0
-    argv = harness["argv"]
-    for flag, value in (("--api-version", "67.0"), ("--transport", "cli"),
-                        ("--poll-timeout", "30")):
-        assert argv[argv.index(flag) + 1] == value
-    assert "-vv" in argv
+    run = harness["run"]
+    assert (run.api_version, run.transport, run.poll_timeout, run.verbose) == ("67.0", "cli", 30, 2)
 
 
 @pytest.mark.parametrize("stage, credit_later, payment_later", [
@@ -299,7 +296,7 @@ def test_a_run_that_wrote_no_credit_or_payment_fails(harness, capsys, ids, missi
     m.payment_ids = ids.get("payment_ids", [])
     m.settlement_warnings = ["payment skipped: no open balance"]
     harness["batch"] = [m]
-    assert cli.main(["quote-to-cash", "--org", "x"]) == 1
+    assert cli.main(["quote-to-cash", "--target-org", "x"]) == 1
     out = capsys.readouterr().out
     assert f"FAIL: DEMO-1 created no {missing}" in out
     assert harness["fetched"] is None
@@ -311,7 +308,7 @@ def test_a_run_with_its_own_credit_and_payment_passes(harness):
                     "payment": {"amount": "exact"}}
     m.credit_memo_ids, m.payment_ids = ["50g1"], ["0a8P"]
     harness["batch"] = [m]
-    assert cli.main(["quote-to-cash", "--org", "x"]) == 0
+    assert cli.main(["quote-to-cash", "--target-org", "x"]) == 0
 
 
 def test_a_payment_only_block_needs_only_its_payment(harness):
@@ -319,7 +316,7 @@ def test_a_payment_only_block_needs_only_its_payment(harness):
     m.settlement = {"application_level": "auto", "payment": {"amount": "exact"}}
     m.payment_ids = ["0a8P"]
     harness["batch"] = [m]
-    assert cli.main(["quote-to-cash", "--org", "x"]) == 0
+    assert cli.main(["quote-to-cash", "--target-org", "x"]) == 0
 
 
 @pytest.mark.parametrize("stage, warned", [("payment_applied", True), ("credit_applied", False)])

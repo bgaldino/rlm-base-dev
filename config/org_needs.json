@@ -38,6 +38,111 @@
       "source": "the optional document generation bundle",
       "basis": "measured",
       "measured": "2026-12-23, 264, Enterprise scratch org"
+    },
+    "dpe-license": {
+      "title": "a Data Processing Engine license",
+      "look_for": [
+        {"license": "DataProcessingEnginePsl"}
+      ],
+      "source": "the org's licenses",
+      "basis": "measured",
+      "measured": "2026-12-27, 264, Enterprise scratch org"
+    },
+    "billing-license": {
+      "title": "the Billing license",
+      "look_for": [
+        {"license": "RevLifecycleMgmtBillingPsl"}
+      ],
+      "source": "the org's licenses",
+      "basis": "measured",
+      "measured": "2026-12-27, 264, Enterprise scratch org"
+    },
+    "billing-advanced-license": {
+      "title": "the Billing Advanced license",
+      "look_for": [
+        {"license": "BillingAdvancedPsl", "scratch_feature": "BillingAdvanced"}
+      ],
+      "source": "the org's licenses",
+      "basis": "measured",
+      "measured": "2026-12-27, 264, Enterprise scratch org"
+    },
+    "collections-bundle": {
+      "title": "the collections flows and permission set",
+      "look_for": [
+        {"permission_set": "RLM_CollectionsUI", "from": "unpackaged/post_collections"},
+        {"flow": "RLM_WriteOffInvoices", "from": "unpackaged/post_collections"}
+      ],
+      "source": "the optional collections bundle",
+      "basis": "measured",
+      "measured": "2026-12-27, 264, Enterprise scratch org"
+    },
+    "build-support": {
+      "title": "the decision table controller and its bulk refresh flow",
+      "look_for": [
+        {"apex_class": "RLM_DecisionTableManagerController", "from": "unpackaged/post_build_support"},
+        {"flow": "RLM_Refresh_Decision_Tables_Bulk", "from": "unpackaged/post_build_support"}
+      ],
+      "source": "the build-support bundle, which every build deploys",
+      "basis": "measured",
+      "measured": "2026-12-27, 264, Enterprise scratch org"
+    },
+    "rate-management-license": {
+      "title": "the Rate Management licenses",
+      "look_for": [
+        {"license": "RatingDesignTimePsl"},
+        {"license": "RatingRunTimePsl"}
+      ],
+      "source": "the org's licenses",
+      "basis": "measured",
+      "measured": "2026-12-27, 264, Enterprise scratch org"
+    },
+    "usage-management-license": {
+      "title": "the Usage Management license",
+      "look_for": [
+        {"license": "UsageRunTimePsl", "scratch_feature": "UsageManagement"}
+      ],
+      "source": "the org's licenses",
+      "basis": "measured",
+      "measured": "2026-12-27, 264, Enterprise scratch org"
+    },
+    "contracts-license": {
+      "title": "the Salesforce Contracts licenses",
+      "look_for": [
+        {"license": "ContractManagementUser"},
+        {"license": "ClauseManagementUser"}
+      ],
+      "source": "the org's licenses",
+      "basis": "measured",
+      "measured": "2026-12-28, 264, Enterprise scratch org"
+    },
+    "docgen-license": {
+      "title": "the document generation designer license",
+      "look_for": [
+        {"license": "DocGenDesignerPsl"}
+      ],
+      "source": "the org's licenses",
+      "basis": "measured",
+      "measured": "2026-12-28, 264, Enterprise scratch org"
+    },
+    "omnistudio-license": {
+      "title": "the OmniStudio license",
+      "look_for": [
+        {"license": "OmniStudioDesigner"}
+      ],
+      "source": "the org's licenses",
+      "basis": "measured",
+      "measured": "2026-12-28, 264, Enterprise scratch org"
+    },
+    "approvals-bundle": {
+      "title": "the quote approval flow, its submit class and permission set",
+      "look_for": [
+        {"permission_set": "RLM_Approvals", "from": "unpackaged/post_approvals"},
+        {"apex_class": "RLM_AA_Submit_Approval", "from": "unpackaged/post_approvals"},
+        {"flow": "RLM_Quote_Smart_Approval", "from": "unpackaged/post_approvals"}
+      ],
+      "source": "the optional approvals bundle",
+      "basis": "measured",
+      "measured": "2026-12-28, 264, Enterprise scratch org"
     }
   }
 }

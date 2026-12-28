@@ -39,3 +39,13 @@ Read when output is blank, wrong, or generation errors. Run the Before generatio
 | Array is singleton (object, not list) | OutputFieldName at root level | Nest under parent: use `Root:ArrayName` not just `ArrayName` |
 | Missing child records in output | Parent sequence has restrictive filter | Child sequences inherit parent scope — create independent hierarchy with broader filter |
 | N×M×G explosion in child results | Multiple FilterGroups on nested sequence | Each parent × each FilterGroup evaluated independently — use single FilterGroup or separate hierarchy |
+
+## Read the generated output, not the status
+
+With a Context Service template, a section can be **empty while the process reports `Success`**. Download the document,
+and compare its rows with a SOQL count. The usual causes, the transformation's join and its section names among them, are
+in [data-processing-engine](../../data-processing-engine/references/context-service-transforms.md#when-the-document-is-wrong).
+
+`docgen_template_manage.py create` and `update` take `--context-definition`, `--context-mapping`, `--context-filter`,
+`--context-transformation` and `--custom-class`. The platform refuses edits to an active template, so `update` needs
+`--reactivate` for one: it deactivates, edits and activates it again. `status` shows the context fields.

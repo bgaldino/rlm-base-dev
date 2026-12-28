@@ -186,9 +186,10 @@ foundations:
 
     - id: rate-management
       path: skills/rate-management/SKILL.md
-      version: "2.1.1"
+      version: "2.2.0"
       min_door: "knowledge"
       full_doors: "build"
+      org_needs: "rate-management-license,usage-management-license,build-support"
       purpose: "Rate cards, tier and volume adjustments, negotiated and commitment rates, rating and rating discovery procedures, decision tables, permissions and APIs for usage products (Help-grounded)"
       consumed_by_pmos: [sales-enablement]
       sub_skills:
@@ -196,6 +197,7 @@ foundations:
         - skills/rate-management/references/setup-and-limits.md
         - skills/rate-management/references/shipped-rating.md
         - skills/rate-management/references/verification.md
+        - skills/rate-management/references/org-needs.md
       related_skills:
         - decision-tables
         - expression-sets
@@ -257,6 +259,7 @@ foundations:
       path: skills/advanced-approvals/SKILL.md
       min_door: "knowledge"
       full_doors: "build"
+      org_needs: "approvals-bundle"
       purpose: "Advanced Approvals: modeling sign-off matrices (cumulative levels, chains, conditions), submit/review/recall/reject actions, Smart Approvals and Preview limits, and the repo's shipped quote approval"
       consumed_by_pmos: []
       provenance: 264 Help and dev-guide snapshot, a live end-to-end run of the shipped quote approval on a QuantumBit build (2026-11-10), and live measurements of approver types, reviewer access, delegation and rule-based auto-approvals on a 264 build (2026-11-26)
@@ -268,6 +271,7 @@ foundations:
         - skills/advanced-approvals/references/approval-operations.md
         - skills/advanced-approvals/references/flow-redeploy-versions.md
         - skills/advanced-approvals/references/shipped-quote-approval.md
+        - skills/advanced-approvals/references/org-needs.md
       related_skills:
         - billing-setup
         - pricing-procedures
@@ -275,9 +279,10 @@ foundations:
 
     - id: transaction-line-editor
       path: skills/transaction-line-editor/SKILL.md
-      version: "2.0.2"
+      version: "2.0.3"
       min_door: "knowledge"
       full_doors: "build"
+      org_needs: "none"
       purpose: "Configure and use the quote/order Sales Transaction Line Editor: columns, Adjustment Type, groups, action buttons, Instant Pricing, auto-refresh, configure from a line, amendment lines; repo page changes via templates/flexipages"
       consumed_by_pmos: [demo-script, sales-enablement]
       sub_skills:
@@ -359,11 +364,13 @@ foundations:
         - revenue-cloud-data-model
         - rlm-business-apis
         - transaction-line-editor
+        - troubleshooting
 
     - id: billing-setup
       path: skills/billing-setup/SKILL.md
       min_door: "knowledge"
       full_doors: "workstation"
+      org_needs: "billing-license"
       purpose: "Billing setup: billing frequency vs the selling model on quote, order and asset lines, billing policies and treatments (advance, arrears, exclude), milestone billing for services, payment terms and the shipped approval, and what the repo's billing build ships"
       consumed_by_pmos: []
       provenance: 264 Help and dev-guide snapshot, repo billing wiring, and headless quote-line placements on a QuantumBit build (2026-11-10)
@@ -376,6 +383,7 @@ foundations:
         - skills/billing-setup/references/billing-frequency.md
         - skills/billing-setup/references/treatment-selection.md
         - skills/billing-setup/references/verification.md
+        - skills/billing-setup/references/org-needs.md
       related_skills:
         - billing-operations
         - billing-payments
@@ -438,6 +446,7 @@ foundations:
       path: skills/billing-operations/SKILL.md
       min_door: "knowledge"
       full_doors: "workstation"
+      org_needs: "billing-license"
       purpose: "Billing after setup: invoicing, tax, payments, credits, ledger"
       consumed_by_pmos: []
       provenance: 264 Help and dev-guide snapshot, read not measured (2026-11-13)
@@ -449,6 +458,7 @@ foundations:
         - skills/billing-operations/references/scheduler-and-invoice-measured.md
         - skills/billing-operations/references/org-read-backs.md
         - skills/billing-operations/references/shipped-and-decisions.md
+        - skills/billing-operations/references/org-needs.md
       related_skills:
         - asset-lifecycle-changes
         - billing-payments
@@ -463,6 +473,7 @@ foundations:
       path: skills/collections/SKILL.md
       min_door: "knowledge"
       full_doors: "workstation"
+      org_needs: "billing-license,billing-advanced-license,collections-bundle"
       purpose: "Billing collections: plans, promises to pay, dunning, late fees, disputes, write-offs, specialist permissions and personas, repo collections tier, safe reads"
       consumed_by_pmos: []
       provenance: 264 Help snapshot plus live measurements on 264 scratch builds (2026-11-26 and 2026-11-27); write-off completion measured 2026-11-28 and 2026-12-11; dunning and late-fee flow not measured
@@ -474,6 +485,7 @@ foundations:
         - skills/collections/references/building-collections-uis.md
         - skills/collections/references/verification.md
         - skills/collections/references/troubleshooting.md
+        - skills/collections/references/org-needs.md
       related_skills:
         - billing-operations
         - billing-payments
@@ -640,9 +652,10 @@ foundations:
 
     - id: pricing-procedures
       path: skills/pricing-procedures/SKILL.md
-      version: "3.1.4"
+      version: "3.1.5"
       min_door: "knowledge"
       full_doors: "build"
+      org_needs: "none"
       purpose: "Pricing procedure element configuration (one sub-file per pricing element: Aggregate Price, Price Revision incl. compound ramp uplift, discounts, DDS, Rounding, …), element ordering rules, discovery procedures, versions, activation and procedure plans"
       consumed_by_pmos: [spec, technical-review]
       provenance: hand-authored from the 264 Help corpus + dev guide + shipped expressionSetDefinition XML + traced platform behaviour for element parameters and validation
@@ -726,6 +739,7 @@ foundations:
       path: skills/pricing-setup/SKILL.md
       min_door: "knowledge"
       full_doors: "build"
+      org_needs: "none"
       purpose: "Configure Salesforce Pricing in any org: enablement, permissions and sharing, price and cost books, price adjustment schedules, pricing recipes, proration and selling models, price revision policies, pricing actions, pricing data sync and packaging, and Help end-to-end scenarios"
       consumed_by_pmos: []
       provenance: hand-authored from the 264 Help corpus (ind.pricing_* setup articles) + offline ERD + shipped settings and data plans
@@ -769,7 +783,7 @@ foundations:
 
     - id: decision-tables
       path: skills/decision-tables/SKILL.md
-      version: "2.1.3"
+      version: "2.2.0"
       min_door: "knowledge"
       full_doors: "build"
       purpose: "BRE Decision Table inspect/author/manage: the definition-vs-data model, Tooling setup objects, Metadata and Tooling definition writes, explicit lifecycle commands, async refresh, CSV data, and recipe-mapping trace"
@@ -785,6 +799,7 @@ foundations:
         - docs/references/decision-table-api-reference.md
         - skills/decision-tables/references/build-refresh-tasks.md
         - skills/decision-tables/references/freshness-verdicts.md
+        - skills/decision-tables/references/toolkit-scripts.md
       related_skills:
         - pricing-debug
         - pricing-procedures
@@ -794,19 +809,19 @@ foundations:
         - usage-consumption
       tooling:
         # Read-only inspectors using sf CLI transport.
-        - scripts/decision_tables/list_decision_tables.py
-        - scripts/decision_tables/describe_decision_table.py
-        - scripts/decision_tables/diff_decision_tables.py
-        - scripts/decision_tables/trace_decision_table.py
-        - scripts/decision_tables/dump_decision_table_data.py
+        - skills/decision-tables/scripts/list_decision_tables.py
+        - skills/decision-tables/scripts/describe_decision_table.py
+        - skills/decision-tables/scripts/diff_decision_tables.py
+        - skills/decision-tables/scripts/trace_decision_table.py
+        - skills/decision-tables/scripts/dump_decision_table_data.py
         # Guarded lifecycle mutators preview by default (--confirm to write).
-        - scripts/decision_tables/create_decision_table.py
-        - scripts/decision_tables/update_decision_table.py
-        - scripts/decision_tables/activate_decision_table.py
-        - scripts/decision_tables/deactivate_decision_table.py
-        - scripts/decision_tables/refresh_decision_table.py
-        - scripts/decision_tables/delete_decision_table.py
-        - scripts/decision_tables/upload_decision_table_data.py
+        - skills/decision-tables/scripts/create_decision_table.py
+        - skills/decision-tables/scripts/update_decision_table.py
+        - skills/decision-tables/scripts/activate_decision_table.py
+        - skills/decision-tables/scripts/deactivate_decision_table.py
+        - skills/decision-tables/scripts/refresh_decision_table.py
+        - skills/decision-tables/scripts/delete_decision_table.py
+        - skills/decision-tables/scripts/upload_decision_table_data.py
         - scripts/apex/checkDecisionTableFreshness.apex
       caveats:
         - "Endpoints target 264 / v68.0; enums and behavior were live-verified on 262 / v67.0 and are NOT yet re-verified on 264 — re-verify against a 264 org"
@@ -889,6 +904,7 @@ foundations:
       path: skills/pricing-wiring/SKILL.md
       min_door: "knowledge"
       full_doors: "build"
+      org_needs: "build-support"
       purpose: "Setup order and layering for pricing that spans recipes, recipe table mappings, pricing procedures (Expression Sets), procedure plans and plan overlays — written generically so a feature pack can reuse the pattern without redesigning the order"
       consumed_by_pmos: []
       provenance: hand-authored from the PRM pricing layering work
@@ -899,6 +915,7 @@ foundations:
         - skills/pricing-wiring/references/mappings-and-context-plans.md
         - skills/pricing-wiring/references/troubleshooting.md
         - skills/pricing-wiring/references/verification.md
+        - skills/pricing-wiring/references/org-needs.md
       related_skills:
         - context-service
         - decision-tables
@@ -976,7 +993,9 @@ foundations:
         - skills/context-service/references/authoring-and-lifecycle.md
         - skills/context-service/references/runtime-and-persistence.md
         - skills/context-service/references/scripts-and-tasks.md
+        - skills/context-service/references/context-filters.md
       related_skills:
+        - data-processing-engine
         - expression-sets
         - pricing-wiring
         - rlm-business-apis
@@ -1030,6 +1049,7 @@ foundations:
       path: skills/overlay-pack/SKILL.md
       min_door: "knowledge"
       full_doors: "build"
+      org_needs: "build-support"
       purpose: "Overlay pack format and loader contract: the pack.yml manifest and its step kinds, staging, resume, the post-deploy component check, rerun idempotency and gate reruns for loading a private build onto a Foundations base build"
       consumed_by_pmos: []
       sub_skills:
@@ -1037,6 +1057,7 @@ foundations:
         - skills/overlay-pack/references/loader-behaviour.md
         - skills/overlay-pack/references/manifest-format.md
         - skills/overlay-pack/references/rerun-and-idempotency.md
+        - skills/overlay-pack/references/org-needs.md
       related_skills:
         - decision-tables
         - implementation-planning
@@ -1046,6 +1067,7 @@ foundations:
       path: skills/repo-integration/SKILL.md
       min_door: "workstation"
       full_doors: "build"
+      org_needs: "none"
       purpose: "Adding new features to Foundations"
       consumed_by_pmos: []
       sub_skills:
@@ -1084,6 +1106,7 @@ foundations:
         - skills/troubleshooting/references/environment-and-auth-errors.md
       related_skills:
         - asset-lifecycle-changes
+        - data-processing-engine
         - decision-tables
         - dro-plans
         - expression-sets
@@ -1204,7 +1227,7 @@ foundations:
       path: skills/mcp-integration/SKILL.md
       min_door: "knowledge"
       full_doors: "build"
-      purpose: "The MCP surface on a built org — hosted + custom servers, the ECA, the clone invocable, the proxy, and the GA Salesforce MCP Server (platform/headless, 264.15+) with Headless Toolkit provisioning and registered agents. Foundations owns the whole surface: the org side (post_mcp + optional post_mcp_custom bundles, configure_mcp_servers, prepare_mcp flow) and the client tooling in scripts/mcp/. Carries why server activation (McpServerAccess) is Tooling-only, and the rebuild-drift check"
+      purpose: "The MCP surface on a built org — hosted + custom servers, the ECA, the clone invocable, the proxy, and the GA Salesforce MCP Server (platform/headless, 264.15+) with Headless Toolkit provisioning and registered agents. Foundations owns the whole surface: the org side (post_mcp + optional post_mcp_custom bundles, configure_mcp_servers, prepare_mcp flow) and the client tooling in its scripts/ folder. Carries why server activation (McpServerAccess) is Tooling-only, and the rebuild-drift check"
       consumed_by_pmos: []
       sub_skills:
         - skills/mcp-integration/references/tool-design.md
@@ -1212,19 +1235,21 @@ foundations:
         - skills/mcp-integration/references/mcp-door.md
         - skills/mcp-integration/references/build-surface.md
         - skills/mcp-integration/references/verification-status.md
+        - skills/mcp-integration/references/client-tooling.md
       related_skills:
         - product-catalog-modeling
       tooling:
         - tasks/rlm_mcp.py
-        - scripts/mcp/mcp_org.py
-        - scripts/mcp/mcp_auth.py
-        - scripts/mcp/mcp_multiplex_proxy.py
-        - scripts/mcp/write_connector_config.py
+        - skills/mcp-integration/scripts/mcp_org.py
+        - skills/mcp-integration/scripts/mcp_auth.py
+        - skills/mcp-integration/scripts/mcp_multiplex_proxy.py
+        - skills/mcp-integration/scripts/write_connector_config.py
 
     - id: pde-org-build
       path: skills/pde-org-build/SKILL.md
       min_door: "build"
       full_doors: "build"
+      org_needs: "none"
       purpose: "Build a PDE org through the build harness and resume an interrupted build, with a self-reverting script + Cloud-Agent command"
       consumed_by_pmos: []
       tooling:
@@ -1234,8 +1259,11 @@ foundations:
       path: skills/odt-authoring/SKILL.md
       min_door: "knowledge"
       full_doors: "workstation"
+      org_needs: "omnistudio-license"
       purpose: "OmniDataTransform authoring, validation, hierarchy analysis, and execution patterns"
       consumed_by_pmos: []
+      sub_skills:
+        - skills/odt-authoring/references/org-needs.md
       tooling:
         - scripts/docgen/docgen_odt_validate.py
         - scripts/docgen/docgen_odt_compare.py
@@ -1247,7 +1275,7 @@ foundations:
       path: skills/document-generation/SKILL.md
       min_door: "knowledge"
       full_doors: "build"
-      org_needs: "docgen-bundle"
+      org_needs: "docgen-license,omnistudio-license,docgen-bundle"
       purpose: "Document template (.docx) authoring, token extraction, template lifecycle, and end-to-end generation"
       consumed_by_pmos: []
       sub_skills:
@@ -1262,6 +1290,7 @@ foundations:
         - skills/document-generation/references/large-files-and-limits.md
         - skills/document-generation/references/org-needs.md
       related_skills:
+        - data-processing-engine
         - salesforce-contracts
       tooling:
         - scripts/docgen/docgen_template_extract_tokens.py
@@ -1273,6 +1302,7 @@ foundations:
       path: skills/salesforce-contracts/SKILL.md
       min_door: "knowledge"
       full_doors: "build"
+      org_needs: "contracts-license"
       purpose: "Salesforce Contracts CLM setup, org queries, clause and template authoring, lifecycle diagnosis, and migration"
       consumed_by_pmos: []
       sub_skills:
@@ -1281,6 +1311,7 @@ foundations:
         - skills/salesforce-contracts/references/data-model-and-queries.md
         - skills/salesforce-contracts/references/sharing-and-access.md
         - skills/salesforce-contracts/references/contract-record-behaviors.md
+        - skills/salesforce-contracts/references/org-needs.md
       related_skills:
         - asset-lifecycle-changes
         - renewal-asset-creation
@@ -1304,10 +1335,12 @@ foundations:
       path: skills/headless-org-operations/SKILL.md
       min_door: "knowledge"
       full_doors: "workstation"
+      org_needs: "build-support"
       purpose: "Paste-ready anonymous Apex and sf CLI patterns to operate repo-built orgs from a runner with no repo checkout: discovery, governor safety, decision table refresh, default app, Einstein and Agentforce enablement"
       consumed_by_pmos: []
       sub_skills:
         - skills/headless-org-operations/references/operations.md
+        - skills/headless-org-operations/references/org-needs.md
       related_skills:
         - apex-security-hardening
         - cci-orchestration
@@ -1371,9 +1404,10 @@ foundations:
 
     - id: billing-payments
       path: skills/billing-payments/SKILL.md
-      version: "1.1.0"
+      version: "1.2.0"
       min_door: "knowledge"
       full_doors: "workstation"
+      org_needs: "billing-license"
       purpose: 'Payments, credits, write-offs, period close and the ledger on billed invoices in Revenue Cloud: apply cash or credit to an invoice, unapply it, payment runs, saved payment methods, retries, lockbox matching, refunds, credit memos, debit memos and turning one into an invoice, legal entities, accounting periods, general ledger accounts and rules, and transaction journals. Use when taking or applying a payment, crediting an invoice or writing off what a payment left, asking why a payment run charged or skipped an item, closing or reopening an accounting period, or finding a missing or doubled journal. Invoice runs, previews, voids and tax: billing-operations. Dunning and overdue accounts: collections. Billing frequency, policies, treatments and payment terms: billing-setup. Schema: revenue-cloud-data-model.'
       consumed_by_pmos: []
       sub_skills:
@@ -1381,6 +1415,7 @@ foundations:
         - skills/billing-payments/references/open-questions.md
         - skills/billing-payments/references/org-read-backs.md
         - skills/billing-payments/references/payments-and-credits.md
+        - skills/billing-payments/references/org-needs.md
       related_skills:
         - billing-operations
         - billing-setup
@@ -1406,6 +1441,24 @@ foundations:
         - quote-negotiation-rounds
         - sfdmu-data-plans
         - transaction-line-editor
+
+    - id: data-processing-engine
+      path: skills/data-processing-engine/SKILL.md
+      min_door: "knowledge"
+      full_doors: "workstation"
+      org_needs: "dpe-license"
+      purpose: 'Data Processing Engine (DPE) definitions: read, author, deploy, activate, run and monitor BatchCalcJobDefinition, and the Context Service transform that computes DocGen totals. Use when a definition must aggregate, join or write back data, a DPE run fails, or a DocGen template needs ContextTransformationName; use context-service for the context itself and document-generation for the .docx.'
+      consumed_by_pmos: []
+      sub_skills:
+        - skills/data-processing-engine/examples/README.md
+        - skills/data-processing-engine/references/context-service-transforms.md
+        - skills/data-processing-engine/references/execution-platforms.md
+        - skills/data-processing-engine/references/node-reference.md
+        - skills/data-processing-engine/references/org-needs.md
+      related_skills:
+        - context-service
+        - document-generation
+        - sfdmu-data-plans
 
   # Files that condense another: each path restates rules whose canonical source is
   # canonical (here the SFDMU v5 rules; AGENTS.md through its SFDMU section). Hand-kept.

@@ -1,4 +1,4 @@
-"""``cli refund``, its lifecycle calls, and the verify refund checks (todo 522), offline.
+"""``cli refund``, its lifecycle calls, and the verify refund checks, offline.
 
 Shapes follow the 2026-11-28 measurements on 264 (Line Level), with no payment
 gateway: an External, Processed ``Refund`` record is inserted (a Referenced one needs
@@ -153,7 +153,7 @@ class CliOrg:
 
 
 def _run(*extra):
-    return cli.main(["refund", "--org", "fake", *extra])
+    return cli.main(["refund", "--target-org", "fake", *extra])
 
 
 def test_refunds_a_payments_whole_balance_and_verifies(monkeypatch, capsys):
@@ -200,9 +200,9 @@ def test_an_unreadable_record_writes_nothing(monkeypatch, capsys):
 
 def test_payment_and_credit_memo_are_exclusive_and_one_is_required(capsys):
     with pytest.raises(SystemExit):
-        cli.main(["refund", "--org", "fake"])
+        cli.main(["refund", "--target-org", "fake"])
     with pytest.raises(SystemExit):
-        cli.main(["refund", "--org", "fake", "--payment", PAYMENT, "--credit-memo", MEMO])
+        cli.main(["refund", "--target-org", "fake", "--payment", PAYMENT, "--credit-memo", MEMO])
 
 
 def test_refunds_a_credit_memo_across_its_lines(monkeypatch, capsys):
@@ -352,7 +352,7 @@ def test_a_payment_refund_that_does_not_add_up_fails(kwargs, text):
 
 
 def test_net_refund_applied_with_no_rows_read_fails_rather_than_skips():
-    # Before todo 522 this was an unmeasured field and the payment skipped.
+    # This was once an unmeasured field and the payment skipped.
     data = _load("line_level.json")
     _row(data, "Payment", PAYMENT).update(Amount=1200, NetRefundApplied=200)
     report = _verify(data, [], [PAYMENT])
@@ -464,5 +464,5 @@ def test_cli_verify_reports_the_refund(monkeypatch, capsys):
     client = RecordedClient(data)
     monkeypatch.setattr(cli.SfRestClient, "from_alias",
                         classmethod(lambda cls, *a, **k: client))
-    assert cli.main(["verify", "--org", "fake", "--payment-ids", PAYMENT]) == 0
+    assert cli.main(["verify", "--target-org", "fake", "--payment-ids", PAYMENT]) == 0
     assert f"PASS refund_balance       {REFUND}" in capsys.readouterr().out

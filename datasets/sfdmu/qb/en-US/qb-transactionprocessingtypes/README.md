@@ -1,6 +1,6 @@
 # qb-transactionprocessingtypes Data Plan
 
-SFDMU data plan for QuantumBit (QB) Transaction Processing Types. Creates the `TransactionProcessingType` metadata records required for the Standard Configurator, Advanced Configurator, and Advanced Config with Fetch Rates engines. These records must exist before constraint metadata can be deployed.
+SFDMU data plan for QuantumBit (QB) Transaction Processing Types. Creates the `TransactionProcessingType` metadata records required for the Standard Configurator, Advanced Configurator, and Advanced Config with Fetch Rates engines. The load runs after the constraint settings are deployed: until `enableAdvancedConfigurator` is on, the object has no `RuleEngine` field.
 
 Salesforce documentation: [TransactionProcessingType (Tooling API)](https://developer.salesforce.com/docs/atlas.en-us.revenue_lifecycle_management_dev_guide.meta/revenue_lifecycle_management_dev_guide/tooling_api_objects_transactionprocessingtype.htm)
 
@@ -8,12 +8,12 @@ Salesforce documentation: [TransactionProcessingType (Tooling API)](https://deve
 
 ### Flow: `prepare_constraints`
 
-This plan is executed as **step 1** of the `prepare_constraints` flow (when `constraints` or `constraints_data` is on; it needs neither `quantumbit` nor `qb`).
+This plan is executed as **step 2** of the `prepare_constraints` flow (when `constraints` or `constraints_data` is on; it needs neither `quantumbit` nor `qb`). With only `constraints_data` on, the flag check stops the build ([why](../../../../../docs/guides/constraints-setup.md#constraints_data-needs-constraints)).
 
 | Step | Task                                        | Description                                          |
 |------|---------------------------------------------|------------------------------------------------------|
-| 1    | `insert_qb_transactionprocessingtypes_data` | Runs this SFDMU plan (single pass, Upsert)           |
-| 2    | `deploy_post_constraints`                   | Deploys constraint metadata                          |
+| 1    | `deploy_post_constraints`                   | Deploys constraint metadata, with the setting that adds `RuleEngine` |
+| 2    | `insert_qb_transactionprocessingtypes_data` | Runs this SFDMU plan (single pass, Upsert)           |
 | 3    | `assign_permission_sets`                    | Assigns the `RLM_Constraints` permission set         |
 | 4    | `apply_context_constraint_engine_node_status` | Applies constraint engine node status              |
 
@@ -61,11 +61,12 @@ Upsert TransactionProcessingType
 
 **Upstream:**
 
-- None — TransactionProcessingType has no parent object dependencies
+- **`deploy_post_constraints`** — its `IndustriesConstraints` settings turn `enableAdvancedConfigurator` on, and `TransactionProcessingType.RuleEngine` exists only while that is on. Loaded earlier, the three records get no rule engine; the load task now fails instead (`fail_on_dropped_fields`)
+- No parent object dependencies
 
 **Downstream:**
 
-- **Constraint metadata deployment** (`deploy_post_constraints`) depends on these records existing
+- `enable_constraints_settings` (step 5) picks one of these records as the org's default
 - The configurator engine references these records at runtime
 
 ## File Structure
@@ -135,7 +136,7 @@ Uses `Upsert` with `DeveloperName` as the external ID — when `DeveloperName` i
 
 - `Fetch` — Retrieves and saves catalog rates for usage resources. If not specified, catalog rates are not saved by default.
 
-**`RuleEngine`** (picklist, restricted, nillable) — Rule engine for processing rules. Valid values:
+**`RuleEngine`** (picklist, restricted, nillable) — Rule engine for processing rules. On the object only while the org's `enableAdvancedConfigurator` constraints setting is on. Valid values:
 
 - `AdvancedConfigurator`
 - `StandardConfigurator`

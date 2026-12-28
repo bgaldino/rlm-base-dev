@@ -49,7 +49,7 @@ skill: [`verification.md`](../../skills/billing-operations/references/verificati
 ## One command
 
 ```bash
-python -m scripts.txn_data_harness.cli quote-to-cash --org <sf-alias>
+python -m scripts.txn_data_harness.cli quote-to-cash --target-org <sf-alias>
 ```
 
 It runs [`20-quote-to-cash.yaml`](../../scripts/txn_data_harness/scenarios/sales_txn_quote/20-quote-to-cash.yaml)
@@ -63,7 +63,7 @@ or 1 the last line is `QUOTE-TO-CASH: pass (...)` or `QUOTE-TO-CASH: fail
 |------|---------|
 | 0 | Every scenario reached `payment_applied`, at least one balance was checked, none failed. |
 | 1 | A scenario stopped short (its `FAIL:` line names the run, the stage it reached and the error, such as a request refused mid-run), or it created no credit memo or payment of its own, or a check failed (the `RESULT:` line above names it), or no balance was checked. |
-| 2 | The command could not finish: `sf` is not on `PATH` or could not produce a token, the verify read was refused, a manifest could not be read, or another error. Records may already exist if the run had started: its run ids are in the `run base` and per-scenario `[n/N]` lines above. When only the verify failed, the `ERROR:` line names the runs, which passed the stage and own-records checks: check them with `cli verify --org $ORG --manifest <run>` rather than a new run, and count it a pass only when it checked at least one balance. |
+| 2 | The command could not finish: `sf` is not on `PATH` or could not produce a token, the verify read was refused, a manifest could not be read, or another error. Records may already exist if the run had started: its run ids are in the `run base` and per-scenario `[n/N]` lines above. When only the verify failed, the `ERROR:` line names the runs, which passed the stage and own-records checks: check them with `cli verify --target-org $ORG --manifest <run>` rather than a new run, and count it a pass only when it checked at least one balance. |
 | 3 | Discovery failed before any write: an unknown account or product, or a refused discovery query such as an expired session. |
 | 4 | The config could not be read, a scenario in it does not target `payment_applied`, or the generator refused it while resolving accounts and products (for example a `term:` on an Evergreen product); refused before any write. |
 
@@ -101,8 +101,8 @@ stage breaks. Start a run that stops at the quote, then step it on with
 ```bash
 ORG=<sf-alias>
 CFG=scripts/txn_data_harness/scenarios/sales_txn_quote/20-quote-to-cash.yaml
-python -m scripts.txn_data_harness.cli plan --org $ORG --config $CFG   # no writes
-python -m scripts.txn_data_harness.cli run --org $ORG --config $CFG \
+python -m scripts.txn_data_harness.cli plan --target-org $ORG --config $CFG   # no writes
+python -m scripts.txn_data_harness.cli run --target-org $ORG --config $CFG \
   --target-stage quote_placed --concurrency 1
 RUN=<the run id it prints after "run base">
 ```
@@ -110,9 +110,9 @@ RUN=<the run id it prints after "run base">
 `cli run` did the table's first row. Then, for each later stage:
 
 ```bash
-python -m scripts.txn_data_harness.cli step --org $ORG --manifest $RUN --to-stage <stage>
+python -m scripts.txn_data_harness.cli step --target-org $ORG --manifest $RUN --to-stage <stage>
 python -m scripts.txn_data_harness.cli inspect --manifest $RUN
-python -m scripts.txn_data_harness.cli verify --org $ORG --manifest $RUN   # from invoice_draft on
+python -m scripts.txn_data_harness.cli verify --target-org $ORG --manifest $RUN   # from invoice_draft on
 ```
 
 | Stage | What the step does | What to check |
@@ -149,8 +149,8 @@ or `invoice_posted`), which has two scenarios on one account.
 To show an unapply, or to put a settled invoice back to its open balance:
 
 ```bash
-python -m scripts.txn_data_harness.cli unapply --org $ORG --manifest $RUN   # payment, then credit
-python -m scripts.txn_data_harness.cli verify --org $ORG --manifest $RUN
+python -m scripts.txn_data_harness.cli unapply --target-org $ORG --manifest $RUN   # payment, then credit
+python -m scripts.txn_data_harness.cli verify --target-org $ORG --manifest $RUN
 ```
 
 `--only payment` or `--only credit` reverses one. Each application gets a
@@ -176,8 +176,8 @@ To show rule-based application (Billing Settings: payments or credits first,
 then the match rules), free a run's balances and let the platform place them:
 
 ```bash
-python -m scripts.txn_data_harness.cli unapply --org $ORG --manifest $RUN
-python -m scripts.txn_data_harness.cli apply-rules --org $ORG --account "Infinitech"
+python -m scripts.txn_data_harness.cli unapply --target-org $ORG --manifest $RUN
+python -m scripts.txn_data_harness.cli apply-rules --target-org $ORG --account "Infinitech"
 ```
 
 `apply-rules` makes one call for the whole account, so the platform considers
@@ -208,7 +208,7 @@ To show a credit that no order or invoice credit produced, on a Posted invoice
 with an open balance (a run whose settlement has no payment, or pays part):
 
 ```bash
-python -m scripts.txn_data_harness.cli credit-memo --org $ORG --invoice <invoiceId> --amount 25
+python -m scripts.txn_data_harness.cli credit-memo --target-org $ORG --invoice <invoiceId> --amount 25
 ```
 
 It generates a Draft credit memo for the invoice's account (one charge line on
@@ -231,7 +231,7 @@ To show an uncollectible balance written off, on a Posted invoice with an open
 balance:
 
 ```bash
-python -m scripts.txn_data_harness.cli write-off --org $ORG --invoice <invoiceId>
+python -m scripts.txn_data_harness.cli write-off --target-org $ORG --invoice <invoiceId>
 ```
 
 It sends the write-off action that `RLM_WriteOffInvoices` calls. The platform
@@ -253,8 +253,8 @@ To show an over-payment or an open credit returned to the customer, on a
 payment or a Posted credit memo with an open balance:
 
 ```bash
-python -m scripts.txn_data_harness.cli refund --org $ORG --payment <paymentId>
-python -m scripts.txn_data_harness.cli refund --org $ORG --credit-memo <creditMemoId> --amount 10
+python -m scripts.txn_data_harness.cli refund --target-org $ORG --payment <paymentId>
+python -m scripts.txn_data_harness.cli refund --target-org $ORG --credit-memo <creditMemoId> --amount 10
 ```
 
 It records an External refund and applies it (to the payment, or to the memo's
@@ -272,8 +272,8 @@ To show a scheduled bill run without waiting for the schedule, on an account wit
 billing schedules ready for invoicing:
 
 ```bash
-python -m scripts.txn_data_harness.cli invoice-run --org $ORG --account "Infinitech"
-python -m scripts.txn_data_harness.cli invoice-run --org $ORG --account "Infinitech" --target-date 2027-01-01 --post
+python -m scripts.txn_data_harness.cli invoice-run --target-org $ORG --account "Infinitech"
+python -m scripts.txn_data_harness.cli invoice-run --target-org $ORG --account "Infinitech" --target-date 2027-01-01 --post
 ```
 
 It lists the schedules due by the target date (default: today) and stops when
@@ -288,7 +288,7 @@ Details: [`contracts-billing-settlement.md` → Invoice scheduler runs](../../sc
 ## Payment schedule for an invoice
 
 ```bash
-python -m scripts.txn_data_harness.cli payment-schedule --org $ORG --invoice <invoiceId>
+python -m scripts.txn_data_harness.cli payment-schedule --target-org $ORG --invoice <invoiceId>
 ```
 
 With automatic payment schedules on (the billing build turns them on), posting

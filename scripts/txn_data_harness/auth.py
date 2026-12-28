@@ -37,7 +37,10 @@ import time
 from dataclasses import dataclass, field
 from typing import Any, Optional
 
-import requests
+try:
+    import requests
+except ImportError:  # ``cli --help`` and the commands without an org work without it
+    requests = None
 
 log = logging.getLogger("txn_data_harness.auth")
 
@@ -314,6 +317,8 @@ class SfRestClient:
         api_version: Optional[str] = None,
         transport: str = "requests",
     ) -> "SfRestClient":
+        if requests is None:
+            raise SfCliError("the Python package requests is missing")
         access_token, instance_url = resolve_auth(alias)
         client = cls(
             alias=alias,

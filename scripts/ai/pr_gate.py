@@ -908,6 +908,8 @@ CHECKS = [
                   "datasets/sfdmu/qb/en-US/qb-pricing/",
                   # TestSFDMUIdempotency's AssignedTo placeholder case copies qb-dro (todo 329).
                   "datasets/sfdmu/qb/en-US/qb-dro/",
+                  # A field the org lacks fails the load: the cases load the shipped transaction types.
+                  "datasets/sfdmu/qb/en-US/qb-transactionprocessingtypes/",
                   "tests/test_sfdmu_id_lookup_wiring.py"],
         deps=["cumulusci"], gating=True,
     ),
@@ -1043,7 +1045,8 @@ CHECKS = [
         # Offline: loads every task class of cumulusci.yml, and every module of two toolkits, as `cci`
         # does. A class can stop loading by an edit to any module it imports, so those folders are inputs. The
         # suite fails when a skill whose scripts a task uses is missing here.
-        triggers=["tasks/", "scripts/", "skills/cci-orchestration/scripts/", "skills/expression-sets/scripts/",
+        triggers=["tasks/", "scripts/", "skills/cci-orchestration/scripts/", "skills/decision-tables/scripts/",
+                  "skills/expression-sets/scripts/",
                   "cumulusci.yml", "tests/_harness.py", "tests/test_task_class_loading.py"],
         deps=["cumulusci", "PyYAML"], gating=True,
     ),
@@ -1062,6 +1065,10 @@ CHECKS = [
                   # tests/test_soql_option_hardening.py covers these task modules (pack 457, 467).
                   "tasks/soql_utils.py", "tests/test_soql_option_hardening.py",
                   "tasks/rlm_docgen.py", "tasks/rlm_context_service.py", "scripts/docgen/",
+                  # tests/test_docgen_context_tooling.py covers the template command and the DPE link.
+                  "scripts/context_service/_client.py",
+                  "scripts/context_service/definition/link_transformation.py",
+                  "tests/test_docgen_context_tooling.py",
                   "tasks/rlm_deactivate_changed_decision_tables.py",
                   "tasks/rlm_create_persona_user.py",
                   "tasks/rlm_deploy_expression_sets.py",
@@ -1092,7 +1099,7 @@ CHECKS = [
                   "scripts/sf_token.py",
                   # todo 504: the shared sf --json error helper, and the scripts whose error
                   # branches tests/test_sf_cli.py imports and exercises: every changed site in
-                  # scripts/docgen/ (6), scripts/mcp/mcp_org.py, scripts/ui_check/ui_check.py,
+                  # scripts/docgen/ (6), the MCP skill's mcp_org.py, scripts/ui_check/ui_check.py,
                   # both df_workshop scripts, qb_usage, build_quote_to_asset, sync_appmenu,
                   # sf_token, and the persona-user, validate_setup, test_agents and rlm_sfdmu
                   # task sites (each also a trigger in this list). probe_org in the harness is covered by
@@ -1100,7 +1107,7 @@ CHECKS = [
                   # rlm_repair_pricing_schedules by tests/test_repair_pricing_schedules_toggle.py.
                   "scripts/sf_errors.py", "tests/test_sf_cli.py", "scripts/qb_usage.py",
                   "scripts/build_quote_to_asset.py", "scripts/df_workshop/insert_workshop_quotes.py",
-                  "scripts/df_workshop/extract_workshop_quotes.py", "scripts/mcp/mcp_org.py",
+                  "scripts/df_workshop/extract_workshop_quotes.py", "skills/mcp-integration/scripts/",
                   "scripts/ui_check/ui_check.py", "scripts/session_url.py",
                   "tests/test_approval_email_templates.py",
                   "datasets/sfdmu/qb/en-US/qb-approvals/EmailTemplate.csv",
@@ -1173,7 +1180,8 @@ CHECKS = [
              "tests/test_access_catalog.py",
              "tests/test_guided_selling_access.py",
              "tests/test_brand_independence.py",
-             "tests/test_flag_rules.py"],  # run in sequence
+             "tests/test_flag_rules.py",
+             "tests/test_load_order.py"],  # run in sequence
         # qb-dro because test_fulfillment_scope_tolerance.py reads its Product2.csv and
         # FulfillmentStepDefinition.csv and asserts the banner's count matches them — adding a
         # usage product to that dataset invalidates the assertion, so it has to select this.
@@ -1210,7 +1218,9 @@ CHECKS = [
                   # test_flag_rules.py checks config/flag_rules.yml against every shipped scenario, and
                   # scans the deployed folders and the page templates as scripts/ux assembles them.
                   "scripts/build_harness/scenarios.json", "scripts/ux/", "tests/test_flag_rules.py",
-                  # It also compares the guided selling answers with the product values and the index fields.
+                  # test_load_order.py compares the custom fields every plan fills with those deployed before it.
+                  "datasets/sfdmu/", "scripts/sfdmu_export.py", "tests/test_load_order.py",
+                  # test_flag_rules.py also compares the guided selling answers with the product values and the index fields.
                   "datasets/sfdmu/mfg/en-US/mfg-guidedselling-products/", "datasets/search_index/",
                   # It also checks that this script names every manufacturing document template.
                   "scripts/apex/activateMfgDocgenTemplates.apex",
@@ -1463,8 +1473,11 @@ STDLIB_SUITES = [
     "tests/test_mfg_flow_faults.py",
     "tests/test_mfg_component_names.py",
     "tests/test_mfg_model_values.py",
+    "tests/test_amend_past_date_confirm.py",
     "tests/test_new_quote_flow.py",
+    "tests/test_asset_lifecycle_flows.py",
     "tests/test_check_classification_attrs.py",
+    "tests/test_managed_assets_refusal.py",
     "tests/test_claude_hooks.py",
     "tests/test_cml_tool.py",
     "tests/test_commit_signatures.py",
@@ -1472,6 +1485,7 @@ STDLIB_SUITES = [
     "tests/test_configure_revenue_settings_guard.py",
     "tests/test_context_apply.py",
     "tests/test_context_delete.py",
+    "tests/test_context_filter_script.py",
     "tests/test_context_payload.py",
     "tests/test_context_plan_validator.py",
     "tests/test_context_runtime.py",
@@ -1482,6 +1496,7 @@ STDLIB_SUITES = [
     "tests/test_deploy_expression_sets.py",
     "tests/test_detect_doors.py",
     "tests/test_df_workshop_replay.py",
+    "tests/test_dpe_scripts.py",
     "tests/test_expression_sets_toolkit.py",
     "tests/test_fix_document_template_binaries.py",
     "tests/test_fix_scratch_identity.py",
@@ -1546,6 +1561,7 @@ STDLIB_SUITES = [
 # tree. Kept as a separate list so `STDLIB_SUITES` means what it says.
 REQUESTS_SUITES = [
     "tests/test_approval_email_templates.py",
+    "tests/test_docgen_context_tooling.py",
     "tests/test_empty_recycle_bin.py",
     "tests/test_expression_set_schema.py",
     "tests/test_rlm_cml_import_failure.py",

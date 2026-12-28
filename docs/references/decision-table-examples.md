@@ -4,7 +4,7 @@
 > objects, Metadata deploy + Tooling authoring paths, enum catalog, and
 > definition-vs-data model), the Decision Tables skill
 > (`skills/decision-tables/SKILL.md`), and the standalone read/mutate
-> toolkit (`scripts/decision_tables/`). This file stays **ops/task-centric** —
+> toolkit (`skills/decision-tables/scripts/`). This file stays **ops/task-centric** —
 > `manage_decision_tables` and refresh examples.
 
 This document provides working examples for the `manage_decision_tables` CumulusCI task and related refresh tasks and flows.
@@ -209,7 +209,7 @@ and a request with no incremental (`is_incremental: false`) can run as increment
 Request an incremental refresh with the standalone toolkit:
 
 ```bash
-python scripts/decision_tables/refresh_decision_table.py \
+python3 skills/decision-tables/scripts/refresh_decision_table.py \
   --target-org "your-sf-alias" --developer-name RLM_CostBookEntries \
   --incremental --confirm
 ```

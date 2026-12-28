@@ -11,7 +11,7 @@ alias ``beta``). It is **not** wired into ``cumulusci.yml`` or any flow.
 
 Safety model (see ``_delete.py``):
   * **Prefer deactivate.** With no ``--confirm-delete`` the script deactivates
-    the definition and stops — the reversible, recommended teardown.
+    the definition and stops — the recommended teardown, reversible except for linked DPE definitions.
   * **Reverse-order teardown.** Granular deletes run child→parent using the
     by-id resources; the whole-definition delete is one DELETE (platform cascade).
   * **``baseReference`` guard.** Inherited (standard-base) artifacts cannot be
@@ -36,7 +36,7 @@ teardown plan and exits (a dry-run preview) — nothing is mutated.
 
 Examples
 --------
-    # safe default: just deactivate (reversible)
+    # safe default: just deactivate
     python scripts/context_service/definition/delete_context.py --target-org rlm-base__beta \
         --developer-name RLM_QuoteDocGenContext
 
@@ -67,7 +67,13 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 from scripts.context_service._apply import Transport  # noqa: E402
-from scripts.context_service._client import ContextClientError, DEFAULT_API_VERSION, eprint  # noqa: E402
+from scripts.context_service._client import (  # noqa: E402
+    ContextClientError,
+    DEFAULT_API_VERSION,
+    OneOrg,
+    eprint,
+    warn_linked_transformations,
+)
 from scripts.context_service._delete import (  # noqa: E402
     ContextDeleter,
     DeletePreflightError,
@@ -89,7 +95,7 @@ def main(argv=None) -> int:
     parser = argparse.ArgumentParser(
         description="Delete / deactivate a Context Definition (DESTRUCTIVE).",
     )
-    parser.add_argument("--target-org", required=True,
+    parser.add_argument("--target-org", action=OneOrg, required=True,
                         help="SF CLI alias/username (e.g. rlm-base__beta) — NOT the CCI alias.")
     group = parser.add_mutually_exclusive_group(required=True)
     group.add_argument("--developer-name", help="DeveloperName of the definition.")
@@ -152,8 +158,9 @@ def main(argv=None) -> int:
                 eprint("Already inactive; nothing to do (no delete flag given).")
                 summary = {"context_id": context_id, "action": "none", "active": False}
             else:
+                warn_linked_transformations(transport, context_id)
                 deleter.deactivate(context_id)
-                eprint("Deactivated (reversible). Re-run with a delete mode + "
+                eprint("Deactivated. Re-run with a delete mode + "
                        "--confirm-delete to hard-delete.")
                 summary = {"context_id": context_id, "action": "deactivated"}
             return _emit(summary, args)
@@ -169,6 +176,8 @@ def main(argv=None) -> int:
             if inherited:
                 eprint("  Note: this definition extends a standard base; deleting "
                        "the whole definition removes YOUR extension, not the base.")
+            warn_linked_transformations(
+                transport, context_id, "deleting the context definition deletes them too; save them first")
             ordered = None  # single cascade delete, not a per-artifact list
         elif args.custom_teardown:
             ordered = deleter.plan_custom_teardown(catalog)
@@ -178,6 +187,10 @@ def main(argv=None) -> int:
             ordered = deleter.plan_target_deletion(
                 catalog, kind=kind, name=name, cascade=args.cascade)
             _print_plan(ordered, f"Delete plan for {kind} '{name}'")
+
+        # In a preview also without --deactivate-first, which the confirmed run then needs.
+        if active and (args.deactivate_first or preview) and not args.delete_definition:
+            warn_linked_transformations(transport, context_id)
 
         # ---- preview stops here ----------------------------------------- #
         if preview:
@@ -200,13 +213,19 @@ def main(argv=None) -> int:
 
     except DeletePreflightError as exc:
         eprint(f"\nRefused: {exc}")
+        deleter.after_failure()
         return 1
     except ContextClientError as exc:
         eprint(f"\nFAILED: {exc}")
+        deleter.after_failure()
         return 1
     except ValueError as exc:
         eprint(f"\nFAILED: {exc}")
+        deleter.after_failure()
         return 2
+    except BaseException:  # Ctrl-C too
+        deleter.after_failure()
+        raise
 
 
 def _emit(summary, args) -> int:

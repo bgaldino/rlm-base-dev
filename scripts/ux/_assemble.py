@@ -463,8 +463,11 @@ class UxAssembler:
             page_stem = fname[: -len(FLEXIPAGE_SUFFIX)]
             for patch_feature, patch_file in active_patch_files(patches_dir, page_stem, features):
                 patch_data = load_yaml(patch_file)
-                for patch in patch_data.get("patches", []):
-                    apply_patch(root, patch, self.logger)
+                for patch in patch_data.get("patches") or []:
+                    try:
+                        apply_patch(root, patch, self.logger)
+                    except UxError as error:
+                        raise UxError(f"{patch_feature}/{patch_file.name}: {error}") from error
                     patches_applied.append(
                         {"feature": patch_feature, "patch_type": patch.get("type"),
                          "description": describe_patch(patch)}
@@ -871,7 +874,7 @@ class UxAssembler:
                 if not patch_file.exists():
                     continue
                 patch_data = load_yaml(patch_file)
-                for patch in patch_data.get("patches", []):
+                for patch in patch_data.get("patches") or []:
                     self._apply_profile_patch(root, patch)
                     patches_applied.append(
                         {"feature": feature_dir, "patch_type": patch.get("type"),

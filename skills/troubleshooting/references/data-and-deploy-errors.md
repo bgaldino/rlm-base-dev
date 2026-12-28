@@ -16,6 +16,21 @@ Check the SFDMU stdout for the specific object and error. Common causes:
 | `REQUIRED_FIELD_MISSING` | Parent records not loaded yet | Check plan dependency order (PCM before pricing/billing) |
 | `DUPLICATE_VALUE` | Composite key mismatch | Verify `$$` column in CSV matches `externalId` fields |
 
+### Load task fails: "SFDMU reported success, but the org lacks fields that <plan> has values for"
+
+**Cause:** the plan names a field the org lacks and at least one CSV row has a value for it. SFDMU
+drops such a field, exits 0 and says so only in a warning (`{Object.Field} Missing in the Target and
+will be excluded from the migration`), so the records would load without the value.
+
+**Fix:** Find what gives the org the field: a setting, a license, a deploy that runs later in the
+flow, or a permission set that lets the loading user see it. Move the load after it, then run the load again. Only if the org is meant to load without the
+field, list it on the task as `ignore_dropped_fields: ["Object.Field"]` with a comment saying why.
+`fail_on_dropped_fields: false` turns the check into a warning. A lookup is named by its Id field
+(`ParentId`). A lookup the query reads only by path (`Parent.Name` without `ParentId`) gets no SFDMU
+warning, so this check can't see it; `scripts/audit_data_plans.py` can. Nor does the check fail on a whole object the org lacks: SFDMU
+skips it, and the only sign is its warning in the log (`{Object} is missing in the Target`). An extract, and the loads
+inside an idempotency test, only log the warning.
+
 ### Load task fails: "SFDMU reported success, but Salesforce rejected N row(s)"
 
 **Cause:** `LoadSFDMUData` read the plan's `target/*_target.csv` files after an exit-0

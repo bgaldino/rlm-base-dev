@@ -98,7 +98,7 @@ project:
   custom:
 
     # ── Org Type & Mode ────────────────────────────────────────────────────────
-    qbrix: false              # Marks a build meant for internal distribution. No step reads it yet
+    qbrix: false              # Marks a build meant for internal distribution. Takes New Opportunity, New Case, New Lead and Share off the Asset page
     tso: false                # Trialforce Source Org: Copilot groups, the post_tso bundle, the orchestration process manager permission set, the PRM site bundle (with prm_exp_bundle). Template licenses are assigned on any build, when the org has them.
     pde: false                # Partner Development Environment (Developer Edition). No step reads it: builds detect the edition through org_config.org_type
     trial: false              # Public Trial org (Enterprise Edition). No step reads it
@@ -143,14 +143,14 @@ project:
     # ── Configurators & Tooling ────────────────────────────────────────────────
     docgen: true              # Document Generation
     constraints: true         # Constraint Builder
-    constraints_data: true    # Constraint Builder sample data
+    constraints_data: true    # Constraint Builder sample data; needs constraints
     breconfig: false          # Business Rules Engine configuration
     utils: true               # Optional demo and admin tools (post_utils): account reset, usage upload and tables, decision table, expression set and search index tools, quick quote, renewal actions, quote-to-opportunity sync
     guidedselling: true      # Guided Selling
     index_and_search: false   # Product search (needs qb or mfg): Index and Search and Partial Search on, Product Code and SKU searchable, before the build's index rebuild (step 27.5). Opt-in: until the index is rebuilt, products loaded after it don't show in Product Discovery and edited ones are found by their old values, and the List Products API sorts only by Name and filters only with eq/in. Turning Index and Search back off in Setup may not stick.
     procedureplans: true      # Procedure Plans
     procedureplans_active: false  # Activate RLM_Quote_Pricing_Procedure_Plan after building it. Off: an active plan doubles price revision and truncates the waterfall (datasets/sfdmu/procedure-plans/README.md → Activation). PRM distributor pricing needs it on.
-    asset_lifecycle_actions: false  # Asset lifecycle quick actions (post_asset_lifecycle_actions, needs quantumbit and utils; check_flag_rules stops a build with utils off, where its deploy would fail): Amend Assets on Opportunity, Add Filtered Assets on Quote, and a Renewal Quantity on Asset applied to renewal quotes. Opt-in: adds an Asset and a Quote field and an after-save Quote flow
+    asset_lifecycle_actions: false  # Asset lifecycle quick actions (post_asset_lifecycle_actions, needs quantumbit and utils; check_flag_rules stops a build with utils off, where its deploy would fail): Amend Assets on Opportunity, Add Filtered Assets on Quote, Amend/Renew/Cancel on the Asset record, and a Renewal Quantity on Asset applied to renewal quotes. Opt-in: adds an Asset and a Quote field and an after-save Quote flow
     mcp: false                # The build's own MCP surface (post_mcp), which predates the GA Salesforce MCP Server (platform/headless, 264.15+; not activated by the build): RLM_McpClient ECA + hosted server activations, plus the custom rlm-sales-transactions server when mcp_custom_server is on. Opt-in: the hosted revenue-cloud server needs the Revenue Cloud MCP pilot permission (or Slack for Revenue), which not every org shape has, and the org build cannot finish the job, since each person still runs a browser OAuth login. Requires an org with the MCP feature. Fails on an org created on 264.15+, where the ECA's mcp_api scope is refused (mcp-integration skill, Quick Rule 1).
     mcp_custom_server: true   # With mcp on, also build the custom RLMSalesTransactions server (post_mcp_custom clone invocable + permission set, server, tools, bindings). Set false to stand up only the ECA and hosted servers; clients then connect to revenue-cloud directly, without the multiplex proxy. Temporary: retire once a hosted server covers place and clone (revenue-cloud is being withdrawn; see the mcp-integration skill).
 
@@ -1676,8 +1676,9 @@ tasks:
       Deploy the asset lifecycle quick actions (flag asset_lifecycle_actions): Amend Assets on
       Opportunity (Initiate Amendment with the opportunity), Add Filtered Assets on Quote (root
       lifecycle assets with quantity, not already on the quote, added with Initiate Amendment),
-      and Asset.RLM_Renewal_Quantity__c, which an async after-save Quote flow applies to a
-      renewal quote's lines once it is priced. Needs post_utils (Amend Assets uses its quote redirect component).
+      Amend, Renew and Cancel quick actions on the Asset record page (root assets only), and
+      Asset.RLM_Renewal_Quantity__c, which an async after-save Quote flow applies to a
+      renewal quote's lines once it is priced. Needs post_utils (Amend Assets and the Asset-record actions use its quote redirect component).
     class_path: cumulusci.tasks.salesforce.Deploy
     options:
       path: unpackaged/post_asset_lifecycle_actions
@@ -2266,6 +2267,8 @@ tasks:
       # not observed). Keep this entry; it is not a defect.
       ignore_row_errors_for:
         ProrationPolicy: "duplicate value found"
+      # Default enterprise builds lack AttributePicklist.Code; template orgs require it, so the plan keeps it.
+      ignore_dropped_fields: ["AttributePicklist.Code"]
 
   insert_quantumbit_pricing_data:
     group: Revenue Lifecycle Management
@@ -2292,6 +2295,8 @@ tasks:
       # duplicate. Seen on a fresh q3 build (2026-11-03).
       ignore_row_errors_for:
         ProrationPolicy: "duplicate value found"
+      # Default enterprise builds lack AttributePicklist.Code; template orgs require it, so the plan keeps it.
+      ignore_dropped_fields: ["AttributePicklist.Code"]
 
   insert_q3_pricing_data:
     group: Revenue Lifecycle Management
@@ -2310,6 +2315,8 @@ tasks:
       # one ProrationPolicy, and that object can only be created.
       ignore_row_errors_for:
         ProrationPolicy: "duplicate value found"
+      # Default enterprise builds lack AttributePicklist.Code; template orgs require it, so the plan keeps it.
+      ignore_dropped_fields: ["AttributePicklist.Code"]
 
   insert_mfg_pricing_data:
     group: Revenue Lifecycle Management
@@ -2328,6 +2335,15 @@ tasks:
     class_path: tasks.rlm_sfdmu.LoadSFDMUData
     options:
       pathtoexportjson: *quantumbit_prm_dataset
+      # deploy_post_prm adds these fields (prm_exp_bundle and tso); other orgs load without them. All but
+      # the first two also come with prm_pricing, after this load: qb-prm-pricing then writes the values.
+      ignore_dropped_fields:
+        - ChannelProgramLevel.RLM_Deal_Expiration_Days__c
+        - ChannelProgramLevel.RLM_Minimum_Deal_Size__c
+        - ChannelProgramLevel.RLM_Discount_Rate__c
+        - ChannelProgramMember.RLM_Adjustment_Type__c
+        - ChannelProgramMember.RLM_Adjustment_Value__c
+        - ChannelProgramMember.RLM_Discount_Rate__c
 
   insert_quantumbit_prm_pricing_data:
     group: Revenue Lifecycle Management
@@ -2339,6 +2355,8 @@ tasks:
     class_path: tasks.rlm_sfdmu.LoadSFDMUData
     options:
       pathtoexportjson: *quantumbit_prm_pricing_dataset
+      # Two fields that deploy_post_prm adds (prm_exp_bundle and tso); other orgs load without them.
+      ignore_dropped_fields: ["ChannelProgramLevel.RLM_Deal_Expiration_Days__c", "ChannelProgramLevel.RLM_Minimum_Deal_Size__c"]
 
   insert_clm_data:
     group: Revenue Lifecycle Management
@@ -4798,8 +4816,8 @@ flows:
         # providers name Apex classes) and precede prepare_dro and prepare_tax.
         flow: prepare_integrations
       16:
-        # Opt-in asset lifecycle actions. After post_utils (step 1): Amend Assets uses its
-        # quote redirect component, so with utils off this deploy fails. Before prepare_ux
+        # Opt-in asset lifecycle actions. After post_utils (step 1): Amend Assets and the
+        # Asset page's three flows use its quote redirect component, so with utils off this deploy fails. Before prepare_ux
         # (prepare_rlm_org step 31), which places the quick actions and the two fields on the
         # Asset, Opportunity and Quote pages.
         task: deploy_post_asset_lifecycle_actions
@@ -5625,13 +5643,15 @@ flows:
     group: Revenue Lifecycle Management
     steps:
       1:
-        # The settings step below (5) picks one of these types, so this runs whenever that
-        # does. Plain records with no brand metadata, so no quantumbit gate.
-        task: insert_qb_transactionprocessingtypes_data
-        when: project_config.project__custom__constraints or project_config.project__custom__constraints_data
-      2:
         task: deploy_post_constraints
         when: project_config.project__custom__constraints
+      2:
+        # After step 1, whose IndustriesConstraints settings turn enableAdvancedConfigurator on: without
+        # it TransactionProcessingType has no RuleEngine field, and a load leaves it empty. Before step 5,
+        # which picks one of these types, so this runs whenever that does. Plain records with no brand
+        # metadata, so no quantumbit gate.
+        task: insert_qb_transactionprocessingtypes_data
+        when: project_config.project__custom__constraints or project_config.project__custom__constraints_data
       3:
         task: assign_permission_sets
         when: project_config.project__custom__constraints

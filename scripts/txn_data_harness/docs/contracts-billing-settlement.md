@@ -465,7 +465,7 @@ warned).
 
 Measured live on 2026-11-26 (264 scratch org, Line Level, API 68.0) on a
 settled run (invoice 495.00, credit 49.50, payment 445.50, balance 0); `cli
-unapply` (todo 490) is built on it.
+unapply` is built on it.
 
 | Call | Response |
 |---|---|
@@ -505,7 +505,7 @@ unapply` (todo 490) is built on it.
   49.50 = 495.00 − 445.50 with the payment untouched; the payment's unapply
   after it restored 495.00, as in the first order.
 
-`cli unapply --org <sf-alias> --manifest <run> [--only payment|credit]`
+`cli unapply --target-org <sf-alias> --manifest <run> [--only payment|credit]`
 reverses the run's own recorded applications, the payment's first, at either
 level.
 It takes only a finished settlement: no error on the manifest, and
@@ -545,9 +545,9 @@ Each then called:
   earlier `cli apply-rules` that read rows by payment and memo Id. The current
   one, which reads every row on the account, ran end to end at 07:38Z [Measured: 2026-11-26, 264, scratch org, Line Level]:
   one run through `quote-to-cash`, `unapply`, then `apply-rules`
-  listed both new rows (the 445.50 payment and 49.50 credit, both on DOC-35,
+  listed both new rows (the 445.50 payment and 49.50 credit, both on INV-I,
   posted that day with 495.00 open before the call, as its verify line shows:
-  0.0 = 495.0 - 49.5 - 445.5; not on the run's own DOC-37, also posted that day
+  0.0 = 495.0 - 49.5 - 445.5; not on the run's own INV-J, also posted that day
   and still open at 495.00 after); its `RULES:` line was Match Balance,
   Prioritize Oldest Invoices with every count 1 and every invoice considered;
   `cli verify` passed on them (3 balances checked, 0 skipped) and it exited 0.
@@ -559,16 +559,16 @@ Each then called:
   inferred from the codes and their order (EA, OI, HI in the setting); no
   probe changed the setting. No call reported a third rule.
 
-The probes, in the order they ran (invoice numbers are that org's
-`DocumentNumber`s; "candidates" are the open invoices posted that UTC day):
+The probes, in the order they ran (INV-A to INV-J stand for
+the account's invoices; "candidates" are the open invoices posted that UTC day):
 
 | # | Open on the account before the call | `targetDate` | Went to | `appliedRules` |
 |---|---|---|---|---|
-| 1 | payment 990.00 | none | DOC-34, the one candidate with Balance 990.00 | Match Balance |
-| 2 | payment 100.00 (no invoice at 100.00) | none | DOC-23 (495.00, left 395.00), the earliest-created candidate | Match Balance, Prioritize Oldest Invoices |
-| 3 | payment 135.00 (DOC-9 and DOC-11 at 135.00, posted the day before) | none | DOC-25 (495.00, left 360.00); not DOC-23, still open at 395.00 | Match Balance, Prioritize Oldest Invoices |
-| 4 | payment 234.00 (DOC-7 at 234.00, posted the day before) | `2026-11-25` | DOC-7 | Match Balance |
-| 5 | payment 445.50 and credit memo 49.50, freed by `cli unapply` (no candidate at either balance) | none | both to DOC-28 (495.00): the payment 445.50, the credit the 49.50 it left; not DOC-23 (395.00) or DOC-25 (360.00), and not the run's own DOC-36 (495.00, posted that day, still open after) | Match Balance, Prioritize Oldest Invoices |
+| 1 | payment 990.00 | none | INV-A, the one candidate with Balance 990.00 | Match Balance |
+| 2 | payment 100.00 (no invoice at 100.00) | none | INV-B (495.00, left 395.00), the earliest-created candidate | Match Balance, Prioritize Oldest Invoices |
+| 3 | payment 135.00 (INV-C and INV-D at 135.00, posted the day before) | none | INV-E (495.00, left 360.00); not INV-B, still open at 395.00 | Match Balance, Prioritize Oldest Invoices |
+| 4 | payment 234.00 (INV-F at 234.00, posted the day before) | `2026-11-25` | INV-F | Match Balance |
+| 5 | payment 445.50 and credit memo 49.50, freed by `cli unapply` (no candidate at either balance) | none | both to INV-G (495.00): the payment 445.50, the credit the 49.50 it left; not INV-B (395.00) or INV-E (360.00), and not the run's own INV-H (495.00, posted that day, still open after) | Match Balance, Prioritize Oldest Invoices |
 
 - **Without `targetDate` only invoices posted that UTC day were candidates.**
   The calls ran at about 06:10Z (22:10 the previous day in the org's time
@@ -584,8 +584,8 @@ The probes, in the order they ran (invoice numbers are that org's
   in probes 2, 3 and 5 was posted the same UTC day, so "oldest" by posted
   date could not separate them. Each unmatched payment went to the candidate
   with the highest balance, the earliest created among equals: probe 2 to
-  DOC-23 (all at 495.00), probe 3 to DOC-25 (495.00, over DOC-23 at 395.00),
-  probe 5 to DOC-28 (495.00, over DOC-23 and DOC-25). That fits highest-balance placement, or an oldest ordering by a date they
+  INV-B (all at 495.00), probe 3 to INV-E (495.00, over INV-B at 395.00),
+  probe 5 to INV-G (495.00, over INV-B and INV-E). That fits highest-balance placement, or an oldest ordering by a date they
   all share with ties broken by balance; oldest by creation does not fit
   probe 3. The response does not say which
   rule placed each row; probe 5's credit may have been placed by Match Balance
@@ -607,8 +607,8 @@ The probes, in the order they ran (invoice numbers are that org's
   absorption [above](#order-matters-the-platform-applies-open-balances-at-post)
   follows them was not measured.
 
-`cli apply-rules --org <sf-alias> --account <name or Account Id> [--target-date
-YYYY-MM-DD]` (todo 498) reads every application row (line and header) on the
+`cli apply-rules --target-org <sf-alias> --account <name or Account Id> [--target-date
+YYYY-MM-DD]` reads every application row (line and header) on the
 account's payments and credit memos, whatever their balance, sends the call
 once (no transport retry), and reads them again: each new row is printed
 (`APPLIED:`), with the rules and summary the response gave (`RULES:`). It then
@@ -636,7 +636,7 @@ account's payments and credit memos before calling again.
 Measured live on 2026-11-28 (264 scratch org, Line Level, API 68.0) on a
 one-line Posted invoice (495.00, half paid, 247.50 open). Billing Settings had
 Apply Credits to Posted Invoices, Convert Negative Invoice Lines and the
-converted-memo application on (the build's values). Todo 520.
+converted-memo application on (the build's values).
 
 | Call | Response |
 |---|---|
@@ -675,8 +675,8 @@ converted-memo application on (the build's values). Todo 520.
   standalone memo is open (the [rule above](#order-matters-the-platform-applies-open-balances-at-post)
   suggests the invoice absorbs it).
 
-`cli credit-memo --org <sf-alias> --invoice <Posted Invoice Id> --amount <n>
-[--product <Product2 Id>]` (todo 520) runs those calls once each for the
+`cli credit-memo --target-org <sf-alias> --invoice <Posted Invoice Id> --amount <n>
+[--product <Product2 Id>]` runs those calls once each for the
 invoice's account and currency: generate a Draft memo with one charge line
 (`--product`, or the product of the invoice's first Charge line; tax
 `Ignore`; description `CM-<UTC timestamp> standalone credit`), find it in
@@ -728,7 +728,7 @@ shape of `scenarios/invoice_ingestion/18-negative-line.yaml`.
 
 ## Header Level
 
-Measured live on 2026-11-28 (todo 524): a fresh Release 264 scratch org, API
+Measured live on 2026-11-28: a fresh Release 264 scratch org, API
 68.0, switched to Header Level before any billing data existed by deploying
 `BillingSettings` with `enableTransactionsApplicationToInvoices` = `true`. The
 payment-apply refusal below confirms the org then ran at Header Level. After
@@ -790,7 +790,7 @@ Measured live on 2026-11-28 (264 scratch org, Line Level, API 68.0) on ingested
 Posted invoices: unpaid with two untaxed lines; unpaid with an 8% taxed line and
 an untaxed line; one line credited by a standalone memo and one open; a taxed
 one-line invoice part paid and part credited; and one with a converted negative
-line. Todo 521. The repo's `RLM_WriteOffInvoices` screen flow
+line. The repo's `RLM_WriteOffInvoices` screen flow
 (`unpackaged/post_collections`) calls the same platform action as the
 `writeOffInvoices` invocable action, with reason code "Bad Debt".
 
@@ -805,7 +805,7 @@ line. Todo 521. The repo's `RLM_WriteOffInvoices` screen flow
   values are the `StandardValueSet` `CreditMemoReasonCode`: deploying it with a
   "Bad Debt" value through the Metadata API made the call succeed. A build
   with `collections` on now ships that value set with "Bad Debt"
-  (`unpackaged/post_collections`, todo 527); an org built earlier, or without
+  (`unpackaged/post_collections`); an org built earlier, or without
   collections, still needs the value added. The dev-guide example's `description` field is refused (HTTP 400
   JSON_PARSER_ERROR "Unrecognized field"); the field is `reason`.
 - **Async.** The answer carries no record id. `WriteOffStatus` read
@@ -846,8 +846,8 @@ line. Todo 521. The repo's `RLM_WriteOffInvoices` screen flow
 - Not measured: Header Level, a write-off that ends Failed, journals and
   accounting, and voiding a write-off memo.
 
-`cli write-off --org <sf-alias> --invoice <Posted Invoice Id> [--reason-code
-"Bad Debt"] [--reason <text>]` (todo 521) sends the action once for one
+`cli write-off --target-org <sf-alias> --invoice <Posted Invoice Id> [--reason-code
+"Bad Debt"] [--reason <text>]` sends the action once for one
 invoice, with the reason `WO-<UTC timestamp> <reason>`, finds the memo by that
 description on the invoice's account, waits until it is Posted with `Balance`
 0 and the invoice's `WriteOffStatus` is Completed, then runs the `cli verify`
@@ -870,8 +870,7 @@ balance checks still cover the memo as a credit).
 Measured live on 2026-11-28 (264 scratch org, Line Level, API 68.0, no
 `PaymentGateway` record) on External payments from `cli quote-to-cash` (one
 over-paid, its rest open after applying to the invoice) and a standalone one,
-and on standalone credit memos. Todo 522. Gateway refunds are out of scope
-(pack 255).
+and on standalone credit memos. Gateway refunds are out of scope.
 
 **The gateway routes refuse.** The repo's `RLM_RefundController`
 (`unpackaged/post_payments_ext`, the Refund button) calls
@@ -940,8 +939,8 @@ JSON_PARSER_ERROR "Unrecognized field"). Nothing was written by any of these.
 - Not measured: Header Level (`CreditMemoRefund`), unapplying a
   `CreditMemoLineRefund`, a taxed memo line, journals and accounting.
 
-`cli refund --org <sf-alias> (--payment <Processed Payment Id> | --credit-memo
-<Posted CreditMemo Id>) [--amount N]` (todo 522) refunds the open balance (or
+`cli refund --target-org <sf-alias> (--payment <Processed Payment Id> | --credit-memo
+<Posted CreditMemo Id>) [--amount N]` refunds the open balance (or
 `--amount` of it): it inserts a Processed, External refund tagged `RF-<UTC
 timestamp>` in `GatewayRefNumber`, Referenced to the payment or NonReferenced for
 the memo, then applies it (the apply action on the payment; one
@@ -961,8 +960,8 @@ flagged unapplied without its measured Unapplied pair skips.
 ## Invoice scheduler runs
 
 [Measured: 2026-11-28, 264, scratch org, Line Level] API 68.0, user time zone
-America/Los_Angeles. Todo 523. An invoice scheduler can be run on demand and
-scoped to one account; it can't be deleted afterwards (todo 379), so the harness
+America/Los_Angeles. An invoice scheduler can be run on demand and
+scoped to one account; it can't be deleted afterwards, so the harness
 creates one only when the account has something to invoice.
 
 | Call | Response |
@@ -996,7 +995,7 @@ creates one only when the account has something to invoice.
 - **Refused** (HTTP 400, nothing created): a Once run without `targetDate`
   (INVALID_INPUT "Specify the required field(s): targetDate").
 
-`cli invoice-run --org <sf-alias> --account <name or Id> [--target-date YYYY-MM-DD]
+`cli invoice-run --target-org <sf-alias> --account <name or Id> [--target-date YYYY-MM-DD]
 [--post] [--timeout 300]` lists the account's candidate schedules (ready, due by
 the target date, period amount above 0, no line on a Draft invoice, read with a
 `NOT IN (SELECT BillingScheduleId FROM InvoiceLine WHERE Invoice.Status = 'Draft')`
@@ -1015,7 +1014,7 @@ report. The default target date is the machine's local date.
 [Measured: 2026-11-28, 264, scratch org, Line Level] API 68.0, Billing Settings'
 automatic payment schedule creation on, the Default Payment Schedule Treatment's
 Grouping Source Account with no due date window, no `PaymentGateway`,
-`MerchantAccount` or `SavedPaymentMethod` record. Todo 523.
+`MerchantAccount` or `SavedPaymentMethod` record.
 
 **Automatic at post.** Each invoice posted (through the post action or by a
 Posted scheduler run) got a Draft `PaymentSchedule` for its total and one Draft
@@ -1079,9 +1078,9 @@ the other counters null; the scheduler then read `Inactive`.
 
 The harness does not drive a payment run: nothing can be processed without a
 gateway. That, and what a run writes (payments, `PaymentLineInvoice` or
-`PaymentLineInvoiceLine` rows, item and schedule statuses), waits for pack 255.
+`PaymentLineInvoiceLine` rows, item and schedule statuses), waits for a payment gateway.
 
-`cli payment-schedule --org <sf-alias> --invoice <Posted Invoice Id> [--amount N]
+`cli payment-schedule --target-org <sf-alias> --invoice <Posted Invoice Id> [--amount N]
 [--date YYYY-MM-DD]` reports and checks the invoice's Draft or Open schedule when it
 has one (the automatic one, or one whose `ReferenceEntityId` is the invoice) and
 writes nothing. Otherwise it inserts a Draft schedule for `--amount` (default: the

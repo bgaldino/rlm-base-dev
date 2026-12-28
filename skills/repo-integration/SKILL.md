@@ -12,6 +12,7 @@ metadata:
   writes_org: "true"
   min_door: "workstation"
   full_doors: "build"
+  org_needs: "none"
 ---
 
 # Repository Integration Guide
@@ -81,7 +82,8 @@ python scripts/ux/ux_tool.py apply-drift
 ```
 
 The writeback step computes `new_base = org_state - patches` and also
-auto-updates YAML patch files. Profile writeback requires manual oversight.
+auto-updates YAML patch files. It writes nothing unless the result gives back the org's
+page; otherwise it stops and names the patch and the item. Profile writeback requires manual oversight.
 
 For full details, see `docs/features/dynamic-ux-assembly.md`.
 
@@ -168,7 +170,7 @@ are read back with the owning skill's read-back (`sfdmu-data-plans`, `decision-t
   the templates (a page that is not `in_sync` is `drifted`, `org_only` or `templates_only`; exit 1). It covers flexipages
   only. For the layouts, profiles and applications the same deploy writes, run
   `sf project retrieve start --metadata <Type:Name> --target-org <sf_alias_or_username> --output-dir <scratch_dir>` and `git diff --no-index`
-  it against the assembled file, or label them "unverified: human must read back". The org also normalizes Dynamic Forms
+  it against the assembled file, or label them "unverified: human must read back". A deploy also normalizes Dynamic Forms
   `uiBehavior`, so that drift alone is not a failed deploy. For a one-off patch, re-retrieve
   the page and check each patch landed (see `references/ux-assembly-retrieve.md`). The retrieve
   overwrites `post_ux/flexipages/` with org state: run `assemble` again before the next deploy.

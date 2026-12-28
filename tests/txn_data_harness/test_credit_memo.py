@@ -1,5 +1,5 @@
 """``cli credit-memo``, its lifecycle calls, and the verify credit memo and
-negative-line checks (todo 520), offline.
+negative-line checks, offline.
 
 Shapes follow the 2026-11-28 measurements on 264 (Line Level): generate and post
 answer ``success`` with a ``requestIdentifier`` (post adds a tracker ``statusURL``),
@@ -182,7 +182,7 @@ class CliOrg:
 
 
 def _run(*extra):
-    return cli.main(["credit-memo", "--org", "fake", "--invoice", INVOICE, *extra])
+    return cli.main(["credit-memo", "--target-org", "fake", "--invoice", INVOICE, *extra])
 
 
 def test_generates_posts_applies_and_verifies_the_memo(monkeypatch, capsys):
@@ -237,7 +237,7 @@ def test_an_amount_that_is_not_above_zero_is_a_usage_error(amount, capsys):
 
 
 def test_a_malformed_invoice_id_is_refused(capsys):
-    assert cli.main(["credit-memo", "--org", "fake", "--invoice", "nope'",
+    assert cli.main(["credit-memo", "--target-org", "fake", "--invoice", "nope'",
                      "--amount", "1"]) == 2
     assert "ERROR: credit-memo:" in capsys.readouterr().err
 
@@ -352,7 +352,7 @@ def test_a_memo_with_no_applications_is_checked_by_id(status):
     ("Draft", True, {}, "Status Draft with 1 application row(s)"),
     ("Pending", False, {}, "Status Pending with 0"),
     ("Voided", False, {}, "Status Voided"),
-    # NetRefundsApplied is measured since todo 522 (test_refund.py).
+    # NetRefundsApplied is measured (test_refund.py).
 ])
 def test_an_unmeasured_memo_is_skipped(status, rows, fields, text):
     result = _memo_only(status, rows, **fields)
@@ -360,7 +360,7 @@ def test_an_unmeasured_memo_is_skipped(status, rows, fields, text):
 
 
 def test_a_memo_with_header_rows_is_checked():
-    # Header Level measured (todo 524): the memo's header row nets like a line row.
+    # Header Level measured: the memo's header row nets like a line row.
     report = _verify(_load("header_level.json"), ["3tt0000000000H1AAI"])
     result = _memo_results(report)["50g000000000001AAA"]
     assert result["status"] == "pass" and result["detail"].endswith("0 = 100 - 100")
@@ -383,7 +383,7 @@ def test_cli_verify_takes_credit_memo_ids_alone(monkeypatch, capsys):
     client = RecordedClient(data)
     monkeypatch.setattr(cli.SfRestClient, "from_alias",
                         classmethod(lambda cls, *a, **k: client))
-    assert cli.main(["verify", "--org", "fake", "--credit-memo-ids",
+    assert cli.main(["verify", "--target-org", "fake", "--credit-memo-ids",
                      "50g000000000011AAA"]) == 0
     out = capsys.readouterr().out
     assert "PASS credit_memo_balance  50g000000000011AAA" in out

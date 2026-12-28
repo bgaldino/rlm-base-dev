@@ -190,7 +190,7 @@ null `BillingFrequency` on a Term-Defined line); the UI sets both for you.
 With the alias and YAML path substituted, plan first:
 
 ```bash
-python -m scripts.txn_data_harness.cli plan --org "<assigned sf alias>" \
+python -m scripts.txn_data_harness.cli plan --target-org "<assigned sf alias>" \
   --config "<path to local YAML>" --concurrency 1
 ```
 
@@ -200,7 +200,7 @@ and the shape you intended. After the attendee approves that exact plan, run
 the same configuration once:
 
 ```bash
-python -m scripts.txn_data_harness.cli run --org "<assigned sf alias>" \
+python -m scripts.txn_data_harness.cli run --target-org "<assigned sf alias>" \
   --config "<path to local YAML>" --concurrency 1
 python -m scripts.txn_data_harness.cli inspect --manifest "<run ID or manifest path>" --json
 ```

@@ -1,4 +1,4 @@
-"""``cli write-off``, its lifecycle calls, and the verify write-off check (todo 521),
+"""``cli write-off``, its lifecycle calls, and the verify write-off check,
 offline.
 
 Shapes follow the 2026-11-28 measurements on 264 (Line Level): the write-off action
@@ -138,7 +138,7 @@ class CliOrg:
 
 
 def _run(*extra):
-    return cli.main(["write-off", "--org", "fake", "--invoice", INVOICE, *extra])
+    return cli.main(["write-off", "--target-org", "fake", "--invoice", INVOICE, *extra])
 
 
 def test_writes_off_waits_and_verifies_the_invoice(monkeypatch, capsys):
@@ -306,7 +306,7 @@ def test_an_unmeasured_write_off_is_skipped(kwargs, text):
 
 
 def test_a_header_level_write_off_skips_only_the_write_off_check():
-    # Header Level was not measured for a write-off (todo 524 measured the balances).
+    # Header Level was not measured for a write-off (the balances were).
     data = _load("header_level.json")
     _row(data, "CreditMemo", "50g000000000001AAA").update(
         SourceAction="WriteOffPostedInvoice", ReferenceEntityId="3tt0000000000H1AAI")
@@ -328,5 +328,5 @@ def test_cli_verify_reports_the_write_off(monkeypatch, capsys):
     client = RecordedClient(data)
     monkeypatch.setattr(cli.SfRestClient, "from_alias",
                         classmethod(lambda cls, *a, **k: client))
-    assert cli.main(["verify", "--org", "fake", "--invoice-ids", INVOICE]) == 0
+    assert cli.main(["verify", "--target-org", "fake", "--invoice-ids", INVOICE]) == 0
     assert f"PASS invoice_write_off    {INVOICE}" in capsys.readouterr().out
