@@ -12,8 +12,8 @@ plus constraint model for an experiment. ``<skill_dir>`` is the folder of the
 Org access: deletes.
 ``size`` only reads. ``push`` replaces the stored text of a model. It first saves the old text to ``<file>.previous``,
 but only when the version is active: the text of an inactive version is gone. ``scaffold`` creates records and deletes
-none. ``push`` and ``scaffold`` preview unless ``--confirm`` is given; the preview of ``scaffold`` reads the spec and not
-the org.
+none; ``references/tooling.md`` has the order for a clean-up. ``push`` and ``scaffold`` preview unless ``--confirm``
+is given; the preview of ``scaffold`` reads the spec and not the org.
 
 ``push`` reads the stored text and the version's state back and fails when they differ. ``scaffold`` prints the ids of
 what it created and does not read them back: compare them with ``SELECT ConstraintModelTagType, ConstraintModelTag,

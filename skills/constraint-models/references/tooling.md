@@ -13,7 +13,8 @@ this skill's `SKILL.md`.
 
 Mutating commands print a preview unless `--confirm` is given. `scaffold` prints the ids it
 created, including `groups`, `components` and `ports` for spec `components`; without `--out`, a failure part-way prints none.
-The tool has to be able to write the `--out` file, in a folder that exists: it checks that before it creates anything.
+Nothing here removes what `scaffold` created: read [the clean-up](#clean-up-after-scaffold) before you run it with
+`--confirm`, and keep the ids. The tool has to be able to write the `--out` file, in a folder that exists: it checks that before it creates anything.
 
 Exit codes: 0 done or previewed; 1 a call failed, a check did not hold, the org has no such model, or a model is over
 `--limit`; 2 wrong options, a file that cannot be read or written, a spec with errors, a picklist code too long for
@@ -43,6 +44,25 @@ field. Before it creates anything, `scaffold` reads the object's fields and send
 the attribute's own code and so the same on every run, only where the field is there. It stops with exit 2, with
 nothing created, if a code is longer than that field takes. Without a `Code` such an org answers `REQUIRED_FIELD_MISSING`, `Required fields are
 missing: [Code]` `[Measured: 2026-12-28, 264, scratch org]`.
+
+## Clean up after scaffold
+
+By hand, by id, in this order; `scaffold` prints the ids of the classification, the attributes, the products and the
+Expression Set, and the other records are found through those:
+
+1. **The model.** Deactivate its version: a PATCH of `{"status": "Inactive"}` to
+   `/services/data/v<api>/industries/constraints/{expressionSetId}/versions/{versionId}`. Then run
+   `skills/expression-sets/scripts/delete_expression_set.py --expression-set CM_<prefix>`, with `--confirm` once the
+   preview names the right set (the command is in the `expression-sets` skill, and it refuses the model while it is
+   active). The set, its version, definition, context link and constraint rows went together. The Help says that deleting
+   a constraint model isn't supported `[Help: ind.product_configurator_create_a_constraint_model]`; the org did it
+   `[Measured: 2026-12-28, 264, scratch org]`.
+2. **The product's rows:** component rows and groups if the spec had `components`, `ProductAttributeDefinition`, then
+   `PricebookEntry` **before** `ProductSellingModelOption`. The org refuses to remove the option while an active price
+   book entry has the same product and selling model `[Measured: 2026-12-28, 264, scratch org]`.
+3. **The rest:** `Product2`, `ProductClassificationAttr`, `AttributeDefinition`, `AttributePicklistValue`,
+   `AttributePicklist`, `ProductClassification`. A selling model named `<prefix> One Time` exists only if the org had no
+   active `OneTime` model before.
 
 ## What to use it for
 
@@ -103,7 +123,9 @@ Run against a full 264 build `[Measured: 2026-11-26, 264 (USA796), ent-sb0 harne
 `size` (read-only); `scaffold`, which created the classification, attributes, product and
 Expression Set with its association; and `push` of a one-product model with `type LineItem;`
 declared, cycled once from inactive and once from active, with the read-back identical and
-the version active.
+the version active. Run again on an org with B2B Commerce, from the skill's folder: `scaffold`, the same spec a second
+time (refused with `DUPLICATE_VALUE` on the classification's `Code`, nothing created), and `push` from inactive and from
+active, each read back identical `[Measured: 2026-12-28, 264, scratch org]`.
 
 ### Port rows, verified on a 264 org
 
