@@ -156,7 +156,7 @@ for label, options, says in (
         ("second read failed", {"fail": 4, "message": "Request timed out, results_20261226_142955"}, "timed out")):
     error = run(Org(**options))
     check(f"{label}: fails, says so, and says what a rerun does not do",
-          (type(error), says in str(error), "passes without comparing the other fields" in str(error)), (RuntimeError, True, True))
+          (type(error), says in str(error), "pass without comparing the other fields" in str(error)), (RuntimeError, True, True))
     signature = infer_failure_signature([*str(error).splitlines(), "Run this command: cci error --help"])
     check(f"{label}: the signature is not transient", (signature, classify_signature(signature)),
           (pd.SETTINGS_NOT_KEPT, "unknown"))
@@ -184,7 +184,16 @@ check("a toggle runs the suite after the catalog is set", (run(org, index_and_se
       (None, ["read", "find", "deploy", "read", "read", "robot", "read"]))
 check("only that toggle is on", [a for a in org.robot if a.endswith(":true")], ["INDEX_AND_SEARCH:true"])
 error = run(org := Org(SOFTWARE, robot_rc=1), pcm_cache=True)
-check("a failed suite is reported", (type(error), "exit code 1" in str(error)), (RuntimeError, True))
+check("a failed suite is reported, after the settings were compared", (type(error), "exit code 1" in str(error), org.calls),
+      (RuntimeError, True, ["read", "find", "read", "robot", "read"]))
+error = run(org := Org(SOFTWARE, robot_rc=1, on_robot=lambda s: s.pop(FLOW)), pcm_cache=True)
+check("a failed suite that lost a field says both, and the harness does not retry it",
+      ("exit code 1" in str(error), f"{FLOW} is empty" in str(error), str(error).splitlines()[-1]), (True, True, pd.SETTINGS_NOT_KEPT))
+quiet.addHandler(handler)
+records.clear()
+run(Org(SOFTWARE), pcm_cache=True)
+check("a toggle run logs the settings from before it", any("before the toggles" in r and "RLM_DiscoverProducts" in r for r in records), True)
+quiet.removeHandler(handler)
 error = run(org := Org(SOFTWARE, on_robot=lambda s: s.pop(FLOW)), pcm_cache=True)
 check("a toggle run that lost a field fails, and the harness does not retry it",
       (f"{FLOW} is empty, expected RLM_DiscoverProducts" in str(error), str(error).splitlines()[-1]), (True, pd.SETTINGS_NOT_KEPT))

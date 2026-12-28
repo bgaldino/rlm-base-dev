@@ -94,7 +94,7 @@ What a command can read back:
   [Measured: 2026-12-24, 264, Enterprise default build]. Keep `--target-metadata-dir`: without it, the retrieve in a copy of
   this repo's folder layout was refused as a conflict with a local copy of that settings file (same day and org).
   - **After `configure_product_discovery_settings` failed or was stopped:** compare every field with the ones the task logged before its change, before you run it again.
-    A rerun finds the catalog set and passes without comparing the other fields [Repo: `tasks/rlm_configure_product_discovery_settings.py`].
+    A rerun may find the catalog set and pass without comparing the other fields [Repo: `tasks/rlm_configure_product_discovery_settings.py`].
   - **After a change:** a different flow and a different procedure, each selected by deploy and then by hand in Setup, showed in the retrieve and on the page
     after a reload. The same deploy run again changed nothing, and a deploy that turned qualification off
     showed in both too. Browse Catalogs on a quote used the selected flow: prices were hidden with a copy that

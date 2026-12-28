@@ -47,12 +47,12 @@ OPTIONAL_TOGGLES = {
 
 CATALOG_FIELD = "prodDiscDefaultCatalogOrgValue"
 METADATA_NS = "http://soap.sforce.com/2006/04/metadata"
-# The last line of any error once the deploy has started. The build harness classes a failure by its last line
+# The last line of any error once a change has started and the settings are not yet compared. The build harness classes a failure by its last line
 # with a word such as "error", and retries by itself one that reads like a timeout (or holds "429", as a path
 # can). A retry would find the catalog set and pass, so this line stays short, to survive wrapping.
 SETTINGS_NOT_KEPT = "Error: Product Discovery settings changed or unknown. Check them, then rerun."
 SETTINGS_PAGE = "skills/product-catalog-loading/references/browsing-setup.md"
-COMPARE_FIRST = ("A rerun finds the catalog set and passes without comparing the other fields, so compare them first: "
+COMPARE_FIRST = ("A rerun may find the catalog set and pass without comparing the other fields, so compare them first: "
                  f"the settings from before the change are in the log above, and {SETTINGS_PAGE}, "
                  "After any of these changes, says how to read them now.")
 
@@ -232,6 +232,10 @@ class ConfigureProductDiscoverySettings(BaseSalesforceTask):
         self.logger.info("Product Discovery settings before the toggles: %s", before)
         self.logger.info("Turning on Product Discovery toggles for org %s: %s", org_name, " ".join(cmd))
         result = subprocess.run(cmd, cwd=str(repo_root), capture_output=True, text=True)
+        # No toggle is a settings field, so none of the fields may differ. Compared before a failed suite is
+        # reported too: a rerun would start from the settings as they are then.
+        check_settings(before, f"The Robot suite for the toggles ended with exit code {result.returncode} ({out_path / 'log.html'})",
+                       org_name, str(repo_root))
         if result.returncode != 0:
             self.logger.error("Robot stdout: %s", result.stdout)
             self.logger.error("Robot stderr: %s", result.stderr)
@@ -239,7 +243,5 @@ class ConfigureProductDiscoverySettings(BaseSalesforceTask):
                 f"Configure product discovery settings test failed (exit code {result.returncode}). "
                 f"Check {out_path / 'log.html'} for details."
             )
-        # No toggle is a settings field, so none of the fields may differ.
-        check_settings(before, "The toggles were turned on", org_name, str(repo_root))
         self.logger.info("Product Discovery toggles are on: %s.",
                          ", ".join(variable for variable, on in toggles.items() if on))

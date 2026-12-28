@@ -89,7 +89,7 @@ formatting (trailing newline, non-ASCII escapes).
 
 ## Resumable UI flakes on fresh orgs
 
-This Robot-backed step has failed on a freshly created `ent-sb0` org and then passed on `resume` with no change. The harness classed the failure `unknown`, so `run_summary.json` recommends `resume`. Resume once before investigating; if the same step fails again, open its Robot log and treat it as a real failure. `configure_product_discovery_settings` is not one of these: a build runs its Robot suite only with `index_and_search` on. When its error ends by saying that the Product Discovery settings changed or are unknown, or when the run was stopped or killed during this step, compare the settings with the ones it logged before the deploy, before you resume: the next run finds the catalog set and passes without comparing.
+This Robot-backed step has failed on a freshly created `ent-sb0` org and then passed on `resume` with no change. The harness classed the failure `unknown`, so `run_summary.json` recommends `resume`. Resume once before investigating; if the same step fails again, open its Robot log and treat it as a real failure. `configure_product_discovery_settings` is not one of these: a build runs its Robot suite only with `index_and_search` on. When its error ends by saying that the Product Discovery settings changed or are unknown, or when the run was stopped or killed during this step, compare the settings with the ones it logged before its change, before you resume: the next run may find the catalog set and pass without comparing.
 
 | Step | Robot task | Symptom in `scenario.log` | Seen |
 |------|------------|---------------------------|------|
