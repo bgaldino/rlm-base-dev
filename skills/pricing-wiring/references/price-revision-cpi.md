@@ -30,7 +30,10 @@ facts: [`../../pricing-procedures/references/elements/price-revision.md`](../../
 2. **Renewal:**
    1. Renew an asset as-is (`initiateRenewal`, Quote output).
    2. On the renewal line, set `PriceRevisionPolicyId` and, optionally, `UnitPriceUplift`. Both
-      fields are on the RLM quote line layout.
+      fields are on the RLM quote line layout, but on an as-is renewal line the record page refused
+      the save (it requires a Sales Price, then refuses one because the line has quote line
+      details). An `sf data update record` of the two fields worked
+      [Measured: 2026-12-27, 264, Enterprise scratch].
    3. Reprice.
 3. **Ramps: don't use CPI.** Help doesn't support a CPI policy on ramped products (see below). For a
    ramp uplift, use segment uplifts with Standard or Compound and a Flat policy (measured). A
