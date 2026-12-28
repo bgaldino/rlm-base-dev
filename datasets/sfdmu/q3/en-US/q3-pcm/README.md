@@ -97,7 +97,8 @@ ProductCategoryProduct.csv               # 72 records
   `Display_Size`, and two defaults), so with one pass a first load left those nine wrong and only a second load of the
   plan corrected them [Measured: 2026-12-27, 264, scratch]. Pass 2 updates the two fields, matched on `Name`, from
   the same CSV; with it, one load into an org without q3 data left all nine right [Measured: 2026-12-28, 264, scratch].
-  An insert copies `IsRequired`, `Description` and `HelpText` too, but no row differs from its definition there.
+  The other fields an insert copies (`product-catalog-loading` -> `plan-loading.md` -> *Loading attributes*) match the definition in
+  every row, so pass 2 leaves them out.
 - **`QuantityScaleMethod` is blank for `PP001` in `PB001`.** Its quantity is editable, and an insert drops the method
   for such a component while an update sets it, so the former `Proportional` landed only on a second load
   [Measured: 2026-12-27, 264, scratch].
