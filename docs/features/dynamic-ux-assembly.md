@@ -740,7 +740,7 @@ longer apply: those directories were removed when their content moved to `templa
 `RLM_Quote_Discount_Approval_Template` and `RLM_Quote_Payment_Terms_Approval_Template` are
 `EmailTemplatePage` type and **cannot be deployed via Metadata API**. The assembly task
 detects this type and skips them with a logged warning. These pages are created at runtime by
-`create_approval_email_templates` via SFDMU + REST API.
+`create_approval_email_templates` via the REST API.
 
 ### Collections objects path
 

@@ -1099,6 +1099,8 @@ CHECKS = [
                   "scripts/build_quote_to_asset.py", "scripts/df_workshop/insert_workshop_quotes.py",
                   "scripts/df_workshop/extract_workshop_quotes.py", "scripts/mcp/mcp_org.py",
                   "scripts/ui_check/ui_check.py",
+                  "tests/test_approval_email_templates.py",
+                  "datasets/sfdmu/qb/en-US/qb-approvals/EmailTemplate.csv",
                   "tests/test_empty_recycle_bin.py",
                   "tests/test_expression_set_schema.py",
                   "tests/test_rlm_cml_import_failure.py",
@@ -1451,6 +1453,7 @@ STDLIB_SUITES = [
     "tests/test_check_skill_staleness.py",
     "tests/test_audit_data_plans.py",
     "tests/test_check_sfdmu_layering.py",
+    "tests/test_sfdmu_lookup_links.py",
     "tests/test_sfdmu_product_view.py",
     "tests/test_mfg_billing_names.py",
     "tests/test_mfg_flow_faults.py",
@@ -1536,6 +1539,7 @@ STDLIB_SUITES = [
 # dependency is declared and installed rather than inherited by luck from another check's transitive
 # tree. Kept as a separate list so `STDLIB_SUITES` means what it says.
 REQUESTS_SUITES = [
+    "tests/test_approval_email_templates.py",
     "tests/test_empty_recycle_bin.py",
     "tests/test_expression_set_schema.py",
     "tests/test_rlm_cml_import_failure.py",

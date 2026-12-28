@@ -448,16 +448,10 @@ session = MagicMock()
 seen = []
 session.get.side_effect = lambda url, params=None, **k: (seen.append(params["q"]), FakeResponse())[1]
 try:
-    T._create_templates("https://x", session, [{"Name": NASTY}], "f")
+    T._create_templates("https://x", session, [{"Name": NASTY, "RelatedEntityType": "Quote"}], "f")
 except Exception:  # noqa: BLE001
     pass
 expect("approval templates _create_templates", seen, f"Name IN ({LIT})")
-seen.clear()
-try:
-    T._link_alerts("https://x", session, [{"Name": NASTY, "EmailTemplate.Name": "T"}], {"T": "t"})
-except Exception:  # noqa: BLE001
-    pass
-expect("approval templates _link_alerts", seen, f"Name IN ({LIT})")
 
 T = new_task("rlm_create_persona_user", "CreatePersonaUser")
 expect("persona _resolve_profile_id", grab(T, T._resolve_profile_id, NASTY), f"Name = {LIT} LIMIT 1")
