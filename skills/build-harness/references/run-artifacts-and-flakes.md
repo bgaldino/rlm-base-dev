@@ -1,7 +1,7 @@
 # Run artifacts and known flakes
 
 Part of the `build-harness` skill ([`SKILL.md`](../SKILL.md)). Read this when looking for a run's files, reading
-`run_summary.json`, pruning old runs, removing a token an interrupted load left behind, or when a Robot-backed step fails on a fresh org.
+`run_summary.json`, pruning old runs, removing a token that an older version left in a plan, or when a Robot-backed step fails on a fresh org.
 
 ## Run Artifacts to Inspect
 
@@ -73,12 +73,18 @@ python scripts/build_harness/harness.py run --prune-older-than 7d
 python scripts/build_harness/harness.py report --run-id <run_id> --prune-older-than 7d
 ```
 
-## Remove a leaked token from a file you edited
+## Remove a token that an older version left
 
-Measured 2026-11-11: stopping a build during step 8 left the org's token in a tracked
-`datasets/sfdmu/**/export.json`. The harness now waits for an interrupted load to restore its file, so this is
-left to `kill -9`, a power cut, and a load that takes over 30 seconds to stop. After such a stop, `git restore` on an `export.json` you had edited would discard your edits.
-Set `"orgs": []` by hand instead, then review the whole diff, because the load also rewrote the file's
+Data loads used to write the org's access token into the plan's tracked `export.json`, and a load that was killed left
+it there (measured 2026-11-11). They now run in a temp copy, and the next load of a plan removes a token that is still in
+it. To check every plan at once:
+
+```bash
+git grep -l accessToken -- datasets/sfdmu
+```
+
+It prints nothing on a clean tree. For a file you had not edited, run `git restore -- <file>`. For one you had, that would
+discard your edits: set `"orgs": []` by hand, then review the whole diff, because the old load also rewrote the file's
 formatting (trailing newline, non-ASCII escapes).
 
 ## Resumable UI flakes on fresh orgs

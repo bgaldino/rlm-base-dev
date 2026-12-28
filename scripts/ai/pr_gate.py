@@ -899,15 +899,13 @@ CHECKS = [
         name="sfdmu_id_lookup_wiring",
         cmd=["python", "tests/test_sfdmu_id_lookup_wiring.py"],
         # LoadSFDMUData's parent-Id lookup step (todo 298): the sf CLI org is never the access
-        # token, and Ids resolve in a temp copy that leaves the tracked plan untouched. Also
+        # token, and every load runs in a temp copy that leaves the tracked plan untouched. Also
         # DeleteSFDMUData's named-sobjects teardown of the all-Upsert qb-pricing plan.
         triggers=["tests/_harness.py", "tasks/rlm_sfdmu.py", "scripts/sfdmu_id_lookups.py", "scripts/sfdmu_export.py",
                   "tasks/soql_utils.py",  # rlm_sfdmu's boolean and sobjects options (todo 488)
                   "datasets/sfdmu/qb/en-US/qb-rating-entitlements/",
                   "datasets/sfdmu/qb/en-US/qb-rating/",
                   "datasets/sfdmu/qb/en-US/qb-pricing/",
-                  # The export.json byte-restore cases load q3-rates in place (todo 319).
-                  "datasets/sfdmu/q3/en-US/q3-rates/",
                   # TestSFDMUIdempotency's AssignedTo placeholder case copies qb-dro (todo 329).
                   "datasets/sfdmu/qb/en-US/qb-dro/",
                   "tests/test_sfdmu_id_lookup_wiring.py"],

@@ -61,9 +61,8 @@ for that spike, or builds every route.
    checkout's files (or none). Run from the main checkout or a regular clone. Sessions
    that run harness builds or CCI loads and deploys at the same time each work in their
    own regular clone and load from their own copy of the pack: a run id isolates only
-   Robot output, and an SFDMU load rewrites its plan's `export.json` in place, so two
-   loads of one plan file collide wherever they run (`build-harness` → Run several builds
-   at once). Otherwise run those steps one at a time. Each session writes only the
+   Robot output, and other build steps still write into the checkout (`build-harness` →
+   Run several builds at once). Otherwise run those steps one at a time. Each session writes only the
    folders it owns; at its gate the main session copies them into its own checkout of
    the repo that owns them (the pack's repo for a private pack) to review and commit
    (rule 3).

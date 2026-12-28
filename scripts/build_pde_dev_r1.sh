@@ -16,9 +16,9 @@
 # This script adds what the harness does not do:
 #   * It always keeps the org (the harness deletes a successful one by default).
 #   * The build regenerates files under unpackaged/post_ux/ (UX assembly) and
-#     writes to datasets/sfdmu/ (SFDMU export.json) in the checkout. The script
+#     puts SFDMU's ignored output under datasets/sfdmu/ in the checkout. The script
 #     REQUIRES those paths to be clean before it starts, then reverts all churn
-#     there on exit (tracked + untracked): success, failure, Ctrl-C or a kill
+#     there on exit (tracked + untracked, not ignored): success, failure, Ctrl-C or a kill
 #     other than -9. It first lets the harness stop, so no file changes under it.
 #
 # Usage:
@@ -35,7 +35,7 @@
 #                                last 12 characters
 #   PYTHON=<interpreter>         runs the harness; needs PyYAML. Default:
 #                                .venv/bin/python, else python3
-#   CLEAN_BUILD_ARTIFACTS=true   require/clean post_ux + datasets build churn
+#   CLEAN_BUILD_ARTIFACTS=true   require post_ux + datasets/sfdmu clean, revert them after
 #
 # Exit codes are the harness's: 0 success, 10 build failure (or a crash of the
 # harness), 20 configuration error (also this script's own checks), 30 resume
@@ -50,7 +50,8 @@ CLEAN_BUILD_ARTIFACTS="${CLEAN_BUILD_ARTIFACTS:-true}"
 
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
-# Tracked paths the prepare_rlm_org flow is known to regenerate at runtime.
+# Paths the script requires clean and reverts. The build regenerates tracked files in post_ux only;
+# datasets/sfdmu is a safeguard.
 ARTIFACT_PATHS=(unpackaged/post_ux datasets/sfdmu)
 
 # Never fails: with the terminal gone, a failed printf would end the script (set -e).
@@ -136,9 +137,9 @@ fi
 if [[ -n "$changes" ]]; then
   printf '%s\n' "$changes" >&2
   die "uncommitted changes under ${ARTIFACT_PATHS[*]}." \
-      "The build regenerates and then reverts these paths, which would discard them." \
+      "This script reverts these paths when the build ends, which would discard them." \
       "Your own edits: commit or stash them first. Left by a build that was killed: revert them;" \
-      "do not commit or stash them, an export.json there can hold the org's access token." \
+      "do not commit or stash them, an export.json that an older version left there can hold an org's access token." \
       "CLEAN_BUILD_ARTIFACTS=false skips this check and the revert."
 fi
 

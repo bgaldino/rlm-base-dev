@@ -63,14 +63,13 @@ class CheckedLoadSFDMUData(LoadSFDMUData):
 
     def _apply_parent_id_lookups(self) -> None:
         super()._apply_parent_id_lookups()
-        if os.path.isfile(os.path.join(self.pathtoexportjson, EXPORT_JSON_FILENAME)):
-            sent = {name: self._csv_to_load(name) for name, _ in self.WRITTEN}  # what the read-back reads
-            self._refuse_missing()
-            self._refuse_shared_names()
-            for name, rows in sent.items():
-                if not rows:
-                    raise CommandException(f"{name}.csv has no rows, so there would be nothing to read back.\n"
-                                           "Nothing was loaded.")
+        sent = {name: self._csv_to_load(name) for name, _ in self.WRITTEN}  # what the read-back reads
+        self._refuse_missing()
+        self._refuse_shared_names()
+        for name, rows in sent.items():
+            if not rows:
+                raise CommandException(f"{name}.csv has no rows, so there would be nothing to read back.\n"
+                                       "Nothing was loaded.")
 
     def _refuse_missing(self) -> None:
         """Stop when the org lacks a record that the plan only looks up."""
