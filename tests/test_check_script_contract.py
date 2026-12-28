@@ -446,47 +446,59 @@ case "$2" in list) echo '{json.dumps(listed)}';; esac
         check("sync_appmenu_from_user.py names the org in every call", len(calls()) > 2 and all("--target-org named" in c for c in calls()), str(calls()))
 
 
+PROXY = "skills/mcp-integration/scripts/mcp_multiplex_proxy.py"
+MCP = "../skills/mcp-integration/scripts"  # from the top-level scripts/, where the starts above count from
+
+
 def test_the_mcp_org_is_an_argument():
     for command in ("show", "env", "json", "refresh"):
-        org_is_named("mcp/mcp_org.py", None, "org: named", [command])
-    org_is_named("mcp/write_connector_config.py", None, "org: named")
+        org_is_named(f"{MCP}/mcp_org.py", "--target-org", "org: named", [command])
+    org_is_named(f"{MCP}/write_connector_config.py", "--target-org", "org: named")
     # The variables that say which org a shell's settings are for never pick the org.
     with stand_in("exit 1") as (_, start, calls):
         for script, args in (("mcp_org.py", ["env"]), ("mcp_org.py", ["show"]), ("write_connector_config.py", []),
                              ("mcp_auth.py", ["status"]), ("mcp_multiplex_proxy.py", []), ("mcp_multiplex_proxy.py", ["--prime"])):
             address = "https://marked.my.salesforce.com"
-            done = start(f"mcp/{script}", *args, RLM_MCP_SETTINGS_FOR=address, SF_INSTANCE=address, SF_CID="toykey", SF_USER_ID="0051")
+            done = start(f"{MCP}/{script}", *args, RLM_MCP_SETTINGS_FOR=address, SF_INSTANCE=address, SF_CID="toykey", SF_USER_ID="0051")
             check(f"{script} {args} with only a marked shell to go by: exit 2, asks for the org, no call to sf",
-                  done.returncode == 2 and re.search("name the org|no org named|--instance", done.stderr) and address not in done.stderr
+                  done.returncode == 2 and re.search("--target-org|--instance", done.stderr) and address not in done.stderr
                   and not done.stdout and not calls(), f"{done.returncode} {done.stdout} {done.stderr} {calls()}")
     with stand_in("exit 1") as (_, start, calls):
-        for word in ("named", "--help"):
-            done = start("mcp/mcp_org.py", word)
-            check(f"mcp_org.py {word}: exit 2 and the commands, not a request for the org", done.returncode == 2
-                  and "show|env|json|refresh <sf-alias>" in done.stderr and "name the org" not in done.stderr and not calls(), done.stderr)
+        for script, *args in (("mcp_org.py", "env", "named"), ("mcp_org.py", "show", "named"), ("write_connector_config.py", "named")):
+            done = start(f"{MCP}/{script}", *args)
+            check(f"{script} {args}, the alias without its option: exit 2, one line that names --target-org, no call to sf", done.returncode == 2
+                  and "--target-org" in done.stderr.splitlines()[-1] and ": error: " in done.stderr.splitlines()[-1] and not calls(), done.stderr)
+    with stand_in("echo '{\"status\": 1}'") as (tmp, start, _):
+        for script, *args in (("mcp_org.py", "show"), ("write_connector_config.py",)):
+            done = start(f"{MCP}/{script}", *args, "--target-org", "named")
+            check(f"{script} with an org that nobody is signed in to: exit 2, a line, no traceback", done.returncode == 2
+                  and done.stderr.splitlines()[-1] == "FATAL: 'named' is not an authenticated sf alias", done.stderr)
+            done = start(f"{MCP}/{script}", *args, "--target-org", "named", PATH=str(tmp))
+            check(f"{script} without the sf CLI: exit 2, a line, no traceback", done.returncode == 2
+                  and done.stderr.splitlines()[-1].startswith("FATAL: the sf CLI is not installed"), done.stderr)
     org = {"instanceUrl": "https://toy.my.salesforce.com", "id": "00D1", "username": "u@toy.test", "apiVersion": "68.0"}
     answer = f"""case "$*" in *"--target-org named"*) echo '{json.dumps({"status": 0, "result": org})}';; *) exit 1;; esac"""
     with stand_in(answer) as (tmp, start, calls):
         (tmp / "profiles.json").write_text(json.dumps({"named": {
             "instance": org["instanceUrl"], "org_id": org["id"], "username": org["username"], "user_id": "0051",
             "consumer_key": "toykey", "eca": "RLM_McpClient"}}), encoding="utf-8")
-        done = start("mcp/mcp_org.py", "env", "named")
+        done = start(f"{MCP}/mcp_org.py", "env", "--target-org", "named")
         lines = done.stdout.splitlines()
         check("mcp_org.py env: standard output holds only lines for the shell, and they are for the named org",
               f"export RLM_MCP_SETTINGS_FOR='{org['instanceUrl']}'" in lines and all(l.split()[0] in ("export", "unset") for l in lines),
               done.stdout + done.stderr)
-        check("mcp_org.py json: standard output is JSON", json.loads(start("mcp/mcp_org.py", "json", "named").stdout)["alias"] == "named")
+        check("mcp_org.py json: standard output is JSON", json.loads(start(f"{MCP}/mcp_org.py", "json", "--target-org", "named").stdout)["alias"] == "named")
         # What `env` of an earlier version left in the shell, for another org.
         older = {"SF_INSTANCE": "https://other.my.salesforce.com", "SF_CID": "key-of-other", "SF_MCP_BASES": "https://gateway.toy.test/d/other",
                  "SF_MCP_BASE": "https://gateway.toy.test/d/other", "SF_CSEC": "SECRET-OF-OTHER", "SF_AUTH_MODE": "client_credentials"}
-        done = start("mcp/mcp_org.py", "env", "named", **older)
+        done = start(f"{MCP}/mcp_org.py", "env", "--target-org", "named", **older)
         check("mcp_org.py env in a shell set up for another org by an earlier version: drops that org's gateway address",
               "unset SF_MCP_BASE" in done.stdout and "gateway.toy.test" not in done.stdout and not done.returncode, done.stdout + done.stderr)
-        start("mcp/write_connector_config.py", "named", str(tmp), **older)
+        start(f"{MCP}/write_connector_config.py", "--target-org", "named", str(tmp), **older)
         kept = (tmp / ".mcp.json").read_text(encoding="utf-8") + (tmp / "profiles.json").read_text(encoding="utf-8")
         check("write_connector_config.py in such a shell: neither that org's gateway nor its secret is written",
               org["instanceUrl"] in kept and "gateway.toy.test" not in kept and "SECRET-OF-OTHER" not in kept, kept)
-        done = start("mcp/write_connector_config.py", "named", str(tmp))
+        done = start(f"{MCP}/write_connector_config.py", "--target-org", "named", str(tmp))
         entry = json.loads((tmp / ".mcp.json").read_text(encoding="utf-8"))["mcpServers"]["revenue-cloud"]
         check("write_connector_config.py: the org given as an argument reaches sf and the client's configuration",
               calls() and all("--target-org named" in call for call in calls()) and entry["env"]["RLM_MCP_SETTINGS_FOR"] == org["instanceUrl"]
@@ -497,14 +509,14 @@ def test_the_mcp_org_is_an_argument():
         hello = '{"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}}\n'
 
         def client(args, **more):
-            return start("mcp/mcp_multiplex_proxy.py", *args, stdin=hello, **{**entry["env"], "SF_INSTANCE": "https://stale.my.salesforce.com", **more})
+            return start(f"{MCP}/mcp_multiplex_proxy.py", *args, stdin=hello, **{**entry["env"], "SF_INSTANCE": "https://stale.my.salesforce.com", **more})
         done = client(entry["args"][1:])
         check("the proxy, started as the written entry says: prints the org, serves", done.returncode == 0
               and done.stderr.startswith(f"org: {org['instanceUrl']}\n"), f"{done.returncode} {done.stdout} {done.stderr}")
         for mode, more in (([], {}), (["--prime"], {}), ([], {"SF_AUTH_MODE": "client_credentials", "SF_CSEC": "toysecret"})):
             done = client(mode, **more)
             check(f"the proxy without the argument, as an older .mcp.json starts it {mode} {list(more)}: exit 2, a line with the command to run",
-                  done.returncode == 2 and not done.stdout and "write_connector_config.py <sf-alias> <folder>" in done.stderr.splitlines()[-1]
+                  done.returncode == 2 and not done.stdout and "write_connector_config.py --target-org <sf-alias> <folder>" in done.stderr.splitlines()[-1]
                   and "--instance <address>" in done.stderr.splitlines()[-1], f"{done.returncode} {done.stderr}")
         for mode in ([], ["--prime"]):
             done = client([*mode, *entry["args"][1:]], RLM_MCP_SETTINGS_FOR="https://other.my.salesforce.com")
@@ -536,7 +548,7 @@ class Noted(dict):
 def test_the_proxy_never_reads_the_address_from_the_environment():
     """Run in this process, so that every read is seen. Nothing here opens a connection or starts a program."""
     address, stale = "https://toy.my.salesforce.com", "https://stale.my.salesforce.com"
-    folder = REPO / "scripts" / "mcp"
+    folder = (REPO / "scripts" / MCP).resolve()
 
     def refuse(*args, **kwargs):
         raise AssertionError("a connection or a program")
@@ -581,7 +593,10 @@ def test_no_rule_can_be_switched_off():
     an environment variable, a comment in the script or a file beside it, is for the review to find."""
     check("the lint takes the arguments and the folder, and nothing else",
           [list(inspect.signature(f).parameters) for f in (lint.main, lint.findings)] == [["argv", "root"], ["root"]])
-    check("it holds no list of exceptions", not [name for name in vars(lint) if "exception" in name.lower()])
+    check("its only list of exceptions holds exactly one script, with a reason", [n for n in vars(lint) if "except" in n.lower()] == ["EXCEPTIONS"]
+          and list(lint.EXCEPTIONS) == [PROXY] and len(lint.EXCEPTIONS[PROXY]) > 40, str(lint.EXCEPTIONS))
+    contract = (REPO / "skills/skill-authoring/references/structure.md").read_text(encoding="utf-8")
+    check("the contract page names the script and that it is the only one", f"**One script is excepted: `{PROXY}`.**" in contract)
     wrong = []
     for path in sorted(REPO.glob("skills/*/scripts/*.py")):
         rel = path.relative_to(REPO).as_posix()
@@ -600,6 +615,30 @@ def test_no_rule_can_be_switched_off():
                     "preview", "destructive", "org-named")} <= found:
                 wrong.append(out)
     check("broken on purpose, each script in skills/ has a finding for each of the eleven rules", not wrong, "\n".join(wrong))
+
+
+def test_the_exception():
+    """The proxy needs neither --target-org nor a preview option. Everything else still holds for it, and for no other script."""
+    server = SCRIPT.replace("access: deletes", "access: writes").replace('    parser.add_argument("--execute", action="store_true")\n', "").replace(
+        '"-t", "--target-org", required=True', '"--instance", required=True')
+    skill = SKILL.replace('  destructive: "true"\n', "")
+    beside = PROXY.replace("mcp_multiplex_proxy", "other")
+    for label, path, source, rules in [
+        ("as it is", PROXY, server, set()),
+        ("another script of that skill", beside, server, {"org-access", "preview"}),
+        ("a script of that name in another skill", PROXY.replace("mcp-integration", "toy"), server, {"org-access", "preview"}),
+        ("the proxy says none", PROXY, server.replace("access: writes", "access: none"), {"org-access"}),
+        ("the proxy says reads", PROXY, server.replace("access: writes", "access: reads"), {"org-access"}),
+        ("the proxy says deletes", PROXY, server.replace("access: writes", "access: deletes"), {"org-access", "preview", "destructive"}),
+        ("the proxy says nothing", PROXY, server.replace("Org access: writes.", ""), {"org-access"}),
+        ("the proxy with an org of its own", PROXY, server.replace('"--instance", required=True', '"--org", default="mine"'), {"org-named", "org-option"}),
+        ("the proxy without exit codes", PROXY, server.replace("Exit 0", "Ends 0"), {"exit-codes"}),
+    ]:
+        assert source != server or label in ("as it is", "another script of that skill", "a script of that name in another skill"), label
+        module = {str(Path(path).parent / "kit/__init__.py"): "", str(Path(path).parent / "kit/work.py"): "def run(args):\n    pass\n"}
+        with toy({TOOL: None, KIT: None, "skills/toy/SKILL.md": skill, str(Path(path).parents[1] / "SKILL.md"): skill, path: source, **module}) as root:
+            _, found, out = run(root)
+            check(f"the exception: {label}", found == {(path, rule) for rule in rules}, out)
 
 
 def test_where_findings_go():
@@ -1221,6 +1260,6 @@ def test_every_script_in_skills_is_run():
 
 
 if __name__ == "__main__":
-    harness = Harness("script contract", expected=580)
+    harness = Harness("script contract", expected=595)
     check = harness.check
     sys.exit(harness.run_groups(globals()))

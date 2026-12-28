@@ -146,6 +146,13 @@ the command as `python3 "<skill_dir>/scripts/_shared/<tool>.py"`, and the tool m
 | if it is directly in `scripts/`: has an `if __name__ == "__main__":` block, or another file in the skill's `scripts/` imports it. An `__init__.py` needs neither. A skill's tests go in its `tests/` folder | Lint |
 | calls no model | Reviewer |
 
+**One script is excepted: `skills/mcp-integration/scripts/mcp_multiplex_proxy.py`.** It is a server: an MCP client starts it
+and nobody sits at its options. So it takes the org as `--instance <address>`, on every run, not as `--target-org`, and it has
+no preview option. It forwards whatever the client sends, writes included, and the confirm step is the client's; its docstring
+says so. The other rows hold for it. The list `EXCEPTIONS` in the lint names this one file, and a test fails when it holds
+anything else. `mcp_auth.py` beside it takes `--instance` too. It signs in and reads no record, so it says `Org access: none.`,
+with a line below that says what it does.
+
 `tests/test_check_script_contract.py` starts every script directly in `scripts/`, and each listed tool in `_shared/`, in a copy of its skill: with
 `--help`, and a script for one org also with one org and with the org given twice. A script without `--target-org` is
 started with one, and has to refuse it. For these starts the test makes every other argument optional. The only
@@ -209,7 +216,7 @@ class OneOrg(argparse.Action):
 ```
 
 The lint is `scripts/ai/check_script_contract.py`; its docstring lists each rule and what it does not see. A
-script meets the contract before it moves into a skill, or in the PR that moves it: the lint has no exceptions.
+script meets the contract before it moves into a skill, or in the PR that moves it: the lint has no exceptions but the one above.
 A finding that is wrong for a real file is handled with that file, in the PR that moves it.
 
 A helper gets to the skill as a generated copy in a `_shared/` folder beside the script: run

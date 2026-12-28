@@ -1,6 +1,6 @@
 # MCP client tooling (build path)
 
-These scripts belong to the build path. They need a clone of this repository, the `sf`
+The scripts in this skill's `scripts/` folder belong to the build path. They need that folder, the `sf`
 CLI, and an org that has the build's MCP surface: the `prepare_mcp` flow behind the `mcp`
 feature flag, which is off by default, or its tasks run individually.
 
@@ -8,9 +8,9 @@ feature flag, which is off by default, or its tasks run individually.
 and a client does not need them to reach it. That server authenticates a registered
 agent, created in the org's Headless Toolkit app, and the client connects to the server's
 endpoint itself. Setup is in
-[salesforce-mcp-server.md](../../skills/mcp-integration/references/salesforce-mcp-server.md);
+[salesforce-mcp-server.md](salesforce-mcp-server.md);
 using the connector once it is set up is in
-[mcp-door.md](../../skills/mcp-integration/references/mcp-door.md).
+[mcp-door.md](mcp-door.md).
 
 What these scripts set up is the client side of the surface the build's `mcp` flag
 creates. The org side — the `RLM_McpClient` External Client Application, the clone
@@ -18,7 +18,7 @@ invocable, the server activations — comes from `unpackaged/post_mcp/`,
 `unpackaged/post_mcp_custom/` and `tasks/rlm_mcp.py`, orchestrated by the `prepare_mcp`
 flow. That activates the hosted Revenue Cloud servers the org is offered and builds the
 custom `RLMSalesTransactions` server; whether a hosted one is served depends on the org's
-permissions (`references/build-surface.md` in the skill, *Gateway Endpoints*). These scripts are what makes a workstation able to *talk*
+permissions ([build-surface.md](build-surface.md#gateway-endpoints)). These scripts are what makes a workstation able to *talk*
 to the hosted `revenue-cloud` server and the custom one: resolve an org, authenticate
 against the ECA, and present several servers to an agent as one connector.
 
@@ -29,27 +29,27 @@ until 2027-12-08. The hosted `revenue-cloud` server is a pilot being withdrawn. 
 using these scripts on orgs that have that surface; don't write new client code on
 `revenue-cloud` (`salesforce-mcp-server.md`, *What this means for the repo*).
 
-Read `skills/mcp-integration/SKILL.md` first — it has the rules, the commands that stand
-the surface up, and the validation commands. `references/build-surface.md` beside it lists
+Read [SKILL.md](../SKILL.md) first — it has the rules, the commands that stand
+the surface up, and the validation commands. [build-surface.md](build-surface.md) lists
 the surface layer by layer and says why the clone invocable needs a 264 org.
 
 ## Contents
 
 | Script | Role |
 |---|---|
-| `mcp_org.py` | Resolve an org from its sf CLI alias, given on every run: instance URL, ECA consumer key, org-pinned gateway bases, per-org state dir |
+| `mcp_org.py` | Resolve an org from its sf CLI alias, given as `--target-org` on every run: instance URL, ECA consumer key, org-pinned gateway bases, per-org state dir |
 | `mcp_auth.py` | PKCE login against the ECA, refresh-token cache, access tokens for scripts. Takes the org's address as `--instance` on every run |
 | `mcp_multiplex_proxy.py` | Fan the hosted `industries/revenue-cloud` server plus the custom `custom/RLMSalesTransactions` server into a single connector over one warm token. Takes the org's address as `--instance`, which `write_connector_config.py` writes into `.mcp.json` |
-| `write_connector_config.py` | Write a folder's `.mcp.json` pointing at the proxy, or straight at the one server when the custom server is off. Only the `revenue-cloud` entry is replaced; other connectors and settings are kept |
+| `write_connector_config.py` | Write a folder's `.mcp.json` for the org in `--target-org`, pointing at the proxy, or straight at the one server when the custom server is off. Only the `revenue-cloud` entry is replaced; other connectors and settings are kept |
 
 ## Environment
 
 | Variable | Meaning | Default |
 |---|---|---|
 | `RLM_MCP_ECA` | ECA developer name used to read the consumer key | `RLM_McpClient` |
-| `RLM_MCP_PROFILES` | Per-alias profile cache (0600); a relative path resolves against the repo root | `~/.rlm_mcp_orgs.json` |
-| `RLM_MCP_STATE` | Base dir for per-org state; a relative path resolves against the repo root | `~/.config/rlm-mcp` |
-| `RLM_MCP_AUTH_DIR` | Token cache and tool-list cache dir; `mcp_org.py env` sets it per org id; a relative path resolves against the repo root | `~/.config/rlm-mcp` |
+| `RLM_MCP_PROFILES` | Per-alias profile cache (0600); a relative path resolves against the clone's root | `~/.rlm_mcp_orgs.json` |
+| `RLM_MCP_STATE` | Base dir for per-org state; a relative path resolves against the clone's root | `~/.config/rlm-mcp` |
+| `RLM_MCP_AUTH_DIR` | Token cache and tool-list cache dir; `mcp_org.py env` sets it per org id; a relative path resolves against the clone's root | `~/.config/rlm-mcp` |
 | `SF_CID` | The org's ECA consumer key (emitted by `mcp_org.py env`) | resolved |
 | `RLM_MCP_SETTINGS_FOR` | The org that the settings here are for (emitted by `mcp_org.py env`). It picks no org: `mcp_org.py` drops settings left from another org, and the proxy and `mcp_auth.py` refuse an `--instance` that names another one | resolved |
 | `SF_USER_ID` | Id of the alias's user (emitted by `mcp_org.py env`). The token cache is keyed on it, and a login as anyone else is refused | resolved |
@@ -64,7 +64,7 @@ the surface layer by layer and says why the clone invocable needs a 264 org.
 The custom `RLMSalesTransactions` server is a stopgap, so it is optional at both ends. The
 hosted `revenue-cloud` server it pairs with is a pilot being withdrawn in favour of the
 Salesforce MCP Server, which needs a registered agent rather than this ECA (see
-`skills/mcp-integration/references/salesforce-mcp-server.md`). On the org, set the
+[salesforce-mcp-server.md](salesforce-mcp-server.md)). On the org, set the
 `mcp_custom_server` flag to `false` (only the ECA and hosted activations are built). On
 the workstation, export `RLM_MCP_CUSTOM_SERVER=0` before running
 `write_connector_config.py` or the proxy. With one server and PKCE, `.mcp.json` is an HTTP entry
@@ -99,28 +99,32 @@ token request will be refused.
 
 ## Usage
 
+`<skill_dir>` is the absolute path of the folder that holds this skill's `SKILL.md`. The scripts keep the resolved
+settings, the cached sign-in and the tool lists in your home folder (*Environment* above), and nothing in the skill's
+folder. Outside a clone, give the `RLM_MCP_*` paths as absolute ones.
+
 ```bash
 # 1. Resolve an org into the environment (sf CLI alias, not the cci alias)
-eval "$(python3 scripts/mcp/mcp_org.py env <sf-alias>)"
-python3 scripts/mcp/mcp_org.py show <sf-alias>     # inspect; key fingerprinted, not printed
+eval "$(python3 "<skill_dir>/scripts/mcp_org.py" env --target-org <sf-alias>)"
+python3 "<skill_dir>/scripts/mcp_org.py" show --target-org <sf-alias>     # inspect; key fingerprinted, not printed
 
 # 2. Authenticate — one browser click, once per workstation per org. <address> is the
 #    "instance" that `show` printed: https://<my-domain>.my.salesforce.com
-python3 scripts/mcp/mcp_auth.py login --instance <address>
-python3 scripts/mcp/mcp_auth.py status --instance <address>
+python3 "<skill_dir>/scripts/mcp_auth.py" login --instance <address>
+python3 "<skill_dir>/scripts/mcp_auth.py" status --instance <address>
 
 # 3. Wire an agent connector for a folder, and warm the tool-list cache (refetched once
 #    it is a day old; re-run --prime to pick up a server change sooner)
-python3 scripts/mcp/write_connector_config.py <sf-alias> --prime
+python3 "<skill_dir>/scripts/write_connector_config.py" --target-org <sf-alias> --prime
 
 # Or drive the proxy directly
-python3 scripts/mcp/mcp_multiplex_proxy.py --prime --instance <address>
+python3 "<skill_dir>/scripts/mcp_multiplex_proxy.py" --prime --instance <address>
 ```
 
-A `.mcp.json` that starts the proxy and was written before it took `--instance` starts no server:
-the proxy stops with exit 2 and says so on standard error. In a new shell, run
-`write_connector_config.py <sf-alias> <folder>` once more, with the same settings exported as the first time (for example `SF_AUTH_MODE=client_credentials`
-and `SF_CSEC`), and restart the client. The cached login stays valid.
+**Once per `.mcp.json` that starts the proxy:** a file written before the scripts moved here starts no server. The client shows the server as failed, and its log shows `can't open file '<clone>/scripts/mcp/mcp_multiplex_proxy.py': [Errno 2] No such file or directory`, exit 2. In a new shell, from the root of the clone, run `python3 skills/mcp-integration/scripts/write_connector_config.py --target-org <sf-alias> <folder>` with the same settings exported as the first time (for example `SF_AUTH_MODE=client_credentials` and `SF_CSEC`), and restart the client. The cached sign-in stays valid.
+
+The file holds the absolute path of the proxy, so the same goes for a skill folder that moves: a plugin update can put it at
+another path.
 
 The consumer key is read from the org at run time, so there is no secret to distribute.
 `.mcp.json` is gitignored: it embeds a resolved instance URL and consumer key, plus a

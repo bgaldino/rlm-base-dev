@@ -1,6 +1,13 @@
 #!/usr/bin/env python3
 """stdio→HTTP MCP MULTIPLEX proxy — fronts BOTH Revenue Cloud MCP servers behind one connector.
 
+Org access: writes.
+It forwards whatever the client sends to the org's MCP servers, writes included, and asks nobody. The confirm step
+is the client's: the person allows or refuses each tool call there.
+
+Exit 0 when done, also when the client closes the connection; 1 when --prime or --selftest failed; 2 for wrong
+options, no settings (SF_CID) or settings of another org.
+
 WHY: the standard `industries/revenue-cloud` server (14 tools) and the custom
 `custom/RLMSalesTransactions` server (placeSalesTransaction + cloneSalesTransaction) live on
 two different MCP servers on the same org. This proxy exposes ALL of their tools through a
@@ -27,14 +34,14 @@ gateway suffixes) overrides both.
     "mcpServers": {
       "revenue-cloud": {
         "command": "python3",
-        "args": ["<abs>/scripts/mcp/mcp_multiplex_proxy.py", "--instance", "https://<my>.salesforce.com"],
+        "args": ["<skill_dir>/scripts/mcp_multiplex_proxy.py", "--instance", "https://<my>.salesforce.com"],
         "env": {
           "SF_CID": "<ECA consumer key>", "SF_CSEC": "<ECA consumer secret>"
         }
       }
     }
   }
-Prereq: `python3 scripts/mcp/mcp_auth.py login --instance <address>` ONCE (warm refresh token).
+Prereq: `python3 "<skill_dir>/scripts/mcp_auth.py" login --instance <address>` ONCE (warm refresh token).
 Then non-interactive.
 
 THE ORG is --instance, on every run (--selftest, which contacts no org, needs none). It is never
@@ -44,19 +51,26 @@ another org's, the proxy does not start.
 Env: SF_CID [SF_CSEC optional]  [RLM_MCP_CUSTOM_SERVER=0]  [SF_MCP_SERVERS=<a/b,c/d>]
      [SF_MCP_BASE | SF_MCP_BASES]   default: org-pinned, derived from --instance (mcp_org.gateway_bases)
 """
-import argparse, json, os, sys, threading, urllib.request, urllib.error
+import argparse, json, os, shlex, sys, threading, urllib.request, urllib.error
+from pathlib import Path
 
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))   # mcp_auth is a sibling in this directory
-import mcp_auth  # noqa: E402
-import mcp_org  # noqa: E402
+HERE = Path(__file__).resolve().parent
+sys.path[:0] = [str(HERE), str(HERE / "_shared")]
+_no_bytecode = sys.dont_write_bytecode
+sys.dont_write_bytecode = True  # a run leaves no __pycache__ in the skill's folder
+try:
+    import mcp_auth  # noqa: E402
+    import mcp_org  # noqa: E402
+finally:
+    sys.dont_write_bytecode = _no_bytecode
 
 PROTOCOL = "2025-06-18"
 
 # Run as a script, the org is taken from --instance here, before anything below reads it.
 ARGS = None
 if __name__ == "__main__":
-    _parser = argparse.ArgumentParser(prog="mcp_multiplex_proxy.py", allow_abbrev=False,
-                                      description="One MCP connector over an org's gateway servers.")
+    _parser = argparse.ArgumentParser(prog="mcp_multiplex_proxy.py", allow_abbrev=False, description=__doc__,
+                                      formatter_class=argparse.RawDescriptionHelpFormatter)
     mcp_auth.add_instance_option(_parser)
     _mode = _parser.add_mutually_exclusive_group()
     _mode.add_argument("--prime", action="store_true", help="fetch and cache each server's tool list, then exit")
@@ -64,7 +78,7 @@ if __name__ == "__main__":
     ARGS = _parser.parse_args()
     if not ARGS.instance and not ARGS.selftest:
         _parser.error("name the org with --instance <address>. A .mcp.json written before this option existed "
-                      "has none: run `write_connector_config.py <sf-alias> <folder>` again, then restart the client")
+                      "has none: run `write_connector_config.py --target-org <sf-alias> <folder>` again, then restart the client")
     if ARGS.instance:
         mcp_auth.use_instance(ARGS.instance)
 
@@ -142,7 +156,7 @@ def _token(force=False):
         return _access
 
 
-REPO_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+REPO_ROOT = str(HERE.parents[2])   # of the clone; a relative path in a setting counts from here
 
 
 def _state_dir():
@@ -650,7 +664,7 @@ def _prime_servers():
             print(f"FAIL {server}: fetched {n} tools but cache write blocked: {e}\n"
                   f"      sandbox? redirect the cache to a writable dir, e.g.:\n"
                   f"        export RLM_MCP_STATE=\"$PWD/.mcp-state/state\"\n"
-                  f"        eval \"$(python3 scripts/mcp/mcp_org.py env <sf-alias>)\"   # re-derives RLM_MCP_AUTH_DIR\n"
+                  f"        eval \"$(python3 {shlex.quote(str(HERE / 'mcp_org.py'))} env --target-org <sf-alias>)\"   # re-derives RLM_MCP_AUTH_DIR\n"
                   f"        then re-run this command (off macOS, first mcp_auth.py login --instance {mcp_auth.INSTANCE}: the token file moves too)\n"
                   f"      or skip priming if {_cache_path(server)} already has {n} tools.")
             ok = False

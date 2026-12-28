@@ -103,6 +103,10 @@ ORG_TOPICS = {"agent", "apex", "api", "data", "flow", "logic", "org", "package",
 NO_ORG = {("apex", "generate"), ("org", "login"), ("project", "convert"), ("project", "generate"), ("project", "list")}
 TOKEN_OPTION = re.compile(r"-+(.*[-_])?(\w*token|session[-_]?(id)?|sid)", re.I)
 PREVIEW = {"--dry-run", "--preview", "--confirm", "--execute"}
+# The one exception, with its reason. It is let off two things: the option --target-org and a PREVIEW option.
+EXCEPTIONS = {"skills/mcp-integration/scripts/mcp_multiplex_proxy.py":
+              "a server that an MCP client starts: it takes the org as --instance and passes on what the client sends, "
+              "writes included; the confirm step is the client's"}
 ACCESS = re.compile(r"^[ \t]*Org access: (none|reads|writes|deletes)\.?[ \t]*$", re.M)
 
 
@@ -163,12 +167,16 @@ def script_findings(path, tree, options, skill_md):
         access = "may delete" if "--target-org" in options else "none"
     else:
         access = access[0]
-    if (access == "none") == ("--target-org" in options):
+    excepted = path.relative_to(skill_md.parents[2]).as_posix() in EXCEPTIONS
+    if excepted and access != "writes":
+        yield "org-access", "it is the exception for a server that passes on writes, so it says `Org access: writes.`"
+    excepted &= access == "writes"
+    if (access == "none") == ("--target-org" in options) and not excepted:
         yield "org-access", (f"the docstring says `Org access: {access}`, and this file defines "
                              f"{'a' if access == 'none' else 'no'} --target-org option")
     if access in ("none", "reads"):
         return
-    if not PREVIEW & set(options):
+    if not PREVIEW & set(options) and not excepted:
         yield "preview", f"it {access} and has none of {', '.join(sorted(PREVIEW))}"
     try:
         meta = skill_metadata(skill_md)

@@ -156,7 +156,7 @@ Read it rather than guessing flags:
 | `scripts/ux/*` | `repo-integration` |
 | `scripts/renewal_assets/*` | `renewal-asset-creation` |
 | `scripts/decision_tables/*` | `decision-tables` |
-| `scripts/mcp/*` | `mcp-integration` |
+| `skills/mcp-integration/scripts/*` | `mcp-integration` → `client-tooling.md` |
 | `scripts/txn_data_harness/*` | `txn-data-harness` |
 | `tasks/rlm_empty_recycle_bin.py` | `cci-orchestration` → `recycle-bin.md` |
 | `skills/cci-orchestration/scripts/*` | `cci-orchestration` → `recycle-bin.md` |

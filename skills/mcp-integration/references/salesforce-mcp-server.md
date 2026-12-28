@@ -170,7 +170,7 @@ Re-check any tool name written into a prompt, a connector config or a skill once
   Revenue Cloud tools are on the Salesforce MCP Server [Platform roadmap, not measured];
   sales transactions were found there, with the gaps in *Access, billing and Revenue
   Cloud tools* still open. Don't write new client code
-  on `revenue-cloud`; `CORE_HOSTED` and `scripts/mcp/` keep it for orgs that still have
+  on `revenue-cloud`; `CORE_HOSTED` and this skill's client scripts keep it for orgs that still have
   the pilot.
 - **The custom `RLMSalesTransactions` server** still authenticates through `RLM_McpClient`.
   [Open: whether a registered agent's token can call a custom server, and the client path
