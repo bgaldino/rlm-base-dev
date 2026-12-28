@@ -140,6 +140,8 @@ def _fake_modules(**modules):
     """Stand in for txn_data_harness submodules: name -> namespace."""
     import importlib
     pkg = importlib.import_module("txn_data_harness")
+    # scripts/ stands first on the path here (build_quote_to_asset puts it there), and holds a folder of this name.
+    assert pkg.__file__ and pkg.__file__.startswith(str(fx.HARNESS)), pkg
     saved = {}
     for short, fake in modules.items():
         name = f"txn_data_harness.{short}"

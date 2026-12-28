@@ -144,11 +144,10 @@ example if the draft action or schedule creation runs past the timebox.
 ## Plan and run a harness fixture
 
 Use [txn-data-harness](../../../skills/txn-data-harness/SKILL.md) and its
-[command recipes](../../../skills/txn-data-harness/references/command-recipes.md). The harness needs the
+[command recipes](../../../skills/txn-data-harness/references/command-recipes.md). The commands below need the
 Salesforce CLI signed in to your assigned org, Python (with the packages the
-[prep page](../partner-workshop-prep.md) lists) and the repository's files
-(`workstation`). A clone or a plugin install has those files; a zip or installer install
-has only the harness's own folder. The commands below are written to run from the root of a clone, if you have one; from a plugin install, run
+[prep page](../partner-workshop-prep.md) lists) and the repository's files, from a
+clone or a plugin install (`workstation`). They are written to run from the root of a clone, if you have one; from a plugin install, run
 them from your own folder as the [discovery guide](../agent-skill-discovery.md) describes
 under "Running scripts from a plugin install". Confirm the connected `sf` alias and org ID
 match the facilitator's assignment before running any command. The target must be an assigned, disposable workshop org

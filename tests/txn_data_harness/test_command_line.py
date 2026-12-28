@@ -19,6 +19,7 @@ import txn_harness as cli
 from txn_data_harness.manifests import write_manifest
 from txn_data_harness.models import Manifest
 
+REPO = Path(__file__).resolve().parents[2]
 INVOICE = ["--invoice", "3tt000000000001"]
 # Each command that takes an org, with what else it has to be given. RUN is a run file.
 COMMANDS = {
@@ -43,7 +44,9 @@ exit 1
 
 @pytest.fixture
 def start(tmp_path):
-    """Start the harness in an empty folder: ``start(*arguments, sf=True, without=())``."""
+    """Start the harness in an empty folder: ``start(*arguments, sf=True, without=())``.
+
+    With ``old="cli"`` or ``old="generate"``: the command as it was before the move, from the clone's root."""
     programs, work, calls = tmp_path / "bin", tmp_path / "work", tmp_path / "calls"
     for folder in (programs, work, tmp_path / "blocked"):
         folder.mkdir()
@@ -54,7 +57,7 @@ def start(tmp_path):
     draft = write_manifest(Manifest(run_id="DEMO-2", account_name="Acme", reached_stage="quote_placed"),
                            manifest_dir=tmp_path)
 
-    def go(*arguments, sf=True, without=()):
+    def go(*arguments, sf=True, without=(), old=None):
         calls.write_text("")
         code = "import sys, runpy\n"
         if without:  # the package is not installed
@@ -66,8 +69,9 @@ def start(tmp_path):
         code += f"sys.argv[0] = {cli.__file__!r}; runpy.run_path({cli.__file__!r}, run_name='__main__')"
         file = str(draft if "step" in arguments else run_file)
         done = subprocess.run(
-            [sys.executable, "-c", code, *[file if a == "RUN" else a for a in arguments]],
-            cwd=work, capture_output=True, text=True, timeout=60,
+            [sys.executable, *(["-m", f"scripts.txn_data_harness.{old}"] if old else ["-c", code]),
+             *[file if a == "RUN" else a for a in arguments]],
+            cwd=REPO if old else work, capture_output=True, text=True, timeout=60,
             env={"PATH": str(programs if sf else tmp_path / "blocked"), "HOME": str(work),
                  "SF_CALLS": str(calls), "PYTHONDONTWRITEBYTECODE": "1"})
         done.calls = calls.read_text().splitlines()
@@ -76,6 +80,24 @@ def start(tmp_path):
         return done
 
     return go
+
+
+@pytest.mark.parametrize("arguments", [[], ["--help"], ["--target-org", "x"], ["--org", "x", "--dry-run"]])
+@pytest.mark.parametrize("old", ["cli", "generate"])
+def test_an_old_command_names_the_new_one_and_does_nothing(start, old, arguments) -> None:
+    done = start(*(["run"] if old == "cli" and arguments else []), *arguments, old=old)
+    assert (done.returncode, done.stdout, done.calls, done.left) == (2, "", [], [])
+    [line] = done.stderr.splitlines()
+    named = Path(cli.__file__).resolve().relative_to(REPO).as_posix()
+    assert f"`python {named} {'<command>' if old == 'cli' else 'run'}`" in line
+
+
+def test_the_old_folder_holds_two_files_that_import_nothing_and_no_package() -> None:
+    """An ``__init__.py`` there would be found in place of the harness by a program with scripts/ first on its path."""
+    import ast
+    old = {p.name: ast.parse(p.read_text()) for p in (REPO / "scripts" / "txn_data_harness").glob("*.py")}
+    assert set(old) == {"cli.py", "generate.py"}
+    assert not [n for tree in old.values() for n in ast.walk(tree) if isinstance(n, (ast.Import, ast.ImportFrom))]
 
 
 def test_the_table_above_holds_every_command() -> None:
