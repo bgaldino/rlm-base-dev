@@ -1075,7 +1075,7 @@ private class RLM_SetUpQuoteInvocableTest {
         Product2 prod = new Product2(Name = 'Term fixture', ProductCode = 'TERM-1', IsActive = true);
         insert prod;
         ProductSellingModel annual = new ProductSellingModel(Name = 'Term fixture annual', SellingModelType = 'TermDefined', PricingTerm = 1, PricingTermUnit = 'Annual', Status = 'Active');
-        ProductSellingModel sixMonths = new ProductSellingModel(Name = 'Term fixture six months', SellingModelType = 'TermDefined', PricingTerm = 6, PricingTermUnit = 'Months', Status = 'Active');
+        ProductSellingModel sixMonths = new ProductSellingModel(Name = 'Term fixture six months', SellingModelType = 'TermDefined', PricingTerm = 1, PricingTermUnit = 'Semi-Annual', Status = 'Active');
         insert new List<ProductSellingModel>{ annual, sixMonths };
         List<ProductSellingModelOption> options = new List<ProductSellingModelOption>();
         List<PricebookEntry> entries = new List<PricebookEntry>();
@@ -1085,7 +1085,7 @@ private class RLM_SetUpQuoteInvocableTest {
         }
         insert options;
         insert entries;
-        String rows = '[' + portableRow('TERM-1', 'TermDefined', '1', 'Annual', '1') + ',' + portableRow('TERM-1', 'TermDefined', '6', 'Months', '1') + ']';
+        String rows = '[' + portableRow('TERM-1', 'TermDefined', '1', 'Annual', '1') + ',' + portableRow('TERM-1', 'TermDefined', '1', 'Semi-Annual', '1') + ']';
         RLM_SetUpQuoteInvocable.CsvImportResolution res = RLM_SetUpQuoteInvocable.resolveCsvImportRows(rows, Test.getStandardPricebookId(), null);
         List<RevSalesTrxn.RecordWithReferenceRequest> graph = new List<RevSalesTrxn.RecordWithReferenceRequest>();
         System.assertEquals(2, RLM_SetUpQuoteInvocable.addLineItemsFromCsvImport(res, new Map<String, String>(), graph, new List<Integer>{ 0 }, '@{refHeader.id}'), 'two lines');
