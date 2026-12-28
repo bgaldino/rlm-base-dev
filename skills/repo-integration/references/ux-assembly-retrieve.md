@@ -37,6 +37,8 @@ python scripts/ux/ux_tool.py writeback                                 # dry-run
 python scripts/ux/ux_tool.py apply-drift                               # writeback to templates + verify + reassemble
 ```
 
+A deploy to an org assumes the org already holds what the assembled pages reference: the core metadata (`force-app/`, build step 5) and the bundle of each feature flag that is on, which is why a build deploys the pages last, at step 31 [Repo: cumulusci.yml].
+
 `ux_tool.py` takes **`--target-org`** with the **SF CLI** alias or username (e.g. `rlm-base__beta`), never a CCI alias. See `AGENTS.md` — Org Identity. `assemble` takes its flags from `project.custom` in `cumulusci.yml`; the org-facing commands (`retrieve`, `diff`, `writeback`, `capture-drift`, `apply-drift`) take the flags recorded in `unpackaged/post_ux/assembly_manifest.json` by the last assembly, so they match what was deployed. `--flag name=value` overrides either. **Note:** the `assemble_and_deploy_ux` *task* takes the **CCI** alias in `--org` (the default cci org when omitted; it raises if neither is set); `-o deploy false` runs assembly locally with no org at all.
 
 ## Patching an org's page outside the assembler

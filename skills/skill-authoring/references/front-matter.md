@@ -140,9 +140,13 @@ in the PR gate, fail when any of them is stale. The router sorts by `title`, the
 Doors say what the workstation must have; `org_needs` says what the org must already hold.
 Something is a need when both are true:
 
-1. A command or script of the skill reads or calls it. A prose example is not a need.
+1. A command or script of the skill reads or calls it. A prose example is not a need. Nor is
+   a component that metadata the skill deploys only references and no command of the skill
+   names: say once, beside the deploy, what must be deployed first.
 2. No step of the skill creates it on the org the skill is used against. A step that runs only
-   inside a full build, or only when a build flag is on, does not count as creating it.
+   inside a full build, or only when a build flag is on, does not count as creating it. Nor
+   does a step of the build that the skill names as the way to get the thing: the skill's own
+   commands still assume it is there.
 
 A platform license or feature the skill is about is a need when one query can show it. Applied
 state (an overlay applied, a job patched, a procedure active) and a setting no query shows stay
@@ -234,6 +238,7 @@ repository provides when no org you can reach holds it yet; say why in the pull 
 | `salesforce-contracts` | `"contracts-license"` | A feature the skill is about: contract lifecycle and clause work, which Help puts under two permission set licenses, Contract Lifecycle Management User and Clause Management User [Help: ind.sf_contracts_permission_set_licenses_for_salesforce_contracts_]. The need looks for both. Every scratch org holds them, so only the met side is measured (above). The sample data and clause sets are not needs: the load tasks the skill names are its own steps (rule 2). The Contracts AI license, which an org with the base feature alone lacks, is not declared: no command of the skill uses that feature |
 | `odt-authoring` | `"omnistudio-license"` | A feature the skill is about: data mappers, which Help puts under the OmniStudio licenses [Help: ind.sf_contracts_permission_set_licenses_for_salesforce_contracts_]. Its commands read and write `OmniDataTransform` records, and one posts to the OmniStudio data mapper endpoint. The document generation license is not its need: the skill is for mapper work apart from templates, and `document-generation` declares that license. The mapper names in its commands are arguments, not needs |
 | `advanced-approvals` | `"approvals-bundle"` | Its headless test submits through an Apex class and a flow of an optional bundle, and that route needs the class access the bundle's permission set grants. The skill also names what deploys the bundle: the flow `prepare_approvals`, whose every step is gated on a build flag, and the task `deploy_post_approvals`, which has no gate when run alone. Those are the build's steps, which the skill reads back and offers for an org that lacks the bundle. Its own commands assume the bundle is there, so this does not count as the skill creating it (rule 2), as for `collections`. The pricing overlay that writes the approval level and the context plan that maps its fields are applied state, left to the skill's own steps. Advanced Approvals itself is not declared: Help names no permission set license for it that one query can show, and an org with the base feature alone holds `ApprovalSubmission`, so whether it is apart from Revenue Cloud is not decided |
+| `repo-integration`, `transaction-line-editor` | `"none"` | Their page deploy sends flexipages that reference fields and components of the core metadata and of feature bundles. No command of either skill names those components, so they are not needs (rule 1); one sentence beside the deploy says what the org must hold first. Reading an org's pages back to compare them with the templates needs nothing to be there |
 
 Each id is defined once in `config/org_needs.json`, and only while a skill names it:
 
