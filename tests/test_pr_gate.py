@@ -4377,6 +4377,10 @@ NOT_INPUTS = {
         ".git/config": "a path inside the fixture clone of the private tree, never this repo's",
         ".git/hooks": "a path inside the fixture clone of the private tree, never this repo's",
     },
+    # The harness's run files are in no diff, and the folder exists only where the harness or its tests ran.
+    "tests/txn_data_harness/test_manifest_dir.py": {
+        "scripts/txn_data_harness/out": "gitignored: cannot appear in a diff, so cannot select anything",
+    },
     "tests/test_fix_scratch_identity.py": {
         ".sf/orgs": "runtime org state, gitignored — not a repo input",
     },

@@ -7,6 +7,7 @@ real transaction lifecycle.
 
 The tool lives at [`skills/txn-data-harness/`](../../skills/txn-data-harness/SKILL.md); its
 [`command-line.md`](../../skills/txn-data-harness/references/command-line.md) is the CLI/flag/config reference.
+`cli <command>` in this text is short for `python skills/txn-data-harness/scripts/txn_harness.py <command>`, also in the harness's own messages.
 This guide is the **operational** companion: how to run it against a live org,
 verify the output, and clean up afterward.
 
@@ -242,7 +243,7 @@ python skills/txn-data-harness/scripts/txn_harness.py step --target-org <sf-alia
 ```
 
 The step command uses the same step registry as full runs, so it preserves the
-hard barriers from `CONTRACTS.md`: quote before order, shipping before activate,
+hard barriers from `contracts.md`: quote before order, shipping before activate,
 poll BillingSchedules after activation, generate a Draft invoice before post, and
 link `Invoice.ReferenceEntityId` only after posting.
 
@@ -340,8 +341,8 @@ sf data query --target-org <sf-alias> -q "
 >
 > `Invoice.ReferenceEntityId` is **null on freshly generated** invoices and is set
 > by the tool only **after posting** (Draft rejects the write). The deterministic
-> back-link that always works is `InvoiceLine.BillingScheduleId` — see CONTRACTS.md
-> → *Invoice correlation*.
+> back-link that always works is `InvoiceLine.BillingScheduleId` — see
+> `contracts-sales-txn-quote.md` → *Invoice correlation*.
 
 ## Cleanup
 

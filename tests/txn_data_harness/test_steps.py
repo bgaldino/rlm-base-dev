@@ -87,7 +87,7 @@ def test_order_direct_step_places_and_writes_app_usage_assignment(
     """The order_direct step MUST follow ``place_order_transaction`` with a
     ``create_app_usage_assignment`` POST -- without that row, downstream
     activation is a silent no-op (no BillingSchedule, no Asset). See
-    docs/contracts-sales-txn-order.md §2a.
+    references/contracts-sales-txn-order.md §2a.
     """
     called: list[str] = []
 

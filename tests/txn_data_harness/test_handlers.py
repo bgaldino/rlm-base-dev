@@ -43,7 +43,7 @@ def test_sales_txn_quote_handler_registered() -> None:
 def test_sales_txn_order_handler_registered() -> None:
     """``sales_txn_order`` was registered in Phase 3 after the direct-Order
     PST contract was live-verified on R262 (see
-    docs/contracts-sales-txn-order.md)."""
+    references/contracts-sales-txn-order.md)."""
     handler = SCENARIO_HANDLERS["sales_txn_order"]
     assert isinstance(handler, SalesTxnOrderHandler)
     assert handler.kind == "sales_txn_order"

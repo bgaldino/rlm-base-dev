@@ -3,7 +3,7 @@
 A handler owns the parse/discover/resolve/run pipeline for one ``kind`` of
 scenario (today: ``sales_txn_quote``, ``sales_txn_order``, and
 ``invoice_ingestion``). The
-dispatcher in ``generate.py`` / ``cli.py`` looks up
+dispatcher in ``generate.py`` / ``txn_harness.py`` looks up
 ``SCENARIO_HANDLERS[merged["kind"]]`` after the defaults merge and delegates
 through this protocol so each lifecycle stays in its own module instead of
 spreading conditionals across the harness.

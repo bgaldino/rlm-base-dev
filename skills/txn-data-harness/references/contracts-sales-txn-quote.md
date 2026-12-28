@@ -515,7 +515,7 @@ tracked in [`open-probes.md`](open-probes.md) → *Billing & invoicing*.
 
 Bound to `unpackaged/post_utils/classes/RLM_UsageUploaderController.cls` (the
 canonical in-org TJ writer) and the v262 `TransactionJournal` /
-`ProductUsageResource` field docs under `docs/salesforce/262/dev-guide/`.
+`ProductUsageResource` field docs (their 264 pages: `docs/salesforce/264/dev-guide/`).
 **Live verification against a scratch org with the QB rating dataset loaded
 (`insert_qb_rating_data`) is required before merging behavioral changes here.**
 

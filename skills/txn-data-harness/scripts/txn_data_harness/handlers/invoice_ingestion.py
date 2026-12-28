@@ -305,7 +305,7 @@ class InvoiceIngestionHandler:
     Drives standalone-billing demos where a customer ships Draft or Posted
     invoices directly via the Composite Graph ingest API, bypassing the PST
     chain entirely. Implements the :class:`ScenarioHandler` protocol so the
-    dispatcher in ``generate.py`` / ``cli.py`` routes through it without
+    dispatcher in ``generate.py`` / ``txn_harness.py`` routes through it without
     branching on ``kind``.
     """
 

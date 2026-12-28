@@ -11,7 +11,9 @@ Quote (Place Sales Transaction) → Order → Activation (billing schedules, ass
 
 Everything here drives the
 [Transaction Data Harness](txn-data-harness.md) (`skills/txn-data-harness/`)
-and its read-only verifier (`cli verify`). Read the harness guide for
+and its read-only verifier (`cli verify`).
+`cli <command>` in this text is short for `python skills/txn-data-harness/scripts/txn_harness.py <command>`, also in the harness's own messages.
+Read the harness guide for
 prerequisites, flags and the full cleanup recipes; this page is the procedure.
 What the verifier checks, and the formulas, are in the `billing-operations`
 skill: [`verification.md`](../../skills/billing-operations/references/verification.md).
@@ -222,7 +224,7 @@ then `apply-rules` can place it.
 Details: [`contracts-billing-settlement.md` → Standalone credit memo](../../skills/txn-data-harness/references/contracts-billing-settlement.md#standalone-credit-memo).
 
 Negative invoice lines convert to credit when the invoice posts (the build's
-Billing Settings); `scenarios/invoice_ingestion/18-negative-line.yaml` makes one,
+Billing Settings); `assets/scenarios/invoice_ingestion/18-negative-line.yaml` in the skill makes one,
 and `verify --latest` checks it.
 
 ## Write off an invoice

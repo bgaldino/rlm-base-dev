@@ -191,7 +191,7 @@ python skills/txn-data-harness/scripts/txn_harness.py step --target-org "<assign
   --to-stage invoice_draft
 ```
 
-Do not add a `usage:` block or run `cli rate`. The stage runner passes the
+Do not add a `usage:` block or run the harness's `rate`. The stage runner passes the
 usage-upload checkpoint on its way to Draft; without a usage block it writes
 no usage. Inspect the manifest again and verify the invoice ID, Draft status,
 exact schedule-to-line match and tax using the checks above. If the draft step fails,
