@@ -58,12 +58,15 @@ is spread over the months: 2 buckets are 1, 1, 0.
 > **Do not close the dialog on the contract prices screen.** Doing so left a draft agreement with no products behind
 > [Measured: 2026-12-26, 264, ent-mfg harness build, once]. Delete it if that happens.
 
-> **If the first screen refuses the dates,** no agreement and no contract has been saved. A pricing contract starts on the
-> current day in UTC (GMT), or on the first start date of a quote line if that is earlier. The agreement must start on that
-> day or before it, and must not end before a quote line starts. A line without a start date counts as starting on the
-> current day. The rules are the same whichever price option you choose on the next screen, **None** included.
-> The screen offers your own current day as **Start Date**. It refuses that date if a quote line started earlier, for example
-> the day before, or if it is not yet that day in UTC. Enter the date that the message names.
+> **Ticking Create Pricing Contract changes Start Date** to the day the contract starts, and replaces a date you typed before.
+> That day is the current day in UTC (GMT), or the first start date of a quote line if that is earlier. UTC's day can be
+> your tomorrow, on an evening in America, or your yesterday, early on a morning in Asia. To start the agreement earlier,
+> type the date after you tick the box. Clearing the box brings back your own current day.
+
+> **If the first screen refuses the dates,** no agreement and no contract has been saved. With a pricing contract, the
+> agreement must start on the day the contract starts or before it, and must not end before a quote line starts. A line
+> without a start date counts as starting on the current day in UTC. The rules are the same whichever price option you
+> choose on the next screen, **None** included.
 
 **A quote can make one pricing contract.** A second time, the agreement is made and its contract is not; the screen says so.
 
