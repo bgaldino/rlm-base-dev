@@ -1714,7 +1714,7 @@ private class RLM_SetUpQuoteInvocableTest {
             RLM_SetUpQuoteInvocable.getRepeatBuyLines(JSON.serialize(ids));
             Assert.fail('an oversized selection must be refused');
         } catch (RLM_SetUpQuoteInvocable.RLM_SetUpQuoteException e) {
-            System.assertEquals('Select at most 50 quotes for repeat buy.', e.getMessage(), 'the limit is named');
+            System.assertEquals('Select at most ' + RLM_SetUpQuoteInvocable.MAX_REPEAT_BUY_QUOTES + ' quotes for repeat buy.', e.getMessage(), 'the limit is named');
         }
     }
 
