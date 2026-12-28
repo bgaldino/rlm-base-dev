@@ -323,6 +323,24 @@ private class RLM_SetUpQuoteInvocableTest {
     }
 
     @IsTest
+    static void testGetSetUpQuoteStatus_ReportsAnActiveRunOnTheQuote() {
+        Quote q = insertTestQuote('Status Active Run');
+        Map<String, Object> idle = (Map<String, Object>) JSON.deserializeUntyped(
+            RLM_SetUpQuoteInvocable.getSetUpQuoteStatus(q.Id, null));
+        System.assertEquals(false, idle.get('activeRun'), 'no run, so none is active');
+
+        RLM_SetUpQuoteRunStore.requireEditAccess(q.Id);
+        RLM_SetUpQuoteRunStore.createRun(q.Id, 'MANUAL', 0, '{}', null);
+        Map<String, Object> busy = (Map<String, Object>) JSON.deserializeUntyped(
+            RLM_SetUpQuoteInvocable.getSetUpQuoteStatus(q.Id, null));
+        System.assertEquals(true, busy.get('activeRun'), 'a Queued run on the quote is reported, for the builder to refuse before it removes any group');
+        System.assertEquals(
+            'Another run on this quote is still in progress. Wait for it to finish, then start again.',
+            RLM_SetUpQuoteRunStore.ACTIVE_RUN_MESSAGE,
+            'the builder repeats this message word for word');
+    }
+
+    @IsTest
     static void testGetSetUpQuoteStatus_FailureWindowStartAndNoCountsWithoutRows() {
         // Error logs and async trackers cannot be created in a test, so the window is checked
         // at its source: no window counts nothing, a window starts where the caller says.

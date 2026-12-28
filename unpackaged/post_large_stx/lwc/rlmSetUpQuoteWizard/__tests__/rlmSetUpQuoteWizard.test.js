@@ -1617,6 +1617,25 @@ describe("guards on the paths that send or delete", () => {
     });
   });
 
+  test("another run active on the quote: refused before any group is removed", async () => {
+    getSetUpQuoteStatus.mockResolvedValue(status(100, { activeRun: true }));
+    const wiz = withDelete({
+      largeDeal: true,
+      importMethod: "manual",
+      _existingGroupCounts: { other: 50 }
+    });
+    const runs = stubRuns(wiz);
+    await wiz.handleSubmit();
+    expect(wiz.result.success).toBe(false);
+    expect(wiz.result.errorMessage).toBe(
+      "Another run on this quote is still in progress. Wait for it to finish, then start again."
+    );
+    expect(deletes()).toHaveLength(0);
+    expect(runSetUpQuoteFromLWC).not.toHaveBeenCalled();
+    expect(startAsyncRun).not.toHaveBeenCalled();
+    expect(runs).not.toHaveBeenCalled();
+  });
+
   test("the builder closed during the read before a removal: no removal is sent", async () => {
     let wiz;
     getSetUpQuoteStatus.mockImplementation(async () => {

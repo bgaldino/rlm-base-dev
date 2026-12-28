@@ -299,6 +299,9 @@ public with sharing class RLM_SetUpQuoteInvocable {
                 'revenueErrorCount' => errorCount,
                 'pendingAsyncCount' => pendingAsyncCount,
                 'failedAsyncCount' => failedAsyncCount,
+                // Another Set Up Quote run on this quote is Queued or Waiting: the builder reads
+                // it before removing groups, so a refused run does not follow the removal.
+                'activeRun' => RLM_SetUpQuoteRunStore.hasActiveRun(qId),
                 'serverNowMs' => Datetime.now().getTime()
             });
         } catch (Exception e) {

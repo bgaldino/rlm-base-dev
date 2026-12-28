@@ -92,6 +92,9 @@ const QUOTE_LINE_LIMIT = 15000;
 const STANDARD_CSV_LINE_LIMIT = 500;
 const EXISTING_GROUPS_FILL_CSV_BATCH_MESSAGE =
   "Existing-group additions fill the certified CSV batch. Reduce those additions before importing the CSV.";
+// Word for word the run store's refusal of a second run on a quote.
+const ACTIVE_RUN_MESSAGE =
+  "Another run on this quote is still in progress. Wait for it to finish, then start again.";
 // The most batches one background run takes.
 const ASYNC_RUN_MAX_BATCHES = 50;
 const CSV_BATCH_COUNT_MESSAGE =
@@ -5280,6 +5283,16 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
    */
   async refusalBeforeGroupDelete(payload, deletedLines) {
     const status = await this.readSetUpQuoteStatus(payload.quoteId);
+    // The run store refuses a second run only after the groups are removed, so
+    // an active run on the quote is refused here, before anything is removed.
+    // The moments between this read and the removal are not closed.
+    if (status.activeRun === true) {
+      return {
+        quoteId: payload.quoteId,
+        success: false,
+        errorMessage: ACTIVE_RUN_MESSAGE,
+      };
+    }
     // The run starts from the quote as the removal leaves it.
     const current = Math.max(
       0,
