@@ -2,4 +2,4 @@
 # Create it with: cci task run validate_setup -o auto_fix_ui true
 # Each Playwright version works with one browser build; keep the pin equal to
 # scripts/doc_snapshot/requirements.txt so that both use the same download.
-playwright==1.66.0
+playwright==1.66.1
