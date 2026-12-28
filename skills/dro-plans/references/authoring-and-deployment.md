@@ -22,6 +22,16 @@ sf data query --target-org "$SF_ORG" --query "SELECT Id, Name, FulfillmentStepDe
 cci task run manage_fulfillment_scope_cnfg --org "$CCI_ORG" -o operation list
 ```
 
+For an admin user, a describe that answers *The requested resource does not exist* means the
+orchestrator's objects are not on the org, and its main switch being on does not put them
+there. Two scratch orgs with the base feature and that switch on had none of
+`FulfillmentStepDefinition`, `FulfillmentPlan`, `FulfillmentStep`, `FulfillmentWorkspace` and
+`FulfillmentStepDefinitionGroup`; one of the two also had the scratch feature
+`ActionableEventOrchestration` and six of the orchestrator's seven switches on (all but bulk
+deque). An org this repository built has all five
+[Measured: 2026-12-28, 264, two Developer scratch orgs and one Enterprise scratch org, as an admin user].
+[Open: what brings the objects, on a scratch org and on a customer's org]
+
 Describe every object/field the change uses, not just those examples. Confirm
 API version and whether the org is fresh or upgraded. Inspect DRO settings in
 Setup or their supported metadata surface: enabled DRO, fulfillment user,

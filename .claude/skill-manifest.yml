@@ -96,6 +96,7 @@ foundations:
       path: skills/dro-plans/SKILL.md
       min_door: "knowledge"
       full_doors: "build"
+      org_needs: "dro-objects"
       purpose: "Author, load CSV/SFDMU, and maintain DRO order fulfillment configuration and handle affected in-flight plans"
       consumed_by_pmos: []
       sub_skills:
@@ -105,6 +106,7 @@ foundations:
         - skills/dro-plans/references/updates-and-runtime.md
         - skills/dro-plans/references/examples-and-grounding.md
         - skills/dro-plans/references/fulfillment-operations.md
+        - skills/dro-plans/references/org-needs.md
       related_skills:
         - billing-setup
         - cci-orchestration
