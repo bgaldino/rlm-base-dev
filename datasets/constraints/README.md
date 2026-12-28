@@ -59,6 +59,8 @@ metadata, permissions, and context setup. The `constraints_data` flag, which nee
 controls Robot settings, validation, import, and activation; model operations also
 require `qb` (QuantumBitBundle, Server2) or `mfg` (RLM_MFG_GeneratorSet, RLM_MFG_Fuel_Cell). The
 transaction-processing seed runs after the metadata, whose settings add its rule engine field.
+With `constraints_data` on and `constraints` off, the flag check stops the build
+([details](../../docs/guides/constraints-setup.md#constraints_data-needs-constraints)).
 
 Load the catalog and its product relationships before importing the model maps: `qb-pcm`
 for qb's models, `mfg-pcm` for the manufacturing ones. A build loads both at step 8 of

@@ -143,7 +143,7 @@ project:
     # ── Configurators & Tooling ────────────────────────────────────────────────
     docgen: true              # Document Generation
     constraints: true         # Constraint Builder
-    constraints_data: true    # Constraint Builder sample data
+    constraints_data: true    # Constraint Builder sample data; needs constraints
     breconfig: false          # Business Rules Engine configuration
     utils: true               # Optional demo and admin tools (post_utils): account reset, usage upload and tables, decision table, expression set and search index tools, quick quote, renewal actions, quote-to-opportunity sync
     guidedselling: true      # Guided Selling

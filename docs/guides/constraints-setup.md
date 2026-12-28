@@ -57,11 +57,21 @@ The manufacturing models do not need the manufacturing core (`mfg_core`, step 30
 | `qb` | `true` | QuantumBit dataset family gate (steps 6-10) |
 | `mfg` | `false` | Manufacturing dataset family gate (steps 11-15) |
 
-Constraint data loads by default (`constraints_data` is `true` in `project.custom` in `cumulusci.yml`; the CML imports also need `qb` or `mfg`). Set `constraints_data: false` to skip it; `constraints` separately gates the constraint metadata and setup. The flag check stops a build with `constraints_data` on and `constraints` off: step 2 could not set the rule engine of its records. To run constraint setup on its own (metadata and data, each under its own flag), run:
+Constraint data loads by default (`constraints_data` is `true` in `project.custom` in `cumulusci.yml`; the CML imports also need `qb` or `mfg`). Set `constraints_data: false` to skip it; `constraints` separately gates the constraint metadata and setup. To run constraint setup on its own, run:
 
 ```bash
 cci flow run prepare_constraints --org <cci_alias>
 ```
+
+### `constraints_data` needs `constraints`
+
+Both are on by default, so to build without constraints turn off both. With only `constraints` off, the
+flag check stops the build at its start (rule `constraints-data-needs-constraints`): step 1 is skipped, so
+nothing turns on the setting that gives the transaction processing types their rule engine field.
+
+Do not use `flag_rules_allow` for this rule on a new org. The build then runs until this flow (step 24 of
+`prepare_rlm_org`) and stops at step 2, whose load reports the missing `RuleEngine` field. It gets past
+step 2 only on an org where the setting is already on, such as one built earlier with `constraints` on.
 
 ## Constraint Model Data Plans
 
