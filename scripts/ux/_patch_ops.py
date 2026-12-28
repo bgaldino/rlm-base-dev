@@ -166,7 +166,7 @@ def _reverse_remove_action(root, patch, template_root, logger) -> str:
     if template_root is None:
         return FAILED
     t_list, vlist = _remove_action_lists(template_root, root, action)
-    if t_list is None and action in _all_values(root, "actionNames"):
+    if t_list is None:  # the page did not have it, so the patch took nothing off
         return ABSENT
     if vlist is None:
         logger.error(f"the org's page has no list, or more than one, that can be the one the entry takes {action} off")
@@ -1074,28 +1074,65 @@ def patch_values(patch: Patch) -> Set[str]:
     return {value for el in _patch_fragment(patch) for value, *_ in listed(el)}
 
 
-def names_on(root: ET.Element) -> Set[str]:
-    """The items, regions, buttons and columns of a page, by name."""
-    return {name for name, _ in page_items(root)} | {value for value, *_ in listed(root)} | regions_of(root).held
+def _names_on(root: ET.Element) -> Set[str]:
+    """The items and the regions of a page, by name."""
+    return {name for name, _ in page_items(root)} | regions_of(root).held
 
 
-def not_there(patch: Patch, root: ET.Element) -> bool:
-    """The page has no item or region of the patch, by name; for a patch that adds none, this cannot tell. A
-    patch that removes a button has nothing on the page."""
-    names = {name for name, _ in patch_items(patch)} | _patch_regions(patch)
-    return patch.get("type") == "remove_action" or bool(names) and names.isdisjoint(names_on(root))
+def _lists_on(root: ET.Element) -> Dict[Tuple[Optional[str], Optional[str]], Set[str]]:
+    """The buttons and columns of each list on the page, by its component and property."""
+    lists: Dict[Tuple[Optional[str], Optional[str]], Set[str]] = {}
+    for value, prop, ci in listed(root):
+        lists.setdefault((child_text(ci, "identifier"), prop), set()).add(value)
+    return lists
 
 
-def patch_content(patch: Optional[Patch]) -> Set[str]:
-    """What a patch adds, by name, or in words where it has none, such as a rule."""
-    if patch is None:
+def _put_into_lists(patch: Optional[Patch]) -> Set[str]:
+    """The buttons and columns that a patch adds to a list of the page, not those of its own components."""
+    if patch is None or patch.get("type") == "add_component_property":
         return set()
-    if patch.get("type") == "add_component_property":  # the values are the org's to change
-        return {f"the property {patch['property']}"}
-    fragment = _patch_fragment(patch)
-    return {name for name, _ in patch_items(patch)} | patch_values(patch) | _patch_regions(patch) | {
-        item_value(el) or "" for el in fragment if local_tag(el) == "valueListItems"} | {
-        f"its {local_tag(el)}" for el in fragment if local_tag(el) not in _NAMED}
+    if patch.get("type") == "insert_after_xml":
+        return {item_value(el) for el in _patch_fragment(patch) if local_tag(el) == "valueListItems"} - {"", None}
+    return patch_values(patch)
+
+
+def arrived(patch: Patch, was: ET.Element, org_root: ET.Element) -> bool:
+    """The org's page has something of what the patch adds or removes that the page before the edit (``was``) did
+    not have. Always so for a rule or a property, which have no name of their own: their reversal looks."""
+    names = {name for name, _ in patch_items(patch)} | _patch_regions(patch)
+    values = {patch.get("action")} if patch.get("type") == "remove_action" else _put_into_lists(patch)
+    had = _lists_on(was)
+    return not (names or values) or bool(names & (_names_on(org_root) - _names_on(was))) or any(
+        values & (now - had.get(where, set())) for where, now in _lists_on(org_root).items())
+
+
+def renamed(patch: Patch, was: ET.Element, org_root: ET.Element) -> bool:
+    """The org has a new item that can be the patch's under another name: of the same component, or showing the
+    same region. The standard parts of a page, such as a tab or a rich text, are alike on every page."""
+    kinds = {kind for _, kind in patch_items(patch) if kind and not (kind[1] or "").startswith("flexipage:")}
+    before, now = regions_of(was), regions_of(org_root)
+    return _new_of_kinds(org_root, was, kinds) or any(
+        now.shown_by.get(region, set()) - before.shown_by.get(region, set())
+        for region in now.held & set(regions_of(patches=[patch]).shown_by))
+
+
+def dropped(patch: Patch, new: Optional[Patch], was: ET.Element, org_root: ET.Element) -> List[str]:
+    """What the patch adds and ``new``, made from it for the org's page, does not: by name, or in words for a rule
+    or a property. Without what the org has anyway, or has removed from the page before the edit (``was``)."""
+    names, kept = (set() if p is None else {name for name, _ in patch_items(p)} | _patch_regions(p) for p in (patch, new))
+    gone = names - kept - _names_on(org_root) - _names_on(was)
+    values = _put_into_lists(patch)
+    now, had = _lists_on(org_root), _lists_on(was)
+    if patch["type"] == "add_sales_txn_line_editor_field":
+        its_lists = {_line_editor_target(patch)}
+    else:  # the list that has the button it goes after, or one that got a button of its own
+        beside = {patch.get("after"), *re.findall("<value>([^<]*)</value>", patch.get("anchor") or "")}
+        its_lists = {where for where, there in now.items() if there & beside or values & (there - had.get(where, set()))}
+    gone |= values - _put_into_lists(new) - {v for where in its_lists for v in now.get(where, set()) | had.get(where, set())}
+    if patch["type"] == "add_component_property" and new is None and _component_property(_component(was, patch), patch) is None:
+        gone.add(f"the property {patch['property']}")
+    words, kept = ({f"its {local_tag(el)}" for el in _patch_fragment(p or {}) if local_tag(el) not in _NAMED} for p in (patch, new))
+    return sorted(gone | (words - kept))
 
 
 def own_values(patch: Patch) -> Set[str]:
@@ -1499,7 +1536,10 @@ def apply_patch(root: ET.Element, patch: Patch, logger) -> None:
         if key in ("action", "field", "fields") and any(
                 isinstance(v, str) and not v.strip() for v in (value if isinstance(value, list) else [value])):
             raise UxError(f"'{key}' has an empty name: {patch}")
-    op.apply(root, patch, logger)
+    try:
+        op.apply(root, patch, logger)
+    except ET.ParseError as error:
+        raise UxError(f"the xml of the entry is not well formed ({error}): {patch}") from error
 
 
 def reverse_patch(root: ET.Element, patch: Patch, template_root: Optional[ET.Element], logger) -> str:

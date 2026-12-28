@@ -1221,23 +1221,23 @@ def test_insert_after_xml_renamed_region_fails_reverse():
     patch = {"type": "insert_after_xml", "anchor": "<name>main</name>", "xml": region("feature")}
     template = ET.fromstring(f'<FlexiPage xmlns="{NS}"><name>main</name></FlexiPage>')
     org = ET.fromstring(f'<FlexiPage xmlns="{NS}"><name>main</name>{region("feature")}</FlexiPage>')
-    assert reverse_patch(org, patch, template, None) == REMOVED
+    assert reverse_patch(org, patch, template, logging.getLogger("x")) == REMOVED
     renamed = ET.fromstring(f'<FlexiPage xmlns="{NS}"><name>main</name>{region("renamed")}</FlexiPage>')
-    assert reverse_patch(renamed, patch, template, None) == FAILED
+    assert reverse_patch(renamed, patch, template, logging.getLogger("x")) == FAILED
     both = ET.fromstring(f'<FlexiPage xmlns="{NS}"><name>main</name>{region("renamed", "c_y")}</FlexiPage>')
-    assert reverse_patch(both, patch, template, None) == FAILED  # region and identifier renamed
+    assert reverse_patch(both, patch, template, logging.getLogger("x")) == FAILED  # region and identifier renamed
     empty = '<flexiPageRegions><name>{}</name><type>Facet</type></flexiPageRegions>'
     patch = {"type": "insert_after_xml", "anchor": "<name>main</name>", "xml": empty.format("f1")}
     org = ET.fromstring(f'<FlexiPage xmlns="{NS}"><name>main</name>{empty.format("f2")}</FlexiPage>')
-    assert reverse_patch(org, patch, template, None) == FAILED  # empty region renamed
-    assert reverse_patch(copy.deepcopy(template), patch, template, None) == ABSENT
+    assert reverse_patch(org, patch, template, logging.getLogger("x")) == FAILED  # empty region renamed
+    assert reverse_patch(copy.deepcopy(template), patch, template, logging.getLogger("x")) == ABSENT
 
     item = '<itemInstances><fieldInstance><fieldItem>Record.F</fieldItem><identifier>{}</identifier></fieldInstance></itemInstances>'
     patch = {"type": "insert_after_xml", "anchor": "<name>main</name>", "xml": item.format("f_old")}
     host = '<FlexiPage xmlns="{}"><flexiPageRegions>{}<name>main</name></flexiPageRegions></FlexiPage>'
     template = ET.fromstring(host.format(NS, ""))
-    assert reverse_patch(ET.fromstring(host.format(NS, item.format("f_old"))), patch, template, None) == REMOVED
-    assert reverse_patch(ET.fromstring(host.format(NS, item.format("f_new"))), patch, template, None) == FAILED
+    assert reverse_patch(ET.fromstring(host.format(NS, item.format("f_old"))), patch, template, logging.getLogger("x")) == REMOVED
+    assert reverse_patch(ET.fromstring(host.format(NS, item.format("f_new"))), patch, template, logging.getLogger("x")) == FAILED
 
 
 if __name__ == "__main__":
@@ -4060,6 +4060,113 @@ def test_what_an_unplaced_entry_adds_does_not_go_into_the_template(tmp_path, ent
     one = _OnePage(tmp_path, QUOTE_PAGE, prepare=_with_entry(entry))
     with pytest.raises(UxError, match=reason):
         one.write_back(edit, stops=False)
+
+
+FEATURE_ITEM = NEW_ITEM.replace("flexipage:richText", "c:rlmFeature")
+
+
+@pytest.mark.parametrize("entry", [
+    {**UNPLACED["component"], "component": "c:rlmFeature"}, {**UNPLACED["item"], "xml": FEATURE_ITEM},
+], ids=["component", "item"])
+def test_a_features_component_put_on_the_page_by_hand_does_not_go_into_the_template(tmp_path, entry):
+    """Lightning App Builder gives it an identifier of its own."""
+    one = _OnePage(tmp_path, QUOTE_PAGE, prepare=_with_entry(entry))
+    with pytest.raises(UxError, match="utils: .*a new item that can be the one it adds"):
+        one.write_back(lambda page: _place(page, _new_component("c_rlmFeature", "c:rlmFeature"), "Record.Name"), stops=False)
+
+
+def test_a_tab_added_by_hand_for_the_region_of_an_unplaced_tab_stops(tmp_path):
+    one = _OnePage(tmp_path, ASSET_PAGE, prepare=_with_entry(
+        {**UNPLACED["component"], "component": "flexipage:tab", "properties": {"body": "detailTabContent"}}, page=ASSET_PAGE))
+    assert any(r.findtext(_tag("name")) == "detailTabContent" for r in one.org.iter(_tag("flexiPageRegions")))
+    tab = _new_component("org_tab", "flexipage:tab", "<componentInstanceProperties><name>body</name><value>detailTabContent"
+                         "</value></componentInstanceProperties>")
+    with pytest.raises(UxError, match="utils: .*a new item that can be the one it adds"):
+        one.write_back(lambda page: page.find(_tag("flexiPageRegions")).insert(0, tab), stops=False)
+
+
+def _add_columns(*columns):
+    from scripts.ux._flags import SALES_TXN_LINE_EDITOR_IDENTIFIER
+
+    return lambda page: _list_of(page, SALES_TXN_LINE_EDITOR_IDENTIFIER, "displayFields").extend(
+        _xml_items("".join(f"<valueListItems><value>{c}</value></valueListItems>" for c in columns)))
+
+
+LINE_COLUMNS = {"type": "add_sales_txn_line_editor_field", "after": "Gone", "fields": ["New1__c", "QuoteLineItem.BillingFrequency"]}
+
+
+@pytest.mark.parametrize("entry, edit, lost", [
+    ({"type": "insert_action", "after": "Back1", "actions": ["New"]}, lambda page: _add_value(page, "Back1"), "New"),
+    (LINE_COLUMNS, _add_columns("New1__c"), "QuoteLineItem.BillingFrequency"),
+    ({**LINE_COLUMNS, "after": "Back__c"}, _add_columns("Back__c"), "New1__c, QuoteLineItem.BillingFrequency"),
+], ids=["button of the related lists", "column of the side panel", "both columns"])
+def test_an_unplaced_button_or_column_that_another_list_has_is_not_lost(tmp_path, entry, edit, lost):
+    one = _OnePage(tmp_path, QUOTE_PAGE, prepare=_with_entry(entry))
+    assert len([v for v in one.org.iter(_tag("value")) if v.text == lost.split(", ")[-1]]) > 0
+    with pytest.raises(UxError, match=f"so the org did not remove {lost}\\."):
+        one.write_back(edit, stops=False)
+
+
+PATH = "runtime_sales_pathassistant_pathAssistant"
+
+
+def _path_item(extra=""):
+    return ("<itemInstances><componentInstance><componentName>runtime_sales_pathassistant:pathAssistant</componentName>"
+            f"<identifier>{PATH}</identifier></componentInstance></itemInstances>{extra}")
+
+
+@pytest.mark.parametrize("entry", [
+    {**UNPLACED["item"], "xml": _path_item()},
+    {"type": "insert_after_xml", "anchor": "<!--gone-->", "xml": "<valueListItems><value>New</value></valueListItems>"},
+    {"type": "remove_action", "action": "Gone", "ignore_missing": True},
+], ids=["item of the template", "button of the related lists", "optional removal"])
+def test_an_unedited_page_changes_nothing_whatever_an_unplaced_entry_names(tmp_path, entry):
+    one = _OnePage(tmp_path, QUOTE_PAGE, prepare=_with_entry(entry))
+    before = _snapshot(one.root)
+    assert one.write_back(lambda page: None)
+    assert _snapshot(one.root) == before
+
+
+def test_an_unplaced_entry_does_not_take_an_item_from_the_template(tmp_path):
+    one = _OnePage(tmp_path, QUOTE_PAGE, prepare=_with_entry({**UNPLACED["item"], "xml": _path_item(NEW_ITEM)}))
+    with pytest.raises(UxError, match=f"the page had {PATH} without this entry"):
+        one.write_back(lambda page: _place(page, _new_component("new_item"), "Record.Name"), stops=False)
+
+
+def test_what_the_org_did_remove_is_not_called_lost(tmp_path):
+    """The template had Edit, and the property. The entries name them too, and one was not placed."""
+    def prepare(flexipages):
+        _with_entry(UNPLACED["button, one there"])(flexipages)
+        _with_entry({"type": "add_component_property", "component_identifier": "runtime_rca_salesTxnLineTable",
+                     "property": "groupRampFields", "values": ["x"]})(flexipages)
+    one = _OnePage(tmp_path, QUOTE_PAGE, prepare=prepare)
+
+    def edit(page):
+        _add_value(page, "New1")
+        buttons = _list_of(page, "force_highlightsPanel", "actionNames")
+        buttons.remove(next(b for b in buttons if b.findtext(_tag("value")) == "Edit"))
+        table = _instance(page, "runtime_rca_salesTxnLineTable")
+        table.remove(next(p for p in table if p.findtext(_tag("name")) == "groupRampFields"))
+    assert one.write_back(edit)
+    assert one.comes_back()
+    assert _last_entry(one)["actions"] == ["New1"]
+
+
+def test_entries_that_clash_only_in_another_build_do_not_stop_this_one(tmp_path):
+    field = {"name": "F1__c", "uiBehavior": "readonly"}
+
+    def prepare(flexipages):
+        for feature, name in (("approvals", field), ("personas", "F1__c"), ("personas", field), ("personas", "F2__c")):
+            _with_entry({"type": "add_facet_field", "after": "Name", "fields": [name]}, feature)(flexipages)
+    one = _OnePage(tmp_path, QUOTE_PAGE, prepare=prepare)
+    before = _snapshot(one.root)
+    assert one.write_back(lambda page: None)
+    assert _snapshot(one.root) == before
+
+
+def test_xml_that_is_not_well_formed_is_named(tmp_path):
+    with pytest.raises(UxError, match="utils/RLM_Quote_Record_Page.yml: the xml of the entry is not well formed"):
+        _OnePage(tmp_path, QUOTE_PAGE, prepare=_with_entry({**UNPLACED["item"], "xml": "<itemInstances>"}))
 
 
 def test_an_unplaced_entry_with_the_old_setting_stops_by_name(tmp_path):

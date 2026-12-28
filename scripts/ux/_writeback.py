@@ -45,19 +45,19 @@ from scripts.ux._patch_ops import (
     PagePair,
     Regions,
     apply_patch,
+    arrived,
     describe_patch,
+    dropped,
     foreign_neighbor,
     listed,
-    names_on,
-    not_there,
     own_values,
     page_items,
-    patch_content,
     patch_items,
     patch_values,
     placed_patch,
     put_into_patch,
     refresh_patch,
+    renamed,
     regions_of,
     reverse_patch,
 )
@@ -253,9 +253,17 @@ def _writeback_page(
     for entry, before, missed in zip(reversed(entries), reversed(was), reversed(unplaced)):
         org_with.insert(0, copy.deepcopy(root))
         notes = _Notes()
-        result = reverse_patch(root, entry.patch, before, notes)
-        if result == FAILED and missed and not_there(entry.patch, org_root):
-            result = ABSENT  # never on the page, so what looks like it is not a renamed one
+        added_twice = patch_items(entry.patch) & page_items(before) if entry.patch.get("type") == "insert_after_xml" else set()
+        if missed and added_twice and arrived(entry.patch, before, org_root):
+            result = FAILED
+            notes.error(f"the page had {', '.join(sorted(name for name, _ in added_twice))} without this entry, which would add it again")
+        elif not missed or arrived(entry.patch, before, org_root):
+            result = reverse_patch(root, entry.patch, before, notes)
+        elif renamed(entry.patch, before, org_root):
+            result = FAILED
+            notes.error(f"assembly could not apply it ({missed}), and the org has a new item that can be the one it adds")
+        else:
+            result = ABSENT  # what the page has of it was there before
         if result == REMOVED:
             reversed_count += 1
             logger.info(f"    reversed {entry.patch.get('type')} from {entry.feature}")
@@ -343,14 +351,17 @@ def _refresh_entries(
         always_there = copy.deepcopy(base_root)  # the page as every build with this feature has it
         for e, new in zip(entries, refreshed):
             if new and needs[e.feature] <= needs[entry.feature]:
-                apply_patch(always_there, new, _Notes())
+                try:
+                    apply_patch(always_there, new, _Notes())
+                except UxError:  # its settings clash in a build with these alone, which says so
+                    pass
         page = PagePair(base_root, org_with[n], frozenset(name for name, _ in page_items(always_there)), was[n])
         new = refresh_patch(copy.deepcopy(entry.patch), page)
-        dropped = sorted(patch_content(entry.patch) - patch_content(new) - names_on(org_root)) if unplaced[n] else []
-        if dropped:
+        lost = dropped(entry.patch, new, was[n], org_root) if unplaced[n] else []
+        if lost:
             return refreshed, [
                 f"{entry} was not on the page before the edit, since assembly could not apply it ({unplaced[n]}), so the org "
-                f"did not remove {', '.join(dropped)}. Correct the entry, or delete it, and run the write-back again"]
+                f"did not remove {', '.join(lost)}. Correct the entry, or delete it, and run the write-back again"]
         try:
             with_it, said = _with_patch(state, new)
         except UxError as error:  # the org has a setting that a patch cannot hold

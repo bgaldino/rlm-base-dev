@@ -676,7 +676,8 @@ patch and the item. The usual causes:
 - the page has two regions of one name, and a patch adds one of them
 - an entry that assembly could not place fits again, because the org has the neighbor it names, or the
   org has only a part of what it adds. The next build would show what this org does not: correct the
-  entry, or delete it
+  entry, or delete it. The same when the org has a new component of the kind that the entry adds, under
+  another identifier: it can be the entry's own, added by hand
 
 For example, the Incentives tab of the Quote page (`mfg_rebates`) names the Approvals tab before
 it. Dragging either one, putting another tab between them, or giving one a new title is written
