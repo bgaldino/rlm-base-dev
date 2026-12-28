@@ -42,7 +42,7 @@ Without the custom server, `export RLM_MCP_CUSTOM_SERVER=0` (before or after the
 `env` does not pin the server list) and skip the login and the proxy:
 `write_connector_config.py <sf-alias>` writes a direct HTTP entry and the client logs in.
 
-Env vars: `RLM_MCP_ORG`, `RLM_MCP_ECA`, `RLM_MCP_PROFILES`, `RLM_MCP_STATE`,
+Env vars: `RLM_MCP_ECA`, `RLM_MCP_PROFILES`, `RLM_MCP_STATE`,
 `RLM_MCP_AUTH_DIR`, `RLM_MCP_CUSTOM_SERVER`; `env` also exports `SF_INSTANCE`, `SF_CID`
 and `SF_USER_ID`. Relative `RLM_MCP_PROFILES`, `RLM_MCP_STATE` and `RLM_MCP_AUTH_DIR`
 paths resolve against the repo root. `write_connector_config.py` replaces only the

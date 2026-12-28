@@ -190,7 +190,7 @@ cci flow run prepare_mcp --org <cci-alias>
 sf org assign permset --name RLM_McpSalesTransactions --on-behalf-of <username> --target-org <sf_alias_or_username>
 
 # Client side, from this repo:
-eval "$(python3 scripts/mcp/mcp_org.py env <sf-alias>)"   # RLM_MCP_ORG / RLM_MCP_ECA / ...
+eval "$(python3 scripts/mcp/mcp_org.py env <sf-alias>)"   # reads RLM_MCP_ECA / ...
 python3 scripts/mcp/mcp_auth.py login
 python3 scripts/mcp/mcp_multiplex_proxy.py --prime
 ```

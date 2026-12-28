@@ -309,6 +309,14 @@ UNNAMED = {
     "an org that may be several or none": 'p.add_argument("orgs", nargs="*")\n',
     "a constant behind an or": 'ORG = "my-org"\norg = args.org or ORG\n',
     "a fixed alias behind an or": OPTION.format("") + 'org = p.parse_args().target_org or "my-org"\n',
+    "a variable of the environment, through a constant": 'import os\nNAME = "TOY_ORG"\norg = None or os.environ.get(NAME)\n',
+    "a variable of the environment, by index": 'import os\norg = os.environ["SF_TARGET_ORG"]\n',
+    "a variable of the environment, by getenv": 'import os\norg = os.getenv("TOY_ORG_ALIAS")\n',
+    "the sf CLI's own variable": 'import os\norg = os.environ["SFDX_DEFAULTUSERNAME"]\n',
+    "the variables of the sf CLI's dev hub": 'import os\nhub = os.environ["SF_TARGET_DEV_HUB"]\n',
+    "its older name": 'import os\nhub = os.environ["SFDX_DEFAULTDEVHUBUSERNAME"]\n',
+    "a variable of the environment, through an annotated constant": 'import os\nNAME: str = "TOY_ORG"\norg = os.environ[NAME]\n',
+    "a variable of the environment, by pop": 'import os\norg = os.environ.pop("TOY_ORG", None)\n',
     "sf without an org": 'import subprocess\nsubprocess.run(["sf", "data", "query", "--query", "SELECT Id FROM User", "--json"])\n',
     "sf org list metadata without an org": 'cmd = ["sf", "org", "list", "metadata", "-m", "Flow"]\n',
     "sf without an org in an attribute, next to a list that grows": 'self.cmd = ["sf", "data", "query"]\nself.rows.append(1)\n',
@@ -354,6 +362,7 @@ NAMED = {
     "sf with a dev hub": 'cmd = ["sf", "org", "create", "scratch", "--target-dev-hub", hub]\n',
     "sf commands that act on no org": 'a = ["sf", "--version"]\nb = ["sf", "org", "list", "--json"]\nd = ["sf", "org", "list"]\ne = ["sf", "org", "list", "auth"]\nc = ["sf", "project", "convert", "source"]\n',
     "sf with words that the lint cannot see": 'cmd = ["sf", "data", "query", *more]\n',
+    "another variable of the environment": 'import os\nx = os.environ.get("TOY_MODE")\nos.environ["TOY_ORG"] = "x"\n',
 }
 
 
@@ -382,7 +391,7 @@ def stand_in(answer):
         fake.write_text(f"#!/bin/sh\necho \"$@\" >> '{noted}'\n{answer}\n", encoding="utf-8")
         fake.chmod(0o755)
         env = {"PATH": str(fake.parent), "HOME": tmp, "PYTHONDONTWRITEBYTECODE": "1", "SF_TARGET_ORG": "stale",
-               "RLM_MCP_PROFILES": f"{tmp}/profiles.json"}
+               "RLM_MCP_ORG": "stale", "RLM_MCP_PROFILES": f"{tmp}/profiles.json"}
 
         def start(script, *args, shell=sys.executable, **more):
             noted.unlink(missing_ok=True)
@@ -434,6 +443,30 @@ case "$2" in list) echo '{json.dumps(listed)}';; esac
     with stand_in("""case "$1" in org) echo '{"result": {"username": "u@toy.test"}}';; *) echo Id; echo 0051;; esac""") as (_, start, calls):
         start("sync_appmenu_from_user.py", "--target-org", "named")
         check("sync_appmenu_from_user.py names the org in every call", len(calls()) > 2 and all("--target-org named" in c for c in calls()), str(calls()))
+
+
+def test_the_mcp_org_is_an_argument():
+    for command in ("show", "env", "json", "refresh"):
+        org_is_named("mcp/mcp_org.py", None, "org: named", [command])
+    org = {"instanceUrl": "https://toy.my.salesforce.com", "id": "00D1", "username": "u@toy.test", "apiVersion": "68.0"}
+    answer = f"""case "$*" in *"--target-org named"*) echo '{json.dumps({"status": 0, "result": org})}';; *) exit 1;; esac"""
+    with stand_in(answer) as (tmp, start, calls):
+        (tmp / "profiles.json").write_text(json.dumps({"named": {
+            "instance": org["instanceUrl"], "org_id": org["id"], "username": org["username"], "user_id": "0051",
+            "consumer_key": "toykey", "eca": "RLM_McpClient"}}), encoding="utf-8")
+        done = start("mcp/mcp_org.py", "env", "named")
+        lines = done.stdout.splitlines()
+        check("mcp_org.py env: standard output holds only lines for the shell, and they are for the named org",
+              f"export SF_INSTANCE='{org['instanceUrl']}'" in lines and all(l.split()[0] in ("export", "unset") for l in lines),
+              done.stdout + done.stderr)
+        check("mcp_org.py json: standard output is JSON", json.loads(start("mcp/mcp_org.py", "json", "named").stdout)["alias"] == "named")
+        done = start("mcp/write_connector_config.py", " ", str(tmp))
+        check("write_connector_config.py with a blank org: stops with a line, no call to sf", "name the org" in done.stderr and done.returncode and not calls(), f"{done.returncode} {done.stderr}")
+        done = start("mcp/write_connector_config.py", "named", str(tmp))
+        entry = json.loads((tmp / ".mcp.json").read_text(encoding="utf-8"))["mcpServers"]["revenue-cloud"]
+        check("write_connector_config.py: the org given as an argument reaches sf and the client's configuration",
+              calls() and all("--target-org named" in call for call in calls()) and entry["env"]["SF_INSTANCE"] == org["instanceUrl"]
+              and entry["args"][0].endswith("mcp_multiplex_proxy.py"), done.stdout + done.stderr)
 
 
 def test_no_rule_can_be_switched_off():
@@ -1081,6 +1114,6 @@ def test_every_script_in_skills_is_run():
 
 
 if __name__ == "__main__":
-    harness = Harness("script contract", expected=505)
+    harness = Harness("script contract", expected=548)
     check = harness.check
     sys.exit(harness.run_groups(globals()))

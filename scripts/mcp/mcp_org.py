@@ -1,11 +1,8 @@
 #!/usr/bin/env python3
-"""mcp_org.py — resolve a target org for the MCP client tooling from ONE env var.
+"""mcp_org.py — resolve a target org for the MCP client tooling from its sf CLI alias.
 
-    RLM_MCP_ORG=<sf-cli alias>
-
-Deliberately NOT `SF_ORG`: the `SF_*` namespace belongs to the Salesforce CLI
-(`SF_TARGET_ORG`, `SF_ORG_API_VERSION`, `SF_ORG_INSTANCE_URL`, …) where a collision could
-silently retarget the CLI itself.
+The alias is given on every run. No environment variable stands in for it: one set earlier
+in the shell would pick the org without a word.
 
 WHAT IT RESOLVES (and why no secret is needed)
     instance URL  <- `sf org display --target-org <alias>`  (authoritative, always current)
@@ -22,13 +19,12 @@ Emits `SF_INSTANCE` / `SF_CID` / `SF_USER_ID` for mcp_multiplex_proxy.py and mcp
 which read them — this is a resolver in front of them.
 
 USAGE
-    python3 mcp_org.py env  [alias]     # shell exports:  eval "$(mcp_org.py env <sf-alias>)"
+    python3 mcp_org.py env  <alias>     # shell exports:  eval "$(mcp_org.py env <sf-alias>)"
                                          # (never prints a consumer secret; needs `jq` if the
                                          #  secret lives only in the profile file)
-    python3 mcp_org.py show [alias]     # human-readable, key fingerprinted not printed
-    python3 mcp_org.py json [alias]     # machine-readable
+    python3 mcp_org.py show <alias>     # human-readable, key fingerprinted not printed
+    python3 mcp_org.py json <alias>     # machine-readable
     python3 mcp_org.py list             # every alias with a cached profile
-Alias precedence: argv[2] > $RLM_MCP_ORG.
 """
 import contextlib, hashlib, json, os, re, shlex, subprocess, sys, tempfile, urllib.parse, zipfile
 
@@ -47,7 +43,6 @@ except ImportError:
 # a user who needs the log can still export SF_DISABLE_LOG_FILE=false to override.
 os.environ.setdefault("SF_DISABLE_LOG_FILE", "true")
 
-ENV_VAR   = "RLM_MCP_ORG"
 ECA_NAME  = os.environ.get("RLM_MCP_ECA", "RLM_McpClient")
 # A relative path resolves against the repo root, like RLM_MCP_STATE: a cached consumer
 # secret lives only here, so every working directory must read the same file.
@@ -264,10 +259,9 @@ def _user_id(alias):
     return uid
 
 
-def resolve(alias=None, refresh=False):
-    alias = alias or os.environ.get(ENV_VAR)
-    if not alias:
-        raise SystemExit(f"FATAL: set {ENV_VAR}=<sf alias> (or pass one as an argument)")
+def resolve(alias, refresh=False):
+    if not (alias or "").strip():
+        raise SystemExit("FATAL: name the org: an sf CLI alias")
     d = _sf_json(["sf", "org", "display", "--target-org", alias, "--json"])
     if d.get("status") != 0:
         raise SystemExit(f"FATAL: '{alias}' is not an authenticated sf alias")
@@ -348,7 +342,7 @@ def resolve(alias=None, refresh=False):
             "keychain_account": f"{instance.split('//')[-1]}|{cid}|{user_id}"}
 
 
-def get_consumer_secret(alias=None):
+def get_consumer_secret(alias):
     """The consumer secret for `alias` (env SF_CSEC, else the matching cached profile), or
     None. The only way to obtain it -- resolve()/json/show/env never carry or print it."""
     r = resolve(alias)
@@ -371,6 +365,10 @@ def main(argv):
         for a, p in sorted(_load_profiles().items()):
             print(f"  {a:20s} {p.get('instance','')}  key:{_fp(p.get('consumer_key',''))}")
         return 0
+    if not (alias or "").strip():
+        print(f"name the org: mcp_org.py {cmd} <sf-alias>", file=sys.stderr)
+        return 2
+    print(f"org: {alias}", file=sys.stderr)   # stdout is for the exports of `env` and the JSON
     r = resolve(alias, refresh=(cmd == "refresh"))
     if cmd == "json":
         print(json.dumps(r, indent=2))   # no secret: resolve() never includes it

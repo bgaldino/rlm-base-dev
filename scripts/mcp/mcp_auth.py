@@ -36,7 +36,7 @@ USAGE
   export SF_CID=...  SF_INSTANCE=https://<my>.salesforce.com     # SF_CSEC optional (PKCE)
 
   Multi-org: don't set these by hand. One alias resolves everything —
-      eval "$(python3 scripts/mcp/mcp_org.py env <sf-alias>)"          # or RLM_MCP_ORG=<alias>
+      eval "$(python3 scripts/mcp/mcp_org.py env <sf-alias>)"
   which also namespaces RLM_MCP_AUTH_DIR per org id, so two orgs never share a tool-list cache.
   python3 scripts/mcp/mcp_auth.py login       # one-time browser consent, caches refresh token
   python3 scripts/mcp/mcp_auth.py token        # prints a fresh access token (for scripts)
@@ -83,7 +83,7 @@ def _cid_csec():
     so authorization_code + PKCE (S256) AND the refresh grant complete with the consumer
     key alone (no client_secret is sent when SF_CSEC is unset; see _drop_none) — verified
     live on 264-upgrade with SF_CSEC unset. Dropping the secret is what lets an org be selected by alias alone
-    (`RLM_MCP_ORG`, see mcp_org.py) with no per-org secret in any config file.
+    (see mcp_org.py) with no per-org secret in any config file.
     A secret is still honoured when supplied, for ECAs configured to require one.
     """
     cid, csec = os.environ.get("SF_CID"), os.environ.get("SF_CSEC")

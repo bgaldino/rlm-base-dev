@@ -37,7 +37,7 @@ the surface layer by layer and says why the clone invocable needs a 264 org.
 
 | Script | Role |
 |---|---|
-| `mcp_org.py` | Resolve an org from one env var (`RLM_MCP_ORG`) or an argument: instance URL, ECA consumer key, org-pinned gateway bases, per-org state dir |
+| `mcp_org.py` | Resolve an org from its sf CLI alias, given on every run: instance URL, ECA consumer key, org-pinned gateway bases, per-org state dir |
 | `mcp_auth.py` | PKCE login against the ECA, refresh-token cache, access tokens for scripts |
 | `mcp_multiplex_proxy.py` | Fan the hosted `industries/revenue-cloud` server plus the custom `custom/RLMSalesTransactions` server into a single connector over one warm token |
 | `write_connector_config.py` | Write a folder's `.mcp.json` pointing at the proxy, or straight at the one server when the custom server is off. Only the `revenue-cloud` entry is replaced; other connectors and settings are kept |
@@ -46,7 +46,6 @@ the surface layer by layer and says why the clone invocable needs a 264 org.
 
 | Variable | Meaning | Default |
 |---|---|---|
-| `RLM_MCP_ORG` | sf CLI alias of the target org | none (or pass as argument) |
 | `RLM_MCP_ECA` | ECA developer name used to read the consumer key | `RLM_McpClient` |
 | `RLM_MCP_PROFILES` | Per-alias profile cache (0600); a relative path resolves against the repo root | `~/.rlm_mcp_orgs.json` |
 | `RLM_MCP_STATE` | Base dir for per-org state; a relative path resolves against the repo root | `~/.config/rlm-mcp` |

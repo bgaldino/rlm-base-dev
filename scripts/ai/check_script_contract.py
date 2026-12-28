@@ -13,7 +13,8 @@ Every file, those under the top-level `scripts/` too:
   org-named      takes the org from the person on every run. No option or argument for an org (`--target-org`,
                  `--source-org`, `--org`, or a `dest` of that kind) has a `default`, a `const` or a `nargs` that
                  lets it stand without a value; `None`, `[]` and `argparse.SUPPRESS` are allowed as a default.
-                 No `set_defaults` gives an org, and no `or "..."` stands behind an org. A command written as a list
+                 No `set_defaults` gives an org, no environment variable whose name ends in ORG or ORG_ALIAS, or
+                 that of the sf CLI, is read, and no `or "..."` stands behind an org. A command written as a list
                  that starts with "sf" and acts on an org names it, with `--target-org`, `-o` or, for a dev hub
                  or SFDMU, their own options, and the org is no fixed alias. The commands are those of ORG_TOPICS. A list that the same function adds words to is not read
 
@@ -93,6 +94,7 @@ PATH_LINES = [ast.dump(line) for line in ast.parse(
     'HERE = Path(__file__).resolve().parent\nsys.path[:0] = [str(HERE), str(HERE / "_shared")]\n').body]
 ORG_NAME = re.compile(r"org|target-org.")
 ORG_ARGUMENT = re.compile(r"-*([a-z0-9]+-)*orgs?(-alias)?")
+ORG_VARIABLE = re.compile(r"(\w*_)?ORG(_ALIAS)?|SF_TARGET_DEV_HUB|SFDX_DEFAULT(DEVHUB)?USERNAME")
 NAMES_ORG = re.compile(r"-o|--(target|source)-?(org|username)|--target-dev-hub")
 SHORT_ORG = {("sfdmu", "-u"), ("org", "-v"), ("package", "-v")}  # elsewhere -v is not an org: `sf data update record -v` holds values
 # The parts of the sf CLI that act on an org, and what in them does not.
@@ -260,6 +262,15 @@ def unnamed_org(tree):
             for before, value in zip(n.elts, n.elts[1:]):
                 if acts_on_org(words) and text(before) in ("--target-org", "-o") and fixed(value):
                     yield n, f"`sf` gets a fixed org ({ast.unparse(value)})"
+        key = None
+        if isinstance(n, ast.Call) and n.args and ast.unparse(n.func) in (
+                "os.environ.get", "environ.get", "os.environ.pop", "environ.pop", "os.getenv", "getenv"):
+            key = n.args[0]
+        elif isinstance(n, ast.Subscript) and isinstance(n.ctx, ast.Load) and ast.unparse(n.value) in ("os.environ", "environ"):
+            key = n.slice
+        name = text(key) or constants.get(getattr(key, "id", None))
+        if name and ORG_VARIABLE.fullmatch(name):
+            yield n, f"it reads the org from the environment variable {name}, which outlives the run it was set for"
 
 
 def org_findings(tree):
