@@ -5844,19 +5844,46 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
   }
 
   /**
-   * A new quote is created empty, then filled. When the filling fails the quote is still there,
-   * so the result says so and links it instead of reporting that nothing was created.
+   * A new quote is created empty, then filled. When the filling fails the quote is still there.
+   * Say it is empty (safe to retry or delete) only when the run has ended and the quote holds no
+   * lines; when lines may exist or the run may still be going, say to check the quote first.
    */
-  noteCreatedQuoteLeftBehind() {
+  async noteCreatedQuoteLeftBehind() {
     const created = this._createdQuoteId;
     this._createdQuoteId = null;
-    if (!created || this.result?.success === true) return;
+    if (!created || this.result?.success === true || this.result?.processing) {
+      return;
+    }
+    let advice =
+      " The new quote was created: check it before running again.";
+    if (this.activeAsyncRunId) {
+      advice =
+        " The new quote was created and its run may still be adding lines: check it before running again.";
+    } else {
+      try {
+        const raw = await getSetUpQuoteStatus({
+          quoteId: created,
+          sinceMs: null,
+        });
+        const status = typeof raw === "string" ? JSON.parse(raw) : raw;
+        if (status?.success === true) {
+          const lines = Number(status.qliCount ?? status.lineItemCount ?? -1);
+          if (lines === 0 && !(Number(status.pendingAsyncCount) > 0)) {
+            advice =
+              " The new quote was created before its lines were added and is still there, empty: open it to try again, or delete it.";
+          } else if (lines > 0 || Number(status.pendingAsyncCount) > 0) {
+            advice =
+              " The new quote was created and already holds lines, or its run is not finished: check it before running again.";
+          }
+        }
+      } catch {
+        // The read failed: keep the cautious advice.
+      }
+    }
     this.result = {
       ...this.result,
       quoteId: this.result?.quoteId || created,
-      errorMessage:
-        (this.result?.errorMessage || "The run failed.") +
-        " The new quote was created before its lines were added and is still there: open it to try again, or delete it.",
+      errorMessage: (this.result?.errorMessage || "The run failed.") + advice,
     };
   }
 
@@ -5870,7 +5897,7 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
         this.result = await this.runFavoriteFlow();
         // A closed builder has nothing to show or navigate to.
         if (session !== this._runSession) return;
-        this.noteCreatedQuoteLeftBehind();
+        await this.noteCreatedQuoteLeftBehind();
         this.loading = false;
         this.setupProgressMessage = "";
         if (this.result?.success === true && this.result?.submitted === true) {
@@ -6068,7 +6095,7 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
         errorMessage: e.body?.message || e.message || String(e),
       };
     }
-    this.noteCreatedQuoteLeftBehind();
+    await this.noteCreatedQuoteLeftBehind();
     if (this._groupDeletesApplied && this.result?.success !== true) {
       this.result = {
         ...this.result,

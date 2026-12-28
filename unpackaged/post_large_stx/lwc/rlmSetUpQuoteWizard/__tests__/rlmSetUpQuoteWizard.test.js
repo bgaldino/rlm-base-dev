@@ -759,7 +759,7 @@ describe("Close stays clickable during a run", () => {
 
   test("the header Close button is positioned above the spinner's z-index", () => {
     expect(html).toMatch(/alternative-text="Close"[^>]*class="close-btn"/);
-    const rule = css.match(/\.close-btn\s*\{([^}]*)\}/)[1];
+    const rule = css.match(/(?:^|\n)\.close-btn\s*\{([^}]*)\}/)[1];
     expect(rule).toMatch(/position:\s*relative/);
     expect(Number(rule.match(/z-index:\s*(\d+)/)[1])).toBeGreaterThan(9051);
   });
@@ -815,34 +815,111 @@ describe("an earlier failed run does not refuse a later one", () => {
   });
 });
 
-describe("a failed create says it left an empty quote behind", () => {
-  test("a failure after the quote was created names the quote and says it is still there", () => {
+describe("a failed create says what it left behind", () => {
+  const fail = { success: false, errorMessage: "Lines could not be added." };
+  const read = (qliCount, pendingAsyncCount = 0) =>
+    getSetUpQuoteStatus.mockResolvedValue({
+      success: true,
+      qliCount,
+      pendingAsyncCount,
+    });
+
+  test("a run that ended with no lines saved leaves an empty quote, and says so", async () => {
+    read(0);
     const wiz = makeWizard({
       _createdQuoteId: QUOTE_ID,
-      result: { success: false, errorMessage: "Lines could not be added." },
+      activeAsyncRunId: null,
+      result: { ...fail },
     });
-    wiz.noteCreatedQuoteLeftBehind();
+    await wiz.noteCreatedQuoteLeftBehind();
     expect(wiz.result.quoteId).toBe(QUOTE_ID);
     expect(wiz.result.errorMessage).toContain("Lines could not be added.");
-    expect(wiz.result.errorMessage).toContain("is still there");
+    expect(wiz.result.errorMessage).toContain("is still there, empty");
     expect(wiz._createdQuoteId).toBeNull();
   });
 
-  test("a success is left as it is", () => {
+  test("a run that failed with lines saved is not called empty and is not to be retried blind", async () => {
+    read(2000);
+    const wiz = makeWizard({
+      _createdQuoteId: QUOTE_ID,
+      activeAsyncRunId: null,
+      result: { ...fail },
+    });
+    await wiz.noteCreatedQuoteLeftBehind();
+    expect(wiz.result.errorMessage).not.toMatch(/empty|delete|try again/);
+    expect(wiz.result.errorMessage).toContain("check it before running again");
+  });
+
+  test("a run the poll gave up on may still be going: no empty, delete or retry wording", async () => {
+    read(0);
+    const wiz = makeWizard({
+      _createdQuoteId: QUOTE_ID,
+      activeAsyncRunId: "0AJ000000000001",
+      result: { ...fail },
+    });
+    await wiz.noteCreatedQuoteLeftBehind();
+    expect(wiz.result.errorMessage).not.toMatch(/empty|delete|try again/);
+    expect(wiz.result.errorMessage).toContain("may still be adding lines");
+    expect(getSetUpQuoteStatus).not.toHaveBeenCalled();
+  });
+
+  test("work still pending on the quote is not called empty", async () => {
+    read(0, 1);
+    const wiz = makeWizard({
+      _createdQuoteId: QUOTE_ID,
+      activeAsyncRunId: null,
+      result: { ...fail },
+    });
+    await wiz.noteCreatedQuoteLeftBehind();
+    expect(wiz.result.errorMessage).not.toMatch(/empty|delete|try again/);
+  });
+
+  test("a status read that fails keeps the cautious advice", async () => {
+    getSetUpQuoteStatus.mockRejectedValue(new Error("read failed"));
+    const wiz = makeWizard({
+      _createdQuoteId: QUOTE_ID,
+      activeAsyncRunId: null,
+      result: { ...fail },
+    });
+    await wiz.noteCreatedQuoteLeftBehind();
+    expect(wiz.result.errorMessage).not.toMatch(/empty|delete|try again/);
+    expect(wiz.result.quoteId).toBe(QUOTE_ID);
+  });
+
+  test("a success is left as it is", async () => {
     const wiz = makeWizard({
       _createdQuoteId: QUOTE_ID,
       result: { success: true, quoteId: QUOTE_ID },
     });
-    wiz.noteCreatedQuoteLeftBehind();
+    await wiz.noteCreatedQuoteLeftBehind();
     expect(wiz.result.errorMessage).toBeUndefined();
+    expect(getSetUpQuoteStatus).not.toHaveBeenCalled();
   });
 
-  test("a failure with no quote created gets no note", () => {
+  test("a failure with no quote created gets no note", async () => {
     const wiz = makeWizard({
       _createdQuoteId: null,
       result: { success: false, errorMessage: "Nope." },
     });
-    wiz.noteCreatedQuoteLeftBehind();
+    await wiz.noteCreatedQuoteLeftBehind();
     expect(wiz.result.errorMessage).toBe("Nope.");
+  });
+});
+
+describe("a run's first status read can refuse", () => {
+  test("a failure counted on the first read of a run stops it", async () => {
+    getSetUpQuoteStatus.mockResolvedValue({
+      success: true,
+      qliCount: 0,
+      groupCount: 0,
+      failedAsyncCount: 1,
+      revenueErrorCount: 0,
+      serverNowMs: 1000000,
+    });
+    const wiz = makeWizard({ _runWindowStartMs: -1 });
+    await expect(wiz.readSetUpQuoteStatus(QUOTE_ID)).rejects.toThrow(
+      /failed async work/,
+    );
+    expect(getSetUpQuoteStatus.mock.calls[0][0].sinceMs).toBe(-1);
   });
 });

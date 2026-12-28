@@ -219,10 +219,18 @@ public with sharing class RLM_SetUpQuoteInvocable {
         'RLM_SUQ_PriceTaxStdConfig'
     };
 
-    /** Start of the present run's failure window, or null when the caller has none (nothing is counted). */
+    // A run's first status read asks for a window with sinceMs < 0; it opens this far before now,
+    // so a failure from the run's own first moments (the empty quote's create) is counted.
+    private static final Long RUN_WINDOW_MARGIN_MS = 10000;
+
+    /**
+     * Start of the present run's failure window: null when the caller has none (nothing is
+     * counted), now minus the margin for a run's first read (sinceMs < 0), else sinceMs.
+     */
     @TestVisible
-    private static Datetime failureWindowStart(Long sinceMs) {
-        return (sinceMs == null || sinceMs < 0) ? null : Datetime.newInstance(sinceMs);
+    private static Datetime failureWindowStart(Long sinceMs, Long nowMs) {
+        if (sinceMs == null) return null;
+        return Datetime.newInstance(sinceMs < 0 ? nowMs - RUN_WINDOW_MARGIN_MS : sinceMs);
     }
 
     /**
@@ -252,7 +260,7 @@ public with sharing class RLM_SetUpQuoteInvocable {
             ];
             Integer groupCount = [SELECT COUNT() FROM QuoteLineGroup WHERE QuoteId = :qId WITH USER_MODE];
             Integer qliCount = [SELECT COUNT() FROM QuoteLineItem WHERE QuoteId = :qId WITH USER_MODE];
-            Datetime since = failureWindowStart(sinceMs);
+            Datetime since = failureWindowStart(sinceMs, Datetime.now().getTime());
             Integer errorCount = since == null ? 0 : [
                 SELECT COUNT() FROM RevenueTransactionErrorLog
                 WHERE PrimaryRecordId = :qId AND CreatedDate >= :since
@@ -798,7 +806,7 @@ public with sharing class RLM_SetUpQuoteInvocable {
     }
 
     private static void refuseFavoriteWithoutExpandedCsv() {
-        throw new RLM_SetUpQuoteException('A Favorite applies only to an expanded CSV import (portableVersion 2) run from a hierarchy. Remove the Favorite, or import an expanded file.');
+        throw new RLM_SetUpQuoteException('A Favorite applies only to an expanded CSV import (portableVersion 2) run from a hierarchy, or to an empty new quote that its lines are added to afterwards. Remove the Favorite, or import an expanded file.');
     }
 
     private static Id getQuotePricebookId(String quoteId) {
@@ -911,6 +919,18 @@ public with sharing class RLM_SetUpQuoteInvocable {
             throw new RLM_SetUpQuoteException('Missing active price book entries for product set ' + RLM_SetUpQuoteProductSets.normalizeProductSetMode(productSetMode) + ': ' + String.join(missing, ', '));
         }
         return pbeMap;
+    }
+
+    /**
+     * The header of a new quote. The empty quote a Favorite or Product Set is added to later takes
+     * that recipe's certified price book and currency here: the later prepare step only defaults a
+     * price book the quote lacks. This is the one create without a CSV that a Favorite may name.
+     */
+    @TestVisible
+    private static Map<String, Object> createQuoteHeaderFields(Input in0) {
+        Boolean recipeShell = String.isNotBlank(in0.favoriteDeveloperName);
+        Id pricebook2Id = recipeShell ? RLM_FavoriteService.certifiedPriceBookId(in0.favoriteDeveloperName) : getRequestedPricebookId(in0);
+        return buildCreateQuoteHeaderFields(in0, pricebook2Id, recipeShell ? requestedCurrency(in0) : null);
     }
 
     @TestVisible
@@ -1173,14 +1193,8 @@ public with sharing class RLM_SetUpQuoteInvocable {
         if (emptyHierarchyShell && (String.isBlank(in0.csvImportLineItemsJson) || !isCreate)) {
             if (isCreate) {
                 if (String.isBlank(in0.newQuoteName)) throw new RLM_SetUpQuoteException('New quote name required when creating.');
-                // The empty quote a Favorite or Product Set is added to later takes that recipe's
-                // certified price book and currency here: the later prepare step only defaults a
-                // price book the quote lacks. This is the one create without a CSV that a
-                // Favorite may name.
-                Boolean recipeShell = String.isNotBlank(in0.favoriteDeveloperName);
-                Id pricebook2Id = recipeShell ? RLM_FavoriteService.certifiedPriceBookId(in0.favoriteDeveloperName) : getRequestedPricebookId(in0);
                 RevSalesTrxn.RecordResource headerRecord = new RevSalesTrxn.RecordResource(Quote.getSObjectType(), 'POST');
-                headerRecord.fieldValues = buildCreateQuoteHeaderFields(in0, pricebook2Id, recipeShell ? requestedCurrency(in0) : null);
+                headerRecord.fieldValues = createQuoteHeaderFields(in0);
                 List<RevSalesTrxn.RecordWithReferenceRequest> listOfRecords = new List<RevSalesTrxn.RecordWithReferenceRequest>{
                     new RevSalesTrxn.RecordWithReferenceRequest('refHeader', headerRecord)
                 };
@@ -1618,6 +1632,7 @@ public with sharing class RLM_SetUpQuoteInvocable {
         lineIndexHolder[0] = lineIndex;
     }
 
+    @TestVisible
     private static Map<String, Object> buildQuoteLineItemFields(PricebookEntry pbe, String quoteIdRef, String quoteLineGroupIdRef) {
         return buildQuoteLineItemFields(pbe, quoteIdRef, quoteLineGroupIdRef, 1);
     }

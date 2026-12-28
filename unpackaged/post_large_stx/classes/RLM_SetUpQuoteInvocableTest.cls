@@ -326,10 +326,10 @@ private class RLM_SetUpQuoteInvocableTest {
     static void testGetSetUpQuoteStatus_OnlyAFailureOfThePresentRunIsCounted() {
         // Error logs and async trackers cannot be created in a test, so the window is checked
         // at its source: no window counts nothing, a window starts where the caller says.
-        System.assertEquals(null, RLM_SetUpQuoteInvocable.failureWindowStart(null), 'a read outside a run has no window');
-        System.assertEquals(null, RLM_SetUpQuoteInvocable.failureWindowStart(-1), 'a run not yet started has no window');
         Long nowMs = Datetime.now().getTime();
-        System.assertEquals(nowMs, RLM_SetUpQuoteInvocable.failureWindowStart(nowMs).getTime(), 'the window opens where the run began');
+        System.assertEquals(null, RLM_SetUpQuoteInvocable.failureWindowStart(null, nowMs), 'a read outside a run has no window');
+        System.assertEquals(nowMs - 10000, RLM_SetUpQuoteInvocable.failureWindowStart(-1, nowMs).getTime(), 'a run\'s first read opens its window just before now, so it still counts');
+        System.assertEquals(nowMs - 5000, RLM_SetUpQuoteInvocable.failureWindowStart(nowMs - 5000, nowMs).getTime(), 'the window opens where the run began');
 
         Quote q = insertTestQuote('Status Failure');
         Map<String, Object> none = (Map<String, Object>) JSON.deserializeUntyped(
@@ -904,7 +904,12 @@ private class RLM_SetUpQuoteInvocableTest {
         Pricebook2 book = new Pricebook2(Name = 'Shell book', IsActive = true);
         insert book;
         RLM_FavoriteService.recipeOverrides.put('Shell_Favorite', favoriteRecipe(book.Id, UserInfo.getDefaultCurrency()));
-        RLM_FavoriteService.recipeOverrides.put('Shell_Set', favoriteRecipe(book.Id, UserInfo.getDefaultCurrency()));
+        RLM_FavoriteService.Recipe setRecipe = favoriteRecipe(book.Id, UserInfo.getDefaultCurrency());
+        setRecipe.productSetCode = 'SHELL_SET_CODE';
+        setRecipe.singleProducts[0].productCode = 'SHELL-MEMBER';
+        setRecipe.singleProducts[0].sequence = 1;
+        setRecipe.singleProducts[0].quantity = RLM_PSTCreatePayloadAndRun.ONE_TIME_LINE_QUANTITY;
+        RLM_FavoriteService.recipeOverrides.put('Shell_Set', setRecipe);
         for (String recipe : new List<String>{ 'Shell_Favorite', 'Shell_Set' }) {
             // The real entry point the wizard calls, with the input it sends. The platform's
             // sales transaction service may refuse in a test; the Favorite refusal must not.
@@ -912,10 +917,34 @@ private class RLM_SetUpQuoteInvocableTest {
                 RLM_SetUpQuoteInvocable.runSetUpQuoteFromLWC(wizardShellInput(recipe, 'Shell ' + recipe)));
             String msg = out.get('errorMessage') == null ? '' : String.valueOf(out.get('errorMessage'));
             System.assert(!msg.contains('Favorite applies only to an expanded CSV import'), recipe + ': ' + msg);
-            if (out.get('success') == true) {
-                System.assertEquals(book.Id, [SELECT Pricebook2Id FROM Quote WHERE Id = :(Id) out.get('quoteId')].Pricebook2Id, 'the shell takes the recipe price book');
+        }
+    }
+
+    @IsTest
+    static void testWizardShellHeaderTakesTheRecipesPriceBookAndCurrency() {
+        Pricebook2 book = new Pricebook2(Name = 'Shell header book', IsActive = true);
+        insert book;
+        String code = otherCurrency();
+        RLM_FavoriteService.recipeOverrides.put('Shell_Favorite', favoriteRecipe(book.Id, code));
+        RLM_FavoriteService.Recipe setRecipe = favoriteRecipe(book.Id, code);
+        setRecipe.productSetCode = 'SHELL_SET_CODE';
+        setRecipe.singleProducts[0].productCode = 'SHELL-MEMBER';
+        setRecipe.singleProducts[0].sequence = 1;
+        setRecipe.singleProducts[0].quantity = RLM_PSTCreatePayloadAndRun.ONE_TIME_LINE_QUANTITY;
+        RLM_FavoriteService.recipeOverrides.put('Shell_Set', setRecipe);
+        for (String recipe : new List<String>{ 'Shell_Favorite', 'Shell_Set' }) {
+            RLM_SetUpQuoteInvocable.Input in0 = (RLM_SetUpQuoteInvocable.Input) JSON.deserialize(
+                wizardShellInput(recipe, 'Shell ' + recipe), RLM_SetUpQuoteInvocable.Input.class);
+            Map<String, Object> header = RLM_SetUpQuoteInvocable.createQuoteHeaderFields(in0);
+            System.assertEquals(book.Id, (Id) header.get('Pricebook2Id'), recipe + ': the shell takes the recipe price book');
+            if (UserInfo.isMultiCurrencyOrganization()) {
+                System.assertEquals(code, header.get('CurrencyIsoCode'), recipe + ': the shell takes the recipe currency');
             }
         }
+        // No recipe: the standard price book, as before.
+        RLM_SetUpQuoteInvocable.Input plain = (RLM_SetUpQuoteInvocable.Input) JSON.deserialize(
+            wizardShellInput(null, 'Plain shell'), RLM_SetUpQuoteInvocable.Input.class);
+        System.assertEquals(Test.getStandardPricebookId(), (Id) RLM_SetUpQuoteInvocable.createQuoteHeaderFields(plain).get('Pricebook2Id'), 'no recipe, standard price book');
     }
 
     @IsTest
@@ -1175,6 +1204,35 @@ private class RLM_SetUpQuoteInvocableTest {
         System.assertEquals('Weekly', (String) graph[2].record.fieldValues.get('BillingFrequency'), 'a weekly line bills weekly');
         System.assertEquals(1, graph[2].record.fieldValues.get('SubscriptionTerm'), 'the term count is the one the end date used');
         System.assertEquals(1, graph[0].record.fieldValues.get('SubscriptionTerm'), 'the annual line carries its own count');
+    }
+
+    @IsTest
+    static void testWeeklyEntryOnAPathWithNoRowTerm_RunsOneYearLikeMonthly() {
+        Product2 prod = new Product2(Name = 'Unit fixture', ProductCode = 'UNIT-1', IsActive = true);
+        insert prod;
+        ProductSellingModel weekly = new ProductSellingModel(Name = 'Unit fixture weekly', SellingModelType = 'TermDefined', PricingTerm = 1, PricingTermUnit = 'Weekly', Status = 'Active');
+        ProductSellingModel monthly = new ProductSellingModel(Name = 'Unit fixture monthly', SellingModelType = 'TermDefined', PricingTerm = 1, PricingTermUnit = 'Months', Status = 'Active');
+        insert new List<ProductSellingModel>{ weekly, monthly };
+        List<ProductSellingModelOption> options = new List<ProductSellingModelOption>();
+        List<PricebookEntry> entries = new List<PricebookEntry>();
+        for (ProductSellingModel model : new List<ProductSellingModel>{ weekly, monthly }) {
+            options.add(new ProductSellingModelOption(Product2Id = prod.Id, ProductSellingModelId = model.Id, IsDefault = options.isEmpty()));
+            entries.add(new PricebookEntry(Pricebook2Id = Test.getStandardPricebookId(), Product2Id = prod.Id, ProductSellingModelId = model.Id, UnitPrice = 10, IsActive = true));
+        }
+        insert options;
+        insert entries;
+        Map<String, Object> byUnit = new Map<String, Object>();
+        for (PricebookEntry pbe : [SELECT Id, Product2Id, UnitPrice, ProductSellingModel.SellingModelType, ProductSellingModel.PricingTermUnit FROM PricebookEntry WHERE Product2Id = :prod.Id]) {
+            byUnit.put(String.valueOf(pbe.ProductSellingModel.PricingTermUnit), RLM_SetUpQuoteInvocable.buildQuoteLineItemFields(pbe, '@{refHeader.id}', null));
+        }
+        // Counts, Product Set, tree and earlier-layout paths carry no row term: every unit runs one year.
+        for (String unit : new List<String>{ 'Weekly', 'Months' }) {
+            Map<String, Object> f = (Map<String, Object>) byUnit.get(unit);
+            System.assertEquals(isoDay(Date.today().addMonths(12).addDays(-1)), (String) f.get('EndDate'), unit + ': the one-year span');
+            System.assertEquals(false, f.containsKey('SubscriptionTerm'), unit + ': no term count without a row term');
+        }
+        System.assertEquals('Weekly', (String) ((Map<String, Object>) byUnit.get('Weekly')).get('BillingFrequency'), 'a weekly entry bills weekly');
+        System.assertEquals('Monthly', (String) ((Map<String, Object>) byUnit.get('Months')).get('BillingFrequency'), 'a monthly entry bills monthly');
     }
 
     @IsTest
