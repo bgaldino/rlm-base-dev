@@ -58,7 +58,7 @@ alias — the two registries are different.
 ## Step 1 — Build a backdated asset
 
 Usage can only be rated against an asset that carries entitlements, and the period
-you record into must have **closed**. So the asset has to start in the past.
+you record into must have **ended more than three days ago**. So the asset has to start in the past.
 
 ```bash
 python scripts/build_quote_to_asset.py --org <alias> --accounts "Infinitech" --sku QB-DB-TOKEN
