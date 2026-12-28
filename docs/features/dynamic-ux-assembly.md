@@ -258,7 +258,7 @@ patches:
         visibility:
           - field: "Record.Parent.Name"
             operator: "EQUAL"
-            value: ""                         # Blank or left out: shows when the field is blank
+            value: ""                         # Blank: shows when the field is blank
 
   - type: remove_action
     action: "Quote.RLM_Create_Proposal"  # Remove action before reinserting at new position
@@ -307,10 +307,12 @@ A field of `add_facet_field` is a name, or a name with settings. A name alone me
 user can edit and always sees, and assembles as it always did. The write-back writes the longer form
 only for a field that the org gave a required or read-only setting or a visibility rule, and goes back
 to the name when the org has neither any more. The write-back stops when the rule has its logic
-written out (such as `1 OR 2`). A rule whose `value` is empty or left out compares with blank.
-Assembly stops on a key or a setting that it does not know, and on a `field`, `operator` or `value`
-that YAML does not read as text (write `"true"`, not `true`); so it does for a button of
-`insert_action`. The values of `properties` and `values` are text too. An `operator` is `EQUAL` (also
+written out (such as `1 OR 2`). A rule whose `value` is `""` or null compares with blank.
+Assembly leaves `rightValue` out of such a rule, and so does a retrieve, also when an empty one was
+deployed (measured on Release 264).
+Assembly stops on a rule without a `value`, on a key or a setting that it does not know, and on a
+`field`, `operator` or `value` that YAML does not read as text (write `"true"`, not `true`); so it
+does for a button of `insert_action`. The values of `properties` and `values` are text too. An `operator` is `EQUAL` (also
 when there is none), `NE`, `CONTAINS`, `GT`, `GE`, `LT` or `LE`. In `fields` a field is named without
 `Record.`. When the page has the button or field already, from the template or an earlier patch, a
 name alone changes nothing, and settings must be the ones it has: assembly stops on others. The
@@ -320,6 +322,9 @@ write-back gives an org's new setting to every entry that said the same as the p
 run, or from the base file) is not added again, nor is the list property of an
 `add_component_property` patch. `add_component` and `insert_after_xml` add their content whatever
 the page has.
+
+Give each component and field in the `xml` of an `insert_after_xml` entry an `<identifier>`: assembly stops on one
+without, since the write-back could not tell it from a component that someone added in the org.
 
 #### Manufacturing parts of the pages
 
@@ -647,6 +652,8 @@ only then retrieve and write back again. The order matters: with a neighbor that
 places the entry, and until the org has its content, a write-back takes it for removed and drops the
 entry without a warning. If the org has the content (someone added it by hand, or the org is older
 than the change), the entry gets the place it has there, and a field or button its settings and rule.
+A warning names each entry that the org changed this way, and which of its keys: check that it is the list or
+section you want, and that no rule or setting is lost.
 A `remove_action` entry goes when the org has the button, and an entry for a property that the
 template has already goes when the org removed that property.
 
@@ -710,6 +717,9 @@ patch and the item. The usual causes:
   another identifier. If it is the entry's own, added by hand, give the entry that identifier and, for
   `add_component`, its region; such an entry then gets the properties that the component has in the
   org. If not, the org lacks the entry's: go on as in the point before this one
+- the org has the list of an `add_component_property` entry that assembly could not place on another
+  component. If someone built it again there, give the entry that `component_identifier`. If not,
+  delete the entry, or do as above to keep it
 - the org has another component, or other content, under the identifier of such an entry. Give the
   entry the org's content and, for `add_component`, its region, or do as above and put it back under
   another identifier
@@ -750,15 +760,13 @@ After each write-back, read the diff of `templates/`. What it cannot decide for 
   and in a patch. A deploy can change it: the platform makes a field that the
   object requires, or that nobody can edit, required or read-only on the page. Check that the others are meant.
 - An entry can move to another list: when a button of an entry that assembly could not place is only
-  on a related list in the org, the entry gets its place there, with no warning. (The write-back stops
+  on a related list in the org, the entry gets its place there, with a warning. (The write-back stops
   when that list has no button to name that no list before it has: delete the entry, write back, and
   put it back.) A build without the feature lacks the button on that list.
-- A component without an `<identifier>` in an `insert_after_xml` entry has no name to look it up by:
-  the write-back puts it into the template, so that every build has it, and drops the entry, or keeps
-  it too when assembly could not place it. Give each component an identifier. The same goes for the
-  values, custom fields apart, of an `add_component_property` entry that assembly could not place,
-  when someone builds that list again by hand on another component: they go into the template, and the
-  entry stays.
+- When someone builds the list of an `add_component_property` entry that assembly could not place again
+  by hand on another component, with more or fewer values, that list goes into the template and the
+  entry stays. The write-back stops when the values are the same, or when a custom field of the entry
+  is one of them.
 - After you restore an entry, or edit one once the org's edits are written back, reassemble and
   deploy, and only then retrieve and write back again: until then a write-back takes the difference
   for an edit made in the org, and drops what you added. A warning about an anchor or a neighbor means

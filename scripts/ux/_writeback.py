@@ -58,6 +58,7 @@ from scripts.ux._patch_ops import (
     placed_patch,
     put_into_patch,
     refresh_patch,
+    rebuilt_elsewhere,
     renamed,
     regions_of,
     reverse_patch,
@@ -363,6 +364,12 @@ def _refresh_entries(
             except UxError:  # it also names something to which the org gave another setting
                 stays = False
             if stays:
+                again = rebuilt_elsewhere(entry.patch, was[n], org_with[n], [e.patch for e in entries if e is not entry])
+                if again:
+                    return refreshed, [
+                        f"{entry} was not on the page before the edit, since assembly could not apply it ({unplaced[n]}), and "
+                        f"the org has the same list on {', '.join(again)}. If that is the entry's, give the entry that "
+                        "component_identifier. If not, delete the entry. Then run the write-back again"]
                 if said:
                     logger.warning(f"    assembly could not apply {entry} ({'; '.join(said)}). The org did not remove it, "
                                    "so it stays as it is. "
@@ -410,6 +417,11 @@ def _refresh_entries(
             return refreshed, [f"{entry} cannot be written back: " + "; ".join(problems + said)]
         for message in said:
             logger.warning(f"    the {entry.feature} patch does not fit the page: {message}")
+        if unplaced[n] and new is not None and new != entry.patch:
+            taken = sorted(key for key in {*new, *entry.patch} if new.get(key) != entry.patch.get(key))
+            logger.warning(f"    assembly could not apply {entry} ({unplaced[n]}). The org has what it adds, so the entry now "
+                           f"has the org's {', '.join(taken)}. Check that this is the list or section you want, and that no rule "
+                           "or setting of the entry is lost")
         refreshed.append(new)
         state = with_it
     for unordered in page_differences(org_root, state).lists:
