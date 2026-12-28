@@ -145,6 +145,8 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
   @track importMethod = null;
   /** Create + CSV: { hierarchyJson, csvImportLineItemsJson } after parsing. */
   @track csvImportData = null;
+  _csvReadToken = 0;
+  _csvPreflightToken = null;
   /** Create + CSV: error or validation message. */
   @track csvFileError = null;
   /** Create + CSV: summary { rowCount, groupCount, lineItemCount } for display. */
@@ -2056,6 +2058,7 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
     this.modifyProductCountsRail = "existing";
     this.importMethod = null;
     this.createMode = "SCRATCH";
+    this._supersedeCsvRead();
     this.csvImportData = null;
     this.csvFileError = null;
     this.csvSummary = null;
@@ -2745,6 +2748,7 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
     this.modifyHierarchyRail = "existing";
     this.modifyProductCountsRail = "existing";
     this.importMethod = "manual";
+    this._supersedeCsvRead();
     this.csvImportData = null;
     this.csvFileError = null;
     this.csvSummary = null;
@@ -3226,6 +3230,7 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
   handleImportMethodChoice(event) {
     const choice = event.currentTarget.dataset.choice;
     this.importMethod = choice === "csv" ? "csv" : "manual";
+    this._supersedeCsvRead();
     this.csvImportData = null;
     this.csvFileError = null;
     this.csvSummary = null;
@@ -3236,11 +3241,15 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
     const file = event.target.files && event.target.files[0];
     this.csvFileError = null;
     this.csvSummary = null;
+    this._supersedeCsvRead();
     this.csvImportData = null;
     this.csvFileName = file ? file.name : null;
     if (!file) return;
+    // A later pick, or anything that clears the CSV state, makes this read stale.
+    const token = this._csvReadToken;
     const reader = new FileReader();
     reader.onload = async () => {
+      if (token !== this._csvReadToken) return;
       const text = reader.result || "";
       const result = this.parseCsvToImportData(text);
       if (result.error) {
@@ -3248,6 +3257,7 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
         return;
       }
       this.loading = true;
+      this._csvPreflightToken = token;
       try {
         if (result.summary?.formatVersion === 2) {
           const rawPreflight = await validatePortableCsvImport({
@@ -3260,6 +3270,7 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
             typeof rawPreflight === "string"
               ? JSON.parse(rawPreflight)
               : rawPreflight;
+          if (token !== this._csvReadToken) return;
           if (!preflight?.success) {
             this.csvFileError =
               preflight?.errorMessage || "Portable CSV preflight failed.";
@@ -3273,12 +3284,16 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
         };
         this.csvSummary = result.summary;
       } catch (error) {
+        if (token !== this._csvReadToken) return;
         this.csvFileError =
           error?.body?.message ||
           error?.message ||
           "Portable CSV preflight failed.";
       } finally {
-        this.loading = false;
+        if (this._csvPreflightToken === token) {
+          this._csvPreflightToken = null;
+          this.loading = false;
+        }
       }
     };
     reader.readAsText(file);
@@ -3430,7 +3445,8 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
       this.importMethod = recipeRail || "manual";
       this.modifyHierarchyRail = recipeRail || "existing";
       this.modifyProductCountsRail = "existing";
-      this.csvImportData = null;
+      this._supersedeCsvRead();
+    this.csvImportData = null;
       this.csvFileError = null;
       this.csvSummary = null;
       this.csvFileName = null;
@@ -3602,7 +3618,17 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
     this.existingTreeDisplayJson = this.buildExistingGroupsTreeJson();
   }
 
+  // Retires any pending CSV read so its result cannot land on a later pick or card.
+  _supersedeCsvRead() {
+    this._csvReadToken += 1;
+    if (this._csvPreflightToken !== null) {
+      this._csvPreflightToken = null;
+      this.loading = false;
+    }
+  }
+
   _clearModifyCsvFileState() {
+    this._supersedeCsvRead();
     this.csvImportData = null;
     this.csvFileError = null;
     this.csvSummary = null;
@@ -4393,6 +4419,7 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
     this.originalGroupNamesById = {};
     this._existingGroupCounts = {};
     this.importMethod = null;
+    this._supersedeCsvRead();
     this.csvImportData = null;
     this.csvFileError = null;
     this.csvSummary = null;
