@@ -69,10 +69,10 @@ Both are on by default, so to build without constraints turn off both. With only
 flag check stops the build at its start (rule `constraints-data-needs-constraints`): step 1 is skipped, so
 before step 2 nothing turns on the setting that gives the transaction processing types their rule engine field.
 
-Do not use `flag_rules_allow` for this rule on a new org. The build then runs until this flow (step 24 of
-`prepare_rlm_org`) and stops at step 2, whose load reports the missing `RuleEngine` field. It gets past
-step 2 only on an org where the setting is already on, such as one built earlier with `constraints` on.
-`prepare_constraints` run on its own has no flag check, and stops at step 2 in the same way.
+Do not use `flag_rules_allow` for this rule on a new org. The build then runs until step 24 of
+`prepare_rlm_org`, this flow, and stops at `insert_qb_transactionprocessingtypes_data`, which reports the
+missing `RuleEngine` field. That load passes only on an org where the setting is already on, such as one
+built earlier with `constraints` on. This flow run on its own has no flag check, and stops at the same load.
 
 ## Constraint Model Data Plans
 
