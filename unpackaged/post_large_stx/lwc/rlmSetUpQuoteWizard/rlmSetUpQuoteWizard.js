@@ -3446,7 +3446,7 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
       this.modifyHierarchyRail = recipeRail || "existing";
       this.modifyProductCountsRail = "existing";
       this._supersedeCsvRead();
-    this.csvImportData = null;
+      this.csvImportData = null;
       this.csvFileError = null;
       this.csvSummary = null;
       this.csvFileName = null;
