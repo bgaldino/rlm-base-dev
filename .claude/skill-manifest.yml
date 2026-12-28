@@ -315,6 +315,7 @@ foundations:
       path: skills/quote-negotiation-rounds/SKILL.md
       min_door: "knowledge"
       full_doors: "workstation"
+      org_needs: "none"
       purpose: "Negotiation or bid rounds as quote versions: deep clone of a quote and what carries over, naming and relating rounds, an internal-only round, per-round discounts and approvals, and which round syncs and becomes the order"
       consumed_by_pmos: []
       provenance: 264 Help and dev-guide snapshot, plus two live Connect API quote clones on a QuantumBit scratch org (2026-11-10)
@@ -334,6 +335,7 @@ foundations:
       path: skills/asset-lifecycle-changes/SKILL.md
       min_door: "knowledge"
       full_doors: "workstation"
+      org_needs: "none"
       purpose: "Model and verify amendments, swaps, cancellations and renewals: mapping a change policy, where prices and attributes land, bundle-component limits, credits by selling model, end-to-end verification"
       consumed_by_pmos: []
       provenance: 264 Help snapshot, repo skills, and live lifecycle runs on QuantumBit builds (2026-11-05)
@@ -492,9 +494,10 @@ foundations:
 
     - id: ramped-quotes
       path: skills/ramped-quotes/SKILL.md
-      version: "2.1.1"
+      version: "2.1.2"
       min_door: "knowledge"
       full_doors: "workstation"
+      org_needs: "none"
       purpose: "Build/verify multi-year GROUP ramp quotes (place→EditGroup→clone) and per-segment (compound) price uplift"
       consumed_by_pmos: [demo-script, demo-flow, sales-enablement]
       provenance: live-verified on 264/v68.0 orgs 2026-07 through 2026-11-26 (field legality, build sequence, ramp flow contract)

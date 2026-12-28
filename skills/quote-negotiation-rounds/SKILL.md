@@ -19,6 +19,7 @@ metadata:
   writes_org: "true"
   min_door: "knowledge"
   full_doors: "workstation"
+  org_needs: "none"
 ---
 
 # Quote Negotiation Rounds — Rounds as Quote Versions
