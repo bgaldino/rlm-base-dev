@@ -434,6 +434,7 @@ public with sharing class RLM_SetUpQuoteInvocable {
             frontier = nextFrontier;
         }
         List<QuoteLineItem> toDeleteItems = [SELECT Id FROM QuoteLineItem WHERE QuoteLineGroupId IN :allGroupIds AND QuoteId = :qId WITH USER_MODE];
+        markGroupEditWrite();
         if (!toDeleteItems.isEmpty()) delete as user toDeleteItems;
         List<QuoteLineGroup> toDeleteGroups = [SELECT Id, ParentQuoteLineGroupId FROM QuoteLineGroup WHERE Id IN :allGroupIds WITH USER_MODE];
         Map<Id, QuoteLineGroup> groupById = new Map<Id, QuoteLineGroup>(toDeleteGroups);
@@ -483,7 +484,9 @@ public with sharing class RLM_SetUpQuoteInvocable {
         ]) {
             toUpdate.add(new QuoteLineGroup(Id = g.Id, Name = requestedNamesByGroupId.get(g.Id)));
         }
-        if (!toUpdate.isEmpty()) update as user toUpdate;
+        if (toUpdate.isEmpty()) return;
+        markGroupEditWrite();
+        update as user toUpdate;
     }
 
     /** Returns map tempId -> new QuoteLineGroup Id. Processes in dependency order so parents (existing Id or tempId) are created before children. */
@@ -543,6 +546,7 @@ public with sharing class RLM_SetUpQuoteInvocable {
                 insertTempIds.add(tempId);
             }
             if (toInsert.isEmpty()) break; // no resolvable item this pass — stop
+            markGroupEditWrite();
             insert as user toInsert;
             for (Integer j = 0; j < toInsert.size(); j++) {
                 Id newId = toInsert[j].Id;
@@ -763,9 +767,7 @@ public with sharing class RLM_SetUpQuoteInvocable {
         if (in0 != null && in0.isCreate == true && String.isNotBlank(in0.favoriteDeveloperName)) {
             // The count-based and earlier CSV paths pick entries without looking at the price book
             // or currency a Favorite sets, so a Favorite cannot be honoured there.
-            if (!hasStrictPortableRows(in0.csvImportLineItemsJson)) {
-                throw new RLM_SetUpQuoteException('A Favorite applies only to an expanded CSV import (portableVersion 2). Remove the Favorite, or import an expanded file.');
-            }
+            if (!hasStrictPortableRows(in0.csvImportLineItemsJson)) refuseFavoriteWithoutExpandedCsv();
             return RLM_FavoriteService.certifiedPriceBookId(in0.favoriteDeveloperName);
         }
         if (in0 != null && in0.isCreate != true && String.isNotBlank(in0.quoteId)
@@ -773,6 +775,10 @@ public with sharing class RLM_SetUpQuoteInvocable {
             return getQuotePricebookId(in0.quoteId);
         }
         return getStandardPricebookId();
+    }
+
+    private static void refuseFavoriteWithoutExpandedCsv() {
+        throw new RLM_SetUpQuoteException('A Favorite applies only to an expanded CSV import (portableVersion 2) run from a hierarchy. Remove the Favorite, or import an expanded file.');
     }
 
     private static Id getQuotePricebookId(String quoteId) {
@@ -798,7 +804,7 @@ public with sharing class RLM_SetUpQuoteInvocable {
         strictCheckedResult = false;
         try {
             for (Object rowObj : (List<Object>) JSON.deserializeUntyped(rowsJson)) {
-                Map<String, Object> row = (Map<String, Object>) rowObj;
+                Map<String, Object> row = csvRow(rowObj);
                 if (row != null && isPortableVersion2(row.get('portableVersion'))) {
                     strictCheckedResult = true;
                     return true;
@@ -884,16 +890,12 @@ public with sharing class RLM_SetUpQuoteInvocable {
     }
 
     @TestVisible
-    private static Map<String, Object> buildCreateQuoteHeaderFields(Input in0, Id pricebook2Id) {
+    private static Map<String, Object> buildCreateQuoteHeaderFields(Input in0, Id pricebook2Id, String currencyCode) {
         Map<String, Object> out = new Map<String, Object>{
             'Name' => in0.newQuoteName,
             'Pricebook2Id' => pricebook2Id
         };
-        if (quoteHasField('CurrencyIsoCode')
-            && (String.isNotBlank(in0.favoriteDeveloperName) || hasStrictPortableRows(in0.csvImportLineItemsJson))) {
-            String currencyCode = requestedCurrency(in0);
-            if (String.isNotBlank(currencyCode)) out.put('CurrencyIsoCode', currencyCode);
-        }
+        if (quoteHasField('CurrencyIsoCode') && String.isNotBlank(currencyCode)) out.put('CurrencyIsoCode', currencyCode);
         String accountId = String.isNotBlank(in0.quoteAccountId) ? in0.quoteAccountId : in0.repeatBuyAccountId;
         Id acctId = null;
         if (String.isNotBlank(accountId)) {
@@ -1077,30 +1079,36 @@ public with sharing class RLM_SetUpQuoteInvocable {
         String productSetMode = RLM_SetUpQuoteProductSets.normalizeProductSetMode(in0.productSetMode);
         // Resolve every CSV row before the first delete or rename, so a file the quote cannot take
         // changes nothing.
-        CsvImportResolution csvResolution = String.isBlank(in0.csvImportLineItemsJson)
-            ? null
-            : resolveCsvImportRows(
-                in0.csvImportLineItemsJson,
-                getRequestedPricebookId(in0),
-                hasStrictPortableRows(in0.csvImportLineItemsJson) ? requestedCurrency(in0) : null
-            );
-        // The group edits below are DML that a later refusal or failure (a file row naming a group the
-        // hierarchy lacks, duplicate group paths, the platform refusing the lines) must undo, so
-        // everything after them runs under one savepoint. execute() turns an exception into a result
-        // and the transaction would otherwise commit the edits.
-        Savepoint groupEditsSavepoint = (!isCreate && hasGroupEdits(in0)) ? Database.setSavepoint() : null;
+        // The price book and currency are worked out once and handed down.
+        Id csvPricebook2Id = null;
+        String csvCurrency = null;
+        CsvImportResolution csvResolution = null;
+        if (String.isNotBlank(in0.csvImportLineItemsJson)) {
+            csvPricebook2Id = getRequestedPricebookId(in0);
+            csvCurrency = hasStrictPortableRows(in0.csvImportLineItemsJson) ? requestedCurrency(in0) : null;
+            csvResolution = resolveCsvImportRows(in0.csvImportLineItemsJson, csvPricebook2Id, csvCurrency);
+        }
+        // The group edits are DML that a later refusal or failure (a file row naming a group the
+        // hierarchy lacks, duplicate group paths, the platform refusing the lines) must undo.
+        // The savepoint is taken right before the first edit that writes (see markGroupEditWrite),
+        // so a run whose edits write nothing holds none. execute() turns an exception into a
+        // result and the transaction would otherwise commit the edits.
+        groupEditsSavepoint = null;
         try {
-            return runFromHierarchyJsonAfterGroupEdits(in0, csvLinesAddedOut, csvResolution, isCreate, largeDeal, productSetMode);
+            return runFromHierarchyJsonAfterGroupEdits(in0, csvLinesAddedOut, csvResolution, isCreate, largeDeal, productSetMode, csvPricebook2Id, csvCurrency);
         } catch (Exception e) {
             if (groupEditsSavepoint != null) Database.rollback(groupEditsSavepoint);
             throw e;
+        } finally {
+            groupEditsSavepoint = null;
         }
     }
 
-    /** True when a group edit (delete, rename, new subgroup, existing-group counts) carries something to apply. */
-    private static Boolean hasGroupEdits(Input in0) {
-        return isRealEdit(in0.groupsToDeleteJson) || isRealEdit(in0.groupRenamesJson)
-            || isRealEdit(in0.newSubgroupsJson) || isRealEdit(in0.existingGroupCountsJson);
+    private static Savepoint groupEditsSavepoint;
+
+    /** Call right before a group edit's first write: takes the run's savepoint once. */
+    private static void markGroupEditWrite() {
+        if (groupEditsSavepoint == null) groupEditsSavepoint = Database.setSavepoint();
     }
 
     /** Blank, "{}" and "[]" mean no edit. */
@@ -1112,7 +1120,7 @@ public with sharing class RLM_SetUpQuoteInvocable {
 
     private static String runFromHierarchyJsonAfterGroupEdits(
         Input in0, List<Integer> csvLinesAddedOut, CsvImportResolution csvResolution,
-        Boolean isCreate, Boolean largeDeal, String productSetMode
+        Boolean isCreate, Boolean largeDeal, String productSetMode, Id csvPricebook2Id, String csvCurrency
     ) {
         if (!isCreate && String.isNotBlank(in0.groupsToDeleteJson)) deleteQuoteLineGroups(in0.quoteId, in0.groupsToDeleteJson);
         if (!isCreate && isRealEdit(in0.groupRenamesJson)) applyGroupRenames(in0.quoteId, in0.groupRenamesJson);
@@ -1143,7 +1151,7 @@ public with sharing class RLM_SetUpQuoteInvocable {
                 if (String.isBlank(in0.newQuoteName)) throw new RLM_SetUpQuoteException('New quote name required when creating.');
                 Id pricebook2Id = getRequestedPricebookId(in0);
                 RevSalesTrxn.RecordResource headerRecord = new RevSalesTrxn.RecordResource(Quote.getSObjectType(), 'POST');
-                headerRecord.fieldValues = buildCreateQuoteHeaderFields(in0, pricebook2Id);
+                headerRecord.fieldValues = buildCreateQuoteHeaderFields(in0, pricebook2Id, null);
                 List<RevSalesTrxn.RecordWithReferenceRequest> listOfRecords = new List<RevSalesTrxn.RecordWithReferenceRequest>{
                     new RevSalesTrxn.RecordWithReferenceRequest('refHeader', headerRecord)
                 };
@@ -1196,13 +1204,13 @@ public with sharing class RLM_SetUpQuoteInvocable {
                 }
             }
         }
-        Id pricebook2Id = getRequestedPricebookId(in0);
+        Id pricebook2Id = csvPricebook2Id != null ? csvPricebook2Id : getRequestedPricebookId(in0);
         List<RevSalesTrxn.RecordWithReferenceRequest> listOfRecords = new List<RevSalesTrxn.RecordWithReferenceRequest>();
         RevSalesTrxn.RecordResource headerRecord;
         if (isCreate) {
             if (String.isBlank(in0.newQuoteName)) throw new RLM_SetUpQuoteException('New quote name required when creating.');
             headerRecord = new RevSalesTrxn.RecordResource(Quote.getSObjectType(), 'POST');
-            headerRecord.fieldValues = buildCreateQuoteHeaderFields(in0, pricebook2Id);
+            headerRecord.fieldValues = buildCreateQuoteHeaderFields(in0, pricebook2Id, csvCurrency);
         } else {
             if (String.isBlank(in0.quoteId)) throw new RLM_SetUpQuoteException('Quote Id required when modifying.');
             headerRecord = new RevSalesTrxn.RecordResource(Quote.getSObjectType(), 'PATCH', in0.quoteId);
@@ -1682,7 +1690,7 @@ public with sharing class RLM_SetUpQuoteInvocable {
         }
         Map<String, PricebookEntry> pbeMap = RLM_ProductCatalogPbeService.resolveProductsToPBEMap(allIdentifiers, pricebook2Id);
         for (Integer rowIndex = 0; rowIndex < out.items.size(); rowIndex++) {
-            Map<String, Object> item = (Map<String, Object>) out.items[rowIndex];
+            Map<String, Object> item = csvRow(out.items[rowIndex]);
             String productIdentifier = item != null && item.containsKey('productIdentifier') ? String.valueOf(item.get('productIdentifier')) : null;
             if (String.isBlank(productIdentifier)) continue;
             String trimmed = productIdentifier.trim();
@@ -1699,7 +1707,7 @@ public with sharing class RLM_SetUpQuoteInvocable {
         PortableIssues issues = new PortableIssues();
         Set<String> identifiers = new Set<String>();
         for (Integer rowIndex = 0; rowIndex < out.items.size(); rowIndex++) {
-            Map<String, Object> item = (Map<String, Object>) out.items[rowIndex];
+            Map<String, Object> item = csvRow(out.items[rowIndex]);
             String identifier = csvString(item, 'productIdentifier');
             if (item == null || !isPortableVersion2(item.get('portableVersion'))) {
                 issues.add('Row is not in the expanded format (portableVersion 2)', rowIndex, identifier);
@@ -1744,7 +1752,7 @@ public with sharing class RLM_SetUpQuoteInvocable {
         Map<Integer, Id> productByRow = new Map<Integer, Id>();
         Set<Id> productIds = new Set<Id>();
         for (Integer rowIndex = 0; rowIndex < out.items.size(); rowIndex++) {
-            String identifier = csvString((Map<String, Object>) out.items[rowIndex], 'productIdentifier');
+            String identifier = csvString(csvRow(out.items[rowIndex]), 'productIdentifier');
             String lowered = identifier.toLowerCase();
             Set<Id> hits = byCode.containsKey(lowered) ? byCode.get(lowered) : byName.get(lowered);
             if (hits == null || hits.isEmpty()) {
@@ -1782,7 +1790,7 @@ public with sharing class RLM_SetUpQuoteInvocable {
             entriesByKey.get(key).add(pbe);
         }
         for (Integer rowIndex = 0; rowIndex < out.items.size(); rowIndex++) {
-            Map<String, Object> item = (Map<String, Object>) out.items[rowIndex];
+            Map<String, Object> item = csvRow(out.items[rowIndex]);
             String modelType = canonicalModelType(csvString(item, 'sellingModelType'));
             Decimal term = csvDecimal(csvString(item, 'pricingTerm'));
             String unit = csvString(item, 'pricingTermUnit');
@@ -1825,13 +1833,18 @@ public with sharing class RLM_SetUpQuoteInvocable {
 
     private static Boolean csvRowsNameAGroup(CsvImportResolution resolution) {
         for (Object rowObj : resolution.items) {
-            if (csvString((Map<String, Object>) rowObj, 'path') != null) return true;
+            if (csvString(csvRow(rowObj), 'path') != null) return true;
         }
         return false;
     }
 
     private static String portableEntryKey(Id productId, String modelType, Decimal term, String unit) {
         return productId + '|' + (modelType == null ? '' : modelType.toLowerCase()) + '|' + (term == null ? '' : term.stripTrailingZeros().toPlainString()) + '|' + (unit == null ? '' : unit.toLowerCase());
+    }
+
+    /** A CSV element as a row, or null when it is not a JSON object. */
+    private static Map<String, Object> csvRow(Object element) {
+        return element instanceof Map<String, Object> ? (Map<String, Object>) element : null;
     }
 
     private static String csvString(Map<String, Object> item, String key) {
@@ -1927,13 +1940,14 @@ public with sharing class RLM_SetUpQuoteInvocable {
         }
     }
 
+    @TestVisible
     private static Integer addLineItemsFromCsvImport(CsvImportResolution resolution, Map<String, String> pathToGroupRef, List<RevSalesTrxn.RecordWithReferenceRequest> listOfRecords, List<Integer> lineIndexHolder, String quoteIdRef) {
         List<Object> items = resolution.items;
         if (items == null || items.isEmpty()) return 0;
         Integer lineIndex = lineIndexHolder[0];
         Integer linesAdded = 0;
         for (Integer rowIndex = 0; rowIndex < items.size(); rowIndex++) {
-            Map<String, Object> item = (Map<String, Object>) items[rowIndex];
+            Map<String, Object> item = csvRow(items[rowIndex]);
             String path = item != null && item.containsKey('path') && item.get('path') != null ? String.valueOf(item.get('path')) : null;
             String productIdentifier = item != null && item.containsKey('productIdentifier') ? String.valueOf(item.get('productIdentifier')) : null;
             Object qtyObj = (item != null && item.containsKey('quantity')) ? item.get('quantity') : null;
@@ -1989,7 +2003,7 @@ public with sharing class RLM_SetUpQuoteInvocable {
         Integer lineIndex = lineIndexHolder[0];
         Integer linesAdded = 0;
         for (Integer rowIndex = 0; rowIndex < items.size(); rowIndex++) {
-            Map<String, Object> item = (Map<String, Object>) items[rowIndex];
+            Map<String, Object> item = csvRow(items[rowIndex]);
             String path = item != null && item.containsKey('path') && item.get('path') != null ? String.valueOf(item.get('path')) : null;
             String productIdentifier = item != null && item.containsKey('productIdentifier') ? String.valueOf(item.get('productIdentifier')) : null;
             Object qtyObj = (item != null && item.containsKey('quantity')) ? item.get('quantity') : null;
@@ -2024,7 +2038,7 @@ public with sharing class RLM_SetUpQuoteInvocable {
         Integer lineIndex = lineIndexHolder[0];
         Integer linesAdded = 0;
         for (Integer rowIndex = 0; rowIndex < items.size(); rowIndex++) {
-            Map<String, Object> item = (Map<String, Object>) items[rowIndex];
+            Map<String, Object> item = csvRow(items[rowIndex]);
             String productIdentifier = item != null && item.containsKey('productIdentifier') ? String.valueOf(item.get('productIdentifier')) : null;
             Object qtyObj = (item != null && item.containsKey('quantity')) ? item.get('quantity') : null;
             Decimal qty = parseCsvQuantity(qtyObj);
@@ -2311,6 +2325,8 @@ public with sharing class RLM_SetUpQuoteInvocable {
         while (subgroupCSVList.size() < parentNames.size()) subgroupCSVList.add('');
         while (countCSVList.size() < parentNames.size()) countCSVList.add('');
 
+        // These paths take no CSV, so a Favorite's price book and currency cannot be honoured.
+        if (isCreate && String.isNotBlank(in0.favoriteDeveloperName)) refuseFavoriteWithoutExpandedCsv();
         Id pricebook2Id = getRequestedPricebookId(in0);
         List<RevSalesTrxn.RecordWithReferenceRequest> listOfRecords = new List<RevSalesTrxn.RecordWithReferenceRequest>();
 
@@ -2318,7 +2334,7 @@ public with sharing class RLM_SetUpQuoteInvocable {
         if (isCreate) {
             if (String.isBlank(in0.newQuoteName)) throw new RLM_SetUpQuoteException('New quote name required when creating.');
             headerRecord = new RevSalesTrxn.RecordResource(Quote.getSObjectType(), 'POST');
-            Map<String, Object> headerFields = buildCreateQuoteHeaderFields(in0, pricebook2Id);
+            Map<String, Object> headerFields = buildCreateQuoteHeaderFields(in0, pricebook2Id, null);
             if (largeDeal) headerFields.put('IsLargeDeal', true);
             headerRecord.fieldValues = headerFields;
         } else {
@@ -2417,6 +2433,8 @@ public with sharing class RLM_SetUpQuoteInvocable {
 
         List<Integer> productCounts = parseProductCounts(in0.productCountsCSV, numTop * (1 + numNested));
 
+        // These paths take no CSV, so a Favorite's price book and currency cannot be honoured.
+        if (isCreate && String.isNotBlank(in0.favoriteDeveloperName)) refuseFavoriteWithoutExpandedCsv();
         Id pricebook2Id = getRequestedPricebookId(in0);
         List<RevSalesTrxn.RecordWithReferenceRequest> listOfRecords = new List<RevSalesTrxn.RecordWithReferenceRequest>();
 
@@ -2424,7 +2442,7 @@ public with sharing class RLM_SetUpQuoteInvocable {
         if (isCreate) {
             if (String.isBlank(in0.newQuoteName)) throw new RLM_SetUpQuoteException('New quote name required when creating.');
             headerRecord = new RevSalesTrxn.RecordResource(Quote.getSObjectType(), 'POST');
-            Map<String, Object> headerFields = buildCreateQuoteHeaderFields(in0, pricebook2Id);
+            Map<String, Object> headerFields = buildCreateQuoteHeaderFields(in0, pricebook2Id, null);
             if (largeDeal) headerFields.put('IsLargeDeal', true);
             headerRecord.fieldValues = headerFields;
         } else {
