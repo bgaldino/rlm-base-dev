@@ -15,8 +15,9 @@ Read this when changing **`templates/`** UX sources, the **`scripts/ux/`** packa
 
 - **Purpose** — Merges base templates + YAML patches per feature flags, writes to `unpackaged/post_ux/`, optionally deploys.
 - **Options** — Filter by `metadata_type` (e.g. `flexipages`, `profiles`) or single `metadata_name` (full filename including `.flexipage-meta.xml`).
+- **A patched field's settings** — an `add_facet_field` field is a name, or `{name, uiBehavior: required|readonly, visibility: [{field, operator, value}]}`; both keys are optional. Assembly reads both forms. The write-back uses the longer one only for a field that the org gave such a setting or a visibility rule, and stops when the rule has its logic written out (such as `1 OR 2`): give the field a rule whose criteria must all be true, or take it off in the org.
 - **App menus** — AppSwitcher / `appMenus` are **not** assembled here; launcher order is handled by **`reorder_app_launcher`** (Robot). The task **removes a stale `appMenus/`** directory if present from older runs.
-- **Python changes** — Logic lives in `scripts/ux/` (CCI-free); `tasks/rlm_ux_assembly.py` only maps CCI options, flags and the org onto it. Flexipage patch types live in one table, `scripts/ux/_patch_ops.py::FLEXIPAGE_OPS` (apply, reverse, describe, refresh); assembly and writeback both dispatch through it, so a new type is one entry there (and a line in `_patch_items` if it adds items). `diff` calls `UxAssembler.assemble_flexipages` and assumes the assembled file layout.
+- **Python changes** — Logic lives in `scripts/ux/` (CCI-free); `tasks/rlm_ux_assembly.py` only maps CCI options, flags and the org onto it. Flexipage patch types live in one table, `scripts/ux/_patch_ops.py::FLEXIPAGE_OPS` (apply, reverse, describe, refresh, place); assembly and writeback both dispatch through it, so a new type is one entry there (and a line in `patch_items` or `patch_values` if it adds items, or buttons and columns). `diff` calls `UxAssembler.assemble_flexipages` and assumes the assembled file layout.
 
 ## Retrieve (`ux_tool.py retrieve`)
 
@@ -67,7 +68,8 @@ only through a template patch and the assembler.
 - **DO NOT** edit `unpackaged/post_ux/` to “fix” UX — fix **`templates/`** and re-run assembly (or follow drift writeback).
 - **DO NOT** add `EmailTemplatePage` flexipages to templates — they cannot deploy via Metadata API (`AGENTS.md`).
 - **DO NOT** commit a writeback-refreshed patch file without reading `git diff templates/flexipages/patches/`. The rewrite edits only the changed entries and keys, so the file's comments and quoting stay, but a comment inside a value that changed (often the rationale for a visibility rule) is not kept, and a file whose layout it can't follow is rewritten whole, comments lost. Each case logs a warning naming it; restore those comments from the diff.
-- **DO NOT** treat Dynamic Forms `uiBehavior` drift (`none` → `readonly`/`required`) as a real edit by default — the org normalizes it on save.
+- **DO NOT** treat Dynamic Forms `uiBehavior` drift (`none` → `readonly`/`required`) as a real edit by default — on deploy, the platform sets it on a field that the object requires or that nobody can edit. The write-back keeps it: check each one in the diff.
+- **DO NOT** work around a write-back that stops by copying the org's page over the template. It stops, with no file changed, because the page would come back different or an item would change from one feature to another; the log names the patch and the item. Edit that patch entry, then run it again (causes: `docs/features/dynamic-ux-assembly.md`, *Patch YAML Auto-Update*).
 - **DO NOT** assume hand-copied org XML belongs in `post_ux` without going through retrieve + diff + writeback when aligning with templates.
 - **DO NOT** reference a feature-gated custom field/component (e.g. a `post_<feature>`-only field) from a **base/always-on** template (`layouts/base`, `flexipages/base`, `profiles/base`). It assembles into the default build and **breaks deploy** on a flag-off org where that field/component was never deployed. Put it in the feature's patch path.
 

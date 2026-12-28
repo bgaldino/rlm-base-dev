@@ -3,8 +3,7 @@ feature_flag: utils
 # Adds the tools accordion to the top of the Home page: Decision Tables, Catalog Index and
 # Expression Sets, each with the facet that holds its component. The components ship in
 # unpackaged/post_utils. Without this patch the page's top region is empty.
-# The facets go after that region, not before it: writeback finds the end of an inserted block by
-# the template XML that follows it, and the accordion below changes the region itself.
+# The facets go after that region, not before it: the accordion below changes the region itself.
 patches:
   - type: insert_after_xml
     anchor: |-

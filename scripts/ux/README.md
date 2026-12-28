@@ -114,11 +114,14 @@ the Channel Program pages and the PRM pricing patches even though
 - `writeback` is a **dry run** unless `--apply` is given. It keeps no backup
   copies: review with `git diff templates/` and revert with git.
 - Never hand-edit `unpackaged/post_ux/`; change `templates/` and reassemble.
-- `writeback` is all-or-nothing: if any active patch cannot be reversed out of
-  the org page, or the org moved something already on the page, or put something with
-  regions of its own, into a region a patch adds (see
-  [Patch YAML Auto-Update](../../docs/features/dynamic-ux-assembly.md#patch-yaml-auto-update)),
-  it exits with an error before changing any template or patch file.
+- `writeback` is all-or-nothing: it works out every template and patch file first, and
+  writes them only when the new templates and patches together give back the org's pages and
+  no item changed from one feature to another. Otherwise it exits with an error that names the
+  page, the patch and the item, and changes no file (see
+  [Patch YAML Auto-Update](../../docs/features/dynamic-ux-assembly.md#patch-yaml-auto-update)).
+  An error during the writing puts back what was already written. The order of buttons or
+  columns in a list that a patch adds to is not always kept; a warning names the component.
+  Read the other warnings too: they name patches that no longer fit the page.
   A page in the org but not in the active templates is saved as a new base
   template, unless an inactive standalone feature owns it: that is a flag
   mismatch, and writeback aborts the same way.
@@ -148,13 +151,14 @@ the Channel Program pages and the PRM pricing patches even though
 | `ux_tool.py` | argparse CLI (`main(argv)` is importable for tests) |
 | `_context.py` | `UxContext`, `UxError`, `UxOptionError` |
 | `_flags.py` | Known flags, tier gates (`gate_enabled`), `_STANDALONE_ORDER`, `FLEXIPAGE_PATCH_ORDER`, `APP_PATCH_ORDER`, `CONDITIONAL_APP_PATCH_ORDER`, `PROFILE_PATCH_ORDER`, `LAYOUT_TIERS`, source suffixes, flexipage source resolver, flag loading/precedence |
-| `_xml.py` | Salesforce metadata XML helpers: namespace, `write_xml`, element and valueList lookups |
-| `_patch_ops.py` | One entry per flexipage patch type (apply, reverse, describe, refresh); add a patch type here |
+| `_xml.py` | Salesforce metadata XML helpers: namespace, `xml_text`, `write_xml`, element and valueList lookups |
+| `_patch_ops.py` | One entry per flexipage patch type (apply, reverse, describe, refresh, place); add a patch type here |
+| `_compare.py` | `page_differences()`: whether two pages show the same, and what differs, in words |
 | `_assemble.py` | `UxAssembler` (`run`, `assemble_flexipages`), selection validation, profile/app/object patches |
 | `_sf.py` | `run_sf_json`: one `sf … --json` runner shared by retrieve and deploy |
 | `_deploy.py` | `deploy()` via `sf project deploy start` |
 | `_retrieve.py` | `retrieve()` via `sf project retrieve start` |
 | `_diff.py` | `diff()` and the drift report |
-| `_writeback.py` | `writeback()`: reverse the patches, then refresh the patch files from the org |
+| `_writeback.py` | `writeback()`: reverse the patches, refresh the patch files from the org, prove the result, write all or nothing |
 
 Tests: `tests/test_ux_tool.py` (offline; sf calls are stubbed).

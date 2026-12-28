@@ -11,6 +11,7 @@ import subprocess
 import sys
 import types
 import xml.etree.ElementTree as ET
+from collections import Counter
 from pathlib import Path
 
 import pytest
@@ -932,7 +933,7 @@ def test_insert_action_refresh_carries_org_visibility():
     patch = {"actions": [keep, "Gone"]}
 
     def refresh(org):
-        return refresh_insert_action(patch, PagePair(org, org, "", ""))["actions"]
+        return refresh_insert_action(patch, PagePair(org, org))["actions"]
 
     # Unchanged rule: the entry keeps its exact shape; the missing action drops.
     assert refresh(_actions_page(_action("Keep", _rule("Record.Status", "Draft")))) == [keep]
@@ -951,14 +952,22 @@ def test_insert_action_without_org_anchor_targets_list_holding_the_actions():
 
     # The org removed the anchor, but the inserted action is still in one list.
     org = _actions_page(_action("Prev"), _action("New"), _action("Next"))
-    refreshed = refresh_insert_action(patch, PagePair(org, org, "", ""))
+    refreshed = refresh_insert_action(patch, PagePair(org, org))
     assert refreshed == {"after": "Prev", "actions": ["New"]}
     assert reverse_insert_action(org, patch) == REMOVED
     assert _action_names(org) == ["Prev", "Next"]
 
-    # Nothing before the action to anchor to: the patch stays as it was.
+    # The nearest one before it is another patch's, which a build can lack: the template's.
+    org = _actions_page(_action("Prev"), _action("Other"), _action("New"))
+    template = _actions_page(_action("Prev"))
+    assert refresh_insert_action(patch, PagePair(template, org)) == {"after": "Prev", "actions": ["New"]}
+
+    # Nothing before the action to anchor to: the action after it, so that the action
+    # stays in this list. With neither, the patch stays as it was.
     org = _actions_page(_action("New"), _action("Next"))
-    assert refresh_insert_action(patch, PagePair(org, org, "", "")) is patch
+    assert refresh_insert_action(patch, PagePair(org, org)) == {"after": "Next", "actions": ["New"]}
+    org = _actions_page(_action("New"))
+    assert refresh_insert_action(patch, PagePair(org, org)) is patch
 
     # Two lists hold the action: neither reverse nor refresh guesses.
     one_list = (
@@ -969,7 +978,7 @@ def test_insert_action_without_org_anchor_targets_list_holding_the_actions():
     two = ET.fromstring(f'<FlexiPage xmlns="{NS}">{one_list}{one_list}</FlexiPage>')
     assert reverse_insert_action(two, patch) == FAILED
     assert _action_names(two) == ["New", "New"]
-    assert refresh_insert_action(patch, PagePair(two, two, "", "")) is patch
+    assert refresh_insert_action(patch, PagePair(two, two)) is patch
 
 
 def test_remove_action_reverse_restores_template_action():
@@ -984,7 +993,7 @@ def test_remove_action_reverse_restores_template_action():
     assert ET.tostring(org).count(b"visibilityRule") == 2  # opening + closing tag, copied from the template
     # Already back in the org: nothing to restore, and refresh drops the patch.
     assert reverse_patch(org, patch, template, None) == ABSENT
-    assert refresh_patch(patch, PagePair(template, org, "", "")) is None
+    assert refresh_patch(patch, PagePair(template, org)) is None
 
 
 def test_remove_action_reverse_targets_the_list_it_removed_from():
@@ -1009,10 +1018,10 @@ def test_remove_action_reverse_targets_the_list_it_removed_from():
     template = page(["Edit", "Clone"], ["Delete", "New", "Share"])
     org = page(["Edit", "New", "Clone"], ["Delete", "Share"])  # forward removed New from the 2nd list only
 
-    assert refresh_patch(patch, PagePair(template, org, "", "")) == patch
+    assert refresh_patch(patch, PagePair(template, org)) == patch
     assert reverse_patch(org, patch, template, None) == REMOVED
     assert lists(org) == [["Edit", "New", "Clone"], ["Delete", "New", "Share"]]
-    assert refresh_patch(patch, PagePair(template, org, "", "")) is None
+    assert refresh_patch(patch, PagePair(template, org)) is None
 
 
 def test_reverse_keeps_fields_the_template_already_has():
@@ -1130,9 +1139,9 @@ def test_add_component_refresh_carries_org_properties():
     patch = {"type": "add_component", "region": "r", "component": "c:x", "identifier": "c_x",
              "properties": {"maxRecords": 5}}
     same = page({"maxRecords": "5"})
-    assert refresh_patch(patch, PagePair(same, same, "", "")) is patch
+    assert refresh_patch(patch, PagePair(same, same)) is patch
     edited = page({"maxRecords": "10"})
-    assert refresh_patch(patch, PagePair(edited, edited, "", ""))["properties"] == {"maxRecords": "10"}
+    assert refresh_patch(patch, PagePair(edited, edited))["properties"] == {"maxRecords": "10"}
 
 
 def test_add_component_moved_or_duplicated_fails_reverse():
@@ -1213,23 +1222,23 @@ def test_insert_after_xml_renamed_region_fails_reverse():
     patch = {"type": "insert_after_xml", "anchor": "<name>main</name>", "xml": region("feature")}
     template = ET.fromstring(f'<FlexiPage xmlns="{NS}"><name>main</name></FlexiPage>')
     org = ET.fromstring(f'<FlexiPage xmlns="{NS}"><name>main</name>{region("feature")}</FlexiPage>')
-    assert reverse_patch(org, patch, template, None) == REMOVED
+    assert reverse_patch(org, patch, template, logging.getLogger("x")) == REMOVED
     renamed = ET.fromstring(f'<FlexiPage xmlns="{NS}"><name>main</name>{region("renamed")}</FlexiPage>')
-    assert reverse_patch(renamed, patch, template, None) == FAILED
+    assert reverse_patch(renamed, patch, template, logging.getLogger("x")) == FAILED
     both = ET.fromstring(f'<FlexiPage xmlns="{NS}"><name>main</name>{region("renamed", "c_y")}</FlexiPage>')
-    assert reverse_patch(both, patch, template, None) == FAILED  # region and identifier renamed
+    assert reverse_patch(both, patch, template, logging.getLogger("x")) == FAILED  # region and identifier renamed
     empty = '<flexiPageRegions><name>{}</name><type>Facet</type></flexiPageRegions>'
     patch = {"type": "insert_after_xml", "anchor": "<name>main</name>", "xml": empty.format("f1")}
     org = ET.fromstring(f'<FlexiPage xmlns="{NS}"><name>main</name>{empty.format("f2")}</FlexiPage>')
-    assert reverse_patch(org, patch, template, None) == FAILED  # empty region renamed
-    assert reverse_patch(copy.deepcopy(template), patch, template, None) == ABSENT
+    assert reverse_patch(org, patch, template, logging.getLogger("x")) == FAILED  # empty region renamed
+    assert reverse_patch(copy.deepcopy(template), patch, template, logging.getLogger("x")) == ABSENT
 
     item = '<itemInstances><fieldInstance><fieldItem>Record.F</fieldItem><identifier>{}</identifier></fieldInstance></itemInstances>'
     patch = {"type": "insert_after_xml", "anchor": "<name>main</name>", "xml": item.format("f_old")}
     host = '<FlexiPage xmlns="{}"><flexiPageRegions>{}<name>main</name></flexiPageRegions></FlexiPage>'
     template = ET.fromstring(host.format(NS, ""))
-    assert reverse_patch(ET.fromstring(host.format(NS, item.format("f_old"))), patch, template, None) == REMOVED
-    assert reverse_patch(ET.fromstring(host.format(NS, item.format("f_new"))), patch, template, None) == FAILED
+    assert reverse_patch(ET.fromstring(host.format(NS, item.format("f_old"))), patch, template, logging.getLogger("x")) == REMOVED
+    assert reverse_patch(ET.fromstring(host.format(NS, item.format("f_new"))), patch, template, logging.getLogger("x")) == FAILED
 
 
 if __name__ == "__main__":
@@ -1918,20 +1927,19 @@ def test_writeback_falls_back_to_a_whole_rewrite_it_warns_about(repo_copy, caplo
     assert "layout not recognised, rewriting the whole file" in caplog.text
     written = patch.read_text(encoding="utf-8")
     loaded = yaml.safe_load(written)
-    facet = next(p for p in loaded["patches"] if p.get("after") == "Description")
+    facet = next(p for p in loaded["patches"] if p["type"] == "add_facet_field" and "Description" not in p["fields"])
+    assert facet["after"] == "Gone__c"  # the org's own field stands where the removed one did
     assert "RLM_Approval_Status__c" not in facet["fields"]
     assert "\n  - type:" in written  # block style, items indented like the hand-written files
 
 
-def test_a_whole_rewrite_keeps_the_files_quoting_and_block_strings(tmp_path):
-    from scripts.ux._writeback import _write_patch_yaml
+def test_a_whole_rewrite_keeps_the_files_quoting_and_block_strings():
+    from scripts.ux._writeback import _patch_yaml
     import yaml
     original = 'feature: demo\npatches:\n  - type: insert_after_xml\n    after: "Edit"\n'
     data = {"feature": "demo", "patches": [
         {"type": "insert_after_xml", "after": "Delete", "xml": "<a>\n  <b/>\n</a>"}]}
-    path = tmp_path / "p.yml"
-    _write_patch_yaml(path, data, original)
-    written = path.read_text(encoding="utf-8")
+    written = _patch_yaml(data, original)
     assert yaml.safe_load(written) == data
     assert 'after: "Delete"' in written and "type: insert_after_xml" in written
     assert "xml: |" in written
@@ -2256,7 +2264,7 @@ def test_insert_action_blank_visibility_omits_right_value_and_round_trips():
     xml = ET.tostring(root, encoding="unicode")
     assert "{!Record.Parent.Name}" in xml and "rightValue" not in xml
     # An org page with the blank rule reads back as the same patch entry.
-    out = refresh_insert_action({"actions": [entry]}, PagePair(root, root, "", ""))["actions"]
+    out = refresh_insert_action({"actions": [entry]}, PagePair(root, root))["actions"]
     assert out == [entry]
 
 
@@ -2501,8 +2509,8 @@ def test_apply_drift_keeps_the_payments_facet_when_its_neighbors_change(repo_cop
 @pytest.mark.parametrize("edit, entry", [
     ("payments first", "before_identifier: flexipage_tab5"), ("a tab between", "after_identifier: org_tab"),
     ("list edited and payments first", "before_identifier: flexipage_tab5")])
-def test_writeback_stops_when_the_payments_tab_changed_its_place(repo_copy, caplog, edit, entry):
-    """Its patch would put it back after Invoices. With the new neighbor in the patch, the org's order stays."""
+def test_writeback_keeps_the_place_of_the_payments_tab(repo_copy, edit, entry):
+    """Its patch puts it after Invoices. When the org has it elsewhere, the entry names its new neighbor."""
     root, out = repo_copy
 
     def change(page, region, invoices, payments):
@@ -2516,39 +2524,11 @@ def test_writeback_stops_when_the_payments_tab_changed_its_place(repo_copy, capl
         if "list edited" in edit:
             _edit_payments_list(page)
     _edit_billing_sub_tabs(out, change)
-    before = _snapshot(root)
-    assert _apply_drift(root, out) == ux_tool.EXIT_ERROR
-    assert _snapshot(root) == before
-    patch = root / "templates/flexipages/patches/payments/RLM_Account_Record_Page.yml"
-    patch.write_text(patch.read_text(encoding="utf-8").replace("after_identifier: flexipage_tab5", entry), encoding="utf-8")
+    org = _shapes(ET.parse(out / "flexipages" / ACCOUNT_PAGE).getroot())
     assert _apply_drift(root, out) == 0
-    page = (out / "flexipages" / ACCOUNT_PAGE).read_text(encoding="utf-8")
-    assert page.count("Account.OrgEdit") == ("list edited" in edit)
-    caplog.clear()
-    if edit == "payments first":  # and the new key is checked too
-        def back(page, region, invoices, payments):
-            region.remove(payments)
-            region.insert(list(region).index(invoices) + 1, payments)
-        _edit_billing_sub_tabs(out, back)
-        write_org_state(out, (f.name for f in (out / "flexipages").iterdir()))  # as a new retrieve
-        assert _apply_drift(root, out) == ux_tool.EXIT_ERROR
-        assert "flexipage_tab7 is no longer right before flexipage_tab5" in caplog.text
-
-
-def test_writeback_names_only_the_patched_tab_that_moved(repo_copy, caplog):
-    """Two tabs that patches add side by side, swapped: the entry of the second is the one to change."""
-    from scripts.ux._xml import write_xml
-
-    root, out = repo_copy
-    path = out / "flexipages" / ACCOUNT_PAGE
-    page = ET.parse(path).getroot()
-    region, last = _with_component(page, lambda c: c.findtext(f"{{{NS}}}identifier") == "flexipage_tab4")
-    at = list(region).index(last)
-    region.remove(last)
-    region.insert(at - 1, last)
-    write_xml(page, path)
-    assert _apply_drift(root, out) == ux_tool.EXIT_ERROR
-    assert re.findall(r"(\w+) is no longer right (\w+) (\w+)", caplog.text) == [("flexipage_tab4", "after", "flexipage_tab")]
+    assert _shapes(ET.parse(out / "flexipages" / ACCOUNT_PAGE).getroot()) == org
+    patch = root / "templates/flexipages/patches/payments/RLM_Account_Record_Page.yml"
+    assert entry in patch.read_text(encoding="utf-8")
 
 
 @pytest.mark.parametrize("flag, page, facet", [
@@ -3385,6 +3365,9 @@ def _quote_shapes(root):
     pytest.param(lambda x: _put(x, ORG_TAB, "detailTab"), id="tab added after details"),
     pytest.param(lambda x: INCENTIVES_REGION.sub("", x.replace(_item(x, INCENTIVES), "")), id="incentives removed"),
     pytest.param(lambda x: x.replace(_item(x, APPROVALS_TAB), ""), id="approvals removed"),
+    pytest.param(lambda x: _put(x, ORG_TAB, INCENTIVES, after=False), id="tab added between approvals and incentives"),
+    pytest.param(lambda x: _put(x, _item(x, INCENTIVES), "detailTab"), id="incentives moved"),
+    pytest.param(lambda x: _put(x, _item(x, APPROVALS_TAB), "relatedListsTab", after=False), id="approvals moved"),
 ])
 def test_writeback_of_a_change_beside_the_incentives_tab(rebates_org, edit):
     """The page comes back as the org has it, and nothing of the tab reaches a build without the flag."""
@@ -3397,21 +3380,6 @@ def test_writeback_of_a_change_beside_the_incentives_tab(rebates_org, edit):
     assert re.sub(r"\s+", "", on) == re.sub(r"\s+", "", org)
     assert not any(part in off for part in (INCENTIVES, "industries_mfg_rebates", "Facet-3d7c1e60-"))
     assert ("Org tab" in off) == ("Org tab" in org)
-
-
-@pytest.mark.parametrize("edit", [
-    pytest.param(lambda x: _put(x, ORG_TAB, INCENTIVES, after=False), id="tab added between approvals and incentives"),
-    pytest.param(lambda x: _put(x, _item(x, INCENTIVES), "detailTab"), id="incentives moved"),
-    pytest.param(lambda x: _put(x, _item(x, APPROVALS_TAB), "relatedListsTab", after=False), id="approvals moved"),
-])
-def test_writeback_stops_when_the_incentives_tab_is_not_after_approvals(rebates_org, caplog, edit):
-    root, out = rebates_org
-    page = out / "flexipages" / QUOTE_PAGE
-    page.write_text(edit(page.read_text(encoding="utf-8")), encoding="utf-8")
-    before = _snapshot(root)
-    assert ux_tool.main(["writeback", "--apply", "--repo-root", str(root), "--output-path", str(out), *REBATES_ON]) == ux_tool.EXIT_ERROR
-    assert _snapshot(root) == before
-    assert "mfg_rebates" in caplog.text
 
 
 def test_add_component_property_adds_once_and_warns_when_it_cannot(caplog):
@@ -3451,3 +3419,1987 @@ def test_order_all_invoices_list_has_its_layout_entry_and_a_component_that_shows
     assert shown_by == ["force:relatedListSingleContainer"]
     layout = ET.parse(assembled / "layouts/Order-RLM Order Layout.layout-meta.xml").getroot()
     assert "All_Invoices" in [r.text for r in layout.iter(f"{{{NS}}}relatedList")]
+
+
+# --- a page edit is written back whole, or the write-back stops and names it -----------------------
+
+RULE = ("<visibilityRule><criteria><leftValue>{!Record.Name}</leftValue><operator>EQUAL</operator>"
+        "<rightValue>x</rightValue></criteria></visibilityRule>")
+ORDER_PAGE, PRODUCT_PAGE, ASSET_PAGE, CONTRACT_PAGE = (
+    f"RLM_{name}_Record_Page.flexipage-meta.xml" for name in ("Order", "Product", "Asset", "Contract"))
+CARD = "runtime_revenue_invoice_settlement_settlementAndAdjustments"
+SCHEDULES = "runtime_revenue_billingschedules_billingScheduleGroupsOverview"
+
+
+def _tag(name):
+    return f"{{{NS}}}{name}"
+
+
+def _xml_items(xml):
+    return list(ET.fromstring(f'<x xmlns="{NS}" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">{xml}</x>'))
+
+
+def _new_component(identifier, component="flexipage:richText", properties="", rule=""):
+    return _xml_items(f"<itemInstances><componentInstance>{properties}<componentName>{component}</componentName>"
+                      f"<identifier>{identifier}</identifier>{rule}</componentInstance></itemInstances>")[0]
+
+
+def _find_item(page, key):
+    """The region and item with this identifier, or this field."""
+    return next((r, i) for r in page.findall(_tag("flexiPageRegions")) for i in r.findall(_tag("itemInstances"))
+                if key in [e.text for c in i for e in c if e.tag in (_tag("identifier"), _tag("fieldItem"))])
+
+
+def _instance(page, key):
+    return _find_item(page, key)[1][0]
+
+
+def _take(page, key):
+    region, item = _find_item(page, key)
+    region.remove(item)
+    return item
+
+
+def _place(page, item, key, after=True):
+    region, beside = _find_item(page, key)
+    region.insert(list(region).index(beside) + after, item)
+
+
+def _region(page, name):
+    return next(r for r in page.findall(_tag("flexiPageRegions")) if r.findtext(_tag("name")) == name)
+
+
+def _shapes(page):
+    """Every region with its items in order, exact but for indentation."""
+    return sorted((r.findtext(_tag("name")), re.sub(r">\s+<", "><", ET.tostring(r, encoding="unicode")).strip())
+                  for r in page.findall(_tag("flexiPageRegions")))
+
+
+class _OnePage:
+    """A repository with the templates of one page, and an org that holds what they assemble to."""
+
+    def __init__(self, tmp_path, page, *flags, prepare=None):
+        self.root, self.page, self.flags = tmp_path / "repo", page, flags
+        self.flexipages = self.root / "templates/flexipages"
+        source = REPO_ROOT / "templates/flexipages"
+        stem = page.split(".")[0]
+        for path in [*source.rglob(page), *source.rglob(f"{stem}.yml")]:
+            copy_ = self.flexipages / path.relative_to(source)
+            copy_.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(path, copy_)
+        (self.flexipages / "base").mkdir(exist_ok=True)
+        shutil.copy2(REPO_ROOT / "cumulusci.yml", self.root)
+        if prepare:
+            prepare(self.flexipages)
+        self.org = self.assembled("org")
+
+    def patch(self, feature):
+        return (self.flexipages / "patches" / feature / f"{self.page.split('.')[0]}.yml").read_text(encoding="utf-8")
+
+    def template(self):
+        return next(self.flexipages.glob(f"[bs]*/**/{self.page}")).read_text(encoding="utf-8")
+
+    def _ctx(self, flags):
+        features, api_version = resolve_features(self.root)
+        features.update({name: value == "true" for name, value in (flag.split("=") for flag in flags)})
+        return UxContext(repo_root=self.root, features=features, api_version=api_version, logger=logging.getLogger("one_page"))
+
+    def assembled(self, out="again", flags=None):
+        """The page that the templates give now."""
+        from scripts.ux._assemble import UxAssembler
+
+        UxAssembler(self._ctx(self.flags if flags is None else flags)).assemble_flexipages(self.root / out, self.page)
+        return ET.parse(self.root / out / "flexipages" / self.page).getroot()
+
+    def write_back(self, edit, apply=True, stops=True):
+        """Edit the org's page and write it back. True: written; False (or, without ``stops``, the error):
+        stopped, with every file as it was."""
+        from scripts.ux._writeback import writeback
+        from scripts.ux._xml import write_xml
+
+        edit(self.org)
+        write_xml(self.org, self.root / "org/flexipages" / self.page)
+        write_org_state(self.root / "org", [self.page])
+        before = _snapshot(self.root)
+        try:
+            writeback(self._ctx(self.flags), self.root / "org", self.page, apply=apply)
+        except UxError:
+            assert _snapshot(self.root) == before
+            if not stops:
+                raise
+            return False
+        assert apply or _snapshot(self.root) == before
+        return True
+
+    def comes_back(self):
+        return _shapes(self.assembled()) == _shapes(self.org)
+
+
+def _remove_button(name):
+    def edit(page):
+        for values in page.iter(_tag("valueList")):
+            for value in [v for v in values if v.findtext(_tag("value")) == name]:
+                values.remove(value)
+    return edit
+
+
+def _moved(key, beside, after=True):
+    return lambda page: _place(page, _take(page, key), beside, after)
+
+
+def _added(beside, after=True, component="flexipage:richText"):
+    return lambda page: _place(page, _new_component("org_new", component), beside, after)
+
+
+@pytest.mark.parametrize("page, flags, edit", [
+    pytest.param(ORDER_PAGE, (), _moved("RecordBilling_Profile__cField", "Record.OpportunityId"), id="patched field moved"),
+    pytest.param(ORDER_PAGE, (), _added("RecordBilling_Profile__cField", after=False), id="component added before it"),
+    pytest.param(ORDER_PAGE, (), _added("RecordBilling_Profile__cField"), id="component added after it"),
+    pytest.param(ORDER_PAGE, (), _moved("Record.OpportunityId", "RecordBilling_Profile__cField", False), id="field put before it"),
+    pytest.param(ORDER_PAGE, (), lambda p: _take(p, "Record.OpportunityId"), id="another field removed"),
+    pytest.param(PRODUCT_PAGE, (), _moved("flexipage_fieldSectionGuidedSelling", "flexipage_fieldSection4", False),
+                 id="patched section moved"),
+    pytest.param(PRODUCT_PAGE, (), lambda p: _take(p, "flexipage_fieldSection4"), id="section before it removed"),
+    pytest.param(ORDER_PAGE, ("mfg_core=true",), _moved("Record.SalesAgreementId", "RecordFulfillmentPlanIdField"),
+                 id="patched field moved in its column"),
+    pytest.param(ORDER_PAGE, ("mfg_core=true",), _moved("Record.SalesAgreementId", "RecordBilling_Arrangement_cField", False),
+                 id="patched field moved to another column"),
+    pytest.param(ORDER_PAGE, ("large_stx=true",), _moved("Record.RLM_Preprocessing_Complete__c", "Record.PreprocessingStatus"),
+                 id="patched field moved after another one of its feature"),
+    pytest.param(ACCOUNT_PAGE, ("large_stx=true",), _remove_button("Account.RLM_QuickQuote"), id="button another patch follows"),
+    pytest.param(ACCOUNT_PAGE, (), _moved("flexipage_tab4", "flexipage_tab11"), id="two tabs of patches swapped"),
+    pytest.param(CONTRACT_PAGE, ("mfg_core=true",), lambda p: _take(p, "detailTab"),
+                 id="patched tab beside one of a patch it needs"),
+])
+def test_an_edit_beside_a_patched_item_comes_back(tmp_path, page, flags, edit):
+    """A patch puts its item after the one it names. When the org's item stands elsewhere, the patch names
+    the item it is now beside."""
+    one = _OnePage(tmp_path, page, *flags)
+    assert one.write_back(edit)
+    assert one.comes_back()
+
+
+def _renamed(identifier):
+    def edit(page):
+        _instance(page, identifier).find(_tag("identifier")).text = "org_name"
+    return edit
+
+
+def _reused(identifier, facet, beside):
+    """The tab and what it shows are deleted, and a new tab gets its identifier."""
+    def edit(page):
+        _take(page, identifier)
+        region = next(r for r in page.findall(_tag("flexiPageRegions")) if r.findtext(_tag("name"), "").startswith(facet))
+        for item in region.findall(_tag("itemInstances")):
+            region.remove(item)
+        region.insert(0, _new_component("org_text"))
+        region.find(_tag("name")).text = "Facet-orgnew"
+        _place(page, _new_component(
+            identifier, "flexipage:tab",
+            "<componentInstanceProperties><name>body</name><value>Facet-orgnew</value></componentInstanceProperties>"), beside)
+    return edit
+
+
+def _copied(identifier, beside):
+    def edit(page):
+        item = copy.deepcopy(_find_item(page, identifier)[1])
+        item[0].find(_tag("identifier")).text = "org_copy"
+        _place(page, item, beside)
+    return edit
+
+
+def _second_region(page):
+    facet = next(r.findtext(_tag("name")) for r in page.findall(_tag("flexiPageRegions"))
+                 if r.findtext(_tag("name"), "").startswith(PAYMENTS_FACET))
+    region = copy.deepcopy(_region(page, facet))
+    for item in region.findall(_tag("itemInstances")):
+        region.remove(item)
+    region.insert(0, _new_component("org_second"))
+    page.insert(list(page).index(_region(page, facet)) + 1, region)
+
+
+@pytest.mark.parametrize("page, flags, edit, named", [
+    pytest.param(ORDER_PAGE, (), _moved("flexipage_tab5", "detailTab", False), "billing_ui: .* flexipage_tab5",
+                 id="one of the tabs of an entry moved"),
+    pytest.param(ORDER_PAGE, (), _added("flexipage_tab5", component="flexipage:tab"), "billing_ui: .* org_new",
+                 id="a tab put between the tabs of an entry"),
+    pytest.param(PRODUCT_PAGE, (), lambda p: _take(p, "runtime_industries_pricing_pricingDiscountCalendar"),
+                 "constraints: .* runtime_industries_cfg_productConstraintModelsWrapper would be lost",
+                 id="the only neighbor removed"),
+    pytest.param(ORDER_PAGE, ("mfg_core=true",), _moved("Record.SalesAgreementId", "RecordBilling_Profile__cField"),
+                 "mfg_core: .* Record.SalesAgreementId", id="moved beside another feature's field"),
+    pytest.param(ACCOUNT_PAGE, (), _second_region, "payments: .* org_second", id="two regions of one name"),
+    pytest.param(ACCOUNT_PAGE, (), _moved("runtime_payments_savedPaymentMethod", "flexipage_fieldSection2"),
+                 "payments: .* in another tab or section, or on the page twice: runtime_payments_savedPaymentMethod", id="item of a patched region moved"),
+    pytest.param(ACCOUNT_PAGE, (), _renamed("flexipage_tab4"),
+                 "utils: add component: flexipage:tab flexipage_tab4; .* under another identifier: flexipage_tab4", id="patched tab renamed"),
+    pytest.param(ACCOUNT_PAGE, (), _reused("flexipage_tab7", PAYMENTS_FACET, "flexipage_tab5"),
+                 "flexipage_tab7 would be part of payments, and Facet-orgnew, which it shows, of the template", id="new tab with the identifier of a deleted one"),
+    pytest.param(ORDER_PAGE, (), _reused("flexipage_tab3", "Facet-2c22c5ac", "flexipage_tab5"),
+                 "flexipage_tab3 would be part of billing_ui, and Facet-orgnew, which it shows, of the template",
+                 id="the same for a tab of an entry of several"),
+    pytest.param(ORDER_PAGE, (), _copied("flexipage_tab5", "relatedListsTab"),
+                 "org_copy would be part of the template, and Facet-.*, which it shows, of billing_ui", id="copy of a patched tab"),
+])
+def test_an_edit_no_patch_can_hold_stops_and_is_named(tmp_path, caplog, page, flags, edit, named):
+    one = _OnePage(tmp_path, page, *flags)
+    with pytest.raises(UxError) as stopped:
+        one.write_back(edit, stops=False)
+    assert re.search(named, f"{caplog.text}{stopped.value}")
+
+
+def test_a_patched_tab_under_a_new_identifier_beside_a_removed_one_stops(tmp_path):
+    """The page has as many tabs as the template: the renamed one is not one of the template's."""
+    one = _OnePage(tmp_path, ORDER_PAGE)
+
+    def edit(root):
+        _instance(root, "flexipage_tab3").find(_tag("identifier")).text = "org_tab"
+        _take(root, "relatedListsTab")
+    assert not one.write_back(edit)
+
+
+FACET_FIELDS = [
+    (QUOTE_PAGE, (), "approvals", "RLM_Payment_Terms__c"),
+    (ORDER_PAGE, ("large_stx=true",), "large_stx", "IsLargeDeal"),
+    (ASSET_PAGE, ("asset_lifecycle_actions=true",), "asset_lifecycle_actions", "RLM_Renewal_Quantity__c"),
+]
+
+
+@pytest.mark.parametrize("page, flags, feature, field", FACET_FIELDS)
+def test_a_patched_fields_rule_and_setting_come_back(tmp_path, page, flags, feature, field):
+    """Both go into the patch, and come off it again."""
+    one = _OnePage(tmp_path, page, *flags)
+
+    def edit(root):
+        instance = _instance(root, f"Record.{field}")
+        instance.find(f"{_tag('fieldInstanceProperties')}/{_tag('value')}").text = "required"
+        instance.extend(_xml_items(RULE))
+    import yaml
+
+    original = yaml.safe_load(one.patch(feature))
+    assert one.write_back(edit)
+    assert one.comes_back()
+    assert {"name": field, "uiBehavior": "required",
+            "visibility": [{"field": "Record.Name", "operator": "EQUAL", "value": "x"}]} in [
+        f for entry in yaml.safe_load(one.patch(feature))["patches"] for f in entry.get("fields", [])]
+
+    def undo(root):
+        instance = _instance(root, f"Record.{field}")
+        instance.find(f"{_tag('fieldInstanceProperties')}/{_tag('value')}").text = "none"
+        instance.remove(instance.find(_tag("visibilityRule")))
+    assert one.write_back(undo)
+    assert one.comes_back()
+    assert yaml.safe_load(one.patch(feature)) == original
+
+
+SETTINGS = {"uiBehavior": "readonly", "visibility": [
+    {"field": "Record.Name", "operator": "EQUAL", "value": "x"}, {"field": "Record.Name", "operator": "NE", "value": "y"}]}
+
+
+@pytest.mark.parametrize("page, flags, feature, field", FACET_FIELDS)
+@pytest.mark.parametrize("keys", [(), ("uiBehavior",), ("visibility",), ("uiBehavior", "visibility")],
+                         ids=["name only", "setting", "rule", "both"])
+def test_assembly_reads_a_patched_fields_settings_and_the_write_back_keeps_them(tmp_path, page, flags, feature, field, keys):
+    """A patch written by hand: the page has what it says, and that page written back changes no file."""
+    import yaml
+
+    settings = {key: SETTINGS[key] for key in keys}
+
+    def prepare(flexipages):
+        path = flexipages / "patches" / feature / f"{page.split('.')[0]}.yml"
+        data = yaml.safe_load(path.read_text(encoding="utf-8"))
+        for entry in data["patches"]:
+            if field in entry.get("fields", []):
+                entry["fields"] = [{"name": f, **settings} if f == field else f for f in entry["fields"]]
+        path.write_text(yaml.safe_dump(data, sort_keys=False), encoding="utf-8")
+    one = _OnePage(tmp_path, page, *flags, prepare=prepare)
+    instance = _instance(one.org, f"Record.{field}")
+    assert instance.findtext(f"{_tag('fieldInstanceProperties')}/{_tag('value')}") == settings.get("uiBehavior", "none")
+    assert [[c.findtext(_tag(part)) for part in ("leftValue", "operator", "rightValue")] for c in instance.iter(_tag("criteria"))] == [
+        ["{!" + c["field"] + "}", c["operator"], c["value"]] for c in settings.get("visibility", [])]
+    before = _snapshot(one.root)
+    assert before
+    assert one.write_back(lambda root: None)
+    assert _snapshot(one.root) == before
+
+
+@pytest.mark.parametrize("field", [
+    {"uiBehavior": "readonly"}, {"name": "X", "uibehavior": "readonly"}, {"name": "X", "uiBehavior": "hidden"},
+    {"name": "X", "visibility": {"field": "Record.Name"}}, {"name": "X", "visibility": None},
+    {"name": "X", "visibility": ["Record.Name"]},
+    {"name": "X", "visibility": [{"operator": "EQUAL", "value": "x"}]},
+    {"name": "X", "visibility": [{"field": "Record.Name", "op": "NE", "value": "x"}]},
+    {"name": "X", "visibility": [{"field": "Record.Name", "value": True}]},
+    {"name": "X", "visibility": [{"field": "Record.Name", "operator": None, "value": "x"}]},
+    None, True, ["X"], {"name": ["X"]}, {"name": " "},
+    {"name": "X", "visibility": [{"field": "Record.Name", "operator": "IS", "value": "x"}]}, "", " ",
+], ids=["no name", "unknown key", "unknown setting", "not a list", "blank rule", "not a criterion", "no field", "unknown criterion key",
+        "true without quotes", "blank operator", "blank entry", "true", "list", "name not text", "blank name with a key", "unknown operator",
+        "empty name", "blank name"])
+def test_assembly_refuses_settings_it_would_not_apply(field):
+    from scripts.ux._patch_ops import apply_patch
+
+    page = ET.fromstring(f'<FlexiPage xmlns="{NS}"/>')
+    for patch in ({"type": "add_facet_field", "after": "Name", "fields": ["Y", field]},
+                  {"type": "insert_action", "after": "Edit", "actions": ["Y", field]}):
+        with pytest.raises(UxError, match="an entry is a name, or"):
+            apply_patch(page, patch, logging.getLogger("x"))
+
+
+@pytest.mark.parametrize("value", [{}, {"value": None}, {"value": ""}], ids=["left out", "null", "empty"])
+@pytest.mark.parametrize("entry", [
+    {"type": "add_facet_field", "after": "Name", "fields": [{"name": "New1__c"}]},
+    {"type": "insert_action", "after": "Edit", "actions": [{"name": "New1"}]}], ids=["field", "button"])
+def test_a_rule_without_a_value_tests_for_blank_and_stays_as_it_is_written(tmp_path, entry, value):
+    entry = copy.deepcopy(entry)
+    (entry.get("fields") or entry["actions"])[0]["visibility"] = [{"field": "Record.Name", "operator": "EQUAL", **value}]
+    one = _OnePage(tmp_path, QUOTE_PAGE, prepare=_with_entry(entry))
+    blank = [c for c in one.org.iter(_tag("criteria")) if c.find(_tag("rightValue")) is None]
+    assert [c.findtext(_tag("leftValue")) for c in blank] == ["{!Record.Name}"]
+    before = _snapshot(one.root)
+    assert one.write_back(lambda page: None)
+    assert _snapshot(one.root) == before
+
+
+def _right_value(page, name, value):
+    """Gives the one criterion of a button's or field's rule in the org another value; None: blank, as a page has it."""
+    item = next((i for i in page.iter(_tag("valueListItems")) if i.findtext(_tag("value")) == name), None)
+    criteria = next((_instance(page, f"Record.{name}") if item is None else item).iter(_tag("criteria")))
+    for right in criteria.findall(_tag("rightValue")):
+        criteria.remove(right)
+    if value:
+        ET.SubElement(criteria, _tag("rightValue")).text = value
+
+
+@pytest.mark.parametrize("page, flags, feature, name", [
+    (ASSET_PAGE, ("asset_lifecycle_actions=true",), "asset_lifecycle_actions", "Asset.RLM_AmendAsset"),
+    (QUOTE_PAGE, (), "utils", "New1__c"),
+], ids=["shipped button", "field"])
+def test_a_blank_value_changed_in_the_org_and_back_is_written_back(tmp_path, page, flags, feature, name):
+    import yaml
+
+    field = {"type": "add_facet_field", "after": "Name", "fields": [
+        {"name": name, "visibility": [{"field": "Record.Name", "operator": "EQUAL", "value": ""}]}]}
+    one = _OnePage(tmp_path, page, *flags, prepare=None if feature != "utils" else _with_entry(field))
+
+    def values():
+        return [c["value"] for e in yaml.safe_load(one.patch(feature))["patches"]
+                for i in e.get("actions", []) + e.get("fields", []) if isinstance(i, dict) and i["name"] == name
+                for c in i["visibility"]]
+    before, template = one.patch(feature), one.template()
+    assert values() == [""]
+    assert one.write_back(lambda root: _right_value(root, name, "Acme"))
+    assert values() == ["Acme"] and one.comes_back()
+    assert one.write_back(lambda root: _right_value(root, name, None))
+    assert values() == [""] and one.comes_back()
+    assert (yaml.safe_load(one.patch(feature)), one.template()) == (yaml.safe_load(before), template)
+
+
+def test_assembly_refuses_a_required_button_and_a_list_without_dashes():
+    from scripts.ux._patch_ops import apply_patch
+
+    page = ET.fromstring(f'<FlexiPage xmlns="{NS}"/>')
+    with pytest.raises(UxError, match="an entry is a name, or {name, visibility"):
+        apply_patch(page, {"type": "insert_action", "after": "Edit", "actions": [{"name": "X", "uiBehavior": "required"}]},
+                    logging.getLogger("x"))
+    for patch in ({"type": "add_facet_field", "after": "Name", "fields": {"name": "X", "uiBehavior": "readonly"}},
+                  {"type": "insert_action", "after": "Edit", "actions": {"name": "X"}}):
+        with pytest.raises(UxError, match="is a list, with a dash before each entry"):
+            apply_patch(page, patch, logging.getLogger("x"))
+
+
+DRAFT, OTHER = ([{"field": "Record.Status", "operator": "EQUAL", "value": value}] for value in ("Draft", "Other"))
+
+
+def _patched_with(*patches):
+    """Adds the patches (feature, type, the entry's names) to the Quote page's files, each after its feature's others."""
+    import yaml
+
+    def prepare(flexipages):
+        for feature, kind, entry in patches:
+            path = flexipages / "patches" / feature / QUOTE_PAGE.replace(".flexipage-meta.xml", ".yml")
+            data = yaml.safe_load(path.read_text(encoding="utf-8"))
+            after, key = {"insert_action": ("Edit", "actions"), "add_facet_field": ("Description", "fields")}[kind]
+            data["patches"].append({"type": kind, "after": after, key: entry})
+            path.write_text(yaml.safe_dump(data, sort_keys=False), encoding="utf-8")
+    return prepare
+
+
+@pytest.mark.parametrize("kind, first, second", [
+    ("insert_action", None, {"name": "Edit", "visibility": DRAFT}),
+    ("insert_action", {"name": "New2", "visibility": OTHER}, {"name": "New2", "visibility": DRAFT}),
+    ("insert_action", "New2", {"name": "New2", "visibility": DRAFT}),
+    ("add_facet_field", None, {"name": "ExpirationDate", "visibility": DRAFT}),
+    ("add_facet_field", "RLM_New__c", {"name": "RLM_New__c", "uiBehavior": "readonly"}),
+])
+def test_assembly_refuses_other_settings_for_what_the_page_has(tmp_path, kind, first, second):
+    """They would not be applied: a button meant for some users would show to everyone."""
+    with pytest.raises(UxError, match=f"approvals/RLM_Quote_Record_Page.yml: {kind}: the page has '.*' already, with other settings"):
+        _OnePage(tmp_path, QUOTE_PAGE, prepare=_patched_with(*[("approvals", kind, [e]) for e in (first, second) if e]))
+
+
+def _set_rule(name, value):
+    """Gives the button or field a rule in the org, or takes it off."""
+    def edit(root):
+        item = next((i for i in root.iter(_tag("valueListItems")) if i.findtext(_tag("value")) == name), None)
+        item = _instance(root, f"Record.{name}") if item is None else item
+        for rule in item.findall(_tag("visibilityRule")):
+            item.remove(rule)
+        if value:
+            item.extend(_xml_items(RULE.replace("Record.Name", "Record.Status").replace(">x<", f">{value}<")))
+    return edit
+
+
+@pytest.mark.parametrize("kind, name", [("insert_action", "New2"), ("add_facet_field", "RLM_New__c")])
+@pytest.mark.parametrize("start", [None, DRAFT], ids=["bare", "with a rule"])
+def test_an_edit_reaches_every_patch_that_names_the_button_or_field(tmp_path, kind, name, start):
+    """A build can have either feature without the other."""
+    import yaml
+
+    def entry(rule):
+        return {"name": name, "visibility": rule} if rule else name
+
+    def said():
+        return [e for feature in ("utils", "approvals") for p in yaml.safe_load(one.patch(feature))["patches"]
+                for e in p.get("actions", p.get("fields", [])) if name in (e, isinstance(e, dict) and e["name"])]
+    one = _OnePage(tmp_path, QUOTE_PAGE, prepare=_patched_with(*[(f, kind, [entry(start)]) for f in ("utils", "approvals")]))
+    before = _snapshot(one.root)
+    assert one.write_back(lambda root: None)
+    assert _snapshot(one.root) == before
+    for value, rule in (("Other", OTHER), (None, None), ("Draft", DRAFT)):
+        assert one.write_back(_set_rule(name, value))
+        assert said() == [entry(rule)] * 2
+        assert one.comes_back()
+
+
+@pytest.mark.parametrize("kind, first, second", [
+    ("insert_action", {"name": "New2", "visibility": DRAFT}, "New2"),
+    ("add_facet_field", {"name": "RLM_New__c", "visibility": DRAFT}, "RLM_New__c"),
+])
+def test_a_name_alone_beside_an_entry_with_a_rule_stays_a_name(tmp_path, kind, first, second):
+    """One feature shows it to everyone, the other to some: the page has the rule of the first."""
+    import yaml
+
+    one = _OnePage(tmp_path, QUOTE_PAGE, prepare=_patched_with(*[("approvals", kind, [e]) for e in (first, second)]))
+    before = _snapshot(one.root)
+    assert one.write_back(lambda root: None)
+    assert _snapshot(one.root) == before
+    assert one.write_back(_set_rule(second, "Other"))
+    assert [p.get("actions", p.get("fields")) for p in yaml.safe_load(one.patch("approvals"))["patches"][-2:]] == [
+        [{**first, "visibility": OTHER}], [second]]
+
+
+# --- an entry that assembly could not place was never on the page: the org did not remove it --------
+
+
+def test_an_entry_whose_neighbor_is_gone_is_not_deleted_by_the_next_write_back(tmp_path, caplog):
+    """One org loses the neighbor while the entry's flag is off. Another is built with the flag on, and nobody edits it."""
+    one = _OnePage(tmp_path, QUOTE_PAGE)
+    assert one.write_back(lambda page: _take(page, "Record.Description"))
+    one.flags = ("asset_lifecycle_actions=true",)
+    one.org = one.assembled("org")
+    before = _snapshot(one.root)
+    with caplog.at_level(logging.WARNING):
+        assert one.write_back(lambda page: None)
+    assert _snapshot(one.root) == before
+    assert "RLM_Renewal_Quantity_Applied__c" in one.patch("asset_lifecycle_actions")
+    assert re.search(r"could not apply asset_lifecycle_actions: add fields to Quote Information: RLM_Renewal_Quantity_Applied__c "
+                     r".*anchor 'Description' not found.* stays as it is", caplog.text)
+
+
+#: What a message must say of an entry that is to stay: a write-back removes what the org does not have yet.
+DEPLOY_FIRST = "reassemble and deploy, and only then retrieve and write back again: until the org has this change, a write-back removes it"
+
+
+def test_the_advice_of_the_warning_keeps_the_entry(tmp_path, caplog):
+    """After the write-back: correct the entry, reassemble, deploy, retrieve, write back. `ux_tool.py deploy` alone sends
+    the page as it was retrieved."""
+    one = _OnePage(tmp_path, QUOTE_PAGE, prepare=_with_entry(UNPLACED["field"]))
+    with caplog.at_level(logging.WARNING):
+        assert one.write_back(_added("Record.Name"))
+    assert re.search(f"stays as it is. Delete it, or, once the org's edits are written back, correct it, {DEPLOY_FIRST}", caplog.text)
+    corrected = {**UNPLACED["field"], "after": "Name"}
+    _set_last_entry(one, corrected)
+    one.org = one.assembled("org")
+    assert _find_item(one.org, "org_new") and _find_item(one.org, "Record.New1__c")
+    assert one.write_back(lambda page: None)
+    assert _last_entry(one) == corrected
+    _set_last_entry(one, {**corrected, "fields": ["New1__c", "New2__c"]})
+    assert one.write_back(lambda page: None)  # without the deploy
+    assert _last_entry(one) == corrected
+
+
+def _set_last_entry(one, entry):
+    """Puts ``entry`` in the place of the last one of utils; None takes that one out."""
+    import yaml
+
+    path = one.flexipages / "patches" / "utils" / one.page.replace(".flexipage-meta.xml", ".yml")
+    data = yaml.safe_load(path.read_text(encoding="utf-8"))
+    data["patches"][-1:] = [entry] if entry else []
+    path.write_text(yaml.safe_dump(data, sort_keys=False), encoding="utf-8")
+
+
+def _with_entry(entry, feature="utils", page=QUOTE_PAGE):
+    """Adds ``entry`` as the last of the page's patch file of ``feature``."""
+    import yaml
+
+    def prepare(flexipages):
+        path = flexipages / "patches" / feature / page.replace(".flexipage-meta.xml", ".yml")
+        data = yaml.safe_load(path.read_text(encoding="utf-8"))
+        data["patches"].append(entry)
+        path.write_text(yaml.safe_dump(data, sort_keys=False), encoding="utf-8")
+    return prepare
+
+
+def _last_entry(one, feature="utils"):
+    import yaml
+
+    return yaml.safe_load(one.patch(feature))["patches"][-1]
+
+
+NEW_ITEM = ("<itemInstances><componentInstance><componentName>flexipage:richText</componentName>"
+            "<identifier>new_item</identifier></componentInstance></itemInstances>")
+GONE = "<identifier>gone</identifier>"
+ORG_NEW_ANCHOR = "<identifier>org_new</identifier>\n            </componentInstance>\n        </itemInstances>"
+QUOTE_NAME_ANCHOR = ("<identifier>RecordNameField</identifier>\n            </fieldInstance>\n        </itemInstances>")
+#: One entry of each type, with a neighbor that the page does not have.
+UNPLACED = {
+    "button": {"type": "insert_action", "after": "Gone", "actions": ["New1"]},
+    "button, one there": {"type": "insert_action", "after": "Gone", "actions": ["Edit", "New1"]},
+    "line column": {"type": "add_sales_txn_line_editor_field", "after": "Gone", "fields": ["New1__c"]},
+    "field": {"type": "add_facet_field", "after": "Gone", "fields": ["New1__c"]},
+    "field with settings": {"type": "add_facet_field", "after": "Gone", "fields": [
+        {"name": "New1__c", "uiBehavior": "readonly", "visibility": [{"field": "Record.Name", "operator": "NE", "value": ""}]}]},
+    "field, one there": {"type": "add_facet_field", "after": "Gone", "fields": ["RLM_Payment_Terms__c", "New1__c"]},
+    "component": {"type": "add_component", "region": "gone", "component": "flexipage:richText", "identifier": "new_item"},
+    "property": {"type": "add_component_property", "component_identifier": "gone", "property": "p", "values": ["a"]},
+    "item": {"type": "insert_after_xml", "anchor": GONE, "xml": NEW_ITEM},
+    "rule": {"type": "insert_after_xml", "anchor": GONE, "xml": RULE},
+    "removal": {"type": "remove_action", "action": "Gone"},
+}
+
+
+@pytest.mark.parametrize("field", ["Record.X", {"name": "Record.X"}, " Record.X", "{!Record.X}"])
+def test_a_patched_field_is_named_without_record(field):
+    """It would become Record.Record.X."""
+    from scripts.ux._patch_ops import apply_patch
+
+    with pytest.raises(UxError, match="needs the API name of a field, without 'Record.' before it"):
+        apply_patch(ET.fromstring(f'<FlexiPage xmlns="{NS}"/>'), {"type": "add_facet_field", "after": "Name", "fields": [field]},
+                    logging.getLogger("x"))
+
+
+@pytest.mark.parametrize("value", [True, 3])
+def test_a_property_that_yaml_does_not_read_as_text_is_refused(tmp_path, value):
+    entry = {**UNPLACED["component"], "region": "header", "properties": {"wide": value, "body": None}}
+    with pytest.raises(UxError, match="utils/RLM_Quote_Record_Page.yml: .*needs the value of wide in quotes"):
+        _OnePage(tmp_path, QUOTE_PAGE, prepare=_with_entry(entry))
+
+
+def _ruled(key, rule=RULE):
+    return lambda page: _instance(page, key).extend(_xml_items(rule))
+
+
+def _with_values(root, key, values):
+    prop = next(p for p in _instance(root, key) if p.findtext(_tag("name")) == "p")
+    for child in list(prop)[1:]:
+        prop.remove(child)
+    prop.extend(_xml_items(values))
+
+
+@pytest.mark.parametrize("entry, edit, reason", [
+    ({}, _ruled("flexipage_tab4"), "flexipage_tab4 has a visibility rule in the org, which an add_component entry cannot hold"),
+    ({"type": "add_component_property", "component_identifier": "flexipage_tab4", "property": "p", "values": ["a"]},
+     lambda page: _with_values(page, "flexipage_tab4", "<value>a</value>"), "the org gave 'p' a single value"),
+    ({"type": "insert_after_xml", "anchor": "<identifier>flexipage_tab4</identifier>", "xml": RULE},
+     lambda page: next(_instance(page, "flexipage_tab4").iter(_tag("rightValue"))).__setattr__("text", "y"),
+     "the org changed the visibilityRule of the entry"),
+], ids=["a rule on a patched tab", "one value for a list", "a patched rule edited"])
+def test_a_stop_gives_the_reason_and_the_next_step(tmp_path, entry, edit, reason):
+    one = _OnePage(tmp_path, ACCOUNT_PAGE, prepare=_with_entry(entry, page=ACCOUNT_PAGE) if entry else None)
+    with pytest.raises(UxError) as stopped:
+        one.write_back(edit, stops=False)
+    said = str(stopped.value)
+    assert f"{ACCOUNT_PAGE}: utils: " in said
+    assert reason in said
+    assert "What to do: change the entry in templates/flexipages/patches/<feature>/<page>.yml by hand" in said
+    assert "writeback --name <page file> --apply" in said
+    guide, heading = re.search(r'(docs/\S+\.md), "(.*)"', said).groups()
+    assert f"### {heading}\n" in (REPO_ROOT / guide).read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize("patched", [True, False])
+def test_a_carriage_return_in_a_value_comes_back(tmp_path, patched):
+    def no_patches(flexipages):
+        shutil.rmtree(flexipages / "patches")
+    one = _OnePage(tmp_path, QUOTE_PAGE, prepare=None if patched else no_patches)
+    assert one.write_back(_with_property("force_highlightsPanel", "<value>a&#13;\nb&#13;c</value>"))
+    assert one.comes_back()
+    assert "a\r\nb\rc" in [v.text for v in one.assembled().iter(_tag("value"))]
+
+
+def test_a_carriage_return_in_a_patched_item_comes_back(tmp_path):
+    text = "<componentInstanceProperties><name>richTextValue</name><value>a&#13;b</value></componentInstanceProperties>"
+    entry = {"type": "insert_after_xml", "anchor": QUOTE_NAME_ANCHOR,
+             "xml": NEW_ITEM.replace("<componentName>", text.replace("a&#13;b", "x") + "<componentName>")}
+    one = _OnePage(tmp_path, QUOTE_PAGE, prepare=_with_entry(entry))
+
+    def edit(page):
+        _take(page, "new_item")
+        _place(page, _new_component("new_item", properties=text), "RecordNameField")
+    assert one.write_back(edit)
+    assert one.comes_back()
+    assert "a\rb" in [v.text for v in one.assembled().iter(_tag("value"))]
+    assert "new_item" not in one.template()
+
+
+def test_a_value_that_yaml_does_not_give_back_stops(tmp_path, monkeypatch):
+    from scripts.ux import _writeback
+
+    monkeypatch.setattr(_writeback, "rewrite_patch_entries", lambda *_: None)
+    monkeypatch.setattr(_writeback, "_dump", lambda data, flush=False: "patches: []\n")
+    one = _OnePage(tmp_path, ORDER_PAGE)
+    with pytest.raises(UxError, match="RLM_Order_Record_Page.*would not give a value of this file back"):
+        one.write_back(_moved("RecordBilling_Profile__cField", "Record.OpportunityId"), stops=False)
+
+
+@pytest.mark.parametrize("entry", UNPLACED.values(), ids=list(UNPLACED))
+def test_an_unplaced_entry_stays_as_it_is_and_the_edits_beside_it_are_written_back(tmp_path, caplog, entry):
+    # The approvals patch adds the field that "one there" names too.
+    one = _OnePage(tmp_path, QUOTE_PAGE, prepare=_with_entry(entry, "personas"))
+    before = _snapshot(one.root)
+    with caplog.at_level(logging.WARNING):
+        assert one.write_back(lambda page: None)
+    assert _snapshot(one.root) == before
+    assert "stays as it is" in caplog.text
+    assert one.write_back(lambda page: _place(page, _new_component("org_new", "c:org"), "Record.Name"))
+    assert "org_new" in one.template()
+    assert one.comes_back()
+    assert _last_entry(one, "personas") == entry
+
+
+def test_a_patched_component_placed_without_its_neighbor_goes_when_the_org_removes_it(tmp_path):
+    """Assembly warns, but the component was on the page."""
+    entry = {**UNPLACED["component"], "region": "header", "after_identifier": "gone"}
+    one = _OnePage(tmp_path, QUOTE_PAGE, prepare=_with_entry(entry))
+    assert one.write_back(lambda page: _take(page, "new_item"))
+    assert one.comes_back()
+    assert "new_item" not in one.patch("utils")
+
+
+def test_an_unplaced_property_that_would_fit_again_stops(tmp_path):
+    """The org got the component, without the property."""
+    one = _OnePage(tmp_path, QUOTE_PAGE, prepare=_with_entry(UNPLACED["property"]))
+    with pytest.raises(UxError, match="so the org did not remove the property p\\."):
+        one.write_back(lambda page: _place(page, _new_component("gone", "c:org"), "Record.Name"), stops=False)
+
+
+def test_an_unplaced_entry_names_only_what_was_never_there(tmp_path):
+    """The org has the neighbor now, but not the button or field; it removed the one that was there before."""
+    one = _OnePage(tmp_path / "1", QUOTE_PAGE, prepare=_with_entry({**UNPLACED["button"], "actions": ["Delete", "New1"]}))
+
+    def edit(page):
+        _add_value(page, "Gone")
+        buttons = _list_of(page, "force_highlightsPanel", "actionNames")
+        buttons.remove(next(b for b in buttons if b.findtext(_tag("value")) == "Delete"))
+    with pytest.raises(UxError, match="so the org did not remove New1\\."):
+        one.write_back(edit, stops=False)
+    fields = {**UNPLACED["field, one there"], "after": "New2__c"}
+    two = _OnePage(tmp_path / "2", QUOTE_PAGE, prepare=_with_entry(fields, "personas"))
+
+    def edit(page):
+        _take(page, "Record.RLM_Payment_Terms__c")
+        _place(page, _new_field("New2__c"), "Record.Name")
+    with pytest.raises(UxError, match="so the org did not remove Record.New1__c\\."):
+        two.write_back(edit, stops=False)
+
+
+@pytest.mark.parametrize("known", ["template", "later patch"])
+def test_an_unplaced_item_whose_identifier_the_page_has_for_another_component_stays(tmp_path, known):
+    other = NEW_ITEM.replace("flexipage:richText", "c:other")
+
+    def prepare(flexipages):
+        _with_entry(UNPLACED["item"])(flexipages)
+        if known == "template":
+            path = flexipages / "base" / QUOTE_PAGE
+            root = ET.parse(path).getroot()
+            _place(root, _xml_items(other)[0], "RecordNameField")
+            ET.register_namespace("", _tag("")[1:-1])
+            path.write_text(ET.tostring(root, encoding="unicode"), encoding="utf-8")
+        else:
+            _with_entry({**UNPLACED["item"], "anchor": QUOTE_NAME_ANCHOR, "xml": other}, "personas")(flexipages)
+    one = _OnePage(tmp_path, QUOTE_PAGE, prepare=prepare)
+    assert one.write_back(lambda page: None)
+    assert one.comes_back()
+    assert _last_entry(one) == UNPLACED["item"]
+
+
+def test_an_unplaced_item_does_not_go_with_another_component_under_its_identifier(tmp_path):
+    """The org removed the template's component, and has the neighbor that the entry names."""
+    neighbor = _new_component("org_new", "c:org")
+    entry = {**UNPLACED["item"], "anchor": ORG_NEW_ANCHOR}
+
+    def prepare(flexipages):
+        path = flexipages / "base" / QUOTE_PAGE
+        text = path.read_text(encoding="utf-8")
+        path.write_text(text.replace(QUOTE_NAME_ANCHOR, QUOTE_NAME_ANCHOR + NEW_ITEM.replace("flexipage:richText", "c:other")),
+                        encoding="utf-8")
+        _with_entry(entry)(flexipages)
+    one = _OnePage(tmp_path, QUOTE_PAGE, prepare=prepare)
+
+    def edit(page):
+        _take(page, "new_item")
+        _place(page, neighbor, "RecordNameField")
+    with pytest.raises(UxError, match="so the org did not remove new_item\\."):
+        one.write_back(edit, stops=False)
+
+
+def test_a_related_lists_button_that_a_patch_adds_too_can_move_to_another_list(tmp_path):
+    entry = {**UNPLACED["button"], "after": "Edit", "actions": ["NewQuote"]}
+    one = _OnePage(tmp_path, ACCOUNT_PAGE, prepare=_with_entry(entry, page=ACCOUNT_PAGE))
+
+    def edit(page):
+        source = _list_of(page, "lst_dynamicRelatedList4", "actionNames")
+        button = next(b for b in source if b.findtext(_tag("value")) == "NewQuote")
+        source.remove(button)
+        _list_of(page, "lst_dynamicRelatedList", "actionNames").append(button)
+    assert one.write_back(edit)
+    assert one.comes_back()
+    assert _last_entry(one) == entry
+
+
+def test_a_placed_item_that_the_org_replaced_under_its_identifier_is_written_back(tmp_path):
+    one = _OnePage(tmp_path, QUOTE_PAGE, prepare=_with_entry({**UNPLACED["item"], "anchor": QUOTE_NAME_ANCHOR}))
+
+    def edit(page):
+        _take(page, "new_item")
+        _place(page, _new_component("new_item", "c:other"), "RecordNameField")
+    assert one.write_back(edit)
+    assert one.comes_back()
+    assert "c:other" in one.patch("utils") and "new_item" not in one.template()
+
+
+def test_a_placed_item_that_the_template_has_too_does_not_stop_an_unedited_page(tmp_path):
+    def prepare(flexipages):
+        path = flexipages / "base" / QUOTE_PAGE
+        text = path.read_text(encoding="utf-8")
+        assert text.count(QUOTE_NAME_ANCHOR) == 1
+        path.write_text(text.replace(QUOTE_NAME_ANCHOR, QUOTE_NAME_ANCHOR + NEW_ITEM), encoding="utf-8")
+        _with_entry({**UNPLACED["item"], "anchor": QUOTE_NAME_ANCHOR})(flexipages)
+    one = _OnePage(tmp_path, QUOTE_PAGE, prepare=prepare)
+    assert one.write_back(lambda page: None, stops=False)
+    assert one.comes_back()
+
+
+def test_an_unplaced_display_field_stays_as_it_is(tmp_path):
+    """The Asset page has no displayFields list."""
+    entry = {"type": "add_display_field", "field": "New1__c"}
+    one = _OnePage(tmp_path, ASSET_PAGE, "asset_lifecycle_actions=true",
+                   prepare=_with_entry(entry, "asset_lifecycle_actions", ASSET_PAGE))
+    assert not [p for p in one.org.iter(_tag("componentInstanceProperties")) if p.findtext(_tag("name")) == "displayFields"]
+    before = _snapshot(one.root)
+    assert one.write_back(lambda page: None)
+    assert _snapshot(one.root) == before
+
+
+def test_an_unplaced_display_field_that_another_list_got_is_not_lost(tmp_path):
+    one = _OnePage(tmp_path, ASSET_PAGE, "asset_lifecycle_actions=true",
+                   prepare=_with_entry({"type": "add_display_field", "field": "Name"}, "asset_lifecycle_actions", ASSET_PAGE))
+
+    def edit(page):
+        for key, prop, value in (("org_1", "displayFields", "Status"), ("org_2", "relatedListFieldAliases", "Name")):
+            page.find(_tag("flexiPageRegions")).insert(0, _new_component(key, "c:org", (
+                f"<componentInstanceProperties><name>{prop}</name><valueList><valueListItems><value>{value}</value>"
+                "</valueListItems></valueList></componentInstanceProperties>")))
+    with pytest.raises(UxError, match="so the org did not remove Name"):
+        one.write_back(edit, stops=False)
+
+
+def test_a_property_that_an_earlier_patch_set_is_not_copied_into_a_later_one(tmp_path):
+    """The later entry was not applied: what the org has is the earlier one's."""
+    entry = {"type": "add_component_property", "component_identifier": "flexipage_richText_new", "property": "p"}
+    component = {"type": "add_component", "region": "header", "component": "flexipage:richText",
+                 "identifier": "flexipage_richText_new"}
+
+    def prepare(flexipages):
+        for new in (component, {**entry, "values": ["a"]}):
+            _with_entry(new)(flexipages)
+        _with_entry({**entry, "values": ["b"]}, "personas")(flexipages)
+    one = _OnePage(tmp_path, QUOTE_PAGE, prepare=prepare)
+    before = _snapshot(one.root)
+    assert one.write_back(lambda page: None)
+    assert _snapshot(one.root) == before
+
+    def edit(page):
+        next(v for v in _instance(page, "flexipage_richText_new").iter(_tag("value"))).text = "c"
+    assert one.write_back(edit)
+    assert (_last_entry(one)["values"], _last_entry(one, "personas")["values"]) == (["c"], ["b"])
+    assert one.comes_back()
+
+
+BACK_VALUE = "<value>Back1</value>\n                        </valueListItems>"
+
+
+def _add_value(page, value):
+    """One more button in the highlights panel, after Edit."""
+    buttons = _list_of(page, "force_highlightsPanel", "actionNames")
+    place = next(i for i, b in enumerate(buttons) if b.findtext(_tag("value")) == "Edit") + 1
+    buttons.insert(place, _xml_items(f"<valueListItems><value>{value}</value></valueListItems>")[0])
+
+
+def _new_field(name):
+    return _xml_items(f"<itemInstances><fieldInstance><fieldInstanceProperties><name>uiBehavior</name><value>none</value>"
+                      f"</fieldInstanceProperties><fieldItem>Record.{name}</fieldItem><identifier>Record{name}Field</identifier>"
+                      "</fieldInstance></itemInstances>")[0]
+
+
+def test_an_unplaced_field_that_the_org_has_gets_its_new_neighbor(tmp_path):
+    """The org was built before the neighbor was lost, or someone added the field by hand."""
+    one = _OnePage(tmp_path, QUOTE_PAGE, prepare=_with_entry(UNPLACED["field"]))
+    assert one.write_back(lambda page: _place(page, _new_field("New1__c"), "Record.Name"))
+    assert _last_entry(one) == {**UNPLACED["field"], "after": "Name"}
+    assert one.comes_back()
+
+
+@pytest.mark.parametrize("entry, edit", [
+    ({"type": "insert_after_xml", "anchor": BACK_VALUE, "xml": "<valueListItems><value>New1</value></valueListItems>"},
+     lambda page: _add_value(page, "Back1")),
+    # The neighbor is back without the field: with the entry the next build would show it, without it the entry is lost.
+    ({"type": "add_facet_field", "after": "Back__c", "fields": ["New1__c"]},
+     lambda page: _place(page, _new_field("Back__c"), "Record.Name")),
+    ({"type": "add_facet_field", "after": "Gone", "fields": ["New2__c", "New1__c"]},
+     lambda page: _place(page, _new_field("New2__c"), "Record.Name")),
+    ({"type": "insert_after_xml", "anchor": "<identifier>org_new</identifier>", "xml": RULE}, _added("Record.Name")),
+    ({"type": "add_component", "region": "header", "component": "flexipage:richText", "identifier": "new_item"},
+     lambda page: None),
+], ids=["button's neighbor back", "neighbor back", "only one of two", "rule's component back", "control: a component with a region is placed"])
+def test_an_entry_that_was_never_on_the_page_is_not_taken_for_removed(tmp_path, caplog, entry, edit):
+    one = _OnePage(tmp_path, QUOTE_PAGE, prepare=_with_entry(entry))
+    if entry["type"] == "add_component":
+        assert one.write_back(lambda page: _take(page, "new_item"))
+        assert _last_entry(one) != entry
+        return
+    with pytest.raises(UxError, match="was not on the page before the edit.*so the org did not remove"):
+        one.write_back(edit, stops=False)
+
+
+def _texts(page):
+    return Counter(e.text for e in page.iter() if (e.text or "").strip())
+
+
+@pytest.mark.parametrize("entry, edit, less, again", [
+    ({"type": "add_facet_field", "after": "Back__c", "fields": ["New1__c"]},
+     lambda page: _place(page, _new_field("Back__c"), "Record.Name"), None, {}),
+    ({"type": "add_facet_field", "after": "Gone", "fields": ["New2__c", "New1__c"]},
+     lambda page: _place(page, _new_field("New2__c"), "Record.Name"), {"fields": ["New2__c"]}, {"after": "Name"}),
+    ({"type": "insert_action", "after": "Back1", "actions": ["New1"]}, lambda page: _add_value(page, "Back1"), None, {}),
+    ({"type": "insert_action", "after": "Back1", "actions": ["New"]}, lambda page: _add_value(page, "Back1"), None, {}),
+    ({"type": "insert_after_xml", "anchor": "<identifier>org_new</identifier>", "xml": RULE}, _added("Record.Name"), None, {}),
+    ({"type": "insert_after_xml", "anchor": ORG_NEW_ANCHOR, "xml": NEW_ITEM.replace("flexipage:richText", "c:x")},
+     _added("Record.Name"), None, {}),
+    ({"type": "add_component", "region": "gone", "component": "c:x", "identifier": "new_item"},
+     lambda page: page.insert(0, _xml_items("<flexiPageRegions><name>gone</name><type>Facet</type></flexiPageRegions>")[0]), None, {}),
+    ({"type": "add_component_property", "component_identifier": "org_new", "property": "p", "values": ["a"]},
+     _added("Record.Name"), None, {}),
+], ids=["neighbor back", "only one of two", "button's neighbor back", "button that other lists have", "rule's component back",
+        "item's neighbor back", "component's region back", "property's component back"])
+def test_the_advice_of_the_stop_keeps_the_entry_and_the_orgs_edit(tmp_path, entry, edit, less, again):
+    """Take out what the org lacks, write back, put it back, reassemble, deploy, retrieve, write back."""
+    one = _OnePage(tmp_path, QUOTE_PAGE, prepare=_with_entry(entry))
+    with pytest.raises(UxError, match="Take it out of the entry .* run the write-back again. To keep it, then put it back with a "
+                                      f"neighbor that is there, {DEPLOY_FIRST}. A deploy before the org's edits are written back undoes them"):
+        one.write_back(edit, stops=False)
+    _set_last_entry(one, less and {**entry, **less})
+    assert one.write_back(lambda page: None)
+    assert one.comes_back()
+    if less:
+        _set_last_entry(one, {**entry, **again})
+    else:
+        _with_entry({**entry, **again})(one.flexipages)
+    had = _texts(one.org)
+    one.org = one.assembled("org")
+    assert not had - _texts(one.org) and _texts(one.org) - had
+    before = _snapshot(one.root)
+    assert one.write_back(lambda page: None)
+    assert _snapshot(one.root) == before
+
+
+def _back(*properties, rule=""):
+    """The component that the unplaced entry names is in the org."""
+    return lambda page: _place(page, _new_component("back", properties="".join(properties), rule=rule), "Record.Name")
+
+
+BACK = "<identifier>back</identifier>"
+PROPERTY = {"type": "add_component_property", "component_identifier": "back", "property": "p", "values": ["a", "b"]}
+
+
+def _p(*values):
+    return ("<componentInstanceProperties><name>p</name><valueList>"
+            + "".join(f"<valueListItems><value>{v}</value></valueListItems>" for v in values)
+            + "</valueList></componentInstanceProperties>")
+
+
+@pytest.mark.parametrize("entry, edit, expected", [
+    ({"type": "insert_after_xml", "anchor": BACK, "xml": RULE}, _back(rule=RULE), {}),
+    (PROPERTY, _back(_p("a", "b")), {}),
+    (PROPERTY, _back(_p("a")), {"values": ["a"]}),
+    (PROPERTY, _back(_p("z")), {"values": ["z"]}),
+    ({"type": "add_facet_field", "after": "Gone", "fields": ["Description", "New1__c"]},
+     lambda page: _place(page, _new_field("New1__c"), "Record.Name"), {"after": "Name", "fields": ["New1__c"]}),
+    (UNPLACED["field with settings"], lambda page: _place(page, _new_field("New1__c"), "Record.Name"),
+     {"after": "Name", "fields": ["New1__c"]}),
+], ids=["rule", "property", "property, one value", "property, other value", "field beside a template field", "field, no rule"])
+def test_an_unplaced_entry_whose_content_the_org_has_follows_the_org(tmp_path, entry, edit, expected):
+    one = _OnePage(tmp_path, QUOTE_PAGE, prepare=_with_entry(entry))
+    rules = one.template().count("<visibilityRule>")
+    assert one.write_back(edit)
+    assert _last_entry(one) == {**entry, **expected}
+    assert one.comes_back()
+    assert one.template().count("<visibilityRule>") == rules  # the feature's content is not in the template
+    assert "<name>p</name>" not in one.template() and "New1__c" not in one.template()
+
+
+@pytest.mark.parametrize("page, flags, key", [
+    (QUOTE_PAGE, (), "runtime_sales_pathassistant_pathAssistant"),
+    (ACCOUNT_PAGE, (), "runtime_revenue_invoice_settlement_settlementAndAdjustments"),
+])
+def test_a_shipped_rule_whose_component_left_the_template_comes_back_from_an_older_org(tmp_path, page, flags, key):
+    older = _OnePage(tmp_path / "older", page, *flags).org
+
+    def without(flexipages):
+        path = flexipages / "base" / page
+        root = ET.fromstring(path.read_text(encoding="utf-8"))
+        _take(root, key)
+        path.write_text(ET.tostring(root, encoding="unicode"), encoding="utf-8")
+    one = _OnePage(tmp_path / "now", page, *flags, prepare=without)
+    patches = {p: p.read_text(encoding="utf-8") for p in one.flexipages.glob("patches/*/*.yml")}
+
+    def edit(root):
+        root[:] = list(older)
+    assert one.write_back(edit)
+    assert one.comes_back()
+    assert patches == {p: p.read_text(encoding="utf-8") for p in patches}
+
+
+@pytest.mark.parametrize("entry, edit, reason", [
+    ({"type": "insert_after_xml", "anchor": BACK, "xml": RULE},
+     lambda page: _place(page, _new_component("other", rule=RULE), "Record.Name"), "is on another component in the org"),
+    ({"type": "insert_after_xml", "anchor": "<!--gone-->", "xml": "<valueListItems><value>New1</value></valueListItems>"},
+     lambda page: _add_value(page, "New1"), "without .*New1"),
+    (PROPERTY, _back("<componentInstanceProperties><name>p</name><value>z</value></componentInstanceProperties>"),
+     "a single value"),
+], ids=["rule on another component", "bare value", "one value for a list"])
+def test_what_an_unplaced_entry_adds_does_not_go_into_the_template(tmp_path, entry, edit, reason):
+    one = _OnePage(tmp_path, QUOTE_PAGE, prepare=_with_entry(entry))
+    with pytest.raises(UxError, match=reason):
+        one.write_back(edit, stops=False)
+
+
+@pytest.mark.parametrize("entry, properties", [
+    (UNPLACED["item"], "<componentInstanceProperties><name>richTextValue</name><value>mine</value></componentInstanceProperties>"),
+    ({**UNPLACED["component"], "properties": {"richTextValue": "ours"}}, ""),
+], ids=["item", "component"])
+def test_an_unplaced_entry_is_not_replaced_by_other_content_under_its_identifier(tmp_path, entry, properties):
+    one = _OnePage(tmp_path, QUOTE_PAGE, prepare=_with_entry(entry))
+
+    def edit(page):
+        region = _xml_items("<flexiPageRegions><name>gone</name><type>Facet</type></flexiPageRegions>")[0]
+        region.insert(0, _new_component("new_item", properties=properties))
+        page.insert(0, region)
+    with pytest.raises(UxError, match="utils: .*the org has its item with other content"):
+        one.write_back(edit, stops=False)
+
+
+FEATURE_ITEM = NEW_ITEM.replace("flexipage:richText", "c:rlmFeature")
+
+
+@pytest.mark.parametrize("entry, component", [
+    ({**UNPLACED["component"], "component": "c:rlmFeature"}, "c:rlmFeature"),
+    ({**UNPLACED["item"], "xml": FEATURE_ITEM}, "c:rlmFeature"),
+    (UNPLACED["item"], "flexipage:richText"),
+], ids=["component", "item", "standard part"])
+def test_a_features_component_put_on_the_page_by_hand_does_not_go_into_the_template(tmp_path, entry, component):
+    """Lightning App Builder gives it an identifier of its own."""
+    one = _OnePage(tmp_path, QUOTE_PAGE, prepare=_with_entry(entry))
+    with pytest.raises(UxError, match="utils: .*a new item that can be the one it adds: by_hand"):
+        one.write_back(lambda page: _place(page, _new_component("by_hand", component), "Record.Name"), stops=False)
+
+
+@pytest.mark.parametrize("entry", [
+    {**UNPLACED["component"], "region": "header", "component": "c:rlmFeature", "identifier": "by_hand"},
+    {**UNPLACED["item"], "xml": FEATURE_ITEM.replace("new_item", "by_hand")},
+], ids=["component", "item"])
+def test_an_entry_given_the_identifier_of_the_one_put_there_by_hand_holds_it(tmp_path, entry):
+    """What the guide says to do about that stop."""
+    one = _OnePage(tmp_path, QUOTE_PAGE, prepare=_with_entry(entry))
+    if entry["type"] == "add_component":
+        _take(one.org, "by_hand")
+    assert one.write_back(lambda page: _place(page, _new_component("by_hand", "c:rlmFeature"), "force_highlightsPanel"))
+    assert one.comes_back()
+    assert "by_hand" in one.patch("utils") and "by_hand" not in one.template()
+
+
+@pytest.mark.parametrize("entry, later", [
+    ({**UNPLACED["component"], "component": "c:rlmFeature"},
+     {"type": "add_component", "region": "header", "component": "c:rlmFeature", "identifier": "other"}),
+    ({**UNPLACED["item"], "xml": FEATURE_ITEM},
+     {"type": "add_component", "region": "header", "component": "c:rlmFeature", "identifier": "other"}),
+    ({**UNPLACED["item"], "xml": NEW_ITEM + NEW_ITEM.replace("new_item", "other")},
+     {"type": "add_component", "region": "header", "component": "flexipage:richText", "identifier": "other"}),
+    ({"type": "insert_after_xml", "anchor": "<!--gone-->", "xml": "<valueListItems><value>New</value></valueListItems>"},
+     {"type": "insert_action", "after": "Edit", "actions": ["New"]}),
+    (UNPLACED["removal"], {"type": "insert_action", "after": "Edit", "actions": ["Gone"]}),
+], ids=["component", "item", "one of two items", "button", "removed button"])
+def test_what_a_later_patch_adds_is_not_new_in_the_org(tmp_path, entry, later):
+    def prepare(flexipages):
+        _with_entry(entry)(flexipages)
+        _with_entry(later)(flexipages)
+    one = _OnePage(tmp_path, QUOTE_PAGE, prepare=prepare)
+    before = _snapshot(one.root)
+    assert one.write_back(lambda page: None)
+    assert _snapshot(one.root) == before
+
+
+@pytest.mark.parametrize("kind, after, names, edit", [
+    ("add_facet_field", "ExpirationDate", ["F1__c", "G1__c"], lambda page: _place(page, _new_field("F1__c"), "Record.Name")),
+    ("insert_action", "Delete", ["F1", "G1"], lambda page: _add_value(page, "F1")),
+])
+def test_an_unplaced_entry_keeps_what_a_later_patch_adds_too(tmp_path, kind, after, names, edit):
+    """A build without personas would never get it."""
+    key = "fields" if kind == "add_facet_field" else "actions"
+
+    def prepare(flexipages):
+        _with_entry({"type": kind, "after": "Gone", key: names})(flexipages)
+        _with_entry({"type": kind, "after": after, key: names[1:]}, "personas")(flexipages)
+    one = _OnePage(tmp_path, QUOTE_PAGE, prepare=prepare)
+    with pytest.raises(UxError, match=f"utils: .*so the org did not remove .*{names[1]}"):
+        one.write_back(edit, stops=False)
+
+
+@pytest.mark.parametrize("names", [["New"], ["New", "MyButton"]])
+def test_a_button_that_other_lists_have_does_not_go_into_the_template(tmp_path, names):
+    one = _OnePage(tmp_path, QUOTE_PAGE, prepare=_with_entry({"type": "insert_action", "after": "Back1", "actions": names}))
+
+    def edit(page):
+        for name in [*reversed(names), "Back1"]:
+            _add_value(page, name)
+    with pytest.raises(UxError, match="utils: .*cannot be told to be the entry's: New is new in actionNames of force_highlightsPanel"):
+        one.write_back(edit, stops=False)
+
+
+def test_the_orgs_new_button_can_be_moved_from_the_template_into_the_entry(tmp_path):
+    """What the guide says to do about that stop. The button keeps its rule, and the entry its other button."""
+    from scripts.ux._xml import write_xml
+
+    entry = {"type": "insert_action", "after": "Gone", "actions": ["New", "New1"]}
+    one = _OnePage(tmp_path, QUOTE_PAGE, prepare=_with_entry(entry))
+
+    def panel(page):
+        return _list_of(page, "force_highlightsPanel", "actionNames")
+
+    def new(page):
+        return [b for b in panel(page) if b.findtext(_tag("value")) == "New"]
+
+    def edit(page):
+        _add_value(page, "New")
+        new(page)[0].extend(_xml_items(RULE))
+    with pytest.raises(UxError, match="cannot be told to be the entry's"):
+        one.write_back(edit, stops=False)
+    _set_last_entry(one, None)
+    assert one.write_back(lambda page: None)
+    assert one.comes_back()
+    template = ET.fromstring(one.template())
+    assert len(new(template)) == 1 and new(template)[0].find(_tag("visibilityRule")) is not None
+
+    panel(template).remove(new(template)[0])
+    write_xml(template, one.flexipages / "base" / QUOTE_PAGE)
+    rule = [{"field": "Record.Name", "operator": "EQUAL", "value": "x"}]
+    _with_entry({**entry, "after": "Edit", "actions": [{"name": "New", "visibility": rule}, "New1"]})(one.flexipages)
+    had = _texts(one.org)
+    one.org = one.assembled("org")
+    assert _texts(one.org) - had == Counter(["New1"]) and not had - _texts(one.org)
+    before = _snapshot(one.root)
+    assert one.write_back(lambda page: None)
+    assert _snapshot(one.root) == before
+
+
+RELATED = ("<componentInstanceProperties><name>relatedListApiName</name><value>{}</value></componentInstanceProperties>")
+
+
+@pytest.mark.parametrize("component, properties", [
+    ("force:relatedListSingleContainer", RELATED.format("Contacts")), ("c:other", ""),
+], ids=["another list", "another component"])
+def test_an_unplaced_item_is_not_replaced_by_what_got_its_identifier(tmp_path, component, properties):
+    own = NEW_ITEM.replace("<componentName>flexipage:richText", RELATED.format("Approvals__r")
+                           + "<componentName>force:relatedListSingleContainer")
+    one = _OnePage(tmp_path, QUOTE_PAGE, prepare=_with_entry({**UNPLACED["item"], "xml": own}))
+    with pytest.raises(UxError, match="utils: .*another component under its identifier: new_item"):
+        one.write_back(lambda page: _place(page, _new_component("new_item", component, properties), "Record.Name"), stops=False)
+
+
+def test_a_profile_patch_file_whose_entries_are_all_commented_out_adds_nothing(tmp_path):
+    from scripts.ux._assemble import UxAssembler
+
+    shutil.copytree(REPO_ROOT / "templates/profiles", tmp_path / "templates/profiles")
+    (tmp_path / "templates/profiles/patches/billing/Admin.yml").write_text("patches:\n", encoding="utf-8")
+    done = UxAssembler(_ctx())._assemble_profiles(
+        tmp_path / "templates", tmp_path / "unpackaged/post_ux", {"billing": True}, "Admin.profile-meta.xml")
+    assert [(profile["name"], profile["patches"]) for profile in done] == [("Admin.profile-meta.xml", [])]
+
+
+def test_a_patch_file_whose_entries_are_all_commented_out_adds_nothing(tmp_path):
+    def prepare(flexipages):
+        (flexipages / "patches" / "utils" / QUOTE_PAGE.replace(".flexipage-meta.xml", ".yml")).write_text("patches:\n")
+    one = _OnePage(tmp_path, QUOTE_PAGE, prepare=prepare)
+    assert one.write_back(_added("Record.Name"))
+    assert one.comes_back()
+    assert one.patch("utils") == "patches:\n"
+
+
+def _add_columns(*columns):
+    from scripts.ux._flags import SALES_TXN_LINE_EDITOR_IDENTIFIER
+
+    return lambda page: _list_of(page, SALES_TXN_LINE_EDITOR_IDENTIFIER, "displayFields").extend(
+        _xml_items("".join(f"<valueListItems><value>{c}</value></valueListItems>" for c in columns)))
+
+
+LINE_COLUMNS = {"type": "add_sales_txn_line_editor_field", "after": "Gone", "fields": ["New1__c", "QuoteLineItem.BillingFrequency"]}
+
+
+@pytest.mark.parametrize("entry, edit, lost", [
+    ({"type": "insert_action", "after": "Back1", "actions": ["New"]}, lambda page: _add_value(page, "Back1"), "New"),
+    (LINE_COLUMNS, _add_columns("New1__c"), "QuoteLineItem.BillingFrequency"),
+    ({**LINE_COLUMNS, "after": "Back__c"}, _add_columns("Back__c"), "New1__c, QuoteLineItem.BillingFrequency"),
+    ({"type": "insert_action", "after": "Back1", "actions": ["New"]}, lambda page: (
+        _add_value(page, "Back1"),
+        _list_of(page, "lst_dynamicRelatedList", "actionNames").extend(
+            _xml_items("<valueListItems><value>Back1</value></valueListItems>"))), "New"),
+], ids=["button of the related lists", "column of the side panel", "both columns", "neighbor on two lists"])
+def test_an_unplaced_button_or_column_that_another_list_has_is_not_lost(tmp_path, entry, edit, lost):
+    one = _OnePage(tmp_path, QUOTE_PAGE, prepare=_with_entry(entry))
+    assert len([v for v in one.org.iter(_tag("value")) if v.text == lost.split(", ")[-1]]) > 0
+    with pytest.raises(UxError, match=f"so the org did not remove {lost}\\."):
+        one.write_back(edit, stops=False)
+
+
+def test_an_unplaced_line_column_that_the_org_removed_does_not_stop_the_write_back(tmp_path):
+    """The page had it without the entry, and the org has the entry's other column."""
+    from scripts.ux._flags import SALES_TXN_LINE_EDITOR_IDENTIFIER
+
+    entry = {**LINE_COLUMNS, "fields": ["New1__c", "QuoteLineItem.Discount"]}
+    one = _OnePage(tmp_path, QUOTE_PAGE, prepare=_with_entry(entry))
+
+    def edit(page):
+        columns = _list_of(page, SALES_TXN_LINE_EDITOR_IDENTIFIER, "displayFields")
+        columns.remove(next(c for c in columns if c.findtext(_tag("value")) == "QuoteLineItem.Discount"))
+        _add_columns("New1__c")(page)
+    assert one.write_back(edit)
+    assert _last_entry(one)["fields"] == ["New1__c"]
+    assert _texts(one.assembled()) == _texts(one.org)  # the order of the columns is only warned about
+
+
+PATH = "runtime_sales_pathassistant_pathAssistant"
+
+
+def _path_item(extra=""):
+    return ("<itemInstances><componentInstance><componentName>runtime_sales_pathassistant:pathAssistant</componentName>"
+            f"<identifier>{PATH}</identifier></componentInstance></itemInstances>{extra}")
+
+
+@pytest.mark.parametrize("entry", [
+    {**UNPLACED["item"], "xml": _path_item()},
+    {"type": "insert_after_xml", "anchor": "<!--gone-->", "xml": "<valueListItems><value>New</value></valueListItems>"},
+    {"type": "remove_action", "action": "Gone", "ignore_missing": True},
+], ids=["item of the template", "button of the related lists", "optional removal"])
+def test_an_unedited_page_changes_nothing_whatever_an_unplaced_entry_names(tmp_path, entry):
+    one = _OnePage(tmp_path, QUOTE_PAGE, prepare=_with_entry(entry))
+    before = _snapshot(one.root)
+    assert one.write_back(lambda page: None)
+    assert _snapshot(one.root) == before
+
+
+def test_an_unplaced_entry_does_not_take_an_item_from_the_template(tmp_path):
+    one = _OnePage(tmp_path, QUOTE_PAGE, prepare=_with_entry({**UNPLACED["item"], "xml": _path_item(NEW_ITEM)}))
+    with pytest.raises(UxError, match=f"the page had {PATH} without this entry"):
+        one.write_back(lambda page: _place(page, _new_component("new_item"), "Record.Name"), stops=False)
+
+
+def test_what_the_org_did_remove_is_not_called_lost(tmp_path):
+    """The template had Edit, and the property. The entries name them too, and one was not placed."""
+    def prepare(flexipages):
+        _with_entry(UNPLACED["button, one there"])(flexipages)
+        _with_entry({"type": "add_component_property", "component_identifier": "runtime_rca_salesTxnLineTable",
+                     "property": "groupRampFields", "values": ["x"]})(flexipages)
+    one = _OnePage(tmp_path, QUOTE_PAGE, prepare=prepare)
+
+    def edit(page):
+        _add_value(page, "New1")
+        buttons = _list_of(page, "force_highlightsPanel", "actionNames")
+        buttons.remove(next(b for b in buttons if b.findtext(_tag("value")) == "Edit"))
+        table = _instance(page, "runtime_rca_salesTxnLineTable")
+        table.remove(next(p for p in table if p.findtext(_tag("name")) == "groupRampFields"))
+    assert one.write_back(edit)
+    assert one.comes_back()
+    assert _last_entry(one)["actions"] == ["New1"]
+
+
+def test_entries_that_clash_only_in_another_build_do_not_stop_this_one(tmp_path):
+    field = {"name": "F1__c", "uiBehavior": "readonly"}
+
+    def prepare(flexipages):
+        for feature, name in (("approvals", field), ("personas", "F1__c"), ("personas", field), ("personas", "F2__c")):
+            _with_entry({"type": "add_facet_field", "after": "Name", "fields": [name]}, feature)(flexipages)
+    one = _OnePage(tmp_path, QUOTE_PAGE, prepare=prepare)
+    before = _snapshot(one.root)
+    assert one.write_back(lambda page: None)
+    assert _snapshot(one.root) == before
+
+
+@pytest.mark.parametrize("entry", [
+    "insert_action", {"type": ["insert_action"]}, {**UNPLACED["component"], "region": "header", "properties": ["a"]}, {**UNPLACED["component"], "identifier": 5},
+    {**UNPLACED["item"], "anchor": 5},
+], ids=["no mapping", "a list of types", "properties with dashes", "a number", "anchor"])
+def test_an_entry_of_another_form_is_named(tmp_path, entry):
+    with pytest.raises(UxError, match="utils/RLM_Quote_Record_Page.yml: "):
+        _OnePage(tmp_path, QUOTE_PAGE, prepare=_with_entry(entry))
+
+
+def test_xml_that_is_not_well_formed_is_named(tmp_path):
+    with pytest.raises(UxError, match="utils/RLM_Quote_Record_Page.yml: the xml of the entry is not well formed"):
+        _OnePage(tmp_path, QUOTE_PAGE, prepare=_with_entry({**UNPLACED["item"], "xml": "<itemInstances>"}))
+
+
+def test_an_unplaced_entry_with_the_old_setting_stops_by_name(tmp_path):
+    field = {"name": "F1__c", "uiBehavior": "readonly"}
+
+    def prepare(flexipages):
+        _with_entry({"type": "add_facet_field", "after": "Name", "fields": [field]})(flexipages)
+        _with_entry({"type": "add_facet_field", "after": "Gone", "fields": [field, "G1__c"]}, "personas")(flexipages)
+    one = _OnePage(tmp_path, QUOTE_PAGE, prepare=prepare)
+
+    def edit(page):
+        next(_instance(page, "Record.F1__c").iter(_tag("value"))).text = "required"
+    with pytest.raises(UxError, match="personas: add fields .*did not remove Record.G1__c"):
+        one.write_back(edit, stops=False)
+
+
+def test_an_unplaced_entry_gives_no_neighbor(tmp_path):
+    """Without approvals F1__c is not on the page: the personas entry for it finds no neighbor, and says so only then."""
+    entry = {"type": "add_facet_field", "after": "Gone", "fields": ["F1__c"]}
+
+    def prepare(flexipages):
+        _with_entry({**entry, "after": "Name"}, "approvals")(flexipages)
+        _with_entry(entry, "personas")(flexipages)
+        _with_entry({**entry, "after": "Description", "fields": ["F2__c"]}, "personas")(flexipages)
+    one = _OnePage(tmp_path, QUOTE_PAGE, prepare=prepare)
+    with pytest.raises(UxError, match="F1__c, which a build with this feature can lack"):
+        one.write_back(lambda page: _place(page, _take(page, "Record.F2__c"), "Record.F1__c"), stops=False)
+
+
+@pytest.mark.parametrize("entry", [
+    {"type": "add_display_field", "field": " "}, {"type": "remove_action", "action": ""},
+    {"type": "add_sales_txn_line_editor_field", "after": "X", "fields": [""]},
+    {"type": "add_component_property", "component_identifier": "force_highlightsPanel", "property": "p", "values": [True]},
+    {"type": "add_component_property", "component_identifier": "force_highlightsPanel", "property": "p", "values": 5},
+], ids=["display field", "removed button", "line column", "a value that is not text", "no list"])
+def test_an_empty_name_or_a_value_that_is_not_text_is_refused(tmp_path, entry):
+    with pytest.raises(UxError, match="utils/RLM_Quote_Record_Page.yml: .*(an empty name|in quotes|needs a list of 'values')"):
+        _OnePage(tmp_path, QUOTE_PAGE, prepare=_with_entry(entry))
+
+
+def test_a_template_buttons_rule_does_not_stay_in_a_patch_that_names_it(tmp_path):
+    one = _OnePage(tmp_path, QUOTE_PAGE, prepare=_patched_with(("approvals", "insert_action", ["Edit"])))
+    before = one.patch("approvals")
+    assert one.write_back(_set_rule("Edit", "Draft"))
+    assert one.comes_back()
+    assert one.write_back(_set_rule("Edit", None))
+    assert one.comes_back()
+    assert one.patch("approvals") == before
+
+
+def test_a_rule_that_an_off_patch_can_not_apply_any_more_is_named(tmp_path, caplog):
+    """The org got the field without the rule: with the flag on, everyone would see it."""
+    import yaml
+
+    def prepare(flexipages):
+        path = flexipages / "patches" / "large_stx" / "RLM_Order_Record_Page.yml"
+        data = yaml.safe_load(path.read_text(encoding="utf-8"))
+        for entry in data["patches"]:
+            if "IsLargeDeal" in entry.get("fields", []):
+                entry["fields"] = [{"name": f, **SETTINGS} if f == "IsLargeDeal" else f for f in entry["fields"]]
+        path.write_text(yaml.safe_dump(data, sort_keys=False), encoding="utf-8")
+    one = _OnePage(tmp_path, ORDER_PAGE, prepare=prepare)
+
+    def edit(root):
+        region = next(r for r in root.iter(_tag("flexiPageRegions")) if r.find(f".//{_tag('fieldItem')}") is not None)
+        item = copy.deepcopy(next(i for i in region.findall(_tag("itemInstances")) if i.find(_tag("fieldInstance")) is not None))
+        item.find(f".//{_tag('fieldItem')}").text = "Record.IsLargeDeal"
+        item.find(f".//{_tag('identifier')}").text = "RecordIsLargeDealField"
+        region.insert(1, item)
+    assert one.write_back(edit)
+    assert re.search("large_stx patch of .*, whose flag is off here, would stop assembly: add_facet_field: the page has "
+                     "'IsLargeDeal' already, with other settings", caplog.text)
+
+
+def test_a_button_or_field_listed_twice_is_added_once():
+    from scripts.ux._patch_ops import apply_patch
+
+    page = ET.fromstring(f'<FlexiPage xmlns="{NS}"><flexiPageRegions><itemInstances><fieldInstance><fieldItem>Record.Name'
+                         '</fieldItem></fieldInstance></itemInstances><type>Facet</type></flexiPageRegions></FlexiPage>')
+    apply_patch(page, {"type": "add_facet_field", "after": "Name", "fields": ["X", "X"]}, logging.getLogger("x"))
+    assert [f.text for f in page.iter(_tag("fieldItem"))] == ["Record.Name", "Record.X"]
+    page = ET.fromstring(f'<FlexiPage xmlns="{NS}"><p><name>actionNames</name><valueList><valueListItems><value>Edit</value>'
+                         '</valueListItems></valueList></p></FlexiPage>'.replace("<p>", "<componentInstanceProperties>")
+                         .replace("</p>", "</componentInstanceProperties>"))
+    apply_patch(page, {"type": "insert_action", "after": "Edit", "actions": ["X", "X"]}, logging.getLogger("x"))
+    assert [f.text for f in page.iter(_tag("value"))] == ["Edit", "X"]
+
+
+@pytest.mark.parametrize("step", ["assemble", "write back"])
+def test_a_mistake_in_a_patch_names_its_file(tmp_path, step):
+    def mistake(flexipages):
+        path = flexipages / "patches" / "approvals" / "RLM_Quote_Record_Page.yml"
+        text = path.read_text(encoding="utf-8")
+        assert text.count('- "RLM_Payment_Terms__c"') == 1
+        path.write_text(text.replace('- "RLM_Payment_Terms__c"', '- {name: "RLM_Payment_Terms__c", uibehavior: "readonly"}'),
+                        encoding="utf-8")
+    with pytest.raises(UxError, match="approvals/RLM_Quote_Record_Page.yml: an entry is a name, or"):
+        if step == "assemble":
+            _OnePage(tmp_path, QUOTE_PAGE, prepare=mistake)
+        else:
+            one = _OnePage(tmp_path, QUOTE_PAGE)
+            mistake(one.flexipages)
+            one.write_back(lambda root: None, stops=False)
+
+
+def test_a_field_setting_that_a_patch_can_not_hold_stops(tmp_path, caplog):
+    one = _OnePage(tmp_path, QUOTE_PAGE)
+
+    def edit(root):
+        _instance(root, "Record.RLM_Payment_Terms__c").find(f"{_tag('fieldInstanceProperties')}/{_tag('value')}").text = "hidden"
+    assert not one.write_back(edit)
+    assert re.search("FAILED: approvals: .* cannot be written back: an entry is a name, or .*'hidden'", caplog.text)
+
+
+def test_a_patched_fields_rule_with_a_filter_logic_stops(tmp_path, caplog):
+    """A patch has no place for a rule's logic (1 OR 2): without it, the rule would say 1 AND 2."""
+    one = _OnePage(tmp_path, QUOTE_PAGE)
+
+    def edit(root):
+        rule = _xml_items(RULE)[0]
+        rule.insert(0, _xml_items("<booleanFilter>1 OR 2</booleanFilter>")[0])
+        rule.append(copy.deepcopy(rule[1]))
+        _instance(root, "Record.RLM_Payment_Terms__c").append(rule)
+    assert not one.write_back(edit)
+    assert re.search("approvals: .* Record.RLM_Payment_Terms__c .* without visibilityRule/booleanFilter 1 OR 2", caplog.text)
+
+
+@pytest.mark.parametrize("page, where", [(ASSET_PAGE, "header"), (ACCOUNT_PAGE, PAYMENTS_FACET)])
+def test_a_property_only_the_org_can_write_does_not_end_the_write_back_halfway(tmp_path, page, where):
+    """An empty value of the kind ``xsi:nil`` needs its namespace; the refresh of a patch read it without.
+    In the template's region, and in one that a patch adds."""
+    one = _OnePage(tmp_path, page)
+
+    def edit(root):
+        region = next(r for r in root.findall(_tag("flexiPageRegions")) if r.findtext(_tag("name")).startswith(where))
+        next(region.iter(_tag("componentInstance"))).insert(0, _xml_items(
+            '<componentInstanceProperties><name>aa</name><value xsi:nil="true"/></componentInstanceProperties>')[0])
+    assert one.write_back(edit)
+    assert one.comes_back()
+
+
+def test_a_region_name_that_xml_escapes_can_be_an_anchor(tmp_path):
+    """The payments patch puts its region after this one."""
+    one = _OnePage(tmp_path, ACCOUNT_PAGE)
+
+    def edit(root):
+        for element in root.iter():
+            if (element.text or "").startswith("Facet-19bf466d"):
+                element.text = "Facet-A&B"
+    assert one.write_back(edit)
+    assert one.comes_back()
+
+
+@pytest.mark.parametrize("fails", ["the refresh", "the last write", "the deletion"])
+def test_an_error_leaves_no_template_half_written(repo_copy, monkeypatch, fails):
+    """The template was written first, and the patches read the page after: an error between the two lost
+    what the reversal had taken off."""
+    from scripts.ux import _writeback
+
+    root, out = repo_copy
+    for name in (ACCOUNT_PAGE, ORDER_PAGE):
+        path = out / "flexipages" / name
+        text = path.read_text(encoding="utf-8")
+        path.write_text(re.sub("(<fieldItem>Record.)(Fax|OrderNumber)<", r"\1Org__c<", text), encoding="utf-8")
+        assert path.read_text(encoding="utf-8") != text
+    before = _snapshot(root)
+
+    calls = []
+
+    def fails_at(count, real):
+        def call(*args, **kwargs):
+            calls.append(args)
+            if len(calls) == count:
+                raise OSError("disk full")
+            return real(*args, **kwargs)
+        return call
+    if fails == "the refresh":
+        monkeypatch.setattr(_writeback, "refresh_patch", fails_at(30, _writeback.refresh_patch))
+        assert _apply_drift(root, out) == ux_tool.EXIT_ERROR
+    else:
+        files = {path: "new" for path in sorted((root / "templates").rglob("*.yml"))[:3]}
+        files[root / "templates/new.xml"] = "new"
+        files[sorted((root / "templates").rglob("*.yml"))[3]] = None
+        if fails == "the last write":
+            monkeypatch.setattr(Path, "write_text", fails_at(4, Path.write_text))
+        else:
+            monkeypatch.setattr(Path, "unlink", fails_at(1, Path.unlink))
+        with pytest.raises(OSError):
+            _writeback._write_all(files)
+    monkeypatch.undo()
+    assert _snapshot(root) == before
+
+
+def test_a_dry_run_writes_nothing_and_stops_where_the_real_one_does(tmp_path):
+    one = _OnePage(tmp_path, ORDER_PAGE)
+    assert one.write_back(_added("RecordBilling_Profile__cField"), apply=False)
+    assert not one.write_back(_added("flexipage_tab5", component="flexipage:tab"), apply=False)
+
+
+def test_the_order_of_buttons_that_a_patch_cannot_keep_is_named(tmp_path, caplog):
+    """The button is on the page, one place off: the patch puts its own right after the one it names."""
+    one = _OnePage(tmp_path, ACCOUNT_PAGE)
+
+    def edit(root):
+        values = next(v for v in root.iter(_tag("valueList"))
+                      if "Account.RLM_QuickQuote" in [i.findtext(_tag("value")) for i in v])
+        at = [i.findtext(_tag("value")) for i in values].index("Account.RLM_QuickQuote")
+        values.insert(at, _xml_items("<valueListItems><value>Org.Button</value></valueListItems>")[0])
+    assert one.write_back(edit)
+    assert "the order of the buttons or columns of force_highlightsPanel in region header is not written back" in caplog.text
+    assert "Org.Button" in ET.tostring(one.assembled(), encoding="unicode")
+
+
+def test_a_copy_of_a_patched_field_does_not_reach_the_template(tmp_path, caplog):
+    """A build without the feature would show the field, or fail for want of it."""
+    one = _OnePage(tmp_path, PRODUCT_PAGE)
+
+    def edit(root):
+        item = copy.deepcopy(_find_item(root, "Record.RLM_Timeline__c")[1])
+        item[0].find(_tag("identifier")).text = "org_copy"
+        next(r for r in root.findall(_tag("flexiPageRegions")) if r.findtext(_tag("type")) == "Region").insert(0, item)
+    assert not one.write_back(edit)
+    assert "Record.RLM_Timeline__c comes from guidedselling and would become part of the template" in caplog.text
+
+
+def _with_property(identifier, xml):
+    return lambda page: _instance(page, identifier).insert(
+        0, _xml_items(f"<componentInstanceProperties><name>aa</name>{xml}</componentInstanceProperties>")[0])
+
+
+def test_a_patched_components_property_without_a_value_comes_back(tmp_path):
+    one = _OnePage(tmp_path, ACCOUNT_PAGE)
+    assert one.write_back(_with_property("flexipage_tab7", ""))
+    assert one.comes_back()
+    assert "aa: null" in one.patch("payments")
+    assert one.write_back(lambda page: None)  # and stays as it is
+    assert "aa: null" in one.patch("payments")
+
+
+def test_a_patched_components_property_with_a_type_stops(tmp_path, caplog):
+    one = _OnePage(tmp_path, ACCOUNT_PAGE)
+    with pytest.raises(UxError, match="flexipage_tab7; flexipage_tab7 has a property '.*' that has a list or a type in the org"):
+        one.write_back(_with_property("flexipage_tab7", "<type>decorator</type><value>x</value>"), stops=False)
+
+
+def test_one_edited_item_is_named_once(tmp_path, caplog):
+    """The tab beside it, which another entry adds, is where the org has it."""
+    one = _OnePage(tmp_path, ACCOUNT_PAGE)
+
+    def edit(root):
+        _moved("flexipage_tab4", "flexipage_tab11")(root)
+        _instance(root, "flexipage_tab4").extend(_xml_items(RULE))
+    with pytest.raises(UxError) as stopped:
+        one.write_back(edit, stops=False)
+    assert "in another tab or section" not in str(stopped.value)
+    assert "flexipage_tab4 has a visibility rule" in caplog.text
+    assert caplog.text.count("FAILED to reverse") == 1
+
+
+def _payments_region(page):
+    return next(r for r in page.findall(_tag("flexiPageRegions"))
+                if r.findtext(_tag("name"), "").startswith(PAYMENTS_FACET))
+
+
+def test_a_new_component_with_the_identifier_of_a_deleted_one_goes_into_its_patch(tmp_path):
+    """An org numbers a new related list as the one it deleted: it is not the template's, moved."""
+    one = _OnePage(tmp_path, ACCOUNT_PAGE)
+
+    def edit(root):
+        _take(root, "lst_dynamicRelatedList7")
+        _payments_region(root).insert(0, _new_component(
+            "lst_dynamicRelatedList7", "lst:dynamicRelatedList",
+            "<componentInstanceProperties><name>relatedListApiName</name><value>Cases</value></componentInstanceProperties>"))
+    assert one.write_back(edit)
+    assert one.comes_back()
+    assert "lst_dynamicRelatedList7" in one.patch("payments") and "lst_dynamicRelatedList7" not in one.template()
+
+
+def test_a_template_tab_put_back_in_a_patchs_region_under_a_new_identifier_stops(tmp_path, caplog):
+    """What the tab shows stays in the template, and with payments off no tab would show it."""
+    one = _OnePage(tmp_path, ACCOUNT_PAGE)
+
+    def edit(root):
+        tab = _take(root, "flexipage_tab5")
+        tab[0].find(_tag("identifier")).text = "org_invoices"
+        _payments_region(root).insert(0, tab)
+    assert not one.write_back(edit)
+    assert "Facet-19bf466d" in caplog.text
+
+
+def test_what_a_patch_took_over_from_the_org():
+    """put_into_patch and patch_items, on the parts no page of ours needs yet."""
+    from scripts.ux._patch_ops import patch_items, put_into_patch
+
+    def region(name, *items):
+        return f"<flexiPageRegions>{''.join(items)}<name>{name}</name><type>Facet</type></flexiPageRegions>"
+
+    def component(identifier, name="x:y", body=""):
+        prop = f"<componentInstanceProperties><name>body</name><value>{body}</value></componentInstanceProperties>"
+        return (f"<itemInstances><componentInstance>{prop if body else ''}<componentName>{name}</componentName>"
+                f"<identifier>{identifier}</identifier></componentInstance></itemInstances>")
+
+    def page(*regions):
+        return ET.fromstring(f'<FlexiPage xmlns="{NS}">{"".join(regions)}</FlexiPage>')
+
+    patch = {"type": "insert_after_xml", "anchor": "<name>main</name>", "xml": region("F", component("own"))}
+    tab = {"type": "add_component", "region": "main", "component": "x:tab", "identifier": "tab"}
+    assert patch_items(tab) == {("tab", ("componentInstance", "x:tab", None))}
+    template = page(region("main", component("mine"), component("tabs", body="G")), region("G"))
+    # The patch's own item, of the same identifier and kind as one of another patch: not moved in.
+    same = {"type": "add_component", "region": "main", "component": "x:y", "identifier": "own"}
+    org = page(region("main"), region("F", component("own")))
+    assert put_into_patch(org, patch, [same, tab], template) == set()
+    # Another patch's component, and the template's.
+    org = page(region("main"), region("F", component("own"), component("tab", "x:tab"), component("mine")))
+    assert put_into_patch(org, patch, [tab], template) == {"tab", "mine"}
+    # A new one with the identifier of either.
+    org = page(region("main"), region("F", component("own"), component("tab", "x:new"), component("mine", "x:new")))
+    assert put_into_patch(org, patch, [tab], template) == set()
+    # A region that only the patch's now shows; and one that the template still shows too.
+    org = page(region("main"), region("F", component("own"), component("tabs2", body="G")), region("G"))
+    assert put_into_patch(org, patch, [], template) == {"G"}
+    org = page(region("main", component("tabs", body="G")), region("F", component("tabs2", body="G")), region("G"))
+    assert put_into_patch(org, patch, [], template) == set()
+
+
+def test_a_region_and_the_item_that_shows_it_stay_with_one_owner():
+    from scripts.ux._writeback import _Entry, _split_regions
+
+    def page(*shows, regions=("main",)):
+        items = "".join(
+            f"<itemInstances><componentInstance><componentInstanceProperties><name>body</name><value>{r}</value>"
+            f"</componentInstanceProperties><componentName>x:tab</componentName><identifier>tab{n}</identifier>"
+            f"</componentInstance></itemInstances>" for n, r in enumerate(shows))
+        return ET.fromstring(f'<FlexiPage xmlns="{NS}">' + "".join(
+            f"<flexiPageRegions>{items if r == 'main' else ''}<name>{r}</name><type>Facet</type></flexiPageRegions>"
+            for r in regions) + "</FlexiPage>")
+
+    def tab(body):
+        return {"type": "add_component", "region": "main", "component": "x:tab", "identifier": "own", "properties": {"body": body}}
+    region = {"type": "insert_after_xml", "anchor": "x", "xml": "<flexiPageRegions><name>F</name><type>Facet</type></flexiPageRegions>"}
+
+    def split(before, after, was=page(), now=page(), features="aa"):
+        entries = [_Entry(feature, Path(feature), patch) for feature, patch in zip(features, before)]
+        return [re.sub(" If it is .*", "", problem) for problem in _split_regions(was, entries, now, after)]
+    mine = [tab("F"), region]
+    assert split(mine, mine) == []
+    assert split([tab("G"), region], mine) == []
+    assert split(mine, mine, now=page("F")) == ["tab0 would be part of the template, and F, which it shows, of a."]
+    assert split(mine, mine, was=page("F"), now=page("F")) == []  # it was so before
+    assert split([tab("x"), region], mine, features="ba") == ["own would be part of b, and F, which it shows, of a."]
+    assert split(mine, [tab("G"), None], now=page(regions=("main", "G"))) == ["own would be part of a, and G, which it shows, of the template."]
+    assert split(mine, [tab("G"), None], now=page("G", regions=("main", "G"))) == []  # the template shows it too
+
+
+def test_only_whole_regions_are_added_without_their_anchor(caplog):
+    """A region is found by its name wherever it is; an item without its anchor has no place."""
+    from scripts.ux._patch_ops import apply_patch
+
+    region = "<flexiPageRegions><name>F</name><type>Facet</type></flexiPageRegions>"
+    for xml, added in ((region, True), (region + "<itemInstances/>", False), (RULE, False)):
+        page = ET.fromstring(f'<FlexiPage xmlns="{NS}"><flexiPageRegions><name>main</name></flexiPageRegions></FlexiPage>')
+        before = _shapes(page)
+        caplog.clear()
+        apply_patch(page, {"type": "insert_after_xml", "anchor": "<name>gone</name>", "xml": xml}, logging.getLogger("anchor"))
+        assert "anchor" in caplog.text
+        assert (_shapes(page) != before) == added
+    page = ET.fromstring(f'<FlexiPage xmlns="{NS}"/>')
+    apply_patch(page, {"type": "insert_after_xml", "anchor": "<name>gone</name>", "xml": region}, logging.getLogger("anchor"))
+    assert page.findtext(f"{_tag('flexiPageRegions')}/{_tag('name')}") == "F"
+
+
+def _list_property_on_a_card(flexipages):
+    """The Order page with a card in the template, a second one from billing_ui, and columns for the first."""
+    from scripts.ux._xml import write_xml
+
+    path = flexipages / "base" / ORDER_PAGE
+    page = ET.parse(path).getroot()
+    _region(page, "header").insert(0, _new_component("x_card", "x:card"))
+    write_xml(page, path)
+    for feature, entry in (
+        ("billing_ui", "type: add_component\n    region: header\n    component: x:card\n    identifier: x_card2\n"),
+        ("large_stx", "type: add_component_property\n    component_identifier: x_card\n    property: cols\n    values: [a]\n"),
+    ):
+        patch = flexipages / "patches" / feature / f"{ORDER_PAGE.split('.')[0]}.yml"
+        patch.write_text(f"patches:\n  - {entry}", encoding="utf-8")
+
+
+def test_a_deleted_component_is_told_from_a_renamed_one_beside_a_patched_one(tmp_path):
+    """An earlier patch adds one of the same type: the template as it was then has two, not one."""
+    one = _OnePage(tmp_path, ORDER_PAGE, "large_stx=true", prepare=_list_property_on_a_card)
+    assert one.write_back(lambda page: _take(page, "x_card"))
+    assert one.comes_back()
+    assert not (one.flexipages / "patches/large_stx" / f"{ORDER_PAGE.split('.')[0]}.yml").exists()
+
+
+def test_a_renamed_component_with_a_patched_list_stops(tmp_path):
+    one = _OnePage(tmp_path, ORDER_PAGE, "large_stx=true", prepare=_list_property_on_a_card)
+
+    def edit(root):
+        _instance(root, "x_card").find(_tag("identifier")).text = "org_card"
+    assert not one.write_back(edit)
+
+
+def test_a_component_patch_that_lost_its_neighbor_gets_a_new_one(tmp_path, caplog):
+    """It came last in its region, without a word."""
+    from scripts.ux._patch_ops import apply_patch
+
+    one = _OnePage(tmp_path, f"{AGREEMENT_PAGE}.flexipage-meta.xml", "mfg_core=true", "mfg_rebates=true")
+
+    def edit(root):
+        _take(root, "force_relatedListSingleContainer")
+    assert one.write_back(edit)
+    assert one.comes_back()
+    assert "force_relatedListSingleContainer" not in one.patch("mfg_rebates").split("patches:")[1]
+    page = ET.fromstring(f'<FlexiPage xmlns="{NS}"><flexiPageRegions><name>main</name></flexiPageRegions></FlexiPage>')
+    caplog.clear()
+    apply_patch(page, {"type": "add_component", "region": "main", "component": "x:y", "after_identifier": "gone"},
+                logging.getLogger("neighbor"))
+    assert "after_identifier 'gone' of x:y is not in region 'main'" in caplog.text
+
+
+@pytest.mark.parametrize("page, flags, neighbor", [
+    (ACCOUNT_PAGE, (), "flexipage_tab11"), (ACCOUNT_PAGE, (), "flexipage_tab5"),
+    (QUOTE_PAGE, ("mfg_rebates=true",), "flexipage_tab2")])
+def test_a_patched_tab_that_is_last_anyway_gets_a_new_neighbor(tmp_path, caplog, page, flags, neighbor):
+    """Or none, when it is alone (without flexipage_tab5). The page came back right, and every assembly
+    warned that the neighbor is not there."""
+    one = _OnePage(tmp_path, page, *flags)
+    assert one.write_back(lambda root: _take(root, neighbor))
+    caplog.clear()
+    assert one.comes_back()
+    assert "is not in region" not in caplog.text
+
+
+def test_a_patch_that_does_not_fit_the_page_any_more_is_named(tmp_path, caplog):
+    """Without the line editor, its patched columns have no place: assembly would say so each time."""
+    one = _OnePage(tmp_path, QUOTE_PAGE, "mfg_core=true")
+    assert one.write_back(lambda root: _take(root, "runtime_rca_salesTxnLineTable"))
+    assert "the mfg_core patch does not fit the page" in caplog.text
+
+
+def _rule_on_the_schedules(flexipages):
+    """A rule on the component that billing_core adds, as an entry of its own after its identifier."""
+    patch = flexipages / "patches/billing_core" / f"{ACCOUNT_PAGE.split('.')[0]}.yml"
+    patch.write_text(patch.read_text(encoding="utf-8").rstrip("\n") + (
+        f'\n  - type: insert_after_xml\n    anchor: "<identifier>{SCHEDULES}</identifier>"\n    xml: |\n      {RULE}\n'),
+        encoding="utf-8")
+
+
+@pytest.mark.parametrize("edit, kept", [
+    ("nothing", 2), ("component removed", 0), ("rule removed", 1), ("rule edited", None)])
+def test_an_entry_that_gives_a_patched_component_its_rule(tmp_path, edit, kept):
+    """The entry went when the page was written back unchanged, and the component lost its rule."""
+    one = _OnePage(tmp_path, ACCOUNT_PAGE, "billing_ui=false", prepare=_rule_on_the_schedules)
+    text = one.patch("billing_core")
+
+    def change(root):
+        instance = _instance(root, SCHEDULES)
+        if edit == "component removed":
+            _take(root, SCHEDULES)
+        elif edit == "rule removed":
+            instance.remove(instance.find(_tag("visibilityRule")))
+        elif edit == "rule edited":
+            next(instance.iter(_tag("leftValue"))).text = "{!Record.Phone}"
+    assert one.write_back(change) == (kept is not None)
+    if kept is None:
+        return
+    assert one.comes_back()
+    if edit == "nothing":
+        assert one.patch("billing_core") == text
+    elif kept:
+        assert SCHEDULES in one.patch("billing_core") and "visibilityRule" not in one.patch("billing_core")
+    else:
+        assert SCHEDULES not in one.patch("billing_core")
+
+
+def test_an_anchor_does_not_hold_another_features_rule(tmp_path):
+    """Without that feature the anchor would not be on the page, and the item neither."""
+    def rule_on_a_section(flexipages):
+        patch = flexipages / "patches/billing" / f"{PRODUCT_PAGE.split('.')[0]}.yml"
+        patch.parent.mkdir(exist_ok=True)
+        patch.write_text('patches:\n  - type: insert_after_xml\n    anchor: "<identifier>flexipage_fieldSection3</identifier>"\n'
+                         f"    xml: |\n      {RULE}\n", encoding="utf-8")
+    one = _OnePage(tmp_path, PRODUCT_PAGE, prepare=rule_on_a_section)
+    assert _instance(one.org, "flexipage_fieldSection3").find(_tag("visibilityRule")) is not None
+    assert not one.write_back(_moved("runtime_industries_cfg_productConstraintModelsWrapper", "flexipage_fieldSection3"))
+
+
+def _second_card(flexipages):
+    from scripts.ux._xml import write_xml
+
+    path = flexipages / "base" / ACCOUNT_PAGE
+    page = ET.parse(path).getroot()
+    card = copy.deepcopy(_find_item(page, CARD)[1])
+    card[0].find(_tag("identifier")).text = "second_card"
+    _place(page, card, CARD)
+    write_xml(page, path)
+
+
+def test_a_renamed_card_beside_a_removed_one_does_not_take_its_rule_into_the_template(tmp_path):
+    """The page has one card fewer, as when the patched one was removed."""
+    one = _OnePage(tmp_path, ACCOUNT_PAGE, prepare=_second_card)
+
+    def edit(root):
+        card = _instance(root, CARD)
+        next(card.iter(_tag("leftValue"))).text = "{!Record.Phone}"
+        card.find(_tag("identifier")).text = "org_card"
+        _take(root, "second_card")
+    assert not one.write_back(edit)
+
+
+def test_a_patch_whose_flag_is_off_is_named_when_the_page_loses_its_anchor(tmp_path, caplog):
+    """This org does not have the patch's content, so the entry stays; a build with the flag would miss it."""
+    one = _OnePage(tmp_path, ACCOUNT_PAGE, "billing=false", "billing_ui=false")
+    text = one.patch("billing")
+    caplog.clear()
+    assert one.write_back(lambda page: None)
+    assert "no longer fits the page" not in caplog.text
+    assert one.write_back(lambda page: _take(page, CARD))
+    assert re.search("the billing patch of .*, whose flag is off here, no longer fits the page: insert_after_xml anchor not found",
+                     caplog.text)
+    assert one.patch("billing") == text
+
+
+def _list_of(root, identifier, prop):
+    """A list of a component, made when it has none."""
+    ci = next(c for c in root.iter(_tag("componentInstance")) if c.findtext(_tag("identifier")) == identifier)
+    found = next(p for p in ci.findall(_tag("componentInstanceProperties")) if p.findtext(_tag("name")) == prop)
+    values = found.find(_tag("valueList"))
+    if values is None:
+        values = ET.Element(_tag("valueList"))
+        found.insert(0, values)
+    return values
+
+
+def _relisted(value, source, target, copied=False):
+    """A value moved or copied from a list ``(component, property)`` to another one."""
+    def edit(root):
+        old = _list_of(root, *source)
+        item = next(i for i in old if i.findtext(_tag("value")) == value)
+        if not copied:
+            old.remove(item)
+        _list_of(root, *target).append(copy.deepcopy(item))
+    return edit
+
+
+HIGHLIGHTS, LINES = "force_highlightsPanel", "runtime_rca_salesTxnLineTable"
+SUMMARY = "runtime_revenue_foundation_transactionSummary"
+
+
+@pytest.mark.parametrize("copied", [False, True], ids=["moved", "copied"])
+@pytest.mark.parametrize("page, flags, value, source, target, owners", [
+    pytest.param(ACCOUNT_PAGE, (), "Account.RLM_Reset_Account", (HIGHLIGHTS, "actionNames"),
+                 ("lst_dynamicRelatedList9", "actionNames"), ("utils", "payments"), id="button to another feature's region"),
+    pytest.param(QUOTE_PAGE, (), "QuoteLineItem.RLM_Approval__c", (LINES, "displayFields"),
+                 (LINES, "sidepanelDetailFields"), ("approvals", "the template"), id="column to the template"),
+    pytest.param(QUOTE_PAGE, ("mfg_core=true",), "Quote.RLM_MFG_Margin__c", (SUMMARY, "footerFields"),
+                 (LINES, "sidepanelDetailFields"), ("mfg_core", "the template"), id="property value to the template"),
+    pytest.param(QUOTE_PAGE, ("mfg_core=true",), "QuoteLineItem.RLM_Approval__c", (LINES, "displayFields"),
+                 (SUMMARY, "footerFields"), ("approvals", "mfg_core"), id="column to another feature's property"),
+])
+def test_a_button_or_column_stays_with_its_feature(tmp_path, caplog, page, flags, value, source, target, owners, copied):
+    one = _OnePage(tmp_path, page, *flags)
+    assert not one.write_back(_relisted(value, source, target, copied))
+    assert f"{value} comes from {owners[0]} and would become part of {owners[1]}" in caplog.text
+
+
+def test_a_button_or_column_that_is_no_features_own_can_go_into_any_list():
+    from scripts.ux._writeback import _changed_owners, _Entry
+
+    def page(*values):
+        listed = "".join(f"<valueListItems><value>{v}</value></valueListItems>" for v in values)
+        return ET.fromstring(f'<FlexiPage xmlns="{NS}"><componentInstance><componentInstanceProperties><name>l</name>'
+                             f"<valueList>{listed}</valueList></componentInstanceProperties></componentInstance></FlexiPage>")
+
+    def region(*values):
+        return {"type": "add_component_property", "component_identifier": "c", "property": "l", "values": list(values)}
+    button = {"type": "insert_action", "after": "Edit", "actions": ["Mine"]}
+
+    def problems(feature, old, new, template=("Edit",), base=None):
+        entries = [_Entry("a", Path("a"), button), _Entry(feature, Path(feature), old)]
+        return _changed_owners(page(*template), entries, page(*(template if base is None else base)), [button, new])
+    assert problems("b", region("X"), region("X", "Mine")) == ["Mine comes from a and would become part of b"]
+    assert problems("a", region("X"), region("X", "Mine")) == []
+    assert problems("b", region("X", "Mine"), region("Mine")) == []
+    assert problems("b", region("X", "X__c"), region("X"), base=("Edit", "X")) == []
+    assert problems("b", region("X", "X__c"), region("X"), base=("Edit", "X__c")) == [
+        "X__c comes from b and would become part of the template"]
+    assert problems("b", region("X"), region("X", "Edit", "New")) == []
+    assert problems("b", region("X"), region("X", "Mine"), template=("Edit", "Mine")) == []
+    assert problems("b", region("X"), region("X", "Edit"), base=()) == []
+    assert problems("b", region("X"), region("X"), base=("Edit", "Mine")) == ["Mine comes from a and would become part of the template"]
+
+
+def test_a_button_whose_neighbor_moved_to_another_list_is_named_with_it(tmp_path, caplog):
+    edit = _relisted("CreateContract", (HIGHLIGHTS, "actionNames"), ("lst_dynamicRelatedList6", "actionNames"))
+    with pytest.raises(UxError, match="; CreateContract is in actionNames of lst_dynamicRelatedList6; "
+                                      "Quote.RLM_Submit_for_Approval is in actionNames of force_highlightsPanel\n"):
+        _OnePage(tmp_path / "on", QUOTE_PAGE).write_back(edit, stops=False)
+    caplog.clear()
+    assert _OnePage(tmp_path / "off", QUOTE_PAGE, "approvals=false").write_back(edit)
+    assert re.search("the approvals patch of .*, whose flag is off here, no longer fits the page: "
+                     "Quote.RLM_Submit_for_Approval would be in a list of lst:dynamicRelatedList", caplog.text)
+    assert "Quote.RLM_MFG_Create_Sales_Agreement, Quote.RLM_MFG_Create_Service_Contract would be in a list of" in caplog.text
+
+
+def test_the_stop_names_the_column_that_is_in_another_list(tmp_path):
+    """And where the others of its entry are. A blank dash is no column."""
+    from scripts.ux._patch_ops import patch_values
+
+    one = _OnePage(tmp_path, QUOTE_PAGE, "mfg_core=true")
+    edit = _relisted("QuoteLineItem.UnitCost", (LINES, "sidepanelDetailFields"), (LINES, "displayFields"))
+    with pytest.raises(UxError) as stopped:
+        one.write_back(edit, stops=False)
+    assert "; QuoteLineItem.UnitCost is in displayFields of runtime_rca_salesTxnLineTable" in str(stopped.value)
+    assert "; QuoteLineItem.TotalCost is in sidepanelDetailFields of runtime_rca_salesTxnLineTable;" in str(stopped.value)
+    assert patch_values({"type": "insert_action", "after": "Edit", "actions": ["Mine", None, ""]}) == {"Mine"}
+
+
+def test_an_off_patch_that_builds_on_an_active_one_is_named(tmp_path, caplog):
+    """large_stx_utils puts its button after one that utils adds."""
+    one = _OnePage(tmp_path, ACCOUNT_PAGE)
+
+    def edit(root):
+        for values in root.iter(_tag("valueList")):
+            for item in list(values):
+                if item.findtext(_tag("value")) == "Account.RLM_QuickQuote":
+                    values.remove(item)
+    assert one.write_back(edit)
+    assert re.search("the large_stx_utils patch of .*, whose flag is off here, no longer fits the page: "
+                     "insert_action anchor 'Account.RLM_QuickQuote'", caplog.text)
+
+
+def test_an_off_patch_that_did_not_fit_before_is_not_named(tmp_path, caplog):
+    """Without utils, the button that large_stx_utils names is not on the page. Nor is it a problem when the org adds it."""
+    one = _OnePage(tmp_path, ACCOUNT_PAGE, "utils=false")
+    assert one.write_back(lambda root: None)
+    assert one.write_back(lambda root: _list_of(root, HIGHLIGHTS, "actionNames").append(
+        _xml_items("<valueListItems><value>Account.RLM_QuickQuote</value></valueListItems>")[0]))
+    assert "large_stx_utils patch" not in caplog.text
+
+
+def test_a_patched_component_under_a_new_identifier_beside_a_removed_one_of_its_kind_stops():
+    """The page has no more of the kind than the template: only the unknown identifier shows it."""
+    from scripts.ux._patch_ops import FAILED, REMOVED, reverse_patch
+
+    def page(*names):
+        items = "".join(map(item, names))
+        return ET.fromstring(f'<FlexiPage xmlns="{NS}"><flexiPageRegions>{items}<name>main</name></flexiPageRegions></FlexiPage>')
+
+    def item(name):
+        return (f"<itemInstances><componentInstance><componentName>x:card</componentName><identifier>{name}</identifier>"
+                "</componentInstance></itemInstances>")
+    patch = {"type": "insert_after_xml", "anchor": "x", "xml": item("own")}
+    log = logging.getLogger("reverse")
+    assert reverse_patch(page("a", "own"), patch, page("a"), log) == REMOVED
+    assert reverse_patch(page("renamed"), patch, page("a"), log) == FAILED
+
+
+@pytest.mark.parametrize("text", ["patches:\n", "patches:\n  - type: no_such_type\n",
+                                  "patches:\n  - type: insert_after_xml\n    anchor: nowhere\n    xml: '<a>'\n",
+                                  "patches:\n  - type: [", "patches:\n  - insert_action\n", "- type: insert_action\n"],
+                         ids=["no entries", "unknown type", "broken XML", "broken YAML", "no keys", "no patches key"])
+def test_an_off_patch_that_cannot_be_read_does_not_stop_the_write_back(tmp_path, caplog, text):
+    one = _OnePage(tmp_path, ORDER_PAGE)
+    (one.flexipages / "patches/mfg_core" / f"{ORDER_PAGE.split('.')[0]}.yml").write_text(text, encoding="utf-8")
+    assert one.write_back(lambda root: _take(root, "Record.Status"))
+    assert ("the mfg_core patch of" in caplog.text) == (text != "patches:\n")
+
+
+def test_no_patch_is_blamed_for_what_the_org_has_twice(tmp_path, caplog):
+    one = _OnePage(tmp_path, ACCOUNT_PAGE)
+
+    def edit(root):
+        item = copy.deepcopy(_find_item(root, "Record.Phone")[1])
+        item[0].find(_tag("identifier")).text = "org_phone"
+        _place(root, item, "Record.Fax")
+    assert one.write_back(edit)
+    assert "no longer fits the page" not in caplog.text
+
+
+def test_a_field_left_beside_another_features_can_name_it_by_hand(tmp_path, caplog):
+    """The deleted field was between the two. The message says what is gone and what is there now."""
+    one = _OnePage(tmp_path, QUOTE_PAGE, "large_stx=true")
+    assert not one.write_back(lambda root: _take(root, "Record.StartDate"))
+    assert "anchor 'StartDate' not found; right before it the org has Record.RLM_Payment_Terms__c" in caplog.text
+    patch = one.flexipages / "patches/large_stx" / f"{QUOTE_PAGE.split('.')[0]}.yml"
+    text = patch.read_text(encoding="utf-8")
+    assert text.count('"StartDate"') == 1
+    patch.write_text(text.replace('"StartDate"', '"RLM_Payment_Terms__c"'), encoding="utf-8")
+    assert one.write_back(lambda root: None)
+    assert one.comes_back()
+
+
+@pytest.mark.parametrize("page, flag, edit, said", [
+    (QUOTE_PAGE, "personas", lambda root: _instance(root, "runtime_sales_pathassistant_pathAssistant").extend(_xml_items(RULE)),
+     "runtime_sales_pathassistant_pathAssistant would have 2 visibility rules"),
+    (ACCOUNT_PAGE, "payments", lambda root: _place(root, _new_component("flexipage_tab7", "flexipage:tab"), "flexipage_tab5"),
+     "flexipage_tab7 would be on the page 2 times")])
+def test_a_patch_whose_flag_is_off_is_named_when_the_page_now_has_its_content(tmp_path, caplog, page, flag, edit, said):
+    one = _OnePage(tmp_path, page, f"{flag}=false")
+    assert one.write_back(lambda root: None)
+    assert "no longer fits the page" not in caplog.text
+    assert one.write_back(edit)
+    assert re.search(f"the {flag} patch of .*, whose flag is off here, no longer fits the page: {said}", caplog.text)
+
+
+def test_the_comparison_sees_what_a_user_sees():
+    from scripts.ux._compare import page_differences
+
+    def page(*items, name="main", kind="Region", setting="1", values=("a", "b"), rest=""):
+        fields = "".join(
+            f"<itemInstances><fieldInstance><fieldItem>Record.{f}</fieldItem><identifier>{f}{setting}</identifier>"
+            f"</fieldInstance></itemInstances>" for f in items)
+        listed = "".join(f"<valueListItems><value>{v}</value></valueListItems>" for v in values)
+        return ET.fromstring(
+            f'<FlexiPage xmlns="{NS}"><flexiPageRegions>{fields}<itemInstances><componentInstance>'
+            f"<componentInstanceProperties><name>l</name><valueList>{listed}</valueList></componentInstanceProperties>"
+            f"<componentName>x:y</componentName><identifier>c</identifier></componentInstance></itemInstances>"
+            f"<name>{name}</name><type>{kind}</type></flexiPageRegions>{rest}<type>RecordPage</type></FlexiPage>")
+
+    org = page("A", "B")
+    assert page_differences(org, page("A", "B", setting="2")) == ([], [])  # a field's identifier is the org's
+    assert page_differences(org, page("A", "B", values="ba")) == ([], ["c in region main"])
+    for other, words in (
+        (page("A"), "Record.B would be lost from region main"),
+        (page("A", "B", "C"), "Record.C would be added to region main"),
+        (page("B", "A"), "region main has Record.A, Record.B in the org, and would come back as Record.B, Record.A"),
+        (page("A", "B", values="a"), "c in region main would come back"),
+        (page("A", "B", name="other"), "region main would be lost"),
+        (page("A", "B", kind="Facet"), "the settings of region main would change"),
+        (page("A", "B", rest="<masterLabel>x</masterLabel>"), "the page's own settings would change"),
+        (page("A", "B", "B"), "Record.B would be added to region main"),
+    ):
+        assert any(words in found for found in page_differences(org, other).content), words
