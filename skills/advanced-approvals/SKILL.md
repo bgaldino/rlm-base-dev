@@ -17,12 +17,15 @@ metadata:
   writes_org: "true"
   min_door: "knowledge"
   full_doors: "build"
+  org_needs: "approvals-bundle"
 ---
 
 # Advanced Approvals — Modeling, Building and Verifying Approvals
 
 <!-- BEGIN GENERATED: needs -->
 **Needs:** To read and plan: these skill files. To run every step: a full clone with the build toolchain (the `toolchain` skill). Other paths: from the plugin's or clone's root, else <https://github.com/bgaldino/rlm-base-dev/tree/main/>.
+
+**Org needs:** run the queries in [org-needs.md](references/org-needs.md) before the first command.
 <!-- END GENERATED: needs -->
 
 Use this skill to turn a sign-off policy ("over 15% needs a Director; below 50% margin

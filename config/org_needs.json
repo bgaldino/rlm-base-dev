@@ -132,6 +132,17 @@
       "source": "the org's licenses",
       "basis": "measured",
       "measured": "2026-12-28, 264, Enterprise scratch org"
+    },
+    "approvals-bundle": {
+      "title": "the quote approval flow, its submit class and permission set",
+      "look_for": [
+        {"permission_set": "RLM_Approvals", "from": "unpackaged/post_approvals"},
+        {"apex_class": "RLM_AA_Submit_Approval", "from": "unpackaged/post_approvals"},
+        {"flow": "RLM_Quote_Smart_Approval", "from": "unpackaged/post_approvals"}
+      ],
+      "source": "the optional approvals bundle",
+      "basis": "measured",
+      "measured": "2026-12-28, 264, Enterprise scratch org"
     }
   }
 }
