@@ -94,7 +94,7 @@ Run this first — it checks everything:
 | CumulusCI not found | `pipx install cumulusci --python "$(pyenv prefix)/bin/python3"` |
 | SF CLI < v2 | `npm install -g @salesforce/cli` (NOT `brew install sf`) |
 | SFDMU plugin missing/outdated | Auto-fixed by default (`auto_fix=true`). Manual: `sf plugins install sfdmu` |
-| Node.js not found | **If nvm already has a Node** (`nvm ls`), run only `scripts/bash/update-toolchain.sh`, with the owner's OK: it installs Node and `sf` under it, then sets nvm's default to the exact version; a standalone `nvm install` first can move a floating default to a Node without `sf`. On a first-time setup, `nvm install 26` (the line pinned in `.nvmrc`), then the script. Other npm globals are listed, not moved. Don't run `nvm alias default` by hand |
+| Node.js not found | **If nvm already has a Node** (`nvm ls`), run only `scripts/bash/update-toolchain.sh`, with the owner's OK, and no `nvm install` first. On a first-time setup, `nvm install 26` (the line pinned in `.nvmrc`), then the script. Don't run `nvm alias default` by hand. [Why](references/environment-and-auth-errors.md#nodejs-not-found-why-the-script-and-not-nvm-install) |
 | Robot Framework deps missing | Auto-fixed by default. Manual: `pipx runpip cumulusci install -r robot/requirements.txt` |
 | Chrome/ChromeDriver missing | Install Chrome; `pip install webdriver-manager` |
 | Chrome/ChromeDriver versions mismatch, a browser override with no `CHROMEDRIVER_PATH`, an override path that does not run, or a Robot step dies with "Unable to receive message from renderer" or `StaleElementReferenceException` | See [Chrome and ChromeDriver](references/environment-and-auth-errors.md#chrome-and-chromedriver) |
@@ -199,8 +199,8 @@ sf data query --target-org $ORG -q "SELECT Status, CalculationStatus, Validation
 
 2. **Interpret the signals.** `RevenueTransactionErrorLog.ErrorMessage` is usually the
    real reason; `CalculationStatus` is the pricing lifecycle; `ValidationResult != null`
-   means "prices not current"; `AsyncOperationTracker.Status=Failure` pinpoints the failed
-   async job. Settings/config live in metadata, not SOQL — retrieve them (see below), do
+   means "prices not current"; `AsyncOperationTracker.Status` `Failure` or `CompletedWithFailures`
+   pinpoints the failed async job. Settings/config live in metadata, not SOQL — retrieve them (see below), do
    not expect them in a query.
 
 3. **Settings caution.** `sf project retrieve start -m Settings:RevenueManagement`

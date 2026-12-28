@@ -1890,16 +1890,29 @@ tasks:
 
   deploy_post_guidedselling:
     group: Revenue Lifecycle Management
-    description: Deploy Guided Selling metadata
+    description: >
+      Deploy the shared part of guided selling (unpackaged/post_guidedselling): the integration script that saves the
+      answers, the setting, and three product fields with their permission set. The scripts a seller picks are in
+      deploy_post_qb_guidedselling and deploy_post_manufacturing_guidedselling.
     class_path: cumulusci.tasks.salesforce.Deploy
     options:
       path: unpackaged/post_guidedselling
+
+  deploy_post_qb_guidedselling:
+    group: Revenue Lifecycle Management
+    description: >
+      Deploy the QuantumBit guided selling questions and scripts (unpackaged/post_qb_guidedselling). Run after
+      deploy_post_guidedselling: both scripts embed the integration script that it deploys.
+    class_path: cumulusci.tasks.salesforce.Deploy
+    options:
+      path: unpackaged/post_qb_guidedselling
 
   deploy_post_guidedselling_access:
     group: Revenue Lifecycle Management
     description: >
       Deploy what gives sellers access to guided selling (unpackaged/post_guidedselling_access): a public group, two
-      sharing rules and a permission set. Run after deploy_post_guidedselling, then run grant_guided_selling_access for each seller.
+      sharing rules and a permission set. Run it once the org has a guided selling script (deploy_post_qb_guidedselling or
+      deploy_post_manufacturing_guidedselling), then run grant_guided_selling_access for each seller.
     class_path: cumulusci.tasks.salesforce.Deploy
     options:
       path: unpackaged/post_guidedselling_access
@@ -5825,10 +5838,16 @@ flows:
         options:
           path: datasets/search_index/mfg_guidedselling.json
       10:
-        # A deploy of its own, after step 2: the org refuses a sharing rule on a script type or
-        # usage type that no script in it has yet, and one deploy handles the rules first.
+        # On qb, like the QuantumBit products that these scripts ask about: without them Guide Me
+        # would offer two scripts for products that the org does not have.
+        task: deploy_post_qb_guidedselling
+        when: project_config.project__custom__guidedselling and project_config.project__custom__qb
+      11:
+        # A deploy of its own, after the scripts: the org refuses a sharing rule on a script type or
+        # usage type that no script in it has yet, and one deploy handles the rules first. So it
+        # runs only when step 6 or step 10 has brought a script.
         task: deploy_post_guidedselling_access
-        when: project_config.project__custom__guidedselling
+        when: project_config.project__custom__guidedselling and (project_config.project__custom__qb or project_config.project__custom__mfg_guidedselling)
 
   prepare_analytics:
     group: Revenue Lifecycle Management
@@ -6163,12 +6182,12 @@ flows:
         # RLM_Guided_Selling_Seller, not RLM_Guided_Selling: that set also lets its holder change
         # the answers stored on products.
         #
-        # Gated on guidedselling, which gates the bundle that ships the set, the group and the
+        # Gated like prepare_guidedselling step 11, which ships the set, the group and the
         # sharing rules. The flags are checked, not whether they landed: running prepare_personas
         # on its own needs prepare_guidedselling's deploys run first (prepare_rlm_org runs them in
         # prepare_guidedselling, before prepare_personas).
         task: grant_guided_selling_access
-        when: project_config.project__custom__personas and project_config.project__custom__guidedselling
+        when: project_config.project__custom__personas and project_config.project__custom__guidedselling and (project_config.project__custom__qb or project_config.project__custom__mfg_guidedselling)
 
   run_qb_extracts:
     group: Data Management - Extract

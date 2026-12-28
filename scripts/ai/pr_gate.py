@@ -1197,7 +1197,7 @@ CHECKS = [
                   "tests/test_rlm_stamp_commit.py",
                   # test_access_catalog.py checks the shipped catalog and baseline against cumulusci.yml.
                   "config/", "tests/test_access_catalog.py",
-                  # test_guided_selling_access.py also reads the three guided selling bundles (unpackaged/).
+                  # test_guided_selling_access.py also reads the four guided selling bundles (unpackaged/).
                   "tests/test_guided_selling_access.py",
                   # test_brand_independence.py scans every deployed folder, the page templates and the
                   # qb product plan for a name only the QuantumBit bundle ships, and compares the images
@@ -1488,6 +1488,7 @@ STDLIB_SUITES = [
     "tests/test_manage_expression_sets_filters.py",
     "tests/test_manage_flows.py",
     "tests/test_mcp_scripts_security.py",
+    "tests/test_order_activation_flow.py",
     "tests/test_org_cleanup.py",
     "tests/test_org_truth.py",
     "tests/test_output_root.py",
