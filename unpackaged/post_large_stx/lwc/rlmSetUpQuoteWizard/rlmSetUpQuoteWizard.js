@@ -5084,7 +5084,11 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
         errorMessage: REPEAT_BUY_LINE_LIMIT_MESSAGE,
       };
     }
-    if (!payload.csvImportLineItemsJson && !payload.repeatBuyAssignmentsJson) {
+    if (
+      !payload.csvImportLineItemsJson &&
+      !payload.repeatBuyAssignmentsJson &&
+      expectedGroups === 0
+    ) {
       // The run refuses these totals too, but only after the quote exists.
       if (expectedLines > MANUAL_GROUPED_PROJECTED_TOTAL_LIMIT) {
         return {
@@ -5396,7 +5400,19 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
     );
   }
 
+  closedBeforeRunResult(quoteId) {
+    // The wizard's fields were reset on close, so the recipe and count are no
+    // longer known; starting a run from them would use the wrong ones.
+    return {
+      quoteId,
+      success: false,
+      errorMessage:
+        "The builder was closed before the run started. The new quote was created and holds no lines; open the builder on it to run again.",
+    };
+  }
+
   async runFavoriteFlow() {
+    const session = this._runSession;
     let quoteId = this.isCreate ? null : this.quoteId;
     try {
       if (this.isCreate) {
@@ -5433,6 +5449,9 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
           0,
           "Waiting for the new quote",
         );
+        if (session !== this._runSession) {
+          return this.closedBeforeRunResult(quoteId);
+        }
         const rawPrepared = this.isPcmProductSetMode
           ? await prepareNewProductSetQuote({
               quoteId,
@@ -5461,6 +5480,9 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
           0,
           "Waiting for the prepared quote",
         );
+        if (session !== this._runSession) {
+          return this.closedBeforeRunResult(quoteId);
+        }
       }
 
       const before = await this.readSetUpQuoteStatus(quoteId);
