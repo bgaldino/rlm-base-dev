@@ -8,7 +8,8 @@ stage of the customer lifecycle. Each step names a skill, says what you learn, p
 one exercise (in the [advanced exercise bank](advanced-exercise-bank.md) or a lab), and tells you how
 you know you have got it.
 
-All exercises in the bank are not yet run on a training org. Treat them as a draft you
+The exercises in the bank are not yet run on a training org, except where a line carries its
+own `[Measured: ...]` tag. Treat them as a draft you
 help to correct.
 
 ## How to learn with the library

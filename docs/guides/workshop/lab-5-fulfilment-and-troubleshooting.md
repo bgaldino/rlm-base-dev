@@ -137,6 +137,12 @@ anything inferred or measured on one org.
   *Assign Resources* were In Progress with a task-created message and zero retries.
   Ask the skill to attribute each step to its source and explain what the extra
   bundle lines changed; neither count is a requirement for a different composition.
+  **Earlier bundle orders on the same account add to the plan.** Three QB-COMPLETE orders
+  of about the same size, activated on Infinitech one after another, gave 7, 12 and 17 fulfillment lines, 11, 15 and 19
+  steps, and 11, 23 and 41 edges: each later plan also held *Cancel* lines for the earlier
+  orders of the same products [Measured: 2026-12-27, 264, Enterprise scratch].
+  If your count is above 11, look at which orders came first (the prepared
+  `lab5-bundle` and `bank-mixed` fixtures count too).
 - **Stretch (throwaway order only, not reversible):** in the plan UI, complete a manual
   step on a separate throwaway order and watch which step starts next. Do not advance
   steps on the order you will diagnose in T2.
@@ -159,7 +165,10 @@ destroys the evidence.
 Start with a facilitator-prepared stale fixture. For the optional write path, use
 only a facilitator-designated throwaway price book entry, never a shared lab entry.
 On the optional write path only: record the entry ID, base price and initial quote
-price, change the entry by +1, then price a quote line.
+price, change the entry by +1, then price a quote line. **If your facilitator prepared the
+stale fixture, skip the +1:** the entry already reads 101 while the table still holds 100,
+so a new line prices at 100. The prepared entry belongs to *Workshop Practice Item*, which is only in the **QuantumBit Services** catalog; Browse
+Catalogs opens on *QuantumBit Software*, so switch catalogs first.
 
 ```text
 Use the decision-tables and troubleshooting skills. Quote line <SKU> shows a price that
@@ -182,9 +191,12 @@ used.
   refresh only that table: Home → **Decision Tables** → select it → **Refresh 1 selected**.
   Wait until the query above shows the later sync date after your refresh and `RefreshStatus` `Completed`
   (Fresh alone doesn't show that). [The wait rule](../../../skills/decision-tables/SKILL.md#wait-for-fresh-tables-before-pricing)
-  says when to stop instead: `Failed`, `CompletedWithWarnings`, or no result after about 10 minutes. Then reprice and
-  confirm the new price. Restore the original entry price, refresh the same table once, wait the same way,
-  then reprice and confirm the baseline again.
+  says when to stop instead: `Failed`, `CompletedWithWarnings`, or no result after about 10 minutes. Then price
+  the item again and confirm the new price: add it on a new line, or clear the saved line's **Sales Price** and
+  save. **Reprice All alone does not move a saved line**: the procedure copies the list price to the sales price only
+  when the sales price is empty, so the line reads List Price 101 and Sales Price 100
+  [Measured: 2026-12-27, 264, Enterprise scratch]. Restore the original entry price (100 for the prepared entry), refresh the same
+  table once, wait the same way, then price a new line and confirm the baseline again.
 - **What to notice:** only the one table the edit affects goes Stale. A refresh of
   everything would have fixed the price and taught you nothing about which table it was.
 

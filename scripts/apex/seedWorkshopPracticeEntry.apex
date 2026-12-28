@@ -20,8 +20,8 @@
 // Enterprise scratch org from the default build, the first run created the product, its One-Time
 // selling model option, its category link and the entry, a second run created nothing, and after
 // the refresh a quote line on the item priced at 100.00 [Measured: 2026-12-19, 264, scratch, one
-// org]. Whether the item shows in the Product Discovery UI was not checked: look for it on the
-// template org before capture.
+// org]. In the UI the item shows in the QuantumBit Services catalog only; Browse Catalogs opens on
+// QuantumBit Software, so switch catalogs to find it [Measured: 2026-12-27, 264, scratch, one org].
 
 final String TEMPLATE_SKU = 'QB-SRV-OG-PSH';
 final String PRACTICE_SKU = 'WS-T1-PRACTICE';
