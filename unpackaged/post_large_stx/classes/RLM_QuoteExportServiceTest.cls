@@ -524,6 +524,118 @@ private class RLM_QuoteExportServiceTest {
     }
 
     @IsTest
+    static void startRefusesAQuoteOverTheRecordBudget() {
+        Fixture fixture = createFixture('BUDGET-START');
+        addLine(fixture, null, 1, 1);
+        Integer minimum = RLM_QuoteExportService.minimumJobQueryRows(0, 1, 1);
+
+        RLM_QuoteExportService.queryRowLimitOverride = minimum - 1;
+        Map<String, Object> refused = parse(
+            RLM_QuoteExportService.startExport(fixture.quoteRow.Id)
+        );
+        System.assertEquals(false, refused.get('success'), JSON.serialize(refused));
+        System.assert(
+            String.valueOf(refused.get('errorMessage')).contains('too large to export'),
+            JSON.serialize(refused)
+        );
+        System.assertEquals(
+            0,
+            [SELECT COUNT() FROM RLM_Setup_Quote_Run__c WHERE RLM_Mode__c = 'EXPORT' WITH SYSTEM_MODE]
+        );
+
+        RLM_QuoteExportService.queryRowLimitOverride = minimum;
+        Map<String, Object> started = parse(
+            RLM_QuoteExportService.startExport(fixture.quoteRow.Id)
+        );
+        System.assertEquals(true, started.get('success'), JSON.serialize(started));
+    }
+
+    @IsTest
+    static void jobFailsWithoutAFileWhenTooFewRecordsAreLeft() {
+        Fixture fixture = createFixture('BUDGET-JOB');
+        addLine(fixture, null, 1, 1);
+        Map<String, Object> started = parse(
+            RLM_QuoteExportService.startExport(fixture.quoteRow.Id)
+        );
+        System.assertEquals(true, started.get('success'), JSON.serialize(started));
+        Id runId = Id.valueOf(String.valueOf(started.get('runId')));
+
+        // The job's reads before the guard use some of this, so the guard cannot pass.
+        RLM_QuoteExportService.queryRowLimitOverride = Limits.getQueryRows() + 50;
+        RLM_QuoteExportService.generateExport(runId);
+
+        RLM_Setup_Quote_Run__c run = [
+            SELECT RLM_Status__c, RLM_Last_Error__c
+            FROM RLM_Setup_Quote_Run__c
+            WHERE Id = :runId
+            WITH SYSTEM_MODE
+        ];
+        System.assertEquals('Failed', run.RLM_Status__c);
+        System.assert(run.RLM_Last_Error__c.contains('too large to export'), run.RLM_Last_Error__c);
+        System.assertEquals(
+            0,
+            [SELECT COUNT() FROM ContentDocumentLink WHERE LinkedEntityId = :fixture.quoteRow.Id]
+        );
+    }
+
+    @IsTest
+    static void jobReadsNoMoreRecordsThanTheStartMinimum() {
+        Fixture fixture = createFixture('BUDGET-MEASURE');
+        QuoteLineGroup groupRow = new QuoteLineGroup(
+            QuoteId = fixture.quoteRow.Id,
+            Name = 'Budget Group',
+            SortOrder = 1
+        );
+        insert groupRow;
+        addLine(fixture, groupRow.Id, 1, 1);
+        addLine(fixture, groupRow.Id, 2, 2);
+        Product2 secondProduct = new Product2(
+            Name = 'Export Product BUDGET-SECOND',
+            ProductCode = 'EXPORT-BUDGET-SECOND',
+            IsActive = true
+        );
+        insert secondProduct;
+        insert new ProductSellingModelOption(
+            Product2Id = secondProduct.Id,
+            ProductSellingModelId = fixture.sellingModel.Id,
+            IsDefault = true
+        );
+        PricebookEntry secondPbe = new PricebookEntry(
+            Pricebook2Id = Test.getStandardPricebookId(),
+            Product2Id = secondProduct.Id,
+            ProductSellingModelId = fixture.sellingModel.Id,
+            UnitPrice = 30,
+            IsActive = true
+        );
+        insert secondPbe;
+        insert new QuoteLineItem(
+            QuoteId = fixture.quoteRow.Id,
+            QuoteLineGroupId = groupRow.Id,
+            Product2Id = secondProduct.Id,
+            PricebookEntryId = secondPbe.Id,
+            Quantity = 3,
+            UnitPrice = secondPbe.UnitPrice,
+            SortOrder = 3
+        );
+        Map<String, Object> started = parse(
+            RLM_QuoteExportService.startExport(fixture.quoteRow.Id)
+        );
+        Id runId = Id.valueOf(String.valueOf(started.get('runId')));
+
+        Integer before = Limits.getQueryRows();
+        RLM_QuoteExportService.generateExport(runId);
+        Integer used = Limits.getQueryRows() - before;
+
+        Map<String, Object> status = parse(RLM_QuoteExportService.getExportStatus(runId));
+        System.assertEquals(true, status.get('completed'), JSON.serialize(status));
+        // Two products, each with one code and one entry: the start minimum is the whole job.
+        System.assert(
+            used <= RLM_QuoteExportService.minimumJobQueryRows(1, 3, 2),
+            'The job read ' + used + ' records.'
+        );
+    }
+
+    @IsTest
     static void activeSetUpQuoteRunBlocksTheExport() {
         Fixture fixture = createFixture('ACTIVE-RUN');
         addLine(fixture, null, 1, 1);

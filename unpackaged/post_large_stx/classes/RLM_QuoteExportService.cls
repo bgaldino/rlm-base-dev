@@ -9,6 +9,16 @@ public with sharing class RLM_QuoteExportService {
     private static final String CSV_HEADER =
         'Group 1,Group 2,Group 3,Group 4,Group 5,Bundle Product,Product,' +
         'Selling Model Type,Pricing Term,Pricing Term Unit,Quantity';
+    // Rows the job reads besides the groups, lines, products, candidates and entries:
+    // the run, the quote twice, two snapshots, the quote's currency, two counts and the
+    // file, about 15 in all. Kept well above that.
+    private static final Integer FIXED_JOB_QUERY_ROWS = 50;
+    private static final String TOO_LARGE_MESSAGE =
+        'This quote is too large to export in one file: the export would read more ' +
+        'records than one background job may. A quote with fewer distinct products, ' +
+        'price book entries or groups fits.';
+    @TestVisible
+    private static Integer queryRowLimitOverride;
 
     public class QuoteExportException extends Exception {}
 
@@ -81,6 +91,15 @@ public with sharing class RLM_QuoteExportService {
                 throw new QuoteExportException(
                     'The quote export supports at most 15,000 quote lines.'
                 );
+            }
+            if (
+                minimumJobQueryRows(
+                    snapshot.groupCount,
+                    snapshot.physicalLineCount,
+                    countDistinctRootProducts(parsedQuoteId)
+                ) > queryRowLimit()
+            ) {
+                throw new QuoteExportException(TOO_LARGE_MESSAGE);
             }
 
             ExportState state = new ExportState();
@@ -307,15 +326,22 @@ public with sharing class RLM_QuoteExportService {
         Set<Id> rootProductIds = new Set<Id>();
         Set<Id> rootPricebookEntryIds = new Set<Id>();
         Map<Id, Integer> descendantCountByRoot = new Map<Id, Integer>();
+        // One read of every line: the roots come out in file order, and the job's
+        // record budget counts the lines once.
+        List<QuoteLineItem> orderedRootLines = new List<QuoteLineItem>();
         for (QuoteLineItem lineRow : [
-            SELECT Id, ParentQuoteLineItemId, Product2Id, PricebookEntryId
+            SELECT Id, ParentQuoteLineItemId, Product2Id, PricebookEntryId,
+                Quantity, QuoteLineGroupId
             FROM QuoteLineItem
             WHERE QuoteId = :quoteRow.Id
             WITH USER_MODE
+            ORDER BY QuoteLineGroupId NULLS FIRST,
+                SortOrder NULLS LAST, CreatedDate, Id
             LIMIT 15001
         ]) {
             parentByLineId.put(lineRow.Id, lineRow.ParentQuoteLineItemId);
             if (lineRow.ParentQuoteLineItemId == null) {
+                orderedRootLines.add(lineRow);
                 rootLineIds.add(lineRow.Id);
                 rootProductIds.add(lineRow.Product2Id);
                 rootPricebookEntryIds.add(lineRow.PricebookEntryId);
@@ -353,7 +379,7 @@ public with sharing class RLM_QuoteExportService {
             loadProductResolutions(
                 rootProductIds,
                 rootPricebookEntryIds,
-                quoteRow.Pricebook2Id
+                quoteRow
             );
         Map<Id, List<String>> rowsByGroupId = new Map<Id, List<String>>();
         List<String> ungroupedRows = new List<String>();
@@ -363,16 +389,7 @@ public with sharing class RLM_QuoteExportService {
         Integer evergreenRoots = 0;
         Integer termDefinedRoots = 0;
 
-        for (QuoteLineItem rootLine : [
-            SELECT Id, Quantity, SortOrder, CreatedDate, PricebookEntryId,
-                Product2Id, QuoteLineGroupId
-            FROM QuoteLineItem
-            WHERE QuoteId = :quoteRow.Id
-            AND ParentQuoteLineItemId = null
-            WITH USER_MODE
-            ORDER BY QuoteLineGroupId NULLS FIRST,
-                SortOrder NULLS LAST, CreatedDate, Id
-        ]) {
+        for (QuoteLineItem rootLine : orderedRootLines) {
             if (!isPositiveQuantity(rootLine.Quantity)) {
                 throw new QuoteExportException(
                     'Every exported root quantity must be a positive number.'
@@ -485,8 +502,9 @@ public with sharing class RLM_QuoteExportService {
     private static Map<Id, ProductResolution> loadProductResolutions(
         Set<Id> productIds,
         Set<Id> sourcePricebookEntryIds,
-        Id pricebook2Id
+        Quote quoteRow
     ) {
+        Id pricebook2Id = quoteRow.Pricebook2Id;
         if (pricebook2Id == null) {
             throw new QuoteExportException(
                 'The quote must have a Price Book before it can be exported.'
@@ -513,6 +531,35 @@ public with sharing class RLM_QuoteExportService {
             identifiers.add(identifier);
         }
 
+        // Quote lines carry the quote's currency, so only entries in that currency matter.
+        Map<String, Object> pbeBinds = new Map<String, Object>{
+            'productIds' => productIds,
+            'pricebook2Id' => pricebook2Id
+        };
+        String pbeFilter = ' FROM PricebookEntry WHERE Product2Id IN :productIds' +
+            ' AND Pricebook2Id = :pricebook2Id AND IsActive = true';
+        if (UserInfo.isMultiCurrencyOrganization()) {
+            pbeBinds.put('currencyIsoCode', quoteCurrency(quoteRow.Id));
+            pbeFilter += ' AND CurrencyIsoCode = :currencyIsoCode';
+        }
+        // COUNT() costs one record against the limit, so the two larger reads are
+        // measured before they run and refused rather than stopping the job midway.
+        Integer candidateCount = [
+            SELECT COUNT()
+            FROM Product2
+            WHERE IsActive = true
+            AND (ProductCode IN :identifiers OR Name IN :identifiers)
+            WITH USER_MODE
+        ];
+        Integer entryCount = Database.countQueryWithBinds(
+            'SELECT COUNT()' + pbeFilter,
+            pbeBinds,
+            AccessLevel.USER_MODE
+        );
+        if (candidateCount + entryCount + FIXED_JOB_QUERY_ROWS > queryRowsLeft()) {
+            throw new QuoteExportException(TOO_LARGE_MESSAGE);
+        }
+
         Map<String, Set<Id>> productIdsByCode = new Map<String, Set<Id>>();
         Map<String, Set<Id>> productIdsByName = new Map<String, Set<Id>>();
         for (Product2 candidate : [
@@ -529,18 +576,13 @@ public with sharing class RLM_QuoteExportService {
         Map<Id, PricebookEntry> pbeById = new Map<Id, PricebookEntry>();
         Map<String, List<PricebookEntry>> pbesBySemanticKey =
             new Map<String, List<PricebookEntry>>();
-        // Each currency has its own entries in a multi-currency org, so the key includes it.
         String pbeSoql = 'SELECT Id, Product2Id, ProductSellingModel.SellingModelType, ' +
             'ProductSellingModel.PricingTerm, ProductSellingModel.PricingTermUnit' +
             (UserInfo.isMultiCurrencyOrganization() ? ', CurrencyIsoCode' : '') +
-            ' FROM PricebookEntry WHERE Product2Id IN :productIds' +
-            ' AND Pricebook2Id = :pricebook2Id AND IsActive = true';
+            pbeFilter;
         List<PricebookEntry> activeEntries = Database.queryWithBinds(
             pbeSoql,
-            new Map<String, Object>{
-                'productIds' => productIds,
-                'pricebook2Id' => pricebook2Id
-            },
+            pbeBinds,
             AccessLevel.USER_MODE
         );
         for (PricebookEntry pbe : activeEntries) {
@@ -777,6 +819,54 @@ public with sharing class RLM_QuoteExportService {
             );
         }
         return quotes[0];
+    }
+
+    // The fewest records the job reads: its fixed reads, every group and line once, and
+    // per distinct root product the product, at least one name or code candidate and at
+    // least one price book entry.
+    @TestVisible
+    private static Integer minimumJobQueryRows(
+        Integer groupCount,
+        Integer lineCount,
+        Integer distinctRootProducts
+    ) {
+        return FIXED_JOB_QUERY_ROWS + groupCount + lineCount + 3 * distinctRootProducts;
+    }
+
+    private static Integer countDistinctRootProducts(Id quoteId) {
+        // Costs one record per root line read, at most 15,000 here.
+        AggregateResult[] rows = [
+            SELECT COUNT_DISTINCT(Product2Id) productCount
+            FROM QuoteLineItem
+            WHERE QuoteId = :quoteId
+            AND ParentQuoteLineItemId = null
+            WITH USER_MODE
+        ];
+        return Integer.valueOf(String.valueOf(rows[0].get('productCount')));
+    }
+
+    private static Integer queryRowLimit() {
+        return queryRowLimitOverride != null
+            ? queryRowLimitOverride
+            : Limits.getLimitQueryRows();
+    }
+
+    private static Integer queryRowsLeft() {
+        return queryRowLimit() - Limits.getQueryRows();
+    }
+
+    private static String quoteCurrency(Id quoteId) {
+        List<SObject> rows = Database.queryWithBinds(
+            'SELECT CurrencyIsoCode FROM Quote WHERE Id = :quoteId LIMIT 1',
+            new Map<String, Object>{ 'quoteId' => quoteId },
+            AccessLevel.USER_MODE
+        );
+        if (rows.isEmpty() || rows[0].get('CurrencyIsoCode') == null) {
+            throw new QuoteExportException(
+                'The quote\'s currency could not be read.'
+            );
+        }
+        return String.valueOf(rows[0].get('CurrencyIsoCode'));
     }
 
     private static RLM_Setup_Quote_Run__c loadRun(Id runId) {
