@@ -256,7 +256,8 @@ The CommitmentSpend product (`QB-MTY-CMT`) carries Usage-category PURs alongside
 "Consumption Management doesn't support processing of data from monetary and quantity
 commitment products" ([264 snapshot](../../../../../docs/salesforce/264/help/articles/ind.um_usage_management_limits.htm.md)).
 The two products still load, sell and assetize for Usage Selling, but they never rate.
-On 264, `CommitmentQuantity` was re-measured on 2026-12-07 and `CommitmentSpend` on 2026-08-14.
+On 264, the entitlements of both read as `PENDING` on 2026-08-14, and those of `QB-QTY-CMT` again on 2026-12-07,
+with 0 buckets. No rate was read on 264.
 
 Live-verified 2026-07-24 on `pr308`. A `UsageModelType=Commit` (token) commitment
 assetizes cleanly — 3 `TransactionUsageEntitlement` rows all `PROCESSED`, its own
