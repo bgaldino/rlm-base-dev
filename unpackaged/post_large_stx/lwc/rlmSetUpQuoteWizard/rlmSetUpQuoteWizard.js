@@ -4626,6 +4626,11 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
     try {
       const runId = window.localStorage.getItem("rlmSetupQuoteActiveRunId");
       if (!runId) return;
+      // A run started from another record is not this page's to show.
+      const runContext = window.localStorage.getItem(
+        "rlmSetupQuoteActiveRunContext",
+      );
+      if (runContext && runContext !== (this.recordId || "")) return;
       const raw = await getAsyncRunStatus({ runId });
       const status = typeof raw === "string" ? JSON.parse(raw) : raw;
       if (!status || status.success !== true) {
@@ -4683,6 +4688,10 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
     window.localStorage.setItem(
       "rlmSetupQuoteActiveRunId",
       this.activeAsyncRunId,
+    );
+    window.localStorage.setItem(
+      "rlmSetupQuoteActiveRunContext",
+      this.recordId || "",
     );
     return {
       quoteId: started.quoteId || plan.quoteId || null,
