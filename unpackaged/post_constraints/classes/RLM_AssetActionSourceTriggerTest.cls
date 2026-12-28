@@ -11,7 +11,7 @@ private class RLM_AssetActionSourceTriggerTest {
         AssetAction action;
     }
 
-    private static Fixture buildFixture() {
+    private static Fixture buildOrder() {
         Fixture f = new Fixture();
         f.account = new Account(Name = 'RLM Node Status Account');
         insert f.account;
@@ -28,7 +28,13 @@ private class RLM_AssetActionSourceTriggerTest {
             Pricebook2Id = Test.getStandardPricebookId()
         );
         insert f.order;
-        Asset a = new Asset(Name = 'RLM Node Status Asset', AccountId = f.account.Id, Product2Id = product.Id);
+        return f;
+    }
+
+    /** Only where the org lets a test insert asset history. */
+    private static Fixture buildFixture() {
+        Fixture f = buildOrder();
+        Asset a = new Asset(Name = 'RLM Node Status Asset', AccountId = f.account.Id, Product2Id = f.pbe.Product2Id);
         insert a;
         f.action = new AssetAction(
             AssetId = a.Id,
@@ -63,13 +69,12 @@ private class RLM_AssetActionSourceTriggerTest {
         );
     }
 
-    private static String statusOf(Id sourceId) {
-        return [SELECT RLM_ConstraintEngineNodeStatus__c FROM AssetActionSource WHERE Id = :sourceId]
-            .RLM_ConstraintEngineNodeStatus__c;
-    }
-
+    /** The trigger itself, on saved rows. */
     @IsTest
     static void blankSourceTakesItsOrderProductsStatus() {
+        if (!RLM_ConstraintNodeStatusTestData.canInsertHistory()) {
+            return;
+        }
         Fixture f = buildFixture();
         OrderItem withStatus = orderItem(f, ORDER_STATUS);
         List<AssetActionSource> sources = new List<AssetActionSource>();
@@ -89,46 +94,61 @@ private class RLM_AssetActionSourceTriggerTest {
         }
     }
 
+    // The rules, on unsaved sources, so they run on every org.
+
     @IsTest
     static void presetStatusIsKept() {
-        Fixture f = buildFixture();
-        OrderItem withStatus = orderItem(f, ORDER_STATUS);
-        AssetActionSource preset = source(f, withStatus.Id, PRESET_STATUS);
-        AssetActionSource blank = source(f, withStatus.Id, null);
+        OrderItem withStatus = orderItem(buildOrder(), ORDER_STATUS);
+        AssetActionSource preset = RLM_ConstraintNodeStatusTestData.sourceFrom(withStatus.Id, PRESET_STATUS);
+        AssetActionSource blank = RLM_ConstraintNodeStatusTestData.sourceFrom(withStatus.Id, null);
 
-        Test.startTest();
-        insert new List<AssetActionSource>{ preset, blank };
-        Test.stopTest();
+        RLM_ConstraintNodeStatusHandler.stampSources(new List<AssetActionSource>{ preset, blank });
 
-        Assert.areEqual(PRESET_STATUS, statusOf(preset.Id), 'A status already on the source is kept');
-        Assert.areEqual(ORDER_STATUS, statusOf(blank.Id), 'The blank source in the same batch is stamped');
+        Assert.areEqual(PRESET_STATUS, preset.RLM_ConstraintEngineNodeStatus__c, 'A status already on the source is kept');
+        Assert.areEqual(ORDER_STATUS, blank.RLM_ConstraintEngineNodeStatus__c, 'The blank source in the same batch is stamped');
     }
 
     @IsTest
     static void orderProductWithoutStatusLeavesSourceBlank() {
-        Fixture f = buildFixture();
-        OrderItem withStatus = orderItem(f, ORDER_STATUS);
-        OrderItem withoutStatus = orderItem(f, null);
-        AssetActionSource stamped = source(f, withStatus.Id, null);
-        AssetActionSource blank = source(f, withoutStatus.Id, null);
+        Fixture f = buildOrder();
+        AssetActionSource stamped = RLM_ConstraintNodeStatusTestData.sourceFrom(orderItem(f, ORDER_STATUS).Id, null);
+        AssetActionSource blank = RLM_ConstraintNodeStatusTestData.sourceFrom(orderItem(f, null).Id, null);
 
-        Test.startTest();
-        insert new List<AssetActionSource>{ stamped, blank };
-        Test.stopTest();
+        RLM_ConstraintNodeStatusHandler.stampSources(new List<AssetActionSource>{ stamped, blank });
 
-        Assert.areEqual(ORDER_STATUS, statusOf(stamped.Id), 'The sourced row in the same batch is stamped');
-        Assert.isNull(statusOf(blank.Id), 'A source whose order product has no status stays blank');
+        Assert.areEqual(ORDER_STATUS, stamped.RLM_ConstraintEngineNodeStatus__c, 'The sourced row in the same batch is stamped');
+        Assert.isNull(blank.RLM_ConstraintEngineNodeStatus__c, 'A source whose order product has no status stays blank');
     }
 
     @IsTest
     static void sourceWithoutReferenceIsLeftAsIs() {
-        Fixture f = buildFixture();
-        AssetActionSource noReference = source(f, null, null);
+        AssetActionSource noReference = RLM_ConstraintNodeStatusTestData.sourceFrom(null, null);
 
         Test.startTest();
-        insert noReference;
+        RLM_ConstraintNodeStatusHandler.stampSources(new List<AssetActionSource>{ noReference });
+        Integer queries = Limits.getQueries();
         Test.stopTest();
 
-        Assert.isNull(statusOf(noReference.Id), 'A source with no reference item stays blank');
+        Assert.isNull(noReference.RLM_ConstraintEngineNodeStatus__c, 'A source with no reference item stays blank');
+        Assert.areEqual(0, queries, 'Nothing is read for it');
+    }
+
+    @IsTest
+    static void twoHundredSourcesCostOneQuery() {
+        OrderItem withStatus = orderItem(buildOrder(), ORDER_STATUS);
+        List<AssetActionSource> sources = new List<AssetActionSource>();
+        for (Integer i = 0; i < 200; i++) {
+            sources.add(RLM_ConstraintNodeStatusTestData.sourceFrom(withStatus.Id, null));
+        }
+
+        Test.startTest();
+        RLM_ConstraintNodeStatusHandler.stampSources(sources);
+        Integer queries = Limits.getQueries();
+        Test.stopTest();
+
+        Assert.areEqual(1, queries, 'One read of the order products');
+        for (AssetActionSource source : sources) {
+            Assert.areEqual(ORDER_STATUS, source.RLM_ConstraintEngineNodeStatus__c, 'Each source is stamped');
+        }
     }
 }
