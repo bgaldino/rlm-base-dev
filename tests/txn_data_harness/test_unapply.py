@@ -1,8 +1,7 @@
-"""`cli unapply` and the unapply lifecycle calls (todo 490), offline.
+"""`cli unapply` and the unapply lifecycle calls, offline.
 
 The fake org answers the reads `cli unapply` sends and the unapply actions, with
-the shapes measured live on 264 at Line Level (todo 490) and Header Level (todo
-524): the original row keeps Type Applied and turns its unapplied flag
+the shapes measured live on 264 at Line Level and Header Level: the original row keeps Type Applied and turns its unapplied flag
 (UnappliedStatus / HasBeenUnapplied) Yes; a new Type Unapplied row points at it
 (Related... / Associated...); a second unapply of the same row is refused with
 HTTP 400.
@@ -91,7 +90,7 @@ class UnapplyOrg:
 
 @pytest.fixture
 def run(monkeypatch, tmp_path):
-    """A settled line-level manifest on disk and the fake org behind `--org x`."""
+    """A settled line-level manifest on disk and the fake org behind `--target-org x`."""
     org = UnapplyOrg()
     manifest = Manifest(run_id="DEMO-U", reached_stage="payment_applied",
                         application_level="line", payment_ids=[PAYMENT],
@@ -114,7 +113,7 @@ def run(monkeypatch, tmp_path):
 
 
 def _unapply(*extra: str) -> int:
-    return cli.main(["unapply", "--org", "x", "--manifest", "DEMO-U", *extra])
+    return cli.main(["unapply", "--target-org", "x", "--manifest", "DEMO-U", *extra])
 
 
 def _recorded(path) -> list[str]:
@@ -228,7 +227,7 @@ def test_an_unreadable_manifest_is_exit_2(monkeypatch, capsys):
     def missing(_ref):
         raise FileNotFoundError(2, "No such file or directory", "out/NOPE.json")
     monkeypatch.setattr(cli, "load_manifest", missing)
-    assert cli.main(["unapply", "--org", "x", "--manifest", "NOPE"]) == 2
+    assert cli.main(["unapply", "--target-org", "x", "--manifest", "NOPE"]) == 2
     assert "ERROR: unapply:" in capsys.readouterr().err
 
 

@@ -46,7 +46,7 @@ config, edit the per-scenario `count:` (or comment scenarios out) instead.
 | ---- | ------ |
 | Show what would happen without writes | `python -m scripts.txn_data_harness.cli plan ...` |
 | Create records | `python -m scripts.txn_data_harness.cli run ...` |
-| Keep compatibility with older instructions | `python -m scripts.txn_data_harness.generate ...` |
+| Follow an older instruction | `python -m scripts.txn_data_harness.generate ...` is now `python -m scripts.txn_data_harness.cli run ...` with the same options, `generate --dry-run` is `cli plan`, `--org` is `--target-org`, and `prune --yes` is `prune --confirm` |
 | Inspect the latest or a specific manifest | `python -m scripts.txn_data_harness.cli inspect ...` |
 | Continue a partial manifest | `python -m scripts.txn_data_harness.cli step ...` |
 | Rebuild a batch summary | `python -m scripts.txn_data_harness.cli report ...` |
@@ -73,7 +73,7 @@ config, edit the per-scenario `count:` (or comment scenarios out) instead.
 1. Plan with no writes:
 
    ```bash
-   python -m scripts.txn_data_harness.cli plan --org <sf-alias> \
+   python -m scripts.txn_data_harness.cli plan --target-org <sf-alias> \
      --config scripts/txn_data_harness/scenarios/sales_txn_quote/01-smoke-test.yaml
    ```
 
@@ -84,7 +84,7 @@ config, edit the per-scenario `count:` (or comment scenarios out) instead.
    smoking.
 
    ```bash
-   python -m scripts.txn_data_harness.cli run --org <sf-alias> \
+   python -m scripts.txn_data_harness.cli run --target-org <sf-alias> \
      --config scripts/txn_data_harness/scenarios/sales_txn_quote/01-smoke-test.yaml \
      --concurrency 1 -v
    ```
@@ -113,8 +113,8 @@ config, edit the per-scenario `count:` (or comment scenarios out) instead.
    `--invoice-ids`:
 
    ```bash
-   python -m scripts.txn_data_harness.cli verify --org <sf-alias> --latest --json
-   python -m scripts.txn_data_harness.cli verify --org <sf-alias> \
+   python -m scripts.txn_data_harness.cli verify --target-org <sf-alias> --latest --json
+   python -m scripts.txn_data_harness.cli verify --target-org <sf-alias> \
      --manifest <run_id> --manifest <run_id> --json
    ```
 
@@ -128,7 +128,7 @@ explicitly for older manifests or whenever ambiguity would be risky (the manifes
 path below is the clone's; see Quick Rules for where it sits elsewhere):
 
 ```bash
-python -m scripts.txn_data_harness.cli step --org <sf-alias> \
+python -m scripts.txn_data_harness.cli step --target-org <sf-alias> \
   --manifest scripts/txn_data_harness/out/<run_id>.json \
   --account "<billing-ready-account-name>" \
   --to-stage invoice_draft

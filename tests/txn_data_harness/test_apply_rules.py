@@ -1,4 +1,4 @@
-"""`cli apply-rules` and the rule-based application calls (todo 498), offline.
+"""`cli apply-rules` and the rule-based application calls, offline.
 
 The response shape is the one measured live on 264 (Line Level, 2026-11-26):
 ``{"appliedRules": [...], "isSuccess": true, "rulesApplicationSummary": {...}}``
@@ -61,7 +61,7 @@ def test_resolve_account_id_by_id_and_by_escaped_name():
 
 
 def test_resolve_account_id_escapes_line_breaks_like_soql_quote():
-    """Todo 502: the harness escapes a name by the shared rule (scripts/soql_literal.py)."""
+    """The harness escapes a name by the shared rule (scripts/soql_literal.py)."""
     from soql_literal import soql_quote, soql_text
     from scripts.txn_data_harness.discovery import _sql_escape
 
@@ -99,7 +99,7 @@ def test_resolve_account_id_reads_a_16_character_name_as_a_name():
 def test_resolve_account_id_reads_an_id_with_a_trailing_newline_as_a_name():
     org = QueryOrg({"FROM Account": [{"Id": ACCOUNT}]})
     lifecycle.resolve_account_id(org, "001AAAAAAAAAAAA\n")
-    # The newline is escaped in the literal (todo 502).
+    # The newline is escaped in the literal.
     assert org.queries[-1] == "SELECT Id FROM Account WHERE Name = '001AAAAAAAAAAAA\\n'"
 
 
@@ -258,7 +258,7 @@ class Org:
 
 
 def _apply_rules(*extra: str) -> int:
-    return cli.main(["apply-rules", "--org", "x", "--account", "Infinitech", *extra])
+    return cli.main(["apply-rules", "--target-org", "x", "--account", "Infinitech", *extra])
 
 
 def test_lists_new_rows_and_verifies_only_what_they_touch(monkeypatch, capsys):
@@ -554,7 +554,7 @@ def test_a_failed_read_after_the_call_is_an_error_that_still_shows_the_answer(
 def test_a_missing_account_is_a_usage_error(monkeypatch, capsys):
     org = Org(monkeypatch)
     with pytest.raises(SystemExit) as exc:
-        cli.main(["apply-rules", "--org", "x"])
+        cli.main(["apply-rules", "--target-org", "x"])
     assert exc.value.code == 2
     assert "--account" in capsys.readouterr().err
     assert org.calls == []

@@ -26,8 +26,9 @@ metadata:
 
 ## Quick Rules
 
-1. **Plan before writes:** run `cli plan` or `generate --dry-run` before creating records.
-2. **Use an sf alias, not a CCI alias:** `--org <sf-alias>`, not a CCI-only alias.
+1. **Plan before writes:** run `cli plan` before creating records. On `step`, `rate` and the settlement commands `--dry-run`
+   only repeats what you asked for: it does not read the org. Without it they write at once.
+2. **Use an sf alias, not a CCI alias:** `--target-org <sf-alias>`, not a CCI-only alias.
 3. **Use manifests as truth:** inspect and verify by ids in `scripts/txn_data_harness/out/<run_id>.json` (plugin install: same path
    under your current folder or `RLM_OUTPUT_ROOT`; run with `PYTHONPATH=<install folder>`). `cli` is `python -m scripts.txn_data_harness.cli`.
    Run files are found only from the folder they were written under: stay in one folder or set `RLM_OUTPUT_ROOT`. `step` and `unapply` save back to the manifest they were given. Manifests hold org record data.
@@ -64,7 +65,7 @@ metadata:
 
 ## DO NOT
 
-- **DO NOT** pass a CCI alias to `--org`; this harness uses the `sf` CLI alias
+- **DO NOT** pass a CCI alias to `--target-org`; this harness uses the `sf` CLI alias
   registry.
 - **DO NOT** run a write command without a successful plan/dry-run first.
 - **DO NOT** use `Order.Description` in SOQL filters for cleanup; it is not
@@ -146,7 +147,7 @@ billing-ready account for the target dataset.
 2. Run `cli plan`, then `cli run --concurrency 1` (required).
 3. Inspect the manifest's `settlement` block: `application_level`,
    `payment_mode`, `payment_amount_applied`, `invoice_balance`, warnings.
-4. Verify with `cli verify --org <sf-alias> --manifest <run_id>` (it reads the manifest's `invoice_id` and
+4. Verify with `cli verify --target-org <sf-alias> --manifest <run_id>` (it reads the manifest's `invoice_id` and
    `payment_ids`; report its checked and skipped counts). Query by hand only
    what it does not check, such as the credit memo by `credit_memo_ids`.
 
@@ -169,7 +170,7 @@ For harness code or docs changes, run:
 ```bash
 python -m pytest tests/txn_data_harness/
 python -m compileall scripts/txn_data_harness
-python -m scripts.txn_data_harness.generate --help
+python -m scripts.txn_data_harness.cli run --help
 python -m scripts.txn_data_harness.cli --help
 python -m scripts.txn_data_harness.cli step --help
 python -m scripts.txn_data_harness.cli verify --help
@@ -177,7 +178,7 @@ python -m scripts.txn_data_harness.cli verify --help
 
 For behavioral lifecycle changes, also run a live smoke scenario against a
 scratch/sandbox org and verify the manifest ids in Salesforce. For settlement
-changes, run `cli verify --org <sf_alias_or_username> --manifest <run_id>` and read its checked and skipped counts; use SOQL for
+changes, run `cli verify --target-org <sf_alias_or_username> --manifest <run_id>` and read its checked and skipped counts; use SOQL for
 what it does not require (that the credit memo is `Posted`, and its `TotalAmountWithTax` against the
 scenario, by `credit_memo_ids`).
 

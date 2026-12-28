@@ -114,7 +114,7 @@ default-configured bundle on your pricebook):
 | Input PST graph | **1** flat line: `Product2Id = <QB-COMPLETE>` |
 | Resulting `QuoteLineItem` rows | **5** — 1 Bundle root (`ParentQuoteLineItemId = null`, `TotalPrice = 0`) + 4 Simple children (`QB-DB`, `QB-API-REQT`, `QB-SRV-OG-PSH`, `QB-API-MGMT`) all linked via `ParentQuoteLineItemId = <root>` |
 | `Quote.GrandTotal` | **$91,000** — sum of priced child lines |
-| Downstream | `createOrderFromQuote` → activation → 7 `BillingSchedule`s → 1 Asset → Draft invoice → Posted `INV-US-06-2026-000039` |
+| Downstream | `createOrderFromQuote` → activation → 7 `BillingSchedule`s → 1 Asset → Draft invoice → Posted invoice |
 
 **Caveats:**
 
@@ -198,7 +198,7 @@ order products" at `createOrderFromQuote`) before the rule was encoded.
   and `place_sales_transaction` sets `EndDate` on the line **only** when
   `needs_end_date`. `StartDate` is always set (safe for all three). A multi-line
   quote mixing a TermDefined and an Evergreen product was live-verified through to a
-  Posted invoice (`INV-US-06-2026-000006`, order `00000118`): per-line quantities and
+  Posted invoice: per-line quantities and
   discounts (QB-API-FLEX x2 @20% → NetUnitPrice 360; QB-API x1 @10% → NetUnitPrice
   1800) both survived.
 
@@ -294,8 +294,8 @@ period boundary."
 Live-verified: `TEST-SUB` @ Evergreen Monthly with `period_boundary:
 AlignToCalendar` placed (one probe quote) but failed
 `createOrderFromQuote`; the same scenario with `period_boundary:
-Anniversary` ran end-to-end to Posted `INV-US-06-2026-000086` and
-generated `BillingSchedule BS-000000132` (`BillingMethod=Evergreen`,
+Anniversary` ran end-to-end to a Posted invoice and
+generated one `BillingSchedule` (`BillingMethod=Evergreen`,
 `BillingTerm=1 Month`, `BillingPeriodAmount=$35`, `EndDate=null`,
 `Status=ReadyForInvoicing`, `NextBillingDate=2026-07-23`).
 `TermDefined` lines accept all four boundary values
@@ -389,7 +389,7 @@ before generalizing the "EndDate wins" wording beyond Annual.
 #### BillingSchedule fan-out across `end_date` scenarios (✅ VERIFIED LIVE, 2026-06-23, Release 262 scratch org)
 
 Activated all 9 scenarios from `scenarios/sales_txn_quote/14-end-date-overrides.yaml`
-(one harness run, orders 00000156–00000164) and read back
+(one harness run, nine orders) and read back
 the resulting `BillingSchedule` rows. Key findings:
 
 | # | SKU / PSM | Start → End | Span (d) | Qty | UnitPrice | BillingPeriodAmount | TotalAmount | BillingTerm / Unit |
@@ -477,8 +477,8 @@ tracked in [`followups.md`](followups.md) → *Billing & invoicing*.
   (copied from the account). After that, activation succeeds.
 - **NOT required on this R262 org:** `Order.BillToContactId` and
   `Order.BillingStreet/City/State/PostalCode/Country`. Live re-probe
-  [Measured: 2026-06-25, 262, scratch org] (order `00000246`) reached Posted invoice
-  `INV-US-06-2026-000096` with all six fields still null. The only address fields
+  [Measured: 2026-06-25, 262, scratch org] reached a Posted invoice
+  with all six fields still null. The only address fields
   the harness must set before activation are the Order shipping fields above.
   On 264 a direct-Place order without `AppUsageAssignment`, on an account with addresses
   and a contact, activated with shipping only
@@ -492,8 +492,8 @@ tracked in [`followups.md`](followups.md) → *Billing & invoicing*.
     `Status=ReadyForInvoicing` / later `CompletelyBilled`,
     `ReferenceEntityId=<orderId>`, `BillingAccountId=<acct>`, `TotalAmount=450`.
     Poll by `ReferenceEntityId` and treat the OrderItem count as a lower bound,
-    not an exact ceiling. Bundle re-probe on 2026-06-25 (`QB-COMPLETE`, order
-    `00000247`) produced 5 OrderItems and 7 ready BillingSchedules because one
+    not an exact ceiling. Bundle re-probe on 2026-06-25 (`QB-COMPLETE`)
+    produced 5 OrderItems and 7 ready BillingSchedules because one
     component item produced multiple schedules.
   - `Asset`: no direct order FK, but a deterministic one-hop linkage via
     `AssetActionSource` (see §4d "Asset attribution" below). Poll
@@ -654,7 +654,7 @@ observations total — with count ≥ 1, then extracts ids from the nested
 subquery envelope (`row["AssetAction"]["AssetId"]`). This intentionally costs
 one extra poll tick over the original two-observation loop to protect against a
 short staggered wave. Bundle re-probe [Measured: 2026-06-25, 262, scratch org]
-(order `00000247`) returned all 5 `QB-COMPLETE` component assets; all five AAS
+returned all 5 `QB-COMPLETE` component assets; all five AAS
 rows had the same `CreatedDate` second.
 
 **LMA invariant.** `AssetActionSource` is populated for assets with
@@ -704,8 +704,8 @@ SELECT Id, Product2Id FROM Asset WHERE Id IN (…)
     **post DOES return `statusURL`** → `/services/data/v67.0/sobjects/AsyncOperationTracker/<id>`.
     ⚠️ **Asymmetry:** generate has no statusURL, post does. Note the capitalization
     is **`statusURL`** (not `statusUrl`).
-- **Result (verified):** invoice reached `Posted`, got `InvoiceNumber`
-  (`INV-US-06-2026-000001`), `TotalAmount=450`.
+- **Result (verified):** invoice reached `Posted`, got an `InvoiceNumber`,
+  `TotalAmount=450`.
 
 #### Invoice correlation — RESOLVED (deterministic; no recency heuristic needed)
 

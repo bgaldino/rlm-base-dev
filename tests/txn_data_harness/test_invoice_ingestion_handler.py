@@ -979,7 +979,7 @@ def test_cli_step_resumes_draft_to_posted(
     )
 
     args = Namespace(
-        org="rlm-base__test",
+        target_org="rlm-base__test",
         api_version="67.0",
         transport="requests",
         manifest=str(tmp_path / "DEMO-RESUME.json"),
@@ -1051,7 +1051,7 @@ def test_cli_step_rejects_pst_stage_against_ingestion_manifest(
     )
 
     args = Namespace(
-        org="rlm-base__test",
+        target_org="rlm-base__test",
         api_version="67.0",
         transport="requests",
         manifest=str(tmp_path / "DEMO-XKIND.json"),
@@ -1101,7 +1101,7 @@ def test_cli_step_unknown_manifest_kind_rejects(
     )
 
     args = Namespace(
-        org="rlm-base__test",
+        target_org="rlm-base__test",
         api_version="67.0",
         transport="requests",
         manifest=str(tmp_path / "DEMO-BOGUS.json"),
