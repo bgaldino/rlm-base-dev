@@ -256,8 +256,8 @@ asset request either: with `submitOrder` alone, an order whose steps wait had no
    `Decomposed`, so judge again when they are done. If it stays `AssetizationFailed`, correct the cause and then call
    `createOrUpdateAssetFromOrder` for the order; submitting it again is always rejected [Help: ind.dro_retry_assetization_for_an_order].
    If it is empty, see the next entry.
-2. Every line that should have an asset has one. While fulfillment steps wait, a line can still have none: the flow keeps no record of a failed
-   request of its own, and fulfillment asks again when its plan completes [inferred: not run with a waiting plan]. For a new sale:
+2. Every line that should have an asset has one. While fulfillment steps wait, a line can still have none: if the flow's own request
+   failed, fulfillment asks again when its plan completes [Measured: 2026-12-27, 264, default scratch build]. For a new sale:
    `SELECT ReferenceEntityItemId, AssetAction.AssetId FROM AssetActionSource WHERE ReferenceEntityItemId IN (SELECT Id FROM OrderItem WHERE OrderId = '<order>')`.
    This semi-join does return rows, although the lookup can point to several objects [Measured: 2026-12-27, 264, default scratch build]. A standalone product that isn't assetizable has
    none, and in a bundle the root's setting decides for its components
@@ -270,7 +270,13 @@ asset request either: with `submitOrder` alone, an order whose steps wait had no
    `Completed` [Measured: 2026-12-27, 264, default scratch build].
    For a large deal this did not work: see the [build guide](../../../docs/guides/prepare-rlm-org-build-guide.md).
 
-The platform deletes most of these rows within seconds, so only `sf data query --all-rows` shows them; a few stay [Measured: 2026-12-27, 264, default scratch build].
+**A row that starts "The order activation flow could not create this order's assets"** comes from this repo's flow, not from the platform.
+The order was still submitted. It can outlive the problem: if the order's assets exist (point 2), or its products are not meant to become
+assets, nothing needs doing. If the plan still waits, finish its steps, and fulfillment asks for the assets again. The row belongs to the order's
+owner; administrators and fulfillment admins and designers see it too, and other colleagues, billing staff included, do not [Measured: 2026-12-27, 264, default scratch build].
+Details, and when there is no row: [the error row of the activation flow](../../dro-plans/references/updates-and-runtime.md).
+
+The platform deletes most of its own rows within seconds, so only `sf data query --all-rows` shows them; a few stay [Measured: 2026-12-27, 264, default scratch build].
 
 Same message on a swap: [cancel-swap-and-linking.md](../../asset-lifecycle-changes/references/cancel-swap-and-linking.md).
 

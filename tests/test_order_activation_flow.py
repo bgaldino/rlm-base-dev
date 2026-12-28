@@ -3,7 +3,8 @@
 
 RLM_Submit_Order_on_Activation submits an order to fulfillment, then asks for its assets, in one
 transaction. Without an error path on the asset request a failure there undoes the submit too. The
-flow ships twice, and whichever deploys last wins, so both copies are checked:
+error path writes the failure to the order's list of errors (RevenueTransactionErrorLog), and that
+write has an error path of its own, because a refused row would undo the submit as well. The flow ships twice, and whichever deploys last wins, so both copies are checked:
 - force-app: every order with the usage assignment is submitted, large deals too.
 - unpackaged/post_large_stx: a large deal is not submitted. Its asset request is an action of its own
   with NO error path. The platform queues that request, so a failure in the queue never reaches the
@@ -43,6 +44,24 @@ def action(flow, name):
         return "missing"
     return tuple(text(flow[name], p) for p in (
         "actionName", "flowTransactionModel", "connector/targetReference", "faultConnector/targetReference"))
+
+
+def keeps_message(flow, name):
+    """For an assignment that keeps the flow's error message: in which declared variable, and what is next."""
+    element = flow.get(name)
+    if element is None or element.tag != NS + "assignments" \
+            or text(element, "assignmentItems/value/elementReference") != "$Flow.FaultMessage":
+        return "missing"
+    variable = text(element, "assignmentItems/assignToReference")
+    if variable not in flow or flow[variable].tag != NS + "variables":
+        return "undeclared"
+    return variable, text(element, "connector/targetReference")
+
+
+def row_values(row):
+    """What a create element gives each field."""
+    return {text(a, "field"): text(a, "value/stringValue") or text(a, "value/elementReference")
+            for a in row.findall(NS + "inputAssignments")}
 
 
 def after_gate(flow):
@@ -101,14 +120,24 @@ for label, flow in (("standard", standard), ("large_stx", large)):
           action(flow, "Submit_Order"), ("submitOrder", "CurrentTransaction", "Assetize_Order", None))
     check(f"{label}: a failed asset request goes to the error path, so the submit is kept",
           action(flow, "Assetize_Order"),
-          (CREATE_ASSETS, "CurrentTransaction", None, "Keep_Order_Submitted"))
-    end = flow.get("Keep_Order_Submitted")
-    check(f"{label}: the error path ends in an assignment that leads nowhere",
-          end is not None and (end.tag, text(end, "connector/targetReference")), (NS + "assignments", None))
-    check(f"{label}: the error path keeps the message",
-          end is not None and text(end, "assignmentItems/value/elementReference"), "$Flow.FaultMessage")
-    check(f"{label}: the error path writes to a declared variable",
-          end is not None and flow.get(text(end, "assignmentItems/assignToReference"), end).tag, NS + "variables")
+          (CREATE_ASSETS, "CurrentTransaction", None, "Read_Asset_Request_Error"))
+    check(f"{label}: the error path keeps the message, then writes the error row",
+          keeps_message(flow, "Read_Asset_Request_Error"), ("AssetRequestError", "Record_Asset_Request_Error"))
+    row = flow.get("Record_Asset_Request_Error")
+    check(f"{label}: a refused error row goes to an error path of its own, so the submit is kept",
+          row is not None and (row.tag, text(row, "object"), text(row, "connector/targetReference"),
+                               text(row, "faultConnector/targetReference")),
+          (NS + "recordCreates", "RevenueTransactionErrorLog", None, "Keep_Order_Submitted"))
+    check(f"{label}: the row is on the order and its owner's, with the platform's category for a failed asset request",
+          row is not None and row_values(row),
+          {"Category": "OrderToAsset", "ErrorMessage": "AssetErrorRowText", "OwnerId": "$Record.OwnerId",
+           "PrimaryRecordId": "$Record.Id"})
+    says = text(flow.get("AssetErrorRowText", row), "expression") or ""
+    check(f"{label}: the row names the flow, says to check the assets, and fits the field",
+          [part in says for part in ("The order activation flow", "Check the order's assets first",
+                                     "{!AssetRequestError}", "LEFT(", ", 2000)")], [True] * 5)
+    check(f"{label}: the second error path leads nowhere",
+          keeps_message(flow, "Keep_Order_Submitted"), ("ErrorRowError", None))
 
 check("standard: an order goes straight to the submit", after_gate(standard), "Submit_Order")
 check("large_stx: an order is first tested for a large deal", after_gate(large), "Is_Large_Deal")
