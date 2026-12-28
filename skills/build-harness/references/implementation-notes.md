@@ -17,6 +17,9 @@ Part of the `build-harness` skill ([`SKILL.md`](../SKILL.md)). Read this before 
   [parallel command guide](../../../docs/guides/build-harness.md#prepare-isolated-jobs-and-test-docker-workers),
   `tests/build_harness/parallel/` and `docker/test/parallel_smoke.py`. A worktree
   is a source input only. CCI runs in a disposable regular clone.
+  [Auth rehearsals](../../../docs/guides/build-harness.md#rehearse-scratch-authentication-offline)
+  use synthetic CLI registries. `docker/test/auth_smoke.py` tests their pipe
+  across Docker. Neither rehearsal authorizes creation or verifies a live login.
 
 ## Scenarios and profiles
 

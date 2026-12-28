@@ -68,6 +68,50 @@ Salesforce UI behavior, host authentication handoff or live build capacity.
 For a repeatable test that prepares its own inputs, verifies overlap and checks
 cleanup, use [the Docker isolation test](../../docker/README.md#offline-parallel-worker-test).
 
+### Rehearse scratch authentication offline
+
+Use a prepared job to compare host creation with worker creation. These tests
+use the captured flags and flow definitions, synthetic identities and a Python
+stand-in for the Salesforce CLI. No real credentials, Dev Hubs or orgs are used.
+There is no live mode.
+
+```bash
+python -m scripts.build_harness.parallel auth-smoke "$JOB_A"
+python -m scripts.build_harness.parallel auth-smoke "$JOB_A" --fault interrupted
+python -m scripts.build_harness.parallel auth-smoke "$JOB_A" --path worker --fault missing-export
+```
+
+| Path | Where the mock hub is used | Which login moves | Check before step one |
+|---|---|---|---|
+| `host` | Host only | Scratch login to the worker | Match the assigned org and check scratch guards |
+| `worker` | Worker has the selected hub only | Scratch login back to a separate host alias | Check the worker's original org and scratch guards |
+
+The default `--path both` uses two different synthetic scratch identities and
+one simulated host registry. Each invocation writes a new private
+`auth-simulation-*/report.json` under the job. Status, events, counts and
+the simulated identity are safe to inspect. Each run starts fresh. These
+fixtures never update the real host alias registry or defaults.
+
+The interruption case loses the acknowledgement after login. It must reconcile
+the existing identity with one creation and one import. The missing-export
+example deliberately exits with status 1 and retains the simulated worker
+registry. Use `auth-smoke --help` for other faults. A failed transfer must never
+trigger a second creation, a copy of CLI directories or a harness resume.
+
+The fixture exercises the [CLI auth URL export](https://developer.salesforce.com/docs/platform/salesforce-cli-reference/guide/cli_reference_org_auth_show-sfdx-auth-url.html)
+and [login through standard input](https://developer.salesforce.com/docs/platform/salesforce-cli-reference/guide/cli_reference_org_login_sfdx-url.html)
+command formats. The auth URL stays out of arguments, files and reports.
+The [Docker handoff test](../../docker/README.md#offline-authentication-handoff-test)
+also exercises the pipe across a container boundary.
+
+A passing rehearsal establishes the control flow with synthetic data.
+It cannot establish that a real scratch login supports export or refresh.
+The worker's CCI scratch classification is simulated. The test walks the
+configured nested guards for identity repair and password setup without
+executing those steps. A live comparison needs explicit approval before
+creation, a verified hub record, real CCI classification and host access
+after worker disposal. Neither path is enabled for live builds.
+
 ## Goals
 
 - Profile build duration and failure hotspots by scenario

@@ -16,6 +16,7 @@ import yaml
 
 from scripts.build_harness.harness.config import ROOT
 
+from .auth import FAULTS, MODES, rehearse
 from .spec import prepare_job, validate_job
 
 
@@ -82,6 +83,10 @@ def main(argv=None) -> int:
     probe = commands.add_parser("smoke", help="Run one or two offline Docker workers")
     probe.add_argument("job", type=Path, nargs="+", help="Prepared job directory")
     probe.add_argument("--image", required=True, help="Already installed RLM image tag or digest")
+    auth = commands.add_parser("auth-smoke", help="Rehearse credential handoff using synthetic CLI registries only")
+    auth.add_argument("job", type=Path, help="Prepared job directory")
+    auth.add_argument("--path", choices=(*MODES, "both"), default="both", help="Simulated creation location")
+    auth.add_argument("--fault", choices=FAULTS, default="none", help="Inject a simulated failure")
     args = parser.parse_args(argv)
     try:
         if args.command == "prepare":
@@ -96,6 +101,10 @@ def main(argv=None) -> int:
                 "dev_hub", "days", "flag_report",
             )}
             result["job_dir"] = str(directory)
+        elif args.command == "auth-smoke":
+            result = rehearse(args.job, args.path, args.fault)
+            print(json.dumps(result, indent=2))
+            return 0 if result["status"] == "passed" else 1
         else:
             result = smoke(args.job, args.image)
         print(json.dumps(result, indent=2))

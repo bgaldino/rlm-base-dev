@@ -41,6 +41,20 @@ on exit.
 To keep inputs and reports or test local worktree changes, use the
 [parallel harness commands](../docs/guides/build-harness.md#prepare-isolated-jobs-and-test-docker-workers).
 
+## Offline authentication handoff test
+
+```bash
+python docker/test/auth_smoke.py --image ghcr.io/bgaldino/rlm-base:latest
+```
+
+This test uses a local Unix Docker socket and an installed image. Each direction
+runs a synthetic CLI in a network-disabled container with a read-only filesystem
+and a temporary registry in memory. Only the fixture script is mounted. The
+host uses a separate temporary fixture. The test sends a synthetic scratch
+login through standard input, compares both identities, removes the worker
+and checks a simulated host session renewal. It never runs `sf` or `cci`.
+For failure scenarios see [the harness guide](../docs/guides/build-harness.md#rehearse-scratch-authentication-offline).
+
 ---
 
 ## 1. Install Docker
