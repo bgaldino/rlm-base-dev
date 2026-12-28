@@ -166,7 +166,7 @@ has decided.
 - **A feature the skill is about.** A license or feature the skill is about is a need when
   one query can show it, whether or not a step of the skill checks for it. A skill about
   Billing needs the Billing license: without it the skill's queries fail. Declare one need
-  per feature, shared by the skills about it. This does not reach Revenue Cloud itself
+  per feature, shared by the skills about it. This does not reach a license of Revenue Cloud itself
   (below).
 - **A default that a flag overrides, and a helper the skill does not depend on.** Neither
   is a need. A script whose default names a sample product or one of this repository's
@@ -181,20 +181,26 @@ has decided.
   often `"none"`, and says, where it names a variant, what that variant needs. A need is one
   spot check for the whole skill, not one per variant.
 
-Revenue Cloud itself is never declared. Every skill in this library is for a Revenue Cloud
-org, and a need every skill shares tells a reader nothing. Revenue Cloud itself is this
+Revenue Cloud itself is never declared, with the one exception named below, which is an
+object and not a license. Every skill in this library is for a Revenue Cloud org, and a need
+every skill shares tells a reader nothing. Revenue Cloud itself is this
 core: the product catalog, pricing, the configurator, Transaction Management (the setting
 behind quotes, orders and assets), Dynamic Revenue Orchestrator, creating a contract from a
 quote or order, Context Service and Advanced Approvals. It is what an org has with the
 Revenue Cloud Growth license or the Revenue Cloud Advanced license, the pair Help gives for a
 pricing element [Help: ind.pricing_add_aggregate_price_element]. No skill declares a license
 for a part of the core. A part of the core can still
-need a setting turned on, which is applied state and stays in the skill's own steps. Rate
+need a setting turned on, which is applied state and stays in the skill's own steps. One
+part of the core has a need all the same, and it is an object, never a license: scratch orgs
+with the base feature and the orchestrator's switch on lacked the orchestrator's objects, so
+those cannot be assumed on every org (`dro-plans` below, with what was measured). That is no
+opening for licenses: a license for a part of the core is never declared, whatever turns out
+to bring the objects. Rate
 Management comes only with the Advanced license [Help: ind.rm_create_a_rate_card], so it is a
 need. Whether any other part outside the core is licensed apart from Revenue Cloud is not
 something this reference settles or a scratch org shows.
-Where a part has a license of its own, that license is a need of the skills about it when one
-query can show it (the first kind above). Every need declared so far is in
+Where a part outside the core has a license of its own, that license is a need of the skills
+about it when one query can show it (the first kind above). Every need declared so far is in
 `config/org_needs.json`, and the table below gives the reason for most of them.
 
 What is core comes from the list above, not from what a scratch org holds. A scratch org made with
@@ -219,10 +225,10 @@ such an org to learn which case it is.
 [Open: on that org the objects `FulfillmentStepDefinition`, `UsageSummary`, `RateCard` and
 `BillingSchedule` are absent too, although it holds the Fulfillment User, rating and Billing
 licenses (`ApprovalSubmission`, of the core, is present). Its
-definition asked for the orchestration setting, which could not be read back, and for no
-usage or billing setting, and a setting left off can hide an object. So this does not show
-which feature or setting brings those objects (whether `ActionableEventOrchestration` brings
-the first is not measured). The document generation license, `DocumentTemplate` and, through
+definition asked for the orchestration setting, which reads back true, and for no usage or
+billing setting, and a setting left off can hide an object. So this does not show which
+feature or setting brings those objects; for the first, the `dro-plans` row below says what
+was ruled out. The document generation license, `DocumentTemplate` and, through
 the Tooling API, `McpServerDefinition` are present without the scratch features `DocGen` and
 `SalesforceHostedMCP`, so what those two add is not measured]
 [Open: `usage-consumption` has no key yet, and `txn-data-harness` does not name the Usage
@@ -257,6 +263,7 @@ repository provides when no org you can reach holds it yet; say why in the pull 
 | `product-catalog-loading`, `troubleshooting` | `"build-support"` | The first waits, in a Quick Rule and in its read-back, with the readiness task, which calls the bundle's Apex class. The second reads the build stamp in its first diagnostic and runs the freshness check and the readiness wait in sub-files. Neither deploys the bundle, and a build that stopped before the step that deploys it has none |
 | `quote-negotiation-rounds`, `ramped-quotes` | `"none"` | Their commands place, clone and query quotes, orders and assets with the reader's ids. A script `ramped-quotes` names is written for an org this repository built with the qb sample data, and the sentence beside it says what it assumes. The approval query of `quote-negotiation-rounds` reads Advanced Approvals, which is part of the core |
 | `asset-lifecycle-changes` | `"none"` | Named variants. Its lifecycle commands work on any assets. Two checks in its verification lean on this repository's build, and the sentence beside each says so: one query reads a field of the constraints bundle, which matters only for a configured product that will be amended again and is refused where the field is missing [Measured: 2026-12-28, 264, Developer scratch org with the base feature alone]; and the refresh it waits for is queued by this repository's order-activation flow, with a headless Stale check that calls the build-support class, while the wait itself is a plain query that works on any org |
+| `dro-plans` | `"dro-objects"` | A part of the core whose objects an org can lack, so the need looks for the object the skill's first describe reads, not a license: no skill declares one for a part of the core. On two scratch orgs with the base feature and the main switch on, all five objects were missing, although both hold the Fulfillment User license; one of the two also had `ActionableEventOrchestration` and six of the seven switches on (all but bulk deque). An org this repository built has the objects [Measured: 2026-12-28, 264, two Developer scratch orgs and one Enterprise scratch org, as an admin user]. [Open: what brings the objects. If it is a setting, this need becomes applied state and goes; whatever it is, no license is declared for it]. The fallout and jeopardy tables are not needs: they matter only when fallout or jeopardy is in scope, and the skill's own settings checklist creates them (rule 2) |
 
 Each id is defined once in `config/org_needs.json`, and only while a skill names it:
 
