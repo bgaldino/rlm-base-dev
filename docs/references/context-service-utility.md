@@ -204,7 +204,7 @@ It does not cover:
 
 ### Undoing a Failed Run
 
-Usually nothing has to be undone: correct the cause and apply the plan again: it adds only what is missing, and writes the bindings of field rules once more with the same values. Three things it leaves as they are, so delete them first: a node that is under another parent, an attribute of a `CONTEXT` rule that is mapped but bound to nothing, and the binding of a traversal rule that you have corrected (otherwise the task ends with a warning, and the old binding stays). To go back instead, work from the list of writes in the message and from the plan, in this order. The scripts are in `scripts/context_service/definition/`; each previews without its confirm option.
+Usually nothing has to be undone. Correct the cause and apply the plan again: that adds only what is missing, and writes the bindings of field rules once more with the same values. An apply does not move a node, and it does not replace the binding of an attribute with a traversal or with another source of a `CONTEXT` rule. So if you corrected one of these in the plan, delete the node or the attribute mapping first; otherwise the old state stays, and the task can end with success. The name for `delete_context.py --delete-artifact attr-mapping` has the form `Mapping/Node.Attribute`. To go back instead, work from the list of writes in the message and from the plan, in this order. The scripts are in `scripts/context_service/definition/`; each previews without its confirm option.
 
 | Listed write | How to undo it |
 |--------------|----------------|

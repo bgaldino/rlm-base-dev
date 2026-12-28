@@ -819,7 +819,7 @@ class VerifyTest:
             with self.assertRaisesRegex(FAILURES, r"the field QuoteLineItem\.Nope__c, which Item\.Status in QuoteMap is mapped to\. "):
                 self.apply(platform, plan(rule))
         hop = {**field_rule("Status", "Product2Id"), "childSObject": "Product2", "childSObjectField": "Nope__c"}
-        with self.assertRaisesRegex(FAILURES, r"Product2\.Nope__c, which Item\.Status in QuoteMap is mapped to \(.*delete the mapping first"):
+        with self.assertRaisesRegex(FAILURES, r"Product2\.Nope__c, which Item\.Status in QuoteMap is mapped to \(.*attr-mapping 'QuoteMap/Item\.Status'\)"):
             self.apply(FakePlatform.lacking("Nope__c"), plan(hop))
 
     def test_a_field_without_access_is_not_reported_as_missing(self):

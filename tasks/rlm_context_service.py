@@ -44,7 +44,7 @@ from context_service._apply import (  # noqa: E402  (after the path bootstrap ab
     verify_plan,
 )
 from context_service._client import (  # noqa: E402
-    LEFT_INACTIVE, ContextClientError, active_query, is_refusal, written_text)
+    _MUTATION_TIMEOUT, LEFT_INACTIVE, ContextClientError, active_query, is_refusal, written_text)
 from context_service._payload import refuse_unreadable_entries  # noqa: E402
 from context_service._stored import with_stored_bindings  # noqa: E402
 from context_service.definition.validate_context_plan import (  # noqa: E402
@@ -644,7 +644,8 @@ class ManageContextDefinition(SFDXBaseTask, BaseSalesforceTask):
         if dry_run:
             self.logger.info(f"[dry-run] {method.upper()} {url} {kwargs.get('json')}")
             return {}
-        kwargs.setdefault("timeout", _REQUEST_TIMEOUT)
+        # Creating an extension takes longer than the limit for a read (about 40 s on a 264 scratch org).
+        kwargs.setdefault("timeout", _REQUEST_TIMEOUT if method == "get" else _MUTATION_TIMEOUT)
         try:
             response = requests.request(method, url, **kwargs)
         except requests.RequestException as error:

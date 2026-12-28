@@ -1334,13 +1334,15 @@ def not_stored(detail: Dict[str, Any], plan: Dict[str, Any], soql, translate_pla
         + [f"the mapping of {node}.{attribute} in {mapping}" for mapping, node, attribute in result["missing_rules"]]
         + [f"the binding of {key[1]}.{key[2]} in {key[0]}, which is mapped but bound to nothing "
            f"(the plan asks for {source(asked[key])}"
-           + ("; an apply leaves this row alone, so delete it first with delete_context.py --delete-artifact attr-mapping"
+           + ("; an apply leaves this row alone, so delete it first with delete_context.py --delete-artifact attr-mapping "
+              f"'{key[0]}/{key[1]}.{key[2]}'"
               if (asked[key].get("mappingType") or "").upper() == "CONTEXT" else "") + ")" for key in result["unbound"]]
         + [f"the second hop of {key[1]}.{key[2]} in {key[0]} (the plan asks for {source(asked[key])})"
            for key in result["half_bound"]]
         + [f"the field {' and '.join(no_field[i])}, which {key[1]}.{key[2]} in {key[0]} is mapped to"
            + (" (an apply does not replace a traversal: to correct the plan, delete the mapping first with "
-              "delete_context.py --delete-artifact attr-mapping)" if asked[key].get("childSObjectField") else "")
+              f"delete_context.py --delete-artifact attr-mapping '{key[0]}/{key[1]}.{key[2]}')"
+              if asked[key].get("childSObjectField") else "")
            for i, key in enumerate(hidden) if no_field[i]]
         + [f"the MappedContextDefinition of {label}" for label in result["mapped_definition_gaps"]
            if not label.endswith(")")]

@@ -52,6 +52,7 @@ class Org:
     def __init__(self, known=True, fail_at=None, how="refused"):
         self.known, self.active, self.fail_at, self.how = known, known, fail_at, how
         self.nodes, self.mappings, self.writes, self.ids = {}, {}, [], 0
+        self.timeouts = {}  # the limits that the task sets
         self.lookup = None  # another answer to the lookup by name: (status, body)
 
     def new_id(self, prefix):
@@ -220,6 +221,7 @@ def run_task(org, *plans, dry_run=False):
     """The task's log, and the exception it ended with, or None."""
     def request(method, url, **kwargs):
         path = url.split("/v68.0/")[1]
+        org.timeouts.setdefault("read" if method == "get" else "write", set()).add(kwargs["timeout"])
         if path == "query":
             status, body = 200, {"records": org.soql(kwargs["params"]["q"]), "done": True}
         elif method == "get":
@@ -316,6 +318,13 @@ NEW = {
                           {"nodeName": "Line", "attributeName": "Quantity", "name": "QuantityTag"}],
 }
 MORE = {**{k: v for k, v in NEW.items() if k != "create"}, "deactivateBefore": True}
+
+
+class TimeoutTest(unittest.TestCase):
+    def test_the_task_waits_longer_for_a_write_than_for_a_read(self):
+        org = Org(known=False)
+        self.assertIsNone(run_task(org, NEW)[1])
+        self.assertEqual(org.timeouts, {"read": {30}, "write": {600}})
 
 
 @on_each_path
