@@ -77,8 +77,8 @@ python_rc=0
   2>/dev/null || python_rc=$?
 if [[ $python_rc -eq 3 ]]; then
   # Started with "&" from a script or an agent's shell, this inherits an ignored
-  # SIGINT, and so would the harness: nothing could then stop the build cleanly.
-  # bash cannot restore an inherited ignore, so start again with the default.
+  # SIGINT. bash cannot trap or restore a signal it was started with ignored, so the
+  # handler below would never hear a Ctrl-C: start again with the default.
   exec "$PYTHON" -c 'import os, signal, sys
 signal.signal(signal.SIGINT, signal.SIG_DFL)
 os.execvp("bash", ["bash", *sys.argv[1:]])' "scripts/${BASH_SOURCE[0]##*/}" "$@"
@@ -150,7 +150,7 @@ fi
 rc=130
 finish() {
   # Nothing may cut the revert short: not a second Ctrl-C, not a closed terminal.
-  trap '' INT TERM HUP PIPE
+  trap '' INT TERM HUP QUIT PIPE
   local reverted=true
   if [[ "$CLEAN_BUILD_ARTIFACTS" == "true" ]]; then
     # Unstages too: git checkout alone would restore a staged change from the index.
@@ -189,7 +189,7 @@ trap finish EXIT
 # signal to the script alone would otherwise end it at once, and the revert would
 # change files under a build that is still running. Every signal becomes the
 # Ctrl-C the harness stops cleanly on, sent to its whole group as a terminal would.
-# Only the first one is sent: a second would cut short the running step's cleanup.
+# Only the first one is sent: the harness needs no more, and holds later ones back while it stops.
 harness_pid=""
 stopping=false
 interrupt_harness() {
@@ -201,7 +201,7 @@ interrupt_harness() {
   stopping=true
   log "Stopping the harness; waiting for the running step to clean up."
 }
-trap interrupt_harness INT TERM HUP
+trap interrupt_harness INT TERM HUP QUIT
 
 log "Harness ${MODE}: profile ${SCENARIO}, run ${RUN_ID}. Log: .harness/runs/${RUN_ID}/scenarios/${SCENARIO}/scenario.log"
 if [[ "$SCENARIO" == "pde" ]]; then
@@ -215,7 +215,7 @@ set +m
 # bash 3.2 loses a signal sent to a process it has only just started. Until
 # harness_pid is set the handler only notes the signal, and it is passed on below.
 # The pause ignores Ctrl-C, which would otherwise end it, and the script with it.
-(trap '' INT TERM HUP; sleep 0.2) || true
+(trap '' INT TERM HUP QUIT; sleep 0.2) || true
 harness_pid=$!
 if [[ "$stopping" == "true" ]]; then kill -INT -- "-${harness_pid}" 2>/dev/null || true; fi
 # A signal ends wait early, so wait again until the harness is gone.
