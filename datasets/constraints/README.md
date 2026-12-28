@@ -55,10 +55,10 @@ relation is cart-level.
 
 Use the generated [`prepare_constraints` flow reference](../../skills/cci-orchestration/references/flows-reference.md#prepare_constraints)
 for current ordering, task options, and guards. The `constraints` flag controls
-metadata, permissions, and context setup. The independent `constraints_data` flag
+metadata, permissions, and context setup. The `constraints_data` flag, which needs `constraints`,
 controls Robot settings, validation, import, and activation; model operations also
 require `qb` (QuantumBitBundle, Server2) or `mfg` (RLM_MFG_GeneratorSet, RLM_MFG_Fuel_Cell). The
-transaction-processing seed runs when either constraint flag is on.
+transaction-processing seed runs after the metadata, whose settings add its rule engine field.
 
 Load the catalog and its product relationships before importing the model maps: `qb-pcm`
 for qb's models, `mfg-pcm` for the manufacturing ones. A build loads both at step 8 of

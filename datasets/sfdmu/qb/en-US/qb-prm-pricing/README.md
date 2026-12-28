@@ -67,7 +67,7 @@ plan leaves them unchanged. `check_sfdmu_layering.py` fails if they drift apart 
 
 `ChannelProgramLevel.RLM_Deal_Expiration_Days__c` and `RLM_Minimum_Deal_Size__c` come from
 `deploy_post_prm` (only with `prm_exp_bundle` and `tso`), not from this overlay's metadata. On other
-builds SFDMU drops the two columns; they stay because those builds load their values (todo 345).
+builds SFDMU drops the two columns, which the load task allows (`ignore_dropped_fields`); they stay because those builds load their values (todo 345).
 
 ## Idempotency
 

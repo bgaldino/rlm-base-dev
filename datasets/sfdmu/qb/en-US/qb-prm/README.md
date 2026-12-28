@@ -78,7 +78,7 @@ Uses composite externalId `Name;Rank` — both are direct fields on the object, 
 
 `RLM_Deal_Expiration_Days__c` and `RLM_Minimum_Deal_Size__c` are deployed by `deploy_post_prm`, which
 runs only with `prm_exp_bundle` and `tso`. On other builds the fields don't exist and SFDMU drops the
-two columns. They stay in the plan because those builds load their values (todo 345).
+two columns, which the load task allows (`ignore_dropped_fields`). They stay in the plan because those builds load their values (todo 345).
 
 ### ChannelProgramMember (Pass 2)
 

@@ -10,12 +10,12 @@ provides the current ordering, task options, and guards.
 
 ### Phase 1: Metadata Setup (steps 1-4)
 
-These steps run when the `constraints` flag is `true`; step 1 also runs when only `constraints_data` is, because step 5 picks one of its records:
+These steps run when the `constraints` flag is `true`; step 2 also runs when only `constraints_data` is, because step 5 picks one of its records:
 
 | Step | Task | Condition | Purpose |
 |------|------|-----------|---------|
-| 1 | `insert_qb_transactionprocessingtypes_data` | `constraints` or `constraints_data` | Load TransactionProcessingType SFDMU records |
-| 2 | `deploy_post_constraints` | `constraints` | Deploy constraint-related metadata |
+| 1 | `deploy_post_constraints` | `constraints` | Deploy constraint-related metadata, with the settings that turn the Advanced Configurator on |
+| 2 | `insert_qb_transactionprocessingtypes_data` | `constraints` or `constraints_data` | Load TransactionProcessingType SFDMU records |
 | 3 | `assign_permission_sets` | `constraints` | Assign constraint permission sets |
 | 4 | `apply_context_constraint_engine_node_status` | `constraints` | Apply context attribute mappings |
 
@@ -53,11 +53,11 @@ The manufacturing models do not need the manufacturing core (`mfg_core`, step 30
 | Flag | Default | Purpose |
 |------|---------|---------|
 | `constraints` | `true` | Enable constraint metadata deployment (steps 1-4) |
-| `constraints_data` | `true` | Enable constraint data loading and activation (steps 5-15, and step 1) |
+| `constraints_data` | `true` | Enable constraint data loading and activation (steps 5-15, and step 2); needs `constraints` |
 | `qb` | `true` | QuantumBit dataset family gate (steps 6-10) |
 | `mfg` | `false` | Manufacturing dataset family gate (steps 11-15) |
 
-Constraint data loads by default (`constraints_data` is `true` in `project.custom` in `cumulusci.yml`; the CML imports also need `qb` or `mfg`). Set `constraints_data: false` to skip it; `constraints` separately gates the constraint metadata and setup. To run constraint setup on its own (metadata and data, each under its own flag), run:
+Constraint data loads by default (`constraints_data` is `true` in `project.custom` in `cumulusci.yml`; the CML imports also need `qb` or `mfg`). Set `constraints_data: false` to skip it; `constraints` separately gates the constraint metadata and setup. The flag check stops a build with `constraints_data` on and `constraints` off: step 2 could not set the rule engine of its records. To run constraint setup on its own (metadata and data, each under its own flag), run:
 
 ```bash
 cci flow run prepare_constraints --org <cci_alias>
@@ -89,7 +89,7 @@ The data plan for Transaction Processing Types is located at:
 
 - `datasets/sfdmu/qb/en-US/qb-transactionprocessingtypes`
 
-It is loaded by `insert_qb_transactionprocessingtypes_data` (step 1) and is required before `deploy_post_constraints`.
+It is loaded by `insert_qb_transactionprocessingtypes_data` (step 2), after `deploy_post_constraints`. `TransactionProcessingType.RuleEngine` is on the object only once that deploy has turned `enableAdvancedConfigurator` on; without it the load fails, because it could not set the field.
 
 If you need to manage TransactionProcessingType records directly (outside the SFDMU plan), use:
 
