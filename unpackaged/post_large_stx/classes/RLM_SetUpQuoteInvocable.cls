@@ -658,7 +658,10 @@ public with sharing class RLM_SetUpQuoteInvocable {
                 allNewItems.add(li);
             }
         }
-        if (!allNewItems.isEmpty()) insert as user allNewItems;
+        if (!allNewItems.isEmpty()) {
+            markGroupEditWrite();
+            insert as user allNewItems;
+        }
     }
 
     private static Map<String, Object> buildFlowInputMap(Input in0) {
@@ -1684,7 +1687,7 @@ public with sharing class RLM_SetUpQuoteInvocable {
     private static void resolveLegacyCsvRows(CsvImportResolution out, Id pricebook2Id) {
         List<String> allIdentifiers = new List<String>();
         for (Object itemObj : out.items) {
-            Map<String, Object> item = (Map<String, Object>) itemObj;
+            Map<String, Object> item = csvRow(itemObj);
             String productIdentifier = item != null && item.containsKey('productIdentifier') ? String.valueOf(item.get('productIdentifier')) : null;
             if (String.isNotBlank(productIdentifier)) allIdentifiers.add(productIdentifier.trim());
         }

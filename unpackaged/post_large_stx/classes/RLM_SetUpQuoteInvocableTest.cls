@@ -866,12 +866,14 @@ private class RLM_SetUpQuoteInvocableTest {
         counts.favoriteDeveloperName = 'Legacy_Gold';
         counts.productCountsJson = '{"0":2}';
         Test.startTest();
-        List<RLM_SetUpQuoteInvocable.Output> out = RLM_SetUpQuoteInvocable.execute(new List<RLM_SetUpQuoteInvocable.Input>{ legacy, counts });
-        Test.stopTest();
-        for (RLM_SetUpQuoteInvocable.Output o : out) {
-            System.assertEquals(false, o.success, 'a Favorite without an expanded file is refused');
-            System.assert(o.errorMessage.contains('Favorite applies only to an expanded CSV import'), o.errorMessage);
+        // execute() handles only its first input, so each shape gets its own call.
+        for (RLM_SetUpQuoteInvocable.Input input : new List<RLM_SetUpQuoteInvocable.Input>{ legacy, counts }) {
+            List<RLM_SetUpQuoteInvocable.Output> out = RLM_SetUpQuoteInvocable.execute(new List<RLM_SetUpQuoteInvocable.Input>{ input });
+            System.assertEquals(1, out.size(), 'one result per call');
+            System.assertEquals(false, out[0].success, 'a Favorite without an expanded file is refused');
+            System.assert(out[0].errorMessage.contains('Favorite applies only to an expanded CSV import'), out[0].errorMessage);
         }
+        Test.stopTest();
         System.assertEquals(quotesBefore, [SELECT COUNT() FROM Quote], 'no quote was created');
         Map<String, Object> checked = (Map<String, Object>) JSON.deserializeUntyped(
             RLM_SetUpQuoteInvocable.validatePortableCsvImport('[{"productIdentifier":"A"}]', null, null, 'Legacy_Gold'));
