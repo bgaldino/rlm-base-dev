@@ -110,6 +110,11 @@ const EXPORT_MAX_AUTO_POLLS = 200;
 // Background work queued this long before a run's first status read still counts as the run's.
 const RUN_WINDOW_MARGIN_MS = 10000;
 
+// The first few names and a count of the rest, for a message.
+const namesWithCount = (names, shown = 5) =>
+  names.slice(0, shown).join(", ") +
+  (names.length > shown ? ` and ${names.length - shown} more` : "");
+
 export default class RlmSetUpQuoteWizard extends NavigationMixin(
   LightningElement,
 ) {
@@ -986,6 +991,31 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
           !groups.has(String(r.targetPath ?? "")),
       )
       .map((r) => r.productName || r.productCode || r.sourcePath);
+  }
+
+  // Previous-quote lines whose product has no active price book entry. The run
+  // would drop them without a word, so they are named here and held at Next.
+  // A line from a server that does not say (canBePriced absent) is not held.
+  get repeatBuyUnpricedLines() {
+    if (!this.isCreatePreviousMode) return [];
+    return (this.repeatBuyAssignments || [])
+      .filter((r) => r.removed !== true && r.canBePriced === false)
+      .map((r) => r.productName || r.productCode);
+  }
+
+  get repeatBuyUnpricedMessage() {
+    const names = this.repeatBuyUnpricedLines;
+    if (!names.length) return "";
+    const one = names.length === 1;
+    return (
+      `${namesWithCount(names)} ${one ? "has" : "have"} no active price book entry, ` +
+      `so ${one ? "it" : "they"} cannot be added to the new quote. ` +
+      `Remove ${one ? "that line" : "those lines"} to go on.`
+    );
+  }
+
+  get assignRepeatNextDisabled() {
+    return this.loading || this.repeatBuyUnpricedLines.length > 0;
   }
 
   get isCsvImport() {
@@ -2452,6 +2482,9 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
 
   handleRepeatBuyAccountChange(event) {
     this.repeatBuyAccountId = (event.detail?.value || "").trim();
+    // A load for the earlier account's quotes returns to nothing.
+    this.supersedeRepeatBuyLoad();
+    this.repeatBuyLinesLoading = false;
     this.repeatBuyQuoteOptions = [];
     this.repeatBuySelectedQuoteIds = [];
     if (this.repeatBuyAccountId) {
@@ -2487,6 +2520,9 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
 
   handleRepeatBuyQuotesSelect(event) {
     this.repeatBuySelectedQuoteIds = event.detail?.value || [];
+    // A load for the earlier selection returns to nothing.
+    this.supersedeRepeatBuyLoad();
+    this.repeatBuyLinesLoading = false;
   }
 
   handleRepeatBuyFilterChange(event) {
@@ -2625,6 +2661,7 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
           sourceEndDate: line.sourceEndDate,
           expectedQliCost: this.getRepeatBuyRowQliCost(line),
           productIdentifier: line.productCode || line.productName,
+          canBePriced: line.canBePriced,
         });
       });
     });
@@ -3283,23 +3320,21 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
       this.loading = true;
       this._csvPreflightToken = token;
       try {
-        if (result.summary?.formatVersion === 2) {
-          const rawPreflight = await validatePortableCsvImport({
-            csvImportLineItemsJson: result.csvImportLineItemsJson,
-            quoteId: this.isCreate ? null : this.quoteId,
-            accountId: this.isCreate ? this.actionAccountId : null,
-            favoriteDeveloperName: null,
-          });
-          const preflight =
-            typeof rawPreflight === "string"
-              ? JSON.parse(rawPreflight)
-              : rawPreflight;
-          if (token !== this._csvReadToken) return;
-          if (!preflight?.success) {
-            this.csvFileError =
-              preflight?.errorMessage || "Portable CSV preflight failed.";
-            return;
-          }
+        const rawPreflight = await validatePortableCsvImport({
+          csvImportLineItemsJson: result.csvImportLineItemsJson,
+          quoteId: this.isCreate ? null : this.quoteId,
+          accountId: this.isCreate ? this.actionAccountId : null,
+          favoriteDeveloperName: null,
+        });
+        const preflight =
+          typeof rawPreflight === "string"
+            ? JSON.parse(rawPreflight)
+            : rawPreflight;
+        if (token !== this._csvReadToken) return;
+        if (!preflight?.success) {
+          this.csvFileError =
+            preflight?.errorMessage || "The CSV check failed.";
+          return;
         }
         this.csvImportData = {
           hierarchyJson: result.hierarchyJson,
@@ -3312,7 +3347,7 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
         this.csvFileError =
           error?.body?.message ||
           error?.message ||
-          "Portable CSV preflight failed.";
+          "The CSV check failed.";
       } finally {
         if (this._csvPreflightToken === token) {
           this._csvPreflightToken = null;
@@ -4406,6 +4441,7 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
   }
 
   handleAssignRepeatNext() {
+    if (this.repeatBuyUnpricedLines.length) return;
     this.step = STEP_PRODUCT_COUNTS;
   }
 
@@ -6082,15 +6118,17 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
     // has no group, so such a line would otherwise vanish without a word.
     const unplaced = this.repeatBuyLinesWithoutGroup();
     if (unplaced.length) {
-      this.result = {
-        quoteId: null,
-        success: false,
-        errorMessage:
-          "These lines have no group on the Hierarchy step, so the run did not start: " +
-          unplaced.join(", ") +
-          ". Choose a group for each line and run again.",
-      };
-      this.step = STEP_RESULT;
+      // The fix is made on the Hierarchy step (add the group) or on Assign and
+      // repeat (choose another), so the seller is returned to a step that
+      // shows the refusal and offers a way to act on it.
+      this.hierarchyValidationError =
+        "The run did not start: " +
+        namesWithCount(unplaced) +
+        (unplaced.length === 1 ? " has" : " have") +
+        " no group on this step. Add a group for " +
+        (unplaced.length === 1 ? "it" : "them") +
+        " here, or choose another group on Assign and repeat.";
+      this.step = STEP_HIERARCHY;
       return;
     }
     this.loading = true;

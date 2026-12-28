@@ -674,7 +674,18 @@ private class RLM_SetUpQuoteInvocableTest {
         System.assertEquals(true, noQuoteYet.get('success'), 'valid file with no quote yet');
         Map<String, Object> bad = (Map<String, Object>) JSON.deserializeUntyped(
             RLM_SetUpQuoteInvocable.validatePortableCsvImport('[{"productIdentifier":"PORT-5"}]', q.Id, null, null));
-        System.assertEquals(false, bad.get('success'), 'legacy file is refused');
+        System.assertEquals(true, bad.get('success'), 'a legacy file whose products all have entries is accepted');
+        System.assertEquals(1, bad.get('lineItemCount'), 'and its row is counted');
+        Map<String, Object> unpriced = (Map<String, Object>) JSON.deserializeUntyped(
+            RLM_SetUpQuoteInvocable.validatePortableCsvImport('[{"productIdentifier":"PORT-5"},{"productIdentifier":"GONE-1"}]', q.Id, null, null));
+        System.assertEquals(false, unpriced.get('success'), 'a legacy file with an unpriceable row is refused');
+        System.assert(String.valueOf(unpriced.get('errorMessage')).contains('GONE-1 has no active'), 'the refusal names the product: ' + unpriced.get('errorMessage'));
+        System.assert(String.valueOf(unpriced.get('errorMessage')).contains('Remove its row'), 'one row reads in the singular: ' + unpriced.get('errorMessage'));
+        Map<String, Object> unpricedTwo = (Map<String, Object>) JSON.deserializeUntyped(
+            RLM_SetUpQuoteInvocable.validatePortableCsvImport('[{"productIdentifier":"GONE-1"},{"productIdentifier":"GONE-2"},{"productIdentifier":"GONE-1"}]', q.Id, null, null));
+        System.assertEquals(false, unpricedTwo.get('success'), 'a legacy file with two unpriceable products is refused');
+        System.assert(String.valueOf(unpricedTwo.get('errorMessage')).contains('GONE-1, GONE-2 have no active'), 'each product is named once: ' + unpricedTwo.get('errorMessage'));
+        System.assert(String.valueOf(unpricedTwo.get('errorMessage')).contains('Remove their rows'), 'several read in the plural: ' + unpricedTwo.get('errorMessage'));
         Map<String, Object> badQuote = (Map<String, Object>) JSON.deserializeUntyped(
             RLM_SetUpQuoteInvocable.validatePortableCsvImport(ok, 'bad-id', null, null));
         System.assertEquals(false, badQuote.get('success'), 'malformed quote id is refused');
@@ -1783,8 +1794,8 @@ private class RLM_SetUpQuoteInvocableTest {
         RLM_SetUpQuoteInvocable.Input unknown = makeModifyInput(q.Id, '{"parents":[]}');
         unknown.csvImportLineItemsJson = csv;
         RLM_SetUpQuoteInvocable.Output o = runOne(unknown);
-        System.assertEquals(false, o.success, 'a file that resolves to nothing is refused');
-        System.assert(o.errorMessage.contains('No quote line items were resolved from CSV for ungrouped import'), o.errorMessage);
+        System.assertEquals(false, o.success, 'a file naming a product with no price book entry is refused');
+        System.assert(o.errorMessage.contains('NO-SUCH-PRODUCT') && o.errorMessage.contains('no active product or price book entry'), o.errorMessage);
         System.assertEquals(0, [SELECT COUNT() FROM QuoteLineItem WHERE QuoteId = :q.Id], 'no line was written');
     }
 
@@ -1822,12 +1833,11 @@ private class RLM_SetUpQuoteInvocableTest {
 
         RLM_SetUpQuoteInvocable.Input none = makeCreateInput('Csv Create Unresolved', '{"parents":[{"name":"G","path":"0"}]}');
         none.csvImportLineItemsJson = '[{"path":"0","productIdentifier":"NO-SUCH-PRODUCT","quantity":"3"}]';
+        Integer quotesBefore = countQuotes();
         RLM_SetUpQuoteInvocable.Output o = runOne(none);
-        assertOutcomeContract(o, 'create with an unresolvable file');
-        if (o.success) {
-            System.assert(o.warningMessage != null && o.warningMessage.contains('No quote line items were added'),
-                'a file that added nothing is flagged: ' + o.warningMessage);
-        }
+        System.assertEquals(false, o.success, 'a file naming an unpriceable product is refused');
+        System.assert(o.errorMessage.contains('NO-SUCH-PRODUCT'), o.errorMessage);
+        System.assertEquals(quotesBefore, countQuotes(), 'no quote was created');
     }
 
     // ---- repeat buy ----
@@ -1844,7 +1854,6 @@ private class RLM_SetUpQuoteInvocableTest {
             new Map<String, Object>{ 'productIdentifier' => 'QB-SRV-IMP', 'targetPath' => ' ', 'quantity' => 1 },
             new Map<String, Object>{ 'productIdentifier' => 'QB-SRV-IMP', 'sourcePath' => '0', 'quantity' => 'many' },
             new Map<String, Object>{ 'productIdentifier' => 'QB-SRV-IMP', 'targetPath' => '0', 'quantity' => -2 },
-            new Map<String, Object>{ 'productIdentifier' => 'NO-SUCH-PRODUCT', 'targetPath' => '0', 'quantity' => 1 },
             new Map<String, Object>{ 'productIdentifier' => 'QB-SRV-IMP, extra', 'targetPath' => '0', 'quantity' => 2 },
             new Map<String, Object>{ 'productIdentifier' => 'TEST-SUB', 'sourcePath' => '1', 'targetPath' => '0', 'quantity' => 1, 'duplicateToTarget' => true },
             new Map<String, Object>{ 'productIdentifier' => 'TEST-SUB', 'targetPath' => '9', 'quantity' => 1 }
@@ -1856,6 +1865,73 @@ private class RLM_SetUpQuoteInvocableTest {
             System.assert(o.errorMessage.startsWith('Quote creation failed: '), o.errorMessage);
             System.assertEquals(1, [SELECT COUNT() FROM QuoteLineGroup WHERE QuoteId = :q.Id AND Id = :alpha.Id], 'the existing group is intact');
         }
+    }
+
+    @IsTest
+    static void testRepeatBuyAssignments_AProductWithNoEntryRefusesTheRunBeforeAnyEdit() {
+        insertDemoCatalog();
+        Quote q = insertTestQuote('Repeat Buy Unpriced');
+        QuoteLineGroup alpha = insertGroup(q.Id, 'Alpha', null, 1);
+        RLM_SetUpQuoteInvocable.Input in0 = makeModifyInput(q.Id, '{"parents":[{"name":"Alpha","path":"0"}]}');
+        in0.groupsToDeleteJson = JSON.serialize(new List<Id>{ alpha.Id });
+        in0.repeatBuyAssignmentsJson = JSON.serialize(new List<Object>{
+            new Map<String, Object>{ 'productIdentifier' => 'QB-SRV-IMP', 'targetPath' => '0', 'quantity' => 1 },
+            new Map<String, Object>{ 'productIdentifier' => 'NO-SUCH-PRODUCT', 'targetPath' => '0', 'quantity' => 1 },
+            new Map<String, Object>{ 'removed' => true, 'productIdentifier' => 'ALSO-GONE', 'targetPath' => '0', 'quantity' => 1 }
+        });
+        RLM_SetUpQuoteInvocable.Output o = runOne(in0);
+        System.assertEquals(false, o.success, 'a line that cannot be priced refuses the run');
+        System.assert(o.errorMessage.contains('NO-SUCH-PRODUCT') && o.errorMessage.contains('nothing was saved'), o.errorMessage);
+        System.assert(!o.errorMessage.contains('ALSO-GONE'), 'a line the user removed is not named: ' + o.errorMessage);
+        System.assertEquals(1, [SELECT COUNT() FROM QuoteLineGroup WHERE Id = :alpha.Id], 'the group to delete is still there');
+    }
+
+    @IsTest
+    static void testIdentifiersWithoutEntry_OrdersAndDeduplicatesAndNamesWithCount() {
+        insertPortableProduct('HAS-1');
+        List<String> missing = RLM_SetUpQuoteInvocable.identifiersWithoutEntry(
+            new List<String>{ 'B-GONE', ' ', 'HAS-1', 'HAS-1, extra', 'A-GONE', 'B-GONE ', null }, Test.getStandardPricebookId());
+        System.assertEquals(new List<String>{ 'B-GONE', 'A-GONE' }, missing, 'first-seen order, once each, blanks and priced names left out');
+        List<String> many = new List<String>{ 'a', 'b', 'c', 'd', 'e', 'f', 'g' };
+        System.assertEquals('a, b, c, d, e and 2 more', RLM_SetUpQuoteInvocable.namesWithCount(many), 'the first five and a count');
+        System.assertEquals('a, b', RLM_SetUpQuoteInvocable.namesWithCount(new List<String>{ 'a', 'b' }), 'a short list is named in full');
+    }
+
+    @IsTest
+    static void testGetRepeatBuyLines_FlagsALineWhoseProductHasNoEntry() {
+        Map<String, PricebookEntry> catalog = insertDemoCatalog();
+        Quote q = insertTestQuote('Repeat Unpriced Source');
+        insertLine(q.Id, null, catalog.get('QB-SRV-IMP'), 1);
+        insertLine(q.Id, null, catalog.get('QB-SRV-ISE'), 1);
+        Product2 retired = new Product2(Id = catalog.get('QB-SRV-ISE').Product2Id);
+        List<PricebookEntry> entries = [SELECT Id FROM PricebookEntry WHERE Product2Id = :retired.Id AND Pricebook2Id = :Test.getStandardPricebookId()];
+        for (PricebookEntry pbe : entries) pbe.IsActive = false;
+        update entries;
+        List<Object> payload = (List<Object>) JSON.deserializeUntyped(
+            RLM_SetUpQuoteInvocable.getRepeatBuyLines(JSON.serialize(new List<Object>{ String.valueOf(q.Id) })));
+        Map<String, Boolean> pricedByCode = new Map<String, Boolean>();
+        for (Object l : (List<Object>) ((Map<String, Object>) payload[0]).get('lines')) {
+            Map<String, Object> line = (Map<String, Object>) l;
+            pricedByCode.put((String) line.get('productCode'), (Boolean) line.get('canBePriced'));
+        }
+        System.assertEquals(true, pricedByCode.get('QB-SRV-IMP'), 'a product with an active entry can be priced');
+        System.assertEquals(false, pricedByCode.get('QB-SRV-ISE'), 'a product with no active entry cannot');
+    }
+
+    @IsTest
+    static void testExecute_DeletingGroupsWhileARunIsActiveIsRefusedAndDeletesNothing() {
+        Quote q = insertTestQuote('Delete During Run');
+        QuoteLineGroup grp = insertGroup(q.Id, 'Keep me', null, 1);
+        insert as system new RLM_Setup_Quote_Run__c(
+            RLM_Quote_Id__c = String.valueOf(q.Id), RLM_Mode__c = 'CSV', RLM_Status__c = RLM_SetUpQuoteRunStore.WAITING,
+            RLM_Current_Batch__c = 1, RLM_Started_At__c = System.now()
+        );
+        RLM_SetUpQuoteInvocable.Input in0 = makeModifyInput(q.Id, '{"parents":[]}');
+        in0.groupsToDeleteJson = JSON.serialize(new List<Id>{ grp.Id });
+        RLM_SetUpQuoteInvocable.Output o = runOne(in0);
+        System.assertEquals(false, o.success, 'a delete under an active run is refused');
+        System.assert(o.errorMessage.contains(RLM_SetUpQuoteRunStore.ACTIVE_RUN_MESSAGE), o.errorMessage);
+        System.assertEquals(1, [SELECT COUNT() FROM QuoteLineGroup WHERE Id = :grp.Id], 'the group is still there');
     }
 
     @IsTest

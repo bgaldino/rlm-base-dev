@@ -97,6 +97,11 @@ const PORTABLE_HEADER =
 const portableCsv = (product) =>
   `${PORTABLE_HEADER}\nGroup A,,,,,,${product},OneTime,,,1`;
 
+const LEGACY_HEADER =
+  "Group 1,Group 2,Group 3,Group 4,Group 5,Bundle Product,Product,Quantity";
+const legacyCsv = (product) =>
+  `${LEGACY_HEADER}\nGroup A,,,,,,${product},1`;
+
 const flush = async () => {
   for (let i = 0; i < 10; i += 1) {
     // eslint-disable-next-line no-await-in-loop
@@ -2256,9 +2261,31 @@ describe("create from previous quotes: the tree on the Hierarchy step is the tre
     runSetUpQuoteFromLWC.mockClear();
     await wiz.submitRun();
     expect(runSetUpQuoteFromLWC).not.toHaveBeenCalled();
-    expect(wiz.result.success).toBe(false);
-    expect(wiz.result.errorMessage).toContain("W1");
-    expect(wiz.step).toBe(8);
+    // The seller fixes it on the Hierarchy step, so the message is shown there,
+    // not on a result page that offers nothing to change.
+    expect(wiz.step).toBe(3);
+    expect(wiz.hierarchyValidationError).toContain("W1");
+    expect(wiz.result).toBeNull();
+  });
+
+  test("the refusal names a few lines and a count of the rest", async () => {
+    const wiz = seeded([
+      {
+        quoteId: "q0",
+        quoteLabel: "Q0",
+        lines: ["L1", "L2", "L3", "L4", "L5", "L6", "L7"].map((c) =>
+          line(c, ["Group A"])
+        )
+      }
+    ]);
+    wiz.repeatBuyAssignments = wiz.repeatBuyAssignments.map((r) => ({
+      ...r,
+      targetPath: "7"
+    }));
+    await wiz.submitRun();
+    expect(wiz.hierarchyValidationError).toContain("L1, L2, L3, L4, L5");
+    expect(wiz.hierarchyValidationError).toContain("and 2 more");
+    expect(wiz.hierarchyValidationError).not.toContain("L6");
   });
 
   test("a merged group's lines are not refused: the run goes on", async () => {
@@ -2578,5 +2605,137 @@ describe("modifying a quote: the typed count for the quote on Product count per 
     await wiz.handleQuoteInfoNext();
     expect(wiz.ungroupedProductCount).toBe(0);
     expect(wiz.confirmUngroupedProductCount).toBe(0);
+  });
+});
+
+describe("create from previous quotes: lines that cannot be priced", () => {
+  const line = (productCode, canBePriced) => ({
+    productName: productCode,
+    productCode,
+    groupPath: ["Group A"],
+    historicalQuantity: 1,
+    canBePriced
+  });
+  const seeded = (lines) => {
+    const wiz = makeWizard({ createMode: "PREVIOUS_QUOTES", step: 4 });
+    wiz.seedHierarchyAndAssignmentsFromRepeatPayload([
+      { quoteId: "q0", quoteLabel: "Q0", lines }
+    ]);
+    return wiz;
+  };
+
+  test("a line the server says cannot be priced is named, and Next is held", () => {
+    const wiz = seeded([line("OK-1", true), line("GONE-1", false)]);
+    expect(wiz.repeatBuyUnpricedLines).toEqual(["GONE-1"]);
+    expect(wiz.repeatBuyUnpricedMessage).toContain("GONE-1");
+    expect(wiz.repeatBuyUnpricedMessage).not.toContain("OK-1");
+    expect(wiz.assignRepeatNextDisabled).toBe(true);
+  });
+
+  test("removing the line clears the message and releases Next", () => {
+    const wiz = seeded([line("OK-1", true), line("GONE-1", false)]);
+    wiz.repeatBuyAssignments = wiz.repeatBuyAssignments.map((r) => ({
+      ...r,
+      removed: r.productCode === "GONE-1"
+    }));
+    expect(wiz.repeatBuyUnpricedLines).toEqual([]);
+    expect(wiz.repeatBuyUnpricedMessage).toBe("");
+    expect(wiz.assignRepeatNextDisabled).toBe(false);
+  });
+
+  test("a payload with no flag (an older server) holds nothing back", () => {
+    const wiz = seeded([line("OK-1", undefined)]);
+    expect(wiz.repeatBuyUnpricedLines).toEqual([]);
+    expect(wiz.assignRepeatNextDisabled).toBe(false);
+  });
+
+  test("Next does not move on while such a line stays", () => {
+    const wiz = seeded([line("GONE-1", false)]);
+    wiz.handleAssignRepeatNext();
+    expect(wiz.step).toBe(4);
+    expect(wiz.repeatBuyUnpricedMessage).toContain("GONE-1");
+  });
+
+  test("the message names a few lines and a count of the rest", () => {
+    const wiz = seeded(
+      ["A", "B", "C", "D", "E", "F", "G"].map((c) => line(c, false))
+    );
+    expect(wiz.repeatBuyUnpricedMessage).toContain("A, B, C, D, E");
+    expect(wiz.repeatBuyUnpricedMessage).toContain("and 2 more");
+  });
+
+  test("the page shows the message and holds Next from these getters", () => {
+    const html = readFileSync(
+      join(__dirname, "..", "rlmSetUpQuoteWizard.html"),
+      "utf8"
+    );
+    expect(html).toContain("{repeatBuyUnpricedMessage}");
+    expect(html).toContain("disabled={assignRepeatNextDisabled}");
+  });
+});
+
+describe("create from previous quotes: the account or quotes change during a load", () => {
+  test("changing the account drops a load still in flight", async () => {
+    const wiz = makeWizard({ createMode: "PREVIOUS_QUOTES", step: 2 });
+    const pending = deferred();
+    getRepeatBuyLines.mockReturnValueOnce(pending.promise);
+    wiz.repeatBuySelectedQuoteIds = ["S1"];
+    const load = wiz.loadRepeatBuyLinesAndSeedHierarchy();
+    wiz.handleRepeatBuyAccountChange({ detail: { value: "" } });
+    expect(wiz.repeatBuyLinesLoading).toBe(false);
+    pending.resolve([
+      { quoteId: "S1", quoteLabel: "S1", lines: [{ productCode: "A1", groupPath: ["G"], historicalQuantity: 1 }] }
+    ]);
+    expect(await load).toBe(false);
+    expect(wiz.repeatBuyAssignments).toEqual([]);
+  });
+
+  test("changing the selected quotes drops a load still in flight", async () => {
+    const wiz = makeWizard({ createMode: "PREVIOUS_QUOTES", step: 2 });
+    const pending = deferred();
+    getRepeatBuyLines.mockReturnValueOnce(pending.promise);
+    wiz.repeatBuySelectedQuoteIds = ["S1"];
+    const load = wiz.loadRepeatBuyLinesAndSeedHierarchy();
+    wiz.handleRepeatBuyQuotesSelect({ detail: { value: ["S2"] } });
+    expect(wiz.repeatBuyLinesLoading).toBe(false);
+    pending.resolve([
+      { quoteId: "S1", quoteLabel: "S1", lines: [{ productCode: "A1", groupPath: ["G"], historicalQuantity: 1 }] }
+    ]);
+    expect(await load).toBe(false);
+    expect(wiz.repeatBuyAssignments).toEqual([]);
+    expect(wiz.repeatBuySelectedQuoteIds).toEqual(["S2"]);
+  });
+});
+
+describe("a CSV in the original 8-column format is checked when it is picked", () => {
+  const existingQuoteOnCsvRail = () =>
+    makeWizard({
+      isCreate: false,
+      quoteId: QUOTE_ID,
+      importMethod: "csv",
+      modifyHierarchyRail: "csv"
+    });
+
+  test("the file goes through the same check, and a refusal is shown", async () => {
+    const wiz = existingQuoteOnCsvRail();
+    validatePortableCsvImport.mockResolvedValueOnce({
+      success: false,
+      errorMessage: "The CSV cannot be imported: GONE-1 has no active product."
+    });
+    wiz.handleCsvFileChange(filePick(legacyCsv("GONE-1")));
+    await readers[readers.length - 1].fire();
+    expect(validatePortableCsvImport).toHaveBeenCalledTimes(1);
+    expect(wiz.csvFileError).toContain("GONE-1");
+    expect(wiz.csvImportData).toBeNull();
+  });
+
+  test("a file the check accepts is kept", async () => {
+    const wiz = existingQuoteOnCsvRail();
+    validatePortableCsvImport.mockResolvedValueOnce({ success: true });
+    wiz.handleCsvFileChange(filePick(legacyCsv("OK-1")));
+    await readers[readers.length - 1].fire();
+    expect(wiz.csvFileError).toBeFalsy();
+    expect(wiz.csvImportData.csvImportLineItemsJson).toContain("OK-1");
+    expect(wiz.csvImportData.formatVersion).toBe(1);
   });
 });

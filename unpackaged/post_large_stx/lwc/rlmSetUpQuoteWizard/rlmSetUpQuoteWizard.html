@@ -541,6 +541,9 @@
                     <div class="wizard-card">
                         <h3 class="wizard-card-title" data-step-heading tabindex="-1">{stepTitle}</h3>
                         <template if:true={repeatBuyAssignmentsVisible}>
+                            <template if:true={repeatBuyUnpricedMessage}>
+                                <div class="slds-text-color_error slds-m-bottom_small" role="alert">{repeatBuyUnpricedMessage}</div>
+                            </template>
                             <lightning-input
                                 type="search"
                                 label="Filter repeated lines (product / SKU / group)"
@@ -1192,7 +1195,7 @@
                     </template>
                     <template if:true={isStep4}>
                         <template if:true={isCreatePreviousMode}>
-                            <lightning-button label="Next" variant="brand" onclick={handleAssignRepeatNext} disabled={loading}></lightning-button>
+                            <lightning-button label="Next" variant="brand" onclick={handleAssignRepeatNext} disabled={assignRepeatNextDisabled}></lightning-button>
                         </template>
                         <template if:false={isCreatePreviousMode}>
                             <lightning-button label="Next" variant="brand" onclick={handleProductCountsNext} disabled={loading}></lightning-button>
