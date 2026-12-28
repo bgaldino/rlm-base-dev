@@ -80,6 +80,7 @@ class ContextApplier:
         create a second definition, or report that there is none.
         """
         resp = self.t.request("GET", f"{ep.DEFINITION_COLLECTION}?includeInactive=true")
+        list_refused = _client.is_refusal(resp)
         for item in _client.normalize_definition_list(resp):
             if _client.definition_developer_name(item) == developer_name:
                 return item.get("contextDefinitionId") or item.get("id")
@@ -94,6 +95,8 @@ class ContextApplier:
             raise
         if isinstance(direct, dict) and direct.get("isSuccess") is not False:
             return direct.get("contextDefinitionId")
+        if list_refused:
+            raise _client.ContextClientError(f"The org did not list its context definitions: {resp}")
         return None
 
     def create_definition(self, plan: Dict[str, Any]) -> Optional[str]:
@@ -592,11 +595,11 @@ class ContextApplier:
                 "PATCH", ep.DEFINITION_ITEM.format(context_definition_id=context_id),
                 {"isActive": "true" if is_active else "false"},
             )
-            if isinstance(answer, dict) and answer.get("isSuccess") is False:
+            if _client.is_refusal(answer):
                 raise _client.ContextClientError(f"the org refused to set isActive of {context_id}: {answer}",
                                                  error_codes=["REFUSED"])
         except _client.ContextClientError as exc:
-            if new and exc.error_codes:
+            if new and exc.error_codes and not exc.has_error_code("UNKNOWN_EXCEPTION"):  # that one is an HTTP 500
                 self._left_inactive.remove(context_id)  # refused: it is as it was
             if not is_active and exc.has_error_code("RECORD_UPDATE_FAILED"):
                 raise _client.ContextClientError(
@@ -626,7 +629,8 @@ class ContextApplier:
                     continue
             except (_client.ContextClientError, KeyboardInterrupt) as exc:
                 self.log(f"Activating it again failed: {str(exc) or type(exc).__name__}")
-            self.log(f"This run deactivated {context_id} and did not activate it again; check whether it is active.")
+            self.log(f"This run deactivated {context_id} and did not activate it again; check whether it is active: "
+                     f"{_client.active_query(context_id)}")
 
     def _is_active(self, detail: Dict[str, Any]) -> bool:
         # ``isActive`` comes back from the API as a real bool OR the strings
@@ -1073,7 +1077,8 @@ def _refuse_unsafe_rows(mappings: List[Any], detail: Optional[Dict[str, Any]]) -
     ``detail`` is the definition read with its stored bindings. The node mapping, row and
     attribute ids that the payload gives must be ones that the read has, in the same form:
     there is no matching of other forms, because a row that is not recognised would be sent
-    without a check. The row and attribute id of one row must also belong together, and the
+    without a check. A row for an attribute that is mapped must give the id of its row, or the platform may
+    add a second one. The row and attribute id of one row must also belong together, and the
     attribute to the node of the node mapping. An existing node mapping may stand in the payload once:
     each entry is filled up from this same read, so a second one would undo the first.
     """
@@ -1134,6 +1139,8 @@ def _refuse_unsafe_rows(mappings: List[Any], detail: Optional[Dict[str, Any]]) -
                     f"The plan sends ContextAttribute {attribute_id} on ContextNodeMapping {nm_id} ({label}), but it "
                     f"is an attribute of node {node_of_attribute[attribute_id]}. None of these mapping updates was sent.")
             current = by_row.get(row_id) or by_attribute.get(attribute_id)
+            if current and not row_id:
+                raise _client.ContextClientError(_no_row_id_text(current, nm_id, label))
             sent_attribute = attribute_id or current.get("contextAttributeId")
             if sent_attribute in attributes_seen:
                 raise _client.ContextClientError(
@@ -1154,6 +1161,21 @@ def _refuse_unsafe_rows(mappings: List[Any], detail: Optional[Dict[str, Any]]) -
                     f"The hydrationDetails that the plan sends for ContextAttribute {sent_attribute} on "
                     f"ContextNodeMapping {nm_id} ({label}) must be an object that holds lists, such as "
                     f"{{\"contextAttrHydrationDetails\": [...]}}; it is {details}. None of these mapping updates was sent.")
+
+
+def _no_row_id_text(current: Dict[str, Any], nm_id: str, label: str) -> str:
+    """Why a plan's own row for a mapped attribute is refused when it leaves out the row's id, and what to do."""
+    hops = current.get("contextAttrHydrationDetailList")
+    bound = (f", bound to {describe_hydration(hops)}" if hops
+             else ", bound to another context" if _binding_of(current) else "")
+    todo = ("The row is inherited from the standard definition: leave yours out."
+            if _is_inherited_row(current) else
+            "Write the binding as a rule in mappingRules, which finds the row itself, or, in a plan for this org only, "
+            "give the row's id.")
+    return (f"The plan sends {current.get('contextAttributeName')} on ContextNodeMapping {nm_id} ({label}) without a "
+            f"contextAttributeMappingId, but the attribute already has row "
+            f"{current.get('contextAttributeMappingId')}{bound}, and the platform may add a second one. None of these "
+            f"mapping updates was sent. {todo}")
 
 
 def _binding_of(row: Dict[str, Any]) -> Optional[Dict[str, Any]]:
@@ -1257,7 +1279,9 @@ def not_stored(detail: Dict[str, Any], plan: Dict[str, Any], soql, translate_pla
     # translate_mapping_rules skips these on purpose.
     rules = [r for r in rules if r.get("contextAttribute") != "TransactionType"
              or (r.get("mappingType") or "").upper() == "CONTEXT"]
-    result = verify_plan(detail, {**plan, "mappingRules": rules}, soql)
+    if not _payload._version0(detail):
+        return ["the whole plan, because the read returned no version of the definition"]
+    result = verify_plan(detail, {**plan, "mappingRules": rules, "contextMappingUpdates": None}, soql)
     asked = {(r.get("mappingName"), r.get("contextNode"), r.get("contextAttribute")): r for r in rules}
     attributes = _payload.collect_context_indexes(detail)[1]
     no_source = {
@@ -1282,15 +1306,20 @@ def not_stored(detail: Dict[str, Any], plan: Dict[str, Any], soql, translate_pla
         + sorted(no_source)
         + [f"the mapping of {node}.{attribute} in {mapping}" for mapping, node, attribute in result["missing_rules"]]
         + [f"the binding of {key[1]}.{key[2]} in {key[0]}, which is mapped but bound to nothing "
-           f"(the plan asks for {source(asked[key])})" for key in result["unbound"]]
+           f"(the plan asks for {source(asked[key])}"
+           + ("; an apply leaves this row alone, so delete it first with delete_context.py --delete-artifact attr-mapping"
+              if (asked[key].get("mappingType") or "").upper() == "CONTEXT" else "") + ")" for key in result["unbound"]]
+        + [f"the second hop of {key[1]}.{key[2]} in {key[0]} (the plan asks for {source(asked[key])})"
+           for key in result["half_bound"]]
         + [f"the MappedContextDefinition of {label}" for label in result["mapped_definition_gaps"]
            if not label.endswith(")")]
     )
 
 
 def not_stored_text(context_id: str, missing: List[str]) -> str:
-    return (f"The plan was sent, but context definition {context_id} does not hold all of it. Missing: "
-            + "; ".join(missing) + ". Correct the plan or the org, then apply it again.")
+    return (f"After this run, context definition {context_id} does not hold all that the plan names. Missing: "
+            + "; ".join(missing) + ". Deploy what the org lacks, such as the field, or correct the plan or take that "
+            "entry out of it, then apply it again.")
 
 
 def _connect_rules(
@@ -1489,9 +1518,6 @@ def _merge_existing_attribute_mappings(
     binding that the GET hides (:data:`_stored.NOT_SHOWN`) stays out, named to ``warn``,
     and one that is bound to nothing stays out too: a row sent without hydration loses
     whatever it is bound to.
-    A row of the plan that leaves out the id of a row the attribute already has is sent, and
-    named to ``warn``: 264 refuses it or adds a second row, depending on what it carries and
-    on whether the GET shows the stored binding.
     To keep the PATCH non-destructive we merge sibling rows from
     the current ``detail`` snapshot back onto the payload — matching on
     ``contextAttributeMappingId`` first, then on
@@ -1501,8 +1527,8 @@ def _merge_existing_attribute_mappings(
     ``node_map`` is expected in the outgoing (post-``normalize_attribute_mappings``)
     shape — ``{attributeMappings: {contextAttributeMappings: [ ... ]}}``. New
     (POST) node mappings — no ``contextNodeMappingId`` — are returned unchanged.
-    Every other one is in the index, and none of its rows would clear a binding:
-    :func:`_refuse_unsafe_rows` ran first.
+    Every other one is in the index, and none of its rows would clear a binding or leaves out
+    the id of a row that the attribute has: :func:`_refuse_unsafe_rows` ran first.
     """
     nm_id = node_map.get("contextNodeMappingId")
     if not nm_id:
@@ -1516,18 +1542,6 @@ def _merge_existing_attribute_mappings(
             (warn or logger or (lambda message: None))(
                 f"Replacing the binding of {current.get('contextAttributeName')} on ContextNodeMapping {nm_id}, "
                 f"as the plan says: it was bound to {not_shown_text(current[NOT_SHOWN])}.")
-    without_row_id = dict.fromkeys(
-        a.get("contextAttributeId") for a in inner if not a.get("contextAttributeMappingId"))
-    for attribute_id in without_row_id:
-        rows = [s for s in existing if s.get("contextAttributeId") == attribute_id]
-        named = "; ".join(
-            f"{s.get('contextAttributeMappingId')}"
-            + (f", bound to {not_shown_text(s[NOT_SHOWN])}" if s.get(NOT_SHOWN) else "") for s in rows)
-        if rows:
-            (warn or logger or (lambda message: None))(
-                f"The plan sends {rows[0].get('contextAttributeName')} on ContextNodeMapping {nm_id} without a "
-                f"contextAttributeMappingId, but it already has row {named}. Give that id in the plan, "
-                f"or the platform may add a second row for the attribute.")
     outgoing_ids = {a.get("contextAttributeMappingId")
                     for a in inner if a.get("contextAttributeMappingId")}
     outgoing_keys = {
@@ -1562,10 +1576,9 @@ def _merge_existing_attribute_mappings(
             skipped_inherited += 1
             continue
         if sibling.get(NOT_SHOWN):
-            if sibling.get("contextAttributeId") not in without_row_id:  # those are named above
-                (warn or logger or (lambda message: None))(
-                    f"Leaving {sibling.get('contextAttributeName')} on ContextNodeMapping {nm_id} as it is: "
-                    f"it is bound to {not_shown_text(sibling[NOT_SHOWN])}.")
+            (warn or logger or (lambda message: None))(
+                f"Leaving {sibling.get('contextAttributeName')} on ContextNodeMapping {nm_id} as it is: "
+                f"it is bound to {not_shown_text(sibling[NOT_SHOWN])}.")
             continue
         # Project to fields the PATCH endpoint accepts. The GET shape carries
         # response-only fields (``baseReference``, ``dataType``, ``sourceObject``,

@@ -329,6 +329,14 @@ class CreateFlowTest:
         self.assertEqual([(n, [r[0] for r in rows]) for n, _, _, rows in nodes],
                          [("Line", ["Quantity"]), ("Quote", ["Account", "Total"])])
 
+    def test_the_same_plan_again_adds_nothing(self):
+        for again in (NEW, MORE):
+            org = self.created()
+            content = org.content()
+            log, error = self.apply(org, again)
+            self.assertIsNone(error, log)
+            self.assertEqual(org.content(), content)
+
     def test_each_write_refused_in_turn_fails_and_the_same_plan_finishes_it(self):
         whole = self.created()
         for index, (method, path) in enumerate(whole.writes):
@@ -414,6 +422,7 @@ class InactiveTest:
         log, error = self.apply(org, MORE)
         self.assertIsNotNone(error)
         self.assertEqual(log.count(self.NOTE), 1)
+        self.assertIn("SELECT IsActive FROM ContextDefinitionVersion WHERE ContextDefinitionId = '11OCTX'", log)
         self.assertFalse(org.active)
 
     def test_a_write_that_fails_or_is_stopped_after_it(self):
@@ -452,6 +461,30 @@ class InactiveTest:
 
 
 class LeftInactiveTest(unittest.TestCase):
+    def test_which_answers_leave_the_state_open(self):
+        for codes, named in ((["RECORD_UPDATE_FAILED"], 0), (["UNKNOWN_EXCEPTION"], 1), ([], 1)):
+            said = []
+            transport = mock.Mock(dry_run=False)
+            transport.request.side_effect = _client.ContextClientError("no", error_codes=codes)
+            applier = ContextApplier(transport, logger=said.append)
+            with self.subTest(codes=codes), self.assertRaises(_client.ContextClientError):
+                applier._set_active(ID, False)
+            applier.after_failure()
+            self.assertEqual(len(said), named, said)
+
+    def test_an_activation_refused_in_any_200_body_raises(self):
+        for answer in ({"isSuccess": False}, {"success": False}, ERROR):
+            transport = mock.Mock(dry_run=False)
+            transport.request.return_value = answer
+            with self.subTest(answer=answer), self.assertRaises(_client.ContextClientError):
+                ContextApplier(transport, logger=str)._set_active(ID, True)
+
+    def test_a_refused_list_is_not_read_as_no_such_definition(self):
+        transport = mock.Mock(dry_run=False)
+        transport.request.side_effect = [ERROR, {"isSuccess": False}]
+        with self.assertRaisesRegex(_client.ContextClientError, "did not list"):
+            ContextApplier(transport, logger=str).resolve_definition_id("Ctx")
+
     def test_a_preview_that_fails_wrote_nothing(self):
         said = []
         transport = mock.Mock(dry_run=True)

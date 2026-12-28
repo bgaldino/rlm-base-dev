@@ -441,10 +441,12 @@ binding using exactly this table — `->` hydrate, `<-` persist, `<->` both.
   `mappedField` returns zero rows. This is what `trace_context.py` and `_model.py`
   read.
 - **Hydration silently no-ops when the mapped SObject field is absent** — the
-  big gotcha. Writing a `ContextAttrHydrationDetail` — via either the inline
-  Connect node-mapping PATCH **or** a direct `ContextAttrHydrationDetail`
-  SObject-REST POST — returns `success:true` with an id **but persists nothing**
-  when the target `sObjectField` does not exist on the org. The GET then reports
+  big gotcha. Writing the binding with the inline Connect node-mapping PATCH
+  returns success **but persists nothing** when the target `sObjectField` does
+  not exist on the org. A direct `ContextAttrHydrationDetail` SObject-REST POST,
+  the way a traversal's second hop is written, was recorded as doing the same on
+  v67.0; on 264 it is refused (`UNKNOWN_EXCEPTION`, "Cannot access field … of
+  entity …") [Measured: 2026-12-28, 264, scratch]. After the PATCH the GET reports
   `hasHydrationDetail:false` even though the write "succeeded", and this happens
   identically whether the write came from the standalone scripts or the CCI task
   (it is a platform behavior, not a mapping-code bug). **Lesson:** a "hydration

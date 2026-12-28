@@ -154,8 +154,10 @@ class NodeMappingSiblingMergeTest(unittest.TestCase):
     def test_reemitted_row_is_not_duplicated(self):
         detail = _detail([_bound(_row("11cAPR", "11eAttr3", "RLM_Approval__c"), "Approval__c")])
         payload = _payload("11eAttr3", "RLM_Approval__c")
-        payload["contextMappings"][0]["contextNodeMappings"][0]["attributeMappings"][0]["hydrationDetails"] = {
+        row = payload["contextMappings"][0]["contextNodeMappings"][0]["attributeMappings"][0]
+        row["hydrationDetails"] = {
             "contextAttrHydrationDetails": [{"sObjectDomain": "QuoteLineItem", "queryAttribute": "Approval__c"}]}
+        row["contextAttributeMappingId"] = "11cAPR"
         self._apply(payload, detail)
         self.assertEqual(len(self._sent_rows()), 1)
 
@@ -399,6 +401,7 @@ class FlowSnapshotTest(unittest.TestCase):
     def setUp(self):
         self.task = ManageContextDefinition.__new__(ManageContextDefinition)
         self.task.logger = logging.getLogger("test")
+        self.task._check_stored = lambda *a: None  # the snapshots below are only a version number
 
     def _snapshot_given_to_later_updates(self, run):
         # The merge re-sends siblings from the snapshot it is given. One taken

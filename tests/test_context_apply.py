@@ -367,7 +367,7 @@ class HopReplacingTransport(RecordingTransport):
         node = version["contextMappings"][0]["contextNodeMappings"][0]
         node.update(contextNodeId="11o1", sObjectName="Quote")
         node["attributeMappings"].append(
-            {"contextAttributeName": "Plain__c", "contextAttributeId": "11n2"})
+            {"contextAttributeName": "Plain__c", "contextAttributeId": "11n2", "contextAttributeMappingId": "camPlain"})
         self.hop = node["attributeMappings"][0]["contextAttrHydrationDetailList"][0]
 
     def request(self, method, path, body=None, *, dry_run=None):
@@ -635,6 +635,7 @@ def _payload_touching_one_attr():
                         "mappedContextNodeId": "11mcST",
                         "attributeMappings": [
                             {"contextAttributeId": "11n1",
+                             "contextAttributeMappingId": "11a1",
                              "contextInputAttributeName": "RampMode__c",
                              "hydrationDetails": {
                                  "contextAttrHydrationDetails": [
@@ -792,9 +793,8 @@ def test_apply_mapping_updates_skips_inherited_siblings():
           "Quantity" in names)
 
 
-def test_apply_mapping_updates_deduplicates_by_name_when_id_absent():
-    # The caller re-emits the same attribute WITHOUT its
-    # contextAttributeMappingId; merge must dedupe on (attrId, name).
+def test_apply_mapping_updates_does_not_send_a_row_twice():
+    # The caller re-emits the row; the merge must not add it again as a sibling.
     payload = _payload_touching_one_attr()
     t = RecordingTransport()
     _applier(t)._apply_mapping_updates("11O1", payload, detail=_detail_with_siblings())
@@ -802,8 +802,15 @@ def test_apply_mapping_updates_deduplicates_by_name_when_id_absent():
     inner = patch[2]["contextNodeMappings"][0]["attributeMappings"]["contextAttributeMappings"]
     names = [a.get("contextAttributeName") or a.get("contextInputAttributeName")
              for a in inner]
-    check("re-emitted attr not duplicated (dedup on attrId+name)",
-          names.count("RampMode__c") == 1)
+    check("re-emitted attr not duplicated", names.count("RampMode__c") == 1)
+    row = payload["contextMappings"][0]["contextNodeMappings"][0]["attributeMappings"][0]
+    del row["contextAttributeMappingId"]
+    t, error = RecordingTransport(), ""
+    try:
+        _applier(t)._apply_mapping_updates("11O1", payload, detail=_detail_with_siblings())
+    except _client.ContextClientError as exc:
+        error = str(exc)
+    check("without its row id it is refused, and nothing is sent", "11a1" in error and not t.requests, error)
 
 
 def test_apply_mapping_updates_without_detail_is_refused():
@@ -866,7 +873,7 @@ def test_apply_mapping_updates_patch_shape_violation_raises_before_wire():
                         "contextNodeName": "SalesTransaction",
                         "contextNodeMappingId": "11b1",
                         "attributeMappings": [
-                            {"contextAttributeId": "11n1",
+                            {"contextAttributeId": "11n1", "contextAttributeMappingId": "11a1",
                              "contextInputAttributeName": "RampMode__c"},
                         ],
                     }

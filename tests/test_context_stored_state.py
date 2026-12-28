@@ -504,18 +504,14 @@ class HiddenSiblingTest:
                 self.assertEqual("Replacing the binding of Product" in log, said)
                 self.assertEqual(said, len(platform.binding("11bItem", "Product")) == 1)
 
-    def test_a_row_that_gives_only_one_of_its_ids_names_the_hidden_binding_too(self):
-        # Without the row id it is not a replacement: 264 refuses it, or adds a second row.
-        for left_out, said in (("contextAttributeMappingId", "already has row .*bound to"),
-                               ("contextAttributeId", "Replacing the binding of Covered")):
-            with self.subTest(left_out=left_out):
-                log = self.own_row(FakePlatform(hidden={"Covered_Asset__c"}), **{left_out: None},
-                                   hydrationDetails={"contextAttrHydrationDetails": [
-                                       {"sObjectDomain": "QuoteLineItem", "queryAttribute": "Other__c"}]})
-                self.assertRegex(log, f"{said}.*QuoteLineItem.Covered_Asset__c")
-                self.assertEqual("Replacing" in log, left_out == "contextAttributeId")
+    def test_a_row_that_gives_only_its_row_id_names_the_hidden_binding_it_replaces(self):
+        log = self.own_row(FakePlatform(hidden={"Covered_Asset__c"}), contextAttributeId=None,
+                           hydrationDetails={"contextAttrHydrationDetails": [
+                               {"sObjectDomain": "QuoteLineItem", "queryAttribute": "Other__c"}]})
+        self.assertRegex(log, "Replacing the binding of Covered.*QuoteLineItem.Covered_Asset__c")
 
-    def test_a_row_without_its_row_id_is_sent_with_a_warning_about_a_second_row(self):
+    def test_a_row_for_a_mapped_attribute_without_its_row_id_is_refused(self):
+        # The platform refuses it, or adds a second row for the attribute (measured on 264).
         same = {"contextAttributeMappingId": None, "hydrationDetails": {"contextAttrHydrationDetails": [
             {"sObjectDomain": "QuoteLineItem", "queryAttribute": "Covered_Asset__c"}]}}
         for attribute, more in (("Covered", same), ("Covered", {**same, "contextInputAttributeName": None}),
@@ -523,19 +519,46 @@ class HiddenSiblingTest:
             platform = FakePlatform(hidden={"Covered_Asset__c"})
             row_id = next(i for i, r in platform.node_mappings["11bItem"]["rows"].items() if r["attribute"] == attribute)
             with self.subTest(attribute=attribute, more=more):
-                log = self.own_row(platform, attribute, **more)
-                self.assertRegex(log, f"{attribute} on ContextNodeMapping 11bItem.*{row_id}.*second row")
-                self.assertNotIn(f"Leaving {attribute} ", log)  # it is sent, not left out
-                self.assertEqual(len(platform.writes), 1)
+                with self.assertRaisesRegex(
+                        FAILURES, rf"{attribute} on ContextNodeMapping 11bItem \(QuoteMap/Item\).*{row_id}.*mappingRules"):
+                    self.own_row(platform, attribute, **more)
+                self.assertEqual(platform.writes, [])
 
-    def test_a_row_that_cannot_become_a_second_one_is_not_warned_about(self):
+    def test_for_an_inherited_row_it_says_to_leave_the_row_out(self):
+        platform = FakePlatform()
+        read = platform.detail
+
+        def detail():
+            answer = read()
+            for row in answer["contextDefinitionVersionList"][0]["contextMappings"][0]["contextNodeMappings"][0][
+                    "attributeMappings"]:
+                row["baseReference"] = "/Base__stdctx/mapping/QuoteMap"
+            return answer
+
+        platform.detail = detail
+        with self.assertRaisesRegex(FAILURES, "Total .*inherited from the standard definition: leave yours out"):
+            self.own_row(platform, "Total", contextAttributeMappingId=None)
+        self.assertEqual(platform.writes, [])
+
+    def test_a_rule_for_the_same_attribute_finds_the_row_itself(self):
+        # So two plans, or one plan twice, can name one attribute; the last binding stays.
+        platform = FakePlatform(hidden={"Covered_Asset__c"})
+        rows = len(platform.node_mappings["11bItem"]["rows"])
+        for field in ("Other__c", "Other__c", "Third__c"):
+            self.apply(platform, plan(field_rule("Covered", field)))
+            self.assertEqual(platform.binding("11bItem", "Covered"), [("QuoteLineItem", field)])
+        self.assertEqual(len(platform.node_mappings["11bItem"]["rows"]), rows)
+
+    def test_a_row_with_its_id_or_for_an_unmapped_attribute_is_sent(self):
         binding = {"hydrationDetails": {"contextAttrHydrationDetails": [
             {"sObjectDomain": "QuoteLineItem", "queryAttribute": "Other__c"}]}}
         first = {"contextAttributeMappingId": None, "contextAttributeId": "11nStatus",
                  "contextInputAttributeName": "Status"}
         for more in ({}, first):  # both ids of the stored row; an attribute that has no row yet
             with self.subTest(more=more):
-                self.assertNotIn("second row", self.own_row(FakePlatform(), **binding, **more))
+                platform = FakePlatform()
+                self.own_row(platform, **binding, **more)
+                self.assertEqual(len(platform.writes), 1)
 
     def test_an_attribute_of_a_child_node_can_be_mapped_for_the_first_time(self):
         platform = FakePlatform()
@@ -723,7 +746,7 @@ class VerifyTest:
                  "tag Item.Mistyped:T")):
             platform = FakePlatform()
             with self.subTest(named=named):
-                with self.assertRaisesRegex(FAILURES, f"does not hold all of it. Missing: .*{named}"):
+                with self.assertRaisesRegex(FAILURES, f"does not hold all that the plan names. Missing: .*{named}"):
                     self.apply(platform, {**plan(good), **more})
                 self.assertEqual(platform.binding("11bItem", "Status"), [("QuoteLineItem", "Status__c")])
 
@@ -756,6 +779,35 @@ class VerifyTest:
         with mock.patch.dict(NODES, {"11oItem": ("Item", attributes)}):
             self.apply(platform, plan(field_rule("TransactionType", "Type"), field_rule("Status", "Status__c")))
         self.assertEqual(platform.binding("11bItem", "Status"), [("QuoteLineItem", "Status__c")])
+
+    def test_a_traversal_that_holds_only_its_first_hop_fails_the_run(self):
+        platform = FakePlatform()
+        write = platform.write
+
+        def drop(method, path, body):
+            answer = write(method, path, body)
+            row = platform.row("11bItem", "Status")
+            row["hops"] = row["hops"][:1]
+            return answer
+
+        platform.write = drop
+        rule = {**field_rule("Status", "Product2Id"), "childSObject": "Product2", "childSObjectField": "Family"}
+        with self.assertRaisesRegex(FAILURES, r"second hop of Item\.Status in QuoteMap .*Product2Id -> Product2\.Family"):
+            self.apply(platform, plan(rule))
+
+    def test_a_read_without_a_version_fails_the_run(self):
+        platform = FakePlatform()
+        platform.detail = lambda: {"isSuccess": True, "contextDefinitionId": CONTEXT_ID, "contextDefinitionVersionList": []}
+        with self.assertRaisesRegex(FAILURES, "no version of the definition"):
+            self.apply(platform, {"developerName": DEFINITION, "contextTagsByName": [{"nodeName": "Item", "name": "T"}]})
+
+    def test_the_name_in_a_raw_update_is_only_a_label(self):
+        platform = FakePlatform()
+        read = platform.detail
+        platform.detail = lambda: {**read(), "isActive": False}
+        platform.write = lambda method, path, body: {"isSuccess": True}
+        self.apply(platform, {"developerName": DEFINITION, "contextMappingUpdates": {"contextMappings": [
+            {"name": "Quote entities", "contextMappingId": "11jQuote", "isDefault": True}]}})
 
     def test_a_binding_on_either_of_two_node_mappings_answers_the_rule(self):
         platform = FakePlatform()

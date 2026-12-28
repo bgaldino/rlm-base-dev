@@ -40,7 +40,8 @@ from context_service._apply import (  # noqa: E402  (after the path bootstrap ab
     not_stored_text,
     verify_plan,
 )
-from context_service._client import LEFT_INACTIVE, ContextClientError, is_refusal, written_text  # noqa: E402
+from context_service._client import (  # noqa: E402
+    LEFT_INACTIVE, ContextClientError, active_query, is_refusal, written_text)
 from context_service._stored import with_stored_bindings  # noqa: E402
 from context_service.definition.validate_context_plan import (  # noqa: E402
     PlanResult,
@@ -216,7 +217,8 @@ class ManageContextDefinition(SFDXBaseTask, BaseSalesforceTask):
         if self._deactivated_ids:
             lines.append(
                 f"This run deactivated {', '.join(self._deactivated_ids)} and has not confirmed "
-                "activating it again; check that it is active."
+                "activating it again; check that it is active: "
+                + "; ".join(active_query(i) for i in self._deactivated_ids)
             )
         return "\n".join(line for line in lines if line)
 

@@ -178,19 +178,21 @@ When `mappingType` is `CONTEXT`, the utility:
 
 ### Bindings the Definition Read Does Not Show
 
-The Connect read of a definition leaves out a stored field binding when the running user has no access to the field. The task reads the stored bindings with SOQL as well. It leaves such a row out of its update, so the binding stays, and names it in a warning. If it cannot read the stored bindings, or they do not account for what the definition read shows, it fails before it writes to those mappings. It also refuses a row in a plan's own `contextMappingUpdates` for an attribute that is already bound when the row carries no binding of its own, because the write would clear it, and a node mapping, attribute mapping or attribute id that the definition read does not show in the same form, because it cannot tell what that is bound to. It refuses a row whose attribute id is not the one that its attribute mapping id maps as well. If a row for a mapped attribute passes these checks but leaves out its attribute mapping id, it is sent, with a warning that names the id to give: the platform may add a second row for that attribute. New node mappings need a `contextMappings` entry apart from existing ones. All of this is checked before the first of a plan's `contextMappingUpdates` is written; its `mappingRules` are written earlier. A row with a different binding is written, and a warning names a stored binding that it replaces and the read did not show.
+The Connect read of a definition leaves out a stored field binding when the running user has no access to the field. The task reads the stored bindings with SOQL as well. It leaves such a row out of its update, so the binding stays, and names it in a warning. If it cannot read the stored bindings, or they do not account for what the definition read shows, it fails before it writes to those mappings. It also refuses a row in a plan's own `contextMappingUpdates` for an attribute that is already bound when the row carries no binding of its own, because the write would clear it, and a node mapping, attribute mapping or attribute id that the definition read does not show in the same form, because it cannot tell what that is bound to. It refuses a row whose attribute id is not the one that its attribute mapping id maps as well. New node mappings need a `contextMappings` entry apart from existing ones. All of this is checked before the first of a plan's `contextMappingUpdates` is written; its `mappingRules` are written earlier. A row with a different binding is written, and a warning names a stored binding that it replaces and the read did not show.
 
 It refuses in the same way a second entry for one existing node mapping, an attribute that is sent twice for one node mapping, an attribute of another node, and `hydrationDetails` that is not an object of lists. Mapping rules are held to the same: all rules for one node of one mapping must name the same `sObject`.
 
+A row in `contextMappingUpdates` for an attribute that is mapped already is refused when it leaves out its `contextAttributeMappingId`, because the platform may add a second row for the attribute. The id belongs to one org, so in a plan for more than one org write the binding as a rule in `mappingRules`: a rule finds the attribute's row itself, so the same plan can run again, and another plan can name the same attribute. If two plans bind one attribute of one mapping to different fields, the plan applied last wins, and nothing says that it replaced the other's binding.
+
 ### Refused Requests
 
-The task fails, with a non-zero exit, on the first request the platform refuses, and names the request and the platform's message. (If only the list of definitions is refused, it looks the definition up by name instead.) An answer with HTTP 200 whose body says that the request failed counts as refused. Earlier requests of the run stay applied, and the message lists them. If the run had deactivated the definition (`deactivate_before`), the message names it, because it may still be inactive; that holds for any other failure and for Ctrl-C too. A run that succeeds with `deactivate_before` and without `activate` ends with a warning that the definition is inactive.
+The task fails, with a non-zero exit, on the first request the platform refuses, and names the request and the platform's message. (If only the list of definitions is refused, it looks the definition up by name instead.) An answer with HTTP 200 whose body says that the request failed counts as refused. Earlier requests of the run stay applied, and the message lists them (see [Undoing a failed run](#undoing-a-failed-run)). If the run had deactivated the definition (`deactivate_before`), the message names it, because it may still be inactive, and gives the query that shows whether it is; that holds for any other failure and for Ctrl-C too. A run that succeeds with `deactivate_before` and without `activate` ends with a warning that the definition is inactive.
 
 A plan can be applied again as long as it uses the sections that look for what already exists: `contextNodeDefinitions`, `contextMappings`, `contextAttributesByName`, `mappingRules` and `contextTagsByName`. Sending `isDefault: true` again for the mapping that is already the default is accepted too. `contextNodes`, `contextTags` and node mappings without a `contextNodeMappingId` inside `contextMappingUpdates` are posted every time, and the platform refuses a node, a tag or a node mapping that is already there (`DUPLICATE_VALUE`). A second run of such a plan fails, so use those sections once, or use the others instead.
 
 ### The Check After the Writes
 
-The platform accepts a rule on a field that does not exist in the org and stores the attribute bound to nothing, and a name in the plan that does not resolve is skipped with a warning. So after the last write, and before it activates, the task reads the definition again and fails when something that the plan names is not there: a node, context mapping, attribute or tag, the mapping of a rule, any binding for a rule that names a field or a source attribute, or the `MappedContextDefinition` of a `CONTEXT` rule. The message lists each one. This happens with or without `verify`, but not in a dry run. `apply_context_plan.py` does the same.
+The platform accepts a rule on a field that does not exist in the org and stores the attribute bound to nothing (it refuses a second hop on such a field), and a name in the plan that does not resolve is skipped with a warning. So after the last write, and before it activates, the task reads the definition again and fails when something that the plan names is not there: a node, context mapping, attribute or tag, the mapping of a rule, any binding for a rule that names a field or a source attribute, or the `MappedContextDefinition` of a `CONTEXT` rule. The message lists each one. This happens with or without `verify`, but not in a dry run. `apply_context_plan.py` does the same.
 
 It does not cover:
 
@@ -198,6 +200,19 @@ It does not cover:
 - The raw sections `contextNodes`, `contextTags` and `contextMappingUpdates`.
 - The default mapping.
 - `mappingRules` when `translate_plan` is false, and rules for the attribute `TransactionType` that are not `CONTEXT` rules, which the task skips on purpose.
+
+### Undoing a Failed Run
+
+Usually nothing has to be undone: correct the cause and apply the plan again, which writes only what is missing. To go back instead, work from the list of writes in the message and from the plan, in this order. The scripts are in `scripts/context_service/definition/`; each previews without its confirm option.
+
+| Listed write | How to undo it |
+|--------------|----------------|
+| `POST connect/context-definitions` | The run created the definition: `delete_context.py --delete-definition` takes it away with all that is in it |
+| `POST` of nodes, attributes, tags or context mappings | `delete_context.py --delete-artifact` for each one that the plan names and that was not there before |
+| `PATCH` or `POST` of `context-node-mappings`, `ContextAttributeMapping` or `ContextAttrHydrationDetail` | A binding that was replaced comes back by applying a rule with the old field, which only an export or a snapshot from before the run shows |
+| `PATCH` of `ContextAttribute` or of the default mapping | `mutate_context.py --set-transient` or `--set-default-mapping` with the old value |
+
+Then activate the definition if the run had deactivated it, and compare it with the state before the run (`diff_context.py`).
 
 ### Verification Mode
 

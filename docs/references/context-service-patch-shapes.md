@@ -128,9 +128,9 @@ where the GET did not show the stored binding [Measured: 2026-12-24, 264, scratc
 > the one its row id maps and a list that mixes node mappings with and without
 > `contextNodeMappingId` are refused too, as are a second entry for one node mapping, an
 > attribute sent twice or of another node, and `hydrationDetails` that is not an object of
-> lists. A missing `contextAttributeMappingId` is not
-> by itself a reason to refuse: if such a row for a mapped attribute passes the checks above,
-> the apply sends it, with a warning that names the id of the stored row. A plan's
+> lists. So is a row for a
+> mapped attribute without its `contextAttributeMappingId`; a mapping rule finds that row
+> itself. A plan's
 > `mappingRules` are written before its `contextMappingUpdates` are checked.
 > (2) The accept-shape pre-flight (`validate_node_mapping_patch_shape`)
 > **blocks a PATCH** whose body fails validation, raising `ContextClientError`

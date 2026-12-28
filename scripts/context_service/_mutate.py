@@ -505,7 +505,7 @@ class ContextMutator:
                      f"ContextAttrHydrationDetail.")
         else:
             # 1) ContextAttributeMapping — the binding row on the node mapping.
-            cam_resp = self.t.sobject(
+            cam_resp = self._applier._write_record(
                 "POST", ep.SOBJECT_CONTEXT_ATTRIBUTE_MAPPING, None,
                 {
                     "ContextNodeMappingId": change["node_mapping_id"],
@@ -523,7 +523,7 @@ class ContextMutator:
         #    POSTs are not atomic, so a silent failure here would leave the same
         #    orphan CAM the repair path exists to fix — surface it instead of
         #    reporting a phantom `changed: True`.
-        detail_resp = self.t.sobject(
+        detail_resp = self._applier._write_record(
             "POST", ep.SOBJECT_CONTEXT_ATTR_HYDRATION_DETAIL, None,
             {"ContextAttributeMappingId": keeper_id,
              "ObjectName": change["sObject"],

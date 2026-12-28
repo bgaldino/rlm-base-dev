@@ -88,6 +88,11 @@ def is_refusal(answer: Any) -> bool:
 LEFT_INACTIVE = "Context definition {} is INACTIVE: this run deactivated it and was not asked to activate it."
 
 
+def active_query(context_id: str) -> str:
+    """The query that shows whether a definition is active, for a run that could not confirm it."""
+    return f"SELECT IsActive FROM ContextDefinitionVersion WHERE ContextDefinitionId = '{context_id}'"
+
+
 def written_text(written: List[str]) -> str:
     """One line on the writes that a failed run had made, ``written`` naming each; "" when there are none."""
     if not written:
