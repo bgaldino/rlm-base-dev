@@ -44,6 +44,7 @@ from typing import Any, Dict, List, Optional
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 from scripts.context_service._client import (  # noqa: E402
     ContextClientError,
+    OneOrg,
     connect_get,
     connect_request,
     definition_developer_name,
@@ -183,6 +184,8 @@ def save(ctx: Dict[str, Any], org: str, name: str, existing: Optional[Dict[str, 
         raise ContextClientError(f"read-back: the org gave no id for {name}")
     # By id: after writes at the same time the list can omit a filter until the next write.
     got = connect_get(f"{_base(ctx_id)}/{filter_id}", org)
+    if not got.get("filtersPerNode"):
+        raise ContextClientError(f"read-back: {name} is not in the org")
     differs = [k for k in ("filterName", "description") if html.unescape(got.get(k) or "") != body.get(k, "")]
     if not same_filters(parse_filters_per_node(got["filtersPerNode"]), want):
         differs.append("filtersPerNode")
@@ -193,7 +196,7 @@ def save(ctx: Dict[str, Any], org: str, name: str, existing: Optional[Dict[str, 
 
 def main(argv=None) -> int:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("--target-org", required=True, help="SF CLI alias or username, NOT the CCI alias.")
+    p.add_argument("--target-org", action=OneOrg, required=True, help="SF CLI alias or username, NOT the CCI alias.")
     p.add_argument("--context", required=True, help="ContextDefinition DeveloperName or id.")
     g = p.add_mutually_exclusive_group(required=True)
     g.add_argument("--list", action="store_true")
@@ -233,8 +236,10 @@ def main(argv=None) -> int:
             if a.dry_run or not a.confirm_delete:
                 print(f"[preview] would delete {name} from {a.context} in {org}. Pass --confirm-delete to delete it.")
                 return 0
-            connect_request("DELETE", f"{_base(ctx_id)}/{existing['contextDefinitionFilterId']}", target_org=org)
-            if find_filter(ctx_id, org, name):
+            by_id = f"{_base(ctx_id)}/{existing['contextDefinitionFilterId']}"
+            connect_request("DELETE", by_id, target_org=org)
+            # By id, since the list can omit a stored filter. A filter that is gone answers isSuccess false.
+            if connect_get(by_id, org).get("isSuccess") is not False:
                 raise ContextClientError(f"read-back: {name} is still in the org")
             print(f"deleted {name} from {a.context} in {org}")
         else:

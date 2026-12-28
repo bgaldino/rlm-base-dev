@@ -312,12 +312,53 @@ def test_deploy_package():
         folder = Path(args[args.index("--metadata-dir") + 1])
         seen["files"] = sorted(str(p.relative_to(folder)) for p in folder.rglob("*") if p.is_file())
         seen["folder"] = folder
+        seen["org"] = args[args.index("--target-org") + 1] if "--target-org" in args else None
 
     with mock.patch.object(deploy_dpe, "run_sf", fake):
         deploy_dpe.deploy_xml("D", XML, "o")
     check("the package holds the definition and package.xml",
           seen["files"] == ["batchCalcJobDefinitions/D.batchCalcJobDefinition", "package.xml"])
     check("the temporary folder is removed", not seen["folder"].exists())
+    check("the deploy names its org", seen["org"] == "o")
+
+
+def test_what_a_deploy_must_not_pass_over():
+    def states(*values):
+        rest = list(values)
+        return lambda *a: rest.pop(0) if len(rest) > 1 else rest[0]
+
+    def cycle(live, stored):
+        with tempfile.TemporaryDirectory() as tmp, contextlib.redirect_stdout(io.StringIO()), \
+                mock.patch.object(deploy_dpe, "live_state", live), mock.patch.object(deploy_dpe, "retrieve", stored), \
+                mock.patch.object(deploy_dpe, "deploy_xml") as deploy:
+            return raises(deploy_dpe.deploy_cycle, "D", XML, "o", root=Path(tmp)) or "", deploy.call_count
+
+    text, deploys = cycle(states(None, False), states(XML))
+    check("one that reads back inactive is an error", "IsActive does not read back as True" in text and deploys == 1)
+    text, deploys = cycle(states(True), states(None))
+    check("one that cannot be saved first is not overwritten", "nothing was changed" in text and not deploys)
+    text, _ = cycle(states(None, True), states(None))
+    check("one that cannot be compared afterwards is an error", "could not be retrieved to compare" in text)
+    with tempfile.TemporaryDirectory() as tmp, mock.patch.object(deploy_dpe, "deploy_xml"), \
+            mock.patch.object(deploy_dpe, "live_state", lambda *a: False):
+        text = deploy_dpe.restore("D", XML, Path(tmp), "o", listed=True, deactivated=True)
+    check("a restore that reads back inactive is not called restored", "RESTORE FAILED" in text and "was restored" not in text)
+    with tempfile.TemporaryDirectory() as tmp, mock.patch.object(deploy_dpe, "live_state", lambda *a: None), \
+            mock.patch.object(deploy_dpe, "deploy_xml", side_effect=DpeError("refused", returncode=1)), \
+            mock.patch.dict("os.environ", {"RLM_OUTPUT_ROOT": tmp}):
+        path = Path(tmp) / "D.batchCalcJobDefinition"
+        path.write_text(XML, encoding="utf-8")
+        code, _, err = run_main(deploy_dpe, "--target-org", "o", "--file", str(path))
+    check("a deploy that failed exits 1", code == 1 and "refused" in err, repr((code, err)))
+
+
+def test_every_command_needs_one_org():
+    for module, argv in ((list_dpe, ()), (describe_dpe, ("--name", "D")), (deploy_dpe, ("--file", "D.batchCalcJobDefinition")),
+                         (run_dpe, ("--name", "D"))):
+        for label, org in (("no org", ()), ("a blank org", ("--target-org", " ")),
+                           ("two orgs", ("--target-org", "a", "--target-org", "b"))):
+            code, _, err = run_main(module, *argv, *org)
+            check(f"{module.__name__}: {label} is refused", code == 2 and "--target-org" in err, repr((code, err[-200:])))
 
 
 def test_failure_summary():

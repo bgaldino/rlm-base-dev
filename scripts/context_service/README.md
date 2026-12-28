@@ -363,6 +363,10 @@ python scripts/context_service/definition/delete_context.py --target-org rlm-bas
   --developer-name RLM_QuoteDocGenContext --delete-definition --confirm-delete
 ```
 
+Before it deactivates or deletes, and in a preview, the script names the DPE definitions linked to the context: a
+deactivation makes them inactive for good, a delete removes them. When the org does not list them, it stops and changes
+nothing. `mutate_context.py --deactivate-first` and `apply_context_plan.py --deactivate-before` do the same.
+
 Three pre-flight guards refuse a bad delete up front (instead of surfacing an
 opaque platform error mid-teardown), all **live-verified** on v67.0:
 

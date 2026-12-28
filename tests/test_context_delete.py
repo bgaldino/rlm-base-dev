@@ -19,8 +19,11 @@ Coverage (all offline — a fake transport, no org is touched):
 """
 import contextlib
 import io
+import json
 import os
 import sys
+import tempfile
+from unittest import mock
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, REPO_ROOT)
@@ -28,6 +31,8 @@ from _harness import Harness  # noqa: E402  (tests/ is on sys.path when run dire
 
 import scripts.context_service._delete as _delete  # noqa: E402
 import scripts.context_service._client as _client  # noqa: E402
+from scripts.context_service.definition import (  # noqa: E402
+    apply_context_plan, delete_context, link_transformation, manage_context_filter, mutate_context)
 
 
 
@@ -216,6 +221,110 @@ def test_linked_dpes_are_named():
         names = _client.warn_linked_transformations(Linked(), "11O1", "deleting it deletes them too")
     check("the linked DPE definitions are named with what happens to them",
           names == ["DpeA", "DpeB"] and "DpeA, DpeB. Deleting it deletes them too." in err.getvalue())
+
+
+DETAIL = {"contextDefinitionId": "11O1", "contextDefinitionVersionList": [{
+    "contextDefinitionVersionId": "11P1", "isActive": True, "contextMappings": [],
+    "contextNodes": [{"contextNodeId": "11n1", "name": "Node__c", "attributes": [
+        {"contextAttributeId": "11a1", "name": "Attr__c", "isTransient": False}]}]}]}
+
+
+class LinkedOrg:
+    """An active definition with two linked DPE definitions; it logs each call and each printed line in order."""
+
+    def __init__(self, refuse=False):
+        self.refuse, self.events, self.dry_run = refuse, [], False
+
+    def __call__(self, target_org, api_version, dry_run, logger):
+        self.dry_run, self.logger = dry_run, logger
+        return self
+
+    def request(self, method, path, body=None, *, dry_run=None):
+        dry = self.dry_run if dry_run is None else dry_run
+        if method != "GET":
+            self.events.append(f"{'dry ' if dry else ''}{method} {path.rsplit('/', 1)[-1]}")
+            return {}
+        if path.endswith("/context-transformations"):
+            if self.refuse:
+                raise _client.ContextClientError("no access", error_codes=["INSUFFICIENT_ACCESS"])
+            return {} if dry else {"contextDefinitionTransformations": [{"name": "DpeA"}, {"name": "DpeB"}]}
+        return DETAIL
+
+    def sobject(self, method, sobject, record_id=None, body=None, *, dry_run=None):
+        self.events.append(f"{'dry ' if self.dry_run else ''}{method} {sobject}")
+        return {}
+
+    def soql(self, query):
+        return []
+
+    def run(self, module, *argv):
+        def printed(*args, **kwargs):
+            self.events.append("print " + " ".join(map(str, args)))
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(module, "Transport", self), \
+                mock.patch.object(module, "eprint", printed), mock.patch.object(_client, "eprint", printed):
+            plan = os.path.join(tmp, "plan.json")
+            with open(plan, "w", encoding="utf-8") as fh:
+                json.dump({"developerName": "Ctx"}, fh)
+            code = module.main(["--target-org", "o", "--context-definition-id", "11O1",
+                                *(plan if a == "PLAN" else a for a in argv)])
+        self.writes = [i for i, e in enumerate(self.events) if not e.startswith(("print", "dry"))]
+        self.warned = [i for i, e in enumerate(self.events) if "DpeA, DpeB" in e]
+        return code
+
+
+TRANSIENT = ("--set-transient", "Node__c.Attr__c", "true", "--deactivate-first")
+WARNING_COMMANDS = {  # command: (module, options, the options that make it write; None when it always writes)
+    "delete_context.py": (delete_context, (), None),
+    "delete_context.py --custom-teardown": (delete_context, ("--custom-teardown", "--deactivate-first"), "--confirm-delete"),
+    "delete_context.py --delete-artifact": (
+        delete_context, ("--delete-artifact", "attribute", "Node__c.Attr__c", "--deactivate-first"), "--confirm-delete"),
+    "delete_context.py --delete-definition": (
+        delete_context, ("--delete-definition", "--deactivate-first"), "--confirm-delete"),
+    "mutate_context.py --deactivate-first": (mutate_context, TRANSIENT, "--confirm"),
+    "apply_context_plan.py --deactivate-before": (
+        apply_context_plan, ("--plan-file", "PLAN", "--skip-lint", "--deactivate-before"), None),
+}
+
+
+def test_every_command_warns_before_it_deactivates():
+    for name, (module, argv, confirm) in WARNING_COMMANDS.items():
+        org = LinkedOrg()
+        code = org.run(module, *argv, *([confirm] if confirm else []))
+        check(f"{name}: one warning, before the first write",
+              code == 0 and len(org.warned) == 1 and org.writes and org.warned[0] < org.writes[0], repr((code, org.events)))
+        if confirm:
+            org = LinkedOrg()
+            code = org.run(module, *argv)
+            check(f"{name}: the preview names them too and writes nothing",
+                  code == 0 and len(org.warned) == 1 and not org.writes, repr((code, org.events)))
+        org = LinkedOrg(refuse=True)
+        code = org.run(module, *argv, *([confirm] if confirm else []))
+        check(f"{name}: stops without a write when the list is refused",
+              code == 1 and not org.writes and any("neither deactivated nor deleted" in e and "no access" in e for e in org.events),
+              repr((code, org.events)))
+
+
+ORG_COMMANDS = {
+    delete_context: ("--developer-name", "Ctx"),
+    mutate_context: ("--developer-name", "Ctx", *TRANSIENT),
+    apply_context_plan: ("--plan-file", "none.json"),
+    link_transformation: ("--context", "Ctx", "--list"),
+    manage_context_filter: ("--context", "Ctx", "--list"),
+}
+
+
+def test_the_org_is_named_once():
+    for module, argv in ORG_COMMANDS.items():
+        name = module.__name__.rsplit(".", 1)[1]
+        for label, org, words in (("no org", (), "required"), ("a blank org", ("--target-org", " "), "is blank"),
+                                  ("two orgs", ("--target-org", "a", "--target-org", "b"), "more than once")):
+            err = io.StringIO()
+            with contextlib.redirect_stderr(err), contextlib.redirect_stdout(io.StringIO()):
+                try:
+                    code = module.main([*argv, *org])
+                except SystemExit as exc:
+                    code = exc.code
+            check(f"{name}: {label} is refused", code == 2 and words in err.getvalue(), err.getvalue()[-200:])
 
 
 def main():

@@ -70,6 +70,7 @@ from scripts.context_service._apply import Transport  # noqa: E402
 from scripts.context_service._client import (  # noqa: E402
     ContextClientError,
     DEFAULT_API_VERSION,
+    OneOrg,
     eprint,
     warn_linked_transformations,
 )
@@ -94,7 +95,7 @@ def main(argv=None) -> int:
     parser = argparse.ArgumentParser(
         description="Delete / deactivate a Context Definition (DESTRUCTIVE).",
     )
-    parser.add_argument("--target-org", required=True,
+    parser.add_argument("--target-org", action=OneOrg, required=True,
                         help="SF CLI alias/username (e.g. rlm-base__beta) — NOT the CCI alias.")
     group = parser.add_mutually_exclusive_group(required=True)
     group.add_argument("--developer-name", help="DeveloperName of the definition.")
@@ -157,9 +158,7 @@ def main(argv=None) -> int:
                 eprint("Already inactive; nothing to do (no delete flag given).")
                 summary = {"context_id": context_id, "action": "none", "active": False}
             else:
-                warn_linked_transformations(
-                    transport, context_id,
-                    "this makes them inactive, and activating the context again does not bring them back")
+                warn_linked_transformations(transport, context_id)
                 deleter.deactivate(context_id)
                 eprint("Deactivated. Re-run with a delete mode + "
                        "--confirm-delete to hard-delete.")
@@ -189,16 +188,14 @@ def main(argv=None) -> int:
                 catalog, kind=kind, name=name, cascade=args.cascade)
             _print_plan(ordered, f"Delete plan for {kind} '{name}'")
 
+        if active and args.deactivate_first and not args.delete_definition:
+            warn_linked_transformations(transport, context_id)
+
         # ---- preview stops here ----------------------------------------- #
         if preview:
             eprint("\n[preview] No mutation performed. Re-run with --confirm-delete "
                    "to execute" + (" (and --deactivate-first if active)." if active else "."))
             return 0
-
-        if active and args.deactivate_first and not args.delete_definition:
-            warn_linked_transformations(
-                transport, context_id,
-                "this makes them inactive, and activating the context again does not bring them back")
 
         # ---- active-state guard (live-verified block) ------------------- #
         detail = deleter.guard_active_state(

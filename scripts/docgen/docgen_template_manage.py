@@ -18,10 +18,13 @@ Usage:
   python scripts/docgen/docgen_template_manage.py download --version-id 068XXXXXXXXXXXXAAA --org dev-scratch --output output.pdf
 
 The platform refuses field edits on an active template, so `update` refuses one too, unless --reactivate is given: it
-then deactivates the template, edits it and activates it again, also when the edit failed.
+then deactivates the template, edits it and activates it again. `replace` does the same around its upload. Both activate
+it again also after a failure, a lost connection or Ctrl-C; if that fails too, they say what state the template is in and
+which command puts it back.
 """
 import argparse
 import base64
+import contextlib
 import json
 import os
 import re
@@ -96,6 +99,44 @@ def _sf_update(sobject, record_id, values_str, org):
     except (json.JSONDecodeError, KeyError):
         print(f"ERROR: {sf_error_or_shape(result)}", file=sys.stderr)
         return False
+
+
+@contextlib.contextmanager
+def _deactivated(template, org):
+    """Inside the block an active template is inactive; however the block ends, it is then activated again."""
+    if not template["IsActive"]:
+        yield
+        return
+
+    def state():
+        rows = _sf_query(f"SELECT IsActive, Status FROM DocumentTemplate WHERE Id = '{soql_escape(template['Id'])}'", org)
+        return rows[0] if rows else None
+
+    down = True  # from the moment the request goes out: an answer that is lost says nothing
+    try:
+        if not _sf_update("DocumentTemplate", template["Id"], "IsActive=false Status=Draft", org):
+            print("ERROR: Deactivation failed, aborting.", file=sys.stderr)
+            down = not (state() or {}).get("IsActive")
+            sys.exit(1)
+        yield
+    finally:
+        if down:
+            up, stopped = False, None
+            for _ in range(2):  # Ctrl-C can hit the reactivation too
+                try:
+                    up = _sf_update("DocumentTemplate", template["Id"], "IsActive=true Status=Active", org)
+                    break
+                except KeyboardInterrupt as exc:
+                    stopped = exc
+            now = None if up else state()
+            if not up and not (now and now["IsActive"]):
+                held = f"IsActive={now['IsActive']}, Status={now['Status']}" if now else "its state could not be read"
+                print(f"ERROR: reactivation failed; {template['Name']} ({template['Id']}): {held}. To put it back:\n"
+                      f"  python scripts/docgen/docgen_template_manage.py activate {template['Id']} --org {org}",
+                      file=sys.stderr)
+                sys.exit(1)
+            if stopped:
+                raise stopped
 
 
 def _field(name, value):
@@ -579,25 +620,12 @@ def cmd_update(args):
 
     # An active template rejects field edits ("You cannot update fields when the
     # active field is selected"), so --reactivate wraps the edit.
-    was_active = template["IsActive"]
-    if was_active:
-        if not args.reactivate:
-            print("ERROR: template is active; pass --reactivate to deactivate, edit and "
-                  "reactivate it.", file=sys.stderr)
-            sys.exit(1)
-        if not _sf_update("DocumentTemplate", template["Id"],
-                          "IsActive=false Status=Draft", args.org):
-            sys.exit(1)
-
-    success = _sf_update("DocumentTemplate", template["Id"], values_str, args.org)
-    if was_active:
-        # Reactivate even when the edit failed, so a failed edit never leaves it down.
-        reactivated = _sf_update("DocumentTemplate", template["Id"],
-                                 "IsActive=true Status=Active", args.org)
-        if not reactivated:
-            print(f"WARNING: reactivation failed; run 'activate {template['Name']}'.",
-                  file=sys.stderr)
-            success = False
+    if template["IsActive"] and not args.reactivate:
+        print("ERROR: template is active; pass --reactivate to deactivate, edit and "
+              "reactivate it.", file=sys.stderr)
+        sys.exit(1)
+    with _deactivated(template, args.org):
+        success = _sf_update("DocumentTemplate", template["Id"], values_str, args.org)
     if success:
         print(f"  Done.")
     else:
@@ -619,53 +647,32 @@ def cmd_replace(args):
     print(f"  File: {args.file} ({file_size // 1024}KB)")
 
     was_active = template["IsActive"]
-    if was_active:
-        print(f"  Step 1: Deactivating...")
-        success = _sf_update("DocumentTemplate", template["Id"],
-                             "IsActive=false Status=Draft", args.org)
-        if not success:
-            print("ERROR: Deactivation failed, aborting.", file=sys.stderr)
-            sys.exit(1)
-    else:
-        print(f"  Step 1: Already inactive, skipping deactivation")
-
-    print(f"  Step 2: Uploading binary...")
+    print("  Deactivating, uploading, reactivating..." if was_active else "  Already inactive; uploading...")
     instance_url, token = _get_rest_auth(args.org)
     with open(args.file, "rb") as f:
         version_data = base64.b64encode(f.read()).decode("utf-8")
 
-    resp = requests.post(
-        f"{instance_url}/services/data/v68.0/sobjects/ContentVersion",
-        headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json"},
-        json={
-            "ContentDocumentId": doc_id,
-            "Title": template["Name"],
-            "PathOnClient": f"{template['Name']}.docx",
-            "VersionData": version_data,
-        },
-    )
-    if resp.status_code != 201:
-        print(f"ERROR: Upload failed ({resp.status_code}): {resp.text}", file=sys.stderr)
-        if was_active:
-            print("  Attempting to reactivate after failed upload...", file=sys.stderr)
-            _sf_update("DocumentTemplate", template["Id"],
-                       "IsActive=true Status=Active", args.org)
-        sys.exit(1)
-    cv_id = resp.json()["id"]
-    print(f"    ContentVersion: {cv_id}")
-
-    if was_active:
-        print(f"  Step 3: Reactivating...")
-        success = _sf_update("DocumentTemplate", template["Id"],
-                             "IsActive=true Status=Active", args.org)
-        if success:
-            print(f"  Done. Template replaced and reactivated.")
-        else:
-            print(f"ERROR: the file was uploaded, but the template is still inactive: reactivation failed. "
-                  f"Run 'activate {template['Name']}'.", file=sys.stderr)
+    with _deactivated(template, args.org):
+        try:
+            resp = requests.post(
+                f"{instance_url}/services/data/v68.0/sobjects/ContentVersion",
+                headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json"},
+                json={
+                    "ContentDocumentId": doc_id,
+                    "Title": template["Name"],
+                    "PathOnClient": f"{template['Name']}.docx",
+                    "VersionData": version_data,
+                },
+            )
+        except requests.RequestException as exc:
+            print(f"ERROR: the upload got no answer, so the new file may or may not be stored; "
+                  f"compare it with 'status': {exc}", file=sys.stderr)
             sys.exit(1)
-    else:
-        print(f"  Done. Template binary replaced (remains inactive).")
+        if resp.status_code != 201:
+            print(f"ERROR: Upload failed ({resp.status_code}): {resp.text}", file=sys.stderr)
+            sys.exit(1)
+        print(f"    ContentVersion: {resp.json()['id']}")
+    print(f"  Done. Template binary replaced ({'active again' if was_active else 'remains inactive'}).")
 
 
 def cmd_download(args):
@@ -832,7 +839,11 @@ def main():
         "replace": cmd_replace,
         "download": cmd_download,
     }
-    commands[args.command](args)
+    try:
+        commands[args.command](args)
+    except KeyboardInterrupt:
+        print("Interrupted.", file=sys.stderr)
+        sys.exit(130)
 
 
 if __name__ == "__main__":

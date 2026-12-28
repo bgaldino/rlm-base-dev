@@ -16,8 +16,16 @@ sample free of custom fields.
 ## Run it
 
 You need a clone (the context and document scripts are in the repository), `python-docx` and `requests`
-(`pip install -r scripts/docgen/requirements.txt requests`), a scratch or sandbox org with document generation, and quotes that
-do not need an opportunity. From the repository root, for the second transformation:
+(`pip install -r scripts/docgen/requirements.txt requests`), and a scratch or sandbox org in which:
+
+- you have the licenses and permissions for DPE and for document generation
+  ([docgen-setup.md](../../../docs/guides/docgen-setup.md));
+- the document template library exists: `cci task run create_docgen_library --org <cci_alias>` makes it;
+- quotes can be made without an opportunity (Setup > Quote Settings);
+- you can read the standard price book, and it is active.
+
+A scratch org that this repository built with the `docgen` flag has all of these. From the repository root, for the second transformation (for another
+one, change the three names):
 
 ```bash
 SAMPLE=skills/data-processing-engine/assets/sample-quote
@@ -33,6 +41,8 @@ sf data query -q "SELECT Id, Name FROM Quote WHERE Name LIKE 'Sample Quote 0%'" 
 python scripts/docgen/docgen_template_generate.py --record-id <quote_id> --template-id <template_id> --org <sf_alias_or_username> --no-convert
 python scripts/docgen/docgen_template_manage.py download --version-id <content_version_id> --org <sf_alias_or_username> --output /tmp/result.docx
 ```
+
+The template's `create` command prints `<template_id>`, and the generate command prints `<content_version_id>`.
 
 Deploy the context once: a second deploy would drop the links, which an active version refuses. The seed script can run
 again; it makes only what is missing.

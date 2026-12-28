@@ -18,7 +18,8 @@ change that JSON, in this order (Measured; Help states only that filters run fir
    [document-generation](../../document-generation/SKILL.md).
 
 The document gets only what the transformation writes, so pass through every node and field that the template uses. A
-context node that the definition leaves out is simply absent (Measured).
+context node that the definition leaves out is simply absent (Measured). Help tells you to define and transform every
+context node, also one that the output does not use [Help: ind.sf_docgen_ctxtransform_limitations].
 
 ## Build one
 
@@ -78,9 +79,11 @@ case counts.
   the same name: the link is by name.
 - **Taking a link out deletes the definition.** The link is `contextDefinitionTfrms` in the `ContextDefinition`
   metadata. A deploy that leaves out an existing link is refused on an active version ("Transformation with source : X
-  is deleted"), and on a deactivated one it deletes the DPE definition itself (Measured). So retrieve, edit and deploy
-  the retrieved file, never an older copy, and save the DPE first if you mean to drop one. Deleting the context
-  definition deletes every linked definition too (Measured).
+  is deleted"), and on a deactivated one it deletes the DPE definition itself. That was measured in four deploys, each
+  on a context with one link. Two deploys that took one of five links out had not ended after 5 and 6 minutes and were
+  canceled, for a cause not found, so what several links do is open. Either way: retrieve, edit and deploy the
+  retrieved file, never an older copy, and save the DPE first if you mean to drop one. Deleting the context definition
+  deletes the linked definitions too (Measured, with one link and with five).
 - Deactivating a context definition makes its linked definitions inactive, and activating it again leaves them so
   (Measured). Their metadata still says `Active`, so a plain deploy is refused; `deploy_dpe.py` deactivates and
   deploys each one again.

@@ -88,6 +88,7 @@ from scripts.context_service._apply import Transport  # noqa: E402
 from scripts.context_service._client import (  # noqa: E402
     ContextClientError,
     DEFAULT_API_VERSION,
+    OneOrg,
     eprint,
     warn_linked_transformations,
 )
@@ -142,7 +143,7 @@ def main(argv=None) -> int:
         description="Mutate one Context Definition artifact in place "
                     "(one granular edit; org build uses manage_context_definition).",
     )
-    parser.add_argument("--target-org", required=True,
+    parser.add_argument("--target-org", action=OneOrg, required=True,
                         help="SF CLI alias/username (e.g. rlm-base__beta) — NOT the CCI alias.")
     ident = parser.add_mutually_exclusive_group(required=True)
     ident.add_argument("--developer-name", help="DeveloperName of the definition.")
@@ -236,6 +237,9 @@ def main(argv=None) -> int:
             for art in remove_plan:
                 eprint(f"    - {art['kind']:12s} {art['name']}  (id={art['id']})")
 
+        if args.deactivate_first and active:
+            warn_linked_transformations(transport, context_id)
+
         # ---- preview stops here ------------------------------------------ #
         if preview:
             hint = ""
@@ -243,11 +247,6 @@ def main(argv=None) -> int:
                 hint = " (and --deactivate-first, since a tag delete is blocked while active)"
             eprint(f"\n[preview] No mutation performed. Re-run with --confirm{hint}.")
             return 0
-
-        if args.deactivate_first and active:
-            warn_linked_transformations(
-                transport, context_id,
-                "this makes them inactive, and activating the context again does not bring them back")
 
         # ---- active-state guard (op-specific) ---------------------------- #
         detail = mut.guard_active_state(

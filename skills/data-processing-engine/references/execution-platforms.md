@@ -20,14 +20,17 @@ A context data source needs `OnDemand` and `CORE`: with `Batch` and `CRMA` the d
 
 ## Licenses and permissions
 
-- The org needs a Data Processing Engine license, which comes with several products [Help: ind.dpe_editions].
+- Help lists Professional, Enterprise, Unlimited and Developer editions. Batch processing comes with any of some twenty
+  products, Revenue Management among them; on-demand processing with Financial Services and Revenue Management only. The
+  definition's runtime can also require Data Pipelines or Data 360 [Help: ind.dpe_editions].
 - An on-demand run needs the permission **Run Data Processing Engine Definitions On Demand** (permission set
   `RunDpeDefinitionsOnDemand`, license `DPEOnDemandPsl`). Without it the run is refused with "You don't have access to
   run the data processing engine definition in realtime". Help exempts the Revenue Transaction Management process type
   in a Revenue Management org [Help: ind.dpe_on_demand_run], but there a user without the permission was refused for
   that type too [Measured: 2026-12-27, 264, Enterprise scratch org]. Assign the permission.
-- Generating a document that uses a transformation needs no DPE permission: the same user, before the assignment, could
-  do that [Measured: 2026-12-27, 264, Enterprise scratch org].
+- Generating a document that uses a transformation does not need that permission: the same user, before the assignment,
+  could do that [Measured: 2026-12-27, 264, Enterprise scratch org]. The user was an admin who held the
+  `DataProcessingEnginePsl` license; a user without it was not tried.
 
 ## Limits
 

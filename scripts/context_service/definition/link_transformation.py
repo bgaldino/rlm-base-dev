@@ -10,7 +10,8 @@ output folder (``scripts/_output_root.py``), changes the element, deploys, and r
 
 A definition holds at most 5 links. Linking works on an active version. A DPE that is already linked is reported and
 nothing is deployed. There is no unlink: an active version refuses it, and on a deactivated one a deploy without the
-link deletes the DPE definition itself.
+link deletes the DPE definition itself. So the script stops when the org's links are no longer those in the copy that it
+read, and after the deploy it checks that every link it sent is there.
 
 Exit codes: 0 done, nothing to do, listed or previewed; 1 a call failed or the read-back disagrees; 2 wrong options.
 
@@ -35,6 +36,7 @@ from _output_root import output_root  # noqa: E402
 from scripts.context_service._client import (  # noqa: E402
     ContextClientError,
     DEFAULT_API_VERSION,
+    OneOrg,
     _run_sf,
     connect_get,
     eprint,
@@ -140,7 +142,7 @@ def _api_name(text: str) -> str:
 
 def main(argv=None) -> int:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("--target-org", required=True, help="SF CLI alias or username, NOT the CCI alias.")
+    p.add_argument("--target-org", action=OneOrg, required=True, help="SF CLI alias or username, NOT the CCI alias.")
     p.add_argument("--context", required=True, type=_api_name, help="ContextDefinition DeveloperName.")
     p.add_argument("--dpe", type=_api_name, help="BatchCalcJobDefinition DeveloperName to link.")
     p.add_argument("--list", action="store_true", help="Only list the linked transformations.")
@@ -162,10 +164,18 @@ def main(argv=None) -> int:
             print(f"Would link {a.dpe}; links now: {', '.join(linked_dpes(xml)) or 'none'}.")
             return 0
         print(f"Saved {a.context} to {save_backup(a.context, xml)}")
+        # The deploy replaces the whole list, and on a deactivated definition a link that it leaves out is deleted
+        # with its DPE. So nobody may have changed the list since the copy was read.
+        now = [name for name, _, _ in read_links(a.context, a.target_org)]
+        if set(now) != set(linked_dpes(xml)):
+            raise ContextClientError(f"the links changed while this ran; the org now lists: {', '.join(now) or 'none'}. "
+                                     "Nothing was deployed; run it again")
         deploy(a.context, new, a.target_org)
         links = [name for name, _, _ in read_links(a.context, a.target_org)]
-        if a.dpe not in links:
-            raise ContextClientError(f"deployed, but the org lists these links: {', '.join(links) or 'none'}")
+        gone = [name for name in linked_dpes(new) if name not in links]
+        if gone:
+            raise ContextClientError(f"deployed, but these links are not in the org: {', '.join(gone)}. "
+                                     f"It lists: {', '.join(links) or 'none'}")
         print(f"Linked {a.dpe}; {a.context} in {a.target_org} now links: {', '.join(links) or 'none'}")
         return 0
     except (ContextClientError, OSError) as exc:

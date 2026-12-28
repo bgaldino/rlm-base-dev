@@ -104,7 +104,9 @@ class Org:
         if path.endswith("/context-definitions"):
             return {"contextDefinitionList": [{"developerName": "Ctx", "contextDefinitionId": "11O1", "activeVersionId": "11P1"}]}
         if not path.endswith("/context-filters"):
-            return next(f for f in self.filters.values() if f["contextDefinitionFilterId"] == path.rsplit("/", 1)[1])
+            wanted = path.rsplit("/", 1)[1]  # one that is not there is an answer too, not an error
+            return next(({"isSuccess": True, **f} for f in self.filters.values() if f["contextDefinitionFilterId"] == wanted),
+                        {"contextDefinitionFilterId": wanted, "isSuccess": False})
         return {"contextDefinitionFilterList": [f for f in self.filters.values() if f["filterApiName"] not in self.unlisted]}
 
     def request(self, method, path, body=None, *, target_org, dry_run=False):
@@ -171,6 +173,11 @@ def test_create_and_update_commands():
     org.ignore = True
     code, text = org.run("--update", "Old", "--label", "Next", spec=SPEC)
     check("a label that was not stored is a read-back error", code == 1 and "filterName" in text)
+    org = Org(Old=_stored())
+    org.ignore = True
+    other = {"Child": {"filter": {"attribute": "Status", "operator": "EQUALS", "value": "Closed"}}}
+    code, text = org.run("--update", "Old", spec=other)
+    check("conditions that were not stored are a read-back error", code == 1 and "filtersPerNode" in text, text)
     check("update of a missing filter gives 1", Org().run("--update", "No", spec=SPEC)[0] == 1)
     org = Org()
     check("--dry-run sends nothing", org.run("--create", "New", "--dry-run", spec=SPEC)[0] == 0 and not org.writes)
@@ -189,6 +196,9 @@ def test_delete_command():
     org = Org(Old=_stored())
     org.ignore = True
     check("a filter that is still there is an error", org.run("--delete", "Old", "--confirm-delete")[0] == 1)
+    org = Org(Old=_stored())
+    keep, org.request = org.request, lambda *a, **k: (keep(*a, **k) if k.get("dry_run") else org.unlisted.add("Old")) or {}
+    check("one that only the list no longer shows is an error too", org.run("--delete", "Old", "--confirm-delete")[0] == 1)
 
 
 def test_read_commands():

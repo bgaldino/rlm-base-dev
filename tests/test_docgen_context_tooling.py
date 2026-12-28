@@ -64,8 +64,11 @@ def test_add_link_refuses_a_sixth_and_bad_xml():
     check("a document without a version block is refused", _raises(link.add_link, "<ContextDefinition/>", "DpeA") is not None)
 
 
-def _run_link(linked, *argv, refuse=None, after=None):
-    """Run the command against a fake org that links ``linked``: (exit code, deployed XML list, stderr, backups)."""
+def _run_link(linked, *argv, refuse=None, after=None, before=None):
+    """Run the command against a fake org that links ``linked``: (exit code, deployed XML list, stderr, backups).
+
+    ``before`` and ``after`` are what the org lists before and after the deploy when that is not what the XML says.
+    """
     org = {"xml": BASE.format("".join(TFRM.format(d) for d in linked))}
     deployed, err = [], io.StringIO()
 
@@ -77,7 +80,8 @@ def _run_link(linked, *argv, refuse=None, after=None):
 
     with tempfile.TemporaryDirectory() as tmp, mock.patch.dict(os.environ, {"RLM_OUTPUT_ROOT": tmp}), \
             mock.patch.object(link, "retrieve", lambda *a: org["xml"]), mock.patch.object(link, "deploy", deploy), \
-            mock.patch.object(link, "read_links", lambda *a: [(d, "dpe", True) for d in after or link.linked_dpes(org["xml"])]), \
+            mock.patch.object(link, "read_links", lambda *a: [
+                (d, "dpe", True) for d in (after if deployed else before) or link.linked_dpes(org["xml"])]), \
             contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(err):
         try:
             code = link.main(["--target-org", "o", "--context", "Ctx", *argv])
@@ -98,6 +102,11 @@ def test_link_command():
     check("a refused deploy is an error with its cause", code == 1 and "is not active" in err)
     code, _, err, _ = _run_link([], "--dpe", "DpeB", after=["Other"])
     check("a read-back that disagrees is an error", code == 1 and "Other" in err)
+    code, _, err, _ = _run_link(["DpeA", "DpeB"], "--dpe", "DpeC", after=["DpeA", "DpeC"])
+    check("an older link that is gone after the deploy is named", code == 1 and "not in the org: DpeB" in err, err)
+    code, deployed, err, _ = _run_link(["DpeA"], "--dpe", "DpeC", before=["DpeA", "DpeB"])
+    check("a link that the copy lacks stops the run before the deploy, which would delete it",
+          code == 1 and not deployed and "DpeA, DpeB" in err, err)
     code, deployed, _, _ = _run_link([f"Dpe{i}" for i in range(5)], "--dpe", "DpeB")
     check("a full definition is an error, not 'No change'", code == 1 and not deployed)
     for label, argv in (("a name with markup", ["--dpe", "a</x>"]), ("neither --dpe nor --list", []),
@@ -197,6 +206,76 @@ def test_failed_edit_still_reactivates():
     calls, code = _run_update(active=True, reactivate=True, edit_ok=False)
     check("a failed edit exits non-zero but leaves the template active",
           code == 1 and calls[-1] == "IsActive=true Status=Active", repr((calls, code)))
+
+
+def _interrupted(command, *, stop, refuse_up=False, stop_up=0):
+    """``update --reactivate`` or ``replace`` of an active template whose middle step ends in ``stop``.
+
+    ``stop`` is an exception to raise or, for ``replace``, a status code. ``stop_up`` is how many reactivations Ctrl-C hits.
+    Returns (values written, posts, exit, stderr).
+    """
+    calls, posts, err = [], [], io.StringIO()
+
+    def write(sobject, rid, values, org):
+        calls.append(values)
+        if values.startswith("ContextTransformationName"):
+            raise stop
+        if "IsActive=true" in values and calls.count(values) <= stop_up:
+            raise KeyboardInterrupt
+        return not (refuse_up and "IsActive=true" in values)
+
+    def post(*a, **k):
+        posts.append(calls[:])
+        if isinstance(stop, int):
+            return types.SimpleNamespace(status_code=stop, text="refused", json=dict)
+        raise stop
+
+    argv = {"update": ["update", "T", "--context-transformation", "D", "--reactivate"],
+            "replace": ["replace", "T", __file__], "upload": ["upload", "T", __file__]}[command]
+    with mock.patch.object(manage, "_validate_file", lambda f: 1), mock.patch.object(manage, "_find_library", lambda org: "058"), \
+            mock.patch.object(manage, "_template_doc_id", lambda *a, **k: "069A"), \
+            mock.patch.object(manage, "_ensure_content_link", lambda *a, **k: True), \
+            mock.patch.object(manage, "_get_rest_auth", lambda org: ("https://x", "t")), \
+            mock.patch.object(manage, "_resolve_template", lambda *a, **k: _tmpl(command != "upload")), \
+            mock.patch.object(manage, "_sf_query", lambda q, org: [{"IsActive": False, "Status": "Draft"}]), \
+            mock.patch.object(manage, "_sf_update", write), mock.patch("requests.post", post), \
+            mock.patch.object(sys, "argv", ["manage", *argv, "--org", "o"]), \
+            contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(err):
+        try:
+            manage.main()
+            code = 0
+        except SystemExit as exc:
+            code = exc.code
+        except BaseException as exc:  # a traceback is what the command must not end in
+            code = repr(exc)
+    return calls, posts, code, err.getvalue()
+
+
+def test_an_interrupted_edit_does_not_leave_the_template_down():
+    lost = manage.requests.ConnectionError("connection lost")
+    for command, stop, want in (("update", KeyboardInterrupt(), 130), ("replace", KeyboardInterrupt(), 130),
+                                ("replace", lost, 1), ("replace", 400, 1)):
+        what = f"{command}, {stop if isinstance(stop, int) else type(stop).__name__}"
+        calls, _, code, err = _interrupted(command, stop=stop)
+        check(f"{what}: deactivated, then active again, exit {want}",
+              calls[0] == "IsActive=false Status=Draft" and calls[-1] == "IsActive=true Status=Active"
+              and code == want and "To put it back" not in err, repr((calls, code, err)))
+        calls, _, code, err = _interrupted(command, stop=stop, refuse_up=True)
+        check(f"{what}: when that fails, the state and the command are printed",
+              code not in (0, None) and "IsActive=False, Status=Draft" in err and "activate 2dt1 --org o" in err, repr((code, err)))
+
+
+def test_ctrl_c_during_the_reactivation():
+    up = "IsActive=true Status=Active"
+    calls, _, code, err = _interrupted("replace", stop=400, stop_up=1)
+    check("the reactivation is tried again", calls.count(up) == 2 and code == 130 and "To put it back" not in err, repr((calls, code, err)))
+    calls, _, code, err = _interrupted("replace", stop=400, stop_up=2)
+    check("a second Ctrl-C ends it with the state and the command", calls.count(up) == 2 and code == 1 and "To put it back" in err, err)
+
+
+def test_a_refused_upload_is_a_failure():
+    _, posts, code, err = _interrupted("upload", stop=400)
+    check("upload exits 1 when the file is refused", len(posts) == 1 and code == 1 and "refused" in err, repr((code, err)))
 
 
 def test_update_inactive_template_is_one_write():

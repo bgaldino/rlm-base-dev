@@ -8,8 +8,9 @@ source `subtype` [Measured: 2026-12-27, 264, Enterprise scratch org].
 
 ## Definition
 
-One element per node, plus the elements below. Keep elements of one type together: the Metadata API refuses a file
-that comes back to a type.
+One element per node, plus the elements below. Keep elements of one type together: a deploy refuses a
+file that comes back to a type, with "Element datasources is duplicated at this location"
+[Measured: 2026-12-27, 264, Enterprise scratch org].
 
 | Element | Values |
 |---|---|
@@ -64,6 +65,9 @@ Refer to a field as `{Alias}`. A `Numeric` result needs `length` and `decimalPla
 
 - Usual functions: `ABS`, `ROUND`, `IF`, `CASE`, `ISBLANK`, `BLANKVALUE`, `CONCAT`, `SUBSTR`, `UPPER`, `TRIM`, `TEXT`,
   `DATEDIFF`, `ADDDAYS`.
-- `FORMATDATETIME` is in the Help list for document transformations, but a deploy refuses it. `SUBSTR` counts from zero:
-  `SUBSTR("abcdef",0,3)` gives `abc` [Measured: 2026-12-27, 264, Enterprise scratch org].
+- `FORMATDATETIME` is in the Help list for document transformations [Help: ind.sf_docgen_ctxtransform_reference], but a
+  deploy refuses it [Measured: 2026-12-27, 264, Enterprise scratch org].
+- `SUBSTR` counts from zero in a context transformation (`OnDemand`, `CORE`): of `abcdef`, `(0,3)` gives `abc` and `(1,3)`
+  gives `bcd` [Measured: 2026-12-27, 264, Enterprise scratch org]. Help says that the first character is position 1, for
+  CRM Analytics and Data 360 [Help: ind.dpe_formula]; those were not measured. Test it on the runtime you use.
 - An aggregate over no rows is null after a `LeftOuter` join: write `BLANKVALUE({Total}, 0)` to get a zero.
