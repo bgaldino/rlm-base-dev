@@ -43,12 +43,16 @@ transactionally at each step):
 - **In-progress (wait):** `NotStarted`, `ContextHydrationInProgress`, `QueuedForConfiguration`,
   `ConfigurationInProgress`, `QueuedForPricing`, `QueuedForPricingAndSaving`,
   `PriceCalculationInProgress`, `TaxCalculationWaiting`, `QueuedForSaving`, `Saving`,
-  `ReconciliationInProgress`.
+  `ReconciliationInProgress`, and from Release 264 `QueuedForARC`, `ARCInProgress`,
+  `QueuedForClone`, `CloneInProgress`.
 - **Failure (retry the reprice — bounded):** `PstBaseStepFailed` (transient infra:
   context-TTL/async-timing/hydration race), `ConfigurationFailed`,
   `GroupRampConfigurationFailed`, `PriceCalculationFailed`, `TaxCalculationFailed`,
   `SaveFailedOrIncomplete`, `ReconciliationFailed`, `OrderRequestFailed`.
-- **Investigate (do NOT auto-retry):** `OrderRequestPartiallySaved`, `PartialSaveSuccess`.
+- **Investigate (do NOT auto-retry):** `OrderRequestPartiallySaved`, `PartialSaveSuccess`,
+  and from Release 264 `ARCStepFailed`, `CloneFailed`. A failed ARC or clone step can
+  leave the order's lines incomplete; a reprice cannot restore them and would overwrite
+  the status that shows it.
 
 `PstBaseStepFailed` is a sanctioned-retry transient (no prescribed count; bounded
 2–3 attempts with short backoff is reasonable). Empirically the first reprice on a
