@@ -51,7 +51,7 @@ and is not a result you can trust.
 
 Rating is asynchronous: one run starts the whole chain of jobs, but it returns long before they
 have summarised the journals and rated them. Wait for the jobs, and start another run only if journals
-are still `Pending` when none is running. `python scripts/qb_usage.py orchestrate --org <alias>` does this. In a loop of
+are still `Pending` when none is running. `python scripts/qb_usage.py orchestrate --org <alias>` waits for them. In a loop of
 your own, a pending count that does not fall is not the end: the journals clear only when a job
 that takes minutes is nearly done, so also check that no `BatchJob` is running
 ([how long it waits](usage-consumption-runbook.md#how-long-it-waits)).
@@ -341,8 +341,8 @@ python3 scripts/build_quote_to_asset.py --org <alias> --accounts "<account>" \
     --sku QB-CMT-TKN-FLAT --link-commitment QB-DB-TOKEN
 ```
 
-Then record usage into a period that ended more than three days ago, orchestrate until no journal is pending, wait
-for the Data Processing Engine rating jobs to finish (none pending means
+Then record usage into a period that ended more than three days ago, orchestrate, and wait until no journal is pending
+and the Data Processing Engine rating jobs have finished (none pending means
 aggregated, not rated — see [the runbook](usage-consumption-runbook.md)), and assert:
 
 ```bash

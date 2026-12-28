@@ -8,7 +8,7 @@ metadata:
   area: transactions
   title: "Usage & Consumption"
   router: "Build, rate, and verify metered consumption demos; set up usage resources and policies"
-  version: "2.4.3"
+  version: "2.5.0"
   writes_org: "true"
   min_door: "knowledge"
   full_doors: "build"
@@ -221,7 +221,7 @@ grant; a Pack product *adds* allowance and carries a grant but no commitment pol
 Do **not** start by inspecting rates. Check ordering first:
 
 1. Was usage recorded *before* a run, by hand or daily, closed that period? If not,
-   it is unrecoverable — pick a different one.
+   it is unrecoverable — pick one no run has closed.
 2. Was `USAGE_DATE` in a period past its wait?
 3. Is this the account's *first* orchestration (manual or scheduled)? It
    closes each period past its wait, empty.
@@ -243,7 +243,7 @@ Then `python scripts/qb_usage.py report --org <alias>` to see what actually land
 
 Pick the tool by what must survive:
 
-- **Clearing usage but keeping the assets** — only for **a different period**:
+- **Clearing usage but keeping the assets** — only for **a period no run has closed**:
   `clearUsageData.apex` alone. It preserves `AssetRateCardEntry` by default —
   those rows are created with the asset and are **not** recreated for an existing
   one, so deleting them strands a rate-less asset. Set

@@ -23,7 +23,7 @@ The most common usage failure — and it is **silent**. Three causes, all orderi
 **Fix:** record usage into a **PAST** period that ended more than three days ago,
 *before* orchestrating it. One
 run starts the whole chain, but it returns long before the jobs are done: **wait for the jobs**, and start
-another run only if journals are still `Pending` when none is running. `qb_usage.py orchestrate` does this.
+another run only if journals are still `Pending` when none is running. `qb_usage.py orchestrate` waits for them.
 
 ```bash
 python scripts/qb_usage.py audit --org <sf_alias_or_username>          # what config/entitlements exist

@@ -154,7 +154,7 @@ foundations:
 
     - id: usage-consumption
       path: skills/usage-consumption/SKILL.md
-      version: "2.4.3"
+      version: "2.5.0"
       min_door: "knowledge"
       full_doors: "build"
       purpose: "Build, rate, verify, and reset metered consumption demos — commitments, grants, drawdown, overage"

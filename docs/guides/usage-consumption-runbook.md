@@ -370,7 +370,7 @@ sf apex run --file scripts/apex/clearUsageData.apex --target-org <alias>
 >
 > `clearUsageData.apex` drains the summaries, but the period state on the
 > `UsageEntitlementAccount` / buckets survives, and a closed period never reopens. So
-> the "re-run a different usage period" in the table below is the literal constraint,
+> the "period no run has closed yet" in the table below is the literal constraint,
 > not a suggestion: record usage into the *same* period after a clear and the journals
 > are stranded exactly as if you had orchestrated before recording them —
 >
@@ -391,7 +391,7 @@ To rebuild from clean, the asset must go too:
 
 | Goal | Do this |
 |------|---------|
-| Clear usage, then use a **different** period | `clearUsageData.apex` alone (leave `DELETE_ASSET_RATE_CARD_ENTRIES = false`) |
+| Clear usage, then use a period **no run has closed yet** | `clearUsageData.apex` alone (leave `DELETE_ASSET_RATE_CARD_ENTRIES = false`). A run, by hand or daily, closes every period of the asset past its wait, not only the one you used: one run closed the five months after it, all empty [Measured: 2026-12-28, 264, one Developer shape scratch org]. If none is left, rebuild the asset |
 | Re-test the **same** period | Full per-account reset via **Account Utilities** (admins only), then rebuild the asset — a usage clear is not enough (see above) |
 | Reload `qb-rates` design-time data | `clearUsageData.apex` with `DELETE_ASSET_RATE_CARD_ENTRIES = true` — ARCEs reference the RateCardEntry rows and block their replacement. The script doesn't touch `BindingObjectRateCardEntry`, the rates of assets bound to an account, contract or custom object; reloading over those is not measured |
 | Rebuild the asset from scratch | Full per-account reset via **Account Utilities** in the org, admins only (removes assets, orders, quotes **and** the usage graph), then rebuild |

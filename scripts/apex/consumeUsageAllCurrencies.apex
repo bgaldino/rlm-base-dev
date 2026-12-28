@@ -20,7 +20,8 @@
 // second consume that could never land.
 //
 // To run again for the same period, reset the accounts and rebuild their assets: a usage
-// clear does not reopen a period. For another period, clear the usage graph:
+// clear does not reopen a period. The run also closed every later period that ended more
+// than about three days ago. For a period no run has closed yet, clear the usage graph:
 //     sf apex run --file scripts/apex/clearUsageData.apex --target-org <alias>
 // change USAGE_DATE below, then re-run this. (Re-running is NOT merely additive.)
 
