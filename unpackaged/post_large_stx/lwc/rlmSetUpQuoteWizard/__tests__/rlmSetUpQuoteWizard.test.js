@@ -6,6 +6,7 @@ import { createElement } from "lwc";
 import RlmSetUpQuoteWizard from "c/rlmSetUpQuoteWizard";
 import runSetUpQuoteFromLWC from "@salesforce/apex/RLM_SetUpQuoteInvocable.runSetUpQuoteFromLWC";
 import getSetUpQuoteStatus from "@salesforce/apex/RLM_SetUpQuoteInvocable.getSetUpQuoteStatus";
+import getQuoteHierarchy from "@salesforce/apex/RLM_SetUpQuoteInvocable.getQuoteHierarchy";
 import validatePortableCsvImport from "@salesforce/apex/RLM_SetUpQuoteInvocable.validatePortableCsvImport";
 import startAsyncRun from "@salesforce/apex/RLM_SetUpQuoteAsyncService.startRun";
 import continueAsyncRun from "@salesforce/apex/RLM_SetUpQuoteAsyncService.continueRun";
@@ -18,6 +19,11 @@ jest.mock(
 );
 jest.mock(
   "@salesforce/apex/RLM_SetUpQuoteInvocable.getSetUpQuoteStatus",
+  () => ({ default: jest.fn() }),
+  { virtual: true },
+);
+jest.mock(
+  "@salesforce/apex/RLM_SetUpQuoteInvocable.getQuoteHierarchy",
   () => ({ default: jest.fn() }),
   { virtual: true },
 );
@@ -47,7 +53,6 @@ jest.mock("@salesforce/user/Id", () => ({ default: "005USER" }), {
 // Every other Apex import the component declares is unused by these cases.
 [
   "RLM_SetUpQuoteInvocable.getQuotesForModify",
-  "RLM_SetUpQuoteInvocable.getQuoteHierarchy",
   "RLM_SetUpQuoteInvocable.detectQuoteProductSetMode",
   "RLM_SetUpQuoteInvocable.getRecentQuotesForRepeatBuy",
   "RLM_SetUpQuoteInvocable.getAccountsForRepeatBuy",
@@ -717,6 +722,91 @@ describe("the saved background run", () => {
         "Pricing failed. The quote holds 1,200 line(s).",
       );
     });
+  });
+});
+
+describe("a CSV into an existing quote expects only the groups the quote lacks", () => {
+  const node = (name, children = [], id) => ({ id, name, children });
+  const rows = JSON.stringify([
+    { path: "0", productIdentifier: "P-1", quantity: 1 },
+  ]);
+
+  // A rejected read set by one case must not reach the next.
+  beforeEach(() => getQuoteHierarchy.mockReset());
+  afterAll(() => getQuoteHierarchy.mockReset());
+
+  // The group count the run is told to reach, for a quote holding `groups`
+  // groups whose tree is `quoteTree`, importing a file whose tree is `fileTree`.
+  const floorFor = async ({ groups, quoteTree, fileTree, renames, fails }) => {
+    getSetUpQuoteStatus.mockResolvedValue({
+      success: true,
+      qliCount: 10,
+      groupCount: groups,
+    });
+    if (fails) getQuoteHierarchy.mockRejectedValue(new Error("no access"));
+    else
+      getQuoteHierarchy.mockResolvedValue(
+        JSON.stringify({ parents: quoteTree }),
+      );
+    const wiz = makeWizard({ isCreate: false, quoteId: QUOTE_ID });
+    wiz.runAsyncPlan = jest.fn(async () => ({ success: true }));
+    await wiz.runLargeDealCsvBatches({
+      quoteId: QUOTE_ID,
+      largeDeal: true,
+      csvImportLineItemsJson: rows,
+      hierarchyJson: JSON.stringify({ parents: fileTree }),
+      groupRenamesJson: renames ? JSON.stringify(renames) : null,
+    });
+    expect(getQuoteHierarchy).toHaveBeenCalledWith({ quoteId: QUOTE_ID });
+    return wiz.runAsyncPlan.mock.calls[0][0].batches[0].expectedGroupCount;
+  };
+
+  test("a file wholly into groups the quote has expects no new group", async () => {
+    const floor = await floorFor({
+      groups: 2,
+      quoteTree: [node("Group A", [node("Sub")])],
+      // The server matches paths without case or spaces.
+      fileTree: [node(" group a ", [node("S ub")])],
+    });
+    expect(floor).toBe(2);
+  });
+
+  test("a file partly into groups the quote has expects only the others", async () => {
+    const floor = await floorFor({
+      groups: 2,
+      quoteTree: [node("Group A", [node("Sub")])],
+      fileTree: [node("Group A", [node("Sub"), node("New")]), node("Group B")],
+    });
+    expect(floor).toBe(4);
+  });
+
+  test("a wholly new file on a quote without groups expects every group once", async () => {
+    const floor = await floorFor({
+      groups: 0,
+      quoteTree: [],
+      // The parser already joins "A" and "a"; the count joins them too if a tree has both.
+      fileTree: [node("A", [node("Child")]), node("a"), node("B")],
+    });
+    expect(floor).toBe(3);
+  });
+
+  test("a group renamed in the same run is matched by its new name", async () => {
+    const floor = await floorFor({
+      groups: 1,
+      quoteTree: [node("Old", [], GROUP_ID)],
+      fileTree: [node("Group A")],
+      renames: { [GROUP_ID]: "Group A" },
+    });
+    expect(floor).toBe(1);
+  });
+
+  test("when the quote's groups cannot be read, no new group is expected", async () => {
+    const floor = await floorFor({
+      groups: 3,
+      fails: true,
+      fileTree: [node("Group A"), node("Group B")],
+    });
+    expect(floor).toBe(3);
   });
 });
 

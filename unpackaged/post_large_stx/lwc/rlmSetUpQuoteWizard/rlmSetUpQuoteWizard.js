@@ -4595,6 +4595,74 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
     }
   }
 
+  /**
+   * Groups a CSV import adds to a quote that already exists. The server puts
+   * rows into a group the quote already has, or one an earlier row of the file
+   * made, when the name paths match without case or spaces, so only the other
+   * paths are new. Renames sent with the run apply first. New subgroups sent
+   * with the run are made first too but are not counted, which keeps the
+   * count low rather than high. When the quote's
+   * groups cannot be read, no new group is expected: a count that is too high
+   * fails a run whose lines saved.
+   */
+  async getProjectedNewCsvGroupCount(payload) {
+    let existing = null;
+    try {
+      const raw = await getQuoteHierarchy({ quoteId: payload.quoteId });
+      existing = typeof raw === "string" ? JSON.parse(raw) : raw;
+    } catch {
+      existing = null;
+    }
+    if (!existing || !Array.isArray(existing.parents)) return 0;
+    let renames = {};
+    let tree;
+    try {
+      renames = JSON.parse(payload.groupRenamesJson || "{}") || {};
+      tree = JSON.parse(payload.hierarchyJson || '{"parents":[]}');
+    } catch {
+      return 0;
+    }
+    const pathKey = (names) =>
+      names
+        .map((name) =>
+          String(name == null ? "" : name)
+            .trim()
+            .toLowerCase()
+            .replace(/[ \t\n\v\f\r]+/g, ""),
+        )
+        .filter((part) => part !== "")
+        .join("|");
+    const known = new Set();
+    const walkQuote = (nodes, names) => {
+      (nodes || []).forEach((node) => {
+        const renamed = renames[node.id];
+        const name =
+          typeof renamed === "string" && renamed.trim() !== ""
+            ? renamed
+            : node.name;
+        const path = [...names, name];
+        known.add(pathKey(path));
+        walkQuote(node.children, path);
+      });
+    };
+    walkQuote(existing.parents, []);
+    let added = 0;
+    const walkFile = (nodes, names) => {
+      (nodes || []).forEach((node) => {
+        const raw = node && node.name != null ? String(node.name).trim() : "";
+        const path = [...names, raw === "" ? "Group" : raw];
+        const key = pathKey(path);
+        if (!known.has(key)) {
+          known.add(key);
+          added += 1;
+        }
+        walkFile(node && node.children, path);
+      });
+    };
+    walkFile(tree && tree.parents, []);
+    return added;
+  }
+
   shouldUseLargeDealTwoStep(payload) {
     if (!payload.isCreate || payload.largeDeal !== true) return false;
     // Every Large Deal Create first establishes one lightweight quote shell.
@@ -5498,10 +5566,12 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
       };
     }
 
-    const expectedGroups =
-      (initialStatus.groupCount || 0) + this.getProjectedNewGroupCount(payload);
     const expectedLineRemoval = this.getProjectedDeletedLineCount();
     const enforceGroupFloor = expectedLineRemoval === 0;
+    const expectedGroups = enforceGroupFloor
+      ? (initialStatus.groupCount || 0) +
+        (await this.getProjectedNewCsvGroupCount(payload))
+      : null;
     let expectedLinesAdded = 0;
     const batches = csvBatches.map((batch, index) => {
       const batchPayload = {

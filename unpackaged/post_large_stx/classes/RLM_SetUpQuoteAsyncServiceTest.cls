@@ -424,6 +424,37 @@ private class RLM_SetUpQuoteAsyncServiceTest {
     }
 
     @IsTest
+    static void aCsvIntoTheQuotesOwnGroupCompletesWithoutAddingAGroup() {
+        Fixture f = buildFixture('SqCsvSameGroup', false);
+        insert new QuoteLineGroup(QuoteId = f.quote.Id, Name = 'Group A', SortOrder = 1);
+        fastSettle();
+        StubBatches batches = new StubBatches();
+        batches.target = f;
+        batches.linesPerCall = 2;
+        RLM_SetUpQuoteAsyncService.batchGateway = batches;
+        RLM_SetUpQuoteAsyncService.largeDealPatcher = new StubPatcher();
+        // The file's rows go into the group the quote already has, so the group count stays at one.
+        RLM_SetUpQuoteAsyncService.RunPlan same = plan('CSV', f.quote.Id, 0, new List<Integer>{ 2 });
+        same.batches[0].expectedGroupCount = 1;
+        Id runId = (Id) start(same).get('runId');
+        System.assertEquals('Waiting', statusOf(runId));
+        Map<String, Object> done = env(RLM_SetUpQuoteAsyncService.continueRun(runId));
+        System.assertEquals('Completed', done.get('status'), String.valueOf(done));
+
+        // Control: a run told to expect one group more than the quote holds fails once it is quiet.
+        Fixture other = buildFixture('SqCsvOneGroupMore', false);
+        insert new QuoteLineGroup(QuoteId = other.quote.Id, Name = 'Group A', SortOrder = 1);
+        batches.target = other;
+        RLM_SetUpQuoteAsyncService.RunPlan more = plan('CSV', other.quote.Id, 0, new List<Integer>{ 2 });
+        more.batches[0].expectedGroupCount = 2;
+        Id moreRun = (Id) start(more).get('runId');
+        System.assertEquals('Waiting', statusOf(moreRun));
+        Map<String, Object> failed = env(RLM_SetUpQuoteAsyncService.continueRun(moreRun));
+        System.assertEquals('Failed', failed.get('status'), String.valueOf(failed));
+        System.assert(String.valueOf(failed.get('errorMessage')).contains('at least 2 groups'), String.valueOf(failed));
+    }
+
+    @IsTest
     static void aPartlySavedCsvFailsEvenAboveItsEstimate() {
         Fixture f = buildFixture('SqCsvPartial', false);
         fastSettle();
