@@ -12,12 +12,15 @@ metadata:
   writes_org: "true"
   min_door: "knowledge"
   full_doors: "build"
+  org_needs: "build-support"
 ---
 
 # Troubleshooting & Common Errors
 
 <!-- BEGIN GENERATED: needs -->
 **Needs:** To read and plan: these skill files. To run every step: a full clone with the build toolchain (the `toolchain` skill). Other paths: from the plugin's or clone's root, else <https://github.com/bgaldino/rlm-base-dev/tree/main/>.
+
+**Org needs:** run the queries in [org-needs.md](references/org-needs.md) before the first command.
 <!-- END GENERATED: needs -->
 
 Use this skill when diagnosing failures in the rlm-base-dev build pipeline,
@@ -168,9 +171,6 @@ cci task run manage_expression_sets -o operation list --org beta
 
 # UX dry-run (assemble without deploy)
 cci task run assemble_and_deploy_ux -o deploy false
-
-# Clear source tracking corruption
-rm -rf .sf/orgs/<org-id>/localSourceTracking
 
 # Validate each CML model's shipped blob against its own ESC rows (no org needed)
 cci task run validate_cml -o data_dirs "datasets/constraints/qb/Server2,datasets/constraints/qb/QuantumBitBundle"

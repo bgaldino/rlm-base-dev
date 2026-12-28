@@ -166,7 +166,7 @@ has decided.
 - **A feature the skill is about.** A license or feature the skill is about is a need when
   one query can show it, whether or not a step of the skill checks for it. A skill about
   Billing needs the Billing license: without it the skill's queries fail. Declare one need
-  per feature, shared by the skills about it. This does not reach Revenue Cloud itself
+  per feature, shared by the skills about it. This does not reach a license of Revenue Cloud itself
   (below).
 - **A default that a flag overrides, and a helper the skill does not depend on.** Neither
   is a need. A script whose default names a sample product or one of this repository's
@@ -181,41 +181,64 @@ has decided.
   often `"none"`, and says, where it names a variant, what that variant needs. A need is one
   spot check for the whole skill, not one per variant.
 
-Revenue Cloud itself is never declared. Every skill in this library is for a Revenue Cloud
-org, and a need every skill shares tells a reader nothing. What is apart from it is measured
-on a scratch org made with the base feature `CoreCpq` alone. That org lacks the Billing
-Advanced, Usage Management, Contracts AI and Global Promotions Management licenses, for which
-the org definitions under `orgs/` name a scratch feature each (`BillingAdvanced`,
-`UsageManagement`, `ContractsAI`, `GlobalPromotionsMgmtBasic`), and the Collections and
-Recovery license, so each of those is apart
-[Measured: 2026-12-27, 264, Developer scratch org with the base feature alone]. Pricing has
-no scratch feature of its own under `orgs/`. This reference treats pricing as part of
-Revenue Cloud, so no skill declares a pricing license. The read does not show that and nobody
-has decided it: it is an assumption this reference works from.
-[Open: which licenses count as Revenue Cloud itself]
+Revenue Cloud itself is never declared, with the one exception named below, which is an
+object and not a license. Every skill in this library is for a Revenue Cloud org, and a need
+every skill shares tells a reader nothing. Revenue Cloud itself is this
+core: the product catalog, pricing, the configurator, Transaction Management (the setting
+behind quotes, orders and assets), Dynamic Revenue Orchestrator, creating a contract from a
+quote or order, Context Service and Advanced Approvals. It is what an org has with the
+Revenue Cloud Growth license or the Revenue Cloud Advanced license, the pair Help gives for a
+pricing element [Help: ind.pricing_add_aggregate_price_element]. No skill declares a license
+for a part of the core. A part of the core can still
+need a setting turned on, which is applied state and stays in the skill's own steps. One
+part of the core has a need all the same, and it is an object, never a license: scratch orgs
+with the base feature and the orchestrator's switch on lacked the orchestrator's objects, so
+those cannot be assumed on every org (`dro-plans` below, with what was measured). That is no
+opening for licenses: a license for a part of the core is never declared, whatever turns out
+to bring the objects. Rate
+Management comes only with the Advanced license [Help: ind.rm_create_a_rate_card], so it is a
+need. Whether any other part outside the core is licensed apart from Revenue Cloud is not
+something this reference settles or a scratch org shows.
+Where a part outside the core has a license of its own, that license is a need of the skills
+about it when one query can show it (the first kind above). Every need declared so far is in
+`config/org_needs.json`, and the table below gives the reason for most of them.
 
-A scratch org cannot show the reverse. That same org holds 64 permission set licenses, among
-them the Billing, document generation designer, OmniStudio, contract management and Data
-Processing Engine licenses and both rating licenses
-[Measured: 2026-12-27, 264, Developer scratch org with the base feature alone]. So a license
-present on a scratch org does not show that its feature is part of Revenue Cloud; one that is
-absent is certainly apart. For a feature not named here, read such an org before you declare.
-A license the skill is about stays a need by the first kind even when every scratch org holds
-it: that is a fact about scratch orgs, not about every Revenue Cloud org. Its unmet side
-cannot be measured on a scratch org. Record `measured` from an org that holds it; this
-paragraph says the rest for all such licenses, so a pull request need not.
+What is core comes from the list above, not from what a scratch org holds. A scratch org made with
+the base feature `CoreCpq` alone lacks the Billing Advanced, Usage Management, Contracts AI
+and Global Promotions Management licenses, for which the org definitions under `orgs/` name a
+scratch feature each (`BillingAdvanced`, `UsageManagement`, `ContractsAI`,
+`GlobalPromotionsMgmtBasic`), and the Collections and Recovery license
+[Measured: 2026-12-27, 264, Developer scratch org with the base feature alone].
+That same org holds 64 permission set licenses, among them the Billing, document generation
+designer, OmniStudio, contract management and Data Processing Engine licenses and both rating
+licenses
+[Measured: 2026-12-27, 264, Developer scratch org with the base feature alone].
+
+So such an org shows one thing only: whether a need's unmet side can be measured there. A
+license it lacks can be read on both sides, there and on an org that holds it. A license it
+holds can be read only as met: that
+every scratch org holds a license is a fact about scratch orgs, and says nothing about
+whether a Revenue Cloud org can be without it. For a need on such a license, record
+`measured` from an org that holds it; this paragraph says the rest for all of them, so a pull
+request need not. Before you declare a part outside the core that no need covers yet, read
+such an org to learn which case it is.
 [Open: on that org the objects `FulfillmentStepDefinition`, `UsageSummary`, `RateCard` and
-`BillingSchedule` are absent too. Its definition asked for the orchestration setting, which
-could not be read back, and for no usage or billing setting, and a setting left off can hide
-an object. So this does not show which feature brings Dynamic Revenue Orchestrator (whether
-`ActionableEventOrchestration` does is not measured), usage, rating or billing schedules.
-`ApprovalSubmission` is present, which does not show whether a Revenue Cloud org can lack
-Advanced Approvals. The document generation
-license, `DocumentTemplate` and, through the Tooling API, `McpServerDefinition` are present
-without the scratch features `DocGen` and `SalesforceHostedMCP`, so what those two add is not
-measured]
-[Open: `txn-data-harness` declared its needs before the first kind was decided, and does not
-declare Usage Management]
+`BillingSchedule` are absent too, although it holds the Fulfillment User, rating and Billing
+licenses (`ApprovalSubmission`, of the core, is present). So a license that org
+holds did not bring all of its part's objects, in three cases: the orchestrator, Billing
+(only `LegalEntity`, `Invoice` and `CreditMemo` are there), and Rate Management (both rating
+licenses held, `RateCard` absent). In each case the need therefore looks for an object,
+with the license or, for the orchestrator, alone (the `dro-plans`, billing and
+`rate-management` rows below). That org's
+definition asked for the orchestration setting, which reads back true, and for no usage or
+billing setting, and a setting left off can hide an object. So this does not show which
+feature or setting brings those objects; for the first, the `dro-plans` row below says what
+was ruled out. The document generation license, `DocumentTemplate` and, through
+the Tooling API, `McpServerDefinition` are present without the scratch features `DocGen` and
+`SalesforceHostedMCP`, so what those two add is not measured]
+[Open: `usage-consumption` has no key yet, and `txn-data-harness` does not name the Usage
+Management need that `rate-management` declares, nor the Billing need, although its
+default run ends at a Posted invoice]
 
 Measure before you declare. Run each query of a new need on an org of the active release that
 holds the thing, and on one that does not where such an org exists, and record the first in
@@ -228,21 +251,30 @@ repository provides when no org you can reach holds it yet; say why in the pull 
 | `txn-data-harness` | `"qb-catalog,usage-tools"` | Its scenario files name sample products, and its rating stage calls an Apex class from an optional bundle, which starts a flow. The active tax treatment is not a need: its Active status is applied state, and the harness looks for it at the start and, when there is none, stops with instructions at the stage that ingests a Posted invoice |
 | `promotions` | `"promotions-license"` | A license one query shows; its runbook checks the same license before the flow. The rule library is not a need: the skill's own on-demand flow creates it (rule 2) |
 | `document-generation` | `"docgen-license,omnistudio-license,docgen-bundle"` | Two features the skill is about, and an optional bundle. Help asks for an OmniStudio license to use data mappers and a document generation license to generate [Help: ind.sf_contracts_permission_set_licenses_for_salesforce_contracts_]. Its read-back queries one permission set, which stands in for the bundle; the bundle's templates are not listed one by one. It is for template and data mapper work on an org already built: the flow that deploys the bundle is what provides it |
-| `billing-operations`, `billing-payments`, `billing-setup` | `"billing-license"` | A feature the skill is about: their queries read Billing objects, which need the Billing license, and none of their commands checks for it first. Help names a Revenue Cloud Billing license of its own; no scratch feature here is named for it |
-| `collections` | `"billing-license,billing-advanced-license,collections-bundle"` | The same license, the Billing Advanced one its specialist permission needs, and the flows and permission set of an optional bundle. The flow that deploys the bundle runs only when its build flag is on, so it does not count as the skill creating it (rule 2). The Collections and Recovery license is not declared: the skill says the product of that name is a different one, and no command of the skill reads anything of it. The managed Billing specialist set is under the Billing Advanced license [Measured: 2026-12-28, 264, Enterprise scratch org]. [Open: whether `CollectionPlan` exists on an org that holds the Billing Advanced license without the Collections and Recovery license. An org with the base feature alone lacks both licenses and the object, a built org holds all three, and no org read so far holds one license without the other] |
+| `billing-operations`, `billing-payments`, `billing-setup` | `"billing-license"` | A feature the skill is about: their queries read Billing objects, which need the Billing license, and none of their commands checks for it first. Help names a Revenue Cloud Billing license of its own; no scratch feature here is named for it. The need looks for the license and for one billing setup object, `BillingPolicy`: two scratch orgs with the base feature hold the license and have none of the billing setup objects (policies, treatments, payment terms, schedules), so the license alone would read as met where queries these skills give are refused (the first of `billing-setup`, the billing schedule queries of `billing-operations`); an org this repository built has both [Measured: 2026-12-28, 264, two Developer scratch orgs and one Enterprise scratch org, as an admin user]. No one object is read by every skill that carries the need; `BillingPolicy` is what the first query of `billing-setup` reads, and the other billing setup objects were absent and present with it. [Open: what brings the objects. This repository's org definitions, the template ones under `orgs/tfid/` apart, request the scratch feature `BillingAdvanced` and `billingSettings.enableBillingSetup`, and its settings deploy under `unpackaged/pre/2_settings` turns that setting on; those two orgs were asked for neither. Not isolated] |
+| `collections` | `"billing-license,billing-advanced-license,collections-bundle"` | The same Billing need, the Billing Advanced license its specialist permission needs, and the flows and permission set of an optional bundle. The flow that deploys the bundle runs only when its build flag is on, so it does not count as the skill creating it (rule 2). The Collections and Recovery license is not declared: the skill says the product of that name is a different one, and no command of the skill reads anything of it. The managed Billing specialist set is under the Billing Advanced license [Measured: 2026-12-28, 264, Enterprise scratch org]. [Open: whether `CollectionPlan` exists on an org that holds the Billing Advanced license without the Collections and Recovery license. An org with the base feature alone lacks both licenses and the object, a built org holds all three, and no org read so far holds one license without the other] |
 | `expression-sets`, `pricing-debug` | `"none"` | A default that flags override: the headless pricing script looks up this repository's sales transaction context definition and its quote mapping unless given others. The sentence beside the command says so |
 | `rlm-business-apis` | `"none"` | A helper in a sub-file: a verifier that assumes the qb sample catalog, and says so. The skill is also a reference for nine API domains, several on a feature of their own: named variants |
 | `sfdmu-data-plans` | `"none"` | Named variants: it loads whichever plan the reader names, and some plans carry custom fields of an optional bundle. Its plan dependency graph names the bundle beside each qb plan that does |
 | `schema-validation`, `implementation-planning` | `"none"` | Read-only skills whose scripts read an org and report what it holds. Nothing has to be there first: an object the org lacks, or a section that cannot be read, is a result. Which org a schema baseline should come from (a fresh build) is the skill's own rule, and no query shows it |
 | `headless-org-operations`, `overlay-pack`, `pricing-wiring` | `"build-support"` | Each runs, as a step, the decision table freshness check or the bulk refresh, which call an Apex class and a flow from the bundle that every build of this repository deploys. No step of these skills deploys the bundle, and an org this repository did not build has neither. `overlay-pack` starts its run-through with a base build, but its loader takes any org, so the skill is not the full build itself (rule 2) |
-| `rate-management` | `"rate-management-license,usage-management-license,build-support"` | A feature the skill is about: its own two licenses, which every scratch org holds, and the Usage Management license, because Help enables Rate Management after Usage Management, in its settings. It also runs the freshness check in its read-back. [Open: whether Rate Management can be enabled without the Usage Management license] |
+| `rate-management` | `"rate-management-license,usage-management-license,build-support"` | A feature the skill is about: its own two licenses, which each scratch org read holds, and one rating object, `RateCard`, the parent of the entries its queries read. Two scratch orgs with the base feature hold both licenses and none of the six rating objects read (rate cards, their entries, the price book link, the frequency policy and the two adjustment objects), while an org this repository built has them [Measured: 2026-12-28, 264, two Developer scratch orgs and one Enterprise scratch org, as an admin user]. [Open: what brings the rating objects]. It also declares the Usage Management license, because Help enables Rate Management after Usage Management, in its settings. It also runs the freshness check in its read-back. [Open: whether Rate Management can be enabled without the Usage Management license] |
 | `pricing-setup` | `"none"` | A helper the skill does not depend on: the skill is for any org, and one command of its discovery block and one of a sub-file run the freshness check. The note beside each says it works only on an org this repository built |
 | `salesforce-contracts` | `"contracts-license"` | A feature the skill is about: contract lifecycle and clause work, which Help puts under two permission set licenses, Contract Lifecycle Management User and Clause Management User [Help: ind.sf_contracts_permission_set_licenses_for_salesforce_contracts_]. The need looks for both. Every scratch org holds them, so only the met side is measured (above). The sample data and clause sets are not needs: the load tasks the skill names are its own steps (rule 2). The Contracts AI license, which an org with the base feature alone lacks, is not declared: no command of the skill uses that feature |
 | `odt-authoring` | `"omnistudio-license"` | A feature the skill is about: data mappers, which Help puts under the OmniStudio licenses [Help: ind.sf_contracts_permission_set_licenses_for_salesforce_contracts_]. Its commands read and write `OmniDataTransform` records, and one posts to the OmniStudio data mapper endpoint. The document generation license is not its need: the skill is for mapper work apart from templates, and `document-generation` declares that license. The mapper names in its commands are arguments, not needs |
-| `advanced-approvals` | `"approvals-bundle"` | Its headless test submits through an Apex class and a flow of an optional bundle, and that route needs the class access the bundle's permission set grants. The skill also names what deploys the bundle: the flow `prepare_approvals`, whose every step is gated on a build flag, and the task `deploy_post_approvals`, which has no gate when run alone. Those are the build's steps, which the skill reads back and offers for an org that lacks the bundle. Its own commands assume the bundle is there, so this does not count as the skill creating it (rule 2), as for `collections`. The pricing overlay that writes the approval level and the context plan that maps its fields are applied state, left to the skill's own steps. Advanced Approvals itself is not declared: Help names no permission set license for it that one query can show, and an org with the base feature alone holds `ApprovalSubmission`, so whether it is apart from Revenue Cloud is not decided |
+| `advanced-approvals` | `"approvals-bundle"` | Its headless test submits through an Apex class and a flow of an optional bundle, and that route needs the class access the bundle's permission set grants. The skill also names what deploys the bundle: the flow `prepare_approvals`, whose every step is gated on a build flag, and the task `deploy_post_approvals`, which has no gate when run alone. Those are the build's steps, which the skill reads back and offers for an org that lacks the bundle. Its own commands assume the bundle is there, so this does not count as the skill creating it (rule 2), as for `collections`. The pricing overlay that writes the approval level and the context plan that maps its fields are applied state, left to the skill's own steps. Advanced Approvals itself is part of the core, so no license is declared for it. What an org needs is its settings turned on, which is applied state; the skill's notes name those settings |
 | `repo-integration`, `transaction-line-editor` | `"none"` | Their page deploy sends pages, layouts, profiles and applications that refer to fields and components of the core metadata, the build-support bundle and feature bundles, and to platform objects. No command of either skill reads or calls those, so they are not needs (rule 1); one sentence beside the deploy says what the org must hold first. Their other commands read an org's pages or a context definition the reader names, and need nothing to be there. On an org with the base feature alone, a check-only deploy of the 28 assembled base pages refused 19 and passed 9, and the errors name what is missing, for instance "The object type you specified UsageSummary is invalid" [Measured: 2026-12-28, 264, Developer scratch org with the base feature alone, check-only deploy] |
-| `pricing-procedures` | `"none"` | Named variants and a default. Its main commands list, describe and trace whichever procedure the reader names. Two recipes in a sub-file lean on an org this repository built, and the sentence beside each says so: the task that redeploys the tracked procedures resolves sample price adjustment schedules and decision tables by name, and the Revenue Settings task sets this repository's rating procedure and order flow unless its options name others. No pricing license is declared, by the working assumption above |
+| `pricing-procedures` | `"none"` | Named variants and a default. Its main commands list, describe and trace whichever procedure the reader names. Two recipes in a sub-file lean on an org this repository built, and the sentence beside each says so: the task that redeploys the tracked procedures resolves sample price adjustment schedules and decision tables by name, and the Revenue Settings task sets this repository's rating procedure and order flow unless its options name others. No pricing license is declared: pricing is part of the core (above) |
 | `pde-org-build` | `"none"` | The skill is the full build: it creates the org and has no command for an org it did not build, so it creates what its read-back reads (rule 2). The build stamp, the readiness wait and the decision table freshness check all read what that build has just deployed |
+| `product-catalog-loading`, `troubleshooting` | `"build-support"` | The first waits, in a Quick Rule and in its read-back, with the readiness task, which calls the bundle's Apex class. The second reads the build stamp in its first diagnostic and runs the freshness check and the readiness wait in sub-files. Neither deploys the bundle, and a build that stopped before the step that deploys it has none |
+| `quote-negotiation-rounds`, `ramped-quotes` | `"none"` | Their commands place, clone and query quotes, orders and assets with the reader's ids. A script `ramped-quotes` names is written for an org this repository built with the qb sample data, and the sentence beside it says what it assumes; the skill names it as a helper and never runs it as a step, which is why it declares nothing for it while `renewal-asset-creation`, whose step that script is, does (below). The approval query of `quote-negotiation-rounds` reads Advanced Approvals, which is part of the core |
+| `asset-lifecycle-changes` | `"none"` | Named variants. Its lifecycle commands work on any assets. Two checks in its verification lean on this repository's build, and the sentence beside each says so: one query reads a field of the constraints bundle, which matters only for a configured product that will be amended again and is refused where the field is missing [Measured: 2026-12-28, 264, Developer scratch org with the base feature alone]; and the refresh it waits for is queued by this repository's order-activation flow, with a headless Stale check that calls the build-support class, while the wait itself is a plain query that works on any org |
+| `dro-plans` | `"dro-objects"` | A part of the core whose objects an org can lack, so the need looks for the object the skill's first describe reads, not a license: no skill declares one for a part of the core. On two scratch orgs with the base feature and the main switch on, all five objects were missing, although both hold the Fulfillment User license; one of the two also had `ActionableEventOrchestration` and six of the seven switches on (all but bulk deque). An org this repository built has the objects [Measured: 2026-12-28, 264, two Developer scratch orgs and one Enterprise scratch org, as an admin user]. [Open: what brings the objects. If it is a setting, this need becomes applied state and goes; whatever it is, no license is declared for it]. The fallout and jeopardy tables are not needs: they matter only when fallout or jeopardy is in scope, and the skill's own settings checklist creates them (rule 2) |
+| `renewal-asset-creation` | `"billing-license"` | Its own step is a builder that stops without an Active billing treatment whatever the reader passes, and billing treatments need Billing, which is outside the core. The skill is not about Billing; it declares the Billing need because its one building step reads a Billing object on every run. That a treatment is Active is applied state, as for `txn-data-harness`. The sample product is not a need: it is the default of an option. A sub-file says what else the builder assumes (multicurrency, a standard price book entry, a treatment named for the default billing timing, which the driver does not let the reader change) |
+| `df-workshop-setup` | `"qb-catalog"` | Its replay resolves every line of the quote spec to a price book entry on the clone by SKU. The spec names the products of the org it was captured from (the tracked one names qb sample SKUs), and no step puts them on the clone. The capture itself and the accounts, contacts and opportunities the replay upserts are its own steps' work (rule 2) |
+| `build-harness` | `"none"` | The skill is the full build (rule 2). One named variant is not: a run from a snapshot, whose last step calls the build-support class. Its source org is a harness build, and the sub-file for that variant names the task that deploys the bundle to a snapshot older than it |
+| `cci-orchestration` | `"none"` | Named variants: it runs whichever task or flow the reader names against whatever org they give. Its one read of a bundle component is the build stamp, in the read-back of one named task, and the sentence beside that query says where the type comes from. `troubleshooting` reads the same stamp as its first diagnostic, the step every reader of it meets, which is why that one declares the bundle |
+| `robot-testing` | `"none"` | Named variants: its end-to-end suites need an org this repository built with the sample catalog, a sample account and the utility bundle, and the Prerequisite column names that build beside them; its setup suites and its browser helper, the larger part of the skill, need none of that. It differs from `txn-data-harness`, where every run reads the sample products |
 
 Each id is defined once in `config/org_needs.json`, and only while a skill names it:
 

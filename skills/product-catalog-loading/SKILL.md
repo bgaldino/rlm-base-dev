@@ -15,16 +15,19 @@ metadata:
   area: configuration
   title: "Product Catalog Loading"
   router: "**Load a product catalog** and change it in an org: plan load and its checks, attribute and image edits, browsing and qualification setup, the search index and facets, product deep clone, reading each back"
-  version: "1.1.2"
+  version: "1.2.0"
   writes_org: "true"
   min_door: "knowledge"
   full_doors: "build"
+  org_needs: "build-support"
 ---
 
 # Product Catalog Loading — Load, Edit, Index and Clone
 
 <!-- BEGIN GENERATED: needs -->
 **Needs:** To read and plan: these skill files. To run every step: a full clone with the build toolchain (the `toolchain` skill). Other paths: from the plugin's or clone's root, else <https://github.com/bgaldino/rlm-base-dev/tree/main/>.
+
+**Org needs:** run the queries in [org-needs.md](references/org-needs.md) before the first command.
 <!-- END GENERATED: needs -->
 
 Use this skill when the model is decided and the records must get into an org, change there, be found by
@@ -151,7 +154,7 @@ and in the configurator header with no rebuild [Measured: 2026-11-24, 264, fresh
 
 - "Place says *Could not find product with ID* for a product I just loaded." → the decision-table
   refresh and the search index rebuild after the load: the catalog cannot be browsed until both finish [Owner, 2026-11-29]
-  ([fact f](references/plan-loading.md#pcm-load-facts-264)); `cci task run wait_for_org_readiness` waits for both to finish.
+  ([fact f](references/plan-loading.md#pcm-load-facts-264)).
   Which tables a new product needs before it can be placed, listed or configured:
   [catalog-measured-behavior.md](../product-catalog-modeling/references/catalog-measured-behavior.md#categories-and-products).
 - "Child lookups load blank in my new PCM plan." → [facts (b)–(d)](references/plan-loading.md#pcm-load-facts-264), then
@@ -179,8 +182,7 @@ configure one bundle in the configurator with rules on.
 
 ### Org read-back
 
-A plan's exit 0, a flow's success and a Place that works on one product are not the check. Record
-the time `T0` (UTC) before the write.
+Record the time `T0` (UTC) before the write.
 
 - **A PCM plan load** (`load_sfdmu_data`, `insert_quantumbit_pcm_data`). Wait for: none; SFDMU is
   synchronous. Read the plan's objects back as `sfdmu-data-plans` -> **Org read-back** prescribes:

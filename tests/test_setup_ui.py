@@ -215,7 +215,7 @@ class CheckTest(unittest.TestCase):
 class FilesTest(unittest.TestCase):
     def test_same_playwright_as_the_doc_snapshots(self):
         other = (REPO / "scripts" / "doc_snapshot" / "requirements.txt").read_text(encoding="utf-8")
-        self.assertIn(f"playwright=={setup_page.pinned_version()} ", other)
+        self.assertEqual(re.findall(r"^playwright==(\S+)", other, re.MULTILINE), [setup_page.pinned_version()])
 
     def test_no_file_is_dropped_by_the_ignore_rules(self):
         # .gitignore and .dockerignore both leave out every name that starts with "playwright".

@@ -50,7 +50,7 @@ Every corpus holds the same three things:
 
 ## Install
 
-Use any Python 3.9+ environment. The repo's CumulusCI environment isn't needed.
+Use any Python 3.10+ environment. The repo's CumulusCI environment isn't needed.
 
 ```bash
 python3 -m venv .venv-docs && . .venv-docs/bin/activate
@@ -58,7 +58,7 @@ pip install -r scripts/doc_snapshot/requirements.txt
 python -m playwright install chromium
 ```
 
-- `help` and atlas `dev-guide` presets need `playwright`. `requirements.txt` pins the version whose bundled Chromium build matches an existing browser cache (1.66.0 uses build 1259); a Playwright upgrade needs a fresh `playwright install chromium`. Both sites render in
+- `help` and atlas `dev-guide` presets need `playwright`. Each Playwright version works with one Chromium build, so after the pin in `requirements.txt` changes, run the `pip install` and `playwright install` commands above again. Both sites render in
   the browser and block plain HTTP clients, so the tool drives a real Chromium.
   `source: site` dev-guide presets use plain HTTP and need no browser.
 - `markdownify` is optional. Without it, `dev-guide` falls back to a built-in

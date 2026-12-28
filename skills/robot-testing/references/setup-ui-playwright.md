@@ -15,8 +15,8 @@ runs Robot. Don't move another one without the owner's decision.
 | The CCI side: find the environment, check it, run the script | `tasks/setup_ui_utils.py` |
 | The session URL: fetch and redact, shared with `SessionUrlGuard.py` and `ui_check.py` | `scripts/session_url.py` |
 
-Playwright has an environment of its own, `.venv-ui` at the repository root, never CumulusCI's. One command creates or repairs it,
-once per clone:
+Playwright has an environment of its own, `.venv-ui` at the repository root, never CumulusCI's. One command creates or repairs it.
+Run it once per clone, and again when the pin in `scripts/setup_ui/requirements.txt` changes:
 
 ```bash
 cci task run validate_setup -o auto_fix_ui true
@@ -28,7 +28,7 @@ without a network.
 | State of the environment | What the task does |
 |---|---|
 | Installed, and its browser starts | Runs the Playwright script |
-| Absent, or the package or browser is not installed | Warns with the command above and runs `enable_document_builder.robot` |
+| Absent, the package or browser is not installed, or the package is not the pinned version | Warns with the command above and runs `enable_document_builder.robot` |
 | Installed, but its browser does not start | Fails the step |
 | The Playwright script fails | Fails the step. It never runs Robot after that, so a real fault can't be hidden |
 
@@ -95,8 +95,10 @@ A Robot run in the same folder pattern has `engine: robot` with the reason Playw
 ## Checks
 
 - `python tests/test_setup_ui.py`: no browser, no org; part of the gate.
-- `.venv-ui/bin/python tests/test_setup_ui_browser.py`: a real browser against a faked org (about 6 minutes). It isn't in the gate,
-  so run it by hand after any change in `scripts/setup_ui/`.
+- `.venv-ui/bin/python tests/test_setup_ui_browser.py`: a real browser against a faked org (about 7 minutes; the first run on a GitHub runner
+  took 422 seconds [Measured: 2026-12-28]). It isn't in the gate.
+  The workflow `setup-ui-browser.yml` runs it on a pull request that changes `scripts/setup_ui/`, the Playwright pin or what the suite
+  imports. It is not a required check, so read its result before you merge.
 - A live run, as for a Robot suite ([`SKILL.md`](../SKILL.md) → Verification), then the session scan on its results folder.
 
 **Org read-back.** The setup audit trail records each control that changed. Note the time before the run, then query:

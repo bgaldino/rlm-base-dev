@@ -65,7 +65,7 @@ public with sharing class RLM_SetUpQuoteAsyncService {
     private static final String BATCH_FAILED_MESSAGE =
         'The Set Up Quote builder could not add one of the batches to the quote. Ask an administrator to check the debug log.';
     private static final String SAVE_FAILED_MESSAGE =
-        'The platform reported an error while saving the quote lines. Ask an administrator to check the quote\'s error log.';
+        'The platform reported an error while saving the quote lines. Any lines it did save stay on the quote. Ask an administrator to check the quote\'s error log.';
     private static final String BAD_PLAN_MESSAGE = 'The plan for this run is not valid. Rebuild it in the Set Up Quote builder.';
 
     /** A refusal whose message is safe to show the user. */
@@ -193,7 +193,9 @@ public with sharing class RLM_SetUpQuoteAsyncService {
                 && !RLM_SetUpQuoteRunStore.isLargeDeal(quoteId);
 
             beforeStart = Database.setSavepoint();
-            if (favorite) {
+            if (!favorite) {
+                ensureQuotePriceBook(quoteId);
+            } else {
                 // Fills the Price Book when it is missing, and refuses a recipe that is not certified.
                 RLM_FavoriteService.prepareMissingQuoteContext(quoteId, favoriteName);
                 if (!needsLargeDeal) {
@@ -240,6 +242,23 @@ public with sharing class RLM_SetUpQuoteAsyncService {
             }
             return errorEnvelope(e);
         }
+    }
+
+    /**
+     * A quote with no price book cannot be configured, so the run gives it the standard one, as the
+     * builder's own save does when it picks a price book entry. A quote that has one is left alone.
+     */
+    private static void ensureQuotePriceBook(Id quoteId) {
+        Quote row = [SELECT Id, Pricebook2Id FROM Quote WHERE Id = :quoteId WITH USER_MODE LIMIT 1];
+        if (row.Pricebook2Id != null) {
+            return;
+        }
+        try {
+            row.Pricebook2Id = RLM_ProductCatalogPbeService.resolveStandardPricebook2Id();
+        } catch (RLM_ProductCatalogPbeService.ProductCatalogPbeException e) {
+            throw new RunException('The quote has no price book and the standard price book was not found. Set a price book on the quote, then run again.');
+        }
+        update as user row;
     }
 
     /** Advances the run one step if work is due, and returns its status envelope. */
@@ -559,6 +578,8 @@ public with sharing class RLM_SetUpQuoteAsyncService {
         if (elapsed < grace) {
             return;
         }
+        // Recorded before any failure branch: lines the platform saved stay on the quote, and the row says how many.
+        run.RLM_Persisted_Line_Count__c = settlement.lineCount;
         if (settlement.pendingCount > 0 || settlement.calculationUnsettled) {
             if (elapsed > WAIT_TIMEOUT_SECONDS) {
                 finish(out, RLM_SetUpQuoteRunStore.FAILED, 'The platform did not finish saving the lines within an hour. Check the quote, then start a new run.');
