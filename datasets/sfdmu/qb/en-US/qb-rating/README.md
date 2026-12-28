@@ -407,9 +407,9 @@ first orchestration pass.
 build asset  →  record usage  →  run orchestration   (repeat per period)
 ```
 
-There is no supported way to reopen a closed period. Recovery is to consume
-in a period that is still open, or to rebuild on an account whose periods have
-never been closed out. Note that `refreshUsageEntitlementBucket` does *not* do
+There is no supported way to reopen a closed period. The periods still
+open, the current one and one inside its wait, take usage but can't settle yet. For a
+settled result now, reset the account and rebuild the asset, or use a fresh account. Note that `refreshUsageEntitlementBucket` does *not* do
 this — it refreshes entitlement buckets for backdated assets, not summaries.
 
 ### Period Ordering: Billing >= Rating > Accumulation

@@ -36,8 +36,8 @@ rated, no error. The rated summary just reads `TierQuantity 0, TotalAmount 0`.
 **A run closes every period that ended more than about three days ago, with or without
 usage** [Measured: 2026-12-25 to 2026-12-28, 264, one Developer shape scratch org, one resource rated daily; a monthly period was not measured].
 The daily run does the same. So a backdated demo gets exactly one attempt per account. If you orchestrate before
-consuming, that period is gone; recover by consuming into a period that is still
-open, or rebuild on a fresh account.
+consuming, that period is gone. The periods still open, the current one and one inside its wait, take
+usage but can't settle yet. For a settled result now, reset the account and rebuild the asset, or use a fresh account.
 
 ### 2. Book usage into a PAST period
 
