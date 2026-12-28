@@ -20,6 +20,10 @@
         <apexClass>RLM_FavoriteService</apexClass>
         <enabled>true</enabled>
     </classAccesses>
+    <classAccesses>
+        <apexClass>RLM_SetUpQuoteAsyncService</apexClass>
+        <enabled>true</enabled>
+    </classAccesses>
     <customMetadataTypeAccesses>
         <!-- The Favorite service reads its recipes WITH USER_MODE. -->
         <enabled>true</enabled>
@@ -160,6 +164,17 @@
         <object>RLM_Add_Products_Run__c</object>
         <viewAllRecords>false</viewAllRecords>
     </objectPermissions>
+    <objectPermissions>
+        <!-- Read only, as for the Add Products run row above: the object is Private, so the user
+             who started a run reads its row, and only the run code writes it, in system mode. -->
+        <allowCreate>false</allowCreate>
+        <allowDelete>false</allowDelete>
+        <allowEdit>false</allowEdit>
+        <allowRead>true</allowRead>
+        <modifyAllRecords>false</modifyAllRecords>
+        <object>RLM_Setup_Quote_Run__c</object>
+        <viewAllRecords>false</viewAllRecords>
+    </objectPermissions>
     <fieldPermissions>
         <editable>false</editable>
         <field>RLM_Add_Products_Run__c.RLM_Status__c</field>
@@ -168,6 +183,11 @@
     <fieldPermissions>
         <editable>false</editable>
         <field>RLM_Add_Products_Run__c.RLM_Last_Error__c</field>
+        <readable>true</readable>
+    </fieldPermissions>
+    <fieldPermissions>
+        <editable>false</editable>
+        <field>RLM_Setup_Quote_Run__c.RLM_Last_Error__c</field>
         <readable>true</readable>
     </fieldPermissions>
     <fieldPermissions>

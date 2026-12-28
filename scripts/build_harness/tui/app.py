@@ -2,18 +2,23 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import queue
 import re
 import secrets
+import signal
 import subprocess
+import sys
 import threading
 import time
 import traceback
+from contextlib import suppress
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, Iterable, List, Optional
 
+from rich.text import Text
 from textual import events
 from textual.app import App, ComposeResult, SystemCommand
 from textual.containers import Horizontal, Vertical, VerticalScroll
@@ -21,6 +26,7 @@ from textual.screen import Screen
 from textual.widgets import Button, DataTable, Footer, Header, Input, Label, RichLog, Static
 
 from scripts.build_harness.harness.config import compose_flags
+from scripts.build_harness.harness.execution import INTERRUPT_GRACE_SECONDS, interrupts_held
 from scripts.build_harness.harness.io import now_utc
 from scripts.build_harness.tui.runner import ROOT as REPO_ROOT
 from scripts.build_harness.tui.runner import load_tui_config, run_build
@@ -32,6 +38,12 @@ LOCAL_SETTINGS_FILE = Path(__file__).with_name("settings.local.json")
 COMPACT_LAYOUT_WIDTH = 120
 TUI_RUNS_ROOT = REPO_ROOT / ".harness" / "tui-runs"
 CCI_UI_COMMAND_TIMEOUT_SECONDS = 60
+# With more events than this waiting, output lines are counted, not shown, so that the window keeps up.
+MAX_LINES_BEHIND = 2000
+STOPPING_MESSAGE = (
+    "Stopping the running step so that it can clean up. This ends when it is done, usually within a few "
+    f"seconds. A step that has not ended after {INTERRUPT_GRACE_SECONDS:.0f} seconds is killed."
+)
 
 
 def _path_safe_alias_fragment(alias: str) -> str:
@@ -524,15 +536,17 @@ class OutputScreen(Screen[None]):
 
     def on_button_pressed(self, event: Button.Pressed) -> None:
         if event.button.id == "exit-button":
-            if self.app.is_run_active():
-                self.app.push_screen(ExitConfirmScreen())
-            else:
-                self.app.exit()
+            self.app.action_safe_exit()
             return
         if event.button.id == "stop-button":
-            if self.app.is_run_active():
+            if self.app.is_building():
                 self.app.request_stop()
+                event.button.disabled = True
+                self.query_one("#run-status", Static).update("Stopping")
+                self.query_one("#log", RichLog).write(STOPPING_MESSAGE)
                 return
+            if self.app.is_run_active() or self.app.has_events_waiting():
+                return  # the build is over: it tidies up, or the window shows its result, in a moment
             self.app.start_new_build_flow()
             return
         if event.button.id == "open-org-button":
@@ -597,7 +611,10 @@ class OutputScreen(Screen[None]):
         if event.kind == RunEventKind.RUN_CANCELLED:
             status.update("Cancelled")
             log.write(str(payload.get("message", "Run cancelled.")))
-            self._show_run_banner("BUILD CANCELLED", "banner-cancelled")
+            if self.app.stop_warning:  # its text is in the output already
+                self._show_run_banner("BUILD CANCELLED, BUT NOT CLEANLY: READ THE END OF THE OUTPUT", "banner-failed")
+            else:
+                self._show_run_banner("BUILD CANCELLED", "banner-cancelled")
             self._set_stop_button_mode(is_running=False)
             return
 
@@ -751,9 +768,19 @@ class ExitConfirmScreen(Screen[None]):
                 yield Static("", id="actions-spacer")
                 yield Button("Keep Org and Exit", id="keep-exit-button", variant="warning")
                 yield Button("Delete Org and Exit", id="delete-exit-button", variant="error")
+                yield Button("Exit", id="leave-button", variant="primary")
         yield Footer()
 
+    def show_stop_warning(self, warning: str) -> None:
+        """The step has ended, but not cleanly: only leaving is left, once the person has read why that matters."""
+        self.query_one(".section-title", Static).update("The Build Did Not Stop Cleanly")
+        self.query_one("#exit-confirm-message", Static).update(Text(warning))
+        for button in self.query(Button):
+            button.display = button.id == "leave-button"
+            button.disabled = not button.display
+
     def on_mount(self) -> None:
+        self.query_one("#leave-button", Button).display = False
         self._apply_responsive_layout()
 
     def on_resize(self, _: events.Resize) -> None:
@@ -771,12 +798,14 @@ class ExitConfirmScreen(Screen[None]):
         if event.button.id == "back-button":
             self.app.pop_screen()
             return
-        if event.button.id == "keep-exit-button":
-            self.app.stop_and_exit(delete_org=False)
+        if event.button.id == "leave-button":
+            self.app.exit()
             return
-        if event.button.id == "delete-exit-button":
-            self.app.stop_and_exit(delete_org=True)
-            return
+        if event.button.id in {"keep-exit-button", "delete-exit-button"}:
+            for button in self.query(Button):
+                button.disabled = True
+            self.query_one("#exit-confirm-message", Static).update(STOPPING_MESSAGE)
+            self.app.stop_and_exit(delete_org=event.button.id == "delete-exit-button")
 
 
 class BuildManagerApp(App[None]):
@@ -808,6 +837,7 @@ class BuildManagerApp(App[None]):
         self.flag_overrides: Dict[str, bool] = {}
 
         self._event_queue: "queue.Queue[RunEvent]" = queue.Queue()
+        self._lines_not_shown = 0
         self._stop_event = threading.Event()
         self._runner_thread: Optional[threading.Thread] = None
         self._run_started_monotonic: Optional[float] = None
@@ -821,8 +851,18 @@ class BuildManagerApp(App[None]):
         self._active_org_alias: str = ""
         self._org_created_in_run = False
         self._unexpected_runner_exit_reported = False
+        self._exiting = False
+        self._exit_org_alias = ""  # the org the exit screen asks about
+        self.org_not_deleted = ""  # for the terminal, when the app ends: the last build's org, if it should be gone and is not
+        self.stop_warning = ""  # what the last stop left behind; "" when it was clean
 
     def on_mount(self) -> None:
+        # A kill or a closed terminal quits the app, and __main__ then stops the build. An ignored
+        # SIGHUP is nohup, which asks to outlive the terminal.
+        loop = asyncio.get_running_loop()
+        for stop_signal in (signal.SIGTERM, signal.SIGHUP, signal.SIGQUIT):
+            if signal.getsignal(stop_signal) != signal.SIG_IGN:
+                loop.add_signal_handler(stop_signal, self.exit)
         self.settings = _load_tui_settings()
         default_shape_raw = str(self.settings.get("default_org_shape", "")).strip()
         self.theme_mode = _parse_theme_mode(self.settings)
@@ -873,6 +913,8 @@ class BuildManagerApp(App[None]):
         self._total_steps = 0
         self._running_step_numbers.clear()
         self._stop_event.clear()
+        self.stop_warning = ""
+        self.org_not_deleted = ""  # this build may use the name again
         self._org_created_in_run = False
         self._unexpected_runner_exit_reported = False
         with self._run_logger_lock:
@@ -904,6 +946,8 @@ class BuildManagerApp(App[None]):
         self._active_org_alias = config.org_alias
 
         def _emit(event: RunEvent) -> None:
+            if event.kind == RunEventKind.STOP_WARNING:
+                self.stop_warning = str(event.payload["message"])
             logger: Optional[PersistentRunLogger]
             with self._run_logger_lock:
                 logger = self._run_logger
@@ -950,10 +994,45 @@ class BuildManagerApp(App[None]):
     def is_run_active(self) -> bool:
         return self._runner_thread is not None and self._runner_thread.is_alive()
 
-    def stop_and_exit(self, *, delete_org: bool) -> None:
+    def is_building(self) -> bool:
+        """False once the build's result is known, though its thread may still tidy up for a moment."""
+        return self.is_run_active() and self._run_finished_monotonic is None
+
+    def has_events_waiting(self) -> bool:
+        return not self._event_queue.empty()
+
+    def stop_run_and_wait(self) -> None:
+        """Stop a build that is still running and wait for its step to clean up. For use after the app ended."""
+        if not self.is_run_active():
+            return
         self.request_stop()
-        if self._runner_thread is not None:
-            self._runner_thread.join(timeout=5)
+        with interrupts_held():
+            with suppress(OSError):  # the terminal may be gone
+                print(STOPPING_MESSAGE, file=sys.stderr, flush=True)
+            self._runner_thread.join()
+
+    def stop_and_exit(self, *, delete_org: bool) -> None:
+        """Stop the build, then exit. The app stays responsive while the running step cleans up."""
+        if self._exiting:
+            return
+        self._exiting = True
+        # Not _active_org_alias: it is cleared if the run ends while the exit screen is open.
+        self.org_not_deleted = self._exit_org_alias if delete_org else ""
+        self.request_stop()
+        if not self.is_run_active():
+            self._finish_exit(delete_org=delete_org)
+            return
+
+        def _wait_then_exit() -> None:
+            self._runner_thread.join()
+            if self.is_running:
+                with suppress(RuntimeError):  # it ended just now
+                    self.call_from_thread(self._finish_exit, delete_org=delete_org)
+
+        threading.Thread(target=_wait_then_exit, daemon=True).start()
+
+    def _finish_exit(self, *, delete_org: bool) -> None:
+        self._drain_events(everything=True)  # whether this run created the org may only be known now
         if delete_org and self._active_org_alias and self._org_created_in_run:
             self._delete_scratch_org(self._active_org_alias)
         elif delete_org and self._active_org_alias:
@@ -961,13 +1040,28 @@ class BuildManagerApp(App[None]):
                 f"Skipping delete for '{self._active_org_alias}': org was not created in this run.",
                 severity="warning",
             )
+        if self.stop_warning and isinstance(self.screen, ExitConfirmScreen):
+            self.screen.show_stop_warning(self.stop_warning)
+            return
         self.exit()
 
     def action_safe_exit(self) -> None:
-        if self.is_run_active():
+        if self._exiting:
+            if self.stop_warning and not self.is_run_active():  # it is on the screen, and stays in the terminal
+                self.exit()
+            return
+        if self.is_building():
+            self._exit_org_alias = self._active_org_alias
             self.push_screen(ExitConfirmScreen())
             return
+        self._drain_events(everything=True)  # a failed build may still have its org to delete
         self.exit()
+
+    async def action_quit(self) -> None:
+        """Ctrl+Q."""
+        if not self.is_building():
+            self._drain_events(everything=True)
+        await super().action_quit()
 
     def get_system_commands(self, screen: Screen) -> Iterable[SystemCommand]:
         """Register custom app actions in the command palette."""
@@ -1018,6 +1112,8 @@ class BuildManagerApp(App[None]):
         """Return from output screen to step 1 for a fresh run."""
         if self.is_run_active():
             return
+        self._drain_events(everything=True)  # else they would count for the next run
+        self._lines_not_shown = 0
         self._output_screen = None
         self._active_org_alias = ""
         self._org_created_in_run = False
@@ -1053,14 +1149,27 @@ class BuildManagerApp(App[None]):
     def status_label_success(self) -> str:
         return f"Success ({self._completed_steps}/{self._total_steps})"
 
-    def _drain_events(self) -> None:
-        while True:
+    def _drain_events(self, *, everything: bool = False) -> None:
+        """Handle the events that wait, for a moment only: a step can print faster than the window shows it.
+
+        `everything` handles them all, for when the run is over, and then shows no output lines.
+        """
+        until = time.monotonic() + 0.1
+        while everything or time.monotonic() < until:
             try:
                 event = self._event_queue.get_nowait()
             except queue.Empty:
                 if self._emit_unexpected_runner_exit_event():
                     continue
                 return
+            if event.kind == RunEventKind.COMMAND_OUTPUT and (everything or self._event_queue.qsize() > MAX_LINES_BEHIND):
+                self._lines_not_shown += 1
+                continue
+            if self._lines_not_shown and self._output_screen is not None:
+                self._output_screen.query_one("#log", RichLog).write(
+                    f"[harness] {self._lines_not_shown} lines of output are not shown here, for this window to keep up."
+                )
+            self._lines_not_shown = 0
             if event.kind == RunEventKind.RUN_STARTED:
                 self._run_started_monotonic = time.monotonic()
                 self._run_finished_monotonic = None
@@ -1090,15 +1199,17 @@ class BuildManagerApp(App[None]):
                     RunEventKind.RUN_CANCELLED: "cancelled",
                 }[event.kind]
                 self._finalize_run_logger(status=status, terminal_payload=event.payload)
-                if event.kind == RunEventKind.RUN_FAILED and self._org_created_in_run and self._active_org_alias:
-                    alias = self._active_org_alias
-                    if self.delete_org_on_failure:
-                        self.notify(f"Build failed. Cleaning up scratch org '{alias}'...", severity="warning")
-                        self._delete_scratch_org(alias)
-                    else:
-                        self.notify(f"Build failed. Scratch org '{alias}' preserved for inspection.", severity="warning")
-                self._active_org_alias = ""
-                self._org_created_in_run = False
+                if not self._exiting:  # else the choice made on the exit screen decides about the org
+                    if event.kind == RunEventKind.RUN_FAILED and self._org_created_in_run and self._active_org_alias:
+                        alias = self._active_org_alias
+                        if self.delete_org_on_failure:
+                            self.notify(f"Build failed. Cleaning up scratch org '{alias}'...", severity="warning")
+                            self.org_not_deleted = alias  # the notice of a failed delete is gone in seconds
+                            self._delete_scratch_org(alias)
+                        else:
+                            self.notify(f"Build failed. Scratch org '{alias}' preserved for inspection.", severity="warning")
+                    self._active_org_alias = ""
+                    self._org_created_in_run = False
             if self._output_screen is not None:
                 self._output_screen.handle_event(event)
 
@@ -1149,6 +1260,7 @@ class BuildManagerApp(App[None]):
             return
 
         if result.returncode == 0:
+            self._exit_org_alias = self.org_not_deleted = ""
             self.notify(f"Deleted scratch org '{alias}'.")
             return
 

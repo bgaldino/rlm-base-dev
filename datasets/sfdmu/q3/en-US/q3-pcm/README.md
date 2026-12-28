@@ -25,28 +25,29 @@
 | 7 | AttributeCategoryAttribute | 1 | Upsert | AttributeCategory.Code;AttributeDefinition.Code | 14 |
 | 8 | ProductClassification | 1 | Upsert | Code | 14 |
 | 9 | ProductClassificationAttr | 1 | Upsert | Name | 20 |
-| 10 | Product2 | 1 | Upsert | StockKeepingUnit | 78 |
-| 11 | Product2 | 2 | Readonly | StockKeepingUnit | — |
-| 12 | ProductAttributeDefinition | 1 | Upsert | AttributeDefinition.Code;Product2.StockKeepingUnit | 16 |
-| 13 | ProductSellingModel | 1 | Upsert | Name;SellingModelType | 9 |
-| 14 | ProductSellingModel | 2 | Readonly | Name;SellingModelType | — |
-| 15 | ProrationPolicy | 1 | Upsert | Name | 1 |
-| 16 | ProductSellingModelOption | 1 | Upsert | Product2.StockKeepingUnit;ProductSellingModel.Name;ProductSellingModel.SellingModelType | 79 |
-| 17 | ProductRampSegment | 1 | Upsert | Product.StockKeepingUnit;ProductSellingModel.SellingModelType;SegmentType | 2 |
-| 18 | ProductRampSegment | 2 | Upsert | Product.StockKeepingUnit;ProductSellingModel.SellingModelType;SegmentType | 2 |
-| 19 | ProductRelationshipType | 1 | Upsert | Name | 4 |
-| 20 | ProductComponentGroup | 1 | Upsert | Code | 18 |
-| 21 | ProductRelatedComponent | 1 | Upsert | ChildProductClassification.Code;ChildProduct.StockKeepingUnit;ParentProduct.StockKeepingUnit;ProductComponentGroup.Code;ProductRelationshipType.Name | 48 |
-| 22 | ProductComponentGrpOverride | 1 | Upsert | Name | 0 |
-| 23 | ProductRelComponentOverride | 1 | Upsert | Name | 0 |
-| 24 | ProductCatalog | 1 | Upsert | Code | 5 |
-| 25 | ProductCategory | 1 | Upsert | Code | 15 |
-| 26 | ProductCategoryProduct | 1 | Upsert | ProductCategory.Code;Product.StockKeepingUnit | 72 |
-| 27 | ProductQualification | 1 | Readonly | Name | — |
-| 28 | ProductDisqualification | 1 | Readonly | Name | — |
-| 29 | ProductCategoryDisqual | 1 | Readonly | Name | — |
-| 30 | ProductCategoryQualification | 1 | Readonly | Name | — |
-| 31 | ProdtAttrScope | 1 | Readonly | Name | — |
+| 10 | ProductClassificationAttr | 2 | Update | Name | 20 |
+| 11 | Product2 | 1 | Upsert | StockKeepingUnit | 78 |
+| 12 | Product2 | 2 | Readonly | StockKeepingUnit | — |
+| 13 | ProductAttributeDefinition | 1 | Upsert | AttributeDefinition.Code;Product2.StockKeepingUnit | 16 |
+| 14 | ProductSellingModel | 1 | Upsert | Name;SellingModelType | 9 |
+| 15 | ProductSellingModel | 2 | Readonly | Name;SellingModelType | — |
+| 16 | ProrationPolicy | 1 | Upsert | Name | 1 |
+| 17 | ProductSellingModelOption | 1 | Upsert | Product2.StockKeepingUnit;ProductSellingModel.Name;ProductSellingModel.SellingModelType | 79 |
+| 18 | ProductRampSegment | 1 | Upsert | Product.StockKeepingUnit;ProductSellingModel.SellingModelType;SegmentType | 2 |
+| 19 | ProductRampSegment | 2 | Upsert | Product.StockKeepingUnit;ProductSellingModel.SellingModelType;SegmentType | 2 |
+| 20 | ProductRelationshipType | 1 | Upsert | Name | 4 |
+| 21 | ProductComponentGroup | 1 | Upsert | Code | 18 |
+| 22 | ProductRelatedComponent | 1 | Upsert | ChildProductClassification.Code;ChildProduct.StockKeepingUnit;ParentProduct.StockKeepingUnit;ProductComponentGroup.Code;ProductRelationshipType.Name | 48 |
+| 23 | ProductComponentGrpOverride | 1 | Upsert | Name | 0 |
+| 24 | ProductRelComponentOverride | 1 | Upsert | Name | 0 |
+| 25 | ProductCatalog | 1 | Upsert | Code | 5 |
+| 26 | ProductCategory | 1 | Upsert | Code | 15 |
+| 27 | ProductCategoryProduct | 1 | Upsert | ProductCategory.Code;Product.StockKeepingUnit | 72 |
+| 28 | ProductQualification | 1 | Readonly | Name | — |
+| 29 | ProductDisqualification | 1 | Readonly | Name | — |
+| 30 | ProductCategoryDisqual | 1 | Readonly | Name | — |
+| 31 | ProductCategoryQualification | 1 | Readonly | Name | — |
+| 32 | ProdtAttrScope | 1 | Readonly | Name | — |
 
 ## Required source CSVs
 
@@ -88,7 +89,19 @@ ProductCategoryProduct.csv               # 72 records
   segment, and within one batch that segment doesn't exist yet. This was measured on a fresh 264
   build (todo 319). Pass 2 declares Product2 and ProductSellingModel `Readonly`, so the segment
   lookups resolve. `extract_q3_pcm_data` extracts pass 1 only (`object_sets: "[0]"`): pass 2 would
-  re-extract those parents with only Id and Name and overwrite pass 1's files.
+  re-extract those parents with only Id and Name, and ProductClassificationAttr with only two of its fields, and
+  overwrite pass 1's files.
+- **ProductClassificationAttr loads in two passes.** An insert replaces a row's `AttributeNameOverride` and
+  `DefaultValue` with the attribute definition's name and default, where the definition has one; an update keeps the
+  row's own. Nine of the 20 rows differ from their definition (seven names, such as `Screen Size` against
+  `Display_Size`, and two defaults), so with one pass a first load left those nine wrong and only a second load of the
+  plan corrected them [Measured: 2026-12-27, 264, scratch]. Pass 2 updates the two fields, matched on `Name`, from
+  the same CSV; with it, one load into an org without q3 data left all nine right [Measured: 2026-12-28, 264, scratch].
+  The other fields an insert copies (`product-catalog-loading` -> `plan-loading.md` -> *Loading attributes*) match the definition in
+  every row, so pass 2 leaves them out.
+- **`QuantityScaleMethod` is blank for `PP001` in `PB001`.** Its quantity is editable, and an insert drops the method
+  for such a component while an update sets it, so the former `Proportional` landed only on a second load
+  [Measured: 2026-12-27, 264, scratch].
 - **`ProductCategoryProduct.IsPrimaryCategory`** is `false` in every row. On 264 the field takes a
   boolean, and a blank value is rejected.
 - **APTRG001 (AI Specialist Training) has no category.** It is sold only with other products

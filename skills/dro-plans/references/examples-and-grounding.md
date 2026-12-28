@@ -88,6 +88,13 @@ or portability to another org. The temporary dataset was loaded directly through
 SFDMU after simulation because no CCI alias was available; CCI-only preprocessing
 such as dynamic assignee replacement was not exercised.
 
+**Repeat orders on one account grow the plan.** Three QB-COMPLETE orders, activated one after another
+on one account (the first and third with the same six lines, the second with one more), gave 7, 12 and 17 fulfillment lines, 11, 15 and 19 steps and 11, 23 and
+41 dependencies. The third plan's ten extra lines were `Cancel` lines, one per earlier order for each of five
+technical products; the two Account-scope products got none [Measured: 2026-12-27, 264, Enterprise scratch, one
+org]. Those five use the custom decomposition scope `Ramp_Identifier` [Repo: `qb-dro/Product2.csv`]; that the
+scope is the cause is [inferred]. Predict counts for the account's first order, or list the earlier orders first.
+
 Open contradiction: the captured Help article for the order orchestration template
 says users complete manual tasks and milestones in the plan, whereas two measurements,
 each on one org (the smoke and the recheck below), saw milestones complete without a user;

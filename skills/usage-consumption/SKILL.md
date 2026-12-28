@@ -84,7 +84,7 @@ End-user runbook: `docs/guides/usage-consumption-runbook.md`.
   nothing, so they're safe to reload) — see `sfdmu-data-plans/references/reload-and-status-objects.md` → *Reloading a Plan Into a Live
   Org*. Load new products surgically instead
 - **DO NOT** infer runtime behaviour from a field description in the dev-guide or
-  help snapshot — neither documents drawdown ordering or interaction. Establish it
+  help snapshot — neither documents how a commitment and a grant interact. Establish it
   live and record it
 - **DO NOT** wrap a usage teardown in a savepoint that rolls back on failure — the
   rollback hides all progress and you will chase a different error every run

@@ -104,11 +104,12 @@ Do not change an org or any file. Cite the files you used and mark anything you 
 Also paste the QB-COMPLETE rows of `qb-pcm/ProductComponentGroup.csv` and
 `ProductRelatedComponent.csv`, or run the discovery SOQL from the skill's `discovery-queries.md`.
 
-**Verify in the org:** Products → *QuantumBit Complete Solution* → Product Components /
-Structure. Check the groups, their order and their min/max.
+**Verify in the org:** Products → *QuantumBit Complete Solution* → **Structure**. Check the
+groups and their order (choose **Show More** if you see fewer than six). A group's min and
+max are on the group's own record: open the group to read them.
 
 ![QB-COMPLETE structure](img/lab2-qb-complete-structure.png)
-*QuantumBit Complete Solution, Structure tab: component groups, order and min/max.*
+*QuantumBit Complete Solution, Structure tab: component groups and their order.*
 
 **Success:** your groups match the org, and you have one downstream consequence per
 choice that you could defend to a customer.
@@ -150,7 +151,8 @@ after attribute, after bundle, after volume, predicted net.
 
 1. Reopen your Block 0 quote, or on Account **Infinitech** (USD) → New Opportunity →
    New Quote.
-2. Browse Catalogs → QB-COMPLETE on Term Annual → Configure. In Software, add *Additional
+2. Browse Catalogs (on a new quote, keep *Standard Price Book* in **Choose Price Book** and
+   save) → QB-COMPLETE on Term Annual → Configure. In Software, add *Additional
    API* and set Type to Gov.
 3. In Add-Ons, add *Additional Messages - QB Starter*. It defaults to quantity 5;
    change it to 4. Save, reprice, then

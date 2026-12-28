@@ -40,7 +40,7 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 | `docgen` | `True` | 11 flow step(s) |
 | `dro` | `True` | 15 flow step(s) |
 | `einstein` | `True` | 3 flow step(s) |
-| `guidedselling` | `True` | 7 flow step(s) |
+| `guidedselling` | `True` | 8 flow step(s) |
 | `index_and_search` | `False` | 3 flow step(s) |
 | `large_stx` | `False` | 7 flow step(s) |
 | `mcp` | `False` | 4 flow step(s) |
@@ -49,7 +49,7 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 | `mfg_aaf` | `False` | 7 flow step(s) |
 | `mfg_core` | `False` | 6 flow step(s) |
 | `mfg_docgen` | `False` | 3 flow step(s) |
-| `mfg_guidedselling` | `False` | 5 flow step(s) |
+| `mfg_guidedselling` | `False` | 7 flow step(s) |
 | `mfg_rebates` | `False` | 3 flow step(s) |
 | `payments` | `True` | 6 flow step(s) |
 | `pde` | `False` | — |
@@ -61,7 +61,7 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 | `procedureplans` | `True` | 6 flow step(s) |
 | `procedureplans_active` | `False` | 1 flow step(s) |
 | `q3` | `False` | 11 flow step(s) |
-| `qb` | `True` | 55 flow step(s) |
+| `qb` | `True` | 58 flow step(s) |
 | `qbrix` | `False` | — |
 | `quantumbit` | `True` | 8 flow step(s) |
 | `quote_est_tax` | `False` | — |
@@ -291,7 +291,8 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 - `prepare_guidedselling` step 3 → `assign_permission_sets`
 - `prepare_guidedselling` step 4 → `insert_qb_guidedselling_products_data`
 - `prepare_guidedselling` step 5 → `configure_search_index`
-- `prepare_guidedselling` step 10 → `deploy_post_guidedselling_access`
+- `prepare_guidedselling` step 10 → `deploy_post_qb_guidedselling`
+- `prepare_guidedselling` step 11 → `deploy_post_guidedselling_access`
 - `prepare_personas` step 19 → `grant_guided_selling_access`
 
 ### `index_and_search` (default: `False`)
@@ -385,6 +386,8 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 - `prepare_guidedselling` step 7 → `assign_permission_sets`
 - `prepare_guidedselling` step 8 → `insert_mfg_guidedselling_products_data`
 - `prepare_guidedselling` step 9 → `configure_search_index`
+- `prepare_guidedselling` step 11 → `deploy_post_guidedselling_access`
+- `prepare_personas` step 19 → `grant_guided_selling_access`
 - `run_mfg_idempotency_tests` step 8 → `test_mfg_guidedselling_products_idempotency`
 
 ### `mfg_rebates` (default: `False`)
@@ -543,10 +546,13 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 - `prepare_partner_workshop` step 2 → `seed_workshop_practice_entry`
 - `prepare_partner_workshop` step 4 → `rebuild_search_index`
 - `prepare_guidedselling` step 4 → `insert_qb_guidedselling_products_data`
+- `prepare_guidedselling` step 10 → `deploy_post_qb_guidedselling`
+- `prepare_guidedselling` step 11 → `deploy_post_guidedselling_access`
 - `prepare_pricing_discovery` step 0 → `wait_for_search_index`
 - `prepare_pricing_discovery` step 2 → `configure_product_discovery_settings`
 - `prepare_pricing_discovery` step 3 → `configure_product_discovery_settings`
 - `prepare_pricing_discovery` step 4 → `configure_search_index`
+- `prepare_personas` step 19 → `grant_guided_selling_access`
 - `run_qb_extracts` step 10 → `extract_qb_tax_data`
 - `run_qb_extracts` step 11 → `extract_qb_billing_data`
 - `run_qb_extracts` step 12 → `extract_qb_prm_data`

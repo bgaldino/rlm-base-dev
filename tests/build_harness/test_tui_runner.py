@@ -329,6 +329,18 @@ def test_run_command_clears_failure_signature_on_success(tmp_path, monkeypatch) 
     assert finished_event.payload["failure_signature"] == ""
 
 
+@pytest.mark.parametrize("warning", ["", "THE STEP DID NOT STOP"])
+def test_run_command_passes_on_a_stop_that_was_not_clean(tmp_path, monkeypatch, warning) -> None:
+    stopped = {"duration_seconds": 1, "exit_code": -9, "failure_signature": "", "stop_warning": warning}
+    monkeypatch.setattr(runner, "run_command_stream", lambda *_args, **_kwargs: stopped)
+    events: List[RunEvent] = []
+    runner._run_command(
+        ["cci"], stop_event=Event(), emit=_emit_collector(events), phase="p", step_number=1, step_label="x", cwd=tmp_path
+    )
+    told = [event.payload["message"] for event in events if event.kind.value == "stop_warning"]
+    assert told == ([warning] if warning else [])
+
+
 def test_create_workspace_dir_uses_unique_suffixes(tmp_path, monkeypatch) -> None:
     monkeypatch.setattr(runner.os, "getpid", lambda: 12345)
     values = iter([111, 112])

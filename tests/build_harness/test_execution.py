@@ -12,9 +12,11 @@ import sys
 import time
 from pathlib import Path
 from threading import Event, Timer
+from types import SimpleNamespace
 
 import pytest
 
+from scripts.build_harness.harness import execution
 from scripts.build_harness.harness.execution import (
     INTERRUPT_GRACE_SECONDS,
     ORG_PROBE_TIMEOUT_SECONDS,
@@ -56,7 +58,7 @@ def test_run_command_stream_emits_output(tmp_path) -> None:
     assert "hello-from-stream" in result["tail"]
 
 
-def test_run_command_stream_honors_stop_event(tmp_path) -> None:
+def test_run_command_stream_honors_stop_event(tmp_path, sigint) -> None:
     stop_event = Event()
     seen = {"count": 0}
 
@@ -95,149 +97,582 @@ def sigint():
 
 def _interrupt_once_ready(line: str) -> None:
     if line == "ready":
-        raise KeyboardInterrupt
+        signal.raise_signal(signal.SIGINT)
 
 
-def test_an_interrupt_waits_for_the_command_to_clean_up(tmp_path, monkeypatch, sigint) -> None:
-    """Ctrl-C reaches the command too: the harness must not leave, or signal it again, while it restores files."""
-    monkeypatch.setattr("scripts.build_harness.harness.execution.OUTPUT_ERROR_GRACE_SECONDS", 0.2)
-    marker = tmp_path / "restored"
-    script = f"import time; print('ready', flush=True); time.sleep(1); open({str(marker)!r}, 'w').close()"
+# A step that notes every interrupt it hears and, stopped, takes a moment to put its file back.
+_LOAD = """
+import signal, sys, time
+plan, heard, cleanup = sys.argv[1], sys.argv[2], float(sys.argv[3])
+def interrupted(*_):
+    open(heard, "a").write("x")
+    raise KeyboardInterrupt
+signal.signal(signal.SIGINT, interrupted)
+open(plan, "w").write("token")
+try:
+    print("ready", flush=True); time.sleep(60)
+finally:
+    time.sleep(cleanup); open(plan, "w").write("clean")
+"""
+
+
+@pytest.fixture
+def load(tmp_path):
+    """The step's command, its file, and a function that says how many interrupts it heard."""
+    def heard() -> int:
+        path = tmp_path / "heard"
+        return len(path.read_text(encoding="utf-8")) if path.exists() else 0
+
+    plan = tmp_path / "export.json"
+    return [sys.executable, "-c", _LOAD, str(plan), str(tmp_path / "heard"), "0.6"], plan, heard
+
+
+def _gone(pid: int) -> bool:
+    state = subprocess.run(["ps", "-o", "stat=", "-p", str(pid)], capture_output=True, text=True).stdout.strip()
+    return not state or state.startswith("Z")
+
+
+def test_an_interrupt_stops_the_command_at_once_and_waits_for_its_cleanup(tmp_path, load, sigint) -> None:
+    command, plan, heard = load
+    started = time.monotonic()
     with pytest.raises(KeyboardInterrupt):
-        run_command_stream([sys.executable, "-c", script], cwd=tmp_path, on_line=_interrupt_once_ready)
-    assert marker.exists()
+        run_command_stream(command, cwd=tmp_path, on_line=_interrupt_once_ready)
+    assert plan.read_text(encoding="utf-8") == "clean"
+    assert heard() == 1
+    assert time.monotonic() - started < 15, "the command was told only after a grace period"
 
 
-def test_a_second_interrupt_does_not_cut_the_wait_short(tmp_path, sigint) -> None:
-    marker = tmp_path / "restored"
-    script = f"import time; print('ready', flush=True); time.sleep(1.5); open({str(marker)!r}, 'w').close()"
-    second = Timer(0.5, signal.raise_signal, [signal.SIGINT])
+def test_the_tui_cancel_lets_the_command_clean_up(tmp_path, load) -> None:
+    """The Build Manager stops through the event; a load must take the org's token out of its plan."""
+    command, plan, heard = load
+    stop_event = Event()
+    result = run_command_stream(command, cwd=tmp_path, stop_event=stop_event, on_line=lambda _line: stop_event.set())
+    assert plan.read_text(encoding="utf-8") == "clean"
+    assert heard() == 1
+    assert result["exit_code"] != 0
+
+
+def test_more_interrupts_neither_cut_the_cleanup_short_nor_reach_the_command(tmp_path, load, sigint) -> None:
+    command, plan, heard = load
+    repeats = [Timer(0.05 * n, signal.raise_signal, [signal.SIGINT]) for n in range(1, 9)]
 
     def interrupt(line: str) -> None:
         if line == "ready":
-            second.start()
-            raise KeyboardInterrupt
+            for timer in repeats:
+                timer.start()
+            signal.raise_signal(signal.SIGINT)
 
     with pytest.raises(KeyboardInterrupt):
-        run_command_stream([sys.executable, "-c", script], cwd=tmp_path, on_line=interrupt)
-    assert not second.is_alive()
-    assert marker.exists()
+        run_command_stream(command, cwd=tmp_path, on_line=interrupt)
+    assert not any(timer.is_alive() for timer in repeats)
+    assert plan.read_text(encoding="utf-8") == "clean"
+    assert heard() == 1
 
 
-def test_an_output_error_stops_the_command_before_the_harness_leaves(tmp_path, sigint) -> None:
-    """A closed terminal fails the harness's own print, and nothing has told the command to stop."""
-    marker = tmp_path / "restored"
-    script = (
-        "import signal, time\n"
-        "signal.signal(signal.SIGINT, signal.default_int_handler)\n"
-        "try:\n    print('ready', flush=True); time.sleep(60)\n"
-        f"except KeyboardInterrupt:\n    time.sleep(0.5); open({str(marker)!r}, 'w').close()\n"
-    )
+def test_an_output_error_stops_the_command_before_the_harness_leaves(tmp_path, load) -> None:
+    """A closed terminal fails the harness's own print, and nothing else tells the command to stop."""
+    command, plan, heard = load
 
     def closed(line: str) -> None:
         raise OSError(5, "Input/output error")
+
+    with pytest.raises(OSError):
+        run_command_stream(command, cwd=tmp_path, on_line=closed)
+    assert plan.read_text(encoding="utf-8") == "clean"
+    assert heard() == 1
+
+
+def test_a_closing_terminal_interrupts_the_command_only_once(tmp_path, load, sigint) -> None:
+    """The print fails first; the wrapper script's interrupt to the harness comes just after."""
+    command, plan, heard = load
+
+    def closed(line: str) -> None:
+        Timer(0.2, signal.raise_signal, [signal.SIGINT]).start()
+        raise OSError(5, "Input/output error")
+
+    with pytest.raises(KeyboardInterrupt):  # a stopped run, not a failed one
+        run_command_stream(command, cwd=tmp_path, on_line=closed)
+    assert plan.read_text(encoding="utf-8") == "clean"
+    assert heard() == 1
+
+
+def test_two_signals_at_the_same_moment_still_stop_the_command(tmp_path, load, sigint) -> None:
+    """Python would raise for one, and for the other at the next line: in the middle of the stop."""
+    command, plan, heard = load
+    previous = signal.signal(signal.SIGTERM, signal.default_int_handler)
+
+    def both(line: str) -> None:
+        if line == "ready":
+            signal.pthread_sigmask(signal.SIG_BLOCK, [signal.SIGINT, signal.SIGTERM])
+            os.kill(os.getpid(), signal.SIGINT)
+            os.kill(os.getpid(), signal.SIGTERM)
+            signal.pthread_sigmask(signal.SIG_UNBLOCK, [signal.SIGINT, signal.SIGTERM])
+
+    try:
+        with pytest.raises(KeyboardInterrupt):
+            run_command_stream(command, cwd=tmp_path, on_line=both)
+        assert signal.getsignal(signal.SIGTERM) is signal.default_int_handler
+    finally:
+        signal.signal(signal.SIGTERM, previous)
+    assert plan.read_text(encoding="utf-8") == "clean"
+    assert heard() == 1
+
+
+def test_a_process_that_keeps_the_output_open_does_not_hold_up_the_stop(tmp_path, sigint) -> None:
+    """It has a session of its own, so the stop does not reach it, and it still has the command's output."""
+    script = (
+        "import subprocess, sys, time\n"
+        "child = subprocess.Popen(['sleep', '20'], start_new_session=True)\n"
+        "print(child.pid, flush=True); time.sleep(30)\n"
+    )
+    pids = []
+    stop_event = Event()
+
+    def on_line(line: str) -> None:
+        if line.isdigit():
+            pids.append(int(line))
+            stop_event.set()
 
     started = time.monotonic()
-    with pytest.raises(OSError):
-        run_command_stream([sys.executable, "-c", script], cwd=tmp_path, on_line=closed)
-    assert marker.exists()
-    assert time.monotonic() - started < 15, "the command was told only after a full grace period"
+    try:
+        run_command_stream([sys.executable, "-c", script], cwd=tmp_path, stop_event=stop_event, on_line=on_line)
+        assert time.monotonic() - started < 15
+    finally:
+        os.kill(pids[0], signal.SIGKILL)
 
 
-def test_a_closing_terminal_interrupts_the_command_only_once(tmp_path, sigint) -> None:
-    """The print fails first; the wrapper script's interrupt to harness and command comes just after."""
-    marker = tmp_path / "restored"
-    pid_file = tmp_path / "pid"
-    script = (
-        "import os, signal, time\n"
-        "signal.signal(signal.SIGINT, signal.default_int_handler)\n"
-        f"open({str(pid_file)!r}, 'w').write(str(os.getpid()))\n"
-        "try:\n    print('ready', flush=True); time.sleep(60)\n"
-        f"finally:\n    time.sleep(3); open({str(marker)!r}, 'w').close()\n"
+@pytest.mark.parametrize("ignores", [False, True])
+def test_a_stop_leaves_no_process_the_command_started(tmp_path, monkeypatch, sigint, ignores) -> None:
+    """Both hear the interrupt; one that ignores it is killed, though the command itself is gone by then."""
+    monkeypatch.setattr("scripts.build_harness.harness.execution.GROUP_EXIT_GRACE_SECONDS", 0.5)
+    heard = tmp_path / "child-heard"
+    child = (
+        "import signal, sys, time\n"
+        f"def interrupted(*_):\n    open({str(heard)!r}, 'w').close()\n    {'return' if ignores else 'sys.exit()'}\n"
+        "signal.signal(signal.SIGINT, interrupted)\n"
+        "print('up', flush=True)\n"
+        "end = time.monotonic() + 30\n"
+        "while time.monotonic() < end: time.sleep(0.1)\n"
     )
-
-    def interrupt_both() -> None:
-        os.kill(int(pid_file.read_text(encoding="utf-8")), signal.SIGINT)
-        signal.raise_signal(signal.SIGINT)
-
-    def closed(line: str) -> None:
-        Timer(0.3, interrupt_both).start()
-        raise OSError(5, "Input/output error")
-
-    with pytest.raises(OSError):
-        run_command_stream([sys.executable, "-c", script], cwd=tmp_path, on_line=closed)
-    assert marker.exists(), "a second interrupt cut the command's cleanup short"
-
-
-def test_an_interrupt_that_reached_only_the_harness_is_passed_on(tmp_path) -> None:
-    """``kill -INT <harness pid>``: nothing told the command, which holds a token it must take out."""
-    plan = tmp_path / "export.json"
-    plan.write_text("clean", encoding="utf-8")
     command = (
-        "import signal, time\n"
+        "import signal, subprocess, sys, time\n"
         "signal.signal(signal.SIGINT, signal.default_int_handler)\n"
-        f"open({str(plan)!r}, 'w').write('token')\n"
-        "print('ready', flush=True)\n"
-        f"try:\n    time.sleep(60)\nfinally:\n    time.sleep(0.3); open({str(plan)!r}, 'w').write('clean')\n"
+        f"child = subprocess.Popen([sys.executable, '-c', {child!r}], stdout=subprocess.PIPE)\n"
+        "child.stdout.readline(); print(child.pid, flush=True); time.sleep(60)\n"
     )
+    pids = []
+
+    def interrupt(line: str) -> None:
+        if line.isdigit():
+            pids.append(int(line))
+            signal.raise_signal(signal.SIGINT)
+
+    with pytest.raises(KeyboardInterrupt):
+        run_command_stream([sys.executable, "-c", command], cwd=tmp_path, on_line=interrupt)
+    assert heard.exists()
+    assert _gone(pids[0])
+
+
+def test_an_interrupt_while_the_command_starts_does_not_leave_it_running(tmp_path, monkeypatch, sigint) -> None:
+    started = []
+    popen = subprocess.Popen
+
+    def interrupted_start(*args, **kwargs):
+        started.append(popen(*args, **kwargs))
+        signal.raise_signal(signal.SIGINT)
+        return started[0]
+
+    monkeypatch.setattr("scripts.build_harness.harness.execution.subprocess.Popen", interrupted_start)
+    with pytest.raises(KeyboardInterrupt):
+        run_command_stream([sys.executable, "-c", "import time; time.sleep(60)"], cwd=tmp_path)
+    assert started[0].returncode is not None
+
+
+@pytest.mark.parametrize("stop", ["INT", "TERM", "HUP", "QUIT"])
+@pytest.mark.parametrize("sigint_ignored", [False, True])
+def test_a_signal_to_the_harness_alone_is_passed_on(tmp_path, load, stop, sigint_ignored) -> None:
+    """``kill <harness pid>``: nothing told the command. SIGINT is ignored when a script starts the harness with ``&``."""
+    command, plan, heard = load
     harness = (
-        "import signal, sys\nfrom pathlib import Path\n"
+        "import sys\nfrom pathlib import Path\n"
         "from scripts.build_harness.harness import execution\n"
-        "signal.signal(signal.SIGINT, signal.default_int_handler)\n"
-        "execution.INTERRUPT_GRACE_SECONDS = 2.0\n"
-        f"execution.run_command_stream([sys.executable, '-c', {command!r}], cwd=Path('.'),\n"
-        "                             on_line=lambda line: print(line, flush=True))\n"
+        "execution.raise_on_stop_signals()\n"
+        f"execution.run_command_stream({command!r}, cwd=Path('.'), on_line=lambda line: print(line, flush=True))\n"
     )
+
+    def dispositions() -> None:
+        signal.signal(signal.SIGINT, signal.SIG_IGN if sigint_ignored else signal.SIG_DFL)
+        signal.signal(signal.SIGHUP, signal.SIG_DFL)
+        signal.signal(signal.SIGQUIT, signal.SIG_DFL)
+
     process = subprocess.Popen([sys.executable, "-c", harness], cwd=Path(__file__).resolve().parents[2],
-                               stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+                               stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, preexec_fn=dispositions)
     assert process.stdout is not None
     assert process.stdout.readline() == "ready\n"
     assert plan.read_text(encoding="utf-8") == "token"
-    process.send_signal(signal.SIGINT)
+    process.send_signal(getattr(signal, "SIG" + stop))
     _, errors = process.communicate(timeout=30)
     assert "KeyboardInterrupt" in errors
     assert plan.read_text(encoding="utf-8") == "clean"
+    assert heard() == 1
 
 
-def test_an_interrupted_command_that_does_not_stop_is_killed(tmp_path, monkeypatch) -> None:
-    """Killed, not terminated: a command that ignores every signal it can must not outlast the harness."""
-    monkeypatch.setattr("scripts.build_harness.harness.execution.INTERRUPT_GRACE_SECONDS", 0.2)
-    marker = tmp_path / "outlasted"
+@pytest.mark.parametrize("nohup", [False, True])
+def test_the_harness_command_sets_the_stop_signals(nohup) -> None:
+    """``nohup`` starts it with SIGHUP ignored, and it has to stay ignored."""
+    harness = Path(__file__).resolve().parents[2] / "scripts" / "build_harness" / "harness.py"
     script = (
-        "import signal, time\n"
-        "signal.signal(signal.SIGINT, signal.SIG_IGN); signal.signal(signal.SIGTERM, signal.SIG_IGN)\n"
-        f"print('ready', flush=True); time.sleep(5); open({str(marker)!r}, 'w').close()\n"
+        "import runpy, signal, sys\n"
+        f"sys.argv = [{str(harness)!r}, 'profiles']\n"
+        f"try:\n    runpy.run_path({str(harness)!r}, run_name='__main__')\nexcept SystemExit:\n    pass\n"
+        "names = {signal.default_int_handler: 'raises', signal.SIG_IGN: 'ignored', signal.SIG_DFL: 'default'}\n"
+        "print(*[names[signal.getsignal(s)] for s in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)])\n"
     )
+    result = subprocess.run(
+        [sys.executable, "-c", script], capture_output=True, text=True, timeout=60,
+        preexec_fn=lambda: signal.signal(signal.SIGHUP, signal.SIG_IGN if nohup else signal.SIG_DFL),
+    )
+    assert result.stdout.splitlines()[-1] == f"raises raises {'ignored' if nohup else 'raises'}", result.stderr
+
+
+def test_the_command_has_a_session_of_its_own_and_no_input(tmp_path) -> None:
+    """A command that could read the terminal from there would be suspended, or steal the Build Manager's keys."""
+    script = "import os, sys; print(os.getsid(0) == os.getpgrp() == os.getpid(), repr(sys.stdin.read()))"
+    reader, writer = os.pipe()
+    os.write(writer, b"typed")
+    os.close(writer)
+    own_input = os.dup(0)
+    os.dup2(reader, 0)
+    try:
+        result = run_command_stream([sys.executable, "-c", script], cwd=tmp_path)
+    finally:
+        os.dup2(own_input, 0)
+        os.close(own_input)
+        os.close(reader)
+    assert result["tail"] == ["True ''"]
+
+
+@pytest.mark.parametrize("already_set, expected", [(None, "160"), ("99", "99")])
+def test_the_command_learns_the_width_of_the_terminal(tmp_path, monkeypatch, already_set, expected) -> None:
+    """Without it CumulusCI wraps at 80 columns, and a wrapped timeout message is not retried any more."""
+    monkeypatch.setattr(execution.os, "get_terminal_size", lambda _descriptor: os.terminal_size((160, 50)))
+    if already_set:
+        monkeypatch.setenv("COLUMNS", already_set)
+    else:
+        monkeypatch.delenv("COLUMNS", raising=False)
+    script = "import os; print(os.environ.get('COLUMNS'))"
+    assert run_command_stream([sys.executable, "-c", script], cwd=tmp_path)["tail"] == [expected]
+
+
+def test_without_a_terminal_the_width_is_left_alone(monkeypatch) -> None:
+    def no_terminal(_descriptor):
+        raise OSError
+
+    monkeypatch.setattr(execution.os, "get_terminal_size", no_terminal)
+    monkeypatch.delenv("COLUMNS", raising=False)
+    assert "COLUMNS" not in execution._command_environment()
+
+
+def test_an_interrupt_during_poll_is_raised_after_it(tmp_path, monkeypatch, load, sigint) -> None:
+    """Raised inside, it can leave poll's lock locked: the end of the command is then never seen."""
+    command, plan, _heard = load
+    poll = subprocess.Popen.poll
+    ready, finished = [], []
+
+    def interrupted_poll(process):
+        if ready and not finished:
+            signal.raise_signal(signal.SIGINT)
+            finished.append(True)
+        return poll(process)
+
+    monkeypatch.setattr(subprocess.Popen, "poll", interrupted_poll)
     with pytest.raises(KeyboardInterrupt):
-        run_command_stream([sys.executable, "-c", script], cwd=tmp_path, on_line=_interrupt_once_ready)
-    assert not marker.exists()
+        run_command_stream(command, cwd=tmp_path, on_line=ready.append)
+    assert finished
+    assert plan.read_text(encoding="utf-8") == "clean"
 
 
-def test_repeated_interrupts_do_not_postpone_the_kill(tmp_path, monkeypatch, sigint) -> None:
-    monkeypatch.setattr("scripts.build_harness.harness.execution.INTERRUPT_GRACE_SECONDS", 1.0)
-    script = (
-        "import signal, time\n"
-        "signal.signal(signal.SIGINT, signal.SIG_IGN)\n"
-        "print('ready', flush=True); time.sleep(20)\n"
+def test_what_the_command_started_gets_a_moment_to_follow_it(tmp_path, sigint) -> None:
+    done = tmp_path / "done"
+    child = (
+        "import signal, sys, time\n"
+        f"def interrupted(*_):\n    time.sleep(0.5); open({str(done)!r}, 'w').close(); sys.exit()\n"
+        "signal.signal(signal.SIGINT, interrupted)\n"
+        "print('up', flush=True); time.sleep(30)\n"
     )
-    repeats = [Timer(0.4 * n, signal.raise_signal, [signal.SIGINT]) for n in range(1, 4)]
+    command = (
+        "import signal, subprocess, sys, time\n"
+        f"child = subprocess.Popen([sys.executable, '-c', {child!r}], stdout=subprocess.PIPE)\n"
+        "child.stdout.readline(); print('ready', flush=True); time.sleep(30)\n"
+    )
+    stop_event = Event()
+    run_command_stream(
+        [sys.executable, "-c", command], cwd=tmp_path, stop_event=stop_event,
+        on_line=lambda line: stop_event.set() if line == "ready" else None,
+    )
+    assert done.exists()
+
+
+_DEAF_LOAD = (
+    "import signal, sys, time\n"
+    "signal.signal(signal.SIGINT, signal.SIG_IGN)\n"
+    "open(sys.argv[1], 'w').write('accessToken')\n"
+    "print('ready', flush=True); time.sleep(30)\n"
+)
+
+
+@pytest.mark.parametrize("stopped_by", ["event", "interrupt"])
+def test_a_stop_that_was_not_clean_says_so_and_names_the_file(tmp_path, monkeypatch, sigint, stopped_by) -> None:
+    """Nobody may take a killed data load for a clean stop: its plan still holds the org's token."""
+    monkeypatch.setattr("scripts.build_harness.harness.execution.INTERRUPT_GRACE_SECONDS", 0.5)
+    plan = tmp_path / "datasets" / "sfdmu" / "qb" / "export.json"
+    plan.parent.mkdir(parents=True)
+    stop_event = Event()
+    lines = []
+
+    def on_line(line: str) -> None:
+        lines.append(line)
+        if line == "ready":
+            stop_event.set()
+            if stopped_by == "interrupt":
+                signal.raise_signal(signal.SIGINT)
+
+    command = [sys.executable, "-c", _DEAF_LOAD, str(plan)]
+    if stopped_by == "event":
+        warning = run_command_stream(command, cwd=tmp_path, stop_event=stop_event, on_line=on_line)["stop_warning"]
+    else:
+        with pytest.raises(KeyboardInterrupt) as caught:
+            run_command_stream(command, cwd=tmp_path, on_line=on_line)
+        warning = "\n".join(getattr(caught.value, "__notes__", [])) or "\n".join(lines)
+    for text in (warning, "\n".join(lines)):
+        assert "THE STEP DID NOT STOP" in text
+        assert "It was killed" in text
+        assert f"  {plan}\n" in text.split("DO NOT COMMIT")[1]
+
+
+def test_a_stop_reports_a_process_it_could_not_end(tmp_path, monkeypatch) -> None:
+    monkeypatch.setattr(execution, "_stop_command", lambda _process: False)
+    process = SimpleNamespace(pid=4711, poll=lambda: None)
+    report = execution._stop_and_report(process, ["cci", "flow", "run", "x"], tmp_path)
+    assert "STILL RUNNING" in report
+    assert "ps -p 4711" in report
+
+
+def test_a_process_that_cannot_be_ended_is_reported_at_once(tmp_path, monkeypatch, load) -> None:
+    """Waiting for its end would hide the report for as long as it is true."""
+    command, _plan, _heard = load
+    monkeypatch.setattr(execution, "_stop_command", lambda _process: False)
+    stop_event = Event()
+    lines = []
+
+    def on_line(line: str) -> None:
+        lines.append(line)
+        stop_event.set()
+
+    result = run_command_stream(command, cwd=tmp_path, stop_event=stop_event, on_line=on_line)
+    pid = int(result["stop_warning"].split("process ")[1].split(",")[0])
+    try:
+        assert not _gone(pid)
+        assert "STILL RUNNING" in "\n".join(lines)
+        assert result["exit_code"] != 0
+    finally:
+        os.kill(pid, signal.SIGKILL)
+
+
+def test_the_whole_report_is_in_the_log_when_the_terminal_is_gone(tmp_path, monkeypatch, sigint) -> None:
+    monkeypatch.setattr("scripts.build_harness.harness.execution.INTERRUPT_GRACE_SECONDS", 0.5)
+    plan = tmp_path / "datasets" / "sfdmu" / "qb" / "export.json"
+    plan.parent.mkdir(parents=True)
+
+    def closed(*_args, **_kwargs) -> None:
+        raise OSError(5, "Input/output error")
+
+    monkeypatch.setattr("builtins.print", closed)
+    with pytest.raises(OSError):
+        run_command(tmp_path, [sys.executable, "-c", _DEAF_LOAD, str(plan)], tmp_path / "scenario.log")
+    log = (tmp_path / "scenario.log").read_text(encoding="utf-8")
+    assert "THE STEP DID NOT STOP" in log
+    assert f"  {plan}\n" in log.split("DO NOT COMMIT")[1]
+
+
+def test_a_clean_stop_reports_nothing(tmp_path, load) -> None:
+    command, plan, _heard = load
+    (tmp_path / "datasets" / "sfdmu").mkdir(parents=True)
+    (tmp_path / "datasets" / "sfdmu" / "export.json").write_text('{"objects": []}', encoding="utf-8")
+    stop_event = Event()
+    result = run_command_stream(command, cwd=tmp_path, stop_event=stop_event, on_line=lambda _line: stop_event.set())
+    assert result["stop_warning"] == ""
+
+
+def test_a_command_that_does_not_stop_is_killed_with_what_it_started(tmp_path, monkeypatch, sigint) -> None:
+    """Killed, not terminated: a command that ignores every signal it can must not outlast the harness."""
+    monkeypatch.setattr("scripts.build_harness.harness.execution.INTERRUPT_GRACE_SECONDS", 0.5)
+    script = (
+        "import signal, subprocess, time\n"
+        "signal.signal(signal.SIGINT, signal.SIG_IGN); signal.signal(signal.SIGTERM, signal.SIG_IGN)\n"
+        "child = subprocess.Popen(['sleep', '30'])\n"
+        "print(child.pid, flush=True); time.sleep(30)\n"
+    )
+    pids = []
 
     def interrupt(line: str) -> None:
-        for timer in repeats:
-            timer.start()
-        raise KeyboardInterrupt
+        if line.isdigit():
+            pids.append(int(line))
+            signal.raise_signal(signal.SIGINT)
 
     started = time.monotonic()
     with pytest.raises(KeyboardInterrupt):
         run_command_stream([sys.executable, "-c", script], cwd=tmp_path, on_line=interrupt)
-    elapsed = time.monotonic() - started
-    assert not any(timer.is_alive() for timer in repeats)
-    assert elapsed < 2.6, f"killed only after {elapsed:.1f}s"
+    assert time.monotonic() - started < 10
+    assert _gone(pids[0])
+
+
+# It ends by itself, so that a test fails when the stop does not work, instead of hanging.
+_FLOOD = "import time; end = time.monotonic() + 20\nwhile time.monotonic() < end: print('x' * 60, flush=True)"
+
+
+def _stop_a_flood(tmp_path, script: str, on_line, *, after_seconds: float = 0.5) -> tuple[dict, float]:
+    """The result of a command that was told to stop while it printed, and the seconds that the stop took."""
+    stop_event, stopped_at = Event(), []
+
+    def stop() -> None:
+        stopped_at.append(time.monotonic())
+        stop_event.set()
+
+    Timer(after_seconds, stop).start()
+    result = run_command_stream([sys.executable, "-c", script], cwd=tmp_path, stop_event=stop_event, on_line=on_line)
+    return result, time.monotonic() - stopped_at[0]
+
+
+@pytest.mark.parametrize("script", [
+    _FLOOD,
+    f"import subprocess, sys; subprocess.Popen([sys.executable, '-c', {_FLOOD!r}])",  # it outlives its parent
+])
+def test_output_without_end_does_not_hold_up_the_stop(tmp_path, sigint, script) -> None:
+    lines: list[str] = []
+    # A little slower than the command prints, as a log and a terminal are.
+    result, seconds = _stop_a_flood(tmp_path, script, lambda line: (lines.append(line), time.sleep(0.0001)))
+    assert seconds < 10
+    assert result["stop_warning"] == ""
+    assert any(line.startswith("[harness] Stopping") for line in lines)
+
+
+def test_a_stop_leaves_out_most_of_the_output_that_still_waits(tmp_path, sigint) -> None:
+    """The log takes 1 ms a line here, so all of it would take a minute. The end is kept: it says how the step stopped."""
+    script = (
+        "import time\ntry:\n    for number in range(60_000): print('row', number)\n    time.sleep(60)\n"
+        "except KeyboardInterrupt: print('cleaned up')\n"
+    )
+    lines: list[str] = []
+    result, seconds = _stop_a_flood(tmp_path, script, lambda line: (lines.append(line), time.sleep(0.001)), after_seconds=1.5)
+    assert seconds < 20
+    left_out = [line for line in lines if "left out here" in line]
+    assert sum(int(line.split()[1]) for line in left_out) > 30_000
+    assert "cleaned up" in lines[lines.index(left_out[0]):]
+    assert "cleaned up" in result["tail"]
+
+
+def test_the_command_is_stopped_while_the_terminal_takes_no_output(tmp_path, sigint) -> None:
+    pid, gone, stop_event = [], [], Event()
+
+    def on_line(line: str) -> None:
+        if pid:
+            return
+        pid.append(int(line))
+        stop_event.set()  # and now the terminal is blocked, until the command is gone
+        deadline = time.monotonic() + 10
+        while not _gone(pid[0]) and time.monotonic() < deadline:
+            time.sleep(0.05)
+        gone.append(_gone(pid[0]))
+
+    script = "import os, time; print(os.getpid(), flush=True); time.sleep(60)"
+    run_command_stream([sys.executable, "-c", script], cwd=tmp_path, stop_event=stop_event, on_line=on_line)
+    assert gone == [True]
+
+
+def test_a_stop_after_the_command_ended_leaves_out_output_too(tmp_path) -> None:
+    script = "for number in range(20_000): print('row', number)"
+    lines: list[str] = []
+    result, seconds = _stop_a_flood(tmp_path, script, lambda line: (lines.append(line), time.sleep(0.001)), after_seconds=1.0)
+    assert seconds < 10
+    assert result["exit_code"] == 0
+    assert any("left out here" in line for line in lines)
+    assert lines[-1] == "row 19999"
+
+
+def test_output_left_out_at_the_very_end_is_counted_too(tmp_path, sigint) -> None:
+    """A process in a session of its own survives the stop and prints on, so no reported line follows."""
+    script = f"import subprocess, sys; subprocess.Popen([sys.executable, '-c', {_FLOOD!r}], start_new_session=True).wait()"
+    lines: list[str] = []
+    result, seconds = _stop_a_flood(tmp_path, script, lambda line: (lines.append(line), time.sleep(0.0005)))
+    assert seconds < 15
+    assert "left out here" in lines[-1]
+
+
+def test_a_stop_that_could_not_be_checked_does_not_count_as_clean(tmp_path, monkeypatch, load) -> None:
+    def broken(process, *_args) -> str:
+        os.killpg(process.pid, signal.SIGKILL)
+        raise RuntimeError("no such luck")
+
+    monkeypatch.setattr(execution, "_stop_and_report", broken)
+    command, _plan, _heard = load
+    stop_event = Event()
+    result = run_command_stream(command, cwd=tmp_path, stop_event=stop_event, on_line=lambda _line: stop_event.set())
+    assert "COULD NOT BE CHECKED" in result["stop_warning"]
+    assert "no such luck" in result["stop_warning"]
+
+
+def test_all_output_is_reported_when_nobody_stops_the_command(tmp_path) -> None:
+    lines: list[str] = []
+    run_command_stream([sys.executable, "-c", "for number in range(50_000): print(number)"], cwd=tmp_path, on_line=lines.append)
+    assert lines == [str(number) for number in range(50_000)]
 
 
 def test_the_grace_period_is_the_documented_one() -> None:
     """Long enough for a data load to restore its plan, short enough to wait for. The guide says 30."""
     assert INTERRUPT_GRACE_SECONDS == 30
+
+
+def test_a_stop_says_at_once_that_it_waits(tmp_path, load) -> None:
+    """A person who sees nothing for 30 seconds reaches for `kill -9`."""
+    command, plan, _heard = load
+    seen = []
+    stop_event = Event()
+
+    def on_line(line: str) -> None:
+        seen.append((line, plan.read_text(encoding="utf-8")))
+        stop_event.set()
+
+    run_command_stream(command, cwd=tmp_path, stop_event=stop_event, on_line=on_line)
+    assert ("[harness] Stopping: waiting up to 30 seconds for the step to clean up.", "token") in seen
+
+
+def test_the_stop_line_reaches_a_log_and_a_redirected_output_during_the_wait(tmp_path, load) -> None:
+    command, plan, _heard = load
+    harness = (
+        "from pathlib import Path\nfrom scripts.build_harness.harness import execution\n"
+        "execution.raise_on_stop_signals()\n"
+        f"execution.run_command(Path('.'), {[*command[:-1], '3']!r}, Path({str(tmp_path / 'scenario.log')!r}))\n"
+    )
+    log, output = tmp_path / "scenario.log", tmp_path / "output"
+    with output.open("w") as stdout:
+        process = subprocess.Popen([sys.executable, "-c", harness], cwd=Path(__file__).resolve().parents[2],
+                                   stdout=stdout, stderr=subprocess.DEVNULL)
+    deadline = time.monotonic() + 30
+    while not (plan.exists() and plan.read_text(encoding="utf-8")) and time.monotonic() < deadline:
+        time.sleep(0.05)
+    time.sleep(0.5)  # into the block that cleans up
+    process.send_signal(signal.SIGTERM)
+    while time.monotonic() < deadline:
+        # The plan is read last: "token" then says that the step was still cleaning up.
+        seen = ["Stopping: waiting" in path.read_text(encoding="utf-8") for path in (log, output)]
+        still_cleaning = plan.read_text(encoding="utf-8") == "token"
+        if all(seen) or not still_cleaning:
+            break
+        time.sleep(0.05)
+    process.wait(timeout=30)
+    assert seen == [True, True]
+    assert still_cleaning
 
 
 def test_run_command_can_suppress_stdout(tmp_path, capsys) -> None:

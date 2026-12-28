@@ -171,7 +171,7 @@ def test_a_harness_crash_is_a_build_failure(repo: Path) -> None:
     assert "scenario_manifest.json" in result.stdout and "scratch_delete" in result.stdout
 
 
-@pytest.mark.parametrize("stop", ["terminal", "terminal twice", "INT", "TERM", "HUP", "HUP, output closed",
+@pytest.mark.parametrize("stop", ["terminal", "terminal twice", "INT", "TERM", "HUP", "QUIT", "HUP, output closed",
                                   "TERM, SIGINT ignored", "INT, harness exits 10", "TERM, at launch"])
 def test_a_stopped_build_ends_the_harness_first_then_reverts(repo: Path, stop: str) -> None:
     """"terminal" is Ctrl-C, sent to the script's process group; the others reach the script alone.
@@ -187,10 +187,14 @@ def test_a_stopped_build_ends_the_harness_first_then_reverts(repo: Path, stop: s
                    STUB_CHECKPOINT=CHECKPOINT, STUB_STOP_RC="10" if stop.endswith("10") else "130",
                    STUB_READY="0" if stop.endswith("launch") else "1"),
         stdout=subprocess.PIPE,
-        # Its own process group, and a SIGINT that does not depend on how pytest was started.
+        # Its own process group, and signals that do not depend on how pytest was started: nohup, for
+        # one, ignores SIGHUP.
         start_new_session=True,
-        preexec_fn=lambda: signal.signal(
-            signal.SIGINT, signal.SIG_IGN if stop.endswith("ignored") else signal.SIG_DFL),
+        preexec_fn=lambda: (
+            signal.signal(signal.SIGINT, signal.SIG_IGN if stop.endswith("ignored") else signal.SIG_DFL),
+            signal.signal(signal.SIGHUP, signal.SIG_DFL),
+            signal.signal(signal.SIGQUIT, signal.SIG_DFL),
+        ),
     )
     deadline = time.monotonic() + 30
     while not hanging.exists() and time.monotonic() < deadline:

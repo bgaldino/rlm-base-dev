@@ -413,7 +413,7 @@ disposable scratch/sandbox, not something you scrub clean repeatedly):
 | Scenario capped to `order_draft` unexpectedly | The account has no `BillingAccount` — it can't be activated/invoiced. Pin a billing-ready account or accept the cap (quotes + orders still land). |
 | Product won't place (PST fails) | A clean `PricebookEntry` isn't sufficient for every product. Default-configured bundles can place because PST expands the component graph server-side. Bundles whose mandatory slots need user choice will fail; pin a known-good simple SKU for your dataset. |
 | Invoice step times out | Billing async lag exceeded `--poll-timeout`. Raise it (default 180s) or check `RevenueTransactionErrorLog` in the org. |
-| `INVALID_AUTH_HEADER` from CCI (not this tool) | Unrelated CLI token-redaction bug — see [cci-sf-cli-token-workaround.md](cci-sf-cli-token-workaround.md). This tool uses `sf` directly and is unaffected. |
+| `INVALID_AUTH_HEADER` from CCI (not this tool) | CumulusCI older than 4.10.1 cannot read the token `sf` redacts: upgrade it ([setup guide](dev-environment-setup.md#invalid_auth_header--expired-session-on-cci-org-info-or-scratch-creation)). This tool uses `sf` directly and is unaffected. |
 
 ## Design notes
 

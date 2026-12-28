@@ -39,12 +39,16 @@ Progressive-disclosure sub-file of `skills/expression-sets/SKILL.md`. The full c
   activation was requested and the version is off (`finalIsActive` in `--json`) [Repo:
   `skills/expression-sets/scripts/apply_expression_set_overlay.py`]. A structural rejection
   mid-PATCH leaves the version inactive; the tools advise a re-import before you reactivate
-  it. Three such rejections, for a group that the overlay leaves empty ("<group> can not be
-  empty"), without a list filter ("Select list filter as the first element in list group"),
-  or with only its list filter ("A <step> can't be the last or the only step element in a
-  <group>") [Measured: 2026-12-26, 264, scratch]. The overlay pre-check refuses all three
-  before any write for a group the version already has, whether steps are removed, moved by
-  `updateSteps` or added; it does not judge a group that the overlay itself adds.
+  it. A list group needs one list filter as its first step and a step after it, numbered from 1.
+  The org rejects a group that is empty ("<group> can not be empty"), has no list filter or a
+  step before it ("Select list filter as the first element in list group"), has only the filter
+  ("A <step> can't be the last or the only step element in a <group>"), has a second one ("can
+  not have more than 1 List Filter step inside it") or skips a number ("The number 2 is missing
+  from the sequence") [Measured: 2026-12-26 and 2026-12-27, 264, scratch]. The overlay pre-check
+  refuses all of them before any write, for a group the overlay adds and for one it changes.
+  `validate_expression_set`, which does not read the target, only warns about an added group; so does
+  `export_expression_set_overlay.py` for a group sliced without its steps, and then writes no file
+  unless you pass `--allow-warnings`.
   `removeSteps` entries are objects (`{"name": "<step>"}`), not bare strings
   [Repo: `skills/expression-sets/scripts/expression_sets/_schema.py`].
   After any run, confirm with `list_expression_sets.py --versions`.
@@ -218,7 +222,7 @@ deploy the same shape as an `expressionSetDefinition` `<steps>` block.
 ## Source files and links
 
 - Connect CRUD tasks: `tasks/rlm_expression_set_connect.py`; pre-flight validator
-  `tasks/expression_set_schema.py`; tests `tests/test_expression_set_schema.py`.
+  `skills/expression-sets/scripts/expression_sets/_schema.py`; tests `tests/test_expression_set_schema.py`.
 - External doc link index:
   `docs/salesforce/262/dev-guide/expression-set-business-apis-links.md` (262 capture; not in the
   264 snapshot).
