@@ -816,10 +816,10 @@ class VerifyTest:
         platform = FakePlatform.lacking("Nope__c")
         rule = field_rule("Status", "Nope__c")
         for _ in range(2):  # the second run finds the row and leaves it
-            with self.assertRaisesRegex(FAILURES, r"the field QuoteLineItem\.Nope__c, which Item\.Status in QuoteMap"):
+            with self.assertRaisesRegex(FAILURES, r"the field QuoteLineItem\.Nope__c, which Item\.Status in QuoteMap is mapped to\. "):
                 self.apply(platform, plan(rule))
         hop = {**field_rule("Status", "Product2Id"), "childSObject": "Product2", "childSObjectField": "Nope__c"}
-        with self.assertRaisesRegex(FAILURES, r"the field Product2\.Nope__c, which Item\.Status in QuoteMap"):
+        with self.assertRaisesRegex(FAILURES, r"Product2\.Nope__c, which Item\.Status in QuoteMap is mapped to \(.*delete the mapping first"):
             self.apply(FakePlatform.lacking("Nope__c"), plan(hop))
 
     def test_a_field_without_access_is_not_reported_as_missing(self):

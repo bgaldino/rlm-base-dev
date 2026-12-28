@@ -382,14 +382,14 @@ class CreateFlowTest:
                 self.assertIn(section, log)
                 self.assertEqual(org.writes, [])
 
-    def test_a_dry_run_refuses_an_unknown_parent_too(self):
+    def test_a_dry_run_warns_of_an_unknown_parent(self):
         org = self.created()
         org.writes.clear()
-        for parent, fails in (("Mistyped", True), ("Quote", False)):
+        for parent in ("Mistyped", "Quote"):
             log, error = self.apply(org, {"developerName": "Ctx", "contextNodeDefinitions": [
                 {"name": "Third", "parentNodeName": parent}]}, dry_run=True)
-            self.assertEqual(bool(error), fails, log)
-            self.assertEqual("Third under Mistyped" in log, fails)
+            self.assertIsNone(error, log)
+            self.assertEqual("refuses it unless the base or an earlier entry adds it" in log, parent == "Mistyped", log)
         self.assertEqual(org.writes, [])
 
     def test_the_dry_run_of_a_create_warns_of_a_parent_that_the_plan_lacks(self):
@@ -398,7 +398,7 @@ class CreateFlowTest:
                 "developerName": "Ctx", "create": True, "contextNodeDefinitions": [
                     {"name": "Quote"}, {"name": "Line", "parentNodeName": parent}]}, dry_run=True)
             self.assertIsNone(error, log)
-            self.assertEqual("a real run refuses it unless the base has it" in log, parent == "Mistyped", log)
+            self.assertEqual("refuses it unless the base or an earlier entry adds it" in log, parent == "Mistyped", log)
 
     def test_a_definition_that_the_org_does_not_return_fails_the_run(self):
         org = self.created()

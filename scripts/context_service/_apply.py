@@ -176,7 +176,7 @@ class ContextApplier:
         ordered_defs = _order_nodes_parent_first(
             node_defs, known_parents=set(node_id_by_name)
         )
-        if existing_detail is not None:  # the dry run of a create has no definition to look in
+        if not self.dry_run:
             _refuse_unknown_parents(ordered_defs, set(node_id_by_name))
         batch_names = {
             n.get("name") for n in ordered_defs
@@ -206,8 +206,8 @@ class ContextApplier:
                     )
                 else:
                     self.log(f"Parent node '{parent_name}' of '{node_name}' has no id yet: this is a dry run."
-                             + ("" if parent_name in batch_names else " It is not in the plan either: a real run "
-                                "refuses it unless the base has it."))
+                             + ("" if parent_name in batch_names else " This entry of the plan does not have it: a real "
+                                "run refuses it unless the base or an earlier entry adds it."))
             self.log(f"Creating context node: {node_name}")
             resp = self._write("POST", path, {"contextNodes": [node_payload]})
             if self.dry_run:
@@ -1339,6 +1339,8 @@ def not_stored(detail: Dict[str, Any], plan: Dict[str, Any], soql, translate_pla
         + [f"the second hop of {key[1]}.{key[2]} in {key[0]} (the plan asks for {source(asked[key])})"
            for key in result["half_bound"]]
         + [f"the field {' and '.join(no_field[i])}, which {key[1]}.{key[2]} in {key[0]} is mapped to"
+           + (" (an apply does not replace a traversal: to correct the plan, delete the mapping first with "
+              "delete_context.py --delete-artifact attr-mapping)" if asked[key].get("childSObjectField") else "")
            for i, key in enumerate(hidden) if no_field[i]]
         + [f"the MappedContextDefinition of {label}" for label in result["mapped_definition_gaps"]
            if not label.endswith(")")]

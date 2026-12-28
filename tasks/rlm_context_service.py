@@ -562,7 +562,7 @@ class ManageContextDefinition(SFDXBaseTask, BaseSalesforceTask):
         )
         try:
             node_defs = _order_nodes_parent_first(node_defs, known_parents=set(node_id_by_name))
-            if existing_detail is not None:  # the dry run of a create has no definition to look in
+            if not dry_run:
                 _refuse_unknown_parents(node_defs, set(node_id_by_name))
         except ValueError as error:
             raise TaskOptionsError(str(error)) from error
@@ -583,7 +583,8 @@ class ManageContextDefinition(SFDXBaseTask, BaseSalesforceTask):
                 elif dry_run:
                     if parent_name not in batch_names:
                         self.logger.warning(
-                            "Parent node '%s' of '%s' is not in the plan: a real run refuses it unless the base has it.",
+                            "Parent node '%s' of '%s' is not in this entry of the plan: a real run refuses it unless the "
+                            "base or an earlier entry adds it.",
                             parent_name, node_name)
                 else:
                     raise CumulusCIException(
