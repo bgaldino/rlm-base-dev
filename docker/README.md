@@ -72,7 +72,7 @@ at the top says.
 ```bash
 ./docker/rlm login --devhub     # 1. connect a Salesforce Dev Hub
 ./docker/rlm build              # 2. create + configure a fresh scratch org
-./docker/rlm open               # 3. print a URL to open it in your browser
+./docker/rlm open <alias>       # 3. print a URL to open it in your browser (the build prints the alias)
 ```
 
 `rlm login` prints a **link** to open in your browser. The browser-based flow is
@@ -255,7 +255,7 @@ Compose, uncomment the `../:/work` line in [`compose.yaml`](compose.yaml).
 | `rlm build [--lite] [--shape ent\|dev] [--days N] [--alias N] [-y]` | Build a new scratch org. Resumable. |
 | `rlm resume` | Resume the last build from where it failed. |
 | `rlm deploy [--org ALIAS]` | Run the full build flow against a connected org. |
-| `rlm open [ALIAS]` | Print a browser login URL for an org. |
+| `rlm open ALIAS` | Print a browser login URL for an org. |
 | `rlm customize` | Interactive menu of individual build steps. |
 | `rlm ask "PROMPT"` | One-shot AI request grounded in the repo skills. |
 | `rlm assist [PROMPT]` | Interactive AI session. |

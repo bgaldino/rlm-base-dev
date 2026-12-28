@@ -703,16 +703,16 @@ import sync_appmenu_from_user as appmenu  # noqa: E402
 sent = []
 display = types.SimpleNamespace(returncode=0, stdout=json.dumps({"result": {"username": NASTY}}), stderr="")
 with mock.patch.object(appmenu.subprocess, "run", lambda *a, **k: display), \
-        mock.patch.object(appmenu, "_run_sf_query", lambda soql: sent.append(soql) or ""):
+        mock.patch.object(appmenu, "_run_sf_query", lambda org, soql: sent.append(soql) or ""):
     try:
-        appmenu._get_running_user_id()
+        appmenu._get_running_user_id("o")
     except Exception:  # noqa: BLE001 -- no rows: only the query text matters
         pass
 check("sync_appmenu: the running username is escaped like soql_quote", sent == [f"SELECT Id FROM User WHERE Username = {LIT} LIMIT 1"], repr(sent))
 sent = []
-with mock.patch.object(appmenu, "_get_running_user_id", lambda: NASTY), \
-        mock.patch.object(appmenu, "_run_sf_query", lambda soql: sent.append(soql) or ""):
-    appmenu.main()  # no customization rows: returns before writing the snapshot
+with mock.patch.object(appmenu, "_get_running_user_id", lambda org: NASTY), \
+        mock.patch.object(appmenu, "_run_sf_query", lambda org, soql: sent.append(soql) or ""):
+    appmenu.main(["--target-org", "o"])  # no customization rows: returns before writing the snapshot
 check("sync_appmenu: the running user Id from the org is escaped", len(sent) == 1 and f"WHERE UserId = {LIT} ORDER" in sent[0], repr(sent))
 
 check("soql_like_prefix: _ and % in the prefix match themselves (a single backslash in the literal, measured live)", soql_like_prefix("a_b%c") == "'a\\_b\\%c%'", soql_like_prefix("a_b%c"))

@@ -496,6 +496,7 @@ def get_access_token(interactive=True, force=False):
         sys.stderr.write("FATAL: no cached credential and interactive=False. "
                          "Run `mcp_auth.py login` once on this workstation.\n")
         raise SystemExit(3)
+    sys.stderr.write(f"org to sign in to: {inst}\n")
     tok = _browser_login(inst, cid, csec)
     if not tok.get("access_token"):
         sys.stderr.write("FATAL: login returned no access token "

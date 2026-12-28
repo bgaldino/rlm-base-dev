@@ -127,8 +127,9 @@ the command as `python3 "<skill_dir>/scripts/_shared/<tool>.py"`, and the tool m
 | Rule | How it is checked |
 |---|---|
 | takes `--target-org <alias or username>` if it touches an org; has no argument whose name begins with `org`, whatever its dashes or case, or with `target-org` and goes on (`--target-orgs`), and no option for an access token or session id. argparse takes `--org` as short for `--organization`, so the old name would still work. A short name goes into the same call, `add_argument("--target-org", "-o", ...)`; no other argument writes to its `dest` | Lint. It refuses a `dest` as it refuses an option's name: `dest="org"`, `dest="access_token"` |
+| if it acts on an org: takes the org from the person on every run. No default in the code, no falling back to the CLI's default org: every `sf` command names the org. With no org given it stops before any call, with exit 2 and one line that names the option; `required=True` does that. CumulusCI tasks are not meant: they take the org from CumulusCI | Lint (`org-named`), here and in every Python file under the top-level `scripts/`: defaults, `nargs="?"`, and `sf` commands written as a list. Reviewer: an option that is not `required`, an org that the code sets when none is given, and commands put together in another way |
 | if it needs a second org, such as a source and a target: calls the target `--target-org`, and the other a name that does not begin with `org`, such as `--source-org` | Lint: the name. Reviewer: which org is which, and that each of the two options refuses a second value |
-| if it works on one org: refuses a second `--target-org`, in any spelling, and a blank one, while argparse reads the options and before it calls anything: exit 2 and an error that names `--target-org`. (On the side of a subcommand that does not take the option, `parse_args` refuses it with an error of its own. `parse_known_args` hands it on without a word, and also one behind `--`; a script for one org that uses it is for the reviewer.) argparse keeps the last one without a word, so the option needs an `action` of its own that refuses: `OneOrg` below. `allow_abbrev=False` alone lets the full name through twice. The option is in the main parser or in subcommands, not in both: a subcommand's default would replace the org given before it | `tests/test_check_script_contract.py`. The test tries the org twice in the usual spellings, in each place where argparse takes it. A script that handles its arguments in its own way is for the reviewer. A blank org on its own is tried only on the code below; for a script with another action, that is for the reviewer too |
+| if it works on one org: refuses a second `--target-org`, in any spelling, and a blank one, while argparse reads the options and before it calls anything: exit 2 and an error that names the option. (On the side of a subcommand that does not take the option, `parse_args` refuses it with an error of its own. `parse_known_args` hands it on without a word, and also one behind `--`; a script for one org that uses it is for the reviewer.) argparse keeps the last one without a word, so the option needs an `action` of its own that refuses: `OneOrg` below. `allow_abbrev=False` alone lets the full name through twice. The option is in the main parser or in subcommands, not in both: a subcommand's default would replace the org given before it | `tests/test_check_script_contract.py`. The test tries the org twice in the usual spellings, in each place where argparse takes it. A script that handles its arguments in its own way is for the reviewer. A blank org on its own is tried only on the code below; for a script with another action, that is for the reviewer too |
 | if it works on several orgs: takes `--target-org` more than once, `add_argument("--target-org", action="append")` | Lint: the name. Reviewer: it acts on every org it is given. A script for one org does not use `append` |
 | says once in its docstring `Org access: none.`, `Org access: reads.`, `Org access: writes.` or `Org access: deletes.`, on a line of its own: one word, the strongest that is true. `deletes` includes overwriting data that cannot be restored | Lint: it is there in one of these forms and agrees with the options and `writes_org`; without it, a script with `--target-org` has to meet the rules for one that deletes. Reviewer: it is true |
 | has `--dry-run`, `--preview`, `--confirm` or `--execute` if it writes or deletes. The last two are for a script that previews by default. An option with another name for this (`--apply`, `--yes`) is renamed when the script moves | Lint: it has one of the four. Reviewer: the preview sends no write |
@@ -181,7 +182,7 @@ has two limits to know about when a script moves. The changes to `ledger.py` and
 - The lint accepts a positional argument named `token`.
 
 The two path lines, the import of a helper (here `sf_token`) that leaves no bytecode, and an action that refuses a second
-or a blank org (`parser.add_argument("--target-org", action=OneOrg, ...)`):
+or a blank org and names the option it is on (`parser.add_argument("--target-org", action=OneOrg, required=True, ...)`):
 
 ```python
 HERE = Path(__file__).resolve().parent
@@ -198,11 +199,11 @@ class OneOrg(argparse.Action):
     # The parsed options then carry a mark, `_target_org_given`, also in vars(args). An org read into them again is refused.
 
     def __call__(self, parser, namespace, value, option_string=None):
-        mark = f"_{self.dest}_given"
+        name, mark = max(self.option_strings, key=len), f"_{self.dest}_given"
         if hasattr(namespace, mark):
-            parser.error("--target-org is given more than once; give it once")
-        if not value.strip():
-            parser.error("--target-org is blank, as an unset shell variable gives; name an org")
+            parser.error(f"{name} is given more than once; give it once")
+        if not (value or "").strip():  # None: a bare option with nargs="?", which the lint refuses
+            parser.error(f"{name} is blank, as an unset shell variable gives; name an org")
         setattr(namespace, mark, True)
         setattr(namespace, self.dest, value)
 ```

@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """
-Retrieve the running user's App Launcher order and write it to the repo for new builds.
+Retrieve a user's App Launcher order and write it to the repo for new builds.
 
-The default org's running user must have set their app order (Setup > App Menu, or
+The user that --target-org signs in as must have set their app order (Setup > App Menu, or
 personalized in the App Launcher). This script:
   1. Queries UserAppMenuCustomization (SortOrder, ApplicationId) for the running user
   2. Maps each ApplicationId to (name, type) via AppMenuItem
@@ -15,12 +15,15 @@ the Aura AppLauncherController/saveOrder API. assemble_and_deploy_ux does not ha
 appMenus either. Use this snapshot to review the current order or to inform the
 priority_app_labels list.
 
-Run with default org set:
-  python scripts/sync_appmenu_from_user.py
+  python scripts/sync_appmenu_from_user.py --target-org <sf_alias_or_username>
+
+Reads the org and writes nothing to it. Exit 0 when the file is written, 1 when the org has
+nothing to write or a query fails, 2 for bad input.
 """
 
 from __future__ import annotations
 
+import argparse
 import csv
 import json
 import subprocess
@@ -36,10 +39,10 @@ def _soql_text(value: str) -> str:
     return value.replace("\\", "\\\\").replace("'", "\\'").replace("\n", "\\n").replace("\r", "\\r")
 
 
-def _get_running_user_id() -> str:
-    """Return the Salesforce Id of the default org's running user."""
+def _get_running_user_id(org: str) -> str:
+    """Return the Salesforce Id of the user that ``org`` (an sf alias or username) signs in as."""
     result = subprocess.run(
-        ["sf", "org", "display", "--json"],
+        ["sf", "org", "display", "--target-org", org, "--json"],
         capture_output=True,
         text=True,
         timeout=30,
@@ -48,16 +51,16 @@ def _get_running_user_id() -> str:
         raise RuntimeError(f"sf org display failed: {sf_error_detail(result)}")
     data = json.loads(result.stdout)
     username = data["result"]["username"]
-    csv_text = _run_sf_query(f"SELECT Id FROM User WHERE Username = '{_soql_text(username)}' LIMIT 1")
+    csv_text = _run_sf_query(org, f"SELECT Id FROM User WHERE Username = '{_soql_text(username)}' LIMIT 1")
     rows = _parse_csv(csv_text)
     if not rows:
         raise RuntimeError(f"Could not find User record for username '{username}'")
     return (rows[0].get("ID") or rows[0].get("Id") or "").strip()
 
 
-def _run_sf_query(query: str) -> str:
+def _run_sf_query(org: str, query: str) -> str:
     result = subprocess.run(
-        ["sf", "data", "query", "--query", query, "--result-format", "csv"],
+        ["sf", "data", "query", "--query", query, "--target-org", org, "--result-format", "csv"],
         capture_output=True,
         text=True,
         timeout=60,
@@ -91,16 +94,23 @@ def _app_menu_name_and_type(row: dict[str, str]) -> tuple[str, str]:
     return (name, "CustomApplication")
 
 
-def main() -> int:
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--target-org", required=True, help="sf CLI alias or username of the org to read (not a CCI alias)")
+    org = parser.parse_args(argv).target_org
+    if not org.strip():
+        parser.error("--target-org is blank, as an unset shell variable gives; name an org")
+
     repo_root = Path(__file__).resolve().parent.parent
     out_path = repo_root / "templates" / "appMenus" / "base" / "AppSwitcher.appMenu-meta.xml"
 
-    print("Resolving running user Id...")
-    running_user_id = _get_running_user_id()
+    print(f"Resolving the running user Id of {org}...", flush=True)
+    running_user_id = _get_running_user_id(org)
     print(f"Running user Id: {running_user_id}")
 
     print("Querying running user's App Launcher order (UserAppMenuCustomization)...")
     custom_csv = _run_sf_query(
+        org,
         f"SELECT ApplicationId, SortOrder FROM UserAppMenuCustomization WHERE UserId = '{_soql_text(running_user_id)}' ORDER BY SortOrder"
     )
     custom_rows = _parse_csv(custom_csv)
@@ -110,6 +120,7 @@ def main() -> int:
 
     print("Querying AppMenuItem for ApplicationId -> Name, Type...")
     items_csv = _run_sf_query(
+        org,
         "SELECT ApplicationId, Name, Type, NamespacePrefix FROM AppMenuItem WHERE Type IN ('TabSet','ConnectedApplication','Network')"
     )
     items_rows = _parse_csv(items_csv)

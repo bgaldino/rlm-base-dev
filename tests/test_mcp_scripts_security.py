@@ -466,6 +466,8 @@ def test_mcp_auth(tmp):
     rv, _, err = capture(ra.get_access_token, True)
     check("a browser login as another user fails and caches nothing",
           rv == 1 and stored == [] and "005BBBBBBBBBBBBBBB" in err, f"{rv} {stored} {err!r}")
+    check("the address to sign in to is on stderr before the browser login",
+          "org to sign in to: https://a.example.com\n" in err.split("FATAL")[0], err)
     ra._browser_login = lambda *a: {"access_token": "AT", "refresh_token": "RT",
                                     "id": "https://login.example.com/id/00DX/005BBBBBBBBBBBBBBB"}
     rv, _, _ = capture(ra.get_access_token, True)

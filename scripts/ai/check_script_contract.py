@@ -6,9 +6,18 @@
 The contract is the table in skills/skill-authoring/references/structure.md ("The script contract"). This
 reads the source of every `.py` file under each skill's `scripts/` folder and runs nothing. Of the generated copies
 in `_shared/` it reads the tools that `sync_skill_copies.py` has on its list, each as a script, because a person runs
-them; a finding is put right in the tool's source. The other copies and hidden files are left out.
+them; a finding is put right in the tool's source. The other copies and hidden files are left out. One rule,
+org-named, is also checked in every `.py` file under the top-level `scripts/`.
 
-Every file:
+Every file, those under the top-level `scripts/` too:
+  org-named      takes the org from the person on every run. No option or argument for an org (`--target-org`,
+                 `--source-org`, `--org`, or a `dest` of that kind) has a `default`, a `const` or a `nargs` that
+                 lets it stand without a value; `None`, `[]` and `argparse.SUPPRESS` are allowed as a default.
+                 No `set_defaults` gives an org, and no `or "..."` stands behind an org. A command written as a list
+                 that starts with "sf" and acts on an org names it, with `--target-org`, `-o` or, for a dev hub
+                 or SFDMU, their own options, and the org is no fixed alias. The commands are those of ORG_TOPICS. A list that the same function adds words to is not read
+
+Every file in a skill:
   org-option     has no argument's name or dest that begins with org, whatever its dashes or case, or with
                  target-org and goes on, such as `--target-orgs`. argparse would take `--org` or `--target-org` as
                  short for these. The org option is `--target-org`, repeatable for several orgs. `--source-org` is
@@ -43,7 +52,7 @@ its package, org-access refuses every access line but `none`; the PR that moves 
 
 What this does not check, and a reviewer has to:
 
-- A skill's tool that is still under the top-level `scripts/`. The last line of the output says so.
+- A skill's tool that is still under the top-level `scripts/`, but for org-named. The last line of the output says so.
 - The lint checks that the access word is present and consistent with the options and the metadata, not that it
   is true; whether a script that says "reads" really only reads is the reviewer's to find out.
 - Whether a script reads a file outside its skill, and where it writes its files. The reviewer checks both by
@@ -53,6 +62,9 @@ What this does not check, and a reviewer has to:
   `getattr(p, "add_argument")("--org")`, `add_option("--org")` of `optparse`, a `dest` inside `**settings`, or
   `--org` read from `sys.argv` by hand.
 - A positional argument named `token` or `session_id`.
+- That a script whose org option is not `required` stops with one line that names the option before it calls an
+  org; an org that comes from a settings file or by another way than the ones org-named lists; an `sf` command
+  that is put together from parts, given to a wrapper function, or written as one string.
 - Whether a package that `python -m` starts finds its helpers; scripts that are not Python.
 
 Two rows of the contract need a run, so tests/test_check_script_contract.py checks them and not this: a start leaves the
@@ -80,6 +92,12 @@ REPO = Path(__file__).resolve().parents[2]
 PATH_LINES = [ast.dump(line) for line in ast.parse(
     'HERE = Path(__file__).resolve().parent\nsys.path[:0] = [str(HERE), str(HERE / "_shared")]\n').body]
 ORG_NAME = re.compile(r"org|target-org.")
+ORG_ARGUMENT = re.compile(r"-*([a-z0-9]+-)*orgs?(-alias)?")
+NAMES_ORG = re.compile(r"-o|--(target|source)-?(org|username)|--target-dev-hub")
+SHORT_ORG = {("sfdmu", "-u"), ("org", "-v"), ("package", "-v")}  # elsewhere -v is not an org: `sf data update record -v` holds values
+# The parts of the sf CLI that act on an org, and what in them does not.
+ORG_TOPICS = {"agent", "apex", "api", "data", "flow", "logic", "org", "package", "project", "sfdmu", "sobject"}
+NO_ORG = {("apex", "generate"), ("org", "login"), ("project", "convert"), ("project", "generate"), ("project", "list")}
 TOKEN_OPTION = re.compile(r"-+(.*[-_])?(\w*token|session[-_]?(id)?|sid)", re.I)
 PREVIEW = {"--dry-run", "--preview", "--confirm", "--execute"}
 ACCESS = re.compile(r"^[ \t]*Org access: (none|reads|writes|deletes)\.?[ \t]*$", re.M)
@@ -166,12 +184,96 @@ def script_findings(path, tree, options, skill_md):
                                   f"name {path.name} in the DO NOT section, outside a code block")
 
 
+def is_org(name):
+    """True for the name of an option, argument or variable that holds an org."""
+    return bool(ORG_ARGUMENT.fullmatch((name or "").lower().replace("_", "-")))
+
+
+def acts_on_org(words):
+    """True when the words behind `sf` are a command for an org. `sf org list` and `sf org list auth` read this machine."""
+    if "--help" in words:
+        return False
+    if words[:2] == ["org", "list"]:
+        return bool(words[2:]) and words[2] not in (None, "auth") and not words[2].startswith("-")
+    return bool(words) and words[0] in ORG_TOPICS and tuple(words[:2]) not in NO_ORG
+
+
+def grown(tree):
+    """The ids of the lists that get more words: `[...] + more`, or `cmd = [...]` and, in the same function, `cmd += more`.
+    A list outside every function gets them from anywhere in the file."""
+    found = {id(side) for n in ast.walk(tree) if isinstance(n, ast.BinOp) for side in (n.left, n.right)}
+    functions = [n for n in ast.walk(tree) if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))]
+    inside = {id(n) for f in functions for n in ast.walk(f)}
+    for part in (tree, *functions):
+        nodes = list(ast.walk(part))
+        names = {n.target.id for n in nodes if isinstance(n, ast.AugAssign) and isinstance(n.target, ast.Name)} | {
+            n.func.value.id for n in nodes if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute)
+            and isinstance(n.func.value, ast.Name) and n.func.attr in ("append", "extend", "insert")}
+        found |= {id(n.value) for n in nodes if isinstance(n, (ast.Assign, ast.AnnAssign)) and (part is not tree or id(n) not in inside)
+                  and names & {getattr(t, "id", None) for t in getattr(n, "targets", None) or [n.target]}}
+    return found
+
+
+def org_of(value):
+    """The name behind `org`, `args.org`, `args["org"]`, `config.get("org")` and `getattr(args, "org")`."""
+    if isinstance(value, ast.Subscript):
+        return text(value.slice)
+    if isinstance(value, ast.Call) and called(value) in ("get", "getattr"):
+        return next(filter(None, map(text, value.args)), None)
+    return getattr(value, "attr", getattr(value, "id", None))
+
+
+def unnamed_org(tree):
+    """A message for each place where a script gets an org that the person did not name on this run."""
+    constants = {target.id: text(node.value) for node in tree.body if isinstance(node, (ast.Assign, ast.AnnAssign))
+                 for target in (getattr(node, "targets", None) or [node.target])[:1] if isinstance(target, ast.Name)}
+    parts = grown(tree) | {id(side) for n in ast.walk(tree) if isinstance(n, ast.Compare) for side in (n.left, *n.comparators)}
+
+    def fixed(value):
+        return text(value) or constants.get(getattr(value, "id", None))
+    for n in ast.walk(tree):
+        if isinstance(n, ast.Call) and called(n) == "add_argument":
+            names = [text(arg) for arg in n.args]
+            given = {k.arg: ast.unparse(k.value) for k in n.keywords}
+            name = next(filter(None, names), destination(n))
+            no_alias = given.get("type") in ("int", "float") or given.get("default", "").isdigit() or given.get("action", "").strip("'").split(".")[-1] in (
+                "store_true", "store_false", "BooleanOptionalAction")
+            if any(is_org(word) for word in (*names, destination(n))) and not no_alias:
+                if given.get("default", "None").split(".")[-1] not in ("None", "[]", "SUPPRESS") or given.get("const", "None") != "None":
+                    own = next(v for v in (given.get("const"), given.get("default")) if v not in (None, "None"))
+                    yield n, f"{name} has an org of its own ({own}); take it out"
+                elif given.get("nargs") in ("'?'", "'*'"):
+                    yield n, f"{name} may stand without an org (nargs={given['nargs']}); take the nargs out"
+        elif isinstance(n, ast.Call) and called(n) == "set_defaults":
+            for k in n.keywords:
+                if is_org(k.arg) and ast.unparse(k.value) != "None":
+                    yield n, f"set_defaults gives {k.arg} an org; take it out"
+        elif isinstance(n, ast.BoolOp) and isinstance(n.op, ast.Or) and re.fullmatch(
+                r"(?!(none|unknown)$)\w[\w.@+-]*", fixed(n.values[-1]) or "") and any(
+                is_org(org_of(value)) for value in n.values[:-1]):
+            yield n, f"{ast.unparse(n)} puts an org in the place of one that is missing"
+        elif isinstance(n, (ast.List, ast.Tuple)) and n.elts and text(n.elts[0]) == "sf":
+            words = [text(e) for e in n.elts[1:]]
+            if (acts_on_org(words) and id(n) not in parts and not any(isinstance(e, ast.Starred) for e in n.elts)
+                    and not any(NAMES_ORG.match(ast.unparse(e).lstrip("f'\"")) or (words[0], text(e)) in SHORT_ORG for e in n.elts)):
+                yield n, f"`sf {' '.join(w for w in words[:2] if w)}` names no org, so it acts on the CLI's default org; add --target-org"
+            for before, value in zip(n.elts, n.elts[1:]):
+                if acts_on_org(words) and text(before) in ("--target-org", "-o") and fixed(value):
+                    yield n, f"`sf` gets a fixed org ({ast.unparse(value)})"
+
+
+def org_findings(tree):
+    return [("org-named", f"line {node.lineno}: {message}. The person names the org on every run")
+            for node, message in sorted(unnamed_org(tree), key=lambda found: found[0].lineno)]
+
+
 def file_findings(path, tree, skill, own, helpers, imports):
     """(rule, message) for each rule the file breaks. A file that is not in `own` is a listed tool."""
     calls = [n for n in ast.walk(tree) if isinstance(n, ast.Call)]
     defined, options = add_argument_calls(tree), option_names(tree)
     dests = [text(k.value) for n in defined for k in n.keywords if k.arg == "dest"]
     names = options + [dest and "--" + dest for dest in dests]
+    yield from org_findings(tree)
     if any(ORG_NAME.match((name or "").lstrip("-").lower().replace("_", "-")) for name in names):
         yield "org-option", ("it has an argument or a dest that begins with org, or with target-org and goes on; the org "
                              'option is --target-org, and for several orgs it is repeatable (action="append"). '
@@ -203,6 +305,13 @@ def listed_tools(scripts):
     return [scripts / SHARED / Path(name).name for name in LISTED.get(scripts.parent.name, ()) if name.endswith(".py")]
 
 
+def top_level_findings(root):
+    """(number of files, one line of text per finding of org-named) under the top-level `scripts/`."""
+    paths = [p for p in files_in(root / "scripts") if p.suffix == ".py"]
+    return len(paths), [f"{path.relative_to(root).as_posix()}: {rule}: {message}"
+                        for path in paths for rule, message in org_findings(parsed(path))]
+
+
 def findings(root):
     """(number of files, number of skills they are in, one line of text per finding)."""
     helpers = {p.stem for p in (root / "scripts").glob("*.py")}
@@ -227,14 +336,16 @@ def main(argv, root=REPO):
         return 2
     try:
         count, skills, problems = findings(Path(root).resolve())
+        others, more = top_level_findings(Path(root).resolve())
     except (CopyError, OSError) as exc:
         print(f"check_script_contract: {exc}", file=sys.stderr)
         return 2
+    problems += more
     for problem in problems:
         print(problem)
     print(f"check_script_contract: {count} file(s), {len(problems)} finding(s)")
     print(f"Read: the scripts/ folders of {skills} skill(s). Not checked: tools under the top-level scripts/, "
-          "including those that belong to a skill.")
+          f"including those that belong to a skill, except that their {others} file(s) take the org from the person (org-named).")
     return 1 if problems else 0
 
 
