@@ -47,6 +47,34 @@
       "source": "the org's licenses",
       "basis": "measured",
       "measured": "2026-12-27, 264, Enterprise scratch org"
+    },
+    "billing-license": {
+      "title": "the Billing license",
+      "look_for": [
+        {"license": "RevLifecycleMgmtBillingPsl"}
+      ],
+      "source": "the org's licenses",
+      "basis": "measured",
+      "measured": "2026-12-27, 264, Enterprise scratch org"
+    },
+    "billing-advanced-license": {
+      "title": "the Billing Advanced license",
+      "look_for": [
+        {"license": "BillingAdvancedPsl", "scratch_feature": "BillingAdvanced"}
+      ],
+      "source": "the org's licenses",
+      "basis": "measured",
+      "measured": "2026-12-27, 264, Enterprise scratch org"
+    },
+    "collections-bundle": {
+      "title": "the collections flows and permission set",
+      "look_for": [
+        {"permission_set": "RLM_CollectionsUI", "from": "unpackaged/post_collections"},
+        {"flow": "RLM_WriteOffInvoices", "from": "unpackaged/post_collections"}
+      ],
+      "source": "the optional collections bundle",
+      "basis": "measured",
+      "measured": "2026-12-27, 264, Enterprise scratch org"
     }
   }
 }
