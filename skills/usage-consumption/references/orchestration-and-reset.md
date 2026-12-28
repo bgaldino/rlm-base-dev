@@ -27,20 +27,26 @@ The one-day condition and the wait below are two separate statements about two s
     to 7 December `RatingComplete` and 8 to 11 December `InProgress` (both on `UsageRatableSummary`)
     [Measured: 2026-12-11, 264, one scratch org, one resource]. Why it still lagged
     three days with a delay of 0 is not explained, so do not treat the policy's rating delay as the control for the wait.
-    A monthly period was not read through its wait.
+    On another org 22, 23 and 24 December each closed 3 days and 8 hours after the day ended, by the daily run. A run by
+    hand on 25 December had left all three open
+    [Measured: 2026-12-25 to 2026-12-28, 264, one scratch org, one resource rated daily]. A monthly period was not read through its wait.
 - **A run before the period ends.** It still summarises recorded usage, with provisional amounts. The same run left a
   monthly resource's December `UsageRatableSummary` `InProgress`, with an amount for the usage so far, while November's was
   `RatingComplete` [Measured: 2026-12-11, 264, one scratch org]. No such run has been seen to settle its period, so do
   not plan a demo on settling the current one early.
 
-That settling also needs the move to the next billing period is inferred [Open: read a monthly period's summaries on
+It is inferred, not measured, that settling also needs the move to the next billing period [Open: read a monthly period's summaries on
 each of the first four days after it ends].
 
-**Usage recorded late.** Follow the runbook's rule, and do not rely on the wait to take late usage: record a period's usage
-before you orchestrate it. The rule was measured
-on June periods read on 24 July, more than three weeks after they ended: usage recorded after a pass had closed June stayed `Pending`
-[Repo: datasets/sfdmu/qb/en-US/qb-rating/README.md]. Help's page says usage is ignored only once the wait is over and the
-summary is complete. Recording usage inside the wait, after an orchestration pass, was not tried.
+**Usage recorded late.** Record a period's usage before you orchestrate it.
+
+- **After the period has closed** it is too late. June periods were read on 24 July 2026, more than three weeks after they
+  ended: usage recorded after a pass had closed June stayed `Pending` [Repo: datasets/sfdmu/qb/en-US/qb-rating/README.md].
+- **Inside the wait** it still counted, as Help says. Usage was recorded for days that had ended up to about two and a half days
+  before, after a run had already gone over them. The next run rated it, and the amounts held when the days closed, also where
+  the closing daily run was the first to see the usage
+  [Measured: 2026-12-25 to 2026-12-28, 264, one scratch org, one resource rated daily].
+- **For a monthly period** this was not measured, so do not rely on the wait to take late usage.
 
 A later run rates an open period again: with more usage recorded, the ratable summary was rated on the new total, tiers
 included, while the liable summary kept its first amount, because its job did not run that time. The run was about a day
@@ -51,9 +57,9 @@ The platform's own orchestration and scheduled
 flow templates are Draft with a one-time schedule, so nothing runs them automatically.
 This repo's `RLM_OrchestrateUsageManagement` is different: it is deployed Active with a
 Daily schedule `[Repo: force-app/main/default/flows/RLM_OrchestrateUsageManagement.flow-meta.xml]`,
-so a scheduled run can close a past period on its own. A backdated asset's
+so a scheduled run can close a period past its wait on its own. A backdated asset's
 past periods are open to that run as soon as the asset exists, so record their usage before the next
-daily run; otherwise that run closes them empty, as a first manual pass
+daily run; otherwise that run closes those past their wait empty, as a first manual pass
 would (Example 1, step 3, in [SKILL.md](../SKILL.md#examples)) `[inferred]`. The daily run is at midnight in the
 org's default time zone, not UTC. This repo's flow sets it: a Daily schedule with `<startTime>00:00:00.000Z</startTime>` and no
 time zone of its own. The stored `Z` does not mean UTC: a schedule-triggered flow's start time follows the org's default time zone
@@ -62,7 +68,8 @@ On three builds set to Los Angeles, the job's own time zone was `America/Los_Ang
 [Measured: 2026-12-25, 264, three scratch orgs, Enterprise and Developer shape]. It fired at 08:00 UTC on those three and on a
 fourth. On the two Developer shape orgs its jobs ran to the end; on the two Enterprise ones it paused at the same step as the runs started by hand,
 and finished the next day ([When runs stay paused](#when-runs-stay-paused))
-[Measured: 2026-12-25 and 2026-12-26, 264, four scratch orgs]. None of them shows whether it closes a period empty. To read it on an org:
+[Measured: 2026-12-25 and 2026-12-26, 264, four scratch orgs]. On one of them it closed a day that held no usage,
+3 days and 8 hours after the day ended [Measured: 2026-12-27, 264, one scratch org, one resource rated daily]. To read it on an org:
 `SELECT CronJobDetail.Name, TimeZoneSidKey, PreviousFireTime, NextFireTime FROM CronTrigger WHERE CronJobDetail.Name LIKE 'RLM_OrchestrateUsageManagement%'`. Not established: how raw usage is aggregated into the summary, and whether the
 period dates can be edited.
 

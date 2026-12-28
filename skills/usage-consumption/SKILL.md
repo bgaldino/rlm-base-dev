@@ -41,7 +41,7 @@ End-user runbook: `docs/guides/usage-consumption-runbook.md`.
    the current period has expired, moves the usage entitlement account to the next [Platform behaviour, traced].
    An earlier run gives only provisional amounts [Measured: 2026-12-11, 264, scratch, one org], so do not plan to settle the
    current period early. Record a backdated asset's usage before the next daily `RLM_OrchestrateUsageManagement` run,
-   or it closes the past periods empty `[inferred]`. ["Settles", evidence, open points](references/orchestration-and-reset.md#when-a-period-closes).
+   or it closes any past their wait empty `[inferred]`. ["Settles", evidence, open points](references/orchestration-and-reset.md#when-a-period-closes).
 3. **Record usage against the ANCHOR asset,** never the commitment. A commitment is
    a rate modifier, not a consumption target.
 4. **Orchestrate several times.** One pass does not finish the pipeline —
@@ -223,8 +223,8 @@ Do **not** start by inspecting rates. Check ordering first:
    scheduled run of `RLM_OrchestrateUsageManagement`)? If not, a period that
    has ended is unrecoverable — pick a different one.
 2. Was `USAGE_DATE` in a period past its wait?
-3. Is this the account's *first* orchestration (manual or scheduled)? The first pass
-   closes every past period empty.
+3. Is this the account's *first* orchestration (manual or scheduled)? It
+   closes each period past its wait, empty.
 4. Were the journals uploaded to the **anchor**, not the commitment?
 
 Then `python scripts/qb_usage.py report --org <alias>` to see what actually landed.

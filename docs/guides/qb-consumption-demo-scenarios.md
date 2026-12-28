@@ -33,14 +33,15 @@ summary is still open (`New` or `UsageSummaryInProgress`). Once the period reach
 journal arriving afterwards stays `Pending` forever — never aggregated, never
 rated, no error. The rated summary just reads `TierQuantity 0, TotalAmount 0`.
 
-**The first orchestration pass on an account closes every past period, empty.** So
-a backdated demo gets exactly one attempt per account. If you orchestrate before
+**A run closes every period that ended more than about three days ago, with or without
+usage.** The daily run does the same. So a backdated demo gets exactly one attempt per account. If you orchestrate before
 consuming, that period is gone; recover by consuming into a period that is still
 open, or rebuild on a fresh account.
 
 ### 2. Book usage into a PAST period
 
-Drawdown and final rating only settle when a period **completes**. The current
+Drawdown and final rating only settle when a period **completes** and its wait, about
+three days, is over. So use a period that ended more than three days ago. The current
 billing period stays open indefinitely, so usage booked into it sits at
 `InProgress` with buckets untouched — which reads as "full discount, no drawdown"
 and is not a result you can trust.
@@ -339,7 +340,7 @@ python3 scripts/build_quote_to_asset.py --org <alias> --accounts "<account>" \
     --sku QB-CMT-TKN-FLAT --link-commitment QB-DB-TOKEN
 ```
 
-Then record usage into a past period, orchestrate until no journal is pending, wait
+Then record usage into a period that ended more than three days ago, orchestrate until no journal is pending, wait
 for the Data Processing Engine rating jobs to finish (none pending means
 aggregated, not rated — see [the runbook](usage-consumption-runbook.md)), and assert:
 

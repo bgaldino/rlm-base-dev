@@ -375,8 +375,9 @@ The current billing period stays open, so a spike booked into it sits at
 `InProgress` with buckets untouched and no final rating — it looks like a
 full-discount, no-drawdown result. Book demo usage into a **past** period. Combined
 with the rule below, a backdated demo gets exactly one attempt per account:
-**build → consume into the target past period → orchestrate**, because the first
-orchestration pass on an account closes every past period empty.
+**build → consume into the target past period → orchestrate**, because an
+orchestration pass closes every period that ended more than about three days ago, with or
+without usage.
 
 ### Record usage BEFORE orchestrating that period — a closed summary never reopens
 

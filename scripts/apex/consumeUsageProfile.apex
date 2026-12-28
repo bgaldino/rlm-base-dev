@@ -13,12 +13,14 @@
 // ⚠ TWO RULES, BOTH UNRECOVERABLE IF BROKEN:
 //
 //  1. Run this BEFORE orchestrating the target period. A UsageSummary that has
-//     reached RatableSummaryComplete never reopens, and the first orchestration
-//     pass on an account closes every past period EMPTY. Journals that arrive
+//     reached RatableSummaryComplete never reopens, and an orchestration pass
+//     (the daily run too) closes every period that ended more than about three
+//     days ago, EMPTY if nothing was recorded yet. Journals that arrive
 //     afterwards stay Pending forever -- never aggregated, never rated, and
 //     nothing reports an error; the rated summary simply reads zero.
-//  2. Book into a PAST period. Drawdown and final rating only settle once a
-//     period completes, and the current billing period stays open indefinitely,
+//  2. Book into a PERIOD THAT ENDED MORE THAN THREE DAYS AGO. Drawdown and
+//     final rating only settle once a period completes and its wait of about
+//     three days is over, and the current billing period stays open indefinitely,
 //     so usage booked into it sits at InProgress with the buckets untouched --
 //     which reads as "full discount, no drawdown" and is not a real result.
 //
@@ -31,7 +33,7 @@
 public class UsageConsumeException extends Exception {}
 
 final Integer MULTIPLIER = 1;                              // 3 = overage scenarios
-final Date USAGE_DATE = Date.newInstance(2026, 6, 15);     // must be a PAST period
+final Date USAGE_DATE = Date.newInstance(2026, 6, 15);     // in a period that ended more than 3 days ago
 final Set<String> ONLY_ACCOUNTS = new Set<String>();       // empty = every anchor
 
 Map<String, Map<String, Decimal>> profile = new Map<String, Map<String, Decimal>>{

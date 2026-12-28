@@ -142,7 +142,7 @@ Open `scripts/apex/consumeUsageProfile.apex` and set the three values at the top
 
 | Setting | Meaning |
 |---------|---------|
-| `USAGE_DATE` | Must fall in a **completed** billing period |
+| `USAGE_DATE` | Must fall in a billing period that ended **more than three days ago**. A period stays open for a wait after its end, 3 days by default ([Help](../salesforce/264/help/articles/ind.um_usage_orchestration_flow_stages.htm.md)), so one that ended later may not settle yet |
 | `MULTIPLIER` | `1` for baseline scenarios; `3` to drive commitment exhaustion and overage |
 | `ONLY_ACCOUNTS` | Empty = every anchor asset; otherwise a set of account names |
 
@@ -176,12 +176,14 @@ re-running it every interval would keep the chain busy and never let it settle.
 >
 > | Exit | Meaning |
 > |------|---------|
-> | `0` | Journals aggregated **and** the rating jobs have settled — safe to go to step 4 |
+> | `0` | Journals aggregated **and** the rating jobs have settled — safe to go to step 4 for a period past its wait. A period that ended less than about three days ago can still be `InProgress`, and step 4's validator fails on one that holds usage |
 > | `1` | **Not ready.** Journals are still pending after the last pass, a job was still running at the `--max-wait` limit, aggregation finished while rating jobs are still running, or new journals arrived while they ran |
 > | `2` | **Stalled:** journals pending, none moving, and no job running. Usually they are stranded behind a period that closed before the usage was recorded (see the ⛔ below). The output says if it found orchestration runs paused or a failed job instead ([what to do](#when-orchestrate-reports-a-stall)) |
 > | `3` | Nothing was started: a read of the org did not find the `RLM_UsageOrchestrationController` class (it comes with the optional tools in `unpackaged/post_utils`, so a build with `utils` off lacks it) or the `RLM_OrchestrateUsageManagement` flow. The command reads the org for both before it sends any Apex and names the one it did not find, which is either not there or not visible to the running user |
 >
-> So do not wait "just in case" after an exit `0`, and do not treat an exit `1` as a
+> So do not wait "just in case" after an exit `0` when the period is past its wait. When it
+> is not, exit `0` says only that the jobs are done: run `orchestrate` again after the wait,
+> or let the daily run do it, and then go to step 4. Do not treat an exit `1` as a
 > failed run — it means *come back and check*, which is why it is not `0`. One exception: a
 > traceback, usually naming `ApexRunError`, also exits `1`. A count of the journals or the
 > jobs, or an Apex run, failed (a lost connection, an expired login), so read that error first.
@@ -250,14 +252,14 @@ Developer shape scratch org]. To leave the rating jobs more room, start with `--
 If a run has exited `1`, read its last lines before you run it again, because every run starts the jobs over:
 
 - **"rating still in flight":** the journals are done. Do not run it again. Wait until the `BatchJob` query above
-  returns no rows on two looks a minute apart, then go to step 4.
+  returns no rows on two looks a minute apart, then go to step 4, if the period is past its wait.
 - **"gave up waiting" or "still ... pending after ... passes":** wait for the same two looks, then run
-  `python scripts/qb_usage.py report --org <alias>`, which warns if journals are still `Pending`. If none are, go to step 4. If some are, run
+  `python scripts/qb_usage.py report --org <alias>`, which warns if journals are still `Pending`. If none are, go to step 4, if the period is past its wait. If some are, run
   `orchestrate` again with `--passes 12 --max-wait 1800`: with the longer limit a real stall can exit `2`
   [Open: run it on an org with such a stall; tried with simulated job times only].
-- **"arrived while they ran":** run it again. Those journals came too late for that run. If their period
-  was already closed when they were recorded, a new run does not help: a closed summary never reopens, and usage recorded
-  afterwards is stranded permanently (see the ⛔ below).
+- **"arrived while they ran":** run it again. Those journals came too late for that run. But a run
+  closes the periods whose wait is over. So for a period that ended more than about three days ago, usage that arrived
+  during the run is usually too late, and a new run does not help: a closed summary never reopens (see the ⛔ below).
 - **A traceback:** read the error first (see the exit codes above).
 
 ### When orchestrate reports a stall
@@ -271,9 +273,12 @@ If a run has exited `1`, read its last lines before you run it again, because ev
 "Could not read" and "visible to this user" mean what they say: the running user may not be able to
 see these rows. The reads were run as an administrator only.
 
-> ⛔ **Do not run `orchestrate` before step 2 for the period you care about.** The first
-> orchestration pass on an account closes every past period **empty**, and a closed
-> summary never reopens. Usage recorded afterwards is stranded permanently.
+> ⛔ **Do not run `orchestrate` before step 2 for the period you care about.** A run
+> closes every period that ended more than about three days ago, **with or without usage**,
+> and a closed summary never reopens. Usage recorded afterwards is stranded permanently.
+> The daily run does the same. Usage for a day still inside its wait was taken by the next
+> run [Measured: 2026-12-25 to 2026-12-28, 264, one scratch org, one resource rated daily].
+> A monthly period was not measured, so record first there too.
 
 ---
 
@@ -395,8 +400,8 @@ teardown is expected on a large graph and is real progress, not a failure.
 
 | Symptom | Most likely cause |
 |---------|-------------------|
-| Rated usage is **zero**, no error | Ordering. Usage recorded after orchestrating that period, or booked into the current (still open) period |
-| Zero on a brand-new account | The first orchestration pass closed all past periods empty |
+| Rated usage is **zero**, no error | Ordering. Usage recorded after a run had closed that period, or booked into the current (still open) period |
+| Zero on a brand-new account | A run, by hand or the daily one, closed the periods past their wait before the usage was recorded |
 | Journals stuck at `Pending` | Uploaded to the commitment asset instead of the anchor, or one of the causes under [When orchestrate reports a stall](#when-orchestrate-reports-a-stall) |
 | Commitment discount not applied | Missing `UsageCmtAssetRelatedObj` link between commitment and anchor — **or** a stale `Commitment_based_Rate_Adjustment`: check its `LastSyncDate` is later than the newest `AssetRateAdjustment.SystemModstamp` for that commitment (**not** `LastModifiedDate` — an internal process advances only the former, so a `LastModifiedDate` comparison can read fresh while the table is stale) (only bites on orgs built before 2026-07-26, when it joined the `CreateAssetOrderEvent` refresh chain) |
 | Discount applied where you expected full price (or vice versa) past the commitment | `Lowest Commitment Rate` vs `Bounded Object Rate` on the commitment policy — design-time only, not visible in runtime data |

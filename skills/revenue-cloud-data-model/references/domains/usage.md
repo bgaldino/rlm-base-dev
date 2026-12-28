@@ -255,7 +255,8 @@ error** — the rated summary simply reads zero:
    so journals arriving afterwards stay `Pending` forever.
    → *Record usage BEFORE orchestrating the period.*
 2. **Orchestrating an account for the first time before consuming.** The first pass
-   closes every past period EMPTY, and you get one attempt per account.
+   closes every period that ended more than about three days ago EMPTY, and you get one
+   attempt per account.
    → *Consume first, then orchestrate.*
 3. **Booking into the CURRENT period.** It stays open indefinitely, so the usage
    sits at `InProgress` with buckets untouched — which reads as "full discount, no

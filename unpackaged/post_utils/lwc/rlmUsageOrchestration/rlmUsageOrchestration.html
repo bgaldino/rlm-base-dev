@@ -27,11 +27,12 @@
             <div class="slds-text-body_small slds-m-bottom_medium">
                 <p class="slds-m-bottom_x-small">
                     Processes usage for every account in the org, not only this one. The default flow,
-                    RLM Orchestrate Usage Management, also runs on its own every day at 00:00 UTC.
+                    RLM Orchestrate Usage Management, also runs on its own every day at midnight in the org's
+                    default time zone.
                 </p>
                 <p class="slds-m-bottom_x-small">
-                    Record a period's usage before you process it. A run closes every completed period,
-                    empty or not, and usage recorded into a closed period is never rated.
+                    Record a period's usage before you process it. A run closes every period that ended more
+                    than about three days ago, empty or not, and usage recorded into a closed period is never rated.
                 </p>
                 <p>
                     Press it more than once: the first pass creates the summaries, and a later pass

@@ -15,11 +15,13 @@ The most common usage failure — and it is **silent**. Three causes, all orderi
 1. **Usage was recorded after the period was orchestrated.** A `UsageSummary` at
    `RatableSummaryComplete` / `LiableSummaryComplete` **never reopens**; journals
    arriving later stay `Pending` forever.
-2. **The first orchestration pass on an account closes every past period EMPTY.**
+2. **An orchestration pass, the daily run included, closes every period that ended more than
+   about three days ago, EMPTY if nothing was recorded yet.**
 3. **Usage was booked into the CURRENT period.** It stays `InProgress` with buckets
    untouched — which looks like "full discount, no drawdown".
 
-**Fix:** record usage into a **PAST** period *before* orchestrating it, then run
+**Fix:** record usage into a **PAST** period that ended more than three days ago,
+*before* orchestrating it, then run
 orchestration **several times** (one pass does not settle it).
 
 ```bash

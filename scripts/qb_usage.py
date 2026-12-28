@@ -23,16 +23,18 @@ The companion Apex lives in scripts/apex/:
     clearUsageData.apex       drain the graph     (run before an account reset)
 
 ORDER MATTERS AND IS NOT RECOVERABLE. A UsageSummary that has reached
-RatableSummaryComplete never reopens, and the first orchestration pass on an
-account closes every past period empty -- so record usage BEFORE orchestrating
-that period, and book it into a PAST period, because drawdown and final rating
-only settle once a period completes. See
+RatableSummaryComplete never reopens, and an orchestration pass closes every
+period that ended more than about three days ago, with or without usage -- so
+record usage BEFORE orchestrating that period, and book it into a period past
+that wait, because drawdown and final rating only settle then. See
 datasets/sfdmu/qb/en-US/qb-rating/README.md.
 
 Exit codes (orchestrate):
     0  journals aggregated AND the rating jobs have settled -- no Data Processing
        Engine job running at two looks --quiet-window seconds apart, and none created
-       between them -- safe to validate
+       between them -- safe to validate a period past its wait (one that ended less than
+       about three days ago can still be InProgress, and the validator fails on it if it
+       holds usage)
     1  not ready, look again: journals still pending after the last pass, or jobs still
        running --max-wait seconds (default 900) after the first orchestration call with
        journals pending, or aggregation finished while Data Processing Engine
