@@ -36,7 +36,6 @@ const STEP_LARGE_DEAL = 6;
 const STEP_CONFIRM = 7;
 const STEP_RESULT = 8;
 
-const STANDARD_QUOTE_LINE_LIMIT = 2000;
 const LARGE_DEAL_COMPLEX_BATCH_QLI_LIMIT = 2000;
 const LARGE_DEAL_CSV_BATCH_QLI_LIMIT = 4000;
 const LARGE_DEAL_POLL_INTERVAL_MS = 3000;
@@ -80,11 +79,14 @@ const SAMPLE_BUNDLE_IDENTIFIER = "BE2:L-BF-1114";
 const SAMPLE_BUNDLE_QLI_COST = 4;
 const TRANSACTION_TYPE_SKIP_PRICE_AND_TAX = "RLM_SUQ_SkipPriceAndTax";
 const DEFAULT_FAVORITE = "Gold";
-const FAVORITE_LARGE_DEAL_THRESHOLD = 2000;
+// A quote that is not Large Deal holds up to 1,000 lines from a Favorite.
+const FAVORITE_LARGE_DEAL_THRESHOLD = 1000;
 const REPEAT_BUY_LINE_LIMIT_MESSAGE =
   "Create from previous quotes saves at most 2,000 lines in one request. Deselect some source quotes or lines, then run again.";
 const HIERARCHY_LINE_LIMIT_MESSAGE =
   "A new group hierarchy, with any ungrouped products added alongside it, saves at most 2,000 lines in one run. Import the lines from a CSV file, or create the quote with fewer lines and add the rest afterwards.";
+const NEW_GROUP_BATCH_LIMIT_MESSAGE =
+  "New groups or subgroups on an existing quote take at most 2,000 lines in one run, counting lines added to existing groups. Add fewer lines now and the rest to the groups afterwards.";
 const RUN_CONTINUES_MESSAGE =
   "The builder was closed. The run continues in the background; open the builder on this record to follow it.";
 const EXPORT_POLL_INTERVAL_MS = 3000;
@@ -651,7 +653,12 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
   }
 
   get favoriteRequiresLargeDeal() {
-    return this.favoriteEstimatedPostRunTotal > FAVORITE_LARGE_DEAL_THRESHOLD;
+    // A new quote from a Favorite is filled by the background run, which
+    // marks it Large Deal whatever its size.
+    return (
+      this.isCreate ||
+      this.favoriteEstimatedPostRunTotal > FAVORITE_LARGE_DEAL_THRESHOLD
+    );
   }
 
   get showFavoriteCreateInputs() {
@@ -1810,6 +1817,13 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
 
   get largeDealRequirementHelpText() {
     if (!this.isLargeDealRequired) return null;
+    if (this.isFavoriteLikeMode && this.isCreate) {
+      return (
+        "A new quote from a " +
+        this.selectedRecipeLabel +
+        " is a Large Deal quote. It has been selected automatically and cannot be changed."
+      );
+    }
     if (this.isFavoriteLikeMode) {
       return (
         this.selectedRecipeLabel +
@@ -4996,11 +5010,12 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
    * it is left.
    */
   async deleteGroupsBeforeRun(payload) {
+    // Read before the first wait: closing the builder clears the selection.
+    const deletedLines = this.getProjectedDeletedLineCount();
     const before = await this.readSetUpQuoteStatus(payload.quoteId);
     const targetLines = Math.max(
       0,
-      (before.qliCount || before.lineItemCount || 0) -
-        this.getProjectedDeletedLineCount(),
+      (before.qliCount || before.lineItemCount || 0) - deletedLines,
     );
     this.setupProgressMessage = "Removing the selected groups";
     const removed = await this.callSetUpQuote({
@@ -5719,7 +5734,29 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
             this.shouldUseLargeDealModifyBatches(payload) ||
             payload.largeDeal === true));
       let deleteStep = null;
-      if (runsInBackground && !payload.isCreate && payload.groupsToDeleteJson) {
+      if (
+        runsInBackground &&
+        !payload.isCreate &&
+        payload.largeDeal === true &&
+        !payload.csvImportLineItemsJson &&
+        !payload.repeatBuyAssignmentsJson &&
+        !this.shouldUseLargeDealModifyBatches(payload) &&
+        this.getProjectedNewLineCount(payload) +
+          this.getProjectedExistingGroupLineCount(payload) >
+          LARGE_DEAL_COMPLEX_BATCH_QLI_LIMIT
+      ) {
+        // Refused before any group is removed: this work goes as one batch.
+        deleteStep = {
+          quoteId: payload.quoteId,
+          success: false,
+          errorMessage: NEW_GROUP_BATCH_LIMIT_MESSAGE,
+        };
+        this.result = deleteStep;
+      } else if (
+        runsInBackground &&
+        !payload.isCreate &&
+        payload.groupsToDeleteJson
+      ) {
         deleteStep = await this.deleteGroupsBeforeRun(payload);
         if (deleteStep.success === true) {
           payload.groupsToDeleteJson = null;
@@ -5769,6 +5806,14 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
         errorMessage: e.body?.message || e.message || String(e),
       };
     }
+    if (this._groupDeletesApplied && this.result?.success !== true) {
+      this.result = {
+        ...this.result,
+        errorMessage:
+          (this.result?.errorMessage || "The run failed.") +
+          " The selected groups were already removed.",
+      };
+    }
     this._groupDeletesApplied = false;
     this.loading = false;
     this.setupProgressMessage = "";
@@ -5776,6 +5821,8 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
   }
 
   handleClose() {
+    // A run still going sees the new session and stops updating the builder.
+    this._runSession += 1;
     this.resetWizardState();
     this.dispatchEvent(new CloseActionScreenEvent());
   }
