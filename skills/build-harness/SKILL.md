@@ -111,12 +111,10 @@ when `resume` is blocked with `org_missing`, `org_probe_timeout` or `org_probe_f
 
 ### Run several builds at once
 
-Concurrent runs are supported for Robot output and data loads. The settings files under
-`unpackaged/pre/2_settings/` and `unpackaged/post_ux/` are still shared, so overlapping runs can collide there.
-Give each run its own `--run-id` and each scenario its own `org_alias_prefix`, or none. **Two runs of one
-scenario build the same org when, with every `run-` removed, the last 12 characters of their run ids match, ignoring case.**
-**Read [`org-lifetime-and-parallel-runs.md`](references/org-lifetime-and-parallel-runs.md#run-several-builds-at-once)
-before starting a second run**, for the commands and the exact naming rule.
+Use [isolated Docker builds](../../docs/guides/build-harness.md#run-parallel-builds-with-worker-native-scratch-creation)
+for independent workspaces. Local concurrent builds still share settings and UX output.
+Read [parallel runs](references/org-lifetime-and-parallel-runs.md#run-several-builds-at-once)
+first for the alias collision rule and isolation limits.
 
 ### Start an org from a snapshot
 

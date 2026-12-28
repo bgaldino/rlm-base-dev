@@ -41,12 +41,14 @@ def _check_overrides(defaults: dict, overrides: dict) -> None:
             raise ValueError(f"Wrong type for {key}, expected {type(defaults[key]).__name__}")
 
 
-def resolve_scenario(root: Path, scenario_id: str, overrides: dict, days: int, run_id: str):
+def resolve_scenario(root: Path, scenario_id: str, overrides: dict, days: int, run_id: str,
+                     shape_override: str | None = None):
     """Use only data from the captured revision. The host provides the parsers."""
     if type(days) is not int or not 1 <= days <= 30:
         raise ValueError("Lifetime must be between 1 and 30 days")
     cci = config.load_cci(_file(root, "cumulusci.yml"))
-    if not config.load_prepare_steps(cci):
+    steps = config.load_prepare_steps(cci)
+    if not steps:
         raise ValueError("Missing prepare_rlm_org steps")
     defaults = config.load_default_flags(cci)
     path = _file(root, "scripts/build_harness/scenarios.json")
@@ -55,7 +57,7 @@ def resolve_scenario(root: Path, scenario_id: str, overrides: dict, days: int, r
     if len(selected) != 1:
         raise ValueError(f"Expected one scenario named {scenario_id}, found {len(selected)}")
     profile = selected[0]
-    shape = _token(profile.get("org_shape"), "org shape")
+    shape = _token(profile.get("org_shape") if shape_override is None else shape_override, "org shape")
     if shape not in cci.get("orgs", {}).get("scratch", {}):
         raise ValueError(f"Unknown scratch org shape: {shape}")
     preset = profile.get("flag_overrides", {})
@@ -86,6 +88,7 @@ def resolve_scenario(root: Path, scenario_id: str, overrides: dict, days: int, r
         "org_alias": alias,
         "sf_alias": f"{project}__{alias}",
         "days": days,
+        "planned_steps": len(steps),
         "scenario_overrides": preset,
         "job_overrides": overrides,
         "effective_flags": flags,
@@ -100,7 +103,7 @@ def _json(data: dict) -> str:
 def prepare_job(
     source: Path, jobs_dir: Path, *, scenario_id: str, dev_hub: str,
     ref: str | None = None, include_local: bool = False, days: int = 7,
-    overrides: dict | None = None,
+    overrides: dict | None = None, shape: str | None = None,
 ) -> Path:
     """Publish only complete jobs. A failed capture never leaves a runnable job."""
     _token(dev_hub, "Dev Hub alias or username")
@@ -116,11 +119,11 @@ def prepare_job(
     try:
         root = stage / "source"
         captured = capture_source(source, root, ref=ref, include_local=include_local)
-        scenario, settings = resolve_scenario(root, scenario_id, overrides or {}, days, run_id)
+        scenario, settings = resolve_scenario(root, scenario_id, overrides or {}, days, run_id, shape)
         job = {
             "version": 1, "run_id": run_id, "source": captured,
             "created_at": datetime.now(timezone.utc).isoformat(),
-            "dev_hub": dev_hub, **settings,
+            "dev_hub": dev_hub, "shape_override": shape, **settings,
         }
         (stage / "job.json").write_text(_json(job), encoding="utf-8")
         (stage / "scenario.json").write_text(_json({"scenarios": [scenario]}), encoding="utf-8")
@@ -147,9 +150,11 @@ def validate_job(directory: Path) -> dict:
     if tree_digest(root) != job["source"]["digest"]:
         raise ValueError("Captured source changed. Prepare a new job.")
     scenario, settings = resolve_scenario(
-        root, job["scenario_id"], job["job_overrides"], job["days"], job["run_id"]
+        root, job["scenario_id"], job["job_overrides"], job["days"], job["run_id"],
+        job.get("shape_override"),
     )
-    if any(job[key] != value for key, value in settings.items()):
+    if any(job[key] != value for key, value in settings.items()
+           if key != "planned_steps" or key in job):
         raise ValueError("Job settings differ from the captured configuration")
     if _file(directory, "scenario.json").read_text(encoding="utf-8") != _json({"scenarios": [scenario]}):
         raise ValueError("Private scenario file changed")
@@ -157,4 +162,5 @@ def validate_job(directory: Path) -> dict:
         settings["effective_flags"], sort_keys=True
     ):
         raise ValueError("Effective flags file changed")
+    job["planned_steps"] = settings["planned_steps"]
     return job

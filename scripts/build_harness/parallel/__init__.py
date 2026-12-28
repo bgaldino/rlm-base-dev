@@ -1,1 +1,1 @@
-"""Prepare isolated job inputs and exercise Docker workers without an org."""
+"""Prepare isolated jobs, rehearse handoffs and coordinate live scratch builds."""

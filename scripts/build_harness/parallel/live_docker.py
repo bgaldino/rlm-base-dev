@@ -1,0 +1,256 @@
+"""Manage long-lived, isolated Docker workers for parallel harness builds."""
+
+from __future__ import annotations
+
+import json
+import re
+import shutil
+import subprocess
+from pathlib import Path
+from typing import Any
+
+
+_RUN_ID_RE = re.compile(r"^run-[0-9a-f]{32}$")
+_IMAGE_ID_RE = re.compile(r"^sha256:[0-9a-f]{64}$")
+_OWNER_RE = re.compile(r"^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,99}$")
+_LABEL = "org.rlm-base.parallel"
+_PROXY_NAMES = ("HTTP_PROXY", "HTTPS_PROXY", "FTP_PROXY", "ALL_PROXY", "NO_PROXY")
+
+
+class DockerError(RuntimeError):
+    """A Docker worker operation failed or could not be verified."""
+
+
+class Docker:
+    """Docker client pinned to one named local Unix-socket context."""
+
+    def __init__(self, context: str):
+        if not isinstance(context, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,99}", context):
+            raise DockerError("Invalid Docker context name")
+        executable = shutil.which("docker")
+        if not executable:
+            raise DockerError("Docker executable was not found")
+        self.executable = str(Path(executable).resolve())
+        self.context = context
+        raw = self._call(self.executable, "context", "inspect", context, "--format",
+                         "{{json .Endpoints.docker.Host}}")
+        try:
+            endpoint = json.loads(raw)
+        except json.JSONDecodeError as exc:
+            raise DockerError("Docker context returned an invalid endpoint") from exc
+        if not isinstance(endpoint, str) or not endpoint.startswith("unix://") or not endpoint[7:].startswith("/"):
+            raise DockerError("Docker context must resolve to a local Unix socket")
+        self.endpoint = endpoint
+
+    def _base(self) -> list[str]:
+        return [self.executable, "--host", self.endpoint]
+
+    @staticmethod
+    def _call(*command: str, timeout: int = 30) -> str:
+        try:
+            result = subprocess.run(
+                list(command), stdin=subprocess.DEVNULL, capture_output=True, text=True,
+                timeout=timeout, check=False,
+            )
+        except (OSError, subprocess.TimeoutExpired):
+            raise DockerError("Docker command could not complete") from None
+        if result.returncode:
+            # Docker output can contain paths, environment values, or service data.
+            raise DockerError(f"Docker command failed (exit {result.returncode})")
+        return result.stdout.strip()
+
+    def _run(self, *args: str, timeout: int = 30) -> str:
+        return self._call(*self._base(), *args, timeout=timeout)
+
+    def _job(self, job: dict[str, Any], owner: str) -> tuple[str, str]:
+        if not isinstance(job, dict) or not isinstance(job.get("run_id"), str) or not _RUN_ID_RE.fullmatch(job["run_id"]):
+            raise DockerError("Invalid job run_id")
+        if not isinstance(owner, str) or not _OWNER_RE.fullmatch(owner):
+            raise DockerError("Invalid worker owner")
+        return job["run_id"], f"rlm-build-{job['run_id'][4:]}"
+
+    def image(self, image: str) -> str:
+        """Resolve and validate a pinned, already-local RLM worker image."""
+        if not isinstance(image, str) or not image or image.startswith("-"):
+            raise DockerError("Invalid local RLM image reference")
+        raw = self._run("image", "inspect", image)
+        try:
+            data = json.loads(raw)
+        except json.JSONDecodeError as exc:
+            raise DockerError("Docker returned malformed image inspection data") from exc
+        if not isinstance(data, list) or len(data) != 1 or not isinstance(data[0], dict):
+            raise DockerError("Docker did not resolve exactly one local image")
+        info = data[0]
+        image_id = info.get("Id")
+        config = info.get("Config")
+        if not isinstance(image_id, str) or not _IMAGE_ID_RE.fullmatch(image_id) or not isinstance(config, dict):
+            raise DockerError("Image is not a content-addressed local image")
+        labels = config.get("Labels") or {}
+        if config.get("User") != "rlm" or config.get("Entrypoint") != ["/usr/bin/tini", "--", "/usr/local/bin/rlm-entrypoint"]:
+            raise DockerError("Image is not a supported RLM worker image")
+        if "RLM_STATE_DIR=/home/rlm/.rlm-state" not in (config.get("Env") or []):
+            raise DockerError("RLM image does not support private worker state")
+        # A digest is required so a mutable tag cannot change between validation and launch.
+        if not re.fullmatch(r"(?:[^@\s]+@)?sha256:[0-9a-f]{64}", image):
+            raise DockerError("Pin the worker image by digest or image ID")
+        if labels and labels.get("org.rlm-base.image") not in (None, "worker"):
+            raise DockerError("Image label does not identify an RLM worker")
+        return image_id
+
+    def capacity(self) -> tuple[int, int]:
+        """Return daemon CPU count and total memory in MiB."""
+        raw = self._run("info", "--format", "{{json .}}")
+        try:
+            info = json.loads(raw)
+            cpus, memory = int(info["NCPU"]), int(info["MemTotal"])
+        except (json.JSONDecodeError, KeyError, TypeError, ValueError) as exc:
+            raise DockerError("Docker daemon returned invalid capacity data") from exc
+        if cpus < 1 or memory < 1:
+            raise DockerError("Docker daemon reported unusable capacity")
+        return cpus, memory // (1024 * 1024)
+
+    def occupied(self) -> int:
+        """Count containers carrying a parallel-build run label, including stopped ones."""
+        raw = self._run("ps", "--all", "--quiet", "--filter", f"label={_LABEL}.run-id")
+        return len([line for line in raw.splitlines() if line.strip()])
+
+    def _inspect(self, container: str) -> dict[str, Any] | None:
+        try:
+            result = subprocess.run([*self._base(), "container", "inspect", container],
+                                    capture_output=True, text=True, timeout=30, check=False)
+        except (OSError, subprocess.TimeoutExpired) as exc:
+            raise DockerError("Docker inspection could not complete") from exc
+        if result.returncode:
+            if "no such container" in (result.stderr or "").lower():
+                return None
+            raise DockerError(f"Docker inspection failed (exit {result.returncode})")
+        try:
+            data = json.loads(result.stdout)
+        except json.JSONDecodeError as exc:
+            raise DockerError("Docker returned malformed container inspection data") from exc
+        if not isinstance(data, list) or len(data) != 1 or not isinstance(data[0], dict):
+            raise DockerError("Docker returned an unexpected container inspection result")
+        return data[0]
+
+    def _owned(self, job: dict[str, Any], owner: str, *, running: bool = False) -> tuple[str, str]:
+        run_id, container = self._job(job, owner)
+        info = self._inspect(container)
+        if info is None:
+            raise DockerError("Worker container does not exist")
+        labels = (info.get("Config") or {}).get("Labels") or {}
+        if labels.get(f"{_LABEL}.owner") != owner or labels.get(f"{_LABEL}.run-id") != run_id:
+            raise DockerError("Worker ownership check failed")
+        if running and not (info.get("State") or {}).get("Running"):
+            raise DockerError("Worker container is not running")
+        return run_id, container
+
+    def start(self, directory: Path, job: dict[str, Any], image_id: str, owner: str) -> None:
+        run_id, container = self._job(job, owner)
+        if not _IMAGE_ID_RE.fullmatch(image_id):
+            raise DockerError("Worker image must be a validated image ID")
+        root = Path(directory).resolve(strict=True)
+        work, scenario = root / "work", root / "scenario.json"
+        if (not work.is_dir() or work.is_symlink() or not scenario.is_file()
+                or scenario.is_symlink() or any(c in str(root) for c in (",", "\n", '"'))):
+            raise DockerError("Worker directory must contain work/ and scenario.json")
+        if self._inspect(container) is not None:
+            raise DockerError("Refusing to replace a pre-existing worker container")
+        args = ["run", "--detach", "--pull", "never", "--name", container,
+                "--label", f"{_LABEL}.owner={owner}", "--label", f"{_LABEL}.run-id={run_id}",
+                "--network", "bridge", "--cpus", "2", "--memory", "4g", "--shm-size", "1g",
+                "--cap-drop", "ALL", "--security-opt", "no-new-privileges", "--log-driver", "none",
+                "--workdir", "/work", "--mount", f"type=bind,src={work},dst=/work",
+                "--mount", f"type=bind,src={scenario},dst=/scenario.json,readonly",
+                "--tmpfs", "/home/rlm/.rlm-state:rw,noexec,nosuid,size=512m,mode=1777"]
+        for key in _PROXY_NAMES:
+            args.extend(("--env", f"{key}=", "--env", f"{key.lower()}="))
+        args.extend((image_id, "serve"))
+        self._run(*args, timeout=60)
+        self._owned(job, owner, running=True)
+        # The entrypoint wires up the CLI homes and generates the CCI key.
+        # Never authorize a hub before startup has actually finished.
+        self._run("exec", container, "sh", "-c",
+                  'for n in $(seq 1 50); do test -s "$HOME/.rlm-env" && '
+                  'test -L "$HOME/.sf" && test -L "$HOME/.cumulusci" && exit 0; '
+                  'sleep 0.2; done; exit 1')
+
+    def worker_sf(self, job: dict[str, Any], owner: str) -> list[str]:
+        _, container = self._owned(job, owner, running=True)
+        return [*self._base(), "exec", "-i", "-w", "/work", container, "sf"]
+
+    def exec(self, job: dict[str, Any], owner: str, command: list[str], data: str | None = None) -> str:
+        _, container = self._owned(job, owner, running=True)
+        if not isinstance(command, list) or not command or any(not isinstance(part, str) for part in command):
+            raise DockerError("Worker command must be a non-empty string list")
+        try:
+            result = subprocess.run([*self._base(), "exec", "-i", "-w", "/work", container, *command],
+                                    input=data, capture_output=True, text=True, timeout=60, check=False,
+                                    env={})
+        except (OSError, subprocess.TimeoutExpired) as exc:
+            raise DockerError("Worker command could not complete") from exc
+        if result.returncode:
+            raise DockerError(f"Worker command failed (exit {result.returncode})")
+        return result.stdout
+
+    def launch(self, job: dict[str, Any], owner: str, attempt: int) -> None:
+        run_id, container = self._owned(job, owner, running=True)
+        if type(attempt) is not int or attempt < 1:
+            raise DockerError("Attempt number must be a positive integer")
+        mode = "resume" if attempt > 1 else "run"
+        script = r'''set -eu
+umask 077
+id=$1; scenario=$2; action=$3; attempt=$4
+test -s /home/rlm/.rlm-env
+mkdir -p .harness
+started=.harness/attempt-$attempt.started
+finished=.harness/attempt-$attempt.finished
+exitfile=.harness/attempt-$attempt.exit
+if test -e "$started" || test -e "$finished" || test -e "$exitfile"; then exit 1; fi
+date -u +%Y-%m-%dT%H:%M:%SZ > "$started.tmp"
+mv "$started.tmp" "$started"
+set +e
+python3 -u scripts/build_harness/harness.py "$action" --scenario "$scenario" --scenarios-file /scenario.json --run-id "$id" --keep-orgs --format json > ".harness/attempt-$attempt.console" 2>&1
+code=$?
+set -e
+date -u +%Y-%m-%dT%H:%M:%SZ > "$finished.tmp"
+mv "$finished.tmp" "$finished"
+printf '%s\n' "$code" > "$exitfile.tmp"
+mv "$exitfile.tmp" "$exitfile"
+exit 0
+'''
+        scenario = job.get("scenario_id")
+        if not isinstance(scenario, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,100}", scenario):
+            raise DockerError("Invalid scenario ID")
+        self._run("exec", "-d", "-w", "/work", container, "bash", "-c", script,
+                  "rlm-worker", run_id, scenario, mode, str(attempt), timeout=30)
+
+    def metrics(self, job: dict[str, Any], owner: str) -> dict[str, int | float]:
+        _, container = self._owned(job, owner, running=True)
+        values = self._run("exec", container, "bash", "-lc",
+                           "cat /sys/fs/cgroup/memory.current /sys/fs/cgroup/memory.peak /sys/fs/cgroup/memory.events /sys/fs/cgroup/cpu.stat")
+        lines = values.splitlines()
+        try:
+            current, peak = int(lines[0]), int(lines[1])
+            rest = [line.split() for line in lines[2:]]
+            memory_events = {key: value for key, value, *_ in rest if key in {"oom", "oom_kill", "oom_group_kill"}}
+            cpu = {key: value for key, value, *_ in rest if key in {"usage_usec"}}
+            return {"ram_mib": current // (1024 * 1024), "peak_mib": peak // (1024 * 1024),
+                    "oom_kills": int(memory_events.get("oom_kill", "0")),
+                    "cpu_seconds": int(cpu["usage_usec"]) / 1_000_000}
+        except (ValueError, KeyError, IndexError) as exc:
+            raise DockerError("Worker cgroup metrics are malformed") from exc
+
+    def remove(self, job: dict[str, Any], owner: str) -> None:
+        _, container = self._job(job, owner)
+        info = self._inspect(container)
+        if info is None:
+            return
+        labels = (info.get("Config") or {}).get("Labels") or {}
+        if labels.get(f"{_LABEL}.owner") != owner or labels.get(f"{_LABEL}.run-id") != job["run_id"]:
+            raise DockerError("Worker ownership check failed; refusing removal")
+        container_id = info.get("Id")
+        if not isinstance(container_id, str) or not container_id:
+            raise DockerError("Worker inspection did not return a container ID")
+        self._run("rm", "--force", container_id)
+        if self._inspect(container_id) is not None:
+            raise DockerError("Worker removal could not be verified")

@@ -196,3 +196,15 @@ def test_old_revision_without_harness_is_rejected(checkout):
     with pytest.raises(ValueError, match="scenarios.json"):
         prepare(checkout, include_local=True)
     assert not list((checkout.parent / "jobs").iterdir())
+
+
+def test_shape_override_is_independent_of_profile_flags(checkout):
+    cci = checkout / "cumulusci.yml"
+    cci.write_text(cci.read_text().replace("scratch: {dev: {}}", "scratch: {dev: {}, dev-r1: {}}"))
+    path = prepare(checkout, shape="dev-r1", include_local=True)
+    job = spec.validate_job(path)
+    assert job["org_shape"] == "dev-r1" and job["scenario_id"] == "small"
+    assert job["effective_flags"]["analytics"] is False
+    assert job["planned_steps"] == 1
+    with pytest.raises(ValueError, match="Unknown scratch org shape"):
+        prepare(checkout, shape="unknown")

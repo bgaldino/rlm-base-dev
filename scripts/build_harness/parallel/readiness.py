@@ -1,0 +1,102 @@
+"""Read back the build's actual table set and catalog index in the worker."""
+
+from datetime import datetime
+import json
+import re
+import time
+
+
+# The harness discards cci_project after success. Recreate the same flag context
+# in a throwaway directory. Do not infer table names from the checkout defaults.
+_TABLES = """
+import json, os, sys, tempfile
+from pathlib import Path
+from scripts.build_harness.harness.config import load_cci, prepare_scenario_project_root
+from tasks.rlm_wait_for_org_readiness import refreshed_tables
+from cumulusci.cli.runtime import CliRuntime
+root = Path.cwd()
+manifest = json.loads(Path(sys.argv[1]).read_text())
+with tempfile.TemporaryDirectory(dir=root / '.harness') as tmp:
+    project = prepare_scenario_project_root(root, Path(tmp), load_cci(root/'cumulusci.yml'),
+                                            manifest['effective_flags'], manifest['org_shape'])
+    os.chdir(project)
+    runtime = CliRuntime()
+    org = runtime.keychain.get_org(manifest['org_alias'])
+    if not (org.scratch and org.created and not org.expired):
+        raise ValueError('Missing active scratch registration')
+    print(json.dumps({'username': org.username,
+                      'tables': refreshed_tables(runtime.project_config, org)}))
+    os.chdir(root)
+"""
+
+
+def _date(value):
+    return datetime.fromisoformat(value.replace("Z", "+00:00"))
+
+
+def check_tables(names, rows, start):
+    """Return False for an in-flight refresh. Missing, stale and warning rows fail."""
+    expected = {name.casefold() for name in names}
+    if len(rows) != len(expected) or {r["DeveloperName"].casefold() for r in rows} != expected:
+        raise ValueError("Decision table set mismatch")
+    pending = False
+    for row in rows:
+        status = row["RefreshStatus"]
+        if (row["Status"] != "Active" or row["RefreshFailureReason"] or not status
+                or status in {"Failed", "CompletedWithWarnings"}):
+            raise ValueError("Decision table refresh unsuccessful")
+        if status != "Completed":
+            pending = True
+            continue
+        sync = [_date(row[k]) for k in ("LastSyncDate", "LastIncrementalSyncDate") if row[k]]
+        if not sync or max(sync) <= start:
+            raise ValueError("Decision table sync predates build")
+    return not pending
+
+
+def read_back(docker, directory, job, owner, identity):
+    scenario = f".harness/runs/{job['run_id']}/scenarios/{job['scenario_id']}"
+    work = directory / "work"
+
+    def artifact(name):
+        path = work / scenario / name
+        if path.resolve() != path:
+            raise ValueError("Unsafe harness output path")
+        return path.read_text()
+
+    manifest = json.loads(artifact("scenario_manifest.json"))
+    for key in ("scenario_id", "org_shape", "org_alias", "days", "effective_flags"):
+        if manifest[key] != job[key]:
+            raise ValueError("Scenario manifest differs from job")
+    last = json.loads(artifact("step_results.jsonl").splitlines()[-1])
+    if last["target_name"] != "wait_for_org_readiness" or last["status"] != "success":
+        raise ValueError("No final readiness result")
+    # A resumed run can reuse tables refreshed during an earlier attempt.
+    first = work / ".harness/attempt-1.started"
+    if first.resolve() != first:
+        raise ValueError("Unexpected start marker")
+    start = _date(first.read_text().strip())
+    result = docker.exec(job, owner, ["bash", "-c",
+                         'exec /opt/pipx/venvs/cumulusci/bin/python - "$1"', "read",
+                         scenario + "/scenario_manifest.json"], data=_TABLES)
+    info = json.loads(result.strip().splitlines()[-1])
+    names = info["tables"]
+    if info["username"] != identity["username"] or not all(re.fullmatch(r"\w+", n) for n in names):
+        raise ValueError("Unexpected scratch registration or table name")
+    if names:
+        soql = ("SELECT DeveloperName, Status, RefreshStatus, RefreshFailureReason, "
+                "LastSyncDate, LastIncrementalSyncDate FROM DecisionTable WHERE DeveloperName IN ('"
+                + "','".join(names) + "')")
+        deadline = time.monotonic() + 600
+        while True:
+            response = json.loads(docker.exec(job, owner, [
+                "sf", "data", "query", "--target-org", job["sf_alias"], "-q", soql, "--json"]))
+            if check_tables(names, response["result"]["records"], start):
+                break
+            if time.monotonic() >= deadline:
+                raise TimeoutError("Decision tables still refreshing")
+            time.sleep(30)
+    docker.exec(job, owner, ["bash", "-c",
+                'exec cci task run check_search_index_readiness --org "$1" -o strict true',
+                "check", job["org_alias"]])
+    return {"tables": len(names), "index": "ready", "scratch": True}

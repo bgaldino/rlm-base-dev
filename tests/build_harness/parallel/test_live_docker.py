@@ -1,0 +1,155 @@
+from __future__ import annotations
+
+import json
+import subprocess
+from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
+
+from scripts.build_harness.parallel import live_docker
+
+
+OWNER = "owner-test"
+RUN = "run-" + "a" * 32
+IMAGE_ID = "sha256:" + "b" * 64
+
+
+def completed(stdout="", returncode=0):
+    return SimpleNamespace(stdout=stdout, stderr="private detail", returncode=returncode)
+
+
+def docker(monkeypatch, handler):
+    monkeypatch.setattr(live_docker.shutil, "which", lambda _: "/usr/local/bin/docker")
+    monkeypatch.setattr(live_docker.Path, "resolve", lambda self, *args, **kwargs: Path(str(self)))
+    def with_context(args, **kwargs):
+        if args[1:3] == ["context", "inspect"]:
+            return completed(json.dumps("unix:///tmp/docker.sock"))
+        return handler(args, **kwargs)
+    monkeypatch.setattr(live_docker.subprocess, "run", with_context)
+    return live_docker.Docker("colima-builds")
+
+
+def test_context_is_pinned_to_local_unix_socket(monkeypatch):
+    calls = []
+
+    def run(args, **kwargs):
+        calls.append(args)
+        return completed(json.dumps("unix:///tmp/docker.sock"))
+
+    instance = docker(monkeypatch, run)
+    assert instance.endpoint == "unix:///tmp/docker.sock"
+    with pytest.raises(live_docker.DockerError):
+        live_docker.Docker("bad;context")
+
+
+def test_context_rejects_remote_or_malformed_endpoint(monkeypatch):
+    monkeypatch.setattr(live_docker.shutil, "which", lambda _: "/usr/local/bin/docker")
+    monkeypatch.setattr(live_docker.Path, "resolve", lambda self, *args, **kwargs: Path(str(self)))
+    monkeypatch.setattr(live_docker.subprocess, "run", lambda *_args, **_kwargs: completed(json.dumps("tcp://host:2375")))
+    with pytest.raises(live_docker.DockerError, match="Unix socket"):
+        live_docker.Docker("remote")
+
+
+def test_image_requires_pinned_rlm_image(monkeypatch):
+    config = {"User": "rlm", "Entrypoint": ["/usr/bin/tini", "--", "/usr/local/bin/rlm-entrypoint"],
+              "Env": ["RLM_STATE_DIR=/home/rlm/.rlm-state"]}
+    info = [{"Id": IMAGE_ID, "Config": config}]
+    instance = docker(monkeypatch, lambda *_args, **_kwargs: completed(json.dumps(info)))
+    assert instance.image(IMAGE_ID) == IMAGE_ID
+    with pytest.raises(live_docker.DockerError, match="Pin"):
+        instance.image("rlm-worker:latest")
+
+
+def test_capacity_and_occupied_are_read_only(monkeypatch):
+    responses = iter([completed(json.dumps({"NCPU": 4, "MemTotal": 10 * 1024**3})), completed("one\ntwo\n")])
+    instance = docker(monkeypatch, lambda *_args, **_kwargs: next(responses))
+    assert instance.capacity() == (4, 10240)
+    assert instance.occupied() == 2
+
+
+def test_start_uses_only_expected_mounts_and_resource_limits(monkeypatch, tmp_path):
+    (tmp_path / "work").mkdir()
+    (tmp_path / "scenario.json").write_text("{}")
+    calls = []
+    inspect_count = 0
+
+    def run(args, **kwargs):
+        nonlocal inspect_count
+        calls.append(args)
+        if "container" in args and "inspect" in args:
+            inspect_count += 1
+            if inspect_count == 1:
+                value = completed("", 1)
+                value.stderr = "Error: No such container"
+                return value
+            return completed(json.dumps([{"Config": {"Labels": {
+                "org.rlm-base.parallel.owner": OWNER, "org.rlm-base.parallel.run-id": RUN}},
+                "State": {"Running": True}}]))
+        return completed("container-id")
+
+    instance = docker(monkeypatch, run)
+    job = {"run_id": RUN}
+    instance.start(tmp_path, job, IMAGE_ID, OWNER)
+    args = calls[1]
+    assert "--cpus" in args and args[args.index("--cpus") + 1] == "2"
+    assert "--memory" in args and args[args.index("--memory") + 1] == "4g"
+    assert "--shm-size" in args and args[args.index("--shm-size") + 1] == "1g"
+    assert sum(1 for x in args if x == "--mount") == 2
+    assert not any("volume" in x for x in args)
+    assert "--detach" in args
+
+
+def test_worker_sf_and_remove_fail_closed_on_owner_mismatch(monkeypatch):
+    info = [{"Config": {"Labels": {"org.rlm-base.parallel.owner": "someone-else",
+                                   "org.rlm-base.parallel.run-id": RUN}}, "State": {"Running": True}}]
+    instance = docker(monkeypatch, lambda *_args, **_kwargs: completed(json.dumps(info)))
+    job = {"run_id": RUN}
+    with pytest.raises(live_docker.DockerError, match="ownership"):
+        instance.worker_sf(job, OWNER)
+    with pytest.raises(live_docker.DockerError, match="ownership"):
+        instance.remove(job, OWNER)
+
+
+def test_exec_does_not_include_host_environment_or_leak_errors(monkeypatch):
+    info = [{"Config": {"Labels": {"org.rlm-base.parallel.owner": OWNER,
+                                   "org.rlm-base.parallel.run-id": RUN}}, "State": {"Running": True}}]
+    calls = []
+
+    def run(args, **kwargs):
+        calls.append((args, kwargs))
+        if "inspect" in args:
+            return completed(json.dumps(info))
+        return completed("secret", 1)
+
+    instance = docker(monkeypatch, run)
+    with pytest.raises(live_docker.DockerError) as error:
+        instance.exec({"run_id": RUN}, OWNER, ["true"], "payload")
+    assert "private detail" not in str(error.value)
+    assert calls[-1][1]["env"] == {}
+    assert calls[-1][1]["input"] == "payload"
+
+
+def test_launch_marks_attempt_and_uses_resume_for_later_attempt(monkeypatch):
+    info = [{"Config": {"Labels": {"org.rlm-base.parallel.owner": OWNER,
+                                   "org.rlm-base.parallel.run-id": RUN}}, "State": {"Running": True}}]
+    calls = []
+
+    def run(args, **kwargs):
+        calls.append(args)
+        return completed(json.dumps(info)) if "inspect" in args else completed()
+
+    instance = docker(monkeypatch, run)
+    instance.launch({"run_id": RUN, "scenario_id": "dev-r1"}, OWNER, 2)
+    args = calls[-1]
+    assert "-d" in args
+    assert "resume" in args
+    assert ".harness/attempt-$attempt.console" in args[args.index("-c") + 1]
+
+
+def test_metrics_parses_cgroup_v2_values(monkeypatch):
+    info = [{"Config": {"Labels": {"org.rlm-base.parallel.owner": OWNER,
+                                   "org.rlm-base.parallel.run-id": RUN}}, "State": {"Running": True}}]
+    raw = "1048576\n2097152\noom 0\noom_kill 2\nusage_usec 5000000\nuser_usec 4000000\nsystem_usec 1000000\n"
+    instance = docker(monkeypatch, lambda args, **kwargs: completed(json.dumps(info)) if "inspect" in args else completed(raw))
+    assert instance.metrics({"run_id": RUN}, OWNER) == {"ram_mib": 1, "peak_mib": 2, "oom_kills": 2, "cpu_seconds": 5.0}

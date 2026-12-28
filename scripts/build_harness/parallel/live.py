@@ -1,0 +1,348 @@
+"""Coordinate trusted, worker-created scratch builds without sharing CLI homes."""
+
+from __future__ import annotations
+
+import fcntl
+import hashlib
+import json
+import os
+import shutil
+import sys
+import threading
+import time
+import uuid
+from collections import Counter
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import ExitStack
+from datetime import datetime, timezone
+from pathlib import Path
+
+from .live_auth import Salesforce
+from .live_docker import Docker, DockerError
+from .readiness import read_back
+from .spec import validate_job
+from .telemetry import Monitor
+
+
+def host_sf() -> list[str]:
+    sf = shutil.which("sf")
+    if not sf:
+        raise ValueError("Install the Salesforce CLI on the host")
+    # The auth pipe deliberately strips the parent environment. Do not forward
+    # overrides for credentials, default orgs, proxies or Node options.
+    path = os.pathsep.join([str(Path(sf).absolute().parent), "/opt/homebrew/bin", "/usr/local/bin",
+                            "/usr/bin", "/bin", "/usr/sbin", "/sbin"])
+    return ["/usr/bin/env", f"HOME={Path.home()}", f"PATH={path}", "SF_DISABLE_LOG_FILE=true",
+            "SF_DISABLE_TELEMETRY=true", "SF_DISABLE_AUTOUPDATE=true", str(Path(sf).absolute())]
+
+
+def stamp():
+    return datetime.now(timezone.utc).isoformat()
+
+
+def write_state(directory, state):
+    temp = directory / f".live-{uuid.uuid4().hex}.tmp"
+    with temp.open("x") as out:
+        json.dump(state, out, indent=2, sort_keys=True)
+        out.write("\n")
+        out.flush()
+        os.fsync(out.fileno())
+    os.replace(temp, directory / "live.json")
+
+
+def _lock(stack, path, mode):
+    if path.is_symlink():
+        raise ValueError("Cannot lock a symlink")
+    handle = stack.enter_context(path.open(mode))
+    try:
+        fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError as exc:
+        raise ValueError(f"Already in use: {path.name}") from exc
+
+
+def _inside(directory, relative):
+    path = directory / relative
+    if path.resolve() != path:
+        raise ValueError("Unexpected link in worker output")
+    return path
+
+
+def _drop_checkout(directory):
+    """Keep the host-side harness evidence, discard only the disposable working tree."""
+    work = _inside(directory, "work")
+    for item in work.iterdir():
+        if item.name == ".harness":
+            continue
+        if item.is_symlink() or not item.is_dir():
+            item.unlink()
+        else:
+            shutil.rmtree(item)
+
+
+class Build:
+    def __init__(self, directory, job, docker, host, state, auth_lock, stop, timeout):
+        self.directory, self.job, self.docker = directory, job, docker
+        self.host, self.state, self.auth_lock = host, state, auth_lock
+        self.stop, self.timeout = stop, timeout
+        self.phase = "admission"
+        self.owner = state["owner"]
+        self.alias = state["host_alias"]
+        self.monitor = Monitor(directory, job, self.emit)
+
+    def emit(self, line):
+        print(f"[{self.alias}] {line}", file=sys.stderr, flush=True)
+
+    def record(self, status, **extra):
+        if status == "passed":
+            self.state.pop("reason", None)
+        self.state.update(extra, status=status, updated_at=stamp())
+        write_state(self.directory, self.state)
+        self.monitor.poll()
+
+    def sf(self):
+        return Salesforce(self.host, self.docker.worker_sf(self.job, self.owner))
+
+    def start(self):
+        self.phase = "checkout"
+        self.record("starting")
+        shutil.copytree(self.directory / "source", self.directory / "work", symlinks=True)
+        self.phase = "container_start"
+        self.docker.start(self.directory, self.job, self.state["image_id"], self.owner)
+        self.phase = "hub_login"
+        self.sf().authorize(self.job["dev_hub"], self.state["hub_id"])
+        if self.stop.is_set():
+            raise RuntimeError("Interrupted before launch")
+        self.launch(1)
+
+    def launch(self, attempt):
+        self.phase = "harness_launch"
+        # Persist intent before the Docker call. An ambiguous CLI timeout must
+        # never trigger a second creation, even if no log has arrived yet.
+        for field in ("reason", "exit_code", "summary", "host_verified", "retained"):
+            self.state.pop(field, None)
+        self.record("running", attempt=attempt, launch_time=stamp(), dispatched=True)
+        self.docker.launch(self.job, self.owner, attempt)
+
+    def wait(self):
+        self.phase = "monitor"
+        marker = f"work/.harness/attempt-{self.state['attempt']}.exit"
+        started = time.monotonic()
+        deadline = started + self.timeout
+        sample_at = 0
+        while True:
+            now = time.monotonic()
+            finished = _inside(self.directory, marker).is_file()
+            metrics = None
+            if now >= sample_at or finished:
+                try:
+                    metrics = self.docker.metrics(self.job, self.owner)
+                except DockerError:
+                    # An unavailable counter must not block handoff. If the
+                    # worker itself is gone, fail closed and keep the evidence.
+                    self.docker.worker_sf(self.job, self.owner)
+                    if not self.state.get("metrics_unavailable"):
+                        self.emit("Warning: worker resource counters unavailable")
+                        self.state["metrics_unavailable"] = True
+                        write_state(self.directory, self.state)
+                sample_at = now + 30
+            self.monitor.poll(metrics)
+            if finished:
+                self.monitor.drain()
+                return int(_inside(self.directory, marker).read_text().strip())
+            if now - started > 90 and not _inside(self.directory, marker[:-4] + "started").is_file():
+                self.phase = "missing_launch_marker"
+                raise TimeoutError("Could not confirm harness startup")
+            if now >= deadline or self.stop.wait(2):
+                raise TimeoutError("Detached from worker")
+
+    def identify(self, sf):
+        self.phase = "scratch_identity"
+        identity = sf.identify(self.job, self.state["hub_id"])
+        if self.state.get("identity", identity) != identity:
+            raise ValueError("Scratch identity changed")
+        return identity
+
+    def finish(self, code):
+        summary = self.monitor.summary()
+        summary.pop("status", None)
+        self.record("verifying", exit_code=code, summary=summary)
+        if code and self.state["attempt"] == 1 and self._failed_before_creation():
+            self.state.update(no_creation=True, reason="preflight")
+            self.cleanup()
+            return
+        self.phase = "worker_connection"
+        sf = self.sf()
+        identity = self.identify(sf)
+        # Preserve host access even when a later build step or readiness check fails.
+        self.phase = "scratch_handoff"
+        with self.auth_lock:
+            recover = self.state.get("import_started", False)
+            self.record("verifying", identity=identity, import_started=True)
+            sf.handoff(self.job, identity, self.alias, recover=recover)
+            self.record("verifying", host_verified=True)
+        if code:
+            self.record("failed", reason="harness", retained=True)
+            return
+        self.phase = "readiness"
+        proof = read_back(self.docker, self.directory, self.job, self.owner, identity)
+        self.record("verifying", readiness=proof, verified=True)
+        self.cleanup()
+
+    def _failed_before_creation(self):
+        run = self.job["run_id"]
+        scenario = self.job["scenario_id"]
+        path = _inside(self.directory, f"work/.harness/runs/{run}/scenarios/{scenario}/step_results.jsonl")
+        if not path.is_file():
+            return False
+        rows = [json.loads(line) for line in path.read_text().splitlines()]
+        return (bool(rows) and rows[-1]["status"] == "failed"
+                and all(row.get("phase") == "preflight" for row in rows))
+
+    def cleanup(self):
+        self.phase = "before_cleanup"
+        if self.state.get("dispatched") and not self.state.get("no_creation"):
+            if not self.state.get("host_verified") or "exit_code" not in self.state:
+                raise ValueError("Worker may still be running or hold the only scratch login")
+            Salesforce(self.host).verify(self.alias, self.state["identity"])
+        self.state.update(cleanup_pending=True)
+        write_state(self.directory, self.state)
+        self.phase = "worker_cleanup"
+        self.docker.remove(self.job, self.owner)
+        self.phase = "post_cleanup_verification"
+        if self.state.get("host_verified"):
+            Salesforce(self.host).verify(self.alias, self.state["identity"])
+        if self.state.get("verified"):
+            self.phase = "checkout_cleanup"
+            _drop_checkout(self.directory)
+        self.record("passed" if self.state.get("verified") else "failed",
+                    cleanup_pending=False, retained=False, disposed_at=stamp())
+
+    def execute(self, action):
+        try:
+            if action == "cleanup" or self.state.get("cleanup_pending"):
+                self.cleanup()
+            else:
+                if action == "run":
+                    if self.stop.is_set():
+                        return {"run_id": self.job["run_id"], "status": "not_started"}
+                    self.start()
+                elif action == "resume":
+                    self.identify(self.sf())
+                    self.launch(self.state["attempt"] + 1)
+                elif action == "recover":
+                    self.state.pop("reason", None)
+                    self.record("running", reattached_at=stamp())
+                self.finish(self.wait())
+        except Exception as exc:
+            # Never serialize a CLI exception, traceback, or raw log fragment.
+            reason = f"{self.phase}.{type(exc).__name__}"
+            self.emit(f"{self.state['status']} stopped ({reason})")
+            if self.state.get("cleanup_pending"):
+                self.record("cleanup_failed", reason=reason)
+            elif not self.state.get("dispatched"):
+                self.record("failed", reason=reason)
+                try:
+                    self.cleanup()
+                except Exception:
+                    self.record("cleanup_failed", cleanup_pending=True)
+            else:
+                self.record("recoverable", reason=reason, retained=True)
+        return {k: self.state[k] for k in ("run_id", "host_alias", "status", "reason", "summary",
+                                         "readiness", "disposed_at") if k in self.state}
+
+
+def _preflight(jobs, host, docker, workers):
+    cpu, memory = docker.capacity()
+    slots = min(workers, len(jobs)) + docker.occupied()
+    if cpu < 2 * slots or memory < 4096 * slots:
+        raise ValueError(f"Need {2 * slots} CPUs and at least {4096 * slots} MiB for these workers")
+    sf = Salesforce(host)
+    hubs = {name: sf.preflight(name) for name in dict.fromkeys(j["dev_hub"] for j in jobs)}
+    requested = Counter(hubs[j["dev_hub"]]["hub_id"] for j in jobs)
+    for info in hubs.values():
+        if min(info["active"], info["daily"]) < requested[info["hub_id"]]:
+            raise ValueError("Dev Hub has insufficient active or daily scratch capacity")
+    for job in jobs:
+        sf.ensure_free(job["sf_alias"])
+    return hubs
+
+
+def coordinate(directories: list[Path], *, action: str, context: str, image: str | None = None,
+               workers: int = 2, timeout: int = 10800) -> list[dict]:
+    if not directories or not 1 <= workers <= 4 or timeout < 1:
+        raise ValueError("Choose 1–4 workers, at least one job and a positive timeout")
+    if action not in {"run", "recover", "resume", "cleanup"}:
+        raise ValueError("Unknown live command")
+    if action == "run" and not image:
+        raise ValueError("An installed image is required")
+    host = host_sf()
+    auth_lock, stop = threading.Lock(), threading.Event()
+    with ExitStack() as stack:
+        # Serialize admission and host registry updates across coordinator processes.
+        base = Path.home() / ".rlm-builds"
+        base.mkdir(mode=0o700, exist_ok=True)
+        _lock(stack, base / "coordinator.lock", "a")
+        items = []
+        for path in directories:
+            directory = path.resolve(strict=True)
+            if directory.stat().st_mode & 0o077:
+                raise ValueError("Job directories must be private (0700)")
+            _lock(stack, directory / "job.json", "rb")
+            job = validate_job(directory)
+            digest = hashlib.sha256((directory / "job.json").read_bytes()).hexdigest()
+            state_path = _inside(directory, "live.json")
+            if action == "run":
+                if state_path.exists() or _inside(directory, "work").exists():
+                    raise ValueError("Job already used. Recover or resume it instead.")
+                state = dict(version=1, job_digest=digest, run_id=job["run_id"],
+                             host_alias=job["sf_alias"], context=context,
+                             owner=uuid.uuid4().hex, status="queued", created_at=stamp())
+            else:
+                state = json.loads(state_path.read_text())
+                if (state.get("job_digest") != digest or state["run_id"] != job["run_id"] or state["host_alias"] != job["sf_alias"]
+                        or state["context"] != context or state.get("disposed_at")):
+                    raise ValueError("Job identity, context or lifecycle mismatch")
+                if action == "resume":
+                    checkpoint = _inside(directory, f"work/.harness/runs/{job['run_id']}/scenarios/"
+                                                    f"{job['scenario_id']}/checkpoint.json")
+                    if (state["status"] != "failed" or not state.get("host_verified")
+                            or not state.get("exit_code") or not checkpoint.is_file()):
+                        raise ValueError("Resume requires a failed build, verified login and checkpoint")
+                if action == "recover" and not (state.get("dispatched") or state.get("cleanup_pending")):
+                    raise ValueError("No launched worker to recover")
+                if (action == "cleanup" and state.get("dispatched") and not state.get("no_creation")
+                        and not state.get("host_verified")):
+                    raise ValueError("Recover the scratch login before cleanup")
+            state["planned_steps"] = job.get("planned_steps")
+            items.append((directory, job, state))
+        if len({j["sf_alias"].casefold() for _, j, _ in items}) != len(items):
+            raise ValueError("Duplicate Salesforce aliases")
+        docker = Docker(context)
+        if action == "run":
+            image_id = docker.image(image)
+            hubs = _preflight([j for _, j, _ in items], host, docker, workers)
+            for _, job, state in items:
+                state.update(image_id=image_id, hub_id=hubs[job["dev_hub"]]["hub_id"],
+                             capacity_at_admission=hubs[job["dev_hub"]])
+        builds = [Build(d, j, docker, host, s, auth_lock, stop, timeout) for d, j, s in items]
+        # A detached or failed worker retains its memory allocation. Stop
+        # admitting queued jobs instead of silently exceeding the VM budget.
+        paused = threading.Event()
+
+        def dispatch(build):
+            if action == "run" and paused.is_set():
+                return {"run_id": build.job["run_id"], "status": "not_started"}
+            result = build.execute(action)
+            if not result.get("disposed_at"):
+                paused.set()
+            return result
+
+        with ThreadPoolExecutor(max_workers=workers) as pool:
+            futures = [pool.submit(dispatch, build) for build in builds]
+            try:
+                return [f.result() for f in futures]
+            except BaseException:
+                stop.set()
+                for future in futures:
+                    future.cancel()
+                raise

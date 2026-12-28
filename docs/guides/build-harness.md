@@ -9,9 +9,9 @@ The harness is designed for both human operators and AI agents.
 
 ## Prepare isolated jobs and test Docker workers
 
-The parallel commands capture build inputs and check the toolchain offline. They do
-not create orgs, log in, run a build, or manage a queue. Existing harness and TUI
-commands keep their current behavior. Run the launcher from the trusted main
+The commands `prepare`, `smoke` and `auth-smoke` work offline. For real orgs use
+[the live coordinator](#run-parallel-builds-with-worker-native-scratch-creation).
+Existing harness and TUI commands keep their current behavior. Run from the trusted main
 checkout with Python 3.13 and PyYAML. A linked worktree can supply source files.
 
 ### Capture the inputs
@@ -44,6 +44,112 @@ default. Choose another Docker-shared location outside Git checkouts with
 alias and lifetime (default seven days) are recorded locally. They have not been
 checked against Salesforce. Treat the directory as read-only input. Prepare a new
 job to change the inputs.
+
+### Run parallel builds with worker-native scratch creation
+
+Use the trusted main checkout to run the coordinator. A job may capture a
+branch or another worktree. Review that source, including local changes, and
+use a trusted RLM image. Each worker receives its selected Dev Hub login
+through standard input. **Code in the worker has that Hub's authority for
+the life of the worker.** Use a dedicated, least-privilege hub login where
+possible. The workers share a hub's limits even when its aliases differ.
+
+Start the [Docker VM](#size-a-local-docker-vm-for-two-builds) and authorize
+the hub with the host Salesforce CLI first. Use a local Unix-socket context
+and an installed image pinned to its full image ID or repository digest.
+Remote daemons and mutable image tags are refused. The host needs Python
+3.13, PyYAML, Git, Docker and a Salesforce CLI that supports
+`org login sfdx-url --sfdx-url-stdin -`. The commands below use Bash.
+Set `HUB` to your existing alias and `IMAGE` to the trusted image ID.
+
+```bash
+CTX=colima-rlm-builds
+parallel_build() { python -m scripts.build_harness.parallel "$@"; }
+job_path() { python -c 'import json,sys; print(json.load(sys.stdin)["job_dir"])'; }
+DEV=$(parallel_build prepare --scenario dev-default --shape dev-r1 --dev-hub "$HUB" | job_path)
+ENT=$(parallel_build prepare --scenario ent-default --shape ent-r1 --dev-hub "$HUB" | job_path)
+parallel_build run --context "$CTX" --image "$IMAGE" --workers 2 --allow-create "$DEV" "$ENT"
+```
+
+`--shape` changes just the scratch definition. Each job retains its profile
+flags and any explicit overrides, independently of other jobs. The example
+uses seven days and unchanged project defaults. Check each job's
+`job.json` and `effective-flags.yml` before the live command. You can pass
+a different `--dev-hub`, `--ref`, `--source`, `--include-local`, `--days`
+or repeated `--flag` options to each preparation.
+
+**Only `run --allow-create` launches fresh orgs.** The coordinator checks
+all job inputs, local resources, alias collisions and remaining active and
+daily scratch limits before starting any build. A host lock serializes live
+coordinator invocations. Supply all jobs to one command for concurrency.
+Choose one to four workers with `--workers` (default two). Jobs beyond
+that limit wait for a slot. If a worker needs to stay alive, unstarted jobs
+are reported as `not_started` and remain eligible for a new invocation.
+
+Each worker gets a writable regular clone, a read-only scenario file and a
+private in-memory CLI home. The harness runs `prepare_rlm_org` with
+`--keep-orgs` and its existing bounded retry policy. When a build ends,
+the coordinator checks the worker's org against the selected hub's
+`ScratchOrgInfo`. It transfers the scratch login to the host's CLI under
+the prepared `sf_alias` without setting a default. It checks the actual
+Organization ID, username and expiry before and after disposal. To open a
+retained org use `sf org open --target-org <host_alias>`.
+
+#### Monitor a live job
+
+Progress goes to stderr. The final JSON array on stdout reports one
+result per job. In a second terminal use the same job paths:
+
+```bash
+python -m scripts.build_harness.parallel watch --follow "$DEV" "$ENT"
+python -m scripts.build_harness.parallel logs --follow "$DEV" "$ENT"
+python -m scripts.build_harness.parallel watch --steps "$DEV" "$ENT"
+```
+
+`logs` replays timestamped task, step, warning and state events and can
+follow new events. It omits arbitrary console content. `watch` reads
+host files only. It shows progress, retries, duration, latest activity,
+RAM, peak RAM, CPU time, out-of-memory kills and log age. The coordinator
+checks for new output about every two seconds and samples Linux cgroup v2
+resources about every 30 seconds. Log silence above three minutes and
+samples older than 90 seconds are warnings. A long Salesforce operation
+can produce no output for several minutes.
+
+Each private job keeps `live.json` (lifecycle and verification),
+`events.jsonl`, `metrics.jsonl`, its original inputs and
+`work/.harness/runs/<run_id>/` (harness report, checkpoint, step data,
+scenario log and Robot results). The worker writes to that host folder
+as it builds. Raw logs and screenshots can contain sensitive material.
+Keep them private. The coordinator never prints an authentication URL.
+
+#### Recover, resume or release a worker
+
+Ctrl-C or the monitoring timeout (`--timeout`, default 10,800 seconds per
+attempt) detaches from a running build. The container continues its
+current command. The host-mounted harness logs continue to grow, while
+the coordinator's samples, event stream, login transfer and cleanup pause.
+Leave the VM running. Reattach to the same job as soon as possible:
+
+```bash
+python -m scripts.build_harness.parallel recover --context "$CTX" "$DEV"
+```
+
+| State | Action |
+|---|---|
+| `running`, `verifying` or `recoverable` after the coordinator exits | Use `recover` to follow the same attempt or retry verification and handoff. It cannot create a replacement org. |
+| `failed` with retained worker and checkpoint | Inspect the failure. Use `resume --context "$CTX" "$DEV"` to resume on the original worker after the identity check. The harness rejects changed flags. |
+| `cleanup_failed` | Restore access to the original Docker context and use `recover` to retry cleanup. Ownership mismatches must be investigated. |
+| `passed` | Host access and readiness verified. The worker has been removed. |
+
+If you decide to abandon a failed build after a verified host handoff,
+use `cleanup --context "$CTX" "$DEV"` instead of `resume`. This discards
+the worker's CCI session and ends its ability to resume. Cleanup never
+deletes Salesforce orgs, removes host logins or stops a shared VM. A
+successful build automatically removes only its owned container and
+disposable checkout, preserving the recorded artifacts. If identity
+or login transfer is uncertain, keep the worker and investigate. Loss
+of the VM or container destroys its in-memory login and can require
+manual recovery through the Dev Hub.
 
 ### Exercise one or two workers
 
@@ -277,8 +383,7 @@ In the two-worker trial, each container ran the regular build harness in a
 private writable clone, with a read-only single-scenario file, a unique run
 ID, `--keep-orgs` and native scratch creation. The two workers used separate
 CLI homes but shared one Dev Hub authorization and its quotas. Run only
-trusted code with that authorization. The offline commands above do not
-launch these live builds.
+trusted code with that authorization. The live coordinator automates this procedure.
 
 1. Before creation, check hub identity and capacity for both requests. Save
    expected sample data and persona checks outside the workers. Compare

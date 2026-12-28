@@ -15,6 +15,13 @@ need Docker and a friendly command called `rlm`.
 > [install guide](../docs/guides/agent-skill-discovery.md) and sign in with
 > [Connect an org you were given](../docs/guides/org-operations.md#connect-an-org-you-were-given).
 
+## Parallel scratch builds
+
+Use the [live build coordinator](../docs/guides/build-harness.md#run-parallel-builds-with-worker-native-scratch-creation)
+to run trusted revisions in isolated workers, stream progress and keep the
+completed orgs in your host Salesforce CLI. The guide covers local Docker
+resources, credentials, recovery and automatic worker cleanup.
+
 ## Offline parallel worker test
 
 From a trusted checkout, use Python 3.13 with PyYAML and the current local RLM

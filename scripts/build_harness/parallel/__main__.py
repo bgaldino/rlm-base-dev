@@ -1,4 +1,4 @@
-"""Host interface for preparing jobs and running credential-free Docker probes."""
+"""Host interface for isolated scratch builds and credential-free Docker probes."""
 
 from __future__ import annotations
 
@@ -67,7 +67,7 @@ def smoke(directories: list[Path], image: str) -> list[dict]:
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(
         prog="python -m scripts.build_harness.parallel",
-        description="Prepare jobs and test isolated containers. No orgs are created or accessed.",
+        description="Prepare jobs, run offline checks or coordinate live scratch builds.",
     )
     commands = parser.add_subparsers(dest="command", required=True)
     prepare = commands.add_parser("prepare", help="Capture one local revision and its settings")
@@ -77,6 +77,7 @@ def main(argv=None) -> int:
     prepare.add_argument("--jobs-dir", type=Path, default=Path.home() / ".rlm-builds" / "runs")
     prepare.add_argument("--scenario", required=True, help="Profile from the captured scenarios.json")
     prepare.add_argument("--dev-hub", required=True, help="Intended hub alias or username (recorded only)")
+    prepare.add_argument("--shape", help="Use another scratch shape with the profile’s settings")
     prepare.add_argument("--days", type=int, default=7)
     prepare.add_argument("--flag", action="append", default=[], metavar="NAME=VALUE",
                          help="Override a project.custom value, e.g. analytics=false. Repeat as needed.")
@@ -87,13 +88,36 @@ def main(argv=None) -> int:
     auth.add_argument("job", type=Path, help="Prepared job directory")
     auth.add_argument("--path", choices=(*MODES, "both"), default="both", help="Simulated creation location")
     auth.add_argument("--fault", choices=FAULTS, default="none", help="Inject a simulated failure")
+    for name, help_text in (
+        ("run", "Create fresh scratch orgs in Docker and run the full harness"),
+        ("recover", "Reattach to an existing worker or retry handoff and cleanup"),
+        ("resume", "Resume a failed harness checkpoint on its original worker"),
+        ("cleanup", "Release a stopped worker after verifying retained host access"),
+    ):
+        live = commands.add_parser(name, help=help_text)
+        live.add_argument("job", type=Path, nargs="+")
+        live.add_argument("--context", required=True, help="Local Docker context")
+        live.add_argument("--workers", type=int, choices=range(1, 5), default=2)
+        live.add_argument("--timeout", type=int, default=10800,
+                          help="Detach after this many seconds per harness invocation")
+        if name == "run":
+            live.add_argument("--image", required=True)
+            live.add_argument("--allow-create", action="store_true", required=True,
+                              help="Authorize creation and sharing the selected hub with trusted workers")
+    logs = commands.add_parser("logs", help="Replay safe task and step events in time order")
+    logs.add_argument("job", type=Path, nargs="+")
+    logs.add_argument("--follow", action="store_true")
+    watch = commands.add_parser("watch", help="Read local progress without credentials or Docker")
+    watch.add_argument("job", type=Path, nargs="+")
+    watch.add_argument("--follow", action="store_true")
+    watch.add_argument("--steps", action="store_true")
     args = parser.parse_args(argv)
     try:
         if args.command == "prepare":
             directory = prepare_job(
                 args.source, args.jobs_dir, ref=args.ref, include_local=args.include_local,
                 scenario_id=args.scenario, dev_hub=args.dev_hub, days=args.days,
-                overrides=parse_flags(args.flag),
+                overrides=parse_flags(args.flag), shape=args.shape,
             )
             job = json.loads((directory / "job.json").read_text(encoding="utf-8"))
             result = {key: job[key] for key in (
@@ -101,6 +125,21 @@ def main(argv=None) -> int:
                 "dev_hub", "days", "flag_report",
             )}
             result["job_dir"] = str(directory)
+        elif args.command == "logs":
+            from .telemetry import logs
+            logs(args.job, args.follow)
+            return 0
+        elif args.command == "watch":
+            from .telemetry import watch
+            watch(args.job, args.follow, args.steps)
+            return 0
+        elif args.command in {"run", "recover", "resume", "cleanup"}:
+            from .live import coordinate
+            result = coordinate(args.job, action=args.command, context=args.context,
+                                image=getattr(args, "image", None), workers=args.workers, timeout=args.timeout)
+            print(json.dumps(result, indent=2))
+            return 0 if all(r["status"] == "passed" or
+                            (args.command == "cleanup" and r.get("disposed_at")) for r in result) else 1
         elif args.command == "auth-smoke":
             result = rehearse(args.job, args.path, args.fault)
             print(json.dumps(result, indent=2))
