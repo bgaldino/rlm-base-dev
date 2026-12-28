@@ -3445,14 +3445,18 @@ def test_add_component_property_adds_once_and_warns_when_it_cannot(caplog):
         apply_patch(root, {**patch, "property": "c", "values": "Q.A"}, log)
 
 
-def test_order_all_invoices_list_has_its_layout_entry_and_a_component_that_shows_it(assembled):
-    """Without either, the tab stays empty after the order is invoiced, and no deploy reports it."""
-    page = ET.parse(assembled / "flexipages/RLM_Order_Record_Page.flexipage-meta.xml").getroot()
+@pytest.mark.parametrize("name, page_list, layout_list", [
+    ("Order", "RelatedInvoices", "All_Invoices"),
+    ("Quote", "ReferenceEntityAsyncOperationTrackers", "AsyncOperationTrackerRecords"),
+])
+def test_a_list_that_shows_only_from_the_layout_is_on_both(assembled, name, page_list, layout_list):
+    """Without the layout entry, or in another component, the page shows no such list, and no deploy reports it."""
+    page = ET.parse(assembled / f"flexipages/RLM_{name}_Record_Page.flexipage-meta.xml").getroot()
     shown_by = [c.findtext(f"{{{NS}}}componentName") for c in page.iter(f"{{{NS}}}componentInstance")
-                if "RelatedInvoices" in [v.text for v in c.iter(f"{{{NS}}}value")]]
+                if page_list in [v.text for v in c.iter(f"{{{NS}}}value")]]
     assert shown_by == ["force:relatedListSingleContainer"]
-    layout = ET.parse(assembled / "layouts/Order-RLM Order Layout.layout-meta.xml").getroot()
-    assert "All_Invoices" in [r.text for r in layout.iter(f"{{{NS}}}relatedList")]
+    layout = ET.parse(assembled / f"layouts/{name}-RLM {name} Layout.layout-meta.xml").getroot()
+    assert layout_list in [r.text for r in layout.iter(f"{{{NS}}}relatedList")]
 
 
 # --- a page edit is written back whole, or the write-back stops and names it -----------------------
