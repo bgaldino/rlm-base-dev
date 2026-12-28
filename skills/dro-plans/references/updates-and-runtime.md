@@ -583,7 +583,7 @@ these conditions; rerun the amendment and cancel checks there.
   An order submitted by hand before such a run is refused at each later one ("Order Already Submitted") and gets a fulfillment request with status Rejected; an
   order that had already completed stayed Completed. [Measured: 2026-12-27, 264, default scratch build]
   With `large_stx` on, a large deal is not submitted [Repo: `unpackaged/post_large_stx/flows/`], and the platform queues its asset request: a failure in that job is an error record on the order, not a flow error,
-  and was not tried again in 19 minutes [Measured: 2026-12-28, 264, one scratch build from the default Enterprise shape, `enableLargeTransaction` on, without `LargeTransactionPilot`]. A request refused before it is queued would be a flow error [inferred: the step has no error path].
+  and was not tried again in 19 minutes [Measured: 2026-12-27, 264, one scratch build from the default Enterprise shape, `enableLargeTransaction` on, without `LargeTransactionPilot`]. A request refused before it is queued would be a flow error [inferred: the step has no error path].
 - A new scenario needs `submitSalesTransaction`; activation alone composed no plan. [Measured: 2026-12-16, 264.15.x, ent-r1 harness build]
   The exception is an order with a `RevenueLifecycleManagement` `AppUsageAssignment`: `RLM_Submit_Order_on_Activation` submits it on
   activation [Repo: `force-app/main/default/flows/`], and those got a plan; with the assignment removed first, none did. [Measured: 2026-12-27, 264, default scratch build]
@@ -592,7 +592,7 @@ these conditions; rerun the amendment and cancel checks there.
   Completed; the fulfillment order stays Draft. Automation keyed on AssetizationFailed sees a false failure:
   re-check after a delay and exclude those OrderToAsset logs from error reports. [Measured: 2026-12-15, 264.15.3, ent-r1 harness build]
   With the flow as it was before its error path, such an order never reached fulfillment: see
-  [the troubleshooting entry](../../troubleshooting/references/feature-and-transaction-errors.md#quote-and-order-api-errors).
+  [the troubleshooting entry](../../troubleshooting/references/feature-and-transaction-errors.md#an-activated-order-never-reaches-fulfillment-and-orchestrationsbmsstatus-is-empty).
 
 ### Fulfillment orders
 - `FulfillmentOrderLineItem.FulfillmentOrderId` is required, insert-only. Two identical commercial lines each

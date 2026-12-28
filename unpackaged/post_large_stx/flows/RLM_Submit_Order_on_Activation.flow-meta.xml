@@ -102,7 +102,7 @@
         </rules>
     </decisions>
     <decisions>
-        <description>Large Sales Transaction override: skip DRO Submit Order for large deals (order line count exceeds the DRO guardrail of 1000 order items). Large deals are still assetized. Submit Order runs only for non-large deals.</description>
+        <description>Large Sales Transaction override: skip DRO Submit Order for every order marked as a large deal (IsLargeDeal), whatever its line count, because DRO is limited to 1000 order items. Large deals are still assetized. Submit Order runs only for non-large deals.</description>
         <name>Is_Large_Deal</name>
         <label>Is Large Deal</label>
         <locationX>0</locationX>

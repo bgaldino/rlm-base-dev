@@ -196,10 +196,10 @@ category and primary record replaces it, so an old row doesn't prove the order i
 [`AssetizationFailed` refusals](../../troubleshooting/references/feature-and-transaction-errors.md#quote-and-order-api-errors) went within seconds [Measured: 2026-12-27, 264, default scratch build]. To see
 those, query with `--all-rows` and select `IsDeleted`; a deleted row needs action only if the order's assets are missing.
 
-The log misses orders that were skipped without an error, such as one that never met the flow's entry conditions
+The log can miss orders that were skipped without an error, such as one that never met the flow's entry conditions
 ([billing-setup](../../billing-setup/references/order-to-billing-flow-entry-conditions.md)), and one whose
 activation flow ended in an error, such as one from before the flow had its error path [Measured: 2026-12-27, 264, default scratch build]. A large deal whose
-asset request failed in the platform's queued job does have a row [Measured: 2026-12-28, 264, one scratch build from the default Enterprise shape, `enableLargeTransaction` on, without `LargeTransactionPilot`]. An ordinary order whose
+asset request failed in the platform's queued job does have a row [Measured: 2026-12-27, 264, one scratch build from the default Enterprise shape, `enableLargeTransaction` on, without `LargeTransactionPilot`]. An ordinary order whose
 asset request failed in `RLM_Submit_Order_on_Activation` has no assets until its fulfillment plan completes, and a log row only if fulfillment's own request fails too
 [inferred: measured on 2026-12-27, 264, only on orders whose plan completes at once]. So also look for activated orders with no schedule or asset, by comparing
 lists: the ids of activated orders, the `ReferenceEntityId` values on `BillingSchedule`, and the `ReferenceEntityItemId` values (order products) on `AssetActionSource`. Don't rely
