@@ -4,15 +4,8 @@
     "qb-catalog": {
       "title": "the qb sample products",
       "look_for": [
-        {
-          "record": {
-            "sobject": "Product2",
-            "where": {
-              "StockKeepingUnit": "QB-DB"
-            }
-          },
-          "from": "datasets/sfdmu/qb/en-US/qb-pcm"
-        }
+        {"record": {"sobject": "Product2", "where": {"StockKeepingUnit": "QB-DB"}},
+         "from": "datasets/sfdmu/qb/en-US/qb-pcm"}
       ],
       "source": "the qb sample data",
       "basis": "measured",
@@ -21,14 +14,8 @@
     "usage-tools": {
       "title": "the Apex helper and the flow that start the usage orchestration",
       "look_for": [
-        {
-          "apex_class": "RLM_UsageOrchestrationController",
-          "from": "unpackaged/post_utils"
-        },
-        {
-          "flow": "RLM_OrchestrateUsageManagement",
-          "from": "force-app"
-        }
+        {"apex_class": "RLM_UsageOrchestrationController", "from": "unpackaged/post_utils"},
+        {"flow": "RLM_OrchestrateUsageManagement", "from": "force-app"}
       ],
       "source": "the optional tools bundle and the core metadata",
       "basis": "measured",
@@ -37,10 +24,7 @@
     "promotions-license": {
       "title": "the Global Promotions Management Basic license",
       "look_for": [
-        {
-          "license": "GlobalPromotionsMgmtBasicPsl",
-          "scratch_feature": "GlobalPromotionsMgmtBasic"
-        }
+        {"license": "GlobalPromotionsMgmtBasicPsl", "scratch_feature": "GlobalPromotionsMgmtBasic"}
       ],
       "source": "the org's licenses",
       "basis": "measured",
@@ -49,10 +33,7 @@
     "docgen-bundle": {
       "title": "the document generation permission set",
       "look_for": [
-        {
-          "permission_set": "RLM_DocGen",
-          "from": "unpackaged/post_docgen"
-        }
+        {"permission_set": "RLM_DocGen", "from": "unpackaged/post_docgen"}
       ],
       "source": "the optional document generation bundle",
       "basis": "measured",
@@ -61,9 +42,7 @@
     "dpe-license": {
       "title": "a Data Processing Engine license",
       "look_for": [
-        {
-          "license": "DataProcessingEnginePsl"
-        }
+        {"license": "DataProcessingEnginePsl"}
       ],
       "source": "the org's licenses",
       "basis": "measured",
