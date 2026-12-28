@@ -1826,10 +1826,11 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
     }
     if (this.isFavoriteLikeMode) {
       return (
+        "A quote that would hold more than " +
+        FAVORITE_LARGE_DEAL_THRESHOLD.toLocaleString() +
+        " lines after this " +
         this.selectedRecipeLabel +
-        " requests above " +
-        FAVORITE_LARGE_DEAL_THRESHOLD +
-        " require Large Deal. It has been selected automatically and cannot be changed."
+        " needs Large Deal. It has been selected automatically and cannot be changed."
       );
     }
     return (
@@ -2277,6 +2278,9 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
     this.repeatBuySelectedMasterKey = "";
     this._hierarchyJson = null;
     this._productCountsJson = "{}";
+    // A Favorite card forces Large Deal; another card works it out again.
+    this.largeDealRequiredByThreshold = false;
+    this.largeDeal = false;
     if (mode === "PREVIOUS_QUOTES") {
       this.initRepeatBuyAccount();
     }
@@ -5750,6 +5754,28 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
           quoteId: payload.quoteId,
           success: false,
           errorMessage: NEW_GROUP_BATCH_LIMIT_MESSAGE,
+        };
+        this.result = deleteStep;
+      } else if (
+        runsInBackground &&
+        !payload.isCreate &&
+        payload.largeDeal === true &&
+        !payload.csvImportLineItemsJson &&
+        !payload.repeatBuyAssignmentsJson &&
+        this.getProjectedNewLineCount(payload) +
+          this.getProjectedExistingGroupLineCount(payload) >
+          (Number(payload.ungroupedProductCount) > 0
+            ? MANUAL_UNGROUPED_PROJECTED_TOTAL_LIMIT
+            : MANUAL_GROUPED_PROJECTED_TOTAL_LIMIT)
+      ) {
+        // The run refuses this total too; refuse it before any group is removed.
+        deleteStep = {
+          quoteId: payload.quoteId,
+          success: false,
+          errorMessage:
+            Number(payload.ungroupedProductCount) > 0
+              ? UNGROUPED_TOTAL_LIMIT_MESSAGE
+              : MANUAL_TOTAL_LIMIT_MESSAGE,
         };
         this.result = deleteStep;
       } else if (
