@@ -237,9 +237,11 @@ project:
       - RLM_UsageDatatables
       # Renewal quick actions: Generate Renewal Quote and Consolidate Renewals both call
       # RLM_RenewalAssetLock, so without this a non-admin sees them but faults running them.
-      # Class access and Asset read only (its user-mode query selects only Id; Account read
+      # Class access and Asset read (its user-mode query selects only Id; Account read
       # comes with it, as Asset read requires it, and Contact read with that, as Account
-      # read requires it); the class just locks the assets being renewed.
+      # read requires it); the class just locks the assets being renewed. Plus read on the
+      # two fields the flows read as the user: OpportunityLineItem.AssetId and
+      # Asset.CurrentQuantity.
       - RLM_RenewalQuotes
 
     ps_utils_persona: &ps_utils_persona
@@ -1573,9 +1575,9 @@ tasks:
     description: >
       Create Lightning Email Templates for RLM Approval notifications from the dataset CSV.
       Reads EmailTemplate.csv from datasets/sfdmu/qb/en-US/qb-approvals/ and creates
-      SFX-type (Lightning) EmailTemplate records in the target org, then links them to
-      ApprovalAlertContentDef records. Idempotent: skips templates that already exist.
-      Required before insert_qb_approvals_data. EmailTemplatePage FlexiPages cannot be
+      active SFX-type (Lightning) EmailTemplate records in the target org. Idempotent: a template that
+      already exists keeps its content, and is only set active and on the CSV's entity if either differs. Required before insert_qb_approvals_data, which loads the approval
+      alerts and links each to its template. EmailTemplatePage FlexiPages cannot be
       deployed via Metadata API (platform restriction).
     class_path: tasks.rlm_create_approval_email_templates.CreateApprovalEmailTemplates
   
@@ -2590,7 +2592,8 @@ tasks:
     group: Revenue Lifecycle Management
     description: >
       Insert QuantumBit Approvals data. Loads ApprovalAlertContentDef records for
-      discount and payment terms approval notifications. Requires post_approvals metadata
+      discount and payment terms approval notifications, each linked to its email template.
+      Requires post_approvals metadata
       (Flows, Fields, PathAssistant, PermissionSet) and create_approval_email_templates
       to be run first. EmailTemplatePage FlexiPages are excluded from deploy (platform restriction).
     class_path: tasks.rlm_sfdmu.LoadSFDMUData
@@ -2833,10 +2836,16 @@ tasks:
 
   enable_document_builder_toggle:
     group: Revenue Lifecycle Management
-    description: Enable the Document Builder toggle on Revenue Settings (Robot test with sf org open). Run before deploy_post_docgen when the org does not have Document Builder enabled via metadata.
+    description: >
+      Turn on Document Builder (Revenue Settings), Design Document Templates and Document Templates
+      Export (General Settings) in a browser. Run before deploy_post_docgen when the org does not have
+      them on via metadata. Runs the Playwright script when .venv-ui is set up
+      (cci task run validate_setup -o auto_fix_ui true); without it, warns and runs the Robot suite. A
+      failed Playwright run fails the task and never falls back. Pass a .robot path as suite to choose
+      Robot.
     class_path: tasks.rlm_enable_document_builder_toggle.EnableDocumentBuilderToggle
     options:
-      suite: robot/rlm-base/tests/setup/enable_document_builder.robot
+      suite: scripts/setup_ui/enable_document_builder.py
       outputdir: robot/rlm-base/results
 
   enable_timeline:
@@ -2890,17 +2899,20 @@ tasks:
       Validate the local developer setup for rlm-base-dev. Checks Python,
       CumulusCI, Salesforce CLI, SFDMU plugin version (v5.6.4+ required), Node.js,
       Robot Framework, SeleniumLibrary, webdriver-manager, Chrome/Chromium,
-      ChromeDriver, urllib3, and the pr_gate.py gate interpreter (warning only). When
+      ChromeDriver, urllib3, and, as warnings only, Playwright for the browser setup scripts
+      (.venv-ui) and the pr_gate.py gate interpreter. When
       auto_fix=true the SFDMU plugin is automatically installed or updated to
       the required version; when auto_fix_robot=true (the default) missing Robot
       packages, or selenium below 4.10, are installed from robot/requirements.txt
-      with pipx runpip.
+      with pipx runpip. auto_fix_ui=true creates .venv-ui with Playwright and its browser (default
+      false), and fails when that does not work.
       Pass -o auto_fix false -o auto_fix_robot false to only check. Run without
       an org: cci task run validate_setup
     class_path: tasks.rlm_validate_setup.ValidateSetup
     options:
       auto_fix: true
       auto_fix_robot: true
+      auto_fix_ui: false
       required_sfdmu_version: "5.6.4"
       fail_on_error: true
 
@@ -6075,7 +6087,8 @@ flows:
         # RLM_RenewalQuotes: Generate Renewal Quote and Consolidate Renewals sit on
         # RLM_Opportunity_Record_Page, which the persona uses, and renewing is a sales rep's
         # job. Class access to an invocable that only locks the assets being renewed, plus
-        # the Asset (and required Account and Contact) read its user-mode query needs.
+        # the Asset (and required Account and Contact) read its user-mode query needs, and
+        # read on two fields the flows select or filter on as the user.
         #
         # RLM_UsageDatatables and RLM_UsageUploader: the Revenue Cloud app's Account page
         # (RLM_Account_Record_Page) has no persona variant, so the persona sees its Usage

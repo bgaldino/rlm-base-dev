@@ -33,6 +33,18 @@ templates. For the manufacturing templates set `templates_dir`.
 
 ---
 
+### DocGen output empty but status Success
+
+**Symptom:** A section of a Context Service document has no rows, and the process says `Success`.
+
+**Cause:** Usually the transformation joins on something other than the record id, or the template names a section that
+the JSON does not have (`relatedRecords` is the name).
+
+**Fix:** See
+[data-processing-engine](../../data-processing-engine/references/context-service-transforms.md#when-the-document-is-wrong).
+
+---
+
 ## UX Assembly Errors
 
 ### AppSwitcher deploy blocked

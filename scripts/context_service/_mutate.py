@@ -192,6 +192,9 @@ class ContextMutator:
     def activate(self, context_id: str) -> None:
         self._applier._set_active(context_id, True)
 
+    def after_failure(self, reactivate: bool) -> None:
+        self._applier.after_failure(reactivate)
+
     # ---- shared guards ---------------------------------------------------- #
 
     def guard_inherited(self, op: str, target: Dict[str, Any], label: str) -> None:

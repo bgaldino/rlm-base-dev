@@ -1,6 +1,14 @@
 #!/usr/bin/env python3
 """stdio→HTTP MCP MULTIPLEX proxy — fronts BOTH Revenue Cloud MCP servers behind one connector.
 
+Org access: writes.
+It forwards whatever the client sends to the org's MCP servers, writes included, and asks nobody. The confirm step
+is the client's: its settings say which tool calls the person is asked about. So is the read-back: this server reads no
+write back, so query the record through the client after one.
+
+Exit 0 when done, also when the client closes the connection; 1 when --prime or --selftest failed; 2 for wrong
+options, no settings (SF_CID) or settings of another org.
+
 WHY: the standard `industries/revenue-cloud` server (14 tools) and the custom
 `custom/RLMSalesTransactions` server (placeSalesTransaction + cloneSalesTransaction) live on
 two different MCP servers on the same org. This proxy exposes ALL of their tools through a
@@ -20,46 +28,73 @@ LOW-OVERHEAD DESIGN (a session that only uses the standard tools pays nothing fo
 
 CONFIG (.mcp.json / claude mcp add): one server entry. write_connector_config.py writes it with
 SF_MCP_SERVERS fixed at write time (so a later RLM_MCP_CUSTOM_SERVER change needs a re-write).
-Run by hand without SF_MCP_SERVERS, the upstream set comes from mcp_org.servers_for: hosted +
+Run by hand without SF_MCP_SERVERS, the upstream set is mcp_org.DEFAULT_SERVERS: hosted +
 custom by default, hosted only with RLM_MCP_CUSTOM_SERVER=0. SF_MCP_SERVERS (comma list of
-gateway suffixes, for this SF_INSTANCE) overrides both.
+gateway suffixes) overrides both.
   {
     "mcpServers": {
       "revenue-cloud": {
         "command": "python3",
-        "args": ["<abs>/scripts/mcp/mcp_multiplex_proxy.py"],
+        "args": ["<skill_dir>/scripts/mcp_multiplex_proxy.py", "--instance", "https://<my>.salesforce.com"],
         "env": {
-          "SF_INSTANCE": "https://<my>.salesforce.com",
           "SF_CID": "<ECA consumer key>", "SF_CSEC": "<ECA consumer secret>"
         }
       }
     }
   }
-Prereq: `python3 scripts/mcp/mcp_auth.py login` ONCE (warm refresh token). Then non-interactive.
+Prereq: `python3 "<skill_dir>/scripts/mcp_auth.py" login --instance <address>` ONCE (warm refresh token).
+Then non-interactive.
 
-Env: SF_INSTANCE SF_CID [SF_CSEC optional]  [RLM_MCP_CUSTOM_SERVER=0]  [SF_MCP_SERVERS=<a/b,c/d>]
-     [SF_MCP_BASE | SF_MCP_BASES]   default: org-pinned, derived from SF_INSTANCE (mcp_org.gateway_bases)
+THE ORG is --instance, on every run (--selftest, which contacts no org, needs none). It is never
+read from the environment; the settings below are, and when RLM_MCP_SETTINGS_FOR says that they are
+another org's, the proxy does not start.
+
+Env: SF_CID [SF_CSEC optional]  [RLM_MCP_CUSTOM_SERVER=0]  [SF_MCP_SERVERS=<a/b,c/d>]
+     [SF_MCP_BASE | SF_MCP_BASES]   default: org-pinned, derived from --instance (mcp_org.gateway_bases)
 """
-import json, os, sys, threading, urllib.request, urllib.error
+import argparse, json, os, shlex, sys, threading, urllib.request, urllib.error
+from pathlib import Path
 
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))   # mcp_auth is a sibling in this directory
-import mcp_auth  # noqa: E402
-import mcp_org  # noqa: E402
+HERE = Path(__file__).resolve().parent
+sys.path[:0] = [str(HERE), str(HERE / "_shared")]
+_no_bytecode = sys.dont_write_bytecode
+sys.dont_write_bytecode = True  # a run leaves no __pycache__ in the skill's folder
+try:
+    import mcp_auth  # noqa: E402
+    import mcp_org  # noqa: E402
+finally:
+    sys.dont_write_bytecode = _no_bytecode
 
 PROTOCOL = "2025-06-18"
 
+# Run as a script, the org is taken from --instance here, before anything below reads it.
+ARGS = None
+if __name__ == "__main__":
+    _parser = argparse.ArgumentParser(prog="mcp_multiplex_proxy.py", allow_abbrev=False, description=__doc__,
+                                      formatter_class=argparse.RawDescriptionHelpFormatter)
+    mcp_auth.add_instance_option(_parser)
+    _mode = _parser.add_mutually_exclusive_group()
+    _mode.add_argument("--prime", action="store_true", help="fetch and cache each server's tool list, then exit")
+    _mode.add_argument("--selftest", action="store_true", help="check the cached tool lists offline, then exit")
+    ARGS = _parser.parse_args()
+    if not ARGS.instance and not ARGS.selftest:
+        _parser.error("name the org with --instance <address>. When a .mcp.json entry lacks it, run "
+                      "`write_connector_config.py --target-org <sf-alias> <folder>`, then restart the client")
+    if ARGS.instance:
+        mcp_auth.use_instance(ARGS.instance)
+
 # The upstreams fronted by this one connector. Order = merge precedence for tools/list.
-# Honours SF_MCP_SERVERS (for this SF_INSTANCE) and RLM_MCP_CUSTOM_SERVER.
-SERVERS = [s.strip() for s in mcp_org.servers_for(os.environ.get("SF_INSTANCE", "")).split(",")
+# Honours SF_MCP_SERVERS and RLM_MCP_CUSTOM_SERVER.
+SERVERS = [s.strip() for s in (os.environ.get("SF_MCP_SERVERS") or mcp_org.DEFAULT_SERVERS).split(",")
            if s.strip()]
 
 # Gateway host selection. Single candidate => no startup probe. Without an explicit
-# SF_MCP_BASE(S), derive the org-pinned base (plus any fallback) from SF_INSTANCE.
+# SF_MCP_BASE(S), derive the org-pinned base (plus any fallback) from --instance.
 _BASES = ([os.environ["SF_MCP_BASE"].strip().rstrip("/")]
           if os.environ.get("SF_MCP_BASE", "").strip() else
           [b.strip().rstrip("/") for b in
            (os.environ.get("SF_MCP_BASES")
-            or mcp_org.gateway_bases(os.environ.get("SF_INSTANCE", ""))).split(",")
+            or mcp_org.gateway_bases(mcp_auth.INSTANCE)).split(",")
            if b.strip()])
 
 _base = None            # chosen gateway base (host), shared by all upstreams
@@ -118,11 +153,11 @@ def _token(force=False):
                 # stderr). In serve mode this runs in a handler thread, where SystemExit would
                 # end the thread with no JSON-RPC response and leave the client hanging.
                 raise RuntimeError(f"no usable access token (mcp_auth exit {e.code}); "
-                                   f"re-run mcp_auth.py login") from None
+                                   f"re-run mcp_auth.py login --instance <address>") from None
         return _access
 
 
-REPO_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+REPO_ROOT = str(HERE.parents[2])   # of the clone; a relative path in a setting counts from here
 
 
 def _state_dir():
@@ -228,7 +263,7 @@ def _pick_base_locked():
     # would kill the thread without a JSON-RPC response and leave the client hanging.
     report = ", ".join(f"{b} -> " + "/".join(str(st or "unreachable") for st in got)
                        for b, got in seen.items())
-    hint = " (401 after a fresh token: re-run mcp_auth.py login)" if 401 in statuses else ""
+    hint = " (401 after a fresh token: re-run mcp_auth.py login --instance <address>)" if 401 in statuses else ""
     message = f"no gateway host routed: {report}{hint}"
     log(f"ABORT: {message}")
     _probe_failed = (_time.monotonic(), message)
@@ -539,9 +574,8 @@ def handle(msg):
 
 
 def main():
-    for k in ("SF_INSTANCE", "SF_CID"):   # SF_CSEC optional: PKCE, see mcp_auth._cid_csec
-        if not os.environ.get(k):
-            log(f"FATAL: {k} not set"); sys.exit(2)
+    if not os.environ.get("SF_CID"):   # SF_CSEC optional: PKCE, see mcp_auth._cid_csec
+        log("FATAL: SF_CID not set"); sys.exit(2)
     log(f"multiplexing {SERVERS} (threaded dispatch)")
 
     def _serve(msg):
@@ -590,12 +624,11 @@ def _prime_servers():
     (_fetch_toollist); priming moves that round-trip off the client's startup and reports
     per-server failures legibly. This primes every server in SERVERS in one shot.
 
-    Idempotent: overwrites with a fresh fetch. Requires SF_INSTANCE/SF_CID/SF_CSEC + a warm token
-    (`mcp_auth.py login` once) + gateway reachability (Zscaler for test.api).
+    Idempotent: overwrites with a fresh fetch. Requires --instance, SF_CID/SF_CSEC + a warm token
+    (`mcp_auth.py login --instance <address>` once) + gateway reachability (Zscaler for test.api).
     """
-    for k in ("SF_INSTANCE", "SF_CID"):   # SF_CSEC optional: PKCE, see mcp_auth._cid_csec
-        if not os.environ.get(k):
-            print(f"FATAL: {k} not set"); sys.exit(2)
+    if not os.environ.get("SF_CID"):   # SF_CSEC optional: PKCE, see mcp_auth._cid_csec
+        print("FATAL: SF_CID not set"); sys.exit(2)
     base = _pick_base()
     ok = True
     for server in SERVERS:
@@ -632,8 +665,8 @@ def _prime_servers():
             print(f"FAIL {server}: fetched {n} tools but cache write blocked: {e}\n"
                   f"      sandbox? redirect the cache to a writable dir, e.g.:\n"
                   f"        export RLM_MCP_STATE=\"$PWD/.mcp-state/state\"\n"
-                  f"        eval \"$(python3 scripts/mcp/mcp_org.py env <sf-alias>)\"   # re-derives RLM_MCP_AUTH_DIR\n"
-                  f"        then re-run --prime (off macOS, also mcp_auth.py login: the token file moves too)\n"
+                  f"        eval \"$(python3 {shlex.quote(str(HERE / 'mcp_org.py'))} env --target-org <sf-alias>)\"   # re-derives RLM_MCP_AUTH_DIR\n"
+                  f"        then re-run this command (off macOS, first mcp_auth.py login --instance {mcp_auth.INSTANCE}: the token file moves too)\n"
                   f"      or skip priming if {_cache_path(server)} already has {n} tools.")
             ok = False
     print("PRIME", "OK" if ok else "FAIL")
@@ -691,9 +724,9 @@ def _selftest():
 
 
 if __name__ == "__main__":
-    if "--selftest" in sys.argv:
+    if ARGS.selftest:
         _selftest()
-    elif "--prime" in sys.argv:
+    elif ARGS.prime:
         _prime()
     else:
         main()

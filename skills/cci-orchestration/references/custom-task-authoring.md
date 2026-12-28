@@ -515,7 +515,7 @@ tasks:
 | `rlm_reorder_app_launcher.py` | `ReorderAppLauncher` | App Launcher reordering via Aura API |
 | `rlm_analytics.py` | `EnableAnalyticsReplication` | Enable CRM Analytics replication |
 | `rlm_configure_revenue_settings.py` | `ConfigureRevenueSettings` | Revenue Settings page configuration |
-| `rlm_enable_document_builder_toggle.py` | `EnableDocumentBuilderToggle` | Enable Document Builder toggle |
+| `rlm_enable_document_builder_toggle.py` | `EnableDocumentBuilderToggle` | Turn on Document Builder, Design Document Templates and Document Templates Export: Playwright script through `setup_ui_utils.py`, or the Robot suite when Playwright isn't installed |
 | `rlm_enable_constraints_settings.py` | `EnableConstraintsSettings` | Configure constraint engine settings |
 | `rlm_community.py` | `DeployNetworkMetadata`, `DeployNetworkMetadataWithFragments` | Deploy Network metadata with the org's sender address, substituted in the deploy package |
 | `rlm_cleanup_settings.py` | `CleanupSettingsForDev` | Remove unsupported settings before deploy |

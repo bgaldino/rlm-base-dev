@@ -1,0 +1,140 @@
+"""Run the Playwright setup scripts in ``scripts/setup_ui/`` from CCI tasks.
+
+Playwright lives in an environment of its own, ``.venv-ui`` at the repo root, and never in
+CumulusCI's: pipx would lose it on every Python patch update, and a shared package set could break
+CumulusCI. So a task starts the script as a separate program, as it does for Robot.
+``RLM_SETUP_UI_PYTHON`` names another interpreter (the Docker image sets it).
+"""
+
+import json
+import os
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+from typing import List, Tuple
+
+from scripts.build_harness.harness.failure import classify_signature
+
+PYTHON_VARIABLE = "RLM_SETUP_UI_PYTHON"
+SETUP_COMMAND = "cci task run validate_setup -o auto_fix_ui true"
+_ANY_SCRIPT = "scripts/setup_ui/enable_document_builder.py"  # every script there takes --check
+_NOT_INSTALLED = 3  # the exit code of --check when something has to be installed
+
+READY, MISSING, BROKEN = "ready", "missing", "broken"
+
+
+def setup_ui_python(repo_root: Path) -> Path:
+    chosen = os.environ.get(PYTHON_VARIABLE)
+    return Path(chosen) if chosen else Path(repo_root) / ".venv-ui" / "bin" / "python"
+
+
+def check_setup_ui(repo_root: Path) -> Tuple[str, str]:
+    """``(state, detail)``. MISSING: something has to be installed, so nothing was started.
+    BROKEN: it is installed and its browser does not start."""
+    python = setup_ui_python(repo_root)
+    if not python.exists():
+        where = f"{PYTHON_VARIABLE} ({python})" if os.environ.get(PYTHON_VARIABLE) else ".venv-ui"
+        return MISSING, f"{where} does not exist"
+    try:
+        result = subprocess.run([str(python), str(Path(repo_root) / _ANY_SCRIPT), "--check"],
+                                capture_output=True, text=True, timeout=120)
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        return BROKEN, f"{python} could not be run ({type(exc).__name__})"
+    # Its own message is the first line it prints; a Python error's is the last line on stderr.
+    detail = (result.stdout.strip().splitlines()[:1] or result.stderr.strip().splitlines()[-1:] or ["no output"])[0]
+    if result.returncode == 0:
+        return READY, detail
+    return (MISSING if result.returncode == _NOT_INSTALLED else BROKEN), detail
+
+
+def wrong_browser(detail: str) -> bool:
+    """``--check`` started the browser that CHROME_BINARY names, and only that failed."""
+    return "named by CHROME_BINARY" in detail
+
+
+def how_to_set_up(state: str = MISSING, detail: str = "") -> str:
+    own = os.environ.get(PYTHON_VARIABLE)  # not this clone's .venv-ui, so auto_fix_ui leaves it alone
+    if wrong_browser(detail):  # and it installs no browser while CHROME_BINARY is set
+        return "Set CHROME_BINARY to a browser that runs, or unset it" + ("" if own else f" and run: {SETUP_COMMAND}")
+    if own:
+        return f"{PYTHON_VARIABLE} is set, so repair that environment by hand (in Docker: pull or rebuild the image)"
+    return f"{'Repair it' if state == BROKEN else 'Set it up once per clone'} with: {SETUP_COMMAND}"
+
+
+def install_setup_ui(repo_root: Path, start_over: bool = False) -> None:
+    """Create or complete ``.venv-ui``: the environment, the pinned package and its browser.
+
+    ``start_over`` is for one that is there and does not work: pip and Playwright each keep what they
+    find installed, also when it is damaged. The old environment comes back when the new one cannot be
+    installed: a check that was only slow counts as broken too, and there may be no network."""
+    venv = Path(repo_root) / ".venv-ui"
+    old = Path(repo_root) / ".venv-ui.old"
+    python = str(venv / "bin" / "python")
+    # Absent, a link to a Python that has been removed, or left half made by a run that was killed.
+    rebuild = start_over or not os.path.exists(python) or not _has_pip(python)
+    keep = rebuild and venv.exists()
+    if keep:  # moved, not copied: an environment holds its own path
+        shutil.rmtree(old, ignore_errors=True)
+        venv.rename(old)
+    try:
+        if rebuild:
+            _run_install([sys.executable, "-m", "venv", "--clear", str(venv)])
+        _run_install([python, "-m", "pip", "install", "--quiet", "-r",
+                      str(Path(repo_root) / "scripts" / "setup_ui" / "requirements.txt")])
+        if not os.environ.get("CHROME_BINARY"):
+            browser = [python, "-m", "playwright", "install", "--only-shell", "chromium"]
+            _run_install(browser)
+            # When its download fails, --force deletes the browser, and every clone uses that browser.
+            if check_setup_ui(repo_root)[0] != READY:
+                _run_install(browser + ["--force"])
+    except BaseException:  # Ctrl-C too
+        if rebuild:
+            shutil.rmtree(venv, ignore_errors=True)
+        if keep:
+            old.rename(venv)
+        raise
+    shutil.rmtree(old, ignore_errors=True)
+
+
+def _has_pip(python: str) -> bool:
+    try:
+        return subprocess.run([python, "-m", "pip", "--version"], capture_output=True, timeout=120).returncode == 0
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+
+
+def _run_install(command: List[str]) -> None:
+    result = subprocess.run(command, capture_output=True, text=True, timeout=900)
+    if result.returncode != 0:
+        text = (result.stderr or result.stdout).strip()
+        raise RuntimeError(f"`{' '.join(command[1:4])}` failed: {text[-500:]}")
+
+
+def run_setup_ui(repo_root: Path, script: Path, org: str, folder: Path, logger) -> None:
+    """Run one setup script; raise ``RuntimeError`` with the reason from its ``result.json``."""
+    cmd = [str(setup_ui_python(repo_root)), str(script), "--org", org, "--outputdir", str(folder)]
+    try:
+        result = subprocess.run(cmd, cwd=str(repo_root), capture_output=True, text=True, timeout=1800)
+        output, code = result.stdout + result.stderr, result.returncode
+    except subprocess.TimeoutExpired as exc:  # what it printed so far is bytes here, also with text=True
+        output, code = b"".join((exc.stdout or b"", exc.stderr or b"")).decode("utf-8", "replace"), None
+    for line in output.splitlines():
+        (logger.info if code == 0 else logger.error)("%s", line)
+    if code == 0:
+        return
+    logger.error("Results folder: %s", folder)
+    reason = "it was stopped after 30 minutes" if code is None else f"exit code {code}"
+    try:
+        reason = json.loads((folder / "result.json").read_text(encoding="utf-8"))["failure"]["reason"]
+    except (OSError, ValueError, KeyError, TypeError):
+        pass  # it stopped before it wrote one
+    # timeline.jsonl is written as the run goes, result.json only at its end.
+    left = next((name for name in ("result.json", "timeline.jsonl") if (folder / name).exists()), None)
+    where = f"See {left} in the results folder named above." if left else "See its output above."
+    message = f"{script.stem} failed: {reason}. {where}"
+    # The build harness repeats a step whose error reads like a network problem, and a repeat would
+    # hide a real failure of the browser step. The script's own reasons do not read like that.
+    if classify_signature(message) == "transient":
+        message = f"{script.stem} failed. {where}"
+    raise RuntimeError(message)

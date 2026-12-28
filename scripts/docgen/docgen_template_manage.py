@@ -13,11 +13,18 @@ Usage:
   python scripts/docgen/docgen_template_manage.py replace RLM_QuoteProposal template.docx --org dev-scratch
   python scripts/docgen/docgen_template_manage.py create RLM_NewTemplate template.docx --org dev-scratch --extract-odt RLMQuoteProposalExtract --transform-odt RLMQuoteProposalTransform --activate
   python scripts/docgen/docgen_template_manage.py update RLM_QuoteProposal --org dev-scratch --extract-odt RLMQuoteProposalExtractV2
+  python scripts/docgen/docgen_template_manage.py update RLM_QuoteProposal --org dev-scratch --context-transformation <DpeName> --reactivate
   python scripts/docgen/docgen_template_manage.py download --template RLM_QuoteProposal --org dev-scratch --output template.docx
   python scripts/docgen/docgen_template_manage.py download --version-id 068XXXXXXXXXXXXAAA --org dev-scratch --output output.pdf
+
+The platform refuses field edits on an active template, so `update` refuses one too, unless --reactivate is given: it
+then deactivates the template, edits it and activates it again. `replace` does the same around its upload. Both activate
+it again also after a failure, a lost connection or Ctrl-C; if that fails too, they say what state the template is in and
+which command puts it back.
 """
 import argparse
 import base64
+import contextlib
 import json
 import os
 import re
@@ -47,7 +54,9 @@ LIBRARY_DEV_NAME = "DocgenDocumentTemplateLibrary"
 TEMPLATE_FIELDS = (
     "Id, Name, VersionNumber, IsActive, Status, Type, UsageType, "
     "ExtractOmniDataTransformName, MapperOmniDataTransformName, "
-    "TokenMappingMethodType, DocumentGenerationMechanism, TokenList"
+    "TokenMappingMethodType, DocumentGenerationMechanism, TokenList, "
+    "ContextDefinitionName, ContextMappingName, ContextFilterName, "
+    "ContextTransformationName, CustomClassName"
 )
 
 
@@ -90,6 +99,57 @@ def _sf_update(sobject, record_id, values_str, org):
     except (json.JSONDecodeError, KeyError):
         print(f"ERROR: {sf_error_or_shape(result)}", file=sys.stderr)
         return False
+
+
+@contextlib.contextmanager
+def _deactivated(template, org):
+    """Inside the block an active template is inactive; however the block ends, it is then activated again."""
+    if not template["IsActive"]:
+        yield
+        return
+
+    def state():
+        rows = _sf_query(f"SELECT IsActive, Status FROM DocumentTemplate WHERE Id = '{soql_escape(template['Id'])}'", org)
+        return rows[0] if rows else None
+
+    down = True  # from the moment the request goes out: an answer that is lost says nothing
+    try:
+        if not _sf_update("DocumentTemplate", template["Id"], "IsActive=false Status=Draft", org):
+            print("ERROR: Deactivation failed, aborting.", file=sys.stderr)
+            down = not (state() or {}).get("IsActive")
+            sys.exit(1)
+        yield
+    finally:
+        if down:
+            up, stopped = False, None
+            for _ in range(2):  # Ctrl-C can hit the reactivation too
+                try:
+                    up = _sf_update("DocumentTemplate", template["Id"], "IsActive=true Status=Active", org)
+                    break
+                except KeyboardInterrupt as exc:
+                    stopped = exc
+            try:
+                now = None if up else state()
+            except KeyboardInterrupt:
+                now = None
+            if not up and not (now and now["IsActive"]):
+                held = f"IsActive={now['IsActive']}, Status={now['Status']}" if now else "its state could not be read"
+                print(f"ERROR: reactivation failed; {template['Name']} ({template['Id']}): {held}. To put it back:\n"
+                      f"  python scripts/docgen/docgen_template_manage.py activate {template['Id']} --org {org}",
+                      file=sys.stderr)
+                sys.exit(1)
+            if stopped:
+                raise stopped
+
+
+def _field(name, value):
+    """``name="value"`` for ``sf data ... --values``, which splits on spaces outside quotes."""
+    text = str(value)
+    quote = "'" if "'" not in text else '"'
+    if quote in text or "\\" in text:
+        print(f"ERROR: {name} cannot hold a backslash or both kinds of quotes: {text}", file=sys.stderr)
+        sys.exit(1)
+    return f"{name}={quote}{text}{quote}"
 
 
 def _get_rest_auth(org):
@@ -200,6 +260,69 @@ def _find_content_doc(template_name, library_id, org, content_doc_id_override=No
     sys.exit(1)
 
 
+def _template_doc_id(template, library_id, org, content_doc_id_override=None):
+    """The file of this template version: the one it is linked to, else the library file with its name.
+
+    Versions of a template share a Name, so a name search alone can return another version's file.
+    """
+    if content_doc_id_override:
+        return content_doc_id_override
+    rows = _sf_query(
+        "SELECT ContentDocumentId FROM DocumentTemplateContentDoc "
+        f"WHERE DocumentTemplateId = '{soql_escape(template['Id'])}'", org)
+    if rows is None:
+        print("ERROR: could not read the template's file link.", file=sys.stderr)
+        sys.exit(1)
+    linked = sorted({r["ContentDocumentId"] for r in rows})
+    if len(linked) > 1:
+        print(f"ERROR: the template is linked to several files: {', '.join(linked)}. "
+              "For upload or replace, name one with --content-doc-id <069...>; "
+              "for download, use --version-id <068...>.", file=sys.stderr)
+        sys.exit(1)
+    return linked[0] if linked else _find_content_doc(template["Name"], library_id, org)
+
+
+def _ensure_content_link(template_id, template_name, doc_id, org):
+    """Make sure the DocumentTemplateContentDoc row linking template to file exists.
+
+    An API-created template is not generatable until this link exists, and it is
+    not created by the ContentVersion upload. Idempotent; reads the row back.
+    Returns True when a link to ``doc_id`` exists afterwards.
+    """
+    rows = _sf_query(
+        "SELECT Id, ContentDocumentId FROM DocumentTemplateContentDoc "
+        f"WHERE DocumentTemplateId = '{soql_escape(template_id)}'", org)
+    if rows is None:
+        return False
+    if any(r["ContentDocumentId"] == doc_id for r in rows):
+        return True
+    if rows:
+        print(f"ERROR: the template is linked to another file ({rows[0]['ContentDocumentId']}), not {doc_id}.",
+              file=sys.stderr)
+        return False
+    result = subprocess.run(
+        ["sf", "data", "create", "record", "--sobject", "DocumentTemplateContentDoc",
+         "--values", f"{_field('Name', template_name)} DocumentTemplateId={template_id} "
+                     f"ContentDocumentId={doc_id}",
+         "--target-org", org, "--json"],
+        capture_output=True, text=True)
+    try:
+        ok = json.loads(result.stdout).get("result", {}).get("success")
+    except json.JSONDecodeError:
+        ok = False
+    if not ok:
+        print(f"ERROR: could not link file to template: {sf_error_or_shape(result)}",
+              file=sys.stderr)
+        return False
+    rows = _sf_query(
+        "SELECT Id FROM DocumentTemplateContentDoc "
+        f"WHERE DocumentTemplateId = '{soql_escape(template_id)}' "
+        f"AND ContentDocumentId = '{soql_escape(doc_id)}'", org)
+    print(f"  Linked file to template (DocumentTemplateContentDoc): "
+          f"{'verified' if rows else 'NOT verified'}")
+    return bool(rows)
+
+
 def _validate_file(file_path):
     """Validate that the file exists and is a valid ZIP (DOCX)."""
     if not os.path.exists(file_path):
@@ -257,6 +380,12 @@ def cmd_status(args):
     print(f"  Usage:             {template.get('UsageType') or 'N/A'}")
     print(f"  Mechanism:         {template.get('DocumentGenerationMechanism') or 'N/A'}")
     print(f"  Mapping Method:    {template.get('TokenMappingMethodType') or 'N/A'}")
+    if template.get("TokenMappingMethodType") == "ContextService":
+        print(f"  Context def:       {template.get('ContextDefinitionName') or 'N/A'}")
+        print(f"  Context mapping:   {template.get('ContextMappingName') or 'N/A'}")
+        print(f"  Context filter:    {template.get('ContextFilterName') or 'N/A'}")
+        print(f"  Transformation:    {template.get('ContextTransformationName') or 'N/A'}")
+        print(f"  Plug-in class:     {template.get('CustomClassName') or 'N/A'}")
     print(f"  Extract ODT:       {template.get('ExtractOmniDataTransformName') or 'N/A'}")
     print(f"  Transform ODT:     {template.get('MapperOmniDataTransformName') or 'N/A'}")
     token_list = template.get("TokenList") or ""
@@ -265,7 +394,7 @@ def cmd_status(args):
 
     library_id = _find_library(args.org)
     try:
-        doc_id = _find_content_doc(template["Name"], library_id, args.org)
+        doc_id = _template_doc_id(template, library_id, args.org)
         cv_records = _sf_query(
             f"SELECT Id, VersionNumber, ContentSize, CreatedDate FROM ContentVersion "
             f"WHERE ContentDocumentId = '{soql_escape(doc_id)}' ORDER BY VersionNumber DESC LIMIT 3",
@@ -278,7 +407,7 @@ def cmd_status(args):
                 size_kb = cv["ContentSize"] // 1024
                 print(f"    v{cv['VersionNumber']}: {cv['Id']} ({size_kb}KB, {cv['CreatedDate']})")
     except SystemExit:
-        print(f"\n  ContentDocument:   NOT FOUND in library")
+        print(f"\n  ContentDocument:   not resolved (see the error above)")
 
 
 def cmd_deactivate(args):
@@ -318,8 +447,12 @@ def cmd_upload(args):
     file_size = _validate_file(args.file)
     template = _resolve_template(args.template_id or args.name, args.org, require_unique=True)
     library_id = _find_library(args.org)
-    doc_id = _find_content_doc(template["Name"], library_id, args.org, args.content_doc_id)
+    doc_id = _template_doc_id(template, library_id, args.org, args.content_doc_id)
 
+    if not _ensure_content_link(template["Id"], template["Name"], doc_id, args.org):
+        print("ERROR: the template's file link is not verified; nothing was uploaded.",
+              file=sys.stderr)
+        sys.exit(1)
     print(f"Uploading to: {template['Name']} (ContentDocument: {doc_id})")
     print(f"  File: {args.file} ({file_size // 1024}KB)")
 
@@ -350,6 +483,13 @@ def cmd_create(args):
     """Create a new DocumentTemplate and upload the .docx to the library."""
     file_size = _validate_file(args.file)
     library_id = _find_library(args.org)
+
+    # Validate before uploading, so a rejected create leaves no orphan file.
+    if args.mapping_method == "ContextService" and not (
+            args.context_definition and args.context_mapping):
+        print("ERROR: --mapping-method ContextService needs --context-definition and "
+              "--context-mapping.", file=sys.stderr)
+        sys.exit(1)
 
     existing = _sf_query(
         f"SELECT Id, Name FROM DocumentTemplate WHERE Name = '{soql_escape(args.name)}'",
@@ -401,6 +541,9 @@ def cmd_create(args):
         dt_body["MapperOmniDataTransformName"] = args.transform_odt
     if args.usage_type:
         dt_body["UsageType"] = args.usage_type
+    for attr, field in CONTEXT_OPTIONS:
+        if getattr(args, attr, None):
+            dt_body[field] = getattr(args, attr)
 
     dt_resp = requests.post(
         f"{instance_url}/services/data/v68.0/sobjects/DocumentTemplate",
@@ -413,6 +556,14 @@ def cmd_create(args):
         sys.exit(1)
     dt_id = dt_resp.json()["id"]
     print(f"  Created DocumentTemplate: {dt_id}")
+    cd_rows = _sf_query(
+        f"SELECT ContentDocumentId FROM ContentVersion WHERE Id = '{soql_escape(cv_id)}'",
+        args.org)
+    if not cd_rows or not _ensure_content_link(dt_id, args.name,
+                                               cd_rows[0]["ContentDocumentId"], args.org):
+        print("ERROR: template created but its file link is not verified; "
+              "do not activate.", file=sys.stderr)
+        sys.exit(1)
 
     if args.activate:
         print(f"  Activating...")
@@ -424,38 +575,60 @@ def cmd_create(args):
         if activate_resp.status_code == 204:
             print(f"  Status: Active")
         else:
-            print(f"  WARNING: Activation failed ({activate_resp.status_code}): "
-                  f"{activate_resp.text}", file=sys.stderr)
+            print(f"ERROR: the template was created as a Draft, but activation failed "
+                  f"({activate_resp.status_code}): {activate_resp.text}", file=sys.stderr)
+            sys.exit(1)
     else:
         print(f"  Status: Draft (use 'activate' to make it live)")
 
 
+# CLI option -> DocumentTemplate field, for the Context Service token mapping.
+CONTEXT_OPTIONS = (
+    ("context_definition", "ContextDefinitionName"),
+    ("context_mapping", "ContextMappingName"),
+    ("context_filter", "ContextFilterName"),
+    ("context_transformation", "ContextTransformationName"),
+    ("custom_class", "CustomClassName"),
+)
+
+
 def cmd_update(args):
-    """Update template metadata fields."""
+    """Update template metadata fields. An active template needs --reactivate."""
     template = _resolve_template(args.template_id or args.name, args.org, require_unique=True)
 
     updates = []
     if args.extract_odt is not None:
-        updates.append(f"ExtractOmniDataTransformName={args.extract_odt}")
+        updates.append(_field("ExtractOmniDataTransformName", args.extract_odt))
     if args.transform_odt is not None:
-        updates.append(f"MapperOmniDataTransformName={args.transform_odt}")
+        updates.append(_field("MapperOmniDataTransformName", args.transform_odt))
     if args.usage_type is not None:
-        updates.append(f"UsageType={args.usage_type}")
+        updates.append(_field("UsageType", args.usage_type))
     if args.mechanism is not None:
-        updates.append(f"DocumentGenerationMechanism={args.mechanism}")
+        updates.append(_field("DocumentGenerationMechanism", args.mechanism))
     if args.mapping_method is not None:
-        updates.append(f"TokenMappingMethodType={args.mapping_method}")
+        updates.append(_field("TokenMappingMethodType", args.mapping_method))
+    for attr, field in CONTEXT_OPTIONS:
+        if getattr(args, attr, None) is not None:
+            updates.append(_field(field, getattr(args, attr)))
 
     if not updates:
         print("ERROR: No fields to update. Use --extract-odt, --transform-odt, "
-              "--usage-type, --mechanism, or --mapping-method.", file=sys.stderr)
+              "--usage-type, --mechanism, --mapping-method, or a --context-*/--custom-class option.",
+              file=sys.stderr)
         sys.exit(1)
 
     values_str = " ".join(updates)
     print(f"Updating: {template['Name']} ({template['Id']})")
     print(f"  Fields: {values_str}")
 
-    success = _sf_update("DocumentTemplate", template["Id"], values_str, args.org)
+    # An active template rejects field edits ("You cannot update fields when the
+    # active field is selected"), so --reactivate wraps the edit.
+    if template["IsActive"] and not args.reactivate:
+        print("ERROR: template is active; pass --reactivate to deactivate, edit and "
+              "reactivate it.", file=sys.stderr)
+        sys.exit(1)
+    with _deactivated(template, args.org):
+        success = _sf_update("DocumentTemplate", template["Id"], values_str, args.org)
     if success:
         print(f"  Done.")
     else:
@@ -467,58 +640,42 @@ def cmd_replace(args):
     file_size = _validate_file(args.file)
     template = _resolve_template(args.template_id or args.name, args.org, require_unique=True)
     library_id = _find_library(args.org)
-    doc_id = _find_content_doc(template["Name"], library_id, args.org, args.content_doc_id)
+    doc_id = _template_doc_id(template, library_id, args.org, args.content_doc_id)
 
+    if not _ensure_content_link(template["Id"], template["Name"], doc_id, args.org):
+        print("ERROR: the template's file link is not verified; nothing was uploaded.",
+              file=sys.stderr)
+        sys.exit(1)
     print(f"Replace lifecycle for: {template['Name']}")
     print(f"  File: {args.file} ({file_size // 1024}KB)")
 
     was_active = template["IsActive"]
-    if was_active:
-        print(f"  Step 1: Deactivating...")
-        success = _sf_update("DocumentTemplate", template["Id"],
-                             "IsActive=false Status=Draft", args.org)
-        if not success:
-            print("ERROR: Deactivation failed, aborting.", file=sys.stderr)
-            sys.exit(1)
-    else:
-        print(f"  Step 1: Already inactive, skipping deactivation")
-
-    print(f"  Step 2: Uploading binary...")
+    print("  Deactivating, uploading, reactivating..." if was_active else "  Already inactive; uploading...")
     instance_url, token = _get_rest_auth(args.org)
     with open(args.file, "rb") as f:
         version_data = base64.b64encode(f.read()).decode("utf-8")
 
-    resp = requests.post(
-        f"{instance_url}/services/data/v68.0/sobjects/ContentVersion",
-        headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json"},
-        json={
-            "ContentDocumentId": doc_id,
-            "Title": template["Name"],
-            "PathOnClient": f"{template['Name']}.docx",
-            "VersionData": version_data,
-        },
-    )
-    if resp.status_code != 201:
-        print(f"ERROR: Upload failed ({resp.status_code}): {resp.text}", file=sys.stderr)
-        if was_active:
-            print("  Attempting to reactivate after failed upload...", file=sys.stderr)
-            _sf_update("DocumentTemplate", template["Id"],
-                       "IsActive=true Status=Active", args.org)
-        sys.exit(1)
-    cv_id = resp.json()["id"]
-    print(f"    ContentVersion: {cv_id}")
-
-    if was_active:
-        print(f"  Step 3: Reactivating...")
-        success = _sf_update("DocumentTemplate", template["Id"],
-                             "IsActive=true Status=Active", args.org)
-        if success:
-            print(f"  Done. Template replaced and reactivated.")
-        else:
-            print(f"  WARNING: Upload succeeded but reactivation failed. "
-                  f"Run 'activate {template['Name']}' manually.", file=sys.stderr)
-    else:
-        print(f"  Done. Template binary replaced (remains inactive).")
+    with _deactivated(template, args.org):
+        try:
+            resp = requests.post(
+                f"{instance_url}/services/data/v68.0/sobjects/ContentVersion",
+                headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json"},
+                json={
+                    "ContentDocumentId": doc_id,
+                    "Title": template["Name"],
+                    "PathOnClient": f"{template['Name']}.docx",
+                    "VersionData": version_data,
+                },
+            )
+        except requests.RequestException as exc:
+            print(f"ERROR: the upload got no answer, so the new file may or may not be stored; "
+                  f"compare it with 'status': {exc}", file=sys.stderr)
+            sys.exit(1)
+        if resp.status_code != 201:
+            print(f"ERROR: Upload failed ({resp.status_code}): {resp.text}", file=sys.stderr)
+            sys.exit(1)
+        print(f"    ContentVersion: {resp.json()['id']}")
+    print(f"  Done. Template binary replaced ({'active again' if was_active else 'remains inactive'}).")
 
 
 def cmd_download(args):
@@ -543,7 +700,7 @@ def cmd_download(args):
     elif args.template:
         template = _resolve_template(args.template, args.org, require_unique=False)
         library_id = _find_library(args.org)
-        doc_id = _find_content_doc(template["Name"], library_id, args.org)
+        doc_id = _template_doc_id(template, library_id, args.org)
         cv_records = _sf_query(
             f"SELECT Id FROM ContentVersion "
             f"WHERE ContentDocumentId = '{soql_escape(doc_id)}' "
@@ -628,6 +785,11 @@ def main():
     cr_p.add_argument("--usage-type", help="Usage type (Revenue_Lifecycle_Management, Invoice, etc.)")
     cr_p.add_argument("--mechanism", help="ServerSide or ClientSide (default: ServerSide)")
     cr_p.add_argument("--mapping-method", help="OmniDataTransform or ContextService")
+    cr_p.add_argument("--context-definition", help="Context Definition DeveloperName (ContextService)")
+    cr_p.add_argument("--context-mapping", help="Context mapping DeveloperName (ContextService)")
+    cr_p.add_argument("--context-filter", help="Context filter name")
+    cr_p.add_argument("--context-transformation", help="Context transformation (DPE) name")
+    cr_p.add_argument("--custom-class", help="Apex transform plug-in class (ind_docgen_api.OpenInterface)")
     cr_p.add_argument("--activate", action="store_true", help="Activate immediately after creation")
 
     # update
@@ -640,7 +802,14 @@ def main():
     upd_p.add_argument("--usage-type", help="Usage type")
     upd_p.add_argument("--mechanism", help="ServerSide or ClientSide")
     upd_p.add_argument("--mapping-method", help="OmniDataTransform or ContextService")
+    upd_p.add_argument("--reactivate", action="store_true",
+                       help="If the template is active: deactivate, apply the edit, reactivate")
 
+    upd_p.add_argument("--context-definition", help="Context Definition DeveloperName (ContextService)")
+    upd_p.add_argument("--context-mapping", help="Context mapping DeveloperName (ContextService)")
+    upd_p.add_argument("--context-filter", help="Context filter name")
+    upd_p.add_argument("--context-transformation", help="Context transformation (DPE) name")
+    upd_p.add_argument("--custom-class", help="Apex transform plug-in class (ind_docgen_api.OpenInterface)")
     # replace
     rep_p = subparsers.add_parser("replace", help="Full lifecycle: deactivate -> upload -> reactivate")
     rep_p.add_argument("name", help="Template name or Id")
@@ -673,7 +842,11 @@ def main():
         "replace": cmd_replace,
         "download": cmd_download,
     }
-    commands[args.command](args)
+    try:
+        commands[args.command](args)
+    except KeyboardInterrupt:
+        print("Interrupted.", file=sys.stderr)
+        sys.exit(130)
 
 
 if __name__ == "__main__":

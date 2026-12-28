@@ -73,7 +73,7 @@ above resolve inside it.
 | Sub-file | Read when |
 |----------|-----------|
 | `references/data-and-deploy-errors.md` | An SFDMU load or a metadata deploy fails (steps 5, 8-9, 11, 30), Claude Code refuses a raw `sf` command, or an operation times out (the default timeouts) |
-| `references/permissions-and-context-errors.md` | A permission set group, field visibility or context definition fails (step 1) |
+| `references/permissions-and-context-errors.md` | A permission set group, field visibility or context definition fails (step 1), or the sales rep lacks access |
 | `references/pricing-and-rating-errors.md` | Decision tables, expression sets, PURs or rate cards fail or look stale (steps 2-3, 17, 33) |
 | `references/usage-and-billing-errors.md` | Rated usage reads zero, journals stay pending, billing or tax records will not delete or activate (steps 12-13) |
 | `references/feature-and-transaction-errors.md` | DocGen, UX assembly, PRM, constraints, DRO, the place and order APIs or asset creation fail (steps 10, 22, 24, 31) |
@@ -94,7 +94,7 @@ Run this first — it checks everything:
 | CumulusCI not found | `pipx install cumulusci --python "$(pyenv prefix)/bin/python3"` |
 | SF CLI < v2 | `npm install -g @salesforce/cli` (NOT `brew install sf`) |
 | SFDMU plugin missing/outdated | Auto-fixed by default (`auto_fix=true`). Manual: `sf plugins install sfdmu` |
-| Node.js not found | **If nvm already has a Node** (`nvm ls`), run only `scripts/bash/update-toolchain.sh`, with the owner's OK: it installs Node and `sf` under it, then sets nvm's default to the exact version; a standalone `nvm install` first can move a floating default to a Node without `sf`. On a first-time setup, `nvm install 26` (the line pinned in `.nvmrc`), then the script. Other npm globals are listed, not moved. Don't run `nvm alias default` by hand |
+| Node.js not found | **If nvm already has a Node** (`nvm ls`), run only `scripts/bash/update-toolchain.sh`, with the owner's OK, and no `nvm install` first. On a first-time setup, `nvm install 26` (the line pinned in `.nvmrc`), then the script. Don't run `nvm alias default` by hand. [Why](references/environment-and-auth-errors.md#nodejs-not-found-why-the-script-and-not-nvm-install) |
 | Robot Framework deps missing | Auto-fixed by default. Manual: `pipx runpip cumulusci install -r robot/requirements.txt` |
 | Chrome/ChromeDriver missing | Install Chrome; `pip install webdriver-manager` |
 | Chrome/ChromeDriver versions mismatch, a browser override with no `CHROMEDRIVER_PATH`, an override path that does not run, or a Robot step dies with "Unable to receive message from renderer" or `StaleElementReferenceException` | See [Chrome and ChromeDriver](references/environment-and-auth-errors.md#chrome-and-chromedriver) |

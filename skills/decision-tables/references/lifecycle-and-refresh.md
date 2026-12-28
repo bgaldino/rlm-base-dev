@@ -205,8 +205,8 @@ Measured on a fresh 264 build, 40 tables:
   nothing; the subflow still finished because the bulk flow's fault path counts the error instead
   of raising it [Repo: unpackaged/post_build_support/flows/RLM_Refresh_Decision_Tables_Bulk.flow-meta.xml]. [Open: run the reset itself as a
   non-admin and read its screen and the table stamps; unchanged stamps with no screen error mean a silent no-op]
-  Activating a contract or an order as that sales rep refreshed every table its activation flow
-  names [Measured: 2026-11-18, 264, scratch] (order, and contract on 2026-11-19; one org; SKILL.md rule 1).
+  Activating a contract or an order as that sales rep (for the order, with a test permission set that gave
+  Activate Orders, which the build does not) refreshed every table its activation flow names [Measured: 2026-11-18, 264, scratch] (order, and contract on 2026-11-19; one org; SKILL.md rule 1).
 - **9** more are covered only by Sync Pricing Data (Setup → Salesforce Pricing Setup). It
   refreshes all 11 DefaultPricing and 2 PricingDiscovery tables, so some of its 13 overlap the 17.
 - **14** are refreshed by nothing after the build:

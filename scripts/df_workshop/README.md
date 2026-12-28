@@ -156,7 +156,7 @@ natural key (SKU, Account/Opp/Pricebook name) so the spec is portable into any
 clone.
 
 ```
-python scripts/df_workshop/extract_workshop_quotes.py --org df26-ws
+python scripts/df_workshop/extract_workshop_quotes.py --org <working-org>
   # --quotes "A,B,C"         override quote names
   # --seed-opps "X,Y"        Opportunity names to capture even if no quote refs them
   # --seed-accounts "Z"      Account names to capture even if no opp refs them

@@ -248,6 +248,12 @@ The typical order when standing up context configuration on an org:
   (runs on active, never touches siblings), on a root or a child node. A
   node-mappings PATCH with one new row also bound a **root**-node attribute, with
   `mappedContextNodeId` left out [Measured: 2026-12-24, 264, scratch].
+- **Deactivation takes the linked DPE definitions down with it.** Definitions linked for document transformations
+  (`contextDefinitionTfrms`) become inactive, and activating the context again does not bring them back: deploy each one
+  again. Deleting the context deletes them [Measured: 2026-12-27, 264, scratch]. `delete_context.py`, `mutate_context.py
+  --deactivate-first`, `apply_context_plan.py --deactivate-before` and the CCI task name them first, in a preview too,
+  and stop when the org does not list them. See
+  [context-service-transforms.md](../../data-processing-engine/references/context-service-transforms.md#links).
 - **Deactivation is blocked while an active consumer references the definition**
   — ExpressionSet, ContextRules, PricingActionParameters, or a decision table.
   The deactivate PATCH fails with **`RECORD_UPDATE_FAILED`**; a definition with

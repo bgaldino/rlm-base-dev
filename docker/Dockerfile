@@ -45,14 +45,14 @@ ENV LANG=C.UTF-8 \
 
 # ---------------------------------------------------------------------------
 # OS packages: git, a headless browser + driver for the Robot UI steps in
-# prepare_rlm_org (prepare_docgen, prepare_ux, ...), and small utilities the
+# prepare_rlm_org (prepare_constraints, prepare_ux, ...), and small utilities the
 # wrapper CLI relies on (jq, tini for PID 1 signal handling).
 # ---------------------------------------------------------------------------
 RUN set -eux; \
     apt-get update; \
     apt-get install -y --no-install-recommends \
         ca-certificates curl gnupg git jq less nano tini procps socat \
-        chromium chromium-driver fonts-liberation libnss3 libxss1 libasound2; \
+        chromium chromium-driver fonts-liberation libnss3 libxss1 libasound2 libatomic1; \
     rm -rf /var/lib/apt/lists/*
 
 # ---------------------------------------------------------------------------
@@ -87,6 +87,31 @@ RUN set -eux; \
     pipx inject cumulusci --force -r /tmp/robot-requirements.txt; \
     rm -f /tmp/robot-requirements.txt; \
     cci version
+
+# ---------------------------------------------------------------------------
+# Playwright for the browser setup scripts (scripts/setup_ui), in an environment
+# of its own. RLM_SETUP_UI_PYTHON points the CCI tasks at it: a mounted repo can
+# bring the host's .venv-ui, which does not run in this container. Playwright
+# supports only the browser build it downloads, not Debian's Chromium above; it
+# needs libatomic1, which the slim base image lacks. The last step starts the
+# browser, so an image that cannot run it does not build. A platform built under
+# emulation (docker-publish.yml builds arm64 that way) skips the start: a browser
+# is unreliable there. docker/test/smoke.sh checks it on real hardware.
+# ---------------------------------------------------------------------------
+ENV RLM_SETUP_UI_PYTHON=/opt/setup-ui/venv/bin/python \
+    PLAYWRIGHT_BROWSERS_PATH=/opt/setup-ui/browsers
+ARG BUILDPLATFORM
+ARG TARGETPLATFORM
+COPY scripts/setup_ui/ /tmp/repo/scripts/setup_ui/
+COPY scripts/session_url.py scripts/sf_errors.py /tmp/repo/scripts/
+RUN set -eux; \
+    python -m venv /opt/setup-ui/venv; \
+    "$RLM_SETUP_UI_PYTHON" -m pip install -r /tmp/repo/scripts/setup_ui/requirements.txt; \
+    "$RLM_SETUP_UI_PYTHON" -m playwright install --only-shell chromium; \
+    if [ "${BUILDPLATFORM:-}" = "${TARGETPLATFORM:-}" ]; then \
+        "$RLM_SETUP_UI_PYTHON" /tmp/repo/scripts/setup_ui/enable_document_builder.py --check; \
+    fi; \
+    rm -rf /tmp/repo
 
 # ---------------------------------------------------------------------------
 # Non-root runtime user. SFDMU is installed as this user so the plugin (which

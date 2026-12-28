@@ -790,6 +790,7 @@ foundations:
         - pricing-procedures
         - pricing-setup
         - product-catalog-modeling
+        - troubleshooting
         - usage-consumption
       tooling:
         # Read-only inspectors using sf CLI transport.
@@ -922,6 +923,8 @@ foundations:
         - skills/build-harness/references/run-artifacts-and-flakes.md
         - skills/build-harness/references/snapshot-orgs.md
         - skills/build-harness/references/tui-org-creation.md
+      related_skills:
+        - robot-testing
       provenance: hand-authored from scripts/build_harness
       tooling:
         - scripts/build_harness
@@ -973,7 +976,9 @@ foundations:
         - skills/context-service/references/authoring-and-lifecycle.md
         - skills/context-service/references/runtime-and-persistence.md
         - skills/context-service/references/scripts-and-tasks.md
+        - skills/context-service/references/context-filters.md
       related_skills:
+        - data-processing-engine
         - expression-sets
         - pricing-wiring
         - rlm-business-apis
@@ -1063,6 +1068,7 @@ foundations:
         - skills/robot-testing/references/patterns.md
         - skills/robot-testing/references/setup-ui-shadow-dom.md
         - skills/robot-testing/references/session-urls.md
+        - skills/robot-testing/references/setup-ui-playwright.md
 
     - id: troubleshooting
       path: skills/troubleshooting/SKILL.md
@@ -1080,6 +1086,7 @@ foundations:
         - skills/troubleshooting/references/environment-and-auth-errors.md
       related_skills:
         - asset-lifecycle-changes
+        - data-processing-engine
         - decision-tables
         - dro-plans
         - expression-sets
@@ -1200,7 +1207,7 @@ foundations:
       path: skills/mcp-integration/SKILL.md
       min_door: "knowledge"
       full_doors: "build"
-      purpose: "The MCP surface on a built org — hosted + custom servers, the ECA, the clone invocable, the proxy, and the GA Salesforce MCP Server (platform/headless, 264.15+) with Headless Toolkit provisioning and registered agents. Foundations owns the whole surface: the org side (post_mcp + optional post_mcp_custom bundles, configure_mcp_servers, prepare_mcp flow) and the client tooling in scripts/mcp/. Carries why server activation (McpServerAccess) is Tooling-only, and the rebuild-drift check"
+      purpose: "The MCP surface on a built org — hosted + custom servers, the ECA, the clone invocable, the proxy, and the GA Salesforce MCP Server (platform/headless, 264.15+) with Headless Toolkit provisioning and registered agents. Foundations owns the whole surface: the org side (post_mcp + optional post_mcp_custom bundles, configure_mcp_servers, prepare_mcp flow) and the client tooling in its scripts/ folder. Carries why server activation (McpServerAccess) is Tooling-only, and the rebuild-drift check"
       consumed_by_pmos: []
       sub_skills:
         - skills/mcp-integration/references/tool-design.md
@@ -1208,14 +1215,15 @@ foundations:
         - skills/mcp-integration/references/mcp-door.md
         - skills/mcp-integration/references/build-surface.md
         - skills/mcp-integration/references/verification-status.md
+        - skills/mcp-integration/references/client-tooling.md
       related_skills:
         - product-catalog-modeling
       tooling:
         - tasks/rlm_mcp.py
-        - scripts/mcp/mcp_org.py
-        - scripts/mcp/mcp_auth.py
-        - scripts/mcp/mcp_multiplex_proxy.py
-        - scripts/mcp/write_connector_config.py
+        - skills/mcp-integration/scripts/mcp_org.py
+        - skills/mcp-integration/scripts/mcp_auth.py
+        - skills/mcp-integration/scripts/mcp_multiplex_proxy.py
+        - skills/mcp-integration/scripts/write_connector_config.py
 
     - id: pde-org-build
       path: skills/pde-org-build/SKILL.md
@@ -1258,6 +1266,7 @@ foundations:
         - skills/document-generation/references/large-files-and-limits.md
         - skills/document-generation/references/org-needs.md
       related_skills:
+        - data-processing-engine
         - salesforce-contracts
       tooling:
         - scripts/docgen/docgen_template_extract_tokens.py
@@ -1402,6 +1411,24 @@ foundations:
         - quote-negotiation-rounds
         - sfdmu-data-plans
         - transaction-line-editor
+
+    - id: data-processing-engine
+      path: skills/data-processing-engine/SKILL.md
+      min_door: "knowledge"
+      full_doors: "workstation"
+      org_needs: "dpe-license"
+      purpose: 'Data Processing Engine (DPE) definitions: read, author, deploy, activate, run and monitor BatchCalcJobDefinition, and the Context Service transform that computes DocGen totals. Use when a definition must aggregate, join or write back data, a DPE run fails, or a DocGen template needs ContextTransformationName; use context-service for the context itself and document-generation for the .docx.'
+      consumed_by_pmos: []
+      sub_skills:
+        - skills/data-processing-engine/examples/README.md
+        - skills/data-processing-engine/references/context-service-transforms.md
+        - skills/data-processing-engine/references/execution-platforms.md
+        - skills/data-processing-engine/references/node-reference.md
+        - skills/data-processing-engine/references/org-needs.md
+      related_skills:
+        - context-service
+        - document-generation
+        - sfdmu-data-plans
 
   # Files that condense another: each path restates rules whose canonical source is
   # canonical (here the SFDMU v5 rules; AGENTS.md through its SFDMU section). Hand-kept.

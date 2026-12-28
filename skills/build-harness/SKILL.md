@@ -44,7 +44,7 @@ Do **not** use this skill when:
 1. Use stable harness commands from repo root: `python scripts/build_harness/harness.py run|resume|report|profiles`. Run builds from the main checkout or a regular `git clone`, never a git worktree (see **Where to run a build**).
 2. Prefer scenario-based runs from `scripts/build_harness/scenarios.json`.
 3. For resume, keep scenario id and flags consistent with checkpoint.
-4. Use JSON mode (`--format json`) when another agent or script needs structured output.
+4. Add `--format json` to `run`, `resume` or `report` when another agent or script needs structured output.
 5. Run focused harness tests after implementation changes: `.harness/tui-venv/bin/python -m pytest tests/build_harness/`.
 6. For end-user org creation (TUI), default to shape `ent`, days `30`, alias auto-generated. Harness CLI scenarios take `days` from the scenario instead (`1`; `30` for the PDE profiles); see **Keep an org for a multi-day build**.
 7. **Before creating the org, ask the user to confirm or override all three defaults** (shape, days, alias).
@@ -57,6 +57,7 @@ Do **not** use this skill when:
 - **DO NOT** attempt resume when scenario flags changed from checkpoint; re-run instead.
 - **DO NOT** bypass the TUI/CLI materialized `cci_project` path when validating runtime flag overrides.
 - **DO NOT** edit generated per-scenario `.harness/**/cci_project/cumulusci.yml` as source of truth; edit repo-root `cumulusci.yml` or scenario config instead.
+- **DO NOT** set `options`, `ignore_failure` or `ui_options` on a step of `prepare_rlm_org` or `prepare_snapshot_org`: the harness and the TUI refuse it. Set them inside a wrapper flow, and `ignore_failure` only on its task steps: CumulusCI ignores it on a flow step.
 - **DO NOT** start a harness or TUI build from a git worktree. CCI resolves past it to the enclosing checkout, or finds no project at all (see **Where to run a build**).
 - **DO NOT** stop a run with `kill -9`; the running step then goes on alone, and goes on writing to the org (see **Stopping a run**).
 
@@ -146,10 +147,6 @@ python scripts/build_harness/harness.py report --run-id <run_id>
 
 `harness.py prune --prune-older-than 7d`; `run` and `report` take the same option ([commands](references/run-artifacts-and-flakes.md#prune-old-run-artifacts-opt-in)).
 
-### JSON mode for agent automation
-
-Add `--format json` to `run`, `resume` or `report`.
-
 ### Run harness tests
 
 Quick Rule 5 has the command. If the TUI venv is missing, [create it first](references/implementation-notes.md#create-the-tui-venv).
@@ -173,8 +170,8 @@ class behind it (`transient`, `deterministic`, `unknown`) is heuristic: [what ea
 
 ### Resumable UI flakes on fresh orgs
 
-Two Robot-backed steps have failed on a new `ent-sb0` org, then passed on `resume` unchanged:
-`enable_document_builder_toggle` and `configure_product_discovery_settings`. **When a Robot-backed step fails, first
+Two Robot-backed steps failed on a new `ent-sb0` org and passed on `resume` unchanged:
+`enable_document_builder_toggle` (Robot) and `configure_product_discovery_settings`. **When a Robot-backed step fails, first
 compare its symptom with [the known cases](references/run-artifacts-and-flakes.md#resumable-ui-flakes-on-fresh-orgs).**
 For those, resume once (restore the discover-products flow first if the error says it is lost or unknown).
 A second failure is real: open its Robot log.
@@ -200,7 +197,6 @@ the wrapper does not start and you need the manual launch.
 - Scratch org deletion is destructive; confirm intent before manual delete actions.
 - Harness CLI default: orgs of successful runs are deleted automatically, orgs of failed runs are kept for resume.
 - TUI: see Quick Rule 8.
-- `--keep-orgs` keeps a successful org, but it still expires after its `days`.
 
 ### Stopping a run
 
