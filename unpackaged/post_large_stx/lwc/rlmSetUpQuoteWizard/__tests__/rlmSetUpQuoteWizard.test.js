@@ -743,3 +743,24 @@ describe("reopening the builder resumes the saved run once the record id is ther
     getItem.mockRestore();
   });
 });
+
+describe("Close stays clickable during a run", () => {
+  // Jest has no layout engine, so this pins the rule that puts Close above the spinner.
+  const fs = require("fs");
+  const path = require("path");
+  const css = fs.readFileSync(
+    path.join(__dirname, "..", "rlmSetUpQuoteWizard.css"),
+    "utf8",
+  );
+  const html = fs.readFileSync(
+    path.join(__dirname, "..", "rlmSetUpQuoteWizard.html"),
+    "utf8",
+  );
+
+  test("the header Close button is positioned above the spinner's z-index", () => {
+    expect(html).toMatch(/alternative-text="Close"[^>]*class="close-btn"/);
+    const rule = css.match(/\.close-btn\s*\{([^}]*)\}/)[1];
+    expect(rule).toMatch(/position:\s*relative/);
+    expect(Number(rule.match(/z-index:\s*(\d+)/)[1])).toBeGreaterThan(9051);
+  });
+});

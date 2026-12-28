@@ -171,6 +171,9 @@
 
 .close-btn {
   margin-left: 0.5rem;
+  /* Above the loading spinner's overlay (z-index 9051), so a mouse can still close a run. */
+  position: relative;
+  z-index: 9100;
 }
 
 .step-indicator-wrap {
@@ -871,7 +874,7 @@
 
 .export-milestone-marker {
   position: relative;
-  z-index: 1;
+  z-index: 9100;
   display: inline-flex;
   align-items: center;
   justify-content: center;
