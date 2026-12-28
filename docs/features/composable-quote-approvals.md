@@ -189,11 +189,12 @@ whose entity (`RelatedEntityType`) is the object the approval runs on
 [Help: ind.approvals_email_notification_behavior]. The
 `qb-approvals` data plan (`insert_qb_approvals_data`, with `qb` or `mfg` on) then
 loads the `ApprovalAlertContentDef` records and links each to the template its
-`EmailTemplate.Name` column names. Because that link goes by name, the task stops when the org has two
-templates of the same name. The org must also be able to send, and no build step sees to that:
+`EmailTemplate.Name` column names. Because that link goes by name,
+`create_approval_email_templates` stops when the org has two templates of the same name. The org must also be able to send, and no build step sees to that:
 
 - The Advanced Approval settings Send Approval Work Item Assignment Emails and Send Approval Submission
-  Status Email Notifications must be on [Help: ind.approvals_email_notification_behavior].
+  Status Email Notifications must be on [Help: ind.approvals_email_notification_behavior]. Fresh 264 scratch orgs
+  had both on (`skills/advanced-approvals/references/limitations.md`).
 - The Automated Process user needs a valid email address: Flow Builder warns that step emails can't be sent
   without one (`skills/advanced-approvals/references/approval-operations.md`, Automated Process email).
 
