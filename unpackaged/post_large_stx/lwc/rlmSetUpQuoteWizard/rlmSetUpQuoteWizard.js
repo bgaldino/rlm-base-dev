@@ -96,6 +96,8 @@ const RUN_CONTINUES_MESSAGE =
   "The builder was closed. The run continues in the background; open the builder on this record to follow it.";
 const EXPORT_POLL_INTERVAL_MS = 3000;
 const EXPORT_MAX_AUTO_POLLS = 200;
+// Background work queued this long before a run's first status read still counts as the run's.
+const RUN_WINDOW_MARGIN_MS = 10000;
 
 export default class RlmSetUpQuoteWizard extends NavigationMixin(
   LightningElement,
@@ -103,6 +105,7 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
   _recordId;
   _connected = false;
   _resumeStarted = false;
+  _runWindowStartMs = null;
 
   // A screen action gets its recordId after connectedCallback, and the saved run is keyed by
   // it, so the saved run is looked for when both are there, once.
@@ -5031,11 +5034,23 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
     return typeof res === "string" ? JSON.parse(res) : res;
   }
 
+  /**
+   * Failed background work counts only when it is newer than the present run, so a quote whose
+   * earlier run failed can be run again. A submit opens the window (-1); the first read in it
+   * sets its start from the server's clock, with a margin for jobs queued just before. Reads
+   * outside a run send no window and never refuse.
+   */
   async readSetUpQuoteStatus(quoteId) {
-    const raw = await getSetUpQuoteStatus({ quoteId });
+    const raw = await getSetUpQuoteStatus({
+      quoteId,
+      sinceMs: this._runWindowStartMs ?? null,
+    });
     const status = typeof raw === "string" ? JSON.parse(raw) : raw;
     if (!status || status.success !== true) {
       throw new Error(status?.errorMessage || "Unable to read quote status.");
+    }
+    if (this._runWindowStartMs === -1 && status.serverNowMs) {
+      this._runWindowStartMs = Number(status.serverNowMs) - RUN_WINDOW_MARGIN_MS;
     }
     if (
       (status.failedAsyncCount || 0) > 0 ||
@@ -5816,6 +5831,15 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
   }
 
   async handleSubmit() {
+    this._runWindowStartMs = -1;
+    try {
+      await this.submitRun();
+    } finally {
+      this._runWindowStartMs = null;
+    }
+  }
+
+  async submitRun() {
     this.loading = true;
     this.setupProgressMessage = "Running Set Up Quote";
     this.result = null;

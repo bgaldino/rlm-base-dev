@@ -222,9 +222,13 @@ public with sharing class RLM_SetUpQuoteInvocable {
     /**
      * Lightweight polling endpoint for the LWC Large Deal two-step path.
      * Large Deal PST hydration can report success before groups/lines are query-visible.
+     * Failed background jobs and error-log rows are counted only when they are newer than
+     * sinceMs (epoch milliseconds, the present run's start on the server clock). With no
+     * sinceMs the two counts are 0: an earlier failed run must not refuse a later one. The
+     * server's own clock comes back as serverNowMs for the caller to build that start from.
      */
     @AuraEnabled(cacheable=false)
-    public static String getSetUpQuoteStatus(String quoteId) {
+    public static String getSetUpQuoteStatus(String quoteId, Long sinceMs) {
         if (String.isBlank(quoteId)) {
             return JSON.serialize(new Map<String, Object>{
                 'success' => false,
@@ -242,7 +246,12 @@ public with sharing class RLM_SetUpQuoteInvocable {
             ];
             Integer groupCount = [SELECT COUNT() FROM QuoteLineGroup WHERE QuoteId = :qId WITH USER_MODE];
             Integer qliCount = [SELECT COUNT() FROM QuoteLineItem WHERE QuoteId = :qId WITH USER_MODE];
-            Integer errorCount = [SELECT COUNT() FROM RevenueTransactionErrorLog WHERE PrimaryRecordId = :qId WITH USER_MODE];
+            Datetime since = (sinceMs == null || sinceMs < 0) ? null : Datetime.newInstance(sinceMs);
+            Integer errorCount = since == null ? 0 : [
+                SELECT COUNT() FROM RevenueTransactionErrorLog
+                WHERE PrimaryRecordId = :qId AND CreatedDate >= :since
+                WITH USER_MODE
+            ];
             // Scope pending async strictly to this quote. PST trackers carry the quote
             // in ReferenceEntityId (the failedAsyncCount query below relies on the same),
             // so a broader CreatedById/JobType clause only risks counting unrelated PST
@@ -256,11 +265,12 @@ public with sharing class RLM_SetUpQuoteInvocable {
                 AND Status NOT IN ('Completed', 'CompletedWithFailures', 'Failed', 'Failure', 'Canceled', 'Cancelled')
                 WITH USER_MODE
             ];
-            Integer failedAsyncCount = [
+            Integer failedAsyncCount = since == null ? 0 : [
                 SELECT COUNT()
                 FROM AsyncOperationTracker
                 WHERE ReferenceEntityId = :qId
                 AND Status IN ('CompletedWithFailures', 'Failed', 'Failure', 'Canceled', 'Cancelled')
+                AND LastModifiedDate >= :since
                 WITH USER_MODE
             ];
             return JSON.serialize(new Map<String, Object>{
@@ -274,7 +284,8 @@ public with sharing class RLM_SetUpQuoteInvocable {
                 'qliCount' => qliCount,
                 'revenueErrorCount' => errorCount,
                 'pendingAsyncCount' => pendingAsyncCount,
-                'failedAsyncCount' => failedAsyncCount
+                'failedAsyncCount' => failedAsyncCount,
+                'serverNowMs' => Datetime.now().getTime()
             });
         } catch (Exception e) {
             String msg = e.getMessage();

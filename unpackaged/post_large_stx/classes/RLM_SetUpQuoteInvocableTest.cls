@@ -304,7 +304,7 @@ private class RLM_SetUpQuoteInvocableTest {
     @IsTest
     static void testGetSetUpQuoteStatus_BlankReturnsFailure() {
         Map<String, Object> blank = (Map<String, Object>) JSON.deserializeUntyped(
-            RLM_SetUpQuoteInvocable.getSetUpQuoteStatus(null));
+            RLM_SetUpQuoteInvocable.getSetUpQuoteStatus(null, null));
         System.assertEquals(false, blank.get('success'), 'Blank quoteId returns success=false');
     }
 
@@ -314,12 +314,37 @@ private class RLM_SetUpQuoteInvocableTest {
 
         Test.startTest();
         Map<String, Object> out = (Map<String, Object>) JSON.deserializeUntyped(
-            RLM_SetUpQuoteInvocable.getSetUpQuoteStatus(q.Id));
+            RLM_SetUpQuoteInvocable.getSetUpQuoteStatus(q.Id, null));
         Test.stopTest();
 
         System.assertEquals(true, out.get('success'), 'Valid quoteId returns success=true');
         System.assertEquals(0, Integer.valueOf(String.valueOf(out.get('qliCount'))), 'Fresh quote has 0 QLIs');
         System.assertEquals(0, Integer.valueOf(String.valueOf(out.get('groupCount'))), 'Fresh quote has 0 groups');
+    }
+
+    @IsTest
+    static void testGetSetUpQuoteStatus_OnlyAFailureOfThePresentRunIsCounted() {
+        Quote q = insertTestQuote('Status Failure');
+        insert new RevenueTransactionErrorLog(PrimaryRecordId = q.Id, ErrorCode = 'EARLIER', ErrorMessage = 'an earlier run failed');
+        Long nowMs = Datetime.now().getTime();
+
+        // A later run starts after that failure: it is not refused by it.
+        Map<String, Object> later = (Map<String, Object>) JSON.deserializeUntyped(
+            RLM_SetUpQuoteInvocable.getSetUpQuoteStatus(q.Id, nowMs + 60000));
+        System.assertEquals(true, later.get('success'));
+        System.assertEquals(0, Integer.valueOf(String.valueOf(later.get('revenueErrorCount'))), 'a failure before the run began is not counted');
+        System.assertEquals(0, Integer.valueOf(String.valueOf(later.get('failedAsyncCount'))));
+
+        // No run window: counted as none, so a read outside a run cannot refuse.
+        Map<String, Object> none = (Map<String, Object>) JSON.deserializeUntyped(
+            RLM_SetUpQuoteInvocable.getSetUpQuoteStatus(q.Id, null));
+        System.assertEquals(0, Integer.valueOf(String.valueOf(none.get('revenueErrorCount'))));
+        System.assertNotEquals(null, none.get('serverNowMs'), 'the server clock comes back for the caller');
+
+        // A run that began before the failure sees it.
+        Map<String, Object> present = (Map<String, Object>) JSON.deserializeUntyped(
+            RLM_SetUpQuoteInvocable.getSetUpQuoteStatus(q.Id, nowMs - 60000));
+        System.assertEquals(1, Integer.valueOf(String.valueOf(present.get('revenueErrorCount'))), 'a failure of the present run is reported');
     }
 
     @IsTest
@@ -1786,14 +1811,14 @@ private class RLM_SetUpQuoteInvocableTest {
 
     @IsTest
     static void testGetSetUpQuoteStatus_ReportsUnreadableQuotes() {
-        Map<String, Object> bad = (Map<String, Object>) JSON.deserializeUntyped(RLM_SetUpQuoteInvocable.getSetUpQuoteStatus('not-an-id'));
+        Map<String, Object> bad = (Map<String, Object>) JSON.deserializeUntyped(RLM_SetUpQuoteInvocable.getSetUpQuoteStatus('not-an-id', null));
         System.assertEquals(false, bad.get('success'), 'a malformed id is a failure, not an exception');
         System.assertNotEquals(null, bad.get('errorMessage'), 'the failure is explained');
 
         Quote gone = insertTestQuote('Status Gone');
         Id goneId = gone.Id;
         delete gone;
-        Map<String, Object> missing = (Map<String, Object>) JSON.deserializeUntyped(RLM_SetUpQuoteInvocable.getSetUpQuoteStatus(String.valueOf(goneId)));
+        Map<String, Object> missing = (Map<String, Object>) JSON.deserializeUntyped(RLM_SetUpQuoteInvocable.getSetUpQuoteStatus(String.valueOf(goneId), null));
         System.assertEquals(false, missing.get('success'), 'a quote that cannot be read is a failure');
     }
 

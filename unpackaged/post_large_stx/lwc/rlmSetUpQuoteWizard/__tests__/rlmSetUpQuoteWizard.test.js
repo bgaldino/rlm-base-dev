@@ -764,3 +764,53 @@ describe("Close stays clickable during a run", () => {
     expect(Number(rule.match(/z-index:\s*(\d+)/)[1])).toBeGreaterThan(9051);
   });
 });
+
+describe("an earlier failed run does not refuse a later one", () => {
+  const status = (extra = {}) => ({
+    success: true,
+    qliCount: 4000,
+    groupCount: 1,
+    failedAsyncCount: 0,
+    revenueErrorCount: 0,
+    serverNowMs: 1000000,
+    ...extra,
+  });
+
+  test("a read outside a run asks for no failure window", async () => {
+    getSetUpQuoteStatus.mockResolvedValue(status());
+    const wiz = makeWizard({ _runWindowStartMs: null });
+    await wiz.readSetUpQuoteStatus(QUOTE_ID);
+    expect(getSetUpQuoteStatus).toHaveBeenCalledWith({
+      quoteId: QUOTE_ID,
+      sinceMs: null,
+    });
+  });
+
+  test("a run's first read opens its window from the server clock", async () => {
+    getSetUpQuoteStatus.mockResolvedValue(status());
+    const wiz = makeWizard({ _runWindowStartMs: -1 });
+    await wiz.readSetUpQuoteStatus(QUOTE_ID);
+    expect(getSetUpQuoteStatus.mock.calls[0][0].sinceMs).toBe(-1);
+    await wiz.readSetUpQuoteStatus(QUOTE_ID);
+    expect(getSetUpQuoteStatus.mock.calls[1][0].sinceMs).toBe(990000);
+  });
+
+  test("a failure counted for the present run still stops it", async () => {
+    getSetUpQuoteStatus.mockResolvedValue(status({ failedAsyncCount: 1 }));
+    const wiz = makeWizard({ _runWindowStartMs: 990000 });
+    await expect(wiz.readSetUpQuoteStatus(QUOTE_ID)).rejects.toThrow(
+      /processing failed/,
+    );
+  });
+
+  test("a submit opens the window and closes it when the run ends", async () => {
+    const wiz = makeWizard();
+    const seen = [];
+    wiz.submitRun = jest.fn(async () => {
+      seen.push(wiz._runWindowStartMs);
+    });
+    await wiz.handleSubmit();
+    expect(seen).toEqual([-1]);
+    expect(wiz._runWindowStartMs).toBeNull();
+  });
+});
