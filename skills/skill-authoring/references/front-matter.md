@@ -176,13 +176,36 @@ has decided.
   spot check for the whole skill, not one per variant.
 
 Revenue Cloud itself is never declared. Every skill in this library is for a Revenue Cloud
-org, and a need every skill shares tells a reader nothing. A feature that the org definitions
-under `orgs/` switch on with a scratch feature of its own (`BillingAdvanced`,
-`UsageManagement`, `ContractsAI`, `DocGen`, `GlobalPromotionsMgmtBasic`,
-`SalesforceHostedMCP`) is apart from it. Pricing has no such feature here and is treated as
-part of Revenue Cloud; for anything else, measure whether a Revenue Cloud org can lack it.
-[Open: what the base feature `CoreCpq` brings on its own is not measured, nor whether Dynamic
-Revenue Orchestrator comes with it or with `ActionableEventOrchestration`]
+org, and a need every skill shares tells a reader nothing. What is apart from it is measured
+on a scratch org made with the base feature `CoreCpq` alone. That org lacks the Billing
+Advanced, Usage Management, Contracts AI and Global Promotions Management licenses, for which
+the org definitions under `orgs/` name a scratch feature each (`BillingAdvanced`,
+`UsageManagement`, `ContractsAI`, `GlobalPromotionsMgmtBasic`), and the Collections and
+Recovery license, so each of those is apart
+[Measured: 2026-12-27, 264, Developer scratch org with the base feature alone]. Pricing has
+no scratch feature of its own under `orgs/` and is treated as part of Revenue Cloud; that is
+a decision, not something the read shows.
+
+A scratch org cannot show the reverse. That same org holds 64 permission set licenses, among
+them the Billing, document generation designer, contract management and Data Processing
+Engine licenses and both rating licenses
+[Measured: 2026-12-27, 264, Developer scratch org with the base feature alone]. So a license
+present on a scratch org does not show that its feature is part of Revenue Cloud; one that is
+absent is certainly apart. For a feature not named here, read such an org before you declare.
+A license the skill is about stays a need by the first kind even when every scratch org holds
+it: that is a fact about scratch orgs, not about every Revenue Cloud org. Its unmet side
+cannot be measured on a scratch org. Record `measured` from an org that holds it; this
+paragraph says the rest for all such licenses, so a pull request need not.
+[Open: on that org the objects `FulfillmentStepDefinition`, `UsageSummary`, `RateCard` and
+`BillingSchedule` are absent too. Its definition asked for the orchestration setting, which
+could not be read back, and for no usage or billing setting, and a setting left off can hide
+an object. So this does not show which feature brings Dynamic Revenue Orchestrator (whether
+`ActionableEventOrchestration` does is not measured), usage, rating or billing schedules.
+`ApprovalSubmission` is present, which does not show whether a Revenue Cloud org can lack
+Advanced Approvals. Which other licenses count as Revenue Cloud itself is not decided. The document generation
+license, `DocumentTemplate` and, through the Tooling API, `McpServerDefinition` are present
+without the scratch features `DocGen` and `SalesforceHostedMCP`, so what those two add is not
+measured]
 [Open: `txn-data-harness` (Usage Management) and `document-generation` (document generation)
 declared their needs before the first kind was decided, and neither declares that feature]
 
@@ -198,11 +221,14 @@ repository provides when no org you can reach holds it yet; say why in the pull 
 | `promotions` | `"promotions-license"` | A license one query shows; its runbook checks the same license before the flow. The rule library is not a need: the skill's own on-demand flow creates it (rule 2) |
 | `document-generation` | `"docgen-bundle"` | Its read-back queries one permission set, which stands in for the optional bundle; the bundle's templates are not listed one by one. It is for template and data mapper work on an org already built: the flow that deploys the bundle is what provides it |
 | `billing-operations`, `billing-payments`, `billing-setup` | `"billing-license"` | A feature the skill is about: their queries read Billing objects, which need the Billing license, and none of their commands checks for it first. Help names a Revenue Cloud Billing license of its own; no scratch feature here is named for it |
-| `collections` | `"billing-license,billing-advanced-license,collections-bundle"` | The same license, the Billing Advanced one its specialist permission needs, and the flows and permission set of an optional bundle. The flow that deploys the bundle runs only when its build flag is on, so it does not count as the skill creating it (rule 2). The Collections and Recovery license behind the specialist set is not declared: nothing here shows whether an org can lack it |
+| `collections` | `"billing-license,billing-advanced-license,collections-bundle"` | The same license, the Billing Advanced one its specialist permission needs, and the flows and permission set of an optional bundle. The flow that deploys the bundle runs only when its build flag is on, so it does not count as the skill creating it (rule 2). The Collections and Recovery license behind the specialist set is not declared yet. [Open: declare it; an org with the base feature alone lacks it and a built org holds it] |
 | `expression-sets`, `pricing-debug` | `"none"` | A default that flags override: the headless pricing script looks up this repository's sales transaction context definition and its quote mapping unless given others. The sentence beside the command says so |
 | `rlm-business-apis` | `"none"` | A helper in a sub-file: a verifier that assumes the qb sample catalog, and says so. The skill is also a reference for nine API domains, several on a feature of their own: named variants |
 | `sfdmu-data-plans` | `"none"` | Named variants: it loads whichever plan the reader names, and some plans carry custom fields of an optional bundle. Its plan dependency graph names the bundle beside each qb plan that does |
 | `schema-validation`, `implementation-planning` | `"none"` | Read-only skills whose scripts read an org and report what it holds. Nothing has to be there first: an object the org lacks, or a section that cannot be read, is a result. Which org a schema baseline should come from (a fresh build) is the skill's own rule, and no query shows it |
+| `headless-org-operations`, `overlay-pack`, `pricing-wiring` | `"build-support"` | Each runs, as a step, the decision table freshness check or the bulk refresh, which call an Apex class and a flow from the bundle that every build of this repository deploys. No step of these skills deploys the bundle, and an org this repository did not build has neither |
+| `rate-management` | `"rate-management-license,usage-management-license,build-support"` | A feature the skill is about: its own two licenses, which every scratch org holds, and the Usage Management license, because Help enables Rate Management after Usage Management, in its settings. It also runs the freshness check in its read-back. [Open: whether Rate Management can be enabled without the Usage Management license] |
+| `pricing-setup` | `"none"` | A helper the skill does not depend on: the skill is for any org, and one command of its discovery block and one of a sub-file run the freshness check. The note beside each says it works only on an org this repository built |
 
 Each id is defined once in `config/org_needs.json`, and only while a skill names it:
 
@@ -231,5 +257,8 @@ what an agent does when one is not met: report it and let the person choose. It 
 the registry, so it still works in a skills-only install. A skill with `"none"` or no key has
 no file and no line. A met need shows the thing exists, not that the skill will work. Each of the seven query forms was run as an admin user [Measured: 2026-12-23,
 264, Enterprise scratch org], and the row of a need whose basis is `derived` says its own
-queries were not. [Open: run a block's queries as a user without admin permissions, on an org
-this repository did not build, and on a build without the optional bundles]
+queries were not. On an org this repository did not build, the queries of the needs it lacks
+return no row and no error
+[Measured: 2026-12-27, 264, Developer scratch org with the base feature alone]. [Open: run a
+block's queries as a user without admin permissions, and on a build without the optional
+bundles]

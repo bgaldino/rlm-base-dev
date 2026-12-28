@@ -20,18 +20,20 @@ metadata:
   writes_org: "true"
   min_door: "knowledge"
   full_doors: "build"
+  org_needs: "build-support"
 ---
 
 # Overlay Pack — Manifest Format and Loader Behaviour
 
 <!-- BEGIN GENERATED: needs -->
 **Needs:** To read and plan: these skill files. To run every step: a full clone with the build toolchain (the `toolchain` skill). Other paths: from the plugin's or clone's root, else <https://github.com/bgaldino/rlm-base-dev/tree/main/>.
+
+**Org needs:** run the queries in [org-needs.md](references/org-needs.md) before the first command.
 <!-- END GENERATED: needs -->
 
-An overlay pack is how a finished customer build is loaded again onto a new org: a private folder, kept outside this
-public repository, that holds the build's data plans, constraint models (CML), procedure overlays, context plans and
-metadata. A manifest, `pack.yml`, lists the steps in build order. A loader runs each step onto an org that already has
-a Foundations base build.
+An overlay pack is how a finished customer build is loaded again onto a new org: a private folder that holds the
+build's data plans, constraint models (CML), procedure overlays, context plans and metadata. A manifest, `pack.yml`,
+lists the steps in build order. A loader runs each step onto an org that already has a Foundations base build.
 
 **The repo ships no pack format and no loader code.** This skill documents the format and the behaviour a loader must
 have, as one private build wrote and proved them [Measured: 2026-11-17, 264, harness scratch org]. Each build writes its
@@ -75,8 +77,7 @@ build repeats as a pack, a feature flag or a single task.
   (`sfdmu-data-plans`; `AGENTS.md` → SFDMU v5 rules).
 - **DO NOT** pass a CCI alias to `sf`, an sf alias to `cci`, or an access token to
   either (`cci-orchestration` → Org Identity: CCI vs SF CLI).
-- **DO NOT** run the loader's CCI steps from a git worktree of Foundations. CCI takes
-  as its project root the first folder whose `.git` is a directory, so a worktree runs
+- **DO NOT** run the loader's CCI steps from a git worktree of Foundations. A worktree runs
   the enclosing checkout's code or none (`build-harness` → Where to run a build).
 - **DO NOT** list `*` in a deployed `package.xml`. The check can't verify a wildcard.
 - **DO NOT** edit `unpackaged/post_ux/` to carry a pack's page changes. Patch the org's

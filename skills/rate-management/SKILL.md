@@ -13,16 +13,19 @@ metadata:
   area: transactions
   title: "Rate Management"
   router: "Set up rate cards, tiers, rating and rating discovery procedures for usage products"
-  version: "2.1.1"
+  version: "2.2.0"
   writes_org: "true"
   min_door: "knowledge"
   full_doors: "build"
+  org_needs: "rate-management-license,usage-management-license,build-support"
 ---
 
 # Rate Management — Rates, Adjustments and Rating Procedures
 
 <!-- BEGIN GENERATED: needs -->
 **Needs:** To read and plan: these skill files. To run every step: a full clone with the build toolchain (the `toolchain` skill). Other paths: from the plugin's or clone's root, else <https://github.com/bgaldino/rlm-base-dev/tree/main/>.
+
+**Org needs:** run the queries in [org-needs.md](references/org-needs.md) before the first command.
 <!-- END GENERATED: needs -->
 
 Rate Management, one of five Usage Management capabilities [Help: ind.um_usage_management],
@@ -64,8 +67,7 @@ is ground truth over the docs.
 
 ## DO NOT
 
-- **DO NOT** treat an activated rate as editable. Active or Inactive, an entry takes only
-  status changes, and a tier under an Active one is locked. Correct a Draft, or create a new
+- **DO NOT** treat an activated rate as editable (rule 4). Correct a Draft, or create a new
   one ([measured](../sfdmu-data-plans/references/reload-and-status-objects.md)).
 - **DO NOT** let tier ranges overlap. Bounds are inclusive and tiers cannot overlap
   [Help: ind.rm_create_a_tier_rate_card_entry].

@@ -103,7 +103,7 @@ SFDMU plan `datasets/sfdmu/qb/en-US/qb-pricing/` upserts price books, entries, c
 
 ```bash
 sf data query -q "SELECT COUNT(Id) FROM PricebookEntry WHERE Pricebook2.Name = '<book>' AND IsActive = true" --target-org <sf_alias>
-cci task run check_decision_table_freshness --org <cci_alias>
+cci task run check_decision_table_freshness --org <cci_alias>   # only on an org this repository built
 ```
 
 Then Simulate a known product and compare the waterfall with the source row.

@@ -16,12 +16,15 @@ metadata:
   writes_org: "true"
   min_door: "knowledge"
   full_doors: "workstation"
+  org_needs: "build-support"
 ---
 
 # Headless Org Operations — Apex snippets for repo-built orgs without the repo
 
 <!-- BEGIN GENERATED: needs -->
 **Needs:** To read and plan: these skill files. To run every step: the `sf` CLI or Python, and the repository files a step names (plugin or clone). Other paths: from the plugin's or clone's root, else <https://github.com/bgaldino/rlm-base-dev/tree/main/>.
+
+**Org needs:** run the queries in [org-needs.md](references/org-needs.md) before the first command.
 <!-- END GENERATED: needs -->
 
 Use this skill when a **repo-built org must be operated from a place that does not have this repository**:

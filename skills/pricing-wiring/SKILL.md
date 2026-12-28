@@ -13,12 +13,15 @@ metadata:
   writes_org: "true"
   min_door: "knowledge"
   full_doors: "build"
+  org_needs: "build-support"
 ---
 
 # Pricing Dependency and Layering Skill
 
 <!-- BEGIN GENERATED: needs -->
 **Needs:** To read and plan: these skill files. To run every step: a full clone with the build toolchain (the `toolchain` skill). Other paths: from the plugin's or clone's root, else <https://github.com/bgaldino/rlm-base-dev/tree/main/>.
+
+**Org needs:** run the queries in [org-needs.md](references/org-needs.md) before the first command.
 <!-- END GENERATED: needs -->
 
 Use this skill when adding or changing pricing behavior **in this repo's build** that spans:
@@ -54,8 +57,8 @@ rules) is [`pricing-setup`](../pricing-setup/SKILL.md).
 - **DO NOT** assume decision table existence implies recipe compatibility (mapping can still be missing).
 - **DO NOT** assume a pricing row created at runtime is visible to pricing. Decision
   tables are point-in-time snapshots of their source object, so a row written after the
-  last refresh is invisible to lookups until that table re-syncs — and the miss is
-  silent, not an error (*Runtime-created pricing rows*).
+  last refresh is invisible to lookups until that table re-syncs, with no error
+  (*Runtime-created pricing rows*).
 - **DO NOT** reorder `prepare_rlm_org` or subflow steps without dependency analysis.
 - **DO NOT** insert a procedure-plan section into an occupied sequence before moving the existing section out of that sequence.
 - **DO NOT** duplicate `LookUpId` parameters within a single expression-set step;
