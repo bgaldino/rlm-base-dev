@@ -26,6 +26,7 @@ import continueAsyncRun from "@salesforce/apex/RLM_SetUpQuoteAsyncService.contin
 import getAsyncRunStatus from "@salesforce/apex/RLM_SetUpQuoteAsyncService.getRunStatus";
 import startQuoteExport from "@salesforce/apex/RLM_QuoteExportService.startExport";
 import getQuoteExportStatus from "@salesforce/apex/RLM_QuoteExportService.getExportStatus";
+import USER_ID from "@salesforce/user/Id";
 
 const STEP_CREATE_OR_MODIFY = 1;
 const STEP_QUOTE_INFO = 2;
@@ -87,6 +88,10 @@ const HIERARCHY_LINE_LIMIT_MESSAGE =
   "A new group hierarchy, with any ungrouped products added alongside it, saves at most 2,000 lines in one run. Import the lines from a CSV file, or create the quote with fewer lines and add the rest afterwards.";
 const NEW_GROUP_BATCH_LIMIT_MESSAGE =
   "New groups or subgroups on an existing quote take at most 2,000 lines in one run, counting lines added to existing groups. Add fewer lines now and the rest to the groups afterwards.";
+const QUOTE_LINE_LIMIT = 15000;
+const STANDARD_CSV_LINE_LIMIT = 500;
+const EXISTING_GROUPS_FILL_CSV_BATCH_MESSAGE =
+  "Existing-group additions fill the certified CSV batch. Reduce those additions before importing the CSV.";
 const RUN_CONTINUES_MESSAGE =
   "The builder was closed. The run continues in the background; open the builder on this record to follow it.";
 const EXPORT_POLL_INTERVAL_MS = 3000;
@@ -1871,10 +1876,7 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
       productCountsJson: this._productCountsJson || "{}",
       existingGroupCountsJson: JSON.stringify(this._existingGroupCounts || {}),
       ungroupedProductCount: this.ungroupedProductCount || 0,
-      csvImportLineItemsJson:
-        this.csvImportData && this.csvImportData.csvImportLineItemsJson
-          ? this.csvImportData.csvImportLineItemsJson
-          : null,
+      csvImportLineItemsJson: this.activeCsvLineItemsJson,
       repeatBuyAssignmentsJson: this._projectionRepeatBuyAssignmentsJson(),
     };
   }
@@ -3618,6 +3620,15 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
     this.existingTreeDisplayJson = this.buildExistingGroupsTreeJson();
   }
 
+  /** CSV rows go with a run or a preview only from the CSV card or rail. */
+  get activeCsvLineItemsJson() {
+    return this.importMethod === "csv" &&
+      this.csvImportData &&
+      this.csvImportData.csvImportLineItemsJson
+      ? this.csvImportData.csvImportLineItemsJson
+      : null;
+  }
+
   // Retires any pending CSV read so its result cannot land on a later pick or card.
   _supersedeCsvRead() {
     this._csvReadToken += 1;
@@ -4207,10 +4218,7 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
       productCountsJson: this._productCountsJson || "{}",
       ungroupedProductCount: this.ungroupedProductCount || 0,
       productSetMode: this.effectiveProductSetMode,
-      csvImportLineItemsJson:
-        this.csvImportData && this.csvImportData.csvImportLineItemsJson
-          ? this.csvImportData.csvImportLineItemsJson
-          : null,
+      csvImportLineItemsJson: this.activeCsvLineItemsJson,
     };
   }
 
@@ -4736,23 +4744,35 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
     });
   }
 
+  /** One saved run per user and record: a run on another record cannot replace it. */
+  get activeRunStorageKey() {
+    return (
+      "rlmSetupQuoteActiveRun:" + (USER_ID || "") + ":" + (this.recordId || "")
+    );
+  }
+
   async resumeSavedAsyncRun() {
+    const key = this.activeRunStorageKey;
+    let runId;
     try {
-      const runId = window.localStorage.getItem("rlmSetupQuoteActiveRunId");
-      if (!runId) return;
-      // A run started from another record is not this page's to show.
-      const runContext = window.localStorage.getItem(
-        "rlmSetupQuoteActiveRunContext",
-      );
-      if (runContext && runContext !== (this.recordId || "")) return;
+      // The single slot earlier versions kept for every record.
+      window.localStorage.removeItem("rlmSetupQuoteActiveRunId");
+      window.localStorage.removeItem("rlmSetupQuoteActiveRunContext");
+      runId = window.localStorage.getItem(key);
+    } catch {
+      return;
+    }
+    if (!runId) return;
+    let watching = false;
+    try {
       const raw = await getAsyncRunStatus({ runId });
       const status = typeof raw === "string" ? JSON.parse(raw) : raw;
       if (!status || status.success !== true) {
-        window.localStorage.removeItem("rlmSetupQuoteActiveRunId");
+        window.localStorage.removeItem(key);
         return;
       }
       if (status.terminal === true) {
-        window.localStorage.removeItem("rlmSetupQuoteActiveRunId");
+        window.localStorage.removeItem(key);
         this.quoteId = status.quoteId || this.quoteId;
         this.result = {
           quoteId: status.quoteId || null,
@@ -4775,13 +4795,28 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
       }
       this.activeAsyncRunId = runId;
       this.loading = true;
+      watching = true;
       this.result = await this.monitorAsyncRun(runId);
       this.loading = false;
       this.setupProgressMessage = "";
       this.step = STEP_RESULT;
     } catch {
-      // A stale or inaccessible saved run must not block a new wizard session.
-      window.localStorage.removeItem("rlmSetupQuoteActiveRunId");
+      if (!watching) {
+        // A stale or inaccessible saved run must not block a new wizard session.
+        window.localStorage.removeItem(key);
+        return;
+      }
+      // The run goes on without the builder; keep it to follow on reopening.
+      this.loading = false;
+      this.setupProgressMessage = "";
+      this.result = {
+        quoteId: this.quoteId || null,
+        success: false,
+        errorMessage:
+          "The builder lost track of the run. It continues in the background; open the builder on this record to follow it.",
+        runId,
+      };
+      this.step = STEP_RESULT;
     }
   }
 
@@ -4799,14 +4834,7 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
       };
     }
     this.activeAsyncRunId = started.runId;
-    window.localStorage.setItem(
-      "rlmSetupQuoteActiveRunId",
-      this.activeAsyncRunId,
-    );
-    window.localStorage.setItem(
-      "rlmSetupQuoteActiveRunContext",
-      this.recordId || "",
-    );
+    window.localStorage.setItem(this.activeRunStorageKey, this.activeAsyncRunId);
     return {
       quoteId: started.quoteId || plan.quoteId || null,
       success: true,
@@ -4904,10 +4932,8 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
         ": " +
         String(lastStatus.status || "Working");
       if (lastStatus.terminal === true) {
-        if (
-          window.localStorage.getItem("rlmSetupQuoteActiveRunId") === runId
-        ) {
-          window.localStorage.removeItem("rlmSetupQuoteActiveRunId");
+        if (window.localStorage.getItem(this.activeRunStorageKey) === runId) {
+          window.localStorage.removeItem(this.activeRunStorageKey);
         }
         this.activeAsyncRunId = null;
         return {
@@ -5106,9 +5132,64 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
    * removed first with one direct call, then the run starts from the quote as
    * it is left.
    */
-  async deleteGroupsBeforeRun(payload) {
+  /**
+   * The run refuses these plans only after the marked groups are gone, so
+   * they are refused here first. Null when the run may go ahead.
+   */
+  async refusalBeforeGroupDelete(payload, deletedLines) {
+    const status = await this.readSetUpQuoteStatus(payload.quoteId);
+    const current = status.qliCount || status.lineItemCount || 0;
+    const existingGroupLines = this.getProjectedExistingGroupLineCount(payload);
+    const refuse = (errorMessage) => ({
+      quoteId: payload.quoteId,
+      success: false,
+      errorMessage,
+    });
+    let total;
+    if (payload.csvImportLineItemsJson) {
+      const csvLines = this.getProjectedCsvQliCount(
+        payload.csvImportLineItemsJson,
+      );
+      // The same batch limit runLargeDealCsvBatches works out.
+      const batchLimit =
+        current + csvLines > 10000
+          ? LARGE_DEAL_COMPLEX_BATCH_QLI_LIMIT
+          : LARGE_DEAL_CSV_BATCH_QLI_LIMIT;
+      if (batchLimit - existingGroupLines <= 0) {
+        return refuse(EXISTING_GROUPS_FILL_CSV_BATCH_MESSAGE);
+      }
+      total = current - deletedLines + csvLines + existingGroupLines;
+      if (payload.largeDeal !== true && total >= STANDARD_CSV_LINE_LIMIT) {
+        return refuse(
+          "A CSV that keeps the quote standard holds fewer than " +
+            STANDARD_CSV_LINE_LIMIT +
+            " lines. Mark the quote Large Deal for more.",
+        );
+      }
+    } else {
+      total =
+        current -
+        deletedLines +
+        this.getProjectedNewLineCount(payload) +
+        existingGroupLines;
+    }
+    if (total > QUOTE_LINE_LIMIT) {
+      return refuse(
+        "A quote holds up to " +
+          QUOTE_LINE_LIMIT.toLocaleString() +
+          " lines. This plan would reach " +
+          total.toLocaleString() +
+          ".",
+      );
+    }
+    return null;
+  }
+
+  async deleteGroupsBeforeRun(
+    payload,
     // Read before the first wait: closing the builder clears the selection.
-    const deletedLines = this.getProjectedDeletedLineCount();
+    deletedLines = this.getProjectedDeletedLineCount(),
+  ) {
     const before = await this.readSetUpQuoteStatus(payload.quoteId);
     const targetLines = Math.max(
       0,
@@ -5343,8 +5424,7 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
       return {
         quoteId: payload.quoteId,
         success: false,
-        errorMessage:
-          "Existing-group additions fill the certified CSV batch. Reduce those additions before importing the CSV.",
+        errorMessage: EXISTING_GROUPS_FILL_CSV_BATCH_MESSAGE,
       };
     }
     let csvBatches;
@@ -5778,10 +5858,7 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
         productSetMode: this.effectiveProductSetMode,
         transactionType: this.transactionType || null,
         quoteAccountId: this.isCreate ? this.actionAccountId : null,
-        csvImportLineItemsJson:
-          this.csvImportData && this.csvImportData.csvImportLineItemsJson
-            ? this.csvImportData.csvImportLineItemsJson
-            : null,
+        csvImportLineItemsJson: this.activeCsvLineItemsJson,
         groupsToDeleteJson: this.isCreate
           ? null
           : this.groupsToDelete && this.groupsToDelete.length
@@ -5865,7 +5942,10 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
         !payload.isCreate &&
         payload.groupsToDeleteJson
       ) {
-        deleteStep = await this.deleteGroupsBeforeRun(payload);
+        const deletedLines = this.getProjectedDeletedLineCount();
+        deleteStep =
+          (await this.refusalBeforeGroupDelete(payload, deletedLines)) ||
+          (await this.deleteGroupsBeforeRun(payload, deletedLines));
         if (deleteStep.success === true) {
           payload.groupsToDeleteJson = null;
           this._groupDeletesApplied = true;

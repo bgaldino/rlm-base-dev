@@ -1636,11 +1636,10 @@ public with sharing class RLM_SetUpQuoteInvocable {
         return fields;
     }
 
-    // Subscription line dates are relative to today (term = 1 year) so Set Up Quote runs
-    // never produce stale fixed dates. Cached per transaction since buildQuoteLineItemFields
-    // is called once per line item (potentially thousands of times).
+    // Subscription line dates are relative to today so Set Up Quote runs never produce
+    // stale fixed dates. Cached per transaction since buildQuoteLineItemFields is called
+    // once per line item (potentially thousands of times).
     private static String startDateIsoCache;
-    private static String endDateIsoCache;
 
     private static String subscriptionStartDateIso() {
         if (startDateIsoCache == null) {
@@ -1649,18 +1648,24 @@ public with sharing class RLM_SetUpQuoteInvocable {
         return startDateIsoCache;
     }
 
-    /** The last day of a term that starts today, or the one-year end date when the term or its unit is unusable. */
+    /** The last day of a term that starts today. */
     @TestVisible
     private static String termEndDateIso(Decimal term, String unit) {
+        return isoMidnight(termEndDate(Date.today(), term, unit));
+    }
+
+    /** The day before the term's anniversary from start; one year when the term or its unit is unusable. */
+    @TestVisible
+    private static Date termEndDate(Date start, Decimal term, String unit) {
         Integer months = termInMonths(term, unit);
         if (months != null) {
-            return isoMidnight(Date.today().addMonths(months).addDays(-1));
+            return start.addMonths(months).addDays(-1);
         }
         Integer days = termInDays(term, unit);
         if (days != null) {
-            return isoMidnight(Date.today().addDays(days - 1));
+            return start.addDays(days - 1);
         }
-        return subscriptionEndDateIso();
+        return start.addYears(1).addDays(-1);
     }
 
     private static Integer termInMonths(Decimal term, String unit) {
@@ -1681,13 +1686,6 @@ public with sharing class RLM_SetUpQuoteInvocable {
 
     private static String isoMidnight(Date d) {
         return DateTime.newInstanceGmt(d, Time.newInstance(0, 0, 0, 0)).formatGmt('yyyy-MM-dd') + 'T00:00:00.000Z';
-    }
-
-    private static String subscriptionEndDateIso() {
-        if (endDateIsoCache == null) {
-            endDateIsoCache = DateTime.newInstanceGmt(Date.today().addYears(1), Time.newInstance(0, 0, 0, 0)).formatGmt('yyyy-MM-dd') + 'T00:00:00.000Z';
-        }
-        return endDateIsoCache;
     }
 
     /** The rows of a CSV import and the price book entry each one resolved to (by row index). */

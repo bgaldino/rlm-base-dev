@@ -1061,13 +1061,28 @@ private class RLM_SetUpQuoteInvocableTest {
     }
 
     @IsTest
-    static void testTermEndDateIso_NoUsableTermKeepsTheOneYearSpan() {
-        String oneYear = isoDay(Date.today().addYears(1));
+    static void testTermEndDateIso_NoUsableTermRunsOneYear() {
+        String oneYear = isoDay(Date.today().addYears(1).addDays(-1));
         System.assertEquals(oneYear, RLM_SetUpQuoteInvocable.termEndDateIso(null, null), 'no term');
         System.assertEquals(oneYear, RLM_SetUpQuoteInvocable.termEndDateIso(6, null), 'no unit');
         System.assertEquals(oneYear, RLM_SetUpQuoteInvocable.termEndDateIso(0, 'Months'), 'zero term');
         System.assertEquals(oneYear, RLM_SetUpQuoteInvocable.termEndDateIso(1.5, 'Months'), 'fractional term');
         System.assertEquals(oneYear, RLM_SetUpQuoteInvocable.termEndDateIso(6, 'Fortnights'), 'unknown unit');
+    }
+
+    @IsTest
+    static void testTermEndDate_PinnedDates() {
+        System.assertEquals(Date.newInstance(2027, 2, 27), RLM_SetUpQuoteInvocable.termEndDate(Date.newInstance(2027, 1, 31), 1, 'Months'), 'a month from 31 January ends the day before the clamped 28 February');
+        System.assertEquals(Date.newInstance(2028, 2, 28), RLM_SetUpQuoteInvocable.termEndDate(Date.newInstance(2028, 1, 31), 1, 'Months'), 'in a leap year the clamped anniversary is 29 February');
+        System.assertEquals(Date.newInstance(2027, 2, 27), RLM_SetUpQuoteInvocable.termEndDate(Date.newInstance(2027, 1, 28), 1, 'Months'), 'a month from 28 January');
+        System.assertEquals(Date.newInstance(2027, 4, 29), RLM_SetUpQuoteInvocable.termEndDate(Date.newInstance(2027, 3, 31), 1, 'Months'), 'a month from 31 March');
+        System.assertEquals(Date.newInstance(2029, 2, 27), RLM_SetUpQuoteInvocable.termEndDate(Date.newInstance(2028, 2, 29), 1, 'Annual'), 'a year from 29 February');
+        System.assertEquals(Date.newInstance(2027, 12, 27), RLM_SetUpQuoteInvocable.termEndDate(Date.newInstance(2026, 12, 28), 1, 'Annual'), 'one annual term');
+        System.assertEquals(Date.newInstance(2027, 2, 27), RLM_SetUpQuoteInvocable.termEndDate(Date.newInstance(2026, 11, 30), 1, 'Quarterly'), 'a quarter from 30 November');
+        System.assertEquals(Date.newInstance(2027, 6, 29), RLM_SetUpQuoteInvocable.termEndDate(Date.newInstance(2026, 12, 30), 1, 'Semi-Annual'), 'a half year from 30 December');
+        System.assertEquals(Date.newInstance(2027, 1, 30), RLM_SetUpQuoteInvocable.termEndDate(Date.newInstance(2027, 1, 1), 30, 'Days'), 'thirty days');
+        System.assertEquals(Date.newInstance(2027, 12, 27), RLM_SetUpQuoteInvocable.termEndDate(Date.newInstance(2026, 12, 28), null, null), 'no usable term runs one year');
+        System.assertEquals(Date.newInstance(2027, 12, 27), RLM_SetUpQuoteInvocable.termEndDate(Date.newInstance(2026, 12, 28), 1, 'Weekly'), 'a unit with no mapping runs one year');
     }
 
     @IsTest
