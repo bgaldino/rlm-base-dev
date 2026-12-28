@@ -185,7 +185,7 @@ Ask the agent to show the continuation scope and obtain approval before running
 only the Draft stage on that same manifest:
 
 ```bash
-python -m scripts.txn_data_harness.cli step --target-org "<assigned sf alias>" \
+python skills/txn-data-harness/scripts/txn_harness.py step --target-org "<assigned sf alias>" \
   --manifest "<exact manifest file from this run>" \
   --account "Infinitech" \
   --to-stage invoice_draft

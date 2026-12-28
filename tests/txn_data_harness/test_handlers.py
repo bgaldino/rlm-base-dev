@@ -18,20 +18,20 @@ import json
 
 import pytest
 
-from scripts.txn_data_harness.config import ConfigError, _coerce_spec
-from scripts.txn_data_harness.handlers import (
+from txn_data_harness.config import ConfigError, _coerce_spec
+from txn_data_harness.handlers import (
     SCENARIO_HANDLERS,
     SalesTxnOrderHandler,
     SalesTxnQuoteHandler,
 )
-from scripts.txn_data_harness.handlers.sales_txn_quote import STEP_GRAPH
-from scripts.txn_data_harness.manifests import (
+from txn_data_harness.handlers.sales_txn_quote import STEP_GRAPH
+from txn_data_harness.manifests import (
     load_manifest,
     summarize_manifest,
     write_manifest,
 )
-from scripts.txn_data_harness.models import Manifest
-from scripts.txn_data_harness.runner import stage_sequence
+from txn_data_harness.models import Manifest
+from txn_data_harness.runner import stage_sequence
 
 
 def test_sales_txn_quote_handler_registered() -> None:

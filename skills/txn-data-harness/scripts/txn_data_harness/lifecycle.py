@@ -2,12 +2,12 @@
 
 Each function isolates one lifecycle step behind a single call so the rest of
 the tool is endpoint/shape-agnostic. Bodies, response shapes, ordering hazards,
-and async behavior are exactly as locked in ``scripts/txn_data_harness/CONTRACTS.md``
+and async behavior are exactly as locked in ``references/contracts.md``
 (verified against a Revenue Cloud R262 scratch org, API v67.0). When changing
-anything here, re-verify against the org and update CONTRACTS.md in the same
+anything here, re-verify against the org and update contracts.md in the same
 change.
 
-Step ordering (hard barriers -- see CONTRACTS.md "Timing & Sequencing"):
+Step ordering (hard barriers -- see contracts.md "Timing & Sequencing"):
 
     (opportunity) -> place(quote) -> create_order -> set_shipping_address
         -> activate_order -> [activation auto-generates BillingSchedule + Asset]
@@ -209,13 +209,13 @@ def place_sales_transaction(
     (a standard percent field, createable). PST runs with ``pricingPref:
     "System"``, so the pricing engine *consumes* the discount and reflects it in
     the derived net prices, which flow through to the posted invoice. Verified
-    live (CONTRACTS.md "Line discounts"): a 25% input drove QuoteLineItem
+    live (contracts.md "Line discounts"): a 25% input drove QuoteLineItem
     ``NetUnitPrice`` to 337.50 (= 450 x 0.75) and the Posted Invoice
     ``TotalAmount`` to the discounted figure. NOTE: the engine does not
     round-trip the input onto ``QuoteLineItem.Discount`` -- that field reads back
     ``0`` post-place; the discount lives in the net prices, not that column.
 
-    Gotchas locked in CONTRACTS.md:
+    Gotchas locked in contracts.md:
       * use QuoteAccountId (AccountId is not writable on the graph record)
       * do NOT send ProductSellingModelId on the line (FLS error -- verified
         unwritable even as admin; the engine resolves the model from the PBE)
@@ -353,7 +353,7 @@ def place_sales_transaction(
 #      every OrderItem -- without it the assetization pipeline never engages.
 #   3) line objects are OrderItem: ServiceDate (not StartDate), and the
 #      selling-model unit is inherited from the PBE (no SubscriptionTermUnit).
-# See docs/contracts-sales-txn-order.md for the live-verified contract.
+# See references/contracts-sales-txn-order.md for the live-verified contract.
 # ---------------------------------------------------------------------------
 def place_order_transaction(
     client: SfRestClient,
@@ -369,7 +369,7 @@ def place_order_transaction(
     Order id (``salesTransactionId``); ``OrderNumber`` is read back from the
     persisted Order row.
 
-    Gotchas locked in docs/contracts-sales-txn-order.md (live-verified on
+    Gotchas locked in references/contracts-sales-txn-order.md (live-verified on
     a 262 scratch org):
 
       * ``Order.AccountId`` is writable directly (unlike Quote, which uses
@@ -519,7 +519,7 @@ def create_app_usage_assignment(client: SfRestClient, order_id: str) -> str:
     Without this row, ``Order.Status = 'Activated'`` is a silent no-op: no
     BillingSchedule, no Asset, no AssetActionSource, no AsyncOperationTracker
     -- the assetization pipeline never engages. With it, activation behaves
-    identically to the quote-path. See docs/contracts-sales-txn-order.md §2a.
+    identically to the quote-path. See references/contracts-sales-txn-order.md §2a.
 
     Returns the created AppUsageAssignment id (cosmetic; the harness rarely
     has to reference it again).
@@ -662,7 +662,7 @@ def poll_assets(
     """Wait for activation-generated Asset(s) attributable to ``order_id``.
 
     Asset has no direct order FK, but the data model exposes a deterministic
-    one-hop linkage via AssetActionSource (CONTRACTS.md "Asset attribution"):
+    one-hop linkage via AssetActionSource (contracts.md "Asset attribution"):
 
         Order -> OrderItem
               -> AssetActionSource.ReferenceEntityItemId
@@ -948,7 +948,7 @@ def create_usage_journals(
     return existing_ids + new_ids
 
 
-# Invoice/BillingSchedule terminal-state sets (CONTRACTS.md picklists).
+# Invoice/BillingSchedule terminal-state sets (contracts.md picklists).
 _INVOICE_FAIL = {"Error", "Split Error"}
 _INVOICE_DRAFT_OK = {"Draft", "Split Draft"}
 _INVOICE_POSTED_OK = {"Posted", "Split Posted"}
@@ -972,7 +972,7 @@ def generate_invoice(
 
     ``retry`` is passed to the POST; ``False`` sends it once (no idempotency key).
 
-    CONTRACTS.md: generate is async and returns only
+    contracts.md: generate is async and returns only
     ``{requestIdentifier, success, errors}`` -- no statusURL, no tracker. The
     invoice row appears ~10-15s later. Correlate deterministically via
     ``InvoiceLine.BillingScheduleId`` (the ids we passed in), NOT by
@@ -980,7 +980,7 @@ def generate_invoice(
     persisted).
 
     All schedules in one generate call land on a single Invoice (single-invoice
-    per generate; see CONTRACTS.md). Poll via ``IN (…)`` across every schedule
+    per generate; see contracts.md). Poll via ``IN (…)`` across every schedule
     we submitted -- a bundle activates into one BillingSchedule per component
     and some slots can have ``TotalAmount = 0`` with no resulting InvoiceLine,
     so any one schedule is not a safe anchor.
@@ -1094,7 +1094,7 @@ def post_invoice(
 ) -> Optional[str]:
     """Post a Draft invoice and confirm completion; return the InvoiceNumber.
 
-    CONTRACTS.md: post returns a ``statusURL`` to an AsyncOperationTracker
+    contracts.md: post returns a ``statusURL`` to an AsyncOperationTracker
     (unlike generate). We poll that tracker to Completed; if no statusURL comes
     back, fall back to polling Invoice.Status = Posted. The human-readable
     InvoiceNumber is assigned at post time (null while Draft), so we read it
@@ -1153,7 +1153,7 @@ def _await_async_tracker(
     """Poll an ``AsyncOperationTracker`` URL to ``Completed``.
 
     Shared by :func:`post_invoice` and :func:`ingest_invoice`; both endpoints
-    return a ``statusURL`` pointing at the same tracker shape per CONTRACTS.md.
+    return a ``statusURL`` pointing at the same tracker shape per contracts.md.
     Raises ``LifecycleError`` on a failed end status (the tracker's ``Failure`` and
     ``CompletedWithFailures``, or ``Failed``/``Error``) or on timeout.
     """
@@ -1174,7 +1174,7 @@ def _await_async_tracker(
 
 # ---------------------------------------------------------------------------
 # Step 7 -- Settlement: credit memo + payment applied to a Posted invoice.
-# Live-verified contract: docs/contracts-billing-settlement.md.
+# Live-verified contract: references/contracts-billing-settlement.md.
 #
 # Application level (Billing Settings -> Credit, Payment and Refund
 # Application Level) decides where an application lands: Line Level writes
@@ -1888,7 +1888,7 @@ def read_credit_applications(
 
 # ---------------------------------------------------------------------------
 # Unapply, at Line Level and at Header Level. Measured live on
-# 264 (docs/contracts-billing-settlement.md, "Unapply" and "Header Level"):
+# 264 (references/contracts-billing-settlement.md, "Unapply" and "Header Level"):
 # each call is synchronous, takes no amount (an unapply is always whole), keeps
 # the original row (Type Applied, Amount unchanged, its unapplied flag Yes) and
 # adds a positive Type Unapplied row pointing at it. A second unapply of the

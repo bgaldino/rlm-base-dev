@@ -1,7 +1,7 @@
 # Draft invoices — generate but do not post.
 #
-#   python -m scripts.txn_data_harness.cli run --target-org <sf-alias> \
-#       --config scripts/txn_data_harness/scenarios/sales_txn_quote/04-draft-invoices.yaml
+#   python3 "<skill_dir>/scripts/txn_harness.py" run --target-org <sf-alias> \
+#       --config "<skill_dir>/assets/scenarios/sales_txn_quote/04-draft-invoices.yaml"
 #
 # Stops at `invoice`: each transaction produces a Draft invoice (tagged, with
 # lines) that is NOT posted. Use this to demo the invoice-review / approval step,

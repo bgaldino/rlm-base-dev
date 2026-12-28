@@ -119,7 +119,7 @@ For `/connect/rev/sales-transaction/actions/place`, send an
 `Order` with an `OrderAction` (`Type=Add`); an `OrderItem`'s `OrderActionId` is optional (below). Use
 `ServiceDate`, not a quote-style start date. In the 264 schema snapshot (from describe) `OrderItem` has no
 `SubscriptionTermUnit` and carries `BillingFrequency2`, where `QuoteLineItem` has `BillingFrequency`.
-[Repo: scripts/txn_data_harness/docs/contracts-sales-txn-order.md, scripts/erd/schema_diff/264-schema.json]
+[Repo: skills/txn-data-harness/references/contracts-sales-txn-order.md, scripts/erd/schema_diff/264-schema.json]
 A Place with `OrderAction` + `ServiceDate` + `BillingFrequency2` priced; `BillingFrequency2` is stored and
 drives billing schedules after activation. `BillingFrequency` on an `OrderItem` is rejected
 (`INVALID_FIELD`) and fails the whole Place. `OrderActionId` is optional: with an `OrderAction` in the graph,
@@ -132,7 +132,7 @@ billing address, shipping address, and bill to contact associated with the accou
 has addresses and a contact, the same Place activated with only a shipping address on the order. Those
 orders had no AppUsageAssignment and activated as plain orders, so this does not test the RLM activation
 gate or billing schedules. [Measured: 2026-11-30, 264, fresh default scratch build]
-The harness writes shipping only [Repo: scripts/txn_data_harness/lifecycle.py], and its direct order, with
+The harness writes shipping only [Repo: skills/txn-data-harness/scripts/txn_data_harness/lifecycle.py], and its direct order, with
 an AppUsageAssignment, reached a Posted invoice on 264
-(`scripts/txn_data_harness/docs/contracts-sales-txn-order.md`). [Measured: 2026-11-25, 264, scratch org,
+(`skills/txn-data-harness/references/contracts-sales-txn-order.md`). [Measured: 2026-11-25, 264, scratch org,
 Line Level]

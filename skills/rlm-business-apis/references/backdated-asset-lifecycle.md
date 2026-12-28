@@ -182,7 +182,7 @@ Set `Status = Activated` on each returned order (create the order from a returne
 - **billing address and a bill-to contact**. Otherwise: *"We couldn't activate the Order. Enter the
   billing address and bill to contact associated with the account, and try again."*
   - This differs from new-sale orders on 262, which activated without them (txn-data-harness:
-    `scripts/txn_data_harness/docs/contracts-sales-txn-quote.md`).
+    `skills/txn-data-harness/references/contracts-sales-txn-quote.md`).
   - On 264, one quote-created new-sale order activated with billing not gating
     (`building-usage-assets.md`), and the harness's direct order reached a Posted invoice
     (txn-data-harness: `followups.md`). A direct-Place new-sale order on 264 without an

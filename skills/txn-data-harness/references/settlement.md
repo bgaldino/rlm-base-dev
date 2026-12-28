@@ -17,7 +17,7 @@ Credit, Payment and Refund Application Level is read once (Billing
 Settings) by the payment stage and recorded on the manifest: Line Level
 applies the payment to invoice lines, Header Level to the invoice (the
 credit stage needs no level). Both levels are live-verified on 264
-(Header Level on 2026-11-28: `scripts/txn_data_harness/docs/contracts-billing-settlement.md` →
+(Header Level on 2026-11-28: `contracts-billing-settlement.md` →
 *Header Level*). Posting an invoice through the post action applied the account's open
 payment and credit balances to it, so the harness creates its payment
 after the post, records what was already applied in
@@ -39,5 +39,5 @@ fail the stage; recovering needs a new run.
 The settlement block is fixed once a settlement step records it; `cli
 step --config` supplies it only to a manifest without one and is refused
 if it differs (new options = a new run). Contract:
-`scripts/txn_data_harness/docs/contracts-billing-settlement.md`; examples:
-`scenarios/*/17-settlement.yaml`.
+`contracts-billing-settlement.md`; examples:
+`assets/scenarios/*/17-settlement.yaml`.

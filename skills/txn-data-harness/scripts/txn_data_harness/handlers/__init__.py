@@ -5,9 +5,9 @@ singleton. Dispatch happens AFTER the defaults merge in ``config.py`` /
 ``generate.py`` -- the caller reads ``merged["kind"]`` (or
 ``manifest.kind`` on a resume) and looks up the handler here.
 
-Only handlers for kinds in :data:`scripts.txn_data_harness.config._VALID_KINDS`
+Only handlers for kinds in :data:`txn_data_harness.config._VALID_KINDS`
 are registered. The direct-Order PST contract is live-verified on R262; see
-``docs/contracts-sales-txn-order.md``.
+``references/contracts-sales-txn-order.md``.
 """
 
 from __future__ import annotations

@@ -1,7 +1,7 @@
 # Smoke test — one full chain to a Posted invoice.
 #
-#   python -m scripts.txn_data_harness.cli run --target-org <sf-alias> \
-#       --config scripts/txn_data_harness/scenarios/sales_txn_quote/01-smoke-test.yaml
+#   python3 "<skill_dir>/scripts/txn_harness.py" run --target-org <sf-alias> \
+#       --config "<skill_dir>/assets/scenarios/sales_txn_quote/01-smoke-test.yaml"
 #
 # The fastest end-to-end proof that the org + auth + the whole lifecycle work:
 # a single transaction driven all the way to a Posted invoice. Run this first

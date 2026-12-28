@@ -17,9 +17,9 @@ Payment and Refund Application Level is read once by the payment stage and
 decides whether the payment is applied to invoice lines (Line Level) or the
 invoice (Header Level); the credit stage needs no level.
 Both levels are live-verified on 264. Contract:
-[`docs/contracts-billing-settlement.md`](docs/contracts-billing-settlement.md);
-examples: [`scenarios/sales_txn_quote/17-settlement.yaml`](scenarios/sales_txn_quote/17-settlement.yaml),
-[`scenarios/invoice_ingestion/17-settlement.yaml`](scenarios/invoice_ingestion/17-settlement.yaml).
+[`contracts-billing-settlement.md`](contracts-billing-settlement.md);
+examples: [`assets/scenarios/sales_txn_quote/17-settlement.yaml`](../assets/scenarios/sales_txn_quote/17-settlement.yaml),
+[`assets/scenarios/invoice_ingestion/17-settlement.yaml`](../assets/scenarios/invoice_ingestion/17-settlement.yaml).
 
 The two PST kinds share the same post-Order tail (Activate → Invoice → Post);
 only the head differs. `sales_txn_order` places an Order via PST directly (no
@@ -27,9 +27,9 @@ Quote), then writes the `AppUsageAssignment(AppUsageType =
 RevenueLifecycleManagement)` row that gates the Revenue Cloud assetization
 pipeline — without it, activation is a silent no-op (no BillingSchedule, no
 Asset, no AsyncOperationTracker). See
-[`docs/contracts-sales-txn-order.md`](docs/contracts-sales-txn-order.md) for
+[`contracts-sales-txn-order.md`](contracts-sales-txn-order.md) for
 the live-verified contract and
-[`scenarios/sales_txn_order/16-direct-orders.yaml`](scenarios/sales_txn_order/16-direct-orders.yaml) for a
+[`assets/scenarios/sales_txn_order/16-direct-orders.yaml`](../assets/scenarios/sales_txn_order/16-direct-orders.yaml) for a
 ready-to-run example.
 
 `Invoice`, `InvoiceLine`, and `BillingSchedule` are **system-generated** by the
@@ -50,19 +50,19 @@ raises `LifecycleError` with seed instructions. Tax-on Posted ingestion
 (`taxable: true` lines, with explicit `InvoiceLineTax` graph records) is
 also live-verified and additionally requires an active **taxable**
 `TaxTreatment` (`IsTaxable=true`, `Status=Active`). Examples:
-[`scenarios/invoice_ingestion/15-standalone-billing-draft.yaml`](scenarios/invoice_ingestion/15-standalone-billing-draft.yaml),
-[`scenarios/invoice_ingestion/15-standalone-billing.yaml`](scenarios/invoice_ingestion/15-standalone-billing.yaml) (non-taxable Posted),
-and [`scenarios/invoice_ingestion/15-standalone-billing-taxable.yaml`](scenarios/invoice_ingestion/15-standalone-billing-taxable.yaml) (tax-on Posted);
-contract in [`CONTRACTS.md`](CONTRACTS.md) → *Invoice Ingestion*.
+[`assets/scenarios/invoice_ingestion/15-standalone-billing-draft.yaml`](../assets/scenarios/invoice_ingestion/15-standalone-billing-draft.yaml),
+[`assets/scenarios/invoice_ingestion/15-standalone-billing.yaml`](../assets/scenarios/invoice_ingestion/15-standalone-billing.yaml) (non-taxable Posted),
+and [`assets/scenarios/invoice_ingestion/15-standalone-billing-taxable.yaml`](../assets/scenarios/invoice_ingestion/15-standalone-billing-taxable.yaml) (tax-on Posted);
+contract in [`contracts.md`](contracts.md) → *Invoice Ingestion*.
 
 It is **standalone** — not part of `prepare_rlm_org`. Each run is **additive**
 (new records every time, tagged with a run id). With no config it auto-discovers a
 billing-ready account and a billable product; config lets one run mix shapes.
 
 > Full how-to (verification steps, troubleshooting, cleanup recipes) lives in
-> [`docs/guides/txn-data-harness.md`](../../docs/guides/txn-data-harness.md).
+> [`docs/guides/txn-data-harness.md`](../../../docs/guides/txn-data-harness.md).
 > The live-verified endpoint/body/async contracts are locked in
-> [`CONTRACTS.md`](CONTRACTS.md) — read it before changing `lifecycle.py`.
+> [`contracts.md`](contracts.md) — read it before changing `lifecycle.py`.
 
 ## Currency selection
 
@@ -70,48 +70,48 @@ Sales transaction scenarios resolve PBEs in the account's currency by default.
 Use a scenario or product `currency:` pin to select another currency; the full
 product pool must agree on one currency. `plan` reports the selected currency
 and PBE id, and new manifests preserve that selection for resume. See the
-[scenario field reference](scenarios/README.md#multi-currency-product-selection)
+[scenario field reference](scenario-files.md#multi-currency-product-selection)
 for precedence, single-currency behavior, and an override example.
 
 ## Quick start
 
 ```bash
 # Dry run — resolve auth + discovery and print the plan; NO writes.
-python -m scripts.txn_data_harness.cli plan --target-org <your-sf-alias>
+python3 "<skill_dir>/scripts/txn_harness.py" plan --target-org <your-sf-alias>
 
 # One full chain to a Posted invoice.
-python -m scripts.txn_data_harness.cli run --target-org <your-sf-alias> --count 1 --target-stage invoice_posted
+python3 "<skill_dir>/scripts/txn_harness.py" run --target-org <your-sf-alias> --count 1 --target-stage invoice_posted
 
 # 25 transactions, 4 in parallel.
-python -m scripts.txn_data_harness.cli run --target-org <your-sf-alias> --count 25 --concurrency 4
+python3 "<skill_dir>/scripts/txn_harness.py" run --target-org <your-sf-alias> --count 25 --concurrency 4
 
 # Config-driven mixed run (billable + pipeline-only accounts).
-python -m scripts.txn_data_harness.cli run --target-org <your-sf-alias> --config scripts/txn_data_harness/config.example.yaml
+python3 "<skill_dir>/scripts/txn_harness.py" run --target-org <your-sf-alias> --config "<skill_dir>/assets/config.example.yaml"
 ```
 
-All commands are in `cli.py`: `plan` and `run` as above, and `inspect`, `step`, `report`,
+All commands are in `txn_harness.py`: `plan` and `run` as above, and `inspect`, `step`, `report`,
 `verify`, `quote-to-cash`, `unapply`, `apply-rules`, `credit-memo`, `write-off`, `refund`, `invoice-run`, `payment-schedule` and `prune` commands for humans and AI agents that need smaller composable
 actions:
 
 ```bash
-python -m scripts.txn_data_harness.cli inspect --latest
-python -m scripts.txn_data_harness.cli step --target-org <your-sf-alias> \
+python3 "<skill_dir>/scripts/txn_harness.py" inspect --latest
+python3 "<skill_dir>/scripts/txn_harness.py" step --target-org <your-sf-alias> \
   --manifest <run-id-or-path> --account "<account-name>" --to-stage invoice_draft
-python -m scripts.txn_data_harness.cli report <base-run-id>           # batch summary from disk
-python -m scripts.txn_data_harness.cli verify --target-org <your-sf-alias> --latest   # read-only billing checks, newest manifest only
-python -m scripts.txn_data_harness.cli quote-to-cash --target-org <your-sf-alias>  # one quote to an applied payment, then verify (writes records)
-python -m scripts.txn_data_harness.cli unapply --target-org <your-sf-alias> --manifest <run-id>  # reverse a run's payment and credit applications
-python -m scripts.txn_data_harness.cli apply-rules --target-org <your-sf-alias> --account "<account-name>"  # apply the account's open balances by the Billing Settings rules (writes records)
-python -m scripts.txn_data_harness.cli credit-memo --target-org <your-sf-alias> --invoice <invoice-id> --amount 25  # standalone credit memo: generate Draft, post, apply to the invoice, verify (writes records)
-python -m scripts.txn_data_harness.cli write-off --target-org <your-sf-alias> --invoice <invoice-id>  # write off a Posted invoice's open balance, then verify (writes records)
-python -m scripts.txn_data_harness.cli refund --target-org <your-sf-alias> --payment <payment-id>  # refund a payment's open balance without a gateway, then verify (writes records; --credit-memo for a memo)
-python -m scripts.txn_data_harness.cli invoice-run --target-org <your-sf-alias> --account "<account-name>"  # run an invoice scheduler now for one account, then verify (writes records; --post for Posted)
-python -m scripts.txn_data_harness.cli payment-schedule --target-org <your-sf-alias> --invoice <invoice-id>  # give a Posted invoice a payment schedule (or check its own), then verify (writes records)
-python -m scripts.txn_data_harness.cli prune --older-than 7d          # dry run; --confirm to delete
+python3 "<skill_dir>/scripts/txn_harness.py" report <base-run-id>           # batch summary from disk
+python3 "<skill_dir>/scripts/txn_harness.py" verify --target-org <your-sf-alias> --latest   # read-only billing checks, newest manifest only
+python3 "<skill_dir>/scripts/txn_harness.py" quote-to-cash --target-org <your-sf-alias>  # one quote to an applied payment, then verify (writes records)
+python3 "<skill_dir>/scripts/txn_harness.py" unapply --target-org <your-sf-alias> --manifest <run-id>  # reverse a run's payment and credit applications
+python3 "<skill_dir>/scripts/txn_harness.py" apply-rules --target-org <your-sf-alias> --account "<account-name>"  # apply the account's open balances by the Billing Settings rules (writes records)
+python3 "<skill_dir>/scripts/txn_harness.py" credit-memo --target-org <your-sf-alias> --invoice <invoice-id> --amount 25  # standalone credit memo: generate Draft, post, apply to the invoice, verify (writes records)
+python3 "<skill_dir>/scripts/txn_harness.py" write-off --target-org <your-sf-alias> --invoice <invoice-id>  # write off a Posted invoice's open balance, then verify (writes records)
+python3 "<skill_dir>/scripts/txn_harness.py" refund --target-org <your-sf-alias> --payment <payment-id>  # refund a payment's open balance without a gateway, then verify (writes records; --credit-memo for a memo)
+python3 "<skill_dir>/scripts/txn_harness.py" invoice-run --target-org <your-sf-alias> --account "<account-name>"  # run an invoice scheduler now for one account, then verify (writes records; --post for Posted)
+python3 "<skill_dir>/scripts/txn_harness.py" payment-schedule --target-org <your-sf-alias> --invoice <invoice-id>  # give a Posted invoice a payment schedule (or check its own), then verify (writes records)
+python3 "<skill_dir>/scripts/txn_harness.py" prune --older-than 7d          # dry run; --confirm to delete
 ```
 
 Stage-by-stage procedure and the `verify_quote_to_cash` CCI task:
-[`docs/guides/quote-to-cash-runbook.md`](../../docs/guides/quote-to-cash-runbook.md).
+[`docs/guides/quote-to-cash-runbook.md`](../../../docs/guides/quote-to-cash-runbook.md).
 
 ## ⚠ `--target-org` takes an *sf CLI* alias, not a CCI alias
 
@@ -120,8 +120,8 @@ CCI and the `sf` CLI use **different alias registries**. This tool talks to the
 maps to a differently named sf alias, pass the **sf** alias:
 
 ```bash
-python -m scripts.txn_data_harness.cli run --target-org <sf-alias> ...       # sf alias or username
-python -m scripts.txn_data_harness.cli run --target-org <cci-alias> ...      # fails if not also an sf alias
+python3 "<skill_dir>/scripts/txn_harness.py" run --target-org <sf-alias> ...       # sf alias or username
+python3 "<skill_dir>/scripts/txn_harness.py" run --target-org <cci-alias> ...      # fails if not also an sf alias
 ```
 
 ## CLI flags
@@ -242,12 +242,12 @@ per-scenario field  >  CLI flag  >  config `defaults`  >  built-in default
 
 **Full scenario schema** (every field, types, defaults) and **what makes an
 account/product a valid target** are documented in
-[`scenarios/README.md`](scenarios/README.md), alongside ready-to-run example
+[`scenario-files.md`](scenario-files.md), alongside ready-to-run example
 configs (smoke test, pipeline quotes, draft/posted invoices, mixed stages,
 multi-account, product/quantity spreads, randomized discounts, usage
 consumption, and term/end-date examples). Start there.
 
-[`config.example.yaml`](config.example.yaml) is a single-file worked example.
+[`assets/config.example.yaml`](../assets/config.example.yaml) is a single-file worked example.
 With no `scenarios:` block, a single spec runs and `volume.scenarios` sets its
 count.
 
@@ -266,8 +266,8 @@ count.
   `PricingTerm`/`PricingTermUnit`; falls back to `(12, Months)`. SKUs with multiple PBEs
   remaining after selected/account currency filtering need an explicit
   `selling_model:`. Evergreen / OneTime lines reject `term`.
-  See `scenarios/README.md` → *Subscription terms* for the rules and
-  `scenarios/sales_txn_quote/13-multi-year-terms.yaml` for worked examples.
+  See `scenario-files.md` → *Subscription terms* for the rules and
+  `assets/scenarios/sales_txn_quote/13-multi-year-terms.yaml` for worked examples.
 - **Explicit `end_date` override** (optional) — when set, the harness
   writes a calendar `EndDate` on the line and the platform prorates
   `PricingTermCount` against the actual span. Forms: absolute ISO date
@@ -276,7 +276,7 @@ count.
   (bare `m` is rejected as ambiguous — spell it `mo`). Co-term shorthand:
   pin `end_date:` at scenario level and every TermDefined line anchors to
   the same date. Requires an accompanying `term:`; TermDefined-only. See
-  `scenarios/README.md` → *Explicit `EndDate` overrides*.
+  `scenario-files.md` → *Explicit `EndDate` overrides*.
 - **Multi-line via a product pool** — a scenario's `products:` list is a pool; each
   transaction places a random non-empty subset as flat lines (per-line qty/discount
   ranges). One SKU per quote is just a one-entry pool.
@@ -306,13 +306,13 @@ count.
   planned target, and a `NetCreditsApplied` mismatch. The settlement block is
   fixed once a settlement step records it on the manifest; `cli step
   --config` supplies it only to a manifest without one. Amounts round to the
-  invoice currency's `CurrencyType.DecimalPlaces`. See `scenarios/README.md` →
+  invoice currency's `CurrencyType.DecimalPlaces`. See `scenario-files.md` →
   *Settlement*.
 - **Usage / consumption is opt-in** — add a per-product `usage:` block to write
   `TransactionJournal` rows after activation. `target_stage: usage_upload` stops
   after journals so you can run `cli rate --target-org <sf-alias>` once for the batch;
-  rating is org-wide and asynchronous. See `scenarios/README.md` →
-  *Usage-based products* and `scenarios/sales_txn_quote/12-usage-consumption.yaml`.
+  rating is org-wide and asynchronous. See `scenario-files.md` →
+  *Usage-based products* and `assets/scenarios/sales_txn_quote/12-usage-consumption.yaml`.
 
 ## Auth & transport
 
@@ -386,7 +386,7 @@ Deletability to assume:
   An over-payment's unapplied rest stays on the payment and the account's next
   invoice posted through the post action may absorb it.
 
-See [`docs/guides/txn-data-harness.md`](../../docs/guides/txn-data-harness.md)
+See [`docs/guides/txn-data-harness.md`](../../../docs/guides/txn-data-harness.md)
 → *Cleanup* for copy-paste recipes. There is no dedup/idempotency — re-running adds
 a fresh batch with a new run id (by design).
 
@@ -401,7 +401,7 @@ a fresh batch with a new run id (by design).
   children in place of the defaults, call
   `lifecycle.place_sales_transaction(..., bundle_links=lifecycle.resolve_bundle_links(client, lines))`
   from Python; it still sets no attribute values. Contract:
-  [`docs/contracts-sales-txn-quote.md`](docs/contracts-sales-txn-quote.md) →
+  [`contracts-sales-txn-quote.md`](contracts-sales-txn-quote.md) →
   *Bundles with a saved composition*.
 - **`--no-probe` / `--keep-probes` are no-ops.** The discovery PST probe (place a
   throwaway quote to prove a product before fanning out volume) was scoped but not
@@ -455,28 +455,35 @@ a fresh batch with a new run id (by design).
   only.
 - **Composite batching intentionally skipped.** The lifecycle is async-poll-bound,
   not request-bound, so Composite would save negligible wall-clock;
-  scenario-level concurrency is the real win. See `CONTRACTS.md` for the
+  scenario-level concurrency is the real win. See `contracts.md` for the
   rationale.
 
 ## Layout
 
+The skill's folder. Run files are not in it: see *Manifests & cleanup* above.
+
 ```text
-scripts/txn_data_harness/
-  cli.py               # subcommands: plan/run/inspect/rate/step/report/verify/quote-to-cash/unapply/apply-rules/credit-memo/write-off/refund/invoice-run/payment-schedule/prune
-  generate.py          # what `plan` and `run` do: spec resolution, concurrency loop (not a command)
-  auth.py              # SfRestClient: transport-agnostic REST (requests | cli)
-  discovery.py         # org introspection: accounts, products, pricebook, legal entity
-  lifecycle.py         # lifecycle API calls, usage journals, and async polling contracts
-  models.py            # shared execution models (Manifest, LineItem, resolved specs)
-  runner.py            # resolved-plan execution, batching, checkpoint + retry policy
-  steps.py             # composable step registry over lifecycle.py calls
-  failure.py           # transient/deterministic/unknown failure classifier (retry decisions)
-  report.py            # batch report: counts, stage histogram, failure-signature rollup
-  manifests.py         # manifest write/load/list/inspect + retention prune helpers
-  config.py            # YAML/JSON spec load + validate + merge
+scripts/
+  txn_harness.py       # the command, `cli` in this text; subcommands: plan/run/inspect/rate/step/report/verify/quote-to-cash/unapply/apply-rules/credit-memo/write-off/refund/invoice-run/payment-schedule/prune
+  _shared/             # generated copies of helpers from the repository's scripts/ (do not edit)
+  txn_data_harness/
+    generate.py          # what `plan` and `run` do: spec resolution, concurrency loop (not a command)
+    auth.py              # SfRestClient: transport-agnostic REST (requests | cli)
+    discovery.py         # org introspection: accounts, products, pricebook, legal entity
+    lifecycle.py         # lifecycle API calls, usage journals, and async polling contracts
+    models.py            # shared execution models (Manifest, LineItem, resolved specs)
+    runner.py            # resolved-plan execution, batching, checkpoint + retry policy
+    steps.py             # composable step registry over lifecycle.py calls
+    failure.py           # transient/deterministic/unknown failure classifier (retry decisions)
+    report.py            # batch report: counts, stage histogram, failure-signature rollup
+    manifests.py         # manifest write/load/list/inspect + retention prune helpers
+    config.py            # YAML/JSON spec load + validate + merge
+    handlers/            # one handler per scenario kind
+assets/
+  scenarios/           # example configs, by kind (scenario-files.md)
   config.example.yaml  # worked example
-  AI_TOOLS.md          # AI-safe command recipes and verification rules
-  CONTRACTS.md         # live-verified endpoint/body/async contracts (read before editing lifecycle.py)
-  docs/followups.md    # open questions / anomalies / probes that would generalize a finding
-  out/                 # per-run manifests + batch reports (git-ignored)
+references/
+  command-recipes.md   # AI-safe command recipes and verification rules
+  contracts.md         # index of the live-verified endpoint/body/async contracts (read before editing lifecycle.py)
+  open-probes.md       # open questions / anomalies / probes that would generalize a finding
 ```

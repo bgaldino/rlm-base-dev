@@ -1,14 +1,14 @@
 # Usage-based products with TransactionJournal consumption.
 #
-#   python -m scripts.txn_data_harness.cli run --target-org <sf-alias> \
-#       --config scripts/txn_data_harness/scenarios/sales_txn_quote/12-usage-consumption.yaml
+#   python3 "<skill_dir>/scripts/txn_harness.py" run --target-org <sf-alias> \
+#       --config "<skill_dir>/assets/scenarios/sales_txn_quote/12-usage-consumption.yaml"
 #
 # Stops at the new `usage` stage after writing TransactionJournals against each
 # activated asset. The rating engine that turns those rows into UsageSummary /
 # liable-summary records runs across the entire org (~15 minutes), so kick it
 # off once per batch via the harness CLI rather than per scenario:
 #
-#   python -m scripts.txn_data_harness.cli rate --target-org <sf-alias>
+#   python3 "<skill_dir>/scripts/txn_harness.py" rate --target-org <sf-alias>
 #
 # Prereq: the QB rating dataset must be loaded (insert_qb_rating_data) so the
 # usage SKUs (QB-DB, QB-TOKENS-PACK, ...) and their ProductUsageResource

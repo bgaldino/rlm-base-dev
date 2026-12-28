@@ -21,7 +21,7 @@
 #
 # Tax-on Posted ingestion (lines with `taxable: true`) is live-verified in
 # a companion scenario (`15-standalone-billing-taxable.yaml`) and ships
-# `InvoiceLineTax` graph records. See `docs/contracts-invoice-ingestion.md`
+# `InvoiceLineTax` graph records. See `references/contracts-invoice-ingestion.md`
 # -> *Tax-on Posted Path*.
 #
 # Account flavors verified against this scenario:

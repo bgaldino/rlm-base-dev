@@ -65,11 +65,11 @@ _VALID_KINDS = {"sales_txn_quote", "sales_txn_order", "invoice_ingestion"}
 # time (see ``_coerce_invoice_overrides``/``_coerce_invoice_line``).
 #
 # ``sales_txn_order`` omits ``quote_placed`` (the order path skips the Quote
-# step entirely; see :data:`scripts.txn_data_harness.models.STAGES_ORDER`).
+# step entirely; see :data:`txn_data_harness.models.STAGES_ORDER`).
 # ``sales_txn_order`` also omits ``opportunity_created`` because the R262 Order
 # sobject has no ``OpportunityId`` field -- the direct-Order PST graph cannot
 # link an Order to an Opportunity. Live-verified via describe on 2026-06-25
-# against a 262 scratch org. See docs/contracts-sales-txn-order.md § 2.
+# against a 262 scratch org. See references/contracts-sales-txn-order.md § 2.
 #
 # ``credit_applied`` / ``payment_applied`` follow ``invoice_posted`` on every
 # kind (see :data:`_SETTLEMENT_STAGES`); they need a ``settlement:`` block.
@@ -1227,7 +1227,7 @@ def _coerce_sales_transaction_spec(
     # on 2026-06-25 against a 262 scratch org); placing the field on the PST
     # graph returns ``INVALID_FIELD``. Surfacing this at config-parse time
     # avoids a deterministic PST failure 5 stages later. See
-    # docs/contracts-sales-txn-order.md § 2.
+    # references/contracts-sales-txn-order.md § 2.
     if kind == "sales_txn_order":
         if merged.get("with_opportunity"):
             raise ConfigError(

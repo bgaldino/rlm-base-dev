@@ -134,7 +134,7 @@ def run_activate(ctx: StepContext, manifest: Manifest) -> Manifest:
     # typically one Asset) per OrderItem. Using ``len(ctx.lines)`` here would
     # let the polls return as soon as the *input* count is met, before bundle
     # expansion finishes writing the rest -- a real risk on default-configured
-    # bundles. See CONTRACTS.md "Bundles -- PST auto-expands ...".
+    # bundles. See contracts.md "Bundles -- PST auto-expands ...".
     expected_count = lifecycle.count_order_items(ctx.client, manifest.order_id)
     lifecycle.activate_order(ctx.client, manifest.order_id)
     manifest.billing_schedule_ids = lifecycle.poll_billing_schedules(
@@ -146,7 +146,7 @@ def run_activate(ctx: StepContext, manifest: Manifest) -> Manifest:
     )
     # Asset poll is deterministic via AssetActionSource -- no expected_count
     # needed; it converges on a stable per-order set (handles bundle
-    # expansion + AAS write lag in one). See CONTRACTS.md "Asset attribution".
+    # expansion + AAS write lag in one). See contracts.md "Asset attribution".
     poll_result = lifecycle.poll_assets(
         ctx.client,
         manifest.order_id,
@@ -377,7 +377,7 @@ def run_order_direct(ctx: StepContext, manifest: Manifest) -> Manifest:
     BillingSchedule, no Asset, no AsyncOperationTracker). ``createOrderFromQuote``
     writes it implicitly on the quote path; PST place against the Order graph
     does not -- so this step writes it before yielding to ``run_activate``.
-    See docs/contracts-sales-txn-order.md §2a.
+    See references/contracts-sales-txn-order.md §2a.
     """
     try:
         manifest.order_id, manifest.order_number = lifecycle.place_order_transaction(

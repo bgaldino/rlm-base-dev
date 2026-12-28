@@ -9,9 +9,9 @@ from pathlib import Path
 
 import pytest
 
-from scripts.txn_data_harness import cli
-from scripts.txn_data_harness.config import load_scenarios
-from scripts.txn_data_harness.models import Manifest
+import txn_harness as cli
+from txn_data_harness.config import load_scenarios
+from txn_data_harness.models import Manifest
 
 REPO = Path(__file__).resolve().parents[2]
 INV = "3tt000000000001"
@@ -141,14 +141,15 @@ def _task_module():
 def test_task_runs_the_harness_command_with_the_username():
     task = _task_module()
     assert task.harness_command("py", "u@example.com") == [
-        "py", "-m", "scripts.txn_data_harness.cli", "quote-to-cash", "--target-org", "u@example.com"]
+        "py", "skills/txn-data-harness/scripts/txn_harness.py", "quote-to-cash", "--target-org", "u@example.com"]
     assert task.harness_command("py", "u@example.com", "a.yaml")[-2:] == ["--config", "a.yaml"]
 
 
 def test_task_command_parses_as_the_cli_subcommand():
     task = _task_module()
     cmd = task.harness_command(sys.executable, "u@example.com", "a.yaml")
-    args = cli.parse_args(cmd[3:])
+    assert (REPO / cmd[1]).samefile(cli.__file__)
+    args = cli.parse_args(cmd[2:])
     assert args.func is cli._cmd_quote_to_cash
     assert args.target_org == "u@example.com" and str(args.config) == "a.yaml"
 
@@ -183,8 +184,8 @@ def test_generate_hands_the_batch_manifests_to_on_batch(monkeypatch, tmp_path) -
     """The real generate.main calls on_batch with every scenario's manifest."""
     from types import SimpleNamespace
 
-    from scripts.txn_data_harness import generate
-    from scripts.txn_data_harness.runner import BatchResult
+    from txn_data_harness import generate
+    from txn_data_harness.runner import BatchResult
 
     spec = SimpleNamespace(count=1, kind="sales_txn_quote", target_stage="payment_applied")
     resolved = SimpleNamespace(account=SimpleNamespace(id="001A", name="Infinitech"),
@@ -268,8 +269,8 @@ def test_connection_options_reach_the_run(harness):
 ])
 def test_plan_marks_settlement_parts_the_run_does_not_reach(
         capsys, stage, credit_later, payment_later):
-    from scripts.txn_data_harness import generate
-    from scripts.txn_data_harness.config import CreditSpec, PaymentSpec, SettlementSpec
+    from txn_data_harness import generate
+    from txn_data_harness.config import CreditSpec, PaymentSpec, SettlementSpec
 
     generate._print_settlement(
         SettlementSpec(application_level="auto", credit=CreditSpec(amount=5.0),
@@ -321,8 +322,8 @@ def test_a_payment_only_block_needs_only_its_payment(harness):
 
 @pytest.mark.parametrize("stage, warned", [("payment_applied", True), ("credit_applied", False)])
 def test_plan_warns_of_an_over_payment_only_when_the_run_pays(capsys, stage, warned):
-    from scripts.txn_data_harness import generate
-    from scripts.txn_data_harness.config import CreditSpec, PaymentSpec, SettlementSpec
+    from txn_data_harness import generate
+    from txn_data_harness.config import CreditSpec, PaymentSpec, SettlementSpec
 
     generate._print_settlement(
         SettlementSpec(application_level="auto", credit=CreditSpec(amount=5.0),

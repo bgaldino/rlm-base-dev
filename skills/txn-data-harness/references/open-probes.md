@@ -1,6 +1,6 @@
 # Transaction Data Harness — Follow-ups & Open Questions
 
-Companion to `../CONTRACTS.md`. **The contract docs are the source of
+Companion to `contracts.md`. **The contract docs are the source of
 live-verified truth** — only behaviors that have been probed against
 a live org belong there. This file is the inverse: known gaps, things
 that *look* like they work but haven't been live-verified, anomalies
@@ -23,8 +23,8 @@ User-facing docs should use placeholders or explicitly labeled QB example data.
      release, scratch org, Level]` tag).
   2. Move this entry to the [Resolved](#resolved) section below
      with a one-line summary and the contract anchor.
-  3. Update any user-facing doc (`../scenarios/README.md`,
-     `../AI_TOOLS.md`) that pointed at the now-resolved gap.
+  3. Update any user-facing doc (`scenario-files.md`,
+     `command-recipes.md`) that pointed at the now-resolved gap.
 - **Status legend.** Use these prefixes so the open list scans
   quickly:
   - `[gap]` — behavior is unspecified / untested; the harness
@@ -66,7 +66,7 @@ User-facing docs should use placeholders or explicitly labeled QB example data.
     so it cannot establish that their request/response shapes are unchanged.
     Re-verifying the scenario matrix is a larger job and belongs in its own entry
     if 264 turns out to move any of it.
-  - `[probe]` Run the harness end-to-end — `python -m scripts.txn_data_harness.cli
+  - `[probe]` Run the harness end-to-end — `python3 "<skill_dir>/scripts/txn_harness.py"
     run ...`, since `lifecycle.py` is a library module with no entry point of its
     own — for `sales_txn_quote`, `sales_txn_order`, and the ingestion path on a
     **fresh** 264 scratch org (not
@@ -122,7 +122,7 @@ below.
 ### Billing & invoicing
 
 - `[anomaly]` **Monthly-Advance short-span proration denominator.**
-  Two `BillingSchedule` rows from `scenarios/sales_txn_quote/14-end-date-overrides.yaml`
+  Two `BillingSchedule` rows from `assets/scenarios/sales_txn_quote/14-end-date-overrides.yaml`
   scenarios #3 (Aug 31 → Sep 30, 30 days) and #4 (Jan 31 → Feb 28,
   28 days) both produced `TotalAmount = 1548.39` against
   `BillingPeriodAmount = 1500` — the engine prorated **up** on both,
@@ -214,7 +214,7 @@ below.
 
 - `[verify]` **`QuoteLineItem.Discount` reads as `0` post-place.**
   `contracts-sales-txn-quote.md` records this on the original probe;
-  Workstream 2 of the polished-babbage plan flagged that the UI
+  a later review noted that the UI
   may persist the discount % via a different call. The harness
   exposes `discount:` and we've live-verified it flows through to
   net price + posted invoice — but the `Discount` field readback
@@ -222,9 +222,8 @@ below.
   re-confirming on a Release 262 org.
   - `[probe]` Place a single-line QB-API-FLEX with 25% discount
     via the harness, then via the UI on the same org, and diff
-    the `QuoteLineItem` rows + captured UI network call. (This is
-    the W2 probe from the polished-babbage plan, which was not
-    executed in the end-date workstream.)
+    the `QuoteLineItem` rows + captured UI network call. (Not yet
+    executed.)
 
 - `[gap]` **Bundles with mandatory user-input slots.** The contracts
   confirm `QB-COMPLETE` (default-configured bundle) places end to
@@ -247,10 +246,9 @@ below.
   - Whether `Status = Canceled` ever appears for a schedule we
     created (vs. only the row-locking transient path).
 
-### Deferred from /code-review (2026-06-23)
+### Deferred from a code review (2026-06-23)
 
-A high-effort review surfaced these on the `feat/txn-data-harness`
-branch. Three findings (silent `Months` fallback in
+A review of the harness's first version surfaced these. Three findings (silent `Months` fallback in
 `runner._resolve_term`, `parse_retention` duplication, and the
 `_coerce_*` range duplication) were fixed in the same pass; the rest
 land here because each needs either live verification or a wider
@@ -507,7 +505,7 @@ Line Level and Header Level are live-verified on 264; everything below is not.
   `contracts-sales-txn-quote.md` → *Asset attribution*.
 
 - **Tax-on Posted ingestion via `InvoiceLineTax` graph records.** Live-verified
-  [Measured: 2026-06-25, 262, scratch org]: 4 Posted
+  [Measured: 2026-06-25, 262, scratch org] with 4 Posted
   invoices, 7 related `InvoiceLineTax` rows, taxable + exempt + mixed +
   per-line override shapes. Three API-shape surprises uncovered and pinned:
   (1) the dev-guide Table 3 field name `invoiceLine` is wrong on the wire --
@@ -518,17 +516,17 @@ Line Level and Header Level are live-verified on 264; everything below is not.
   (not in the handler's `resolve()`, which runs before the per-scenario
   run-id ContextVar is set). Contract anchor:
   `contracts-invoice-ingestion.md` → *Tax-on Posted Path*. Reference scenario:
-  `scenarios/invoice_ingestion/15-standalone-billing-taxable.yaml`.
+  `assets/scenarios/invoice_ingestion/15-standalone-billing-taxable.yaml`.
 
 ---
 
 ## See also
 
-- `../CONTRACTS.md` — contract index.
+- `contracts.md` — contract index.
 - `contracts-sales-txn-quote.md`, `contracts-sales-txn-order.md`, and
   `contracts-invoice-ingestion.md` — live-verified lifecycle contracts.
-- `../README.md` → *Known limitations* — productized gaps that are
+- `command-line.md` → *Known limitations* — productized gaps that are
   scoped out rather than open questions (concurrency, JWT,
   composite batching, etc).
-- `../scenarios/README.md` — user-facing rules; any open anomaly mentioned there
+- `scenario-files.md` — user-facing rules; any open anomaly mentioned there
   should point back to this file.

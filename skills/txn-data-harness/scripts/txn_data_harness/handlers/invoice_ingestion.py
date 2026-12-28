@@ -66,7 +66,7 @@ log = logging.getLogger("txn_data_harness.handlers.invoice_ingestion")
 
 # Canonical ingestion step graph keyed by target stage. The handler owns this
 # directly rather than delegating to ``runner.stage_sequence`` because the PST
-# graph (in :mod:`scripts.txn_data_harness.models`) has no notion of
+# graph (in :mod:`txn_data_harness.models`) has no notion of
 # ``ingest_invoice`` or ``promote_to_posted``.
 STEP_GRAPH: dict[str, list[str]] = {
     "invoice_draft":  ["ingest_invoice"],

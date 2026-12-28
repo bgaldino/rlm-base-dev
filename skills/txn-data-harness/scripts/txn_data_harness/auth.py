@@ -13,7 +13,7 @@ endpoint/shape-agnostic. Two transports live behind one interface:
   ``--transport cli``.
 
 Token + instance URL come from TWO ``sf`` CLI calls (verified live; see
-CONTRACTS.md "Environment verified"):
+contracts.md "Environment verified"):
 
 * token       -> ``sf org auth show-access-token`` (returns ONLY accessToken)
 * instanceUrl -> ``sf org display`` (non-secret)
@@ -213,7 +213,7 @@ _SF_REFUSAL_NAMES = frozenset({
 def resolve_auth(alias: str) -> tuple[str, str]:
     """Resolve ``(access_token, instance_url)`` for an sf alias/username.
 
-    Two calls, because no single command reliably returns both (CONTRACTS.md):
+    Two calls, because no single command reliably returns both (contracts.md):
     the token from ``org auth show-access-token``, the instance URL from
     ``org display`` (non-secret).
     """
@@ -562,7 +562,7 @@ class SfRestClient:
     def _decode(status: int, text: str) -> Any:
         """Decode a 2xx body. PATCH/DELETE return 204 + empty body (success).
 
-        CONTRACTS.md gotcha: activation/tagging PATCHes succeed with an empty
+        contracts.md gotcha: activation/tagging PATCHes succeed with an empty
         2xx body -- treat empty as success, do not JSON-parse it.
         """
         if not text or not text.strip():

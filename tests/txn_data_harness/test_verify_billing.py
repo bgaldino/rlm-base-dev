@@ -19,10 +19,11 @@ from pathlib import Path
 import pytest
 import requests
 
-from scripts.txn_data_harness import auth, cli
-from scripts.txn_data_harness import verify as verify_mod
-from scripts.txn_data_harness.auth import SfApiError, SfCliError
-from scripts.txn_data_harness.verify import (
+from txn_data_harness import auth
+import txn_harness as cli
+from txn_data_harness import verify as verify_mod
+from txn_data_harness.auth import SfApiError, SfCliError
+from txn_data_harness.verify import (
     CHECK_NAMES,
     VerifyError,
     _check_ids,
@@ -477,7 +478,7 @@ def test_invoice_with_no_lines_fails_the_line_check():
 
 
 def test_more_ids_than_one_chunk_are_all_read():
-    from scripts.txn_data_harness.verify import _id18
+    from txn_data_harness.verify import _id18
     n = 450
     invoices, lines, payments, rows = [], [], [], []
     unmeasured_invoice = dict.fromkeys(verify_mod._UNMEASURED_INVOICE_FIELDS
@@ -932,7 +933,7 @@ def _chain(invoices: dict, payments: dict, memos: dict = None) -> dict:
     """A consistent line-level set. ``invoices``: name -> Status; ``payments``: name ->
     invoice names it pays (10 each); ``memos``: name -> (Status, invoice names, 5 each).
     Returns records keyed like a fetch, plus "ids": name -> 18-character id."""
-    from scripts.txn_data_harness.verify import _id18
+    from txn_data_harness.verify import _id18
     memos = memos or {}
     ids = {name: _id18(f"3tt0000000{i:05d}") for i, name in enumerate(invoices)}
     ids.update({name: _id18(f"0aQ0000000{i:05d}") for i, name in enumerate(payments)})
@@ -1400,7 +1401,7 @@ def test_cli_verify_json_error_on_a_really_closed_pipe_exits_two():
     import subprocess
     root = Path(__file__).resolve().parents[2]
     proc = subprocess.Popen(
-        [sys.executable, "-m", "scripts.txn_data_harness.cli", "verify", "--target-org", "x",
+        [sys.executable, cli.__file__, "verify", "--target-org", "x",
          "--json", "--bogus"],
         cwd=root, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
     proc.stdout.close()

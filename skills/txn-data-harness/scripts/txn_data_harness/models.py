@@ -28,7 +28,7 @@ from .term import EndDateOverride, Term
 # ``credit`` part advances without writing anything (a payment-only scenario
 # passes through it); ``payment_applied`` refuses to advance without a
 # ``payment`` part. Live-verified contract:
-# ``docs/contracts-billing-settlement.md``.
+# ``references/contracts-billing-settlement.md``.
 STAGES_SETTLEMENT = ["credit_applied", "payment_applied"]
 
 STAGES_QUOTE = [
@@ -125,7 +125,7 @@ class Manifest:
 
     ``kind`` is the scenario-handler discriminator that survived the resolve
     step; ``cli step`` / inspect / report tooling switches on it. Required on
-    every manifest -- :func:`scripts.txn_data_harness.manifests.load_manifest`
+    every manifest -- :func:`txn_data_harness.manifests.load_manifest`
     rejects a JSON payload that doesn't carry one.
     """
 
@@ -433,7 +433,7 @@ class ResolvedInvoiceLineTax:
 class ResolvedInvoiceLine:
     """One InvoiceLine on an ingested invoice, with optional Product2 binding.
 
-    Mirrors :class:`scripts.txn_data_harness.config.InvoiceLineSpec` but with
+    Mirrors :class:`txn_data_harness.config.InvoiceLineSpec` but with
     the SKU resolved (or not) to a concrete ``InvoiceLineProduct`` so the
     handler can attach ``product2Id`` on the composite-graph payload. A None
     ``product`` means the line is description-only -- the ingestion API
@@ -462,7 +462,7 @@ class ResolvedInvoiceLine:
 class ResolvedInvoiceOverrides:
     """Invoice-header overrides resolved against the run's clock + currency.
 
-    Mirrors :class:`scripts.txn_data_harness.config.InvoiceOverrides` after
+    Mirrors :class:`txn_data_harness.config.InvoiceOverrides` after
     date normalisation. The handler folds these into the composite-graph
     Invoice header; unset fields fall back to platform defaults.
 

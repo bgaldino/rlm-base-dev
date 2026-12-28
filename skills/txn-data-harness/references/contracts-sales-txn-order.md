@@ -15,7 +15,7 @@
 > the body, response shape, and sequencing, *not* to the version in the path. Any
 > version appearing inside a captured *response* is what the server returned and is
 > left as recorded. Re-verification on a fresh 264 org is tracked in
-> [`followups.md`](followups.md#release-264-re-verification).
+> [`open-probes.md`](open-probes.md#release-264-re-verification).
 >
 > The order-path lifecycle drives `opportunity_created → order_draft →
 > order_activated → usage_upload → invoice_draft → invoice_posted`. Shared
@@ -118,7 +118,7 @@ and rejects the entire place call. The harness pins this at the config layer:
      are linked to it automatically. With no OrderAction, the lines get none
      and the RLM AppUsageAssignment is refused ("OrderActionId is required for
      this Order") [Measured: 2026-11-30, 264, fresh default scratch build]. The harness still sets
-     it on each line [Repo: scripts/txn_data_harness/lifecycle.py].
+     it on each line [Repo: skills/txn-data-harness/scripts/txn_data_harness/lifecycle.py].
   5. **PST commits the Order header even when `isSuccess:false`** for
      pricing-engine failures (e.g. `END_DATE_MISSING`) — same orphan rule as
      the quote path. Parse-time failures (e.g. `INVALID_FIELD` for unknown

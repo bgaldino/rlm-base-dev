@@ -13,13 +13,14 @@ from __future__ import annotations
 
 import pytest
 
-from scripts.txn_data_harness import cli, lifecycle
-from scripts.txn_data_harness import verify as verify_mod
-from scripts.txn_data_harness.auth import SfApiError
-from scripts.txn_data_harness.lifecycle import SettlementError
+from txn_data_harness import lifecycle
+import txn_harness as cli
+from txn_data_harness import verify as verify_mod
+from txn_data_harness.auth import SfApiError
+from txn_data_harness.lifecycle import SettlementError
 
-from .test_credit_memo import FakeOrg
-from .test_verify_billing import _load, _row, _verify
+from test_credit_memo import FakeOrg
+from test_verify_billing import _load, _row, _verify
 
 ACCOUNT = "001ACCT000000001AA"
 INVOICE = "3tt000000000002AAA"
@@ -321,7 +322,7 @@ def test_a_header_level_write_off_skips_only_the_write_off_check():
 
 
 def test_cli_verify_reports_the_write_off(monkeypatch, capsys):
-    from .test_verify_billing import RecordedClient
+    from test_verify_billing import RecordedClient
 
     data = _load("line_level.json")
     _written_off(data)

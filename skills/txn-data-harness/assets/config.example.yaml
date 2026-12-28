@@ -1,6 +1,6 @@
 # Transaction Data Harness — example config (all fields OPTIONAL).
 #
-#   python -m scripts.txn_data_harness.cli run --target-org <your-sf-alias> --config scripts/txn_data_harness/config.example.yaml
+#   python3 "<skill_dir>/scripts/txn_harness.py" run --target-org <your-sf-alias> --config "<skill_dir>/assets/config.example.yaml"
 #
 # Anything omitted is auto-discovered from the target org (billing-ready
 # account, preferred QB product, standard pricebook, legal entity, open

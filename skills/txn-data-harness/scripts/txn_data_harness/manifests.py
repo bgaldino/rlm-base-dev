@@ -8,14 +8,12 @@ import json
 import os
 import re
 import stat
-import sys
 from pathlib import Path
 from typing import Any
 
 from .models import Manifest
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # scripts/, for the shared helper
-from _output_root import output_root  # noqa: E402
+from _output_root import skill_output_root
 
 __all__ = [
     "ManifestReadError",
@@ -47,10 +45,10 @@ __all__ = [
 # stop with one line instead of a traceback. MANIFEST_DIR is then a path that cannot exist, so
 # nothing is read from or written to it and the prune guard can delete nothing; entry points call
 # manifest_dir_problem() first and stop on its message.
-_REPO = Path(__file__).resolve().parents[2]
+_SKILL = Path(__file__).resolve().parents[2]
 _UNUSABLE_DIR = Path(os.sep) / "rlm-output-root-unavailable" / "scripts" / "txn_data_harness" / "out"
 try:
-    MANIFEST_DIR = output_root(_REPO) / "scripts" / "txn_data_harness" / "out"
+    MANIFEST_DIR = skill_output_root(_SKILL) / "scripts" / "txn_data_harness" / "out"
     MANIFEST_DIR_ERROR: OSError | None = None
 except OSError as _exc:
     MANIFEST_DIR = _UNUSABLE_DIR

@@ -1,7 +1,7 @@
 # Explicit ``end_date`` overrides for co-terming and off-cycle deals.
 #
-#   python -m scripts.txn_data_harness.cli run --target-org <sf-alias> \
-#       --config scripts/txn_data_harness/scenarios/sales_txn_quote/14-end-date-overrides.yaml \
+#   python3 "<skill_dir>/scripts/txn_harness.py" run --target-org <sf-alias> \
+#       --config "<skill_dir>/assets/scenarios/sales_txn_quote/14-end-date-overrides.yaml" \
 #       --target-stage order_activated --concurrency 1 -v
 #
 # Stresses the optional ``end_date`` override across a wide spread of

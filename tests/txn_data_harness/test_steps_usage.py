@@ -4,15 +4,15 @@ from __future__ import annotations
 
 import pytest
 
-from scripts.txn_data_harness.discovery import Product
-from scripts.txn_data_harness.lifecycle import LifecycleError
-from scripts.txn_data_harness.models import (
+from txn_data_harness.discovery import Product
+from txn_data_harness.lifecycle import LifecycleError
+from txn_data_harness.models import (
     LineItem,
     Manifest,
     ResolvedUsageSpec,
     ResolvedUsageTarget,
 )
-from scripts.txn_data_harness.steps import StepContext, run_usage
+from txn_data_harness.steps import StepContext, run_usage
 
 
 def _usage_line(product: Product) -> LineItem:
@@ -66,7 +66,7 @@ def test_run_usage_hard_fails_when_no_asset_for_line(
     monkeypatch, fake_client, org_context, billable_account, term_product
 ) -> None:
     monkeypatch.setattr(
-        "scripts.txn_data_harness.steps.lifecycle.fetch_assets_product_ids",
+        "txn_data_harness.steps.lifecycle.fetch_assets_product_ids",
         lambda *_a, **_k: {},  # no asset->product mapping
     )
     ctx = _ctx(
@@ -101,11 +101,11 @@ def test_run_usage_pairs_duplicate_skus_one_to_one(
         return [f"TJ-{asset_id}"]
 
     monkeypatch.setattr(
-        "scripts.txn_data_harness.steps.lifecycle.fetch_assets_product_ids",
+        "txn_data_harness.steps.lifecycle.fetch_assets_product_ids",
         lambda *_a, **_k: {"02iAAA": term_product.id, "02iBBB": term_product.id},
     )
     monkeypatch.setattr(
-        "scripts.txn_data_harness.steps.lifecycle.create_usage_journals",
+        "txn_data_harness.steps.lifecycle.create_usage_journals",
         fake_create,
     )
     ctx = _ctx(
@@ -125,11 +125,11 @@ def test_run_usage_populates_journal_ids_and_reached_stage(
     monkeypatch, fake_client, org_context, billable_account, term_product
 ) -> None:
     monkeypatch.setattr(
-        "scripts.txn_data_harness.steps.lifecycle.fetch_assets_product_ids",
+        "txn_data_harness.steps.lifecycle.fetch_assets_product_ids",
         lambda *_a, **_k: {"02iAAA": term_product.id},
     )
     monkeypatch.setattr(
-        "scripts.txn_data_harness.steps.lifecycle.create_usage_journals",
+        "txn_data_harness.steps.lifecycle.create_usage_journals",
         lambda *_a, **_k: ["TJ-1", "TJ-2"],
     )
     ctx = _ctx(

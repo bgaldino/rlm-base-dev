@@ -1,8 +1,8 @@
 # Settlement on ingested invoices -- credit one line, pay part of the rest.
 #
-#   python -m scripts.txn_data_harness.cli plan --target-org <sf-alias> \
-#       --config scripts/txn_data_harness/scenarios/invoice_ingestion/17-settlement.yaml
-#   python -m scripts.txn_data_harness.cli run ... --concurrency 1
+#   python3 "<skill_dir>/scripts/txn_harness.py" plan --target-org <sf-alias> \
+#       --config "<skill_dir>/assets/scenarios/invoice_ingestion/17-settlement.yaml"
+#   python3 "<skill_dir>/scripts/txn_harness.py" run ... --concurrency 1
 #
 # --concurrency 1 is required (one account; `cli run` refuses otherwise): a
 # payment is open between its create and apply calls, and a sibling's post can
@@ -14,7 +14,7 @@
 # `credit_applied` and `payment_applied`. `lines:` picks invoice lines by
 # 0-based index (record-Id order, usually ingest order) or by line name / SKU
 # (matched ignoring case and spaces around the entry); omit it for all lines.
-# Contract: docs/contracts-billing-settlement.md.
+# Contract: references/contracts-billing-settlement.md.
 defaults:
   kind: invoice_ingestion
   target_stage: payment_applied

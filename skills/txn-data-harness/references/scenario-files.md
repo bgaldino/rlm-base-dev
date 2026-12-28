@@ -4,8 +4,8 @@ Ready-to-run `--config` files for common demo-data shapes. Each is a small,
 commented YAML you can run as-is or copy and tweak.
 
 ```bash
-python -m scripts.txn_data_harness.cli run --target-org <sf-alias> \
-    --config scripts/txn_data_harness/scenarios/sales_txn_quote/01-smoke-test.yaml [--dry-run]
+python3 "<skill_dir>/scripts/txn_harness.py" run --target-org <sf-alias> \
+    --config "<skill_dir>/assets/scenarios/sales_txn_quote/01-smoke-test.yaml" [--dry-run]
 ```
 
 Always `--dry-run` first — it resolves auth + discovery and prints the plan
@@ -17,9 +17,9 @@ Always `--dry-run` first — it resolves auth + discovery and prints the plan
 
 Scenarios are grouped by [`kind`](#fields-by-kind) under one subfolder each:
 
-- [`sales_txn_quote/`](sales_txn_quote/) — Opportunity → Quote → Order → Activate → Invoice → Post (the default chain).
-- [`sales_txn_order/`](sales_txn_order/) — direct-Order PST, no Quote.
-- [`invoice_ingestion/`](invoice_ingestion/) — Composite-Graph ingest, no PST chain.
+- [`sales_txn_quote/`](../assets/scenarios/sales_txn_quote) — Opportunity → Quote → Order → Activate → Invoice → Post (the default chain).
+- [`sales_txn_order/`](../assets/scenarios/sales_txn_order) — direct-Order PST, no Quote.
+- [`invoice_ingestion/`](../assets/scenarios/invoice_ingestion) — Composite-Graph ingest, no PST chain.
 
 ### `sales_txn_quote/`
 
@@ -39,25 +39,25 @@ Scenarios are grouped by [`kind`](#fields-by-kind) under one subfolder each:
 | `12-usage-consumption.yaml` | `usage_upload` | 5 | Usage-based products (`QB-DB`, `QB-TOKENS-PACK`) with `TransactionJournal` consumption rows against each activated asset. Stops after journals; kick off org-wide rating separately. |
 | `13-multi-year-terms.yaml` | `invoice_posted` | 5 | Multi-year and non-month subscription cadences: 1-Annual, 3-Annual, bare-int (count-only) form, PSM-default fallback, and mixed terms on one quote. Exercises the per-line `(count, unit)` term model. |
 | `14-end-date-overrides.yaml` | `order_activated` | 5 | Explicit `EndDate` override examples for co-terming and off-cycle spans: absolute anchors, day/month/quarter/year offsets, per-line overrides, and mixed cadence orders. |
-| `17-settlement.yaml` | `payment_applied` | 2 | **Settlement** after the Posted invoice: a 10% credit then an exact payment (fully settled), and a fixed credit then a smaller fixed payment (partially paid). Run with `--concurrency 1` (both scenarios use one account). See [Settlement](#settlement). Both scenarios ran live at Line Level on 264 — see [`../docs/contracts-billing-settlement.md`](../docs/contracts-billing-settlement.md). |
+| `17-settlement.yaml` | `payment_applied` | 2 | **Settlement** after the Posted invoice: a 10% credit then an exact payment (fully settled), and a fixed credit then a smaller fixed payment (partially paid). Run with `--concurrency 1` (both scenarios use one account). See [Settlement](#settlement). Both scenarios ran live at Line Level on 264 — see [`contracts-billing-settlement.md`](contracts-billing-settlement.md). |
 | `20-quote-to-cash.yaml` | `payment_applied` | 1 | **Quote to cash** on one account: a 10% credit, then a payment for exactly what is left. The default config of `cli quote-to-cash` and the `verify_quote_to_cash` CCI task, which run it and then the verifier. Runbook: [`docs/guides/quote-to-cash-runbook.md`](../../../docs/guides/quote-to-cash-runbook.md). Ran live at Line Level on 264. |
 
 ### `sales_txn_order/`
 
 | File | Stage | Volume | What it's for |
 | ---- | ----- | ------ | -------------- |
-| `16-direct-orders.yaml` | `invoice_posted` | 5 | **Direct-Order PST** — `kind: sales_txn_order`. Places an Order via the same `actions/place` endpoint with the Order/OrderAction/OrderItem graph (no preceding Quote), then writes the `AppUsageAssignment(RevenueLifecycleManagement)` row that gates the assetization pipeline before activating. Mirrors `sales_txn_quote/05-posted-invoices-volume.yaml` end-to-end (Activate → BillingSchedule + Asset → Draft invoice → Posted invoice) but exercises the order-path head. Live-verified on R262 — see [`../docs/contracts-sales-txn-order.md`](../docs/contracts-sales-txn-order.md). |
+| `16-direct-orders.yaml` | `invoice_posted` | 5 | **Direct-Order PST** — `kind: sales_txn_order`. Places an Order via the same `actions/place` endpoint with the Order/OrderAction/OrderItem graph (no preceding Quote), then writes the `AppUsageAssignment(RevenueLifecycleManagement)` row that gates the assetization pipeline before activating. Mirrors `sales_txn_quote/05-posted-invoices-volume.yaml` end-to-end (Activate → BillingSchedule + Asset → Draft invoice → Posted invoice) but exercises the order-path head. Live-verified on R262 — see [`contracts-sales-txn-order.md`](contracts-sales-txn-order.md). |
 
 ### `invoice_ingestion/`
 
 | File | Stage | Volume | What it's for |
 | ---- | ----- | ------ | -------------- |
-| `15-standalone-billing-draft.yaml` | `invoice_draft` (ingest) | 5 | **Standalone billing path** — `kind: invoice_ingestion`. Skips the PST chain entirely; each transaction is a single typed Composite-Graph `POST` to `/commerce/invoicing/.../actions/ingest` that creates a **Draft** invoice (`CreationMode = External`) directly. Targets a billing-ready account (Infinitech) and a pipeline-only account (Global Media) to exercise the no-BillingAccount path. Every line is non-taxable in the supported config. Live-verified on R262 — see [`../docs/contracts-invoice-ingestion.md`](../docs/contracts-invoice-ingestion.md). Draft ingested invoices are deletable. |
-| `15-standalone-billing.yaml` | `invoice_posted` (ingest) | 5 | Same ingest path as the Draft scenario above, but `target_stage: invoice_posted` — mints a Posted invoice directly. **Prereq:** the org must have an active non-taxable `TaxTreatment` (`IsTaxable=false`, `Status=Active`); the harness discovers it at bootstrap and stamps `taxTreatmentId` on every line. Without one, `ingest_invoice` raises `LifecycleError` with seed instructions (see the scenario YAML header). Every line is non-taxable in this scenario; tax-on Posted lives in `15-standalone-billing-taxable.yaml`. Live-verified on R262 — see [`../docs/contracts-invoice-ingestion.md`](../docs/contracts-invoice-ingestion.md). Posted ingested invoices are not deletable. |
-| `15-standalone-billing-expanded.yaml` | `invoice_posted` (ingest) | 4 | Companion stress scenario for the non-taxable Posted path. Same prereq as `15-standalone-billing.yaml` (active non-taxable `TaxTreatment`). Exercises shapes the canonical smoke doesn't: multi-line invoices, the `charge_amount` override (line bills at the override, not `quantity × unit_price`), per-line `description` + `line_start_date`/`line_end_date`, invoice-level `currency` override on a multi-currency org (EUR on a USD account), and explicit `invoice_date`/`due_date`/`posted_date` (not derived from defaults). Live-verified on R262 — see the **Verified Posted shapes** section in [`../docs/contracts-invoice-ingestion.md`](../docs/contracts-invoice-ingestion.md). |
-| `15-standalone-billing-taxable.yaml` | `invoice_posted` (ingest) | 4 | **Tax-on Posted** — each `taxable: true` line ships its own `InvoiceLineTax` graph record in the same composite-graph POST. **Prereqs:** both an active non-taxable `TaxTreatment` (stamped on non-taxable lines) and an active taxable `TaxTreatment` (stamped on taxable lines, picked by `discovery.resolve_taxable_tax_treatment` with most-recent `CreatedDate`; override via `invoice.taxable_tax_treatment_name`). Covers uniform-rate, mixed taxable+exempt on one invoice, and per-line tax overrides (flat amount, different jurisdiction/rate). Live-verified on R262 — see the **Tax-on Posted Path** section in [`../docs/contracts-invoice-ingestion.md`](../docs/contracts-invoice-ingestion.md). |
+| `15-standalone-billing-draft.yaml` | `invoice_draft` (ingest) | 5 | **Standalone billing path** — `kind: invoice_ingestion`. Skips the PST chain entirely; each transaction is a single typed Composite-Graph `POST` to `/commerce/invoicing/.../actions/ingest` that creates a **Draft** invoice (`CreationMode = External`) directly. Targets a billing-ready account (Infinitech) and a pipeline-only account (Global Media) to exercise the no-BillingAccount path. Every line is non-taxable in the supported config. Live-verified on R262 — see [`contracts-invoice-ingestion.md`](contracts-invoice-ingestion.md). Draft ingested invoices are deletable. |
+| `15-standalone-billing.yaml` | `invoice_posted` (ingest) | 5 | Same ingest path as the Draft scenario above, but `target_stage: invoice_posted` — mints a Posted invoice directly. **Prereq:** the org must have an active non-taxable `TaxTreatment` (`IsTaxable=false`, `Status=Active`); the harness discovers it at bootstrap and stamps `taxTreatmentId` on every line. Without one, `ingest_invoice` raises `LifecycleError` with seed instructions (see the scenario YAML header). Every line is non-taxable in this scenario; tax-on Posted lives in `15-standalone-billing-taxable.yaml`. Live-verified on R262 — see [`contracts-invoice-ingestion.md`](contracts-invoice-ingestion.md). Posted ingested invoices are not deletable. |
+| `15-standalone-billing-expanded.yaml` | `invoice_posted` (ingest) | 4 | Companion stress scenario for the non-taxable Posted path. Same prereq as `15-standalone-billing.yaml` (active non-taxable `TaxTreatment`). Exercises shapes the canonical smoke doesn't: multi-line invoices, the `charge_amount` override (line bills at the override, not `quantity × unit_price`), per-line `description` + `line_start_date`/`line_end_date`, invoice-level `currency` override on a multi-currency org (EUR on a USD account), and explicit `invoice_date`/`due_date`/`posted_date` (not derived from defaults). Live-verified on R262 — see the **Verified Posted shapes** section in [`contracts-invoice-ingestion.md`](contracts-invoice-ingestion.md). |
+| `15-standalone-billing-taxable.yaml` | `invoice_posted` (ingest) | 4 | **Tax-on Posted** — each `taxable: true` line ships its own `InvoiceLineTax` graph record in the same composite-graph POST. **Prereqs:** both an active non-taxable `TaxTreatment` (stamped on non-taxable lines) and an active taxable `TaxTreatment` (stamped on taxable lines, picked by `discovery.resolve_taxable_tax_treatment` with most-recent `CreatedDate`; override via `invoice.taxable_tax_treatment_name`). Covers uniform-rate, mixed taxable+exempt on one invoice, and per-line tax overrides (flat amount, different jurisdiction/rate). Live-verified on R262 — see the **Tax-on Posted Path** section in [`contracts-invoice-ingestion.md`](contracts-invoice-ingestion.md). |
 | `17-settlement.yaml` | `payment_applied` (ingest) | 2 | **Settlement on ingested invoices** — ingests Posted (same non-taxable `TaxTreatment` prereq as `15-standalone-billing.yaml`), credits one line by name, pays 50% of the rest; a second scenario over-pays (120%). Run with `--concurrency 1`. The first scenario's shape ran live; the 120% over-payment ran live on the direct-order path, not from this file. See [Settlement](#settlement). |
-| `18-negative-line.yaml` | `invoice_posted` (ingest) | 1 | **Negative invoice line converted to credit** — a 200.00 line and a −50.00 line (`charge_amount: -50`). With the build's Billing Settings, posting converts the negative line to a Posted credit memo applied to the positive line; the invoice keeps a 150.00 balance. Same `TaxTreatment` prereq as `15-standalone-billing.yaml`. Then `cli verify --latest` checks the converted balances and the memo. Ran live on 264 — see *Negative invoice lines* in [`../docs/contracts-billing-settlement.md`](../docs/contracts-billing-settlement.md). |
+| `18-negative-line.yaml` | `invoice_posted` (ingest) | 1 | **Negative invoice line converted to credit** — a 200.00 line and a −50.00 line (`charge_amount: -50`). With the build's Billing Settings, posting converts the negative line to a Posted credit memo applied to the positive line; the invoice keeps a 150.00 balance. Same `TaxTreatment` prereq as `15-standalone-billing.yaml`. Then `cli verify --latest` checks the converted balances and the memo. Ran live on 264 — see *Negative invoice lines* in [`contracts-billing-settlement.md`](contracts-billing-settlement.md). |
 
 These are tuned for the **QuantumBit (QB)** demo org. The only values that are
 org-specific are the **account names** (`Infinitech`, `Global Media`) and the
@@ -109,7 +109,7 @@ The parser dispatches on `kind` and runs a kind-specific coercer
 `_coerce_invoice_ingestion_spec` for ingestion). Each coercer enforces its
 own field allowlist — passing a field that doesn't apply is a **config-parse
 error**, not a silent ignore. This section is the authoritative per-kind
-schema; the parser logic lives in [`config.py`](../config.py).
+schema; the parser logic lives in [`config.py`](../scripts/txn_data_harness/config.py).
 
 #### `kind: sales_txn_quote` (default)
 
@@ -164,7 +164,7 @@ shared with the quote path.
   - `target_stage: quote_placed` → `ConfigError` (no Quote step)
 
   To link a transaction to an Opportunity, use `kind: sales_txn_quote`. See
-  [`../docs/contracts-sales-txn-order.md` § 1](../docs/contracts-sales-txn-order.md).
+  [`contracts-sales-txn-order.md` § 1](contracts-sales-txn-order.md).
 - **Line model:** identical to `sales_txn_quote` — `product` / `products`,
   `term`, `end_date`, `start_date`, `selling_model` all apply. Note
   `OrderItem.Discount` (percent) round-trips on readback — DIVERGES from the
@@ -201,7 +201,7 @@ Quote, no Order, no Asset, no BillingSchedule.
   with seed instructions. Tax-on Posted ingestion (`taxable: true` lines)
   additionally requires an active taxable `TaxTreatment` and ships
   `InvoiceLineTax` graph records — see
-  [`../docs/contracts-invoice-ingestion.md`](../docs/contracts-invoice-ingestion.md)
+  [`contracts-invoice-ingestion.md`](contracts-invoice-ingestion.md)
   → *Tax-on Posted Path*.
 - **Line model:** the kind uses a **typed line shape** —
   `invoice_lines: [{name, sku?, quantity, unit_price, charge_amount?, line_start_date?, line_end_date?, taxable?, description?, tax? }, …]`.
@@ -268,7 +268,7 @@ per-scenario `count:` (or temporarily comment out scenarios) rather than passing
 config whose `count` lives in `defaults:` (not on a scenario).
 
 This table is the same contract enforced in
-[`config.py`](../config.py) (`_coerce_spec` / `load_scenarios`).
+[`config.py`](../scripts/txn_data_harness/config.py) (`_coerce_spec` / `load_scenarios`).
 
 ### Discounts
 
@@ -276,7 +276,7 @@ This table is the same contract enforced in
 PST prices with `pricingPref: "System"`, the engine **applies** it to the derived
 net prices and it flows through to the **posted invoice** — live-verified: a 25%
 discount drove a $450 line to a `NetUnitPrice` of 337.50 and a Posted invoice
-`TotalAmount` to match (see [`../CONTRACTS.md`](../CONTRACTS.md) → *Line discounts*).
+`TotalAmount` to match (see [`contracts.md`](contracts.md) → *Line discounts*).
 
 ⚠️ **Verify a discount by the net price, not the `Discount` field.** The engine
 consumes the input but reads `QuoteLineItem.Discount` back as `0` post-place — the
@@ -330,7 +330,7 @@ Rules:
   pricebook after filtering by the selected/account currency, the resolver fails fast with the candidate `ProductSellingModel`
   names — set `selling_model:` to disambiguate.
 
-See [`13-multi-year-terms.yaml`](sales_txn_quote/13-multi-year-terms.yaml) for a worked example
+See [`13-multi-year-terms.yaml`](../assets/scenarios/sales_txn_quote/13-multi-year-terms.yaml) for a worked example
 covering the bare-int form, an explicit Annual cadence, PSM-default fallback,
 and a mixed-term quote.
 
@@ -392,7 +392,7 @@ Rules:
   unit: Annual}` and an `end_date` only one year out, the line is
   billed for one year and `SubscriptionTerm` is stored verbatim as 2
   (no cross-validation). Author both fields consistently if you want
-  them to agree. See `../CONTRACTS.md` → *Probed edge cases* for the live
+  them to agree. See `contracts.md` → *Probed edge cases* for the live
   evidence behind this rule.
 - **`EndDate` carries through to `BillingSchedule.TotalAmount`.**
   Activation emits **one** `BillingSchedule` row per `OrderItem`
@@ -407,7 +407,7 @@ Rules:
   Monthly SOMs:** short spans (28- and 30-day) both billed
   `1548.39` against `BillingPeriodAmount = 1500` — Monthly
   proration appears to use an internal day denominator (~30.97),
-  not calendar days. See `../CONTRACTS.md` →
+  not calendar days. See `contracts.md` →
   *BillingSchedule fan-out across `end_date` scenarios*.
 
 ## Settlement
@@ -417,7 +417,7 @@ A `settlement:` block drives them. `credit_applied` is a no-op without a
 `credit:` sub-block (a payment-only scenario passes through it);
 `payment_applied` needs a `payment:` sub-block and refuses to advance without
 one. Contract and live evidence:
-[`../docs/contracts-billing-settlement.md`](../docs/contracts-billing-settlement.md).
+[`contracts-billing-settlement.md`](contracts-billing-settlement.md).
 
 ```yaml
 target_stage: payment_applied
@@ -535,7 +535,7 @@ value (null) means no payment, like leaving the key out.
 
 ## What makes an account / product a valid target
 
-Discovery (in [`discovery.py`](../discovery.py)) resolves targets against the
+Discovery (in [`discovery.py`](../scripts/txn_data_harness/discovery.py)) resolves targets against the
 **live org** — there is no fixture to set up beyond having the right records
 exist. Requirements, by what you want to reach:
 
@@ -572,7 +572,7 @@ If you pin a SKU with no such PBE, the run errors clearly (exit 3).
 > given, but every line is still flat. Simple term/one-time/evergreen products like
 > **`QB-API-FLEX`** and **`QB-API`** place cleanly (the line's `EndDate` is set only
 > for **term-defined** selling models — evergreen/one-time reject it; see
-> [`../CONTRACTS.md`](../CONTRACTS.md) → *Selling models*). Products that require
+> [`contracts.md`](contracts.md) → *Selling models*). Products that require
 > component/attribute wiring to configure/price do **not** — see below.
 
 ## Bundles — default-configured only
@@ -628,7 +628,7 @@ so the harness exposes it as a one-shot top-level command instead of a
 per-scenario stage:
 
 ```bash
-python -m scripts.txn_data_harness.cli rate --target-org <sf-alias>
+python3 "<skill_dir>/scripts/txn_harness.py" rate --target-org <sf-alias>
 ```
 
 `rate` first reads the org for the Apex class it calls and for the flow it
@@ -636,7 +636,7 @@ starts; if it does not find one it names it, starts nothing and exits 1 (a
 namespaced `--flow-name` it does not find is only a warning).
 
 Run rating once after the batch of `usage`-stage scenarios completes; the
-example config above is at `scenarios/sales_txn_quote/12-usage-consumption.yaml`.
+example config above is at `assets/scenarios/sales_txn_quote/12-usage-consumption.yaml`.
 
 ### Not handled yet — verifying rated output
 
@@ -648,11 +648,11 @@ verify rated output by SOQL (see the harness guide).
 
 ## See also
 
-- [`../README.md`](../README.md) — CLI flags, exit codes, auth/transport, output.
-- [`../config.example.yaml`](../config.example.yaml) — the original worked example.
-- [`../../../docs/guides/txn-data-harness.md`](../../../docs/guides/txn-data-harness.md)
+- [`command-line.md`](command-line.md) — CLI flags, exit codes, auth/transport, output.
+- [`assets/config.example.yaml`](../assets/config.example.yaml) — the original worked example.
+- [`docs/guides/txn-data-harness.md`](../../../docs/guides/txn-data-harness.md)
   — operational how-to: verification SOQL, cleanup recipes, troubleshooting.
-- [`../CONTRACTS.md`](../CONTRACTS.md) — the live-verified lifecycle contracts.
+- [`contracts.md`](contracts.md) — the live-verified lifecycle contracts.
 
 ### Multi-currency product selection
 

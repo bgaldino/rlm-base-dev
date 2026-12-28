@@ -1,7 +1,7 @@
 # Randomized product mix — multi-line quotes from a product pool.
 #
-#   python -m scripts.txn_data_harness.cli run --target-org <sf-alias> \
-#       --config scripts/txn_data_harness/scenarios/sales_txn_quote/11-randomized-product-mix.yaml \
+#   python3 "<skill_dir>/scripts/txn_harness.py" run --target-org <sf-alias> \
+#       --config "<skill_dir>/assets/scenarios/sales_txn_quote/11-randomized-product-mix.yaml" \
 #       --concurrency 3
 #
 # Each transaction places a RANDOM NON-EMPTY SUBSET of the `products:` pool as
@@ -44,7 +44,7 @@ scenarios:
 # the other three values place on the quote but fail createOrderFromQuote with
 # INVALID_INPUT "Evergreen order products must have an Anniversary period
 # boundary." (Verified live: TEST-SUB @ Evergreen Monthly + Anniversary +
-# Monthly posted end-to-end on a 262 scratch org, 2026-06-23 — see CONTRACTS.md.)
+# Monthly posted end-to-end on a 262 scratch org, 2026-06-23 — see references/contracts.md.)
 #
 # QB-LIC-CLOUD is intentionally kept OUT of the pool above: in the reference org it
 # places and activates but generates NO BillingSchedule (no error logged; identical

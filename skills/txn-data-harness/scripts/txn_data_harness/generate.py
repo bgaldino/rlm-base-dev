@@ -359,11 +359,3 @@ def main(
           f"succeeded. Manifests in {result.manifest_dir}/")
     print(f"Batch report: {json_path}")
     return 1 if result.failures else 0
-
-
-if __name__ == "__main__":
-    print("ERROR: scripts.txn_data_harness.generate is no longer a command: use "
-          "`python -m scripts.txn_data_harness.cli run`, or `cli plan` in place of --dry-run, "
-          "with --target-org in place of --org and the other options as before",
-          file=sys.stderr)
-    raise SystemExit(2)

@@ -177,7 +177,7 @@ class Product:
 
     @property
     def needs_end_date(self) -> bool:
-        """Only term-defined products take an EndDate (verified live, CONTRACTS.md)."""
+        """Only term-defined products take an EndDate (verified live, contracts.md)."""
         return self.selling_model_type == "TermDefined"
 
     @property

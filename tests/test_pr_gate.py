@@ -345,7 +345,7 @@ check("a permission set selects the Account/Contact dependency check via the suf
       "permission_set_dependencies" in selected_names(
           ["unpackaged/post_billing_ui/permissionsets/RLM_BillingUI.permissionset-meta.xml"]))
 check("a harness change selects the harness suites",
-      "harness_suites" in selected_names(["scripts/txn_data_harness/cli.py"]))
+      "harness_suites" in selected_names(["skills/txn-data-harness/scripts/txn_data_harness/auth.py"]))
 # scripts/sf_errors.py is imported by the docgen scripts, the harness probe and the tasks, so an
 # edit to it must run every suite that exercises one of its callers.
 check("the shared sf error helper selects every suite whose code imports it",

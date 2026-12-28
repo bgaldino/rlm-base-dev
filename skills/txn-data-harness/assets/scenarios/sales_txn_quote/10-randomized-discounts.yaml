@@ -1,7 +1,7 @@
 # Randomized discounts — posted invoices with a spread of line discounts.
 #
-#   python -m scripts.txn_data_harness.cli run --target-org <sf-alias> \
-#       --config scripts/txn_data_harness/scenarios/sales_txn_quote/10-randomized-discounts.yaml \
+#   python3 "<skill_dir>/scripts/txn_harness.py" run --target-org <sf-alias> \
+#       --config "<skill_dir>/assets/scenarios/sales_txn_quote/10-randomized-discounts.yaml" \
 #       --concurrency 3
 #
 # Each line gets a discount % drawn at random from the given range (per line, so
@@ -12,7 +12,7 @@
 #
 # Note: verify a discount by the net price (QuoteLineItem.NetUnitPrice /
 # Invoice.TotalAmount), not by reading back QuoteLineItem.Discount — the engine
-# consumes the input and that field reads 0 post-place. See ../CONTRACTS.md.
+# consumes the input and that field reads 0 post-place. See references/contracts.md.
 #
 # `discount` may sit on the scenario or on a `products:` entry (the per-product
 # value wins). Percent is 0..100; the range is [min, max] inclusive.

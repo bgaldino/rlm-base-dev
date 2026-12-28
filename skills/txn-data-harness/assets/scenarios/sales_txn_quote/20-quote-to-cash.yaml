@@ -1,6 +1,6 @@
 # Quote to cash -- one transaction from quote to an applied payment.
 #
-#   python -m scripts.txn_data_harness.cli quote-to-cash --target-org <sf-alias>
+#   python3 "<skill_dir>/scripts/txn_harness.py" quote-to-cash --target-org <sf-alias>
 #
 # `cli quote-to-cash` runs this file (its default --config) at --concurrency 1,
 # fails unless every scenario reaches payment_applied, then runs the `cli
@@ -25,7 +25,7 @@
 # QB-API-FLEX from the QuantumBit catalog.
 #
 # Runbook: docs/guides/quote-to-cash-runbook.md. Settlement contract:
-# scripts/txn_data_harness/docs/contracts-billing-settlement.md.
+# references/contracts-billing-settlement.md.
 defaults:
   kind: sales_txn_quote
   target_stage: payment_applied

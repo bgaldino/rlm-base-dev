@@ -710,7 +710,7 @@ It reads every `.py` file Git tracks or would add and fails on these package for
 `import scripts.<name>`, `from scripts import <name>`, `from scripts.<name> import ...`, the relative
 import that means the same module, and a string that is exactly such a name (a `mock.patch` target).
 No file is exempt, and the names come from the tree, so a new module is covered from the start.
-Packages in a folder (`scripts.txn_data_harness`) are not affected.
+Packages in a folder (`scripts.context_service`) are not affected.
 
 It does not see `import scripts` followed by `scripts.<name>.x`, `from scripts import *`, a name built
 at run time (an f-string or a concatenation), `importlib.import_module(".<name>", "scripts")`, or code

@@ -1,7 +1,7 @@
 # Direct-Order PST — place a Revenue Cloud Order without a Quote.
 #
-#   python -m scripts.txn_data_harness.cli run --target-org <sf-alias> \
-#       --config scripts/txn_data_harness/scenarios/sales_txn_order/16-direct-orders.yaml
+#   python3 "<skill_dir>/scripts/txn_harness.py" run --target-org <sf-alias> \
+#       --config "<skill_dir>/assets/scenarios/sales_txn_order/16-direct-orders.yaml"
 #
 # Drives each transaction through the direct-Order PST chain:
 # place Order graph → create AppUsageAssignment(RevenueLifecycleManagement) →
@@ -13,7 +13,7 @@
 # writes that row implicitly on the quote path; PST place against the Order
 # graph does not, and without it Order activation is a silent no-op
 # (no BillingSchedule, no Asset, no AsyncOperationTracker). See
-# scripts/txn_data_harness/docs/contracts-sales-txn-order.md §2a for the
+# references/contracts-sales-txn-order.md §2a for the
 # live-verified contract that drove this scenario.
 defaults:
   kind: sales_txn_order        # PST chain (Order -> Activate -> Invoice -> Post)

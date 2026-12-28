@@ -13,7 +13,7 @@
 > The captured **response** deliberately keeps the `v67.0` `statusURL` the server
 > actually returned — that is evidence, not an instruction. Re-verification on a
 > fresh 264 org is tracked in
-> [`followups.md`](followups.md#release-264-re-verification).
+> [`open-probes.md`](open-probes.md#release-264-re-verification).
 
 The ingestion path bypasses the PST spine entirely. One POST to
 `/services/data/v68.0/commerce/invoicing/invoices/collection/actions/ingest` produces
@@ -159,7 +159,7 @@ The shapes below are live-verified
 the canonical 5×1 smoke -- the same composite-graph payload handles
 multi-line invoices, line-level discounts, multi-currency overrides,
 and explicit date pinning. Reference scenario:
-`scenarios/invoice_ingestion/15-standalone-billing-expanded.yaml`.
+`assets/scenarios/invoice_ingestion/15-standalone-billing-expanded.yaml`.
 
 | Shape | Invoice | Round-trip evidence |
 | ----- | ------- | ------------------- |
@@ -181,7 +181,7 @@ by name (above).
 Scenarios with `taxable: true` lines ship an `InvoiceLineTax` graph record
 per taxable line in the same composite-graph POST. Live-verified
 [Measured: 2026-06-25, 262, scratch org] (scenario
-`scenarios/invoice_ingestion/15-standalone-billing-taxable.yaml`).
+`assets/scenarios/invoice_ingestion/15-standalone-billing-taxable.yaml`).
 
 **Prereqs.** Both `TaxTreatment` rows must be Active in the org:
 

@@ -8,7 +8,7 @@
 > ✅ **Header Level verified live** (2026-11-28, a fresh Release 264 scratch
 > org switched to Header Level before any billing data existed, API v68.0):
 > see [Header Level](#header-level). Open items:
-> [`followups.md`](followups.md#billing-settlement).
+> [`open-probes.md`](open-probes.md#billing-settlement).
 
 The settlement stages run after `invoice_posted` on every kind
 (`sales_txn_quote`, `sales_txn_order`, `invoice_ingestion`):
@@ -443,7 +443,7 @@ are from SOQL on the invoice, payment and credit memo by manifest id.
 | 4 | `invoice_ingestion` | credit 30 on line "Partial Line B" (`auto` → `Ignore`), payment 50% | 300 | 30 | 135 / 135 / partial (2 line applications) | 135 |
 | 5 | `sales_txn_order` | payment 120% | 495 | — | 594 / 495 / over (payment keeps 99) | 0, Settled |
 | 6 | `invoice_ingestion` | run to `invoice_posted`, then `cli step --to-stage payment_applied --config ...` (credit 30 on "Partial Line B", payment 50%) | 300 | 30 | 135 / 135 / partial | 135 |
-| 7 | `sales_txn_quote` | `scenarios/sales_txn_quote/17-settlement.yaml` #1: credit 10% (`auto`), payment exact; `--concurrency 1` | 495 | 39.6 (36 + 3.6 tax) | 356.4 / 356.4 / exact | 0, Settled (99 applied by the platform at post) |
+| 7 | `sales_txn_quote` | `assets/scenarios/sales_txn_quote/17-settlement.yaml` #1: credit 10% (`auto`), payment exact; `--concurrency 1` | 495 | 39.6 (36 + 3.6 tax) | 356.4 / 356.4 / exact | 0, Settled (99 applied by the platform at post) |
 | 8 | `sales_txn_quote` | same file #2: credit 50, payment 300 | 990 | 55 (50 + 5 tax) | 300 / 300 / partial | 635 |
 
 Every application row landed in `CreditMemoLineInvoiceLine` /
@@ -695,7 +695,7 @@ report.
 
 Measured live on 2026-11-28 (264 scratch org, Line Level, API 68.0) with
 ingested Posted invoices of a 200.00 line and a −50.00 line (no tax), the
-shape of `scenarios/invoice_ingestion/18-negative-line.yaml`.
+shape of `assets/scenarios/invoice_ingestion/18-negative-line.yaml`.
 
 - **It is a setting first.** With Billing Settings
   `enableNegInvoiceLnConversionToCrMemoLn` on (`unpackaged/pre/2_settings` and
@@ -1101,4 +1101,4 @@ conversion and write-off memos above. A refund with nothing applied can be
 Canceled ([Refunds without a gateway](#refunds-without-a-gateway)). A Payment's `Status` picklist includes
 `Canceled`; voiding credit memos is documented but not exercised here.
 Unapplying is measured ([Unapply](#unapply)). Treat settlement records like Posted
-invoices: leftovers. Tracked in [`followups.md`](followups.md#billing-settlement).
+invoices: leftovers. Tracked in [`open-probes.md`](open-probes.md#billing-settlement).

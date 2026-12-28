@@ -13,7 +13,7 @@ The lifecycle differs from :class:`SalesTxnQuoteHandler` only at the head
 -- the post-Order tail (``order_activated -> usage_upload -> invoice_draft ->
 invoice_posted``) is shared via :class:`SalesTransactionBaseHandler`.
 
-Live-verified contract: ``docs/contracts-sales-txn-order.md`` (R262, API v67.0).
+Live-verified contract: ``references/contracts-sales-txn-order.md`` (R262, API v67.0).
 """
 
 from __future__ import annotations

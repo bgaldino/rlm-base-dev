@@ -11,7 +11,7 @@
 > Captured **responses** deliberately keep the `v67.0` paths the server actually
 > returned (e.g. the post `statusURL` below) — those are evidence, not instructions.
 > Re-verification on a fresh 264 org is tracked in
-> [`followups.md`](followups.md#release-264-re-verification).
+> [`open-probes.md`](open-probes.md#release-264-re-verification).
 
 The quote-path lifecycle drives `opportunity_created → quote_placed → order_draft
 → order_activated → usage_upload → invoice_draft → invoice_posted`. Shared
@@ -229,7 +229,7 @@ the candidate names rather than picking arbitrarily.
 - `SubscriptionTermUnit` = `term.unit`
 
 **`EndDate` is platform-derived — the harness never writes it.** Live-verified
-[Measured: 2026-06-23, 262, scratch org]: a probe sending `StartDate =
+[Measured: 2026-06-23, 262, scratch org] with a probe sending `StartDate =
 2026-01-15`, `SubscriptionTerm = 1`, `SubscriptionTermUnit = Annual`, and **no
 `EndDate`** read back `EndDate = 2027-01-14`, `PricingTerm = 1`, and
 `PricingTermCount = 1.0`. The platform uses an inclusive
@@ -326,7 +326,7 @@ anchor, mixed cadences underneath) or land on a fiscal-quarter boundary.
 The harness rejects the override on Evergreen / OneTime products at
 config-resolve time (same rule as `EndDate`) and requires an accompanying
 `term:` so `SubscriptionTerm` is still derivable for billing schedules.
-See `scenarios/README.md` → *Explicit `EndDate` overrides* for the YAML
+See `scenario-files.md` → *Explicit `EndDate` overrides* for the YAML
 shape and unit grammar.
 
 ##### Probed edge cases (live, 2026-06-23, Release 262 scratch org)
@@ -388,7 +388,7 @@ before generalizing the "EndDate wins" wording beyond Annual.
 
 #### BillingSchedule fan-out across `end_date` scenarios (✅ VERIFIED LIVE, 2026-06-23, Release 262 scratch org)
 
-Activated all 9 scenarios from `scenarios/sales_txn_quote/14-end-date-overrides.yaml`
+Activated all 9 scenarios from `assets/scenarios/sales_txn_quote/14-end-date-overrides.yaml`
 (one harness run, nine orders) and read back
 the resulting `BillingSchedule` rows. Key findings:
 
@@ -450,7 +450,7 @@ quote, run scenario #9 with `count: 3+` until both SKUs land.
 
 Open questions raised by this run (Monthly proration denominator,
 Quarterly / Semi-Annual fan-out, per-line override coverage) are
-tracked in [`followups.md`](followups.md) → *Billing & invoicing*.
+tracked in [`open-probes.md`](open-probes.md) → *Billing & invoicing*.
 
 ### 3. Order — Create Order from Quote — ✅ VERIFIED LIVE
 - **Endpoint (PRIMARY, works):** `POST /services/data/v68.0/actions/standard/createOrderFromQuote`
@@ -568,7 +568,7 @@ canonical in-org TJ writer) and the v262 `TransactionJournal` /
   manifest records zero new ids for that chunk so the retry can reuse the
   same `UniqueIdentifier`s.
 - **TODO live-verify on a scratch org:** end-to-end run of
-  `scenarios/sales_txn_quote/12-usage-consumption.yaml`, then `SELECT COUNT(Id), Status FROM
+  `assets/scenarios/sales_txn_quote/12-usage-consumption.yaml`, then `SELECT COUNT(Id), Status FROM
   TransactionJournal WHERE UniqueIdentifier LIKE 'txn-harness-%' GROUP BY
   Status` showing the expected `Pending` count before rating and `Processed`
   count after `cli rate`.

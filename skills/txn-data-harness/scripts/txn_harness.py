@@ -39,41 +39,52 @@ try:
 except ImportError:  # main() names it before a command needs it
     requests = None
 
-from . import generate, lifecycle
-from .auth import SfApiError, SfCliError, SfRestClient, resolve_auth
-from .cli_args import OneOrg, add_connection_args, add_generate_args, add_resume_args
-from .config import (
-    ConfigError,
-    check_settlement_stage,
-    load_scenarios,
-    settlement_from_dict,
-)
-from .discovery import DiscoveryError, discover, resolve_account, resolve_product
-from .failure import classify_exception
-from .lifecycle import LifecycleError, SettlementError
-from .manifests import (
-    MANIFEST_DIR,
-    ManifestReadError,
-    list_manifests,
-    manifest_dir_problem,
-    load_manifest,
-    manifest_path,
-    parse_retention,
-    prune_old_runs,
-    resolve_manifest_path,
-    save_problem,
-    summarize_manifest,
-    write_manifest,
-)
-from .handlers import SCENARIO_HANDLERS
-from .models import STAGES_QUOTE, STAGES_SETTLEMENT, LineItem
-from .report import build_batch_report, render_markdown
-from .runner import draw_lines
-from .steps import StepContext, execute_step
-from . import verify as billing_verify
-
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # scripts/, for the shared helper
-from usage_tools_check import usage_tools_problems  # noqa: E402
+HERE = Path(__file__).resolve().parent
+sys.path[:0] = [str(HERE), str(HERE / "_shared")]
+_no_bytecode = sys.dont_write_bytecode
+sys.dont_write_bytecode = True  # a run leaves no __pycache__ in the skill's folder
+try:
+    from txn_data_harness import generate, lifecycle
+    from txn_data_harness.auth import SfApiError, SfCliError, SfRestClient, resolve_auth
+    from txn_data_harness.cli_args import OneOrg, add_connection_args, add_generate_args, add_resume_args
+    from txn_data_harness.config import (
+        ConfigError,
+        check_settlement_stage,
+        load_scenarios,
+        settlement_from_dict,
+    )
+    from txn_data_harness.discovery import (
+        DiscoveryError,
+        account_ids_named,
+        discover,
+        resolve_account,
+        resolve_product,
+    )
+    from txn_data_harness.failure import classify_exception
+    from txn_data_harness.lifecycle import LifecycleError, SettlementError
+    from txn_data_harness.manifests import (
+        MANIFEST_DIR,
+        ManifestReadError,
+        list_manifests,
+        manifest_dir_problem,
+        load_manifest,
+        manifest_path,
+        parse_retention,
+        prune_old_runs,
+        resolve_manifest_path,
+        save_problem,
+        summarize_manifest,
+        write_manifest,
+    )
+    from txn_data_harness.handlers import SCENARIO_HANDLERS
+    from txn_data_harness.models import STAGES_QUOTE, STAGES_SETTLEMENT, LineItem
+    from txn_data_harness.report import build_batch_report, render_markdown
+    from txn_data_harness.runner import draw_lines
+    from txn_data_harness.steps import StepContext, execute_step
+    from txn_data_harness import verify as billing_verify
+    from usage_tools_check import usage_tools_problems
+finally:
+    sys.dont_write_bytecode = _no_bytecode
 
 
 def _cmd_run(args: argparse.Namespace) -> int:
@@ -325,8 +336,6 @@ def _resolve_step_account(client: SfRestClient, args: argparse.Namespace, manife
     the manifest's Id is among the accounts with that name; otherwise it is
     refused before anything is written.
     """
-    from .discovery import account_ids_named
-
     if args.account and manifest.account_id:
         ids = account_ids_named(client, args.account)
         if manifest.account_id not in ids:
@@ -483,8 +492,6 @@ def _settlement_for_step(args: argparse.Namespace, manifest, client=None):
 
 def _config_settlement(args: argparse.Namespace, manifest, client):
     """The one ``settlement:`` block ``--config`` holds for this manifest."""
-    from .discovery import account_ids_named
-
     ids_by_name: dict[str, list[str]] = {}
 
     def same_account(name: str) -> bool:
@@ -654,7 +661,7 @@ def _say_unsaved(exc: Exception) -> None:
 
 
 QUOTE_TO_CASH_CONFIG = (
-    Path(__file__).resolve().parent / "scenarios" / "sales_txn_quote" / "20-quote-to-cash.yaml"
+    HERE.parent / "assets" / "scenarios" / "sales_txn_quote" / "20-quote-to-cash.yaml"
 )
 QUOTE_TO_CASH_STAGE = "payment_applied"
 
@@ -1605,7 +1612,7 @@ def _renamed_option(tokens: list[str]) -> Optional[str]:
 def parse_args(argv: Optional[list[str]] = None) -> argparse.Namespace:
     tokens = list(sys.argv[1:] if argv is None else argv)
     parser = argparse.ArgumentParser(
-        prog="python -m scripts.txn_data_harness.cli",
+        prog="txn_harness.py",
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter,
     )
     sub = parser.add_subparsers(dest="command", required=True)
@@ -1699,7 +1706,7 @@ def parse_args(argv: Optional[list[str]] = None) -> argparse.Namespace:
     add_connection_args(q2c)
     q2c.add_argument("--config", type=Path, default=QUOTE_TO_CASH_CONFIG,
                      help="Scenario config whose scenarios target payment_applied "
-                          "(default: scenarios/sales_txn_quote/20-quote-to-cash.yaml).")
+                          "(default: assets/scenarios/sales_txn_quote/20-quote-to-cash.yaml).")
     q2c.add_argument("--poll-timeout", type=int, default=180,
                      help="Async poll timeout in seconds (default: 180).")
     q2c.add_argument("-v", "--verbose", action="count", default=0,

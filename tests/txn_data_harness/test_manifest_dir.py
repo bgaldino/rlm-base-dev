@@ -15,6 +15,7 @@ import tempfile
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
+SCRIPTS = REPO_ROOT / "skills" / "txn-data-harness" / "scripts"
 # Every child process starts with this guard, so no test here can reach an org or the `sf`
 # program whatever the machine's sign-in is: building the org client, resolving a sign-in or
 # starting any program records a mark in the file named by RLM_TEST_SENTINEL and ends the child.
@@ -27,7 +28,7 @@ def _stop(what, code):
         fh.write(what + "\\n")
     raise SystemExit(code)
 subprocess.Popen = lambda *a, **k: _stop("spawn", 98)
-from scripts.txn_data_harness import auth
+from txn_data_harness import auth
 auth.resolve_auth = lambda *a, **k: _stop("sign-in", 97)
 auth.SfRestClient.__init__ = lambda *a, **k: _stop("client", 97)
 auth.SfRestClient.from_alias = classmethod(lambda *a, **k: _stop("client", 97))
@@ -38,12 +39,12 @@ module = sys.argv[1]
 sys.argv = [module] + sys.argv[2:]
 runpy.run_module(module, run_name="__main__", alter_sys=True)
 """
-CODE = GUARD + "from scripts.txn_data_harness.manifests import MANIFEST_DIR; print(MANIFEST_DIR)"
+CODE = GUARD + "from txn_data_harness.manifests import MANIFEST_DIR; print(MANIFEST_DIR)"
 
 
 def _env(**extra: str) -> dict:
     env = {k: v for k, v in os.environ.items() if k != "RLM_OUTPUT_ROOT"}
-    env["PYTHONPATH"] = str(REPO_ROOT)
+    env["PYTHONPATH"] = os.pathsep.join([str(SCRIPTS), str(SCRIPTS / "_shared")])
     env.update(extra)
     return env
 
@@ -104,9 +105,9 @@ def test_uncreatable_output_root_stops_every_entry_point_in_one_line(tmp_path: P
     blocker = tmp_path / "file"
     blocker.write_text("x", encoding="utf-8")
     bad = str(blocker / "sub")
-    for args in (["scripts.txn_data_harness.cli", "prune", "--older-than", "1d"],
-                 ["scripts.txn_data_harness.cli", "inspect", "--latest"],
-                 ["scripts.txn_data_harness.cli", "plan", "--target-org", "x"]):
+    for args in (["txn_harness", "prune", "--older-than", "1d"],
+                 ["txn_harness", "inspect", "--latest"],
+                 ["txn_harness", "plan", "--target-org", "x"]):
         run = _run(args, tmp_path, RLM_OUTPUT_ROOT=bad)
         if "usage:" in run.stderr:  # an argument spelled wrongly would hide the check
             raise AssertionError(run.stderr)
@@ -118,7 +119,7 @@ def test_deleted_current_folder_stops_in_one_line(tmp_path: Path) -> None:
     gone = tmp_path / "gone"
     gone.mkdir()
     code = GUARD + ("import os, shutil, sys; os.chdir(sys.argv[1]); shutil.rmtree(sys.argv[1]); "
-            "from scripts.txn_data_harness.cli import main; "
+            "from txn_harness import main; "
             "sys.exit(main(['prune', '--older-than', '1d']))")
     run = _exec(["-c", code, str(gone)], tmp_path, _env())
     # The folder is gone before the import, so the rule cannot read it.
@@ -129,17 +130,18 @@ def test_deleted_current_folder_stops_in_one_line(tmp_path: Path) -> None:
 def test_plugin_cache_copy_stops_in_one_line(tmp_path: Path) -> None:
     import shutil
     copy = tmp_path / "plugins" / "cache" / "m" / "p" / "v1"
-    shutil.copytree(REPO_ROOT / "scripts", copy / "scripts",
-                    ignore=shutil.ignore_patterns("__pycache__", "out"))
-    run = _run(["scripts.txn_data_harness.cli", "prune", "--older-than", "1d"], copy,
-               PYTHONPATH=str(copy))
+    scripts = copy / SCRIPTS.relative_to(REPO_ROOT)
+    shutil.copytree(SCRIPTS, scripts, ignore=shutil.ignore_patterns("__pycache__"))
+    (copy / "cumulusci.yml").touch()  # what marks this repository
+    run = _run(["txn_harness", "prune", "--older-than", "1d"], copy,
+               PYTHONPATH=os.pathsep.join([str(scripts), str(scripts / "_shared")]))
     _one_line_stop(run)
     assert "RLM_OUTPUT_ROOT" in run.stderr, run.stderr
     assert not (copy / "scripts" / "txn_data_harness" / "out").exists()
 
 
 def test_unusable_dir_cannot_be_pruned(tmp_path: Path) -> None:
-    code = GUARD + ("import datetime as dt; from scripts.txn_data_harness import manifests as m; "
+    code = GUARD + ("import datetime as dt; from txn_data_harness import manifests as m; "
             "m.prune_old_runs(dt.timedelta(days=1), dry_run=False)")
     (tmp_path / "f").write_text("x", encoding="utf-8")
     run = _exec(["-c", code], tmp_path,
@@ -151,7 +153,7 @@ def test_unusable_dir_cannot_be_pruned(tmp_path: Path) -> None:
 # Only commands that start NEW runs write here. `step` and `unapply` save back to the manifest
 # file they were given and check that file instead: test_resume_writes_back.py.
 
-CLI = "scripts.txn_data_harness.cli"
+CLI = "txn_harness"
 WRITERS = {  # command line -> exit code of "could not run, nothing written"
     "run": ([CLI, "run", "--target-org", "x"], 4),
     "q2c": ([CLI, "quote-to-cash", "--target-org", "x"], 4),

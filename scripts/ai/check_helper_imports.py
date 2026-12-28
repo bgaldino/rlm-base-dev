@@ -15,7 +15,7 @@ Fails on, in any `.py` file Git tracks or would add: `import scripts.<name>`, `f
 `from scripts.<name> import ...`, the relative forms that mean the same module
 (`from ..<name> import ...` in a package under `scripts/`), and a string that is exactly such a
 dotted name (`importlib.import_module("scripts.<name>")`, `mock.patch("scripts.<name>.x")`).
-Packages in a folder (`scripts.txn_data_harness`, `scripts.context_service`) are not affected.
+Packages in a folder (`scripts.context_service`) are not affected.
 <name> is read from the tree, so a new helper is covered from the start.
 
 Does not see: `import scripts` followed by `scripts.<name>.x`, `from scripts import *`, a name built at

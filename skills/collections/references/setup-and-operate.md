@@ -89,7 +89,7 @@ quick action's flow. Amounts, ledger entries and what to do after a part payment
 [billing-payments](../../billing-payments/references/payments-and-credits.md#short-payment-or-sold-debt-apply-then-write-off-the-rest). After a
 write-off no further credits or payments can be applied or unapplied
 [Help: ind.billing_write_off_invoices_impact], but the harness could unapply a payment, which reopened the invoice
-[Repo: scripts/txn_data_harness/docs/contracts-billing-settlement.md → Invoice write-off].
+[Repo: skills/txn-data-harness/references/contracts-billing-settlement.md → Invoice write-off].
 
 **Disputes.** Dispute Management installs service process templates through Unified Catalog and
 needs Billing Settings > Manage Billing Disputes and Service Requests, Omnistudio Metadata, Context

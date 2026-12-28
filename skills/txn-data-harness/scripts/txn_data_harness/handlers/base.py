@@ -25,10 +25,10 @@ class ScenarioHandler(Protocol):
     Implementations are stateless singletons registered in
     ``handlers/__init__.py`` as ``SCENARIO_HANDLERS[kind]``. The ``spec``
     and ``resolved`` types vary by kind (PST uses
-    :class:`scripts.txn_data_harness.config.ScenarioSpec` /
-    :class:`scripts.txn_data_harness.models.ResolvedSpec`; ingestion uses
-    :class:`scripts.txn_data_harness.config.InvoiceIngestionScenarioSpec` /
-    :class:`scripts.txn_data_harness.models.ResolvedInvoiceIngestionSpec`),
+    :class:`txn_data_harness.config.ScenarioSpec` /
+    :class:`txn_data_harness.models.ResolvedSpec`; ingestion uses
+    :class:`txn_data_harness.config.InvoiceIngestionScenarioSpec` /
+    :class:`txn_data_harness.models.ResolvedInvoiceIngestionSpec`),
     so the protocol leaves them as ``Any`` and each handler narrows the
     types on its own ``resolve`` / ``run`` signatures.
     """

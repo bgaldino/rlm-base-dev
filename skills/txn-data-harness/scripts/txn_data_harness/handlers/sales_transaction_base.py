@@ -9,7 +9,7 @@ invoice_posted -> credit_applied -> payment_applied``. Only the head differs -- 
 bug fix in the retry loop or a new public-stage rule lands in one place.
 
 The base is intentionally *not* a ``Protocol`` -- it carries concrete
-implementations the runtime calls into. :class:`scripts.txn_data_harness.
+implementations the runtime calls into. :class:`txn_data_harness.
 handlers.base.ScenarioHandler` is still the public contract (runtime-checked
 in tests); subclasses satisfy it structurally.
 """
@@ -130,7 +130,7 @@ class SalesTransactionBaseHandler:
 
     def _internal_step(self, public_stage: str) -> str:
         """Translate a public stage to the internal step registered in
-        :data:`scripts.txn_data_harness.steps.STEP_REGISTRY`.
+        :data:`txn_data_harness.steps.STEP_REGISTRY`.
 
         Public stages that map 1:1 by name (every stage on the PST tail) can
         be omitted from :attr:`STEP_GRAPH`; only the order_draft variant has
@@ -258,7 +258,7 @@ class SalesTransactionBaseHandler:
 
         Shared by both PST kinds. ``quote`` is included in the ids dict even
         for order-path manifests (where it is always None) so existing
-        consumers in ``AI_TOOLS.md`` don't have to branch on kind.
+        consumers in ``references/command-recipes.md`` don't have to branch on kind.
         """
         from ..manifests import manifest_file
 
