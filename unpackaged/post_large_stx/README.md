@@ -8,6 +8,7 @@ The Favorite quote action, the Set Up Quote builder's background run service, an
 | `RLM_SetUpQuoteAsyncService` | Runs a Set Up Quote plan batch by batch in the background, so a large quote no longer depends on the browser tab staying open |
 | `RLM_SetUpQuoteInvocable` | The Set Up Quote action and its checks: builds a quote's groups and lines from a hierarchy and a CSV (or counts), takes a Favorite's price book and currency for a new quote, and checks an expanded CSV before a run (`validatePortableCsvImport`) |
 | `RLM_QuoteExportService` | Writes a quote's product roots to a CSV file: one row per root, with its group path, selling model, term and quantity. A background job builds the file and attaches it to the quote |
+| `RLM_ProductConfigShape` | Finds products that cannot be added without a choice: an active required attribute with no default value. The sampler leaves them out; the previews warn about them |
 | `RLM_SetUpQuoteRunStore` | Stores the run's row and plan and reads the quote's settlement counts, and says whether a calculation status is unsettled or failed. The services call it |
 | `RLM_Setup_Quote_Run__c` | One row per run: status, current batch, line counts and the last error. Private to the user who started it |
 | `RLM_LargeSalesTransaction` | Gives a seller the classes above and read on a run's status and last error. It grants no create or edit on the run |
@@ -15,6 +16,16 @@ The Favorite quote action, the Set Up Quote builder's background run service, an
 ## How a run works
 
 For a large manual, CSV or Favorite run the builder sends the plan to this service once (a small Favorite that needs no background run goes straight to the Favorite service, and a small quote is still set up in the builder's own request). The service saves it, marks the quote Large Deal, and returns a run Id. The builder then asks for progress about every few seconds, and each ask moves the run forward by at most one step. A chain of background jobs does the same, at once after a step and on a delay while the run waits, so a run that the browser stops asking about still finishes. A run's status is Queued (the next step is due), Waiting (a batch was submitted and is being saved), Completed or Failed. Before the first batch of a run that marks the quote Large Deal, the run waits until the quote reads as a Large Deal and the platform has no async work running for it. The run is done when the quote holds the lines the plan expects. If the run's row is locked when the builder asks, the answer says the run is busy and the builder asks again. Its plan is deleted once the run ends, whether it completed or failed.
+
+## Products that need a choice, and discovery
+
+A product with an active required attribute that has no default value (set on the product, or on its classification and not replaced on the product) is saved on a quote with a validation warning, and an order cannot be made from it until the attribute is set. `RLM_ProductConfigShape` finds them. Only that shape counts: a bundle is not left out as a bundle, and a bundle's components and an unmet group minimum are not checked.
+
+- **The sampled set leaves them out.** When `RLM_PSTCreatePayloadAndRun` picks products itself (a request that names no price book entries), it skips those products. A product the user names, in a CSV, a Favorite or a Product Set, is never left out.
+- **A named product gets a warning.** The quote line preview carries a `configurationWarning` for the CSV's products, and the Favorite and Product Set lists carry one on each option. The builder shows it beside the choice and in the preview. The lines are still added as named.
+- **Discovery is an option of the sampled path.** A request with `useDiscovery` (and optionally `discoveryCatalogId`) narrows the sampled set to the products the platform's Get Products action lists for the quote, then applies the same exclusion. No procedure is named, so the selection in the org's Product Discovery Settings applies; with no catalog named, all catalogs are searched. Listing stops at a page with no products, because a cursor still comes back after the last page. A listing that finds nothing is refused with a message.
+
+The builder sets up quotes from fixed product lists, Favorites and CSV files, none of which is the sampled path, so it has no switch for discovery.
 
 ## Quote export
 
@@ -42,6 +53,8 @@ The builder sends these rows, so a file in the expanded layout gets this strict 
 Repeat Buy (Create from previous quotes) keeps running in the browser, and the quote line count shown before a run still uses the earlier resolution.
 
 ## Limits
+
+- **Products that need a choice.** The check reads the product's own attributes and its classification's, and not the classification's parents. A picklist default held only on the picklist value counts as no default. Rows that apply only inside a bundle are ignored. The sampler drops them after it reads its 500 candidate entries, so a pool made mostly of such products gives fewer lines to pick from, and an empty pool fails as it did before. The curated lists the builder uses are not filtered. A user who cannot read the attribute objects gets an error from the sampler and no warning from the previews. Discovery lists at most 1,000 products (10 pages of 100); the exclusion applies to the listed products as well. A pool where discovery lists products with no Standard Price Book entry in the request's currency gives an empty pool.
 
 - **One run at a time per quote.** A second run is refused until the first finishes or has been idle for two hours. A quote export is refused while a run is active, and does not itself block a run.
 - **Reopening resumes a saved run.** The run is remembered in the browser, for the signed-in user and the record the builder was opened from, not on the quote. Opening the builder again from the same record (the Account action, or a Quote page) in the same browser picks it up, once the record id is available, and shows its progress or result. A different browser, user or record does not resume it.

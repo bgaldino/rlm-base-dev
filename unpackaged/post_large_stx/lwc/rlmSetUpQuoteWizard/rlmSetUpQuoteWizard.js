@@ -645,6 +645,17 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
       : this.favoriteDeveloperName;
   }
 
+  /** Set on an option when the recipe names a product that needs a choice with no default. */
+  get selectedRecipeConfigurationWarning() {
+    const options = this.isPcmProductSetMode
+      ? this.pcmProductSetOptions
+      : this.favoriteOptions;
+    const selected = (options || []).find(
+      (option) => option.value === this.selectedRecipeDeveloperName,
+    );
+    return selected?.configurationWarning || null;
+  }
+
   get favoriteCountValue() {
     return this.favoriteCount == null ? "" : this.favoriteCount;
   }
@@ -3987,6 +3998,10 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
     return "";
   }
 
+  get quoteLinePreviewConfigurationWarning() {
+    return this.quoteLinePreview?.configurationWarning || null;
+  }
+
   get quoteLinePreviewBreakdownVisible() {
     const p = this.quoteLinePreview;
     return !!(p && !p.error);
@@ -4314,6 +4329,7 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
         newLinesFromHierarchy:
           o.newLinesFromHierarchy != null ? o.newLinesFromHierarchy : 0,
         error: o.error || null,
+        configurationWarning: o.configurationWarning || null,
       };
     } catch (e) {
       // eslint-disable-next-line no-console

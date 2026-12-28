@@ -28,6 +28,46 @@ public with sharing class RLM_PSTCreatePayloadAndRun {
 
     public static String CURRENCY_CODE;
 
+    /**
+     * Products the sampled set may draw from when the request asks for discovery; null means
+     * the whole Standard Price Book. Set once per request by buildRecords.
+     */
+    private static Set<Id> discoveryProductIds;
+
+    private static final Integer DISCOVERY_PAGE_SIZE = 100;
+    // A catalog listing that needs more pages than this is cut off: 1,000 products.
+    private static final Integer DISCOVERY_MAX_PAGES = 10;
+
+    /** The one place a run asks the platform to list products, so a test can stand in for it. */
+    public interface DiscoveryGateway {
+        Map<String, Object> getProducts(Map<String, Object> inputs);
+    }
+
+    /**
+     * Runs the Get Products action with no procedure named, so the procedures chosen in the
+     * org's Product Discovery Settings apply.
+     */
+    public class PlatformDiscoveryGateway implements DiscoveryGateway {
+        public Map<String, Object> getProducts(Map<String, Object> inputs) {
+            Invocable.Action action = Invocable.Action.createStandardAction('getProducts');
+            for (String name : inputs.keySet()) {
+                action.setInvocationParameter(name, inputs.get(name));
+            }
+            List<Invocable.Action.Result> results = action.invoke();
+            if (results == null || results.isEmpty() || !results[0].isSuccess()) {
+                System.debug(LoggingLevel.ERROR, 'Get Products failed: ' + (results == null || results.isEmpty() ? 'no result' : String.valueOf(results[0].getErrors())));
+                throw new RLM_PSTAddPayloadRequest.PSTAddPayloadRequestException(DISCOVERY_FAILED_MESSAGE);
+            }
+            // The outputs are platform-typed records; their JSON form is the documented one.
+            return (Map<String, Object>) JSON.deserializeUntyped(JSON.serialize(results[0].getOutputParameters()));
+        }
+    }
+
+    private static final String DISCOVERY_FAILED_MESSAGE =
+        'Product discovery could not list products. Ask an administrator to check the Product Discovery Settings and the debug log.';
+
+    @TestVisible private static DiscoveryGateway discoveryGateway = new PlatformDiscoveryGateway();
+
     public static Map<String, String> pricingTermMap = new Map<String, String>{
         'Months' => 'Monthly',
                 'Annual' => 'Annual',
@@ -93,6 +133,15 @@ public with sharing class RLM_PSTCreatePayloadAndRun {
             hasEntries(specifiedEvergreenIds) ||
             hasEntries(specifiedTermedIds) ||
             hasEntries(specifiedBundleIds);
+        discoveryProductIds = null;
+        if (request.useDiscovery == true && !namedEntriesOnly) {
+            discoveryProductIds = discoverProductIds(request);
+            if (discoveryProductIds.isEmpty()) {
+                throw new RLM_PSTAddPayloadRequest.PSTAddPayloadRequestException(
+                    'Product discovery listed no products for this quote, so there is nothing to pick from.'
+                );
+            }
+        }
         ONE_TIME_PRODUCTS = getOneTimeProducts();
         TERMED_PRODUCTS = getTermedProducts();
         EVERGREEN_PRODUCTS = getEverGreenProducts();
@@ -139,6 +188,56 @@ public with sharing class RLM_PSTCreatePayloadAndRun {
         return listOfRecords;
     }
 
+
+    /**
+     * The products Get Products lists for the request, page by page. The end is a page with no
+     * products: a cursor still comes back after the last page. The org's Product Discovery
+     * Settings choose the procedures; none is named here. Pricing and qualification stay on, so
+     * a product the org does not qualify or price is left out. The list only narrows the
+     * sampled set: its price book entries, roles, currency and exclusions are still read as before.
+     */
+    @TestVisible
+    private static Set<Id> discoverProductIds(RLM_PSTAddPayloadRequest request) {
+        Set<Id> found = new Set<Id>();
+        Id standardPricebookId = getStandardPricebookId();
+        String cursor = null;
+        for (Integer page = 0; page < DISCOVERY_MAX_PAGES; page++) {
+            Map<String, Object> inputs = new Map<String, Object>{ 'limit' => DISCOVERY_PAGE_SIZE };
+            if (standardPricebookId != null) {
+                inputs.put('priceBookId', String.valueOf(standardPricebookId));
+            }
+            if (String.isNotBlank(request.currencyCode)) {
+                inputs.put('currencyCode', request.currencyCode);
+            }
+            if (String.isNotBlank(request.discoveryCatalogId)) {
+                inputs.put('catalogId', request.discoveryCatalogId);
+            }
+            if (request.headerType == RLM_PSTAddPayloadRequest.HeaderType.Quote) {
+                inputs.put('transactionId', request.headerId);
+            }
+            if (String.isNotBlank(cursor)) {
+                inputs.put('cursor', cursor);
+            }
+            Map<String, Object> output = discoveryGateway.getProducts(inputs);
+            List<Object> listed = output == null ? null : (List<Object>) output.get('results');
+            if (listed == null || listed.isEmpty()) {
+                break;
+            }
+            for (Object entry : listed) {
+                Map<String, Object> product = (Map<String, Object>) entry;
+                Object productId = product == null ? null : product.get('id');
+                if (productId != null) {
+                    found.add(Id.valueOf(String.valueOf(productId)));
+                }
+            }
+            Object next = output.get('cursor');
+            cursor = next == null ? null : String.valueOf(next);
+            if (String.isBlank(cursor)) {
+                break;
+            }
+        }
+        return found;
+    }
 
     public static void createHeader(RLM_PSTAddPayloadRequest request, List<RevSalesTrxn.RecordWithReferenceRequest> listOfRecords) {
         RLM_PSTAddPayloadRequest.HeaderType headerType = request.headerType;
@@ -444,6 +543,11 @@ public with sharing class RLM_PSTCreatePayloadAndRun {
             }
         }
 
+        // Discovery narrows the sampled set to the products it listed.
+        if (!named && discoveryProductIds != null) {
+            soqlQuery += 'AND Product2Id IN :discoveryProductIds ';
+        }
+
         // Derived entries are skipped only in the sampled default set, and only when the user
         // can read IsDerived (a user without a pricing license cannot). Entries named by id
         // were certified non-derived by the seed task and are not re-filtered.
@@ -461,7 +565,21 @@ public with sharing class RLM_PSTCreatePayloadAndRun {
         }
 
         // Execute Query
-        for (PricebookEntry pbe : Database.query(soqlQuery)) {
+        List<PricebookEntry> entries = Database.query(soqlQuery);
+        // The sampled set leaves out products that need a choice the catalog does not make
+        // (a required attribute with no default). A product the user names is never dropped.
+        Map<Id, String> needingAChoice = new Map<Id, String>();
+        if (!named && !entries.isEmpty()) {
+            Set<Id> sampledProductIds = new Set<Id>();
+            for (PricebookEntry pbe : entries) {
+                sampledProductIds.add(pbe.Product2Id);
+            }
+            needingAChoice = RLM_ProductConfigShape.needingAChoice(sampledProductIds);
+        }
+        for (PricebookEntry pbe : entries) {
+            if (needingAChoice.containsKey(pbe.Product2Id)) {
+                continue;
+            }
             productMaps.add(new Map<String, Object>{
                 'PricebookEntryId' => pbe.Id,
                         'Product2Id'       => pbe.Product2Id,

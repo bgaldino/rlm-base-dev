@@ -140,6 +140,9 @@
                                         <template if:true={favoriteConfigurationError}>
                                             <p class="slds-text-body_small slds-m-top_x-small slds-text-color_error">{favoriteConfigurationError}</p>
                                         </template>
+                                        <template if:true={selectedRecipeConfigurationWarning}>
+                                            <p class="slds-text-body_small slds-m-top_x-small slds-text-color_weak" role="status">{selectedRecipeConfigurationWarning}</p>
+                                        </template>
                                     </div>
                                 </template>
                                 <template if:true={showProductSetCreateInputs}>
@@ -168,6 +171,9 @@
                                         </p>
                                         <template if:true={pcmProductSetConfigurationError}>
                                             <p class="slds-text-body_small slds-m-top_x-small slds-text-color_error">{pcmProductSetConfigurationError}</p>
+                                        </template>
+                                        <template if:true={selectedRecipeConfigurationWarning}>
+                                            <p class="slds-text-body_small slds-m-top_x-small slds-text-color_weak" role="status">{selectedRecipeConfigurationWarning}</p>
                                         </template>
                                     </div>
                                 </template>
@@ -487,6 +493,9 @@
                                         <template if:true={favoriteConfigurationError}>
                                             <p class="slds-text-body_small slds-m-top_x-small slds-text-color_error">{favoriteConfigurationError}</p>
                                         </template>
+                                        <template if:true={selectedRecipeConfigurationWarning}>
+                                            <p class="slds-text-body_small slds-m-top_x-small slds-text-color_weak" role="status">{selectedRecipeConfigurationWarning}</p>
+                                        </template>
                                     </div>
                                     <div class={modifyPaneProductSetClass}>
                                         <h4 class="slds-text-heading_small slds-m-bottom_x-small">Product Sets</h4>
@@ -517,6 +526,9 @@
                                         </p>
                                         <template if:true={pcmProductSetConfigurationError}>
                                             <p class="slds-text-body_small slds-m-top_x-small slds-text-color_error">{pcmProductSetConfigurationError}</p>
+                                        </template>
+                                        <template if:true={selectedRecipeConfigurationWarning}>
+                                            <p class="slds-text-body_small slds-m-top_x-small slds-text-color_weak" role="status">{selectedRecipeConfigurationWarning}</p>
                                         </template>
                                     </div>
                                 </div>
@@ -712,6 +724,9 @@
                             <div class={quoteLinePreviewBannerClass} role="status">
                                 <template if:true={quoteLinePreviewShowStatusLine}>
                                     <p class="quote-line-preview-primary slds-text-body_regular">{quoteLinePreviewStatusLine}</p>
+                                </template>
+                                <template if:true={quoteLinePreviewConfigurationWarning}>
+                                    <p class="slds-text-body_small slds-m-top_x-small slds-text-color_weak">{quoteLinePreviewConfigurationWarning}</p>
                                 </template>
                                 <template if:true={quoteLinePreviewBreakdownVisible}>
                                     <div class="quote-line-preview-simple slds-text-body_small slds-m-top_x-small slds-text-color_weak">
@@ -1044,6 +1059,9 @@
                             <div class={quoteLinePreviewBannerClass} role="status">
                                 <template if:true={quoteLinePreviewShowStatusLine}>
                                     <p class="quote-line-preview-primary slds-text-body_regular">{quoteLinePreviewStatusLine}</p>
+                                </template>
+                                <template if:true={quoteLinePreviewConfigurationWarning}>
+                                    <p class="slds-text-body_small slds-m-top_x-small slds-text-color_weak">{quoteLinePreviewConfigurationWarning}</p>
                                 </template>
                                 <template if:true={quoteLinePreviewBreakdownVisible}>
                                     <div class="quote-line-preview-simple slds-text-body_small slds-m-top_x-small slds-text-color_weak">

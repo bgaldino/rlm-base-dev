@@ -709,6 +709,48 @@ private class RLM_FavoriteServiceTest {
     }
 
     @IsTest
+    static void aFavoriteNamingAProductThatNeedsAChoiceCarriesAWarning() {
+        Id priceBookId = Test.getStandardPricebookId();
+        PricebookEntry plain = insertEntry(priceBookId, 'FAVORITE-LIST-PLAIN');
+        Product2 needsAChoice = RLM_ProductConfigShapeTest.productNeedingAChoice('FAVORITE-LIST-CHOICE');
+        PricebookEntry choice = new PricebookEntry(
+            Pricebook2Id = priceBookId,
+            Product2Id = needsAChoice.Id,
+            UnitPrice = 1,
+            IsActive = true
+        );
+        insert choice;
+        RLM_FavoriteService.activeRowOverrides = new List<RLM_Favorite__mdt>{
+            new RLM_Favorite__mdt(
+                DeveloperName = 'ListPlain',
+                RLM_Display_Name__c = 'List Plain',
+                RLM_Active__c = true,
+                RLM_Recipe_JSON__c = JSON.serialize(makeValidRecipe(priceBookId, plain.Id))
+            ),
+            new RLM_Favorite__mdt(
+                DeveloperName = 'ListChoice',
+                RLM_Display_Name__c = 'List Choice',
+                RLM_Active__c = true,
+                RLM_Recipe_JSON__c = JSON.serialize(makeValidRecipe(priceBookId, choice.Id))
+            )
+        };
+
+        List<Object> favorites = (List<Object>) JSON.deserializeUntyped(
+            RLM_FavoriteService.getActiveFavorites()
+        );
+
+        System.assertEquals(2, favorites.size(), 'A warning never removes a Favorite from the list');
+        Map<String, Object> byValue = new Map<String, Object>();
+        for (Object favorite : favorites) {
+            Map<String, Object> row = (Map<String, Object>) favorite;
+            byValue.put(String.valueOf(row.get('value')), row);
+        }
+        System.assertEquals(false, ((Map<String, Object>) byValue.get('ListPlain')).containsKey('configurationWarning'));
+        String warning = String.valueOf(((Map<String, Object>) byValue.get('ListChoice')).get('configurationWarning'));
+        System.assert(warning.contains('FAVORITE-LIST-CHOICE'), warning);
+    }
+
+    @IsTest
     static void getActiveProductSetsReturnsParseableOptions() {
         Id priceBookId = Test.getStandardPricebookId();
         Product2 setProduct = new Product2(
@@ -1070,7 +1112,9 @@ private class RLM_FavoriteServiceTest {
         Integer queriesUsed = Limits.getQueries() - queriesBefore;
 
         System.assertEquals(favoriteCount, options.size());
-        System.assert(queriesUsed <= 3, 'Expected at most one query per object, used ' + queriesUsed);
+        // Three for the list, and Product2, classification attributes and product attributes
+        // for the configuration check: none grows with the number of Favorites.
+        System.assert(queriesUsed <= 6, 'Expected at most one query per object, used ' + queriesUsed);
         Set<String> values = new Set<String>();
         for (Object option : options) {
             values.add(String.valueOf(((Map<String, Object>) option).get('value')));

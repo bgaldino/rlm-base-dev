@@ -249,4 +249,169 @@ private class RLM_SetUpQuoteLinePreviewTest {
             'BFS should traverse all 3 levels and count the line item in level2');
     }
 
+
+    // -------------------------------------------------------------------------
+    // CSV products that need a choice with no default
+    // -------------------------------------------------------------------------
+
+    private static void insertCsvEntry(Product2 product) {
+        ProductSellingModel model = new ProductSellingModel(
+            Name = 'Preview One Time ' + product.ProductCode,
+            SellingModelType = 'OneTime',
+            Status = 'Active'
+        );
+        insert model;
+        insert new ProductSellingModelOption(Product2Id = product.Id, ProductSellingModelId = model.Id, IsDefault = true);
+        insert new PricebookEntry(
+            Pricebook2Id = Test.getStandardPricebookId(),
+            Product2Id = product.Id,
+            UnitPrice = 1,
+            IsActive = true,
+            ProductSellingModelId = model.Id
+        );
+    }
+
+    private static Map<String, Object> previewCsv(String productCode) {
+        return preview(new Map<String, Object>{
+            'isCreate' => true,
+            'hierarchyJson' => '{"parents":[]}',
+            'csvImportLineItemsJson' => JSON.serialize(new List<Object>{
+                new Map<String, Object>{ 'productIdentifier' => productCode, 'path' => '' }
+            })
+        });
+    }
+
+    @IsTest
+    static void testPreview_CsvProductNeedingAChoice_CarriesAWarningAndStillCounts() {
+        Product2 product = RLM_ProductConfigShapeTest.productNeedingAChoice('PREVIEW-CHOICE');
+        insertCsvEntry(product);
+
+        Map<String, Object> out = previewCsv('PREVIEW-CHOICE');
+
+        System.assertEquals(1, Integer.valueOf(String.valueOf(out.get('newLinesFromHierarchy'))),
+            'A named product is never dropped');
+        System.assert(String.valueOf(out.get('configurationWarning')).contains('PREVIEW-CHOICE'));
+    }
+
+    @IsTest
+    static void testPreview_CsvProductWithoutTheShape_HasNoWarning() {
+        Product2 product = new Product2(Name = 'PREVIEW-PLAIN', ProductCode = 'PREVIEW-PLAIN', IsActive = true);
+        insert product;
+        insertCsvEntry(product);
+
+        Map<String, Object> out = previewCsv('PREVIEW-PLAIN');
+
+        System.assertEquals(null, out.get('configurationWarning'));
+    }
+
+    @IsTest
+    static void testPreview_CsvThatIsNotJson_GivesNoWarning() {
+        System.assertEquals(null, RLM_SetUpQuoteLinePreview.csvConfigurationWarning('not json'));
+    }
+
+    // -------------------------------------------------------------------------
+    // Modify mode: groups removed and counts added to existing groups
+    // -------------------------------------------------------------------------
+
+    @IsTest
+    static void testPreview_DeletedGroupsAndTheirChildrenAreCounted() {
+        Quote q = insertTestQuote('Preview Delete Groups');
+        QuoteLineGroup root = new QuoteLineGroup(Name = 'Root', QuoteId = q.Id);
+        insert root;
+        QuoteLineGroup child = new QuoteLineGroup(Name = 'Child', QuoteId = q.Id, ParentQuoteLineGroupId = root.Id);
+        insert child;
+
+        Map<String, Object> out = preview(new Map<String, Object>{
+            'isCreate' => false,
+            'quoteId' => q.Id,
+            'groupsToDeleteJson' => JSON.serialize(new List<Object>{ root.Id, 'not-an-id', '', null })
+        });
+
+        System.assertEquals(null, out.get('error'));
+        System.assertEquals(0, Integer.valueOf(String.valueOf(out.get('linesRemovedFromDeletes'))));
+    }
+
+    @IsTest
+    static void testPreview_DeleteListWithNoUsableIdsRemovesNothing() {
+        Quote q = insertTestQuote('Preview Delete Nothing');
+        Map<String, Object> out = preview(new Map<String, Object>{
+            'isCreate' => false,
+            'quoteId' => q.Id,
+            'groupsToDeleteJson' => JSON.serialize(new List<Object>{ 'not-an-id', '' })
+        });
+        System.assertEquals(null, out.get('error'));
+
+        Map<String, Object> notAList = preview(new Map<String, Object>{
+            'isCreate' => false,
+            'quoteId' => q.Id,
+            'groupsToDeleteJson' => '{"not":"a list"}'
+        });
+        System.assertEquals(null, notAList.get('error'));
+    }
+
+    @IsTest
+    static void testPreview_ACountForAnotherQuotesGroupIsIgnored() {
+        Quote q = insertTestQuote('Preview Counts Own');
+        Quote other = insertTestQuote('Preview Counts Other');
+        QuoteLineGroup own = new QuoteLineGroup(Name = 'Own', QuoteId = q.Id);
+        QuoteLineGroup foreign = new QuoteLineGroup(Name = 'Foreign', QuoteId = other.Id);
+        insert new List<QuoteLineGroup>{ own, foreign };
+
+        Map<String, Object> counts = new Map<String, Object>{
+            String.valueOf(own.Id) => 2,
+            String.valueOf(foreign.Id) => 5,
+            'tempGroup-1' => '3'
+        };
+        Map<String, Object> out = preview(new Map<String, Object>{
+            'isCreate' => false,
+            'quoteId' => q.Id,
+            'existingGroupCountsJson' => JSON.serialize(counts)
+        });
+
+        System.assertEquals(null, out.get('error'));
+    }
+
+    @IsTest
+    static void testPreview_CountsOfEveryValueTypeAreRead() {
+        Quote q = insertTestQuote('Preview Counts Types');
+        QuoteLineGroup one = new QuoteLineGroup(Name = 'One', QuoteId = q.Id);
+        QuoteLineGroup two = new QuoteLineGroup(Name = 'Two', QuoteId = q.Id);
+        QuoteLineGroup three = new QuoteLineGroup(Name = 'Three', QuoteId = q.Id);
+        QuoteLineGroup gone = new QuoteLineGroup(Name = 'Gone', QuoteId = q.Id);
+        insert new List<QuoteLineGroup>{ one, two, three, gone };
+
+        Map<String, Object> counts = new Map<String, Object>{
+            String.valueOf(one.Id) => 1,
+            String.valueOf(two.Id) => 2.5,
+            String.valueOf(three.Id) => 'abc',
+            String.valueOf(gone.Id) => 4,
+            't-null' => null
+        };
+        Map<String, Object> out = preview(new Map<String, Object>{
+            'isCreate' => false,
+            'quoteId' => q.Id,
+            'groupsToDeleteJson' => JSON.serialize(new List<Object>{ gone.Id }),
+            'existingGroupCountsJson' => JSON.serialize(counts)
+        });
+
+        System.assertEquals(null, out.get('error'));
+    }
+
+    @IsTest
+    static void testPreview_UnreadableCountsSurfaceAMessage() {
+        Quote q = insertTestQuote('Preview Counts Bad');
+        Map<String, Object> out = preview(new Map<String, Object>{
+            'isCreate' => false,
+            'quoteId' => q.Id,
+            'existingGroupCountsJson' => 'not-json'
+        });
+        System.assertNotEquals(null, out.get('error'));
+
+        Map<String, Object> empty = preview(new Map<String, Object>{
+            'isCreate' => false,
+            'quoteId' => q.Id,
+            'existingGroupCountsJson' => '{}'
+        });
+        System.assertEquals(null, empty.get('error'));
+    }
 }

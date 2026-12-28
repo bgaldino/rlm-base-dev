@@ -113,7 +113,37 @@ public with sharing class RLM_SetUpQuoteLinePreview {
             projected = 0;
         }
 
-        return buildResponse(currentTotal, linesRemovedFromDeletes, existingAdds, newFromHierarchy, projected, null);
+        String configurationWarning = useCsv ? csvConfigurationWarning(csvImportLineItemsJson) : null;
+        return buildResponse(currentTotal, linesRemovedFromDeletes, existingAdds, newFromHierarchy, projected, null, configurationWarning);
+    }
+
+    /**
+     * Names the CSV products that need a choice with no default. Advice only: the lines are
+     * still added as named, and a failed check gives no warning.
+     */
+    @TestVisible
+    private static String csvConfigurationWarning(String csvImportLineItemsJson) {
+        try {
+            List<String> identifiers = new List<String>();
+            for (Object itemObj : (List<Object>) JSON.deserializeUntyped(csvImportLineItemsJson)) {
+                Map<String, Object> item = (Map<String, Object>) itemObj;
+                Object identifier = item == null ? null : item.get('productIdentifier');
+                if (identifier != null && String.isNotBlank(String.valueOf(identifier))) {
+                    identifiers.add(String.valueOf(identifier).trim());
+                }
+            }
+            Set<Id> product2Ids = new Set<Id>();
+            for (PricebookEntry pbe : RLM_ProductCatalogPbeService.resolveProductsToPBEMap(
+                identifiers,
+                RLM_ProductCatalogPbeService.resolveStandardPricebook2Id()
+            ).values()) {
+                product2Ids.add(pbe.Product2Id);
+            }
+            return RLM_ProductConfigShape.warningFor(product2Ids);
+        } catch (Exception e) {
+            System.debug(LoggingLevel.WARN, 'CSV configuration check skipped: ' + e.getMessage());
+            return null;
+        }
     }
 
     private static String buildResponse(
@@ -124,13 +154,26 @@ public with sharing class RLM_SetUpQuoteLinePreview {
         Integer projected,
         String error
     ) {
+        return buildResponse(currentTotal, linesRemoved, existingAdds, newHierarchy, projected, error, null);
+    }
+
+    private static String buildResponse(
+        Integer currentTotal,
+        Integer linesRemoved,
+        Integer existingAdds,
+        Integer newHierarchy,
+        Integer projected,
+        String error,
+        String configurationWarning
+    ) {
         Map<String, Object> out = new Map<String, Object>{
             'currentTotal' => currentTotal,
             'linesRemovedFromDeletes' => linesRemoved,
             'netExistingGroupDelta' => existingAdds,
             'newLinesFromHierarchy' => newHierarchy,
             'projectedTotal' => projected,
-            'error' => error
+            'error' => error,
+            'configurationWarning' => configurationWarning
         };
         return JSON.serialize(out);
     }
