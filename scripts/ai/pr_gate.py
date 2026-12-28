@@ -1504,6 +1504,7 @@ STDLIB_SUITES = [
     "tests/test_qb_usage_report.py",
     "tests/test_record_action_helper.py",
     "tests/test_renewal_bucket_planner.py",
+    "tests/test_renewal_quotes_access.py",
     "tests/test_rlm_apex_file.py",
     "tests/test_rlm_configure_search_index.py",
     "tests/test_rlm_enable_change_data_capture.py",

@@ -26,7 +26,8 @@ The profile's org lives one day. For a longer one, raise `days` in a copy of the
 ## Before you start
 
 - **Sign in as the build's administrator.** The runbooks were walked as that user. A build gives sellers no access to
-  sales agreements; of these runbooks, only guided selling was walked as the build's sales rep.
+  sales agreements; of these runbooks, only guided selling was walked as the build's sales rep. That user also
+  [cannot activate orders or open the administrator's service contracts](#what-the-sales-rep-cannot-do).
 - **Use the Revenue Cloud app.** In the Sales app the Account and Sales Agreement pages do not have the manufacturing buttons.
 - **Use the account Infinitech**, from the sample data, unless a runbook names another.
 - **Pick products from the catalog.** A quote's **Browse Catalogs** opens on the catalog Badger Equipment; the list at the
@@ -49,6 +50,18 @@ Do the first two in this order on a new org. Documents uses a quote and a contra
 | [Guided selling](manufacturing-guided-selling-runbook.md) | answer a few questions and get the products that fit |
 | [Forecast and rebates](manufacturing-forecast-and-rebates-runbook.md) | the account forecast by product and quarter; a rebate program's totals |
 | [Documents](manufacturing-documents-runbook.md) | a branded sales proposal and a price contract |
+
+## What the sales rep cannot do
+
+These are limits of the build, not faults:
+
+- **Activate an order.** The build does not give the sales rep that permission, because it would cover every order in the org
+  and an activation starts billing. The rep makes the order; the administrator activates it.
+- **Open a service contract and see its entitlements.** Service contracts are private to their owner, here the administrator who
+  made them, and the rep cannot read the field that links an entitlement to its contract. Show them as the administrator.
+- **Use sales agreements.** A build gives sellers no access to them.
+
+What the first two would take: [troubleshooting](../../skills/troubleshooting/references/permissions-and-context-errors.md#the-sales-rep-cannot-activate-an-order-or-open-a-service-contract).
 
 ## Not covered
 

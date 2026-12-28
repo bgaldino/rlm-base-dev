@@ -237,9 +237,11 @@ project:
       - RLM_UsageDatatables
       # Renewal quick actions: Generate Renewal Quote and Consolidate Renewals both call
       # RLM_RenewalAssetLock, so without this a non-admin sees them but faults running them.
-      # Class access and Asset read only (its user-mode query selects only Id; Account read
+      # Class access and Asset read (its user-mode query selects only Id; Account read
       # comes with it, as Asset read requires it, and Contact read with that, as Account
-      # read requires it); the class just locks the assets being renewed.
+      # read requires it); the class just locks the assets being renewed. Plus read on the
+      # two fields the flows read as the user: OpportunityLineItem.AssetId and
+      # Asset.CurrentQuantity.
       - RLM_RenewalQuotes
 
     ps_utils_persona: &ps_utils_persona
@@ -6057,7 +6059,8 @@ flows:
         # RLM_RenewalQuotes: Generate Renewal Quote and Consolidate Renewals sit on
         # RLM_Opportunity_Record_Page, which the persona uses, and renewing is a sales rep's
         # job. Class access to an invocable that only locks the assets being renewed, plus
-        # the Asset (and required Account and Contact) read its user-mode query needs.
+        # the Asset (and required Account and Contact) read its user-mode query needs, and
+        # read on two fields the flows select or filter on as the user.
         #
         # RLM_UsageDatatables and RLM_UsageUploader: the Revenue Cloud app's Account page
         # (RLM_Account_Record_Page) has no persona variant, so the persona sees its Usage
