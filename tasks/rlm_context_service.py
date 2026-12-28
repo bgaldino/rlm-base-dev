@@ -34,6 +34,7 @@ from context_service._apply import (  # noqa: E402  (after the path bootstrap ab
     _merge_existing_attribute_mappings,
     _node_mapping_ids,
     _order_nodes_parent_first,
+    _refuse_unknown_parents,
     _refuse_unsafe_rows,
     _record_id,
     _written_node_mapping_ids,
@@ -432,7 +433,10 @@ class ManageContextDefinition(SFDXBaseTask, BaseSalesforceTask):
         #    so parent nodes can be specified before child nodes in the list.
         node_defs = plan.get("contextNodeDefinitions")
         if node_defs:
-            self._create_context_nodes_hierarchical(context_id, node_defs, dry_run)
+            # An extension has the nodes of its base from the start: a parent can be one of them.
+            self._create_context_nodes_hierarchical(
+                context_id, node_defs, dry_run,
+                existing_detail=None if dry_run else self._fetch_context_definition(context_id))
         elif plan.get("contextNodes"):
             self._post_context_nodes(context_id, plan["contextNodes"], dry_run)
 
@@ -515,8 +519,8 @@ class ManageContextDefinition(SFDXBaseTask, BaseSalesforceTask):
     ):
         """Create context nodes one at a time, resolving parentNodeName references.
 
-        Each node_def may contain 'parentNodeName' (a reference to a previously
-        created node's name). The node ID captured from the creation response is
+        Each node_def may contain 'parentNodeName' (a node of this list, in any order,
+        or of ``existing_detail``; another one is refused before a write). The node ID captured from the creation response is
         used as 'parentNodeId' for subsequent child nodes.
 
         Pass ``existing_detail`` (a fetched context definition response) to pre-populate
@@ -552,7 +556,9 @@ class ManageContextDefinition(SFDXBaseTask, BaseSalesforceTask):
         )
         try:
             node_defs = _order_nodes_parent_first(node_defs, known_parents=set(node_id_by_name))
-        except ValueError as error:  # the parents form a circle
+            if not dry_run:
+                _refuse_unknown_parents(node_defs, set(node_id_by_name))
+        except ValueError as error:
             raise TaskOptionsError(str(error)) from error
         for node_def in node_defs:
             node_name = node_def.get("name")
@@ -567,11 +573,10 @@ class ManageContextDefinition(SFDXBaseTask, BaseSalesforceTask):
                 parent_id = node_id_by_name.get(parent_name)
                 if parent_id:
                     node_payload["parentNodeId"] = parent_id
-                else:
-                    self.logger.warning(
-                        "Parent node '%s' not yet created for '%s'; skipping parent link.",
-                        parent_name, node_name,
-                    )
+                elif not dry_run:
+                    raise CumulusCIException(
+                        f"The answer to the creation of node '{parent_name}' has no id, so '{node_name}' would be "
+                        "stored as a root instead of under it.")
             self.logger.info("Creating context node: %s", node_name)
             response = self._make_request(
                 "post", url, headers=headers,

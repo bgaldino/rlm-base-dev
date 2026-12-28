@@ -737,7 +737,6 @@ def translate_mapping_rules(
                 },
             }
         entry = grouped[group_key]["contextNodeMappings"]["contextNodeMappings"][0]
-        entry["sObjectName"] = entry["sObjectName"] or rule.get("sObject")
         entry["attributeMappings"]["contextAttributeMappings"].append(context_attribute_mapping)
 
     updates = list(grouped.values())
@@ -1026,17 +1025,17 @@ def plan_verification(detail: Dict[str, Any], plan: Dict[str, Any]) -> Dict[str,
     # compared. Build the expected set from the plan and subtract what was found.
     found_attr_set = set(found_attrs)
     expected_attrs = {
-        f"{a.get('nodeName')}.{a.get('name')}"
+        f"{a.get('nodeName') or '(no nodeName)'}.{a.get('name')}"
         for a in attrs_by_name
-        if isinstance(a, dict) and a.get("nodeName") and a.get("name")
+        if isinstance(a, dict) and a.get("name")
     }
     missing_attrs = sorted(expected_attrs - found_attr_set)
 
     found_tag_set = set(found_tags)
     expected_tags = {
-        t["nodeName"] + (f".{t['attributeName']}" if t.get("attributeName") else "") + f":{t['name']}"
+        (t.get("nodeName") or "(no nodeName)") + (f".{t['attributeName']}" if t.get("attributeName") else "") + f":{t['name']}"
         for t in tags_by_name
-        if isinstance(t, dict) and t.get("nodeName") and t.get("name")
+        if isinstance(t, dict) and t.get("name")
     }
     missing_tags = sorted(expected_tags - found_tag_set)
 

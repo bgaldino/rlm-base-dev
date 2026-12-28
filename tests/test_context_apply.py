@@ -1845,9 +1845,9 @@ def test_order_nodes_parent_first_reorders_child_before_parent():
     check("parent is ordered before its child", ordered.index("Parent") < ordered.index("Child"))
 
 
-def test_order_nodes_parent_first_keeps_external_parent_as_root():
-    # A parentNodeName not declared in this batch (e.g. inherited base) is left
-    # in place (created as a root); no reordering error.
+def test_order_nodes_parent_first_keeps_a_node_with_an_external_parent():
+    # The order alone does not judge a parentNodeName that is not declared in this
+    # batch (e.g. inherited base): _refuse_unknown_parents does.
     defs = [{"name": "Leaf", "parentNodeName": "InheritedBase"}]
     ordered = [n["name"] for n in _apply._order_nodes_parent_first(defs)]
     check("node with external parent kept as-is", ordered == ["Leaf"])

@@ -164,9 +164,9 @@ class ContextApplier:
         somewhere) would POST the child with no ``parentNodeId``, silently
         creating it as a root. If, in a real apply, an in-plan parent's id is
         still unresolved after ordering + re-fetch, that is a genuine failure
-        and we raise rather than mis-root the child. A parent *not* declared in
-        this batch (e.g. inherited from a base) legitimately links to no id and
-        is created as a root with a log line. Dry-run POSTs never return ids, so
+        and we raise rather than mis-root the child. A parent that is neither in
+        this batch nor in ``existing_detail`` (where an inherited one is) is
+        refused before a node is written. Dry-run POSTs never return ids, so
         the parent link is expected to be absent there — logged, never raised.
         """
         node_id_by_name: Dict[str, str] = {}
@@ -176,6 +176,8 @@ class ContextApplier:
         ordered_defs = _order_nodes_parent_first(
             node_defs, known_parents=set(node_id_by_name)
         )
+        if not self.dry_run:
+            _refuse_unknown_parents(ordered_defs, set(node_id_by_name))
         batch_names = {
             n.get("name") for n in ordered_defs
             if isinstance(n, dict) and n.get("name")
@@ -203,8 +205,7 @@ class ContextApplier:
                         f"creating '{node_name}' as a root."
                     )
                 else:
-                    self.log(f"Parent node '{parent_name}' not declared in this plan "
-                             f"for '{node_name}'; creating as root (link skipped).")
+                    self.log(f"Parent node '{parent_name}' of '{node_name}' has no id in a dry run.")
             self.log(f"Creating context node: {node_name}")
             resp = self._write("POST", path, {"contextNodes": [node_payload]})
             if self.dry_run:
@@ -883,7 +884,9 @@ class ContextApplier:
                          translate_plan, activate, verify, created):
         node_defs = plan.get("contextNodeDefinitions")
         if node_defs:
-            self._create_nodes_hierarchical(context_id, node_defs)
+            # An extension has the nodes of its base from the start: a parent can be one of them.
+            self._create_nodes_hierarchical(
+                context_id, node_defs, existing_detail=None if self.dry_run else self.fetch_detail(context_id))
         elif plan.get("contextNodes"):
             self._write(
                 "POST", ep.NODE_COLLECTION.format(context_definition_id=context_id),
@@ -1319,7 +1322,8 @@ def not_stored(detail: Dict[str, Any], plan: Dict[str, Any], soql, translate_pla
 
     return (
         [f"node {name}" for name in result["missing_nodes"]]
-        + [f"node {label}" for label in result["misplaced_nodes"]]
+        + [f"node {label} (it is elsewhere, and an apply does not move a node: delete it first with "
+           "delete_context.py --delete-artifact node, or correct parentNodeName)" for label in result["misplaced_nodes"]]
         + [f"context mapping {name}" for name in result["missing_mappings"]]
         + [f"attribute {name}" for name in result["missing_attrs"]]
         + [f"tag {name}" for name in result["missing_tags"]]
@@ -1421,7 +1425,7 @@ def _order_nodes_parent_first(
     org nodes, or a base a plan extends): a node whose ``parentNodeName`` is in
     that set has no in-batch dependency. Nodes without a name, without a parent,
     or with a parent not declared in this batch (and not known) keep their
-    original relative position as roots. Raises ``ValueError`` on a parent cycle.
+    original relative position. Raises ``ValueError`` on a parent cycle.
     """
     known = known_parents or set()
     remaining = [n for n in node_defs if isinstance(n, dict)]
@@ -1431,7 +1435,7 @@ def _order_nodes_parent_first(
 
     def deps_satisfied(node: Dict[str, Any]) -> bool:
         parent = node.get("parentNodeName")
-        # No parent, an unknown/external parent (treated as root), or a parent
+        # No parent, a parent from outside the batch, or a parent
         # already placed in this batch → ready to POST now.
         return (
             not parent
@@ -1457,6 +1461,20 @@ def _order_nodes_parent_first(
                 f"parent chain among nodes: {cyclic}"
             )
     return ordered
+
+
+def _refuse_unknown_parents(node_defs: List[Dict[str, Any]], known: set) -> None:
+    """Raise ``ValueError`` when a parent is neither in the definition nor in the plan.
+
+    Its node would be stored as a root, and no later apply moves a node.
+    """
+    names = known | {n.get("name") for n in node_defs}
+    unknown = [f"{n.get('name')} under {n['parentNodeName']}" for n in node_defs
+               if n.get("parentNodeName") and n["parentNodeName"] not in names]
+    if unknown:
+        raise ValueError(
+            "contextNodeDefinitions name a parent that is neither in the definition nor in the plan: "
+            f"{', '.join(unknown)}. No node was written. Correct parentNodeName, then apply the plan again.")
 
 
 def _first_created_node_id(resp: Any) -> Optional[str]:

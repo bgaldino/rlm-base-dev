@@ -872,6 +872,9 @@ class VerifyTest:
                     {**context_rule("Item", "Note", "Asset", "AssetNote", mapping="QuoteMap"), **second}))
                 self.assertTrue(platform.row("11bItem", "Total")["context"])
                 self.assertTrue(platform.row("11bItem", "Note")["context"])
+                sent = [nm for _, path, body in platform.writes if path.endswith("context-node-mappings")
+                        for nm in body["contextNodeMappings"]]
+                self.assertEqual([nm["sObjectName"].casefold() for nm in sent], ["quotelineitem"])
 
     def test_with_two_node_mappings_for_a_node_the_check_reads_the_one_that_was_written(self):
         platform = FakePlatform(hidden={"Hidden__c"})

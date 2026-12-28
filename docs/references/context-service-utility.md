@@ -39,7 +39,7 @@ Additional plan fields for creation:
 - `baseReference` (optional): Standard context base reference for extension definitions.
 - `createPayload` (optional): Object whose keys are merged directly into the creation POST body (for API fields not covered above).
 
-Node hierarchy for new definitions uses `contextNodeDefinitions` (instead of `contextNodes`). Each entry supports `parentNodeName` to reference a previously created parent node by name:
+Node hierarchy for new definitions uses `contextNodeDefinitions` (instead of `contextNodes`). Each entry supports `parentNodeName` to name its parent node, which can come later in the list or be in the definition already (an inherited one too). A parent that is in neither is refused before a node is written:
 
 ```json
 "contextNodeDefinitions": [
@@ -203,7 +203,7 @@ It does not cover:
 
 ### Undoing a Failed Run
 
-Usually nothing has to be undone: correct the cause and apply the plan again: it adds only what is missing, and writes the bindings of field rules once more with the same values. To go back instead, work from the list of writes in the message and from the plan, in this order. The scripts are in `scripts/context_service/definition/`; each previews without its confirm option.
+Usually nothing has to be undone: correct the cause and apply the plan again: it adds only what is missing, and writes the bindings of field rules once more with the same values. Two things it leaves as they are, and the message says so: a node that is under another parent, and an attribute of a `CONTEXT` rule that is mapped but bound to nothing. Delete these first. To go back instead, work from the list of writes in the message and from the plan, in this order. The scripts are in `scripts/context_service/definition/`; each previews without its confirm option.
 
 | Listed write | How to undo it |
 |--------------|----------------|

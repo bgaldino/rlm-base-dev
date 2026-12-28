@@ -26,7 +26,7 @@ from tasks.rlm_context_service import ManageContextDefinition  # noqa: E402
 
 from cumulusci.core.exceptions import CumulusCIException  # noqa: E402  (after `tasks`: see that module)
 
-from scripts.context_service import _client  # noqa: E402
+from scripts.context_service import _client, _payload  # noqa: E402
 from scripts.context_service._apply import ContextApplier, _is_the_default_already  # noqa: E402
 from scripts.context_service._mutate import ContextMutator  # noqa: E402
 from scripts.context_service.definition import apply_context_plan  # noqa: E402
@@ -335,7 +335,40 @@ class CreateFlowTest:
         log, error = self.apply(org, {
             "developerName": "Ctx", "contextNodeDefinitions": [{"name": "Third", "parentNodeName": "Mistyped"}]})
         self.assertIsNotNone(error)
-        self.assertIn("Missing: node Third under Mistyped", log)
+        self.assertIn("neither in the definition nor in the plan: Third under Mistyped", log)
+        self.assertNotIn("Third", org.nodes)
+        log, error = self.apply(org, {
+            "developerName": "Ctx", "contextNodeDefinitions": [{"name": "Third", "parentNodeName": "Quote"}]})
+        self.assertIsNone(error, log)
+        self.assertEqual(org.content()["nodes"]["Third"][0], "Quote")
+
+    def test_a_node_that_is_under_another_parent_fails_the_run(self):
+        org = self.created()
+        misplaced = {"developerName": "Ctx", "contextNodeDefinitions": [
+            {"name": "Third"}, {"name": "Line", "parentNodeName": "Third"}]}
+        log, error = self.apply(org, misplaced)
+        self.assertIsNotNone(error)
+        self.assertIn("Missing: node Line under Third (it is elsewhere", log)
+        result = _payload.plan_verification(org.detail(), misplaced)
+        self.assertEqual((result["misplaced_nodes"], result["ok"]), (["Line under Third"], False))
+
+    def test_a_new_extension_can_hang_a_node_under_an_inherited_one(self):
+        org = Org(known=False)
+        org.nodes["Base"] = {"id": "11oBase", "parent": None, "tags": [], "attributes": {}}
+        log, error = self.apply(org, {
+            "developerName": "Ctx", "create": True, "baseReference": "Base__stdctx",
+            "contextNodeDefinitions": [{"name": "Child", "parentNodeName": "Base"}]})
+        self.assertIsNone(error, log)
+        self.assertEqual(org.content()["nodes"]["Child"][0], "Base")
+
+    def test_an_attribute_or_tag_without_a_node_name_fails_the_run(self):
+        org = self.created()
+        for section, entry in (("contextAttributesByName", {"node": "Quote", "name": "New"}),
+                               ("contextTagsByName", {"node": "Quote", "name": "New"})):
+            with self.subTest(section=section):
+                log, error = self.apply(org, {"developerName": "Ctx", section: [entry]})
+                self.assertIsNotNone(error)
+                self.assertIn("(no nodeName)", log)
 
     def test_parents_that_form_a_circle_fail_before_a_node_is_written(self):
         org = self.created()
