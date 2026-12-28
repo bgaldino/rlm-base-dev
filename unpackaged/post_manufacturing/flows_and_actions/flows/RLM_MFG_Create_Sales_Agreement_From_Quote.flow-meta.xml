@@ -515,6 +515,12 @@
         <scale>0</scale>
     </formulas>
     <formulas>
+        <description>The start date that the screen offers: the day of the user or, with a pricing contract, the day on which that contract starts.</description>
+        <name>AgreementStartDefault</name>
+        <dataType>Date</dataType>
+        <expression>IF({!Create_Pricing_Contract}, {!PricingContractStart}, {!$Flow.CurrentDate})</expression>
+    </formulas>
+    <formulas>
         <description>The earlier one of the first start date so far and the one of this line.</description>
         <name>FirstLineStartNext</name>
         <dataType>Date</dataType>
@@ -915,7 +921,7 @@
             <name>Start_Date</name>
             <dataType>Date</dataType>
             <defaultValue>
-                <elementReference>$Flow.CurrentDate</elementReference>
+                <elementReference>AgreementStartDefault</elementReference>
             </defaultValue>
             <fieldText>Start Date</fieldText>
             <fieldType>InputField</fieldType>

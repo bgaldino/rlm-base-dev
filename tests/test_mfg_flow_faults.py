@@ -349,6 +349,8 @@ FORMULAS = {
     "Create_Sales_Agreement_From_Quote.AgreementEndDate": 'IF({!Schedule_Frequency} = "Onetime", {!End_Date}, NULL)',
     "Create_Sales_Agreement_From_Quote.AgreementScheduleCount":
         'IF({!Schedule_Frequency} = "Onetime", 1, {!Schedule_Count})',
+    "Create_Sales_Agreement_From_Quote.AgreementStartDefault":
+        "IF({!Create_Pricing_Contract}, {!PricingContractStart}, {!$Flow.CurrentDate})",
     # The platform's own end date for an agreement of whole months: from 30 April, one month ends on
     # 29 May. ADDMONTHS from the start date itself goes from month end to month end, which gives 30 May.
     "Create_Sales_Agreement_From_Quote.AgreementMonths":
@@ -730,6 +732,8 @@ def test_contract_prices_end_with_the_agreement():
                         "{!lastLineStart} <= {!AgreementLastDay}, TRUE)")):
         check(f"{name}: the screen checks the dates before the agreement is saved",
               text(fields.get(name, ET.Element("missing")), "validationRule/formulaExpression"), rule)
+    check("the start date follows Create Pricing Contract, so the rule does not refuse a date nobody typed",
+          value(fields.get("Start_Date", ET.Element("missing")), "defaultValue"), "AgreementStartDefault")
     # The words that tell the user what to do. A rule that is right and a message that is not still stops them.
     for name, path, words in (
             ("Start_Date", "validationRule/errorMessage",
@@ -745,8 +749,8 @@ def test_contract_prices_end_with_the_agreement():
              "prices of longer terms. The quote lines keep their own terms.</p>")):
         check(f"{name}: the text of the screen", text(fields.get(name, ET.Element("missing")), path), words)
     root = flows["Create_Sales_Agreement_From_Quote"]
-    dates = ("AgreementEndDate", "AgreementEndMonth", "AgreementLastDay", "FirstLineStartNext", "LastLineStartNext",
-             "LineStart", "PricingContractStart", "TodayInUtc", "firstLineStart", "lastLineStart")
+    dates = ("AgreementEndDate", "AgreementEndMonth", "AgreementLastDay", "AgreementStartDefault", "FirstLineStartNext",
+             "LastLineStartNext", "LineStart", "PricingContractStart", "TodayInUtc", "firstLineStart", "lastLineStart")
     check("the dates are dates", [n for n in dates if text(named(root, n), "dataType") != "Date"], [])
     check("the first and last line start are empty until a line is read",
           [n for n in ("firstLineStart", "lastLineStart") if named(root, n).find(NS + "value") is not None], [])
