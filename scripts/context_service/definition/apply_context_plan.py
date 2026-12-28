@@ -245,6 +245,9 @@ def main(argv=None) -> int:
             applier.after_failure()
             exit_code = 1
             continue
+        except BaseException:  # Ctrl-C too
+            applier.after_failure()
+            raise
         if result.get("skipped"):
             eprint(f"Skipped {dev} (base not available / nothing to do).")
             continue

@@ -94,6 +94,7 @@ def restore(name: str, backup: str, saved: Path, target_org: str, *, listed: boo
 
     ``listed`` is whether the org listed it as active before; ``deactivated``, whether step 2 went through.
     """
+    hint = ""
     try:
         now = live_state(name, target_org)
         if not deactivated and now is listed:
@@ -101,6 +102,7 @@ def restore(name: str, backup: str, saved: Path, target_org: str, *, listed: boo
                     "A deploy that timed out can still finish: check again with list_dpe.py.")
         if now:
             return f"{name} is active in the org."
+        hint = " A deploy that timed out can still finish: check again with list_dpe.py."
         deploy_xml(name, set_status(backup, True), target_org)
         if live_state(name, target_org):
             return "The previous definition was restored and is active."
@@ -113,8 +115,7 @@ def restore(name: str, backup: str, saved: Path, target_org: str, *, listed: boo
         except (DpeError, OSError, KeyboardInterrupt):
             return (f"RESTORE FAILED, and the state of {name} could not be read: {problem} "
                     f"The previous definition is in {saved}.")
-    return (f"RESTORE FAILED, {name} IS NOT ACTIVE: {problem} A deploy that timed out can still finish: check again with "
-            f"list_dpe.py. The previous definition is in {saved}.")
+    return f"RESTORE FAILED, {name} IS NOT ACTIVE: {problem}{hint} The previous definition is in {saved}."
 
 
 def is_active(listed: bool, stored_xml: str) -> bool:

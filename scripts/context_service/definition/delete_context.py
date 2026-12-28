@@ -223,6 +223,9 @@ def main(argv=None) -> int:
         eprint(f"\nFAILED: {exc}")
         deleter.after_failure()
         return 2
+    except BaseException:  # Ctrl-C too
+        deleter.after_failure()
+        raise
 
 
 def _emit(summary, args) -> int:

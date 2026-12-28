@@ -282,6 +282,9 @@ def test_deploy_failures():
               "is active in the org" in out and "NOT ACTIVE" not in out and "timed out." in out, repr(out))
     with tempfile.TemporaryDirectory() as tmp, mock.patch.object(deploy_dpe, "live_state", side_effect=DpeError("no answer")):
         out = deploy_dpe.restore("D", XML, Path(tmp), "o", listed=True, deactivated=True)
+    with tempfile.TemporaryDirectory() as tmp, mock.patch.object(deploy_dpe, "live_state", side_effect=[DpeError("reset"), False]):
+        text = deploy_dpe.restore("D", XML, Path(tmp), "o", listed=True, deactivated=True)
+    check("without a deploy there is no word of one that may finish", "NOT ACTIVE" in text and "still finish" not in text, text)
     check("a state that cannot be read is not called inactive", "could not be read" in out and "NOT ACTIVE" not in out, out)
     org = Org(live=None, fail=(1,))
     check("a refused new definition has nothing to restore", "nothing to restore" in org.run())

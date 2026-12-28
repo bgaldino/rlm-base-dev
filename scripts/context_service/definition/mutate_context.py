@@ -239,14 +239,15 @@ def main(argv=None) -> int:
                 eprint(f"    - {art['kind']:12s} {art['name']}  (id={art['id']})")
 
         # In a preview also without --deactivate-first, when the confirmed run then needs it.
-        if active and (args.deactivate_first or (preview and OP_RULES[op_name]["requires_inactive"])):
+        needs_inactive = active and OP_RULES[op_name]["requires_inactive"]
+        if (active and args.deactivate_first) or (preview and needs_inactive):
             warn_linked_transformations(transport, context_id)
 
         # ---- preview stops here ------------------------------------------ #
         if preview:
             hint = ""
-            if op_name == "remove-tag" and active:
-                hint = " (and --deactivate-first, since a tag delete is blocked while active)"
+            if needs_inactive:
+                hint = f" (and --deactivate-first, since {op_name} is blocked while active)"
             eprint(f"\n[preview] No mutation performed. Re-run with --confirm{hint}.")
             return 0
 
@@ -297,6 +298,9 @@ def main(argv=None) -> int:
         eprint(f"\nFAILED: {exc}")
         mut.after_failure(args.reactivate)
         return 2
+    except BaseException:  # Ctrl-C too
+        mut.after_failure(args.reactivate)
+        raise
 
 
 if __name__ == "__main__":

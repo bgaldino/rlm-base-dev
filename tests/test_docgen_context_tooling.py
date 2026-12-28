@@ -162,8 +162,10 @@ def test_read_links_finds_a_deactivated_definition():
 
 def test_a_refused_list_is_not_an_empty_one():
     with mock.patch.object(link, "_context_id", lambda *a: "11O1"), \
-            mock.patch.object(link, "connect_get", lambda *a: {"isSuccess": False}):
-        check("an answer without the list is an error", "holds no list" in (_raises(link.read_links, "Ctx", "o") or ""))
+            mock.patch.object(link, "connect_get") as get:
+        for answer in ({"isSuccess": False}, [{"errorCode": "NO"}], None):
+            get.return_value = answer
+            check(f"an answer without the list is an error: {answer}", "holds no list" in (_raises(link.read_links, "Ctx", "o") or ""))
     empty = {"contextDefinitionTransformations": [], "isSuccess": False}
     with mock.patch.object(link, "_context_id", lambda *a: "11O1"), mock.patch.object(link, "connect_get", lambda *a: empty):
         check("no links is an empty list, although isSuccess is false", link.read_links("Ctx", "o") == [])
