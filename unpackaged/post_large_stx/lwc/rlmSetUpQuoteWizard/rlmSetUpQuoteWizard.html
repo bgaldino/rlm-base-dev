@@ -790,7 +790,7 @@
                                             onchange={handleUngroupedProductCountChange}
                                         ></lightning-input>
                                         <p class="slds-text-body_small slds-m-top_x-small slds-text-color_weak">
-                                            These products will be added directly to the quote without a quote line group.
+                                            {ungroupedProductCountNote}
                                         </p>
                                     </div>
                                 </template>
@@ -1090,7 +1090,7 @@
                                 <div class="confirm-row"><span class="confirm-label">New subgroups under existing</span><span class="confirm-value">{confirmNewSubgroupsCount} new subgroup(s)</span></div>
                             </template>
                             <template if:true={confirmUngroupedProductCount}>
-                                <div class="confirm-row"><span class="confirm-label">Product count for quote</span><span class="confirm-value">{confirmUngroupedProductCount} ungrouped product(s)</span></div>
+                                <div class="confirm-row"><span class="confirm-label">Product count for quote</span><span class="confirm-value">{confirmUngroupedProductLabel}</span></div>
                             </template>
                             <div class="confirm-row"><span class="confirm-label">Large Deal</span><span class="confirm-value">{confirmLargeDealLabel}</span></div>
                         </div>

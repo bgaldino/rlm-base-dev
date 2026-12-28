@@ -10,6 +10,10 @@ import validatePortableCsvImport from "@salesforce/apex/RLM_SetUpQuoteInvocable.
 import startAsyncRun from "@salesforce/apex/RLM_SetUpQuoteAsyncService.startRun";
 import continueAsyncRun from "@salesforce/apex/RLM_SetUpQuoteAsyncService.continueRun";
 import getAsyncRunStatus from "@salesforce/apex/RLM_SetUpQuoteAsyncService.getRunStatus";
+import { readFileSync } from "fs";
+import { join } from "path";
+
+/* global __dirname */
 
 jest.mock(
   "@salesforce/apex/RLM_SetUpQuoteInvocable.runSetUpQuoteFromLWC",
@@ -1997,5 +2001,72 @@ describe("guards on the paths that send or delete", () => {
       expect(wiz.noteCreatedQuoteLeftBehind).not.toHaveBeenCalled();
       expect(wiz.step).not.toBe(8);
     });
+  });
+});
+
+describe("where products counted for the quote land, as the page and Confirm say", () => {
+  const ONE_GROUP = {
+    parents: [{ id: GROUP_ID, name: "G", lineItemCount: 40, children: [] }]
+  };
+  const IN_A_GROUP_NOTE =
+    "The quote has quote line groups, so these products are added to one of its groups, not directly to the quote.";
+  const AT_QUOTE_LEVEL_NOTE =
+    "These products will be added directly to the quote without a quote line group.";
+  const modifyWith = (state) =>
+    makeWizard({
+      isCreate: false,
+      quoteId: QUOTE_ID,
+      ungroupedProductCount: 5,
+      ...state
+    });
+
+  it("a quote with a group: the lines go to one of its groups", () => {
+    const wiz = modifyWith({ existingHierarchy: ONE_GROUP });
+    expect(wiz.showUngroupedProductCountInput).toBe(true);
+    expect(wiz.ungroupedProductCountNote).toBe(IN_A_GROUP_NOTE);
+    expect(wiz.confirmUngroupedProductLabel).toBe(
+      "5 product(s), added to one of the quote's groups"
+    );
+  });
+
+  it("a quote with no group: the lines go directly to the quote", () => {
+    const wiz = modifyWith({ existingHierarchy: { parents: [] } });
+    expect(wiz.ungroupedProductCountNote).toBe(AT_QUOTE_LEVEL_NOTE);
+    expect(wiz.confirmUngroupedProductLabel).toBe("5 ungrouped product(s)");
+  });
+
+  it("a quote whose only group is marked for removal: no group is left for the lines", () => {
+    const wiz = modifyWith({
+      groupsToDelete: [GROUP_ID],
+      existingHierarchy: ONE_GROUP
+    });
+    expect(wiz.confirmUngroupedProductLabel).toBe("5 ungrouped product(s)");
+  });
+
+  it("a quote with no group that this run gives a new group: the lines go to one of its groups", () => {
+    const wiz = modifyWith({
+      existingHierarchy: { parents: [] },
+      _hierarchyJson: JSON.stringify({ parents: [{ name: "New" }] })
+    });
+    expect(wiz.ungroupedProductCountNote).toBe(IN_A_GROUP_NOTE);
+  });
+
+  it("a new quote with no groups keeps the quote-level wording", () => {
+    const wiz = makeWizard({
+      ungroupedProductCount: 3,
+      existingHierarchy: ONE_GROUP,
+      _hierarchyJson: JSON.stringify({ parents: [{ name: "New" }] })
+    });
+    expect(wiz.confirmUngroupedProductLabel).toBe("3 ungrouped product(s)");
+  });
+
+  it("the page and Confirm show the wording from these getters", () => {
+    const html = readFileSync(
+      join(__dirname, "..", "rlmSetUpQuoteWizard.html"),
+      "utf8"
+    );
+    expect(html).toContain("{ungroupedProductCountNote}");
+    expect(html).toContain("{confirmUngroupedProductLabel}");
+    expect(html).not.toContain("ungrouped product(s)");
   });
 });

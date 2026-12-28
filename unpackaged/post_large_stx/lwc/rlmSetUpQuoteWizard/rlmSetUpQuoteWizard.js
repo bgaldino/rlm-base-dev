@@ -1828,6 +1828,29 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
       ? this.ungroupedProductCount
       : 0;
   }
+
+  // On a quote that has a group when these lines are added (one kept after the
+  // removals, or a new one this run adds first), the platform puts lines sent
+  // with no group into one of the quote's groups, not at quote level.
+  get ungroupedProductsGoToAGroup() {
+    return (
+      !this.isCreate &&
+      (this.hasExistingGroupsToShow || this.confirmHasHierarchy)
+    );
+  }
+
+  get ungroupedProductCountNote() {
+    return this.ungroupedProductsGoToAGroup
+      ? "The quote has quote line groups, so these products are added to one of its groups, not directly to the quote."
+      : "These products will be added directly to the quote without a quote line group.";
+  }
+
+  get confirmUngroupedProductLabel() {
+    const count = this.confirmUngroupedProductCount;
+    return this.ungroupedProductsGoToAGroup
+      ? `${count} product(s), added to one of the quote's groups`
+      : `${count} ungrouped product(s)`;
+  }
   get confirmLargeDealLabel() {
     if (this.skipLargeDealStep) return "Yes (already set on quote)";
     return this.effectiveLargeDeal ? "Yes" : "No";
