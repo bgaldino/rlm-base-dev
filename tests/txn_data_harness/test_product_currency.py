@@ -243,8 +243,8 @@ def test_direct_generate_reports_mixed_currency_without_traceback(
     monkeypatch.setattr(generate.SfRestClient, 'from_alias', lambda *a, **k: fake_client)
     monkeypatch.setattr(generate, 'discover', lambda *a, **k: ctx)
     monkeypatch.setattr(generate, 'load_scenarios', lambda args: [mixed])
-    args = ['--org', 'test'] + (['--dry-run'] if dry_run else [])
-    assert generate.main(args) == 4
+    args = ['run', '--target-org', 'test'] + (['--dry-run'] if dry_run else [])
+    assert generate.main(cli.parse_args(args)) == 4
     error = capsys.readouterr().err
     assert 'ERROR: bad config:' in error
     assert 'same currency' in error

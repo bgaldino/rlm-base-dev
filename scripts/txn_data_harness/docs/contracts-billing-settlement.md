@@ -505,7 +505,7 @@ unapply` (todo 490) is built on it.
   49.50 = 495.00 − 445.50 with the payment untouched; the payment's unapply
   after it restored 495.00, as in the first order.
 
-`cli unapply --org <sf-alias> --manifest <run> [--only payment|credit]`
+`cli unapply --target-org <sf-alias> --manifest <run> [--only payment|credit]`
 reverses the run's own recorded applications, the payment's first, at either
 level.
 It takes only a finished settlement: no error on the manifest, and
@@ -607,7 +607,7 @@ The probes, in the order they ran (invoice numbers are that org's
   absorption [above](#order-matters-the-platform-applies-open-balances-at-post)
   follows them was not measured.
 
-`cli apply-rules --org <sf-alias> --account <name or Account Id> [--target-date
+`cli apply-rules --target-org <sf-alias> --account <name or Account Id> [--target-date
 YYYY-MM-DD]` (todo 498) reads every application row (line and header) on the
 account's payments and credit memos, whatever their balance, sends the call
 once (no transport retry), and reads them again: each new row is printed
@@ -675,7 +675,7 @@ converted-memo application on (the build's values). Todo 520.
   standalone memo is open (the [rule above](#order-matters-the-platform-applies-open-balances-at-post)
   suggests the invoice absorbs it).
 
-`cli credit-memo --org <sf-alias> --invoice <Posted Invoice Id> --amount <n>
+`cli credit-memo --target-org <sf-alias> --invoice <Posted Invoice Id> --amount <n>
 [--product <Product2 Id>]` (todo 520) runs those calls once each for the
 invoice's account and currency: generate a Draft memo with one charge line
 (`--product`, or the product of the invoice's first Charge line; tax
@@ -846,7 +846,7 @@ line. Todo 521. The repo's `RLM_WriteOffInvoices` screen flow
 - Not measured: Header Level, a write-off that ends Failed, journals and
   accounting, and voiding a write-off memo.
 
-`cli write-off --org <sf-alias> --invoice <Posted Invoice Id> [--reason-code
+`cli write-off --target-org <sf-alias> --invoice <Posted Invoice Id> [--reason-code
 "Bad Debt"] [--reason <text>]` (todo 521) sends the action once for one
 invoice, with the reason `WO-<UTC timestamp> <reason>`, finds the memo by that
 description on the invoice's account, waits until it is Posted with `Balance`
@@ -940,7 +940,7 @@ JSON_PARSER_ERROR "Unrecognized field"). Nothing was written by any of these.
 - Not measured: Header Level (`CreditMemoRefund`), unapplying a
   `CreditMemoLineRefund`, a taxed memo line, journals and accounting.
 
-`cli refund --org <sf-alias> (--payment <Processed Payment Id> | --credit-memo
+`cli refund --target-org <sf-alias> (--payment <Processed Payment Id> | --credit-memo
 <Posted CreditMemo Id>) [--amount N]` (todo 522) refunds the open balance (or
 `--amount` of it): it inserts a Processed, External refund tagged `RF-<UTC
 timestamp>` in `GatewayRefNumber`, Referenced to the payment or NonReferenced for
@@ -996,7 +996,7 @@ creates one only when the account has something to invoice.
 - **Refused** (HTTP 400, nothing created): a Once run without `targetDate`
   (INVALID_INPUT "Specify the required field(s): targetDate").
 
-`cli invoice-run --org <sf-alias> --account <name or Id> [--target-date YYYY-MM-DD]
+`cli invoice-run --target-org <sf-alias> --account <name or Id> [--target-date YYYY-MM-DD]
 [--post] [--timeout 300]` lists the account's candidate schedules (ready, due by
 the target date, period amount above 0, no line on a Draft invoice, read with a
 `NOT IN (SELECT BillingScheduleId FROM InvoiceLine WHERE Invoice.Status = 'Draft')`
@@ -1081,7 +1081,7 @@ The harness does not drive a payment run: nothing can be processed without a
 gateway. That, and what a run writes (payments, `PaymentLineInvoice` or
 `PaymentLineInvoiceLine` rows, item and schedule statuses), waits for pack 255.
 
-`cli payment-schedule --org <sf-alias> --invoice <Posted Invoice Id> [--amount N]
+`cli payment-schedule --target-org <sf-alias> --invoice <Posted Invoice Id> [--amount N]
 [--date YYYY-MM-DD]` reports and checks the invoice's Draft or Open schedule when it
 has one (the automatic one, or one whose `ReferenceEntityId` is the invoice) and
 writes nothing. Otherwise it inserts a Draft schedule for `--amount` (default: the

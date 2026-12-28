@@ -1,6 +1,6 @@
 # Quantity spread — varied deal sizes for realistic invoice amounts.
 #
-#   python -m scripts.txn_data_harness.generate --org <sf-alias> \
+#   python -m scripts.txn_data_harness.cli run --target-org <sf-alias> \
 #       --config scripts/txn_data_harness/scenarios/sales_txn_quote/09-quantity-spread.yaml --concurrency 3
 #
 # Same product, different quantities per spec, so the resulting invoices span a

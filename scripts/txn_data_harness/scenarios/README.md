@@ -4,7 +4,7 @@ Ready-to-run `--config` files for common demo-data shapes. Each is a small,
 commented YAML you can run as-is or copy and tweak.
 
 ```bash
-python -m scripts.txn_data_harness.generate --org <sf-alias> \
+python -m scripts.txn_data_harness.cli run --target-org <sf-alias> \
     --config scripts/txn_data_harness/scenarios/sales_txn_quote/01-smoke-test.yaml [--dry-run]
 ```
 
@@ -628,7 +628,7 @@ so the harness exposes it as a one-shot top-level command instead of a
 per-scenario stage:
 
 ```bash
-python -m scripts.txn_data_harness.cli rate --org <sf-alias>
+python -m scripts.txn_data_harness.cli rate --target-org <sf-alias>
 ```
 
 `rate` first reads the org for the Apex class it calls and for the flow it

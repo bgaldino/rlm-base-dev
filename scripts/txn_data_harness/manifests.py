@@ -18,6 +18,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # scripts/, for th
 from _output_root import output_root  # noqa: E402
 
 __all__ = [
+    "ManifestReadError",
     "MANIFEST_DIR",
     "MANIFEST_DIR_ERROR",
     "manifest_dir_problem",
@@ -184,6 +185,10 @@ def resolve_manifest_path(run_id_or_path: str, manifest_dir: Path = MANIFEST_DIR
     return manifest_path(run_id_or_path, manifest_dir)
 
 
+class ManifestReadError(ValueError):
+    """A run file that is missing, cannot be opened or is not one the harness wrote."""
+
+
 def load_manifest(run_id_or_path: str, manifest_dir: Path = MANIFEST_DIR) -> Manifest:
     """Load a manifest by run id or path.
 
@@ -195,18 +200,28 @@ def load_manifest(run_id_or_path: str, manifest_dir: Path = MANIFEST_DIR) -> Man
     without ``kind``.
     """
     path = resolve_manifest_path(run_id_or_path, manifest_dir)
-    with open(path) as f:
-        data = json.load(f)
+    try:
+        with open(path, encoding="utf-8") as f:
+            data = json.load(f)
+    except OSError as exc:
+        raise ManifestReadError(f"cannot read manifest {path}: {exc.strerror or exc}") from exc
+    except ValueError as exc:  # not JSON, or not UTF-8
+        raise ManifestReadError(f"manifest {path} is not a run file: {exc}") from exc
+    if not isinstance(data, dict):
+        raise ManifestReadError(f"manifest {path} is not a run file: it holds no JSON object")
     if "kind" not in data:
-        raise ValueError(
+        raise ManifestReadError(
             f"manifest {path} is missing required 'kind' discriminator; "
             f"regenerate it with the current harness"
         )
     if data["kind"] == "sales_transaction":
-        raise ValueError(
+        raise ManifestReadError(
             "Manifest uses legacy kind 'sales_transaction'. Delete and re-generate."
         )
-    manifest = Manifest.from_dict(data)
+    try:
+        manifest = Manifest.from_dict(data)
+    except (AttributeError, KeyError, TypeError, ValueError) as exc:
+        raise ManifestReadError(f"manifest {path} is not a run file: {exc!r}") from exc
     manifest.source_path = path.resolve()
     return manifest
 

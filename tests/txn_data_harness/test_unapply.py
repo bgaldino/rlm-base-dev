@@ -91,7 +91,7 @@ class UnapplyOrg:
 
 @pytest.fixture
 def run(monkeypatch, tmp_path):
-    """A settled line-level manifest on disk and the fake org behind `--org x`."""
+    """A settled line-level manifest on disk and the fake org behind `--target-org x`."""
     org = UnapplyOrg()
     manifest = Manifest(run_id="DEMO-U", reached_stage="payment_applied",
                         application_level="line", payment_ids=[PAYMENT],
@@ -114,7 +114,7 @@ def run(monkeypatch, tmp_path):
 
 
 def _unapply(*extra: str) -> int:
-    return cli.main(["unapply", "--org", "x", "--manifest", "DEMO-U", *extra])
+    return cli.main(["unapply", "--target-org", "x", "--manifest", "DEMO-U", *extra])
 
 
 def _recorded(path) -> list[str]:
@@ -228,7 +228,7 @@ def test_an_unreadable_manifest_is_exit_2(monkeypatch, capsys):
     def missing(_ref):
         raise FileNotFoundError(2, "No such file or directory", "out/NOPE.json")
     monkeypatch.setattr(cli, "load_manifest", missing)
-    assert cli.main(["unapply", "--org", "x", "--manifest", "NOPE"]) == 2
+    assert cli.main(["unapply", "--target-org", "x", "--manifest", "NOPE"]) == 2
     assert "ERROR: unapply:" in capsys.readouterr().err
 
 

@@ -1,9 +1,25 @@
-"""Subcommand CLI for composable Transaction Data Harness operations."""
+"""Commands of the Transaction Data Harness: create demo quotes, orders and invoices, carry them on, check them.
+
+Org access: writes.
+Which org: --target-org, an sf CLI alias or username (not a CCI alias), on every command but inspect,
+report and prune, which only touch the run files on this machine.
+plan and verify only read the org. --dry-run on any other command that takes an org writes nothing: `run`
+then reads the org and prints its plan, as `plan` does, and the others print what they were asked to do and
+call nothing. prune deletes run files, and only with --confirm.
+
+Exit codes:
+  0  done
+  1  a scenario, a step or a check failed, or the work was refused
+  2  bad options, no sf CLI, no sign-in to the org, a missing Python package, a run file that cannot be read
+  3  run, plan, quote-to-cash: the org lacks an account, a product or a setting that the run needs
+  4  run, plan, quote-to-cash: a config that cannot be used, or no folder for the run files
+"""
 
 from __future__ import annotations
 
 import argparse
 import html
+import importlib.util
 import json
 import os
 import re
@@ -14,11 +30,14 @@ from datetime import date, datetime, timezone
 from pathlib import Path
 from typing import Optional
 
-import requests
+try:
+    import requests
+except ImportError:  # main() names it before a command needs it
+    requests = None
 
 from . import generate, lifecycle
-from .auth import SfApiError, SfCliError, SfRestClient
-from .cli_args import add_connection_args, add_generate_args, add_resume_args
+from .auth import SfApiError, SfCliError, SfRestClient, resolve_auth
+from .cli_args import OneOrg, add_connection_args, add_generate_args, add_resume_args
 from .config import (
     ConfigError,
     check_settlement_stage,
@@ -30,6 +49,7 @@ from .failure import classify_exception
 from .lifecycle import LifecycleError, SettlementError
 from .manifests import (
     MANIFEST_DIR,
+    ManifestReadError,
     list_manifests,
     manifest_dir_problem,
     load_manifest,
@@ -52,37 +72,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # scripts/, for th
 from usage_tools_check import usage_tools_problems  # noqa: E402
 
 
-def _generate_argv(args: argparse.Namespace, *, dry_run: bool = False) -> list[str]:
-    argv = ["--org", args.org]
-    for flag in ("config", "target_stage", "account", "product", "opportunity_stage",
-                 "api_version", "transport"):
-        value = getattr(args, flag, None)
-        if value is not None:
-            argv += [f"--{flag.replace('_', '-')}", str(value)]
-    for flag in ("count", "concurrency", "poll_timeout", "max_retries"):
-        value = getattr(args, flag, None)
-        if value is not None:
-            argv += [f"--{flag.replace('_', '-')}", str(value)]
-    if getattr(args, "with_opportunity", False):
-        argv.append("--with-opportunity")
-    if getattr(args, "no_probe", False):
-        argv.append("--no-probe")
-    if getattr(args, "keep_probes", False):
-        argv.append("--keep-probes")
-    if dry_run:
-        argv.append("--dry-run")
-    verbosity = getattr(args, "verbose", 0) or 0
-    if verbosity:
-        argv.append("-" + ("v" * verbosity))
-    return argv
-
-
-def _cmd_plan(args: argparse.Namespace) -> int:
-    return generate.main(_generate_argv(args, dry_run=True))
-
-
 def _cmd_run(args: argparse.Namespace) -> int:
-    return generate.main(_generate_argv(args))
+    """``run``, and ``plan``, which is ``run`` with ``dry_run`` set."""
+    return generate.main(args)
 
 
 def _cmd_inspect(args: argparse.Namespace) -> int:
@@ -90,7 +82,7 @@ def _cmd_inspect(args: argparse.Namespace) -> int:
         manifests = list_manifests()
         if not manifests:
             print("No manifests found.", file=sys.stderr)
-            return 1
+            return 2
         manifest = load_manifest(str(manifests[0]))
     else:
         manifest = load_manifest(args.manifest)
@@ -176,8 +168,8 @@ def _cmd_rate(args: argparse.Namespace) -> int:
             f"ERROR: --flow-name must match [A-Za-z0-9_]+ (got {flow!r})",
             file=sys.stderr,
         )
-        return 1
-    problems = usage_tools_problems(args.org, flow)
+        return 2
+    problems = usage_tools_problems(args.target_org, flow)
     if problems:
         for problem in problems:
             print(f"ERROR: rate: {problem}", file=sys.stderr)
@@ -192,12 +184,12 @@ def _cmd_rate(args: argparse.Namespace) -> int:
     try:
         print(
             f"Kicking off usage orchestration flow '{flow}' against org "
-            f"'{args.org}'. The job is async and rates ALL usage products in "
+            f"'{args.target_org}'. The job is async and rates ALL usage products in "
             f"the org (~15 minutes). Monitor progress in Setup -> Monitor "
             f"Workflow Services."
         )
         proc = subprocess.run(
-            ["sf", "apex", "run", "--target-org", args.org, "--file", tmp_path],
+            ["sf", "apex", "run", "--target-org", args.target_org, "--file", tmp_path],
             capture_output=True, text=True,
         )
     finally:
@@ -206,16 +198,13 @@ def _cmd_rate(args: argparse.Namespace) -> int:
         print(proc.stdout, end="")
     if proc.returncode != 0:
         print(proc.stderr, file=sys.stderr, end="")
-        return proc.returncode
+        resolve_auth(args.target_org)  # raises when nobody is signed in: main() then ends with 2
+        return 1
     return 0
 
 
 def _cmd_step(args: argparse.Namespace) -> int:
-    try:
-        manifest = load_manifest(args.manifest)
-    except OSError as exc:
-        print(f"ERROR: step: {_error_message(exc)}", file=sys.stderr)
-        return 1
+    manifest = load_manifest(args.manifest)
     # Before any org call: an unsaved stage repeats. Skipped when nothing would run even to the
     # requested stage (the account's cap only lowers it), since then nothing is saved.
     handler_now = SCENARIO_HANDLERS.get(manifest.kind)
@@ -229,7 +218,7 @@ def _cmd_step(args: argparse.Namespace) -> int:
         print(f"ERROR: {problem}", file=sys.stderr)
         return 1
     client = SfRestClient.from_alias(
-        args.org, api_version=args.api_version, transport=args.transport
+        args.target_org, api_version=args.api_version, transport=args.transport
     )
     account = _resolve_step_account(client, args, manifest)
     ctx = discover(
@@ -311,6 +300,8 @@ def _cmd_step(args: argparse.Namespace) -> int:
         )
         manifest.failure_class = classify_exception(exc)
         write_manifest(manifest)
+        if isinstance(exc, (SfCliError, OSError)):  # failed work (1), not a missing sign-in (2)
+            raise LifecycleError("step", _error_message(exc)) from exc
         raise
     print(json.dumps(summarize_manifest(manifest), indent=2))
     return 0
@@ -550,7 +541,7 @@ def _cmd_report(args: argparse.Namespace) -> int:
     ]
     if not paths:
         print(f"No manifests found for base run id '{base}'.", file=sys.stderr)
-        return 1
+        return 2
     manifests = [load_manifest(str(p)) for p in paths]
     report = build_batch_report(manifests, base_run_id=base)
     if args.markdown:
@@ -607,7 +598,7 @@ def _cmd_verify(args: argparse.Namespace) -> int:
     try:
         invoice_ids, payment_ids, memo_ids, schedule_ids = _verify_ids(args)
         client = SfRestClient.from_alias(
-            args.org, api_version=args.api_version, transport=args.transport
+            args.target_org, api_version=args.api_version, transport=args.transport
         )
         records = billing_verify.fetch_records(client, invoice_ids, payment_ids, memo_ids,
                                                schedule_ids)
@@ -624,11 +615,14 @@ def _cmd_verify(args: argparse.Namespace) -> int:
     return 0 if report["ok"] else 1
 
 
+_REQUEST_ERRORS = (requests.RequestException,) if requests else ()
+
+
 def _error_message(exc: Exception) -> str:
     """The one-line reason a command could not run or report."""
-    if isinstance(exc, (billing_verify.VerifyError, LifecycleError)):
+    if isinstance(exc, (billing_verify.VerifyError, LifecycleError, ManifestReadError)):
         return str(exc)
-    if isinstance(exc, (SfApiError, SfCliError, requests.RequestException)):
+    if isinstance(exc, (SfApiError, SfCliError, *_REQUEST_ERRORS)):
         # RequestException: the --api-version latest lookup.
         return f"Salesforce request failed: {exc}"
     if isinstance(exc, FileNotFoundError) and exc.filename == "sf":
@@ -657,15 +651,11 @@ def _cmd_quote_to_cash(args: argparse.Namespace) -> int:
     otherwise the generator's own code (2 auth, 3 discovery, 4 config) when the
     run never started. It writes records: Posted invoices are not deletable.
     """
-    argv = [
-        "--org", args.org, "--config", str(args.config), "--concurrency", "1",
-        "--api-version", args.api_version, "--transport", args.transport,
-        "--poll-timeout", str(args.poll_timeout),
-    ]
-    if args.verbose:
-        argv.append("-" + "v" * args.verbose)
+    run = parse_args(["run", f"--target-org={args.target_org}", "--concurrency", "1"])
+    for option in ("api_version", "transport", "config", "poll_timeout", "verbose"):
+        setattr(run, option, getattr(args, option))
     try:
-        specs = load_scenarios(generate.parse_args(argv))
+        specs = load_scenarios(run)
     except Exception as exc:  # noqa: BLE001 - any config error is a refusal (4), never a verdict
         print(f"ERROR: bad config:\n  {exc}", file=sys.stderr)
         return 4
@@ -677,7 +667,7 @@ def _cmd_quote_to_cash(args: argparse.Namespace) -> int:
         return 4
     batch: list = []
     try:
-        code = generate.main(argv, on_batch=lambda result, manifests: batch.extend(manifests))
+        code = generate.main(run, on_batch=lambda result, manifests: batch.extend(manifests))
     except Exception as exc:  # noqa: BLE001 - exit 1 means short or failed, never an error
         print(f"ERROR: quote-to-cash run: {_error_message(exc)}", file=sys.stderr)
         return 2
@@ -720,7 +710,7 @@ def _cmd_quote_to_cash(args: argparse.Namespace) -> int:
             invoice_ids += [i for i in inv if i not in invoice_ids]
             payment_ids += [p for p in pay if p not in payment_ids]
         client = SfRestClient.from_alias(
-            args.org, api_version=args.api_version, transport=args.transport
+            args.target_org, api_version=args.api_version, transport=args.transport
         )
         records = billing_verify.fetch_records(client, invoice_ids, payment_ids)
         report = billing_verify.run_checks(records)
@@ -783,7 +773,7 @@ def _cmd_unapply(args: argparse.Namespace) -> int:
         return 1
     try:
         client = SfRestClient.from_alias(
-            args.org, api_version=args.api_version, transport=args.transport
+            args.target_org, api_version=args.api_version, transport=args.transport
         )
         rows = {kind: {r["Id"]: r for r in lifecycle.read_applications(
             client, kind, _application_ids(manifest, kind))} for kind in kinds}
@@ -877,7 +867,7 @@ def _cmd_apply_rules(args: argparse.Namespace) -> int:
     """
     try:
         client = SfRestClient.from_alias(
-            args.org, api_version=args.api_version, transport=args.transport
+            args.target_org, api_version=args.api_version, transport=args.transport
         )
         account_id = lifecycle.resolve_account_id(client, args.account)
         before = {r["id"] for r in lifecycle.read_account_applications(client, account_id)}
@@ -988,7 +978,7 @@ def _cmd_credit_memo(args: argparse.Namespace) -> int:
             raise billing_verify.VerifyError("--invoice takes one invoice id")
         invoice_id = ids[0]
         client = SfRestClient.from_alias(
-            args.org, api_version=args.api_version, transport=args.transport
+            args.target_org, api_version=args.api_version, transport=args.transport
         )
         invoice = lifecycle.fetch_invoice_header(client, invoice_id)
         if invoice.get("Status") != "Posted":
@@ -1066,7 +1056,7 @@ def _cmd_write_off(args: argparse.Namespace) -> int:
             raise billing_verify.VerifyError("--invoice takes one invoice id")
         invoice_id = ids[0]
         client = SfRestClient.from_alias(
-            args.org, api_version=args.api_version, transport=args.transport
+            args.target_org, api_version=args.api_version, transport=args.transport
         )
         invoice = lifecycle.fetch_invoice_header(client, invoice_id)
         if invoice.get("Status") != "Posted":
@@ -1184,7 +1174,7 @@ def _cmd_refund(args: argparse.Namespace) -> int:
     """
     try:
         client = SfRestClient.from_alias(
-            args.org, api_version=args.api_version, transport=args.transport
+            args.target_org, api_version=args.api_version, transport=args.transport
         )
         src = _refund_source(client, args)
     except Exception as exc:  # noqa: BLE001 - nothing was written yet
@@ -1290,7 +1280,7 @@ def _cmd_invoice_run(args: argparse.Namespace) -> int:
     target = args.target_date or date.today().isoformat()
     try:
         client = SfRestClient.from_alias(
-            args.org, api_version=args.api_version, transport=args.transport
+            args.target_org, api_version=args.api_version, transport=args.transport
         )
         account_id = lifecycle.resolve_account_id(client, args.account)
         candidates = lifecycle.invoice_run_candidates(client, account_id, target)
@@ -1382,7 +1372,7 @@ def _cmd_payment_schedule(args: argparse.Namespace) -> int:
         if len(ids) != 1:
             raise billing_verify.VerifyError("--invoice takes one invoice id")
         client = SfRestClient.from_alias(
-            args.org, api_version=args.api_version, transport=args.transport
+            args.target_org, api_version=args.api_version, transport=args.transport
         )
         invoice = lifecycle.fetch_with_currency(
             client, "Invoice", "Id, Status, Balance, BillingAccountId, DueDate, "
@@ -1503,14 +1493,14 @@ def _emit(text: str) -> None:
 def _cmd_prune(args: argparse.Namespace) -> int:
     """Delete manifest files older than a retention window (dry-run by default)."""
     retention = parse_retention(args.older_than)
-    removed = prune_old_runs(retention, dry_run=not args.yes)
-    verb = "Removed" if args.yes else "Would remove"
+    removed = prune_old_runs(retention, dry_run=not args.confirm)
+    verb = "Removed" if args.confirm else "Would remove"
     print(f"{verb} {len(removed)} manifest(s) older than {args.older_than} "
           f"from {MANIFEST_DIR}:")
     for path in removed:
         print(f"  {path.name}")
-    if not args.yes and removed:
-        print("\n(dry run — pass --yes to delete)")
+    if not args.confirm and removed:
+        print("\n(dry run — pass --confirm to delete)")
     return 0
 
 
@@ -1518,7 +1508,7 @@ def _json_usage_errors(parsers: list[argparse.ArgumentParser], as_json: bool) ->
     """For ``verify --json``, also print an argparse usage error as the JSON error object.
 
     Installed on the top-level parser (unrecognized or extra arguments) and the
-    ``verify`` subparser (missing ``--org``, a bad choice), so every usage error of
+    ``verify`` subparser (missing ``--target-org``, a bad choice), so every usage error of
     a ``verify`` command line that contains the exact token ``--json`` prints one
     ``{"ok": false, "error": "usage: ..."}`` object on stdout. argparse still prints
     usage and the error on stderr and exits 2; the first error exits, so there is
@@ -1536,20 +1526,76 @@ def _json_usage_errors(parsers: list[argparse.ArgumentParser], as_json: bool) ->
         parser.error = error  # type: ignore[method-assign]
 
 
+# The commands that write to the org, but for ``run``, with what each one does there. The one
+# --dry-run they share is added in parse_args and answered in main by _preview.
+_WRITES = {
+    "rate": "start the usage rating flow; it rates every usage product in the org",
+    "step": "create or change records, stage by stage, from where the run stands to --to-stage",
+    "quote-to-cash": "create a quote and carry it to an order, a Posted invoice (which cannot be "
+                     "deleted), a credit memo and an applied payment",
+    "unapply": "unapply the payment and credit applications that the run recorded",
+    "apply-rules": "apply the account's open payments and credits by the Billing Settings rules",
+    "credit-memo": "create and post a credit memo and apply it to the invoice",
+    "write-off": "write off the invoice's open balance",
+    "refund": "create a refund of the open balance, or of --amount, and apply it",
+    "invoice-run": "create an invoice scheduler that starts at once (which cannot be deleted) and "
+                   "invoice the account's billing schedules",
+    "payment-schedule": "create a Draft payment schedule with one item, unless the invoice has one",
+}
+
+
+def _preview(args: argparse.Namespace) -> int:
+    """The answer to ``--dry-run`` of every command in ``_WRITES``: it calls nothing."""
+    print(f"DRY RUN of {args.command}: the org was not read, nothing was checked and nothing "
+          "was written.")
+    print(f"Org: {args.target_org}")
+    print(f"Would: {_WRITES[args.command]}")
+    print("Options:")
+    for name, value in vars(args).items():
+        if name in {"command", "func", "dry_run", "target_org", "verbose",
+                    "_target_org_given"} or not value:
+            continue
+        print(f"  --{name.replace('_', '-')}" + ("" if value is True else f" {value}"))
+    print("The same command without --dry-run does it.")
+    return 0
+
+
+def _renamed_option(tokens: list[str]) -> Optional[str]:
+    """One line for a command line that still uses an option's old name, or None.
+
+    Read here and not declared as an option: argparse would take a declared ``--org...``
+    as a second name for the org.
+    """
+    if "--" in tokens:
+        tokens = tokens[:tokens.index("--")]
+    names = {token.split("=", 1)[0] for token in tokens}
+    if names & {"-h", "--help"}:
+        return None
+    if "--org" in names:
+        no_org = tokens[0] if tokens[0] in {"inspect", "report", "prune"} else None
+        return ("--org is now --target-org <sf alias or username>"
+                + (f"; {no_org} takes no org" if no_org else ""))
+    if tokens[:1] == ["prune"] and "--yes" in names:
+        return "prune --yes is now prune --confirm"
+    return None
+
+
 def parse_args(argv: Optional[list[str]] = None) -> argparse.Namespace:
     tokens = list(sys.argv[1:] if argv is None else argv)
     parser = argparse.ArgumentParser(
         prog="python -m scripts.txn_data_harness.cli",
-        description="Composable commands for Transaction Data Harness workflows.",
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter,
     )
     sub = parser.add_subparsers(dest="command", required=True)
 
     plan = sub.add_parser("plan", help="Resolve config/discovery and print the plan.")
     add_generate_args(plan)
-    plan.set_defaults(func=_cmd_plan)
+    plan.set_defaults(func=_cmd_run, dry_run=True)
 
-    run = sub.add_parser("run", help="Run the existing end-to-end generator.")
+    run = sub.add_parser("run", help="Create records up to a stage (writes).")
     add_generate_args(run)
+    run.add_argument("--dry-run", action="store_true",
+                     help="Read the org and print the plan, as `plan` does; no writes.")
     run.set_defaults(func=_cmd_run)
 
     inspect = sub.add_parser("inspect", help="Inspect a manifest by id/path.")
@@ -1563,7 +1609,7 @@ def parse_args(argv: Optional[list[str]] = None) -> argparse.Namespace:
         "rate",
         help="Kick off org-wide usage rating/billing orchestration (~15 min, one-shot).",
     )
-    rate.add_argument("--org", required=True,
+    rate.add_argument("--target-org", action=OneOrg, required=True,
                       help="Target org: sf CLI alias or username.")
     rate.add_argument("--flow-name", default="RLM_OrchestrateUsageManagement",
                       help="Autolaunched flow API name (default: RLM_OrchestrateUsageManagement).")
@@ -1749,9 +1795,22 @@ def parse_args(argv: Optional[list[str]] = None) -> argparse.Namespace:
     prune = sub.add_parser("prune", help="Delete old manifests by retention age.")
     prune.add_argument("--older-than", required=True,
                        help="Retention window, e.g. 7d / 24h / 30m.")
-    prune.add_argument("--yes", action="store_true",
+    prune.add_argument("--confirm", action="store_true",
                        help="Actually delete (default is a dry run).")
     prune.set_defaults(func=_cmd_prune)
+
+    for name in _WRITES:
+        sub.choices[name].add_argument(
+            "--dry-run", action="store_true",
+            help="Print what this command was asked to do and stop: the org is not read, "
+                 "nothing is checked or written.")
+
+    old = _renamed_option(tokens)
+    if old:
+        print(f"ERROR: {old}", file=sys.stderr)
+        if tokens[0] == "verify" and "--json" in tokens:
+            _emit(json.dumps({"ok": False, "error": f"usage: {old}"}, indent=2))
+        raise SystemExit(2)
     return parser.parse_args(argv)
 
 
@@ -1762,8 +1821,30 @@ def parse_args(argv: Optional[list[str]] = None) -> argparse.Namespace:
 _MANIFEST_WRITERS = {"quote-to-cash": 4}
 
 
+def _missing_package(args: argparse.Namespace) -> Optional[str]:
+    """The pip name of a package that this command needs and Python does not find."""
+    needs = []
+    if getattr(args, "target_org", None) and args.command != "rate":  # rate only starts sf
+        needs.append(("requests", "requests"))
+    if getattr(args, "config", None):
+        needs.append(("yaml", "pyyaml"))
+    return next((pip for module, pip in needs if importlib.util.find_spec(module) is None), None)
+
+
 def main(argv: Optional[list[str]] = None) -> int:
     args = parse_args(argv)
+    org = getattr(args, "target_org", None)
+    if org:
+        print(f"Org: {org}", file=sys.stderr)
+    if args.command in _WRITES and args.dry_run:
+        return _preview(args)
+    missing = _missing_package(args)
+    if missing:
+        message = f"the Python package {missing} is missing; install it with: python -m pip install {missing}"
+        print(f"ERROR: {message}", file=sys.stderr)
+        if getattr(args, "json", False):
+            _emit(json.dumps({"ok": False, "error": message}, indent=2))
+        return 2
     # Commands that start new runs prove the folder is usable before any org call, with
     # the exit code each one already uses for "refused, nothing written". Commands that only
     # read manifests (inspect, report, verify) or never touch them (billing actions) are not
@@ -1777,8 +1858,14 @@ def main(argv: Optional[list[str]] = None) -> int:
             return refused
     try:
         return args.func(args)
+    except (ManifestReadError, SfCliError, FileNotFoundError) as exc:
+        print(f"ERROR: {_error_message(exc)}", file=sys.stderr)
+        return 2
     except (ConfigError, DiscoveryError, LifecycleError, ValueError) as exc:
         print(f"ERROR: {exc}", file=sys.stderr)
+        return 1 if org else 2  # without an org nothing can fail but the input
+    except (SfApiError, *_REQUEST_ERRORS) as exc:
+        print(f"ERROR: {_error_message(exc)}", file=sys.stderr)
         return 1
 
 

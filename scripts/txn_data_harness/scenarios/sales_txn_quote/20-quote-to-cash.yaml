@@ -1,6 +1,6 @@
 # Quote to cash -- one transaction from quote to an applied payment.
 #
-#   python -m scripts.txn_data_harness.cli quote-to-cash --org <sf-alias>
+#   python -m scripts.txn_data_harness.cli quote-to-cash --target-org <sf-alias>
 #
 # `cli quote-to-cash` runs this file (its default --config) at --concurrency 1,
 # fails unless every scenario reaches payment_applied, then runs the `cli

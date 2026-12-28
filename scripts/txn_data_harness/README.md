@@ -77,65 +77,58 @@ for precedence, single-currency behavior, and an override example.
 
 ```bash
 # Dry run — resolve auth + discovery and print the plan; NO writes.
-python -m scripts.txn_data_harness.generate --org <your-sf-alias> --dry-run
-
-# Equivalent composable CLI form.
-python -m scripts.txn_data_harness.cli plan --org <your-sf-alias>
+python -m scripts.txn_data_harness.cli plan --target-org <your-sf-alias>
 
 # One full chain to a Posted invoice.
-python -m scripts.txn_data_harness.generate --org <your-sf-alias> --count 1 --target-stage invoice_posted
-
-# Equivalent composable CLI form.
-python -m scripts.txn_data_harness.cli run --org <your-sf-alias> --count 1 --target-stage invoice_posted
+python -m scripts.txn_data_harness.cli run --target-org <your-sf-alias> --count 1 --target-stage invoice_posted
 
 # 25 transactions, 4 in parallel.
-python -m scripts.txn_data_harness.generate --org <your-sf-alias> --count 25 --concurrency 4
+python -m scripts.txn_data_harness.cli run --target-org <your-sf-alias> --count 25 --concurrency 4
 
 # Config-driven mixed run (billable + pipeline-only accounts).
-python -m scripts.txn_data_harness.generate --org <your-sf-alias> --config scripts/txn_data_harness/config.example.yaml
+python -m scripts.txn_data_harness.cli run --target-org <your-sf-alias> --config scripts/txn_data_harness/config.example.yaml
 ```
 
-The `generate` module is the single-command entry point. The subcommand CLI in
-`cli.py` exposes the same run behavior plus `plan`, `inspect`, `step`, `report`,
+All commands are in `cli.py`: `plan` and `run` as above, and `inspect`, `step`, `report`,
 `verify`, `quote-to-cash`, `unapply`, `apply-rules`, `credit-memo`, `write-off`, `refund`, `invoice-run`, `payment-schedule` and `prune` commands for humans and AI agents that need smaller composable
 actions:
 
 ```bash
 python -m scripts.txn_data_harness.cli inspect --latest
-python -m scripts.txn_data_harness.cli step --org <your-sf-alias> \
+python -m scripts.txn_data_harness.cli step --target-org <your-sf-alias> \
   --manifest <run-id-or-path> --account "<account-name>" --to-stage invoice_draft
 python -m scripts.txn_data_harness.cli report <base-run-id>           # batch summary from disk
-python -m scripts.txn_data_harness.cli verify --org <your-sf-alias> --latest   # read-only billing checks, newest manifest only
-python -m scripts.txn_data_harness.cli quote-to-cash --org <your-sf-alias>  # one quote to an applied payment, then verify (writes records)
-python -m scripts.txn_data_harness.cli unapply --org <your-sf-alias> --manifest <run-id>  # reverse a run's payment and credit applications
-python -m scripts.txn_data_harness.cli apply-rules --org <your-sf-alias> --account "<account-name>"  # apply the account's open balances by the Billing Settings rules (writes records)
-python -m scripts.txn_data_harness.cli credit-memo --org <your-sf-alias> --invoice <invoice-id> --amount 25  # standalone credit memo: generate Draft, post, apply to the invoice, verify (writes records)
-python -m scripts.txn_data_harness.cli write-off --org <your-sf-alias> --invoice <invoice-id>  # write off a Posted invoice's open balance, then verify (writes records)
-python -m scripts.txn_data_harness.cli refund --org <your-sf-alias> --payment <payment-id>  # refund a payment's open balance without a gateway, then verify (writes records; --credit-memo for a memo)
-python -m scripts.txn_data_harness.cli invoice-run --org <your-sf-alias> --account "<account-name>"  # run an invoice scheduler now for one account, then verify (writes records; --post for Posted)
-python -m scripts.txn_data_harness.cli payment-schedule --org <your-sf-alias> --invoice <invoice-id>  # give a Posted invoice a payment schedule (or check its own), then verify (writes records)
-python -m scripts.txn_data_harness.cli prune --older-than 7d          # dry run; --yes to delete
+python -m scripts.txn_data_harness.cli verify --target-org <your-sf-alias> --latest   # read-only billing checks, newest manifest only
+python -m scripts.txn_data_harness.cli quote-to-cash --target-org <your-sf-alias>  # one quote to an applied payment, then verify (writes records)
+python -m scripts.txn_data_harness.cli unapply --target-org <your-sf-alias> --manifest <run-id>  # reverse a run's payment and credit applications
+python -m scripts.txn_data_harness.cli apply-rules --target-org <your-sf-alias> --account "<account-name>"  # apply the account's open balances by the Billing Settings rules (writes records)
+python -m scripts.txn_data_harness.cli credit-memo --target-org <your-sf-alias> --invoice <invoice-id> --amount 25  # standalone credit memo: generate Draft, post, apply to the invoice, verify (writes records)
+python -m scripts.txn_data_harness.cli write-off --target-org <your-sf-alias> --invoice <invoice-id>  # write off a Posted invoice's open balance, then verify (writes records)
+python -m scripts.txn_data_harness.cli refund --target-org <your-sf-alias> --payment <payment-id>  # refund a payment's open balance without a gateway, then verify (writes records; --credit-memo for a memo)
+python -m scripts.txn_data_harness.cli invoice-run --target-org <your-sf-alias> --account "<account-name>"  # run an invoice scheduler now for one account, then verify (writes records; --post for Posted)
+python -m scripts.txn_data_harness.cli payment-schedule --target-org <your-sf-alias> --invoice <invoice-id>  # give a Posted invoice a payment schedule (or check its own), then verify (writes records)
+python -m scripts.txn_data_harness.cli prune --older-than 7d          # dry run; --confirm to delete
 ```
 
 Stage-by-stage procedure and the `verify_quote_to_cash` CCI task:
 [`docs/guides/quote-to-cash-runbook.md`](../../docs/guides/quote-to-cash-runbook.md).
 
-## ⚠ `--org` takes an *sf CLI* alias, not a CCI alias
+## ⚠ `--target-org` takes an *sf CLI* alias, not a CCI alias
 
 CCI and the `sf` CLI use **different alias registries**. This tool talks to the
-`sf` CLI only, so `--org` must be an **sf alias or username**. If a CCI alias
+`sf` CLI only, so `--target-org` must be an **sf alias or username**. If a CCI alias
 maps to a differently named sf alias, pass the **sf** alias:
 
 ```bash
-python -m scripts.txn_data_harness.generate --org <sf-alias> ...       # sf alias or username
-python -m scripts.txn_data_harness.generate --org <cci-alias> ...      # fails if not also an sf alias
+python -m scripts.txn_data_harness.cli run --target-org <sf-alias> ...       # sf alias or username
+python -m scripts.txn_data_harness.cli run --target-org <cci-alias> ...      # fails if not also an sf alias
 ```
 
 ## CLI flags
 
 | Flag | Default | Purpose |
 | ------ | ------- | ------- |
-| `--org` | *(required)* | Target org: sf alias or username (NOT a CCI alias). |
+| `--target-org` | *(required)* | Target org: sf alias or username (NOT a CCI alias). Named once; a second or a blank one is refused. |
 | `--config` | — | YAML/JSON config file (all fields optional). |
 | `--count` | 1 | Transactions to generate. Overrides `defaults.count` in a config, but **per-scenario `count:` wins** (precedence: builtins < config `defaults` < CLI < per-scenario). To shrink a multi-scenario config for a smoke run, edit the per-scenario `count:` rather than passing `--count`. |
 | `--target-stage` | `invoice_posted` | How far to run: `opportunity_created`\|`quote_placed`\|`order_draft`\|`order_activated`\|`usage_upload`\|`invoice_draft`\|`invoice_posted`\|`credit_applied`\|`payment_applied`. The settlement stages need a scenario `settlement:` block, so set them in a config. |
@@ -149,12 +142,20 @@ python -m scripts.txn_data_harness.generate --org <cci-alias> ...      # fails i
 | `--api-version` | `68.0` | API version; `latest` queries the org for newest. |
 | `--transport` | `requests` | `requests` (native) or `cli` (`sf api request rest` proxy). |
 | `--no-probe` / `--keep-probes` | — | **Reserved, currently no-ops** (the discovery PST probe is not implemented — see Limitations). |
-| `--dry-run` | off | Resolve + print the plan; no writes. |
+| `--dry-run` | off | On `run`: resolve and print the plan, as `plan` does; no writes. On the other commands that write: see below. |
 | `-v` / `-vv` | warn | INFO / DEBUG logging. |
 
-Exit codes: `0` success · `1` one or more scenarios failed · `2` auth ·
-`3` discovery/resolution · `4` bad config, or no writable folder for run files (refused before any
-write).
+The flags above are those of `plan` and `run`; `<command> --help` lists the others.
+
+**`--dry-run` on a command that writes** (`step`, `rate`, `quote-to-cash`, `unapply`, `apply-rules`,
+`credit-memo`, `write-off`, `refund`, `invoice-run`, `payment-schedule`) prints the org, the command
+and what it was asked to act on. It does not read the org and checks nothing. Without `--dry-run`
+these commands write at once; there is no question first.
+
+Exit codes: `0` success · `1` a scenario, a step or a check failed, or the work was refused ·
+`2` bad options, no `sf`, no sign-in to the org, a missing Python package, or a run file that cannot be
+read · `3` discovery/resolution · `4` bad config, or no writable folder for run files (`3` and `4`:
+`plan`, `run` and `quote-to-cash` only, refused before any write).
 
 ### Output & progress
 
@@ -309,7 +310,7 @@ count.
   *Settlement*.
 - **Usage / consumption is opt-in** — add a per-product `usage:` block to write
   `TransactionJournal` rows after activation. `target_stage: usage_upload` stops
-  after journals so you can run `cli rate --org <sf-alias>` once for the batch;
+  after journals so you can run `cli rate --target-org <sf-alias>` once for the batch;
   rating is org-wide and asynchronous. See `scenarios/README.md` →
   *Usage-based products* and `scenarios/sales_txn_quote/12-usage-consumption.yaml`.
 
@@ -351,13 +352,13 @@ killed or crashes mid-run, every scenario that had started still leaves a manife
 recording the ids created so far — so the partial org records can be found and
 cleaned up. Within a run, a **transient** failure is retried from that last
 checkpoint (see *Transient-failure retries*). Across invocations there is no
-automatic resume — re-running `generate`/`cli run` starts a fresh batch — but the
+automatic resume — re-running `cli run` starts a fresh batch — but the
 `cli step --manifest <id> --to-stage <stage>` command will continue a specific
 manifest from its `reached_stage` (clean up unwanted partials from their manifests
 first).
 
 Old manifests accumulate in `out/`; prune them by age with
-`cli prune --older-than 7d` (dry run by default; `--yes` to delete — only the harness's
+`cli prune --older-than 7d` (dry run by default; `--confirm` to delete — only the harness's
 own `DEMO-*.json` run files in `out/` are ever touched, so another tool's `.json` there is left
 alone). That `out/` moves with the folder you run from (or `RLM_OUTPUT_ROOT`), as above, so prune
 from the folder the runs were written under.
@@ -462,7 +463,7 @@ a fresh batch with a new run id (by design).
 ```text
 scripts/txn_data_harness/
   cli.py               # subcommands: plan/run/inspect/rate/step/report/verify/quote-to-cash/unapply/apply-rules/credit-memo/write-off/refund/invoice-run/payment-schedule/prune
-  generate.py          # CLI entry: argparse, spec resolution, concurrency loop
+  generate.py          # what `plan` and `run` do: spec resolution, concurrency loop (not a command)
   auth.py              # SfRestClient: transport-agnostic REST (requests | cli)
   discovery.py         # org introspection: accounts, products, pricebook, legal entity
   lifecycle.py         # lifecycle API calls, usage journals, and async polling contracts

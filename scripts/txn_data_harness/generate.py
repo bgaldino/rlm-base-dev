@@ -1,14 +1,9 @@
-"""CLI entry point for the demo data generator.
+"""The demo data generator behind ``cli run`` and ``cli plan``.
 
-    python -m scripts.txn_data_harness.generate --org <sf-alias> [options]
-
-Use ``--dry-run`` to resolve auth + discovery and print the planned
-account/product/pricebook plus lifecycle calls without writing records. Without
-``--dry-run``, this command drives the live harness lifecycle against the target
-org and writes manifests for recovery and verification.
-
-``--org`` accepts an ``sf`` CLI alias / username ONLY (not a CCI alias). The
-CCI alias ``beta`` maps to the sf alias ``rlm-base__beta`` -- pass the sf one.
+With ``dry_run`` set (``cli plan``, ``cli run --dry-run``) it resolves auth + discovery and
+prints the planned account/product/pricebook plus lifecycle calls without writing records.
+Without it, it drives the live harness lifecycle against the target org and writes manifests
+for recovery and verification. It is not started by itself: ``cli`` reads the options.
 """
 
 from __future__ import annotations
@@ -19,7 +14,6 @@ import sys
 from typing import Callable, Optional
 
 from .auth import SfApiError, SfCliError, SfRestClient
-from .cli_args import add_generate_args
 from .config import ConfigError, load_scenarios
 from .discovery import DiscoveryError, OrgContext, discover
 from .handlers import SCENARIO_HANDLERS
@@ -35,18 +29,6 @@ from .report import build_batch_report, write_batch_report
 from .runner import BatchResult, current_run_id, run_batch
 
 log = logging.getLogger("txn_data_harness")
-
-
-def parse_args(argv: Optional[list[str]] = None) -> argparse.Namespace:
-    p = argparse.ArgumentParser(
-        prog="python -m scripts.txn_data_harness.generate",
-        description="Generate realistic Revenue Cloud demo data by driving the "
-                    "real transaction lifecycle against a target org.",
-    )
-    add_generate_args(p)
-    p.add_argument("--dry-run", action="store_true",
-                   help="Resolve auth+discovery and print planned calls; no writes.")
-    return p.parse_args(argv)
 
 
 class _RunIdFilter(logging.Filter):
@@ -239,7 +221,7 @@ def _print_plan(
 ) -> None:
     """Human-readable dry-run summary of what a run would do (no writes)."""
     print("\n=== Transaction Data Harness — DRY RUN (no writes) ===")
-    print(f"Org              : {args.org}  (api v{ctx_api(args)})  transport={args.transport}")
+    print(f"Org              : {args.target_org}  (api v{ctx_api(args)})  transport={args.transport}")
     print(f"Pricebook        : {ctx.pricebook_name} ({ctx.pricebook_id})")
     print(f"Legal entity     : {ctx.legal_entity_name}")
     print(f"Opportunity stage: {ctx.opportunity_stage}")
@@ -256,7 +238,7 @@ def _print_plan(
     print(f"Billing-ready accounts available: "
           f"{', '.join(a.name for a in ctx.billing_ready_accounts) or '(none)'}")
     print(f"Billable products available     : {len(ctx.products)}")
-    print("\n(no records were created — drop --dry-run to execute)\n")
+    print("\n(no records were created — `cli run` with the same options creates them)\n")
 
 
 def ctx_api(args: argparse.Namespace) -> str:
@@ -264,17 +246,16 @@ def ctx_api(args: argparse.Namespace) -> str:
 
 
 def main(
-    argv: Optional[list[str]] = None,
+    args: argparse.Namespace,
     on_batch: Optional[Callable[[BatchResult, list[Manifest]], None]] = None,
 ) -> int:
-    """Run the generator; return its exit code.
+    """Run the generator with the options of ``cli run``; return its exit code.
 
     ``on_batch``, when given, receives the batch result and every scenario's
     manifest once a live batch has run (never on ``--dry-run`` or on an error
     before the batch starts). ``cli quote-to-cash`` uses it to read the run's
     manifests without parsing this command's output.
     """
-    args = parse_args(argv)
     _setup_logging(args.verbose)
     # A live run makes the folder before its first org call; a dry run writes nothing.
     problem = manifest_dir_problem(create=not args.dry_run)
@@ -284,10 +265,10 @@ def main(
 
     try:
         client = SfRestClient.from_alias(
-            args.org, api_version=args.api_version, transport=args.transport
+            args.target_org, api_version=args.api_version, transport=args.transport
         )
     except SfCliError as exc:
-        print(f"ERROR: could not authenticate to org '{args.org}':\n  {exc}",
+        print(f"ERROR: could not authenticate to org '{args.target_org}':\n  {exc}",
               file=sys.stderr)
         return 2
 
@@ -381,4 +362,8 @@ def main(
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    print("ERROR: scripts.txn_data_harness.generate is no longer a command: use "
+          "`python -m scripts.txn_data_harness.cli run`, or `cli plan` in place of --dry-run, "
+          "with --target-org in place of --org and the other options as before",
+          file=sys.stderr)
+    raise SystemExit(2)

@@ -138,7 +138,7 @@ class CliOrg:
 
 
 def _run(*extra):
-    return cli.main(["write-off", "--org", "fake", "--invoice", INVOICE, *extra])
+    return cli.main(["write-off", "--target-org", "fake", "--invoice", INVOICE, *extra])
 
 
 def test_writes_off_waits_and_verifies_the_invoice(monkeypatch, capsys):
@@ -328,5 +328,5 @@ def test_cli_verify_reports_the_write_off(monkeypatch, capsys):
     client = RecordedClient(data)
     monkeypatch.setattr(cli.SfRestClient, "from_alias",
                         classmethod(lambda cls, *a, **k: client))
-    assert cli.main(["verify", "--org", "fake", "--invoice-ids", INVOICE]) == 0
+    assert cli.main(["verify", "--target-org", "fake", "--invoice-ids", INVOICE]) == 0
     assert f"PASS invoice_write_off    {INVOICE}" in capsys.readouterr().out

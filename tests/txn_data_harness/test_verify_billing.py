@@ -1074,7 +1074,7 @@ def _manifest(tmp_path, name="DEMO-1", **ids) -> Path:
 
 def test_cli_verify_manifest_json_passes(recorded_org, tmp_path, capsys):
     path = _manifest(tmp_path, invoice_id="3tt000000000001AAA")
-    rc = cli.main(["verify", "--org", "fake", "--manifest", str(path), "--json"])
+    rc = cli.main(["verify", "--target-org", "fake", "--manifest", str(path), "--json"])
     report = json.loads(capsys.readouterr().out)
     assert rc == 0, report["failed_checks"]
     assert report["invoice_ids"] == ["3tt000000000001AAA"]
@@ -1082,7 +1082,7 @@ def test_cli_verify_manifest_json_passes(recorded_org, tmp_path, capsys):
 
 
 def test_cli_verify_invoice_ids_text_output(recorded_org, capsys):
-    rc = cli.main(["verify", "--org", "fake", "--invoice-ids",
+    rc = cli.main(["verify", "--target-org", "fake", "--invoice-ids",
                    ",".join(LINE_INVOICES), "--payment-ids", LINE_EXTRA_PAYMENTS[0]])
     out = capsys.readouterr().out
     assert rc == 0
@@ -1090,7 +1090,7 @@ def test_cli_verify_invoice_ids_text_output(recorded_org, capsys):
 
 
 def test_cli_verify_forced_wrong_level_exits_one_naming_the_check(recorded_org, capsys):
-    rc = cli.main(["verify", "--org", "fake", "--invoice-ids", LINE_INVOICES[0],
+    rc = cli.main(["verify", "--target-org", "fake", "--invoice-ids", LINE_INVOICES[0],
                    "--expect-level", "header", "--json"])
     report = json.loads(capsys.readouterr().out)
     assert rc == 1
@@ -1103,7 +1103,7 @@ def test_cli_verify_latest_uses_newest_manifest(recorded_org, tmp_path, monkeypa
     middle = _manifest(tmp_path, "MID", invoice_id="3tt000000000003AAA")
     oldest = _manifest(tmp_path, "OLD", invoice_id="3tt000000000001AAA")
     monkeypatch.setattr(cli, "list_manifests", lambda: [newest, middle, oldest])
-    rc = cli.main(["verify", "--org", "fake", "--latest", "--json"])
+    rc = cli.main(["verify", "--target-org", "fake", "--latest", "--json"])
     assert rc == 0
     assert json.loads(capsys.readouterr().out)["invoice_ids"] == ["3tt000000000002AAA"]
 
@@ -1112,7 +1112,7 @@ def test_cli_verify_empty_manifest_is_not_fatal_with_other_ids(recorded_org, tmp
                                                                monkeypatch, capsys):
     empty = _manifest(tmp_path, "EMPTY")
     monkeypatch.setattr(cli, "list_manifests", lambda: [empty])
-    rc = cli.main(["verify", "--org", "fake", "--latest", "--manifest", str(empty),
+    rc = cli.main(["verify", "--target-org", "fake", "--latest", "--manifest", str(empty),
                    "--invoice-ids", LINE_INVOICES[1], "--json"])
     captured = capsys.readouterr()
     assert rc == 0
@@ -1121,10 +1121,10 @@ def test_cli_verify_empty_manifest_is_not_fatal_with_other_ids(recorded_org, tmp
 
 
 def test_cli_verify_missing_manifest_is_a_clean_error(recorded_org, tmp_path, capsys):
-    rc = cli.main(["verify", "--org", "fake", "--manifest", str(tmp_path / "nope.json")])
+    rc = cli.main(["verify", "--target-org", "fake", "--manifest", str(tmp_path / "nope.json")])
     err = capsys.readouterr().err
     assert rc == 2
-    assert err.startswith("ERROR: manifest not found")
+    assert err.startswith("Org: fake\nERROR: manifest not found")
 
 
 @pytest.mark.parametrize("payload", ["[1, 2]", "\"text\"", "{not json"])
@@ -1132,10 +1132,10 @@ def test_cli_verify_manifest_that_is_not_an_object_is_a_clean_error(
         recorded_org, tmp_path, capsys, payload):
     path = tmp_path / "bad.json"
     path.write_text(payload)
-    rc = cli.main(["verify", "--org", "fake", "--manifest", str(path)])
+    rc = cli.main(["verify", "--target-org", "fake", "--manifest", str(path)])
     err = capsys.readouterr().err
     assert rc == 2
-    assert err.startswith("ERROR: manifest") and "Traceback" not in err
+    assert err.startswith("Org: fake\nERROR: manifest") and "Traceback" not in err
 
 
 @pytest.mark.parametrize("exc", [
@@ -1148,20 +1148,20 @@ def test_cli_verify_refused_read_is_a_clean_error(monkeypatch, capsys, exc):
             raise exc
     monkeypatch.setattr(cli.SfRestClient, "from_alias",
                         classmethod(lambda cls, *a, **k: Refusing({})))
-    rc = cli.main(["verify", "--org", "fake", "--invoice-ids", LINE_INVOICES[0]])
+    rc = cli.main(["verify", "--target-org", "fake", "--invoice-ids", LINE_INVOICES[0]])
     assert rc == 2
-    assert capsys.readouterr().err.startswith("ERROR: Salesforce request failed")
+    assert capsys.readouterr().err.startswith("Org: fake\nERROR: Salesforce request failed")
 
 
 def test_cli_verify_manifest_without_ids_exits_two(recorded_org, tmp_path, capsys):
     path = _manifest(tmp_path)
-    rc = cli.main(["verify", "--org", "fake", "--manifest", str(path)])
+    rc = cli.main(["verify", "--target-org", "fake", "--manifest", str(path)])
     assert rc == 2
     assert "names no invoice or payment id" in capsys.readouterr().err
 
 
 def test_cli_verify_error_with_json_prints_an_error_object(recorded_org, capsys):
-    rc = cli.main(["verify", "--org", "fake", "--invoice-ids", "3tt00000000000ZAAQ",
+    rc = cli.main(["verify", "--target-org", "fake", "--invoice-ids", "3tt00000000000ZAAQ",
                    "--json"])
     out = json.loads(capsys.readouterr().out)
     assert rc == 2
@@ -1169,7 +1169,7 @@ def test_cli_verify_error_with_json_prints_an_error_object(recorded_org, capsys)
 
 
 def test_cli_verify_payment_ids_only(recorded_org, capsys):
-    rc = cli.main(["verify", "--org", "fake", "--payment-ids", "0aQ000000000001EAA",
+    rc = cli.main(["verify", "--target-org", "fake", "--payment-ids", "0aQ000000000001EAA",
                    "--json"])
     report = json.loads(capsys.readouterr().out)
     assert rc == 0, report["failed_checks"]
@@ -1179,7 +1179,7 @@ def test_cli_verify_payment_ids_only(recorded_org, capsys):
 
 
 def test_cli_verify_needs_some_ids(recorded_org, capsys):
-    rc = cli.main(["verify", "--org", "fake"])
+    rc = cli.main(["verify", "--target-org", "fake"])
     assert rc == 2
     assert "verify needs" in capsys.readouterr().err
 
@@ -1188,7 +1188,7 @@ def test_cli_verify_needs_some_ids(recorded_org, capsys):
 def _assert_error_exit(rc, capsys, fragment):
     captured = capsys.readouterr()
     assert rc == 2
-    assert captured.err.startswith("ERROR: ") and fragment in captured.err
+    assert captured.err.startswith("Org: fake\nERROR: ") and fragment in captured.err
     assert "Traceback" not in captured.err
     out = json.loads(captured.out)
     assert out["ok"] is False and fragment in out["error"]
@@ -1198,14 +1198,14 @@ def _assert_error_exit(rc, capsys, fragment):
 def test_cli_verify_manifest_with_non_string_id_exits_two(recorded_org, tmp_path,
                                                           capsys, ids):
     path = _manifest(tmp_path, **ids)
-    rc = cli.main(["verify", "--org", "fake", "--manifest", str(path), "--json"])
+    rc = cli.main(["verify", "--target-org", "fake", "--manifest", str(path), "--json"])
     _assert_error_exit(rc, capsys, "must be a string id")
 
 
 def test_cli_verify_manifest_that_is_not_utf8_exits_two(recorded_org, tmp_path, capsys):
     path = tmp_path / "latin1.json"
     path.write_bytes(b'{"invoice_id": "caf\xe9"}')
-    rc = cli.main(["verify", "--org", "fake", "--manifest", str(path), "--json"])
+    rc = cli.main(["verify", "--target-org", "fake", "--manifest", str(path), "--json"])
     _assert_error_exit(rc, capsys, "could not be read as JSON")
 
 
@@ -1217,14 +1217,14 @@ def test_cli_verify_latest_api_version_lookup_failure_exits_two(monkeypatch, cap
     def refuse(self):
         raise exc
     monkeypatch.setattr(auth.SfRestClient, "_latest_api_version", refuse)
-    rc = cli.main(["verify", "--org", "fake", "--api-version", "latest",
+    rc = cli.main(["verify", "--target-org", "fake", "--api-version", "latest",
                    "--invoice-ids", LINE_INVOICES[0], "--json"])
     _assert_error_exit(rc, capsys, "Salesforce request failed")
 
 
 def test_cli_verify_without_sf_on_path_exits_two(monkeypatch, tmp_path, capsys):
     monkeypatch.setenv("PATH", str(tmp_path))
-    rc = cli.main(["verify", "--org", "fake", "--invoice-ids", LINE_INVOICES[0], "--json"])
+    rc = cli.main(["verify", "--target-org", "fake", "--invoice-ids", LINE_INVOICES[0], "--json"])
     _assert_error_exit(rc, capsys, "sf CLI was not found")
 
 
@@ -1232,13 +1232,13 @@ def test_cli_verify_other_os_error_exits_two(monkeypatch, capsys):
     def boom(alias):
         raise PermissionError(13, "Permission denied", "sf")
     monkeypatch.setattr(auth, "resolve_auth", boom)
-    rc = cli.main(["verify", "--org", "fake", "--invoice-ids", LINE_INVOICES[0], "--json"])
+    rc = cli.main(["verify", "--target-org", "fake", "--invoice-ids", LINE_INVOICES[0], "--json"])
     _assert_error_exit(rc, capsys, "could not run a command or read a file")
 
 
 @pytest.mark.parametrize("argv, fragment", [
-    (["verify", "--invoice-ids", "x", "--json"], "--org"),
-    (["verify", "--org", "fake", "--expect-level", "both", "--json"], "--expect-level"),
+    (["verify", "--invoice-ids", "x", "--json"], "--target-org"),
+    (["verify", "--target-org", "fake", "--expect-level", "both", "--json"], "--expect-level"),
 ])
 def test_cli_verify_usage_error_with_json_prints_an_error_object(capsys, argv, fragment):
     with pytest.raises(SystemExit) as raised:
@@ -1259,9 +1259,9 @@ def test_cli_verify_usage_error_without_json_prints_no_object(capsys):
 
 
 @pytest.mark.parametrize("argv, fragment", [
-    (["verify", "--org", "x", "--json", "--bogus"], "unrecognized arguments: --bogus"),
-    (["verify", "--org", "x", "--json", "extra"], "unrecognized arguments: extra"),
-    (["verify", "--org", "x", "--json", "--expect"], "unrecognized arguments: --expect"),
+    (["verify", "--target-org", "x", "--json", "--bogus"], "unrecognized arguments: --bogus"),
+    (["verify", "--target-org", "x", "--json", "extra"], "unrecognized arguments: extra"),
+    (["verify", "--target-org", "x", "--json", "--expect"], "unrecognized arguments: --expect"),
 ])
 def test_cli_verify_top_level_usage_errors_print_one_json_object(capsys, argv, fragment):
     with pytest.raises(SystemExit) as raised:
@@ -1275,7 +1275,7 @@ def test_cli_verify_top_level_usage_errors_print_one_json_object(capsys, argv, f
 
 def test_cli_verify_refuses_abbreviated_json(capsys):
     with pytest.raises(SystemExit) as raised:
-        cli.main(["verify", "--org", "x", "--invoice-ids", LINE_INVOICES[0], "--jso"])
+        cli.main(["verify", "--target-org", "x", "--invoice-ids", LINE_INVOICES[0], "--jso"])
     captured = capsys.readouterr()
     assert raised.value.code == 2
     assert "unrecognized arguments: --jso" in captured.err and captured.out == ""
@@ -1296,7 +1296,7 @@ def test_cli_verify_unexpected_value_error_exits_two(monkeypatch, capsys):
     def bad_output(alias):
         raise UnicodeDecodeError("utf-8", b"\xff", 0, 1, "invalid start byte")
     monkeypatch.setattr(auth, "resolve_auth", bad_output)
-    rc = cli.main(["verify", "--org", "fake", "--invoice-ids", LINE_INVOICES[0], "--json"])
+    rc = cli.main(["verify", "--target-org", "fake", "--invoice-ids", LINE_INVOICES[0], "--json"])
     _assert_error_exit(rc, capsys, "unexpected UnicodeDecodeError")
 
 
@@ -1315,7 +1315,7 @@ def test_cli_verify_latest_api_version_with_odd_body_exits_two(monkeypatch, caps
 
     monkeypatch.setattr(auth, "resolve_auth", lambda alias: ("token", "https://x.invalid"))
     monkeypatch.setattr(auth.SfRestClient, "_session", property(lambda self: Session()))
-    rc = cli.main(["verify", "--org", "fake", "--api-version", "latest",
+    rc = cli.main(["verify", "--target-org", "fake", "--api-version", "latest",
                    "--invoice-ids", LINE_INVOICES[0], "--json"])
     _assert_error_exit(rc, capsys, "unexpected KeyError")
 
@@ -1334,11 +1334,11 @@ def test_cli_verify_closed_stdout_keeps_the_exit_code(recorded_org, monkeypatch)
             raise ValueError("no descriptor")
 
     monkeypatch.setattr(sys, "stdout", ClosedPipe())
-    assert cli.main(["verify", "--org", "fake", "--invoice-ids", LINE_INVOICES[0],
+    assert cli.main(["verify", "--target-org", "fake", "--invoice-ids", LINE_INVOICES[0],
                      "--json"]) == 0
-    assert cli.main(["verify", "--org", "fake", "--invoice-ids", LINE_INVOICES[0],
+    assert cli.main(["verify", "--target-org", "fake", "--invoice-ids", LINE_INVOICES[0],
                      "--expect-level", "header"]) == 1
-    assert cli.main(["verify", "--org", "fake", "--invoice-ids", "3tt00000000000ZAAQ",
+    assert cli.main(["verify", "--target-org", "fake", "--invoice-ids", "3tt00000000000ZAAQ",
                      "--json"]) == 2
 
 
@@ -1356,7 +1356,7 @@ def test_cli_verify_json_usage_error_on_a_closed_pipe_exits_two(monkeypatch):
 
     monkeypatch.setattr(sys, "stdout", ClosedPipe())
     with pytest.raises(SystemExit) as raised:
-        cli.main(["verify", "--org", "x", "--json", "--bogus"])
+        cli.main(["verify", "--target-org", "x", "--json", "--bogus"])
     assert raised.value.code == 2
 
 
@@ -1370,7 +1370,7 @@ def test_cli_verify_unreadable_credit_memo_exits_two(monkeypatch, capsys, drop, 
     data[obj] = [r for r in data[obj] if r["Id"] != record_id]
     monkeypatch.setattr(cli.SfRestClient, "from_alias",
                         classmethod(lambda cls, *a, **k: RecordedClient(data)))
-    rc = cli.main(["verify", "--org", "fake", "--invoice-ids", "3tt000000000003AAA", "--json"])
+    rc = cli.main(["verify", "--target-org", "fake", "--invoice-ids", "3tt000000000003AAA", "--json"])
     _assert_error_exit(rc, capsys, message)
 
 
@@ -1400,7 +1400,7 @@ def test_cli_verify_json_error_on_a_really_closed_pipe_exits_two():
     import subprocess
     root = Path(__file__).resolve().parents[2]
     proc = subprocess.Popen(
-        [sys.executable, "-m", "scripts.txn_data_harness.cli", "verify", "--org", "x",
+        [sys.executable, "-m", "scripts.txn_data_harness.cli", "verify", "--target-org", "x",
          "--json", "--bogus"],
         cwd=root, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
     proc.stdout.close()
@@ -1412,7 +1412,7 @@ def test_cli_verify_json_error_on_a_really_closed_pipe_exits_two():
 
 def test_cli_verify_latest_without_manifests_says_so(monkeypatch, capsys):
     monkeypatch.setattr(cli, "list_manifests", lambda: [])
-    rc = cli.main(["verify", "--org", "fake", "--latest", "--json"])
+    rc = cli.main(["verify", "--target-org", "fake", "--latest", "--json"])
     _assert_error_exit(rc, capsys, "No manifests found.")
 
 
@@ -1468,7 +1468,7 @@ def test_cli_verify_checks_the_payment_ids_a_manifest_names(recorded_org, tmp_pa
     # 0aQ...2 has no application rows: only the manifest's payment_ids can bring it in.
     path = _manifest(tmp_path, invoice_id="3tt000000000002AAA",
                      payment_ids=["0aQ000000000002EAA"])
-    rc = cli.main(["verify", "--org", "fake", "--manifest", str(path), "--json"])
+    rc = cli.main(["verify", "--target-org", "fake", "--manifest", str(path), "--json"])
     report = json.loads(capsys.readouterr().out)
     assert rc == 0, report["failed_checks"]
     assert report["payment_ids"] == ["0aQ000000000002EAA"]

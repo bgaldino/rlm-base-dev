@@ -153,7 +153,7 @@ class CliOrg:
 
 
 def _run(*extra):
-    return cli.main(["refund", "--org", "fake", *extra])
+    return cli.main(["refund", "--target-org", "fake", *extra])
 
 
 def test_refunds_a_payments_whole_balance_and_verifies(monkeypatch, capsys):
@@ -200,9 +200,9 @@ def test_an_unreadable_record_writes_nothing(monkeypatch, capsys):
 
 def test_payment_and_credit_memo_are_exclusive_and_one_is_required(capsys):
     with pytest.raises(SystemExit):
-        cli.main(["refund", "--org", "fake"])
+        cli.main(["refund", "--target-org", "fake"])
     with pytest.raises(SystemExit):
-        cli.main(["refund", "--org", "fake", "--payment", PAYMENT, "--credit-memo", MEMO])
+        cli.main(["refund", "--target-org", "fake", "--payment", PAYMENT, "--credit-memo", MEMO])
 
 
 def test_refunds_a_credit_memo_across_its_lines(monkeypatch, capsys):
@@ -464,5 +464,5 @@ def test_cli_verify_reports_the_refund(monkeypatch, capsys):
     client = RecordedClient(data)
     monkeypatch.setattr(cli.SfRestClient, "from_alias",
                         classmethod(lambda cls, *a, **k: client))
-    assert cli.main(["verify", "--org", "fake", "--payment-ids", PAYMENT]) == 0
+    assert cli.main(["verify", "--target-org", "fake", "--payment-ids", PAYMENT]) == 0
     assert f"PASS refund_balance       {REFUND}" in capsys.readouterr().out

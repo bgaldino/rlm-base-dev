@@ -13,7 +13,7 @@ verify the output, and clean up afterward.
 **Where run files go.** The paths and commands below assume a clone run from its root, where
 manifests are written to `scripts/txn_data_harness/out/`. From a plugin install, run from your
 own folder with the install folder on `PYTHONPATH`, for example
-`PYTHONPATH=<install folder> python -m scripts.txn_data_harness.cli plan --org <sf-alias>`;
+`PYTHONPATH=<install folder> python -m scripts.txn_data_harness.cli plan --target-org <sf-alias>`;
 the same `scripts/txn_data_harness/out/` path then sits under your current folder, or under
 `RLM_OUTPUT_ROOT`. The harness finds its run files only from the folder they were written under,
 so keep working from one folder or set `RLM_OUTPUT_ROOT`. Run files hold org record data and
@@ -72,49 +72,42 @@ before changing `lifecycle.py`.
 ### 1. Dry run first (no writes)
 
 ```bash
-python -m scripts.txn_data_harness.generate --org <sf-alias> --dry-run
+python -m scripts.txn_data_harness.cli plan --target-org <sf-alias>
 ```
 
 This resolves auth + discovery and prints the planned account/product/pricebook,
 the stages each spec would run, and any stage caps — **without creating anything**.
-Always start here to confirm discovery picked sane records.
+Always start here to confirm discovery picked sane records. `cli run --dry-run` does the same.
 
-Composable CLI equivalent:
-
-```bash
-python -m scripts.txn_data_harness.cli plan --org <sf-alias>
-```
+On the commands that act on records you already have (`step`, `rate`, `quote-to-cash`, `unapply`,
+`apply-rules`, `credit-memo`, `write-off`, `refund`, `invoice-run`, `payment-schedule`), `--dry-run`
+only prints the org and what the command was asked to do. It does not read the org and checks
+nothing. Without it they write at once.
 
 ### 2. Single full chain
 
 ```bash
-python -m scripts.txn_data_harness.generate --org <sf-alias> --count 1 --target-stage invoice_posted -v
+python -m scripts.txn_data_harness.cli run --target-org <sf-alias> --count 1 --target-stage invoice_posted -v
 ```
 
 Watch the log walk the chain. On success the manifest at
 `scripts/txn_data_harness/out/<run_id>.json` carries `reached_stage:
 "invoice_posted"` and a populated `invoice_number`.
 
-Composable CLI equivalent:
-
-```bash
-python -m scripts.txn_data_harness.cli run --org <sf-alias> --count 1 --target-stage invoice_posted -v
-```
-
 ### 3. Stage stops
 
 ```bash
-python -m scripts.txn_data_harness.generate --org <sf-alias> --target-stage order_activated  # stops after activation
-python -m scripts.txn_data_harness.generate --org <sf-alias> --target-stage invoice_draft     # leaves a Draft invoice
+python -m scripts.txn_data_harness.cli run --target-org <sf-alias> --target-stage order_activated  # stops after activation
+python -m scripts.txn_data_harness.cli run --target-org <sf-alias> --target-stage invoice_draft     # leaves a Draft invoice
 ```
 
 Settlement past the Posted invoice needs a `settlement:` block, so it runs from
 a config (all three kinds):
 
 ```bash
-python -m scripts.txn_data_harness.cli plan --org <sf-alias> \
+python -m scripts.txn_data_harness.cli plan --target-org <sf-alias> \
   --config scripts/txn_data_harness/scenarios/sales_txn_quote/17-settlement.yaml
-python -m scripts.txn_data_harness.cli run --org <sf-alias> \
+python -m scripts.txn_data_harness.cli run --target-org <sf-alias> \
   --config scripts/txn_data_harness/scenarios/sales_txn_quote/17-settlement.yaml --concurrency 1
 ```
 
@@ -129,7 +122,7 @@ Contract: `scripts/txn_data_harness/docs/contracts-billing-settlement.md`
 ### 4. Volume + concurrency
 
 ```bash
-python -m scripts.txn_data_harness.generate --org <sf-alias> --count 25 --concurrency 4
+python -m scripts.txn_data_harness.cli run --target-org <sf-alias> --count 25 --concurrency 4
 ```
 
 Re-run to confirm batches **accumulate** — each run gets a distinct
@@ -139,7 +132,7 @@ high values are untested against API limits and billing-engine async contention.
 ### 5. Mixed config run
 
 ```bash
-python -m scripts.txn_data_harness.generate --org <sf-alias> --config scripts/txn_data_harness/config.example.yaml --dry-run
+python -m scripts.txn_data_harness.cli plan --target-org <sf-alias> --config scripts/txn_data_harness/config.example.yaml
 ```
 
 The bundled example mixes a billable-account `invoice_posted` spec with a
@@ -183,7 +176,7 @@ harness exposes it as a one-shot subcommand rather than a per-scenario
 stage:
 
 ```bash
-python -m scripts.txn_data_harness.cli rate --org <sf-alias>
+python -m scripts.txn_data_harness.cli rate --target-org <sf-alias>
 ```
 
 The command first reads the org for the Apex class it calls
@@ -242,7 +235,7 @@ the step state. New manifests record `account_name` and line details, but pass
 `--account` explicitly for older manifests or when you want to be unambiguous:
 
 ```bash
-python -m scripts.txn_data_harness.cli step --org <sf-alias> \
+python -m scripts.txn_data_harness.cli step --target-org <sf-alias> \
   --manifest scripts/txn_data_harness/out/<run_id>.json \
   --account "<billing-ready-account-name>" \
   --to-stage invoice_draft
@@ -265,7 +258,7 @@ age with `prune`:
 python -m scripts.txn_data_harness.cli report <base_run_id>            # JSON
 python -m scripts.txn_data_harness.cli report <base_run_id> --markdown
 python -m scripts.txn_data_harness.cli prune --older-than 7d           # dry run
-python -m scripts.txn_data_harness.cli prune --older-than 7d --yes     # delete
+python -m scripts.txn_data_harness.cli prune --older-than 7d --confirm     # delete
 ```
 
 `prune` only ever touches the harness's own `out/` directory.
@@ -291,8 +284,8 @@ under `--json`. `--latest` reads only the newest manifest; after a
 batch of several scenarios, repeat `--manifest` or pass the ids:
 
 ```bash
-python -m scripts.txn_data_harness.cli verify --org <sf-alias> --latest --json
-python -m scripts.txn_data_harness.cli verify --org <sf-alias> \
+python -m scripts.txn_data_harness.cli verify --target-org <sf-alias> --latest --json
+python -m scripts.txn_data_harness.cli verify --target-org <sf-alias> \
   --invoice-ids <invoiceId>,<invoiceId> --payment-ids <paymentId>
 ```
 
@@ -304,7 +297,7 @@ through stage by stage, see the [Quote-to-Cash Runbook](quote-to-cash-runbook.md
 
 ### Transient-failure retries
 
-Both `generate`/`cli run` retry **transient** scenario failures (network timeouts,
+`cli run` retries **transient** scenario failures (network timeouts,
 `UNABLE_TO_LOCK_ROW`, `REQUEST_LIMIT_EXCEEDED`, HTTP 429/5xx) up to `--max-retries`
 times (default 2), resuming from the last checkpointed stage. **Deterministic**
 failures (missing field, unmet precondition) fail fast. The manifest records the
@@ -407,8 +400,8 @@ disposable scratch/sandbox, not something you scrub clean repeatedly):
 
 | Symptom | Likely cause / fix |
 | ------- | ------------------ |
-| `ERROR: could not authenticate` (exit 2) | `sf` can't resolve `--org`. Confirm the **sf** alias (not CCI) with `sf org display --target-org <alias>`. |
-| `discovery failed` / `could not resolve … account/product` (exit 3) | No billing-ready account, or the pinned `--account`/`--product` name/SKU doesn't exist. Run `--dry-run` to see what discovery found. |
+| `ERROR: could not authenticate` (exit 2) | `sf` can't resolve `--target-org`. Confirm the **sf** alias (not CCI) with `sf org display --target-org <alias>`. |
+| `discovery failed` / `could not resolve … account/product` (exit 3) | No billing-ready account, or the pinned `--account`/`--product` name/SKU doesn't exist. Run `cli plan` to see what discovery found. |
 | `bad config` (exit 4) | Malformed YAML or an invalid `target_stage`/`count`. The message names the offending scenario index. |
 | Scenario capped to `order_draft` unexpectedly | The account has no `BillingAccount` — it can't be activated/invoiced. Pin a billing-ready account or accept the cap (quotes + orders still land). |
 | Product won't place (PST fails) | A clean `PricebookEntry` isn't sufficient for every product. Default-configured bundles can place because PST expands the component graph server-side. Bundles whose mandatory slots need user choice will fail; pin a known-good simple SKU for your dataset. |

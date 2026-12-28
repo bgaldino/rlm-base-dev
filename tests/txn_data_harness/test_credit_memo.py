@@ -182,7 +182,7 @@ class CliOrg:
 
 
 def _run(*extra):
-    return cli.main(["credit-memo", "--org", "fake", "--invoice", INVOICE, *extra])
+    return cli.main(["credit-memo", "--target-org", "fake", "--invoice", INVOICE, *extra])
 
 
 def test_generates_posts_applies_and_verifies_the_memo(monkeypatch, capsys):
@@ -237,7 +237,7 @@ def test_an_amount_that_is_not_above_zero_is_a_usage_error(amount, capsys):
 
 
 def test_a_malformed_invoice_id_is_refused(capsys):
-    assert cli.main(["credit-memo", "--org", "fake", "--invoice", "nope'",
+    assert cli.main(["credit-memo", "--target-org", "fake", "--invoice", "nope'",
                      "--amount", "1"]) == 2
     assert "ERROR: credit-memo:" in capsys.readouterr().err
 
@@ -383,7 +383,7 @@ def test_cli_verify_takes_credit_memo_ids_alone(monkeypatch, capsys):
     client = RecordedClient(data)
     monkeypatch.setattr(cli.SfRestClient, "from_alias",
                         classmethod(lambda cls, *a, **k: client))
-    assert cli.main(["verify", "--org", "fake", "--credit-memo-ids",
+    assert cli.main(["verify", "--target-org", "fake", "--credit-memo-ids",
                      "50g000000000011AAA"]) == 0
     out = capsys.readouterr().out
     assert "PASS credit_memo_balance  50g000000000011AAA" in out

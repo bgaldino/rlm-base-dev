@@ -283,7 +283,7 @@ class CliOrg:
 
 
 def _invoice_run(*extra):
-    return cli.main(["invoice-run", "--org", "fake", "--account", "Infinitech", *extra])
+    return cli.main(["invoice-run", "--target-org", "fake", "--account", "Infinitech", *extra])
 
 
 def test_a_draft_run_lists_its_invoices_and_passes_without_balance_checks(monkeypatch,
@@ -359,7 +359,7 @@ def test_a_run_not_done_in_time_is_exit_1(monkeypatch, capsys):
 
 
 def _payment_schedule(*extra):
-    return cli.main(["payment-schedule", "--org", "fake", "--invoice", INVOICE, *extra])
+    return cli.main(["payment-schedule", "--target-org", "fake", "--invoice", INVOICE, *extra])
 
 
 def test_creates_a_schedule_and_item_for_the_open_balance(monkeypatch, capsys):
@@ -427,5 +427,5 @@ def test_a_skipped_schedule_check_fails_the_command(monkeypatch, capsys):
 
 def test_verify_takes_payment_schedule_ids(monkeypatch):
     org = CliOrg(monkeypatch)
-    assert cli.main(["verify", "--org", "fake", "--payment-schedule-ids", SCHEDULE]) == 0
+    assert cli.main(["verify", "--target-org", "fake", "--payment-schedule-ids", SCHEDULE]) == 0
     assert org.first("fetch")[1:] == ([], [], [], [SCHEDULE])

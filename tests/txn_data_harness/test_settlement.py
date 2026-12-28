@@ -1322,11 +1322,11 @@ def test_cli_step_accepts_application_level_override() -> None:
     from scripts.txn_data_harness.cli import parse_args
 
     args = parse_args([
-        "step", "--org", "o", "--manifest", "m", "--to-stage", "payment_applied",
+        "step", "--target-org", "o", "--manifest", "m", "--to-stage", "payment_applied",
         "--application-level", "line",
     ])
     assert args.application_level == "line"
-    args = parse_args(["step", "--org", "o", "--manifest", "m", "--to-stage", "payment_applied"])
+    args = parse_args(["step", "--target-org", "o", "--manifest", "m", "--to-stage", "payment_applied"])
     assert args.application_level is None
 
 
@@ -1558,7 +1558,7 @@ def test_cli_step_records_api_errors_on_the_manifest(monkeypatch, billable_accou
         raise SfApiError(503, "unavailable", "POST", "/x")
 
     monkeypatch.setattr(cli_mod, "execute_step", boom)
-    args = Namespace(org="o", api_version="68.0", transport="cli", manifest="RUN", account=None,
+    args = Namespace(target_org="o", api_version="68.0", transport="cli", manifest="RUN", account=None,
                      product=None, opportunity_stage=None, with_opportunity=False,
                      to_stage="credit_applied", poll_timeout=1, config=None,
                      application_level=None)
@@ -1772,7 +1772,7 @@ def test_recorded_block_is_fixed(tmp_path, billable_account) -> None:
     assert org.posts[0][1]["invoiceLines"][0]["amountToCredit"] == 30.0
     assert m.settlement["credit"]["amount"] == 30
     with pytest.raises(SystemExit):
-        parse_args(["step", "--org", "o", "--manifest", "m", "--to-stage", "credit_applied",
+        parse_args(["step", "--target-org", "o", "--manifest", "m", "--to-stage", "credit_applied",
                     "--resubmit-credit"])
 
 
@@ -1780,7 +1780,7 @@ def test_recorded_block_is_fixed(tmp_path, billable_account) -> None:
 
 
 def test_generate_refuses_a_parallel_settlement_batch_on_one_account(monkeypatch, capsys) -> None:
-    from scripts.txn_data_harness import generate
+    from scripts.txn_data_harness import cli, generate
 
     resolved = [SimpleNamespace(account=SimpleNamespace(id="001A", name="Infinitech"),
                                 spec=SimpleNamespace(count=2, kind="sales_txn_quote",
@@ -1793,7 +1793,7 @@ def test_generate_refuses_a_parallel_settlement_batch_on_one_account(monkeypatch
     monkeypatch.setattr(generate, "SCENARIO_HANDLERS", {"sales_txn_quote": handler})
     monkeypatch.setattr(generate, "run_batch",
                         lambda *a, **kw: pytest.fail("a conflicting batch must not run"))
-    assert generate.main(["--org", "o", "--concurrency", "2"]) == 4
+    assert generate.main(cli.parse_args(["run", "--target-org", "o", "--concurrency", "2"])) == 4
     assert "needs --concurrency 1" in capsys.readouterr().err
 
 
@@ -2121,7 +2121,7 @@ def test_billing_settings_read_on_requests_uses_the_session() -> None:
 def _step_args(**kw):
     from argparse import Namespace
 
-    base = dict(org="o", api_version="68.0", transport="requests", manifest="RUN", account=None,
+    base = dict(target_org="o", api_version="68.0", transport="requests", manifest="RUN", account=None,
                 product=None, opportunity_stage=None, with_opportunity=False,
                 to_stage="payment_applied", poll_timeout=1, config=None,
                 application_level=None)

@@ -258,7 +258,7 @@ class Org:
 
 
 def _apply_rules(*extra: str) -> int:
-    return cli.main(["apply-rules", "--org", "x", "--account", "Infinitech", *extra])
+    return cli.main(["apply-rules", "--target-org", "x", "--account", "Infinitech", *extra])
 
 
 def test_lists_new_rows_and_verifies_only_what_they_touch(monkeypatch, capsys):
@@ -554,7 +554,7 @@ def test_a_failed_read_after_the_call_is_an_error_that_still_shows_the_answer(
 def test_a_missing_account_is_a_usage_error(monkeypatch, capsys):
     org = Org(monkeypatch)
     with pytest.raises(SystemExit) as exc:
-        cli.main(["apply-rules", "--org", "x"])
+        cli.main(["apply-rules", "--target-org", "x"])
     assert exc.value.code == 2
     assert "--account" in capsys.readouterr().err
     assert org.calls == []
