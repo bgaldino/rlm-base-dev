@@ -3923,6 +3923,19 @@ def test_an_unplaced_display_field_stays_as_it_is(tmp_path):
     assert _snapshot(one.root) == before
 
 
+def test_an_unplaced_display_field_that_another_list_got_is_not_lost(tmp_path):
+    one = _OnePage(tmp_path, ASSET_PAGE, "asset_lifecycle_actions=true",
+                   prepare=_with_entry({"type": "add_display_field", "field": "Name"}, "asset_lifecycle_actions", ASSET_PAGE))
+
+    def edit(page):
+        for key, prop, value in (("org_1", "displayFields", "Status"), ("org_2", "relatedListFieldAliases", "Name")):
+            page.find(_tag("flexiPageRegions")).insert(0, _new_component(key, "c:org", (
+                f"<componentInstanceProperties><name>{prop}</name><valueList><valueListItems><value>{value}</value>"
+                "</valueListItems></valueList></componentInstanceProperties>")))
+    with pytest.raises(UxError, match="so the org did not remove Name"):
+        one.write_back(edit, stops=False)
+
+
 def test_a_property_that_an_earlier_patch_set_is_not_copied_into_a_later_one(tmp_path):
     """The later entry was not applied: what the org has is the earlier one's."""
     entry = {"type": "add_component_property", "component_identifier": "flexipage_richText_new", "property": "p"}
@@ -4177,7 +4190,11 @@ LINE_COLUMNS = {"type": "add_sales_txn_line_editor_field", "after": "Gone", "fie
     ({"type": "insert_action", "after": "Back1", "actions": ["New"]}, lambda page: _add_value(page, "Back1"), "New"),
     (LINE_COLUMNS, _add_columns("New1__c"), "QuoteLineItem.BillingFrequency"),
     ({**LINE_COLUMNS, "after": "Back__c"}, _add_columns("Back__c"), "New1__c, QuoteLineItem.BillingFrequency"),
-], ids=["button of the related lists", "column of the side panel", "both columns"])
+    ({"type": "insert_action", "after": "Back1", "actions": ["New"]}, lambda page: (
+        _add_value(page, "Back1"),
+        _list_of(page, "lst_dynamicRelatedList", "actionNames").extend(
+            _xml_items("<valueListItems><value>Back1</value></valueListItems>"))), "New"),
+], ids=["button of the related lists", "column of the side panel", "both columns", "neighbor on two lists"])
 def test_an_unplaced_button_or_column_that_another_list_has_is_not_lost(tmp_path, entry, edit, lost):
     one = _OnePage(tmp_path, QUOTE_PAGE, prepare=_with_entry(entry))
     assert len([v for v in one.org.iter(_tag("value")) if v.text == lost.split(", ")[-1]]) > 0
@@ -4287,9 +4304,10 @@ def test_an_unplaced_entry_gives_no_neighbor(tmp_path):
     {"type": "add_display_field", "field": " "}, {"type": "remove_action", "action": ""},
     {"type": "add_sales_txn_line_editor_field", "after": "X", "fields": [""]},
     {"type": "add_component_property", "component_identifier": "force_highlightsPanel", "property": "p", "values": [True]},
-], ids=["display field", "removed button", "line column", "a value that is not text"])
+    {"type": "add_component_property", "component_identifier": "force_highlightsPanel", "property": "p", "values": 5},
+], ids=["display field", "removed button", "line column", "a value that is not text", "no list"])
 def test_an_empty_name_or_a_value_that_is_not_text_is_refused(tmp_path, entry):
-    with pytest.raises(UxError, match="utils/RLM_Quote_Record_Page.yml: .*(an empty name|in quotes)"):
+    with pytest.raises(UxError, match="utils/RLM_Quote_Record_Page.yml: .*(an empty name|in quotes|needs a list of 'values')"):
         _OnePage(tmp_path, QUOTE_PAGE, prepare=_with_entry(entry))
 
 

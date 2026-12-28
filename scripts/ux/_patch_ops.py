@@ -1127,9 +1127,12 @@ def dropped(patch: Patch, new: Optional[Patch], was: ET.Element, org_root: ET.El
     now, had = _lists_on(org_root), _lists_on(was)
     if patch["type"] == "add_sales_txn_line_editor_field":
         its_lists = {_line_editor_target(patch)}
-    else:  # the list that has the button it goes after, or one that got a button of its own
+    else:  # the first list that has the button it goes after, or those that got a button of its own
+        prop = {"insert_action": "actionNames", "add_display_field": "displayFields"}.get(patch["type"])
+        now = {where: there for where, there in now.items() if prop in (None, where[1])}
         beside = {patch.get("after"), *re.findall("<value>([^<]*)</value>", patch.get("anchor") or "")}
-        its_lists = {where for where, there in now.items() if there & beside or values & (there - had.get(where, set()))}
+        its_lists = {where for where, there in now.items() if values & (there - had.get(where, set()))}
+        its_lists.update([where for where, there in now.items() if there & beside][:1])
     gone |= values - _put_into_lists(new) - {v for where in its_lists for v in now.get(where, set()) | had.get(where, set())}
     if patch["type"] == "add_component_property" and new is None and _component_property(_component(was, patch), patch) is None:
         gone.add(f"the property {patch['property']}")
@@ -1539,7 +1542,7 @@ def apply_patch(root: ET.Element, patch: Patch, logger) -> None:
                 "after_identifier", "component_identifier", "property"):
         if not isinstance(patch.get(key, ""), (str, type(None))):
             raise UxError(f"'{key}' needs one value, in quotes: {patch}")
-    lists = {key: patch.get(key) or [] for key in ("values", "fields")}
+    lists = {key: patch[key] for key in ("values", "fields") if isinstance(patch.get(key), list)}
     if patch["type"] == "add_facet_field":
         lists = {}  # its fields can have settings: _check_settings
     if not all(isinstance(value, str) for values in lists.values() for value in values):
