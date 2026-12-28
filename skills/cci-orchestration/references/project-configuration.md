@@ -1,7 +1,7 @@
 # `cumulusci.yml` in this project: orgs, common flags, anchors, task names and task classes
 
-Part of the `cci-orchestration` skill ([`SKILL.md`](../SKILL.md)). Read this to find a scratch org config, what a common flag does, an
-anchor's name, how to name a task, or the task class that already does a job. The generated references list every task, flow and flag.
+Part of the `cci-orchestration` skill ([`SKILL.md`](../SKILL.md)). Read this to find a scratch org config, what a common flag does, which
+flags need each other, an anchor's name, how to name a task, or the task class that already does a job. The generated references list every task, flow and flag.
 
 ## Scratch org definitions
 
@@ -39,6 +39,16 @@ Compound conditions are supported:
 when: project_config.project__custom__billing and not project_config.project__custom__refresh
 when: org_config.scratch and not project_config.project__custom__tso
 ```
+
+## Flags that need each other
+
+Some flags need each other. `config/flag_rules.yml` lists the combinations a build cannot finish
+with (error), and some where a flag does nothing or only part of its work (warning), and `check_flag_rules` (`prepare_core` step 0, and the
+harness before it creates an org) reads it. Run `cci task run check_flag_rules` after changing flags;
+it needs no org. `flag_rules_allow` builds past an error rule, by id
+([how](../../../docs/guides/build-harness.md#contradicting-flags)). When a new gate makes one flag need
+another, fix the build first; if nobody needs the two apart, add a rule. `tests/test_flag_rules.py`
+fails when a flag set that breaks no rule names a component it does not deploy.
 
 ## YAML anchors
 
@@ -84,7 +94,7 @@ base class each `class` statement names. It is not complete: the **Class** line 
 | Metadata deploy | `CleanupSettingsForDev` | `BaseSalesforceTask` |
 | Metadata deploy | `FixDocumentTemplateBinaries` | `BaseSalesforceApiTask` |
 | Metadata deploy (deploy-zip transforms) | `DeployWithFragments`, `DeployWithAwsAccountId` | `Deploy` |
-| Robot Framework | `RunE2ETests`, `ReorderAppLauncher`, `EnableAnalyticsReplication`, `ConfigureRevenueSettings`, `EnableDocumentBuilderToggle`, `EnableConstraintsSettings` | `BaseSalesforceTask` |
+| Robot Framework | `RunE2ETests`, `ReorderAppLauncher`, `EnableAnalyticsReplication`, `ConfigureRevenueSettings`, `EnableConstraintsSettings`, `EnableDocumentBuilderToggle` (Playwright when installed) | `BaseSalesforceTask` |
 | Local-only (no org) | `ValidateSetup` | `BaseTask` |
 | Community/PRM | `DeployNetworkMetadata` | `Deploy` |
 | Community/PRM | `DeployNetworkMetadataWithFragments` | `DeployWithFragments`, `DeployNetworkMetadata` (both) |

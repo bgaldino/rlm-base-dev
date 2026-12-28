@@ -237,9 +237,11 @@ project:
       - RLM_UsageDatatables
       # Renewal quick actions: Generate Renewal Quote and Consolidate Renewals both call
       # RLM_RenewalAssetLock, so without this a non-admin sees them but faults running them.
-      # Class access and Asset read only (its user-mode query selects only Id; Account read
+      # Class access and Asset read (its user-mode query selects only Id; Account read
       # comes with it, as Asset read requires it, and Contact read with that, as Account
-      # read requires it); the class just locks the assets being renewed.
+      # read requires it); the class just locks the assets being renewed. Plus read on the
+      # two fields the flows read as the user: OpportunityLineItem.AssetId and
+      # Asset.CurrentQuantity.
       - RLM_RenewalQuotes
 
     ps_utils_persona: &ps_utils_persona
@@ -1573,9 +1575,9 @@ tasks:
     description: >
       Create Lightning Email Templates for RLM Approval notifications from the dataset CSV.
       Reads EmailTemplate.csv from datasets/sfdmu/qb/en-US/qb-approvals/ and creates
-      SFX-type (Lightning) EmailTemplate records in the target org, then links them to
-      ApprovalAlertContentDef records. Idempotent: skips templates that already exist.
-      Required before insert_qb_approvals_data. EmailTemplatePage FlexiPages cannot be
+      active SFX-type (Lightning) EmailTemplate records in the target org. Idempotent: a template that
+      already exists keeps its content, and is only set active and on the CSV's entity if either differs. Required before insert_qb_approvals_data, which loads the approval
+      alerts and links each to its template. EmailTemplatePage FlexiPages cannot be
       deployed via Metadata API (platform restriction).
     class_path: tasks.rlm_create_approval_email_templates.CreateApprovalEmailTemplates
   
@@ -1888,16 +1890,29 @@ tasks:
 
   deploy_post_guidedselling:
     group: Revenue Lifecycle Management
-    description: Deploy Guided Selling metadata
+    description: >
+      Deploy the shared part of guided selling (unpackaged/post_guidedselling): the integration script that saves the
+      answers, the setting, and three product fields with their permission set. The scripts a seller picks are in
+      deploy_post_qb_guidedselling and deploy_post_manufacturing_guidedselling.
     class_path: cumulusci.tasks.salesforce.Deploy
     options:
       path: unpackaged/post_guidedselling
+
+  deploy_post_qb_guidedselling:
+    group: Revenue Lifecycle Management
+    description: >
+      Deploy the QuantumBit guided selling questions and scripts (unpackaged/post_qb_guidedselling). Run after
+      deploy_post_guidedselling: both scripts embed the integration script that it deploys.
+    class_path: cumulusci.tasks.salesforce.Deploy
+    options:
+      path: unpackaged/post_qb_guidedselling
 
   deploy_post_guidedselling_access:
     group: Revenue Lifecycle Management
     description: >
       Deploy what gives sellers access to guided selling (unpackaged/post_guidedselling_access): a public group, two
-      sharing rules and a permission set. Run after deploy_post_guidedselling, then run grant_guided_selling_access for each seller.
+      sharing rules and a permission set. Run it once the org has a guided selling script (deploy_post_qb_guidedselling or
+      deploy_post_manufacturing_guidedselling), then run grant_guided_selling_access for each seller.
     class_path: cumulusci.tasks.salesforce.Deploy
     options:
       path: unpackaged/post_guidedselling_access
@@ -2560,7 +2575,8 @@ tasks:
     group: Revenue Lifecycle Management
     description: >
       Insert QuantumBit Approvals data. Loads ApprovalAlertContentDef records for
-      discount and payment terms approval notifications. Requires post_approvals metadata
+      discount and payment terms approval notifications, each linked to its email template.
+      Requires post_approvals metadata
       (Flows, Fields, PathAssistant, PermissionSet) and create_approval_email_templates
       to be run first. EmailTemplatePage FlexiPages are excluded from deploy (platform restriction).
     class_path: tasks.rlm_sfdmu.LoadSFDMUData
@@ -2803,10 +2819,16 @@ tasks:
 
   enable_document_builder_toggle:
     group: Revenue Lifecycle Management
-    description: Enable the Document Builder toggle on Revenue Settings (Robot test with sf org open). Run before deploy_post_docgen when the org does not have Document Builder enabled via metadata.
+    description: >
+      Turn on Document Builder (Revenue Settings), Design Document Templates and Document Templates
+      Export (General Settings) in a browser. Run before deploy_post_docgen when the org does not have
+      them on via metadata. Runs the Playwright script when .venv-ui is set up
+      (cci task run validate_setup -o auto_fix_ui true); without it, warns and runs the Robot suite. A
+      failed Playwright run fails the task and never falls back. Pass a .robot path as suite to choose
+      Robot.
     class_path: tasks.rlm_enable_document_builder_toggle.EnableDocumentBuilderToggle
     options:
-      suite: robot/rlm-base/tests/setup/enable_document_builder.robot
+      suite: scripts/setup_ui/enable_document_builder.py
       outputdir: robot/rlm-base/results
 
   enable_timeline:
@@ -2860,17 +2882,20 @@ tasks:
       Validate the local developer setup for rlm-base-dev. Checks Python,
       CumulusCI, Salesforce CLI, SFDMU plugin version (v5.6.4+ required), Node.js,
       Robot Framework, SeleniumLibrary, webdriver-manager, Chrome/Chromium,
-      ChromeDriver, urllib3, and the pr_gate.py gate interpreter (warning only). When
+      ChromeDriver, urllib3, and, as warnings only, Playwright for the browser setup scripts
+      (.venv-ui) and the pr_gate.py gate interpreter. When
       auto_fix=true the SFDMU plugin is automatically installed or updated to
       the required version; when auto_fix_robot=true (the default) missing Robot
       packages, or selenium below 4.10, are installed from robot/requirements.txt
-      with pipx runpip.
+      with pipx runpip. auto_fix_ui=true creates .venv-ui with Playwright and its browser (default
+      false), and fails when that does not work.
       Pass -o auto_fix false -o auto_fix_robot false to only check. Run without
       an org: cci task run validate_setup
     class_path: tasks.rlm_validate_setup.ValidateSetup
     options:
       auto_fix: true
       auto_fix_robot: true
+      auto_fix_ui: false
       required_sfdmu_version: "5.6.4"
       fail_on_error: true
 
@@ -5823,10 +5848,16 @@ flows:
         options:
           path: datasets/search_index/mfg_guidedselling.json
       10:
-        # A deploy of its own, after step 2: the org refuses a sharing rule on a script type or
-        # usage type that no script in it has yet, and one deploy handles the rules first.
+        # On qb, like the QuantumBit products that these scripts ask about: without them Guide Me
+        # would offer two scripts for products that the org does not have.
+        task: deploy_post_qb_guidedselling
+        when: project_config.project__custom__guidedselling and project_config.project__custom__qb
+      11:
+        # A deploy of its own, after the scripts: the org refuses a sharing rule on a script type or
+        # usage type that no script in it has yet, and one deploy handles the rules first. So it
+        # runs only when step 6 or step 10 has brought a script.
         task: deploy_post_guidedselling_access
-        when: project_config.project__custom__guidedselling
+        when: project_config.project__custom__guidedselling and (project_config.project__custom__qb or project_config.project__custom__mfg_guidedselling)
 
   prepare_analytics:
     group: Revenue Lifecycle Management
@@ -6037,7 +6068,8 @@ flows:
         # RLM_RenewalQuotes: Generate Renewal Quote and Consolidate Renewals sit on
         # RLM_Opportunity_Record_Page, which the persona uses, and renewing is a sales rep's
         # job. Class access to an invocable that only locks the assets being renewed, plus
-        # the Asset (and required Account and Contact) read its user-mode query needs.
+        # the Asset (and required Account and Contact) read its user-mode query needs, and
+        # read on two fields the flows select or filter on as the user.
         #
         # RLM_UsageDatatables and RLM_UsageUploader: the Revenue Cloud app's Account page
         # (RLM_Account_Record_Page) has no persona variant, so the persona sees its Usage
@@ -6160,12 +6192,12 @@ flows:
         # RLM_Guided_Selling_Seller, not RLM_Guided_Selling: that set also lets its holder change
         # the answers stored on products.
         #
-        # Gated on guidedselling, which gates the bundle that ships the set, the group and the
+        # Gated like prepare_guidedselling step 11, which ships the set, the group and the
         # sharing rules. The flags are checked, not whether they landed: running prepare_personas
         # on its own needs prepare_guidedselling's deploys run first (prepare_rlm_org runs them in
         # prepare_guidedselling, before prepare_personas).
         task: grant_guided_selling_access
-        when: project_config.project__custom__personas and project_config.project__custom__guidedselling
+        when: project_config.project__custom__personas and project_config.project__custom__guidedselling and (project_config.project__custom__qb or project_config.project__custom__mfg_guidedselling)
 
   run_qb_extracts:
     group: Data Management - Extract

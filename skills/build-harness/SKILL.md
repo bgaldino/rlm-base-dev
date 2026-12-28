@@ -44,7 +44,7 @@ Do **not** use this skill when:
 1. Use stable harness commands from repo root: `python scripts/build_harness/harness.py run|resume|report|profiles`. Run builds from the main checkout or a regular `git clone`, never a git worktree (see **Where to run a build**).
 2. Prefer scenario-based runs from `scripts/build_harness/scenarios.json`.
 3. For resume, keep scenario id and flags consistent with checkpoint.
-4. Use JSON mode (`--format json`) when another agent or script needs structured output.
+4. Add `--format json` to `run`, `resume` or `report` when another agent or script needs structured output.
 5. Run focused harness tests after implementation changes: `.harness/tui-venv/bin/python -m pytest tests/build_harness/`.
 6. For end-user org creation (TUI), default to shape `ent`, days `30`, alias auto-generated. Harness CLI scenarios take `days` from the scenario instead (`1`; `30` for the PDE profiles); see **Keep an org for a multi-day build**.
 7. **Before creating the org, ask the user to confirm or override all three defaults** (shape, days, alias).
@@ -57,8 +57,9 @@ Do **not** use this skill when:
 - **DO NOT** attempt resume when scenario flags changed from checkpoint; re-run instead.
 - **DO NOT** bypass the TUI/CLI materialized `cci_project` path when validating runtime flag overrides.
 - **DO NOT** edit generated per-scenario `.harness/**/cci_project/cumulusci.yml` as source of truth; edit repo-root `cumulusci.yml` or scenario config instead.
+- **DO NOT** set `options`, `ignore_failure` or `ui_options` on a step of `prepare_rlm_org` or `prepare_snapshot_org`: the harness and the TUI refuse it. Set them inside a wrapper flow, and `ignore_failure` only on its task steps: CumulusCI ignores it on a flow step.
 - **DO NOT** start a harness or TUI build from a git worktree. CCI resolves past it to the enclosing checkout, or finds no project at all (see **Where to run a build**).
-- **DO NOT** stop a run with `kill -9`; it can leave the org's access token in a tracked `export.json` (see **Stopping a run**).
+- **DO NOT** stop a run with `kill -9`; the running step then goes on alone, and goes on writing to the org (see **Stopping a run**).
 
 ---
 
@@ -109,7 +110,7 @@ when `resume` is blocked with `org_missing`, `org_probe_timeout` or `org_probe_f
 
 ### Run several builds at once
 
-Concurrent runs are supported for Robot output only. SFDMU loads, the settings files under
+Concurrent runs are supported for Robot output and data loads. The settings files under
 `unpackaged/pre/2_settings/` and `unpackaged/post_ux/` are still shared, so overlapping runs can collide there.
 Give each run its own `--run-id` and each scenario its own `org_alias_prefix`, or none. **Two runs of one
 scenario build the same org when, with every `run-` removed, the last 12 characters of their run ids match, ignoring case.**
@@ -146,10 +147,6 @@ python scripts/build_harness/harness.py report --run-id <run_id>
 
 `harness.py prune --prune-older-than 7d`; `run` and `report` take the same option ([commands](references/run-artifacts-and-flakes.md#prune-old-run-artifacts-opt-in)).
 
-### JSON mode for agent automation
-
-Add `--format json` to `run`, `resume` or `report`.
-
 ### Run harness tests
 
 Quick Rule 5 has the command. If the TUI venv is missing, [create it first](references/implementation-notes.md#create-the-tui-venv).
@@ -173,8 +170,8 @@ class behind it (`transient`, `deterministic`, `unknown`) is heuristic: [what ea
 
 ### Resumable UI flakes on fresh orgs
 
-Two Robot-backed steps have failed on a new `ent-sb0` org, then passed on `resume` unchanged:
-`enable_document_builder_toggle` and `configure_product_discovery_settings`. **When a Robot-backed step fails, first
+Two Robot-backed steps failed on a new `ent-sb0` org and passed on `resume` unchanged:
+`enable_document_builder_toggle` (Robot) and `configure_product_discovery_settings`. **When a Robot-backed step fails, first
 compare its symptom with [the known cases](references/run-artifacts-and-flakes.md#resumable-ui-flakes-on-fresh-orgs).**
 For those, resume once (restore the discover-products flow first if the error says it is lost or unknown).
 A second failure is real: open its Robot log.
@@ -200,22 +197,15 @@ the wrapper does not start and you need the manual launch.
 - Scratch org deletion is destructive; confirm intent before manual delete actions.
 - Harness CLI default: orgs of successful runs are deleted automatically, orgs of failed runs are kept for resume.
 - TUI: see Quick Rule 8.
-- `--keep-orgs` keeps a successful org, but it still expires after its `days`.
 
 ### Stopping a run
 
-An SFDMU load (`tasks/rlm_sfdmu.py`) writes the target org's access token into the plan's tracked `export.json` and restores the file when the load ends or is interrupted. A load that is killed [never restores it](references/run-artifacts-and-flakes.md#remove-a-leaked-token-from-a-file-you-edited).
+An SFDMU load (`tasks/rlm_sfdmu.py`) runs in a temp copy of its plan, because SFDMU reads the org's access token from `export.json`. The load deletes the copy at its end, also when interrupted. A load that is killed leaves it in the system's temp folder as `sfdmu_load_*`, never in the checkout: delete it.
 
 - Stop it with Ctrl-C, a plain `kill`, or `Stop Build` or `Exit` in the TUI, and wait until it ends. The running command gets 30 seconds to clean up, then it is killed.
-- Never use `kill -9`: the load then runs on alone.
-- After any interrupted run, check the checkout the build ran from, before committing anything:
-
-  ```bash
-  git grep -l accessToken -- datasets/sfdmu
-  git diff --stat -- datasets/sfdmu
-  ```
-
-  The first command prints nothing on a clean tree. For each file listed that you did not edit, run `git restore -- <file>`. If you did edit it, remove the token by hand (same link).
+- Never use `kill -9`: the step then runs on alone.
+- After an interrupted run, look at `git status` before committing: other steps change tracked files too. A checkout
+  that ran an older version can still hold a token: [find and remove it](references/run-artifacts-and-flakes.md#remove-a-token-that-an-older-version-left).
 
 ## Sub-files
 
@@ -224,7 +214,7 @@ An SFDMU load (`tasks/rlm_sfdmu.py`) writes the target org's access token into t
 - [`org-lifetime-and-parallel-runs.md`](references/org-lifetime-and-parallel-runs.md): read before running builds at the
   same time, when an org must outlive a day, or when `resume` says the org is missing or could not be probed.
 - [`run-artifacts-and-flakes.md`](references/run-artifacts-and-flakes.md): read when looking for a run's files, reading or pruning
-  them, removing a leaked token, or when a Robot-backed step fails on a fresh org.
+  them, removing a token an older version left in a plan, or when a Robot-backed step fails on a fresh org.
 - [`snapshot-orgs.md`](references/snapshot-orgs.md): read before taking a scratch org snapshot, creating an org from one,
   or diagnosing one that fails.
 - [`tui-org-creation.md`](references/tui-org-creation.md): read when creating an org for a person: the question to
@@ -235,8 +225,8 @@ An SFDMU load (`tasks/rlm_sfdmu.py`) writes the target org's access token into t
 ## Validation Checks
 
 Offline: run `.harness/tui-venv/bin/python -m pytest tests/build_harness/` (see **Run harness tests**)
-after any change to `scripts/build_harness/`. After an interrupted run, check the checkout for a leaked
-token with `git grep -l accessToken -- datasets/sfdmu` (see **Stopping a run**). For a changed
+after any change to `scripts/build_harness/`. After an interrupted run, check the checkout with
+`git status` (see **Stopping a run**). For a changed
 scenario file or flag set, read `.harness/runs/<run_id>/compatibility_summary.json` and
 `dependency_summary.json` before a long build.
 

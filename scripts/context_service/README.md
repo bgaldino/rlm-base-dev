@@ -39,6 +39,8 @@ the setup path.
 | `apply_context_plan.py` | **Mutates** | Apply an additive plan (or create a new definition) — same plan logic as `manage_context_definition`, for one-off updates. |
 | `delete_context.py` | **Destructive** | Deactivate (default) or hard-delete a definition / custom artifacts — `--confirm-delete` required for a hard delete. |
 | `mutate_context.py` | **Mutates** | One granular in-place edit (`--set-transient` / `--set-default-mapping` / `--add-tag` / `--add-mapping` / `--remove-tag`) — `--confirm` required. |
+| `link_transformation.py` | **Mutates** | Link a DPE definition to a context definition by metadata deploy; `--list`, `--dry-run`. |
+| `manage_context_filter.py` | **Mutates** | List, read, create, update and delete saved filters; a delete needs `--confirm-delete`. |
 
 **Runtime (context instances — verify-live, gate caveats; see
 `runtime-and-persistence.md`):**
@@ -336,7 +338,7 @@ validator), not fabricated.
 > (`ContextDeleter`, reverse-order sequencer).
 
 ```bash
-# safe default: deactivate only (reversible)
+# safe default: deactivate only (reversible, except for linked DPE definitions)
 python scripts/context_service/definition/delete_context.py --target-org rlm-base__beta \
   --developer-name RLM_QuoteDocGenContext
 
@@ -360,6 +362,12 @@ python scripts/context_service/definition/delete_context.py --target-org rlm-bas
 python scripts/context_service/definition/delete_context.py --target-org rlm-base__beta \
   --developer-name RLM_QuoteDocGenContext --delete-definition --confirm-delete
 ```
+
+Before it deactivates or deletes, and in a preview, the script names the DPE definitions linked to the context: a
+deactivation makes them inactive until you deploy each one again, a delete removes them. When the org does not list
+them, it stops and changes nothing. `mutate_context.py --deactivate-first` and `apply_context_plan.py --deactivate-before`
+do the same. When one of the three fails, or is stopped with Ctrl-C, after it deactivated the context, it says that the
+context was deactivated. `mutate_context.py --deactivate-first --reactivate` then tries to activate it again itself.
 
 Three pre-flight guards refuse a bad delete up front (instead of surfacing an
 opaque platform error mid-teardown), all **live-verified** on v67.0:

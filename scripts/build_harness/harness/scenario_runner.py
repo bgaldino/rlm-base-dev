@@ -490,7 +490,7 @@ def run_single_scenario(
                 backoff = 30 if attempt == 0 else 90
                 total_retries += 1
                 if stream_output:
-                    print(f"[{scenario_id}] transient failure at step {step.step_number}, retrying in {backoff}s...")
+                    print(f"[{scenario_id}] transient failure at step {step.step_number}, retrying in {backoff}s...", flush=True)
                 time.sleep(backoff)
                 attempt += 1
 

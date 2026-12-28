@@ -85,8 +85,14 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 from scripts.context_service._apply import Transport  # noqa: E402
-from scripts.context_service._client import ContextClientError, DEFAULT_API_VERSION, eprint  # noqa: E402
-from scripts.context_service._mutate import ContextMutator, MutatePreflightError  # noqa: E402
+from scripts.context_service._client import (  # noqa: E402
+    ContextClientError,
+    DEFAULT_API_VERSION,
+    OneOrg,
+    eprint,
+    warn_linked_transformations,
+)
+from scripts.context_service._mutate import ContextMutator, MutatePreflightError, OP_RULES  # noqa: E402
 
 
 def _clean(summary):
@@ -137,7 +143,7 @@ def main(argv=None) -> int:
         description="Mutate one Context Definition artifact in place "
                     "(one granular edit; org build uses manage_context_definition).",
     )
-    parser.add_argument("--target-org", required=True,
+    parser.add_argument("--target-org", action=OneOrg, required=True,
                         help="SF CLI alias/username (e.g. rlm-base__beta) — NOT the CCI alias.")
     ident = parser.add_mutually_exclusive_group(required=True)
     ident.add_argument("--developer-name", help="DeveloperName of the definition.")
@@ -159,7 +165,8 @@ def main(argv=None) -> int:
 
     parser.add_argument("--deactivate-first", action="store_true",
                         help="Deactivate before the op (required for --remove-tag on an "
-                             "active definition; harmless for in-place mutates).")
+                             "active definition). Linked DPE definitions become "
+                             "inactive too: deploy each one again.")
     parser.add_argument("--reactivate", action="store_true",
                         help="Reactivate the definition after the op (pairs with "
                              "--deactivate-first).")
@@ -231,11 +238,16 @@ def main(argv=None) -> int:
             for art in remove_plan:
                 eprint(f"    - {art['kind']:12s} {art['name']}  (id={art['id']})")
 
+        # In a preview also without --deactivate-first, when the confirmed run then needs it.
+        needs_inactive = active and OP_RULES[op_name]["requires_inactive"]
+        if (active and args.deactivate_first) or (preview and needs_inactive):
+            warn_linked_transformations(transport, context_id)
+
         # ---- preview stops here ------------------------------------------ #
         if preview:
             hint = ""
-            if op_name == "remove-tag" and active:
-                hint = " (and --deactivate-first, since a tag delete is blocked while active)"
+            if needs_inactive:
+                hint = f" (and --deactivate-first, since {op_name} is blocked while active)"
             eprint(f"\n[preview] No mutation performed. Re-run with --confirm{hint}.")
             return 0
 
@@ -276,13 +288,19 @@ def main(argv=None) -> int:
 
     except MutatePreflightError as exc:
         eprint(f"\nRefused: {exc}")
+        mut.after_failure(args.reactivate)
         return 1
     except ContextClientError as exc:
         eprint(f"\nFAILED: {exc}")
+        mut.after_failure(args.reactivate)
         return 1
     except (ValueError, argparse.ArgumentTypeError) as exc:
         eprint(f"\nFAILED: {exc}")
+        mut.after_failure(args.reactivate)
         return 2
+    except BaseException:  # Ctrl-C too
+        mut.after_failure(args.reactivate)
+        raise
 
 
 if __name__ == "__main__":

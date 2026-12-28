@@ -5,7 +5,7 @@ Asset Context for Product Configurator, and enables the "Set Up
 Configuration Rules and Constraints with Constraints Engine" toggle.
 Must run before constraint data can be imported (CML import steps).
 
-Follows the same pattern as rlm_enable_document_builder_toggle.py.
+Follows the same pattern as rlm_enable_timeline.py.
 """
 
 import subprocess

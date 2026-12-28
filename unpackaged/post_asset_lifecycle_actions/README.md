@@ -18,6 +18,7 @@ The standard Amend in the Managed Asset Viewer has no opportunity choice: it cre
 
 - It refuses a closed opportunity, or one with no account.
 - It lists the account's root assets under lifecycle management that still have quantity, for multiple selection, with an amendment start date and one quantity change.
+- A start date in the past asks first: see [A start date in the past](#a-start-date-in-the-past).
 - It calls Initiate Amendment with `amendOpportunityId` set to the opportunity and output Quote, then opens the quote.
 
 The quantity change applies to every selected asset (Initiate Amendment takes one value per call). For different changes per asset, enter 0 and edit the lines on the quote. Select the bundle root; its components come with it.
@@ -35,9 +36,20 @@ The line editor's Add Assets modal has fixed columns and lists every account ass
 - root assets only (`ParentId` blank);
 - not already the source asset of one of the quote's actions (`QuoteAction.SourceAssetId`).
 
-It calls Initiate Amendment with `amendRecordId` set to the quote (quantity change 0, the chosen start date), which adds the assets to this quote rather than creating a new one. The dev guide lists `amendRecordId` only as an output, but as an input it adds to the given quote; the same is documented for the Connect amend resource as `outputRecordId`. Refresh the quote to see the new lines.
+It calls Initiate Amendment with `amendRecordId` set to the quote (quantity change 0, the chosen start date), which adds the assets to this quote rather than creating a new one. The dev guide lists `amendRecordId` only as an output, but as an input it adds to the given quote; the same is documented for the Connect amend resource as `outputRecordId`. Refresh the quote to see the new lines. A start date in the past asks first, as below.
 
 Verified live (264, ent-sb0 build, 2026-11-30): on an empty quote it listed the account's bundle root, and adding it gave No Change lines for the root and its components; run again on the same quote, it said there were no eligible assets.
+
+## A start date in the past
+
+With a start date before the user's today, Amend Assets and Add Filtered Assets show a confirmation before they change anything. It names the date and says what it does to billing and revenue recognition, in the words of the managed assets list. **Next** goes on, **Previous** goes back to the date with the choices kept, and closing the dialog leaves everything as it was. Today or a later date is not asked about.
+
+The confirmation does not check whether the platform will take the date; it names the two cases below, and the platform's reason then shows on the last screen, from where the action has to be opened again:
+
+- a date before a selected asset's own start;
+- any past date when a selected asset is [usage-based](../../skills/rlm-business-apis/references/backdated-asset-lifecycle.md). The managed assets list stops this one before its confirmation.
+
+Both actions were run in the browser as an administrator with a past date, today or a later one, Previous, the dialog closed on the confirmation, and a bundle with a usage-based component; what they stored was read back [Measured: 2026-12-27, 264, scratch, with only the two flows and their quick actions deployed].
 
 ## Renewal Quantity
 
@@ -61,6 +73,8 @@ Verified live (264, ent-sb0 build, 2026-11-30): a component asset at quantity 10
 ## Permission set
 
 `RLM_AssetLifecycleActions` grants read and edit on the two fields (deployed through the Metadata API, so no profile has them), class access to `RLM_ApplyRenewalQuantity`, and Asset read with the Account and Contact read the platform requires for it. The actions otherwise run with the user's own access to quotes and the amend and renew actions.
+
+Amend Assets and Add Filtered Assets need no set of this bundle. They list assets by `Asset.CurrentQuantity`, so a user who is not an administrator needs read on it, which `RLM_RenewalQuotes` (`unpackaged/post_utils`) grants; the `personas` sales rep has that set. With it that user ran both to a saved quote [Measured: 2026-12-27, 264, scratch, with only the two flows and their quick actions deployed].
 
 ## Components
 

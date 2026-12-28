@@ -66,8 +66,8 @@ rlm-base-dev/
 │   ├── post_commerce/          # Commerce metadata
 │   ├── post_constraints/       # Constraints metadata
 │   ├── post_docgen/            # Document Generation metadata
-│   ├── post_guidedselling/     # Guided Selling metadata
-│   ├── post_guidedselling_access/ # Guided Selling for sellers: public group, sharing rules, permission set (guidedselling flag)
+│   ├── post_guidedselling/     # Guided Selling: the shared part (guidedselling flag)
+│   ├── post_guidedselling_access/ # Guided Selling for sellers: public group, sharing rules, permission set (guidedselling flag, with qb or mfg_guidedselling)
 │   ├── post_integrations/      # Mock integrations: credentials, DRO integration providers
 │   ├── post_manufacturing/     # Manufacturing flows and quick actions (mfg_core flag); core_assets and tso_perms: no build step deploys them
 │   ├── post_manufacturing_aaf/ # Manufacturing account forecasting: fields, permission set, dimension, forecast set (mfg_aaf flag)
@@ -81,6 +81,7 @@ rlm-base-dev/
 │   ├── post_prm/               # Partner Relationship Management metadata
 │   ├── post_procedureplans/    # Procedure Plans metadata + RevenueManagement.settings
 │   ├── post_promotions_settings/ # Unified Promotions settings (on-demand prepare_promotions)
+│   ├── post_qb_guidedselling/  # QuantumBit guided selling questions and scripts (guidedselling and qb flags)
 │   ├── post_qb_images/         # Product images the qb data names (prepare_product_data, qb flag)
 │   ├── post_quantumbit/        # QuantumBit theme, brand images and demo-only metadata (quantumbit flag)
 │   ├── post_tso/               # TSO-specific metadata
@@ -151,6 +152,7 @@ rlm-base-dev/
 │   ├── apex/                   # Anonymous Apex scripts
 │   ├── ux/                     # CCI-free UX assembly + drift tooling (ux_tool.py: assemble, retrieve, diff, writeback)
 │   ├── bash/                   # Bash scripts
+│   ├── setup_ui/               # Playwright scripts for Setup pages, run in .venv-ui by a CCI task
 │   ├── sync_appmenu_from_user.py  # Retrieve running user's App Launcher order into templates/appMenus/base/ (no deploy)
 │   ├── post_process_extraction.py # Add $$ composite key columns after SFDMU extract
 │   ├── expand_currency_pricing_data.py # Regenerate per-currency pricing rows (qb, q3, mfg)

@@ -12,7 +12,7 @@ printf '  Two ways to work — run \033[36mrlm start\033[0m for a guided setup, 
 printf '  \033[1m① Build a brand-new org\033[0m  (create your own scratch orgs)\n'
 printf '       \033[36mrlm login --devhub\033[0m   connect a Salesforce Dev Hub\n'
 printf '       \033[36mrlm build\033[0m            create + configure a new org\n'
-printf '       \033[36mrlm open\033[0m             open it in your browser\n\n'
+printf '       \033[36mrlm open ALIAS\033[0m       open it in your browser\n\n'
 printf '  \033[1m② Customize an org you already have\033[0m  (sandbox / dev / scratch)\n'
 printf '       \033[36mrlm login\033[0m            connect that org\n'
 printf '       \033[36mrlm deploy\033[0m           apply the full RLM build to it\n'

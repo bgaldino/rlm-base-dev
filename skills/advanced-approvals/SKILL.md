@@ -236,7 +236,7 @@ items:
   file (a rerun that adds a version is not idempotent). The overlay and context plan are written by
   `prepare_rlm_org` steps 18 and 19, or by `prepare_approvals_pricing`; read those back under `expression-sets` and `context-service`.
   `prepare_approvals` also writes email templates, a permission set and the `qb-approvals` plan; read them back:
-  `SELECT Name, DeveloperName, Subject, UiType FROM EmailTemplate WHERE Name IN ('RLM Quote Discount Approval Template','RLM Quote Payment Terms Approval Template')` (two rows; compare
+  `SELECT Name, DeveloperName, Subject, UiType, IsActive, RelatedEntityType FROM EmailTemplate WHERE Name IN ('RLM Quote Discount Approval Template','RLM Quote Payment Terms Approval Template')` (two rows, both active and on Quote; compare
   `EmailTemplate.csv`), `SELECT Name, ApprovalFlowApiName, ApprovalStepApiName, NotificationReason, EmailTemplate.Name FROM ApprovalAlertContentDef WHERE Name IN ('RLM Quote Discount Approval Alert','RLM Quote Payment Term Approval Alert')`
   (two rows; compare `ApprovalAlertContentDef.csv`, each linked to its template), and
   `SELECT PermissionSet.Name FROM PermissionSetAssignment WHERE PermissionSet.Name IN ('RLM_Approvals','RLM_ApprovalStatusEdit') AND Assignee.Username = '<build_user_username>'`

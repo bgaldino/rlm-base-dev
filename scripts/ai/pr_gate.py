@@ -454,7 +454,7 @@ CHECKS = [
         name="script_contract",
         cmd=["python", "scripts/ai/check_script_contract.py"],
         # The scripts inside skill folders keep the contract in skill-authoring's structure.md. It reads
-        # them, each skill's SKILL.md and the names of the modules directly under scripts/.
+        # them, each skill's SKILL.md and, for the org that a person has to name, every .py under scripts/.
         triggers=["scripts/", "skills/"],
         deps=[], gating=True,
     ),
@@ -899,15 +899,13 @@ CHECKS = [
         name="sfdmu_id_lookup_wiring",
         cmd=["python", "tests/test_sfdmu_id_lookup_wiring.py"],
         # LoadSFDMUData's parent-Id lookup step (todo 298): the sf CLI org is never the access
-        # token, and Ids resolve in a temp copy that leaves the tracked plan untouched. Also
+        # token, and every load runs in a temp copy that leaves the tracked plan untouched. Also
         # DeleteSFDMUData's named-sobjects teardown of the all-Upsert qb-pricing plan.
         triggers=["tests/_harness.py", "tasks/rlm_sfdmu.py", "scripts/sfdmu_id_lookups.py", "scripts/sfdmu_export.py",
                   "tasks/soql_utils.py",  # rlm_sfdmu's boolean and sobjects options (todo 488)
                   "datasets/sfdmu/qb/en-US/qb-rating-entitlements/",
                   "datasets/sfdmu/qb/en-US/qb-rating/",
                   "datasets/sfdmu/qb/en-US/qb-pricing/",
-                  # The export.json byte-restore cases load q3-rates in place (todo 319).
-                  "datasets/sfdmu/q3/en-US/q3-rates/",
                   # TestSFDMUIdempotency's AssignedTo placeholder case copies qb-dro (todo 329).
                   "datasets/sfdmu/qb/en-US/qb-dro/",
                   "tests/test_sfdmu_id_lookup_wiring.py"],
@@ -982,7 +980,8 @@ CHECKS = [
         # `docs/references/` is a non-code input one of these suites reads and asserts against (the
         # usage-consumption skill's stated check count), so editing it could invalidate a suite that
         # was not selected to notice.
-        triggers=["tasks/", "scripts/", "tests/", "datasets/", "cumulusci.yml",
+        # docker/rlm-cli: test_check_script_contract.py starts its `open`.
+        triggers=["docker/rlm-cli", "tasks/", "scripts/", "tests/", "datasets/", "cumulusci.yml",
                   "force-app/", "unpackaged/",
                   # tests/test_qb_usage_orchestrate.py reads the registry: the names
                   # scripts/usage_tools_check.py looks for must be the `usage-tools` need's.
@@ -1063,6 +1062,10 @@ CHECKS = [
                   # tests/test_soql_option_hardening.py covers these task modules (pack 457, 467).
                   "tasks/soql_utils.py", "tests/test_soql_option_hardening.py",
                   "tasks/rlm_docgen.py", "tasks/rlm_context_service.py", "scripts/docgen/",
+                  # tests/test_docgen_context_tooling.py covers the template command and the DPE link.
+                  "scripts/context_service/_client.py",
+                  "scripts/context_service/definition/link_transformation.py",
+                  "tests/test_docgen_context_tooling.py",
                   "tasks/rlm_deactivate_changed_decision_tables.py",
                   "tasks/rlm_create_persona_user.py",
                   "tasks/rlm_deploy_expression_sets.py",
@@ -1078,6 +1081,8 @@ CHECKS = [
                   "tasks/rlm_validate_setup.py",
                   # todo 501: the Robot wrappers' option reads.
                   "tasks/rlm_reorder_app_launcher.py", "tasks/rlm_robot_e2e.py",
+                  # The suite asserts the Collections app label the task falls back to.
+                  "templates/applications/conditional/collections/standard__CollectionConsole.app-meta.xml",
                   # ensure_pricing_schedules' blank expression_sets_metadata_path resolves to this
                   # directory, which the suite checks exists.
                   "force-app/main/default/expressionSetDefinition/",
@@ -1091,7 +1096,7 @@ CHECKS = [
                   "scripts/sf_token.py",
                   # todo 504: the shared sf --json error helper, and the scripts whose error
                   # branches tests/test_sf_cli.py imports and exercises: every changed site in
-                  # scripts/docgen/ (6), scripts/mcp/mcp_org.py, scripts/ui_check/ui_check.py,
+                  # scripts/docgen/ (6), the MCP skill's mcp_org.py, scripts/ui_check/ui_check.py,
                   # both df_workshop scripts, qb_usage, build_quote_to_asset, sync_appmenu,
                   # sf_token, and the persona-user, validate_setup, test_agents and rlm_sfdmu
                   # task sites (each also a trigger in this list). probe_org in the harness is covered by
@@ -1099,8 +1104,10 @@ CHECKS = [
                   # rlm_repair_pricing_schedules by tests/test_repair_pricing_schedules_toggle.py.
                   "scripts/sf_errors.py", "tests/test_sf_cli.py", "scripts/qb_usage.py",
                   "scripts/build_quote_to_asset.py", "scripts/df_workshop/insert_workshop_quotes.py",
-                  "scripts/df_workshop/extract_workshop_quotes.py", "scripts/mcp/mcp_org.py",
-                  "scripts/ui_check/ui_check.py",
+                  "scripts/df_workshop/extract_workshop_quotes.py", "skills/mcp-integration/scripts/",
+                  "scripts/ui_check/ui_check.py", "scripts/session_url.py",
+                  "tests/test_approval_email_templates.py",
+                  "datasets/sfdmu/qb/en-US/qb-approvals/EmailTemplate.csv",
                   "tests/test_empty_recycle_bin.py",
                   "tests/test_expression_set_schema.py",
                   "tests/test_rlm_cml_import_failure.py",
@@ -1197,7 +1204,7 @@ CHECKS = [
                   "tests/test_rlm_stamp_commit.py",
                   # test_access_catalog.py checks the shipped catalog and baseline against cumulusci.yml.
                   "config/", "tests/test_access_catalog.py",
-                  # test_guided_selling_access.py also reads the three guided selling bundles (unpackaged/).
+                  # test_guided_selling_access.py also reads the four guided selling bundles (unpackaged/).
                   "tests/test_guided_selling_access.py",
                   # test_brand_independence.py scans every deployed folder, the page templates and the
                   # qb product plan for a name only the QuantumBit bundle ships, and compares the images
@@ -1245,7 +1252,8 @@ CHECKS = [
         # table against the installed signatures (it fails, not skips, without it under CI).
         name="robot_session_url_suite",
         cmd=["python", "tests/test_robot_session_url_logging.py"],
-        triggers=["robot/", "tasks/", "scripts/ai/check_robot_session_urls.py", "tests/test_robot_session_url_logging.py"],
+        triggers=["robot/", "tasks/", "scripts/ai/check_robot_session_urls.py", "tests/test_robot_session_url_logging.py",
+                  "scripts/session_url.py", "scripts/sf_errors.py"],  # SessionUrlGuard.py loads both
         # It also loads every setup-suite task module, one of which imports requests.
         deps=["robotframework", "robotframework-seleniumlibrary", "requests"], gating=True,
     ),
@@ -1453,11 +1461,13 @@ STDLIB_SUITES = [
     "tests/test_check_skill_staleness.py",
     "tests/test_audit_data_plans.py",
     "tests/test_check_sfdmu_layering.py",
+    "tests/test_sfdmu_lookup_links.py",
     "tests/test_sfdmu_product_view.py",
     "tests/test_mfg_billing_names.py",
     "tests/test_mfg_flow_faults.py",
     "tests/test_mfg_component_names.py",
     "tests/test_mfg_model_values.py",
+    "tests/test_amend_past_date_confirm.py",
     "tests/test_new_quote_flow.py",
     "tests/test_check_classification_attrs.py",
     "tests/test_claude_hooks.py",
@@ -1467,6 +1477,7 @@ STDLIB_SUITES = [
     "tests/test_configure_revenue_settings_guard.py",
     "tests/test_context_apply.py",
     "tests/test_context_delete.py",
+    "tests/test_context_filter_script.py",
     "tests/test_context_payload.py",
     "tests/test_context_plan_validator.py",
     "tests/test_context_runtime.py",
@@ -1477,6 +1488,7 @@ STDLIB_SUITES = [
     "tests/test_deploy_expression_sets.py",
     "tests/test_detect_doors.py",
     "tests/test_df_workshop_replay.py",
+    "tests/test_dpe_scripts.py",
     "tests/test_expression_sets_toolkit.py",
     "tests/test_fix_document_template_binaries.py",
     "tests/test_fix_scratch_identity.py",
@@ -1488,6 +1500,7 @@ STDLIB_SUITES = [
     "tests/test_manage_expression_sets_filters.py",
     "tests/test_manage_flows.py",
     "tests/test_mcp_scripts_security.py",
+    "tests/test_order_activation_flow.py",
     "tests/test_org_cleanup.py",
     "tests/test_org_truth.py",
     "tests/test_output_root.py",
@@ -1501,6 +1514,7 @@ STDLIB_SUITES = [
     "tests/test_qb_usage_report.py",
     "tests/test_record_action_helper.py",
     "tests/test_renewal_bucket_planner.py",
+    "tests/test_renewal_quotes_access.py",
     "tests/test_rlm_apex_file.py",
     "tests/test_rlm_configure_search_index.py",
     "tests/test_rlm_enable_change_data_capture.py",
@@ -1509,6 +1523,7 @@ STDLIB_SUITES = [
     "tests/test_script_soql_literal.py",
     "tests/test_sf_rest.py",
     "tests/test_search_index_readiness.py",
+    "tests/test_setup_ui.py",
     "tests/test_setup_workshop_pack.py",
     "tests/test_sfdmu_id_lookups.py",
     "tests/test_sfdmu_csv_line_endings.py",
@@ -1537,6 +1552,8 @@ STDLIB_SUITES = [
 # dependency is declared and installed rather than inherited by luck from another check's transitive
 # tree. Kept as a separate list so `STDLIB_SUITES` means what it says.
 REQUESTS_SUITES = [
+    "tests/test_approval_email_templates.py",
+    "tests/test_docgen_context_tooling.py",
     "tests/test_empty_recycle_bin.py",
     "tests/test_expression_set_schema.py",
     "tests/test_rlm_cml_import_failure.py",
@@ -1597,6 +1614,8 @@ CLAIMED_SUITES = _claimed_suites()
 # "nothing runs it" and "we decided not to run it" cannot be confused, and so neither can
 # happen silently: discovery reports anything in tests/ that appears in neither.
 EXCLUDED_SUITES = {
+    "tests/test_setup_ui_browser.py": "needs Playwright and its browser (.venv-ui); "
+                                      "run by hand after a change to scripts/setup_ui/",
     "tests/test-update-toolchain-recovery.sh": "integration script — installs from PyPI under real pipx (~10 min)",
 }
 

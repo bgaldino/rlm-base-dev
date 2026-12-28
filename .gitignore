@@ -47,6 +47,8 @@ $RECYCLE.BIN/
 # Python Salesforce Functions
 **/__pycache__/
 **/.venv
+**/.venv-ui
+**/.venv-ui.old
 **/venv
 
 .vscode
@@ -62,6 +64,7 @@ sfdmu/logs
 #sfdmu
 datasets/**/source/**
 datasets/**/target/**
+datasets/**/reports/**
 datasets/**/CSVIssuesReport.csv
 datasets/**/MissingParentRecordsReport.csv
 datasets/sfdmu/test/**
@@ -171,6 +174,9 @@ docs/analysis/*-core-code-*.md
 .readback/
 .access/
 
+# Copies of org metadata that a script saved before changing it
+.metadata-backups/
+
 # Agent loop run folders, builder worktrees and the kill switch (.loop/STOP);
 # see .claude/hooks/
 .loop/
@@ -186,7 +192,7 @@ force-app/main/default/aiEvaluationDefinitions/
 # Per-workstation overrides that .envrc loads as dotenv (machine-specific paths).
 .env.local
 
-# MCP connector configs written by scripts/mcp/write_connector_config.py. Per
+# MCP connector configs written by the mcp-integration skill's write_connector_config.py. Per
 # workstation and per org, they embed a resolved instance URL and consumer key —
 # and a consumer secret when running in client_credentials mode. Never commit one.
 .mcp.json

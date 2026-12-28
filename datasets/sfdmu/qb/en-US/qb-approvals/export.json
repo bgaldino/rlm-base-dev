@@ -6,7 +6,7 @@
       "name": "Lightning Email Templates",
       "objects": [
         {
-          "query": "SELECT Name, DeveloperName, Subject, HtmlValue, UiType FROM EmailTemplate WHERE Name LIKE 'RLM%'",
+          "query": "SELECT Name, DeveloperName, Subject, HtmlValue, UiType, RelatedEntityType FROM EmailTemplate WHERE Name LIKE 'RLM%'",
           "operation": "Readonly"
         }
       ]
@@ -15,7 +15,7 @@
       "name": "Approval Alert Content Definitions",
       "objects": [
         {
-          "query": "SELECT Name, ApprovalFlowApiName, ApprovalStepApiName, NotificationReason, EmailTemplate.Name FROM ApprovalAlertContentDef",
+          "query": "SELECT Name, ApprovalFlowApiName, ApprovalStepApiName, NotificationReason, EmailTemplateId, EmailTemplate.Name FROM ApprovalAlertContentDef",
           "operation": "Upsert",
           "externalId": "Name",
           "excluded": false

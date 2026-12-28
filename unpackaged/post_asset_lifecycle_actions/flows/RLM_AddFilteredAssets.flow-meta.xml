@@ -194,6 +194,32 @@
             <label>Yes</label>
         </rules>
     </decisions>
+    <decisions>
+        <description>A past start date needs a confirmation first: it affects billing and revenue recognition. The managed assets list asks too, and stops a past date for usage-based products there; here the platform refuses it after the confirmation.</description>
+        <name>Is_Backdated</name>
+        <label>Is Backdated</label>
+        <locationX>0</locationX>
+        <locationY>0</locationY>
+        <defaultConnector>
+            <targetReference>Loop_Selected_Assets</targetReference>
+        </defaultConnector>
+        <defaultConnectorLabel>Today or later</defaultConnectorLabel>
+        <rules>
+            <name>Is_Backdated_Yes</name>
+            <conditionLogic>and</conditionLogic>
+            <conditions>
+                <leftValueReference>Amendment_Start_Date</leftValueReference>
+                <operator>LessThan</operator>
+                <rightValue>
+                    <elementReference>$Flow.CurrentDate</elementReference>
+                </rightValue>
+            </conditions>
+            <connector>
+                <targetReference>Confirm_Backdated</targetReference>
+            </connector>
+            <label>Backdated</label>
+        </rules>
+    </decisions>
     <description>Quick action on a Quote. Lists the account&apos;s root lifecycle assets that still have quantity and are not already on this quote, lets the user pick some with an amendment start date, and adds them to this quote through the standard Initiate Amendment action (amendRecordId = this quote, no quantity change).</description>
     <environments>Default</environments>
     <interviewLabel>RLM Add Filtered Assets {!$Flow.CurrentDateTime}</interviewLabel>
@@ -384,7 +410,7 @@
         <allowFinish>true</allowFinish>
         <allowPause>false</allowPause>
         <connector>
-            <targetReference>Loop_Selected_Assets</targetReference>
+            <targetReference>Is_Backdated</targetReference>
         </connector>
         <fields>
             <name>ChooseAssetsText</name>
@@ -451,6 +477,26 @@
             <isRequired>true</isRequired>
         </fields>
         <nextOrFinishButtonLabel>Add to Quote</nextOrFinishButtonLabel>
+        <showFooter>true</showFooter>
+        <showHeader>true</showHeader>
+    </screens>
+    <screens>
+        <description>Confirms a past start date before the assets are added to the quote.</description>
+        <name>Confirm_Backdated</name>
+        <label>Confirm Backdated</label>
+        <locationX>0</locationX>
+        <locationY>0</locationY>
+        <allowBack>true</allowBack>
+        <allowFinish>true</allowFinish>
+        <allowPause>false</allowPause>
+        <connector>
+            <targetReference>Loop_Selected_Assets</targetReference>
+        </connector>
+        <fields>
+            <name>Confirm_Backdated_Text</name>
+            <fieldText>&lt;p&gt;&lt;strong&gt;The assets will be added with a backdated start date, {!Amendment_Start_Date}.&lt;/strong&gt;&lt;/p&gt;&lt;p&gt;A change you make on their quote lines takes effect from that past date, which must be on or after the start date of every selected asset. A past date is refused for usage-based products. If Revenue Cloud Billing is in use, then once the resulting order is activated, billing is prorated for the affected period and credit memos are generated for periods already invoiced. This change can also affect revenue recognition.&lt;/p&gt;&lt;p&gt;Select Next to continue, or Previous to change the date.&lt;/p&gt;</fieldText>
+            <fieldType>DisplayText</fieldType>
+        </fields>
         <showFooter>true</showFooter>
         <showHeader>true</showHeader>
     </screens>

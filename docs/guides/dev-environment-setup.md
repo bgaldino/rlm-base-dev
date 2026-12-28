@@ -607,12 +607,13 @@ The script handles:
    A `$RLM_GATE_PYTHON` override is probed but not managed. If the install fails,
    or `gate_python.py` still finds the gate interpreter unusable, the script exits
    nonzero after `validate_setup` (which only warns about it)
-9. Build-harness TUI venvs — `./tui-cci` creates `.harness/tui-venv` once and
-   never rebuilds it, so it keeps the patch it was made with. In every checkout of
+9. Build-harness TUI and browser setup venvs — `./tui-cci` creates
+   `.harness/tui-venv` and `validate_setup -o auto_fix_ui true` creates `.venv-ui`;
+   neither is rebuilt later, so each keeps the patch it was made with. In every checkout of
    the repository (main and each worktree) the script gives an existing one the gate
    venv's treatment: rebuilt on pyenv's current patch, its packages carried over.
    `./tui-cci` reinstalls its own requirements on its next run if any are missing.
-   A venv (TUI or gate) that a process is running from, such as a `./tui-cci`
+   A venv (TUI, browser setup or gate) that a process is running from, such as a `./tui-cci`
    session open in another worktree or a gate run, isn't changed at all, neither
    rebuilt nor (for the gate venv) given its `pr_gate.py` requirements. It's named,
    and the run ends nonzero: rerun once that process has exited
@@ -621,7 +622,7 @@ The script handles:
 
 A step that fails without stopping the run (the sf update, nvm's `default` left
 on the old Node because `sf` doesn't run under the new one, the Robot reinstall, `sf plugins update`, the gate interpreter, the TUI
-venvs and their carried-over packages, a venv left because it's in use,
+and browser setup venvs and their carried-over packages, a venv left because it's in use,
 `validate_setup` itself) is listed again at the end, and
 the script exits nonzero instead of printing `Done`. That holds even when
 `validate_setup` passed: it can't see every missing update. A few step-3

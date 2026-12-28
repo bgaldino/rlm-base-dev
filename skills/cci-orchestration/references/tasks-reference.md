@@ -3,7 +3,7 @@
 > **Auto-generated** by `scripts/ai/generate_cci_reference.py` from `cumulusci.yml`.  
 > Do not edit manually — re-run the script after changing `cumulusci.yml`.
 
-**331 tasks** across **8 groups**.
+**332 tasks** across **8 groups**.
 
 **Options** lists the defaults `cumulusci.yml` sets. Every option a task takes, and which are required: `cci task info <task>`.
 
@@ -970,7 +970,7 @@
 
 ## Revenue Lifecycle Management
 
-*235 task(s)*
+*236 task(s)*
 
 ### `activate_agents`
 
@@ -1535,7 +1535,7 @@
 
 ### `create_approval_email_templates`
 
-**Description:** Create Lightning Email Templates for RLM Approval notifications from the dataset CSV. Reads EmailTemplate.csv from datasets/sfdmu/qb/en-US/qb-approvals/ and creates SFX-type (Lightning) EmailTemplate records in the target org, then links them to ApprovalAlertContentDef records. Idempotent: skips templates that already exist. Required before insert_qb_approvals_data. EmailTemplatePage FlexiPages cannot be deployed via Metadata API (platform restriction).
+**Description:** Create Lightning Email Templates for RLM Approval notifications from the dataset CSV. Reads EmailTemplate.csv from datasets/sfdmu/qb/en-US/qb-approvals/ and creates active SFX-type (Lightning) EmailTemplate records in the target org. Idempotent: a template that already exists keeps its content, and is only set active and on the CSV's entity if either differs. Required before insert_qb_approvals_data, which loads the approval alerts and links each to its template. EmailTemplatePage FlexiPages cannot be deployed via Metadata API (platform restriction).
 
 **Class:** `tasks.rlm_create_approval_email_templates.CreateApprovalEmailTemplates`
 
@@ -2076,7 +2076,7 @@
 
 ### `deploy_post_guidedselling`
 
-**Description:** Deploy Guided Selling metadata
+**Description:** Deploy the shared part of guided selling (unpackaged/post_guidedselling): the integration script that saves the answers, the setting, and three product fields with their permission set. The scripts a seller picks are in deploy_post_qb_guidedselling and deploy_post_manufacturing_guidedselling.
 
 **Class:** `cumulusci.tasks.salesforce.Deploy`
 
@@ -2088,7 +2088,7 @@
 
 ### `deploy_post_guidedselling_access`
 
-**Description:** Deploy what gives sellers access to guided selling (unpackaged/post_guidedselling_access): a public group, two sharing rules and a permission set. Run after deploy_post_guidedselling, then run grant_guided_selling_access for each seller.
+**Description:** Deploy what gives sellers access to guided selling (unpackaged/post_guidedselling_access): a public group, two sharing rules and a permission set. Run it once the org has a guided selling script (deploy_post_qb_guidedselling or deploy_post_manufacturing_guidedselling), then run grant_guided_selling_access for each seller.
 
 **Class:** `cumulusci.tasks.salesforce.Deploy`
 
@@ -2376,6 +2376,18 @@
 
 ---
 
+### `deploy_post_qb_guidedselling`
+
+**Description:** Deploy the QuantumBit guided selling questions and scripts (unpackaged/post_qb_guidedselling). Run after deploy_post_guidedselling: both scripts embed the integration script that it deploys.
+
+**Class:** `cumulusci.tasks.salesforce.Deploy`
+
+**Options:**
+
+- `path`: `unpackaged/post_qb_guidedselling`
+
+---
+
 ### `deploy_post_qb_images`
 
 **Description:** Deploy the product images the qb product data names (unpackaged/post_qb_images): static resources that Product2.DisplayUrl points at. Run before insert_quantumbit_pcm_data.
@@ -2513,13 +2525,13 @@
 
 ### `enable_document_builder_toggle`
 
-**Description:** Enable the Document Builder toggle on Revenue Settings (Robot test with sf org open). Run before deploy_post_docgen when the org does not have Document Builder enabled via metadata.
+**Description:** Turn on Document Builder (Revenue Settings), Design Document Templates and Document Templates Export (General Settings) in a browser. Run before deploy_post_docgen when the org does not have them on via metadata. Runs the Playwright script when .venv-ui is set up (cci task run validate_setup -o auto_fix_ui true); without it, warns and runs the Robot suite. A failed Playwright run fails the task and never falls back. Pass a .robot path as suite to choose Robot.
 
 **Class:** `tasks.rlm_enable_document_builder_toggle.EnableDocumentBuilderToggle`
 
 **Options:**
 
-- `suite`: `robot/rlm-base/tests/setup/enable_document_builder.robot`
+- `suite`: `scripts/setup_ui/enable_document_builder.py`
 - `outputdir`: `robot/rlm-base/results`
 
 ---
@@ -3181,7 +3193,7 @@
 
 ### `insert_qb_approvals_data`
 
-**Description:** Insert QuantumBit Approvals data. Loads ApprovalAlertContentDef records for discount and payment terms approval notifications. Requires post_approvals metadata (Flows, Fields, PathAssistant, PermissionSet) and create_approval_email_templates to be run first. EmailTemplatePage FlexiPages are excluded from deploy (platform restriction).
+**Description:** Insert QuantumBit Approvals data. Loads ApprovalAlertContentDef records for discount and payment terms approval notifications, each linked to its email template. Requires post_approvals metadata (Flows, Fields, PathAssistant, PermissionSet) and create_approval_email_templates to be run first. EmailTemplatePage FlexiPages are excluded from deploy (platform restriction).
 
 **Class:** `tasks.rlm_sfdmu.LoadSFDMUData`
 
@@ -3915,7 +3927,7 @@
 
 ### `validate_setup`
 
-**Description:** Validate the local developer setup for rlm-base-dev. Checks Python, CumulusCI, Salesforce CLI, SFDMU plugin version (v5.6.4+ required), Node.js, Robot Framework, SeleniumLibrary, webdriver-manager, Chrome/Chromium, ChromeDriver, urllib3, and the pr_gate.py gate interpreter (warning only). When auto_fix=true the SFDMU plugin is automatically installed or updated to the required version; when auto_fix_robot=true (the default) missing Robot packages, or selenium below 4.10, are installed from robot/requirements.txt with pipx runpip. Pass -o auto_fix false -o auto_fix_robot false to only check. Run without an org: cci task run validate_setup
+**Description:** Validate the local developer setup for rlm-base-dev. Checks Python, CumulusCI, Salesforce CLI, SFDMU plugin version (v5.6.4+ required), Node.js, Robot Framework, SeleniumLibrary, webdriver-manager, Chrome/Chromium, ChromeDriver, urllib3, and, as warnings only, Playwright for the browser setup scripts (.venv-ui) and the pr_gate.py gate interpreter. When auto_fix=true the SFDMU plugin is automatically installed or updated to the required version; when auto_fix_robot=true (the default) missing Robot packages, or selenium below 4.10, are installed from robot/requirements.txt with pipx runpip. auto_fix_ui=true creates .venv-ui with Playwright and its browser (default false), and fails when that does not work. Pass -o auto_fix false -o auto_fix_robot false to only check. Run without an org: cci task run validate_setup
 
 **Class:** `tasks.rlm_validate_setup.ValidateSetup`
 
@@ -3923,6 +3935,7 @@
 
 - `auto_fix`: `True`
 - `auto_fix_robot`: `True`
+- `auto_fix_ui`: `False`
 - `required_sfdmu_version`: `5.6.4`
 - `fail_on_error`: `True`
 

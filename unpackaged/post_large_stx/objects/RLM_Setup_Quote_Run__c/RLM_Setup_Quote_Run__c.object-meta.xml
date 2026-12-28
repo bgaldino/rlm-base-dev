@@ -3,7 +3,7 @@
     <allowInChatterGroups>false</allowInChatterGroups>
     <compactLayoutAssignment>SYSTEM</compactLayoutAssignment>
     <deploymentStatus>Deployed</deploymentStatus>
-    <description>One row per Set Up Quote run that the builder hands to the background service: the plan's progress, the batch the run is on and how it ended. Rows are written only by the run code, in system mode, for a quote the running user may edit. The Large Sales Transaction permission set grants read only. A row is owned by the user who started the run; under Private sharing that user reads it. An administrator can delete old rows; the service does not.</description>
+    <description>One row per Set Up Quote run that the builder hands to the background service: the plan's progress, the batch the run is on and how it ended. A quote export keeps its own row here too, with Mode EXPORT. Rows are written only by the run and export code, in system mode: a run for a quote the running user may edit, an export for a quote the user may read. The Large Sales Transaction permission set grants read only. A row is owned by the user who started the run; under Private sharing that user reads it. An administrator can delete old rows; the service does not.</description>
     <enableActivities>false</enableActivities>
     <enableBulkApi>true</enableBulkApi>
     <enableFeeds>false</enableFeeds>
