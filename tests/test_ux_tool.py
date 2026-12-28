@@ -3459,6 +3459,14 @@ def test_a_list_that_shows_only_from_the_layout_is_on_both(assembled, name, page
     assert layout_list in [r.text for r in layout.iter(f"{{{NS}}}relatedList")]
 
 
+def test_the_quote_page_has_one_quote_line_groups_list_and_it_needs_no_layout_entry(assembled):
+    """A second one, of the kind that shows only from the layout, never showed: the layout does not hold the list."""
+    page = ET.parse(assembled / "flexipages/RLM_Quote_Record_Page.flexipage-meta.xml").getroot()
+    shown_by = [c.findtext(f"{{{NS}}}componentName") for c in page.iter(f"{{{NS}}}componentInstance")
+                if "QuoteLineGroups" in [v.text for v in c.iter(f"{{{NS}}}value")]]
+    assert shown_by == ["lst:dynamicRelatedList"]
+
+
 # --- a page edit is written back whole, or the write-back stops and names it -----------------------
 
 RULE = ("<visibilityRule><criteria><leftValue>{!Record.Name}</leftValue><operator>EQUAL</operator>"
