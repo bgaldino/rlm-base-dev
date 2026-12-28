@@ -1,7 +1,8 @@
 # Doc snapshot tooling (scripts/doc_snapshot). No CumulusCI needed.
 #   python -m pip install -r scripts/doc_snapshot/requirements.txt
 #   python -m playwright install chromium
-playwright==1.66.1  # bundles Chromium build 1259
+# Each Playwright version works with one Chromium build: run both again after this pin changes.
+playwright==1.66.1
 # Optional: better dev-guide markdown (tables, nested lists). A built-in
 # converter is used without it.
 markdownify
