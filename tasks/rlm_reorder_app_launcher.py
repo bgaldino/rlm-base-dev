@@ -44,6 +44,10 @@ DEFAULT_PRIORITY_LABELS = (
     "Collections,"
     "Revenue Cloud Operations Console"
 )
+# One app, two labels: the platform calls the Collections console "Collections", and a build with the
+# `collections` flag deploys it as "Billing - Collections"
+# (templates/applications/conditional/collections/standard__CollectionConsole.app-meta.xml).
+ALTERNATIVE_LABELS = {"Collections": "Billing - Collections"}
 
 
 class ReorderAppLauncher(BaseSalesforceTask):
@@ -64,6 +68,7 @@ class ReorderAppLauncher(BaseSalesforceTask):
                 "a comma-separated string or a list. Labels are the display names shown in the App Launcher "
                 "(e.g. 'Revenue Cloud', not 'RLM_Revenue_Cloud'). "
                 "Apps not in this list follow in their current relative order. "
+                "'Collections' also matches 'Billing - Collections', the label the collections flag deploys. "
                 f"Default: '{DEFAULT_PRIORITY_LABELS}'."
             ),
             "required": False,
@@ -97,11 +102,18 @@ class ReorderAppLauncher(BaseSalesforceTask):
         resp.raise_for_status()
         records = resp.json().get("records", [])
 
-        priority_map = {label: i for i, label in enumerate(priority_list)}
+        # A listed label the org does not have falls back to its alternative, unless the list places that one itself.
+        org_labels = {rec["Label"] for rec in records if rec.get("ApplicationId") and rec.get("Label")}
+        priority_map = {}
+        for i, label in enumerate(priority_list):
+            alternative = ALTERNATIVE_LABELS.get(label)
+            if label not in org_labels and alternative in org_labels and alternative not in priority_list:
+                priority_map[alternative] = i
+            else:
+                priority_map[label] = i
 
         priority_ids: list = [None] * len(priority_list)
         remaining_ids: list = []
-        matched = []
         for rec in records:
             label = rec.get("Label", "")
             app_id = rec.get("ApplicationId", "")
@@ -109,12 +121,13 @@ class ReorderAppLauncher(BaseSalesforceTask):
                 continue
             idx = priority_map.get(label)
             if idx is not None:
+                if priority_ids[idx] is not None:  # two apps with one label: keep the other in the list
+                    remaining_ids.append(priority_ids[idx])
                 priority_ids[idx] = app_id
-                matched.append(label)
             else:
                 remaining_ids.append(app_id)
 
-        unmatched = [l for l in priority_list if l not in matched]
+        unmatched = [label for label, app_id in zip(priority_list, priority_ids) if app_id is None]
         if unmatched:
             self.logger.warning(
                 "Priority app(s) not found in AppMenuItem (will be skipped): %s",
