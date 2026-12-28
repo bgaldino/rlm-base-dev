@@ -167,8 +167,10 @@ a Renewal Quantity on the asset that is applied to the renewal quote's Renew lin
 (it stays on the asset until cleared, so it applies again at the next renewal),
 Amend Assets on an opportunity (Initiate Amendment with `amendOpportunityId`), and Add Filtered Assets on
 a quote (Initiate Amendment with `amendRecordId`, listing only assets that can still be amended)
-[Measured: 2026-11-30, 264, ent-sb0 scratch build]. On a build without the flag, use the same actions
-the flows call.
+[Measured: 2026-11-30, 264, ent-sb0 scratch build]. Amend Assets and Add Filtered Assets ask for a confirmation
+when the start date is in the past [Measured: 2026-12-27, 264, scratch]. On a build without the flag, use the same
+actions the flows call; they don't ask before a past date, and
+[refuse one for usage-based products](../../rlm-business-apis/references/backdated-asset-lifecycle.md).
 
 ### Example: renew fewer seats, amend on an open deal
 
