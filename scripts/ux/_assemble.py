@@ -853,7 +853,7 @@ class UxAssembler:
         """
         Build profiles via strip-and-build:
         1. Start with base profile template (full access grants)
-        2. Apply feature-specific layout/app patches in order
+        2. Apply feature-specific layout, app and tab patches in order
         3. Write to output
 
         The base template in templates/profiles/base/ should already contain

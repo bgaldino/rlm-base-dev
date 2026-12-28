@@ -3808,6 +3808,36 @@ def test_a_rule_with_a_blank_value_tests_for_blank_and_stays_as_it_is_written(tm
     assert _snapshot(one.root) == before
 
 
+def _drop_blank_right_values(page):
+    """What a retrieve does with them."""
+    for criteria in page.iter(_tag("criteria")):
+        for right in [r for r in criteria.findall(_tag("rightValue")) if not r.text]:
+            criteria.remove(right)
+
+
+def test_an_entry_with_an_empty_right_value_is_the_blank_rule_a_retrieve_gives(tmp_path):
+    rule = ("<visibilityRule><criteria><leftValue>{!Record.Name}</leftValue><operator>EQUAL</operator>"
+            "<rightValue/></criteria></visibilityRule>")
+    one = _OnePage(tmp_path, ACCOUNT_PAGE, prepare=_with_entry(
+        {"type": "insert_after_xml", "anchor": "<identifier>flexipage_tab4</identifier>", "xml": rule}, page=ACCOUNT_PAGE))
+    assert len([r for r in one.org.iter(_tag("rightValue")) if not r.text]) == 1
+    before = _snapshot(one.root)
+    assert one.write_back(_drop_blank_right_values)
+    assert _snapshot(one.root) == before
+
+
+def test_an_org_file_with_an_empty_right_value_is_the_blank_rule(tmp_path):
+    one = _OnePage(tmp_path, ASSET_PAGE, "asset_lifecycle_actions=true")
+
+    def blank(page):
+        _right_value(page, "Asset.RLM_AmendAsset", None)
+        item = next(i for i in page.iter(_tag("valueListItems")) if i.findtext(_tag("value")) == "Asset.RLM_AmendAsset")
+        ET.SubElement(next(item.iter(_tag("criteria"))), _tag("rightValue"))
+
+    assert one.write_back(blank)
+    assert "value: ''" in one.patch("asset_lifecycle_actions") or 'value: ""' in one.patch("asset_lifecycle_actions")
+
+
 def _right_value(page, name, value):
     """Gives the one criterion of a button's or field's rule in the org another value; None: blank, as a page has it."""
     item = next((i for i in page.iter(_tag("valueListItems")) if i.findtext(_tag("value")) == name), None)
@@ -4672,7 +4702,8 @@ COLUMNS = {"type": "add_component_property", "component_identifier": "gone", "pr
 def test_the_list_of_an_unplaced_entry_built_again_by_hand_stops(tmp_path, values):
     """It went into the template, and the entry stayed."""
     one = _OnePage(tmp_path, QUOTE_PAGE, prepare=_with_entry(COLUMNS))
-    with pytest.raises(UxError, match="utils: .*the org has the same list on by_hand. If that is the entry's, give the entry"):
+    with pytest.raises(UxError, match="utils: .*the org has the same list on by_hand. If that is the entry's, give the entry "
+                                      ".*If not, delete the entry.*To keep it, then put it back with a component that is there, reassemble"):
         one.write_back(lambda page: _place(page, _related_list("relatedListFieldAliases", *values), "Record.Name"), stops=False)
     _set_last_entry(one, {**COLUMNS, "component_identifier": "by_hand"})  # what the message says to do
     assert one.write_back(lambda page: None)

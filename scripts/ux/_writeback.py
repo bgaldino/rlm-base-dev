@@ -369,7 +369,8 @@ def _refresh_entries(
                     return refreshed, [
                         f"{entry} was not on the page before the edit, since assembly could not apply it ({unplaced[n]}), and "
                         f"the org has the same list on {', '.join(again)}. If that is the entry's, give the entry that "
-                        "component_identifier. If not, delete the entry. Then run the write-back again"]
+                        "component_identifier. If not, delete the entry. Then run the write-back again. To keep it, then put it "
+                        f"back with a component that is there, {_DEPLOY_FIRST}"]
                 if said:
                     logger.warning(f"    assembly could not apply {entry} ({'; '.join(said)}). The org did not remove it, "
                                    "so it stays as it is. "

@@ -309,7 +309,7 @@ only for a field that the org gave a required or read-only setting or a visibili
 to the name when the org has neither any more. The write-back stops when the rule has its logic
 written out (such as `1 OR 2`). A rule whose `value` is `""` or null compares with blank.
 Assembly leaves `rightValue` out of such a rule, and so does a retrieve, also when an empty one was
-deployed (measured on Release 264).
+deployed (measured on Release 264). In the `xml` of an entry an empty `<rightValue/>` is the same rule.
 Assembly stops on a rule without a `value`, on a key or a setting that it does not know, and on a
 `field`, `operator` or `value` that YAML does not read as text (write `"true"`, not `true`); so it
 does for a button of `insert_action`. The values of `properties` and `values` are text too. An `operator` is `EQUAL` (also
@@ -448,7 +448,7 @@ place components from that bundle): an app naming a tab the org does not have fa
 - Early-stage profiles in `force-app/main/default/profiles/` and `unpackaged/post_*/profiles/`
   are **stripped** of `layoutAssignment` and `applicationVisibilities` elements. They deploy
   at step 5 with only `classAccesses` (and other non-personalization grants).
-- At step 31, `_assemble_profiles` reads the **base template** (full layout assignments +
+- At step 31, `_assemble_profiles` reads the **base template** (full layout assignments, tabs +
   app visibility) from `templates/profiles/base/` and applies feature patches.
   `RLM Sales Representative` is assembled only when `personas=true`
   (`_flags.PERSONAS_PROFILES`); the other two base profiles always are.
