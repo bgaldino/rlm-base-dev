@@ -10,7 +10,7 @@ provides the current ordering, task options, and guards.
 
 ### Phase 1: Metadata Setup (steps 1-4)
 
-These steps run when the `constraints` flag is `true`; step 2 also runs when only `constraints_data` is, because step 5 picks one of its records:
+These steps run when the `constraints` flag is `true`; step 2 also runs when only `constraints_data` is, a case [the flag check stops](#constraints_data-needs-constraints), because step 5 picks one of its records:
 
 | Step | Task | Condition | Purpose |
 |------|------|-----------|---------|
@@ -67,11 +67,12 @@ cci flow run prepare_constraints --org <cci_alias>
 
 Both are on by default, so to build without constraints turn off both. With only `constraints` off, the
 flag check stops the build at its start (rule `constraints-data-needs-constraints`): step 1 is skipped, so
-nothing turns on the setting that gives the transaction processing types their rule engine field.
+before step 2 nothing turns on the setting that gives the transaction processing types their rule engine field.
 
 Do not use `flag_rules_allow` for this rule on a new org. The build then runs until this flow (step 24 of
 `prepare_rlm_org`) and stops at step 2, whose load reports the missing `RuleEngine` field. It gets past
 step 2 only on an org where the setting is already on, such as one built earlier with `constraints` on.
+`prepare_constraints` run on its own has no flag check, and stops at step 2 in the same way.
 
 ## Constraint Model Data Plans
 
@@ -145,13 +146,13 @@ For full plan structure, verification output details, and the sObject API workar
 
 ## Setup Page Automation
 
-Before constraint data can be imported, three Revenue Settings must be configured that cannot be set via Metadata API:
+Before constraint data can be imported, three Revenue Settings must be configured. The first two cannot be set via Metadata API. The third is on once step 1 has run, so step 5 only checks it [Measured: 2026-12-27, 264, scratch]:
 
 1. **Default Transaction Type** must be set to "Advanced Configurator"
 2. **Set Up Asset Context for Product Configurator** must be set (default: `RLM_AssetContext`)
 3. **Set Up Configuration Rules and Constraints with Constraints Engine** toggle must be enabled
 
-The `enable_constraints_settings` task (step 5) automates all three using Robot Framework browser automation, following the same pattern as `enable_timeline`. It requires the same Robot Framework / SeleniumLibrary / webdriver-manager dependencies (see [Prerequisites](local-installation.md#setup-for-headless-robot-runs)).
+The `enable_constraints_settings` task (step 5) handles all three using Robot Framework browser automation, following the same pattern as `enable_timeline`. It requires the same Robot Framework / SeleniumLibrary / webdriver-manager dependencies (see [Prerequisites](local-installation.md#setup-for-headless-robot-runs)).
 
 The Asset Context field uses the same combobox-recipe LWC pattern as the Pricing and Usage Rating fields — a `div.container-combobox-recipe` inside its own `<li>` setup-assistant step. All XPath selectors are scoped to the Asset Context `<li>` element to prevent cross-section interference. The automation clears any previously set value (pill) before selecting the target, and `configure_revenue_settings` (inside `prepare_revenue_settings`, called at `prepare_rlm_org` step 26) does **not** touch this field, preventing accidental clearing of the value set during the constraints phase.
 

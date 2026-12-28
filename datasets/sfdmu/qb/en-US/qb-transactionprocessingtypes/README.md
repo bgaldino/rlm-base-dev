@@ -8,7 +8,7 @@ Salesforce documentation: [TransactionProcessingType (Tooling API)](https://deve
 
 ### Flow: `prepare_constraints`
 
-This plan is executed as **step 2** of the `prepare_constraints` flow (when `constraints` or `constraints_data` is on; it needs neither `quantumbit` nor `qb`).
+This plan is executed as **step 2** of the `prepare_constraints` flow (when `constraints` or `constraints_data` is on; it needs neither `quantumbit` nor `qb`). With only `constraints_data` on, the flag check stops the build ([why](../../../../../docs/guides/constraints-setup.md#constraints_data-needs-constraints)).
 
 | Step | Task                                        | Description                                          |
 |------|---------------------------------------------|------------------------------------------------------|
