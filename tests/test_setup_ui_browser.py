@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """scripts/setup_ui/ in a real browser, against a faked Salesforce org (no org, no network).
 
-Not part of pr_gate.py, whose environment has no Playwright. Run it after changing scripts/setup_ui/:
+Not part of pr_gate.py, whose environment has no Playwright. .github/workflows/setup-ui-browser.yml
+runs it on a pull request that changes what it covers. By hand:
 
     .venv-ui/bin/python tests/test_setup_ui_browser.py
 
