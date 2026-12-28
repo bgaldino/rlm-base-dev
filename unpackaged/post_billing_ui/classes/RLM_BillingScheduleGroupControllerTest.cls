@@ -2,20 +2,20 @@
 private class RLM_BillingScheduleGroupControllerTest {
 
     // BillingScheduleGroup records are system-managed and not insertable in Apex tests, so
-    // these tests drive getBillingScheduleGroups down its empty and refused paths, and cover what
-    // it does with found groups through the seams that take rows (wrappersWithRelationships,
+    // these tests drive both reads (by account, by order) down their empty and refused paths, and
+    // cover what the controller does with found groups through the seams that take rows (wrappersWithRelationships,
     // buildWrappers). With fake ids the relationship query finds nothing, so which relationships
-    // it returns (main side only) is live verification only. Each System.runAs
-    // test creates its user through RLM_BillingUITestUsers; the billing-role tests take a
-    // Billing permission set license seat each, the refused-access test (a plain Minimum Access
-    // user with no permission set license) does not.
+    // it returns (main side only), and which groups an order's read returns, are live verification only. Each System.runAs
+    // test creates its user through RLM_BillingUITestUsers; the billing-role tests take
+    // Billing permission set license seats (up to three at a time), the refused-access tests (a Minimum
+    // Access user with no permission set license) take none.
 
     // A billing role can run the BSG query. For an account with no BSGs and for a null account
     // id it gets empty lists, because no BSGs can exist in tests (the controller has no null
     // guard). Beyond RLM_BillingUIAccessTest, it shows the real controller call succeeds for
     // the role and returns the expected (empty list) shape.
     @isTest
-    static void getBillingScheduleGroups_billingRole_noBsgsOrNullAccount_returnsEmptyList() {
+    static void bothReads_billingRole_noBsgsOrNullId_returnEmptyList() {
         Account acc = new Account(Name = 'RLM BSG Controller Role Test');
         insert acc;
         User u = RLM_BillingUITestUsers.create(
@@ -24,10 +24,15 @@ private class RLM_BillingScheduleGroupControllerTest {
 
         List<RLM_BillingScheduleGroupController.BsgWrapper> result;
         List<RLM_BillingScheduleGroupController.BsgWrapper> nullAccountResult;
+        List<RLM_BillingScheduleGroupController.BsgWrapper> nullOrderResult;
+        Integer nullOrderQueries;
         Test.startTest();
         System.runAs(u) {
             result = RLM_BillingScheduleGroupController.getBillingScheduleGroups(acc.Id);
             nullAccountResult = RLM_BillingScheduleGroupController.getBillingScheduleGroups(null);
+            Integer before = Limits.getQueries();
+            nullOrderResult = RLM_BillingScheduleGroupController.getOrderBillingScheduleGroups(null);
+            nullOrderQueries = Limits.getQueries() - before;
         }
         Test.stopTest();
 
@@ -35,20 +40,71 @@ private class RLM_BillingScheduleGroupControllerTest {
         Assert.isTrue(result.isEmpty(), 'An account with no BSGs yields an empty list.');
         Assert.isNotNull(nullAccountResult, 'A null account id returns a list, not null or an error.');
         Assert.isTrue(nullAccountResult.isEmpty(), 'A null account id yields an empty list (no BSGs can exist in tests).');
+        Assert.areEqual(0, nullOrderResult.size(), 'No order id, no groups.');
+        Assert.areEqual(0, nullOrderQueries, 'No order id runs no query, which would match schedules that no order made.');
+    }
+
+    // The platform hides BillingSchedule.ReferenceEntityId from a user without read on Order. Of these three managed
+    // sets only Billing Operations grants that read, so the other two are refused until something else grants it.
+    // An order with no schedule has no groups.
+    @isTest
+    static void orderRead_billingRole_needsReadOnOrder() {
+        Order o = draftOrder();
+        for (String role : new List<String>{ 'RevenueLifecycleManagementBillingAdmin',
+                'RevenueLifecycleManagementBillingCreditMemoOperations' }) {
+            User u = billingUser(role);
+            Assert.areEqual(RLM_BillingScheduleGroupController.LOAD_FAILED_MESSAGE, orderReadResult(u, o.Id), role + ', no read on Order');
+            RLM_BillingUITestUsers.grantViewAll(u, new List<String>{ 'Account', 'Order' });
+            Assert.areEqual('0 groups', orderReadResult(u, o.Id), role + ', with read on Order');
+        }
+        Assert.areEqual('0 groups', orderReadResult(billingUser('RevenueLifecycleManagementBillingOperations'), o.Id),
+            'Billing Operations reads Order as shipped');
+    }
+
+    @isTest
+    static void orderRead_userWhoReadsTheOrderAndNotTheGroups_isRefused() {
+        User u = RLM_BillingUITestUsers.create(new List<String>(), new List<String>());
+        RLM_BillingUITestUsers.grantViewAll(u, new List<String>{ 'Account', 'Order' });
+        Assert.areEqual(RLM_BillingScheduleGroupController.LOAD_FAILED_MESSAGE, orderReadResult(u, draftOrder().Id));
+    }
+
+    private static User billingUser(String role) {
+        return RLM_BillingUITestUsers.create(
+            new List<String>{ 'RLM_BillingUI', role }, new List<String>{ RLM_BillingUITestUsers.BILLING_PSL });
+    }
+
+    private static String orderReadResult(User u, Id orderId) {
+        String result;
+        System.runAs(u) {
+            try {
+                result = RLM_BillingScheduleGroupController.getOrderBillingScheduleGroups(orderId).size() + ' groups';
+            } catch (AuraHandledException e) {
+                result = e.getMessage();
+            }
+        }
+        return result;
+    }
+
+    private static Order draftOrder() {
+        Account acc = new Account(Name = 'RLM BSG Controller Order Test');
+        insert acc;
+        Order o = new Order(AccountId = acc.Id, EffectiveDate = Date.today(), Status = 'Draft');
+        insert o;
+        return o;
     }
 
     // A Minimum Access user with no permission sets cannot read BillingScheduleGroup. The
     // refused USER_MODE query must reach the LWC as an AuraHandledException, not a raw
     // QueryException. The premise is checked first.
     @isTest
-    static void getBillingScheduleGroups_userWithoutBsgAccess_throwsHandledException() {
+    static void bothReads_userWithoutBsgAccess_throwHandledException() {
         Account acc = new Account(Name = 'RLM BSG Controller No Access Test');
         insert acc;
         User u = RLM_BillingUITestUsers.create(
             new List<String>(), new List<String>());
 
         Boolean premise = false;
-        Exception thrown;
+        List<Exception> thrown = new List<Exception>();
         Test.startTest();
         System.runAs(u) {
             try {
@@ -59,18 +115,25 @@ private class RLM_BillingScheduleGroupControllerTest {
             try {
                 RLM_BillingScheduleGroupController.getBillingScheduleGroups(acc.Id);
             } catch (Exception e) {
-                thrown = e;
+                thrown.add(e);
+            }
+            try {
+                RLM_BillingScheduleGroupController.getOrderBillingScheduleGroups(fakeId(Order.SObjectType, 1));
+            } catch (Exception e) {
+                thrown.add(e);
             }
         }
         Test.stopTest();
 
         Assert.isTrue(premise, 'PRECONDITION: this user must be unable to read BillingScheduleGroup.');
-        Assert.isNotNull(thrown, 'A refused read must not come back as an empty list.');
-        Assert.isInstanceOfType(thrown, AuraHandledException.class,
-            'The refused read is wrapped for the LWC, got ' + thrown.getTypeName());
-        Assert.areEqual(RLM_BillingScheduleGroupController.LOAD_FAILED_MESSAGE, thrown.getMessage(),
-            'The LWC gets a fixed sentence, not the query error');
-        Assert.isInstanceOfType(thrown.getCause(), QueryException.class, 'The query error is kept as the cause');
+        Assert.areEqual(2, thrown.size(), 'A refused read, by account or by order, must not come back as an empty list.');
+        for (Exception e : thrown) {
+            Assert.isInstanceOfType(e, AuraHandledException.class,
+                'The refused read is wrapped for the LWC, got ' + e.getTypeName());
+            Assert.areEqual(RLM_BillingScheduleGroupController.LOAD_FAILED_MESSAGE, e.getMessage(),
+                'The LWC gets a fixed sentence, not the query error');
+            Assert.isInstanceOfType(e.getCause(), QueryException.class, 'The query error is kept as the cause');
+        }
     }
 
     @isTest

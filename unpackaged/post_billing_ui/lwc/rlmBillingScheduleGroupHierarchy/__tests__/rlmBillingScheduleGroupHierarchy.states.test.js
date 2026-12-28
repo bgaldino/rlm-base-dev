@@ -1,20 +1,22 @@
-// Todo 509: refused reads and record changes. The Order's account (Order pages) and the groups are each
-// loading until their own reply, then ready or unavailable; a refused read shows only its fixed sentence,
-// never the platform's text; a record change starts over and drops every reply for an earlier request.
-// getRecord.emit() and .error() are the sfdx-lwc-jest test adapter's API, not wire calls in a component.
-/* eslint-disable @lwc/lwc/no-unexpected-wire-adapter-usages */
+// An Order page lists the order's own groups, an Account page the account's. Refused reads and record changes:
+// the read is loading until its own reply, then ready or unavailable; a refused read shows only its fixed
+// sentence, never the platform's text; a record change starts over and drops every reply for an earlier request.
 import { createElement } from 'lwc';
 import RlmBillingScheduleGroupHierarchy from 'c/rlmBillingScheduleGroupHierarchy';
 import getBillingScheduleGroups from '@salesforce/apex/RLM_BillingScheduleGroupController.getBillingScheduleGroups';
-import { getRecord } from 'lightning/uiRecordApi';
+import getOrderBillingScheduleGroups from '@salesforce/apex/RLM_BillingScheduleGroupController.getOrderBillingScheduleGroups';
 
 jest.mock(
     '@salesforce/apex/RLM_BillingScheduleGroupController.getBillingScheduleGroups',
     () => ({ default: jest.fn() }),
     { virtual: true }
 );
+jest.mock(
+    '@salesforce/apex/RLM_BillingScheduleGroupController.getOrderBillingScheduleGroups',
+    () => ({ default: jest.fn() }),
+    { virtual: true }
+);
 
-const ORDER_SENTENCE = 'Unable to read this order, so its billing schedule groups are not shown. Contact your administrator.';
 const GROUPS_SENTENCE = 'Unable to show the billing schedule groups. Contact your administrator.';
 const RAW = 'Insufficient access rights on cross-reference id';
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
@@ -23,12 +25,11 @@ const group = (name, currency = 'USD') => ({ bsg: {
     Id: '1Bg000000000001AAA', ProductName: name, BillingTermUnit: 'Month', BillingMethod: 'Recurring',
     StartDate: '2026-01-01', EndDate: '2026-12-31', TotalBilledAmount: 0, TotalPendingAmount: 100, CurrencyIsoCode: currency
 }, relationships: [] });
-const orderRecord = (id, accountId) => ({ apiName: 'Order', id, fields: { AccountId: { value: accountId } } });
 
 // Each groups request held until the test answers it, in call order.
-function holdGroups() {
+function holdGroups(read = getBillingScheduleGroups) {
     const pending = [];
-    getBillingScheduleGroups.mockImplementation(() => new Promise((resolve, reject) => pending.push({ resolve, reject })));
+    read.mockImplementation(() => new Promise((resolve, reject) => pending.push({ resolve, reject })));
     return pending;
 }
 
@@ -74,54 +75,59 @@ describe('rlmBillingScheduleGroupHierarchy refused reads and record changes', ()
         expect(text(el)).not.toContain('forEach');
     });
 
-    it('shows the fixed sentence, not the platform text, when the order read is refused', async () => {
-        holdGroups();
+    it("reads an Order page's groups by the order, never by its account", async () => {
+        const pending = holdGroups(getOrderBillingScheduleGroups);
         const el = mount('Order', '801000000000001AAA');
         await flush();
-        getRecord.error({ message: RAW });
-        await flush();
-        expect(alertText(el)).toBe(ORDER_SENTENCE);
-        expect(text(el)).not.toContain('Error loading record');
-    });
-
-    it('keeps the order sentence when a groups reply in flight arrives after the order read fails', async () => {
-        const pending = holdGroups();
-        const el = mount('Order', '801000000000001AAA');
-        getRecord.emit(orderRecord('801000000000001AAA', '001000000000001AAA'));
-        await flush();
-        getRecord.error({ message: RAW });
-        await flush();
+        expect(getOrderBillingScheduleGroups.mock.calls).toEqual([[{ orderId: '801000000000001AAA' }]]);
+        expect(getBillingScheduleGroups).not.toHaveBeenCalled();
         pending[0].resolve([group('Widget')]);
         await flush();
-        expect(alertText(el)).toBe(ORDER_SENTENCE);
-        expect(names(el)).toEqual([]);
-    });
-
-    it('clears the order sentence as soon as the order reads again, with the spinner until the groups return', async () => {
-        holdGroups();
-        const el = mount('Order', '801000000000001AAA');
-        getRecord.error({ message: RAW });
-        await flush();
-        getRecord.emit(orderRecord('801000000000001AAA', '001000000000001AAA'));
-        await flush();
-        expect(alertText(el)).toBeUndefined();
-        expect(spinner(el)).toBe(true);
-    });
-
-    it('reads the groups again when the order recovers after a failure that dropped their reply', async () => {
-        const pending = holdGroups();
-        const el = mount('Order', '801000000000001AAA');
-        getRecord.emit(orderRecord('801000000000001AAA', '001000000000001AAA'));
-        await flush();
-        getRecord.error({ message: RAW });
-        await flush();
-        getRecord.emit(orderRecord('801000000000001AAA', '001000000000001AAA'));
-        await flush();
-        expect(getBillingScheduleGroups).toHaveBeenCalledTimes(2);
-        pending[0].resolve([group('Dropped')]);
-        pending[1].resolve([group('Widget')]);
-        await flush();
         expect(names(el)).toEqual(['Widget']);
+    });
+
+    it('shows each of two orders of one account its own groups only, and a group that both hold on both', async () => {
+        const byOrder = { '801000000000001AAA': ['Machine', 'Service'], '801000000000002AAA': ['Service'] };
+        getOrderBillingScheduleGroups.mockImplementation(async ({ orderId }) =>
+            byOrder[orderId].map((name, i) => { const g = group(name); g.bsg.Id = `1Bg00000000000${i}AAA`; return g; }));
+        const el = mount('Order', '801000000000001AAA');
+        await flush();
+        expect(names(el)).toEqual(['Machine', 'Service']);
+        el.recordId = '801000000000002AAA';
+        await flush();
+        expect(names(el)).toEqual(['Service']);
+        expect(getBillingScheduleGroups).not.toHaveBeenCalled();
+    });
+
+    it("reads an Account page's groups by the account", async () => {
+        holdGroups();
+        mount('Account', '001000000000001AAA');
+        await flush();
+        expect(getBillingScheduleGroups.mock.calls).toEqual([[{ accountId: '001000000000001AAA' }]]);
+        expect(getOrderBillingScheduleGroups).not.toHaveBeenCalled();
+    });
+
+    it.each([['Order', 'order', getOrderBillingScheduleGroups], ['Account', 'account', getBillingScheduleGroups]])(
+        'says that this record has no groups on an %s page',
+        async (objectApiName, word, read) => {
+            const pending = holdGroups(read);
+            const el = mount(objectApiName, '801000000000001AAA');
+            await flush();
+            pending[0].resolve([]);
+            await flush();
+            expect(text(el)).toContain(`No Billing Schedule Groups found for this ${word}.`);
+        }
+    );
+
+    it('shows the fixed sentence, not the platform text, when the order\'s groups are refused', async () => {
+        const pending = holdGroups(getOrderBillingScheduleGroups);
+        const el = mount('Order', '801000000000001AAA');
+        await flush();
+        pending[0].reject({ body: { message: RAW } });
+        await flush();
+        expect(alertText(el)).toBe(GROUPS_SENTENCE);
+        expect(text(el)).not.toContain(RAW);
+        expect(text(el)).not.toContain('No Billing Schedule Groups');
     });
 
     it('reads the new account after an account change, with the spinner only', async () => {
@@ -167,15 +173,13 @@ describe('rlmBillingScheduleGroupHierarchy refused reads and record changes', ()
         expect(alertText(el)).toBeUndefined();
     });
 
-    it('drops a failure for the previous order of the same account', async () => {
-        const pending = holdGroups();
+    it('drops a failure for the previous order', async () => {
+        const pending = holdGroups(getOrderBillingScheduleGroups);
         const el = mount('Order', '801000000000001AAA');
-        getRecord.emit(orderRecord('801000000000001AAA', '001000000000001AAA'));
         await flush();
         el.recordId = '801000000000002AAA';
         await flush();
-        getRecord.emit(orderRecord('801000000000002AAA', '001000000000001AAA'));
-        await flush();
+        expect(getOrderBillingScheduleGroups).toHaveBeenLastCalledWith({ orderId: '801000000000002AAA' });
         pending[1].resolve([group('New')]);
         await flush();
         pending[0].reject({ body: { message: RAW } });
@@ -185,9 +189,8 @@ describe('rlmBillingScheduleGroupHierarchy refused reads and record changes', ()
     });
 
     it('shows the spinner, not "No Billing Schedule Groups", after an order change', async () => {
-        const pending = holdGroups();
+        const pending = holdGroups(getOrderBillingScheduleGroups);
         const el = mount('Order', '801000000000001AAA');
-        getRecord.emit(orderRecord('801000000000001AAA', '001000000000001AAA'));
         await flush();
         pending[0].resolve([group('Done')]);
         await flush();

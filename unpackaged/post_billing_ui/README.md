@@ -65,6 +65,17 @@ dates through it. Each has a `*.timezones.test.js` suite that sets the browser's
 - "Today" is the browser's date, not the date in the user's Salesforce time zone.
 - A schedule with no end date (evergreen) is not charted in the BSG overview's period table.
 
+## Billing Schedule Groups list
+
+`rlmBillingScheduleGroupHierarchy` lists the account's groups on an Account page. On an Order page it lists the
+groups that hold a billing schedule of that order. A group belongs to an asset, so an order that amends an asset
+lists the group the first order made, and the amounts shown are the whole group's. A group that has ended is left
+out until **Total** or **Expired** is clicked; its children that are still active are listed in its place.
+
+The read by order also needs read on the Order object: without it the platform hides `BillingSchedule.ReferenceEntityId`
+and the read is refused [Measured: 2026-12-28, 264, scratch]. Of the managed role sets, Billing Operations grants
+that read; Billing Admin, Credit Memo Operations and Customer Service do not. A user who can open the order page has it.
+
 ## Refused reads and record changes
 
 `rlmSplitInvoicesView`, `rlmSplitInvoicesCards`, `rlmDisputeDetails` and
