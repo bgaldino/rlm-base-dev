@@ -22,7 +22,8 @@
  * fields are listed. Left out on purpose: DatedConversionRate (advanced currency management only), InvoiceBatchRun (the
  * batch monitor's page: the managed Billing Operations set reads it, the managed Billing Admin
  * set does not, and the RLM_Billing_Admin and RLM_Billing_Operations groups grant it through
- * RLM_BillingInvoiceDocuments, todo 292), and DisputeItem (the write check covers it).
+ * RLM_BillingInvoiceDocuments, todo 292), DisputeItem (the write check covers it), and
+ * BillingSchedule.ReferenceEntityId (hidden without read on Order; RLM_BillingScheduleGroupControllerTest covers it).
  */
 @IsTest
 private class RLM_BillingUIAccessTest {
@@ -83,7 +84,7 @@ private class RLM_BillingUIAccessTest {
         'BillingScheduleGroup' => new List<String>{
             'ProductName', 'Product2Id', 'ReferenceEntityId', 'StartDate', 'EndDate',
             'BillingTermUnit', 'BillingTerm', 'CurrencyIsoCode', 'TotalBilledAmount',
-            'TotalPendingAmount', 'BillingType', 'BillingMethod', 'BillingAccountId',
+            'TotalPendingAmount', 'BillingType', 'BillingMethod', 'EffectiveNextBillingDate', 'BillingAccountId',
             'BillingScheduleGroupNumber', 'AnchorProdtBillingSchdGrpId', 'BindingInstanceId',
             'BillingArrangementId', 'BillDayOfMonth', 'CancellationDate', 'BillingSuspensionDate',
             'BillingResumptionDate'
