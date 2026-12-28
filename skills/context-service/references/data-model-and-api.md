@@ -136,16 +136,17 @@ Key facts:
   on the Layer-1 attribute, its tags, *and* every Layer-2 attribute mapping) —
   `trace_context.py` does exactly this.
   **Two phantom modes** (both look like "the mapping didn't take"):
-  (1) **field ABSENT** → the hydration write returns `success:true` but persists
-  nothing (phantom no-op) — check `FieldDefinition` before trusting a green
-  result; (2) **field PRESENT but the running user lacks FLS** → the write
+  (1) **field ABSENT** → on a definition that extends a standard one the write
+  returns success all the same, and the GET shows no binding — ask the Tooling API
+  for `FieldDefinition` before trusting a green result
+  (`authoring-and-lifecycle.md` → *Hydration, persistence & the mapping intents*); (2) **field PRESENT but the running user lacks FLS** → the write
   *persists* (`ContextAttributeMapping` + `ContextAttrHydrationDetail` rows
   exist at the SObject layer) but the **Connect aggregated GET honors FLS and
   filters the binding out**, so the GET shows
   `contextAttrHydrationDetailList: []`. `trace_context.py` and `describe_context.py`
   read the stored rows as well and mark the binding. Granting FLS surfaces it **immediately — no activate/deactivate cycle
   and no definition change** (live-verified v67.0). So an empty list when a
-  data-layer row exists usually means **missing FLS**, not a failed mapping. (This is
+  data-layer row exists means **missing FLS or a missing field**. (This is
   the real cause of the Setup-UI "cycle + refresh before the new field appears"
   behavior — an FLS/describe-cache effect, not a version recompile: the bind
   itself lands in place on the *active* version.)
@@ -371,7 +372,7 @@ base** or **create-new** (`"create": true`). Recognized keys:
 | `activate` | Activate the version after applying |
 
 After the writes the apply reads the definition again and **fails when something the plan names is not there**: an
-unresolved name, or a rule whose attribute is bound to nothing because the field does not exist. What it does not
+unresolved name, a rule on a field that does not exist, or a rule whose attribute is bound to nothing. What it does not
 cover: `docs/references/context-service-utility.md` → *The Check After the Writes*.
 
 **`__c`-suffix rule (scoped).** The `__c` convention distinguishes custom

@@ -836,7 +836,7 @@ def plan_verification(detail: Dict[str, Any], plan: Dict[str, Any]) -> Dict[str,
     rules with no hydration detail, input-only ones aside), ``unbound`` (the
     ``(mapping, node, attr)`` of those whose attribute is bound to nothing at all, neither a
     field nor another context), ``half_bound`` (those of traversal rules that hold only the first
-    hop), ``hidden_bindings`` (matched rules whose
+    hop), ``hidden`` (those whose binding the definition read does not show), ``hidden_bindings`` (matched rules whose
     stored binding the definition read does not show; not a gap), ``binding_mismatches`` (matched
     rules whose org ``sObjectName`` / hydration ``queryAttribute`` chain differs
     from the plan's requested ``sObject`` / ``sObjectField`` / traversal),
@@ -861,6 +861,7 @@ def plan_verification(detail: Dict[str, Any], plan: Dict[str, Any]) -> Dict[str,
         "hydration_gaps": [],
         "unbound": [],
         "half_bound": [],
+        "hidden": [],
         "hidden_bindings": [],
         "binding_mismatches": [],
         "missing_nodes": [],
@@ -944,6 +945,7 @@ def plan_verification(detail: Dict[str, Any], plan: Dict[str, Any]) -> Dict[str,
                     if is_context and not matched_rules[-1]["hasHydrationDetail"]:
                         context_gaps.append((node_name, attr_name, mapping_name, sobject))
                     if attr.get(NOT_SHOWN):
+                        result["hidden"].append(key)
                         hidden_bindings.append(
                             f"{node_name}.{attr_name} in {mapping_name} is bound to "
                             f"{not_shown_text(attr[NOT_SHOWN])}.")

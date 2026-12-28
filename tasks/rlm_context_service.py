@@ -365,10 +365,10 @@ class ManageContextDefinition(SFDXBaseTask, BaseSalesforceTask):
             self.logger.warning(LEFT_INACTIVE.format(context_id))
 
     def _check_stored(self, context_id: str, plan: Dict[str, Any], translate_plan: bool, dry_run: bool) -> None:
-        """Fail when something the plan names is not in the definition after all writes.
+        """Fail when something the plan names is not in the org after all writes.
 
-        A name that does not resolve is skipped with a warning on the way, and the platform accepts a rule on a
-        field that is not deployed and binds nothing, so neither would fail the task.
+        A name that does not resolve is skipped with a warning on the way, and the platform can accept a rule on a
+        field that is not deployed, so neither would fail the task.
         """
         if dry_run:
             return
@@ -940,9 +940,9 @@ class ManageContextDefinition(SFDXBaseTask, BaseSalesforceTask):
         for node_mapping_id in to_set:
             self._set_mapped_context_definition(node_mapping_id, name, dry_run)
 
-    def _soql(self, query: str) -> List[Dict[str, Any]]:
+    def _soql(self, query: str, tooling: bool = False) -> List[Dict[str, Any]]:
         """Every record a query returns, from all pages of the answer. Runs in a dry run too."""
-        url, headers = self._build_url_and_headers("query")
+        url, headers = self._build_url_and_headers("tooling/query" if tooling else "query")
         params: Optional[Dict[str, str]] = {"q": query}
         records: List[Dict[str, Any]] = []
         while url:

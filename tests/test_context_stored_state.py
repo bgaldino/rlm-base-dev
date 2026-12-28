@@ -62,6 +62,7 @@ class FakePlatform:
 
     def __init__(self, hidden=(), page_size=None):
         self.hidden = set(hidden)          # field names the running user cannot access
+        self.absent = set()                # field names the org does not have
         self.page_size = page_size
         self.writes = []
         self.next_id = 0
@@ -76,6 +77,12 @@ class FakePlatform:
         })
         self.add_node_mapping("11jAsset", "11oAsset", "Asset", "11bAsset", {
             "AssetStatus": [("Asset", "Status")], "AssetNote": [("Asset", "Description")]})
+
+    @classmethod
+    def lacking(cls, *fields):
+        platform = cls()
+        platform.absent = set(fields)
+        return platform
 
     # ---- stored state ---- #
 
@@ -106,7 +113,7 @@ class FakePlatform:
 
     def _hydration(self, hops):
         """The chain as the GET nests it. A hop on a hidden field ends what is shown."""
-        if not hops or hops[0][2] in self.hidden:
+        if not hops or hops[0][2] in self.hidden | self.absent:
             return []
         hop_id, s_object, field = hops[0]
         return [{"contextAttrHydrationDetailId": hop_id, "sObjectDomain": s_object,
@@ -145,6 +152,8 @@ class FakePlatform:
 
     def soql(self, query):
         ids = set(re.findall(r"'([^']+)'", query))
+        if "FROM FieldDefinition " in query:
+            return [{"QualifiedApiName": field} for field in sorted(ids - self.absent)]
         if "FROM ContextNodeMapping " in query:
             return [{"Id": i, "MappedContextDefinition": nm["definition"]}
                     for i, nm in self.node_mappings.items() if i in ids]
@@ -237,7 +246,8 @@ class Transport:
     def _write(self, method, path, body):
         return {} if self.dry_run else self.platform.write(method.lower(), path, body)
 
-    def soql(self, query):
+    def soql(self, query, tooling=False):
+        assert tooling == ("FROM FieldDefinition " in query)  # a plain query leaves out fields without access
         return self.platform.soql(query)
 
 
@@ -268,8 +278,12 @@ def run_task(platform, plan, dry_run=False, verify=False, create=False):
                 return _Response(platform.write(method, path, kwargs["json"]))
             except Refused as refused:
                 return _Response([{"errorCode": "JSON_PARSER_ERROR", "message": str(refused)}], 400)
+        if path == "tooling/query":
+            return _Response({"records": platform.soql(kwargs["params"]["q"]), "done": True})
         if not path.startswith("query"):
             return _Response(platform.detail())
+        if "FROM FieldDefinition " in str(kwargs.get("params")):
+            raise AssertionError("a plain query leaves out fields without access")
         # A long answer comes in pages, each naming the next.
         start, _, query = unquote(path.partition("query/")[2]).partition("|")
         query = query or kwargs["params"]["q"]
@@ -794,6 +808,19 @@ class VerifyTest:
         rule = {**field_rule("Status", "Product2Id"), "childSObject": "Product2", "childSObjectField": "Family"}
         with self.assertRaisesRegex(FAILURES, r"second hop of Item\.Status in QuoteMap .*Product2Id -> Product2\.Family"):
             self.apply(platform, plan(rule))
+
+    def test_a_stored_binding_to_a_field_the_org_lacks_fails_the_run(self):
+        platform = FakePlatform.lacking("Nope__c")
+        rule = field_rule("Status", "Nope__c")
+        for _ in range(2):  # the second run finds the row and leaves it
+            with self.assertRaisesRegex(FAILURES, r"the field QuoteLineItem\.Nope__c, which Item\.Status in QuoteMap"):
+                self.apply(platform, plan(rule))
+        hop = {**field_rule("Status", "Product2Id"), "childSObject": "Product2", "childSObjectField": "Nope__c"}
+        with self.assertRaisesRegex(FAILURES, r"the field Product2\.Nope__c, which Item\.Status in QuoteMap"):
+            self.apply(FakePlatform.lacking("Nope__c"), plan(hop))
+
+    def test_a_field_without_access_is_not_reported_as_missing(self):
+        self.apply(FakePlatform(hidden={"Hidden__c"}), plan(field_rule("Status", "Hidden__c")))
 
     def test_a_read_without_a_version_fails_the_run(self):
         platform = FakePlatform()

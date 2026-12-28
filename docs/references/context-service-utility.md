@@ -192,7 +192,7 @@ A plan can be applied again as long as it uses the sections that look for what a
 
 ### The Check After the Writes
 
-The platform accepts a rule on a field that does not exist in the org and stores the attribute bound to nothing (it refuses a second hop on such a field), and a name in the plan that does not resolve is skipped with a warning. So after the last write, and before it activates, the task reads the definition again and fails when something that the plan names is not there: a node, context mapping, attribute or tag, the mapping of a rule, any binding for a rule that names a field or a source attribute, or the `MappedContextDefinition` of a `CONTEXT` rule. The message lists each one. This happens with or without `verify`, but not in a dry run. `apply_context_plan.py` does the same.
+A rule on a field that does not exist in the org is refused on a definition made from nothing, but accepted on one that extends a standard definition [Measured: 2026-12-28, 264, scratch], and a name in the plan that does not resolve is skipped with a warning. So after the last write, and before it activates, the task reads the definition again and fails when something that the plan names is not there: a node, context mapping, attribute or tag, the mapping of a rule, any binding for a rule that names a field or a source attribute, the field itself, or the `MappedContextDefinition` of a `CONTEXT` rule. A field that exists but that the running user has no access to does not fail the run. The message lists each one. This happens with or without `verify`, but not in a dry run. `apply_context_plan.py` does the same.
 
 It does not cover:
 

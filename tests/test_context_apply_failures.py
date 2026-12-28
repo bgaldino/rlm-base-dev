@@ -27,7 +27,8 @@ from tasks.rlm_context_service import ManageContextDefinition  # noqa: E402
 from cumulusci.core.exceptions import CumulusCIException  # noqa: E402  (after `tasks`: see that module)
 
 from scripts.context_service import _client  # noqa: E402
-from scripts.context_service._apply import ContextApplier  # noqa: E402
+from scripts.context_service._apply import ContextApplier, _is_the_default_already  # noqa: E402
+from scripts.context_service._mutate import ContextMutator  # noqa: E402
 from scripts.context_service.definition import apply_context_plan  # noqa: E402
 
 from _harness import guard_org_access  # noqa: E402  (tests/ is on sys.path when run directly)
@@ -473,6 +474,33 @@ class InactiveTest:
 
 
 class LeftInactiveTest(unittest.TestCase):
+    def test_a_tooling_query_goes_to_the_tooling_api(self):
+        for tooling, path in ((False, "query?q=SELECT%20Id"), (True, "tooling/query?q=SELECT%20Id")):
+            with mock.patch.object(_client, "connect_request", return_value={"records": [{"Id": "1"}]}) as asked:
+                rows = _client.Transport("alias", "68.0", False, str).soql("SELECT Id", tooling=tooling)
+            self.assertEqual((asked.call_args.args[1], rows), (path, [{"Id": "1"}]))
+
+    def test_only_an_update_that_does_nothing_else_is_skipped_for_the_current_default(self):
+        detail = {"contextDefinitionVersionList": [{"contextMappings": [
+            {"contextMappingId": "11j1", "isDefault": True}, {"contextMappingId": "11j2", "isDefault": False}]}]}
+        for update, skipped in (({"contextMappingId": "11j1", "isDefault": "true"}, True),
+                                ({"contextMappingId": "11j1", "isDefault": True, "description": "x"}, False),
+                                ({"contextMappingId": "11j1", "isDefault": False}, False),
+                                ({"contextMappingId": "11j2", "isDefault": True}, False)):
+            with self.subTest(update=update):
+                self.assertEqual(_is_the_default_already(update, detail), skipped)
+
+    def test_an_add_mapping_that_fails_halfway_names_what_it_wrote(self):
+        said = []
+        transport = mock.Mock(dry_run=False)
+        transport.sobject.side_effect = [{"id": "11R1", "success": True}, {"success": False, "errors": ["no"]}]
+        mutator = ContextMutator(transport, logger=said.append)
+        with self.assertRaises(_client.ContextClientError):
+            mutator.execute_add_mapping({"op": "add-mapping", "target": "Item.A", "mapping": "M", "noop": False, "attribute_id": "11n1",
+                                         "node_mapping_id": "11b1", "sObject": "Quote", "field": "Name"})
+        mutator.after_failure(False)
+        self.assertRegex("\n".join(said), r"Already written by this run: POST sobjects/ContextAttributeMapping\.")
+
     def test_which_answers_leave_the_state_open(self):
         for codes, named in ((["RECORD_UPDATE_FAILED"], 0), (["UNKNOWN_EXCEPTION"], 1), ([], 1)):
             said = []

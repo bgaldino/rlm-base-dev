@@ -261,13 +261,13 @@ def soql_literal(value: Any) -> str:
 
 
 def soql_query(
-    soql: str, *, target_org: str, api_version: str = DEFAULT_API_VERSION
+    soql: str, *, target_org: str, api_version: str = DEFAULT_API_VERSION, tooling: bool = False
 ) -> List[Dict[str, Any]]:
     """Run a SOQL query and return its records, from every page of the answer (always
     executes — reads are non-mutating, so this ignores dry-run, matching the CCI task's
     traversal-hydration idempotency check)."""
     records: List[Dict[str, Any]] = []
-    path = f"query?q={quote(soql)}"
+    path = f"{'tooling/' if tooling else ''}query?q={quote(soql)}"
     while path:
         resp = connect_request("GET", path, None, target_org=target_org, api_version=api_version)
         if not isinstance(resp, dict):
@@ -564,8 +564,8 @@ class Transport:
             logger=self.logger,
         )
 
-    def soql(self, query: str) -> List[Dict[str, Any]]:
+    def soql(self, query: str, tooling: bool = False) -> List[Dict[str, Any]]:
         # Reads always execute (non-mutating), even under dry_run.
         return soql_query(
-            query, target_org=self.target_org, api_version=self.api_version
+            query, target_org=self.target_org, api_version=self.api_version, tooling=tooling
         )

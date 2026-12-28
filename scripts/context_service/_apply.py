@@ -1280,8 +1280,9 @@ def verify_plan(detail: Dict[str, Any], plan: Dict[str, Any], soql) -> Dict[str,
 def not_stored(detail: Dict[str, Any], plan: Dict[str, Any], soql, translate_plan: bool = True) -> List[str]:
     """What the plan names and the definition does not hold after the writes, one text each.
 
-    A name that does not resolve is skipped on the way, and the platform accepts a rule on a field that does not
-    exist and stores the attribute bound to nothing, so neither shows in an answer. A binding to something else than
+    A name that does not resolve is skipped on the way, and the platform can accept a rule on a field that does not
+    exist: it stores the binding, which the definition read then leaves out, or binds the attribute to nothing. So
+    neither shows in an answer. A binding to something else than
     the plan asks is not listed (it was left as it is on purpose), nor are the raw ``contextNodes``, ``contextTags``
     and ``contextMappingUpdates`` blocks, which name what they write by id, nor the default mapping, which can be set
     after this.
@@ -1300,6 +1301,8 @@ def not_stored(detail: Dict[str, Any], plan: Dict[str, Any], soql, translate_pla
         f"in {r.get('mappingName')} reads"
         for r in rules if (r.get("mappingType") or "").upper() == "CONTEXT"
         for source in [(r.get("sourceContextNode"), r.get("sourceContextAttribute"))] if source not in attributes}
+
+    no_field = _fields_the_org_lacks([asked[key] for key in result["hidden"]], soql)
 
     def source(rule: Dict[str, Any]) -> str:
         if (rule.get("mappingType") or "").upper() == "CONTEXT":
@@ -1322,9 +1325,29 @@ def not_stored(detail: Dict[str, Any], plan: Dict[str, Any], soql, translate_pla
               if (asked[key].get("mappingType") or "").upper() == "CONTEXT" else "") + ")" for key in result["unbound"]]
         + [f"the second hop of {key[1]}.{key[2]} in {key[0]} (the plan asks for {source(asked[key])})"
            for key in result["half_bound"]]
+        + [f"the field {' and '.join(no_field[i])}, which {key[1]}.{key[2]} in {key[0]} is mapped to"
+           for i, key in enumerate(result["hidden"]) if no_field[i]]
         + [f"the MappedContextDefinition of {label}" for label in result["mapped_definition_gaps"]
            if not label.endswith(")")]
     )
+
+
+def _fields_the_org_lacks(rules: List[Dict[str, Any]], soql) -> List[List[str]]:
+    """For each rule, the fields it names that do not exist in the org.
+
+    Asks the Tooling API, which also lists the fields that the running user has no access to.
+    """
+    named = [[(str(r.get("sObject")), str(r.get("sObjectField")))]
+             + ([(str(r.get("childSObject")), str(r["childSObjectField"]))] if r.get("childSObjectField") else [])
+             for r in rules]
+    exist = set()
+    for s_object in sorted({s_object for fields in named for s_object, _ in fields}):
+        names = sorted({field for fields in named for owner, field in fields if owner == s_object})
+        exist |= {(s_object, str(r.get("QualifiedApiName")).casefold()) for r in soql(
+            f"SELECT QualifiedApiName FROM FieldDefinition WHERE EntityDefinition.QualifiedApiName = "
+            f"'{_client.soql_literal(s_object)}' AND QualifiedApiName IN ({_soql_in(names)})", tooling=True)}
+    return [[f"{s_object}.{field}" for s_object, field in fields if (s_object, field.casefold()) not in exist]
+            for fields in named]
 
 
 def not_stored_text(context_id: str, missing: List[str]) -> str:
