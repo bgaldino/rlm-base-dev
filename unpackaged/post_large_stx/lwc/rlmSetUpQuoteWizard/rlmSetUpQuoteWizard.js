@@ -3283,6 +3283,9 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
     this._hierarchyJson = this.csvImportData.hierarchyJson;
     this._productCountsJson = "{}";
     if (this.isCreate) {
+      this.largeDealRequiredByThreshold =
+        this.computeLargeDealRequiredSnapshot();
+      this.largeDeal = this.largeDealRequiredByThreshold;
       this.step = STEP_LARGE_DEAL;
       return;
     }
@@ -3591,6 +3594,11 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
         : null;
     if (!rail) return;
     const prev = this.modifyHierarchyRail;
+    if (rail !== prev) {
+      // Each rail works out whether Large Deal is required on its own path.
+      this.largeDealRequiredByThreshold = false;
+      this.largeDeal = false;
+    }
     if (prev === "manual" && rail !== "manual") {
       const { tree } = this._readHierarchyEditSnapshot();
       this._hierarchyJson = tree;
@@ -4731,26 +4739,33 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
     };
   }
 
+  /** The server limits the lines a manual run adds, not the quote's total. */
+  manualAddLimitRefusal(added, hasUngrouped, quoteId) {
+    const limit = hasUngrouped
+      ? MANUAL_UNGROUPED_PROJECTED_TOTAL_LIMIT
+      : MANUAL_GROUPED_PROJECTED_TOTAL_LIMIT;
+    if (added <= limit) return null;
+    return {
+      quoteId: quoteId || null,
+      success: false,
+      errorMessage: hasUngrouped
+        ? UNGROUPED_TOTAL_LIMIT_MESSAGE
+        : MANUAL_TOTAL_LIMIT_MESSAGE,
+    };
+  }
+
   async runAsyncPlan(plan) {
     if (plan?.mode === "MANUAL") {
-      // The server limits the lines this run adds, not the quote's total.
       const added = (plan.batches || []).reduce(
         (sum, batch) => sum + (Number(batch?.expectedLineDelta) || 0),
         0,
       );
-      const hasUngrouped = this.manualPlanHasUngroupedAdditions(plan);
-      const limit = hasUngrouped
-        ? MANUAL_UNGROUPED_PROJECTED_TOTAL_LIMIT
-        : MANUAL_GROUPED_PROJECTED_TOTAL_LIMIT;
-      if (added > limit) {
-        return {
-          quoteId: plan.quoteId || null,
-          success: false,
-          errorMessage: hasUngrouped
-            ? UNGROUPED_TOTAL_LIMIT_MESSAGE
-            : MANUAL_TOTAL_LIMIT_MESSAGE,
-        };
-      }
+      const refusal = this.manualAddLimitRefusal(
+        added,
+        this.manualPlanHasUngroupedAdditions(plan),
+        plan.quoteId,
+      );
+      if (refusal) return refusal;
     }
     const started = await this.startAsyncPlan(plan);
     if (!started.success) return started;
@@ -5738,6 +5753,19 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
             this.shouldUseLargeDealModifyBatches(payload) ||
             payload.largeDeal === true));
       let deleteStep = null;
+      const manualAddRefusal =
+        runsInBackground &&
+        !payload.isCreate &&
+        payload.largeDeal === true &&
+        !payload.csvImportLineItemsJson &&
+        !payload.repeatBuyAssignmentsJson
+          ? this.manualAddLimitRefusal(
+              this.getProjectedNewLineCount(payload) +
+                this.getProjectedExistingGroupLineCount(payload),
+              Number(payload.ungroupedProductCount) > 0,
+              payload.quoteId,
+            )
+          : null;
       if (
         runsInBackground &&
         !payload.isCreate &&
@@ -5756,27 +5784,10 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
           errorMessage: NEW_GROUP_BATCH_LIMIT_MESSAGE,
         };
         this.result = deleteStep;
-      } else if (
-        runsInBackground &&
-        !payload.isCreate &&
-        payload.largeDeal === true &&
-        !payload.csvImportLineItemsJson &&
-        !payload.repeatBuyAssignmentsJson &&
-        this.getProjectedNewLineCount(payload) +
-          this.getProjectedExistingGroupLineCount(payload) >
-          (Number(payload.ungroupedProductCount) > 0
-            ? MANUAL_UNGROUPED_PROJECTED_TOTAL_LIMIT
-            : MANUAL_GROUPED_PROJECTED_TOTAL_LIMIT)
-      ) {
-        // The run refuses this total too; refuse it before any group is removed.
-        deleteStep = {
-          quoteId: payload.quoteId,
-          success: false,
-          errorMessage:
-            Number(payload.ungroupedProductCount) > 0
-              ? UNGROUPED_TOTAL_LIMIT_MESSAGE
-              : MANUAL_TOTAL_LIMIT_MESSAGE,
-        };
+      } else if (manualAddRefusal) {
+        // The run would refuse this total; refuse it now, so no group marked
+        // for removal is removed first.
+        deleteStep = manualAddRefusal;
         this.result = deleteStep;
       } else if (
         runsInBackground &&
