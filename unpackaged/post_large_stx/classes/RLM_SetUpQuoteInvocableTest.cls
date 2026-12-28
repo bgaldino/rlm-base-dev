@@ -507,4 +507,242 @@ private class RLM_SetUpQuoteInvocableTest {
             'Validated TransactionType stamped on header');
     }
 
+    // -------------------------------------------------------------------------
+    // Expanded (portable) CSV import
+    // -------------------------------------------------------------------------
+
+    /** One active product with a OneTime entry and an Evergreen 1-Months entry in the standard price book. */
+    private static Product2 insertPortableProduct(String code) {
+        Product2 prod = new Product2(Name = 'Portable ' + code, ProductCode = code, IsActive = true);
+        insert prod;
+        // A selling model type and term can exist once, so later products reuse the first pair.
+        List<ProductSellingModel> models = [
+            SELECT Id FROM ProductSellingModel WHERE Name LIKE 'Portable %' ORDER BY SellingModelType DESC LIMIT 2
+        ];
+        if (models.isEmpty()) {
+            models = new List<ProductSellingModel>{
+                new ProductSellingModel(Name = 'Portable OneTime', SellingModelType = 'OneTime', Status = 'Active'),
+                new ProductSellingModel(Name = 'Portable Evergreen', SellingModelType = 'Evergreen', PricingTerm = 1, PricingTermUnit = 'Months', Status = 'Active')
+            };
+            insert models;
+        }
+        List<ProductSellingModelOption> options = new List<ProductSellingModelOption>();
+        List<PricebookEntry> entries = new List<PricebookEntry>();
+        for (ProductSellingModel model : models) {
+            options.add(new ProductSellingModelOption(Product2Id = prod.Id, ProductSellingModelId = model.Id, IsDefault = options.isEmpty()));
+            entries.add(new PricebookEntry(
+                Pricebook2Id = Test.getStandardPricebookId(), Product2Id = prod.Id,
+                ProductSellingModelId = model.Id, UnitPrice = 10, IsActive = true
+            ));
+        }
+        insert options;
+        insert entries;
+        return prod;
+    }
+
+    private static String portableRow(String code, String modelType, String term, String unit, String quantity) {
+        return JSON.serialize(new Map<String, Object>{
+            'portableVersion' => 2, 'productIdentifier' => code, 'sellingModelType' => modelType,
+            'pricingTerm' => term, 'pricingTermUnit' => unit, 'quantity' => quantity
+        });
+    }
+
+    private static String resolveError(String rowsJson) {
+        try {
+            RLM_SetUpQuoteInvocable.resolveCsvImportRows(rowsJson, Test.getStandardPricebookId(), null);
+        } catch (RLM_SetUpQuoteInvocable.RLM_SetUpQuoteException e) {
+            return e.getMessage();
+        }
+        return null;
+    }
+
+    @IsTest
+    static void testHasStrictPortableRows_DetectsMarker() {
+        System.assertEquals(true, RLM_SetUpQuoteInvocable.hasStrictPortableRows('[{"portableVersion":2}]'), 'marker');
+        System.assertEquals(true, RLM_SetUpQuoteInvocable.hasStrictPortableRows('  [ {"portableVersion" : "2"} ]  '), 'whitespace and string');
+        System.assertEquals(true, RLM_SetUpQuoteInvocable.hasStrictPortableRows('[{"portableVersion":2.0}]'), 'decimal form');
+        System.assertEquals(false, RLM_SetUpQuoteInvocable.hasStrictPortableRows('[{"portableVersion":1}]'), 'other version');
+        System.assertEquals(false, RLM_SetUpQuoteInvocable.hasStrictPortableRows('[{"productIdentifier":"A"}]'), 'legacy');
+        System.assertEquals(false, RLM_SetUpQuoteInvocable.hasStrictPortableRows('not json'), 'invalid');
+        System.assertEquals(false, RLM_SetUpQuoteInvocable.hasStrictPortableRows(null), 'blank');
+    }
+
+    @IsTest
+    static void testResolveCsvImportRows_StrictMatchesExactSellingModelAndKeepsDecimal() {
+        insertPortableProduct('PORT-1');
+        String rows = '[' + portableRow('PORT-1', 'OneTime', null, null, '1.5') + ','
+            + portableRow('Portable PORT-1', 'Evergreen', '1', 'Months', '2') + ']';
+        RLM_SetUpQuoteInvocable.CsvImportResolution res =
+            RLM_SetUpQuoteInvocable.resolveCsvImportRows(rows, Test.getStandardPricebookId(), null);
+        System.assertEquals(true, res.strictPortable, 'strict file');
+        System.assertEquals(2, res.pbeByRowIndex.size(), 'both rows resolved');
+        System.assertEquals('OneTime', String.valueOf(res.pbeByRowIndex.get(0).ProductSellingModel.SellingModelType), 'row 0 model');
+        System.assertEquals('Evergreen', String.valueOf(res.pbeByRowIndex.get(1).ProductSellingModel.SellingModelType), 'row 1 model');
+        System.assertEquals(1.5, RLM_SetUpQuoteInvocable.parseCsvQuantity('1.5'), 'the decimal quantity is kept');
+    }
+
+    @IsTest
+    static void testResolveCsvImportRows_StrictGroupsIssues() {
+        insertPortableProduct('PORT-2');
+        String rows = '[' + portableRow('NOPE-1', 'OneTime', null, null, '1') + ',' + portableRow('NOPE-2', 'OneTime', null, null, '1') + ']';
+        String message = resolveError(rows);
+        System.assert(message != null && message.contains('No active product matches the identifier (2 rows)'), message);
+        System.assert(resolveError('[' + portableRow('PORT-2', 'TermDefined', '12', 'Months', '1') + ']').contains('No active price book entry'), 'no entry for model');
+        System.assert(resolveError('[' + portableRow('PORT-2', 'Evergreen', '1.5', 'Months', '1') + ']').contains('positive whole number'), 'fractional term');
+        System.assert(resolveError('[' + portableRow('PORT-2', 'Evergreen', '1', null, '1') + ']').contains('together'), 'unpaired term');
+        System.assert(resolveError('[' + portableRow('PORT-2', 'Weekly', null, null, '1') + ']').contains('OneTime, Evergreen or TermDefined'), 'model type');
+        System.assertEquals(null, resolveError('[' + portableRow('PORT-2', 'onetime', null, null, '1') + ']'), 'model type ignores case');
+        System.assertEquals(null, resolveError('[' + portableRow('PORT-2', 'EVERGREEN', '1', 'months', '1') + ']'), 'term unit ignores case');
+        System.assert(resolveError('[' + portableRow('PORT-2', 'OneTime', null, null, '0') + ']').contains('greater than zero'), 'quantity');
+        System.assert(resolveError('[{"productIdentifier":"PORT-2","portableVersion":2,"sellingModelType":"OneTime"},{"productIdentifier":"PORT-2"}]').contains('expanded format'), 'mixed rows');
+    }
+
+    @IsTest
+    static void testResolveCsvImportRows_StrictRefusesAmbiguousProduct() {
+        insertPortableProduct('PORT-3');
+        insert new Product2(Name = 'Portable PORT-3 twin', ProductCode = 'PORT-3', IsActive = true);
+        System.assert(resolveError('[' + portableRow('PORT-3', 'OneTime', null, null, '1') + ']').contains('More than one active product'), 'ambiguous code');
+        insertPortableProduct('PORT-3B');
+        System.assertEquals(null, resolveError('[' + portableRow('portable port-3b', 'OneTime', null, null, '1') + ']'), 'a name matches without regard to case');
+    }
+
+    @IsTest
+    static void testResolveCsvImportRows_LegacyKeepsProductOnlyResolution() {
+        insertPortableProduct('PORT-4');
+        String rows = '[{"productIdentifier":"PORT-4","quantity":3},{"productIdentifier":"PORT-4, extra"},{"productIdentifier":"missing"}]';
+        RLM_SetUpQuoteInvocable.CsvImportResolution res =
+            RLM_SetUpQuoteInvocable.resolveCsvImportRows(rows, Test.getStandardPricebookId(), null);
+        System.assertEquals(false, res.strictPortable, 'legacy file');
+        System.assertEquals(true, res.pbeByRowIndex.containsKey(0), 'code resolves');
+        System.assertEquals(true, res.pbeByRowIndex.containsKey(1), 'comma prefix resolves');
+        System.assertEquals(false, res.pbeByRowIndex.containsKey(2), 'unknown stays unresolved');
+        System.assertEquals(0, RLM_SetUpQuoteInvocable.resolveCsvImportRows(null, null, null).items.size(), 'blank file');
+        System.assertEquals(0, RLM_SetUpQuoteInvocable.resolveCsvImportRows('oops', null, null).items.size(), 'invalid file');
+    }
+
+    @IsTest
+    static void testValidatePortableCsvImport_ReportsCountAndErrors() {
+        insertPortableProduct('PORT-5');
+        Quote q = insertTestQuote('Portable Validate Quote');
+        String ok = '[' + portableRow('PORT-5', 'OneTime', null, null, '2.5') + ']';
+        Map<String, Object> good = (Map<String, Object>) JSON.deserializeUntyped(
+            RLM_SetUpQuoteInvocable.validatePortableCsvImport(ok, q.Id, null, null));
+        System.assertEquals(true, good.get('success'), 'valid file on a quote');
+        System.assertEquals(1, good.get('lineItemCount'), 'one line');
+        Map<String, Object> noQuoteYet = (Map<String, Object>) JSON.deserializeUntyped(
+            RLM_SetUpQuoteInvocable.validatePortableCsvImport(ok, null, null, null));
+        System.assertEquals(true, noQuoteYet.get('success'), 'valid file with no quote yet');
+        Map<String, Object> bad = (Map<String, Object>) JSON.deserializeUntyped(
+            RLM_SetUpQuoteInvocable.validatePortableCsvImport('[{"productIdentifier":"PORT-5"}]', q.Id, null, null));
+        System.assertEquals(false, bad.get('success'), 'legacy file is refused');
+        Map<String, Object> badQuote = (Map<String, Object>) JSON.deserializeUntyped(
+            RLM_SetUpQuoteInvocable.validatePortableCsvImport(ok, 'bad-id', null, null));
+        System.assertEquals(false, badQuote.get('success'), 'malformed quote id is refused');
+        Map<String, Object> missingFavorite = (Map<String, Object>) JSON.deserializeUntyped(
+            RLM_SetUpQuoteInvocable.validatePortableCsvImport(ok, null, null, 'No_Such_Favorite'));
+        System.assertEquals(false, missingFavorite.get('success'), 'an unknown Favorite is refused with its message');
+    }
+
+    @IsTest
+    static void testGetRequestedPricebookId_StandardUnlessExpandedCsvOnExistingQuote() {
+        Quote q = insertTestQuote('Pricebook Quote');
+        RLM_SetUpQuoteInvocable.Input create = makeCreateInput('New', '{"parents":[]}');
+        System.assertEquals(Test.getStandardPricebookId(), RLM_SetUpQuoteInvocable.getRequestedPricebookId(create), 'create');
+        RLM_SetUpQuoteInvocable.Input modify = makeModifyInput(q.Id, '{"parents":[]}');
+        modify.csvImportLineItemsJson = '[{"portableVersion":2}]';
+        System.assertEquals(Test.getStandardPricebookId(), RLM_SetUpQuoteInvocable.getRequestedPricebookId(modify), 'quote on standard');
+        Pricebook2 own = new Pricebook2(Name = 'Own book', IsActive = true);
+        insert own;
+        update new Quote(Id = q.Id, Pricebook2Id = own.Id);
+        System.assertEquals(own.Id, RLM_SetUpQuoteInvocable.getRequestedPricebookId(modify), 'quote keeps its own book');
+        modify.favoriteDeveloperName = 'Not_Resolved_On_Modify';
+        System.assertEquals(own.Id, RLM_SetUpQuoteInvocable.getRequestedPricebookId(modify), 'a Favorite does not override an existing quote');
+        modify.favoriteDeveloperName = null;
+        modify.csvImportLineItemsJson = '[{"productIdentifier":"A"}]';
+        System.assertEquals(Test.getStandardPricebookId(), RLM_SetUpQuoteInvocable.getRequestedPricebookId(modify), 'legacy file uses standard');
+        modify.csvImportLineItemsJson = '[{"portableVersion":2}]';
+        modify.quoteId = '001000000000000AAA';
+        try {
+            RLM_SetUpQuoteInvocable.getRequestedPricebookId(modify);
+            System.assert(false, 'an unreadable quote is refused');
+        } catch (RLM_SetUpQuoteInvocable.RLM_SetUpQuoteException e) {
+            System.assert(e.getMessage().contains('unavailable'), e.getMessage());
+        }
+    }
+
+    @IsTest
+    static void testRequestedCurrency_ByOrgType() {
+        Quote q = insertTestQuote('Currency Quote');
+        RLM_SetUpQuoteInvocable.Input modify = makeModifyInput(q.Id, '{"parents":[]}');
+        RLM_SetUpQuoteInvocable.Input create = makeCreateInput('New', '{"parents":[]}');
+        if (!UserInfo.isMultiCurrencyOrganization()) {
+            System.assertEquals(null, RLM_SetUpQuoteInvocable.requestedCurrency(modify), 'single-currency org has no filter');
+            System.assertEquals(null, RLM_SetUpQuoteInvocable.requestedCurrency(create), 'single-currency create');
+            return;
+        }
+        System.assertEquals(
+            String.valueOf(Database.query('SELECT CurrencyIsoCode FROM Quote WHERE Id = \'' + q.Id + '\'')[0].get('CurrencyIsoCode')), RLM_SetUpQuoteInvocable.requestedCurrency(modify), 'quote currency');
+        System.assertEquals(UserInfo.getDefaultCurrency(), RLM_SetUpQuoteInvocable.requestedCurrency(create), 'user currency without an account');
+        create.quoteAccountId = q.OpportunityId == null ? null : [SELECT AccountId FROM Opportunity WHERE Id = :q.OpportunityId].AccountId;
+        System.assertNotEquals(null, RLM_SetUpQuoteInvocable.requestedCurrency(create), 'account currency');
+        create.quoteAccountId = 'bad-id';
+        System.assertEquals(UserInfo.getDefaultCurrency(), RLM_SetUpQuoteInvocable.requestedCurrency(create), 'malformed account falls back');
+    }
+
+    @IsTest
+    static void testBuildCreateQuoteHeaderFields_ExpandedCsvStampsCurrencyInMultiCurrencyOrg() {
+        RLM_SetUpQuoteInvocable.Input inp = makeCreateInput('Header Currency', '{"parents":[]}');
+        inp.csvImportLineItemsJson = '[{"portableVersion":2}]';
+        Map<String, Object> hdr =
+            RLM_SetUpQuoteInvocable.buildCreateQuoteHeaderFields(inp, Test.getStandardPricebookId());
+        System.assertEquals(UserInfo.isMultiCurrencyOrganization(), hdr.containsKey('CurrencyIsoCode'),
+            'currency is stamped only where the org has more than one');
+        inp.csvImportLineItemsJson = null;
+        System.assertEquals(false, RLM_SetUpQuoteInvocable.buildCreateQuoteHeaderFields(inp, Test.getStandardPricebookId()).containsKey('CurrencyIsoCode'),
+            'no currency for a plain create');
+    }
+
+    @IsTest
+    static void testInputFromMap_ReadsFavoriteDeveloperName() {
+        RLM_SetUpQuoteInvocable.Input inp = RLM_SetUpQuoteInvocable.inputFromMap(
+            new Map<String, Object>{ 'favoriteDeveloperName' => 'Gold' });
+        System.assertEquals('Gold', inp.favoriteDeveloperName, 'favorite carried');
+    }
+
+    @IsTest
+    static void testExecute_ExpandedCsvThatDoesNotResolveLeavesGroupsAlone() {
+        insertPortableProduct('PORT-6');
+        Quote q = insertTestQuote('Preflight Quote');
+        QuoteLineGroup grp = new QuoteLineGroup(Name = 'Keep me', QuoteId = q.Id, SortOrder = 1);
+        insert grp;
+        RLM_SetUpQuoteInvocable.Input inp = makeModifyInput(q.Id, '{"parents":[]}');
+        inp.groupsToDeleteJson = JSON.serialize(new List<Id>{ grp.Id });
+        inp.csvImportLineItemsJson = '[' + portableRow('NOPE', 'OneTime', null, null, '1') + ']';
+        Test.startTest();
+        List<RLM_SetUpQuoteInvocable.Output> out = RLM_SetUpQuoteInvocable.execute(new List<RLM_SetUpQuoteInvocable.Input>{ inp });
+        Test.stopTest();
+        System.assertEquals(false, out[0].success, 'unresolved rows fail the run');
+        System.assert(out[0].errorMessage.contains('No active product matches'), out[0].errorMessage);
+        System.assertEquals(1, [SELECT COUNT() FROM QuoteLineGroup WHERE Id = :grp.Id], 'the group to delete is still there');
+    }
+
+    @IsTest
+    static void testExecute_ExpandedCsvNamingGroupsOnEmptyHierarchyRollsBackGroupEdits() {
+        insertPortableProduct('PORT-7');
+        Quote q = insertTestQuote('Group Quote');
+        QuoteLineGroup grp = new QuoteLineGroup(Name = 'Keep me', QuoteId = q.Id, SortOrder = 1);
+        insert grp;
+        RLM_SetUpQuoteInvocable.Input inp = makeModifyInput(q.Id, '{"parents":[]}');
+        inp.groupsToDeleteJson = JSON.serialize(new List<Id>{ grp.Id });
+        inp.csvImportLineItemsJson = '[' + JSON.serialize(new Map<String, Object>{
+            'portableVersion' => 2, 'path' => '0', 'productIdentifier' => 'PORT-7', 'sellingModelType' => 'OneTime', 'quantity' => '1'
+        }) + ']';
+        Test.startTest();
+        List<RLM_SetUpQuoteInvocable.Output> out = RLM_SetUpQuoteInvocable.execute(new List<RLM_SetUpQuoteInvocable.Input>{ inp });
+        Test.stopTest();
+        System.assertEquals(false, out[0].success, 'the run is refused');
+        System.assert(out[0].errorMessage.contains('name groups'), out[0].errorMessage);
+        System.assertEquals(1, [SELECT COUNT() FROM QuoteLineGroup WHERE Id = :grp.Id], 'the rollback restored the group');
+    }
+
 }

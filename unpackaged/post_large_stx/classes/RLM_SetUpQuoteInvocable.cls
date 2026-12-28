@@ -37,7 +37,10 @@ public with sharing class RLM_SetUpQuoteInvocable {
         public Integer ungroupedProductCount;
         @InvocableVariable(label='Product set mode for count-based setup quote paths')
         public String productSetMode;
-        /** CSV import: JSON array of { "path": "0-0", "productIdentifier": "QB-NETSECURE-10G", "quantity": 2 }. When set, used instead of productCountsJson (resolve by ProductCode then Name; PBE order OneTime→Evergreen→TermDefined; skip row if not found). */
+        /** A certified Favorite whose price book and currency a new quote takes. */
+        @InvocableVariable(label='Favorite Developer Name for certified quote context')
+        public String favoriteDeveloperName;
+        /** CSV import: JSON array of { "path": "0-0", "productIdentifier": "QB-NETSECURE-10G", "quantity": 2 }. When set, used instead of productCountsJson (resolve by ProductCode then Name; PBE order OneTime→Evergreen→TermDefined; skip row if not found). Rows that carry "portableVersion": 2 and the selling model columns are resolved exactly and refused when they do not match (see the bundle README). */
         @InvocableVariable(label='CSV import line items JSON (array of path, productIdentifier, quantity)')
         public String csvImportLineItemsJson;
         /** When modifying: JSON array of QuoteLineGroup Ids to delete (group + descendants + line items). */
@@ -679,6 +682,7 @@ public with sharing class RLM_SetUpQuoteInvocable {
         return inputMap;
     }
 
+    @TestVisible
     private static Input inputFromMap(Map<String, Object> m) {
         Input in0 = new Input();
         in0.isCreate = m.get('isCreate') == true;
@@ -689,6 +693,7 @@ public with sharing class RLM_SetUpQuoteInvocable {
         in0.productCountsJson = (String) m.get('productCountsJson');
         in0.ungroupedProductCount = RLM_SetUpQuoteProductSets.parseNonNegativeInteger(m.get('ungroupedProductCount'));
         in0.productSetMode = (String) m.get('productSetMode');
+        in0.favoriteDeveloperName = (String) m.get('favoriteDeveloperName');
         in0.csvImportLineItemsJson = (String) m.get('csvImportLineItemsJson');
         in0.groupsToDeleteJson = (String) m.get('groupsToDeleteJson');
         in0.groupRenamesJson = (String) m.get('groupRenamesJson');
@@ -747,6 +752,104 @@ public with sharing class RLM_SetUpQuoteInvocable {
         }
     }
 
+    /**
+     * The price book a request prices against. A new quote for a Favorite takes the Favorite's
+     * certified price book; an expanded (portable) CSV added to an existing quote takes that
+     * quote's own price book, falling back to the standard one when it has none. Every other
+     * request uses the standard price book, as before.
+     */
+    @TestVisible
+    private static Id getRequestedPricebookId(Input in0) {
+        if (in0 != null && in0.isCreate == true && String.isNotBlank(in0.favoriteDeveloperName)) {
+            return RLM_FavoriteService.certifiedPriceBookId(in0.favoriteDeveloperName);
+        }
+        if (in0 != null && in0.isCreate != true && String.isNotBlank(in0.quoteId)
+            && hasStrictPortableRows(in0.csvImportLineItemsJson)) {
+            return getQuotePricebookId(in0.quoteId);
+        }
+        return getStandardPricebookId();
+    }
+
+    private static Id getQuotePricebookId(String quoteId) {
+        Id parsedQuoteId;
+        try {
+            parsedQuoteId = Id.valueOf(quoteId);
+        } catch (Exception e) {
+            throw new RLM_SetUpQuoteException('A valid Quote Id is required for the expanded CSV check.');
+        }
+        List<Quote> rows = [SELECT Pricebook2Id FROM Quote WHERE Id = :parsedQuoteId WITH USER_MODE LIMIT 1];
+        if (rows.isEmpty()) {
+            throw new RLM_SetUpQuoteException('The Quote is unavailable or you do not have access to it.');
+        }
+        return rows[0].Pricebook2Id == null ? getStandardPricebookId() : rows[0].Pricebook2Id;
+    }
+
+    /** True when any row carries the expanded CSV marker (portableVersion 2). */
+    @TestVisible
+    private static Boolean hasStrictPortableRows(String rowsJson) {
+        if (String.isBlank(rowsJson)) return false;
+        if (rowsJson.equals(strictCheckedJson)) return strictCheckedResult;
+        strictCheckedJson = rowsJson;
+        strictCheckedResult = false;
+        try {
+            for (Object rowObj : (List<Object>) JSON.deserializeUntyped(rowsJson)) {
+                Map<String, Object> row = (Map<String, Object>) rowObj;
+                if (row != null && isPortableVersion2(row.get('portableVersion'))) {
+                    strictCheckedResult = true;
+                    return true;
+                }
+            }
+        } catch (Exception e) {
+            return false;
+        }
+        return false;
+    }
+
+    // The last payload checked: one run asks about the same payload several times, and a 15,000-row
+    // file is slow to parse.
+    private static String strictCheckedJson;
+    private static Boolean strictCheckedResult = false;
+
+    /**
+     * The currency an expanded CSV's price book entries must be in, or null when the org has one
+     * currency. An existing quote keeps its own; a new quote takes the Favorite's certified
+     * currency, else its Account's, else the user's.
+     */
+    @TestVisible
+    private static String requestedCurrency(Input in0) {
+        if (!UserInfo.isMultiCurrencyOrganization() || in0 == null) return null;
+        if (in0.isCreate != true && String.isNotBlank(in0.quoteId)) {
+            return currencyOf('Quote', in0.quoteId);
+        }
+        if (String.isNotBlank(in0.favoriteDeveloperName)) { // a new quote only: an existing one returned above
+            String certified = RLM_FavoriteService.certifiedCurrencyCode(in0.favoriteDeveloperName);
+            if (String.isNotBlank(certified)) return certified;
+        }
+        String accountId = String.isNotBlank(in0.quoteAccountId) ? in0.quoteAccountId : in0.repeatBuyAccountId;
+        return String.isNotBlank(accountId) ? currencyOf('Account', accountId) : UserInfo.getDefaultCurrency();
+    }
+
+    /** Currency of one Quote or Account; the user's own when the record is unreadable or the Id malformed. */
+    private static String currencyOf(String objectName, String recordId) {
+        try {
+            Id parsedId = Id.valueOf(recordId);
+            List<SObject> rows = Database.queryWithBinds(
+                'SELECT CurrencyIsoCode FROM ' + objectName + ' WHERE Id = :recordId LIMIT 1',
+                new Map<String, Object>{ 'recordId' => parsedId },
+                AccessLevel.USER_MODE
+            );
+            if (!rows.isEmpty() && rows[0].get('CurrencyIsoCode') != null) {
+                return String.valueOf(rows[0].get('CurrencyIsoCode'));
+            }
+        } catch (Exception e) {
+            // fall through to the user's currency
+        }
+        if (objectName == 'Quote') {
+            throw new RLM_SetUpQuoteException('The quote\'s currency could not be read.');
+        }
+        return UserInfo.getDefaultCurrency();
+    }
+
     /** Demo product rotation (RLM_DemoProductCodes order), resolved for the given price book. */
     private static List<PricebookEntry> loadDemoRotationPricebookEntries(Id pricebook2Id) {
         List<String> order = RLM_DemoProductCodes.orderedDemoProductIdentifiers();
@@ -781,6 +884,11 @@ public with sharing class RLM_SetUpQuoteInvocable {
             'Name' => in0.newQuoteName,
             'Pricebook2Id' => pricebook2Id
         };
+        if (quoteHasField('CurrencyIsoCode')
+            && (String.isNotBlank(in0.favoriteDeveloperName) || hasStrictPortableRows(in0.csvImportLineItemsJson))) {
+            String currencyCode = requestedCurrency(in0);
+            if (String.isNotBlank(currencyCode)) out.put('CurrencyIsoCode', currencyCode);
+        }
         String accountId = String.isNotBlank(in0.quoteAccountId) ? in0.quoteAccountId : in0.repeatBuyAccountId;
         Id acctId = null;
         if (String.isNotBlank(accountId)) {
@@ -962,6 +1070,20 @@ public with sharing class RLM_SetUpQuoteInvocable {
         Boolean isCreate = (in0.isCreate == true);
         Boolean largeDeal = (in0.largeDeal == true);
         String productSetMode = RLM_SetUpQuoteProductSets.normalizeProductSetMode(in0.productSetMode);
+        // Resolve every CSV row before the first delete or rename, so a file the quote cannot take
+        // changes nothing.
+        CsvImportResolution csvResolution = String.isBlank(in0.csvImportLineItemsJson)
+            ? null
+            : resolveCsvImportRows(
+                in0.csvImportLineItemsJson,
+                getRequestedPricebookId(in0),
+                hasStrictPortableRows(in0.csvImportLineItemsJson) ? requestedCurrency(in0) : null
+            );
+        // A strict file can still name a group the hierarchy lacks; that is known only after the group
+        // edits below, so they are rolled back when the file is then refused.
+        Boolean hasGroupEdits = String.isNotBlank(in0.groupsToDeleteJson) || String.isNotBlank(in0.groupRenamesJson)
+            || String.isNotBlank(in0.newSubgroupsJson) || String.isNotBlank(in0.existingGroupCountsJson);
+        Savepoint strictSavepoint = (!isCreate && hasGroupEdits && csvResolution != null && csvResolution.strictPortable) ? Database.setSavepoint() : null;
         if (!isCreate && String.isNotBlank(in0.groupsToDeleteJson)) deleteQuoteLineGroups(in0.quoteId, in0.groupsToDeleteJson);
         if (!isCreate) applyGroupRenames(in0.quoteId, in0.groupRenamesJson);
         Map<String, Id> tempIdToNewGroupId = new Map<String, Id>();
@@ -989,7 +1111,7 @@ public with sharing class RLM_SetUpQuoteInvocable {
         if (emptyHierarchyShell && (String.isBlank(in0.csvImportLineItemsJson) || !isCreate)) {
             if (isCreate) {
                 if (String.isBlank(in0.newQuoteName)) throw new RLM_SetUpQuoteException('New quote name required when creating.');
-                Id pricebook2Id = getStandardPricebookId();
+                Id pricebook2Id = getRequestedPricebookId(in0);
                 RevSalesTrxn.RecordResource headerRecord = new RevSalesTrxn.RecordResource(Quote.getSObjectType(), 'POST');
                 headerRecord.fieldValues = buildCreateQuoteHeaderFields(in0, pricebook2Id);
                 List<RevSalesTrxn.RecordWithReferenceRequest> listOfRecords = new List<RevSalesTrxn.RecordWithReferenceRequest>{
@@ -1006,7 +1128,11 @@ public with sharing class RLM_SetUpQuoteInvocable {
                 return quoteId;
             } else {
                 if (String.isNotBlank(in0.csvImportLineItemsJson)) {
-                    return runHierarchyEmptyCsvModifyQuote(in0, csvLinesAddedOut);
+                    if (csvResolution.strictPortable && csvRowsNameAGroup(csvResolution)) {
+                        if (strictSavepoint != null) Database.rollback(strictSavepoint);
+                        throw new RLM_SetUpQuoteException('The CSV cannot be imported: its rows name groups, but the hierarchy has none.');
+                    }
+                    return runHierarchyEmptyCsvModifyQuote(in0, csvLinesAddedOut, csvResolution);
                 }
                 if (largeDeal && String.isNotBlank(in0.quoteId)) update as user new Quote(Id = in0.quoteId, IsLargeDeal = true);
                 return in0.quoteId;
@@ -1041,7 +1167,7 @@ public with sharing class RLM_SetUpQuoteInvocable {
                 }
             }
         }
-        Id pricebook2Id = getStandardPricebookId();
+        Id pricebook2Id = getRequestedPricebookId(in0);
         List<RevSalesTrxn.RecordWithReferenceRequest> listOfRecords = new List<RevSalesTrxn.RecordWithReferenceRequest>();
         RevSalesTrxn.RecordResource headerRecord;
         if (isCreate) {
@@ -1100,8 +1226,15 @@ public with sharing class RLM_SetUpQuoteInvocable {
         Integer linesAdded = 0;
         if (useCsvImport) {
             linesAdded = !isCreate
-                ? addLineItemsFromCsvImportToResolvedGroups(in0.csvImportLineItemsJson, pathToGroupRef, listOfRecords, pricebook2Id, lineIndexHolder, quoteIdRef)
-                : addLineItemsFromCsvImport(in0.csvImportLineItemsJson, pathToGroupRef, listOfRecords, pricebook2Id, lineIndexHolder, quoteIdRef);
+                ? addLineItemsFromCsvImportToResolvedGroups(csvResolution, pathToGroupRef, listOfRecords, lineIndexHolder, quoteIdRef)
+                : addLineItemsFromCsvImport(csvResolution, pathToGroupRef, listOfRecords, lineIndexHolder, quoteIdRef);
+            if (csvResolution.strictPortable && linesAdded != csvResolution.pbeByRowIndex.size()) {
+                if (strictSavepoint != null) Database.rollback(strictSavepoint);
+                throw new RLM_SetUpQuoteException(
+                    'The CSV cannot be imported: ' + (csvResolution.pbeByRowIndex.size() - linesAdded)
+                        + ' row(s) name a group that is not in the hierarchy.'
+                );
+            }
             csvLinesAddedOut.clear();
             csvLinesAddedOut.add(linesAdded != null ? linesAdded : 0);
         }
@@ -1144,20 +1277,19 @@ public with sharing class RLM_SetUpQuoteInvocable {
      * Modify existing quote with CSV line items only: no QuoteLineGroup records (flat QuoteLineItems).
      * Use hierarchyJson = {"parents":[]} plus csvImportLineItemsJson (path keys ignored for grouping).
      */
-    private static String runHierarchyEmptyCsvModifyQuote(Input in0, List<Integer> csvLinesAddedOut) {
+    private static String runHierarchyEmptyCsvModifyQuote(Input in0, List<Integer> csvLinesAddedOut, CsvImportResolution csvResolution) {
         if (csvLinesAddedOut == null) csvLinesAddedOut = new List<Integer>();
         if (String.isBlank(in0.quoteId)) {
             throw new RLM_SetUpQuoteException('Quote Id required when modifying.');
         }
         Boolean largeDeal = (in0.largeDeal == true);
-        Id pricebook2Id = getStandardPricebookId();
         List<RevSalesTrxn.RecordWithReferenceRequest> listOfRecords = new List<RevSalesTrxn.RecordWithReferenceRequest>();
         RevSalesTrxn.RecordResource headerRecord = new RevSalesTrxn.RecordResource(Quote.getSObjectType(), 'PATCH', in0.quoteId);
         headerRecord.fieldValues = new Map<String, Object>();
         listOfRecords.add(new RevSalesTrxn.RecordWithReferenceRequest('refHeader', headerRecord));
         String quoteIdRef = String.valueOf(in0.quoteId);
         List<Integer> lineIndexHolder = new List<Integer>{ 0 };
-        Integer linesAdded = addLineItemsFromCsvImportUngrouped(in0.csvImportLineItemsJson, listOfRecords, pricebook2Id, lineIndexHolder, quoteIdRef);
+        Integer linesAdded = addLineItemsFromCsvImportUngrouped(csvResolution, listOfRecords, lineIndexHolder, quoteIdRef);
         csvLinesAddedOut.clear();
         csvLinesAddedOut.add(linesAdded != null ? linesAdded : 0);
         if (linesAdded == null || linesAdded == 0) {
@@ -1473,25 +1605,290 @@ public with sharing class RLM_SetUpQuoteInvocable {
         return endDateIsoCache;
     }
 
-    private static Integer addLineItemsFromCsvImport(String csvImportLineItemsJson, Map<String, String> pathToGroupRef, List<RevSalesTrxn.RecordWithReferenceRequest> listOfRecords, Id pricebook2Id, List<Integer> lineIndexHolder, String quoteIdRef) {
-        List<Object> items;
+    /** The rows of a CSV import and the price book entry each one resolved to (by row index). */
+    @TestVisible
+    private class CsvImportResolution {
+        public List<Object> items = new List<Object>();
+        public Map<Integer, PricebookEntry> pbeByRowIndex = new Map<Integer, PricebookEntry>();
+        public Boolean strictPortable = false;
+    }
+
+    private static final Set<String> PORTABLE_SELLING_MODEL_TYPES = new Set<String>{ 'OneTime', 'Evergreen', 'TermDefined' };
+    private static final Integer PORTABLE_ISSUE_LIMIT = 20;
+
+    /**
+     * Resolve every CSV row to a price book entry once, before anything is written. A file whose
+     * rows carry portableVersion 2 (the expanded export) is checked strictly: each row must name
+     * one active product and match exactly one active entry by selling model type, term and unit
+     * (and by currency in a multi-currency org). Any other file keeps the original product-only
+     * resolution.
+     */
+    @TestVisible
+    private static CsvImportResolution resolveCsvImportRows(String csvImportLineItemsJson, Id pricebook2Id, String currencyCode) {
+        CsvImportResolution out = new CsvImportResolution();
+        if (String.isBlank(csvImportLineItemsJson)) return out;
         try {
-            items = (List<Object>) JSON.deserializeUntyped(csvImportLineItemsJson);
+            out.items = (List<Object>) JSON.deserializeUntyped(csvImportLineItemsJson);
         } catch (Exception e) {
-            return 0;
+            out.items = new List<Object>();
         }
-        if (items == null || items.isEmpty()) return 0;
+        if (out.items == null || out.items.isEmpty()) {
+            out.items = new List<Object>();
+            return out;
+        }
+        out.strictPortable = hasStrictPortableRows(csvImportLineItemsJson);
+        if (out.strictPortable) {
+            resolveStrictPortableRows(out, pricebook2Id, currencyCode);
+        } else {
+            resolveLegacyCsvRows(out, pricebook2Id);
+        }
+        return out;
+    }
+
+    private static void resolveLegacyCsvRows(CsvImportResolution out, Id pricebook2Id) {
         List<String> allIdentifiers = new List<String>();
-        for (Object itemObj : items) {
+        for (Object itemObj : out.items) {
             Map<String, Object> item = (Map<String, Object>) itemObj;
             String productIdentifier = item != null && item.containsKey('productIdentifier') ? String.valueOf(item.get('productIdentifier')) : null;
             if (String.isNotBlank(productIdentifier)) allIdentifiers.add(productIdentifier.trim());
         }
         Map<String, PricebookEntry> pbeMap = RLM_ProductCatalogPbeService.resolveProductsToPBEMap(allIdentifiers, pricebook2Id);
+        for (Integer rowIndex = 0; rowIndex < out.items.size(); rowIndex++) {
+            Map<String, Object> item = (Map<String, Object>) out.items[rowIndex];
+            String productIdentifier = item != null && item.containsKey('productIdentifier') ? String.valueOf(item.get('productIdentifier')) : null;
+            if (String.isBlank(productIdentifier)) continue;
+            String trimmed = productIdentifier.trim();
+            PricebookEntry pbe = pbeMap.get(trimmed);
+            if (pbe == null && trimmed.contains(',')) {
+                String prefix = trimmed.substring(0, trimmed.lastIndexOf(',')).trim();
+                if (String.isNotBlank(prefix)) pbe = pbeMap.get(prefix);
+            }
+            if (pbe != null) out.pbeByRowIndex.put(rowIndex, pbe);
+        }
+    }
+
+    private static void resolveStrictPortableRows(CsvImportResolution out, Id pricebook2Id, String currencyCode) {
+        Map<String, Integer> issues = new Map<String, Integer>();
+        List<String> issueOrder = new List<String>();
+        Set<String> identifiers = new Set<String>();
+        for (Integer rowIndex = 0; rowIndex < out.items.size(); rowIndex++) {
+            Map<String, Object> item = (Map<String, Object>) out.items[rowIndex];
+            String identifier = csvString(item, 'productIdentifier');
+            if (item == null || !isPortableVersion2(item.get('portableVersion'))) {
+                addPortableIssue(issues, issueOrder, 'Row is not in the expanded format (portableVersion 2)');
+                continue;
+            } else if (identifier == null) {
+                addPortableIssue(issues, issueOrder, 'Row has no product identifier');
+            } else {
+                identifiers.add(identifier);
+            }
+            String modelType = canonicalModelType(csvString(item, 'sellingModelType'));
+            if (modelType == null) {
+                addPortableIssue(issues, issueOrder, 'Selling model type must be OneTime, Evergreen or TermDefined');
+            }
+            String term = csvString(item, 'pricingTerm');
+            String unit = csvString(item, 'pricingTermUnit');
+            if ((term == null) != (unit == null)) {
+                addPortableIssue(issues, issueOrder, 'Pricing term and unit must be given together');
+            } else if (term != null && !isPositiveWholeNumber(csvDecimal(term))) {
+                addPortableIssue(issues, issueOrder, 'Pricing term must be a positive whole number');
+            }
+            String qty = csvString(item, 'quantity');
+            Decimal qtyValue = csvDecimal(qty);
+            if (qty != null && (qtyValue == null || qtyValue <= 0)) {
+                addPortableIssue(issues, issueOrder, 'Quantity must be a number greater than zero');
+            }
+        }
+        if (!issueOrder.isEmpty()) throwPortableIssues(issues, issueOrder);
+
+        // The query matches without regard to case, so the lookups below do too.
+        Map<String, Set<Id>> byCode = new Map<String, Set<Id>>();
+        Map<String, Set<Id>> byName = new Map<String, Set<Id>>();
+        if (!identifiers.isEmpty()) {
+            for (Product2 prod : [
+                SELECT Id, ProductCode, Name FROM Product2
+                WHERE (ProductCode IN :identifiers OR Name IN :identifiers) AND IsActive = true
+                WITH USER_MODE
+            ]) {
+                addProductCandidate(byCode, prod.ProductCode, prod.Id);
+                addProductCandidate(byName, prod.Name, prod.Id);
+            }
+        }
+        Map<Integer, Id> productByRow = new Map<Integer, Id>();
+        Set<Id> productIds = new Set<Id>();
+        for (Integer rowIndex = 0; rowIndex < out.items.size(); rowIndex++) {
+            String identifier = csvString((Map<String, Object>) out.items[rowIndex], 'productIdentifier');
+            String lowered = identifier.toLowerCase();
+            Set<Id> hits = byCode.containsKey(lowered) ? byCode.get(lowered) : byName.get(lowered);
+            if (hits == null || hits.isEmpty()) {
+                addPortableIssue(issues, issueOrder, 'No active product matches the identifier');
+            } else if (hits.size() > 1) {
+                addPortableIssue(issues, issueOrder, 'More than one active product matches the identifier');
+            } else {
+                Id productId = new List<Id>(hits)[0];
+                productByRow.put(rowIndex, productId);
+                productIds.add(productId);
+            }
+        }
+        if (!issueOrder.isEmpty()) throwPortableIssues(issues, issueOrder);
+
+        String pbeSoql = 'SELECT Id, Product2Id, UnitPrice, ProductSellingModel.SellingModelType, ' +
+            'ProductSellingModel.PricingTerm, ProductSellingModel.PricingTermUnit FROM PricebookEntry ' +
+            'WHERE Product2Id IN :productIds AND Pricebook2Id = :pricebook2Id AND IsActive = true' +
+            (String.isNotBlank(currencyCode) ? ' AND CurrencyIsoCode = :currencyCode' : '');
+        List<PricebookEntry> entries = Database.queryWithBinds(
+            pbeSoql,
+            new Map<String, Object>{ 'productIds' => productIds, 'pricebook2Id' => pricebook2Id, 'currencyCode' => currencyCode },
+            AccessLevel.USER_MODE
+        );
+        // One lookup per row: product, selling model type, term and unit together.
+        Map<String, List<PricebookEntry>> entriesByKey = new Map<String, List<PricebookEntry>>();
+        for (PricebookEntry pbe : entries) {
+            if (pbe.ProductSellingModel == null) continue;
+            String key = portableEntryKey(
+                pbe.Product2Id,
+                String.valueOf(pbe.ProductSellingModel.SellingModelType),
+                pbe.ProductSellingModel.PricingTerm,
+                pbe.ProductSellingModel.PricingTermUnit == null ? null : String.valueOf(pbe.ProductSellingModel.PricingTermUnit)
+            );
+            if (!entriesByKey.containsKey(key)) entriesByKey.put(key, new List<PricebookEntry>());
+            entriesByKey.get(key).add(pbe);
+        }
+        for (Integer rowIndex = 0; rowIndex < out.items.size(); rowIndex++) {
+            Map<String, Object> item = (Map<String, Object>) out.items[rowIndex];
+            String modelType = canonicalModelType(csvString(item, 'sellingModelType'));
+            Decimal term = csvDecimal(csvString(item, 'pricingTerm'));
+            String unit = csvString(item, 'pricingTermUnit');
+            List<PricebookEntry> matches = entriesByKey.get(portableEntryKey(productByRow.get(rowIndex), modelType, term, unit));
+            if (matches != null && matches.size() == 1) {
+                out.pbeByRowIndex.put(rowIndex, matches[0]);
+            } else {
+                addPortableIssue(
+                    issues, issueOrder,
+                    (matches == null ? 'No' : 'More than one') + ' active price book entry matches the selling model ' + portableTermLabel(modelType, term, unit)
+                        + (String.isNotBlank(currencyCode) ? ' in ' + currencyCode : '')
+                );
+            }
+        }
+        if (!issueOrder.isEmpty()) throwPortableIssues(issues, issueOrder);
+    }
+
+    private static Boolean isPositiveWholeNumber(Decimal value) {
+        return value != null && value > 0 && value == value.setScale(0);
+    }
+
+    /** True for a portableVersion of 2, written as 2, 2.0 or "2". */
+    private static Boolean isPortableVersion2(Object version) {
+        if (version == null) return false;
+        try {
+            return Decimal.valueOf(String.valueOf(version).trim()) == 2;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    /** The canonical selling model type for a value written in any case, or null when it is not one. */
+    private static String canonicalModelType(String value) {
+        if (value == null) return null;
+        for (String known : PORTABLE_SELLING_MODEL_TYPES) {
+            if (known.equalsIgnoreCase(value)) return known;
+        }
+        return null;
+    }
+
+    private static Boolean csvRowsNameAGroup(CsvImportResolution resolution) {
+        for (Object rowObj : resolution.items) {
+            if (csvString((Map<String, Object>) rowObj, 'path') != null) return true;
+        }
+        return false;
+    }
+
+    private static String portableEntryKey(Id productId, String modelType, Decimal term, String unit) {
+        return productId + '|' + (modelType == null ? '' : modelType.toLowerCase()) + '|' + (term == null ? '' : term.stripTrailingZeros().toPlainString()) + '|' + (unit == null ? '' : unit.toLowerCase());
+    }
+
+    private static String csvString(Map<String, Object> item, String key) {
+        if (item == null || !item.containsKey(key) || item.get(key) == null) return null;
+        String value = String.valueOf(item.get(key)).trim();
+        return String.isBlank(value) ? null : value;
+    }
+
+    private static Decimal csvDecimal(String value) {
+        if (value == null) return null;
+        try {
+            return Decimal.valueOf(value);
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    private static String portableTermLabel(String modelType, Decimal term, String unit) {
+        return modelType + (term == null ? '' : ' ' + term.stripTrailingZeros().toPlainString() + ' ' + unit);
+    }
+
+    private static void addProductCandidate(Map<String, Set<Id>> byKey, String key, Id productId) {
+        if (String.isBlank(key)) return;
+        String lower = key.toLowerCase();
+        if (!byKey.containsKey(lower)) byKey.put(lower, new Set<Id>());
+        byKey.get(lower).add(productId);
+    }
+
+    private static void addPortableIssue(Map<String, Integer> issues, List<String> issueOrder, String message) {
+        if (!issues.containsKey(message)) {
+            issues.put(message, 0);
+            issueOrder.add(message);
+        }
+        issues.put(message, issues.get(message) + 1);
+    }
+
+    private static void throwPortableIssues(Map<String, Integer> issues, List<String> issueOrder) {
+        List<String> lines = new List<String>();
+        for (String message : issueOrder) {
+            if (lines.size() == PORTABLE_ISSUE_LIMIT) break;
+            Integer count = issues.get(message);
+            lines.add(count > 1 ? message + ' (' + count + ' rows)' : message);
+        }
+        Integer more = issueOrder.size() - lines.size();
+        throw new RLM_SetUpQuoteException(
+            'The CSV cannot be imported: ' + String.join(lines, '; ') + (more > 0 ? '; and ' + more + ' more problem(s)' : '') + '.'
+        );
+    }
+
+    /**
+     * Check an expanded CSV without changing anything, so a file is refused before a run starts.
+     * An existing quote is checked against its own price book and currency; a new one against the
+     * Favorite's (when given) or the standard price book, in the Favorite's, Account's or user's currency.
+     */
+    @AuraEnabled(cacheable=false)
+    public static String validatePortableCsvImport(String csvImportLineItemsJson, String quoteId, String accountId, String favoriteDeveloperName) {
+        try {
+            if (!hasStrictPortableRows(csvImportLineItemsJson)) {
+                throw new RLM_SetUpQuoteException('The file is not in the expanded format (portableVersion 2).');
+            }
+            Input in0 = new Input();
+            in0.isCreate = String.isBlank(quoteId);
+            in0.quoteId = String.isBlank(quoteId) ? null : Id.valueOf(quoteId);
+            in0.quoteAccountId = accountId;
+            in0.favoriteDeveloperName = favoriteDeveloperName;
+            in0.csvImportLineItemsJson = csvImportLineItemsJson;
+            CsvImportResolution resolution = resolveCsvImportRows(csvImportLineItemsJson, getRequestedPricebookId(in0), requestedCurrency(in0));
+            return JSON.serialize(new Map<String, Object>{ 'success' => true, 'lineItemCount' => resolution.pbeByRowIndex.size() });
+        } catch (RLM_SetUpQuoteException e) {
+            return JSON.serialize(new Map<String, Object>{ 'success' => false, 'errorMessage' => e.getMessage() });
+        } catch (RLM_FavoriteService.FavoriteConfigurationException e) {
+            return JSON.serialize(new Map<String, Object>{ 'success' => false, 'errorMessage' => e.getMessage() });
+        } catch (Exception e) {
+            return JSON.serialize(new Map<String, Object>{ 'success' => false, 'errorMessage' => 'The CSV could not be checked.' });
+        }
+    }
+
+    private static Integer addLineItemsFromCsvImport(CsvImportResolution resolution, Map<String, String> pathToGroupRef, List<RevSalesTrxn.RecordWithReferenceRequest> listOfRecords, List<Integer> lineIndexHolder, String quoteIdRef) {
+        List<Object> items = resolution.items;
+        if (items == null || items.isEmpty()) return 0;
         Integer lineIndex = lineIndexHolder[0];
         Integer linesAdded = 0;
-        for (Object itemObj : items) {
-            Map<String, Object> item = (Map<String, Object>) itemObj;
+        for (Integer rowIndex = 0; rowIndex < items.size(); rowIndex++) {
+            Map<String, Object> item = (Map<String, Object>) items[rowIndex];
             String path = item != null && item.containsKey('path') && item.get('path') != null ? String.valueOf(item.get('path')) : null;
             String productIdentifier = item != null && item.containsKey('productIdentifier') ? String.valueOf(item.get('productIdentifier')) : null;
             Object qtyObj = (item != null && item.containsKey('quantity')) ? item.get('quantity') : null;
@@ -1504,12 +1901,7 @@ public with sharing class RLM_SetUpQuoteInvocable {
                 if (String.isBlank(groupRef)) continue;
                 quoteLineGroupIdRef = '@{' + groupRef + '.id}';
             }
-            String trimmed = productIdentifier.trim();
-            PricebookEntry pbe = pbeMap.get(trimmed);
-            if (pbe == null && trimmed.contains(',')) {
-                String prefix = trimmed.substring(0, trimmed.lastIndexOf(',')).trim();
-                if (String.isNotBlank(prefix)) pbe = pbeMap.get(prefix);
-            }
+            PricebookEntry pbe = resolution.pbeByRowIndex.get(rowIndex);
             if (pbe == null) continue;
             RevSalesTrxn.RecordResource lineRec = new RevSalesTrxn.RecordResource(QuoteLineItem.getSObjectType(), 'POST');
             lineRec.fieldValues = buildQuoteLineItemFields(pbe, quoteIdRef, quoteLineGroupIdRef, qty);
@@ -1526,6 +1918,7 @@ public with sharing class RLM_SetUpQuoteInvocable {
      * values (e.g. "1,000" or "two") default to 1 instead of throwing and
      * aborting the entire Set Up Quote run.
      */
+    @TestVisible
     private static Decimal parseCsvQuantity(Object qtyObj) {
         if (qtyObj instanceof Integer) return (Integer) qtyObj;
         if (qtyObj instanceof Decimal) return (Decimal) qtyObj;
@@ -1540,31 +1933,18 @@ public with sharing class RLM_SetUpQuoteInvocable {
     }
 
     private static Integer addLineItemsFromCsvImportToResolvedGroups(
-        String csvImportLineItemsJson,
+        CsvImportResolution resolution,
         Map<String, String> pathToGroupTarget,
         List<RevSalesTrxn.RecordWithReferenceRequest> listOfRecords,
-        Id pricebook2Id,
         List<Integer> lineIndexHolder,
         String quoteIdRef
     ) {
-        List<Object> items;
-        try {
-            items = (List<Object>) JSON.deserializeUntyped(csvImportLineItemsJson);
-        } catch (Exception e) {
-            return 0;
-        }
+        List<Object> items = resolution.items;
         if (items == null || items.isEmpty()) return 0;
-        List<String> allIdentifiers = new List<String>();
-        for (Object itemObj : items) {
-            Map<String, Object> item = (Map<String, Object>) itemObj;
-            String productIdentifier = item != null && item.containsKey('productIdentifier') ? String.valueOf(item.get('productIdentifier')) : null;
-            if (String.isNotBlank(productIdentifier)) allIdentifiers.add(productIdentifier.trim());
-        }
-        Map<String, PricebookEntry> pbeMap = RLM_ProductCatalogPbeService.resolveProductsToPBEMap(allIdentifiers, pricebook2Id);
         Integer lineIndex = lineIndexHolder[0];
         Integer linesAdded = 0;
-        for (Object itemObj : items) {
-            Map<String, Object> item = (Map<String, Object>) itemObj;
+        for (Integer rowIndex = 0; rowIndex < items.size(); rowIndex++) {
+            Map<String, Object> item = (Map<String, Object>) items[rowIndex];
             String path = item != null && item.containsKey('path') && item.get('path') != null ? String.valueOf(item.get('path')) : null;
             String productIdentifier = item != null && item.containsKey('productIdentifier') ? String.valueOf(item.get('productIdentifier')) : null;
             Object qtyObj = (item != null && item.containsKey('quantity')) ? item.get('quantity') : null;
@@ -1575,12 +1955,7 @@ public with sharing class RLM_SetUpQuoteInvocable {
                 groupTarget = pathToGroupTarget.get(path);
                 if (String.isBlank(groupTarget)) continue;
             }
-            String trimmed = productIdentifier.trim();
-            PricebookEntry pbe = pbeMap.get(trimmed);
-            if (pbe == null && trimmed.contains(',')) {
-                String prefix = trimmed.substring(0, trimmed.lastIndexOf(',')).trim();
-                if (String.isNotBlank(prefix)) pbe = pbeMap.get(prefix);
-            }
+            PricebookEntry pbe = resolution.pbeByRowIndex.get(rowIndex);
             if (pbe == null) continue;
             RevSalesTrxn.RecordResource lineRec = new RevSalesTrxn.RecordResource(QuoteLineItem.getSObjectType(), 'POST');
             lineRec.fieldValues = buildQuoteLineItemFields(pbe, quoteIdRef, groupTarget, qty);
@@ -1594,40 +1969,22 @@ public with sharing class RLM_SetUpQuoteInvocable {
 
     /** Same as addLineItemsFromCsvImport but QuoteLineItem has no QuoteLineGroupId (path not matched to groups). */
     private static Integer addLineItemsFromCsvImportUngrouped(
-        String csvImportLineItemsJson,
+        CsvImportResolution resolution,
         List<RevSalesTrxn.RecordWithReferenceRequest> listOfRecords,
-        Id pricebook2Id,
         List<Integer> lineIndexHolder,
         String quoteIdRef
     ) {
-        List<Object> items;
-        try {
-            items = (List<Object>) JSON.deserializeUntyped(csvImportLineItemsJson);
-        } catch (Exception e) {
-            return 0;
-        }
+        List<Object> items = resolution.items;
         if (items == null || items.isEmpty()) return 0;
-        List<String> allIdentifiers = new List<String>();
-        for (Object itemObj : items) {
-            Map<String, Object> item = (Map<String, Object>) itemObj;
-            String productIdentifier = item != null && item.containsKey('productIdentifier') ? String.valueOf(item.get('productIdentifier')) : null;
-            if (String.isNotBlank(productIdentifier)) allIdentifiers.add(productIdentifier.trim());
-        }
-        Map<String, PricebookEntry> pbeMap = RLM_ProductCatalogPbeService.resolveProductsToPBEMap(allIdentifiers, pricebook2Id);
         Integer lineIndex = lineIndexHolder[0];
         Integer linesAdded = 0;
-        for (Object itemObj : items) {
-            Map<String, Object> item = (Map<String, Object>) itemObj;
+        for (Integer rowIndex = 0; rowIndex < items.size(); rowIndex++) {
+            Map<String, Object> item = (Map<String, Object>) items[rowIndex];
             String productIdentifier = item != null && item.containsKey('productIdentifier') ? String.valueOf(item.get('productIdentifier')) : null;
             Object qtyObj = (item != null && item.containsKey('quantity')) ? item.get('quantity') : null;
             Decimal qty = parseCsvQuantity(qtyObj);
             if (String.isBlank(productIdentifier)) continue;
-            String trimmed = productIdentifier.trim();
-            PricebookEntry pbe = pbeMap.get(trimmed);
-            if (pbe == null && trimmed.contains(',')) {
-                String prefix = trimmed.substring(0, trimmed.lastIndexOf(',')).trim();
-                if (String.isNotBlank(prefix)) pbe = pbeMap.get(prefix);
-            }
+            PricebookEntry pbe = resolution.pbeByRowIndex.get(rowIndex);
             if (pbe == null) continue;
             RevSalesTrxn.RecordResource lineRec = new RevSalesTrxn.RecordResource(QuoteLineItem.getSObjectType(), 'POST');
             lineRec.fieldValues = buildQuoteLineItemFields(pbe, quoteIdRef, null, qty);
@@ -1909,7 +2266,7 @@ public with sharing class RLM_SetUpQuoteInvocable {
         while (subgroupCSVList.size() < parentNames.size()) subgroupCSVList.add('');
         while (countCSVList.size() < parentNames.size()) countCSVList.add('');
 
-        Id pricebook2Id = getStandardPricebookId();
+        Id pricebook2Id = getRequestedPricebookId(in0);
         List<RevSalesTrxn.RecordWithReferenceRequest> listOfRecords = new List<RevSalesTrxn.RecordWithReferenceRequest>();
 
         RevSalesTrxn.RecordResource headerRecord;
@@ -2015,7 +2372,7 @@ public with sharing class RLM_SetUpQuoteInvocable {
 
         List<Integer> productCounts = parseProductCounts(in0.productCountsCSV, numTop * (1 + numNested));
 
-        Id pricebook2Id = getStandardPricebookId();
+        Id pricebook2Id = getRequestedPricebookId(in0);
         List<RevSalesTrxn.RecordWithReferenceRequest> listOfRecords = new List<RevSalesTrxn.RecordWithReferenceRequest>();
 
         RevSalesTrxn.RecordResource headerRecord;
