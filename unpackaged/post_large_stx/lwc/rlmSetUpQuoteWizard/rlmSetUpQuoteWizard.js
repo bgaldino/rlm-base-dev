@@ -5149,7 +5149,8 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
       const csvLines = this.getProjectedCsvQliCount(
         payload.csvImportLineItemsJson,
       );
-      // The same batch limit runLargeDealCsvBatches works out.
+      // The batch limit runLargeDealCsvBatches works out, here from the
+      // expected count after removal rather than the count it reads.
       const batchLimit =
         current + csvLines > 10000
           ? LARGE_DEAL_COMPLEX_BATCH_QLI_LIMIT
