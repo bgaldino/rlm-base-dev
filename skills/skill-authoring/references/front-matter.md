@@ -208,8 +208,8 @@ Advanced Approvals. The document generation
 license, `DocumentTemplate` and, through the Tooling API, `McpServerDefinition` are present
 without the scratch features `DocGen` and `SalesforceHostedMCP`, so what those two add is not
 measured]
-[Open: `txn-data-harness` (Usage Management) and `document-generation` (document generation)
-declared their needs before the first kind was decided, and neither declares that feature]
+[Open: `txn-data-harness` declared its needs before the first kind was decided, and does not
+declare Usage Management]
 
 Measure before you declare. Run each query of a new need on an org of the active release that
 holds the thing, and on one that does not where such an org exists, and record the first in
@@ -221,7 +221,7 @@ repository provides when no org you can reach holds it yet; say why in the pull 
 |---|---|---|
 | `txn-data-harness` | `"qb-catalog,usage-tools"` | Its scenario files name sample products, and its rating stage calls an Apex class from an optional bundle, which starts a flow. The active tax treatment is not a need: its Active status is applied state, and the harness looks for it at the start and, when there is none, stops with instructions at the stage that ingests a Posted invoice |
 | `promotions` | `"promotions-license"` | A license one query shows; its runbook checks the same license before the flow. The rule library is not a need: the skill's own on-demand flow creates it (rule 2) |
-| `document-generation` | `"docgen-bundle"` | Its read-back queries one permission set, which stands in for the optional bundle; the bundle's templates are not listed one by one. It is for template and data mapper work on an org already built: the flow that deploys the bundle is what provides it |
+| `document-generation` | `"docgen-license,docgen-bundle"` | A feature the skill is about, and an optional bundle. Its read-back queries one permission set, which stands in for the bundle; the bundle's templates are not listed one by one. It is for template and data mapper work on an org already built: the flow that deploys the bundle is what provides it |
 | `billing-operations`, `billing-payments`, `billing-setup` | `"billing-license"` | A feature the skill is about: their queries read Billing objects, which need the Billing license, and none of their commands checks for it first. Help names a Revenue Cloud Billing license of its own; no scratch feature here is named for it |
 | `collections` | `"billing-license,billing-advanced-license,collections-bundle"` | The same license, the Billing Advanced one its specialist permission needs, and the flows and permission set of an optional bundle. The flow that deploys the bundle runs only when its build flag is on, so it does not count as the skill creating it (rule 2). The Collections and Recovery license is not declared: the managed Billing specialist set is under the Billing Advanced license, and the Collections and Recovery license covers two other managed sets, `CollectionsAndRecoveryAdmin` and `CollectionsAndRecoverySpecialist` [Measured: 2026-12-28, 264, Enterprise scratch org]. [Open: whether Billing collections works on an org without that license; the build assigns it, and an org with the base feature alone lacks both it and Billing Advanced, so no org read so far holds one without the other] |
 | `expression-sets`, `pricing-debug` | `"none"` | A default that flags override: the headless pricing script looks up this repository's sales transaction context definition and its quote mapping unless given others. The sentence beside the command says so |

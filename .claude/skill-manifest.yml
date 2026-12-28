@@ -1269,7 +1269,7 @@ foundations:
       path: skills/document-generation/SKILL.md
       min_door: "knowledge"
       full_doors: "build"
-      org_needs: "docgen-bundle"
+      org_needs: "docgen-license,docgen-bundle"
       purpose: "Document template (.docx) authoring, token extraction, template lifecycle, and end-to-end generation"
       consumed_by_pmos: []
       sub_skills:
