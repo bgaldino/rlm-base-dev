@@ -1253,7 +1253,7 @@ foundations:
       path: skills/odt-authoring/SKILL.md
       min_door: "knowledge"
       full_doors: "workstation"
-      org_needs: "docgen-license"
+      org_needs: "omnistudio-license"
       purpose: "OmniDataTransform authoring, validation, hierarchy analysis, and execution patterns"
       consumed_by_pmos: []
       sub_skills:
@@ -1269,7 +1269,7 @@ foundations:
       path: skills/document-generation/SKILL.md
       min_door: "knowledge"
       full_doors: "build"
-      org_needs: "docgen-license,docgen-bundle"
+      org_needs: "docgen-license,omnistudio-license,docgen-bundle"
       purpose: "Document template (.docx) authoring, token extraction, template lifecycle, and end-to-end generation"
       consumed_by_pmos: []
       sub_skills:

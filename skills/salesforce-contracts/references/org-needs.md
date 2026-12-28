@@ -5,7 +5,7 @@ This skill's commands and scripts read, call or depend on each thing below, so c
 
 | Need | Query | When present | Where it comes from |
 |---|---|---|---|
-| the Salesforce Contracts license | `SELECT DeveloperName FROM PermissionSetLicense WHERE DeveloperName = 'ContractManagementUser'` | 1 row | the org's licenses |
+| the Salesforce Contracts licenses | `SELECT DeveloperName FROM PermissionSetLicense WHERE DeveloperName IN ('ContractManagementUser','ClauseManagementUser')` | 2 rows | the org's licenses |
 
 Fewer rows than shown, or `IsActive` false: the need is not met. Say which need and where it comes from, and do not run the steps that use it until the person chooses. A query that fails: could not tell; say so, and do not count it as present. Unless a row says otherwise, the queries were measured as an admin user; as another user, treat an empty result as could not tell. A met need shows the thing exists, not that the skill will work.
 <!-- END GENERATED: org needs -->

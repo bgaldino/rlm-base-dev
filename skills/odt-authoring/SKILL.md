@@ -12,7 +12,7 @@ metadata:
   writes_org: "true"
   min_door: "knowledge"
   full_doors: "workstation"
-  org_needs: "docgen-license"
+  org_needs: "omnistudio-license"
 ---
 
 # OmniDataTransform (ODT) Authoring
