@@ -76,4 +76,4 @@ retrieve the product and price information ... refresh the Decision Tables".
 4. An active model whose type covers the product (a product association, or a
    classification association above).
 5. For a headless build of items 1, 2 and 4 from a spec, see
-   `scripts/constraint_models/cml_tool.py scaffold` ([tooling.md](tooling.md)).
+   `cml_tool.py scaffold` ([tooling.md](tooling.md)).

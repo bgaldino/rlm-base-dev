@@ -1,14 +1,16 @@
 #!/usr/bin/env python3
-"""Offline test for scripts/constraint_models/cml_tool.py (no org, no sf CLI).
+"""Offline test for skills/constraint-models/scripts/cml_tool.py (no org, no sf CLI).
 
 Run:  python tests/test_cml_tool.py
 """
 
+import functools
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from scripts.constraint_models import cml_tool  # noqa: E402
+SKILL = Path(__file__).resolve().parents[1] / "skills" / "constraint-models"
+sys.path.insert(0, str(SKILL / "scripts"))
+import cml_tool  # noqa: E402
 
 
 class FakeTransport:
@@ -29,6 +31,19 @@ class FakeTransport:
         return {}
 
 
+def _restores_the_tool(test):
+    """The test replaces functions of the tool; put them back, so that the others run the real ones."""
+    @functools.wraps(test)
+    def run():
+        saved = dict(vars(cml_tool))
+        try:
+            test()
+        finally:
+            vars(cml_tool).update(saved)
+    return run
+
+
+@_restores_the_tool
 def test_cml_tool():
     rep = cml_tool.size_report("a" * 600 + "é", 1000)  # é is two bytes
     assert rep["bytes"] == 602 and rep["percent"] == 60.2 and not rep["over"], rep
@@ -292,6 +307,10 @@ def test_scaffold_component_rows_and_preview():
             Strict.n += 1
             self.calls.append((sobject, body))
             return {"success": True, "id": f"{sobject}#{Strict.n}"}
+
+        def connect(self, method, path, body=None, **kw):
+            assert (method, path) == ("GET", "sobjects/AttributePicklist/describe"), (method, path)
+            return {"fields": []}
     spec = {"prefix": "P", "attrs": [{"dev": "Size", "values": ["S"]}],
             "products": [{"name": "Kit", "tag": "Kit", "components": [
                 {"child": "Part", "relation": "parts"}, {"child": "Spare", "relation": "spares"}]},
@@ -428,7 +447,7 @@ def test_bad_spec_writes_and_reads_nothing():
             w = Watch()
             try:
                 cml_tool.cmd_scaffold(w, argparse.Namespace(spec=str(sp), confirm=confirm, out=None))
-            except cml_tool.SfRestError:
+            except cml_tool.InputFileError:
                 pass
             else:
                 raise AssertionError(f"bad spec accepted (confirm={confirm})")
@@ -437,11 +456,244 @@ def test_bad_spec_writes_and_reads_nothing():
 
 def test_validate_spec_accepts_realistic_specs():
     import json
-    cml_tool.validate_spec(json.loads((Path(cml_tool.__file__).parent / "example-spec.json").read_text()))
+    cml_tool.validate_spec(json.loads((SKILL / "assets" / "example-spec.json").read_text()))
     cml_tool.validate_spec({"prefix": "P 1", "attrs": [{"dev": "Size", "values": ["S"]}],
                             "products": [{"name": "Kit", "tag": "Kit"}]})
     cml_tool.validate_spec({"prefix": "p", "attrs": [{"dev": "Color2", "values": ["S"]}],
                             "products": [{"name": "Kit", "tag": "Kit"}]})
+
+
+ACTIVE = {"Id": "V", "ApiName": "M_V1", "VersionNumber": 1, "IsActive": True, "ExpressionSetId": "E",
+          "ExpressionSet": {"ApiName": "M"}}
+
+
+def _run(argv, answer, requests=None):
+    """main() with only the `sf` process replaced: its exit code, output, errors, and the method of each call.
+
+    `answer(method, path)` gives (return code, standard output), or raises. A list given as `requests` gets
+    (method, path, body text) of each call.
+    """
+    import contextlib
+    import io
+    import subprocess
+    from unittest import mock
+    sent, out, err = [], io.StringIO(), io.StringIO()
+
+    def sf(command, **kw):
+        method = command[command.index("-X") + 1] if "-X" in command else "GET"
+        assert command[0] == "sf" and command[command.index("--target-org") + 1] == "some-org", command
+        sent.append(method)
+        if requests is not None:
+            requests.append((method, command[4], kw.get("input")))
+        code, text = answer(method, command[4])
+        return subprocess.CompletedProcess(command, code, text, "" if text else "No authorization information found")
+
+    with mock.patch("subprocess.run", sf), contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+        try:
+            rc = cml_tool.main(argv)
+        except SystemExit as exc:
+            rc = exc.code
+    return rc, out.getvalue(), err.getvalue(), sent
+
+
+def _rows(*rows):
+    import json
+    return 0, json.dumps({"records": list(rows), "done": True})
+
+
+def _commands(td):
+    """Each command that calls the org, with files that it can read."""
+    import json
+    model, spec = Path(td) / "m.cml", Path(td) / "spec.json"
+    model.write_text("type LineItem;\n")
+    spec.write_text(json.dumps({"prefix": "P", "attrs": [{"dev": "A", "values": ["v"]}],
+                                "products": [{"name": "K", "tag": "K"}]}))
+    push = ["push", "--target-org", "some-org", "--api-name", "M", "--file", str(model)]
+    return (["size", "--target-org", "some-org"], push, [*push, "--confirm"],
+            ["scaffold", "--target-org", "some-org", "--spec", str(spec), "--confirm"])
+
+
+def test_no_sf_or_no_sign_in_exits_2_and_a_refused_call_1():
+    import tempfile
+
+    def no_sf(method, path):
+        raise FileNotFoundError("sf")
+
+    cases = ((no_sf, 2), (lambda m, p: (1, ""), 2), (lambda m, p: (1, '[{"errorCode": "INVALID_SESSION_ID"}]'), 2),
+             (lambda m, p: (1, '[{"errorCode": "INVALID_FIELD"}]'), 1))
+    with tempfile.TemporaryDirectory() as td:
+        for argv in _commands(td):
+            for answer, expected in cases:
+                rc, out, err, sent = _run(argv, answer)
+                assert (rc, out, sent) == (expected, "", ["GET"]), (argv, expected, rc, out, sent)
+                assert err.startswith("Org: some-org\n"), err
+
+
+def test_a_sign_in_lost_after_a_write_exits_1():
+    import tempfile
+
+    def lost_after_a_write():
+        state = {"wrote": False}
+
+        def answer(method, path):
+            state["wrote"] = state["wrote"] or method != "GET"
+            if state["wrote"]:
+                return 1, ""
+            return (0, "old text\n") if path.endswith("/ConstraintModel") else _rows(ACTIVE)
+        return answer
+
+    with tempfile.TemporaryDirectory() as td:
+        for argv in _commands(td)[2:]:
+            rc, _, _, sent = _run(argv, lost_after_a_write())
+            assert rc == 1 and "GET" != sent[-1], (argv, rc, sent)
+        # The sign-in can also go at the read of the model itself, which is not a call of the transport.
+        rc, _, _, sent = _run(_commands(td)[0], lambda m, p: (1, "") if p.endswith("/ConstraintModel") else _rows(ACTIVE))
+        assert (rc, sent) == (2, ["GET"] * 3), (rc, sent)
+        expired = 1, '[{"errorCode": "INVALID_SESSION_ID"}]'
+        rc, _, _, _ = _run(_commands(td)[0], lambda m, p: expired if p.endswith("/ConstraintModel") else _rows(ACTIVE))
+        assert rc == 2, rc
+
+
+def test_a_file_that_cannot_be_used_exits_2_before_any_call():
+    import tempfile
+    with tempfile.TemporaryDirectory() as td:
+        latin, broken = Path(td) / "latin.cml", Path(td) / "broken.json"
+        latin.write_bytes(b"\xff\xfe")
+        broken.write_text("{")
+        for name, option, extra in (("push", "--file", ["--api-name", "M"]), ("scaffold", "--spec", [])):
+            for path in (Path(td) / "none", Path(td), latin, *([broken] if name == "scaffold" else [])):
+                rc, out, err, sent = _run([name, "--target-org", "some-org", *extra, option, str(path), "--confirm"], None)
+                assert (rc, out, sent) == (2, "", []) and str(path) in err, (name, path, rc, err, sent)
+
+
+def test_a_spec_with_errors_exits_2_before_any_call():
+    import tempfile
+    with tempfile.TemporaryDirectory() as td:
+        argv = _commands(td)[3]
+        (Path(td) / "spec.json").write_text('{"prefix": "P", "attrs": [], "products": []}')
+        for options in (argv, argv[:-1]):
+            rc, out, err, sent = _run(options, None)
+            assert (rc, out, sent) == (2, "", []) and "needs a non-empty 'attrs'" in err, (options, rc, err, sent)
+
+
+def test_an_out_file_without_permission_stops_scaffold_before_any_call():
+    import os
+    import tempfile
+    if os.geteuid() == 0:  # root may write anywhere
+        return
+    with tempfile.TemporaryDirectory() as td:
+        argv, folder = _commands(td)[3], Path(td) / "locked"
+        folder.mkdir()
+        folder.chmod(0o555)
+        try:
+            rc, out, err, sent = _run([*argv, "--out", str(folder / "ids.json")], None)
+        finally:
+            folder.chmod(0o755)
+        assert (rc, out, sent) == (2, "", []) and "ids.json: no permission" in err, (rc, err, sent)
+
+
+def test_an_out_file_that_exists_keeps_the_ids_of_the_earlier_run():
+    import tempfile
+    with tempfile.TemporaryDirectory() as td:
+        argv, kept = _commands(td)[3], Path(td) / "ids.json"
+        kept.write_text("old")
+        for path in (kept, Path(td) / "spec.json"):
+            before = path.read_text()
+            rc, out, err, sent = _run([*argv, "--out", str(path)], None)
+            assert (rc, out, sent) == (2, "", []) and f"{path}: it exists" in err, (path, rc, err, sent)
+            assert path.read_text() == before, path
+
+
+def test_a_file_that_fails_to_be_written_exits_2_before_a_write_and_1_after():
+    import json
+    import tempfile
+    from unittest import mock
+
+    def org(method, path):
+        if method != "GET":
+            return 0, json.dumps({"id": "X", "success": True})
+        return (0, "old text\n") if path.endswith("/ConstraintModel") else _rows(ACTIVE)
+
+    def full(self, text):
+        raise OSError(28, "No space left on device")
+
+    with tempfile.TemporaryDirectory() as td:
+        _, _, push, scaffold = _commands(td)
+        with mock.patch.object(Path, "write_text", full):
+            rc, _, err, sent = _run(push, org)  # the copy of the old model
+            assert rc == 2 and "No space left" in err and set(sent) == {"GET"}, (rc, err, sent)
+            rc, _, err, sent = _run([*scaffold, "--out", str(Path(td) / "ids.json")], org)
+            assert rc == 1 and "No space left" in err and "POST" in sent, (rc, err, sent)
+
+
+def test_an_out_file_in_no_folder_stops_scaffold_before_any_call():
+    import tempfile
+    with tempfile.TemporaryDirectory() as td:
+        argv = _commands(td)[3]
+        for path in (Path(td) / "none" / "ids.json", Path(td)):
+            for options in (argv, argv[:-1]):  # with --confirm, and the preview
+                rc, out, err, sent = _run([*options, "--out", str(path)], None)
+                assert (rc, out, sent) == (2, "", []) and f"cannot write {path}: it needs a file name in a folder" in err, (options, rc, err)
+
+
+def _scaffold_with(argv, fields):
+    """`scaffold` against an org whose AttributePicklist has these fields: _run's result, and (method, path, body)s."""
+    import json
+
+    def answer(method, path):
+        if method == "GET":
+            return (0, json.dumps({"fields": fields})) if path.endswith("/describe") else _rows({"Id": "Y"})
+        return 0, json.dumps({"id": "X", "success": True})
+
+    requests = []
+    return _run(argv, answer, requests), requests
+
+
+NAME = {"name": "Name", "createable": True, "length": 80}
+CODE = {"name": "Code", "createable": True, "length": 255}
+
+
+def test_scaffold_sends_a_picklist_code_only_where_the_org_has_the_field():
+    import tempfile
+    without = '{"Name": "P A", "DataType": "Text", "Status": "Active"}'  # the whole body, as it always was
+    others = []
+    with tempfile.TemporaryDirectory() as td:
+        for fields, body in (([NAME], without), ([NAME, {**CODE, "createable": False}], without),
+                             ([NAME, CODE], without[:-1] + ', "Code": "P_A"}')):
+            (rc, _, err, sent), requests = _scaffold_with(_commands(td)[3], fields)
+            assert rc == 0, err
+            described = [i for i, r in enumerate(requests) if r[1].endswith("/sobjects/AttributePicklist/describe")]
+            assert len(described) == 1 and described[0] < sent.index("POST"), sent
+            created = [(p.rsplit("/", 1)[1], b) for m, p, b in requests if m == "POST"]
+            assert [b for o, b in created if o == "AttributePicklist"] == [body], (fields, created)
+            others.append([c for c in created if c[0] != "AttributePicklist"])
+    assert others[0] == others[1] == others[2] and others[0], others
+
+
+def test_a_picklist_code_too_long_for_the_org_stops_scaffold_before_any_write():
+    import tempfile
+    with tempfile.TemporaryDirectory() as td:
+        argv = _commands(td)[3]  # its code is P_A
+        (rc, _, err, sent), _ = _scaffold_with(argv, [NAME, {**CODE, "length": 3}])
+        assert rc == 0 and "POST" in sent, (rc, err)
+        (rc, out, err, sent), _ = _scaffold_with(argv, [NAME, {**CODE, "length": 2}])
+        assert (rc, out) == (2, "") and "POST" not in sent, (rc, out, sent)
+        assert "P_A" in err and "at most 2" in err, err
+
+
+def test_size_says_when_the_org_has_no_such_model():
+    size = ["size", "--target-org", "some-org"]
+    rc, out, err, sent = _run([*size, "--api-name", "NOPE"], lambda m, p: _rows())
+    assert (rc, out, sent) == (1, "", ["GET"]) and "no constraint model named NOPE" in err, (rc, out, err, sent)
+    rc, out, err, _ = _run(size, lambda m, p: _rows())  # an org without any model is no failure
+    assert (rc, out) == (0, "") and "no constraint model" not in err, (rc, out, err)
+
+
+def test_one_org_is_named():
+    for argv, text in ((["size"], "required: --target-org"), (["size", "--target-org", " "], "--target-org is blank"),
+                       (["size", "--target-org", "some-org", "--target", "other"], "--target-org is given more than once")):
+        rc, _, err, sent = _run(argv, None)
+        assert (rc, sent) == (2, []) and text in err, (argv, rc, err)
 
 
 from _harness import Harness  # noqa: E402  (tests/ is on sys.path when run directly)

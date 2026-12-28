@@ -1,39 +1,115 @@
 #!/usr/bin/env python3
 """CML helper CLI: report model size, push a model, scaffold a test model.
 
-Every request goes through the ``sf`` CLI with ``scripts/sf_rest.py`` (no access token is
-handled). ``--target-org`` is the SF CLI alias or username, never the CCI alias.
+Every request goes through the ``sf`` CLI (no access token is handled).
+``--target-org`` is the SF CLI alias or username, never the CCI alias.
 Shipped models (``datasets/constraints/``) go through the CCI tasks
 (``import_cml`` and ``prepare_constraints``); this tool is for everything else:
 measuring a model, cycling a one-off model, and building a disposable catalog
-plus constraint model for an experiment. Skill: ``skills/constraint-models``.
+plus constraint model for an experiment. ``<skill_dir>`` is the folder of the
+``constraint-models`` skill.
+
+Org access: deletes.
+``size`` only reads. ``push`` replaces the stored text of a model. It first saves the old text to ``<file>.previous``,
+but only when the version is active: the text of an inactive version is gone. ``scaffold`` creates records and deletes
+none; ``references/tooling.md`` has the order for a clean-up. ``push`` and ``scaffold`` preview unless ``--confirm``
+is given; the preview of ``scaffold`` reads the spec and not the org.
+
+``push`` reads the stored text and the version's state back and fails when they differ. ``scaffold`` prints the ids of
+what it created and does not read them back: compare them with ``SELECT ConstraintModelTagType, ConstraintModelTag,
+ReferenceObjectId FROM ExpressionSetConstraintObj WHERE ExpressionSetId = '<expressionset id>'``.
+
+Exit codes: 0 done or previewed; 1 a call failed, a check did not hold, the org has no such model, or ``size`` found
+one over ``--limit``; 2 wrong options, a file that cannot be read or written, a spec with errors, a picklist code too long for the
+org, no ``sf`` CLI, or no connection or sign-in to the org. After a write was sent a failure is always 1.
 
     # byte length of every constraint model version (add --limit <bytes> for a share)
-    python scripts/constraint_models/cml_tool.py size --target-org <sf_alias>
+    python3 "<skill_dir>/scripts/cml_tool.py" size --target-org <sf_alias>
 
     # deactivate -> upload -> activate (preview unless --confirm)
-    python scripts/constraint_models/cml_tool.py push --target-org <sf_alias> \
+    python3 "<skill_dir>/scripts/cml_tool.py" push --target-org <sf_alias> \
         --api-name <ExpressionSetApiName> --file model.cml --confirm
 
     # create classification, attributes, products, price book entries, the
     # constraint ExpressionSet and its Type and Port associations from a JSON spec
-    python scripts/constraint_models/cml_tool.py scaffold --target-org <sf_alias> \
-        --spec scripts/constraint_models/example-spec.json --out ids.json --confirm
+    python3 "<skill_dir>/scripts/cml_tool.py" scaffold --target-org <sf_alias> \
+        --spec "<skill_dir>/assets/example-spec.json" --out ids.json --confirm
 """
 
 import argparse
 import base64
 import json
+import os
 import re
 import sys
 import unicodedata
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from sf_rest import SfRestError, Transport, eprint, run_sf  # noqa: E402
-from soql_literal import soql_text  # noqa: E402
+HERE = Path(__file__).resolve().parent
+sys.path[:0] = [str(HERE), str(HERE / "_shared")]
+_no_bytecode = sys.dont_write_bytecode
+sys.dont_write_bytecode = True  # a run leaves no __pycache__ in the skill's folder
+try:
+    from sf_rest import (  # noqa: E402
+        _AUTH_CODES,
+        READS,
+        SfRestError,
+        Transport,
+        eprint,
+        error_codes,
+        run_sf,
+    )
+    from soql_literal import soql_text  # noqa: E402
+finally:
+    sys.dont_write_bytecode = _no_bytecode
 
 DEFAULT_CONTEXT = "RLM_SalesTransactionContext"
+
+
+class InputFileError(Exception):
+    """A file that the options name cannot be used."""
+
+
+class OneOrg(argparse.Action):
+    """Refuse a second org, of which argparse would keep the last without a word, and a blank one."""
+
+    def __call__(self, parser, namespace, value, option_string=None):
+        if hasattr(namespace, "_target_org_given"):
+            parser.error("--target-org is given more than once; give it once")
+        if not value.strip():
+            parser.error("--target-org is blank, as an unset shell variable gives; name an org")
+        namespace._target_org_given = True
+        namespace.target_org = value
+
+
+class OrgTransport(Transport):
+    """Knows whether a write was sent, whatever came of it."""
+
+    wrote = False
+
+    def connect(self, method, path, body=None):
+        self.wrote = self.wrote or method.upper() not in READS
+        return super().connect(method, path, body)
+
+
+def exit_code(exc, transport):
+    """2 when there is no ``sf``, or no connection or sign-in to the org, else 1; always 1 once a write was sent.
+
+    ``sf`` prints whatever the org answers, so a call that failed without an answer never got through.
+    """
+    if transport.wrote:
+        return 1
+    if isinstance(exc.__cause__, FileNotFoundError) or _AUTH_CODES.intersection(exc.error_codes):
+        return 2
+    return 2 if exc.returncode and not exc.body else 1
+
+
+def read_text(path):
+    """The text of an input file as it stands, line ends included."""
+    try:
+        return Path(path).read_bytes().decode("utf-8")
+    except (OSError, UnicodeDecodeError) as exc:
+        raise InputFileError(f"cannot read {path}: {getattr(exc, 'strerror', None) or exc}") from exc
 
 
 def size_report(model_text, limit=None):
@@ -81,14 +157,17 @@ def read_model(t, version):
             f"{esdv_id(t, version)}/ConstraintModel")
     res = run_sf(["api", "request", "rest", path, "--target-org", t.target_org], timeout=120)
     if res.returncode != 0:
-        raise SfRestError(f"reading the model failed: {(res.stdout or res.stderr)[:300]}")
+        raise SfRestError(f"reading the model failed: {(res.stdout or res.stderr)[:300]}",
+                          error_codes=error_codes(res.stdout), body=res.stdout.strip(), returncode=res.returncode)
     # the CLI appends one newline to the printed body
     return res.stdout[:-1] if res.stdout.endswith("\n") else res.stdout
 
 
 def cmd_size(t, args):
-    rows = []
-    for v in constraint_versions(t, args.api_name):
+    versions, rows = constraint_versions(t, args.api_name), []
+    if args.api_name and not versions:
+        raise SfRestError(f"no constraint model named {args.api_name}")
+    for v in versions:
         rep = size_report(read_model(t, v), args.limit)
         rep.update(model=v["ExpressionSet"]["ApiName"], version=v["VersionNumber"], active=v["IsActive"])
         rows.append(rep)
@@ -138,12 +217,12 @@ def save_previous(t, version, path):
 
 
 def cmd_push(t, args):
+    data = read_text(args.file).encode("utf-8")
     versions = constraint_versions(t, args.api_name)
     if not versions:
         raise SfRestError(f"no constraint model named {args.api_name}")
     version = next((v for v in versions if v["IsActive"]), versions[-1])
     version["_esdv"] = esdv_id(t, version)
-    data = Path(args.file).read_bytes()
     rep = size_report(data.decode("utf-8"), args.limit)
     eprint(f"{version['ApiName']} (version {version['VersionNumber']}, "
            f"{'active' if version['IsActive'] else 'inactive'}): {fmt_size(rep)}")
@@ -321,15 +400,47 @@ def _create(t, obj, rec):
     return r["id"]
 
 
+def _picklist_code(prefix, dev):
+    return f"{prefix}_{dev}"  # as the attribute's own Code: a rerun of the spec meets the same one
+
+
+def _sends_picklist_code(t, spec):
+    """Whether AttributePicklist has a Code to set: only some orgs (with B2B Commerce) have it, and those require it."""
+    fields = t.connect("GET", "sobjects/AttributePicklist/describe").get("fields", [])
+    code = next((f for f in fields if f["name"] == "Code" and f.get("createable")), None)
+    if code is None:
+        return False
+    longest = max((_picklist_code(spec["prefix"], a["dev"]) for a in spec["attrs"]), key=len)
+    if len(longest) > code["length"]:
+        raise InputFileError(f"the picklist code '{longest}' has {len(longest)} characters; "
+                             f"this org takes at most {code['length']}")
+    return True
+
+
 def cmd_scaffold(t, args):
-    spec = json.loads(Path(args.spec).read_text())
-    validate_spec(spec)
+    try:
+        spec = json.loads(read_text(args.spec))
+    except ValueError as exc:
+        raise InputFileError(f"{args.spec} is not JSON: {exc}") from exc
+    try:
+        validate_spec(spec)
+    except SfRestError as exc:
+        raise InputFileError(str(exc)) from exc
+    if args.out:
+        out = Path(args.out)
+        if not out.parent.is_dir() or out.is_dir():
+            raise InputFileError(f"cannot write {out}: it needs a file name in a folder that exists")
+        if out.exists():
+            raise InputFileError(f"cannot write {out}: it exists, and may hold the ids of an earlier run")
+        if not os.access(out.parent, os.W_OK):
+            raise InputFileError(f"cannot write {out}: no permission")
     if not args.confirm:
         comps = [c for p in spec["products"] for c in p.get("components", [])]
         groups = sum(1 for p in spec["products"] if p.get("components"))
         eprint(f"preview: would create {len(spec['attrs'])} attributes, "
                f"{len(spec['products'])} products and one constraint set, "
-               f"{groups} component groups, {len(comps)} related components and {len(comps)} Port rows")
+               f"{groups} component groups, {len(comps)} related components and {len(comps)} Port rows; "
+               "the org was not read")
         return 0
     pre = spec["prefix"]
     pb = _one(t, "SELECT Id FROM Pricebook2 WHERE IsStandard = true", "standard price book")
@@ -339,6 +450,7 @@ def cmd_scaffold(t, args):
     if any(p.get("components") for p in spec["products"]):
         rel = _one(t, "SELECT Id FROM ProductRelationshipType WHERE Name = "
                       "'Bundle to Bundle Component Relationship'", "bundle component relationship type")
+    picklist_code = _sends_picklist_code(t, spec)
     psm_rows = t.soql("SELECT Id FROM ProductSellingModel WHERE SellingModelType = 'OneTime' "
                       "AND Status = 'Active' LIMIT 1")
     psm = psm_rows[0]["Id"] if psm_rows else _create(
@@ -346,7 +458,7 @@ def cmd_scaffold(t, args):
         {"Name": f"{pre} One Time", "SellingModelType": "OneTime", "Status": "Active"})
     ids = {"attrs": {}, "products": {}, "esc": {}, "ports": {}, "groups": {}, "components": {}}
     try:
-        _build(t, spec, ids, pb, ctx, psm, rel)
+        _build(t, spec, ids, pb, ctx, psm, rel, picklist_code)
     finally:  # top-level ids created so far; picklists, attribute rows, selling models and price book entries are not listed
         if args.out:
             Path(args.out).write_text(json.dumps(ids, indent=1))
@@ -354,7 +466,7 @@ def cmd_scaffold(t, args):
     return 0
 
 
-def _build(t, spec, ids, pb, ctx, psm, rel=None):
+def _build(t, spec, ids, pb, ctx, psm, rel=None, picklist_code=False):
     if rel is None and any(p.get("components") for p in spec["products"]):
         raise SfRestError("components need the bundle relationship type id (rel)")
     pre = spec["prefix"]
@@ -363,7 +475,10 @@ def _build(t, spec, ids, pb, ctx, psm, rel=None):
         "Name": f"{pre} Class", "Code": f"{pre}_Class", "Status": "Active"})
     for a in spec["attrs"]:
         dev = a["dev"]
-        pl = _create(t, "AttributePicklist", {"Name": f"{pre} {dev}", "DataType": "Text", "Status": "Active"})
+        picklist = {"Name": f"{pre} {dev}", "DataType": "Text", "Status": "Active"}
+        if picklist_code:
+            picklist["Code"] = _picklist_code(pre, dev)
+        pl = _create(t, "AttributePicklist", picklist)
         for i, v in enumerate(a["values"]):
             _create(t, "AttributePicklistValue", {
                 "PicklistId": pl, "Name": v, "Value": v, "Code": f"{pre}_{dev}_{i}",
@@ -432,7 +547,7 @@ def main(argv=None):
     sub = p.add_subparsers(dest="cmd", required=True)
     for name, fn in (("size", cmd_size), ("push", cmd_push), ("scaffold", cmd_scaffold)):
         s = sub.add_parser(name)
-        s.add_argument("--target-org", required=True, help="SF CLI alias or username")
+        s.add_argument("--target-org", action=OneOrg, required=True, help="SF CLI alias or username")
         s.set_defaults(fn=fn)
         if name != "scaffold":
             s.add_argument("--api-name", required=(name == "push"), help="ExpressionSet ApiName")
@@ -447,14 +562,22 @@ def main(argv=None):
         if name != "size":
             s.add_argument("--confirm", action="store_true", help="write to the org")
         if name == "scaffold":
-            s.add_argument("--spec", required=True)
-            s.add_argument("--out", help="write created ids to this JSON file")
+            s.add_argument("--spec", required=True,
+                           help="JSON spec; names and codes derive from its prefix, so the org refuses a second "
+                                "run of the same spec as a duplicate. Where AttributePicklist has a Code, it gets "
+                                "<prefix>_<dev>, the same on every run")
+            s.add_argument("--out", help="write created ids to this JSON file, which must not exist yet")
     args = p.parse_args(argv)
+    eprint(f"Org: {args.target_org}")
+    t = OrgTransport(args.target_org)
     try:
-        return args.fn(Transport(args.target_org), args)
+        return args.fn(t, args)
     except SfRestError as exc:
         eprint(str(exc))
-        return 1
+        return exit_code(exc, t)
+    except (InputFileError, OSError) as exc:  # OSError: a file that cannot be written
+        eprint(str(exc))
+        return 1 if t.wrote else 2
 
 
 if __name__ == "__main__":
