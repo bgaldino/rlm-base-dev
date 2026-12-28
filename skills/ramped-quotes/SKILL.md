@@ -8,10 +8,11 @@ metadata:
   area: transactions
   title: "Ramped Quotes"
   router: "Build / verify a multi-year group **ramp** quote + per-segment (compound) uplift"
-  version: "2.1.1"
+  version: "2.1.2"
   writes_org: "true"
   min_door: "knowledge"
   full_doors: "workstation"
+  org_needs: "none"
 ---
 
 # Ramped Quotes — Build & Verify Multi-Year Group Ramps
@@ -127,7 +128,7 @@ The legacy `/commerce/` ramp deal is out of scope; routes and shapes:
 | Get **compound** per-segment uplift right (the `PriceRevision` engine, `IsCompoundUpliftEnabled`, prerequisites) | [Compound uplift](references/compound-uplift.md), then the engine file linked above |
 | Turn on **Advanced Detail Line Pricing** / sync context definitions (a compound prerequisite) | `skills/context-service/SKILL.md` |
 | Resolve Account / Pricebook / Product2 / PricebookEntry ids | [Discovering ids](references/verify-and-discover.md#discovering-ids) |
-| Build a non-ramp quote → order → asset | `scripts/build_quote_to_asset.py`; `skills/txn-data-harness/SKILL.md` |
+| Build a non-ramp quote → order → asset | `scripts/build_quote_to_asset.py` (for an org this repository built with the qb sample data; what it assumes: [build sequence](references/build-sequence.md), step 2); `skills/txn-data-harness/SKILL.md` |
 | The v68 Connect endpoint catalog (place, clone, ramp-deal, amend/renew/cancel) | `docs/salesforce/264/dev-guide/index.md` (the `/connect/rev/...` routes); `docs/api/transaction-management-apis-reference.md` summarizes it (the dev guide wins) |
 | The RLM object and field model | `skills/revenue-cloud-data-model/SKILL.md` |
 | A null `RampIdentifier` | The context binding and the other known causes: [pitfalls.md](references/pitfalls.md#null-rampidentifier) |

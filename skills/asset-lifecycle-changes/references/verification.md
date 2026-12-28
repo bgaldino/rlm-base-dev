@@ -122,12 +122,24 @@ For each change, record the state after every step:
       the activation time, so the latest action is the last one activated. The field is
       long text, so read it rather than filtering on it:
       `SELECT Id, ReferenceEntityItemId, RLM_ConstraintEngineNodeStatus__c, AssetAction.ActionDate FROM AssetActionSource WHERE AssetAction.AssetId = '<root asset>' ORDER BY AssetAction.ActionDate DESC`.
+      `RLM_ConstraintEngineNodeStatus__c` is a field of this repository's constraints bundle
+      (`unpackaged/post_constraints`, deployed only when the `constraints` flag is on). On an org without
+      it the query is refused with *No such column 'RLM_ConstraintEngineNodeStatus__c' on entity
+      'AssetActionSource'* [Measured: 2026-12-28, 264, Developer scratch org with the base feature alone].
+      There, put the org's own node-status field in its place if it has one. Where it has none there is no
+      status to read: restate every answer that differs from its default, in a second Place request after
+      the reset ([Quick Rule 2](amendments-and-attributes.md#rule-2-read-attributes-as-well-as-prices)).
 7. **Refresh before the next change.** Lifecycle pricing reads the *Asset Action Source
    Entries V2* decision table, and each activation left it Stale. After a refresh it took up to
    about 3 minutes to read Fresh, so before you initiate the next change wait for the
    refresh to complete ([the wait rule](../../decision-tables/SKILL.md#wait-for-fresh-tables-before-pricing)),
    then check the tables are not Stale; don't re-trigger the refresh
-   [Measured: 2026-11-17, 264, fresh `ent-sb0` scratch org].
+   [Measured: 2026-11-17, 264, fresh `ent-sb0` scratch org]. The wait rule's poll is plain SOQL and
+   works on any org. Two things here are this repository's: the order-activation flow that queues the
+   refresh [Repo: force-app/main/default/flows/RLM_Platform_Event_CreateAssetOrderEvent_Stamp_Asset_Renewal_Info.flow-meta.xml],
+   and the headless Stale check (`check_decision_table_freshness`), which calls an Apex class of the
+   build-support bundle. On an org without that flow nothing has queued a refresh: refresh the table
+   yourself (`decision-tables`) before the next change, and take the poll as the check.
 
 ## Reprice after activation: what was measured
 

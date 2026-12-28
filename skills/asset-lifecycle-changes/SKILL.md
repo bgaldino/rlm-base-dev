@@ -17,6 +17,7 @@ metadata:
   writes_org: "true"
   min_door: "knowledge"
   full_doors: "workstation"
+  org_needs: "none"
 ---
 
 # Asset Lifecycle Changes — Amend, Swap, Cancel, Renew
@@ -186,7 +187,7 @@ The repo's opt-in actions cover both: [cancel-swap-and-linking.md](references/ca
   date, a cancellation ends the periods at the cancel date (a ramped asset keeps only its first period;
   `rlm-business-apis` → `backdated-asset-lifecycle.md`), and a renewal moves
   `Asset.LifecycleEndDate`, so wait on that (a Term Defined asset also gets a new state period for the renewal term, Quick Rule 5); give up after about 5 minutes and treat that as a failure), then the *Asset Action Source Entries V2*
-  decision table to finish refreshing (up to about 10 minutes; [the wait rule](../decision-tables/SKILL.md#wait-for-fresh-tables-before-pricing))
+  decision table to finish refreshing (up to about 10 minutes; [the wait rule](../decision-tables/SKILL.md#wait-for-fresh-tables-before-pricing); this repository's order-activation flow queues that refresh, so on an org without it refresh the table yourself)
   before the next change. Record the `AssetStatePeriod` and `AssetAction` counts for the asset (for a bundle, list the root and each component asset in the `IN (...)` below and compare per asset) first:
   `sf data query -q "SELECT AssetId, StartDate, EndDate, Quantity, Mrr FROM AssetStatePeriod WHERE AssetId IN ('<asset>') ORDER BY AssetId, StartDate" --target-org <sf_alias_or_username>`
   and the same command with `SELECT AssetId, Type, CategoryEnum, QuantityChange, Amount, ActionDate FROM AssetAction WHERE AssetId IN ('<asset>') ORDER BY AssetId, ActionDate`;
