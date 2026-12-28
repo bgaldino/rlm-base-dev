@@ -65,8 +65,8 @@ is spread over the months: 2 buckets are 1, 1, 0.
 
 > **If the first screen refuses the dates,** no agreement and no contract has been saved. With a pricing contract, the
 > agreement must start on the day the contract starts or before it, and must not end before a quote line starts. A line
-> without a start date counts as starting on the current day. The rules are the same whichever price option you choose on
-> the next screen, **None** included.
+> without a start date counts as starting on the current day in UTC. The rules are the same whichever price option you
+> choose on the next screen, **None** included.
 
 **A quote can make one pricing contract.** A second time, the agreement is made and its contract is not; the screen says so.
 
