@@ -249,7 +249,6 @@ private class RLM_SetUpQuoteLinePreviewTest {
             'BFS should traverse all 3 levels and count the line item in level2');
     }
 
-
     // -------------------------------------------------------------------------
     // CSV products that need a choice with no default
     // -------------------------------------------------------------------------
@@ -420,5 +419,358 @@ private class RLM_SetUpQuoteLinePreviewTest {
             'existingGroupCountsJson' => '{}'
         });
         System.assertEquals(null, empty.get('error'));
+    }
+
+    // -------------------------------------------------------------------------
+    // Fixtures for the cases below
+    // -------------------------------------------------------------------------
+
+    private static PricebookEntry insertEntry(String code) {
+        Product2 prod = new Product2(Name = code, ProductCode = code, IsActive = true);
+        insert prod;
+        PricebookEntry pbe = new PricebookEntry(
+            Pricebook2Id = Test.getStandardPricebookId(), Product2Id = prod.Id, UnitPrice = 10.00, IsActive = true);
+        insert pbe;
+        return pbe;
+    }
+
+    private static void insertLines(Quote q, QuoteLineGroup grp, PricebookEntry pbe, Integer count) {
+        List<QuoteLineItem> lines = new List<QuoteLineItem>();
+        for (Integer i = 0; i < count; i++) {
+            lines.add(new QuoteLineItem(
+                QuoteId = q.Id, QuoteLineGroupId = grp == null ? null : grp.Id,
+                Product2Id = pbe.Product2Id, PricebookEntryId = pbe.Id,
+                Quantity = 1, UnitPrice = 10.00));
+        }
+        insert lines;
+    }
+
+    private static Integer num(Map<String, Object> out, String key) {
+        return Integer.valueOf(String.valueOf(out.get(key)));
+    }
+
+    // -------------------------------------------------------------------------
+    // Ungrouped lines and product-set mode
+    // -------------------------------------------------------------------------
+
+    @IsTest
+    static void testPreview_CreateMode_UngroupedCountIsAddedWithoutAHierarchy() {
+        Map<String, Object> out = preview(new Map<String, Object>{
+            'isCreate' => true,
+            'hierarchyJson' => '{"parents":[]}',
+            'ungroupedProductCount' => 4
+        });
+
+        System.assertEquals(null, out.get('error'));
+        System.assertEquals(4, num(out, 'newLinesFromHierarchy'));
+        System.assertEquals(4, num(out, 'projectedTotal'));
+    }
+
+    @IsTest
+    static void testPreview_CreateMode_UngroupedAddsToHierarchyCounts() {
+        Map<String, Object> out = preview(new Map<String, Object>{
+            'isCreate' => true,
+            'productSetMode' => 'sample',
+            'hierarchyJson' => '{"parents":[{"name":"G","path":"0","children":[]}]}',
+            'productCountsJson' => '{"0":3}',
+            'ungroupedProductCount' => '2'
+        });
+
+        System.assertEquals(5, num(out, 'newLinesFromHierarchy'), '3 grouped + 2 ungrouped');
+        System.assertEquals(5, num(out, 'projectedTotal'));
+    }
+
+    @IsTest
+    static void testPreview_CreateMode_NegativeAndNonNumericCountsCountAsZero() {
+        Map<String, Object> out = preview(new Map<String, Object>{
+            'isCreate' => true,
+            'hierarchyJson' => '{"parents":[{"name":"G","path":"0","children":[]}]}',
+            'productCountsJson' => '{"0":-4,"1":"abc","2":2.9}',
+            'ungroupedProductCount' => -1
+        });
+
+        System.assertEquals(2, num(out, 'newLinesFromHierarchy'), 'Only the 2.9 truncated to 2 counts');
+    }
+
+    @IsTest
+    static void testPreview_CreateMode_ProductCountsIgnoredWithoutParents() {
+        Map<String, Object> out = preview(new Map<String, Object>{
+            'isCreate' => true,
+            'hierarchyJson' => '{"parents":[]}',
+            'productCountsJson' => '{"0":9}'
+        });
+
+        System.assertEquals(0, num(out, 'newLinesFromHierarchy'));
+    }
+
+    // -------------------------------------------------------------------------
+    // CSV import lines
+    // -------------------------------------------------------------------------
+
+    @IsTest
+    static void testPreview_Csv_CountsOnlyResolvableLinesAndHonoursHierarchyPaths() {
+        insertEntry('CSV-ONE');
+        insertEntry('CSV-TWO');
+        String csv = JSON.serialize(new List<Object>{
+            new Map<String, Object>{ 'productIdentifier' => 'CSV-ONE', 'path' => '0' },
+            new Map<String, Object>{ 'productIdentifier' => 'CSV-TWO', 'path' => '9' },
+            new Map<String, Object>{ 'productIdentifier' => 'CSV-TWO' },
+            new Map<String, Object>{ 'productIdentifier' => 'CSV-ONE,Extra Suffix', 'path' => '0-0' },
+            new Map<String, Object>{ 'productIdentifier' => 'NO-SUCH-PRODUCT', 'path' => '0' },
+            new Map<String, Object>{ 'productIdentifier' => '  ', 'path' => '0' },
+            new Map<String, Object>{ 'path' => '0' }
+        });
+
+        Map<String, Object> out = preview(new Map<String, Object>{
+            'isCreate' => true,
+            'hierarchyJson' => '{"parents":[{"name":"G","path":"0","children":[{"name":"C","path":"0-0","children":[]}]}]}',
+            'csvImportLineItemsJson' => csv,
+            // Ignored: a CSV replaces the product-count allocation.
+            'productCountsJson' => '{"0":50}',
+            'ungroupedProductCount' => 50
+        });
+
+        // path 0 (counted), path 9 not in the hierarchy (dropped), no path (ungrouped, counted),
+        // 0-0 with a comma suffix resolved by its prefix (counted); unknown/blank/missing identifiers dropped.
+        System.assertEquals(3, num(out, 'newLinesFromHierarchy'));
+        System.assertEquals(3, num(out, 'projectedTotal'));
+    }
+
+    @IsTest
+    static void testPreview_Csv_WithEmptyHierarchyCountsEveryResolvableLine() {
+        insertEntry('CSV-FLAT');
+        String csv = JSON.serialize(new List<Object>{
+            new Map<String, Object>{ 'productIdentifier' => 'CSV-FLAT', 'path' => '7' },
+            new Map<String, Object>{ 'productIdentifier' => 'CSV-FLAT' }
+        });
+
+        Map<String, Object> out = preview(new Map<String, Object>{
+            'isCreate' => true,
+            'hierarchyJson' => '{"parents":[]}',
+            'csvImportLineItemsJson' => csv
+        });
+
+        System.assertEquals(2, num(out, 'newLinesFromHierarchy'), 'Ungrouped CSV lines ignore the path');
+    }
+
+    @IsTest
+    static void testPreview_Csv_MalformedJsonCountsNothing() {
+        Map<String, Object> out = preview(new Map<String, Object>{
+            'isCreate' => true,
+            'hierarchyJson' => '{"parents":[]}',
+            'csvImportLineItemsJson' => 'not json'
+        });
+
+        System.assertEquals(null, out.get('error'));
+        System.assertEquals(0, num(out, 'newLinesFromHierarchy'));
+    }
+
+    // -------------------------------------------------------------------------
+    // Deleted groups
+    // -------------------------------------------------------------------------
+
+    @IsTest
+    static void testDeletedGroups_InvalidEntriesAreSkippedAndValidOnesStillCount() {
+        Quote q = insertTestQuote('Delete Mixed Ids');
+        PricebookEntry pbe = insertEntry('DEL-MIXED');
+        QuoteLineGroup grp = new QuoteLineGroup(QuoteId = q.Id, Name = 'G', SortOrder = 1);
+        insert grp;
+        insertLines(q, grp, pbe, 2);
+        insertLines(q, null, pbe, 1);
+
+        String groupsToDeleteJson = '[null, "", "not-an-id", "' + grp.Id + '"]';
+        Map<String, Object> out = preview(new Map<String, Object>{
+            'isCreate' => false,
+            'quoteId' => q.Id,
+            'groupsToDeleteJson' => groupsToDeleteJson,
+            'hierarchyJson' => '{"parents":[]}'
+        });
+
+        System.assertEquals(3, num(out, 'currentTotal'));
+        System.assertEquals(2, num(out, 'linesRemovedFromDeletes'));
+        System.assertEquals(1, num(out, 'projectedTotal'));
+        System.assertEquals(null, out.get('error'));
+    }
+
+    @IsTest
+    static void testDeletedGroups_OnlyInvalidEntriesRemoveNothing() {
+        Quote q = insertTestQuote('Delete Only Invalid');
+        insertLines(q, null, insertEntry('DEL-INVALID'), 2);
+
+        Map<String, Object> out = preview(new Map<String, Object>{
+            'isCreate' => false,
+            'quoteId' => q.Id,
+            'groupsToDeleteJson' => '["nope", ""]',
+            'hierarchyJson' => '{"parents":[]}'
+        });
+
+        System.assertEquals(0, num(out, 'linesRemovedFromDeletes'));
+        System.assertEquals(2, num(out, 'projectedTotal'));
+    }
+
+    @IsTest
+    static void testDeletedGroups_MalformedJsonRemovesNothing() {
+        Quote q = insertTestQuote('Delete Malformed');
+        insertLines(q, null, insertEntry('DEL-MALFORMED'), 1);
+
+        Map<String, Object> out = preview(new Map<String, Object>{
+            'isCreate' => false,
+            'quoteId' => q.Id,
+            'groupsToDeleteJson' => '{"not":"a list"}',
+            'hierarchyJson' => '{"parents":[]}'
+        });
+
+        System.assertEquals(0, num(out, 'linesRemovedFromDeletes'));
+        System.assertEquals(1, num(out, 'projectedTotal'));
+        System.assertEquals(null, out.get('error'));
+    }
+
+    @IsTest
+    static void testDeletedGroups_GroupOfAnotherQuoteIsNotTraversed() {
+        Quote target = insertTestQuote('Delete Target');
+        Quote other = insertTestQuote('Delete Other');
+        PricebookEntry pbe = insertEntry('DEL-OWNERSHIP');
+        QuoteLineGroup foreign = new QuoteLineGroup(QuoteId = other.Id, Name = 'Foreign', SortOrder = 1);
+        insert foreign;
+        insertLines(other, foreign, pbe, 2);
+        insertLines(target, null, pbe, 1);
+
+        Map<String, Object> out = preview(new Map<String, Object>{
+            'isCreate' => false,
+            'quoteId' => target.Id,
+            'groupsToDeleteJson' => JSON.serialize(new List<Id>{ foreign.Id }),
+            'hierarchyJson' => '{"parents":[]}'
+        });
+
+        System.assertEquals(1, num(out, 'currentTotal'));
+        System.assertEquals(0, num(out, 'linesRemovedFromDeletes'), 'A group of another quote is ignored');
+        System.assertEquals(1, num(out, 'projectedTotal'));
+    }
+
+    @IsTest
+    static void testDeletedGroups_CreateModeRemovesNothingEvenWithValidIds() {
+        Quote q = insertTestQuote('Delete Create Mode');
+        QuoteLineGroup grp = new QuoteLineGroup(QuoteId = q.Id, Name = 'G', SortOrder = 1);
+        insert grp;
+        insertLines(q, grp, insertEntry('DEL-CREATE'), 1);
+
+        Map<String, Object> out = preview(new Map<String, Object>{
+            'isCreate' => true,
+            'quoteId' => q.Id,
+            'groupsToDeleteJson' => JSON.serialize(new List<Id>{ grp.Id }),
+            'hierarchyJson' => '{"parents":[]}'
+        });
+
+        System.assertEquals(0, num(out, 'currentTotal'), 'Create mode never reads the existing quote');
+        System.assertEquals(0, num(out, 'linesRemovedFromDeletes'));
+        System.assertEquals(0, num(out, 'projectedTotal'));
+    }
+
+    // -------------------------------------------------------------------------
+    // Existing group counts
+    // -------------------------------------------------------------------------
+
+    @IsTest
+    static void testExistingGroupCounts_OwnedAndTempGroupsCountForeignAndDeletedDoNot() {
+        Quote q = insertTestQuote('Existing Counts');
+        Quote other = insertTestQuote('Existing Counts Other');
+        PricebookEntry pbe = insertEntry('EXISTING-COUNTS');
+        QuoteLineGroup kept = new QuoteLineGroup(QuoteId = q.Id, Name = 'Kept', SortOrder = 1);
+        QuoteLineGroup deleted = new QuoteLineGroup(QuoteId = q.Id, Name = 'Deleted', SortOrder = 2);
+        QuoteLineGroup foreign = new QuoteLineGroup(QuoteId = other.Id, Name = 'Foreign', SortOrder = 1);
+        insert new List<QuoteLineGroup>{ kept, deleted, foreign };
+        insertLines(q, deleted, pbe, 2);
+
+        Map<String, Object> out = preview(new Map<String, Object>{
+            'isCreate' => false,
+            'quoteId' => q.Id,
+            'groupsToDeleteJson' => JSON.serialize(new List<Id>{ deleted.Id }),
+            'existingGroupCountsJson' => JSON.serialize(new Map<String, Object>{
+                String.valueOf(kept.Id) => 3,
+                String.valueOf(deleted.Id) => 8,
+                String.valueOf(foreign.Id) => 6,
+                'tempId-1' => '2',
+                'tempId-2' => -5
+            }),
+            'hierarchyJson' => '{"parents":[{"name":"G","path":"0","children":[]}]}',
+            'productCountsJson' => '{"0":2}'
+        });
+
+        System.assertEquals(2, num(out, 'currentTotal'));
+        System.assertEquals(2, num(out, 'linesRemovedFromDeletes'));
+        System.assertEquals(5, num(out, 'netExistingGroupDelta'), 'kept 3 + temp 2; deleted, foreign and negative add nothing');
+        System.assertEquals(2, num(out, 'newLinesFromHierarchy'));
+        System.assertEquals(2 - 2 + 5 + 2, num(out, 'projectedTotal'));
+        System.assertEquals(null, out.get('error'));
+    }
+
+    @IsTest
+    static void testExistingGroupCounts_UnreadableCountsSurfaceAnErrorAndKeepTheDeleteMath() {
+        Quote q = insertTestQuote('Existing Counts Error');
+        QuoteLineGroup grp = new QuoteLineGroup(QuoteId = q.Id, Name = 'G', SortOrder = 1);
+        insert grp;
+        insertLines(q, grp, insertEntry('EXISTING-ERR'), 3);
+
+        Map<String, Object> out = preview(new Map<String, Object>{
+            'isCreate' => false,
+            'quoteId' => q.Id,
+            'groupsToDeleteJson' => JSON.serialize(new List<Id>{ grp.Id }),
+            'existingGroupCountsJson' => '[1, 2]',
+            'hierarchyJson' => '{"parents":[]}',
+            'ungroupedProductCount' => 9
+        });
+
+        System.assertNotEquals(null, out.get('error'));
+        System.assert(String.valueOf(out.get('error')).contains('existing group product counts'), String.valueOf(out.get('error')));
+        System.assertEquals(3, num(out, 'currentTotal'));
+        System.assertEquals(3, num(out, 'linesRemovedFromDeletes'));
+        System.assertEquals(0, num(out, 'netExistingGroupDelta'));
+        System.assertEquals(0, num(out, 'newLinesFromHierarchy'), 'The error response omits new lines');
+        System.assertEquals(0, num(out, 'projectedTotal'));
+    }
+
+    @IsTest
+    static void testExistingGroupCounts_EmptyObjectAddsNothing() {
+        Quote q = insertTestQuote('Existing Counts Empty');
+        insertLines(q, null, insertEntry('EXISTING-EMPTY'), 2);
+
+        Map<String, Object> out = preview(new Map<String, Object>{
+            'isCreate' => false,
+            'quoteId' => q.Id,
+            'existingGroupCountsJson' => '{}',
+            'hierarchyJson' => '{"parents":[]}'
+        });
+
+        System.assertEquals(0, num(out, 'netExistingGroupDelta'));
+        System.assertEquals(2, num(out, 'projectedTotal'));
+    }
+
+    @IsTest
+    static void testExistingGroupCounts_OnlyTempGroupsNeedNoQuoteLookup() {
+        Quote q = insertTestQuote('Existing Counts Temp Only');
+
+        Map<String, Object> out = preview(new Map<String, Object>{
+            'isCreate' => false,
+            'quoteId' => q.Id,
+            'existingGroupCountsJson' => '{"new-a":4,"new-b":1.0}',
+            'hierarchyJson' => '{"parents":[]}'
+        });
+
+        System.assertEquals(5, num(out, 'netExistingGroupDelta'));
+        System.assertEquals(5, num(out, 'projectedTotal'));
+    }
+
+    @IsTest
+    static void testModifyMode_BlankQuoteIdReadsNoExistingLines() {
+        Map<String, Object> out = preview(new Map<String, Object>{
+            'isCreate' => false,
+            'hierarchyJson' => '{"parents":[]}',
+            'existingGroupCountsJson' => '{"new-a":4}',
+            'ungroupedProductCount' => 1
+        });
+
+        System.assertEquals(0, num(out, 'currentTotal'));
+        System.assertEquals(0, num(out, 'netExistingGroupDelta'), 'Existing-group adds need a quote');
+        System.assertEquals(1, num(out, 'projectedTotal'));
     }
 }
