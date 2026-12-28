@@ -3,7 +3,7 @@
 > **Auto-generated** by `scripts/ai/generate_cci_reference.py` from `cumulusci.yml`.  
 > Do not edit manually — re-run the script after changing `cumulusci.yml`.
 
-**331 tasks** across **8 groups**.
+**332 tasks** across **8 groups**.
 
 **Options** lists the defaults `cumulusci.yml` sets. Every option a task takes, and which are required: `cci task info <task>`.
 
@@ -970,7 +970,7 @@
 
 ## Revenue Lifecycle Management
 
-*235 task(s)*
+*236 task(s)*
 
 ### `activate_agents`
 
@@ -2076,7 +2076,7 @@
 
 ### `deploy_post_guidedselling`
 
-**Description:** Deploy Guided Selling metadata
+**Description:** Deploy the shared part of guided selling (unpackaged/post_guidedselling): the integration script that saves the answers, the setting, and three product fields with their permission set. The scripts a seller picks are in deploy_post_qb_guidedselling and deploy_post_manufacturing_guidedselling.
 
 **Class:** `cumulusci.tasks.salesforce.Deploy`
 
@@ -2088,7 +2088,7 @@
 
 ### `deploy_post_guidedselling_access`
 
-**Description:** Deploy what gives sellers access to guided selling (unpackaged/post_guidedselling_access): a public group, two sharing rules and a permission set. Run after deploy_post_guidedselling, then run grant_guided_selling_access for each seller.
+**Description:** Deploy what gives sellers access to guided selling (unpackaged/post_guidedselling_access): a public group, two sharing rules and a permission set. Run it once the org has a guided selling script (deploy_post_qb_guidedselling or deploy_post_manufacturing_guidedselling), then run grant_guided_selling_access for each seller.
 
 **Class:** `cumulusci.tasks.salesforce.Deploy`
 
@@ -2373,6 +2373,18 @@
 **Options:**
 
 - `path`: `unpackaged/post_prm_pricing/permissionsets`
+
+---
+
+### `deploy_post_qb_guidedselling`
+
+**Description:** Deploy the QuantumBit guided selling questions and scripts (unpackaged/post_qb_guidedselling). Run after deploy_post_guidedselling: both scripts embed the integration script that it deploys.
+
+**Class:** `cumulusci.tasks.salesforce.Deploy`
+
+**Options:**
+
+- `path`: `unpackaged/post_qb_guidedselling`
 
 ---
 
@@ -3857,7 +3869,7 @@
 
 ### `update_product_fulfillment_decomp_rules`
 
-**Description:** Update ProductFulfillmentDecompRule after DRO load. TEMPORARY FIX (260 bug) ExecuteOnRuleId not created on INSERT; re-save triggers ruleset generation. See scripts/apex/updateProductFulfillmentDecompRules.apex.
+**Description:** Re-save every ProductFulfillmentDecompRule in the org after the DRO load. Written for a 260 bug (ExecuteOnRuleId not created on INSERT) that 264 no longer has; on 264 it changes nothing on a fresh load, but it still corrects SourceIdentifier values an earlier mfg-dro load left behind. See scripts/apex/updateProductFulfillmentDecompRules.apex.
 
 **Class:** `cumulusci.tasks.apex.anon.AnonymousApexTask`
 

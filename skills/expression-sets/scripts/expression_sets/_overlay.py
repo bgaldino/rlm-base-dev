@@ -24,8 +24,8 @@ configures handlers.
 """
 
 import logging
+from . import _schema  # the module, not a name of it: the two import each other
 from ._guards import select_version
-from ._schema import existing_step_differences
 from copy import deepcopy
 from typing import List, Optional
 
@@ -176,7 +176,7 @@ def add_steps(steps: list, to_add: list, *, logger=None, error_cls=OverlayError)
             (s for s in steps if s.get("name") == step_def["name"]), None
         )
         if existing:
-            differences = existing_step_differences(step_def, existing)
+            differences = _schema.existing_step_differences(step_def, existing)
             if differences:
                 raise error_cls(
                     f"addSteps target '{step_def['name']}' already exists with different "

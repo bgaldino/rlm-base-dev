@@ -48,7 +48,9 @@ For each change, record the state after every step:
       dozens of other quotes: the quote condition was dropped. `QuoteId` with an
       `AttributeDefinition.*` condition, or a `QuoteLineItemId IN (SELECT Id FROM
       QuoteLineItem WHERE QuoteId = ...)` semi-join, returned only the quote's rows
-      [Measured: 2026-11-17, 264, scratch, two orgs]. An answer PATCH aimed at another
+      [Measured: 2026-11-17, 264, scratch, two orgs]. `AssetStatePeriodAttribute` has the same trap: a filter on
+      `AssetStatePeriod.Asset.Account.Name` together with `AssetStatePeriod.Quantity` returned other accounts' rows, so filter
+      by `AssetStatePeriodId` [Measured: 2026-12-27, 264, scratch, one org]. An answer PATCH aimed at another
       quote's row failed with "Delta count 0 does not match with input size 1": the request
       held no change for its own quote, and nothing was written;
     - the header `Subtotal`, `Discount` and `TotalPrice`.
@@ -115,8 +117,8 @@ For each change, record the state after every step:
       the order lines through `AssetActionSource.ReferenceEntityItemId`: the order line's
       Id, or its `OrderItemDetail` Id when the line has detail rows ([Quick Rule 2](amendments-and-attributes.md#rule-2-read-attributes-as-well-as-prices))
       [Platform behaviour, traced].
-    - For a CML bundle that will be amended again, the root's latest asset action source
-      rows must carry the node status ([Quick Rule 2](amendments-and-attributes.md#rule-2-read-attributes-as-well-as-prices)). `AssetAction.ActionDate` is
+    - For a CML bundle that will be amended again, one of the root's asset action source
+      rows must carry a node status that lists its attributes, the latest one where the org's trigger reads only the latest action ([Quick Rule 2](amendments-and-attributes.md#rule-2-read-attributes-as-well-as-prices)). `AssetAction.ActionDate` is
       the activation time, so the latest action is the last one activated. The field is
       long text, so read it rather than filtering on it:
       `SELECT Id, ReferenceEntityItemId, RLM_ConstraintEngineNodeStatus__c, AssetAction.ActionDate FROM AssetActionSource WHERE AssetAction.AssetId = '<root asset>' ORDER BY AssetAction.ActionDate DESC`.
@@ -192,7 +194,7 @@ Amendments on a CML bundle depend on the configurator's node status: on one of t
 was empty after every activation while `OrderItem.RLM_ConstraintEngineNodeStatus__c` was
 filled. That conflicts with the platform reading in [Quick Rule 2](amendments-and-attributes.md#rule-2-read-attributes-as-well-as-prices), where item-sourced
 rows take a mapped line value; the cause is **Open** (live check: which rows were blank). Copying the order lines' value onto the asset action sources before amending stopped
-the reset. [Rule 2 in amendments-and-attributes.md](amendments-and-attributes.md#rule-2-read-attributes-as-well-as-prices) has the measured fix (context rule and trigger); the cause is still Open there.
+the reset. [Rule 2 in amendments-and-attributes.md](amendments-and-attributes.md#rule-2-read-attributes-as-well-as-prices) has the measured fix (context rule and trigger) for quote output; why the rows were blank on that org is still Open.
 
 ## Measured results (fresh 264 `ent-sb0` scratch org, 2026-11-17)
 

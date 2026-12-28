@@ -246,8 +246,12 @@ edits the flow [Repo: `docs/features/composable-quote-approvals.md`].
   ([matrix-modeling.md](matrix-modeling.md)); whether such a marker stays
   accurate after a rep's later edit, or when set by a bulk edit or a flow, is unmeasured. A discount entered on a group row at creation was copied into each line's `Discount` through the Place API, and an STLE edit of an existing group's Discount copied it into every line of the group, bundle root and children included, under the conditions stated in `transaction-line-editor/references/ui-checks.md` item 6 [Measured: 2026-11-29, 264, fresh scratch]; the approval-level effect is unmeasured.
 - On an amendment quote: which other records could give the contract value after the change, for a
-  threshold that must read it (the quote's own totals carry the change); and whether the
-  shipped discount level fires on amendment lines, which depends on what their `Discount`
-  field carries. A contract value summed from prior activated orders by the quote's account
+  threshold that must read it (the quote's own totals carry the change). A contract value summed from prior activated orders by the quote's account
   worked [Measured: 2026-11-12, 264, scratch, one org] ([matrix-modeling.md](matrix-modeling.md));
   other sources are untried.
+- **Settled: the shipped discount level does fire on an amendment line, on a discount the price ignores.**
+  A 30% discount typed on a +1 amendment line gave line and quote level 2, and the submission opened a
+  work item, while the line kept its undiscounted price after Reprice All [Measured: 2026-12-27, 264, Enterprise scratch, one org].
+  The level reads the line's `Discount`; the shipped manual-discount steps skip lines whose
+  `ItemPricingSource` is `LastTransaction` [Repo: `RLM_DefaultPricingProcedure`], so check the net price
+  before treating the approval as a price change.

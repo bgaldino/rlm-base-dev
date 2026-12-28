@@ -142,8 +142,10 @@ review the work items; the facilitator adds it (see the README's facilitator pre
 **Create the starting quote one of two ways:**
 
 - **Browser/UI:** On the Infinitech account, create a new opportunity and quote. Add
-  *QuantumBit Generative AI License* (`QB-GEN-AI-LIC`), quantity 10, Term Annual in USD.
-  Set a 20% line discount and save.
+  *QuantumBit Generative AI License* (`QB-GEN-AI-LIC`), quantity 10, Term Annual in USD
+  (Browse Catalogs first asks for a price book: keep *Standard Price Book*).
+  Set a 20% line discount and save: choose *Discount (Percentage)* as the discount
+  type before you type 20.
 - **Connected agent:** Use the [planned one-quote harness fixture](README.md#plan-and-run-a-harness-fixture).
   Open the manifest's quote ID in Salesforce. Confirm the SKU, selling model,
   quantity, net price and that there is no order. If the harness discount did not
@@ -158,9 +160,11 @@ review the work items; the facilitator adds it (see the README's facilitator pre
    writes it. Verify the discount from the net price and level, not just a
    populated discount field.
 3. In Quote Information set Payment Terms to **Net 60**.
-4. Use the **Submit for Approval** quick action.
-5. Open **Approvals → Review My Approval Work Items**. Have a permitted reviewer
-   approve each required item for this quote. If the assigned view is empty, the
+4. Use the **Submit for Approval** quick action (in the quote's **Show more actions** menu).
+5. Open the **Approvals** app from the App Launcher → **Review My Approval Work Items**, or
+   the quote's own **Approvals** tab. Have a permitted reviewer approve each required item
+   for this quote. Reload the page to see new items and decisions; the list does not
+   refresh by itself. If the assigned view is empty, the
    training admin can switch the **Approval Work Items** list to **All Approval Work
    Items**, find this quote's two items, and open each item's **Review** action. This
    worked in Amsterdam even though the quote's Approvals tab initially showed no
@@ -229,8 +233,9 @@ and `verification.md` if asked.
 2. Open the draft order and choose **Activate**; confirm when prompted. Wait until
    the order shows **Activated**.
 3. Open the same account → **Assets** → **Managed Assets**. Record the asset
-   ID and confirm the license row is selected. Choose **Amend**, enter the amendment
-   date, and submit. This opened a draft amendment quote with quantity 0 in Amsterdam.
+   ID and confirm the license row is selected. The list shows lifecycle dates in your
+   user's time zone, so an end date can read one day off from the query. Choose **Amend**,
+   enter the date in **Set Amendment Date**, and submit. This opened a draft amendment quote with quantity 0 in Amsterdam.
 4. In that draft's line editor, change the existing line's **Quantity** from 0 to 2
    and save. Wait for pricing, then record the +2 quote ID. Do not create an amendment
    order here.

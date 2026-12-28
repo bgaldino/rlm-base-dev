@@ -374,7 +374,12 @@ class Wiring(unittest.TestCase):
             with self.subTest(flipped=name):
                 off, on = build(**flags)[1], build(mfg_guidedselling=True, **flags)[1]
                 at = [task for task, _ in on].index(own[0])
-                self.assertEqual(on[:at] + on[at + 4:], off, "it only adds four steps")
+                rest = on[:at] + on[at + 4:]
+                if name == "qb":  # with no QuantumBit script, these are the build's first, and sellers need access to them
+                    access = ("deploy_post_guidedselling_access", "grant_guided_selling_access")
+                    self.assertEqual([task for task, _ in rest if task in access], list(access))
+                    rest = [step for step in rest if step[0] not in access]
+                self.assertEqual(rest, off, "it only adds four steps")
         order = build(mfg_guidedselling=True, index_and_search=True)[0]
         at = order.index(own[0])
         self.assertEqual(order[at:at + 4], own)
