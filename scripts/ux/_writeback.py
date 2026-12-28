@@ -49,7 +49,9 @@ from scripts.ux._patch_ops import (
     listed,
     own_values,
     page_items,
+    patch_content,
     patch_items,
+    patch_names,
     patch_values,
     placed_patch,
     put_into_patch,
@@ -156,8 +158,12 @@ def writeback(
             f"Write-back aborted: {len(failures)} page(s) or patch(es) could not be "
             "written back, so no template or patch file was changed. Writing them "
             "anyway would put feature content into a template, or lose an edit made in "
-            "the org. The log lines above say more:\n  "
+            "the org:\n  "
             + "\n  ".join(failures)
+            + "\nWhat to do: change the entry in templates/flexipages/patches/<feature>/<page>.yml by hand, or take "
+            "the edit back in the org and retrieve again. To write back the other pages meanwhile: `python "
+            "scripts/ux/ux_tool.py writeback --name <page file> --apply`, one page at a time. The usual causes, and "
+            "what to do about each: docs/features/dynamic-ux-assembly.md, \"Patch YAML Auto-Update\"."
         )
 
     if apply:
@@ -217,14 +223,15 @@ def _writeback_page(
     entries = [_Entry(feature, path, patch) for feature, path in patch_files
                for patch in load_yaml(path).get("patches", [])]
 
-    # The page as it was before each patch was applied.
-    was, state = [], copy.deepcopy(template_root)
+    # The page as it was before each patch was applied, and what assembly said when it could not apply one.
+    was, unplaced, state = [], [], copy.deepcopy(template_root)
     for entry in entries:
-        was.append(copy.deepcopy(state))
+        was.append(state)
         try:
-            apply_patch(state, entry.patch, _Notes())
+            state, said = _with_patch(state, entry.patch)
         except UxError as error:
             raise UxError(f"{entry.feature}/{entry.path.name}: {error}") from error
+        unplaced.append("" if page_differences(was[-1], state).content else "; ".join(said))
 
     failed: List[str] = []
     # On the page as the org has it: a reversal takes its patch's items off
@@ -241,9 +248,13 @@ def _writeback_page(
     root = copy.deepcopy(org_root)
     org_with: List[ET.Element] = []
     reversed_count = absent_count = 0
-    for entry, before in zip(reversed(entries), reversed(was)):
+    on_page = {name for name, _ in page_items(org_root)} | {value for value, *_ in listed(org_root)} | regions_of(org_root).held
+    for entry, before, missed in zip(reversed(entries), reversed(was), reversed(unplaced)):
         org_with.insert(0, copy.deepcopy(root))
-        result = reverse_patch(root, entry.patch, before, logger)
+        notes = _Notes()
+        # What was never on the page and is not there now has not been renamed or moved either.
+        never_there = missed and patch_names(entry.patch).isdisjoint(on_page)
+        result = ABSENT if never_there else reverse_patch(root, entry.patch, before, notes)
         if result == REMOVED:
             reversed_count += 1
             logger.info(f"    reversed {entry.patch.get('type')} from {entry.feature}")
@@ -251,11 +262,9 @@ def _writeback_page(
             absent_count += 1
             logger.info(f"    skipped {entry.patch.get('type')} from {entry.feature} (already absent)")
         else:
-            failed.append(f"{entry}{_out_of_place(entry.patch, org_root, root, before)}")
-            logger.error(
-                f"    FAILED to reverse {entry.patch.get('type')} from "
-                f"{entry.feature} — element moved, renamed or changed in the org"
-            )
+            why = notes.messages + _out_of_place(entry.patch, org_root, root, before)
+            failed.append(f"{entry}; " + "; ".join(why or ["the org moved, renamed or changed what this entry adds"]))
+            logger.error(f"    FAILED to reverse {entry.patch.get('type')} from {failed[-1]}")
 
     logger.info(
         f"  [{kind}] {fname} ({source.parent.name}) — reversed "
@@ -267,7 +276,7 @@ def _writeback_page(
     if not failed:
         # What a later assembly will read, not the tree it was written from.
         base_root = ET.fromstring(files[source])
-        refreshed, failed = _refresh_entries(entries, base_root, org_root, org_with, was, logger)
+        refreshed, failed = _refresh_entries(entries, base_root, org_root, org_with, was, unplaced, logger)
         if not failed:
             failed = _changed_owners(template_root, entries, base_root, refreshed) + _split_regions(
                 template_root, entries, base_root, refreshed)
@@ -290,7 +299,7 @@ def _writeback_page(
     }, files, failed
 
 
-def _out_of_place(patch: Dict[str, Any], org_root: ET.Element, root: ET.Element, before: ET.Element) -> str:
+def _out_of_place(patch: Dict[str, Any], org_root: ET.Element, root: ET.Element, before: ET.Element) -> List[str]:
     """Which items of a patch that could not be taken off ``root`` are not where it puts them, in words."""
     names, on_page, left, had = (
         {name for name, _ in items} for items in (patch_items(patch), page_items(org_root), page_items(root), page_items(before)))
@@ -298,27 +307,44 @@ def _out_of_place(patch: Dict[str, Any], org_root: ET.Element, root: ET.Element,
     lists = {} if names else {
         value: " and ".join(f"{prop} of {child_text(ci, 'identifier')}" for v, prop, ci in listed(org_root) if v == value)
         for value in sorted(patch_values(patch) | {patch.get("after")} - {None})}
-    return "".join(f"; {words}: {', '.join(sorted(found))}" for words, found in (
+    return [f"{words}: {', '.join(sorted(found))}" for words, found in (
         ("in another tab or section, or on the page twice", names & left - had),
         ("not on the page, or under another identifier", names - on_page),
-    ) if found) + "".join(f"; {value} is in {where}" for value, where in lists.items() if where)
+    ) if found] + [f"{value} is in {where}" for value, where in lists.items() if where]
 
 
 def _refresh_entries(
     entries: List[_Entry], base_root: ET.Element, org_root: ET.Element, org_with: List[ET.Element],
-    was: List[ET.Element], logger,
+    was: List[ET.Element], unplaced: List[str], logger,
 ) -> Tuple[List[Optional[Dict[str, Any]]], List[str]]:
     """Each patch re-derived from the org (None: dropped), so that ``base_root`` with them gives the
-    org's page; and what stands in the way when there is no such patch."""
+    org's page; and what stands in the way when there is no such patch.
+
+    A patch that assembly could not place (``unplaced`` says why) was never on the page, so that the
+    org lacks it says nothing: it stays as it is written, unless the org has what it adds."""
     template_names = {name for name, _ in page_items(base_root)}
     needs = {feature: set(gate) for gate, feature in FLEXIPAGE_PATCH_ORDER}
     refreshed: List[Optional[Dict[str, Any]]] = []
     state = copy.deepcopy(base_root)
     for n, entry in enumerate(entries):
+        if unplaced[n]:
+            with_it, said = _with_patch(state, entry.patch)
+            if not page_differences(org_with[n], with_it).content:
+                if said:
+                    logger.warning(f"    {entry} is not on the page, since assembly could not place it ({'; '.join(said)}). "
+                                   "The entry stays as it is: correct it, or delete it")
+                refreshed.append(entry.patch)
+                state = with_it
+                continue
         always_there = {name for e, new in zip(entries, refreshed) if new and needs[e.feature] <= needs[entry.feature]
                         for name, _ in patch_items(new)}
         page = PagePair(base_root, org_with[n], frozenset(template_names | always_there), was[n])
         new = refresh_patch(copy.deepcopy(entry.patch), page)
+        dropped = sorted(patch_content(entry.patch) - patch_content(new)) if unplaced[n] else []
+        if dropped:
+            return refreshed, [
+                f"{entry} was not on the page before the edit, since assembly could not place it ({unplaced[n]}), so the org "
+                f"did not remove {', '.join(dropped)}. Correct the entry, or delete it, and run the write-back again"]
         try:
             with_it, said = _with_patch(state, new)
         except UxError as error:  # the org has a setting that a patch cannot hold
@@ -470,6 +496,8 @@ def _refreshed_patch_file(
             "(its comments are not kept)"
         )
         text = _patch_yaml(patch_data, original)
+        if yaml.safe_load(text) != patch_data:
+            raise UxError(f"{label.strip()}: YAML would not give a value of this file back as it is. Edit the file by hand")
     ctx.logger.info(f"{label}: updated ({len(new_patches)} patches)")
     return {patch_path: text}
 

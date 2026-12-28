@@ -291,9 +291,11 @@ A field of `add_facet_field` is a name, or a name with settings. A name alone me
 the user can edit and always sees, and assembles as it always did. The write-back writes the
 longer form only for a field that the org gave a required or read-only setting or a visibility
 rule, and goes back to the name when the org has neither any more. The write-back stops when the
-rule has its logic written out (such as `1 OR 2`). Assembly stops on a key or a setting that it does not know, and on a `field`, `operator` or
+rule has its logic written out (such as `1 OR 2`). Assembly stops on a key or a setting that it does
+not know, on a rule without a `value` (write `""` for an empty one), and on a `field`, `operator` or
 `value` that YAML does not read as text (write `"true"`, not `true`); so it does for a button of
-`insert_action`. When the page has the button or field already, from the template or an earlier
+`insert_action`. An `operator` is `EQUAL` (also when there is none), `NE`, `CONTAINS`, `GT`, `GE`,
+`LT` or `LE`. A field is named without `Record.`. When the page has the button or field already, from the template or an earlier
 patch, a name alone changes nothing, and settings must be the ones it has: assembly stops on others.
 The write-back gives an org's new setting to every entry that said the same as the page before.
 
@@ -617,6 +619,11 @@ the same feature, or one of an earlier patch that this one needs (`mfg_core` for
 A button or column can come to name another feature's, when nothing else is in its list. Patches
 whose content no longer exists in the org are removed from the YAML file.
 
+An entry that assembly could not place, because the neighbor or component it names is gone, was never
+on the page, so the org did not remove it. The write-back keeps it as it is and names it in a warning:
+correct the entry, or delete it. If the org has the content (someone added it by hand, or the org is
+older than the change), the entry gets the place it has there.
+
 If the template lost the region an anchor names while the patch's flag was off,
 the assembler warns and puts the patch's regions after the last one. If the tab set
 that shows them is gone too, they are on the page and nothing shows them. The write-back names
@@ -666,6 +673,9 @@ patch and the item. The usual causes:
   only criteria that must all be true. The same goes for a button of an `insert_action` patch
 - a field that a patch adds is on the page a second time
 - the page has two regions of one name, and a patch adds one of them
+- an entry that assembly could not place fits again, because the org has the neighbor it names, or the
+  org has only a part of what it adds. The next build would show what this org does not: correct the
+  entry, or delete it
 
 For example, the Incentives tab of the Quote page (`mfg_rebates`) names the Approvals tab before
 it. Dragging either one, putting another tab between them, or giving one a new title is written

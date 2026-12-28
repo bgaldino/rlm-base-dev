@@ -196,21 +196,26 @@ def _refresh_remove_action(patch: Patch, page: PagePair) -> Optional[Patch]:
 # ---------------------------------------------------------------------------
 
 
+#: What a visibility rule can compare with, in the platform's words.
+OPERATORS = ("CONTAINS", "EQUAL", "NE", "GT", "GE", "LT", "LE")
+
+
 def _check_settings(entry: Any, *keys: str) -> None:
     """Refuse the settings of a button or field that assembly would not apply as they are written: with a
     misspelled key a hidden one would show to everyone, and an unquoted true would be compared as "True"."""
-    if isinstance(entry, str):
+    if isinstance(entry, str) and entry.strip():
         return
     entry = entry if isinstance(entry, dict) else {"an entry": entry}
     rules = entry.get("visibility", [])
     if (not entry.get("name") or not isinstance(entry["name"], str) or set(entry) - {"name", "visibility", *keys}
             or entry.get("uiBehavior", "none") not in ("none", "required", "readonly")
             or not isinstance(rules, list)
-            or any(not isinstance(c, dict) or not c.get("field") or set(c) - {"field", "operator", "value"}
-                   or not all(isinstance(text, str) for text in c.values()) for c in rules)):
+            or any(not isinstance(c, dict) or not c.get("field") or "value" not in c or set(c) - {"field", "operator", "value"}
+                   or not all(isinstance(text, str) for text in c.values()) or c.get("operator", "EQUAL") not in OPERATORS
+                   for c in rules)):
         form = "".join(f", {key}: required|readonly" for key in keys)
         raise UxError(f"an entry is a name, or {{name{form}, visibility: [{{field, operator, value}}]}} "
-                      f"with each of the three in quotes: {entry}")
+                      f"with each of the three in quotes, and an operator of {', '.join(OPERATORS)}: {entry}")
 
 
 def _check_same(patch_type: str, entry: Any, on_page: List[Any]) -> None:
@@ -627,6 +632,8 @@ def _apply_add_facet_field(root: ET.Element, patch: Patch, logger) -> None:
         )
     for field in fields:
         _check_settings(field, "uiBehavior")
+        if _facet_field_name(field).startswith("Record."):
+            raise UxError(f"add_facet_field names a field without 'Record.' before it: {field}")
     existing = _facet_field_instances(root)
     new = []
     for field in fields:
@@ -714,6 +721,9 @@ def _apply_add_component(root: ET.Element, patch: Patch, logger) -> None:
     component_name = patch.get("component")
     if not region_name or not component_name:
         raise UxError(f"add_component patch missing 'region' or 'component': {patch}")
+    not_text = [name for name, value in (patch.get("properties") or {}).items() if not isinstance(value, (str, type(None)))]
+    if not_text:
+        raise UxError(f"add_component patch needs the value of {', '.join(map(str, not_text))} in quotes: {patch}")
     for region in findall_elem(root, "flexiPageRegions"):
         if child_text(region, "name") != region_name:
             continue
@@ -758,13 +768,18 @@ def _property(ci: ET.Element, name: str) -> Optional[str]:
                  if child_text(prop, "name") == name), None)
 
 
-def _more_than_a_patch_holds(ci: ET.Element) -> bool:
-    """The org gave the component something an add_component patch has no place
-    for, such as a visibility rule: refreshing the patch would lose it."""
-    plain = {"componentInstanceProperties", "componentName", "identifier"}
-    return any(
-        local_tag(el) not in plain or any(local_tag(c) not in ("name", "value") or c.attrib for c in el) for el in ci
-    )
+def _more_than_a_patch_holds(ci: ET.Element) -> List[str]:
+    """What the org gave the component that an add_component patch has no place for, such as a
+    visibility rule: refreshing the patch would lose it."""
+    found = []
+    for el in ci:
+        if local_tag(el) == "visibilityRule":
+            found.append("a visibility rule")
+        elif local_tag(el) not in ("componentInstanceProperties", "componentName", "identifier"):
+            found.append(f"a setting {local_tag(el)}")
+        elif any(local_tag(c) not in ("name", "value") or c.attrib for c in el):
+            found.append(f"a property '{child_text(el, 'name')}' that has a list or a type")
+    return found
 
 
 def _reverse_add_component(root, patch, template_root, logger) -> str:
@@ -778,9 +793,9 @@ def _reverse_add_component(root, patch, template_root, logger) -> str:
             continue
         item = next((i for i in findall_elem(region, "itemInstances") if _component_item(i, identifier)), None)
         if item is not None:
-            if _more_than_a_patch_holds(find_elem(item, "componentInstance")):
-                logger.error(f"    {identifier} has a visibility rule, a list property or a property with a type, "
-                             "which its patch cannot hold")
+            extra = _more_than_a_patch_holds(find_elem(item, "componentInstance"))
+            if extra:
+                logger.error(f"{identifier} has {', '.join(extra)} in the org, which an add_component entry cannot hold")
                 region.remove(item)  # it is in its place: the message must not say otherwise
                 return FAILED
             region.remove(item)
@@ -905,7 +920,9 @@ def _reverse_add_component_property(root, patch, template_root, logger) -> str:
         return ABSENT
     vlist = find_elem(prop, "valueList")
     if vlist is None or any(len(item) != 1 for item in value_items(vlist)):
-        return FAILED  # a single value, or a value with a visibility rule
+        logger.error(f"the org gave '{patch['property']}' a single value, or one of its values a visibility rule, which "
+                     "the entry cannot hold")
+        return FAILED
     ci.remove(prop)
     return REMOVED
 
@@ -939,8 +956,7 @@ def _apply_insert_after_xml(root: ET.Element, patch: Patch, logger) -> None:
     if not anchor or not xml_fragment:
         raise UxError("insert_after_xml patch missing 'anchor' or 'xml'")
 
-    ET.indent(root, space="    ")
-    text = ET.tostring(root, encoding="unicode")
+    text = indented_text(root)
     if anchor not in text:
         fragment = list(parse_fragment(xml_fragment))
         if any(local_tag(el) != "flexiPageRegions" for el in fragment):
@@ -1001,6 +1017,10 @@ def _new_of_kinds(root: ET.Element, template_root: Optional[ET.Element], kinds: 
     return any(kind in kinds for _, kind in page_items(root) - page_items(template_root))
 
 
+#: What a fragment holds that has a name or a value of its own to look it up by.
+_NAMED = {"flexiPageRegions", "itemInstances", "valueListItems"}
+
+
 def _patch_fragment(patch: Patch) -> List[ET.Element]:
     try:
         return list(parse_fragment(patch.get("xml") or ""))
@@ -1051,6 +1071,19 @@ def patch_values(patch: Patch) -> Set[str]:
     if patch.get("type") == "add_component_property":
         return set(patch["values"])
     return {value for el in _patch_fragment(patch) for value, *_ in listed(el)}
+
+
+def patch_names(patch: Patch) -> Set[str]:
+    """The items, regions, buttons and columns that a patch adds to a page, by name."""
+    return {name for name, _ in patch_items(patch)} | patch_values(patch) | _patch_regions(patch)
+
+
+def patch_content(patch: Optional[Patch]) -> Set[str]:
+    """``patch_names``, and in words what a patch adds that has no name, such as a rule."""
+    if patch is None:
+        return set()
+    unnamed = {f"its {local_tag(el)}" for el in _patch_fragment(patch) if local_tag(el) not in _NAMED}
+    return patch_names(patch) | unnamed
 
 
 def own_values(patch: Patch) -> Set[str]:
@@ -1222,8 +1255,7 @@ def _reverse_insert_after_xml(root, patch, template_root, logger) -> str:
     # the anchor element. Anything short of that FAILS when the template had
     # the anchor: the org may have renamed the anchor or edited the element,
     # and writing the page back would keep the feature content in the base.
-    handled = {"flexiPageRegions", "itemInstances", "valueListItems"}
-    others = [el for el in wrapper if local_tag(el) not in handled]
+    others = [el for el in wrapper if local_tag(el) not in _NAMED]
     if others:
         anchor = patch.get("anchor", "")
         parents = _anchor_parents(root, anchor)
@@ -1236,14 +1268,21 @@ def _reverse_insert_after_xml(root, patch, template_root, logger) -> str:
         if _remove_siblings(parents or [], others):
             removed_any = True
         elif _survives(root, template_root, others):
-            return FAILED  # moved elsewhere unchanged
+            logger.error(f"the {_tags(others)} of the entry is on another component in the org")
+            return FAILED
         elif not parents and t_parents and not _component_gone(root, template_root, t_parents):
-            return FAILED  # anchor renamed: the element cannot be checked
+            logger.error("what the entry goes after has another name in the org")
+            return FAILED  # the element cannot be checked
         elif tagged(parents) > tagged(t_parents):
-            return FAILED  # edited in place beside the anchor
+            logger.error(f"the org changed the {_tags(others)} of the entry")
+            return FAILED
 
     # Not found usually means the org no longer has the inserted content.
     return _found(removed_any)
+
+
+def _tags(elements: List[ET.Element]) -> str:
+    return ", ".join(sorted({local_tag(el) for el in elements}))
 
 
 _SIMPLE_ELEMENT_RE = re.compile(r"^\s*<(\w+)>([^<]*)</\1>\s*$")

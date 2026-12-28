@@ -43,7 +43,12 @@ def xml_text(root: ET.Element) -> str:
     text = re.sub(r"(<value>)(.*?)(</value>)", _requote_value, text)
     if not text.endswith("\n"):
         text += "\n"
-    return text
+    return _keep_returns(text)
+
+
+def _keep_returns(text: str) -> str:
+    """XML ``text`` with its carriage returns escaped: as they are, they would be read back as line feeds."""
+    return text.replace("\r", "&#13;")
 
 
 def write_xml(root: ET.Element, dest: Path) -> None:
@@ -55,7 +60,7 @@ def write_xml(root: ET.Element, dest: Path) -> None:
 def indented_text(root: ET.Element) -> str:
     """Indent ``root`` in place and return its serialization."""
     ET.indent(root, space="    ")
-    return ET.tostring(root, encoding="unicode")
+    return _keep_returns(ET.tostring(root, encoding="unicode"))
 
 
 def fragment_text(element: ET.Element, depth: int) -> str:
@@ -63,7 +68,7 @@ def fragment_text(element: ET.Element, depth: int) -> str:
     ``depth`` levels deep. A namespace other than the metadata one is declared in it."""
     alone = copy.copy(element)
     alone.tail = None
-    text = ET.tostring(alone, encoding="unicode").replace(f' xmlns="{SF_NS}"', "", 1)
+    text = _keep_returns(ET.tostring(alone, encoding="unicode")).replace(f' xmlns="{SF_NS}"', "", 1)
     return "    " * depth + text + "\n"
 
 
