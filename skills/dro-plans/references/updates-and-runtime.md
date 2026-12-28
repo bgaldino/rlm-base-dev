@@ -591,7 +591,7 @@ these conditions; rerun the amendment and cancel checks there.
   OrderToAsset error ("We couldn't create assets because we couldn't find order products eligible..."), and ends
   Completed; the fulfillment order stays Draft. Automation keyed on AssetizationFailed sees a false failure:
   re-check after a delay. [Measured: 2026-12-15, 264.15.3, ent-r1 harness build] Leave those OrderToAsset logs out of error reports only for products that
-  are meant not to become assets: for one that should, the log rows are the only sign that its asset is missing.
+  are meant not to become assets: for one that should, the order's status does not show that its asset is missing; only the log rows and the missing asset do.
   With the flow as it was before its error path, such an order never reached fulfillment: see
   [the troubleshooting entry](../../troubleshooting/references/feature-and-transaction-errors.md#an-activated-order-never-reaches-fulfillment-and-orchestrationsbmsstatus-is-empty).
 
@@ -600,12 +600,13 @@ When the flow's asset request for an ordinary order fails, the flow writes a `Re
 order, category `OrderToAsset`, that starts "The order activation flow could not create this order's assets" and ends with the platform's message.
 
 - **It can outlive the problem.** The platform deleted it when fulfillment made the asset later, on 6 of 6 orders whose steps had waited, and on 5 of 6 orders where another
-  asset request came at the same moment; on the sixth it stayed although the asset exists. So check the order's assets first ([the query](../../troubleshooting/references/feature-and-transaction-errors.md#quote-and-order-api-errors), point 2): if they exist, the row is out of date.
+  asset request came at the same moment; on the sixth it stayed although the asset exists. So check the order's assets first ([the query](../../troubleshooting/references/feature-and-transaction-errors.md#an-activated-order-logs-assetizationfailed-another-request-to-create-or-update-assets-is-in-progress), point 2): if they exist, the row is out of date.
   That order still had its billing schedule, and an amendment of its asset went through to an activated order with assets and a billing schedule (one order).
 - **When no product of the order can become an asset, two rows stay**, this one and the platform's own (4 of 4 orders). Nothing needs doing if that is intended.
 - **Who sees it.** The row belongs to the order's owner, and such rows are private. Seen by the owning sales representative on the order's Related tab, and by an administrator.
   A colleague who can open the order but owns neither it nor the row does not see it. View All on the object comes with the build's fulfillment admin and designer
   permission set groups; the billing groups and `RLM Fulfillment Manager` have plain read, so they see only rows they own. An owner without read on the object sees nothing [inferred from the permissions].
+  Not tried: a manager above the owner in the role hierarchy, and a member of a queue that owns the row; private records are normally open to both [inferred].
   The row keeps its owner when the order gets another one, and can't be edited.
 - **No row** if the platform refuses it. An order owned by a queue that may own orders but not `RevenueTransactionErrorLog` was still submitted, got no row and no flow error, and its asset came when the plan
   completed (2 of 2); a queue that may own both got the row (2 of 2). An inactive user is refused as the row's owner (by REST), so the same is expected there [inferred]. Then nothing on the order

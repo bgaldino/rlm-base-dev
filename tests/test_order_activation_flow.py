@@ -27,12 +27,15 @@ NAME = "flows/RLM_Submit_Order_on_Activation.flow-meta.xml"
 NS = "{http://soap.sforce.com/2006/04/metadata}"
 CREATE_ASSETS = "createOrUpdateAssetFromOrder"
 # The docs tell readers to recognize the row by its first sentence and to act on the rest, so the whole
-# text is checked: change it here and in the docs together. ErrorMessage holds 2000 characters.
+# text is checked, and that the docs quote its first sentence. ErrorMessage holds 2000 characters.
 ROW_TEXT = (
     'LEFT("The order activation flow could not create this order\'s assets. '
     "Check the order's assets first: nothing needs doing if they exist, or if its products are not meant to become assets. "
     "The order was still submitted, and fulfillment asks for the assets again when its plan completes. "
     'This row belongs to the order\'s owner. Error: " & {!AssetRequestError}, 2000)')
+ROW_START = "The order activation flow could not create this order's assets"
+DOCS = ("skills/dro-plans/references/updates-and-runtime.md",
+        "skills/troubleshooting/references/feature-and-transaction-errors.md")
 
 
 def text(element, path):
@@ -143,12 +146,14 @@ for label, flow in (("standard", standard), ("large_stx", large)):
           {"Category": "OrderToAsset", "ErrorMessage": "AssetErrorRowText", "OwnerId": "$Record.OwnerId",
            "PrimaryRecordId": "$Record.Id"})
     says = flow.get("AssetErrorRowText")
-    check(f"{label}: the row says what the docs say it says, with the platform's message, and fits the field",
+    check(f"{label}: the row has the expected text with the platform's message, cut to fit the field",
           says is not None and (says.tag, text(says, "dataType"), text(says, "expression")),
           (NS + "formulas", "String", ROW_TEXT))
     check(f"{label}: the second error path leads nowhere",
           keeps_message(flow, "Keep_Order_Submitted"), ("ErrorRowError", None))
 
+check("the docs quote the row's first sentence",
+      [ROW_START in ROW_TEXT] + [ROW_START in (REPO / doc).read_text(encoding="utf-8") for doc in DOCS], [True] * 3)
 check("standard: an order goes straight to the submit", after_gate(standard), "Submit_Order")
 check("large_stx: an order is first tested for a large deal", after_gate(large), "Is_Large_Deal")
 gate = large["Is_Large_Deal"]

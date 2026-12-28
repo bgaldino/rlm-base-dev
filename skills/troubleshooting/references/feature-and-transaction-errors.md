@@ -272,9 +272,11 @@ asset request either: with `submitOrder` alone, an order whose steps wait had no
 
 **A row that starts "The order activation flow could not create this order's assets"** comes from this repo's flow, not from the platform.
 The order was still submitted. It can outlive the problem: if the order's assets exist (point 2), or its products are not meant to become
-assets, nothing needs doing. If the plan still waits, finish its steps, and fulfillment asks for the assets again. If the plan is finished and an asset is still missing,
+assets, nothing needs doing. If the plan still waits, first correct what the row's error names, for
+example a product that should be assetizable, then finish the plan's steps: fulfillment asks for the assets again. If the plan is finished and an asset is still missing,
 follow point 1 (`AssetizationFailed`) or the end of point 2 (`Completed`). The row belongs to the order's
-owner; administrators and fulfillment admins and designers see it too, and other colleagues, billing staff included, do not [Measured: 2026-12-27, 264,
+owner; administrators and fulfillment admins and designers see it too, and other colleagues,
+billing staff included, normally do not [Measured: 2026-12-27, 264,
 default scratch build; for fulfillment and billing staff the permissions were read, not tried]. Details, and when there is no row:
 [the error row of the activation flow](../../dro-plans/references/updates-and-runtime.md#the-error-row-of-the-activation-flow).
 
@@ -289,8 +291,8 @@ Same message on a swap: [cancel-swap-and-linking.md](../../asset-lifecycle-chang
 
 - **The org has the flow from before its error path.** There a failed asset request stops the flow just after the submit. Seen with an
   order whose only product isn't assetizable, and in a test copy of the flow with a second asset request sent by hand during the
-  activation [Measured: 2026-12-27, 264, default scratch build]. The flow in this repo now keeps the submit when that request fails: two orders with no
-  assetizable line and six with a second asset request all reached fulfillment [Measured: 2026-12-27, 264, default scratch build].
+  activation [Measured: 2026-12-27, 264, default scratch build]. The flow in this repo now keeps the submit when that request fails: eight orders with no
+  assetizable line and 18 with a second asset request, over several runs, all reached fulfillment [Measured: 2026-12-27, 264, default scratch build].
 - **The submit itself failed.** That is still a flow error in both versions [Repo: the two versions of the flow].
 
 **Check:** `SELECT Error, CurrentElement, CreatedDate FROM FlowInterview WHERE InterviewStatus = 'Error' AND InterviewLabel LIKE 'RLM Submit Order on Activation%' ORDER BY CreatedDate DESC`,
