@@ -34,7 +34,7 @@ insert_quantumbit_pcm_data:
     pathtoexportjson: "datasets/sfdmu/qb/en-US/qb-pcm"
     ignore_row_errors_for:
       ProrationPolicy: "duplicate value found"   # expected: create-only object, platform-seeded; see cumulusci.yml
-    ignore_dropped_fields: ["AttributePicklist.Code"]   # on template orgs only
+    ignore_dropped_fields: ["AttributePicklist.Code"]   # enterprise scratch orgs lack it
 ```
 
 ## Data Plan Overview
