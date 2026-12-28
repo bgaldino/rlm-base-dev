@@ -106,6 +106,7 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
   _connected = false;
   _resumeStarted = false;
   _runWindowStartMs = null;
+  _createdQuoteId = null;
 
   // A screen action gets its recordId after connectedCallback, and the saved run is keyed by
   // it, so the saved run is looked for when both are there, once.
@@ -5354,6 +5355,7 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
         }
       );
     }
+    this._createdQuoteId = step1.quoteId;
     // Quote automation can still launch platform trackers. Do not submit the
     // first line work until the shell has settled.
     await this.waitForSetUpQuoteStatus(
@@ -5663,6 +5665,7 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
           );
         }
         quoteId = createResult.quoteId;
+        this._createdQuoteId = quoteId;
         await this.waitForSetUpQuoteStatus(
           quoteId,
           0,
@@ -5832,11 +5835,29 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
 
   async handleSubmit() {
     this._runWindowStartMs = -1;
+    this._createdQuoteId = null;
     try {
       await this.submitRun();
     } finally {
       this._runWindowStartMs = null;
     }
+  }
+
+  /**
+   * A new quote is created empty, then filled. When the filling fails the quote is still there,
+   * so the result says so and links it instead of reporting that nothing was created.
+   */
+  noteCreatedQuoteLeftBehind() {
+    const created = this._createdQuoteId;
+    this._createdQuoteId = null;
+    if (!created || this.result?.success === true) return;
+    this.result = {
+      ...this.result,
+      quoteId: this.result?.quoteId || created,
+      errorMessage:
+        (this.result?.errorMessage || "The run failed.") +
+        " The new quote was created before its lines were added and is still there: open it to try again, or delete it.",
+    };
   }
 
   async submitRun() {
@@ -5849,6 +5870,7 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
         this.result = await this.runFavoriteFlow();
         // A closed builder has nothing to show or navigate to.
         if (session !== this._runSession) return;
+        this.noteCreatedQuoteLeftBehind();
         this.loading = false;
         this.setupProgressMessage = "";
         if (this.result?.success === true && this.result?.submitted === true) {
@@ -6046,6 +6068,7 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
         errorMessage: e.body?.message || e.message || String(e),
       };
     }
+    this.noteCreatedQuoteLeftBehind();
     if (this._groupDeletesApplied && this.result?.success !== true) {
       this.result = {
         ...this.result,

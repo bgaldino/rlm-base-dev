@@ -814,3 +814,35 @@ describe("an earlier failed run does not refuse a later one", () => {
     expect(wiz._runWindowStartMs).toBeNull();
   });
 });
+
+describe("a failed create says it left an empty quote behind", () => {
+  test("a failure after the quote was created names the quote and says it is still there", () => {
+    const wiz = makeWizard({
+      _createdQuoteId: QUOTE_ID,
+      result: { success: false, errorMessage: "Lines could not be added." },
+    });
+    wiz.noteCreatedQuoteLeftBehind();
+    expect(wiz.result.quoteId).toBe(QUOTE_ID);
+    expect(wiz.result.errorMessage).toContain("Lines could not be added.");
+    expect(wiz.result.errorMessage).toContain("is still there");
+    expect(wiz._createdQuoteId).toBeNull();
+  });
+
+  test("a success is left as it is", () => {
+    const wiz = makeWizard({
+      _createdQuoteId: QUOTE_ID,
+      result: { success: true, quoteId: QUOTE_ID },
+    });
+    wiz.noteCreatedQuoteLeftBehind();
+    expect(wiz.result.errorMessage).toBeUndefined();
+  });
+
+  test("a failure with no quote created gets no note", () => {
+    const wiz = makeWizard({
+      _createdQuoteId: null,
+      result: { success: false, errorMessage: "Nope." },
+    });
+    wiz.noteCreatedQuoteLeftBehind();
+    expect(wiz.result.errorMessage).toBe("Nope.");
+  });
+});

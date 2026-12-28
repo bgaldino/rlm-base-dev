@@ -9,7 +9,7 @@ public with sharing class RLM_SetUpQuoteInvocable {
     private static final Integer MAX_NESTED_PER_TOP = 10;
 
     private static final Map<String, String> PRICING_TERM_TO_BILLING_FREQUENCY = new Map<String, String>{
-        'Months' => 'Monthly', 'Annual' => 'Annual', 'Quarterly' => 'Quarterly', 'Semi-Annual' => 'Semi-Annual'
+        'Months' => 'Monthly', 'Annual' => 'Annual', 'Quarterly' => 'Quarterly', 'Semi-Annual' => 'Semi-Annual', 'Weekly' => 'Weekly'
     };
 
     public class Input {
@@ -219,6 +219,12 @@ public with sharing class RLM_SetUpQuoteInvocable {
         'RLM_SUQ_PriceTaxStdConfig'
     };
 
+    /** Start of the present run's failure window, or null when the caller has none (nothing is counted). */
+    @TestVisible
+    private static Datetime failureWindowStart(Long sinceMs) {
+        return (sinceMs == null || sinceMs < 0) ? null : Datetime.newInstance(sinceMs);
+    }
+
     /**
      * Lightweight polling endpoint for the LWC Large Deal two-step path.
      * Large Deal PST hydration can report success before groups/lines are query-visible.
@@ -246,7 +252,7 @@ public with sharing class RLM_SetUpQuoteInvocable {
             ];
             Integer groupCount = [SELECT COUNT() FROM QuoteLineGroup WHERE QuoteId = :qId WITH USER_MODE];
             Integer qliCount = [SELECT COUNT() FROM QuoteLineItem WHERE QuoteId = :qId WITH USER_MODE];
-            Datetime since = (sinceMs == null || sinceMs < 0) ? null : Datetime.newInstance(sinceMs);
+            Datetime since = failureWindowStart(sinceMs);
             Integer errorCount = since == null ? 0 : [
                 SELECT COUNT() FROM RevenueTransactionErrorLog
                 WHERE PrimaryRecordId = :qId AND CreatedDate >= :since
@@ -1642,6 +1648,9 @@ public with sharing class RLM_SetUpQuoteInvocable {
         if ('TermDefined' == sellingModelType && String.isNotBlank(billingFrequency)) {
             fields.put('StartDate', subscriptionStartDateIso());
             fields.put('EndDate', termEndDateIso(rowTerm, rowTermUnit));
+            // The platform sets the selling model's term count by hand; the same count the end date used.
+            Integer termCount = usableTermCount(rowTerm, rowTermUnit);
+            if (termCount != null) fields.put('SubscriptionTerm', termCount);
             fields.put('PeriodBoundary', 'Anniversary');
             fields.put('BillingFrequency', billingFrequency);
         } else if ('Evergreen' == sellingModelType && String.isNotBlank(billingFrequency)) {
@@ -1697,7 +1706,16 @@ public with sharing class RLM_SetUpQuoteInvocable {
 
     private static Integer termInDays(Decimal term, String unit) {
         if (!isPositiveWholeNumber(term) || String.isBlank(unit)) return null;
-        return unit.trim().toLowerCase() == 'days' ? term.intValue() : null;
+        String u = unit.trim().toLowerCase();
+        if (u == 'days') return term.intValue();
+        if (u == 'weekly') return term.intValue() * 7;
+        return null;
+    }
+
+    /** The row's term count when its unit gives an end date, else null (the one-year span has no count). */
+    @TestVisible
+    private static Integer usableTermCount(Decimal term, String unit) {
+        return termInMonths(term, unit) != null || termInDays(term, unit) != null ? term.intValue() : null;
     }
 
     private static String isoMidnight(Date d) {

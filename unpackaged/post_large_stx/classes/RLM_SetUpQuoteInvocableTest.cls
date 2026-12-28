@@ -324,27 +324,24 @@ private class RLM_SetUpQuoteInvocableTest {
 
     @IsTest
     static void testGetSetUpQuoteStatus_OnlyAFailureOfThePresentRunIsCounted() {
-        Quote q = insertTestQuote('Status Failure');
-        insert new RevenueTransactionErrorLog(PrimaryRecordId = q.Id, ErrorCode = 'EARLIER', ErrorMessage = 'an earlier run failed');
+        // Error logs and async trackers cannot be created in a test, so the window is checked
+        // at its source: no window counts nothing, a window starts where the caller says.
+        System.assertEquals(null, RLM_SetUpQuoteInvocable.failureWindowStart(null), 'a read outside a run has no window');
+        System.assertEquals(null, RLM_SetUpQuoteInvocable.failureWindowStart(-1), 'a run not yet started has no window');
         Long nowMs = Datetime.now().getTime();
+        System.assertEquals(nowMs, RLM_SetUpQuoteInvocable.failureWindowStart(nowMs).getTime(), 'the window opens where the run began');
 
-        // A later run starts after that failure: it is not refused by it.
-        Map<String, Object> later = (Map<String, Object>) JSON.deserializeUntyped(
-            RLM_SetUpQuoteInvocable.getSetUpQuoteStatus(q.Id, nowMs + 60000));
-        System.assertEquals(true, later.get('success'));
-        System.assertEquals(0, Integer.valueOf(String.valueOf(later.get('revenueErrorCount'))), 'a failure before the run began is not counted');
-        System.assertEquals(0, Integer.valueOf(String.valueOf(later.get('failedAsyncCount'))));
-
-        // No run window: counted as none, so a read outside a run cannot refuse.
+        Quote q = insertTestQuote('Status Failure');
         Map<String, Object> none = (Map<String, Object>) JSON.deserializeUntyped(
             RLM_SetUpQuoteInvocable.getSetUpQuoteStatus(q.Id, null));
-        System.assertEquals(0, Integer.valueOf(String.valueOf(none.get('revenueErrorCount'))));
+        System.assertEquals(true, none.get('success'));
+        System.assertEquals(0, Integer.valueOf(String.valueOf(none.get('revenueErrorCount'))), 'no window, no failure counted');
+        System.assertEquals(0, Integer.valueOf(String.valueOf(none.get('failedAsyncCount'))));
         System.assertNotEquals(null, none.get('serverNowMs'), 'the server clock comes back for the caller');
-
-        // A run that began before the failure sees it.
-        Map<String, Object> present = (Map<String, Object>) JSON.deserializeUntyped(
-            RLM_SetUpQuoteInvocable.getSetUpQuoteStatus(q.Id, nowMs - 60000));
-        System.assertEquals(1, Integer.valueOf(String.valueOf(present.get('revenueErrorCount'))), 'a failure of the present run is reported');
+        Map<String, Object> inRun = (Map<String, Object>) JSON.deserializeUntyped(
+            RLM_SetUpQuoteInvocable.getSetUpQuoteStatus(q.Id, nowMs));
+        System.assertEquals(true, inRun.get('success'), 'a run window reads cleanly');
+        System.assertEquals(0, Integer.valueOf(String.valueOf(inRun.get('revenueErrorCount'))));
     }
 
     @IsTest
@@ -913,7 +910,7 @@ private class RLM_SetUpQuoteInvocableTest {
             // sales transaction service may refuse in a test; the Favorite refusal must not.
             Map<String, Object> out = (Map<String, Object>) JSON.deserializeUntyped(
                 RLM_SetUpQuoteInvocable.runSetUpQuoteFromLWC(wizardShellInput(recipe, 'Shell ' + recipe)));
-            String msg = String.valueOf(out.get('errorMessage'));
+            String msg = out.get('errorMessage') == null ? '' : String.valueOf(out.get('errorMessage'));
             System.assert(!msg.contains('Favorite applies only to an expanded CSV import'), recipe + ': ' + msg);
             if (out.get('success') == true) {
                 System.assertEquals(book.Id, [SELECT Pricebook2Id FROM Quote WHERE Id = :(Id) out.get('quoteId')].Pricebook2Id, 'the shell takes the recipe price book');
@@ -1144,7 +1141,9 @@ private class RLM_SetUpQuoteInvocableTest {
         System.assertEquals(Date.newInstance(2027, 6, 29), RLM_SetUpQuoteInvocable.termEndDate(Date.newInstance(2026, 12, 30), 1, 'Semi-Annual'), 'a half year from 30 December');
         System.assertEquals(Date.newInstance(2027, 1, 30), RLM_SetUpQuoteInvocable.termEndDate(Date.newInstance(2027, 1, 1), 30, 'Days'), 'thirty days');
         System.assertEquals(Date.newInstance(2027, 12, 27), RLM_SetUpQuoteInvocable.termEndDate(Date.newInstance(2026, 12, 28), null, null), 'no usable term runs one year');
-        System.assertEquals(Date.newInstance(2027, 12, 27), RLM_SetUpQuoteInvocable.termEndDate(Date.newInstance(2026, 12, 28), 1, 'Weekly'), 'a unit with no mapping runs one year');
+        System.assertEquals(Date.newInstance(2027, 1, 3), RLM_SetUpQuoteInvocable.termEndDate(Date.newInstance(2026, 12, 28), 1, 'Weekly'), 'one weekly term is seven days, as the platform gives by hand');
+        System.assertEquals(Date.newInstance(2027, 1, 16), RLM_SetUpQuoteInvocable.termEndDate(Date.newInstance(2027, 1, 3), 2, 'Weekly'), 'two weekly terms are fourteen days');
+        System.assertEquals(Date.newInstance(2027, 12, 27), RLM_SetUpQuoteInvocable.termEndDate(Date.newInstance(2026, 12, 28), 1, 'Fortnightly'), 'a unit with no mapping runs one year');
     }
 
     @IsTest
@@ -1153,24 +1152,29 @@ private class RLM_SetUpQuoteInvocableTest {
         insert prod;
         ProductSellingModel annual = new ProductSellingModel(Name = 'Term fixture annual', SellingModelType = 'TermDefined', PricingTerm = 1, PricingTermUnit = 'Annual', Status = 'Active');
         ProductSellingModel sixMonths = new ProductSellingModel(Name = 'Term fixture six months', SellingModelType = 'TermDefined', PricingTerm = 1, PricingTermUnit = 'Semi-Annual', Status = 'Active');
-        insert new List<ProductSellingModel>{ annual, sixMonths };
+        ProductSellingModel weekly = new ProductSellingModel(Name = 'Term fixture weekly', SellingModelType = 'TermDefined', PricingTerm = 1, PricingTermUnit = 'Weekly', Status = 'Active');
+        insert new List<ProductSellingModel>{ annual, sixMonths, weekly };
         List<ProductSellingModelOption> options = new List<ProductSellingModelOption>();
         List<PricebookEntry> entries = new List<PricebookEntry>();
-        for (ProductSellingModel model : new List<ProductSellingModel>{ annual, sixMonths }) {
+        for (ProductSellingModel model : new List<ProductSellingModel>{ annual, sixMonths, weekly }) {
             options.add(new ProductSellingModelOption(Product2Id = prod.Id, ProductSellingModelId = model.Id, IsDefault = options.isEmpty()));
             entries.add(new PricebookEntry(Pricebook2Id = Test.getStandardPricebookId(), Product2Id = prod.Id, ProductSellingModelId = model.Id, UnitPrice = 100, IsActive = true));
         }
         insert options;
         insert entries;
-        String rows = '[' + portableRow('TERM-1', 'TermDefined', '1', 'Annual', '1') + ',' + portableRow('TERM-1', 'TermDefined', '1', 'Semi-Annual', '1') + ']';
+        String rows = '[' + portableRow('TERM-1', 'TermDefined', '1', 'Annual', '1') + ',' + portableRow('TERM-1', 'TermDefined', '1', 'Semi-Annual', '1') + ',' + portableRow('TERM-1', 'TermDefined', '1', 'Weekly', '1') + ']';
         RLM_SetUpQuoteInvocable.CsvImportResolution res = RLM_SetUpQuoteInvocable.resolveCsvImportRows(rows, Test.getStandardPricebookId(), null);
         List<RevSalesTrxn.RecordWithReferenceRequest> graph = new List<RevSalesTrxn.RecordWithReferenceRequest>();
-        System.assertEquals(2, RLM_SetUpQuoteInvocable.addLineItemsFromCsvImport(res, new Map<String, String>(), graph, new List<Integer>{ 0 }, '@{refHeader.id}'), 'two lines');
+        System.assertEquals(3, RLM_SetUpQuoteInvocable.addLineItemsFromCsvImport(res, new Map<String, String>(), graph, new List<Integer>{ 0 }, '@{refHeader.id}'), 'three lines');
         Date today = Date.today();
         System.assertEquals(isoDay(today), (String) graph[0].record.fieldValues.get('StartDate'), 'the annual line starts today');
         System.assertEquals(isoDay(today.addMonths(12).addDays(-1)), (String) graph[0].record.fieldValues.get('EndDate'), 'the annual line ends the day before its anniversary');
         System.assertEquals(isoDay(today), (String) graph[1].record.fieldValues.get('StartDate'), 'the six-month line starts today');
         System.assertEquals(isoDay(today.addMonths(6).addDays(-1)), (String) graph[1].record.fieldValues.get('EndDate'), 'the six-month line ends after six months, not twelve');
+        System.assertEquals(isoDay(today.addDays(7 - 1)), (String) graph[2].record.fieldValues.get('EndDate'), 'a weekly line ends after seven days');
+        System.assertEquals('Weekly', (String) graph[2].record.fieldValues.get('BillingFrequency'), 'a weekly line bills weekly');
+        System.assertEquals(1, graph[2].record.fieldValues.get('SubscriptionTerm'), 'the term count is the one the end date used');
+        System.assertEquals(1, graph[0].record.fieldValues.get('SubscriptionTerm'), 'the annual line carries its own count');
     }
 
     @IsTest
