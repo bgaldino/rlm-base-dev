@@ -9,7 +9,7 @@ public with sharing class RLM_SetUpQuoteInvocable {
     private static final Integer MAX_NESTED_PER_TOP = 10;
 
     private static final Map<String, String> PRICING_TERM_TO_BILLING_FREQUENCY = new Map<String, String>{
-        'Months' => 'Monthly', 'Annual' => 'Annual', 'Quarterly' => 'Quarterly', 'Semi-Annual' => 'Semi-Annual'
+        'Months' => 'Monthly', 'Annual' => 'Annual', 'Quarterly' => 'Quarterly', 'Semi-Annual' => 'Semi-Annual', 'Weekly' => 'Weekly'
     };
 
     public class Input {
@@ -219,12 +219,30 @@ public with sharing class RLM_SetUpQuoteInvocable {
         'RLM_SUQ_PriceTaxStdConfig'
     };
 
+    // A run's first status read asks for a window with sinceMs < 0; it opens this far before now,
+    // so a failure from the run's own first moments (the empty quote's create) is counted.
+    private static final Long RUN_WINDOW_MARGIN_MS = 10000;
+
+    /**
+     * Start of the present run's failure window: null when the caller has none (nothing is
+     * counted), now minus the margin for a run's first read (sinceMs < 0), else sinceMs.
+     */
+    @TestVisible
+    private static Datetime failureWindowStart(Long sinceMs, Long nowMs) {
+        if (sinceMs == null) return null;
+        return Datetime.newInstance(sinceMs < 0 ? nowMs - RUN_WINDOW_MARGIN_MS : sinceMs);
+    }
+
     /**
      * Lightweight polling endpoint for the LWC Large Deal two-step path.
      * Large Deal PST hydration can report success before groups/lines are query-visible.
+     * Failed background jobs and error-log rows are counted only when they are newer than
+     * sinceMs (epoch milliseconds, the present run's start on the server clock). With no
+     * sinceMs the two counts are 0: an earlier failed run must not refuse a later one. The
+     * server's own clock comes back as serverNowMs for the caller to build that start from.
      */
     @AuraEnabled(cacheable=false)
-    public static String getSetUpQuoteStatus(String quoteId) {
+    public static String getSetUpQuoteStatus(String quoteId, Long sinceMs) {
         if (String.isBlank(quoteId)) {
             return JSON.serialize(new Map<String, Object>{
                 'success' => false,
@@ -242,7 +260,12 @@ public with sharing class RLM_SetUpQuoteInvocable {
             ];
             Integer groupCount = [SELECT COUNT() FROM QuoteLineGroup WHERE QuoteId = :qId WITH USER_MODE];
             Integer qliCount = [SELECT COUNT() FROM QuoteLineItem WHERE QuoteId = :qId WITH USER_MODE];
-            Integer errorCount = [SELECT COUNT() FROM RevenueTransactionErrorLog WHERE PrimaryRecordId = :qId WITH USER_MODE];
+            Datetime since = failureWindowStart(sinceMs, Datetime.now().getTime());
+            Integer errorCount = since == null ? 0 : [
+                SELECT COUNT() FROM RevenueTransactionErrorLog
+                WHERE PrimaryRecordId = :qId AND CreatedDate >= :since
+                WITH USER_MODE
+            ];
             // Scope pending async strictly to this quote. PST trackers carry the quote
             // in ReferenceEntityId (the failedAsyncCount query below relies on the same),
             // so a broader CreatedById/JobType clause only risks counting unrelated PST
@@ -256,11 +279,12 @@ public with sharing class RLM_SetUpQuoteInvocable {
                 AND Status NOT IN ('Completed', 'CompletedWithFailures', 'Failed', 'Failure', 'Canceled', 'Cancelled')
                 WITH USER_MODE
             ];
-            Integer failedAsyncCount = [
+            Integer failedAsyncCount = since == null ? 0 : [
                 SELECT COUNT()
                 FROM AsyncOperationTracker
                 WHERE ReferenceEntityId = :qId
                 AND Status IN ('CompletedWithFailures', 'Failed', 'Failure', 'Canceled', 'Cancelled')
+                AND LastModifiedDate >= :since
                 WITH USER_MODE
             ];
             return JSON.serialize(new Map<String, Object>{
@@ -274,7 +298,11 @@ public with sharing class RLM_SetUpQuoteInvocable {
                 'qliCount' => qliCount,
                 'revenueErrorCount' => errorCount,
                 'pendingAsyncCount' => pendingAsyncCount,
-                'failedAsyncCount' => failedAsyncCount
+                'failedAsyncCount' => failedAsyncCount,
+                // Another Set Up Quote run on this quote is Queued or Waiting: the builder reads
+                // it before removing groups, so a refused run does not follow the removal.
+                'activeRun' => RLM_SetUpQuoteRunStore.hasActiveRun(qId),
+                'serverNowMs' => Datetime.now().getTime()
             });
         } catch (Exception e) {
             String msg = e.getMessage();
@@ -780,8 +808,11 @@ public with sharing class RLM_SetUpQuoteInvocable {
         return getStandardPricebookId();
     }
 
+    @TestVisible
+    private static final String FAVORITE_SHELL_INPUT_MESSAGE = 'A Favorite with no hierarchy creates an empty quote, and its lines are added afterwards; it takes no Product counts or repeat-buy assignments. Remove them, or remove the Favorite.';
+
     private static void refuseFavoriteWithoutExpandedCsv() {
-        throw new RLM_SetUpQuoteException('A Favorite applies only to an expanded CSV import (portableVersion 2) run from a hierarchy. Remove the Favorite, or import an expanded file.');
+        throw new RLM_SetUpQuoteException('A Favorite applies only to an expanded CSV import (portableVersion 2) run from a hierarchy, or to an empty new quote that its lines are added to afterwards. Remove the Favorite, or import an expanded file.');
     }
 
     private static Id getQuotePricebookId(String quoteId) {
@@ -894,6 +925,18 @@ public with sharing class RLM_SetUpQuoteInvocable {
             throw new RLM_SetUpQuoteException('Missing active price book entries for product set ' + RLM_SetUpQuoteProductSets.normalizeProductSetMode(productSetMode) + ': ' + String.join(missing, ', '));
         }
         return pbeMap;
+    }
+
+    /**
+     * The header of a new quote. The empty quote a Favorite or Product Set is added to later takes
+     * that recipe's certified price book and currency here: the later prepare step only defaults a
+     * price book the quote lacks. This is the one create without a CSV that a Favorite may name.
+     */
+    @TestVisible
+    private static Map<String, Object> createQuoteHeaderFields(Input in0) {
+        Boolean recipeShell = String.isNotBlank(in0.favoriteDeveloperName);
+        Id pricebook2Id = recipeShell ? RLM_FavoriteService.certifiedPriceBookId(in0.favoriteDeveloperName) : getRequestedPricebookId(in0);
+        return buildCreateQuoteHeaderFields(in0, pricebook2Id, recipeShell ? requestedCurrency(in0) : null);
     }
 
     @TestVisible
@@ -1119,10 +1162,11 @@ public with sharing class RLM_SetUpQuoteInvocable {
     }
 
     /** Blank, "{}" and "[]" mean no edit. */
+    @TestVisible
     private static Boolean isRealEdit(String json) {
         if (String.isBlank(json)) return false;
-        String trimmed = json.trim();
-        return trimmed != '{}' && trimmed != '[]';
+        String compact = json.deleteWhitespace();
+        return compact != '{}' && compact != '[]';
     }
 
     private static String runFromHierarchyJsonAfterGroupEdits(
@@ -1156,9 +1200,11 @@ public with sharing class RLM_SetUpQuoteInvocable {
         if (emptyHierarchyShell && (String.isBlank(in0.csvImportLineItemsJson) || !isCreate)) {
             if (isCreate) {
                 if (String.isBlank(in0.newQuoteName)) throw new RLM_SetUpQuoteException('New quote name required when creating.');
-                Id pricebook2Id = getRequestedPricebookId(in0);
+                if (String.isNotBlank(in0.favoriteDeveloperName) && (isRealEdit(in0.productCountsJson) || isRealEdit(in0.repeatBuyAssignmentsJson))) {
+                    throw new RLM_SetUpQuoteException(FAVORITE_SHELL_INPUT_MESSAGE);
+                }
                 RevSalesTrxn.RecordResource headerRecord = new RevSalesTrxn.RecordResource(Quote.getSObjectType(), 'POST');
-                headerRecord.fieldValues = buildCreateQuoteHeaderFields(in0, pricebook2Id, null);
+                headerRecord.fieldValues = createQuoteHeaderFields(in0);
                 List<RevSalesTrxn.RecordWithReferenceRequest> listOfRecords = new List<RevSalesTrxn.RecordWithReferenceRequest>{
                     new RevSalesTrxn.RecordWithReferenceRequest('refHeader', headerRecord)
                 };
@@ -1596,11 +1642,20 @@ public with sharing class RLM_SetUpQuoteInvocable {
         lineIndexHolder[0] = lineIndex;
     }
 
+    @TestVisible
     private static Map<String, Object> buildQuoteLineItemFields(PricebookEntry pbe, String quoteIdRef, String quoteLineGroupIdRef) {
         return buildQuoteLineItemFields(pbe, quoteIdRef, quoteLineGroupIdRef, 1);
     }
 
     private static Map<String, Object> buildQuoteLineItemFields(PricebookEntry pbe, String quoteIdRef, String quoteLineGroupIdRef, Decimal quantity) {
+        return buildQuoteLineItemFields(pbe, quoteIdRef, quoteLineGroupIdRef, quantity, null, null);
+    }
+
+    /**
+     * A term-defined line spans the row's own term: it starts today and ends the day before the
+     * term's anniversary (start + term - 1 day). A row without a usable term keeps the one-year span.
+     */
+    private static Map<String, Object> buildQuoteLineItemFields(PricebookEntry pbe, String quoteIdRef, String quoteLineGroupIdRef, Decimal quantity, Decimal rowTerm, String rowTermUnit) {
         Decimal unitPrice = (pbe.UnitPrice != null) ? pbe.UnitPrice : 0;
         String sellingModelType = pbe.ProductSellingModel != null ? String.valueOf(pbe.ProductSellingModel.SellingModelType) : null;
         String pricingTermUnit = pbe.ProductSellingModel != null ? String.valueOf(pbe.ProductSellingModel.PricingTermUnit) : null;
@@ -1617,7 +1672,10 @@ public with sharing class RLM_SetUpQuoteInvocable {
         }
         if ('TermDefined' == sellingModelType && String.isNotBlank(billingFrequency)) {
             fields.put('StartDate', subscriptionStartDateIso());
-            fields.put('EndDate', subscriptionEndDateIso());
+            fields.put('EndDate', termEndDateIso(rowTerm, rowTermUnit));
+            // The platform sets the selling model's term count by hand; the same count the end date used.
+            Integer termCount = usableTermCount(rowTerm, rowTermUnit);
+            if (termCount != null) fields.put('SubscriptionTerm', termCount);
             fields.put('PeriodBoundary', 'Anniversary');
             fields.put('BillingFrequency', billingFrequency);
         } else if ('Evergreen' == sellingModelType && String.isNotBlank(billingFrequency)) {
@@ -1628,11 +1686,10 @@ public with sharing class RLM_SetUpQuoteInvocable {
         return fields;
     }
 
-    // Subscription line dates are relative to today (term = 1 year) so Set Up Quote runs
-    // never produce stale fixed dates. Cached per transaction since buildQuoteLineItemFields
-    // is called once per line item (potentially thousands of times).
+    // Subscription line dates are relative to today so Set Up Quote runs never produce
+    // stale fixed dates. Cached per transaction since buildQuoteLineItemFields is called
+    // once per line item (potentially thousands of times).
     private static String startDateIsoCache;
-    private static String endDateIsoCache;
 
     private static String subscriptionStartDateIso() {
         if (startDateIsoCache == null) {
@@ -1641,11 +1698,53 @@ public with sharing class RLM_SetUpQuoteInvocable {
         return startDateIsoCache;
     }
 
-    private static String subscriptionEndDateIso() {
-        if (endDateIsoCache == null) {
-            endDateIsoCache = DateTime.newInstanceGmt(Date.today().addYears(1), Time.newInstance(0, 0, 0, 0)).formatGmt('yyyy-MM-dd') + 'T00:00:00.000Z';
+    /** The last day of a term that starts today. */
+    @TestVisible
+    private static String termEndDateIso(Decimal term, String unit) {
+        return isoMidnight(termEndDate(Date.today(), term, unit));
+    }
+
+    /** The day before the term's anniversary from start; one year when the term or its unit is unusable. */
+    @TestVisible
+    private static Date termEndDate(Date start, Decimal term, String unit) {
+        Integer months = termInMonths(term, unit);
+        if (months != null) {
+            return start.addMonths(months).addDays(-1);
         }
-        return endDateIsoCache;
+        Integer days = termInDays(term, unit);
+        if (days != null) {
+            return start.addDays(days - 1);
+        }
+        return start.addYears(1).addDays(-1);
+    }
+
+    private static Integer termInMonths(Decimal term, String unit) {
+        if (!isPositiveWholeNumber(term) || String.isBlank(unit)) return null;
+        Integer n = term.intValue();
+        String u = unit.trim().toLowerCase();
+        if (u == 'months') return n;
+        if (u == 'quarterly') return n * 3;
+        if (u == 'semi-annual') return n * 6;
+        if (u == 'annual' || u == 'years') return n * 12;
+        return null;
+    }
+
+    private static Integer termInDays(Decimal term, String unit) {
+        if (!isPositiveWholeNumber(term) || String.isBlank(unit)) return null;
+        String u = unit.trim().toLowerCase();
+        if (u == 'days') return term.intValue();
+        if (u == 'weekly') return term.intValue() * 7;
+        return null;
+    }
+
+    /** The row's term count when its unit gives an end date, else null (the one-year span has no count). */
+    @TestVisible
+    private static Integer usableTermCount(Decimal term, String unit) {
+        return termInMonths(term, unit) != null || termInDays(term, unit) != null ? term.intValue() : null;
+    }
+
+    private static String isoMidnight(Date d) {
+        return DateTime.newInstanceGmt(d, Time.newInstance(0, 0, 0, 0)).formatGmt('yyyy-MM-dd') + 'T00:00:00.000Z';
     }
 
     /** The rows of a CSV import and the price book entry each one resolved to (by row index). */
@@ -1958,6 +2057,7 @@ public with sharing class RLM_SetUpQuoteInvocable {
         if (items == null || items.isEmpty()) return 0;
         Integer lineIndex = lineIndexHolder[0];
         Integer linesAdded = 0;
+        Map<String, Integer> sortByGroup = new Map<String, Integer>();
         for (Integer rowIndex = 0; rowIndex < items.size(); rowIndex++) {
             Map<String, Object> item = csvRow(items[rowIndex]);
             String path = item != null && item.containsKey('path') && item.get('path') != null ? String.valueOf(item.get('path')) : null;
@@ -1975,7 +2075,8 @@ public with sharing class RLM_SetUpQuoteInvocable {
             PricebookEntry pbe = resolution.pbeByRowIndex.get(rowIndex);
             if (pbe == null) continue;
             RevSalesTrxn.RecordResource lineRec = new RevSalesTrxn.RecordResource(QuoteLineItem.getSObjectType(), 'POST');
-            lineRec.fieldValues = buildQuoteLineItemFields(pbe, quoteIdRef, quoteLineGroupIdRef, qty);
+            lineRec.fieldValues = buildQuoteLineItemFields(pbe, quoteIdRef, quoteLineGroupIdRef, qty, csvDecimal(csvString(item, 'pricingTerm')), csvString(item, 'pricingTermUnit'));
+            lineRec.fieldValues.put('SortOrder', csvLineSortOrder(item, quoteLineGroupIdRef, sortByGroup));
             listOfRecords.add(new RevSalesTrxn.RecordWithReferenceRequest('refLine' + lineIndex, lineRec));
             lineIndex++;
             linesAdded++;
@@ -2014,6 +2115,7 @@ public with sharing class RLM_SetUpQuoteInvocable {
         if (items == null || items.isEmpty()) return 0;
         Integer lineIndex = lineIndexHolder[0];
         Integer linesAdded = 0;
+        Map<String, Integer> sortByGroup = new Map<String, Integer>();
         for (Integer rowIndex = 0; rowIndex < items.size(); rowIndex++) {
             Map<String, Object> item = csvRow(items[rowIndex]);
             String path = item != null && item.containsKey('path') && item.get('path') != null ? String.valueOf(item.get('path')) : null;
@@ -2029,13 +2131,27 @@ public with sharing class RLM_SetUpQuoteInvocable {
             PricebookEntry pbe = resolution.pbeByRowIndex.get(rowIndex);
             if (pbe == null) continue;
             RevSalesTrxn.RecordResource lineRec = new RevSalesTrxn.RecordResource(QuoteLineItem.getSObjectType(), 'POST');
-            lineRec.fieldValues = buildQuoteLineItemFields(pbe, quoteIdRef, groupTarget, qty);
+            lineRec.fieldValues = buildQuoteLineItemFields(pbe, quoteIdRef, groupTarget, qty, csvDecimal(csvString(item, 'pricingTerm')), csvString(item, 'pricingTermUnit'));
+            lineRec.fieldValues.put('SortOrder', csvLineSortOrder(item, groupTarget, sortByGroup));
             listOfRecords.add(new RevSalesTrxn.RecordWithReferenceRequest('refLine' + lineIndex, lineRec));
             lineIndex++;
             linesAdded++;
         }
         lineIndexHolder[0] = lineIndex;
         return linesAdded;
+    }
+
+    /**
+     * The line's place among its group's lines. A row that carries its own position in the file
+     * (the builder numbers rows per group, so a long file split into batches keeps one order) uses
+     * it; otherwise lines are numbered 1, 2, 3 ... in file order within each group of this request.
+     */
+    private static Integer csvLineSortOrder(Map<String, Object> item, String groupKey, Map<String, Integer> sortByGroup) {
+        Decimal given = csvDecimal(csvString(item, 'sortOrder'));
+        if (isPositiveWholeNumber(given)) return given.intValue();
+        Integer next = (sortByGroup.containsKey(groupKey) ? sortByGroup.get(groupKey) : 0) + 1;
+        sortByGroup.put(groupKey, next);
+        return next;
     }
 
     /** Same as addLineItemsFromCsvImport but QuoteLineItem has no QuoteLineGroupId (path not matched to groups). */
@@ -2049,6 +2165,7 @@ public with sharing class RLM_SetUpQuoteInvocable {
         if (items == null || items.isEmpty()) return 0;
         Integer lineIndex = lineIndexHolder[0];
         Integer linesAdded = 0;
+        Map<String, Integer> sortByGroup = new Map<String, Integer>();
         for (Integer rowIndex = 0; rowIndex < items.size(); rowIndex++) {
             Map<String, Object> item = csvRow(items[rowIndex]);
             String productIdentifier = item != null && item.containsKey('productIdentifier') ? String.valueOf(item.get('productIdentifier')) : null;
@@ -2058,7 +2175,8 @@ public with sharing class RLM_SetUpQuoteInvocable {
             PricebookEntry pbe = resolution.pbeByRowIndex.get(rowIndex);
             if (pbe == null) continue;
             RevSalesTrxn.RecordResource lineRec = new RevSalesTrxn.RecordResource(QuoteLineItem.getSObjectType(), 'POST');
-            lineRec.fieldValues = buildQuoteLineItemFields(pbe, quoteIdRef, null, qty);
+            lineRec.fieldValues = buildQuoteLineItemFields(pbe, quoteIdRef, null, qty, csvDecimal(csvString(item, 'pricingTerm')), csvString(item, 'pricingTermUnit'));
+            lineRec.fieldValues.put('SortOrder', csvLineSortOrder(item, '', sortByGroup));
             listOfRecords.add(new RevSalesTrxn.RecordWithReferenceRequest('refLine' + lineIndex, lineRec));
             lineIndex++;
             linesAdded++;

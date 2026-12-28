@@ -14,7 +14,8 @@ public with sharing class RLM_BillingScheduleGroupController {
         }
     }
     
-    @AuraEnabled(cacheable=true)
+    // Neither read is cacheable: activating an order makes groups while its page or its account's is open.
+    @AuraEnabled
     public static List<BsgWrapper> getBillingScheduleGroups(Id accountId) {
         try {
             // Query all BSGs for the account
@@ -25,6 +26,8 @@ public with sharing class RLM_BillingScheduleGroupController {
                        StartDate,
                        EndDate,
                        BillingTermUnit,
+                       BillingMethod,
+                       EffectiveNextBillingDate,
                        CurrencyIsoCode,
                        TotalBilledAmount,
                        TotalPendingAmount,
@@ -43,6 +46,40 @@ public with sharing class RLM_BillingScheduleGroupController {
             
         } catch (Exception e) {
             throw RLM_AuraErrors.failed(LOAD_FAILED_MESSAGE, 'RLM_BillingScheduleGroupController.getBillingScheduleGroups', e);
+        }
+    }
+
+    // The groups that hold a billing schedule of this order. A group belongs to an asset, so an order that
+    // amends the asset adds its schedule to the group the first order made: both orders list that group.
+    // The platform hides BillingSchedule.ReferenceEntityId from a user without read on Order, so that user is refused.
+    @AuraEnabled
+    public static List<BsgWrapper> getOrderBillingScheduleGroups(Id orderId) {
+        try {
+            // Without an order the filter would match the schedules that no order made.
+            if (orderId == null) {
+                return new List<BsgWrapper>();
+            }
+            List<BillingScheduleGroup> bsgs = [
+                SELECT Id,
+                       ProductName,
+                       ReferenceEntityId,
+                       StartDate,
+                       EndDate,
+                       BillingTermUnit,
+                       BillingMethod,
+                       EffectiveNextBillingDate,
+                       CurrencyIsoCode,
+                       TotalBilledAmount,
+                       TotalPendingAmount,
+                       BillingType,
+                       BillingAccountId
+                FROM BillingScheduleGroup
+                WHERE Id IN (SELECT BillingScheduleGroupId FROM BillingSchedule WHERE ReferenceEntityId = :orderId)
+                WITH USER_MODE ORDER BY StartDate DESC NULLS LAST
+            ];
+            return bsgs.isEmpty() ? new List<BsgWrapper>() : wrappersWithRelationships(bsgs);
+        } catch (Exception e) {
+            throw RLM_AuraErrors.failed(LOAD_FAILED_MESSAGE, 'RLM_BillingScheduleGroupController.getOrderBillingScheduleGroups', e);
         }
     }
 

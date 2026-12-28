@@ -83,4 +83,5 @@ reload of the page, or from the account's **Billing** tab: there it is in the **
   **Invoices** list are right. The table is the platform's own [Measured: 2026-12-27, 264, scratch: a day early in Los Angeles,
   right in London and Tokyo].
 - **Create Service Contract needs a service contract on the quote.** Without one it says so and saves nothing.
-- **Billing Schedule Groups on the order's Schedules tab lists those of the whole account,** not only the order's.
+- **Billing Schedule Groups on the order's Schedules tab does not list a group that has ended,** such as the machine's own from the
+  day after its start date, or already on that date in a browser west of UTC, as in America. Click **Total** to see those too.
