@@ -41,16 +41,19 @@ public with sharing class RLM_PreProcessOrderController {
         'NotStarted', 'ContextHydrationInProgress', 'QueuedForConfiguration',
         'ConfigurationInProgress', 'QueuedForPricing', 'QueuedForPricingAndSaving',
         'PriceCalculationInProgress', 'TaxCalculationWaiting', 'QueuedForSaving',
-        'Saving', 'ReconciliationInProgress'
+        'Saving', 'ReconciliationInProgress', 'QueuedForARC', 'ARCInProgress',
+        'QueuedForClone', 'CloneInProgress'
     };
     private static final Set<String> PRICING_FAILED_STATUSES = new Set<String>{
         'PstBaseStepFailed', 'ConfigurationFailed', 'GroupRampConfigurationFailed',
         'PriceCalculationFailed', 'TaxCalculationFailed', 'SaveFailedOrIncomplete',
         'ReconciliationFailed', 'OrderRequestFailed'
     };
-    // Partial-save states — surface for investigation, never auto-retry.
+    // Partial saves, and failed ARC or clone steps (264), can leave the
+    // order's lines incomplete; a reprice cannot repair them and would overwrite the
+    // status. Surface for investigation, never auto-retry.
     private static final Set<String> PRICING_INVESTIGATE_STATUSES = new Set<String>{
-        'OrderRequestPartiallySaved', 'PartialSaveSuccess'
+        'OrderRequestPartiallySaved', 'PartialSaveSuccess', 'ARCStepFailed', 'CloneFailed'
     };
 
     /**
