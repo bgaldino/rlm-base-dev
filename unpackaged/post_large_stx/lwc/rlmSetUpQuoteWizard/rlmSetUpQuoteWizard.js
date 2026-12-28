@@ -71,9 +71,9 @@ const LARGE_DEAL_THRESHOLD = 500;
 const MANUAL_GROUPED_PROJECTED_TOTAL_LIMIT = 5000;
 const MANUAL_UNGROUPED_PROJECTED_TOTAL_LIMIT = 4999;
 const MANUAL_TOTAL_LIMIT_MESSAGE =
-  "Manual Set Up Quote supports a projected total of at most 5,000 lines. Reduce the request to 5,000 or fewer lines.";
+  "A manual selection adds at most 5,000 lines in one run. Reduce the request to 5,000 or fewer lines, or use a CSV file or a Favorite for more.";
 const UNGROUPED_TOTAL_LIMIT_MESSAGE =
-  "Ungrouped manual Set Up Quote supports a projected total of at most 4,999 lines. To use 5,000 lines, assign every line to a quote line group.";
+  "A manual selection with ungrouped lines adds at most 4,999 lines in one run. To add 5,000, assign every line to a quote line group.";
 const PRODUCT_SET_QUANTUMBIT = "QUANTUMBIT";
 const PRODUCT_SET_SAMPLE = "SAMPLE";
 const SAMPLE_BUNDLE_IDENTIFIER = "BE2:L-BF-1114";
@@ -84,7 +84,7 @@ const FAVORITE_LARGE_DEAL_THRESHOLD = 2000;
 const REPEAT_BUY_LINE_LIMIT_MESSAGE =
   "Create from previous quotes saves at most 2,000 lines in one request. Deselect some source quotes or lines, then run again.";
 const HIERARCHY_LINE_LIMIT_MESSAGE =
-  "A new group hierarchy saves at most 2,000 lines in one run. Import the lines from a CSV file, or build the hierarchy with fewer lines and add the rest to its groups afterwards.";
+  "A new group hierarchy, with any ungrouped products added alongside it, saves at most 2,000 lines in one run. Import the lines from a CSV file, or create the quote with fewer lines and add the rest afterwards.";
 const RUN_CONTINUES_MESSAGE =
   "The builder was closed. The run continues in the background; open the builder on this record to follow it.";
 const EXPORT_POLL_INTERVAL_MS = 3000;
@@ -4714,28 +4714,25 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
   }
 
   async runAsyncPlan(plan) {
-    if (
-      plan?.mode === "MANUAL" &&
-      Number(plan.expectedLineCount) > MANUAL_GROUPED_PROJECTED_TOTAL_LIMIT
-    ) {
-      return {
-        quoteId: plan.quoteId || null,
-        success: false,
-        errorMessage:
-          MANUAL_TOTAL_LIMIT_MESSAGE,
-      };
-    }
-    if (
-      plan?.mode === "MANUAL" &&
-      Number(plan.expectedLineCount) > MANUAL_UNGROUPED_PROJECTED_TOTAL_LIMIT &&
-      this.manualPlanHasUngroupedAdditions(plan)
-    ) {
-      return {
-        quoteId: plan.quoteId || null,
-        success: false,
-        errorMessage:
-          UNGROUPED_TOTAL_LIMIT_MESSAGE,
-      };
+    if (plan?.mode === "MANUAL") {
+      // The server limits the lines this run adds, not the quote's total.
+      const added = (plan.batches || []).reduce(
+        (sum, batch) => sum + (Number(batch?.expectedLineDelta) || 0),
+        0,
+      );
+      const hasUngrouped = this.manualPlanHasUngroupedAdditions(plan);
+      const limit = hasUngrouped
+        ? MANUAL_UNGROUPED_PROJECTED_TOTAL_LIMIT
+        : MANUAL_GROUPED_PROJECTED_TOTAL_LIMIT;
+      if (added > limit) {
+        return {
+          quoteId: plan.quoteId || null,
+          success: false,
+          errorMessage: hasUngrouped
+            ? UNGROUPED_TOTAL_LIMIT_MESSAGE
+            : MANUAL_TOTAL_LIMIT_MESSAGE,
+        };
+      }
     }
     const started = await this.startAsyncPlan(plan);
     if (!started.success) return started;
@@ -5090,21 +5087,17 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
       expectedGroups === 0
     ) {
       // The run refuses these totals too, but only after the quote exists.
-      if (expectedLines > MANUAL_GROUPED_PROJECTED_TOTAL_LIMIT) {
+      const hasUngrouped = Number(payload.ungroupedProductCount) > 0;
+      const limit = hasUngrouped
+        ? MANUAL_UNGROUPED_PROJECTED_TOTAL_LIMIT
+        : MANUAL_GROUPED_PROJECTED_TOTAL_LIMIT;
+      if (expectedLines > limit) {
         return {
           quoteId: null,
           success: false,
-          errorMessage: MANUAL_TOTAL_LIMIT_MESSAGE,
-        };
-      }
-      if (
-        expectedLines > MANUAL_UNGROUPED_PROJECTED_TOTAL_LIMIT &&
-        Number(payload.ungroupedProductCount) > 0
-      ) {
-        return {
-          quoteId: null,
-          success: false,
-          errorMessage: UNGROUPED_TOTAL_LIMIT_MESSAGE,
+          errorMessage: hasUngrouped
+            ? UNGROUPED_TOTAL_LIMIT_MESSAGE
+            : MANUAL_TOTAL_LIMIT_MESSAGE,
         };
       }
     }
@@ -5400,22 +5393,21 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
     );
   }
 
-  closedBeforeRunResult(quoteId) {
-    // The wizard's fields were reset on close, so the recipe and count are no
-    // longer known; starting a run from them would use the wrong ones.
-    return {
-      quoteId,
-      success: false,
-      errorMessage:
-        "The builder was closed before the run started. The new quote was created and holds no lines; open the builder on it to run again.",
-    };
-  }
-
   async runFavoriteFlow() {
-    const session = this._runSession;
-    let quoteId = this.isCreate ? null : this.quoteId;
+    // Closing the builder resets its fields while this run is still going, so
+    // read them once here; the run then finishes with what the user chose.
+    const isCreate = this.isCreate;
+    const recipe = this.selectedRecipeDeveloperName;
+    const recipeLabel = this.selectedRecipeLabel;
+    const isProductSet = this.isPcmProductSetMode;
+    const favoriteCount = this.favoriteCount;
+    const effectiveCount = this.effectiveFavoriteCount;
+    const largeDeal = this.effectiveLargeDeal;
+    const startMessage =
+      "Starting " + this.favoriteDisplayName + " " + recipeLabel;
+    let quoteId = isCreate ? null : this.quoteId;
     try {
-      if (this.isCreate) {
+      if (isCreate) {
         this.setupProgressMessage = "Creating quote for Favorite";
         const createResult = await this.callSetUpQuote({
           isCreate: true,
@@ -5424,12 +5416,12 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
           // IsLargeDeal is PST-managed and read-only to Apex DML. Stamp it on
           // the initial shell so the async Favorite can start without a
           // separate header-upgrade transaction.
-          largeDeal: this.effectiveLargeDeal,
+          largeDeal,
           hierarchyJson: '{"parents":[]}',
           productCountsJson: "{}",
           ungroupedProductCount: 0,
           productSetMode: PRODUCT_SET_QUANTUMBIT,
-          favoriteDeveloperName: this.selectedRecipeDeveloperName,
+          favoriteDeveloperName: recipe,
           transactionType: TRANSACTION_TYPE_SKIP_PRICE_AND_TAX,
           quoteAccountId: this.actionAccountId,
           csvImportLineItemsJson: null,
@@ -5449,17 +5441,14 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
           0,
           "Waiting for the new quote",
         );
-        if (session !== this._runSession) {
-          return this.closedBeforeRunResult(quoteId);
-        }
-        const rawPrepared = this.isPcmProductSetMode
+        const rawPrepared = isProductSet
           ? await prepareNewProductSetQuote({
               quoteId,
-              productSetDeveloperName: this.selectedRecipeDeveloperName,
+              productSetDeveloperName: recipe,
             })
           : await prepareNewFavoriteQuote({
               quoteId,
-              favoriteDeveloperName: this.selectedRecipeDeveloperName,
+              favoriteDeveloperName: recipe,
             });
         const prepared =
           typeof rawPrepared === "string"
@@ -5480,23 +5469,20 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
           0,
           "Waiting for the prepared quote",
         );
-        if (session !== this._runSession) {
-          return this.closedBeforeRunResult(quoteId);
-        }
       }
 
       const before = await this.readSetUpQuoteStatus(quoteId);
       const startingLines = before.qliCount ?? 0;
       const startingGroups = before.groupCount || 0;
-      let requestedLines = this.effectiveFavoriteCount;
+      let requestedLines = effectiveCount;
       if (
-        this.isPcmProductSetMode &&
-        Number(this.favoriteCount) === 0
+        isProductSet &&
+        Number(favoriteCount) === 0
       ) {
         requestedLines = Number(
           await resolveProductSetTargetCount({
-            productSetDeveloperName: this.selectedRecipeDeveloperName,
-            targetCount: this.favoriteCount,
+            productSetDeveloperName: recipe,
+            targetCount: favoriteCount,
           }),
         );
         this.favoriteCount = requestedLines;
@@ -5505,28 +5491,24 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
       this.favoriteCurrentLineCount = startingLines;
       this.favoriteCurrentGroupCount = startingGroups;
       if (
-        !this.isCreate &&
+        !isCreate &&
         before.isLargeDeal !== true &&
         projectedLines <= FAVORITE_LARGE_DEAL_THRESHOLD &&
-        this.effectiveLargeDeal !== true
+        largeDeal !== true
       ) {
-        this.setupProgressMessage =
-          "Starting " +
-          this.favoriteDisplayName +
-          " " +
-          this.selectedRecipeLabel;
+        this.setupProgressMessage = startMessage;
         const directArguments = {
           quoteId,
           targetCount: requestedLines,
         };
-        const rawDirect = this.isPcmProductSetMode
+        const rawDirect = isProductSet
           ? await runProductSet({
               ...directArguments,
-              productSetDeveloperName: this.selectedRecipeDeveloperName,
+              productSetDeveloperName: recipe,
             })
           : await runFavorite({
               ...directArguments,
-              favoriteDeveloperName: this.selectedRecipeDeveloperName,
+              favoriteDeveloperName: recipe,
             });
         const direct =
           typeof rawDirect === "string" ? JSON.parse(rawDirect) : rawDirect;
@@ -5536,9 +5518,7 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
             success: false,
             errorMessage:
               direct?.errorMessage ||
-              "Unable to submit the " +
-                this.selectedRecipeLabel +
-                ".",
+              "Unable to submit the " + recipeLabel + ".",
           };
         }
         return {
@@ -5548,11 +5528,7 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
           submitted: true,
         };
       }
-      this.setupProgressMessage =
-        "Starting " +
-        this.favoriteDisplayName +
-        " " +
-        this.selectedRecipeLabel;
+      this.setupProgressMessage = startMessage;
       return this.runAsyncPlan(
         {
           version: 1,
@@ -5563,7 +5539,7 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
           batches: [
             {
               kind: "FAVORITE",
-              favoriteDeveloperName: this.selectedRecipeDeveloperName,
+              favoriteDeveloperName: recipe,
               targetCount: requestedLines,
               expectedLineDelta: requestedLines,
               expectedGroupCount: startingGroups,
@@ -5632,7 +5608,10 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
     this.result = null;
     try {
       if (this.isFavoriteLikeMode) {
+        const session = this._runSession;
         this.result = await this.runFavoriteFlow();
+        // A closed builder has nothing to show or navigate to.
+        if (session !== this._runSession) return;
         this.loading = false;
         this.setupProgressMessage = "";
         if (this.result?.success === true && this.result?.submitted === true) {
