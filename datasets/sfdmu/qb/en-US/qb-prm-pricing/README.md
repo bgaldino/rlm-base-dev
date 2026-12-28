@@ -27,6 +27,7 @@ insert_quantumbit_prm_pricing_data:
   class_path: tasks.rlm_sfdmu.LoadSFDMUData
   options:
     pathtoexportjson: "datasets/sfdmu/qb/en-US/qb-prm-pricing"
+    ignore_dropped_fields: ["ChannelProgramLevel.RLM_Deal_Expiration_Days__c", "ChannelProgramLevel.RLM_Minimum_Deal_Size__c"]
 
 delete_quantumbit_prm_pricing_data:
   class_path: tasks.rlm_sfdmu.DeleteSFDMUData

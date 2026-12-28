@@ -3325,7 +3325,7 @@
 **Options:**
 
 - `pathtoexportjson`: `datasets/sfdmu/qb/en-US/qb-prm`
-- `ignore_dropped_fields`: `['ChannelProgramLevel.RLM_Deal_Expiration_Days__c', 'ChannelProgramLevel.RLM_Minimum_Deal_Size__c']`
+- `ignore_dropped_fields`: `['ChannelProgramLevel.RLM_Deal_Expiration_Days__c', 'ChannelProgramLevel.RLM_Minimum_Deal_Size__c', 'ChannelProgramLe...`
 
 ---
 

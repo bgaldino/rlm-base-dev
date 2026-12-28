@@ -2332,8 +2332,15 @@ tasks:
     class_path: tasks.rlm_sfdmu.LoadSFDMUData
     options:
       pathtoexportjson: *quantumbit_prm_dataset
-      # Two fields that deploy_post_prm adds (prm_exp_bundle and tso); other orgs load without them.
-      ignore_dropped_fields: ["ChannelProgramLevel.RLM_Deal_Expiration_Days__c", "ChannelProgramLevel.RLM_Minimum_Deal_Size__c"]
+      # deploy_post_prm adds these fields (prm_exp_bundle and tso); other orgs load without them. All but
+      # the first two also come with prm_pricing, after this load: qb-prm-pricing then writes the values.
+      ignore_dropped_fields:
+        - ChannelProgramLevel.RLM_Deal_Expiration_Days__c
+        - ChannelProgramLevel.RLM_Minimum_Deal_Size__c
+        - ChannelProgramLevel.RLM_Discount_Rate__c
+        - ChannelProgramMember.RLM_Adjustment_Type__c
+        - ChannelProgramMember.RLM_Adjustment_Value__c
+        - ChannelProgramMember.RLM_Discount_Rate__c
 
   insert_quantumbit_prm_pricing_data:
     group: Revenue Lifecycle Management

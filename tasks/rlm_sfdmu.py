@@ -688,7 +688,7 @@ class LoadSFDMUData(SFDXBaseTask, BaseSalesforceTask):
                    f"out: {listed(unknown)}")
         if _as_bool(self.options.get("fail_on_dropped_fields"), "fail_on_dropped_fields", default=True):
             raise CommandException(
-                message + "\nThe other fields are loaded. Find what adds the field to the org (a setting, license, "
+                message + "\nFind what adds the field to the org (a setting, license, "
                 "permission or deploy), do that first and run the load again. If orgs like this one never have it, "
                 "list it in -o ignore_dropped_fields (or -o fail_on_dropped_fields false to load anyway).")
         self.logger.warning(message)

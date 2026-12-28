@@ -31,6 +31,7 @@ insert_quantumbit_prm_data:
   class_path: tasks.rlm_sfdmu.LoadSFDMUData
   options:
     pathtoexportjson: "datasets/sfdmu/qb/en-US/qb-prm"
+    ignore_dropped_fields: [...]   # six fields that most orgs lack at this step; see cumulusci.yml
 ```
 
 ## Data Plan Overview
@@ -78,7 +79,11 @@ Uses composite externalId `Name;Rank` — both are direct fields on the object, 
 
 `RLM_Deal_Expiration_Days__c` and `RLM_Minimum_Deal_Size__c` are deployed by `deploy_post_prm`, which
 runs only with `prm_exp_bundle` and `tso`. On other builds the fields don't exist and SFDMU drops the
-two columns, which the load task allows (`ignore_dropped_fields`). They stay in the plan because those builds load their values (todo 345).
+two columns. They stay in the plan because those builds load their values (todo 345).
+
+The discount and adjustment fields on both objects come with `deploy_post_prm` too, and with
+`prm_pricing`, which deploys them after this load. On a default build SFDMU drops them here, and
+`qb-prm-pricing` then writes the same values. The load task lists all six fields in `ignore_dropped_fields`.
 
 ### ChannelProgramMember (Pass 2)
 

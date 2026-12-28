@@ -515,6 +515,8 @@ check("extract: exit 0 completes, exit 1 fails, a raised error propagates",
       outcomes, {0: None, 1: "CommandException", "raise": "RuntimeError"})
 check("extract: the success path ran end to end",
       any(m.startswith("Extraction complete") for m in extract_logs), True)
+check("extract: SFDMU's warnings are in the log, from the run that passed",
+      [m for m in extract_logs if m.startswith("SFDMU: ")], ["SFDMU: <redacted>"])
 check("extract: the token is never logged (command, SFDMU output, error)",
       [m for m in extract_logs if "PERSISTENT_TOKEN" in m], [])
 check("extract: the raised error is still logged, redacted",
@@ -702,6 +704,20 @@ check("idempotency load: the token is in a temp copy while SFDMU runs, never in 
       idem_seen, [(True, True, False)] * 2)
 check("idempotency load: SFDMU's output is beside the plan",
       (idem_dir / "target" / "Widget_update_target.csv").is_file(), True)
+idem_warnings = []
+for run_once in ("_run_load_once", "_run_extract_once"):
+    task = idem_task()
+    task.logger = type("L", (), {"info": lambda *_a, **_k: None, "warning": lambda _self, m: idem_warnings.append(m)})()
+    task._get_org_for_cli = lambda: "someone@example.com"
+    saved_run = rs.subprocess.run
+    rs.subprocess.run = lambda *_a, **_k: type("R", (), {
+        "returncode": 0, "stdout": "", "stderr": "{Widget.Old} Missing in the Target and will be excluded"})()
+    try:
+        getattr(task, run_once)(str(idem_dir))
+    finally:
+        rs.subprocess.run = saved_run
+check("idempotency load and extract: SFDMU's warnings are in the log", idem_warnings,
+      ["SFDMU: {Widget.Old} Missing in the Target and will be excluded"] * 2)
 shutil.rmtree(idem_root, ignore_errors=True)
 
 print("TestSFDMUIdempotency: dynamic_assigned_to_user resolves the placeholder on both loads")

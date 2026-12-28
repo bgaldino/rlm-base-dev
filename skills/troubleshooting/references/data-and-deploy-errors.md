@@ -22,12 +22,13 @@ Check the SFDMU stdout for the specific object and error. Common causes:
 drops such a field, exits 0 and says so only in a warning (`{Object.Field} Missing in the Target and
 will be excluded from the migration`), so the records would load without the value.
 
-**Fix:** Find what gives the org the field: a setting, a license or a deploy that runs later in the
-flow. Move the load after it, then run the load again. Only if the org is meant to load without the
+**Fix:** Find what gives the org the field: a setting, a license, a deploy that runs later in the
+flow, or a permission set that lets the loading user see it. Move the load after it, then run the load again. Only if the org is meant to load without the
 field, list it on the task as `ignore_dropped_fields: ["Object.Field"]` with a comment saying why.
 `fail_on_dropped_fields: false` turns the check into a warning. A lookup is named by its Id field
 (`ParentId`). A lookup the query reads only by path (`Parent.Name` without `ParentId`) gets no SFDMU
-warning, so this check can't see it; `scripts/audit_data_plans.py` can. An extract, and the loads
+warning, so this check can't see it; `scripts/audit_data_plans.py` can. Nor does the check fail on a whole object the org lacks: SFDMU
+skips it, and the only sign is its warning in the log (`{Object} is missing in the Target`). An extract, and the loads
 inside an idempotency test, only log the warning.
 
 ### Load task fails: "SFDMU reported success, but Salesforce rejected N row(s)"
