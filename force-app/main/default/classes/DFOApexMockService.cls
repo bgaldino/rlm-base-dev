@@ -4,7 +4,7 @@
 // 500). A send that throws (for example, the user cannot access the named credential's external
 // credential) fails the step before any result is returned. Simulate_Failure is set on the provider
 // definition (shipped as false in post_integrations; a redeploy resets it), so it applies to every step that
-// uses that definition. The DROBillingService definition runs this class without the attribute.
+// uses that definition.
 global with sharing class DFOApexMockService implements industriesintegrationfwk.ProcessIntegrationProviderAdvanced {
 
     // Named credential for the mock endpoint
