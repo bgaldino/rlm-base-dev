@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import argparse
 import importlib.util
+import re
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -58,14 +60,18 @@ def test_resolve_run_dir_rejects_path_traversal(tmp_path, monkeypatch) -> None:
     assert harness._resolve_run_dir("/tmp/escape") is None
 
 
-def test_cmd_run_rejects_existing_run_id_directory(tmp_path, monkeypatch) -> None:
+def test_cmd_run_rejects_existing_run_id_directory(tmp_path, monkeypatch, capsys) -> None:
     output_root = tmp_path / ".harness" / "runs"
     run_dir = output_root / "run-existing"
     run_dir.mkdir(parents=True)
     monkeypatch.setattr(harness, "DEFAULT_OUTPUT_ROOT", output_root)
+    # The real scenarios are loaded, so a broken check would go on to create real scratch orgs.
+    monkeypatch.setattr(harness, "run_single_scenario", lambda **_kwargs: pytest.fail("reached the scenario"))
 
-    exit_code = harness.cmd_run(_run_args("run-existing"))
-    assert exit_code == harness.EXIT_CONFIG_ERROR
+    args = _run_args("run-existing")
+    args.scenarios_file = str(harness.DEFAULT_SCENARIOS_FILE)
+    assert harness.cmd_run(args) == harness.EXIT_CONFIG_ERROR
+    assert "already exists" in capsys.readouterr().err
 
 
 def test_cmd_resume_blocks_when_checkpoint_flags_drift_from_empty_dict(tmp_path, monkeypatch) -> None:
@@ -225,6 +231,29 @@ def test_a_step_setting_the_runners_would_drop_stops_before_any_org(tmp_path, mo
     assert f"Configuration error: prepare_rlm_org step 1 (one) sets {key}." in capsys.readouterr().err
 
 
+def test_a_configuration_error_leaves_the_run_id_free_for_a_retry(tmp_path, monkeypatch, capsys) -> None:
+    broken = {"project": {"custom": {}}, "flows": {"prepare_rlm_org": {"steps": {1: {"task": "one", "options": {}}}}}}
+    fixed = {"project": {"custom": {}}, "flows": {"prepare_rlm_org": {"steps": {1: {"task": "one"}}}}}
+    output_root = tmp_path / "runs"
+    monkeypatch.setattr(harness, "DEFAULT_OUTPUT_ROOT", output_root)
+    monkeypatch.setattr(harness, "apply_to_environ", lambda _path: [])
+    monkeypatch.setattr(harness, "run_single_scenario", lambda **_kwargs: {"status": "success", "scenario_id": "ent-default"})
+    monkeypatch.setattr(harness, "write_analysis_artifacts", lambda *_args, **_kwargs: {})
+    monkeypatch.setattr(harness, "write_agent_summary", lambda *_args, **_kwargs: None)
+    monkeypatch.setattr(harness, "render_report", lambda *_args, **_kwargs: "ok")
+    command = ["run", "--run-id", "run-x", "--scenario"]
+
+    monkeypatch.setattr(harness, "load_cci", lambda _path: broken)
+    assert harness.main([*command, "ent-default"]) == harness.EXIT_CONFIG_ERROR
+    monkeypatch.setattr(harness, "load_cci", lambda _path: fixed)
+    assert harness.main([*command, "no-such-scenario"]) == harness.EXIT_CONFIG_ERROR
+    assert not (output_root / "run-x").exists()
+
+    assert harness.main([*command, "ent-default"]) == harness.EXIT_SUCCESS
+    assert (output_root / "run-x" / "run_manifest.json").exists()
+    capsys.readouterr()
+
+
 def test_a_run_started_before_the_step_check_still_resumes(tmp_path, monkeypatch) -> None:
     # The signature as older harness versions wrote it: these four keys, for the real build flow.
     steps = load_prepare_steps(harness.load_cci(harness.CCI_FILE))
@@ -302,6 +331,126 @@ def test_profiles_lists_only_profiles_and_says_what_is_not_tested(tmp_path, caps
     assert "in-the-matrix" not in out
     assert "ux false" in out and "tested: not tested" in out
     assert "tested: commit abc1234, date 2026-12-24, release 264" in out
+
+
+def test_profiles_lists_a_record_of_a_branch_build(tmp_path, capsys, monkeypatch) -> None:
+    monkeypatch.setattr(harness, "apply_to_environ", lambda _path: [])
+    path = tmp_path / "scenarios.json"
+    write_json(path, {"scenarios": [{
+        "scenario_id": "one", "org_shape": "ent", "in_matrix": False, "flag_overrides": {},
+        "tested": {"release": "264", "date": "2026-12-23", "branch_commit": "0123456789", "pull_request": 7},
+    }]})
+    assert harness.main(["profiles", "--scenarios-file", str(path)]) == harness.EXIT_SUCCESS
+    out = capsys.readouterr().out
+    assert "branch commit 0123456789" in out and "pull request 7" in out
+
+
+def _git(repo, *args, check=False) -> subprocess.CompletedProcess:
+    return subprocess.run(["git", *args], cwd=str(repo), capture_output=True, text=True, check=check)
+
+
+def _tested_record_problem(tested) -> str:
+    """What is wrong with the form of a `tested` record, or "". Needs no git history."""
+    if {"release", "date"} - set(tested):
+        return "needs a release and a date"
+    if ("commit" in tested) == ("branch_commit" in tested):
+        return "needs a commit (on main) or a branch_commit, not both"
+    commit = tested.get("commit", tested.get("branch_commit"))
+    if not re.fullmatch(r"[0-9a-f]{9,40}", str(commit)):
+        return f"{commit!r} is not a commit SHA of 9 characters or more"
+    if "branch_commit" in tested:
+        # A squash merge leaves this commit out of main, so the record names the pull request that has it.
+        number = tested.get("pull_request")
+        return "" if isinstance(number, int) and number > 0 else "branch_commit needs its pull_request number"
+    return ""
+
+
+def _not_on_main(commit, repo) -> str:
+    """Why `commit` is not on main, or "". Skips the test when this clone lacks the history to tell.
+
+    The required check always has it: tests/test_pr_gate.py holds its checkout to the full history.
+    """
+    # In a contributor's clone origin is the fork, whose main can be old; this repository is upstream.
+    mains = [ref for ref in ("upstream/main", "origin/main")
+             if _git(repo, "rev-parse", "--verify", "--quiet", ref).returncode == 0]
+    if not mains:
+        pytest.skip("this clone has no upstream/main or origin/main to look for the commit on")
+    if any(_git(repo, "merge-base", "--is-ancestor", commit, ref).returncode == 0 for ref in mains):
+        return ""
+    if _git(repo, "rev-parse", "--is-shallow-repository").stdout.strip() == "true":
+        pytest.skip(f"this clone is shallow, so commit {commit} may be on main before its history starts")
+    return (
+        f"commit {commit} is not on {' or '.join(mains)}. Fetch this repository's main first; if it is still "
+        "not there, record a build of a branch as branch_commit and pull_request"
+    )
+
+
+def _tested_records() -> dict:
+    scenarios = load_json(harness.DEFAULT_SCENARIOS_FILE)["scenarios"]
+    return {item["scenario_id"]: item["tested"] for item in scenarios if item.get("tested")}
+
+
+def test_every_tested_record_says_what_was_tested() -> None:
+    problems = {name: _tested_record_problem(tested) for name, tested in _tested_records().items()}
+    assert problems
+    assert {name: problem for name, problem in problems.items() if problem} == {}
+
+
+def test_every_tested_commit_is_on_main() -> None:
+    commits = {name: tested["commit"] for name, tested in _tested_records().items() if "commit" in tested}
+    problems = {name: _not_on_main(commit, harness.ROOT) for name, commit in commits.items()}
+    assert {name: problem for name, problem in problems.items() if problem} == {}
+
+
+def test_a_tested_record_has_one_of_the_two_forms() -> None:
+    def problem(**fields) -> str:
+        return _tested_record_problem({"release": "264", "date": "2026-12-23", **fields})
+
+    sha = "0123456789"
+    assert problem(commit=sha) == ""
+    assert problem(branch_commit=sha, pull_request=7) == ""
+    assert "pull_request" in problem(branch_commit=sha)
+    for name in ("commit", "branch_commit"):
+        assert "not a commit SHA" in problem(**{name: "main", "pull_request": 7})
+    assert "not both" in problem(commit=sha, branch_commit=sha, pull_request=7)
+    assert "release" in _tested_record_problem({"commit": sha})
+
+
+def test_a_tested_record_may_not_name_a_branch_commit_as_if_it_were_on_main(tmp_path) -> None:
+    def commit(message: str) -> str:
+        settings = ("user.name=t", "user.email=t@example.com", "commit.gpgsign=false", "core.hooksPath=/dev/null")
+        options = [part for setting in settings for part in ("-c", setting)]
+        _git(tmp_path, *options, "commit", "-q", "--allow-empty", "-m", message, check=True)
+        return _git(tmp_path, "rev-parse", "HEAD", check=True).stdout.strip()
+
+    def problem(commit: str) -> str:
+        try:
+            return _not_on_main(commit, tmp_path)
+        except pytest.skip.Exception as skipped:  # else a wrong skip would skip this test too, and hide itself
+            return f"skipped: {skipped}"
+
+    _git(tmp_path, "init", "-q", check=True)
+    old_main = commit("an old main")
+    on_main = commit("main")
+    on_branch = commit("branch")
+    assert problem(on_main).startswith("skipped: this clone has no upstream/main or origin/main")
+
+    _git(tmp_path, "update-ref", "refs/remotes/origin/main", on_main, check=True)
+    assert problem(on_main) == ""
+    assert "is not on origin/main" in problem(on_branch)
+    assert "is not on origin/main" in problem("0" * 40)
+    # A fork's clone: origin/main is behind, upstream/main is this repository's.
+    _git(tmp_path, "update-ref", "refs/remotes/origin/main", old_main, check=True)
+    assert "not on origin/main" in problem(on_main)
+    _git(tmp_path, "update-ref", "refs/remotes/upstream/main", on_main, check=True)
+    assert problem(on_main) == ""
+    assert "not on upstream/main or origin/main" in problem(on_branch)
+
+    # A shallow clone still finds what its history holds, and cannot judge what came before.
+    _git(tmp_path, "update-ref", "-d", "refs/remotes/origin/main", check=True)
+    (tmp_path / ".git" / "shallow").write_text(on_main + "\n", encoding="utf-8")
+    assert problem(on_main) == ""
+    assert problem(old_main).startswith("skipped: this clone is shallow")
 
 
 def test_profiles_show_prints_lines_for_project_custom(capsys, monkeypatch) -> None:

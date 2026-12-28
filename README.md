@@ -210,8 +210,9 @@ In order:
    ```
 
    Its Python needs PyYAML: use `.venv/bin/python` for `python` if yours lacks it.
-   It creates the scratch org and builds it, roughly 45 to 75 minutes for a full configuration
-   [inferred]. It records each step and can `resume` a failed or interrupted build. The org
+   It creates the scratch org and builds it, about 35 to 55 minutes when no step has to be run
+   again [Measured: 2026-10 to 2026-12, 264, harness builds]. It records each step and can
+   `resume` a failed or interrupted build. The org
    lasts [one day](docs/guides/org-operations.md#create-a-scratch-org) unless you raise `days`.
 
    To use plain CumulusCI instead, register the org with `cci org scratch ent <alias>`, then run

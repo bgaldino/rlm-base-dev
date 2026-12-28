@@ -42,7 +42,7 @@ Each scenario includes:
 - `flag_overrides`
 - `notes`
 - `in_matrix` (optional, `true` when absent): `false` makes the scenario a [profile](#profiles), built only when named
-- `tested` (profiles): the date, commit and release of the last build that passed and was read back, or `null`. Filled in by hand
+- `tested` (profiles): the last build that passed and was read back, or `null`: its release, date and `commit` on `main`, or, for a build of a branch, its `branch_commit` and `pull_request`. Filled in by hand
 
 `flag_overrides` are merged with `project.custom` defaults in `cumulusci.yml`.
 The harness materializes each scenario into a scenario-scoped CCI project root with
@@ -334,7 +334,12 @@ none of the step's other settings. A top-level step that sets `options`, `ignore
 therefore refused before any org is created or contacted: `run` and `resume` exit with `20`, and the TUI shows
 a failed run with the same message. Put the step in a flow of its own that sets them, and run that flow from
 the top level, as `purge_recycle_bin` does. CumulusCI ignores `ignore_failure` on a flow step, so set that one
-on task steps only.
+on task steps only. The refusal goes by the key, not its value: `ignore_failure: false` or an empty `options:`
+is refused too.
+
+`run` reads the steps in `cumulusci.yml` and selects the scenarios before it creates the run folder, so after an
+error there you can fix it and start again with the same `--run-id`. A wrong value inside a scenario
+(`org_shape`, `days`, `flag_overrides`) is found later: if `.harness/runs/<run_id>/` exists, use a new id.
 
 On each successful step, it writes `checkpoint.json`:
 
@@ -353,6 +358,10 @@ interrupt to the running command and everything the command started, and waits u
 command to clean up. Then it kills whatever is left. Pressing Ctrl-C again does not cut the wait short.
 If the command had to be killed, the harness says so at the end, in the log too, and names the process and what a
 data load left behind. Without that message the stop was clean.
+If much output still waited when the step had stopped, only the last 1,000 lines are reported, and the log says how many
+were left out. The Build Manager's window also leaves out lines while a step prints faster than it can show them. Its log
+files have those, unless `persistent_logging` is off.
+The harness itself ends only when the terminal takes its last lines, so resume a terminal paused with Ctrl-S.
 `kill -9` skips all of this: the command runs on alone. A data load works in a temp copy of its plan, so even a
 killed one leaves the org's access token in the system's temp folder (`sfdmu_load_*`), never in the checkout.
 

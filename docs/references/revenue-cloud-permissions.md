@@ -7,7 +7,9 @@ This document describes the Permission Set Licenses (PSLs), Permission Set Group
 The platform's licenses, permission sets and groups below are named in the `sets` of
 [`config/access_catalog.yml`](../../config/access_catalog.yml), one set per assignment step, and assigned by
 `assign_org_access` by what the org has: a name the catalog lists as `when_available` is skipped on an org that
-lacks it, and any other missing name fails the step. The permission sets this repository deploys are still the
+lacks it, and any other missing name fails the step. Two exceptions name platform sets in their own steps: the sales rep's
+guided selling access, and `OmniStudioAdmin` and `ProductCatalogManagementAdministrator`
+(`prepare_guidedselling` step 1). The permission sets this repository deploys are still the
 `api_names` of their own steps in `cumulusci.yml`. To check a built org against both, and to see what an org
 offers that neither names, run `report_org_access`: see [Org Access Report](org-access-report.md).
 
@@ -315,6 +317,8 @@ persona user instead. See the persona rows in the flow inventory below.
 > the running user cannot see, or the account is left half-reset, so do not switch the class
 > to `with sharing`.
 
+Not every assigned set has a row here; the assignment order below lists them all.
+
 | Permission Set | Feature Flag(s) | Flow / Step | What It Grants |
 |---|---|---|---|
 | `RLM_QuantumBit` | *(none)* | `prepare_quantumbit` step 4, on every build | FLS on the fields `force-app` adds to Order, Quote and their lines, and on contract fields; on a tso build `deploy_post_tso` replaces it with a copy that adds field permissions and grants to the `BillingSystemExtCredentials` and `SalesforceContractsExtCredentials` principals |
@@ -322,7 +326,7 @@ persona user instead. See the persona rows in the flow inventory below.
 | `RLM_Approvals` | `approvals` | `prepare_approvals` step 3 (running user) · `prepare_personas` step 11 (salesrep user, when `personas` is on) | FLS on approval fields (read-only on both stored pricing outputs on quote lines and order products: the pricing engine writes them in system context, and user edit access would let a rep lower the level before submitting) + `RLM_AA_Submit_Approval` Apex class |
 | `RLM_ApprovalStatusEdit` | `tso` + `approvals` | `prepare_approvals` step 5 (running user) | Edit on `Quote.RLM_Approval_Status__c`, which `RLM_Approvals` gives read-only. It deploys with `approvals` on any build and is assigned only on a tso build. Someone with this set can mark a quote approved without an approval |
 | `RLM_DocGen` | `docgen` | `prepare_docgen` step 10 (running user) · `prepare_personas` step 17 (salesrep user, when `personas` is on) | Read on the seller, account name and sales rep name fields (Quote) and the product name (QuoteLineItem). The persona's own set does not name the Quote fields, because they ship only with `docgen` (the account name also with `approvals`) |
-| `RLM_Constraints` | `tso` + `constraints` | `prepare_constraints` step 3 | FLS on `RLM_ConstraintEngineNodeStatus__c` (3 objects) |
+| `RLM_Constraints` | `constraints` | `prepare_constraints` step 3 | FLS on `RLM_ConstraintEngineNodeStatus__c` (3 objects) |
 | `RLM_PRM` | `prm` + `prm_exp_bundle` + `tso` | `prepare_prm` step 7 | FLS on partner/channel program fields |
 | `RLM_PRM_QuoteCreation` | `prm` + `prm_pricing` | `prepare_personas` step 18 (salesrep user, when `personas` is on) | What the **New Quote** button on an opportunity needs beyond the persona's own set, and nothing else: read on `Account.RLM_Primary_Reseller__c` and `Account.RLM_Primary_Distributor__c`, read and edit on `Quote.RLM_Distributor_Account__c`. With partner pricing on, the button fills the quote's partner and distributor with the user's own access, so without the three fields it fails on every account, one with no reseller included [Measured: 2026-12-26, 264, scratch]. Give this set to other people who make quotes; `RLM_PRM_Pricing`, which the running user gets, also lets its holder change an account's reseller and distributor and the partner prices on a quote line |
 | `RLM_QuotingAgent` | `agents` | `prepare_agents` step 10 | Agent access to `RLM_Revenue_Quote_Management`; none while todo 538 excludes that agent from publish (a platform defect) |
@@ -446,7 +450,7 @@ The following table shows the sequence of all permission-related steps across th
 | 23.1 | `prepare_agents` > `assign_org_access` | Copilot PSGs (2) | `agents` |
 | 23.10 | `prepare_agents` > `assign_permission_sets` | `RLM_QuotingAgent`, `RLM_QuotingAssistant`, `RLM_BillingEmployeeAgent`, `RLM_ApprovalAgent` | `agents` |
 | 23.12 | `prepare_agents` > `assign_permission_sets` | `RLM_AgentAccess`, `RLM_AgentAccessAdmin` (deployed by step 11, `deploy_agent_access`) | `agents` |
-| 24.3 | `prepare_constraints` > `assign_permission_sets` | `RLM_Constraints` | `tso` + `constraints` |
+| 24.3 | `prepare_constraints` > `assign_permission_sets` | `RLM_Constraints` | `constraints` |
 | 25.1 | `prepare_guidedselling` > `assign_permission_sets` | `OmniStudioAdmin`, `ProductCatalogManagementAdministrator` | `guidedselling` |
 | 25.3 | `prepare_guidedselling` > `assign_permission_sets` | `RLM_Guided_Selling` | `guidedselling` |
 | 25.7 | `prepare_guidedselling` > `assign_permission_sets` | `RLM_MFG_Guided_Selling` (running user) | `mfg_guidedselling` |
@@ -744,11 +748,17 @@ longer be needed for the batch create; nothing watches for this.
 | `dro` | -- | -- | `DRO_Integrations` |
 | `quantumbit` + `asset_lifecycle_actions` | -- | -- | `RLM_AssetLifecycleActions` |
 | `docgen` | -- | -- | `RLM_DocGen` |
-| `tso` + `constraints` | -- | -- | `RLM_Constraints` |
+| `constraints` | -- | -- | `RLM_Constraints` |
 | `prm` + `prm_exp_bundle` + `tso` | -- | -- | `RLM_PRM` |
-| `agents` | -- | Copilot (2) | `RLM_QuotingAgent`, `RLM_QuotingAssistant`, `RLM_BillingEmployeeAgent`, `RLM_ApprovalAgent` |
+| `agents` | -- | Copilot (2) | `RLM_QuotingAgent`, `RLM_QuotingAssistant`, `RLM_BillingEmployeeAgent`, `RLM_ApprovalAgent`, `RLM_AgentAccess`, `RLM_AgentAccessAdmin` |
 | `guidedselling` | -- | -- | `OmniStudioAdmin`, `ProductCatalogManagementAdministrator`, `RLM_Guided_Selling` |
 | `guidedselling` + `personas` | `OmniStudioDesigner` (salesrep user) | -- | `OmniStudioExecution`, `RLM_Guided_Selling_Seller` (salesrep user) |
+| `payments` | -- | -- | `RLM_Payments` |
+| `billing_ui` | -- | -- | `RLM_BillingUI`, `RLM_BillingUIAssetAttributes`, `RLM_CollectionsDashboard` |
+| `collections` | -- | -- | `RLM_CollectionsUI` |
+| `prm` + `prm_pricing` | -- | -- | `RLM_PRM_Pricing` |
+| `large_stx` | -- | -- | `RLM_LargeSalesTransaction` |
+| `mcp` + `mcp_custom_server` | -- | -- | `RLM_McpSalesTransactions` |
 | `mfg_guidedselling` | -- | -- | `RLM_MFG_Guided_Selling` |
 | `mfg_core` | -- | `RLM_MFG_scratch` | -- |
 | `mfg_aaf` | -- | -- | `RLM_MFG_AAF` |
@@ -766,5 +776,5 @@ longer be needed for the batch create; nothing watches for this.
 
 4. **Persona PSGs target end users** -- Deployed by `prepare_personas` (step 29 of `prepare_rlm_org` when the `personas` flag is on; also runnable standalone via `cci flow run prepare_personas`). Designed for end-user role assignment rather than admin provisioning.
 
-5. **Deploy-only permission sets** -- Several permission sets (e.g., agent permission sets) are deployed as metadata but not auto-assigned to the running user. They are available for manual assignment to specific users or inclusion in persona PSGs.
+5. **Deploy-only permission sets** -- Several permission sets (e.g., `RLM_QB_Admin_Class_Access`, `RLM_Partner_Community_User_Perm_Set`) are deployed as metadata but not auto-assigned to the running user. They are available for manual assignment to specific users or, except `RLM_BillingCollectionsRead`, inclusion in persona PSGs.
 6. **Persona assignments are not admin assignments** -- steps 29.5-29.11 and 29.16-29.19 assign to the salesrep user (29.5 and 29.19 through their task's `user_alias: salesrep`, the rest through flow options), so those grants land on a **non-admin** user. `RLM_UtilitiesPermset`, which is destructive, is not among them: the Account Reset is admin-only (todo 397), `prepare_personas` has no step 29.8, and the persona gets no reset grant.

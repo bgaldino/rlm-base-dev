@@ -16,7 +16,7 @@ import asyncio
 import os
 import sys
 
-sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.realpath(__file__))))
 
 from scripts.doc_snapshot.guard import refusal_reason  # noqa: E402
 from scripts.doc_snapshot.help_portal import (  # noqa: E402

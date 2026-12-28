@@ -44,7 +44,7 @@ to context tags").
 
 - First top-level step (`sequenceNumber` 1) in every shipped pricing procedure. [Repo]
 - Enforced at save time: a missing or late Pricing Settings step is rejected with `Add Pricing Setting as the first element in the pricing procedure.` and a second one with `You can only add one Pricing Setting element in a pricing procedure.` [Platform behaviour, traced]. The exemption for a procedure made only of Discount Distribution Service (optionally with Rounding and Aggregate) steps, and for a lone Commerce step, is [Platform behaviour, traced] (see [the anatomy table](../procedure-anatomy-and-ordering.md)); the walk order (steps sorted by parent and sequence) was not re-read, so treat the exact boundary as [inferred].
-- The repo's offline validator also requires the first top-level step to be `PricingSettings`. [Repo: tasks/expression_set_schema.py]
+- The repo's offline validator also requires the first top-level step to be `PricingSettings`. [Repo: skills/expression-sets/scripts/expression_sets/_schema.py]
 - The platform also uses the first Pricing Settings step's `LineItemId` binding to check that group-by/line-item tags share the line item's hierarchy. [Platform behaviour, traced] Keep it first: every element depends on its variables, and the Builder and Help require it. [Help]
 - Help: "serves as the initial element for any pricing procedure". [Help]
 - [Map Line Item](./map-line-item.md), when used, goes second, immediately after this element. [Help]

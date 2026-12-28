@@ -16,7 +16,12 @@ Part of the `build-harness` skill ([`SKILL.md`](../SKILL.md)). Read this before 
 
 ## Scenarios and profiles
 
-A profile's `tested` field is filled in by hand, only after a build of it passed and was read back (date, commit, release). Until then it stays `null` and is listed as "not tested".
+A profile's `tested` field is filled in by hand, only after a build of it passed and was read back. Until then it stays `null` and is listed as "not tested". It holds `release`, `date`, and what was built:
+
+- `commit`, for a build of a commit on `main`.
+- `branch_commit` and `pull_request`, for a build of a branch. A squash merge leaves the branch's commits out of `main`, but the pull request's head on GitHub still has them, unless the branch was rebased or amended after the build. Check with `git fetch origin pull/<number>/head`, then `git merge-base --is-ancestor <sha> FETCH_HEAD`. Don't put the squash commit in `commit` instead, unless `git rev-parse <sha>^{tree}` prints the same tree for both: otherwise it holds code that the build never ran.
+
+There is no form for a commit that is only on a `release/*` or `preview/*` branch. `tests/build_harness/test_harness_cli.py` fails for a record without one of these forms, or whose `commit` is not on `main` (`upstream/main` or `origin/main` of the clone, so fetch first). In a clone that has neither, or a shallow one without that commit, the check for `main` is skipped; the required CI check has the full history. It can't check that the pull request holds the `branch_commit`.
 
 The CLI materializes each scenario into `scenarios/<scenario_id>/cci_project/` with an override-aware `cumulusci.yml`, then runs CCI from that project root so nested `when:` checks see the scenario flags.
 
@@ -43,7 +48,7 @@ The harness evaluates only the top-level `prepare_rlm_org` step `when:` itself, 
 
 ## Step settings the runners refuse
 
-`harness/config.py::load_prepare_steps` raises `ValueError` for a step that sets `options`, `ignore_failure` or `ui_options`, in any flow it loads: both runners start each top-level step as its own `cci` command, so CumulusCI would never see them. Dropped options go unnoticed, and a step meant to tolerate a failure stops the build. `harness.py` turns the error into exit `20`, and `tui/runner.py::run_build` into a failed run with code `20`; both load the steps before any org is created or contacted. Set such a value inside a wrapper flow, as `purge_recycle_bin` does; `ignore_failure` only on its task steps, because CumulusCI ignores it on a flow step. Passing `cci flow run -o <task>__<option>` instead isn't equivalent: `-o` also overrides an option the child flow's own step sets, and reaches nested flows.
+`harness/config.py::load_prepare_steps` raises `ValueError` for a step that sets `options`, `ignore_failure` or `ui_options`, in any flow it loads, whatever the value (`ignore_failure: false` and an empty `options:` too): both runners start each top-level step as its own `cci` command, so CumulusCI would never see them. Dropped options go unnoticed, and a step meant to tolerate a failure stops the build. `harness.py` turns the error into exit `20`, and `tui/runner.py::run_build` into a failed run with code `20`; both load the steps before any org is created or contacted. Set such a value inside a wrapper flow, as `purge_recycle_bin` does; `ignore_failure` only on its task steps, because CumulusCI ignores it on a flow step. Passing `cci flow run -o <task>__<option>` instead isn't equivalent: `-o` also overrides an option the child flow's own step sets, and reaches nested flows.
 
 ## `tui-cci` wrapper behavior
 
@@ -68,14 +73,19 @@ exported win, and one invalid line rejects the whole file with a warning.
 
 `run_command_stream` starts every command in a session, and so a process group, of its own. A Ctrl-C in the
 terminal then reaches the harness alone, and `_stop_command` passes it on: one SIGINT to the whole group, up to
-30 seconds for the command to end, 2 more for what it started, then SIGKILL to the group. Keep three things:
+30 seconds for the command to end, 2 more for what it started, then SIGKILL to the group. Keep four things:
 
 - **SIGINT, not SIGTERM.** Python runs a task's `finally` blocks on SIGINT only. An SFDMU load deletes
   the plan copy that holds the org's token in one.
 - **One signal, to the group.** `cci` alone would leave `sf` and its workers running. A second SIGINT could cut
   the cleanup short, and one raised at the wrong moment could end the harness before the stop. So `run_command_stream` holds
-  every stop signal for as long as the command runs (`interrupts_held`), looks at them in its loop, and raises
-  KeyboardInterrupt once the command is gone.
+  every stop signal for as long as the command runs (`interrupts_held`), and raises KeyboardInterrupt once the
+  command is gone.
+- **A thread that does nothing else watches for a stop.** The loop that reports the output cannot: a step can print
+  faster than the log takes it, and a paused terminal takes nothing. After the stop, only the last
+  `LINES_REPORTED_AFTER_STOP` waiting lines are reported, with a line that says how many were left out. The TUI has the
+  same problem in `_drain_events`, which runs in the thread that handles keys: it works for a moment at a time, and
+  shows no output lines while more than `MAX_LINES_BEHIND` events wait. Its log files get every line reported to them.
 - **Every stop ends in `_stop_command`.** `raise_on_stop_signals` turns SIGTERM, SIGHUP and SIGQUIT into the
   KeyboardInterrupt that Ctrl-C raises, except a SIGHUP that `nohup` ignores. The TUI's build runs in a daemon
   thread that would end with the process, so `tui/__main__.py` stops it and waits, however the app ended.

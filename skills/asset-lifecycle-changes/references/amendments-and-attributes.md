@@ -5,7 +5,7 @@
 
 ## Rule 2: read attributes as well as prices
 
-> The 2026-11-05 reset did not reproduce on a current build with node status present; blanking node status reproduces it [Measured: 2026-11-26, 264, ent-sb0 harness build], see [cancel-swap-and-linking.md](cancel-swap-and-linking.md#attribute-reset-on-amendment-not-reproduced). The configurator also restores a reset attribute (same section).
+> The 2026-11-05 reset did not reproduce on current builds with node status present; blanking node status reproduces it [Measured: 2026-11-26, 264, ent-sb0 harness build; again 2026-12-27, 264, scratch, one org, on a bundle root and a standalone product]. An amendment with **order** output resets too on an org without the repo's `OrderItem` trigger: [Order output and saved answers](#order-output-and-saved-answers). See [cancel-swap-and-linking.md](cancel-swap-and-linking.md#attribute-reset-on-amendment-not-reproduced). The configurator also restores a reset attribute (same section).
 
 2. **Read attributes as well as prices.** A quantity change on an amendment line, placed
    with configuration rules on (the UI's inline quantity edit did this on the 2026-11-05 build), reset the
@@ -20,19 +20,23 @@
       runs, where the answers were above their defaults). Re-sending an answer at its current
       value didn't protect it: Place drops an unchanged value. A change to lines only, with
       no answer in the request, kept every answer [Measured: 2026-11-11, 264, fresh `ent-sb0`
-      scratch org].
+      scratch org]; which line it edited isn't recorded. A quantity edit on the configured line itself, with a blank
+      status, did reset its answers [Measured: 2026-12-27, 264, scratch, one org].
     - **Why:** the repo's quote-line trigger gives each amendment line the configurator node
-      status from its source asset's latest asset action (by `ActionDate`), read from that
-      action's source rows (`AssetActionSource.RLM_ConstraintEngineNodeStatus__c`) [Repo:
-      `unpackaged/post_constraints/triggers/RLM_QuoteItemTrigger.trigger`]. The node status
+      status from its source asset's action source rows (`AssetActionSource.RLM_ConstraintEngineNodeStatus__c`): the newest,
+      by `ActionDate`, whose status lists attributes [Repo:
+      `unpackaged/post_constraints/classes/RLM_ConstraintNodeStatusHandler.cls`]. Before 2026-12-27 it read the latest
+      action's rows only, so a blank there gave a blank line. The node status
       records which answers the user set, not their values; with none on the root line, a
       solve that changes an answer treats every answer the request doesn't change as a
       default. An answer edit keeps the other answers only when those rows carry it.
       Activation fills them only when the context definition has an order-to-asset rule
       (`AssetActionSource` ⇐ `SalesTransactionItem` in `AssetToSalesTransactionMapping`), and
       never fills rows made from order product detail rows: the cancel-and-reprice pair an
-      answer-change amendment writes on the root [Measured: 2026-11-11, 264, scratch org]. The causal chain (a missing
-      node status, not another path) is [Open: inferred from a blank-and-repeat test, not traced].
+      answer-change amendment writes on the root [Measured: 2026-11-11, 264, scratch org]. The missing
+      status decides it: on the same assets the same edit kept the answers with the status and reset them without it, and
+      kept them without it when rules were off [Measured: 2026-12-27, 264, scratch, one org]. That the 2026-11-05 builds had blank rows is
+      [inferred].
     - **Why detail rows stay blank.** Activation writes one asset action source row per
       order line, or one per order line detail when the line has details; a detail-sourced
       row takes its quantity and prices from the detail, and its `ReferenceEntityItemId` is
@@ -64,15 +68,57 @@
       every answer at user status [Measured: 2026-11-17, 264, fresh `ent-sb0` scratch org].
       Configurator side: `constraint-models` → `quantities-from-attributes.md` → open item 12.
     - **Check and work around.** After every activation in a multi-step replay, read the
-      root's latest asset action source rows (verification.md step 6). Where they're blank,
-      either restate every answer that differs from its CML default (in a second Place
+      root's asset action source rows (verification.md step 6). A row protects the answers only if its status **lists its
+      attributes**: with the repo's handler any row will do, on an org with a trigger that reads only the latest action it must be on that
+      one. Where none does, either restate every answer that differs from its CML default (in a second Place
       request after the reset, where it counts as a change), or before amending copy each
       row's node status from its order product (`ReferenceEntityItemId`, directly or
       through the detail row's `OrderItemId`). The reference item may be the order line or its detail row, and the
       platform doesn't copy node status between line-sourced and detail-sourced rows
-      [Platform behaviour, traced]. Blank rows are expected on an org built
+      [Platform behaviour, traced]. **Check first that the org takes the write:** on every 264 scratch org checked that
+      holds the manufacturing licenses, `AssetActionSource` was not updateable for an administrator (describe); on those without them it
+      was [Measured: 2026-12-27, 264, five orgs]. Where it isn't updateable, restate the answers or fill the new quote or order lines instead. Blank rows are expected on an org built
       before the rule and trigger shipped, and on assets activated before they were
-      deployed: the trigger acts only on new rows. Read every line's delta before ordering.
+      deployed: the trigger acts only on new rows. On an org without the `OrderItem` trigger, the order product of an amendment
+      with order output can be blank too: [Order output and saved answers](#order-output-and-saved-answers). Read every line's delta before ordering.
+
+### Order output and saved answers
+
+An amendment can output an order with no quote (`amendOutputType` Order). The platform makes its lines with a blank node status, so the repo
+ships a second trigger, on `OrderItem`, which Help lists as a setup step
+[Help: `ind.product_configurator_set_up_constraint_engine_prerequisites`]. Both triggers copy the asset's newest status that lists
+attributes, passing over a blank row or an empty list; when no row lists any (a product without attributes), the newest status of any
+kind [Repo: `unpackaged/post_constraints/classes/RLM_ConstraintNodeStatusHandler.cls`].
+
+Same steps through the API on `QB-COMPLETE` (three root answers) and `QB-API` alone (one), sold at values other than the defaults. *Before*: only the
+quote trigger, reading the latest action's rows. *After*: both triggers on the shared handler [Measured: 2026-12-27, 264, scratch, one org]:
+
+| Step, order output | Before | After |
+|---|---|---|
+| Node status on the new lines | **Blank on every line** | Filled |
+| Quantity 0 to 1, rules on | **Every answer on the edited line reset to its default**; activation wrote the defaults to the asset | Kept, through activation |
+| One answer changed, rules on (bundle) | **The other two reset** | The other two kept |
+| `quantityChange: 1` activated with no edit, then a quote amendment with a quantity edit | **Reset on the second amendment**: the asset's newest source row was blank | Kept |
+| Rules-off order activated, then a quote amendment with a quantity edit (`QB-API`) | **Reset**: the newest row read `Changed` with an empty list | Kept |
+
+- **An org without the `OrderItem` trigger gives no warning:** Place answers success. Use Quote output there, or copy each line's status onto `OrderItem`
+  before the first edit from the asset's newest source row that lists its attributes, which kept them too.
+- **Deploy the handler and both triggers, not an `OrderItem` trigger alone.** The handler passing over a blank or an empty list is what repairs an
+  asset already amended by an order: two `QB-API` assets, one of each kind, kept their answers on a quote amendment. A trigger that reads
+  only the latest action, as Help's does, doesn't.
+- **Unchanged by the trigger:** a new sale, a quote-output amendment, and an order made from an amendment quote, which keeps the quote
+  line's status even where the asset's differs.
+- **A status that lists its attributes protects them, even at `Default` or `Engine`.** A Place of the order header alone, rules on,
+  wrote such a status; a quantity edit and then an answer change kept the other answers.
+- **Don't use Order output for a bundle with a usage product, trigger or not.** It "is currently not supported" for usage products and can make
+  activation fail [Dev guide: `actions-obj-amend-assets`]. Here an unedited order was refused at activation with
+  another message: "You can't make any other changes to the Asset … if it is being renewed or cancelled", naming the untouched
+  `QB-DB` line (usage model type Anchor), though nothing was being renewed or cancelled. The same bundle without that child
+  activated. That this message comes from the documented limit is [inferred]. An order whose bundle quantity was edited through
+  Place did activate; that doesn't make the path supported.
+
+Not run: the order page in the browser, renewals and cancellations with order output, and a product whose attributes changed after its
+status was written (an older status lists the attributes as they were).
 
 ## Rule 3: amend, renew and cancel act on top-level assets
 
@@ -301,7 +347,9 @@ whose node status is blank. The dev guide says "The fields can't be edited." and
 existing rows was accepted (the write path is as M39 ran it)
 [Measured: 2026-11-11, 264, fresh ent-sb0 scratch org; M39 in
 [quantities-from-attributes.md](../../constraint-models/references/quantities-from-attributes.md#answers-on-an-amendment)],
-so both limits apply to the standard fields [inferred]. An after-insert trigger that updates rows inside the
+so on that org both limits applied to the standard fields only [inferred]. On orgs with the manufacturing licenses the whole object was
+not updateable for an administrator [Measured: 2026-12-27, 264, by describe on three scratch orgs]; the repo's
+before-insert trigger still filled the field at activation there, on rows made from detail rows [Measured: 2026-12-27, 264, scratch, one org]. An after-insert trigger that updates rows inside the
 activation transaction is untested. Which lookups the object takes is not in the Help or dev guide
 [Open: on `AssetActionSource`, Setup > New Field > Lookup; record whether `OrderItem` and `AssetActionSource`
 itself are in the related-to list (positive control: `Asset` appears), and whether a lookup to each saves].

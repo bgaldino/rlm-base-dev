@@ -14,7 +14,7 @@ from collections import deque
 from contextlib import contextmanager, suppress
 from dataclasses import dataclass
 from pathlib import Path
-from queue import Empty, Queue
+from queue import Queue
 from threading import Event, Thread
 from typing import Any, Callable, Dict, Iterator, List, Optional, Sequence, Set, Tuple
 
@@ -36,6 +36,8 @@ INTERRUPT_GRACE_SECONDS = 30.0
 GROUP_EXIT_GRACE_SECONDS = 2.0
 # How long to wait for a killed command. Only a process stuck in the kernel takes longer.
 KILL_WAIT_SECONDS = 5.0
+# A stop ends soon even when the command left more output than the log or the terminal takes in that time.
+LINES_REPORTED_AFTER_STOP = 1000
 
 _STOP_SIGNALS = (signal.SIGINT, signal.SIGTERM, signal.SIGHUP, signal.SIGQUIT)
 
@@ -260,6 +262,10 @@ def _stream(
     reader_done = Event()
     force_detached = False
     stop_warning: Optional[str] = None
+    stop_lock = threading.Lock()
+    stop_started, stop_ended, finished = Event(), Event(), Event()
+    stop_announced = False
+    skipped = 0
 
     def _read_stdout(stdout: Any) -> None:
         redact = _OrgPasswordRedactor()
@@ -269,16 +275,27 @@ def _stream(
         finally:
             reader_done.set()
 
+    def _report_skipped() -> None:
+        nonlocal skipped
+        if skipped:
+            _report_lines(f"{skipped} lines of output left out here, to end the stop.", on_line)
+            skipped = 0
+
     def _drain() -> bool:
-        drained_any = False
-        with suppress(Empty):
-            while True:
-                line = line_queue.get_nowait()
-                drained_any = True
-                tail.append(line)
-                if on_line is not None:
-                    on_line(line)
-        return drained_any
+        """Report the lines that wait now, not those that come meanwhile: a command can print faster than this."""
+        nonlocal skipped
+        waiting = line_queue.qsize()
+        for _ in range(waiting):
+            line = line_queue.get_nowait()
+            tail.append(line)
+            if stop_ended.is_set() and line_queue.qsize() >= LINES_REPORTED_AFTER_STOP:
+                skipped += 1
+                continue
+            _report_skipped()
+            _announce_stop()
+            if on_line is not None:
+                on_line(line)
+        return waiting > 0
 
     try:
         process = subprocess.Popen(
@@ -308,40 +325,73 @@ def _stream(
             "stop_warning": "",
         }
 
-    def _stop() -> str:
-        if process.poll() is None:
+    def _announce_stop() -> None:
+        nonlocal stop_announced
+        if stop_started.is_set() and not stop_announced:
+            stop_announced = True
             _report_lines(f"Stopping: waiting up to {INTERRUPT_GRACE_SECONDS:.0f} seconds for the step to clean up.", on_line)
-        return _stop_and_report(process, command_list)
 
+    def _stop() -> None:
+        nonlocal stop_warning
+        with stop_lock:
+            if stop_warning is None:
+                stop_started.set()
+                try:
+                    stop_warning = _stop_and_report(process, command_list)
+                except Exception as exc:  # in the thread nobody would see it, and "" means a clean stop
+                    stop_warning = (
+                        f"THE STOP COULD NOT BE CHECKED: {exc!r}. The step may still run, and may have left changed files\n"
+                        f"in the checkout, or a data plan with an org's access token in {tempfile.gettempdir()}/sfdmu_*."
+                    )
+                finally:
+                    stop_ended.set()
+
+    def _watch_for_stop() -> None:
+        while not finished.wait(0.05):
+            if stopping():
+                if process.poll() is None or not reader_done.is_set():  # what it started may still run, and print
+                    _stop()
+                stop_ended.set()  # also when only output is left to report
+                return
+
+    # A thread of its own: reporting a line can take long, or wait for a terminal that takes no output.
+    watcher = Thread(target=_watch_for_stop, daemon=True)
     try:
         assert process.stdout is not None
         Thread(target=_read_stdout, args=(process.stdout,), daemon=True).start()
+        watcher.start()
         last_output_at = time.monotonic()
         while True:
             drained_any = _drain()
-            if drained_any:
+            _announce_stop()
+            if (drained_any or stop_started.is_set()) and not stop_ended.is_set():
                 last_output_at = time.monotonic()
-            if stopping() and stop_warning is None and process.poll() is None:
-                stop_warning = _stop()
-                if process.poll() is None:  # not even a kill ended it, and the warning says so
-                    break
+            if stop_ended.is_set() and process.poll() is None:  # not even a kill ended it, and the warning says so
+                break
             if process.poll() is not None:
                 if reader_done.is_set():
                     break
-                if not drained_any and time.monotonic() - last_output_at > 1.0:
+                if time.monotonic() - last_output_at > 1.0:
                     # Something the command started still has its output open. The reader is left to it:
                     # closing the output here would wait for that process to end.
                     force_detached = True
                     if on_detached is not None:
                         on_detached()
                     break
-            time.sleep(0.05)
+            if not drained_any:
+                time.sleep(0.05)
         _drain()
+        _report_skipped()
+        finished.set()
+        watcher.join()
     except BaseException as exc:
-        if stop_warning is None:
-            stop_warning = _stop()
-        _report_lines(stop_warning, on_line)
-        _add_warning(exc, stop_warning)
+        if process.poll() is None:
+            stop_started.set()
+            _announce_stop()
+        _stop()
+        finished.set()
+        _report_lines(stop_warning or "", on_line)
+        _add_warning(exc, stop_warning or "")
         raise
     _report_lines(stop_warning or "", on_line)
 

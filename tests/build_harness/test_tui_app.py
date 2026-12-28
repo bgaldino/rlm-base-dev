@@ -11,7 +11,7 @@ import time
 from threading import Event, Thread, Timer
 
 import pytest
-from textual.widgets import Button, Static
+from textual.widgets import Button, RichLog, Static
 
 from scripts.build_harness.harness import execution as entry_signals
 from scripts.build_harness.tui import __main__ as entry
@@ -195,6 +195,142 @@ def test_stop_build_says_that_it_is_stopping_and_how_it_ended(monkeypatch, warni
     assert disabled
     assert banner.startswith("BUILD CANCELLED")
     assert ("NOT CLEANLY" in banner) == bool(warning)
+
+
+def _flood(manager: app.BuildManagerApp, seconds: float) -> None:
+    """Put output lines in the app's queue faster than the window can show them."""
+    line = runner.RunEvent(kind=runner.RunEventKind.COMMAND_OUTPUT, payload={"line": "x" * 60})
+    until = time.monotonic() + seconds
+    while time.monotonic() < until:
+        for _ in range(500):
+            manager._event_queue.put(line)
+        time.sleep(0.001)
+
+
+def test_the_window_keeps_up_with_a_step_that_prints_without_pause(monkeypatch) -> None:
+    """Else no key or button works, Stop Build included, for as long as the step prints."""
+    def run_build(*, config, stop_event, emit) -> int:
+        emit(runner.RunEvent(kind=runner.RunEventKind.RUN_STARTED, payload={"total_steps": 1}))
+        until = time.monotonic() + 8
+        while not stop_event.is_set() and time.monotonic() < until:
+            _flood(manager, 0.1)
+        stopped.append(stop_event.is_set())
+        emit(runner.RunEvent(kind=runner.RunEventKind.RUN_CANCELLED, payload={}))
+        return 130
+
+    async def scenario() -> tuple[float, str]:
+        async with manager.run_test(size=(140, 50)) as pilot:
+            manager.persistent_logging_enabled = False
+            manager.selected_shape, manager.alias = "ent", "demo"
+            manager.start_build_and_show_output()
+            await pilot.pause(0.5)
+            await asyncio.sleep(1)
+            manager.screen.query_one("#stop-button", Button).press()
+            pressed = time.monotonic()
+            banner = manager.screen.query_one("#run-banner", Static)
+            while not banner.has_class("banner-visible") and time.monotonic() < pressed + 20:
+                await asyncio.sleep(0.05)
+            log = manager.screen.query_one("#log", RichLog)
+            return time.monotonic() - pressed, "\n".join(line.text for line in log.lines)
+
+    stopped: list[bool] = []
+    monkeypatch.setattr(app, "run_build", run_build)
+    manager = app.BuildManagerApp()
+    seconds, shown = asyncio.run(scenario())
+    assert stopped == [True]
+    assert seconds < 10
+    assert "lines of output are not shown here" in shown
+
+
+@pytest.mark.parametrize("button", ["exit-button", "stop-button", "ctrl+q"])
+def test_the_end_of_a_run_counts_though_the_window_has_not_shown_it_yet(monkeypatch, button) -> None:
+    """Leaving at once must still delete the failed build's org, and `Stop Build` must not skip the result."""
+    def run_build(*, config, stop_event, emit) -> int:
+        emit(runner.RunEvent(kind=runner.RunEventKind.RUN_STARTED, payload={"total_steps": 1}))
+        emit(runner.RunEvent(kind=runner.RunEventKind.COMMAND_FINISHED,
+                             payload={"phase": "create_org", "step_number": 0, "exit_code": 0}))
+        ready.wait(20)
+        _flood(manager, 0.5)
+        emit(runner.RunEvent(kind=runner.RunEventKind.RUN_FAILED, payload={}))
+        return 10
+
+    async def scenario() -> None:
+        async with manager.run_test(size=(140, 50)) as pilot:
+            manager.persistent_logging_enabled = False
+            manager.delete_org_on_failure = True
+            manager.selected_shape, manager.alias = "ent", "demo"
+            manager.start_build_and_show_output()
+            await pilot.pause(0.5)
+            ready.set()
+            manager._runner_thread.join()  # blocks the window too, so the failure is certain to wait
+            output = manager.screen
+            if button == "ctrl+q":
+                await manager.action_quit()
+            else:
+                output.on_button_pressed(Button.Pressed(output.query_one(f"#{button}", Button)))
+            if button == "stop-button":
+                assert manager.screen is output
+                banner = output.query_one("#run-banner", Static)
+                deadline = time.monotonic() + 20
+                while not banner.has_class("banner-visible") and time.monotonic() < deadline:
+                    await asyncio.sleep(0.05)
+                assert str(banner.render()) == "BUILD FAILED"
+        assert deleted == ["demo"]
+        assert manager.org_not_deleted == "demo"  # the stand-in for the delete never says that it worked
+
+    deleted: list[str] = []
+    ready = Event()
+    monkeypatch.setattr(app, "run_build", run_build)
+    manager = app.BuildManagerApp()
+    monkeypatch.setattr(manager, "_delete_scratch_org", deleted.append)
+    asyncio.run(scenario())
+
+
+def test_the_buttons_while_a_finished_build_tidies_up(monkeypatch) -> None:
+    """Its result is on the screen, but its thread still runs."""
+    def run_build(*, config, stop_event, emit) -> int:
+        emit(runner.RunEvent(kind=runner.RunEventKind.RUN_STARTED, payload={"total_steps": 1}))
+        emit(runner.RunEvent(kind=runner.RunEventKind.RUN_SUCCEEDED, payload={}))
+        tidied.wait(20)
+        return 0
+
+    async def scenario() -> None:
+        async with manager.run_test(size=(140, 50)) as pilot:
+            manager.persistent_logging_enabled = False
+            manager.selected_shape, manager.alias = "ent", "demo"
+            manager.org_not_deleted = "demo"  # of the build before
+            manager.start_build_and_show_output()
+            assert manager.org_not_deleted == ""  # this one has the same name
+            await pilot.pause(1)
+            output = manager.screen
+            button = output.query_one("#stop-button", Button)
+            output.on_button_pressed(Button.Pressed(button))
+            assert not button.disabled
+            assert not manager._stop_event.is_set()
+            manager.action_safe_exit()  # nothing to ask about: the build is over
+            await pilot.pause()
+            assert not isinstance(manager.screen, app.ExitConfirmScreen)
+            tidied.set()
+
+    tidied = Event()
+    monkeypatch.setattr(app, "run_build", run_build)
+    manager = app.BuildManagerApp()
+    asyncio.run(scenario())
+
+
+def test_what_a_finished_run_left_waiting_does_not_reach_the_next_one() -> None:
+    async def scenario() -> None:
+        manager = app.BuildManagerApp()
+        async with manager.run_test():
+            _flood(manager, 0.3)
+            manager._event_queue.put(runner.RunEvent(kind=runner.RunEventKind.RUN_CANCELLED, payload={}))
+            manager.org_not_deleted = "demo"
+            manager.start_new_build_flow()
+            assert manager.org_not_deleted == "demo"  # still true for someone who leaves now
+            assert manager._event_queue.empty()
+            assert manager._lines_not_shown == 0
+
+    asyncio.run(scenario())
 
 
 def test_the_exit_button_asks_about_the_org_of_the_build_that_runs() -> None:

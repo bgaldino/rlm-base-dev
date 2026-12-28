@@ -113,7 +113,7 @@ config requests when `org-api-version` is set, so unset it for this check [infer
 release is not supported by this branch.
 
 ```bash
-# Create the scratch org and build it (roughly 45 to 75 minutes [inferred]).
+# Create the scratch org and build it (about 35 to 55 minutes).
 # ent is the enterprise shape with the full Revenue Cloud feature set.
 python scripts/build_harness/harness.py run --scenario ent-default --keep-orgs
 python scripts/build_harness/harness.py report --run-id <run_id>
@@ -230,7 +230,7 @@ rules are Active with their filter rows (if not, run `activate_ledger_rule_filte
 A table that reads Stale because its last full sync predates the org (the check prints "A full
 refresh clears this; an incremental one does not") needs a full refresh, but nothing shipped here
 can force one: every refresh task sends a non-incremental request, and the platform chooses the
-type unless an admin turns on "Auto Select Refresh for Decision Tables" (Setup, Decision Tables,
+type unless an admin turns on "Refresh Type Auto-Selection Override" (Setup, Decision Tables,
 Settings), which hands the choice back to the request
 [Repo: skills/decision-tables/references/lifecycle-and-refresh.md]. [Open: does a non-incremental
 request then run full on a spun org? Settle it by turning the toggle on in a spun org, running
@@ -481,7 +481,8 @@ Q3 moved onto the qb tax and billing data carries q3's own tax and billing recor
 (with the Canada entity in USD) and can't be converted in place; build a fresh one.
 
 In `prepare_dro` step 5 → `update_product_fulfillment_decomp_rules`, an Apex
-update applies the workaround for the Release 260 ExecuteOnRuleId-on-insert bug.
+update re-saves every decomposition rule. It was written for a Release 260 bug
+(`ExecuteOnRuleId` not created on insert) that 264 no longer has.
 That step runs whenever `dro=true`. See the
 [generated flow](../../skills/cci-orchestration/references/flows-reference.md#prepare_dro)
 for the complete sequence and conditions.
@@ -609,7 +610,7 @@ per-plan README before another run.
 
 - Check feature flags in `cumulusci.yml` match your org's capabilities
 - Review deployment logs for specific error messages
-- Some features require specific licenses (e.g., Einstein, QuantumBit)
+- Some features require specific licenses (e.g., Einstein, CLM)
 
 ### Constraint Import Errors
 

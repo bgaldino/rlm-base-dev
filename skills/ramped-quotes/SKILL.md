@@ -17,7 +17,7 @@ metadata:
 # Ramped Quotes — Build & Verify Multi-Year Group Ramps
 
 <!-- BEGIN GENERATED: needs -->
-**Needs:** To read and plan: these skill files. To run every step: the `sf` CLI or Python, and the repository files a step names (plugin or clone). Paths outside this folder: <https://github.com/bgaldino/rlm-base-dev/tree/main/> (the current release line).
+**Needs:** To read and plan: these skill files. To run every step: the `sf` CLI or Python, and the repository files a step names (plugin or clone). Other paths: from the plugin's or clone's root (`<skill_dir>/../..` in commands), else <https://github.com/bgaldino/rlm-base-dev/tree/main/>.
 <!-- END GENERATED: needs -->
 
 Use this skill to build, verify, or report a **multi-year ramped** Revenue Cloud
@@ -100,8 +100,8 @@ The legacy `/commerce/` ramp deal is out of scope; routes and shapes:
 - **DO NOT** rely on an active CML model to add **standalone** products to a ramp segment, or put a one-instance
   rule on a quote-level virtual container (it sees every segment's lines at once). A rule-added child of a ramped
   parent is ramped. Measured detail: [pitfalls.md](references/pitfalls.md#cml-rules-and-ramp-segments).
-- **DO NOT** treat a null `RampIdentifier` on read-back as a graph mistake before checking stale context
-  definitions (sync them), a line a group-level CML `require` added, an `AddProducts` bundle child, a
+- **DO NOT** treat a null `RampIdentifier` on read-back as a graph mistake before checking the field's
+  context binding, a line a group-level CML `require` added, an `AddProducts` bundle child, a
   standalone Evergreen line, or a quote UI-built bundle of an unstamped shape: [pitfalls.md](references/pitfalls.md#null-rampidentifier).
 - **DO NOT** trust a `pricingPref: "System"` reprice to fix a **cloned** segment: delta pricing can skip its stale
   lines. Make the final reprice `Force` and check each ramp line's `PriceWaterfallIdentifier` starts with its own Id
@@ -130,7 +130,7 @@ The legacy `/commerce/` ramp deal is out of scope; routes and shapes:
 | Build a non-ramp quote → order → asset | `scripts/build_quote_to_asset.py`; `skills/txn-data-harness/SKILL.md` |
 | The v68 Connect endpoint catalog (place, clone, ramp-deal, amend/renew/cancel) | `docs/salesforce/264/dev-guide/index.md` (the `/connect/rev/...` routes); `docs/api/transaction-management-apis-reference.md` summarizes it (the dev guide wins) |
 | The RLM object and field model | `skills/revenue-cloud-data-model/SKILL.md` |
-| A null `RampIdentifier` / stale context definitions | `skills/context-service/SKILL.md`; other known causes: [pitfalls.md](references/pitfalls.md#null-rampidentifier) |
+| A null `RampIdentifier` | The context binding and the other known causes: [pitfalls.md](references/pitfalls.md#null-rampidentifier) |
 | Replace the admin flow behind Create Ramp Schedule, or edit a segment's uplift after creation | [custom-ramp-flow.md](references/custom-ramp-flow.md) |
 | A reprice, clone or partial-PATCH result looks wrong | [pitfalls.md](references/pitfalls.md) |
 
@@ -192,14 +192,10 @@ The queries are in [verify-and-discover.md](references/verify-and-discover.md) �
   `ParentQuoteLineGroupId` is its Id, `RampUpliftType` on the group equals the value sent (`Compound` or `Standard`), each segment-1 `RampIdentifier` has one line in every segment (lines = products x periods), and each line's
   `UnitPriceUplift` equals the value sent. Line prices equal the expected shape to within half a unit of the currency's
   precision (the engine's uplift is unrounded); sum `NetTotalPrice`, not `TotalPrice`, for TCV.
-- **DeleteSegment:** `Quote.CalculationStatus` is not the check (Quick Rule 4). Before the call, capture the group Id and the Ids of its lines and write the expected-state file: one check per
-  captured Id, each `count: 0`; never count ungrouped ramp-stamped lines by date window. After it, run `python scripts/verify_org_state.py --target-org <sf_alias_or_username>
-  --expect <file>`; its exit code and receipt are the check; a line still there is an orphan (a group-alone
-  delete leaves its lines, with `QuoteLineGroupId` null). Then query that schedule's surviving segments by `StartDate` and
-  compare in writing: each `StartDate` is the previous `EndDate` plus one day.
-- **ConvertToNonRampedGroup:** the same script, file written before the call, expecting `IsRamped` false and `SegmentType` null on the group, and null
-  `RampIdentifier` and `SegmentIdentifier` on every line of it, with the line count. Files and queries for
-  both: [group-action-read-back.md](references/group-action-read-back.md).
+- **DeleteSegment, ConvertToNonRampedGroup:** `Quote.CalculationStatus` is not the check (Quick Rule 4). Before the call, write the
+  expected-state file; after it, run the check script on it. Delete: `count: 0` on the group Id and each captured line Id,
+  then the surviving segments of `QuoteLineGroup` follow each other without a gap. Convert: `IsRamped` false and `SegmentType` null on the group,
+  `RampIdentifier` and `SegmentIdentifier` null on every line. Command, files and queries: [group-action-read-back.md](references/group-action-read-back.md).
 - **Order activation and amend, cancel or renew of a ramped quote:** a ramp that prices correctly can
   still fail here, so read the order and asset rows the follow-on skill names. If you cannot read them,
   say "unverified: human must read back".

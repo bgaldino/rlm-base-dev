@@ -69,7 +69,8 @@ build has `PromotionDesignerBasic` and not `RevPromotionsManagement`.
 ## Assigning from the catalog
 
 The platform's licenses, permission sets and groups are assigned by `assign_org_access`, one step per
-set of the catalog's `sets`. One exception: [the sales rep's guided selling access](#guided-selling-access-for-the-sales-rep).
+set of the catalog's `sets`. Two exceptions: [the sales rep's guided selling access](#guided-selling-access-for-the-sales-rep), and
+`OmniStudioAdmin` and `ProductCatalogManagementAdministrator`, which `prepare_guidedselling` step 1 assigns to the build user by `api_names`.
 
 ```yaml
 # config/access_catalog.yml

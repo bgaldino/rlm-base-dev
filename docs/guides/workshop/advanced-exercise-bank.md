@@ -709,8 +709,8 @@ Proof:   cite the files, tag each claim, mark anything inferred.
 - **A strong answer includes:** price is on `QuoteLineDetail` or `OrderItemDetail` for
   renewal, cancel and negative amend; read attributes as well as prices; amend, renew and
   cancel act on top-level assets only.
-- **Go further:** the skill notes `Asset.CurrentQuantity` still showed the old quantity
-  after activation, unexplained. Check yours and report.
+- **Go further:** look at the asset of a reduction dated ahead (the −1 of Lab 6.2, if you gave it a
+  later date). `Asset.CurrentQuantity` keeps the old quantity until that date; the state periods already show both.
 
 <a name="a2"></a>
 

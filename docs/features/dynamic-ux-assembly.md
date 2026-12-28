@@ -52,7 +52,8 @@ steps:
     when: project_config.project__custom__ux
 ```
 
-To skip UX during testing, pass `ux=false` to the flow or set it in your org definition file.
+To skip UX during testing, set `ux: false` under `project: custom:` in `cumulusci.yml`, or build with a
+harness scenario whose `flag_overrides` turn it off (`ent-lightweight`).
 
 ---
 
@@ -97,7 +98,8 @@ templates/
 ├── layouts/
 │   ├── base/                           # 18 base layouts (moved from force-app/main/default/layouts/)
 │   ├── billing/                        # 3 billing-specific layouts
-│   └── constraints/                    # 2 constraints overrides (OrderItem, QuoteLineItem)
+│   ├── constraints/                    # 2 constraints overrides (OrderItem, QuoteLineItem)
+│   └── mfg_core/                       # ServiceContract-RLM_MFG_Service_Contract_Layout
 ├── applications/
 │   ├── base/                           # RLM_Revenue_Cloud.app-meta.xml (core/minimal)
 │   ├── quantumbit/                     # RLM_Revenue_Cloud QB variant (selected when quantumbit=true)
@@ -133,6 +135,7 @@ templates/
         ├── billing/Admin.yml           # Adds billing layout assignments (billing=true)
         ├── collections/Admin.yml       # Opens the Receivables Management app to administrators (collections=true)
         ├── constraints/Admin.yml       # No-op (layout content changes, names unchanged)
+        ├── mfg_core/                   # Admin and RLM Sales Representative: the service contract layout (mfg_core=true)
         ├── mfg_rebates/Admin.yml       # Opens the Rebates app to administrators (mfg_core=true and mfg_rebates=true)
         └── prm/
             └── RLM Custom Partner Community User.yml   # Adds PRM layout assignments (prm=true)
@@ -294,6 +297,7 @@ uses. There is no manufacturing copy of a page.
 | Quote | The Create Sales Agreement and Create Service Contract buttons; total cost, margin and sales agreement in the details; unit cost, total cost, margin and the covered asset in the line's side panel; cost and margin in the summary's footer; the Service Contracts related list |
 | Order | The sales agreement |
 | Contract | The Create Sales Agreement and New Quote buttons, the sales agreement, a Pricing Schedule tab and, with `clm` on, a Contract tab with the contract's document |
+| Service Contract | The Entitlements list, through a page layout ([Layouts](#layouts)): there is no page file for it |
 | Sales Agreement | A page of its own, `RLM_MFG_Sales_Agreement_Record_Page`. Its Details tab shows the page layout assigned to the user, by default the platform's Sales Agreement Layout: an org refuses field sections on a page for this object, and a dynamic related list on it shows nothing, so its lists are classic ones, which need the list on that layout too [Measured: 2026-12-26, 264, ent-mfg scratch]. That layout does not show the agreement's contract (`RLM_MFG_Contract__c`) |
 
 **With `mfg_rebates` on too**, the platform's rebates card (`industries_mfg_rebates:rebatesCard`) is on two pages: on an
@@ -324,8 +328,13 @@ price a quote, so mute the line fields in the permission set group (not tested h
 1. `templates/layouts/base/` — always
 2. `templates/layouts/billing/` — when `billing=true`
 3. `templates/layouts/constraints/` — when `constraints=true` (overrides `OrderItem` and `QuoteLineItem`)
+4. `templates/layouts/mfg_core/` — when `mfg_core=true` (adds the service contract layout)
 
 No patching — layouts are copied as-is.
+
+**The service contract layout** (`RLM_MFG_Service_Contract_Layout`) is the platform's own plus the Entitlements list. The
+build's sales rep gets the layout without that list [Measured: 2026-12-27, 264, ent-badger scratch]. The likely reason: that user
+cannot read `Entitlement.ServiceContractId`, which `RLM_MFG_RCA` gives and the build does not assign to the sales rep.
 
 **Spring '26 note**: `AssetStatePeriod-RLM Asset State Period Layout` requires four new fields
 (`SegmentName`, `SegmentType`, `RampIdentifier`, `SegmentIdentifier`) as of API v66.
@@ -409,6 +418,7 @@ place components from that bundle): an app naming a tab the org does not have fa
 | `patches/constraints/Admin.yml` | `constraints=true` | No-op (layout names unchanged; only content differs) |
 | `patches/prm/RLM Custom Partner Community User.yml` | `prm=true` | Adds 12 PRM object layout assignments |
 | `patches/collections/Admin.yml` | `collections=true` | Opens the `RLM_Receivables_Management` app to administrators |
+| `patches/mfg_core/Admin.yml`, `patches/mfg_core/RLM Sales Representative.yml` | `mfg_core=true` | Assign the service contract layout |
 | `patches/mfg_rebates/Admin.yml` | `mfg_core=true` and `mfg_rebates=true` | Opens the `RLM_MFG_Rebates` app to administrators |
 
 ### Compact Layouts and List Views (`objects`)
@@ -739,11 +749,12 @@ detects this type and skips them with a logged warning. These pages are created 
 `CollectionPlan`** object (object API name verified against a live org). The list view is
 assembled into `post_ux/objects/CollectionPlan/listViews/` only when `collections=true`.
 
-### tso=true not yet validated
+### tso=true pages not checked one by one
 
 The `RLM_Revenue_Cloud` TSO application variant and the two `tso` flexipage patches
 (`RLM_Billing_Home_Page`, `RLM_Collections_Account_Record_Page`) live in `templates/`.
-This document records no live TSO run of them. See the test plan below.
+A full build with `tso` on (harness profile `cdo-template`, which deploys them at step 31)
+passed on 264 on 2026-12-23. The page checks in Phase 3 below have no recorded result.
 
 ---
 
@@ -769,27 +780,30 @@ This document records no live TSO run of them. See the test plan below.
 
 Verify that setting `ux=false` completely skips `prepare_ux` with no side effects:
 
-1. In org definition or flow invocation, set `ux=false`
+1. Set `ux: false` under `project: custom:` in `cumulusci.yml` or, for a harness build, in the scenario's
+   `flag_overrides` (a `prepare_ux` you run yourself reads only `cumulusci.yml`)
 2. Run `prepare_rlm_org` (or just `prepare_ux` directly)
 3. **Expected**: `prepare_ux` step is skipped; no UX metadata deployed; org functional
 4. Confirm `unpackaged/post_ux/` is unchanged after the run
 
 ---
 
-### Phase 3 — tso=true test (pending)
+### Phase 3 — tso=true test (build passed, page checks not recorded)
 
 TSO introduces:
 - `RLM_Revenue_Cloud.app-meta.xml` from `templates/applications/tso/` (different tab set,
   custom branding)
 - 2 TSO flexipage patches from `templates/flexipages/patches/tso/` (the Billing Cases
   components on `RLM_Billing_Home_Page` and the `RLM_Collections_Account_Record_Page`
-  Disputes tab), applied on top of the billing_ui pages
+  Disputes tab), applied on top of the `billing_ui` page and the `collections` page
 - TSO-specific profile app visibility differences
 - App Launcher ordering handled dynamically by `reorder_app_launcher` (no static appMenu)
 
 **Test steps:**
 
-1. Prepare a TSO-capable org (or set `tso=true` in the org definition)
+1. Build the template org with the harness scenario `cdo-template`, or set `tso: true` under
+   `project: custom:` in `cumulusci.yml`. The scenario's flag applies only inside the harness run, so for
+   step 2 set it in your `cumulusci.yml` either way, and don't commit it
 2. Run dry-run to inspect output:
    ```bash
    cci task run assemble_and_deploy_ux -o deploy false        # dry-run: local only, no org needed
@@ -798,8 +812,8 @@ TSO introduces:
    - `unpackaged/post_ux/applications/RLM_Revenue_Cloud.app-meta.xml` comes from
      `templates/applications/tso/` (not quantumbit variant)
    - The `tso` patches appear in the `patches` list of `RLM_Billing_Home_Page` and
-     `RLM_Collections_Account_Record_Page` in `assembly_manifest.json` (needs the
-     `billing_ui` flag too, since those pages come from the `billing_ui` tier)
+     `RLM_Collections_Account_Record_Page` in `assembly_manifest.json` (the
+     first also needs the `billing_ui` flag and the second the `collections` flag, whose tiers ship those pages)
    - Assembly manifest shows `tso: true` in `feature_flags`
 4. Deploy and verify in the org UI:
    - TSO-specific Lightning pages load without component errors

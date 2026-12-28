@@ -541,6 +541,107 @@ def test_a_command_that_does_not_stop_is_killed_with_what_it_started(tmp_path, m
     assert _gone(pids[0])
 
 
+# It ends by itself, so that a test fails when the stop does not work, instead of hanging.
+_FLOOD = "import time; end = time.monotonic() + 20\nwhile time.monotonic() < end: print('x' * 60, flush=True)"
+
+
+def _stop_a_flood(tmp_path, script: str, on_line, *, after_seconds: float = 0.5) -> tuple[dict, float]:
+    """The result of a command that was told to stop while it printed, and the seconds that the stop took."""
+    stop_event, stopped_at = Event(), []
+
+    def stop() -> None:
+        stopped_at.append(time.monotonic())
+        stop_event.set()
+
+    Timer(after_seconds, stop).start()
+    result = run_command_stream([sys.executable, "-c", script], cwd=tmp_path, stop_event=stop_event, on_line=on_line)
+    return result, time.monotonic() - stopped_at[0]
+
+
+@pytest.mark.parametrize("script", [
+    _FLOOD,
+    f"import subprocess, sys; subprocess.Popen([sys.executable, '-c', {_FLOOD!r}])",  # it outlives its parent
+])
+def test_output_without_end_does_not_hold_up_the_stop(tmp_path, sigint, script) -> None:
+    lines: list[str] = []
+    # A little slower than the command prints, as a log and a terminal are.
+    result, seconds = _stop_a_flood(tmp_path, script, lambda line: (lines.append(line), time.sleep(0.0001)))
+    assert seconds < 10
+    assert result["stop_warning"] == ""
+    assert any(line.startswith("[harness] Stopping") for line in lines)
+
+
+def test_a_stop_leaves_out_most_of_the_output_that_still_waits(tmp_path, sigint) -> None:
+    """The log takes 1 ms a line here, so all of it would take a minute. The end is kept: it says how the step stopped."""
+    script = (
+        "import time\ntry:\n    for number in range(60_000): print('row', number)\n    time.sleep(60)\n"
+        "except KeyboardInterrupt: print('cleaned up')\n"
+    )
+    lines: list[str] = []
+    result, seconds = _stop_a_flood(tmp_path, script, lambda line: (lines.append(line), time.sleep(0.001)), after_seconds=1.5)
+    assert seconds < 20
+    left_out = [line for line in lines if "left out here" in line]
+    assert sum(int(line.split()[1]) for line in left_out) > 30_000
+    assert "cleaned up" in lines[lines.index(left_out[0]):]
+    assert "cleaned up" in result["tail"]
+
+
+def test_the_command_is_stopped_while_the_terminal_takes_no_output(tmp_path, sigint) -> None:
+    pid, gone, stop_event = [], [], Event()
+
+    def on_line(line: str) -> None:
+        if pid:
+            return
+        pid.append(int(line))
+        stop_event.set()  # and now the terminal is blocked, until the command is gone
+        deadline = time.monotonic() + 10
+        while not _gone(pid[0]) and time.monotonic() < deadline:
+            time.sleep(0.05)
+        gone.append(_gone(pid[0]))
+
+    script = "import os, time; print(os.getpid(), flush=True); time.sleep(60)"
+    run_command_stream([sys.executable, "-c", script], cwd=tmp_path, stop_event=stop_event, on_line=on_line)
+    assert gone == [True]
+
+
+def test_a_stop_after_the_command_ended_leaves_out_output_too(tmp_path) -> None:
+    script = "for number in range(20_000): print('row', number)"
+    lines: list[str] = []
+    result, seconds = _stop_a_flood(tmp_path, script, lambda line: (lines.append(line), time.sleep(0.001)), after_seconds=1.0)
+    assert seconds < 10
+    assert result["exit_code"] == 0
+    assert any("left out here" in line for line in lines)
+    assert lines[-1] == "row 19999"
+
+
+def test_output_left_out_at_the_very_end_is_counted_too(tmp_path, sigint) -> None:
+    """A process in a session of its own survives the stop and prints on, so no reported line follows."""
+    script = f"import subprocess, sys; subprocess.Popen([sys.executable, '-c', {_FLOOD!r}], start_new_session=True).wait()"
+    lines: list[str] = []
+    result, seconds = _stop_a_flood(tmp_path, script, lambda line: (lines.append(line), time.sleep(0.0005)))
+    assert seconds < 15
+    assert "left out here" in lines[-1]
+
+
+def test_a_stop_that_could_not_be_checked_does_not_count_as_clean(tmp_path, monkeypatch, load) -> None:
+    def broken(process, *_args) -> str:
+        os.killpg(process.pid, signal.SIGKILL)
+        raise RuntimeError("no such luck")
+
+    monkeypatch.setattr(execution, "_stop_and_report", broken)
+    command, _plan, _heard = load
+    stop_event = Event()
+    result = run_command_stream(command, cwd=tmp_path, stop_event=stop_event, on_line=lambda _line: stop_event.set())
+    assert "COULD NOT BE CHECKED" in result["stop_warning"]
+    assert "no such luck" in result["stop_warning"]
+
+
+def test_all_output_is_reported_when_nobody_stops_the_command(tmp_path) -> None:
+    lines: list[str] = []
+    run_command_stream([sys.executable, "-c", "for number in range(50_000): print(number)"], cwd=tmp_path, on_line=lines.append)
+    assert lines == [str(number) for number in range(50_000)]
+
+
 def test_the_grace_period_is_the_documented_one() -> None:
     """Long enough for a data load to clean up, short enough to wait for. The guide says 30."""
     assert INTERRUPT_GRACE_SECONDS == 30

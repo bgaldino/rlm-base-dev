@@ -17,7 +17,7 @@ metadata:
 # Troubleshooting & Common Errors
 
 <!-- BEGIN GENERATED: needs -->
-**Needs:** To read and plan: these skill files. To run every step: a full clone with the build toolchain (the `toolchain` skill). Paths outside this folder: <https://github.com/bgaldino/rlm-base-dev/tree/main/> (the current release line).
+**Needs:** To read and plan: these skill files. To run every step: a full clone with the build toolchain (the `toolchain` skill). Other paths: from the plugin's or clone's root, else <https://github.com/bgaldino/rlm-base-dev/tree/main/>.
 <!-- END GENERATED: needs -->
 
 Use this skill when diagnosing failures in the rlm-base-dev build pipeline,
@@ -63,7 +63,7 @@ CCI output, then follow the matching link in the table below.
 | 33 (refresh_all_decision_tables) | Decision table refresh | [Decision Table Errors](references/pricing-and-rating-errors.md#decision-table-errors) |
 | *(any time)* | Claude Code refuses a raw `sf` command before it runs | [Claude Code Refuses a Raw `sf` Command](references/data-and-deploy-errors.md#claude-code-refuses-a-raw-sf-command) |
 | *(post-build, runtime)* | A quote or order price is wrong, missing or stale | [`../pricing-debug/SKILL.md`](../pricing-debug/SKILL.md) |
-| *(post-build, runtime)* | Place, quote-to-order and order API errors | [Quote and Order API Errors](references/feature-and-transaction-errors.md#quote-and-order-api-errors) |
+| *(post-build, runtime)* | Quote-to-order errors; no asset or fulfillment | [Quote and Order API Errors](references/feature-and-transaction-errors.md#quote-and-order-api-errors) |
 
 ### Sub-files by domain
 
@@ -76,7 +76,7 @@ above resolve inside it.
 | `references/permissions-and-context-errors.md` | A permission set group, field visibility or context definition fails (step 1) |
 | `references/pricing-and-rating-errors.md` | Decision tables, expression sets, PURs or rate cards fail or look stale (steps 2-3, 17, 33) |
 | `references/usage-and-billing-errors.md` | Rated usage reads zero, journals stay pending, billing or tax records will not delete or activate (steps 12-13) |
-| `references/feature-and-transaction-errors.md` | DocGen, UX assembly, PRM, constraints, DRO, or the place, quote-to-order and order APIs fail (steps 10, 22, 24, 31) |
+| `references/feature-and-transaction-errors.md` | DocGen, UX assembly, PRM, constraints, DRO, the place and order APIs or asset creation fail (steps 10, 22, 24, 31) |
 | [`environment-and-auth-errors.md`](references/environment-and-auth-errors.md) | `sf`, `node` or an org alias is not found, `INVALID_AUTH_HEADER`, `NonScratchOrgError`, CumulusCI on the wrong Python, Chrome or ChromeDriver errors |
 | [`large-deal-preprocess-reference.md`](references/large-deal-preprocess-reference.md) | A large-deal Prepare for Activation flow fails |
 
@@ -126,7 +126,7 @@ org fine: CumulusCI 4.10.0 and earlier read an access token that `sf` now redact
 (`pipx upgrade cumulusci`, then `pipx runpip cumulusci install -r robot/requirements.txt`). **Do not** delete or recreate the org,
 and never `cci org remove` a scratch org (it deletes it). Read
 [`environment-and-auth-errors.md`](references/environment-and-auth-errors.md#invalid_auth_header--expired-session-on-a-healthy-scratch-org)
-when the upgrade fails or leaves an older version (Python 3.10, pipx 1.21+), or to work on an older CCI for a one-off.
+when the upgrade fails or leaves an older version (Python 3.10, pipx 1.21+).
 
 ### `NonScratchOrgError` ("This command works with only scratch orgs")
 

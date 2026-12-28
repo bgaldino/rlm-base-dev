@@ -302,8 +302,9 @@ describe it) and confirmed on a fresh 264 build, 2026-10-27:
 - `IsIncrementalSyncEnabled` is **not consulted** (a Salesforce engineer: "not
   consequential"). LowVolume tables reject an explicit incremental request.
 - The org preference **`AutoSelectRefreshDT`** turns this **off**. Its Setup toggle,
-  "Auto Select Refresh for Decision Tables" (Setup → Decision Tables → Settings), is
-  an **opt-out**: ON suppresses auto-selection, and the request decides again.
+  "Refresh Type Auto-Selection Override" (Setup → Decision Tables → Settings; off on a
+  default build), is an **opt-out**: ON suppresses auto-selection, and the request decides
+  again. [Measured: 2026-12-27, 264, Enterprise scratch org: label, path and default state]
 - **Freshness is the later of `LastSyncDate` and `LastIncrementalSyncDate`**, the rule
   the Decision Table app page uses. 264 Setup shows only the full date. A
   price book entry table should always run full under auto-select, because its
@@ -330,8 +331,8 @@ describe it) and confirmed on a fresh 264 build, 2026-10-27:
 - **Getting a full refresh.** With auto-selection on, a request cannot ask for one:
   two requests without the incremental flag both ran incremental 18 hours after the
   last full sync, and setting the table Inactive then Active did not sync it at all.
-  [Measured: 2026-12-20, 264, ent-r0 harness build] Turning auto-selection off (the
-  Setup toggle above) made a request without the flag run full. [Measured: 2026-12-14, 264, ent-r1 harness build]
+  [Measured: 2026-12-20, 264, ent-r0 harness build] Turning the Setup toggle
+  above on made a request without the flag run full. [Measured: 2026-12-14, 264, ent-r1 harness build]
   Otherwise the platform chooses full once the last full sync is more than 24 hours
   old. [Platform behaviour, traced]
 

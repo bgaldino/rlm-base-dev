@@ -21,7 +21,7 @@ metadata:
 # Toolchain — Set Up, Audit, Update and Verify a Workstation
 
 <!-- BEGIN GENERATED: needs -->
-**Needs:** To read and plan: these skill files. To run every step: a full clone; this skill sets up the build toolchain. Paths outside this folder: <https://github.com/bgaldino/rlm-base-dev/tree/main/> (the current release line).
+**Needs:** To read and plan: these skill files. To run every step: a full clone; this skill sets up the build toolchain. Other paths: from the plugin's or clone's root, else <https://github.com/bgaldino/rlm-base-dev/tree/main/>.
 <!-- END GENERATED: needs -->
 
 This skill is for someone who builds orgs or contributes. Someone who only wants to use the

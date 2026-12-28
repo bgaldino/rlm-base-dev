@@ -1053,12 +1053,8 @@ CHECKS = [
         # against — the shipped overlay examples and the export fixture. The paths are the ones the
         # trigger-coverage rule named when this check was first added with guessed ones: a suite that
         # reads a file no trigger selects is a suite that can be invalidated without being run.
-        # `tasks/expression_set_schema.py` is imported directly by
-        # `tests/test_expression_set_schema.py:21`, and was missing here: a change to the module was
-        # covered by no check that runs its own tests. The trigger-coverage rule this comment cites
-        # reads the paths a suite *opens*, not the modules it *imports*, which is the whole reason the
-        # gap survived — so the suite now asserts import coverage too, and the sweep behind that rule
-        # found this to be the only instance.
+        # The trigger-coverage rule reads the paths a suite *opens*, not the modules it *imports*, so
+        # `tests/test_pr_gate.py` asserts import coverage too.
         triggers=["tasks/rlm_expression_set_connect.py", "tasks/rlm_cml.py",
                   # tests/test_expression_set_schema.py imports the shared check() aggregator.
                   "tests/_harness.py",
@@ -1086,7 +1082,7 @@ CHECKS = [
                   "tasks/rlm_extend_stdctx.py", "tasks/rlm_manage_decision_tables.py",
                   "tasks/rlm_manage_transaction_processing_types.py",
                   "tasks/rlm_manage_fulfillment_scope_cnfg.py",
-                  "tasks/expression_set_schema.py", "tasks/rlm_community.py",
+                  "tasks/rlm_community.py",
                   "skills/expression-sets/scripts/", "skills/cci-orchestration/scripts/", "tasks/rlm_empty_recycle_bin.py",
                   # tests/test_empty_recycle_bin.py checks this page's object names and refusal codes.
                   "skills/cci-orchestration/references/recycle-bin.md",

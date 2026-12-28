@@ -77,7 +77,7 @@ the TUI falls back to the first shape in the list.
 - Step 2: set alias and days, then `Next`
 - Step 3: toggle runtime flag pill switches (`○ OFF` / `ON ●`), then `Start Build`
 - Step 4: watch output, use `Stop Build` while running; after completion it becomes `New Build`
-- Command Palette (`Ctrl+P`): run `Set Default Org` to persist the highlighted/current org shape to `settings.json`
+- Command Palette (`Ctrl+P`): run `Set Default Org` to persist the highlighted/current org shape to `settings.local.json`
 - Command Palette writes user overrides to `settings.local.json` (keeps repo defaults clean)
 - `Ctrl+X`, `Esc`, or `Exit` to quit (`Exit` is available on every screen)
 - Quitting during a build stops the running step and waits for it to clean up, usually a few seconds; a step that has not ended after 30 is killed. `Delete Org and Exit` deletes the org after that; press `Ctrl+Q` during the wait and the org is kept. The terminal says so whenever the org was not deleted. Don't end the wait with `kill -9`: the step would run on alone

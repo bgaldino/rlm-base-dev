@@ -118,7 +118,9 @@ each child's term rather than the root's.
 On a current build the amendment line **inherits** `RLM_ConstraintEngineNodeStatus__c` from the asset, so a rules-on
 quantity edit kept the attribute (Gov). Blanking the field on a new amendment line and repeating the edit reset it to
 the default (Flex). So the reset follows a **missing node status**, which the repo's rule and trigger prevent
-([amendments-and-attributes.md](amendments-and-attributes.md), Quick Rule 2) [Open: the cause is inferred, not traced].
+on quote output ([amendments-and-attributes.md](amendments-and-attributes.md), Quick Rule 2). Repeated on 2026-12-27 on two products with the
+same result, through activation; an amendment with order output resets where the `OrderItem` trigger is missing
+([Order output and saved answers](amendments-and-attributes.md#order-output-and-saved-answers)).
 Also measured in the UI:
 - **Restore:** on an amendment line reset to Flex, line editor, row action Configure: the configurator opens at Flex,
   the Summary marks "Type Gov to Flex" against the asset, and selecting Gov clears the marker; Save & Exit wrote Gov.
@@ -159,7 +161,7 @@ Read quote values before activation for cancellations as well as renewals.
 ## Opt-in actions for renewal quantity and linking
 
 A renewal proposes the asset's own quantity, and the standard Amend creates its own quote
-with no choice of opportunity. The repo's opt-in `asset_lifecycle_actions` flag ships both as actions
+with no choice of opportunity. The repo's opt-in `asset_lifecycle_actions` flag (needs `quantumbit` and `utils`) ships both as actions
 ([unpackaged/post_asset_lifecycle_actions/README.md](../../../unpackaged/post_asset_lifecycle_actions/README.md)):
 a Renewal Quantity on the asset that is applied to the renewal quote's Renew lines once it is priced
 (it stays on the asset until cleared, so it applies again at the next renewal),
@@ -167,6 +169,14 @@ Amend Assets on an opportunity (Initiate Amendment with `amendOpportunityId`), a
 a quote (Initiate Amendment with `amendRecordId`, listing only assets that can still be amended)
 [Measured: 2026-11-30, 264, ent-sb0 scratch build]. On a build without the flag, use the same actions
 the flows call.
+
+### Example: renew fewer seats, amend on an open deal
+
+**"The customer will renew fewer seats than they have; quote the amendment on the deal we already opened."**
+A renewal proposes the asset's own quantity, and the standard Amend creates its own quote with no choice of
+opportunity. The repo's opt-in `asset_lifecycle_actions` flag (needs `quantumbit`, `utils`) ships actions for both: a Renewal Quantity on the asset (it
+applies again at the next renewal until cleared), Amend Assets on an opportunity, and Add Filtered Assets on a quote
+[Measured: 2026-11-30, 264, ent-sb0 scratch build] (what each does, and builds without the flag: above).
 
 ## A renewal keeps its selling model
 
