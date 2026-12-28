@@ -112,7 +112,7 @@ MUST_EXCLUDE = [
     ".rescan_tmp/x",
     "scripts/build_harness/tui/settings.local.json",
     ".mcp.json",
-    "scripts/mcp/.mcp.json",
+    "skills/mcp-integration/scripts/.mcp.json",
     ".mcp-state/token",
     ".env",
     ".env.local",
@@ -145,7 +145,7 @@ MUST_EXCLUDE = [
     "logs/build.log",
     # Slashless .gitignore entries match at any depth, so their mirrors have to as well.
     "docker/.env",
-    "scripts/mcp/.env.local",
+    "skills/mcp-integration/scripts/.env.local",
     "tasks/.sf/config.json",
     "robot/rlm-base/.cci/keychain",
     "certs/server.key",

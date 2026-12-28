@@ -6,7 +6,7 @@ description: >-
   agents, reading an org and the one measured create through its connector with no local
   toolchain (mcp-door.md), and the build's pre-264.15 surface: the mcp_api External Client Application
   (RLM_McpClient), hosted server activations, the custom rlm-sales-transactions server with
-  its tool bindings and clone invocable, gateway URLs, and the scripts/mcp/ login, proxy and
+  its tool bindings and clone invocable, gateway URLs, and the login, proxy and
   connector-config tools. Use when asked what MCP servers an org has, how to connect a
   client or stand the surface up, why a gateway call returns 401,
   why the clone invocable needs a 264 org, why server activation (McpServerAccess) is a Tooling API record
@@ -38,9 +38,9 @@ An agent reaches an org over MCP by one of two paths, and this skill covers both
   record create, on one scratch org with one client; update and delete are not measured.
 - **The build's `mcp` flag surface** is the pre-264.15 path, off by default: the
   org-side artifacts (`unpackaged/post_mcp`, `unpackaged/post_mcp_custom`,
-  `tasks/rlm_mcp.py`, the `prepare_mcp` flow) and the client tooling in `scripts/mcp/`
-  (its `README.md` describes each script). Standing it up needs a full
-  clone with the build toolchain (`build`); the client scripts need a clone and the `sf`
+  `tasks/rlm_mcp.py`, the `prepare_mcp` flow) and the client tooling in this skill's
+  `scripts/` ([client-tooling.md](references/client-tooling.md) describes each script). Standing it up needs a full
+  clone with the build toolchain (`build`); the client scripts need this skill's folder and the `sf`
   CLI. Its layers are in
   [build-surface.md](references/build-surface.md). From *Standing It Up* on, the sections are
   about this path unless they name the Salesforce MCP Server.
@@ -146,7 +146,7 @@ An agent reaches an org over MCP by one of two paths, and this skill covers both
 11. **DO NOT** write new client code or tools that depend on `headless-360` (retires
     2027-03-08), on the hosted `revenue-cloud` server (Revenue Cloud MCP pilot, being withdrawn), or
     on a new ECA with the `mcp_api` scope (refused from 264.15). Target the Salesforce MCP Server
-    and a registered agent. The existing `prepare_mcp` and `scripts/mcp/` tooling still
+    and a registered agent. The existing `prepare_mcp` and `scripts/` tooling still
     targets `RLM_McpClient` and `revenue-cloud` for orgs that have them: keep running it
     there, but don't extend it.
 12. **DO NOT** add a scratch feature to request the Headless Toolkit, or look for one in
@@ -188,14 +188,9 @@ cci flow run prepare_mcp --org <cci-alias>
 
 # Custom server only: the flow assigns the clone permission set to the running user. Others:
 sf org assign permset --name RLM_McpSalesTransactions --on-behalf-of <username> --target-org <sf_alias_or_username>
-
-# Client side. mcp_org.py show prints the address:
-eval "$(python3 scripts/mcp/mcp_org.py env <sf-alias>)"
-python3 scripts/mcp/mcp_auth.py login --instance <address>
-python3 scripts/mcp/mcp_multiplex_proxy.py --prime --instance <address>
 ```
 
-Client environment variables, and the steps without the custom server, are in
+The client side (sign-in, connector file, proxy), its environment variables and the steps without the custom server are in
 [`build-surface.md`](references/build-surface.md#client-environment). Nothing here seeds demo data; that needs judgement
 about the existing catalog, since a QuantumBit-loaded org already has most of it.
 
@@ -269,5 +264,5 @@ task then removes that tool and serves the rest. Wait for: none (synchronous). U
 - [verification-status.md](references/verification-status.md) — read when a run warns, or a server or the clone class fails
 - [tool-design.md](references/tool-design.md), [salesforce-mcp-server.md](references/salesforce-mcp-server.md), [mcp-door.md](references/mcp-door.md) — their sections above
 - `skills/pmos-integration/SKILL.md` — the cross-repo manifest mechanism
-- `scripts/mcp/README.md` — client tooling reference
+- [client-tooling.md](references/client-tooling.md) — client tooling reference
 - `skills/cci-orchestration/references/tasks-reference.md` — generated entries for the three MCP tasks

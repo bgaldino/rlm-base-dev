@@ -322,6 +322,9 @@ class ContextDeleter:
         ``ContextApplier._set_active(False)`` with its ES-reference guidance."""
         self._applier._set_active(context_id, False)
 
+    def after_failure(self) -> None:
+        self._applier.after_failure()
+
     def is_active(self, detail: Dict[str, Any]) -> bool:
         """Whether the definition (its active version) is currently active.
 
