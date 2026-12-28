@@ -1540,9 +1540,11 @@ def apply_patch(root: ET.Element, patch: Patch, logger) -> None:
         if not isinstance(patch.get(key, ""), (str, type(None))):
             raise UxError(f"'{key}' needs one value, in quotes: {patch}")
     lists = {key: patch.get(key) or [] for key in ("values", "fields")}
-    if patch["type"] != "add_facet_field" and not all(isinstance(v, str) for values in lists.values() for v in values):
+    if patch["type"] == "add_facet_field":
+        lists = {}  # its fields can have settings: _check_settings
+    if not all(isinstance(value, str) for values in lists.values() for value in values):
         raise UxError(f"each of 'values' or 'fields' needs its value in quotes: {patch}")
-    names = [patch[key] for key in ("action", "field") if key in patch] + lists["fields"]
+    names = [patch[key] for key in ("action", "field") if key in patch] + lists.get("fields", [])
     if any(isinstance(name, str) and not name.strip() for name in names):
         raise UxError(f"an empty name: {patch}")
     try:
