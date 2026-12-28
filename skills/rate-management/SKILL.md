@@ -17,7 +17,7 @@ metadata:
   writes_org: "true"
   min_door: "knowledge"
   full_doors: "build"
-  org_needs: "usage-management-license,build-support"
+  org_needs: "rate-management-license,usage-management-license,build-support"
 ---
 
 # Rate Management — Rates, Adjustments and Rating Procedures

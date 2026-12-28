@@ -58,6 +58,16 @@
       "basis": "measured",
       "measured": "2026-12-27, 264, Enterprise scratch org"
     },
+    "rate-management-license": {
+      "title": "the Rate Management licenses",
+      "look_for": [
+        {"license": "RatingDesignTimePsl"},
+        {"license": "RatingRunTimePsl"}
+      ],
+      "source": "the org's licenses",
+      "basis": "measured",
+      "measured": "2026-12-27, 264, Enterprise scratch org"
+    },
     "usage-management-license": {
       "title": "the Usage Management license",
       "look_for": [

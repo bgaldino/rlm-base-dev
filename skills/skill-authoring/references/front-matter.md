@@ -181,9 +181,10 @@ on a scratch org made with the base feature `CoreCpq` alone. That org lacks the 
 Advanced, Usage Management, Contracts AI and Global Promotions Management licenses, for which
 the org definitions under `orgs/` name a scratch feature each (`BillingAdvanced`,
 `UsageManagement`, `ContractsAI`, `GlobalPromotionsMgmtBasic`), and the Collections and
-Recovery license, so each of those is apart. It has the pricing license and objects, and
-pricing is treated as part of Revenue Cloud
-[Measured: 2026-12-27, 264, Developer scratch org with the base feature alone].
+Recovery license, so each of those is apart
+[Measured: 2026-12-27, 264, Developer scratch org with the base feature alone]. Pricing has
+no scratch feature of its own under `orgs/` and is treated as part of Revenue Cloud; that is
+a decision, not something the read shows.
 
 A scratch org cannot show the reverse. That same org holds 64 permission set licenses, among
 them the Billing, document generation designer, contract management and Data Processing
@@ -196,10 +197,12 @@ it: that is a fact about scratch orgs, not about every Revenue Cloud org. Its un
 cannot be measured on a scratch org. Record `measured` from an org that holds it; this
 paragraph says the rest for all such licenses, so a pull request need not.
 [Open: on that org the objects `FulfillmentStepDefinition`, `UsageSummary`, `RateCard` and
-`BillingSchedule` are absent too. A setting left off can hide an object, so this does not show
-which feature brings Dynamic Revenue Orchestrator (whether `ActionableEventOrchestration` does
-is not measured), usage, rating or billing schedules. `ApprovalSubmission` is present, which
-does not show whether a Revenue Cloud org can lack Advanced Approvals. The document generation
+`BillingSchedule` are absent too. Its definition asked for the orchestration setting, which
+could not be read back, and for no usage or billing setting, and a setting left off can hide
+an object. So this does not show which feature brings Dynamic Revenue Orchestrator (whether
+`ActionableEventOrchestration` does is not measured), usage, rating or billing schedules.
+`ApprovalSubmission` is present, which does not show whether a Revenue Cloud org can lack
+Advanced Approvals. Which other licenses count as Revenue Cloud itself is not decided. The document generation
 license, `DocumentTemplate` and, through the Tooling API, `McpServerDefinition` are present
 without the scratch features `DocGen` and `SalesforceHostedMCP`, so what those two add is not
 measured]
@@ -221,8 +224,9 @@ repository provides when no org you can reach holds it yet; say why in the pull 
 | `rlm-business-apis` | `"none"` | A helper in a sub-file: a verifier that assumes the qb sample catalog, and says so. The skill is also a reference for nine API domains, several on a feature of their own: named variants |
 | `sfdmu-data-plans` | `"none"` | Named variants: it loads whichever plan the reader names, and some plans carry custom fields of an optional bundle. Its plan dependency graph names the bundle beside each qb plan that does |
 | `schema-validation`, `implementation-planning` | `"none"` | Read-only skills whose scripts read an org and report what it holds. Nothing has to be there first: an object the org lacks, or a section that cannot be read, is a result. Which org a schema baseline should come from (a fresh build) is the skill's own rule, and no query shows it |
-| `headless-org-operations`, `overlay-pack`, `pricing-setup`, `pricing-wiring` | `"build-support"` | Each runs the decision table freshness check or the bulk refresh, which call an Apex class and a flow from the bundle that every build of this repository deploys. No step of these skills deploys the bundle, and an org this repository did not build has neither |
-| `rate-management` | `"usage-management-license,build-support"` | A feature the skill is about: Rate Management is a Usage Management capability, enabled after it. The rating licenses are not the check, because an org with the base feature alone holds them too. It also runs the freshness check |
+| `headless-org-operations`, `overlay-pack`, `pricing-wiring` | `"build-support"` | Each runs, as a step, the decision table freshness check or the bulk refresh, which call an Apex class and a flow from the bundle that every build of this repository deploys. No step of these skills deploys the bundle, and an org this repository did not build has neither |
+| `rate-management` | `"rate-management-license,usage-management-license,build-support"` | A feature the skill is about: its own two licenses, which every scratch org holds, and the Usage Management license, because Help enables Rate Management after Usage Management, in its settings. It also runs the freshness check in its read-back. [Open: whether Rate Management can be enabled without the Usage Management license] |
+| `pricing-setup` | `"none"` | A helper the skill does not depend on: the skill is for any org, and one command of its discovery block and one of a sub-file run the freshness check. The note beside each says it works only on an org this repository built |
 
 Each id is defined once in `config/org_needs.json`, and only while a skill names it:
 
@@ -251,5 +255,8 @@ what an agent does when one is not met: report it and let the person choose. It 
 the registry, so it still works in a skills-only install. A skill with `"none"` or no key has
 no file and no line. A met need shows the thing exists, not that the skill will work. Each of the seven query forms was run as an admin user [Measured: 2026-12-23,
 264, Enterprise scratch org], and the row of a need whose basis is `derived` says its own
-queries were not. [Open: run a block's queries as a user without admin permissions, on an org
-this repository did not build, and on a build without the optional bundles]
+queries were not. On an org this repository did not build, the queries of the needs it lacks
+return no row and no error
+[Measured: 2026-12-27, 264, Developer scratch org with the base feature alone]. [Open: run a
+block's queries as a user without admin permissions, and on a build without the optional
+bundles]

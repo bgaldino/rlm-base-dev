@@ -5,6 +5,7 @@ This skill's commands and scripts read, call or depend on each thing below, so c
 
 | Need | Query | When present | Where it comes from |
 |---|---|---|---|
+| the Rate Management licenses | `SELECT DeveloperName FROM PermissionSetLicense WHERE DeveloperName IN ('RatingDesignTimePsl','RatingRunTimePsl')` | 2 rows | the org's licenses |
 | the Usage Management license | `SELECT DeveloperName FROM PermissionSetLicense WHERE DeveloperName = 'UsageRunTimePsl'` | 1 row | the org's licenses; a scratch org gets it from the scratch feature `UsageManagement` |
 | the decision table controller and its bulk refresh flow | `SELECT Name FROM ApexClass WHERE Name = 'RLM_DecisionTableManagerController'` and `SELECT ApiName, IsActive FROM FlowDefinitionView WHERE ApiName = 'RLM_Refresh_Decision_Tables_Bulk'` | 1 row, and 1 row with `IsActive` true | Revenue Cloud Base Foundations: the build-support bundle, which every build deploys (`unpackaged/post_build_support`) |
 

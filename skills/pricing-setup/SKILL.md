@@ -12,15 +12,13 @@ metadata:
   writes_org: "true"
   min_door: "knowledge"
   full_doors: "build"
-  org_needs: "build-support"
+  org_needs: "none"
 ---
 
 # Pricing Setup — Records and Settings Pricing Procedures Read
 
 <!-- BEGIN GENERATED: needs -->
 **Needs:** To read and plan: these skill files. To run every step: a full clone with the build toolchain (the `toolchain` skill). Other paths: from the plugin's or clone's root, else <https://github.com/bgaldino/rlm-base-dev/tree/main/>.
-
-**Org needs:** run the queries in [org-needs.md](references/org-needs.md) before the first command.
 <!-- END GENERATED: needs -->
 
 Use this skill to **configure Salesforce Pricing in any org**, not only this repo's build:
@@ -127,7 +125,7 @@ sf data query --target-org <sf_alias> -q "SELECT Pricebook2.Name, COUNT(Id) FROM
 # Adjustment schedules
 sf data query --target-org <sf_alias> -q "SELECT Name, ScheduleType, IsActive, EffectiveFrom, EffectiveTo FROM PriceAdjustmentSchedule"
 
-# Decision-table freshness (repo task; it calls an Apex class from this repository's build-support bundle)
+# Decision-table freshness (repo task; only on an org this repository built: it calls an Apex class of the build)
 cci task run check_decision_table_freshness --org <cci_alias>
 ```
 

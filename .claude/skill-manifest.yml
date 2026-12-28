@@ -189,7 +189,7 @@ foundations:
       version: "2.2.0"
       min_door: "knowledge"
       full_doors: "build"
-      org_needs: "usage-management-license,build-support"
+      org_needs: "rate-management-license,usage-management-license,build-support"
       purpose: "Rate cards, tier and volume adjustments, negotiated and commitment rates, rating and rating discovery procedures, decision tables, permissions and APIs for usage products (Help-grounded)"
       consumed_by_pmos: [sales-enablement]
       sub_skills:
@@ -728,7 +728,7 @@ foundations:
       path: skills/pricing-setup/SKILL.md
       min_door: "knowledge"
       full_doors: "build"
-      org_needs: "build-support"
+      org_needs: "none"
       purpose: "Configure Salesforce Pricing in any org: enablement, permissions and sharing, price and cost books, price adjustment schedules, pricing recipes, proration and selling models, price revision policies, pricing actions, pricing data sync and packaging, and Help end-to-end scenarios"
       consumed_by_pmos: []
       provenance: hand-authored from the 264 Help corpus (ind.pricing_* setup articles) + offline ERD + shipped settings and data plans
@@ -754,7 +754,6 @@ foundations:
         - skills/pricing-setup/examples/cost-and-margin.md
         - skills/pricing-setup/examples/full-term-value.md
         - skills/pricing-setup/references/worked-examples.md
-        - skills/pricing-setup/references/org-needs.md
       related_skills:
         - asset-lifecycle-changes
         - context-service
