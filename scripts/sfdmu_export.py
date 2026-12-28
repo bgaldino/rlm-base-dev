@@ -261,24 +261,7 @@ SFDMU_ROW_SUCCESS_MARKERS = frozenset({"", "#N/A"})
 _TARGET_CSV_SUFFIX = "_target.csv"
 
 
-def snapshot_target_files(plan_dir: str) -> Dict[str, float]:
-    """`{path: mtime}` for every `*_target.csv` under `plan_dir/target/` -- take it BEFORE a run.
-
-    `target/` is gitignored runtime output that SFDMU does not clear, so a file left by an
-    earlier run would otherwise be read as this run's result. Comparing against a snapshot
-    (new file, or changed mtime) needs no clock slack, unlike a timestamp cutoff.
-    """
-    found = {}
-    for root, _dirs, files in os.walk(os.path.join(plan_dir, "target")):
-        for name in files:
-            if name.endswith(_TARGET_CSV_SUFFIX):
-                path = os.path.join(root, name)
-                found[path] = os.path.getmtime(path)
-    return found
-
-
 def collect_target_row_errors(plan_dir: str, since: Optional[float] = None,
-                              baseline: Optional[Dict[str, float]] = None,
                               max_samples: int = 3) -> List[dict]:
     """Every `*_target.csv` under `plan_dir/target/` that records rejected rows.
 
@@ -287,9 +270,7 @@ def collect_target_row_errors(plan_dir: str, since: Optional[float] = None,
     message -> its row count), and `samples` (up to `max_samples` distinct messages,
     first-seen order).
 
-    Only files written by the run under test are read: with `baseline` (from
-    `snapshot_target_files` before the run), files that are new or whose mtime changed;
-    with `since` (an epoch timestamp), files last written at or after it. A file with no
+    With `since` (an epoch timestamp), only files last written at or after it are read. A file with no
     `Errors` column records no rejections. Raises `OSError` / `csv.Error` on an unreadable
     file: a check that cannot read the evidence must not report a clean load.
     """
@@ -305,8 +286,6 @@ def collect_target_row_errors(plan_dir: str, since: Optional[float] = None,
             path = os.path.join(root, name)
             mtime = os.path.getmtime(path)
             if since is not None and mtime < since:
-                continue
-            if baseline is not None and baseline.get(path) == mtime:
                 continue
             with open(path, newline="", encoding="utf-8-sig") as handle:
                 reader = csv.reader(handle)

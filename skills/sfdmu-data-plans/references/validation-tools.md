@@ -35,8 +35,7 @@ zero plans checked: read the "Checked N" count, not the result. To check a plan 
 overlay pack), copy it without `source/`, `target/` and `reports/` under the gitignored `datasets/sfdmu/test/`,
 check the copy by passing its path (a run with no path skips `test/`) and delete it. [Repo: `scripts/ai/check_plan_readme_consistency.py`]
 
-A load run in the plan directory leaves `reports/`, `source/` and `target/` there; `reports/` isn't gitignored, so
-delete it. [Repo: `tasks/rlm_sfdmu.py`, `.gitignore`]
+A load leaves SFDMU's `reports/`, `source/` and `target/` beside the plan. Under this repo's `datasets/` all three are gitignored. [Repo: `tasks/rlm_sfdmu.py`, `.gitignore`]
 
 To check a plan against the **release** (fields it selects that the release doesn't have, values a
 restricted picklist won't take, required fields it leaves out), run the release audit. `pr_gate`

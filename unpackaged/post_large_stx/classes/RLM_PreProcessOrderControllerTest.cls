@@ -162,7 +162,7 @@ private class RLM_PreProcessOrderControllerTest {
     @isTest
     static void testClassifyPricingPhase_AllStatusesBucketed() {
         // Exhaustiveness guard over the full core OrderCalculationStatus picklist
-        // (24 values). Fails loudly if a value drifts into the wrong bucket.
+        // (30 values at Release 264). Fails loudly if a value drifts into the wrong bucket.
         Map<String, String> expected = new Map<String, String>{
             'NotStarted' => 'pricing_in_progress',
             'ContextHydrationInProgress' => 'pricing_in_progress',
@@ -175,6 +175,10 @@ private class RLM_PreProcessOrderControllerTest {
             'QueuedForSaving' => 'pricing_in_progress',
             'Saving' => 'pricing_in_progress',
             'ReconciliationInProgress' => 'pricing_in_progress',
+            'QueuedForARC' => 'pricing_in_progress',
+            'ARCInProgress' => 'pricing_in_progress',
+            'QueuedForClone' => 'pricing_in_progress',
+            'CloneInProgress' => 'pricing_in_progress',
             'PstBaseStepFailed' => 'pricing_failed',
             'ConfigurationFailed' => 'pricing_failed',
             'GroupRampConfigurationFailed' => 'pricing_failed',
@@ -184,12 +188,14 @@ private class RLM_PreProcessOrderControllerTest {
             'ReconciliationFailed' => 'pricing_failed',
             'OrderRequestFailed' => 'pricing_failed',
             'OrderRequestPartiallySaved' => 'pricing_investigate',
+            'ARCStepFailed' => 'pricing_investigate',
+            'CloneFailed' => 'pricing_investigate',
             'PartialSaveSuccess' => 'pricing_investigate',
             'CompletedWithPricing' => 'pricing_committed',
             'CompletedWithTax' => 'pricing_committed',
             'CompletedWithoutPricing' => 'pricing_committed'
         };
-        System.assertEquals(24, expected.size(), 'All 24 CalculationStatus values covered');
+        System.assertEquals(30, expected.size(), 'All 30 CalculationStatus values covered');
         for (String status : expected.keySet()) {
             // committed inputs (ValidationResult cleared, no pending) so terminal-success
             // values resolve to committed and the in-progress/failed buckets are isolated.

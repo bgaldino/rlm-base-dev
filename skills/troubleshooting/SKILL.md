@@ -199,8 +199,8 @@ sf data query --target-org $ORG -q "SELECT Status, CalculationStatus, Validation
 
 2. **Interpret the signals.** `RevenueTransactionErrorLog.ErrorMessage` is usually the
    real reason; `CalculationStatus` is the pricing lifecycle; `ValidationResult != null`
-   means "prices not current"; `AsyncOperationTracker.Status=Failure` pinpoints the failed
-   async job. Settings/config live in metadata, not SOQL — retrieve them (see below), do
+   means "prices not current"; `AsyncOperationTracker.Status` `Failure` or `CompletedWithFailures`
+   pinpoints the failed async job. Settings/config live in metadata, not SOQL — retrieve them (see below), do
    not expect them in a query.
 
 3. **Settings caution.** `sf project retrieve start -m Settings:RevenueManagement`

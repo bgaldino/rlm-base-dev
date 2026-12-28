@@ -333,7 +333,7 @@ python3 scripts/post_process_extraction.py <extraction-dir> datasets/sfdmu/qb/en
 
 To get only raw SFDMU output (no post-process), run the task with `-o run_post_process false`.
 
-The idempotency task uses this flow (load → extract → post-process → load from processed) when `use_extraction_roundtrip` is true (the default for `test_qb_pcm_idempotency`; from CLI use `-o use_extraction_roundtrip true`). With `persist_extraction_output: true` (default for qb-pcm), extraction and processed output are written to `datasets/sfdmu/extractions/qb-pcm/<timestamp>/` instead of a temp dir. To validate that extracted data can be re-imported without creating duplicates, run the idempotency task as-is.
+The idempotency task uses this flow (load → extract → post-process → load from processed) when `use_extraction_roundtrip` is true (the default for `test_qb_pcm_idempotency`; from CLI use `-o use_extraction_roundtrip true`). With `persist_extraction_output: true` (default for qb-pcm), extraction and processed output are kept in `datasets/sfdmu/extractions/qb-pcm/<timestamp>/` when the roundtrip ends. To validate that extracted data can be re-imported without creating duplicates, run the idempotency task as-is.
 
 ## Idempotency
 
