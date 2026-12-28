@@ -50,6 +50,7 @@ class ContextApplier:
         # by ``_guard_active_for_patch`` at each hazard point (see P2 in
         # .claude/plans/context-service-followup-fixes.md).
         self._deactivate_first = False
+        self._left_inactive: Optional[str] = None  # what this run deactivated and has not activated again
 
     # ---- definition resolution / creation -------------------------------- #
 
@@ -554,12 +555,16 @@ class ContextApplier:
         re-raise with an actionable note rather than swallowing it, matching the
         CCI task (which lets the error bubble).
         """
+        if not is_active and not self.dry_run:
+            self._left_inactive = context_id  # also when the answer is lost
         try:
             self.t.request(
                 "PATCH", ep.DEFINITION_ITEM.format(context_definition_id=context_id),
                 {"isActive": "true" if is_active else "false"},
             )
         except _client.ContextClientError as exc:
+            if not is_active and exc.error_codes:
+                self._left_inactive = None  # refused: it is as it was
             if not is_active and exc.has_error_code("RECORD_UPDATE_FAILED"):
                 raise _client.ContextClientError(
                     f"Cannot deactivate context definition {context_id}: it is "
@@ -570,6 +575,22 @@ class ContextApplier:
                     error_codes=exc.error_codes, body=exc.body, returncode=exc.returncode,
                 ) from exc
             raise
+        if is_active:
+            self._left_inactive = None
+
+    def after_failure(self, reactivate: bool = False) -> None:
+        """Say which definition a failed run left inactive; with ``reactivate``, first try to activate it again."""
+        context_id = self._left_inactive
+        if not context_id:
+            return
+        if reactivate:
+            try:
+                self._set_active(context_id, True)
+                self.log(f"Definition {context_id} was activated again.")
+                return
+            except _client.ContextClientError as exc:
+                self.log(f"Activating it again failed: {exc}")
+        self.log(f"This run deactivated {context_id} and did not activate it again. Check it, and activate it.")
 
     def _is_active(self, detail: Dict[str, Any]) -> bool:
         # ``isActive`` comes back from the API as a real bool OR the strings
@@ -712,6 +733,7 @@ class ContextApplier:
         # Latch for the run so hazard-point guards (_guard_active_for_patch)
         # see the same setting the caller passed.
         self._deactivate_first = bool(deactivate_before)
+        self._left_inactive = None
         created = False
 
         if not context_id:

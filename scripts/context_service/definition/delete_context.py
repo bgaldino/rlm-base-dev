@@ -213,12 +213,15 @@ def main(argv=None) -> int:
 
     except DeletePreflightError as exc:
         eprint(f"\nRefused: {exc}")
+        deleter.after_failure()
         return 1
     except ContextClientError as exc:
         eprint(f"\nFAILED: {exc}")
+        deleter.after_failure()
         return 1
     except ValueError as exc:
         eprint(f"\nFAILED: {exc}")
+        deleter.after_failure()
         return 2
 
 

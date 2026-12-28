@@ -92,7 +92,7 @@ from scripts.context_service._client import (  # noqa: E402
     eprint,
     warn_linked_transformations,
 )
-from scripts.context_service._mutate import ContextMutator, MutatePreflightError  # noqa: E402
+from scripts.context_service._mutate import ContextMutator, MutatePreflightError, OP_RULES  # noqa: E402
 
 
 def _clean(summary):
@@ -165,7 +165,8 @@ def main(argv=None) -> int:
 
     parser.add_argument("--deactivate-first", action="store_true",
                         help="Deactivate before the op (required for --remove-tag on an "
-                             "active definition). It makes linked DPE definitions inactive for good.")
+                             "active definition). Linked DPE definitions become "
+                             "inactive too: deploy each one again.")
     parser.add_argument("--reactivate", action="store_true",
                         help="Reactivate the definition after the op (pairs with "
                              "--deactivate-first).")
@@ -237,7 +238,8 @@ def main(argv=None) -> int:
             for art in remove_plan:
                 eprint(f"    - {art['kind']:12s} {art['name']}  (id={art['id']})")
 
-        if args.deactivate_first and active:
+        # In a preview also without --deactivate-first, when the confirmed run then needs it.
+        if active and (args.deactivate_first or (preview and OP_RULES[op_name]["requires_inactive"])):
             warn_linked_transformations(transport, context_id)
 
         # ---- preview stops here ------------------------------------------ #
@@ -285,12 +287,15 @@ def main(argv=None) -> int:
 
     except MutatePreflightError as exc:
         eprint(f"\nRefused: {exc}")
+        mut.after_failure(args.reactivate)
         return 1
     except ContextClientError as exc:
         eprint(f"\nFAILED: {exc}")
+        mut.after_failure(args.reactivate)
         return 1
     except (ValueError, argparse.ArgumentTypeError) as exc:
         eprint(f"\nFAILED: {exc}")
+        mut.after_failure(args.reactivate)
         return 2
 
 

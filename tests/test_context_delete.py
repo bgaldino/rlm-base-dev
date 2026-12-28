@@ -232,8 +232,8 @@ DETAIL = {"contextDefinitionId": "11O1", "contextDefinitionVersionList": [{
 class LinkedOrg:
     """An active definition with two linked DPE definitions; it logs each call and each printed line in order."""
 
-    def __init__(self, refuse=False):
-        self.refuse, self.events, self.dry_run = refuse, [], False
+    def __init__(self, refuse=False, fail=()):
+        self.refuse, self.fail, self.events, self.dry_run = refuse, fail, [], False
 
     def __call__(self, target_org, api_version, dry_run, logger):
         self.dry_run, self.logger = dry_run, logger
@@ -242,16 +242,28 @@ class LinkedOrg:
     def request(self, method, path, body=None, *, dry_run=None):
         dry = self.dry_run if dry_run is None else dry_run
         if method != "GET":
-            self.events.append(f"{'dry ' if dry else ''}{method} {path.rsplit('/', 1)[-1]}")
+            active = body.get("isActive", "") if isinstance(body, dict) else ""
+            self.events.append(f"{'dry ' if dry else ''}{method} {path.rsplit('/', 1)[-1]}{active}")
+            self.answer(self.events[-1])
             return {}
         if path.endswith("/context-transformations"):
+            if self.refuse == "no links":  # what an org answers for a definition without links
+                return {"contextDefinitionId": "11O1", "contextDefinitionTransformations": [], "isSuccess": False}
+            if self.refuse == "with HTTP 200":
+                return {"isSuccess": False, "message": "no access"}
             if self.refuse:
                 raise _client.ContextClientError("no access", error_codes=["INSUFFICIENT_ACCESS"])
             return {} if dry else {"contextDefinitionTransformations": [{"name": "DpeA"}, {"name": "DpeB"}]}
         return DETAIL
 
+    def answer(self, event):
+        for part, exc in self.fail:
+            if part in event:
+                raise exc
+
     def sobject(self, method, sobject, record_id=None, body=None, *, dry_run=None):
         self.events.append(f"{'dry ' if self.dry_run else ''}{method} {sobject}")
+        self.answer(self.events[-1])
         return {}
 
     def soql(self, query):
@@ -277,6 +289,7 @@ WARNING_COMMANDS = {  # command: (module, options, the options that make it writ
     "delete_context.py": (delete_context, (), None),
     "delete_context.py --custom-teardown": (delete_context, ("--custom-teardown", "--deactivate-first"), "--confirm-delete"),
     "delete_context.py --custom-teardown, preview without --deactivate-first": (delete_context, ("--custom-teardown",), "PREVIEW"),
+    "mutate_context.py --set-transient, preview without --deactivate-first": (mutate_context, TRANSIENT[:-1], "PREVIEW"),
     "delete_context.py --delete-artifact": (
         delete_context, ("--delete-artifact", "attribute", "Node__c.Attr__c", "--deactivate-first"), "--confirm-delete"),
     "delete_context.py --delete-definition": (
@@ -303,11 +316,49 @@ def test_every_command_warns_before_it_deactivates():
             code = org.run(module, *argv)
             check(f"{name}: the preview names them too and writes nothing",
                   code == 0 and len(org.warned) == 1 and not org.writes, repr((code, org.events)))
-        org = LinkedOrg(refuse=True)
+        org = LinkedOrg(refuse="no links")
         code = org.run(module, *argv, *([confirm] if confirm else []))
-        check(f"{name}: stops without a write when the list is refused",
-              code == 1 and not org.writes and any("neither deactivated nor deleted" in e and "no access" in e for e in org.events),
-              repr((code, org.events)))
+        check(f"{name}: goes through without a warning when nothing is linked",
+              code == 0 and org.writes and not any("WARNING" in e for e in org.events), repr((code, org.events)))
+        for refuse in ("with an error", "with HTTP 200"):
+            org = LinkedOrg(refuse=refuse)
+            code = org.run(module, *argv, *([confirm] if confirm else []))
+            check(f"{name}: stops without a write when the list is refused {refuse}",
+                  code == 1 and not org.writes and any("neither deactivated nor deleted" in e and "no access" in e for e in org.events),
+                  repr((code, org.events)))
+
+
+def test_a_failed_run_says_what_it_left_inactive():
+    def left(org):
+        return [e for e in org.events if "did not activate it again" in e]
+
+    refused = _client.ContextClientError("refused", error_codes=["INVALID_INPUT"])
+    lost = _client.ContextClientError("no answer")
+    edit = ("ContextAttribute", refused)
+    org = LinkedOrg(fail=[edit])
+    code = org.run(mutate_context, *TRANSIENT, "--confirm")
+    check("mutate: a refused edit names the inactive definition", code == 1 and len(left(org)) == 1 and "11O1" in left(org)[0], repr(org.events))
+    org = LinkedOrg(fail=[edit])
+    code = org.run(mutate_context, *TRANSIENT, "--reactivate", "--confirm")
+    check("mutate --reactivate: activated again, exit 1, no alarm",
+          code == 1 and org.events[org.writes[-1]].endswith("true") and not left(org), repr(org.events))
+    org = LinkedOrg(fail=[edit, ("11O1true", refused)])
+    code = org.run(mutate_context, *TRANSIENT, "--reactivate", "--confirm")
+    check("mutate --reactivate: says so when that fails", code == 1 and len(left(org)) == 1, repr(org.events))
+    org = LinkedOrg(fail=[("DELETE", refused)])
+    code = org.run(delete_context, "--custom-teardown", "--deactivate-first", "--confirm-delete")
+    check("delete: a refused delete names it", code == 1 and len(left(org)) == 1, repr(org.events))
+    for exc in (refused, ValueError("bad plan")):
+        org = LinkedOrg()
+        with mock.patch.object(apply_context_plan.ContextApplier, "_apply_tags", side_effect=exc):
+            code = org.run(apply_context_plan, "--plan-file", "PLAN", "--skip-lint", "--deactivate-before", "--activate")
+        check(f"apply: {type(exc).__name__} names it", code == 1 and len(left(org)) == 1, repr(org.events))
+    org = LinkedOrg(fail=[("11O1false", refused)])
+    org.run(mutate_context, *TRANSIENT, "--confirm")
+    check("a refused deactivation left nothing inactive", not left(org), repr(org.events))
+    org = LinkedOrg(fail=[("11O1false", lost)])
+    org.run(mutate_context, *TRANSIENT, "--confirm")
+    check("one whose answer was lost may have", len(left(org)) == 1, repr(org.events))
 
 
 ORG_COMMANDS = {

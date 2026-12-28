@@ -237,10 +237,12 @@ def main(argv=None) -> int:
             )
         except ContextClientError as exc:
             eprint(f"FAILED for {dev}: {exc}")
+            applier.after_failure()
             exit_code = 1
             continue
         except ValueError as exc:
             eprint(f"FAILED for {dev}: {exc}")
+            applier.after_failure()
             exit_code = 1
             continue
         if result.get("skipped"):

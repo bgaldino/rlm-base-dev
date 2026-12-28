@@ -268,6 +268,21 @@ def test_deploy_failures():
     org = Org(live=True, fail=(2, 3), error=KeyboardInterrupt)
     out = org.run()
     check("a second Ctrl-C, during the restore, says so too", "RESTORE FAILED" in out and deploy_dpe.BACKUPS in out, repr(out))
+    for error in (DpeError, KeyboardInterrupt):
+        org = Org(live=True, fail=(2,), error=error)
+        real = org.deploy
+
+        def late(name, xml, target):  # the restore is stored, but its answer does not come
+            real(name, xml, target)
+            if len(org.deployed) == 3:
+                raise error("timed out")
+        org.deploy = late
+        out = org.run()
+        check(f"a restore that went through all the same, {error.__name__}, is not called failed",
+              "is active in the org" in out and "NOT ACTIVE" not in out and "timed out." in out, repr(out))
+    with tempfile.TemporaryDirectory() as tmp, mock.patch.object(deploy_dpe, "live_state", side_effect=DpeError("no answer")):
+        out = deploy_dpe.restore("D", XML, Path(tmp), "o", listed=True, deactivated=True)
+    check("a state that cannot be read is not called inactive", "could not be read" in out and "NOT ACTIVE" not in out, out)
     org = Org(live=None, fail=(1,))
     check("a refused new definition has nothing to restore", "nothing to restore" in org.run())
     org = Org(live=None, stored=XML.replace("LeftOuter", "Inner"))

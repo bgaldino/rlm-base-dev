@@ -106,8 +106,15 @@ def restore(name: str, backup: str, saved: Path, target_org: str, *, listed: boo
             return "The previous definition was restored and is active."
         problem = "it reads back inactive."
     except (DpeError, OSError, KeyboardInterrupt) as exc:
-        problem = str(exc) or type(exc).__name__
-    return f"RESTORE FAILED, {name} IS NOT ACTIVE: {problem} The previous definition is in {saved}."
+        problem = (str(exc) or type(exc).__name__).rstrip(".") + "."
+        try:  # a deploy that timed out or was stopped here can still have gone through
+            if live_state(name, target_org):
+                return f"{name} is active in the org, although the restore ended with: {problem}"
+        except (DpeError, OSError, KeyboardInterrupt):
+            return (f"RESTORE FAILED, and the state of {name} could not be read: {problem} "
+                    f"The previous definition is in {saved}.")
+    return (f"RESTORE FAILED, {name} IS NOT ACTIVE: {problem} A deploy that timed out can still finish: check again with "
+            f"list_dpe.py. The previous definition is in {saved}.")
 
 
 def is_active(listed: bool, stored_xml: str) -> bool:

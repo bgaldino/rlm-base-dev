@@ -475,6 +475,8 @@ class _FakeOrg:
         self.calls.append((method, path))
         if len(self.calls) - 1 == self.refuse_at:
             return self.refusal()
+        if path.endswith("/context-transformations"):  # what an org answers for a definition without links
+            return _Response({"contextDefinitionTransformations": [], "isSuccess": False})
         if method == "get":
             if path == "query":
                 query = kwargs["params"]["q"]

@@ -64,7 +64,7 @@ def test_add_link_refuses_a_sixth_and_bad_xml():
     check("a document without a version block is refused", _raises(link.add_link, "<ContextDefinition/>", "DpeA") is not None)
 
 
-def _run_link(linked, *argv, refuse=None, after=None, before=None):
+def _run_link(linked, *argv, refuse=None, after=None, before=None, active=True):
     """Run the command against a fake org that links ``linked``: (exit code, deployed XML list, stderr, backups).
 
     ``before`` and ``after`` are what the org lists before and after the deploy when that is not what the XML says.
@@ -82,6 +82,7 @@ def _run_link(linked, *argv, refuse=None, after=None, before=None):
             mock.patch.object(link, "retrieve", lambda *a: org["xml"]), mock.patch.object(link, "deploy", deploy), \
             mock.patch.object(link, "read_links", lambda *a: [
                 (d, "dpe", True) for d in (after if deployed else before) or link.linked_dpes(org["xml"])]), \
+            mock.patch.object(link, "is_active", lambda *a: active), \
             contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(err):
         try:
             code = link.main(["--target-org", "o", "--context", "Ctx", *argv])
@@ -104,6 +105,10 @@ def test_link_command():
     check("a read-back that disagrees is an error", code == 1 and "Other" in err)
     code, _, err, _ = _run_link(["DpeA", "DpeB"], "--dpe", "DpeC", after=["DpeA", "DpeC"])
     check("an older link that is gone after the deploy is named", code == 1 and "not in the org: DpeB" in err, err)
+    for extra in ((), ("--dry-run",)):
+        code, deployed, err, backups = _run_link(["DpeA"], "--dpe", "DpeC", *extra, active=False)
+        check(f"a deactivated context is refused {' '.join(extra)}, with what to do",
+              code == 1 and not deployed and not backups and "is not active" in err and "activate it" in err, err)
     code, deployed, _, _ = _run_link(["DpeA", "DpeB"], "--dpe", "DpeC", before=["DpeA"])
     check("so does a link that the org no longer has", code == 1 and not deployed)
     code, deployed, err, _ = _run_link(["DpeA"], "--dpe", "DpeC", before=["DpeA", "DpeB"])
@@ -150,7 +155,18 @@ def test_read_links_finds_a_deactivated_definition():
     with mock.patch.object(link, "soql_query", soql), mock.patch.object(link, "connect_get", lambda path, org: answer):
         check("the id comes from a query, not from the Connect list, which omits inactive definitions",
               link.read_links("Ctx", "o") == [("DpeA", "DPE", True)] and "FROM ContextDefinition" in asked[0])
+        check("whether it is active is asked for that definition alone",
+              link.is_active("Ctx", "o") is False and "IsActive = true" in asked[-1] and "'11O1'" in asked[-1])
         check("a definition that does not exist is an error", "not found" in (_raises(link.read_links, "Other", "o") or ""))
+
+
+def test_a_refused_list_is_not_an_empty_one():
+    with mock.patch.object(link, "_context_id", lambda *a: "11O1"), \
+            mock.patch.object(link, "connect_get", lambda *a: {"isSuccess": False}):
+        check("an answer without the list is an error", "holds no list" in (_raises(link.read_links, "Ctx", "o") or ""))
+    empty = {"contextDefinitionTransformations": [], "isSuccess": False}
+    with mock.patch.object(link, "_context_id", lambda *a: "11O1"), mock.patch.object(link, "connect_get", lambda *a: empty):
+        check("no links is an empty list, although isSuccess is false", link.read_links("Ctx", "o") == [])
 
 
 def test_values_are_quoted():

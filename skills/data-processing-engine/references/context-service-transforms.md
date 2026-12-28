@@ -19,7 +19,8 @@ change that JSON, in this order (Measured; Help states only that filters run fir
 
 The document gets only what the transformation writes, so pass through every node and field that the template uses. A
 context node that the definition leaves out is simply absent (Measured). Help tells you to define and transform every
-context node, also one that the output does not use [Help: ind.sf_docgen_ctxtransform_limitations].
+context node, also one that the output does not use, and adds that a partial transformation is possible
+[Help: ind.sf_docgen_ctxtransform_limitations].
 
 ## Build one
 
@@ -28,7 +29,7 @@ context node, also one that the output does not use [Help: ind.sf_docgen_ctxtran
    [Help: ind.dpe_configure_ctx_datasources]. Or start from the sample's XML.
 3. Add the nodes, one JSON writeback for each level, and a composite writeback that nests them.
 4. Deploy it active: `python3 "<skill_dir>/scripts/deploy_dpe.py" --target-org <sf_alias_or_username> --file <Name>.batchCalcJobDefinition`.
-5. **Link it to the context definition**, from the repository root:
+5. **Link it to the context definition**, which must be active, from the repository root:
    `python scripts/context_service/definition/link_transformation.py --target-org <sf_alias_or_username> --context <Context> --dpe <Name>`.
 6. Name it on the template, generate a document, and read the document.
 

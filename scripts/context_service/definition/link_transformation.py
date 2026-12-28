@@ -8,10 +8,10 @@ metadata. It is not an sObject, so this script retrieves the metadata, saves a c
 output folder (``scripts/_output_root.py``), changes the element, deploys, and reads the links back from
 ``GET connect/context-definitions/{id}/context-transformations``.
 
-A definition holds at most 5 links. Linking works on an active version. A DPE that is already linked is reported and
-nothing is deployed. There is no unlink: an active version refuses it, and on a deactivated one a deploy without the
-link deletes the DPE definition itself. So the script stops when the org's links are no longer those in the copy that it
-read, and after the deploy it checks that every link it sent is there.
+A definition holds at most 5 links. A DPE that is already linked is reported and nothing is deployed. There is no
+unlink: an active version refuses it, and on a deactivated one a deploy without the link deletes the DPE definition
+itself. So the script refuses a definition that is not active, stops when the org's links are no longer those in the
+copy that it read, and after the deploy checks that every link it sent is there.
 
 Exit codes: 0 done, nothing to do, listed or previewed; 1 a call failed or the read-back disagrees; 2 wrong options.
 
@@ -40,6 +40,7 @@ from scripts.context_service._client import (  # noqa: E402
     _run_sf,
     connect_get,
     eprint,
+    linked_transformations,
     soql_literal,
     soql_query,
 )
@@ -131,7 +132,12 @@ def read_links(context: str, org: str) -> list:
     """What the org lists: [(name, source type, isActive)]."""
     resp = connect_get(f"/connect/context-definitions/{_context_id(context, org)}/context-transformations", org)
     return [(t.get("name"), t.get("transformationSourceType"), t.get("isActive"))
-            for t in resp.get("contextDefinitionTransformations", [])]
+            for t in linked_transformations(resp)]
+
+
+def is_active(context: str, org: str) -> bool:
+    return bool(soql_query("SELECT Id FROM ContextDefinitionVersion WHERE IsActive = true "
+                           f"AND ContextDefinitionId = '{_context_id(context, org)}'", target_org=org))
 
 
 def _api_name(text: str) -> str:
@@ -160,16 +166,20 @@ def main(argv=None) -> int:
             print(f"No change: {a.dpe} is already linked in {a.context}.")
             return 0
         new = add_link(xml, a.dpe)
-        if a.dry_run:
-            print(f"Would link {a.dpe}; links now: {', '.join(linked_dpes(xml)) or 'none'}.")
-            return 0
-        print(f"Saved {a.context} to {save_backup(a.context, xml)}")
-        # The deploy replaces the whole list, and on a deactivated definition a link that it leaves out is deleted
-        # with its DPE. So nobody may have changed the list since the copy was read.
+        # The deploy replaces the whole list. So nobody may have changed it since the copy was read, and the definition
+        # must be active: there the platform refuses to lose a link, while on a deactivated one it deletes the link's DPE.
         now = [name for name, _, _ in read_links(a.context, a.target_org)]
         if set(now) != set(linked_dpes(xml)):
             raise ContextClientError(f"the links changed while this ran; the org now lists: {', '.join(now) or 'none'}. "
                                      "Nothing was deployed; run it again")
+        if not is_active(a.context, a.target_org):
+            raise ContextClientError(f"{a.context} is not active, and there a deploy can delete a link that somebody else "
+                                     "adds meanwhile, with its DPE definition. Nothing was deployed; activate it, then run "
+                                     "this again")
+        if a.dry_run:
+            print(f"Would link {a.dpe}; links now: {', '.join(linked_dpes(xml)) or 'none'}.")
+            return 0
+        print(f"Saved {a.context} to {save_backup(a.context, xml)}")
         deploy(a.context, new, a.target_org)
         links = [name for name, _, _ in read_links(a.context, a.target_org)]
         gone = [name for name in linked_dpes(new) if name not in links]

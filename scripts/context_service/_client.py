@@ -465,6 +465,17 @@ class OneOrg(argparse.Action):
 INACTIVE_EFFECT = "deactivating the context makes them inactive, and activating it again does not bring them back"
 
 
+def linked_transformations(answer: Any) -> List[Dict[str, Any]]:
+    """The rows of a ``context-transformations`` answer; ContextClientError for an answer without the list.
+
+    ``isSuccess`` does not tell: a definition without links answers false, with an empty list (measured, 264).
+    """
+    rows = answer.get("contextDefinitionTransformations") if isinstance(answer, dict) else None
+    if not isinstance(rows, list):
+        raise ContextClientError(f"the answer holds no list of links: {json.dumps(answer)[:500]}")
+    return rows
+
+
 def warn_linked_transformations(transport: Any, context_id: str, effect: str = INACTIVE_EFFECT) -> List[str]:
     """Name the DPE definitions linked to a context definition and what is about to happen to them.
 
@@ -472,13 +483,13 @@ def warn_linked_transformations(transport: Any, context_id: str, effect: str = I
     without a word.
     """
     try:
-        answer = transport.request("GET", f"/connect/context-definitions/{context_id}/context-transformations",
-                                   dry_run=False)
+        rows = linked_transformations(transport.request(
+            "GET", f"/connect/context-definitions/{context_id}/context-transformations", dry_run=False))
     except ContextClientError as exc:
         raise ContextClientError(
             f"could not list the DPE definitions linked to {context_id}, so it was neither deactivated nor deleted: {exc}",
             error_codes=exc.error_codes, body=exc.body, returncode=exc.returncode) from exc
-    names = [t.get("name") for t in (answer or {}).get("contextDefinitionTransformations") or []]
+    names = [t.get("name") for t in rows]
     if names:
         eprint(f"WARNING: linked DPE definitions: {', '.join(names)}. {effect[0].upper()}{effect[1:]}.")
     return names
