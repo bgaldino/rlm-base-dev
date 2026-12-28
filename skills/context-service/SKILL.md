@@ -93,8 +93,8 @@ FLS) and read/write attributes by **ContextTag**, the vocabulary a context share
 - **DO NOT** name a custom artifact without a **`__c`** suffix on a standard/extended base; **DO NOT** reuse a decision
   table's label/API name as a context tag; **DO NOT** use spaces or special characters in a definition `name`
   (alphanumeric only; use a separate DisplayName).
-- **DO NOT** assume a metadata deploy can activate/deactivate a definition or set the default mapping: those are
-  manual/API steps.
+- **DO NOT** assume a metadata deploy can activate/deactivate an existing definition or change its default mapping:
+  use the API.
 - **DO NOT** run an `Override` upgrade/Sync expecting it to be safe — Override is **destructive** (deletes custom
   artifacts). Prefer `Sync`.
 - **DO NOT** deploy the `.contextDefinition` files in `docs/references/context-definitions/`. They are pre-264,
@@ -118,11 +118,12 @@ Script paths are under `scripts/context_service/`. All but `validate_context_pla
 | Create a brand-new custom definition | Plan with `"create": true` + `developerName`/`label` (e.g. DocGen); `manage_context_definition` |
 | List an org's definitions or **definition interfaces**; understand one definition's mapping / hydration | `definition/list_contexts.py` or `list_context_interfaces.py`; `definition/describe_context.py` |
 | Trace a field to its tag/attribute (hydration) or back (persistence), or find unmapped attributes | `definition/trace_context.py --field <field> \| --tag <tag> \| --unmapped` |
-| Compare a definition across orgs, or a plan vs an org (drift); turn the drift into a plan-JSON patch | `definition/diff_context.py` (org-vs-org or `--plan-file`); `definition/patch_context.py` → lint → `manage_context_definition` |
-| Snapshot a live definition into a repo plan | `definition/export_context.py --custom-only` |
+| Compare a definition across orgs, or a plan vs an org; patch a plan | `definition/diff_context.py` (org-vs-org or `--plan-file`); `definition/patch_context.py` → lint → `manage_context_definition` |
+| Export a live definition as a plan | `definition/export_context.py --custom-only` |
 | Apply a plan **without** CCI (same plan logic) | `definition/apply_context_plan.py --plan-file <manifest> --dry-run` first; drop `--dry-run` to mutate |
-| Deactivate a definition, or hard-delete it / custom artifacts | `definition/delete_context.py` (deactivate is the default); hard delete needs `--confirm-delete` (+ `--deactivate-first`, the script refuses it while active). Destructive |
+| Deactivate a definition, or hard-delete it / custom artifacts | `definition/delete_context.py` (deactivates by default); a hard delete needs `--confirm-delete`, and `--deactivate-first` while active. Destructive |
 | Make one granular in-place edit (flip `isTransient`, re-point the default mapping, add/remove a tag, bind an attribute to a field) | `definition/mutate_context.py`: previews unless `--confirm`; modifies/deletes need `--deactivate-first --reactivate` (the pure inserts `--add-tag` / `--add-mapping` run on an active version). `--add-mapping` is the sibling-safe way to bind one attribute, on a root or a child node |
+| Filter a document's rows; compute its totals (a DPE) | [context-filters.md](references/context-filters.md); [data-processing-engine](../data-processing-engine/SKILL.md) |
 | Upgrade after a release (Sync) | `references/authoring-and-lifecycle.md` → upgrade/Sync (`upgradeMode` Sync/Preview/Override) |
 | Build the runtime **hydration payload** (`data`) | `instance/build_hydration_data.py` (a skeleton to fill in, or with `--from-record <id>` a ready-to-run id-only payload) |
 | Run the full **runtime** lifecycle (hydrate → query → persist), or one step of it (reuse-on org or debugging) | `instance/context_session.py` (where SESSION is gated, use Apex: rule 10); one step: `create_` (REQUEST by default), `query_` (`--tags` reads by tag), `persist_` or `delete_context_instance.py` |

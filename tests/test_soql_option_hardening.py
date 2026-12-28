@@ -1218,6 +1218,39 @@ def ctx_run(options, plan, resolve_id="CTX"):
             return str(exc), calls
 
 
+def linked_warning(answer):
+    """What _set_context_active(False) warns for ``answer``, the (HTTP status, body) of the list of linked definitions."""
+    t, seen, sent = _ctx.ManageContextDefinition.__new__(_ctx.ManageContextDefinition), [], []
+    t.logger = types.SimpleNamespace(info=lambda *a, **k: None, warning=seen.append)
+    t._build_url_and_headers = lambda path: (path, {})
+    t._deactivated_ids = []
+
+    def request(method, url, **k):
+        status, body = answer if method.lower() == "get" else (200, {"isSuccess": True})
+        if method.lower() != "get":
+            sent.append(k.get("json"))
+        return types.SimpleNamespace(ok=status < 400, status_code=status, text=json.dumps(body), json=lambda: body)
+
+    real, _ctx.requests.request = _ctx.requests.request, request
+    try:
+        t._set_context_active("11O", False, False)
+    except _ctx.ContextRequestRefused as exc:
+        seen.append(f"refused: {exc}")
+    finally:
+        _ctx.requests.request = real
+    return " ".join(seen), sent
+
+
+said, sent = linked_warning((200, {"contextDefinitionTransformations": [{"name": "DpeA"}, {"name": "DpeB"}], "isSuccess": True}))
+check("context: a deactivation names the linked DPE definitions, then goes through",
+      "DpeA, DpeB" in said and sent == [{"isActive": "false"}], repr((said, sent)))
+said, sent = linked_warning((200, {"contextDefinitionTransformations": [], "isSuccess": False}))
+check("context: without linked definitions, which answers isSuccess false, it deactivates and says nothing",
+      said == "" and sent == [{"isActive": "false"}], repr((said, sent)))
+for status, body in ((400, [{"errorCode": "NO"}]), (200, {"isSuccess": False}), (200, {}), (200, [{"errorCode": "NO"}])):
+    said, sent = linked_warning((status, body))
+    check(f"context: {status} {body} fails the task before the deactivation", said.startswith("refused: ") and sent == [], repr((said, sent)))
+
 PLAN = {"developerName": "D", "contextTags": [{"name": "T"}]}
 err, calls = ctx_run({"dry_run": " true ", "verify": "on", "activate": "Y", "deactivate_before": " yes "}, PLAN)
 check("context: padded and CumulusCI words read true (they read false under `in {1, true, yes}`)",

@@ -17,8 +17,13 @@ Coverage (all offline — a fake transport, no org is touched):
     list to the raised error (``partial_deleted``) so the operator is not blind
     to what a reverse-order teardown already removed.
 """
+import contextlib
+import io
+import json
 import os
 import sys
+import tempfile
+from unittest import mock
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, REPO_ROOT)
@@ -26,6 +31,8 @@ from _harness import Harness  # noqa: E402  (tests/ is on sys.path when run dire
 
 import scripts.context_service._delete as _delete  # noqa: E402
 import scripts.context_service._client as _client  # noqa: E402
+from scripts.context_service.definition import (  # noqa: E402
+    apply_context_plan, delete_context, link_transformation, manage_context_filter, mutate_context)
 
 
 
@@ -203,6 +210,247 @@ def test_execute_success_deletes_all_in_order():
 
 
 # --------------------------------------------------------------------------- #
+
+def test_linked_dpes_are_named():
+    class Linked:
+        def request(self, method, path, body=None, *, dry_run=None):
+            return {"contextDefinitionTransformations": [{"name": "DpeA"}, {"name": "DpeB"}]}
+
+    err = io.StringIO()
+    with contextlib.redirect_stderr(err):
+        names = _client.warn_linked_transformations(Linked(), "11O1", "deleting it deletes them too")
+    check("the linked DPE definitions are named with what happens to them",
+          names == ["DpeA", "DpeB"] and "DpeA, DpeB. Deleting it deletes them too." in err.getvalue())
+
+
+DETAIL = {"contextDefinitionId": "11O1", "contextDefinitionVersionList": [{
+    "contextDefinitionVersionId": "11P1", "isActive": True, "contextMappings": [],
+    "contextNodes": [{"contextNodeId": "11n1", "name": "Node__c", "attributes": [
+        {"contextAttributeId": "11a1", "name": "Attr__c", "isTransient": False}]}]}]}
+
+
+class LinkedOrg:
+    """An active definition with two linked DPE definitions; it logs each call and each printed line in order."""
+
+    refusal = "nothing"  # a write that is answered with HTTP 200 and isSuccess false
+
+    def __init__(self, refuse=False, fail=()):
+        self.refuse, self.fail, self.events, self.dry_run = refuse, fail, [], False
+
+    def __call__(self, target_org, api_version, dry_run, logger):
+        self.dry_run, self.logger = dry_run, logger
+        return self
+
+    def request(self, method, path, body=None, *, dry_run=None):
+        dry = self.dry_run if dry_run is None else dry_run
+        if method != "GET":
+            active = body.get("isActive", "") if isinstance(body, dict) else ""
+            self.events.append(f"{'dry ' if dry else ''}{method} {path.rsplit('/', 1)[-1]}{active}")
+            self.answer(self.events[-1])
+            return {"isSuccess": self.refusal not in self.events[-1]}
+        if path.endswith("/context-transformations"):
+            if self.refuse == "no links":  # what an org answers for a definition without links
+                return {"contextDefinitionId": "11O1", "contextDefinitionTransformations": [], "isSuccess": False}
+            if self.refuse == "with HTTP 200":
+                return {"isSuccess": False, "message": "no access"}
+            if self.refuse:
+                raise _client.ContextClientError("no access", error_codes=["INSUFFICIENT_ACCESS"])
+            return {} if dry else {"contextDefinitionTransformations": [{"name": "DpeA"}, {"name": "DpeB"}]}
+        return DETAIL
+
+    def answer(self, event):
+        for part, exc in self.fail:
+            if part in event:
+                raise exc
+
+    def sobject(self, method, sobject, record_id=None, body=None, *, dry_run=None):
+        self.events.append(f"{'dry ' if self.dry_run else ''}{method} {sobject}")
+        self.answer(self.events[-1])
+        return {}
+
+    def soql(self, query):
+        return []
+
+    def run(self, module, *argv):
+        def printed(*args, **kwargs):
+            self.events.append("print " + " ".join(map(str, args)))
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(module, "Transport", self), \
+                mock.patch.object(module, "eprint", printed), mock.patch.object(_client, "eprint", printed):
+            plan = os.path.join(tmp, "plan.json")
+            with open(plan, "w", encoding="utf-8") as fh:
+                json.dump({"developerName": "Ctx"}, fh)
+            code = module.main(["--target-org", "o", "--context-definition-id", "11O1",
+                                *(plan if a == "PLAN" else a for a in argv)])
+        self.writes = [i for i, e in enumerate(self.events) if not e.startswith(("print", "dry"))]
+        self.warned = [i for i, e in enumerate(self.events) if "DpeA, DpeB" in e]
+        return code
+
+
+TRANSIENT = ("--set-transient", "Node__c.Attr__c", "true", "--deactivate-first")
+WARNING_COMMANDS = {  # command: (module, options, the options that make it write; None when it always writes)
+    "delete_context.py": (delete_context, (), None),
+    "delete_context.py --custom-teardown": (delete_context, ("--custom-teardown", "--deactivate-first"), "--confirm-delete"),
+    "delete_context.py --custom-teardown, preview without --deactivate-first": (delete_context, ("--custom-teardown",), "PREVIEW"),
+    "mutate_context.py --set-transient, preview without --deactivate-first": (mutate_context, TRANSIENT[:-1], "PREVIEW"),
+    "delete_context.py --delete-artifact": (
+        delete_context, ("--delete-artifact", "attribute", "Node__c.Attr__c", "--deactivate-first"), "--confirm-delete"),
+    "delete_context.py --delete-definition": (
+        delete_context, ("--delete-definition", "--deactivate-first"), "--confirm-delete"),
+    "mutate_context.py --deactivate-first": (mutate_context, TRANSIENT, "--confirm"),
+    "apply_context_plan.py --deactivate-before": (
+        apply_context_plan, ("--plan-file", "PLAN", "--skip-lint", "--deactivate-before"), None),
+}
+
+
+def test_every_command_warns_before_it_deactivates():
+    for name, (module, argv, confirm) in WARNING_COMMANDS.items():
+        if confirm == "PREVIEW":  # the confirmed run is refused while the definition is active
+            org = LinkedOrg()
+            code = org.run(module, *argv)
+            check(f"{name}: names them", code == 0 and len(org.warned) == 1 and not org.writes, repr((code, org.events)))
+            continue
+        org = LinkedOrg()
+        code = org.run(module, *argv, *([confirm] if confirm else []))
+        check(f"{name}: one warning, before the first write",
+              code == 0 and len(org.warned) == 1 and org.writes and org.warned[0] < org.writes[0], repr((code, org.events)))
+        if confirm:
+            org = LinkedOrg()
+            code = org.run(module, *argv)
+            check(f"{name}: the preview names them too and writes nothing",
+                  code == 0 and len(org.warned) == 1 and not org.writes, repr((code, org.events)))
+        org = LinkedOrg(refuse="no links")
+        code = org.run(module, *argv, *([confirm] if confirm else []))
+        check(f"{name}: goes through without a warning when nothing is linked",
+              code == 0 and org.writes and not any("WARNING" in e for e in org.events), repr((code, org.events)))
+        for refuse in ("with an error", "with HTTP 200"):
+            org = LinkedOrg(refuse=refuse)
+            code = org.run(module, *argv, *([confirm] if confirm else []))
+            check(f"{name}: stops without a write when the list is refused {refuse}",
+                  code == 1 and not org.writes and any("neither deactivated nor deleted" in e and "no access" in e for e in org.events),
+                  repr((code, org.events)))
+
+
+def test_a_failed_run_says_what_it_left_inactive():
+    def left(org):
+        return [e for e in org.events if "did not activate it again" in e]
+
+    refused = _client.ContextClientError("refused", error_codes=["INVALID_INPUT"])
+    lost = _client.ContextClientError("no answer")
+    edit = ("ContextAttribute", refused)
+    org = LinkedOrg(fail=[edit])
+    code = org.run(mutate_context, *TRANSIENT, "--confirm")
+    check("mutate: a refused edit names the inactive definition", code == 1 and len(left(org)) == 1 and "11O1" in left(org)[0], repr(org.events))
+    org = LinkedOrg(fail=[edit])
+    code = org.run(mutate_context, *TRANSIENT, "--reactivate", "--confirm")
+    check("mutate --reactivate: activated again, exit 1, no alarm",
+          code == 1 and org.events[org.writes[-1]].endswith("true") and not left(org), repr(org.events))
+    org = LinkedOrg(fail=[edit, ("11O1true", refused)])
+    code = org.run(mutate_context, *TRANSIENT, "--reactivate", "--confirm")
+    check("mutate --reactivate: says so when that fails", code == 1 and len(left(org)) == 1, repr(org.events))
+    org = LinkedOrg(fail=[("DELETE", refused)])
+    code = org.run(delete_context, "--custom-teardown", "--deactivate-first", "--confirm-delete")
+    check("delete: a refused delete names it", code == 1 and len(left(org)) == 1, repr(org.events))
+    for exc in (refused, ValueError("bad plan")):
+        org = LinkedOrg()
+        with mock.patch.object(apply_context_plan.ContextApplier, "_apply_tags", side_effect=exc):
+            code = org.run(apply_context_plan, "--plan-file", "PLAN", "--skip-lint", "--deactivate-before", "--activate")
+        check(f"apply: {type(exc).__name__} names it", code == 1 and len(left(org)) == 1, repr(org.events))
+    for module, cls, argv, errors in (
+            (mutate_context, mutate_context.ContextMutator, (*TRANSIENT, "--confirm"),
+             ((mutate_context.MutatePreflightError, 1), (ValueError, 2))),
+            (delete_context, delete_context.ContextDeleter, ("--custom-teardown", "--deactivate-first", "--confirm-delete"),
+             ((delete_context.DeletePreflightError, 1), (ValueError, 2)))):
+        step = "execute_set_transient" if module is mutate_context else "execute"
+        for error, expected in errors:
+            org = LinkedOrg()
+            with mock.patch.object(cls, step, side_effect=error("stop")):
+                code = org.run(module, *argv)
+            check(f"{module.__name__.rsplit('.', 1)[-1]}: {error.__name__} after the deactivation names it",
+                  code == expected and len(left(org)) == 1, repr((code, org.events)))
+    said = []
+    applier = apply_context_plan.ContextApplier(LinkedOrg(), logger=said.append)
+    applier._set_active("11O1", False)
+    applier._set_active("11O1", True)
+    applier.after_failure()
+    check("a context that was activated again is not named", said == [], repr(said))
+    applier._set_active("11O1", False)
+    with mock.patch.object(applier, "resolve_definition_id", return_value=None):
+        try:
+            applier.apply_plan({"developerName": "Other"})
+        except ValueError:
+            applier.after_failure()
+    check("the context of an earlier plan that is still inactive is named", len(said) == 1 and "11O1" in said[0], repr(said))
+    org = LinkedOrg()
+    org.dry_run = True
+    applier = apply_context_plan.ContextApplier(org, logger=said.append)
+    said.clear()
+    applier._set_active("11O1", False)
+    applier.after_failure()
+    check("a preview left nothing inactive", said == [], repr(said))
+    for module, argv in ((mutate_context, (*TRANSIENT, "--confirm")),
+                         (delete_context, ("--custom-teardown", "--deactivate-first", "--confirm-delete"))):
+        org = LinkedOrg(fail=[("ContextAttribute" if module is mutate_context else "DELETE", KeyboardInterrupt())])
+        try:
+            code = org.run(module, *argv)
+        except KeyboardInterrupt:
+            code = "stopped"
+        check(f"{module.__name__.rsplit('.', 1)[-1]}: Ctrl-C names it", code == "stopped" and len(left(org)) == 1, repr(org.events))
+    org = LinkedOrg()
+    with mock.patch.object(apply_context_plan.ContextApplier, "_apply_tags", side_effect=KeyboardInterrupt):
+        try:
+            code = org.run(apply_context_plan, "--plan-file", "PLAN", "--skip-lint", "--deactivate-before", "--activate")
+        except KeyboardInterrupt:
+            code = "stopped"
+    check("apply: Ctrl-C names it", code == "stopped" and len(left(org)) == 1, repr(org.events))
+    org = LinkedOrg(fail=[edit, ("11O1true", KeyboardInterrupt())])
+    code = org.run(mutate_context, *TRANSIENT, "--reactivate", "--confirm")
+    check("Ctrl-C while it is activated again names it", code == 1 and len(left(org)) == 1, repr(org.events))
+    org = LinkedOrg(fail=[edit])
+    org.refusal = "11O1true"
+    code = org.run(mutate_context, *TRANSIENT, "--reactivate", "--confirm")
+    check("an activation refused with HTTP 200 is not called done",
+          code == 1 and len(left(org)) == 1 and not any("was activated again" in e for e in org.events), repr(org.events))
+    org = LinkedOrg()
+    org.refusal = "11O1false"
+    code = org.run(mutate_context, *TRANSIENT, "--confirm")
+    check("nor is a deactivation: no edit, nothing left inactive", code == 1 and len(org.writes) == 1 and not left(org), repr(org.events))
+    org = LinkedOrg()
+    org.run(mutate_context, "--add-tag", "Node__c.Attr__c", "New__c")
+    check("a preview of an edit that needs no deactivation says nothing about one",
+          not any("WARNING" in e or "--deactivate-first" in e for e in org.events) and any("[preview]" in e for e in org.events), repr(org.events))
+    org = LinkedOrg()
+    org.run(mutate_context, *TRANSIENT[:-1])
+    check("one that needs it names the option", any("[preview]" in e and "--deactivate-first" in e for e in org.events), repr(org.events))
+    org = LinkedOrg(fail=[("11O1false", refused)])
+    org.run(mutate_context, *TRANSIENT, "--confirm")
+    check("a refused deactivation left nothing inactive", not left(org), repr(org.events))
+    org = LinkedOrg(fail=[("11O1false", lost)])
+    org.run(mutate_context, *TRANSIENT, "--confirm")
+    check("one whose answer was lost may have", len(left(org)) == 1, repr(org.events))
+
+
+ORG_COMMANDS = {
+    delete_context: ("--developer-name", "Ctx"),
+    mutate_context: ("--developer-name", "Ctx", *TRANSIENT),
+    apply_context_plan: ("--plan-file", "none.json"),
+    link_transformation: ("--context", "Ctx", "--list"),
+    manage_context_filter: ("--context", "Ctx", "--list"),
+}
+
+
+def test_the_org_is_named_once():
+    for module, argv in ORG_COMMANDS.items():
+        name = module.__name__.rsplit(".", 1)[1]
+        for label, org, words in (("no org", (), "required"), ("a blank org", ("--target-org", " "), "is blank"),
+                                  ("two orgs", ("--target-org", "a", "--target-org", "b"), "more than once")):
+            err = io.StringIO()
+            with contextlib.redirect_stderr(err), contextlib.redirect_stdout(io.StringIO()):
+                try:
+                    code = module.main([*argv, *org])
+                except SystemExit as exc:
+                    code = exc.code
+            check(f"{name}: {label} is refused", code == 2 and words in err.getvalue(), err.getvalue()[-200:])
+
 
 def main():
     return harness.run_groups(globals())

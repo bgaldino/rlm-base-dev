@@ -1062,6 +1062,10 @@ CHECKS = [
                   # tests/test_soql_option_hardening.py covers these task modules (pack 457, 467).
                   "tasks/soql_utils.py", "tests/test_soql_option_hardening.py",
                   "tasks/rlm_docgen.py", "tasks/rlm_context_service.py", "scripts/docgen/",
+                  # tests/test_docgen_context_tooling.py covers the template command and the DPE link.
+                  "scripts/context_service/_client.py",
+                  "scripts/context_service/definition/link_transformation.py",
+                  "tests/test_docgen_context_tooling.py",
                   "tasks/rlm_deactivate_changed_decision_tables.py",
                   "tasks/rlm_create_persona_user.py",
                   "tasks/rlm_deploy_expression_sets.py",
@@ -1472,6 +1476,7 @@ STDLIB_SUITES = [
     "tests/test_configure_revenue_settings_guard.py",
     "tests/test_context_apply.py",
     "tests/test_context_delete.py",
+    "tests/test_context_filter_script.py",
     "tests/test_context_payload.py",
     "tests/test_context_plan_validator.py",
     "tests/test_context_runtime.py",
@@ -1482,6 +1487,7 @@ STDLIB_SUITES = [
     "tests/test_deploy_expression_sets.py",
     "tests/test_detect_doors.py",
     "tests/test_df_workshop_replay.py",
+    "tests/test_dpe_scripts.py",
     "tests/test_expression_sets_toolkit.py",
     "tests/test_fix_document_template_binaries.py",
     "tests/test_fix_scratch_identity.py",
@@ -1546,6 +1552,7 @@ STDLIB_SUITES = [
 # tree. Kept as a separate list so `STDLIB_SUITES` means what it says.
 REQUESTS_SUITES = [
     "tests/test_approval_email_templates.py",
+    "tests/test_docgen_context_tooling.py",
     "tests/test_empty_recycle_bin.py",
     "tests/test_expression_set_schema.py",
     "tests/test_rlm_cml_import_failure.py",
