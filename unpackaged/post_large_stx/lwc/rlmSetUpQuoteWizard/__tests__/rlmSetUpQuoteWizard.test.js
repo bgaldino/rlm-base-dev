@@ -2287,6 +2287,85 @@ describe("create from previous quotes: the tree on the Hierarchy step is the tre
     ]);
     expect(rowPaths(wiz)).toEqual(SEEDED_PATHS);
   });
+
+  test("a bulk target chosen before a merge does not name a group after it", async () => {
+    const wiz = seeded([
+      { quoteId: "q0", quoteLabel: "Q0", lines: [line("W1", ["Group A"])] },
+      { quoteId: "q1", quoteLabel: "Q1", lines: [line("W2", ["Group B"])] },
+      { quoteId: "q2", quoteLabel: "Q2", lines: [line("W3", ["Group C"])] }
+    ]);
+    // Group C is chosen as the bulk target on Assign: "2".
+    wiz.repeatBuyBulkTargetPath = "2";
+    // Back, rename B to A: B merges into A and C moves to position 1.
+    const renamed = JSON.stringify({
+      parents: [
+        { name: "Group A", path: "0", children: [] },
+        { name: "Group A", path: "1", children: [] },
+        { name: "Group C", path: "2", children: [] }
+      ]
+    });
+    wiz._readHierarchyEditSnapshot = () => ({ tree: renamed, counts: "{}" });
+    await wiz.handleHierarchyNext();
+    expect(wiz.hierarchyValidationError).toBeNull();
+    expect(groups(wiz)).toEqual(["0=Group A", "1=Group C"]);
+    expect(rowPaths(wiz)).toEqual({ W1: "0>0", W2: "0>0", W3: "1>1" });
+    // Apply without choosing again: W3 must not take "2", which names no group.
+    wiz.repeatBuyAssignments = wiz.repeatBuyAssignments.map((r) => ({
+      ...r,
+      selected: r.productCode === "W3"
+    }));
+    wiz.handleApplyTargetToSelected();
+    expect(rowPaths(wiz)).toEqual({ W1: "0>0", W2: "0>0", W3: "1>1" });
+  });
+
+  test("a bulk target chosen before a merge is cleared by the merge", async () => {
+    const wiz = seeded([
+      { quoteId: "q0", quoteLabel: "Q0", lines: [line("W1", ["Group A"])] },
+      { quoteId: "q1", quoteLabel: "Q1", lines: [line("W2", ["Group B"])] },
+      { quoteId: "q2", quoteLabel: "Q2", lines: [line("W3", ["Group C"])] },
+      { quoteId: "q3", quoteLabel: "Q3", lines: [line("W4", ["Group D"])] }
+    ]);
+    // Group C is chosen as the bulk target: "2".
+    wiz.repeatBuyBulkTargetPath = "2";
+    // Back, rename B to A: after the merge "2" is Group D, which is not the target chosen.
+    const renamed = JSON.stringify({
+      parents: [
+        { name: "Group A", path: "0", children: [] },
+        { name: "Group A", path: "1", children: [] },
+        { name: "Group C", path: "2", children: [] },
+        { name: "Group D", path: "3", children: [] }
+      ]
+    });
+    wiz._readHierarchyEditSnapshot = () => ({ tree: renamed, counts: "{}" });
+    await wiz.handleHierarchyNext();
+    expect(groups(wiz)).toEqual(["0=Group A", "1=Group C", "2=Group D"]);
+    wiz.repeatBuyAssignments = wiz.repeatBuyAssignments.map((r) => ({
+      ...r,
+      selected: r.productCode === "W3"
+    }));
+    wiz.handleApplyTargetToSelected();
+    expect(rowPaths(wiz).W3).toBe("1>1");
+  });
+
+  test("a bulk target is cleared when the lines are seeded again", () => {
+    const wiz = seeded(ONE_QUOTE);
+    wiz.repeatBuyBulkTargetPath = "0";
+    wiz.seedHierarchyAndAssignmentsFromRepeatPayload([
+      { quoteId: "q9", quoteLabel: "Q9", lines: [line("W9", ["Group X"])] }
+    ]);
+    expect(wiz.repeatBuyBulkTargetPath).toBe("");
+  });
+
+  test("Apply does nothing when the bulk target names no current group", () => {
+    const wiz = seeded(ONE_QUOTE);
+    wiz.repeatBuyBulkTargetPath = "7";
+    wiz.repeatBuyAssignments = wiz.repeatBuyAssignments.map((r) => ({
+      ...r,
+      selected: true
+    }));
+    wiz.handleApplyTargetToSelected();
+    expect(rowPaths(wiz)).toEqual({ W1: "0>0" });
+  });
 });
 
 describe("modifying a quote: the typed count for the quote on Product count per group", () => {
@@ -2351,6 +2430,18 @@ describe("modifying a quote: the typed count for the quote on Product count per 
   test("a cleared box on the page is no count for the quote", () => {
     const wiz = modifyWizard("existing", { value: "" });
     wiz.handleProductCountsNext();
+    expect(wiz.ungroupedProductCount).toBe(0);
+    expect(wiz.confirmUngroupedProductCount).toBe(0);
+  });
+
+  test("a count typed for one quote is not carried to the next quote chosen", async () => {
+    const wiz = makeWizard({
+      isCreate: false,
+      quoteId: QUOTE_ID,
+      step: 2,
+      ungroupedProductCount: 5
+    });
+    await wiz.handleQuoteInfoNext();
     expect(wiz.ungroupedProductCount).toBe(0);
     expect(wiz.confirmUngroupedProductCount).toBe(0);
   });

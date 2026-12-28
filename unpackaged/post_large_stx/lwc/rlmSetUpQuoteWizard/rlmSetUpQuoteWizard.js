@@ -2507,6 +2507,8 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
   }
 
   seedHierarchyAndAssignmentsFromRepeatPayload(payload) {
+    // A bulk target names a group of the tree this seeds; the tree it named is gone.
+    this.repeatBuyBulkTargetPath = "";
     const parents = [];
     const assignments = [];
     (payload || []).forEach((q, qi) => {
@@ -2649,7 +2651,10 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
 
   handleApplyTargetToSelected() {
     const targetPath = this.repeatBuyBulkTargetPath;
-    if (!targetPath) return;
+    const namesGroup = (this.assignmentTargetOptions || []).some(
+      (o) => o.value === targetPath,
+    );
+    if (!targetPath || !namesGroup) return;
     const selectedCount = this.repeatBuySelectedCount;
     this.repeatBuyAssignments = (this.repeatBuyAssignments || []).map((r) =>
       r.selected === true ? { ...r, targetPath } : r,
@@ -3425,6 +3430,8 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
       this.groupRenames = {};
       this.newSubgroupsUnderExisting = [];
       this._existingGroupCounts = {};
+      // The count typed for the previous quote is not the count for this one.
+      this.ungroupedProductCount = 0;
       try {
         const raw = await getQuoteHierarchy({ quoteId: this.quoteId });
         const parsed =
@@ -3794,6 +3801,8 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
     // The lines take the merged paths only with the tree they belong to, so a
     // refused Next leaves them matching the tree still on the page.
     if (mergedAssignments) this.repeatBuyAssignments = mergedAssignments;
+    // A target chosen on Assign may name a group the merge or rename moved.
+    this.repeatBuyBulkTargetPath = "";
     this._hierarchyJson = resolvedTree;
     this._productCountsJson = counts;
     this.step = this.isCreatePreviousMode
