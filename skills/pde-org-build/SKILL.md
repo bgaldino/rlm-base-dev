@@ -109,7 +109,7 @@ The script adds what the harness does not do (see its source for the exact logic
 3. Picks a run id that differs between two builds started in the same second.
 4. Always passes `--keep-orgs`.
 5. On exit, reverts all churn under those two paths: on success, on failure, and on Ctrl-C,
-   `kill` or a closed terminal. For those three it passes a Ctrl-C to the harness, which
+   Ctrl-\, `kill` or a closed terminal. For those it passes a Ctrl-C to the harness, which
    waits for the running step to clean up, and reverts only once the harness has ended.
 
 A script that is killed outright (`kill -9`, a power cut) reverts nothing. The next run or
