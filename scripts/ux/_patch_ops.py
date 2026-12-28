@@ -1121,8 +1121,10 @@ def renamed(patch: Patch, was: ET.Element, org_root: ET.Element) -> bool:
 def dropped(patch: Patch, new: Optional[Patch], was: ET.Element, org_root: ET.Element) -> List[str]:
     """What the patch adds and ``new``, made from it for the org's page, does not: by name, or in words for a rule
     or a property. Without what was on the page before the edit (``was``): the org can have removed that."""
-    names, kept = (set() if p is None else {name for name, _ in patch_items(p)} | _patch_regions(p) for p in (patch, new))
-    gone = names - kept - _names_on(was)
+    items, regions = patch_items(patch) - page_items(was), _patch_regions(patch) - regions_of(was).held
+    if new is not None:
+        items, regions = items - patch_items(new), regions - _patch_regions(new)
+    gone = {name for name, _ in items} | regions
     values = _put_into_lists(patch)
     now, had = _lists_on(org_root), _lists_on(was)
     if patch["type"] == "add_sales_txn_line_editor_field":

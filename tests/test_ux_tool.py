@@ -3811,6 +3811,7 @@ def _last_entry(one, feature="utils"):
 NEW_ITEM = ("<itemInstances><componentInstance><componentName>flexipage:richText</componentName>"
             "<identifier>new_item</identifier></componentInstance></itemInstances>")
 GONE = "<identifier>gone</identifier>"
+ORG_NEW_ANCHOR = "<identifier>org_new</identifier>\n            </componentInstance>\n        </itemInstances>"
 QUOTE_NAME_ANCHOR = ("<identifier>RecordNameField</identifier>\n            </fieldInstance>\n        </itemInstances>")
 #: One entry of each type, with a neighbor that the page does not have.
 UNPLACED = {
@@ -3982,6 +3983,26 @@ def test_an_unplaced_item_whose_identifier_the_page_has_for_another_component_st
     assert one.write_back(lambda page: None)
     assert one.comes_back()
     assert _last_entry(one) == UNPLACED["item"]
+
+
+def test_an_unplaced_item_does_not_go_with_another_component_under_its_identifier(tmp_path):
+    """The org removed the template's component, and has the neighbor that the entry names."""
+    neighbor = _new_component("org_new", "c:org")
+    entry = {**UNPLACED["item"], "anchor": ORG_NEW_ANCHOR}
+
+    def prepare(flexipages):
+        path = flexipages / "base" / QUOTE_PAGE
+        text = path.read_text(encoding="utf-8")
+        path.write_text(text.replace(QUOTE_NAME_ANCHOR, QUOTE_NAME_ANCHOR + NEW_ITEM.replace("flexipage:richText", "c:other")),
+                        encoding="utf-8")
+        _with_entry(entry)(flexipages)
+    one = _OnePage(tmp_path, QUOTE_PAGE, prepare=prepare)
+
+    def edit(page):
+        _take(page, "new_item")
+        _place(page, neighbor, "RecordNameField")
+    with pytest.raises(UxError, match="so the org did not remove new_item\\."):
+        one.write_back(edit, stops=False)
 
 
 def test_a_related_lists_button_that_a_patch_adds_too_can_move_to_another_list(tmp_path):
