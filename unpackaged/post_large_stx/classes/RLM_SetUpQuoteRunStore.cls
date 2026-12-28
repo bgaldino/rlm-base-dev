@@ -1,13 +1,15 @@
 /**
- * The only code that reads and writes Set Up Quote run rows (RLM_Setup_Quote_Run__c) and the
- * platform's async-work records a run waits on. Every query and write names system mode,
+ * Reads and writes Set Up Quote run rows (RLM_Setup_Quote_Run__c) and the platform's async-work
+ * records a run waits on. The quote export (RLM_QuoteExportService) keeps its own rows, Mode
+ * EXPORT, on the same object and writes them itself. Every query and write names system mode,
  * because the permission set grants the row read only and the platform's tracker and error
  * records are not readable by a seller.
  *
  * A caller reaches a quote's data only after requireEditAccess has confirmed, in this
  * transaction and as the running user, that the quote may be edited; every method that reads
  * the quote or its records, or changes a run, checks that. The two cleanup methods act only on
- * the running user's own finished rows, touch no quote data, and need no check. A run row is
+ * the running user's own finished rows, and hasActiveRun reads only run rows; none touches
+ * quote data or needs the check. A run row is
  * read and written only by the user who created it. A finished row (Completed or Failed) is never rewritten. Readers return counts,
  * flags and picklist values, never the platform's error text.
  */
@@ -99,15 +101,7 @@ public without sharing class RLM_SetUpQuoteRunStore {
         if (locked.isEmpty()) {
             throw new RLM_FavoriteService.FavoriteConfigurationException('A valid quote Id is required.');
         }
-        Datetime cutoff = Datetime.now().addMinutes(-ACTIVE_STALE_MINUTES);
-        Set<String> active = ACTIVE_STATUSES;
-        Integer running = [
-            SELECT COUNT()
-            FROM RLM_Setup_Quote_Run__c
-            WHERE RLM_Quote_Id__c = :quoteIdText AND RLM_Status__c IN :active AND LastModifiedDate > :cutoff
-            WITH SYSTEM_MODE
-        ];
-        if (running > 0) {
+        if (hasActiveRun(quoteId)) {
             throw new RLM_FavoriteService.FavoriteConfigurationException(
                 'Another run on this quote is still in progress. Wait for it to finish, then start again.'
             );
@@ -125,6 +119,24 @@ public without sharing class RLM_SetUpQuoteRunStore {
         );
         insert as system run;
         return run;
+    }
+
+    /**
+     * True when a Set Up Quote run on the quote is Queued or Waiting and moved in the last two
+     * hours, whoever started it. It reads run rows only, never quote data, so it needs no edit
+     * check: the quote export, which only reads the quote, calls it to refuse while lines are
+     * still being added.
+     */
+    public static Boolean hasActiveRun(Id quoteId) {
+        String quoteIdText = String.valueOf(quoteId);
+        Datetime cutoff = Datetime.now().addMinutes(-ACTIVE_STALE_MINUTES);
+        Set<String> active = ACTIVE_STATUSES;
+        return [
+            SELECT COUNT()
+            FROM RLM_Setup_Quote_Run__c
+            WHERE RLM_Quote_Id__c = :quoteIdText AND RLM_Status__c IN :active AND LastModifiedDate > :cutoff
+            WITH SYSTEM_MODE
+        ] > 0;
     }
 
     /**
@@ -333,8 +345,7 @@ public without sharing class RLM_SetUpQuoteRunStore {
     }
 
     /** A calculation still running: queued, in progress, waiting, or saving (the rule the Robot quote poller uses). */
-    @TestVisible
-    private static Boolean isCalculationUnsettled(String calculationStatus) {
+    public static Boolean isCalculationUnsettled(String calculationStatus) {
         return calculationStatus != null
             && (calculationStatus.contains('Queued') || calculationStatus.endsWith('InProgress')
                 || calculationStatus.endsWith('InProcess') || calculationStatus.endsWith('Waiting')
@@ -342,8 +353,7 @@ public without sharing class RLM_SetUpQuoteRunStore {
     }
 
     /** A failed or partly saved calculation: any status naming a failure, or a partial save. */
-    @TestVisible
-    private static Boolean isCalculationFailed(String calculationStatus) {
+    public static Boolean isCalculationFailed(String calculationStatus) {
         return calculationStatus != null
             && (calculationStatus.toLowerCase().contains('fail') || PARTIAL_SAVE_CALCULATION.contains(calculationStatus));
     }
