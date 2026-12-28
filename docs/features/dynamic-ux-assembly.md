@@ -679,8 +679,7 @@ patch and the item. The usual causes:
   org has only a part of what it adds. The next build would show what this org does not: correct the
   entry, or delete it. The same when the org has a new component of the kind that the entry adds, under
   another identifier: it can be the entry's own, added by hand. Or it has another component under the
-  entry's identifier, or a new button of a name that
-  other lists of the page have too, such as `New`
+  entry's identifier, or a new button of a name that other lists of the page have too, such as `New`
 
 For example, the Incentives tab of the Quote page (`mfg_rebates`) names the Approvals tab before
 it. Dragging either one, putting another tab between them, or giving one a new title is written
