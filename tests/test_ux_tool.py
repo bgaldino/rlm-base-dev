@@ -3906,7 +3906,7 @@ def test_an_unplaced_entry_stays_as_it_is_and_the_edits_beside_it_are_written_ba
         assert one.write_back(lambda page: None)
     assert _snapshot(one.root) == before
     assert "stays as it is" in caplog.text
-    assert one.write_back(_added("Record.Name"))
+    assert one.write_back(lambda page: _place(page, _new_component("org_new", "c:org"), "Record.Name"))
     assert "org_new" in one.template()
     assert one.comes_back()
     assert _last_entry(one, "personas") == entry
@@ -4062,17 +4062,34 @@ def test_what_an_unplaced_entry_adds_does_not_go_into_the_template(tmp_path, ent
         one.write_back(edit, stops=False)
 
 
+@pytest.mark.parametrize("entry, properties", [
+    (UNPLACED["item"], "<componentInstanceProperties><name>richTextValue</name><value>mine</value></componentInstanceProperties>"),
+    ({**UNPLACED["component"], "properties": {"richTextValue": "ours"}}, ""),
+], ids=["item", "component"])
+def test_an_unplaced_entry_is_not_replaced_by_other_content_under_its_identifier(tmp_path, entry, properties):
+    one = _OnePage(tmp_path, QUOTE_PAGE, prepare=_with_entry(entry))
+
+    def edit(page):
+        region = _xml_items("<flexiPageRegions><name>gone</name><type>Facet</type></flexiPageRegions>")[0]
+        region.insert(0, _new_component("new_item", properties=properties))
+        page.insert(0, region)
+    with pytest.raises(UxError, match="utils: .*the org has its item with other content"):
+        one.write_back(edit, stops=False)
+
+
 FEATURE_ITEM = NEW_ITEM.replace("flexipage:richText", "c:rlmFeature")
 
 
-@pytest.mark.parametrize("entry", [
-    {**UNPLACED["component"], "component": "c:rlmFeature"}, {**UNPLACED["item"], "xml": FEATURE_ITEM},
-], ids=["component", "item"])
-def test_a_features_component_put_on_the_page_by_hand_does_not_go_into_the_template(tmp_path, entry):
+@pytest.mark.parametrize("entry, component", [
+    ({**UNPLACED["component"], "component": "c:rlmFeature"}, "c:rlmFeature"),
+    ({**UNPLACED["item"], "xml": FEATURE_ITEM}, "c:rlmFeature"),
+    (UNPLACED["item"], "flexipage:richText"),
+], ids=["component", "item", "standard part"])
+def test_a_features_component_put_on_the_page_by_hand_does_not_go_into_the_template(tmp_path, entry, component):
     """Lightning App Builder gives it an identifier of its own."""
     one = _OnePage(tmp_path, QUOTE_PAGE, prepare=_with_entry(entry))
     with pytest.raises(UxError, match="utils: .*a new item that can be the one it adds"):
-        one.write_back(lambda page: _place(page, _new_component("c_rlmFeature", "c:rlmFeature"), "Record.Name"), stops=False)
+        one.write_back(lambda page: _place(page, _new_component("by_hand", component), "Record.Name"), stops=False)
 
 
 @pytest.mark.parametrize("entry, later", [
@@ -4144,16 +4161,6 @@ def test_a_patch_file_whose_entries_are_all_commented_out_adds_nothing(tmp_path)
     assert one.write_back(_added("Record.Name"))
     assert one.comes_back()
     assert one.patch("utils") == "patches:\n"
-
-
-def test_a_tab_added_by_hand_for_the_region_of_an_unplaced_tab_stops(tmp_path):
-    one = _OnePage(tmp_path, ASSET_PAGE, prepare=_with_entry(
-        {**UNPLACED["component"], "component": "flexipage:tab", "properties": {"body": "detailTabContent"}}, page=ASSET_PAGE))
-    assert any(r.findtext(_tag("name")) == "detailTabContent" for r in one.org.iter(_tag("flexiPageRegions")))
-    tab = _new_component("org_tab", "flexipage:tab", "<componentInstanceProperties><name>body</name><value>detailTabContent"
-                         "</value></componentInstanceProperties>")
-    with pytest.raises(UxError, match="utils: .*a new item that can be the one it adds"):
-        one.write_back(lambda page: page.find(_tag("flexiPageRegions")).insert(0, tab), stops=False)
 
 
 def _add_columns(*columns):
@@ -4282,7 +4289,7 @@ def test_an_unplaced_entry_gives_no_neighbor(tmp_path):
     {"type": "add_component_property", "component_identifier": "force_highlightsPanel", "property": "p", "values": [True]},
 ], ids=["display field", "removed button", "line column", "a value that is not text"])
 def test_an_empty_name_or_a_value_that_is_not_text_is_refused(tmp_path, entry):
-    with pytest.raises(UxError, match="utils/RLM_Quote_Record_Page.yml: .*(has an empty name|in quotes)"):
+    with pytest.raises(UxError, match="utils/RLM_Quote_Record_Page.yml: .*(an empty name|in quotes)"):
         _OnePage(tmp_path, QUOTE_PAGE, prepare=_with_entry(entry))
 
 

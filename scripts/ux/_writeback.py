@@ -375,6 +375,11 @@ def _refresh_entries(
             return refreshed, [
                 f"{entry} was not on the page before the edit, since assembly could not apply it ({unplaced[n]}), so the org "
                 f"did not remove {', '.join(lost)}. Correct the entry, or delete it, and run the write-back again"]
+        if unplaced[n] and new is not None and any(new.get(key) != entry.patch.get(key) for key in ("xml", "properties")):
+            return refreshed, [
+                f"{entry} was not on the page before the edit, since assembly could not apply it ({unplaced[n]}), and the "
+                "org has its item with other content: it can be another one that got the identifier. Give the entry the org's "
+                "content, or delete it, and run the write-back again"]
         try:
             with_it, said = _with_patch(state, new)
         except UxError as error:  # the org has a setting that a patch cannot hold

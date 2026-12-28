@@ -1114,13 +1114,8 @@ def taken(patch: Patch, was: ET.Element, org_root: ET.Element) -> Set[str]:
 
 
 def renamed(patch: Patch, was: ET.Element, org_root: ET.Element) -> bool:
-    """The org has a new item that can be the patch's under another name: of the same component, or showing the
-    same region. The standard parts of a page, such as a tab or a rich text, are alike on every page."""
-    kinds = {kind for _, kind in patch_items(patch) if kind and not (kind[1] or "").startswith("flexipage:")}
-    before, now = regions_of(was), regions_of(org_root)
-    return _new_of_kinds(org_root, was, kinds) or any(
-        now.shown_by.get(region, set()) - before.shown_by.get(region, set())
-        for region in now.held & set(regions_of(patches=[patch]).shown_by))
+    """The org has a new item of a kind that the patch adds: it can be the patch's, under another name."""
+    return _new_of_kinds(org_root, was, {kind for _, kind in patch_items(patch) if kind})
 
 
 def dropped(patch: Patch, new: Optional[Patch], was: ET.Element, org_root: ET.Element) -> List[str]:
@@ -1540,14 +1535,16 @@ def apply_patch(root: ET.Element, patch: Patch, logger) -> None:
             raise UxError(f"'{key}' is a list, with a dash before each entry: {patch}")
     if not isinstance(patch.get("properties") or {}, dict):
         raise UxError(f"'properties' holds a name and a value on each line, without dashes: {patch}")
-    for key in ("action", "field", "values", "after", "anchor", "xml", "region", "component", "identifier", "before_identifier",
-                "after_identifier", "component_identifier", "property") + (("fields",) if patch["type"] != "add_facet_field" else ()):
-        value = patch.get(key)
-        if not all(isinstance(v, (str, type(None))) for v in (value if isinstance(value, list) else [value])):
-            raise UxError(f"'{key}' needs its value in quotes: {patch}")
-        if key in ("action", "field", "fields") and any(
-                isinstance(v, str) and not v.strip() for v in (value if isinstance(value, list) else [value])):
-            raise UxError(f"'{key}' has an empty name: {patch}")
+    for key in ("action", "field", "after", "anchor", "xml", "region", "component", "identifier", "before_identifier",
+                "after_identifier", "component_identifier", "property"):
+        if not isinstance(patch.get(key, ""), (str, type(None))):
+            raise UxError(f"'{key}' needs one value, in quotes: {patch}")
+    lists = {key: patch.get(key) or [] for key in ("values", "fields")}
+    if patch["type"] != "add_facet_field" and not all(isinstance(v, str) for values in lists.values() for v in values):
+        raise UxError(f"each of 'values' or 'fields' needs its value in quotes: {patch}")
+    names = [patch[key] for key in ("action", "field") if key in patch] + lists["fields"]
+    if any(isinstance(name, str) and not name.strip() for name in names):
+        raise UxError(f"an empty name: {patch}")
     try:
         op.apply(root, patch, logger)
     except ET.ParseError as error:
