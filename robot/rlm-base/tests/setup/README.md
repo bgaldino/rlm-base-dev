@@ -1,6 +1,6 @@
 # Setup Automation (Robot Framework)
 
-Robot Framework tests that configure Salesforce Setup page options in the browser. Most have no Metadata API field; at least three can be set by a metadata deploy: Default Catalog and Design Document Templates [Measured: 2026-12-24, 264, default Enterprise scratch], which this build still sets here, and Timeline (`enableTimelinePref` in `unpackaged/pre/2_settings/Industries.settings-meta.xml`) [Repo]. `enable_timeline` still runs on `billing_ui` builds other than TSO and skips when Timeline is already on; a TSO build leaves it to metadata [Repo: `cumulusci.yml`]. These include toggles, picklist selections, and text inputs across multiple Lightning Setup pages (Revenue Settings, General Settings, Pricing Setup, and more).
+Robot Framework tests that configure Salesforce Setup page options in the browser. Most have no Metadata API field; at least two can be set by a metadata deploy: Design Document Templates [Measured: 2026-12-24, 264, default Enterprise scratch], which this build still sets here, and Timeline (`enableTimelinePref` in `unpackaged/pre/2_settings/Industries.settings-meta.xml`) [Repo]. `enable_timeline` still runs on `billing_ui` builds other than TSO and skips when Timeline is already on; a TSO build leaves it to metadata [Repo: `cumulusci.yml`]. These include toggles, picklist selections, and text inputs across multiple Lightning Setup pages (Revenue Settings, General Settings, Pricing Setup, and more).
 
 ## Test Suites
 
@@ -11,7 +11,7 @@ Robot Framework tests that configure Salesforce Setup page options in the browse
 | `enable_constraints_settings.robot` | `enable_constraints_settings` | Set Default Transaction Type, Asset Context picklist, and enable Constraints Engine toggle |
 | `configure_revenue_settings.robot` | `configure_revenue_settings` | Set Pricing Procedure, Usage Rating Procedure, enable Instant Pricing toggle, and configure Revenue Settings flow API names |
 | `configure_core_pricing_setup.robot` | `configure_core_pricing_setup` | Set default Pricing Procedure on Salesforce Pricing Setup page (CorePricingSetup) |
-| `configure_product_discovery_settings.robot` | `configure_product_discovery_settings` | Set the Default Catalog on Product Discovery Settings (`/lightning/setup/ProductDiscoverySettings/home`) via JS shadow-DOM traversal; `prepare_pricing_discovery` runs it with `project__custom__qb` or `project__custom__mfg` on |
+| `configure_product_discovery_settings.robot` | `configure_product_discovery_settings` | Turn on optional toggles on Product Discovery Settings (`/lightning/setup/ProductDiscoverySettings/home`) via JS shadow-DOM traversal. The task sets the Default Catalog itself, by a settings deploy, and runs this suite only when a toggle is asked for: in a build, with `index_and_search` on and `project__custom__qb` or `project__custom__mfg` |
 
 ## Prerequisites
 
@@ -68,8 +68,8 @@ robot -v ORG_ALIAS:my-scratch robot/rlm-base/tests/setup/configure_revenue_setti
 # Salesforce Pricing Setup (CorePricingSetup default Pricing Procedure)
 robot -v ORG_ALIAS:my-scratch robot/rlm-base/tests/setup/configure_core_pricing_setup.robot
 
-# Product Discovery Settings (Default Catalog)
-robot -v ORG_ALIAS:my-scratch robot/rlm-base/tests/setup/configure_product_discovery_settings.robot
+# Product Discovery Settings (a toggle; without one the suite does nothing)
+robot -v ORG_ALIAS:my-scratch -v PRICE_BOOK_FILTERING:true robot/rlm-base/tests/setup/configure_product_discovery_settings.robot
 ```
 
 If you don't set `ORG_ALIAS` and the browser opens on a Salesforce login page, log in within the configured wait (default 90s); the test will then reload the target Setup page. With `ORG_ALIAS`, a login page gets one fresh session instead. Either way, a page that is still a login page fails the suite.
@@ -134,13 +134,12 @@ With `ORG_ALIAS`, the suites log in through `sf org open --url-only`, whose fron
 
 | Variable | Description |
 |----------|-------------|
-| `DEFAULT_CATALOG` | Catalog name to set as the Default Catalog on Product Discovery Settings (default: "QuantumBit Software"). |
 | `INDEX_AND_SEARCH` | `true` turns on Index and Search (Product Discovery Settings), and Partial Search with it. The task option is `index_and_search`; `prepare_rlm_org` passes the `index_and_search` flag (off by default). |
 | `PARTIAL_SEARCH`, `PRICE_BOOK_FILTERING`, `PCM_CACHE`, `LIST_PRICE_FROM_CACHE` | `true` turns on Partial Search (PCM Index and Search Configuration > Index Settings), Price Book Filtering, the Product Catalog Management Cache or List Price from Cache (Product Discovery Settings). The task options are `partial_search`, `price_book_filtering`, `pcm_cache` and `list_price_from_cache`. |
 
 The four optional toggles are available but off by default: no Settings metadata type exposes them, and builds leave them off. Partial Search applies only after a full index rebuild and only to Product Code and Product SKU when they are searchable, which the default index configuration doesn't set. Price Book Filtering hides catalog products with no entry in the transaction's price book. The cache needs Data Translation off. List Price from Cache needs the cache on and reads list prices from the cache instead of the pricing procedure. The suite never turns a toggle off.
 
-The CumulusCI task also reads the discover-products flow from the org's settings before and after the suite, a failed one included, and fails if it changed. A direct `robot` run does not check it.
+The CumulusCI task sets the Default Catalog before the suite, on every run: it finds the catalog by name (`default_catalog`), deploys a settings file with only that field, reads the settings back, and fails if the catalog is not stored or another field changed. A direct `robot` run does not touch the Default Catalog.
 
 Index and Search is off by default too. With the `index_and_search` flag on, `prepare_pricing_discovery` also makes Product Code and SKU searchable (`datasets/search_index/productsearch.json`) before the build's index rebuild (its step 5). Product Discovery then reads the index, so until the index is rebuilt again, products loaded later don't appear and edited ones are found only by their old values. See `datasets/search_index/README.md`.
 

@@ -89,12 +89,11 @@ formatting (trailing newline, non-ASCII escapes).
 
 ## Resumable UI flakes on fresh orgs
 
-These Robot-backed steps have failed on a freshly created `ent-sb0` org and then passed on `resume` with no change. The harness classed each failure `unknown`, so `run_summary.json` recommends `resume`. Resume once before investigating; if the same step fails again, open its Robot log and treat it as a real failure. Do not resume `configure_product_discovery_settings` yet when its error ends by saying that the discover-products flow is lost or unknown: read the flow and restore it first, because the next run takes the flow it finds as the one to keep.
+This Robot-backed step has failed on a freshly created `ent-sb0` org and then passed on `resume` with no change. The harness classed the failure `unknown`, so `run_summary.json` recommends `resume`. Resume once before investigating; if the same step fails again, open its Robot log and treat it as a real failure. `configure_product_discovery_settings` is not one of these: a build runs its Robot suite only with `index_and_search` on. When its error ends by saying that the Product Discovery settings changed or are unknown, compare them with what you expect before you resume, because the next run finds the catalog set and passes.
 
 | Step | Robot task | Symptom in `scenario.log` | Seen |
 |------|------------|---------------------------|------|
 | 10 `prepare_docgen` | `enable_document_builder_toggle`, run with its Robot suite | `Keyword '_EnsureToggleByLabel' failed after retrying`, the locator for the `Document Builder` switch not found; the suite's other tests pass | twice |
-| 27 `prepare_pricing_discovery` | `configure_product_discovery_settings` | `Default Catalog "<catalog>" could not be set within 90s`, last error `page_not_ready` (combobox or its shadow elements not yet rendered) | once |
 
 `enable_document_builder_toggle` runs a Playwright script when `.venv-ui` is installed (the step's log says "(Playwright)"). A failure there isn't one of these flakes: read `result.json` in the step's `enable_document_builder_<timestamp>` folder under `robot_results/` before you resume ([how to read it](../../robot-testing/references/setup-ui-playwright.md#when-a-run-fails)). A harness workspace links the clone's `.venv-ui`, so install it once in the clone you build from.
 

@@ -547,7 +547,7 @@ tasks:
 | `rlm_dpe_definition.py` | `DpeDefinitionTask`, `DeployDpeBundle` | Base for a task that changes a Data Processing Engine definition, and the deploy of a bundle that holds one: leaves one on the org as it is and warns when it differs; on request replaces it, and puts the org's own back if that fails |
 | `rlm_large_stx_favorites.py` | `SeedLargeStxFavorites` | Write the large_stx Favorite recipes (`RLM_Favorite` custom metadata) from `config/large_stx_favorites.json`, resolved to the org's own price book entry Ids, and read them back |
 | `rlm_patch_liable_summary_dpe.py` | `PatchLiableSummaryDpe` | Patch the org's `Create_Liable_Summary_v4` overage expression (deactivate, deploy, reactivate, read back) |
-| `rlm_configure_core_pricing_setup.py`, `rlm_configure_product_discovery_settings.py` | `ConfigureCorePricingSetup`, `ConfigureProductDiscoverySettings` | Robot wrappers for the Pricing Setup default procedure and the Product Discovery default catalog |
+| `rlm_configure_core_pricing_setup.py`, `rlm_configure_product_discovery_settings.py` | `ConfigureCorePricingSetup`, `ConfigureProductDiscoverySettings` | A Robot wrapper for the Pricing Setup default procedure; a settings deploy with read-back for the Product Discovery default catalog, and a Robot suite for its toggles |
 | `rlm_configure_search_index.py`, `rlm_rebuild_search_index.py` | `ConfigureSearchIndex`, `RebuildSearchIndex`, `CheckSearchIndexReadiness` | PCM search index configure, rebuild and readiness check via the Connect API |
 | `rlm_enable_change_data_capture.py` | `EnableChangeDataCapture` | Select Quote and Order for Change Data Capture |
 | `rlm_create_persona_user.py` | `CreatePersonaUser` | Create a persona user |

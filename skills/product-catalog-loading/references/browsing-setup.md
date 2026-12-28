@@ -12,11 +12,11 @@
 | A copy of the browse flow, with its component properties | Deployable `Flow` metadata. **View Product Prices** is the input `displayPrice` on its `runtime_revenue_products:prdLstContainer` component. This repo's flow does not set it, so add it to the copy to turn prices off |
 | **Run Qualification Procedure** on that component | An input in the same flow, `enableQualification`. Flow Builder shows it on by default, and this repo's flow does not set it |
 | The selected flow, the selected procedure, qualification on or off | Deployable settings: [Select the flow and the procedure](#select-the-flow-and-the-procedure). Setup works too |
-| Default Catalog | The `configure_product_discovery_settings` task. The settings field holds a record id, so a file with a fixed value does not carry over to another org |
+| Default Catalog | The `configure_product_discovery_settings` task. The settings field holds a record id, so a file with a fixed value does not carry over to another org; the task finds the id by the catalog's name, deploys that one field and reads the settings back. A name in that field also deploys, but leaves no default catalog |
 | Price Book Filtering, Product Catalog Management Cache, List Price from Cache, Partial Search, Index and Search | The same task, one option each. A run turns on only those you ask for and never turns one off: use Setup for that, though Index and Search may not stay off [Repo: `datasets/search_index/README.md`]. `index_and_search` turns on Partial Search too. The org refuses Index and Search while it has no active index ("No Active Snapshot Present" [Measured: 2026-12-26, 264, scratch, one org]), so on such an org first run `rebuild_search_index`, then `wait_for_search_index`; a build does both itself. No settings field was found for the first four; Index and Search was not in that comparison [Repo: `tasks/rlm_configure_product_discovery_settings.py`] |
 
 **Every run of that task also sets the Default Catalog**, to `QuantumBit Software` unless you pass `-o default_catalog "<your catalog>"`, even when you only want a toggle
-[Repo: `cumulusci.yml`, `robot/rlm-base/tests/setup/configure_product_discovery_settings.robot`]. In an org with another default catalog, name yours or use Setup.
+[Repo: `cumulusci.yml`, `tasks/rlm_configure_product_discovery_settings.py`]. In an org with another default catalog, name yours or use Setup.
 
 The two input names, the default and the catalog id were read on an org, and a flow copy with `displayPrice` false was deployed and used
 [Measured: 2026-12-24, 264, Enterprise default build].

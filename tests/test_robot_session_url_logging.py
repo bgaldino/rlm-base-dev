@@ -499,7 +499,9 @@ class PerRunResultsTest(RobotRunMixin, unittest.TestCase):
         for module_name in self.WRAPPERS:
             with self.subTest(module_name):
                 root = self.root / module_name
-                module, task = self.make_task(module_name, root)
+                # This one starts Robot only for a toggle.
+                options = {"pcm_cache": True} if module_name == "rlm_configure_product_discovery_settings" else None
+                module, task = self.make_task(module_name, root, options)
                 # A task whose default is a Playwright script runs this one when Playwright is absent.
                 suite = root / getattr(module, "ROBOT_SUITE", module.DEFAULT_SUITE)
                 suite.parent.mkdir(parents=True)
@@ -517,7 +519,7 @@ class PerRunResultsTest(RobotRunMixin, unittest.TestCase):
                 if module_name == "rlm_configure_revenue_settings":
                     stubs.append(mock.patch.object(module, "check_pricing_procedure_context"))
                 if module_name == "rlm_configure_product_discovery_settings":
-                    stubs.append(mock.patch.object(module, "discover_products_flow", return_value="flow"))
+                    stubs.append(mock.patch.object(module, "set_default_catalog", return_value=False))
                 if module_name == "rlm_reorder_app_launcher":
                     stubs.append(mock.patch.object(task, "_build_ordered_app_ids", return_value="app1"))
                 logging.disable(logging.CRITICAL)
