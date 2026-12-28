@@ -462,7 +462,7 @@ class OneOrg(argparse.Action):
         setattr(namespace, self.dest, value)
 
 
-INACTIVE_EFFECT = "this makes them inactive, and activating the context again does not bring them back"
+INACTIVE_EFFECT = "deactivating the context makes them inactive, and activating it again does not bring them back"
 
 
 def warn_linked_transformations(transport: Any, context_id: str, effect: str = INACTIVE_EFFECT) -> List[str]:

@@ -276,6 +276,7 @@ TRANSIENT = ("--set-transient", "Node__c.Attr__c", "true", "--deactivate-first")
 WARNING_COMMANDS = {  # command: (module, options, the options that make it write; None when it always writes)
     "delete_context.py": (delete_context, (), None),
     "delete_context.py --custom-teardown": (delete_context, ("--custom-teardown", "--deactivate-first"), "--confirm-delete"),
+    "delete_context.py --custom-teardown, preview without --deactivate-first": (delete_context, ("--custom-teardown",), "PREVIEW"),
     "delete_context.py --delete-artifact": (
         delete_context, ("--delete-artifact", "attribute", "Node__c.Attr__c", "--deactivate-first"), "--confirm-delete"),
     "delete_context.py --delete-definition": (
@@ -288,6 +289,11 @@ WARNING_COMMANDS = {  # command: (module, options, the options that make it writ
 
 def test_every_command_warns_before_it_deactivates():
     for name, (module, argv, confirm) in WARNING_COMMANDS.items():
+        if confirm == "PREVIEW":  # the confirmed run is refused while the definition is active
+            org = LinkedOrg()
+            code = org.run(module, *argv)
+            check(f"{name}: names them", code == 0 and len(org.warned) == 1 and not org.writes, repr((code, org.events)))
+            continue
         org = LinkedOrg()
         code = org.run(module, *argv, *([confirm] if confirm else []))
         check(f"{name}: one warning, before the first write",

@@ -162,6 +162,11 @@ def test_create_and_update_commands():
     org = Org()
     org.ignore = True
     check("a create that stored nothing is an error", org.run("--create", "New", spec=SPEC)[0] == 1)
+    org = Org()
+    real = org.request
+    org.request = lambda *a, **k: (real(*a, **k), org.filters.clear())[0]
+    code, text = org.run("--create", "New", spec=SPEC)
+    check("a filter whose id leads to nothing afterwards is an error in words", code == 1 and "is not in the org" in text, text)
     org = Org(Old=_stored())
     code, _ = org.run("--update", "Old", spec=SPEC)
     sent = org.writes[0][1]

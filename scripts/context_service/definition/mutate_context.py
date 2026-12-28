@@ -165,7 +165,7 @@ def main(argv=None) -> int:
 
     parser.add_argument("--deactivate-first", action="store_true",
                         help="Deactivate before the op (required for --remove-tag on an "
-                             "active definition; harmless for in-place mutates).")
+                             "active definition). It makes linked DPE definitions inactive for good.")
     parser.add_argument("--reactivate", action="store_true",
                         help="Reactivate the definition after the op (pairs with "
                              "--deactivate-first).")

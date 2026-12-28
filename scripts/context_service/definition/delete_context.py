@@ -188,7 +188,8 @@ def main(argv=None) -> int:
                 catalog, kind=kind, name=name, cascade=args.cascade)
             _print_plan(ordered, f"Delete plan for {kind} '{name}'")
 
-        if active and args.deactivate_first and not args.delete_definition:
+        # In a preview also without --deactivate-first, which the confirmed run then needs.
+        if active and (args.deactivate_first or preview) and not args.delete_definition:
             warn_linked_transformations(transport, context_id)
 
         # ---- preview stops here ----------------------------------------- #

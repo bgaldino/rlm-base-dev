@@ -105,8 +105,8 @@ def restore(name: str, backup: str, saved: Path, target_org: str, *, listed: boo
         if live_state(name, target_org):
             return "The previous definition was restored and is active."
         problem = "it reads back inactive."
-    except DpeError as exc:
-        problem = str(exc)
+    except (DpeError, OSError, KeyboardInterrupt) as exc:
+        problem = str(exc) or type(exc).__name__
     return f"RESTORE FAILED, {name} IS NOT ACTIVE: {problem} The previous definition is in {saved}."
 
 

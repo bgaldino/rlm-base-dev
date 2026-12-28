@@ -21,8 +21,8 @@ A context data source needs `OnDemand` and `CORE`: with `Batch` and `CRMA` the d
 ## Licenses and permissions
 
 - Help lists Professional, Enterprise, Unlimited and Developer editions. Batch processing comes with any of some twenty
-  products, Revenue Management among them; on-demand processing with Financial Services and Revenue Management only. The
-  definition's runtime can also require Data Pipelines or Data 360 [Help: ind.dpe_editions].
+  products, Revenue Management among them; on-demand processing with Financial Services, Revenue Management and CSV Data
+  Management. The definition's runtime can also require Data Pipelines or Data 360 [Help: ind.dpe_editions].
 - An on-demand run needs the permission **Run Data Processing Engine Definitions On Demand** (permission set
   `RunDpeDefinitionsOnDemand`, license `DPEOnDemandPsl`). Without it the run is refused with "You don't have access to
   run the data processing engine definition in realtime". Help exempts the Revenue Transaction Management process type

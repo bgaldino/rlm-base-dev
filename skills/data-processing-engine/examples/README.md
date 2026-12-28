@@ -24,8 +24,9 @@ You need a clone (the context and document scripts are in the repository), `pyth
 - quotes can be made without an opportunity (Setup > Quote Settings);
 - you can read the standard price book, and it is active.
 
-A scratch org that this repository built with the `docgen` flag has all of these. From the repository root, for the second transformation (for another
-one, change the three names):
+A scratch org that this repository built with its default flags has all of these.
+
+From the repository root, for the second transformation (for another one, change the names):
 
 ```bash
 SAMPLE=skills/data-processing-engine/assets/sample-quote

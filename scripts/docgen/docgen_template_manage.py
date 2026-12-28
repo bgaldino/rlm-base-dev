@@ -128,7 +128,10 @@ def _deactivated(template, org):
                     break
                 except KeyboardInterrupt as exc:
                     stopped = exc
-            now = None if up else state()
+            try:
+                now = None if up else state()
+            except KeyboardInterrupt:
+                now = None
             if not up and not (now and now["IsActive"]):
                 held = f"IsActive={now['IsActive']}, Status={now['Status']}" if now else "its state could not be read"
                 print(f"ERROR: reactivation failed; {template['Name']} ({template['Id']}): {held}. To put it back:\n"

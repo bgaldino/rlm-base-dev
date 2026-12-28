@@ -265,6 +265,9 @@ def test_deploy_failures():
     out = org.run()
     check("a failed restore keeps the first cause and names the copy",
           "deploy 2 refused" in out and "deploy 3 refused" in out and "IS NOT ACTIVE" in out and deploy_dpe.BACKUPS in out)
+    org = Org(live=True, fail=(2, 3), error=KeyboardInterrupt)
+    out = org.run()
+    check("a second Ctrl-C, during the restore, says so too", "RESTORE FAILED" in out and deploy_dpe.BACKUPS in out, repr(out))
     org = Org(live=None, fail=(1,))
     check("a refused new definition has nothing to restore", "nothing to restore" in org.run())
     org = Org(live=None, stored=XML.replace("LeftOuter", "Inner"))

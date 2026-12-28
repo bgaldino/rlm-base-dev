@@ -104,6 +104,8 @@ def test_link_command():
     check("a read-back that disagrees is an error", code == 1 and "Other" in err)
     code, _, err, _ = _run_link(["DpeA", "DpeB"], "--dpe", "DpeC", after=["DpeA", "DpeC"])
     check("an older link that is gone after the deploy is named", code == 1 and "not in the org: DpeB" in err, err)
+    code, deployed, _, _ = _run_link(["DpeA", "DpeB"], "--dpe", "DpeC", before=["DpeA"])
+    check("so does a link that the org no longer has", code == 1 and not deployed)
     code, deployed, err, _ = _run_link(["DpeA"], "--dpe", "DpeC", before=["DpeA", "DpeB"])
     check("a link that the copy lacks stops the run before the deploy, which would delete it",
           code == 1 and not deployed and "DpeA, DpeB" in err, err)
@@ -271,6 +273,43 @@ def test_ctrl_c_during_the_reactivation():
     check("the reactivation is tried again", calls.count(up) == 2 and code == 130 and "To put it back" not in err, repr((calls, code, err)))
     calls, _, code, err = _interrupted("replace", stop=400, stop_up=2)
     check("a second Ctrl-C ends it with the state and the command", calls.count(up) == 2 and code == 1 and "To put it back" in err, err)
+
+
+def test_the_state_decides_and_not_the_answer():
+    def run(answers, states):
+        """``_deactivated`` around an edit: (steps, exit code, stderr). A state may be an exception."""
+        steps, err, left = [], io.StringIO(), list(states)
+
+        def write(sobject, rid, values, org):
+            steps.append(values.split()[0])
+            return answers[values.split()[0]]
+
+        def query(q, org):
+            now = left.pop(0)
+            if isinstance(now, BaseException):
+                raise now
+            return [{"IsActive": now, "Status": "Active" if now else "Draft"}]
+
+        with mock.patch.object(manage, "_sf_update", write), mock.patch.object(manage, "_sf_query", query), \
+                contextlib.redirect_stderr(err):
+            try:
+                with manage._deactivated(_tmpl(True), "o"):
+                    steps.append("edit")
+                code = 0
+            except SystemExit as exc:
+                code = exc.code
+        return steps, code, err.getvalue()
+
+    off, on = "IsActive=false", "IsActive=true"
+    steps, code, _ = run({off: False, on: True}, [True])
+    check("a refused deactivation stops before the edit and writes nothing more", (steps, code) == ([off], 1), repr((steps, code)))
+    steps, code, _ = run({off: False, on: True}, [False])
+    check("one that went through although it was reported failed is undone", (steps, code) == ([off, on], 1), repr((steps, code)))
+    _, code, err = run({off: True, on: False}, [True])
+    check("a reactivation that reads back active is no error", code == 0 and "To put it back" not in err, err)
+    _, code, err = run({off: True, on: False}, [KeyboardInterrupt()])
+    check("Ctrl-C while the state is read still prints the command",
+          code == 1 and "could not be read" in err and "activate 2dt1 --org o" in err, err)
 
 
 def test_a_refused_upload_is_a_failure():
