@@ -1079,7 +1079,11 @@ def _refuse_unsafe_rows(mappings: List[Any], detail: Optional[Dict[str, Any]]) -
     """
     existing = _existing_node_mapping_children(detail)
     node_of_attribute = {i: node for (node, _), i in _payload.collect_context_indexes(detail)[1].items()}
-    node_of_mapping = {i: key for key, i in _index_node_mapping_ids(detail or {}).items()}
+    # By id, because one mapping can have two node mappings for one node.
+    node_of_mapping = {
+        n["contextNodeMappingId"]: (m.get("name") or m.get("title") or "?", n.get("contextNodeName") or "?")
+        for m in _iter_context_mappings(detail or {}) for n in m.get("contextNodeMappings") or []
+        if isinstance(n, dict) and n.get("contextNodeMappingId")}
 
     def unknown(what: str) -> None:
         raise _client.ContextClientError(

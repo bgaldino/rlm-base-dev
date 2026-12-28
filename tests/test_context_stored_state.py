@@ -757,6 +757,13 @@ class VerifyTest:
             self.apply(platform, plan(field_rule("TransactionType", "Type"), field_rule("Status", "Status__c")))
         self.assertEqual(platform.binding("11bItem", "Status"), [("QuoteLineItem", "Status__c")])
 
+    def test_a_binding_on_either_of_two_node_mappings_answers_the_rule(self):
+        platform = FakePlatform()
+        platform.add_node_mapping("11jQuote", "11oItem", "Quote", "11bSecond", {"Total": []})
+        # The rule goes to the second one; it is stored on the first, and on the second it does not take effect.
+        platform.write = lambda method, path, body: {"isSuccess": True}
+        self.apply(platform, plan(field_rule("Total", "TotalPrice")))
+
     def test_an_attribute_that_is_bound_to_something_else_does_not_fail_the_run(self):
         # It is left as it was, with a warning: another plan or a user may have bound it.
         platform = FakePlatform()
@@ -855,6 +862,16 @@ class UnsafePayloadTest:
     def test_an_attribute_of_another_node(self):
         self.refused(FakePlatform(), self.updates([self.entry("AssetQuantity")]),
                      "11nAssetQuantity", "QuoteMap/Item", "node Asset")
+
+    def test_either_of_two_node_mappings_on_one_node_can_be_updated(self):
+        # Some standard definitions map one node twice in one context mapping.
+        for nm_id in ("11bItem", "11bSecond"):
+            platform = FakePlatform()
+            platform.add_node_mapping("11jQuote", "11oItem", "Quote", "11bSecond", {})
+            entry = {**self.entry("Status"), "contextNodeMappingId": nm_id}
+            with self.subTest(node_mapping=nm_id):
+                self.apply(platform, self.updates([entry]))
+                self.assertEqual(platform.binding(nm_id, "Status"), [("QuoteLineItem", "Other__c")])
 
     def test_hydration_details_that_hold_no_list(self):
         one = {"sObjectDomain": "QuoteLineItem", "queryAttribute": "Other__c"}

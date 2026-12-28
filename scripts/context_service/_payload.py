@@ -887,7 +887,7 @@ def plan_verification(detail: Dict[str, Any], plan: Dict[str, Any]) -> Dict[str,
 
     matched_rules = []
     context_gaps = []
-    unbound = []
+    bound, unbound = set(), []
     hidden_bindings = []
     binding_mismatches = []
     for mapping in version0.get("contextMappings", []):
@@ -935,9 +935,9 @@ def plan_verification(detail: Dict[str, Any], plan: Dict[str, Any]) -> Dict[str,
                             else "contextAttrHydrationDetailList")),
                         "wantsField": wants_field,
                     })
-                    if (is_context or wants_field) and not (
-                            attr.get("contextAttrHydrationDetailList")
-                            or attr.get("contextAttrContextHydrationDetailList")):
+                    if attr.get("contextAttrHydrationDetailList") or attr.get("contextAttrContextHydrationDetailList"):
+                        bound.add(key)
+                    elif is_context or wants_field:
                         unbound.append(key)
                     if is_context and not matched_rules[-1]["hasHydrationDetail"]:
                         context_gaps.append((node_name, attr_name, mapping_name, sobject))
@@ -1121,7 +1121,8 @@ def plan_verification(detail: Dict[str, Any], plan: Dict[str, Any]) -> Dict[str,
     result["missing_attrs"] = missing_attrs
     result["missing_tags"] = missing_tags
     result["hydration_gaps"] = hydration_gaps
-    result["unbound"] = unbound
+    # One mapping can have two node mappings for one node; a binding on either answers the rule.
+    result["unbound"] = [key for key in unbound if key not in bound]
     result["hidden_bindings"] = hidden_bindings
     result["binding_mismatches"] = binding_mismatches
     result["missing_nodes"] = missing_nodes
