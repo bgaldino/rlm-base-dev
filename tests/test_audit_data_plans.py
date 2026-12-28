@@ -1255,7 +1255,7 @@ def test_load_tasks_ignore_only_the_triaged_fields():
     later = {plan: [f for f in fields if f not in triaged.get(plan, []) and f.endswith("__c")]
              for plan, fields in allowed.items()}
     check("each load task allows the fields triaged for its plan, and no other standard field",
-          {plan: [f for f in fields if f not in later[plan]] for plan, fields in allowed.items()},
+          {plan: rest for plan, fields in allowed.items() if (rest := [f for f in fields if f not in later[plan]])},
           {plan: sorted(fields) for plan, fields in triaged.items()})
 
 

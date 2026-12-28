@@ -91,7 +91,8 @@ TRIAGED_VALUES: Dict[Tuple[str, str, str, str], frozenset] = {}
 # kept (todo 321); a fix removes its entry, and an entry that no longer matches is reported stale.
 KNOWN_FINDINGS: Dict[Tuple[str, str, str, str], str] = {
     # AttributePicklist.Code is absent on default builds (no B2B Commerce), where SFDMU drops the
-    # column, and required on TSO builds, which can't insert a picklist without it. Kept.
+    # column, and required on TSO builds, which can't insert a picklist without it. Kept. A Developer
+    # Edition scratch org has it too [Measured: 2026-12-27, 264, scratch].
     **{(plan, "AttributePicklist", "unknown-field", "Code"):
        "absent on default builds (no B2B Commerce), SFDMU drops it; required on TSO builds"
        for plan in ("qb/en-US/qb-pcm", "qb/ja/qb-pcm", "q3/en-US/q3-pcm", "mfg/en-US/mfg-pcm")},

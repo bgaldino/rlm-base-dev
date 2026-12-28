@@ -66,9 +66,11 @@ def filled_by(plan):
     return found
 
 
-def missing_at_load(flags):
-    """{load task: the fields its plan fills that no earlier step deployed}."""
-    org, missing = set(), {}
+def walk(flags):
+    """({load task: the fields its plan fills that no earlier step deployed}, the fields left empty for good).
+
+    A field is left empty for good when the org ends up with it and no load fills it after its deploy."""
+    org, missing, unfilled = set(), {}, set()
     for name, options, whens in STEPS:
         if any(ac.evaluate_when(when, flags, ORG) is False for when in whens):
             continue
@@ -78,7 +80,8 @@ def missing_at_load(flags):
             org |= deployed_by(path)
         elif plan and "Load" in CCI["tasks"][name]["class_path"].rsplit(".", 1)[1]:
             missing[name] = filled_by(plan) - org
-    return missing
+            unfilled = (unfilled - filled_by(plan)) | missing[name]
+    return missing, unfilled & org
 
 
 class LoadOrder(unittest.TestCase):
@@ -88,12 +91,14 @@ class LoadOrder(unittest.TestCase):
         sets = [{**CUSTOM, **scenario["flag_overrides"]} for scenario in SCENARIOS]
         sets += [{**CUSTOM, name: not CUSTOM[name]} for name in switches]
         sets += [{**CUSTOM, **{name: True for name in switches if name != "badger"}}]  # everything at once
-        cls.found = {}
+        cls.found, cls.lost = {}, set()
         cls.checked = 0
         for flags in [CUSTOM] + sets:
             if not fr.check(flags).errors:
                 cls.checked += 1
-                for task, fields in missing_at_load(flags).items():
+                missing, lost = walk(flags)
+                cls.lost |= lost
+                for task, fields in missing.items():
                     cls.found.setdefault(task, set()).update(fields)
 
     def test_the_walk_sees_the_loads(self):
@@ -107,6 +112,17 @@ class LoadOrder(unittest.TestCase):
             with self.subTest(task):
                 listed = (CCI["tasks"][task]["options"].get("ignore_dropped_fields") or [])
                 self.assertEqual(sorted(fields), sorted(name for name in listed if name.endswith("__c")))
+
+    def test_a_field_deployed_after_its_load_is_filled_by_a_later_one(self):
+        """Listing a field lets its load pass; the value must still land on the builds that get the field."""
+        self.assertEqual(self.lost, set())
+
+    def test_a_load_the_walk_does_not_reach_lists_no_custom_field(self):
+        """Nothing here could check it."""
+        for task, config in CCI["tasks"].items():
+            if task not in self.found:
+                listed = (config.get("options") or {}).get("ignore_dropped_fields") or []
+                self.assertEqual([name for name in listed if name.endswith("__c")], [], task)
 
 
 if __name__ == "__main__":
