@@ -1097,10 +1097,10 @@ def _put_into_lists(patch: Optional[Patch]) -> Set[str]:
 
 
 def arrived(patch: Patch, was: ET.Element, org_root: ET.Element) -> bool:
-    """The org's page has something of what the patch adds or removes that the page before the edit (``was``) did
-    not have. Always so for a rule or a property, which have no name of their own: their reversal looks."""
+    """The org's page has something of what the patch adds that the page before the edit (``was``) did not have.
+    Always so for a rule, a property or a removed button, which add nothing by name: their reversal looks."""
     names = {name for name, _ in patch_items(patch)} | _patch_regions(patch)
-    values = {patch.get("action")} if patch.get("type") == "remove_action" else _put_into_lists(patch)
+    values = _put_into_lists(patch)
     had = _lists_on(was)
     return not (names or values) or bool(names & (_names_on(org_root) - _names_on(was))) or any(
         values & (now - had.get(where, set())) for where, now in _lists_on(org_root).items())
@@ -1120,9 +1120,9 @@ def renamed(patch: Patch, was: ET.Element, org_root: ET.Element) -> bool:
 
 def dropped(patch: Patch, new: Optional[Patch], was: ET.Element, org_root: ET.Element) -> List[str]:
     """What the patch adds and ``new``, made from it for the org's page, does not: by name, or in words for a rule
-    or a property. Without what the org has anyway, or has removed from the page before the edit (``was``)."""
+    or a property. Without what was on the page before the edit (``was``): the org can have removed that."""
     names, kept = (set() if p is None else {name for name, _ in patch_items(p)} | _patch_regions(p) for p in (patch, new))
-    gone = names - kept - _names_on(org_root) - _names_on(was)
+    gone = names - kept - _names_on(was)
     values = _put_into_lists(patch)
     now, had = _lists_on(org_root), _lists_on(was)
     if patch["type"] == "add_sales_txn_line_editor_field":

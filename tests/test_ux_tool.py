@@ -3811,6 +3811,7 @@ def _last_entry(one, feature="utils"):
 NEW_ITEM = ("<itemInstances><componentInstance><componentName>flexipage:richText</componentName>"
             "<identifier>new_item</identifier></componentInstance></itemInstances>")
 GONE = "<identifier>gone</identifier>"
+QUOTE_NAME_ANCHOR = ("<identifier>RecordNameField</identifier>\n            </fieldInstance>\n        </itemInstances>")
 #: One entry of each type, with a neighbor that the page does not have.
 UNPLACED = {
     "button": {"type": "insert_action", "after": "Gone", "actions": ["New1"]},
@@ -3871,7 +3872,7 @@ def test_a_stop_gives_the_reason_and_the_next_step(tmp_path, entry, edit, reason
     said = str(stopped.value)
     assert f"{ACCOUNT_PAGE}: utils: " in said
     assert reason in said
-    assert "change the entry in templates/flexipages/patches/<feature>/<page>.yml by hand" in said
+    assert "What to do: change the entry in templates/flexipages/patches/<feature>/<page>.yml by hand" in said
     assert "writeback --name <page file> --apply" in said
     guide, heading = re.search(r'(docs/\S+\.md), "(.*)"', said).groups()
     assert f"### {heading}\n" in (REPO_ROOT / guide).read_text(encoding="utf-8")
@@ -3885,6 +3886,21 @@ def test_a_carriage_return_in_a_value_comes_back(tmp_path, patched):
     assert one.write_back(_with_property("force_highlightsPanel", "<value>a&#13;\nb&#13;c</value>"))
     assert one.comes_back()
     assert "a\r\nb\rc" in [v.text for v in one.assembled().iter(_tag("value"))]
+
+
+def test_a_carriage_return_in_a_patched_item_comes_back(tmp_path):
+    text = "<componentInstanceProperties><name>richTextValue</name><value>a&#13;b</value></componentInstanceProperties>"
+    entry = {"type": "insert_after_xml", "anchor": QUOTE_NAME_ANCHOR,
+             "xml": NEW_ITEM.replace("<componentName>", text.replace("a&#13;b", "x") + "<componentName>")}
+    one = _OnePage(tmp_path, QUOTE_PAGE, prepare=_with_entry(entry))
+
+    def edit(page):
+        _take(page, "new_item")
+        _place(page, _new_component("new_item", properties=text), "RecordNameField")
+    assert one.write_back(edit)
+    assert one.comes_back()
+    assert "a\rb" in [v.text for v in one.assembled().iter(_tag("value"))]
+    assert "new_item" not in one.template()
 
 
 def test_a_value_that_yaml_does_not_give_back_stops(tmp_path, monkeypatch):
@@ -3910,6 +3926,99 @@ def test_an_unplaced_entry_stays_as_it_is_and_the_edits_beside_it_are_written_ba
     assert "org_new" in one.template()
     assert one.comes_back()
     assert _last_entry(one, "personas") == entry
+
+
+def test_a_patched_component_placed_without_its_neighbor_goes_when_the_org_removes_it(tmp_path):
+    """Assembly warns, but the component was on the page."""
+    entry = {**UNPLACED["component"], "region": "header", "after_identifier": "gone"}
+    one = _OnePage(tmp_path, QUOTE_PAGE, prepare=_with_entry(entry))
+    assert one.write_back(lambda page: _take(page, "new_item"))
+    assert one.comes_back()
+    assert "new_item" not in one.patch("utils")
+
+
+def test_an_unplaced_property_that_would_fit_again_stops(tmp_path):
+    """The org got the component, without the property."""
+    one = _OnePage(tmp_path, QUOTE_PAGE, prepare=_with_entry(UNPLACED["property"]))
+    with pytest.raises(UxError, match="so the org did not remove the property p\\."):
+        one.write_back(lambda page: _place(page, _new_component("gone", "c:org"), "Record.Name"), stops=False)
+
+
+def test_an_unplaced_entry_names_only_what_was_never_there(tmp_path):
+    """The org has the neighbor now, but not the button or field; it removed the one that was there before."""
+    one = _OnePage(tmp_path / "1", QUOTE_PAGE, prepare=_with_entry({**UNPLACED["button"], "actions": ["Delete", "New1"]}))
+
+    def edit(page):
+        _add_value(page, "Gone")
+        buttons = _list_of(page, "force_highlightsPanel", "actionNames")
+        buttons.remove(next(b for b in buttons if b.findtext(_tag("value")) == "Delete"))
+    with pytest.raises(UxError, match="so the org did not remove New1\\."):
+        one.write_back(edit, stops=False)
+    fields = {**UNPLACED["field, one there"], "after": "New2__c"}
+    two = _OnePage(tmp_path / "2", QUOTE_PAGE, prepare=_with_entry(fields, "personas"))
+
+    def edit(page):
+        _take(page, "Record.RLM_Payment_Terms__c")
+        _place(page, _new_field("New2__c"), "Record.Name")
+    with pytest.raises(UxError, match="so the org did not remove Record.New1__c\\."):
+        two.write_back(edit, stops=False)
+
+
+@pytest.mark.parametrize("known", ["template", "later patch"])
+def test_an_unplaced_item_whose_identifier_the_page_has_for_another_component_stays(tmp_path, known):
+    other = NEW_ITEM.replace("flexipage:richText", "c:other")
+
+    def prepare(flexipages):
+        _with_entry(UNPLACED["item"])(flexipages)
+        if known == "template":
+            path = flexipages / "base" / QUOTE_PAGE
+            root = ET.parse(path).getroot()
+            _place(root, _xml_items(other)[0], "RecordNameField")
+            ET.register_namespace("", _tag("")[1:-1])
+            path.write_text(ET.tostring(root, encoding="unicode"), encoding="utf-8")
+        else:
+            _with_entry({**UNPLACED["item"], "anchor": QUOTE_NAME_ANCHOR, "xml": other}, "personas")(flexipages)
+    one = _OnePage(tmp_path, QUOTE_PAGE, prepare=prepare)
+    assert one.write_back(lambda page: None)
+    assert one.comes_back()
+    assert _last_entry(one) == UNPLACED["item"]
+
+
+def test_a_related_lists_button_that_a_patch_adds_too_can_move_to_another_list(tmp_path):
+    entry = {**UNPLACED["button"], "after": "Edit", "actions": ["NewQuote"]}
+    one = _OnePage(tmp_path, ACCOUNT_PAGE, prepare=_with_entry(entry, page=ACCOUNT_PAGE))
+
+    def edit(page):
+        source = _list_of(page, "lst_dynamicRelatedList4", "actionNames")
+        button = next(b for b in source if b.findtext(_tag("value")) == "NewQuote")
+        source.remove(button)
+        _list_of(page, "lst_dynamicRelatedList", "actionNames").append(button)
+    assert one.write_back(edit)
+    assert one.comes_back()
+    assert _last_entry(one) == entry
+
+
+def test_a_placed_item_that_the_org_replaced_under_its_identifier_is_written_back(tmp_path):
+    one = _OnePage(tmp_path, QUOTE_PAGE, prepare=_with_entry({**UNPLACED["item"], "anchor": QUOTE_NAME_ANCHOR}))
+
+    def edit(page):
+        _take(page, "new_item")
+        _place(page, _new_component("new_item", "c:other"), "RecordNameField")
+    assert one.write_back(edit)
+    assert one.comes_back()
+    assert "c:other" in one.patch("utils") and "new_item" not in one.template()
+
+
+def test_a_placed_item_that_the_template_has_too_does_not_stop_an_unedited_page(tmp_path):
+    def prepare(flexipages):
+        path = flexipages / "base" / QUOTE_PAGE
+        text = path.read_text(encoding="utf-8")
+        assert text.count(QUOTE_NAME_ANCHOR) == 1
+        path.write_text(text.replace(QUOTE_NAME_ANCHOR, QUOTE_NAME_ANCHOR + NEW_ITEM), encoding="utf-8")
+        _with_entry({**UNPLACED["item"], "anchor": QUOTE_NAME_ANCHOR})(flexipages)
+    one = _OnePage(tmp_path, QUOTE_PAGE, prepare=prepare)
+    assert one.write_back(lambda page: None, stops=False)
+    assert one.comes_back()
 
 
 def test_an_unplaced_display_field_stays_as_it_is(tmp_path):
