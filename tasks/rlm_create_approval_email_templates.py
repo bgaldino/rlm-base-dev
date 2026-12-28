@@ -7,11 +7,15 @@ via the REST API, reading template definitions from the dataset CSV.
 Template definitions are stored in:
   datasets/sfdmu/qb/en-US/qb-approvals/EmailTemplate.csv
 
-Alert→template linkage is derived from:
-  datasets/sfdmu/qb/en-US/qb-approvals/ApprovalAlertContentDef.csv
+The alerts that use the templates are loaded and linked afterwards, by the qb-approvals
+plan (insert_qb_approvals_data).
 
-The task is idempotent: it skips templates that already exist by Name, and
-skips ApprovalAlertContentDef records that are already linked correctly.
+An approval alert uses its template only when the template is active ("Available for Use") and its
+entity (RelatedEntityType) is the object the approval runs on. A template created over REST has
+neither unless the call sets them.
+
+The task is idempotent: a template that already exists by Name keeps its content, and only these two
+fields are set if they differ.
 """
 
 import csv
@@ -30,30 +34,16 @@ except ImportError:
     TaskOptionsError = Exception  # type: ignore
 
 DEFAULT_TEMPLATE_CSV = "datasets/sfdmu/qb/en-US/qb-approvals/EmailTemplate.csv"
-DEFAULT_ALERT_CSV = "datasets/sfdmu/qb/en-US/qb-approvals/ApprovalAlertContentDef.csv"
 
 
 class CreateApprovalEmailTemplates(BaseSalesforceTask):
-    """Create Lightning Email Templates from CSV and link to ApprovalAlertContentDef.
-
-    Reads EmailTemplate.csv from the qb-approvals dataset to create SFX-type
-    Lightning Email Templates in the target org, then links them to the
-    corresponding ApprovalAlertContentDef records.
-    """
+    """Create SFX-type Lightning Email Templates from the qb-approvals EmailTemplate.csv."""
 
     task_options = {
         "template_csv": {
             "description": (
                 "Path to EmailTemplate CSV (relative to repo root). "
                 f"Defaults to {DEFAULT_TEMPLATE_CSV}."
-            ),
-            "required": False,
-        },
-        "alert_csv": {
-            "description": (
-                "Path to ApprovalAlertContentDef CSV (relative to repo root) "
-                "used to derive alert→template linkage. "
-                f"Defaults to {DEFAULT_ALERT_CSV}."
             ),
             "required": False,
         },
@@ -65,22 +55,13 @@ class CreateApprovalEmailTemplates(BaseSalesforceTask):
         template_csv = repo_root / (
             self.options.get("template_csv") or DEFAULT_TEMPLATE_CSV
         )
-        alert_csv = repo_root / (self.options.get("alert_csv") or DEFAULT_ALERT_CSV)
 
         if not template_csv.exists():
             raise TaskOptionsError(f"EmailTemplate CSV not found: {template_csv}")
-        if not alert_csv.exists():
-            raise TaskOptionsError(
-                f"ApprovalAlertContentDef CSV not found: {alert_csv}"
-            )
 
         templates = self._read_csv(template_csv)
-        alerts = self._read_csv(alert_csv)
 
         self.logger.info("Read %d template(s) from %s", len(templates), template_csv)
-        self.logger.info(
-            "Read %d alert definition(s) from %s", len(alerts), alert_csv
-        )
 
         headers, base_url = self._api_headers()
         session = requests.Session()
@@ -90,10 +71,7 @@ class CreateApprovalEmailTemplates(BaseSalesforceTask):
 
         self.logger.info("Using org ID as FolderId (Unfiled Public): %s", folder_id)
 
-        template_id_by_name = self._create_templates(
-            base_url, session, templates, folder_id
-        )
-        self._link_alerts(base_url, session, alerts, template_id_by_name)
+        self._create_templates(base_url, session, templates, folder_id)
 
     # ------------------------------------------------------------------
     # Helpers
@@ -128,25 +106,42 @@ class CreateApprovalEmailTemplates(BaseSalesforceTask):
     def _create_templates(self, base_url, session, templates, folder_id):
         if not templates:
             self.logger.info("No template rows in CSV; skipping template creation.")
-            return {}
+            return
+
+        no_entity = [t["Name"] for t in templates if not (t.get("RelatedEntityType") or "").strip()]
+        if no_entity:
+            raise TaskOptionsError(
+                f"No RelatedEntityType in the template CSV for: {', '.join(no_entity)}. "
+                "Set it to the object the approval runs on, such as Quote."
+            )
 
         names = [t["Name"] for t in templates]
         names_soql = ", ".join(soql_quote(n) for n in names)
-        soql = f"SELECT Id, Name FROM EmailTemplate WHERE Name IN ({names_soql})"
+        soql = f"SELECT Id, Name, IsActive, RelatedEntityType FROM EmailTemplate WHERE Name IN ({names_soql})"
         resp = session.get(
             f"{base_url}/query",
             params={"q": soql},
             timeout=self._TIMEOUT,
         )
         resp.raise_for_status()
-        existing = {r["Name"]: r["Id"] for r in resp.json()["records"]}
+        existing = {}
+        for record in resp.json()["records"]:
+            if record["Name"] in existing:
+                raise RuntimeError(
+                    f"The org has more than one email template named '{record['Name']}': "
+                    f"{existing[record['Name']]['Id']} and {record['Id']}. The approval alerts find their "
+                    "template by name, so rename or delete the one they should not use, then run this again."
+                )
+            existing[record["Name"]] = record
 
-        template_id_by_name = {}
         for tmpl in templates:
             name = tmpl["Name"]
+            usable = {"IsActive": True, "RelatedEntityType": tmpl["RelatedEntityType"].strip()}
             if name in existing:
-                self.logger.info("Template already exists, skipping: %s", name)
-                template_id_by_name[name] = existing[name]
+                if all(existing[name][field] == value for field, value in usable.items()):
+                    self.logger.info("Template already exists, skipping: %s", name)
+                else:
+                    self._make_usable(base_url, session, existing[name], usable)
                 continue
 
             payload = {
@@ -157,6 +152,7 @@ class CreateApprovalEmailTemplates(BaseSalesforceTask):
                 "TemplateType": "custom",
                 "UiType": tmpl.get("UiType") or "SFX",
                 "FolderId": folder_id,
+                **usable,
             }
             resp = session.post(
                 f"{base_url}/sobjects/EmailTemplate",
@@ -164,72 +160,20 @@ class CreateApprovalEmailTemplates(BaseSalesforceTask):
                 timeout=self._TIMEOUT,
             )
             if resp.status_code in (200, 201):
-                record_id = resp.json()["id"]
-                self.logger.info("Created template: %s (%s)", name, record_id)
-                template_id_by_name[name] = record_id
+                self.logger.info("Created template: %s (%s)", name, resp.json()["id"])
             else:
                 raise RuntimeError(
                     f"Failed to create EmailTemplate '{name}': {resp.text}"
                 )
 
-        return template_id_by_name
-
-    def _link_alerts(self, base_url, session, alerts, template_id_by_name):
-        """Link ApprovalAlertContentDef records to their EmailTemplates."""
-        # Build alert_name → template_id from the CSV's EmailTemplate.Name column
-        alert_to_template_id = {}
-        for row in alerts:
-            alert_name = row.get("Name", "").strip()
-            template_name = row.get("EmailTemplate.Name", "").strip()
-            if alert_name and template_name and template_name in template_id_by_name:
-                alert_to_template_id[alert_name] = template_id_by_name[template_name]
-            elif template_name and template_name not in template_id_by_name:
-                self.logger.warning(
-                    "Template '%s' not found for alert '%s'", template_name, alert_name
-                )
-
-        if not alert_to_template_id:
-            self.logger.info("No alert→template mappings to process.")
-            return
-
-        alert_names_soql = ", ".join(soql_quote(n) for n in alert_to_template_id)
-        soql = (
-            f"SELECT Id, Name, EmailTemplateId FROM ApprovalAlertContentDef"
-            f" WHERE Name IN ({alert_names_soql})"
-        )
-        resp = session.get(
-            f"{base_url}/query",
-            params={"q": soql},
+    def _make_usable(self, base_url, session, template, usable):
+        resp = session.patch(
+            f"{base_url}/sobjects/EmailTemplate/{template['Id']}",
+            data=json.dumps(usable),
             timeout=self._TIMEOUT,
         )
-        resp.raise_for_status()
-        org_alerts = {r["Name"]: r for r in resp.json()["records"]}
-
-        updated = 0
-        for alert_name, template_id in alert_to_template_id.items():
-            alert = org_alerts.get(alert_name)
-            if not alert:
-                self.logger.warning(
-                    "ApprovalAlertContentDef not found in org: %s", alert_name
-                )
-                continue
-            if alert.get("EmailTemplateId") == template_id:
-                self.logger.info("Already linked: %s", alert_name)
-                continue
-
-            resp = session.patch(
-                f"{base_url}/sobjects/ApprovalAlertContentDef/{alert['Id']}",
-                data=json.dumps({"EmailTemplateId": template_id}),
-                timeout=self._TIMEOUT,
+        if not resp.ok:
+            raise RuntimeError(
+                f"Failed to update EmailTemplate '{template['Name']}': {resp.text}"
             )
-            if resp.status_code == 204:
-                self.logger.info("Linked: %s", alert_name)
-                updated += 1
-            else:
-                raise RuntimeError(
-                    f"Failed to link ApprovalAlertContentDef '{alert_name}': {resp.text}"
-                )
-
-        self.logger.info(
-            "Linked %d ApprovalAlertContentDef record(s).", updated
-        )
+        self.logger.info("Set existing template active, with its entity: %s", template["Name"])

@@ -454,7 +454,7 @@ CHECKS = [
         name="script_contract",
         cmd=["python", "scripts/ai/check_script_contract.py"],
         # The scripts inside skill folders keep the contract in skill-authoring's structure.md. It reads
-        # them, each skill's SKILL.md and the names of the modules directly under scripts/.
+        # them, each skill's SKILL.md and, for the org that a person has to name, every .py under scripts/.
         triggers=["scripts/", "skills/"],
         deps=[], gating=True,
     ),
@@ -980,7 +980,8 @@ CHECKS = [
         # `docs/references/` is a non-code input one of these suites reads and asserts against (the
         # usage-consumption skill's stated check count), so editing it could invalidate a suite that
         # was not selected to notice.
-        triggers=["tasks/", "scripts/", "tests/", "datasets/", "cumulusci.yml",
+        # docker/rlm-cli: test_check_script_contract.py starts its `open`.
+        triggers=["docker/rlm-cli", "tasks/", "scripts/", "tests/", "datasets/", "cumulusci.yml",
                   "force-app/", "unpackaged/",
                   # tests/test_qb_usage_orchestrate.py reads the registry: the names
                   # scripts/usage_tools_check.py looks for must be the `usage-tools` need's.
@@ -1076,6 +1077,8 @@ CHECKS = [
                   "tasks/rlm_validate_setup.py",
                   # todo 501: the Robot wrappers' option reads.
                   "tasks/rlm_reorder_app_launcher.py", "tasks/rlm_robot_e2e.py",
+                  # The suite asserts the Collections app label the task falls back to.
+                  "templates/applications/conditional/collections/standard__CollectionConsole.app-meta.xml",
                   # ensure_pricing_schedules' blank expression_sets_metadata_path resolves to this
                   # directory, which the suite checks exists.
                   "force-app/main/default/expressionSetDefinition/",
@@ -1098,7 +1101,9 @@ CHECKS = [
                   "scripts/sf_errors.py", "tests/test_sf_cli.py", "scripts/qb_usage.py",
                   "scripts/build_quote_to_asset.py", "scripts/df_workshop/insert_workshop_quotes.py",
                   "scripts/df_workshop/extract_workshop_quotes.py", "scripts/mcp/mcp_org.py",
-                  "scripts/ui_check/ui_check.py",
+                  "scripts/ui_check/ui_check.py", "scripts/session_url.py",
+                  "tests/test_approval_email_templates.py",
+                  "datasets/sfdmu/qb/en-US/qb-approvals/EmailTemplate.csv",
                   "tests/test_empty_recycle_bin.py",
                   "tests/test_expression_set_schema.py",
                   "tests/test_rlm_cml_import_failure.py",
@@ -1243,7 +1248,8 @@ CHECKS = [
         # table against the installed signatures (it fails, not skips, without it under CI).
         name="robot_session_url_suite",
         cmd=["python", "tests/test_robot_session_url_logging.py"],
-        triggers=["robot/", "tasks/", "scripts/ai/check_robot_session_urls.py", "tests/test_robot_session_url_logging.py"],
+        triggers=["robot/", "tasks/", "scripts/ai/check_robot_session_urls.py", "tests/test_robot_session_url_logging.py",
+                  "scripts/session_url.py", "scripts/sf_errors.py"],  # SessionUrlGuard.py loads both
         # It also loads every setup-suite task module, one of which imports requests.
         deps=["robotframework", "robotframework-seleniumlibrary", "requests"], gating=True,
     ),
@@ -1451,6 +1457,7 @@ STDLIB_SUITES = [
     "tests/test_check_skill_staleness.py",
     "tests/test_audit_data_plans.py",
     "tests/test_check_sfdmu_layering.py",
+    "tests/test_sfdmu_lookup_links.py",
     "tests/test_sfdmu_product_view.py",
     "tests/test_mfg_billing_names.py",
     "tests/test_mfg_flow_faults.py",
@@ -1500,6 +1507,7 @@ STDLIB_SUITES = [
     "tests/test_qb_usage_report.py",
     "tests/test_record_action_helper.py",
     "tests/test_renewal_bucket_planner.py",
+    "tests/test_renewal_quotes_access.py",
     "tests/test_rlm_apex_file.py",
     "tests/test_rlm_configure_search_index.py",
     "tests/test_rlm_enable_change_data_capture.py",
@@ -1508,6 +1516,7 @@ STDLIB_SUITES = [
     "tests/test_script_soql_literal.py",
     "tests/test_sf_rest.py",
     "tests/test_search_index_readiness.py",
+    "tests/test_setup_ui.py",
     "tests/test_setup_workshop_pack.py",
     "tests/test_sfdmu_id_lookups.py",
     "tests/test_sfdmu_csv_line_endings.py",
@@ -1536,6 +1545,7 @@ STDLIB_SUITES = [
 # dependency is declared and installed rather than inherited by luck from another check's transitive
 # tree. Kept as a separate list so `STDLIB_SUITES` means what it says.
 REQUESTS_SUITES = [
+    "tests/test_approval_email_templates.py",
     "tests/test_empty_recycle_bin.py",
     "tests/test_expression_set_schema.py",
     "tests/test_rlm_cml_import_failure.py",
@@ -1596,6 +1606,8 @@ CLAIMED_SUITES = _claimed_suites()
 # "nothing runs it" and "we decided not to run it" cannot be confused, and so neither can
 # happen silently: discovery reports anything in tests/ that appears in neither.
 EXCLUDED_SUITES = {
+    "tests/test_setup_ui_browser.py": "needs Playwright and its browser (.venv-ui); "
+                                      "run by hand after a change to scripts/setup_ui/",
     "tests/test-update-toolchain-recovery.sh": "integration script — installs from PyPI under real pipx (~10 min)",
 }
 

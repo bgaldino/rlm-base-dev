@@ -134,7 +134,7 @@ Objects in the `objects` array must be ordered **parent → child**. SFDMU delet
   must be present in SELECT; don't assume querying the parent ID substitutes for
   a traversal used by `externalId`.
 - Relationship traversal columns in SOQL must match CSV header expectations
-- Use relationship notation for lookup references: `Parent.Field` not `ParentId`
+- To write a lookup, SELECT `ParentId` (CSV: `Parent.Field`); SELECTing only `Parent.Field` loads it blank
 
 ## CSV Conventions
 

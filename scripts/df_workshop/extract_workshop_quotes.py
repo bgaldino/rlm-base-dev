@@ -421,8 +421,8 @@ def _ramp_summary(lines):
 def main():
     ap = argparse.ArgumentParser(description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--org", default="df26-ws",
-                    help="source org alias (sf CLI / cci mapped) [default: df26-ws]")
+    ap.add_argument("--org", required=True,
+                    help="sf CLI alias or username of the source org (not a CCI alias)")
     ap.add_argument("--quotes", default=",".join(DEFAULT_QUOTES),
                     help="comma-separated quote Names to extract")
     ap.add_argument("--seed-opps", default=",".join(DEFAULT_SEED_OPPS),
@@ -434,11 +434,13 @@ def main():
     ap.add_argument("--out", default="datasets/df_workshop/workshop_quotes.json",
                     help="output JSON path")
     args = ap.parse_args()
+    if not args.org.strip():
+        ap.error("--org is blank, as an unset shell variable gives; name an org")
 
     quote_names = [q.strip() for q in args.quotes.split(",") if q.strip()]
     seed_opps = [s.strip() for s in args.seed_opps.split(",") if s.strip()]
     seed_accounts = [s.strip() for s in args.seed_accounts.split(",") if s.strip()]
-    print(f"Extracting {len(quote_names)} quote(s) from org {args.org!r}")
+    print(f"Extracting {len(quote_names)} quote(s) from org {args.org!r}", flush=True)
 
     quotes = []
     for name in quote_names:

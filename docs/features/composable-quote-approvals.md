@@ -183,10 +183,22 @@ dimension beyond Discount and Finance.
 ## Notification Scaling
 
 `tasks/rlm_create_approval_email_templates.py` is CSV-driven. It reads every row
-from `EmailTemplate.csv`, creates missing Lightning email templates, then links
-the matching `ApprovalAlertContentDef` records by the `EmailTemplate.Name`
-column. Adding a new approval step family should require only one template row
-and one alert row.
+from `EmailTemplate.csv`, creates missing Lightning email templates and repairs one that is
+inactive or whose entity differs from the CSV, because an alert uses only a template that is marked Available for Use and
+whose entity (`RelatedEntityType`) is the object the approval runs on
+[Help: ind.approvals_email_notification_behavior]. The
+`qb-approvals` data plan (`insert_qb_approvals_data`, with `qb` or `mfg` on) then
+loads the `ApprovalAlertContentDef` records and links each to the template its
+`EmailTemplate.Name` column names. Because that link goes by name,
+`create_approval_email_templates` stops when the org has two templates of the same name. The org must also be able to send, and no build step sees to that:
+
+- The Advanced Approval settings Send Approval Work Item Assignment Emails and Send Approval Submission
+  Status Email Notifications must be on [Help: ind.approvals_email_notification_behavior]. Fresh 264 scratch orgs
+  had both on (`skills/advanced-approvals/references/limitations.md`).
+- The Automated Process user needs a valid email address: Flow Builder warns that step emails can't be sent
+  without one (`skills/advanced-approvals/references/approval-operations.md`, Automated Process email).
+
+Adding a new approval step family should require only one template row and one alert row.
 
 ## Verification Checklist
 
@@ -194,6 +206,8 @@ Run these checks before treating an approval-flow change as ready:
 
 - `cci flow run prepare_approvals --org <cci_alias>` succeeds on a scratch org.
 - Re-running `prepare_approvals` is idempotent.
+- `SELECT Name, EmailTemplate.Name, EmailTemplate.IsActive, EmailTemplate.RelatedEntityType FROM ApprovalAlertContentDef` returns one row per
+  `ApprovalAlertContentDef.csv` row, each with its template, `IsActive` true and `RelatedEntityType` Quote.
 - If the approval-flags overlay or the approvals context plan changed: a fresh
   build applies both (`prepare_rlm_org` steps 18 and 19), and on an org built without them
   `cci flow run prepare_approvals_pricing --org <cci_alias>` does, with the `approvals` flag

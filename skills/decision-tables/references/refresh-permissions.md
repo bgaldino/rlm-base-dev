@@ -100,7 +100,8 @@ for a sales rep [Measured: 2026-11-18, 264, scratch, one org]. When the sales re
 Modify All Data or Customize Application, activated an order with the refresh queue empty,
 every table the flow names refreshed within about four minutes (*Asset Action Source Entries
 V2* moved `LastIncrementalSyncDate`, the other 13 `LastSyncDate`) [Measured: 2026-11-18, 264,
-scratch, one org], so the admin check above didn't stop this flow. Inferred: although it runs as
+scratch, one org], so the admin check above didn't stop this flow. That user held a test permission set
+with Activate Orders; the build's sales rep persona [cannot activate orders](../../troubleshooting/references/permissions-and-context-errors.md#the-sales-rep-cannot-activate-an-order-or-open-a-service-contract). Inferred: although it runs as
 the activating user, it runs in system context without sharing (*In a flow, run mode decides…*,
 above).
 *Asset Action Source Entries V2* still read Stale six minutes after one activation and an

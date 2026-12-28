@@ -11,16 +11,34 @@
       Deliberately separate from RLM_UtilitiesPermset: that set also grants
       RLM_AccountUtilities' destructive reset. RLM_RenewalAssetLock only selects the
       given assets FOR UPDATE, WITH USER_MODE: it changes nothing and returns
-      nothing, so this set grants class access and the Asset read that query needs
-      (it selects only Id, so no field permissions), plus the Account read the
-      platform requires before it grants Asset read (and the Contact read it in turn
-      depends on: Read Account requires Read Contact). The flows' own reads and
-      Initiate Renewal still run with the user's object and field access.
+      nothing, and it selects only Id, so it needs the Asset read below and no field
+      permissions (plus the Account read the platform requires before it grants Asset
+      read, and the Contact read it in turn depends on: Read Account requires Read
+      Contact).
+
+      The two field permissions are for the flows, whose own reads and Initiate
+      Renewal run with the user's object and field access. Both flows select
+      OpportunityLineItem.AssetId, the asset a renewal line renews, and Consolidate
+      Renewals filters the account's assets on Asset.CurrentQuantity. Without read on
+      them a non-admin's run stops with "No such column". Read only: neither flow
+      writes them. Amend Assets and Add Filtered Assets
+      (unpackaged/post_asset_lifecycle_actions) read Asset.CurrentQuantity the same
+      way and rely on this grant. tests/test_renewal_quotes_access.py holds this.
     -->
     <classAccesses>
         <apexClass>RLM_RenewalAssetLock</apexClass>
         <enabled>true</enabled>
     </classAccesses>
+    <fieldPermissions>
+        <editable>false</editable>
+        <field>Asset.CurrentQuantity</field>
+        <readable>true</readable>
+    </fieldPermissions>
+    <fieldPermissions>
+        <editable>false</editable>
+        <field>OpportunityLineItem.AssetId</field>
+        <readable>true</readable>
+    </fieldPermissions>
     <hasActivationRequired>false</hasActivationRequired>
     <label>RLM Renewal Quotes</label>
     <objectPermissions>

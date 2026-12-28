@@ -1,0 +1,557 @@
+#!/usr/bin/env python3
+"""The Playwright setup scripts (scripts/setup_ui/) and the CCI side that runs them: no browser, no org.
+
+Covers what must hold without a live page: session material never reaches the output or a result
+file, a missing environment runs the Robot suite with a warning, a Playwright failure never does,
+and a failure is worded so that the build harness does not repeat the step. The same code in a real
+browser: tests/test_setup_ui_browser.py.
+
+Run:  python tests/test_setup_ui.py
+"""
+import contextlib
+import importlib.util
+import io
+import json
+import logging
+import os
+import re
+import subprocess
+import sys
+import tempfile
+import types
+import unittest
+from pathlib import Path
+from unittest import mock
+
+REPO = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(REPO))
+
+# Everything the two task modules import by name comes first: importing cumulusci empties the
+# ``tasks`` package path, so they are then loaded by path.
+import tasks.robot_utils  # noqa: E402,F401
+import tasks.setup_ui_utils as utils  # noqa: E402
+import tasks.soql_utils  # noqa: E402,F401
+from scripts.build_harness.harness.failure import infer_failure_signature, classify_signature  # noqa: E402
+
+
+def _load(name, path):
+    spec = importlib.util.spec_from_file_location(name, REPO / path)
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+wrapper = _load("wrapper_under_test", "tasks/rlm_enable_document_builder_toggle.py")
+validate = _load("validate_setup_under_test", "tasks/rlm_validate_setup.py")
+scanner = _load("check_robot_session_urls", "scripts/ai/check_robot_session_urls.py")
+setup_page = _load("setup_page", "scripts/setup_ui/setup_page.py")
+step = _load("enable_document_builder", "scripts/setup_ui/enable_document_builder.py")
+
+SID = "00DSENTINELORG0001!SENTINELSESSIONSENTINELSESSION"
+OTP = "SENTINELONETIMEPASSWORD"
+FRONTDOOR = f"https://example.my.salesforce.com/secur/frontdoor.jsp?sid={SID}&otp={OTP}&startURL=%2Flightning"
+
+
+class SessionTest(unittest.TestCase):
+    """A page that puts the session in every place Playwright could hand back."""
+
+    def run_leaky(self, steps):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        folder = Path(tmp.name)
+        page = mock.MagicMock(url=FRONTDOOR)
+        page.goto.side_effect = RuntimeError(f"net::ERR_FAILED at {FRONTDOOR}\nCall log: navigating to {FRONTDOOR}")
+
+        @contextlib.contextmanager
+        def browser():
+            started = mock.MagicMock(version="1")
+            started.new_context.return_value.new_page.return_value = page
+            yield started
+
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out), mock.patch.object(setup_page, "fetch_session_url", return_value=FRONTDOOR):
+            code = setup_page.run_step(steps, "my-org", folder, browser=browser)
+        self.written = sorted(p.name for p in folder.iterdir())
+        files = "".join(p.read_text() for p in folder.iterdir())
+        return code, out.getvalue(), files, [p.name for p in scanner.scan_paths([folder])]
+
+    @staticmethod
+    def leak_everywhere(page, results):
+        """Each kind of output, with the whole address and with the bare values."""
+        results.session_url = FRONTDOOR
+        for text in (FRONTDOOR, f"bare {SID}", f"bare {OTP}"):
+            results.say(text)
+            results.warn(text)
+            results.row({"doing": text, text: "as a key"})
+            results.data["evidence"].append({"console_errors": [text], "nested": {"text": (text,)}})
+        raise setup_page.StepFailed(FRONTDOOR, f"{SID} {OTP}")
+
+    def assert_clean(self, code, out, files, hits):
+        self.assertEqual(code, 1)
+        for text in (out, files):
+            self.assertNotIn(SID, text)
+            self.assertNotIn(OTP, text)
+        self.assertEqual(hits, [])
+
+    def test_failed_navigation(self):
+        code, out, files, hits = self.run_leaky(step.steps)
+        self.assert_clean(code, out, files, hits)
+        self.assertIn("could not be opened", out)
+        self.assertIn("ERR_FAILED", files)
+
+    def test_planted_values(self):
+        self.assert_clean(*self.run_leaky(self.leak_everywhere))
+
+    def test_unexpected_error(self):
+        def steps(page, results):
+            results.session_url = FRONTDOOR
+            raise ValueError(f"odd {FRONTDOOR}")
+        code, out, files, hits = self.run_leaky(steps)
+        self.assert_clean(code, out, files, hits)
+        self.assertIn("test_setup_ui.py:", files)  # where it happened
+
+    def test_these_tests_fail_without_the_redaction(self):
+        with mock.patch.object(setup_page, "redact_session_urls", lambda text, url=None: str(text)), \
+                mock.patch.object(setup_page, "_URL", re.compile("(?!)")):
+            for steps in (step.steps, self.leak_everywhere):
+                code, out, files, hits = self.run_leaky(steps)
+                self.assertTrue(SID in out and SID in files, steps)
+                self.assertEqual(hits, self.written)  # and the scan reads every kind of file a run leaves
+        self.assertEqual(self.written, ["result.json", "timeline.jsonl"])
+
+    def test_other_addresses_are_cut_to_their_path(self):
+        with tempfile.TemporaryDirectory() as folder:
+            clean = setup_page.Results(folder).clean
+            self.assertEqual(clean("GET https://h.my.salesforce.com/aura?token=abc failed"), "GET /aura failed")
+            self.assertEqual(clean("GET https://h.my.salesforce.com/p?a=fn(1)&token=abc failed"), "GET /p failed")
+            self.assertEqual(clean("WebSocket to 'wss://h.my.salesforce.com/s?token=abc' failed"),
+                             "WebSocket to '/s' failed")
+
+    def test_requests_that_a_page_change_cancelled_are_left_out(self):
+        page = setup_page.SetupPage(mock.MagicMock(), "o", mock.MagicMock())
+        for problem in ("net::ERR_ABORTED", 500):
+            page._request(mock.Mock(method="GET", url="https://h/p?x=1"), problem)
+        self.assertEqual(list(page.requests), [{"method": "GET", "path": "/p", "problem": "500"}])
+
+    def test_console_text_is_redacted_before_it_is_cut(self):
+        with tempfile.TemporaryDirectory() as folder:
+            results = setup_page.Results(folder)
+            results.session_url = FRONTDOOR
+            page = setup_page.SetupPage(mock.MagicMock(), "o", results)
+            handlers = {call.args[0]: call.args[1] for call in page.page.on.call_args_list}
+            text = "x" * 280 + " " + OTP  # cut first, half of the value would be left
+            handlers["console"](mock.Mock(type="error", text=text))
+            handlers["pageerror"](text)
+            self.assertEqual([line for line in page.console if OTP[:10] in line], [])
+            self.assertEqual(len(page.console), 2)
+
+    def test_text_that_only_looks_like_an_address_does_not_lose_the_results(self):
+        def steps(page, results):
+            results.data["evidence"].append({"console_errors": ["GET https://[object Object]/x failed"]})
+            raise setup_page.StepFailed("the control did not appear")
+        code, _out, files, _hits = self.run_leaky(steps)
+        self.assertEqual(code, 1)
+        self.assertIn("the control did not appear", files)
+        self.assertIn("GET <address>", files)
+
+    def test_no_recording_of_any_kind(self):
+        # A trace, video, HAR or saved state holds the session cookie of every request.
+        for path in (REPO / "scripts" / "setup_ui").glob("*.py"):
+            source = path.read_text(encoding="utf-8")
+            for name in ("tracing", "record_video", "record_har", "storage_state", "route_from_har", "force=True",
+                         "channel="):
+                self.assertNotIn(name, source, path.name)
+
+    def test_playwrights_debug_output_is_off(self):
+        # It prints each address it opens. The variables go before Playwright is imported.
+        seen = {}
+
+        def importer(name, *args, **kwargs):
+            if name.startswith("playwright"):
+                seen.update({key: os.environ.get(key) for key in ("DEBUG", "DEBUG_FILE", "PWDEBUG")})
+                raise ImportError(name)
+            return real(name, *args, **kwargs)
+        real = __import__
+        with mock.patch.dict(os.environ, {"DEBUG": "pw:api", "DEBUG_FILE": "/x", "PWDEBUG": "1"}), \
+                mock.patch("builtins.__import__", importer), contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(setup_page.check_installed(), utils._NOT_INSTALLED)
+        self.assertEqual(seen, {"DEBUG": None, "DEBUG_FILE": None, "PWDEBUG": None})
+
+
+class CheckTest(unittest.TestCase):
+    def test_the_reason_a_browser_does_not_start_is_on_the_first_line(self):
+        # As Playwright words it: a new line and a box before the reason. The task shows one line.
+        reason = "BrowserType.launch: \n╔═══╗\n║ Host system is missing dependencies ║\n║ sudo x install-deps ║\n╚═══╝"
+        out = io.StringIO()
+        said = setup_page.StepFailed("it did not start", setup_page._why_not_started(RuntimeError(reason)))
+        with mock.patch.object(setup_page, "open_browser", side_effect=said), contextlib.redirect_stdout(out):
+            self.assertEqual(setup_page.check_installed(), 1)
+        self.assertEqual(out.getvalue(), "it did not start: BrowserType.launch: Host system is missing dependencies "
+                                         "sudo x install-deps\n")
+
+    def test_what_the_browser_prints_is_redacted_and_then_cut(self):
+        url = "https://example.my.salesforce.com/secur/frontdoor.jsp?sid=00DSENTINEL!SENTINEL&otp=SENTINEL"
+        noise = "\n".join(f"line {number} of a long log" for number in range(5000))
+        for text in (f"first reason {url}\n{noise}\nlast reason", f"first reason\n{noise} {url} {noise}\nlast reason",
+                     # Here a cut made first would keep the end of the token, without the address around it.
+                     f"first reason {'x' * 9000} {url[:-13]}{'SENTINEL' * 9} {'x' * 4950} last reason"):
+            out = io.StringIO()
+            said = setup_page.StepFailed("it did not start", setup_page._why_not_started(RuntimeError(text)))
+            with mock.patch.object(setup_page, "open_browser", side_effect=said), contextlib.redirect_stdout(out):
+                self.assertEqual(setup_page.check_installed(), 1)
+            self.assertNotIn("SENTINEL", out.getvalue())
+            self.assertLess(len(out.getvalue()), 10100)
+            self.assertIn("first reason", out.getvalue())
+            self.assertIn("last reason", out.getvalue())
+
+    def test_the_browser_gives_up_before_the_check_does(self):
+        with mock.patch.object(utils.subprocess, "run", return_value=subprocess.CompletedProcess([], 0, "ok", "")) as run, \
+                mock.patch.dict(os.environ, {utils.PYTHON_VARIABLE: sys.executable}):
+            utils.check_setup_ui(REPO)
+        self.assertLess(setup_page.LAUNCH_SECONDS + 20, run.call_args.kwargs["timeout"])
+
+
+class FilesTest(unittest.TestCase):
+    def test_same_playwright_as_the_doc_snapshots(self):
+        other = (REPO / "scripts" / "doc_snapshot" / "requirements.txt").read_text(encoding="utf-8")
+        self.assertIn(f"playwright=={setup_page.pinned_version()} ", other)
+
+    def test_no_file_is_dropped_by_the_ignore_rules(self):
+        # .gitignore and .dockerignore both leave out every name that starts with "playwright".
+        names = [p.name for p in (REPO / "scripts" / "setup_ui").iterdir()]
+        self.assertFalse([name for name in names if name.startswith("playwright")])
+
+    def test_the_scripts_load_on_the_oldest_supported_python(self):
+        # .venv-ui is made with CumulusCI's Python, and the gate runs on a newer one. A backslash or a
+        # reused quote inside an f-string expression is an error before 3.12, which ast does not report.
+        import tokenize
+        paths = [*(REPO / "scripts" / "setup_ui").glob("*.py"), REPO / "scripts" / "session_url.py",
+                 *(REPO / "tasks" / name for name in (
+                     "setup_ui_utils.py", "rlm_enable_document_builder_toggle.py", "rlm_validate_setup.py"))]
+        for path in paths:
+            quotes = []  # of the f-strings that are open; what is inside the first one is its expression
+            with path.open("rb") as handle:
+                for token in tokenize.tokenize(handle.readline):
+                    kind = tokenize.tok_name[token.type]
+                    if kind == "FSTRING_END":
+                        quotes.pop()
+                    if quotes and not (kind == "FSTRING_MIDDLE" and len(quotes) == 1):
+                        where = f"{path.name}:{token.start[0]}"
+                        self.assertNotIn("\\", token.string, where)
+                        self.assertFalse(kind in ("STRING", "FSTRING_START") and quotes[-1] in token.string, where)
+                    if kind == "FSTRING_START":
+                        quotes.append(token.string.lstrip("rRfFbB"))
+
+    def test_export_comes_after_the_control_it_depends_on(self):
+        names = [control.name for _, controls in step.PAGES for control in controls]
+        self.assertEqual(names, ["Document Builder", "Design Document Templates", "Document Templates Export"])
+
+
+class TaskTest(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        for suite in (wrapper.DEFAULT_SUITE, wrapper.ROBOT_SUITE):
+            (self.root / suite).parent.mkdir(parents=True)
+            (self.root / suite).write_text("")
+        env = mock.patch.dict(os.environ)
+        env.start()
+        self.addCleanup(env.stop)
+        os.environ.pop(utils.PYTHON_VARIABLE, None)
+        os.environ.pop("CHROME_BINARY", None)
+        self.commands = []
+
+    def run_task(self, options=None, check=0, run=0, reason="the page was empty", write=True, says="check says so"):
+        """Run the wrapper with its child processes faked. ``check`` and ``run`` are exit codes."""
+        task = object.__new__(wrapper.EnableDocumentBuilderToggle)
+        task.options = options or {}
+        task.org_config = types.SimpleNamespace(username="my-org")
+        task.project_config = types.SimpleNamespace(repo_root=str(self.root))
+        task.logger = logging.getLogger("setup-ui-test")
+
+        def child(cmd, **_kwargs):
+            self.commands.append(cmd)
+            if "--check" in cmd:
+                return subprocess.CompletedProcess(cmd, check, f"{says}\nmore", "")
+            if "robot" not in cmd and run and write:
+                folder = Path(cmd[cmd.index("--outputdir") + 1])
+                (folder / "result.json").write_text(json.dumps({"failure": {"reason": reason}}))
+            return subprocess.CompletedProcess(cmd, run, "line", "")
+
+        error = None
+        with mock.patch("subprocess.run", child), self.assertLogs("setup-ui-test", "INFO") as logs:
+            try:
+                task._run_task()
+            except Exception as exc:
+                error = exc
+        self.logs = "\n".join(logs.output)
+        return error
+
+    def install(self):
+        python = self.root / ".venv-ui" / "bin" / "python"
+        python.parent.mkdir(parents=True)
+        python.write_text("")
+
+    def engines(self):
+        return ["robot" if "robot" in cmd else "playwright" for cmd in self.commands if "--check" not in cmd]
+
+    def test_environment_absent_runs_robot_with_a_warning(self):
+        self.assertIsNone(self.run_task())
+        self.assertEqual(self.engines(), ["robot"])
+        self.assertIn("WARNING", self.logs)
+        self.assertIn(utils.SETUP_COMMAND, self.logs)
+        result, = (self.root / wrapper.DEFAULT_OUTPUT_DIR).glob("*/result.json")
+        self.assertEqual(json.loads(result.read_text()), {"engine": "robot", "reason": ".venv-ui does not exist"})
+
+    def test_package_or_browser_not_installed_runs_robot_with_a_warning(self):
+        self.install()
+        self.assertIsNone(self.run_task(check=3))
+        self.assertEqual(self.engines(), ["robot"])
+        self.assertIn("check says so", self.logs)
+        self.assertIn(utils.SETUP_COMMAND, self.logs)
+
+    def test_a_named_environment_is_not_sent_to_the_clones_command(self):
+        os.environ[utils.PYTHON_VARIABLE] = sys.executable
+        self.assertIsNone(self.run_task(check=3))
+        self.assertEqual(self.engines(), ["robot"])
+        self.assertNotIn(utils.SETUP_COMMAND, self.logs)
+        self.assertIn(utils.PYTHON_VARIABLE, self.logs)
+
+    def test_playwright_runs_when_it_is_installed(self):
+        self.install()
+        self.assertIsNone(self.run_task())
+        self.assertEqual(self.engines(), ["playwright"])
+        self.assertNotIn("WARNING", self.logs)
+
+    def test_playwright_failure_never_runs_robot(self):
+        self.install()
+        error = self.run_task(run=1)
+        self.assertIsInstance(error, RuntimeError)
+        self.assertIn("the page was empty", str(error))
+        self.assertEqual(self.engines(), ["playwright"])
+
+    def test_browser_that_does_not_start_never_runs_robot(self):
+        self.install()
+        error = self.run_task(check=1)
+        self.assertIsInstance(error, RuntimeError)
+        self.assertEqual(self.engines(), [])
+
+    def test_broken_environment_names_the_repair_command(self):
+        self.install()
+        self.assertIn(utils.SETUP_COMMAND, str(self.run_task(check=1)))
+        os.environ[utils.PYTHON_VARIABLE] = sys.executable
+        error = str(self.run_task(check=1))
+        self.assertNotIn(utils.SETUP_COMMAND, error)
+        self.assertIn(utils.PYTHON_VARIABLE, error)
+
+    def test_broken_named_browser_is_not_sent_to_the_clones_command_alone(self):
+        self.install()
+        os.environ["CHROME_BINARY"] = "/chrome"  # auto_fix_ui installs no browser then
+        self.assertIn("CHROME_BINARY", str(self.run_task(check=1, says=self.WRONG_BROWSER)))
+        # Something else is broken: that browser is fine, and the command repairs the rest.
+        self.assertNotIn("CHROME_BINARY", str(self.run_task(check=1)))
+        os.environ[utils.PYTHON_VARIABLE] = sys.executable  # an environment that the command leaves alone
+        error = str(self.run_task(check=1, says=self.WRONG_BROWSER))
+        self.assertIn("Set CHROME_BINARY", error)
+        self.assertNotIn(utils.SETUP_COMMAND, error)
+
+    WRONG_BROWSER = "the browser named by CHROME_BINARY did not start: BrowserType.launch"
+
+    def test_failure_names_only_a_file_that_is_there(self):
+        self.install()
+        self.assertIn("See result.json in", str(self.run_task(run=1)))
+        self.assertNotIn("result.json", str(self.run_task(run=1, write=False)))
+
+    def test_step_stopped_at_the_time_limit_keeps_its_output(self):
+        def late(cmd, **_kwargs):
+            (Path(cmd[cmd.index("--outputdir") + 1]) / "timeline.jsonl").write_text("{}\n")
+            raise subprocess.TimeoutExpired(cmd, 1800, output=b"Document Builder: clicked.\n", stderr=None)
+        with mock.patch.object(utils.subprocess, "run", late), self.assertLogs("setup-ui-test", "INFO") as logs, \
+                self.assertRaises(RuntimeError) as raised:
+            utils.run_setup_ui(self.root, Path("x.py"), "o", self.root, logging.getLogger("setup-ui-test"))
+        self.assertIn("Document Builder: clicked.", "\n".join(logs.output))
+        self.assertIn("stopped after 30 minutes", str(raised.exception))
+        self.assertIn("See timeline.jsonl in", str(raised.exception))
+        self.assertNotIn("result.json", str(raised.exception))
+
+    def test_robot_suite_can_still_be_chosen(self):
+        self.install()
+        self.assertIsNone(self.run_task({"suite": wrapper.ROBOT_SUITE}))
+        self.assertEqual(self.engines(), ["robot"])
+        self.assertNotIn("WARNING", self.logs)
+
+    def test_harness_does_not_repeat_a_failed_step(self):
+        self.install()
+        for reason in ("the page was empty", "Timeout 60000ms exceeded", "sf timed out after 120s", "HTTP 503"):
+            for options in ({"run": 1, "reason": reason}, {"run": 1, "write": False}, {"check": 1}):
+                error = self.run_task(**options)
+                # As the harness sees it: the log, then CumulusCI's own last lines.
+                seen = self.logs.splitlines() + [f"Error: {error}", "Run this command for more information "
+                                                 "about debugging errors: cci error --help"]
+                self.assertNotEqual(classify_signature(infer_failure_signature(seen)), "transient", (options, error))
+
+    def test_each_reason_the_script_can_give_reaches_the_user(self):
+        # A reason that reads like a network problem would be replaced by a pointer to result.json.
+        source = (REPO / "scripts" / "setup_ui" / "setup_page.py").read_text(encoding="utf-8")
+        source += (REPO / "scripts" / "setup_ui" / "enable_document_builder.py").read_text(encoding="utf-8")
+        reasons = re.findall(r'StepFailed\(\s*f?"([^"]+)"', source)
+        self.assertGreater(len(reasons), 8)
+        for reason in reasons:
+            self.assertNotEqual(classify_signature(reason), "transient", reason)
+
+
+class ValidateSetupTest(unittest.TestCase):
+    def check(self, states, auto_fix=False, env=None, install=None):
+        task = object.__new__(validate.ValidateSetup)
+        task.logger = logging.getLogger("setup-ui-test")
+        logging.disable(logging.CRITICAL)
+        self.addCleanup(logging.disable, logging.NOTSET)
+        with mock.patch.object(validate, "check_setup_ui", side_effect=states), \
+                mock.patch.object(validate, "install_setup_ui", side_effect=install) as self.installer, \
+                mock.patch.dict(os.environ, env or {}):
+            for name in {utils.PYTHON_VARIABLE, "CHROME_BINARY"} - set(env or {}):
+                os.environ.pop(name, None)
+            return task._check_setup_ui(auto_fix)
+
+    def test_missing_is_a_warning_that_names_the_command(self):
+        result = self.check([(utils.MISSING, "gone")])
+        self.assertEqual(result["status"], validate.WARN)
+        self.assertIn(utils.SETUP_COMMAND, result["detail"])
+        self.installer.assert_not_called()
+
+    def test_ready_passes(self):
+        self.assertEqual(self.check([(utils.READY, "ok")])["status"], validate.PASS)
+
+    def test_auto_fix_installs_and_checks_again(self):
+        self.assertEqual(self.check([(utils.MISSING, "gone"), (utils.READY, "ok")], True)["status"], validate.FIXED)
+        self.installer.assert_called_once_with(REPO, start_over=False)
+        # What is there but does not work is not kept.
+        self.assertEqual(self.check([(utils.BROKEN, "no"), (utils.READY, "ok")], True)["status"], validate.FIXED)
+        self.installer.assert_called_once_with(REPO, start_over=True)
+        # Asked for and not delivered is a failure; not asked for is a warning (above).
+        self.assertEqual(self.check([(utils.MISSING, "gone"), (utils.BROKEN, "no")], True)["status"], validate.FAIL)
+        failed = self.check([(utils.MISSING, "gone")], True, install=RuntimeError("no network"))
+        self.assertEqual(failed["status"], validate.FAIL)
+        self.assertIn("no network", failed["detail"])
+
+    def test_a_wrong_chrome_binary_does_not_cost_a_working_environment(self):
+        self.check([(utils.BROKEN, "the browser named by CHROME_BINARY did not start")] * 2, True,
+                   env={"CHROME_BINARY": "/x"})
+        self.installer.assert_called_once_with(REPO, start_over=False)
+        self.check([(utils.BROKEN, "FileNotFoundError: playwright/driver/node")] * 2, True, env={"CHROME_BINARY": "/x"})
+        self.installer.assert_called_once_with(REPO, start_over=True)
+        # With the words that the script uses, and with the advice for that case.
+        said = self.check([(utils.BROKEN, "the browser named by CHROME_BINARY did not start")], env={"CHROME_BINARY": "/x"})
+        self.assertIn("Set CHROME_BINARY", said["detail"])
+        self.assertIn('" named by CHROME_BINARY"', (REPO / "scripts/setup_ui/setup_page.py").read_text(encoding="utf-8"))
+
+    def test_someone_elses_environment_is_left_alone(self):
+        result = self.check([(utils.MISSING, "gone")], True, env={utils.PYTHON_VARIABLE: "/x"})
+        self.assertEqual(result["status"], validate.FAIL)
+        self.installer.assert_not_called()
+        self.assertEqual(self.check([(utils.MISSING, "gone")], env={utils.PYTHON_VARIABLE: "/x"})["status"],
+                         validate.WARN)
+
+    def test_a_crash_of_the_check_names_the_error(self):
+        crash = subprocess.CompletedProcess([], 1, "", "Traceback (most recent call last):\n  File x\nOSError: disk\n")
+        with mock.patch.dict(os.environ, {utils.PYTHON_VARIABLE: sys.executable}), \
+                mock.patch.object(utils.subprocess, "run", return_value=crash):
+            self.assertEqual(utils.check_setup_ui(REPO), (utils.BROKEN, "OSError: disk"))
+
+    def test_install_commands(self):
+        done = subprocess.CompletedProcess([], 0, "", "")
+        with tempfile.TemporaryDirectory() as root, mock.patch.dict(os.environ), \
+                mock.patch.object(utils, "check_setup_ui", return_value=(utils.READY, "")), \
+                mock.patch.object(utils.subprocess, "run", return_value=done) as run:
+            os.environ.pop("CHROME_BINARY", None)
+            utils.install_setup_ui(Path(root))
+            commands = [call.args[0] for call in run.call_args_list]
+            self.assertEqual([cmd[1:4] for cmd in commands], [
+                ["-m", "venv", "--clear"], ["-m", "pip", "install"], ["-m", "playwright", "install"]])
+            self.assertNotIn("--force", commands[2])
+            self.assertNotIn("pipx", [word for cmd in commands for word in cmd])  # never CumulusCI's environment
+            python = Path(root) / ".venv-ui" / "bin" / "python"
+            python.parent.mkdir(parents=True)
+            python.write_text("")
+            run.reset_mock()
+            os.environ["CHROME_BINARY"] = "/chrome"  # the browser is supplied, so none is downloaded
+            utils.install_setup_ui(Path(root))
+            self.assertEqual([call.args[0][2:4] for call in run.call_args_list], [["pip", "--version"], ["pip", "install"]])
+
+    def repair(self, fails=None, states=(utils.READY,), start_over=True, there="all", left_over=False, how=None):
+        """Install where ``there`` says what is there. Returns the commands, whose Python is left, and the error."""
+        commands = []
+
+        def run(cmd, **kwargs):
+            if "--version" in cmd:
+                return subprocess.CompletedProcess(cmd, int(there == "no pip"), "", "")
+            commands.append(" ".join(cmd[2:4] + [word for word in cmd if word == "--force"]))
+            if cmd[2] == "venv":
+                (venv / "bin").mkdir(parents=True)
+                (venv / "bin" / "python").write_text("new")
+            if fails and fails in commands[-1]:
+                if how:
+                    raise how
+                return subprocess.CompletedProcess(cmd, 1, "", "the reason")
+            return subprocess.CompletedProcess(cmd, 0, "", "")
+        with tempfile.TemporaryDirectory() as root, mock.patch.dict(os.environ), \
+                mock.patch.object(utils.subprocess, "run", side_effect=run), \
+                mock.patch.object(utils, "check_setup_ui", side_effect=[(state, "") for state in states]):
+            os.environ.pop("CHROME_BINARY", None)
+            venv = Path(root) / ".venv-ui"
+            if there:
+                (venv / "bin").mkdir(parents=True)
+                (venv / "mark").write_text("")
+                if there == "dangling link":
+                    (venv / "bin" / "python").symlink_to(Path(root) / "removed")
+                else:
+                    (venv / "bin" / "python").write_text("old")
+            if left_over:  # by a run that was killed
+                (Path(root) / ".venv-ui.old" / "bin").mkdir(parents=True)
+            error = None
+            try:
+                utils.install_setup_ui(Path(root), start_over=start_over)
+            except BaseException as exc:
+                error = exc
+            self.assertFalse((Path(root) / ".venv-ui.old").exists())
+            python = None if not venv.exists() else "old" if (venv / "mark").exists() else "new"
+            return commands, python, error
+
+    def test_a_repair_starts_over_and_replaces_the_browser_only_if_it_still_does_not_start(self):
+        # A forced install whose download fails deletes the browser, and every clone uses that browser.
+        rebuilt = ["venv --clear", "pip install", "playwright install"]
+        self.assertEqual(self.repair(), (rebuilt, "new", None))
+        self.assertEqual(self.repair(left_over=True), (rebuilt, "new", None))
+        for state in (utils.BROKEN, utils.MISSING):
+            self.assertEqual(self.repair(states=[state]), (rebuilt + ["playwright install --force"], "new", None))
+        self.assertEqual(self.repair(start_over=False), (rebuilt[1:], "old", None))
+        # Playwright's mark is there and its browser is not: only a forced install brings it back.
+        self.assertEqual(self.repair(start_over=False, states=[utils.MISSING]),
+                         (rebuilt[1:] + ["playwright install --force"], "old", None))
+        # Nothing there that can be completed. The state of all three is MISSING, so nobody asks to start over.
+        for there in (None, "dangling link", "no pip"):
+            self.assertEqual(self.repair(start_over=False, there=there), (rebuilt, "new", None))
+
+    def test_a_repair_that_fails_keeps_the_environment_that_was_there(self):
+        for step in ("venv", "pip", "playwright", "--force"):
+            for how in (None, KeyboardInterrupt(), subprocess.TimeoutExpired("", 900)):  # None: it says why, and exits 1
+                with self.subTest(step, how=how):
+                    _, python, error = self.repair(fails=step, states=[utils.BROKEN], how=how)
+                    self.assertEqual(python, "old")
+                    self.assertIn("the reason", str(error)) if how is None else self.assertIs(error, how)
+        self.assertEqual(self.repair(fails="pip", start_over=False, there="dangling link")[1], "old")
+        for step in ("pip", "playwright"):  # one that is being completed is not removed either
+            self.assertEqual(self.repair(fails=step, start_over=False)[1], "old")
+
+    def test_a_first_install_that_fails_leaves_nothing(self):
+        for step in ("venv", "pip", "playwright"):
+            with self.subTest(step):
+                _, python, error = self.repair(fails=step, start_over=False, there=None)
+                self.assertIsNone(python)
+                self.assertIn("the reason", str(error))
+
+
+if __name__ == "__main__":
+    unittest.main()
