@@ -33,21 +33,23 @@ TWO MODES
                               clientCredentialsFlowUser. See _client_credentials().
 
 USAGE
-  export SF_CID=...  SF_INSTANCE=https://<my>.salesforce.com     # SF_CSEC optional (PKCE)
-
-  Multi-org: don't set these by hand. One alias resolves everything —
+  One alias resolves the consumer key and the rest of the settings (SF_CSEC optional: PKCE) —
       eval "$(python3 scripts/mcp/mcp_org.py env <sf-alias>)"
   which also namespaces RLM_MCP_AUTH_DIR per org id, so two orgs never share a tool-list cache.
-  python3 scripts/mcp/mcp_auth.py login       # one-time browser consent, caches refresh token
-  python3 scripts/mcp/mcp_auth.py token        # prints a fresh access token (for scripts)
-  python3 scripts/mcp/mcp_auth.py status       # is a refresh token cached for this org/ECA?
-  python3 scripts/mcp/mcp_auth.py logout        # forget the cached refresh token
+  Every command then takes the org's address (`mcp_org.py show <sf-alias>` prints it). It is not
+  read from the environment: a variable set earlier in the shell would pick the org without a word.
+  When the shell's settings are another org's, the command is refused.
+  python3 scripts/mcp/mcp_auth.py login --instance <address>    # one-time browser consent, caches refresh token
+  python3 scripts/mcp/mcp_auth.py token --instance <address>    # prints a fresh access token (for scripts)
+  python3 scripts/mcp/mcp_auth.py status --instance <address>   # is a refresh token cached for this org/ECA?
+  python3 scripts/mcp/mcp_auth.py logout --instance <address>   # forget the cached refresh token
 
   As a library (what scripts import):
-      from mcp_auth import get_access_token
+      from mcp_auth import get_access_token, use_instance
+      use_instance(address)                # the org the person named for this run
       access = get_access_token()          # silent if cached; else prints OPEN_THIS_URL and waits
 """
-import base64, contextlib, hashlib, http.server, json, os, secrets, socket, subprocess, sys
+import argparse, base64, contextlib, hashlib, http.server, json, os, re, secrets, socket, subprocess, sys
 import tempfile, threading, time
 try:
     import fcntl                      # POSIX only; the lock degrades to a no-op elsewhere
@@ -69,11 +71,48 @@ MODE   = os.environ.get("SF_AUTH_MODE", "").strip().lower().replace("-", "_")
 CLIENT_CREDENTIALS = MODE in ("client_credentials", "cc")
 
 
+SETTINGS_ADVICE = 'Run eval "$(python3 scripts/mcp/mcp_org.py env <sf-alias>)" for the org you mean first'
+INSTANCE = ""      # the org's address: set by use_instance() from --instance, never read from the environment
+
+
+class _OneInstance(argparse.Action):
+    """An https address, given once."""
+
+    def __call__(self, parser, namespace, value, option_string=None):
+        if getattr(namespace, self.dest) is not None:
+            parser.error(f"{option_string} was given twice; name one org")
+        address = value.strip().rstrip("/").lower()
+        if not re.fullmatch(r"https://[a-z0-9.-]+(:[0-9]+)?", address):
+            parser.error(f"{option_string} takes the org's address, https://<my-domain>.my.salesforce.com, "
+                         f"not {value!r}")
+        setattr(namespace, self.dest, address)
+
+
+def add_instance_option(parser):
+    parser.add_argument("--instance", metavar="ADDRESS", action=_OneInstance,
+                        help="the org to use, on every run: https://<my-domain>.my.salesforce.com "
+                             "(`mcp_org.py show <sf-alias>` prints it)")
+
+
+def use_instance(address):
+    """Make `address` the org of this process, and print it. Standard error: the proxy's standard
+    output carries the protocol, and `token` prints the token there. Exits 2 when the consumer key
+    and the other settings here are another org's: they, a secret among them, would go to this one."""
+    global INSTANCE
+    address = address.rstrip("/").lower()   # one spelling, since the cached sign-in is filed under the host
+    settings = os.environ.get("RLM_MCP_SETTINGS_FOR", "").rstrip("/")
+    if settings and settings.lower() != address:
+        sys.stderr.write(f"FATAL: --instance names {address}, but the settings here (SF_CID and the rest) are for "
+                         f"{settings}. {SETTINGS_ADVICE}\n")
+        raise SystemExit(2)
+    INSTANCE = address
+    sys.stderr.write(f"org: {address}\n")
+
+
 def _inst():
-    inst = os.environ.get("SF_INSTANCE", "").rstrip("/")
-    if not inst:
-        sys.stderr.write("FATAL: SF_INSTANCE not set\n"); raise SystemExit(2)
-    return inst
+    if not INSTANCE:
+        sys.stderr.write("FATAL: no org named (--instance <address>)\n"); raise SystemExit(2)
+    return INSTANCE
 
 
 def _cid_csec():
@@ -88,7 +127,7 @@ def _cid_csec():
     """
     cid, csec = os.environ.get("SF_CID"), os.environ.get("SF_CSEC")
     if not cid:
-        sys.stderr.write("FATAL: SF_CID (ECA consumer key) must be set\n")
+        sys.stderr.write(f"FATAL: SF_CID (ECA consumer key) must be set. {SETTINGS_ADVICE}\n")
         raise SystemExit(2)
     return cid, (csec or None)
 
@@ -487,14 +526,14 @@ def get_access_token(interactive=True, force=False):
                     # Interactive too: the refresh token is not known to be dead, so a blip
                     # must not cost a browser login (or replace a working credential).
                     sys.stderr.write("FATAL: refresh failed, not as invalid_grant, so the cache is "
-                                     "kept. Retry shortly; if it persists, run `mcp_auth.py logout`, "
-                                     "then `login`.\n")
+                                     "kept. Retry shortly; if it persists, run `mcp_auth.py logout "
+                                     f"--instance {inst}`, then `login` the same way.\n")
                     raise SystemExit(4)
 
     # 3) browser login.
     if not interactive:
         sys.stderr.write("FATAL: no cached credential and interactive=False. "
-                         "Run `mcp_auth.py login` once on this workstation.\n")
+                         f"Run `mcp_auth.py login --instance {inst}` once on this workstation.\n")
         raise SystemExit(3)
     sys.stderr.write(f"org to sign in to: {inst}\n")
     tok = _browser_login(inst, cid, csec)
@@ -505,7 +544,7 @@ def get_access_token(interactive=True, force=False):
         # Usually a browser already signed in to this org as someone else.
         sys.stderr.write(f"FATAL: the browser login is not user {_user()} (SF_USER_ID); nothing "
                          "was cached. Sign out of the org in the browser, or use a private "
-                         "window, and run `mcp_auth.py login` again.\n")
+                         f"window, and run `mcp_auth.py login --instance {inst}` again.\n")
         raise SystemExit(1)
     if tok.get("refresh_token"):
         _persist(acct, {}, tok)
@@ -518,11 +557,19 @@ def get_access_token(interactive=True, force=False):
 
 # ---- CLI --------------------------------------------------------------------
 def main(argv):
-    cmd = argv[0] if argv else "login"
+    parser = argparse.ArgumentParser(prog="mcp_auth.py", allow_abbrev=False,
+                                     description="Sign in to one org's MCP gateway, once per workstation.")
+    parser.add_argument("command", nargs="?", default="login", choices=("login", "token", "status", "logout"))
+    add_instance_option(parser)
+    args = parser.parse_args(argv)
+    cmd = args.command
+    if not args.instance:
+        parser.error("name the org with --instance <address>. `mcp_org.py show <sf-alias>` prints the address")
+    use_instance(args.instance)
     if CLIENT_CREDENTIALS and cmd in ("login", "logout"):
         # Nothing to log in to or forget — this mode holds no state between processes.
         print(f"SF_AUTH_MODE=client_credentials: '{cmd}' is a no-op (no cached credential).\n"
-              f"Verify instead with:  mcp_auth.py status")
+              f"Verify instead with:  mcp_auth.py status --instance {_inst()}")
         return 0
     if cmd == "login":
         get_access_token(interactive=True)
@@ -557,13 +604,10 @@ def main(argv):
         print(f"{'CACHED' if has_rt else 'NOT CACHED'}  refresh_token={'yes' if has_rt else 'no'}  "
               f"access_token={at_state}  account={acct}  store={loc}")
         return 0 if has_rt else 1
-    if cmd == "logout":
-        inst = _inst(); cid, _ = _cid_csec(); acct = _account(inst, cid)
-        _store_del(acct)
-        print(f"forgot cached refresh token for {acct}")
-        return 0
-    sys.stderr.write(f"unknown command '{cmd}'. Use: login | token | status | logout\n")
-    return 2
+    inst = _inst(); cid, _ = _cid_csec(); acct = _account(inst, cid)   # logout
+    _store_del(acct)
+    print(f"forgot cached refresh token for {acct}")
+    return 0
 
 
 if __name__ == "__main__":

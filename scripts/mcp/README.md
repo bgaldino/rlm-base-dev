@@ -38,8 +38,8 @@ the surface layer by layer and says why the clone invocable needs a 264 org.
 | Script | Role |
 |---|---|
 | `mcp_org.py` | Resolve an org from its sf CLI alias, given on every run: instance URL, ECA consumer key, org-pinned gateway bases, per-org state dir |
-| `mcp_auth.py` | PKCE login against the ECA, refresh-token cache, access tokens for scripts |
-| `mcp_multiplex_proxy.py` | Fan the hosted `industries/revenue-cloud` server plus the custom `custom/RLMSalesTransactions` server into a single connector over one warm token |
+| `mcp_auth.py` | PKCE login against the ECA, refresh-token cache, access tokens for scripts. Takes the org's address as `--instance` on every run |
+| `mcp_multiplex_proxy.py` | Fan the hosted `industries/revenue-cloud` server plus the custom `custom/RLMSalesTransactions` server into a single connector over one warm token. Takes the org's address as `--instance`, which `write_connector_config.py` writes into `.mcp.json` |
 | `write_connector_config.py` | Write a folder's `.mcp.json` pointing at the proxy, or straight at the one server when the custom server is off. Only the `revenue-cloud` entry is replaced; other connectors and settings are kept |
 
 ## Environment
@@ -50,11 +50,12 @@ the surface layer by layer and says why the clone invocable needs a 264 org.
 | `RLM_MCP_PROFILES` | Per-alias profile cache (0600); a relative path resolves against the repo root | `~/.rlm_mcp_orgs.json` |
 | `RLM_MCP_STATE` | Base dir for per-org state; a relative path resolves against the repo root | `~/.config/rlm-mcp` |
 | `RLM_MCP_AUTH_DIR` | Token cache and tool-list cache dir; `mcp_org.py env` sets it per org id; a relative path resolves against the repo root | `~/.config/rlm-mcp` |
-| `SF_INSTANCE`, `SF_CID` | Org instance URL and ECA consumer key (emitted by `mcp_org.py env`) | resolved |
+| `SF_CID` | The org's ECA consumer key (emitted by `mcp_org.py env`) | resolved |
+| `RLM_MCP_SETTINGS_FOR` | The org that the settings here are for (emitted by `mcp_org.py env`). It picks no org: `mcp_org.py` drops settings left from another org, and the proxy and `mcp_auth.py` refuse an `--instance` that names another one | resolved |
 | `SF_USER_ID` | Id of the alias's user (emitted by `mcp_org.py env`). The token cache is keyed on it, and a login as anyone else is refused | resolved |
-| `SF_MCP_SERVERS` | Explicit comma list of gateway server suffixes; honoured only while `SF_INSTANCE` names the same org (or is unset); not exported by `mcp_org.py env`, which unsets one left from another org | `industries/revenue-cloud,custom/RLMSalesTransactions` |
+| `SF_MCP_SERVERS` | Explicit comma list of gateway server suffixes; `mcp_org.py` and `write_connector_config.py` honour it only while `RLM_MCP_SETTINGS_FOR` names the same org (or neither it nor `SF_CID` is set); not exported by `mcp_org.py env`, which unsets one left from another org | `industries/revenue-cloud,custom/RLMSalesTransactions` |
 | `RLM_MCP_CUSTOM_SERVER` | `0`/`false`/`no`/`off` drops the custom server from the default list (an explicit `SF_MCP_SERVERS` still wins) | on |
-| `SF_MCP_BASES` / `SF_MCP_BASE` | Explicit gateway base override; `SF_MCP_BASE` wins when both are set. `mcp_org.py env` re-exports `SF_MCP_BASES` and unsets an `SF_MCP_BASE` left from another org | derived from `SF_INSTANCE` |
+| `SF_MCP_BASES` / `SF_MCP_BASE` | Explicit gateway base override; `SF_MCP_BASE` wins when both are set. `mcp_org.py env` re-exports `SF_MCP_BASES` and unsets an `SF_MCP_BASE` left from another org | derived from the org's address |
 | `SF_AUTH_MODE` | `client_credentials` to opt in to that flow | unset (PKCE) |
 | `SF_CSEC` | Consumer secret, only used with `client_credentials` | unset |
 
@@ -78,7 +79,7 @@ the entry is tested, not Claude Code's own OAuth against the gateway.
 
 By default the proxy targets the org-pinned endpoint,
 `https://api.salesforce.com/platform/mcp/v1/d/<My Domain prefix>/<namespace>/<server>`,
-derived from `SF_INSTANCE` by `mcp_org.gateway_bases`, so a config targets exactly one org.
+derived from the org's address by `mcp_org.gateway_bases`, so a config targets exactly one org.
 Production My Domains get only the pinned base. Sandbox and scratch orgs also list the
 legacy `/v1/sandbox` base as a fallback; other enhanced-domain types (`develop`, `demo`, …)
 list the plain `/v1` base. A host that is not a My Domain uses the legacy base. Set
@@ -103,17 +104,23 @@ token request will be refused.
 eval "$(python3 scripts/mcp/mcp_org.py env <sf-alias>)"
 python3 scripts/mcp/mcp_org.py show <sf-alias>     # inspect; key fingerprinted, not printed
 
-# 2. Authenticate — one browser click, once per workstation per org
-python3 scripts/mcp/mcp_auth.py login
-python3 scripts/mcp/mcp_auth.py status
+# 2. Authenticate — one browser click, once per workstation per org. <address> is the
+#    "instance" that `show` printed: https://<my-domain>.my.salesforce.com
+python3 scripts/mcp/mcp_auth.py login --instance <address>
+python3 scripts/mcp/mcp_auth.py status --instance <address>
 
 # 3. Wire an agent connector for a folder, and warm the tool-list cache (refetched once
 #    it is a day old; re-run --prime to pick up a server change sooner)
 python3 scripts/mcp/write_connector_config.py <sf-alias> --prime
 
 # Or drive the proxy directly
-python3 scripts/mcp/mcp_multiplex_proxy.py --prime
+python3 scripts/mcp/mcp_multiplex_proxy.py --prime --instance <address>
 ```
+
+A `.mcp.json` that starts the proxy and was written before it took `--instance` starts no server:
+the proxy stops with exit 2 and says so on standard error. In a new shell, run
+`write_connector_config.py <sf-alias> <folder>` once more, with the same settings exported as the first time (for example `SF_AUTH_MODE=client_credentials`
+and `SF_CSEC`), and restart the client. The cached login stays valid.
 
 The consumer key is read from the org at run time, so there is no secret to distribute.
 `.mcp.json` is gitignored: it embeds a resolved instance URL and consumer key, plus a
@@ -135,7 +142,7 @@ org. The tool-list cache stays per org. A direct-mode entry uses the client's ow
 and token store instead, and `client_credentials` always acts as the ECA's run-as user.
 Without `SF_USER_ID` (a shell or `.mcp.json` from before it existed) the cache falls back
 to one entry per org and `mcp_auth.py` warns; re-run `mcp_org.py env` or
-`write_connector_config.py`, then `mcp_auth.py login`. The old per-org entry is not
+`write_connector_config.py`, then `mcp_auth.py login --instance <address>`. The old per-org entry is not
 removed by `logout`; delete it by hand (macOS:
 `security delete-generic-password -s rlm-mcp -a '<host>|<consumer key>'`, elsewhere its key
 in `refresh-tokens.json`). The ECA's refresh-token policy is a 365-day `SpecificLifetime`, and with

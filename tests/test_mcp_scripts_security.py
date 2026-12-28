@@ -58,15 +58,18 @@ INIT_OK = json.dumps({"jsonrpc": "2.0", "id": 0, "result": {"protocolVersion": "
 INIT_ERR = json.dumps({"jsonrpc": "2.0", "id": 0, "error": {"code": -32602, "message": "Unsupported protocol version"}})
 
 
-def load(name, env):
-    for k in ("SF_INSTANCE", "SF_CID", "SF_USER_ID", "SF_CSEC", "SF_AUTH_MODE", "SF_MCP_BASES", "SF_MCP_BASE", "SF_MCP_SERVERS",
+def load(name, env, instance=None):
+    for k in ("RLM_MCP_SETTINGS_FOR", "SF_INSTANCE", "SF_CID", "SF_USER_ID", "SF_CSEC", "SF_AUTH_MODE", "SF_MCP_BASES", "SF_MCP_BASE", "SF_MCP_SERVERS",
               "RLM_MCP_CUSTOM_SERVER", "RLM_MCP_ORG", "RLM_MCP_ECA", "RLM_MCP_PROFILES", "RLM_MCP_STATE", "RLM_MCP_AUTH_DIR"):
         os.environ.pop(k, None)
     os.environ.update(env)
     sys.modules.pop(name, None)
     for dep in ("mcp_org", "mcp_auth"):  # imported by the others; reload under this env too
         sys.modules.pop(dep, None)
-    return importlib.import_module(name)
+    module = importlib.import_module(name)
+    if instance:  # what the scripts take from --instance
+        sys.modules["mcp_auth"].INSTANCE = instance
+    return module
 
 
 def test_mcp_org(tmp):
@@ -149,10 +152,10 @@ def test_mcp_org(tmp):
         os.environ.pop("SF_AUTH_MODE")
         check("get_consumer_secret reads the cached secret", ro.get_consumer_secret("al") == SECRET)
         # An SF_CSEC eval'd for another org must not be handed out for this one.
-        os.environ.update(SF_INSTANCE="https://other.example.com", SF_CSEC="OTHER-ORG-SECRET")
+        os.environ.update(RLM_MCP_SETTINGS_FOR="https://other.example.com", SF_CSEC="OTHER-ORG-SECRET")
         check("get_consumer_secret ignores an SF_CSEC exported for another org",
               ro.get_consumer_secret("al") == SECRET)
-        os.environ["SF_INSTANCE"] = state["inst"]
+        os.environ["RLM_MCP_SETTINGS_FOR"] = state["inst"]
         check("get_consumer_secret honours an SF_CSEC exported for this org",
               ro.get_consumer_secret("al") == "OTHER-ORG-SECRET")
         os.environ.pop("SF_CSEC")
@@ -160,11 +163,11 @@ def test_mcp_org(tmp):
         os.environ.update(SF_MCP_SERVERS="x/y", SF_MCP_BASE="https://gw.invalid/a")
         _, out, _ = capture(ro.main, ["mcp_org.py", "env", "al"])
         check("env for the same org keeps its server and base overrides", "unset SF_MCP" not in out, out)
-        os.environ["SF_INSTANCE"] = "https://other.example.com"
+        os.environ["RLM_MCP_SETTINGS_FOR"] = "https://other.example.com"
         _, out, _ = capture(ro.main, ["mcp_org.py", "env", "al"])
         check("env switching orgs unsets the other org's SF_MCP_SERVERS and SF_MCP_BASE",
               "unset SF_MCP_SERVERS SF_MCP_BASE" in out, out)
-        os.environ.pop("SF_INSTANCE"); os.environ.pop("SF_MCP_SERVERS"); os.environ.pop("SF_MCP_BASE")
+        os.environ.pop("RLM_MCP_SETTINGS_FOR"); os.environ.pop("SF_MCP_SERVERS"); os.environ.pop("SF_MCP_BASE")
         # alias repointed to another org: old secret must be discarded
         state.update(inst="https://b.example.com", id="00DB")
         r2 = ro.resolve("al")
@@ -239,14 +242,14 @@ def test_gateway_bases():
     check("gateway_bases: pre-enhanced Developer Edition -> pinned + plain",
           gb("https://acme-dev-ed.my.salesforce.com") == f"{g}/d/acme-dev-ed,{g}")
     check("gateway_bases: non-my-domain -> legacy base", gb("https://a.example.com") == g)
-    # An override exported for org A (with SF_INSTANCE=A) must not follow the shell to org B.
-    os.environ["SF_INSTANCE"] = "https://a.my.salesforce.com"
+    # An override exported for org A (with RLM_MCP_SETTINGS_FOR=A) must not follow the shell to org B.
+    os.environ["RLM_MCP_SETTINGS_FOR"] = "https://a.my.salesforce.com"
     os.environ["SF_MCP_BASES"] = f"{g}/d/a"
     check("gateway_bases: inherited override for another org is ignored",
           gb("https://b.my.salesforce.com") == f"{g}/d/b")
     check("gateway_bases: override for the same org still wins",
           gb("https://a.my.salesforce.com/") == f"{g}/d/a")
-    os.environ.pop("SF_INSTANCE"); os.environ.pop("SF_MCP_BASES")
+    os.environ.pop("RLM_MCP_SETTINGS_FOR"); os.environ.pop("SF_MCP_BASES")
     os.environ["SF_MCP_BASES"] = "https://override.invalid/x"
     check("gateway_bases: SF_MCP_BASES override wins",
           gb("https://acme.my.salesforce.com") == "https://override.invalid/x")
@@ -256,10 +259,19 @@ def test_gateway_bases():
     os.environ.pop("SF_MCP_BASES")
     check("gateway_bases: SF_MCP_BASE alone is honored",
           gb("https://acme.my.salesforce.com") == "https://single.invalid/y")
-    os.environ["SF_INSTANCE"] = "https://a.my.salesforce.com"
+    os.environ["RLM_MCP_SETTINGS_FOR"] = "https://a.my.salesforce.com"
     check("gateway_bases: SF_MCP_BASE for another org is ignored",
           gb("https://b.my.salesforce.com") == f"{g}/d/b")
-    os.environ.pop("SF_INSTANCE"); os.environ.pop("SF_MCP_BASE")
+    os.environ.pop("RLM_MCP_SETTINGS_FOR")
+    # A shell that eval'd `env` before RLM_MCP_SETTINGS_FOR existed has an SF_CID and nothing that names the org.
+    os.environ.update(SF_CID="KEY-A", SF_MCP_SERVERS="a/one")
+    check("a shell set up for another org by the older `env`: neither its gateway nor its servers are taken",
+          (gb("https://b.my.salesforce.com"), ro.servers_for("https://b.my.salesforce.com")) == (f"{g}/d/b", ro.DEFAULT_SERVERS))
+    os.environ.pop("SF_CID")
+    check("overrides set by hand, without an SF_CID: taken",
+          (gb("https://a.my.salesforce.com"), ro.servers_for("https://a.my.salesforce.com")) == ("https://single.invalid/y", "a/one"))
+    for name in ("SF_MCP_BASE", "SF_MCP_SERVERS"):
+        os.environ.pop(name)
 
 
 def test_write_connector_config(tmp):
@@ -270,7 +282,7 @@ def test_write_connector_config(tmp):
     Path(target).write_text("{}")
     os.chmod(target, 0o644)
     os.umask(0o022)
-    path = wc.write_config(d, wc.proxy_entry({"SF_CSEC": SECRET}))
+    path = wc.write_config(d, wc.proxy_entry("https://a.example.com", {"SF_CSEC": SECRET}))
     check(".mcp.json is 0600 (replaced a 0644 file)", mode(path) == 0o600, oct(mode(path)))
     check(".mcp.json content correct", json.load(open(path))["mcpServers"]["revenue-cloud"]["env"]["SF_CSEC"] == SECRET)
     check(".mcp.json no temp leftovers", [f for f in os.listdir(d) if f != ".mcp.json"] == [])
@@ -307,7 +319,7 @@ def test_write_connector_config(tmp):
         check(f"RLM_MCP_CUSTOM_SERVER={off} drops the custom server", mo.servers_for(A) == mo.HOSTED_SERVER)
     mo = load("mcp_org", {"RLM_MCP_CUSTOM_SERVER": "0", "SF_MCP_SERVERS": "a/b,c/d"})
     check("explicit SF_MCP_SERVERS wins over RLM_MCP_CUSTOM_SERVER", mo.servers_for(A) == "a/b,c/d")
-    mo = load("mcp_org", {"SF_MCP_SERVERS": "a/b", "SF_INSTANCE": A})
+    mo = load("mcp_org", {"SF_MCP_SERVERS": "a/b", "RLM_MCP_SETTINGS_FOR": A})
     check("SF_MCP_SERVERS for org A does not follow the shell to org B",
           mo.servers_for(A) == "a/b" and mo.servers_for(B) == mo.DEFAULT_SERVERS)
     mo = load("mcp_org", {"SF_MCP_SERVERS": ""})
@@ -335,10 +347,42 @@ def test_write_connector_config(tmp):
     check("proxy env carries the user the token cache is keyed on",
           wc.build_env(resolved)["SF_USER_ID"] == "005U")
     os.environ["SF_MCP_BASE"] = "https://other-org.invalid"
-    os.environ["SF_INSTANCE"] = resolved["instance"]
+    os.environ["RLM_MCP_SETTINGS_FOR"] = resolved["instance"]
     px = load("mcp_multiplex_proxy", dict(os.environ, **wc.build_env(resolved)))
     check("an SF_MCP_BASE inherited from the shell does not override the written bases",
           px._BASES == [b.rstrip("/") for b in resolved["bases"].split(",")], px._BASES)
+    inherited = {"SF_CSEC": SECRET, "SF_AUTH_MODE": "client_credentials", "RLM_MCP_SETTINGS_FOR": "https://other-org.invalid"}
+    ra = load("mcp_auth", {**inherited, **wc.proxy_entry(resolved["instance"], wc.build_env(resolved))["env"]})
+    capture(ra.use_instance, resolved["instance"])
+    check("a client started from another org's shell hands the proxy neither its secret nor its mode",
+          ra._cid_csec() == ("KEY", None) and not ra.CLIENT_CREDENTIALS and ra.INSTANCE == resolved["instance"], str(ra._cid_csec()))
+    cc = wc.proxy_entry(resolved["instance"], wc.build_env(dict(resolved, client_credentials=True, consumer_secret=SECRET)))
+    for entry in (cc, cc):
+        path = wc.write_config(d, entry)
+    kept = Path(path).read_text()
+    b = dict(resolved, instance="https://b.my.salesforce.com", client_credentials=True, consumer_secret="SECRET-OF-B")
+    for what, other in (("a browser sign-in", wc.proxy_entry(resolved["instance"], wc.build_env(resolved))),
+                        ("a direct connection", wc.direct_entry(one)), ("another org's secret", wc.proxy_entry(b["instance"], wc.build_env(b)))):
+        try:
+            said = str(wc.write_config(d, other))
+        except SystemExit as stop:
+            said = str(stop)
+        check(f"a file that holds a secret is not written over with {what}; the message prints no secret",
+              "left unchanged" in said and SECRET not in said and "SECRET-OF-B" not in said
+              and SECRET in kept and Path(path).read_text() == kept, said)
+    empty = os.path.join(tmp, "first")
+    os.mkdir(empty)
+    wc.resolve, out = (lambda alias: resolved), io.StringIO()
+    with contextlib.redirect_stdout(out), contextlib.redirect_stderr(io.StringIO()):
+        try:
+            wc.main(["x", "al", empty, d])
+        except SystemExit:
+            pass
+    check("a run that stops at the second folder has said that it wrote the first", "wrote " in out.getvalue()
+          and os.path.exists(os.path.join(empty, ".mcp.json")) and Path(path).read_text() == kept, out.getvalue())
+    os.remove(path)
+    check("the proxy gets the org as an argument",
+          wc.proxy_entry(resolved["instance"], wc.build_env(resolved))["args"] == [wc.PROXY, "--instance", resolved["instance"]])
     wc.resolve = lambda alias: resolved
     ran = []
     real_run = wc.subprocess.run
@@ -349,11 +393,21 @@ def test_write_connector_config(tmp):
         wc.subprocess.run = real_run
     check("direct main: writes, skips --prime, never runs the proxy",
           rv == 0 and ran == [] and "--prime skipped" in out and "NOTE" in out, f"{rv} {out!r}")
+    both = dict(resolved, servers="industries/revenue-cloud,custom/RLMSalesTransactions")
+    wc.resolve = lambda alias: both
+    wc.subprocess.run = lambda *a, **k: ran.append(a[0]) or type("Done", (), {"returncode": 1})
+    try:
+        rv, out, _ = capture(wc.main, ["x", "al", d, "--prime"])
+    finally:
+        wc.subprocess.run = real_run
+    check("--prime names the org to the proxy, and the advice after a failure names it too",
+          rv == 1 and ran == [[sys.executable, wc.PROXY, "--prime", "--instance", both["instance"]]]
+          and out.count(f"mcp_org.py env al)\", then python3 scripts/mcp/mcp_auth.py login --instance {both['instance']}") == 2, f"{rv} {ran} {out!r}")
 
 
 def test_mcp_auth(tmp):
-    env = {"SF_INSTANCE": "https://a.example.com", "SF_CID": "KEY", "RLM_MCP_AUTH_DIR": tmp}
-    ra = load("mcp_auth", env)
+    env = {"SF_CID": "KEY", "RLM_MCP_AUTH_DIR": tmp}
+    ra = load("mcp_auth", env, "https://a.example.com")
     ra._is_macos = lambda: False            # exercise the file backend on every platform
     os.umask(0o022)
     fp = ra._file_path()
@@ -479,18 +533,57 @@ def test_mcp_auth(tmp):
     # `login` succeeds only if a refresh token was actually cached.
     ra._browser_login = lambda *a: {"access_token": "AT",
                                     "id": "https://login.example.com/id/00DX/005BBBBBBBBBBBBBBB"}
-    rv, out, err = capture(ra.main, ["login"])
+    A = "https://a.example.com"
+    asked, real_token = [], ra.get_access_token
+    os.environ["SF_INSTANCE"], ra.INSTANCE = "https://b.example.com", ""  # left in the shell: it stands in for nothing
+    rv, _, err = capture(real_token, False)
+    check("get_access_token without a named org: exit 2, says so", rv == 2 and "--instance" in err, f"{rv} {err}")
+    ra.get_access_token = lambda **k: asked.append(k) or "AT"
+    for what, args, says in (
+            ("no address", [], "name the org with --instance"),
+            ("a blank address", ["--instance", " "], "takes the org's address"),
+            ("an alias in place of the address", ["--instance", "beta"], "takes the org's address"),
+            ("an address with a user in it", ["--instance", "https://a.example.com@b.example.com"], "takes the org's address"),
+            ("an address that is not https", ["--instance", "http://a.example.com"], "takes the org's address"),
+            ("two addresses", ["--instance", A, f"--instance={A}"], "given twice"),
+            ("a shortened option", ["--inst", A], "unrecognized arguments")):
+        for command in ("login", "token", "status", "logout"):
+            rv, out, err = capture(ra.main, [command, *args])
+            check(f"mcp_auth.py {command} with {what}: exit 2 and one line that says so, no token asked for",
+                  rv == 2 and says in err.splitlines()[-1] and not asked and not out, f"{rv} {err} {asked}")
+    rv, out, err = capture(ra.main, ["token", "--instance", A + "/"])
+    check("mcp_auth.py token: prints the org on standard error, the token alone on standard output, and uses the address given",
+          rv == 0 and out == "AT\n" and err == f"org: {A}\n" and len(asked) == 1 and ra._inst() == A, f"{rv} {out} {err}")
+    asked.clear()
+    os.environ.update(RLM_MCP_SETTINGS_FOR="https://b.example.com", SF_CSEC=SECRET)
+    for command in ("login", "token", "status", "logout"):
+        rv, out, err = capture(ra.main, [command, "--instance", A])
+        check(f"mcp_auth.py {command} with another org's settings: exit 2, names both orgs and the command to run, sends nothing",
+              rv == 2 and not out and not asked and SECRET not in err and all(w in err for w in (A, "https://b.example.com", "mcp_org.py env")),
+              f"{rv} {out} {err}")
+    os.environ["RLM_MCP_SETTINGS_FOR"] = "https://A.example.com/"
+    rv, _, err = capture(ra.main, ["token", "--instance", A])
+    check("mcp_auth.py with that org's own settings, written another way: runs",
+          rv == 0 and len(asked) == 1 and ra.INSTANCE == A, err)
+    rv, _, err = capture(ra.main, ["token", "--instance", "https://A.Example.com/"])
+    capture(ra.use_instance, "https://A.Example.com/")   # as a library call
+    check("an address with capitals and a slash is the same org, under one spelling", rv == 0 and ra.INSTANCE == A, err)
+    for name in ("SF_INSTANCE", "RLM_MCP_SETTINGS_FOR", "SF_CSEC"):
+        os.environ.pop(name)
+    ra.get_access_token = real_token
+
+    rv, out, err = capture(ra.main, ["login", "--instance", A])
     check("login with no refresh token in the response fails instead of claiming one was cached",
           rv == 1 and "LOGIN OK" not in out and "no refresh token" in err, f"{rv} {out!r} {err!r}")
     ra._store_get = lambda a: {"refresh_token": "RT", "access_token": "AT",
                                "access_expiry": __import__("time").time() + 3600}
-    rv, out, _ = capture(ra.main, ["login"])
+    rv, out, _ = capture(ra.main, ["login", "--instance", A])
     check("login with a cached refresh token reports LOGIN OK", rv == 0 and "LOGIN OK" in out, f"{rv} {out!r}")
     os.environ.pop("SF_USER_ID")
 
 
 def test_proxy():
-    px = load("mcp_multiplex_proxy", {"SF_INSTANCE": "https://a.example.com", "SF_CID": "KEY"})
+    px = load("mcp_multiplex_proxy", {"SF_CID": "KEY"}, "https://a.example.com")
     px._route = {"tool_a": "srv/a"}
     px._merged_toollist = lambda: None
     px._pick_base = lambda: "https://gw.invalid"
@@ -621,8 +714,8 @@ def test_proxy():
 
 
 def test_proxy_toollist_cache(tmp):
-    px = load("mcp_multiplex_proxy", {"SF_INSTANCE": "https://a.example.com", "SF_CID": "KEY",
-                                      "RLM_MCP_AUTH_DIR": tmp})
+    px = load("mcp_multiplex_proxy", {"SF_CID": "KEY",
+                                      "RLM_MCP_AUTH_DIR": tmp}, "https://a.example.com")
     px.SERVERS[:] = ["srv/a"]
     old, new = {"tools": [{"name": "old_tool"}]}, {"tools": [{"name": "new_tool"}]}
     p = px._cache_path("srv/a")
@@ -644,8 +737,8 @@ def test_proxy_toollist_cache(tmp):
     check("a failed refresh is not retried in the same process", names() == ["old_tool"] and fetched == [])
 
     # The real fetch: a tools/list result is cached (refreshing its age); an empty one is not.
-    px2 = load("mcp_multiplex_proxy", {"SF_INSTANCE": "https://a.example.com", "SF_CID": "KEY",
-                                       "RLM_MCP_AUTH_DIR": tmp})
+    px2 = load("mcp_multiplex_proxy", {"SF_CID": "KEY",
+                                       "RLM_MCP_AUTH_DIR": tmp}, "https://a.example.com")
     px2._open_upstream = lambda s: px2._opened.add(s)
     px2._pick_base = lambda: "https://gw.invalid"
     for body, want in ((new, new), ({"tools": []}, old)):
@@ -658,7 +751,7 @@ def test_proxy_toollist_cache(tmp):
 
 
 def test_proxy_host_probe():
-    px = load("mcp_multiplex_proxy", {"SF_INSTANCE": "https://a.example.com", "SF_CID": "KEY"})
+    px = load("mcp_multiplex_proxy", {"SF_CID": "KEY"}, "https://a.example.com")
     px._BASES[:] = ["https://gw.invalid/d/a", "https://gw.invalid/sandbox"]
     px._base, px._probe_failed = None, None
     # Per base, for every upstream: before the re-mint, then after it.
@@ -739,7 +832,7 @@ def test_proxy_host_probe():
           calls == [f"{b}/{px.SERVERS[0]}" for b in px._BASES], str(calls))
 
     # A dead token (mcp_auth exits) surfaces as RuntimeError, so serve threads still answer.
-    px2 = load("mcp_multiplex_proxy", {"SF_INSTANCE": "https://a.example.com", "SF_CID": "KEY"})
+    px2 = load("mcp_multiplex_proxy", {"SF_CID": "KEY"}, "https://a.example.com")
     def dead(**k):
         raise SystemExit(3)
     real_get = px2.mcp_auth.get_access_token

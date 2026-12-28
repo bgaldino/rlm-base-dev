@@ -13,10 +13,11 @@ Every file, those under the top-level `scripts/` too:
   org-named      takes the org from the person on every run. No option or argument for an org (`--target-org`,
                  `--source-org`, `--org`, or a `dest` of that kind) has a `default`, a `const` or a `nargs` that
                  lets it stand without a value; `None`, `[]` and `argparse.SUPPRESS` are allowed as a default.
-                 No `set_defaults` gives an org, no environment variable whose name ends in ORG or ORG_ALIAS, or
-                 that of the sf CLI, is read, and no `or "..."` stands behind an org. A command written as a list
+                 No `set_defaults` gives an org, no environment variable named ORG or ORG_ALIAS, or ending in _ORG
+                 or _ORG_ALIAS, or that of the sf CLI, is read, and no `or "..."` stands behind an org. A command written as a list
                  that starts with "sf" and acts on an org names it, with `--target-org`, `-o` or, for a dev hub
-                 or SFDMU, their own options, and the org is no fixed alias. The commands are those of ORG_TOPICS. A list that the same function adds words to is not read
+                 or SFDMU, their own options. The word after `--target-org` or `-o` is no fixed alias. The commands are
+                 those of ORG_TOPICS. A list that the same function adds words to is not read
 
 Every file in a skill:
   org-option     has no argument's name or dest that begins with org, whatever its dashes or case, or with
@@ -356,7 +357,7 @@ def main(argv, root=REPO):
         print(problem)
     print(f"check_script_contract: {count} file(s), {len(problems)} finding(s)")
     print(f"Read: the scripts/ folders of {skills} skill(s). Not checked: tools under the top-level scripts/, "
-          f"including those that belong to a skill, except that their {others} file(s) take the org from the person (org-named).")
+          f"including those that belong to a skill, except for one rule, org-named: it was checked in their {others} file(s).")
     return 1 if problems else 0
 
 

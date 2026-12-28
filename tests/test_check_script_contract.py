@@ -24,6 +24,7 @@ import itertools
 import json
 import os
 import re
+import runpy
 import shutil
 import subprocess
 import sys
@@ -393,9 +394,9 @@ def stand_in(answer):
         env = {"PATH": str(fake.parent), "HOME": tmp, "PYTHONDONTWRITEBYTECODE": "1", "SF_TARGET_ORG": "stale",
                "RLM_MCP_ORG": "stale", "RLM_MCP_PROFILES": f"{tmp}/profiles.json"}
 
-        def start(script, *args, shell=sys.executable, **more):
+        def start(script, *args, shell=sys.executable, stdin="", **more):
             noted.unlink(missing_ok=True)
-            return subprocess.run([shell, str(REPO / "scripts" / script), *args], capture_output=True, text=True, env={**env, **more}, cwd=tmp)
+            return subprocess.run([shell, str(REPO / "scripts" / script), *args], input=stdin, capture_output=True, text=True, env={**env, **more}, cwd=tmp)
         yield Path(tmp), start, lambda: noted.read_text(encoding="utf-8").splitlines() if noted.exists() else []
 
 
@@ -428,7 +429,7 @@ def test_the_fixed_scripts_name_their_org():
     listed = {"result": {"scratchOrgs": [{"alias": "toy__named", "username": "scratch@toy.test"}],
                          "nonScratchOrgs": [{"alias": "named", "username": "named@toy.test"}]}}
     with stand_in(f"""case "$2" in list) echo '{json.dumps(listed)}';; *) echo URL;; esac""") as (tmp, start, calls):
-        (tmp / "bin" / "jq").symlink_to(shutil.which("jq"))
+        (tmp / "bin" / "jq").symlink_to(shutil.which("jq") or "jq-is-not-installed")  # the checks below then fail
         for given, user in (("named", "named@toy.test"), ("toy__named", "scratch@toy.test")):
             start("../docker/rlm-cli", "open", given, shell="/bin/bash", RLM_REPO=str(REPO))
             check(f"rlm open {given}: opens the org of that name, not one whose alias only ends in it",
@@ -448,6 +449,21 @@ case "$2" in list) echo '{json.dumps(listed)}';; esac
 def test_the_mcp_org_is_an_argument():
     for command in ("show", "env", "json", "refresh"):
         org_is_named("mcp/mcp_org.py", None, "org: named", [command])
+    org_is_named("mcp/write_connector_config.py", None, "org: named")
+    # The variables that say which org a shell's settings are for never pick the org.
+    with stand_in("exit 1") as (_, start, calls):
+        for script, args in (("mcp_org.py", ["env"]), ("mcp_org.py", ["show"]), ("write_connector_config.py", []),
+                             ("mcp_auth.py", ["status"]), ("mcp_multiplex_proxy.py", []), ("mcp_multiplex_proxy.py", ["--prime"])):
+            address = "https://marked.my.salesforce.com"
+            done = start(f"mcp/{script}", *args, RLM_MCP_SETTINGS_FOR=address, SF_INSTANCE=address, SF_CID="toykey", SF_USER_ID="0051")
+            check(f"{script} {args} with only a marked shell to go by: exit 2, asks for the org, no call to sf",
+                  done.returncode == 2 and re.search("name the org|no org named|--instance", done.stderr) and address not in done.stderr
+                  and not done.stdout and not calls(), f"{done.returncode} {done.stdout} {done.stderr} {calls()}")
+    with stand_in("exit 1") as (_, start, calls):
+        for word in ("named", "--help"):
+            done = start("mcp/mcp_org.py", word)
+            check(f"mcp_org.py {word}: exit 2 and the commands, not a request for the org", done.returncode == 2
+                  and "show|env|json|refresh <sf-alias>" in done.stderr and "name the org" not in done.stderr and not calls(), done.stderr)
     org = {"instanceUrl": "https://toy.my.salesforce.com", "id": "00D1", "username": "u@toy.test", "apiVersion": "68.0"}
     answer = f"""case "$*" in *"--target-org named"*) echo '{json.dumps({"status": 0, "result": org})}';; *) exit 1;; esac"""
     with stand_in(answer) as (tmp, start, calls):
@@ -457,16 +473,107 @@ def test_the_mcp_org_is_an_argument():
         done = start("mcp/mcp_org.py", "env", "named")
         lines = done.stdout.splitlines()
         check("mcp_org.py env: standard output holds only lines for the shell, and they are for the named org",
-              f"export SF_INSTANCE='{org['instanceUrl']}'" in lines and all(l.split()[0] in ("export", "unset") for l in lines),
+              f"export RLM_MCP_SETTINGS_FOR='{org['instanceUrl']}'" in lines and all(l.split()[0] in ("export", "unset") for l in lines),
               done.stdout + done.stderr)
         check("mcp_org.py json: standard output is JSON", json.loads(start("mcp/mcp_org.py", "json", "named").stdout)["alias"] == "named")
-        done = start("mcp/write_connector_config.py", " ", str(tmp))
-        check("write_connector_config.py with a blank org: stops with a line, no call to sf", "name the org" in done.stderr and done.returncode and not calls(), f"{done.returncode} {done.stderr}")
+        # What `env` of an earlier version left in the shell, for another org.
+        older = {"SF_INSTANCE": "https://other.my.salesforce.com", "SF_CID": "key-of-other", "SF_MCP_BASES": "https://gateway.toy.test/d/other",
+                 "SF_MCP_BASE": "https://gateway.toy.test/d/other", "SF_CSEC": "SECRET-OF-OTHER", "SF_AUTH_MODE": "client_credentials"}
+        done = start("mcp/mcp_org.py", "env", "named", **older)
+        check("mcp_org.py env in a shell set up for another org by an earlier version: drops that org's gateway address",
+              "unset SF_MCP_BASE" in done.stdout and "gateway.toy.test" not in done.stdout and not done.returncode, done.stdout + done.stderr)
+        start("mcp/write_connector_config.py", "named", str(tmp), **older)
+        kept = (tmp / ".mcp.json").read_text(encoding="utf-8") + (tmp / "profiles.json").read_text(encoding="utf-8")
+        check("write_connector_config.py in such a shell: neither that org's gateway nor its secret is written",
+              org["instanceUrl"] in kept and "gateway.toy.test" not in kept and "SECRET-OF-OTHER" not in kept, kept)
         done = start("mcp/write_connector_config.py", "named", str(tmp))
         entry = json.loads((tmp / ".mcp.json").read_text(encoding="utf-8"))["mcpServers"]["revenue-cloud"]
         check("write_connector_config.py: the org given as an argument reaches sf and the client's configuration",
-              calls() and all("--target-org named" in call for call in calls()) and entry["env"]["SF_INSTANCE"] == org["instanceUrl"]
-              and entry["args"][0].endswith("mcp_multiplex_proxy.py"), done.stdout + done.stderr)
+              calls() and all("--target-org named" in call for call in calls()) and entry["env"]["RLM_MCP_SETTINGS_FOR"] == org["instanceUrl"]
+              and entry["args"][0].endswith("mcp_multiplex_proxy.py") and entry["args"][1:] == ["--instance", org["instanceUrl"]],
+              done.stdout + done.stderr)
+        # The client starts the entry as written. `initialize` is answered without a call to the gateway. The shell
+        # that starts the client has another org's address in SF_INSTANCE, which must stand in for nothing.
+        hello = '{"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}}\n'
+
+        def client(args, **more):
+            return start("mcp/mcp_multiplex_proxy.py", *args, stdin=hello, **{**entry["env"], "SF_INSTANCE": "https://stale.my.salesforce.com", **more})
+        done = client(entry["args"][1:])
+        check("the proxy, started as the written entry says: prints the org, serves", done.returncode == 0
+              and done.stderr.startswith(f"org: {org['instanceUrl']}\n"), f"{done.returncode} {done.stdout} {done.stderr}")
+        for mode, more in (([], {}), (["--prime"], {}), ([], {"SF_AUTH_MODE": "client_credentials", "SF_CSEC": "toysecret"})):
+            done = client(mode, **more)
+            check(f"the proxy without the argument, as an older .mcp.json starts it {mode} {list(more)}: exit 2, a line with the command to run",
+                  done.returncode == 2 and not done.stdout and "write_connector_config.py <sf-alias> <folder>" in done.stderr.splitlines()[-1]
+                  and "--instance <address>" in done.stderr.splitlines()[-1], f"{done.returncode} {done.stderr}")
+        for mode in ([], ["--prime"]):
+            done = client([*mode, *entry["args"][1:]], RLM_MCP_SETTINGS_FOR="https://other.my.salesforce.com")
+            check(f"the proxy with another org's settings {mode}: exit 2, names both", done.returncode == 2 and not done.stdout
+                  and all(a in done.stderr for a in ("https://other.my.salesforce.com", org["instanceUrl"])), done.stderr)
+        check("the proxy's offline self-test needs no org", "SELFTEST" in client(["--selftest"]).stdout)
+
+
+class Noted(dict):
+    """An environment that notes every name asked for."""
+
+    def __init__(self, *args):
+        super().__init__(*args)
+        self.asked = set()
+
+    def get(self, key, default=None):
+        self.asked.add(key)
+        return super().get(key, default)
+
+    def __getitem__(self, key):
+        self.asked.add(key)
+        return super().__getitem__(key)
+
+    def __contains__(self, key):
+        self.asked.add(key)
+        return super().__contains__(key)
+
+
+def test_the_proxy_never_reads_the_address_from_the_environment():
+    """Run in this process, so that every read is seen. Nothing here opens a connection or starts a program."""
+    address, stale = "https://toy.my.salesforce.com", "https://stale.my.salesforce.com"
+    folder = REPO / "scripts" / "mcp"
+
+    def refuse(*args, **kwargs):
+        raise AssertionError("a connection or a program")
+
+    def begin(name, args, tmp):
+        env = Noted({"SF_INSTANCE": stale, "SF_CID": "toykey", "SF_USER_ID": "0051", "SF_AUTH_MODE": "client_credentials",
+                     "SF_CSEC": "toysecret", "SF_MCP_SERVERS": "toy/one", "RLM_MCP_AUTH_DIR": tmp, "HOME": tmp})
+        out, err, code, left = io.StringIO(), io.StringIO(), 0, {}
+        for module in ("mcp_auth", "mcp_org"):
+            sys.modules.pop(module, None)
+        with mock.patch.object(os, "environ", env), mock.patch.object(sys, "argv", [name, *args]), \
+                mock.patch.object(sys, "stdin", io.StringIO("")), mock.patch.object(sys, "path", [str(folder), *sys.path]), \
+                mock.patch("urllib.request.urlopen", refuse), mock.patch("subprocess.run", refuse), \
+                contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            try:
+                left = runpy.run_path(str(folder / name), run_name="__main__")
+            except SystemExit as stop:
+                code = stop.code
+            except AssertionError as tried:
+                code = str(tried)
+        for module in ("mcp_auth", "mcp_org"):
+            sys.modules.pop(module, None)
+        return env.asked, code, left, out.getvalue(), err.getvalue()
+
+    with tempfile.TemporaryDirectory() as tmp:
+        for name, args, code in (("mcp_multiplex_proxy.py", ["--instance", address], 0), ("mcp_multiplex_proxy.py", [], 2),
+                                 ("mcp_multiplex_proxy.py", ["--prime", "--instance", address], "a connection or a program"),
+                                 ("mcp_auth.py", ["status", "--instance", address], "a connection or a program"),
+                                 ("mcp_auth.py", ["login", "--instance", address], 0), ("mcp_auth.py", ["token"], 2)):
+            asked, got, left, _, err = begin(name, args, tmp)
+            check(f"{name} {args}: ends as expected and never asks the environment for SF_INSTANCE",
+                  got == code and "SF_CID" in asked | ({"SF_CID"} if code == 2 or args[0] == "login" else set())
+                  and "SF_INSTANCE" not in asked, f"{got} {sorted(asked)} {err}")
+            check(f"{name} {args}: says which org it uses, and never the stale one",
+                  err.startswith(f"org: {address}\n") == (code != 2) and stale not in err, err)
+            if left.get("_BASES"):
+                check("the proxy's gateway address is the named org's", "/d/toy" in left["_BASES"][0], str(left["_BASES"]))
 
 
 def test_no_rule_can_be_switched_off():
@@ -1114,6 +1221,6 @@ def test_every_script_in_skills_is_run():
 
 
 if __name__ == "__main__":
-    harness = Harness("script contract", expected=548)
+    harness = Harness("script contract", expected=580)
     check = harness.check
     sys.exit(harness.run_groups(globals()))
