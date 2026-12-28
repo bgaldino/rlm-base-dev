@@ -65,7 +65,7 @@ Established live, and every demo number depends on it:
 
 | | |
 |---|---|
-| **Commitment drains first** | The anchor grant is the *last* line of defence, not the first. With a commitment linked and balance remaining, the grant is untouched. |
+| **Commitment drains first** | With a commitment linked and balance remaining, the anchor grant is untouched. A pack is different: the grant that expires first is used first (scenario 6). |
 | **The two buckets use different bases** | The commitment decrements by the **discounted** quantity; the anchor grant decrements by the **raw** quantity. |
 | **A grant is an allowance, not a discount** | Usage a grant absorbs is never discounted at all. |
 | **The discount can survive overage** | Governed by `UsageCommitmentPolicy` — see scenarios 7 and 8. |
@@ -182,24 +182,29 @@ grants together produces no overage. Shipped grant sizes
 (`qb-rating-entitlements/ProductUsageGrant.csv`): `QB-TOKENS-PACK` = **5,000 tokens**,
 `QB-DAT-THPT` = **100 GB**.
 
-**The pack is not always used first.** By default the grant that expires sooner is, so a pack
-goes before the anchor only when it ends earlier [Help: `ind.qocal_understanding_rate_on_packs`].
-Sold for the same term, as here, both grants end on the same day, and the anchor's was used first.
+**The pack is not always used first.** By default, the grant that expires first is used first
+[Help: `ind.um_buckets_and_drawdowns`], so a pack goes before the anchor only when its grant ends
+earlier. Both grants here are monthly and started on the same date, so their buckets ended on the
+same day, and the anchor's was used first.
 
 **Past the grants, the pack can set the rate.** The most recently started active asset's rate
-applies, and the lowest one when the start dates are equal (same Help article). `QB-TOKENS-PACK`
-has its own token rate, 0.33 USD against the anchor's 0.5, so the pack also makes the
-overage cheaper.
+applies, and the lowest one when the start dates are equal
+[Help: `ind.qocal_understanding_rate_on_packs`]. `QB-TOKENS-PACK` has its own token rate, 0.33 USD
+against the anchor's 0.5, so the pack also makes the overage cheaper.
 
-Each row below is its own account, with the anchor and the pack on the same dates
+Each row below is its own account, with the anchor and the pack started on the same date
 [Measured: 2026-12-27, 264, Enterprise scratch, one org]:
 
-| Pack | Recorded | Drawdown | Overage |
+| Anchor + pack | Recorded | Drawdown | Overage |
 |---|---|---|---|
-| `QB-TOKENS-PACK`, USD | Standard profile, 25,500 tokens | Anchor 10,000, then pack 5,000 | 10,500 tokens @ **0.33** = **3,465.00** |
-| `QB-TOKENS-PACK` | 2,000 min only, 10,000 tokens | Anchor 10,000; the pack's 5,000 untouched | **0** |
-| `QB-DAT-THPT`, JPY | 150 GB | Pack 100 GB | 50 GB @ 16 = **800** |
-| `QB-DAT-THPT` | 50 GB | Pack 50 GB, 50 GB left | **0** |
+| `QB-DB-TOKEN` + `QB-TOKENS-PACK`, USD | Standard profile, 25,500 tokens | Anchor 10,000, then pack 5,000 | 10,500 tokens @ **0.33** = **3,465.00** |
+| `QB-DB-TOKEN` + `QB-TOKENS-PACK`, CAD | 2,000 min only, 10,000 tokens | Anchor 10,000; the pack's 5,000 untouched | **0** |
+| `QB-DB` + `QB-DAT-THPT`, JPY | 150 GB transfer | Pack 100 GB | 50 GB @ 16 = **800** |
+| `QB-DB` + `QB-DAT-THPT`, EUR | 50 GB transfer | Pack 50 GB, 50 GB left | **0** |
+
+`QB-DB` grants no throughput of its own, so only the pack's grant counts there. The last three rows
+are not the standard profile: before running `scripts/apex/consumeUsageProfile.apex`, change the
+quantities in its `profile` map, for example to `UR-DATAXFR` = 150 alone for the third row.
 
 To show what the pack changes, compare the first row with scenario 2: without the pack, the same
 usage on the same anchor rates 7,750.00 in overage. The pack's own price is not in either figure.
@@ -375,11 +380,11 @@ than `Self`* has a scenario — scenario 6 (Pack top-up) **is** this, built and 
 |---|---|
 | **Rollover and renewal policies** | Not merely present — **wired to all 12 `ProductUsageGrant` rows**, in the data and in the org (`QB-DB-ROLLOVER`: rollover allowed, no max count; `QB-DB-REFRESH`: renewal every 1 month). They were attached during **every one of these scenarios**. Nothing asserts them, so whether rollover or renewal actually *fired* is unknown |
 
-### Exercised end-to-end — no scenario written
+### Exercised to a draft invoice — no scenario written
 
 | Permutation | State |
 |---|---|
-| **Invoicing rated usage** | After orchestration, the account's **Generate Invoices** (Status = **Draft**) put the rated amount on the invoice: 7,750.00 USD before tax for scenario 2 and 17,425.00 for scenario 7, each on its Quantum Tokens line [Measured: 2026-12-27, 264, Enterprise scratch, one org; no invoice posted]. `InvoiceLine.LineAmount` includes tax and `Invoice.TotalAmount` does not, so compare like with like. On an org where the line comes out at zero, see [a zero overage amount](../../skills/usage-consumption/references/orchestration-and-reset.md#a-zero-overage-amount) |
+| **Invoicing rated usage** | After orchestration, the account's **Generate Invoices** (Status = **Draft**) put the rated amount on the invoice: 7,750.00 USD before tax for scenario 2 and 17,425.00 for scenario 7, each on its Quantum Tokens line. With the 10% estimated tax, `InvoiceLine.LineAmount` read 8,525.00 and 19,167.50, while `Invoice.TotalAmount` leaves tax out, so compare like with like [Measured: 2026-12-27, 264, Enterprise scratch, one org; no invoice posted]. On an org where the line comes out at zero, see [a zero overage amount](../../skills/usage-consumption/references/orchestration-and-reset.md#a-zero-overage-amount) |
 
 ### Not built — needs new data or lifecycle work
 
