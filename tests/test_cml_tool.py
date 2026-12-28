@@ -555,6 +555,16 @@ def test_a_file_that_cannot_be_used_exits_2_before_any_call():
                 assert (rc, out, sent) == (2, "", []) and str(path) in err, (name, path, rc, err, sent)
 
 
+def test_an_out_file_in_no_folder_stops_scaffold_before_any_call():
+    import tempfile
+    with tempfile.TemporaryDirectory() as td:
+        argv = _commands(td)[3]
+        for path in (Path(td) / "none" / "ids.json", Path(td)):
+            for options in (argv, argv[:-1]):  # with --confirm, and the preview
+                rc, out, err, sent = _run([*options, "--out", str(path)], None)
+                assert (rc, out, sent) == (2, "", []) and f"cannot write {path}" in err, (options, rc, err, sent)
+
+
 def test_one_org_is_named():
     for argv, text in ((["size"], "required: --target-org"), (["size", "--target-org", " "], "--target-org is blank"),
                        (["size", "--target-org", "some-org", "--target", "other"], "--target-org is given more than once")):

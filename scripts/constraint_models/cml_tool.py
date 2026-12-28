@@ -396,6 +396,8 @@ def cmd_scaffold(t, args):
     except ValueError as exc:
         raise InputFileError(f"{args.spec} is not JSON: {exc}") from exc
     validate_spec(spec)
+    if args.out and (not Path(args.out).parent.is_dir() or Path(args.out).is_dir()):
+        raise InputFileError(f"cannot write {args.out}: it needs a file name in a folder that exists")
     if not args.confirm:
         comps = [c for p in spec["products"] for c in p.get("components", [])]
         groups = sum(1 for p in spec["products"] if p.get("components"))

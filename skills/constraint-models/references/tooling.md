@@ -12,6 +12,7 @@ through the sf CLI with `scripts/sf_rest.py`, and holds no org ids.
 
 Mutating commands print a preview unless `--confirm` is given. `scaffold` prints the ids it
 created, including `groups`, `components` and `ports` for spec `components`; without `--out`, a failure part-way prints none.
+The folder of the `--out` file has to exist: the tool checks that before it creates anything.
 
 ```bash
 python scripts/constraint_models/cml_tool.py size --target-org <sf_alias_or_username>
