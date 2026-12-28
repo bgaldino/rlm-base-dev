@@ -2,13 +2,12 @@
 
 Every consumption permutation QuantumBit can demonstrate, what to sell, what to
 record, and the exact number that must come out. **Scenarios 1–8 were verified
-live** on a 262 scratch org — the arithmetic is what the platform actually
-produced, not what the design intends. **Scenario 9 is not supported**: the
+live**: the arithmetic is what the platform actually produced, not what the design
+intends [Measured: 2026-12-27, 264, Enterprise scratch, one org; first run on 262].
+All eight ran together, with usage booked into the month before and one `orchestrate`
+command, which exited `0` after about 15 minutes. **Scenario 9 is not supported**: the
 platform doesn't process quantity or spend commitments, so there is no arithmetic
 to demo. **Scenario 10 was verified live** on 2026-12-24, on a fresh 264 Enterprise scratch org.
-
-⚠ Scenario 6's drawdown figure predates the current pack grant sizes and is flagged
-inline for re-verification. Everything else reflects the shipped data.
 
 > **Working with a coding agent?** Use the [usage-consumption](../../skills/usage-consumption/SKILL.md) skill. Each skill's "Needs" line says what its
 > steps ask of your setup, and [setup-tiers](../../skills/setup-tiers/SKILL.md) checks what
@@ -108,7 +107,7 @@ blow through the commitment.
 
 ## The ten scenarios
 
-1–8 and 10 verified live (see the caveat on 6); 9 is not supported by the platform. Currencies differ per
+1–8 and 10 verified live; 9 is not supported by the platform. Currencies differ per
 scenario deliberately — it costs nothing and proves multicurrency at the same time.
 
 ### 1 — Direct-currency tiered rating (the baseline)
@@ -132,6 +131,12 @@ is billed.
 Usage converts to tokens, then tokens convert to currency. Two `UsageRatableSummary`
 rows per resource — the `-TKN` row (usage→tokens) and the `QB-TOKEN` row
 (tokens→currency).
+
+| | |
+|---|---|
+| Consumed | 25,000 + 500 = 25,500 tokens |
+| Drawdown | The anchor's 10,000-token grant, all of it |
+| Overage | **15,500 tokens** @ 0.5 = **7,750.00 USD** |
 
 The token rate is currency-aware and exact: **USD 0.5/token, GBP 0.3739
 (= 0.5 × 0.7478), AUD 0.7151 (= 0.5 × 1.4302)**.
@@ -172,17 +177,32 @@ a single bucket draw (24,230 total).
 `BindingInstanceTargetId` set to the anchor asset.
 
 A pack **cannot be sold standalone** — activation fails with "the usage product is
-missing a binding instance". The pack's grant is consumed **before** the anchor's,
-so recorded usage up to the grant size produces no overage at all.
+missing a binding instance". It adds its grant to the anchor's, so usage up to the two
+grants together produces no overage. Shipped grant sizes
+(`qb-rating-entitlements/ProductUsageGrant.csv`): `QB-TOKENS-PACK` = **5,000 tokens**,
+`QB-DAT-THPT` = **100 GB**.
 
-Shipped grant sizes (`qb-rating-entitlements/ProductUsageGrant.csv`): `QB-TOKENS-PACK` = **5,000
-tokens**, `QB-DAT-THPT` = **100 GB**.
+**The pack is not always used first.** By default the grant that expires sooner is, so a pack
+goes before the anchor only when it ends earlier [Help: `ind.qocal_understanding_rate_on_packs`].
+Sold for the same term, as here, both grants end on the same day, and the anchor's was used first.
 
-> ⚠ **Re-verify this scenario's numbers before demoing.** The drawdown figure
-> recorded here (`45 GB` overage from 50 GB recorded) was observed when the
-> throughput grant was **5 GB**; the shipped grant is now **100 GB**, which would
-> absorb a 50 GB recording entirely and yield **zero** overage. To demo partial
-> drawdown, record more than the grant — or reduce the grant.
+**Past the grants, the pack can set the rate.** The most recently started active asset's rate
+applies, and the lowest one when the start dates are equal (same Help article). `QB-TOKENS-PACK`
+has its own token rate, 0.33 USD against the anchor's 0.5, so the pack also makes the
+overage cheaper.
+
+Each row below is its own account, with the anchor and the pack on the same dates
+[Measured: 2026-12-27, 264, Enterprise scratch, one org]:
+
+| Pack | Recorded | Drawdown | Overage |
+|---|---|---|---|
+| `QB-TOKENS-PACK`, USD | Standard profile, 25,500 tokens | Anchor 10,000, then pack 5,000 | 10,500 tokens @ **0.33** = **3,465.00** |
+| `QB-TOKENS-PACK` | 2,000 min only, 10,000 tokens | Anchor 10,000; the pack's 5,000 untouched | **0** |
+| `QB-DAT-THPT`, JPY | 150 GB | Pack 100 GB | 50 GB @ 16 = **800** |
+| `QB-DAT-THPT` | 50 GB | Pack 50 GB, 50 GB left | **0** |
+
+To show what the pack changes, compare the first row with scenario 2: without the pack, the same
+usage on the same anchor rates 7,750.00 in overage. The pack's own price is not in either figure.
 
 ### 7 — Commitment exhaustion → overage, discount SURVIVES
 
@@ -355,11 +375,11 @@ than `Self`* has a scenario — scenario 6 (Pack top-up) **is** this, built and 
 |---|---|
 | **Rollover and renewal policies** | Not merely present — **wired to all 12 `ProductUsageGrant` rows**, in the data and in the org (`QB-DB-ROLLOVER`: rollover allowed, no max count; `QB-DB-REFRESH`: renewal every 1 month). They were attached during **every one of these scenarios**. Nothing asserts them, so whether rollover or renewal actually *fired* is unknown |
 
-### Exercised end-to-end, with a known-wrong result
+### Exercised end-to-end — no scenario written
 
 | Permutation | State |
 |---|---|
-| **Invoicing rated usage** | Runs to a posted invoice: `UsageBillingPeriodItem` → invoice line carrying the correct quantities and a **zero amount**, because the usage-definition products carry no `PricebookEntry` and no `RateCardEntry`. Demoable — but do not demo the amount. Tracked as a defect, not a coverage gap |
+| **Invoicing rated usage** | After orchestration, the account's **Generate Invoices** (Status = **Draft**) put the rated amount on the invoice: 7,750.00 USD before tax for scenario 2 and 17,425.00 for scenario 7, each on its Quantum Tokens line [Measured: 2026-12-27, 264, Enterprise scratch, one org; no invoice posted]. `InvoiceLine.LineAmount` includes tax and `Invoice.TotalAmount` does not, so compare like with like. On an org where the line comes out at zero, see [a zero overage amount](../../skills/usage-consumption/references/orchestration-and-reset.md#a-zero-overage-amount) |
 
 ### Not built — needs new data or lifecycle work
 
