@@ -1269,11 +1269,13 @@ CHECKS = [
         # more). Its tests are methods of `class Test…` bodies, so it is invoked through pytest;
         # its `__main__` hands the file to pytest.main, so `python tests/<name>.py` runs it too
         # (before that, a direct run exited 0 having run nothing).
-        cmd=["python", "-m", "pytest", "-q", "tests/test_docgen_helpers.py"],
+        # test_docgen_template_tokens.py compares the shipped templates with their data mappers.
+        cmd=["python", "-m", "pytest", "-q", "tests/test_docgen_helpers.py", "tests/test_docgen_template_tokens.py"],
         # pyproject.toml carries [tool.pytest.ini_options], so it shapes what this command
         # collects — a change there that breaks collection has to select the pytest checks.
         # scripts/sf_errors.py: every docgen script imports it for its sf failure text.
-        triggers=["scripts/docgen/", "tests/test_docgen_helpers.py", "pyproject.toml",
+        triggers=["scripts/docgen/", "tests/test_docgen_helpers.py", "tests/test_docgen_template_tokens.py",
+                  "unpackaged/post_docgen/", "unpackaged/post_manufacturing_docgen/", "pyproject.toml",
                   "tests/_harness.py", "tests/conftest.py", "scripts/sf_errors.py"],
         deps=["pytest"], gating=True,
     ),
