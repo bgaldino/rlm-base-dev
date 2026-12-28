@@ -24,6 +24,7 @@ import itertools
 import json
 import os
 import re
+import runpy
 import shutil
 import subprocess
 import sys
@@ -107,7 +108,7 @@ def run(root, *args):
     out = io.StringIO()
     with contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
         code = lint.main(list(args), root=root)
-    return code, {tuple(l.split(": ")[:2]) for l in out.getvalue().splitlines() if l.startswith("skills/")}, out.getvalue()
+    return code, {tuple(l.split(": ")[:2]) for l in out.getvalue().splitlines() if l.startswith(("skills/", "scripts/"))}, out.getvalue()
 
 
 def changed(old, new, text=SCRIPT):
@@ -291,6 +292,290 @@ def test_what_is_found():
             (TOOL, "org-access"), (TOOL, "preview"), (TOOL, "destructive")} and "may delete" in out, out)
 
 
+OPTION = 'import argparse, os\np = argparse.ArgumentParser()\np.add_argument("--target-org"{})\n'
+UNNAMED = {
+    "a fixed alias as the default": OPTION.format(', default="my-org"'),
+    "a fixed alias as the default of another org option": 'p.add_argument("--source-org", default="x")\n',
+    "a default from the environment": OPTION.format(', default=os.environ.get("MY_ALIAS")'),
+    "a default from the environment, behind a fixed one": OPTION.format(', default=os.getenv("MY_ALIAS", "my-org")'),
+    "a default from a constant": 'ORG = "my-org"\n' + OPTION.format(", default=ORG"),
+    "a const": OPTION.format(', const="my-org"'),
+    "an option that may stand without a value": OPTION.format(', nargs="?"'),
+    "an argument that may be left out": OPTION.format(', nargs="?"').replace("--target-org", "org"),
+    "set_defaults": OPTION.format("") + 'p.set_defaults(target_org="my-org")\n',
+    "a default under another dest": 'p.add_argument("--target", dest="target_org", default="my-org")\n',
+    "an argument that has only a dest": 'p.add_argument(dest="org", nargs="?")\n',
+    "a const behind a default of None": OPTION.format(', nargs="?", default=None, const="my-org"'),
+    "a fixed alias of an org-alias option": 'p.add_argument("--source-org-alias", default="x")\n',
+    "an org that may be several or none": 'p.add_argument("orgs", nargs="*")\n',
+    "a constant behind an or": 'ORG = "my-org"\norg = args.org or ORG\n',
+    "a fixed alias behind an or": OPTION.format("") + 'org = p.parse_args().target_org or "my-org"\n',
+    "a variable of the environment, through a constant": 'import os\nNAME = "TOY_ORG"\norg = None or os.environ.get(NAME)\n',
+    "a variable of the environment, by index": 'import os\norg = os.environ["SF_TARGET_ORG"]\n',
+    "a variable of the environment, by getenv": 'import os\norg = os.getenv("TOY_ORG_ALIAS")\n',
+    "the sf CLI's own variable": 'import os\norg = os.environ["SFDX_DEFAULTUSERNAME"]\n',
+    "the variables of the sf CLI's dev hub": 'import os\nhub = os.environ["SF_TARGET_DEV_HUB"]\n',
+    "its older name": 'import os\nhub = os.environ["SFDX_DEFAULTDEVHUBUSERNAME"]\n',
+    "a variable of the environment, through an annotated constant": 'import os\nNAME: str = "TOY_ORG"\norg = os.environ[NAME]\n',
+    "a variable of the environment, by pop": 'import os\norg = os.environ.pop("TOY_ORG", None)\n',
+    "sf without an org": 'import subprocess\nsubprocess.run(["sf", "data", "query", "--query", "SELECT Id FROM User", "--json"])\n',
+    "sf org list metadata without an org": 'cmd = ["sf", "org", "list", "metadata", "-m", "Flow"]\n',
+    "sf without an org in an attribute, next to a list that grows": 'self.cmd = ["sf", "data", "query"]\nself.rows.append(1)\n',
+    "values are no org": 'cmd = ["sf", "data", "update", "record", "-s", "Account", "-i", i, "-v", "Name=x"]\n',
+    **{f"sf {topic} without an org": f'cmd = ["sf", "{topic}", "run"]\n'
+       for topic in ("agent", "api", "apex", "package", "project", "sfdmu", "sobject")},
+    "sf org display without an org": 'cmd = ("sf", "org", "display", "--json")\n',
+    "sf without an org, next to a function whose list of that name grows":
+        'def a():\n    cmd = ["sf", "data", "query"]\n    go(cmd)\n\n\ndef b():\n    cmd = ["ls"]\n    cmd.append("x")\n',
+    "sf org logout without an org": 'cmd = ["sf", "org", "logout", "--no-prompt"]\n',
+    "sf with a fixed alias": 'cmd = ["sf", "data", "query", "--target-org", "my-org"]\n',
+    "sf with a constant for the org": 'ORG = "my-org"\ncmd = ["sf", "org", "display", "-o", ORG]\n',
+    "sf flow without an org, in an annotated list": 'cmd: list = ["sf", "flow", "run", "test"]\n',
+    "sf logic without an org": 'cmd = ["sf", "logic", "run", "test"]\n',
+    "a fixed alias behind an or, by index": 'org = args["org"] or "my-org"\n',
+    "a fixed alias behind an or, by get": 'org = config.get("org") or "my-org"\n',
+    "a fixed alias behind an or, by getattr": 'org = getattr(args, "target_org") or "my-org"\n',
+    "an annotated constant behind an or": 'ORG: str = "my-org"\norg = args.org or ORG\n',
+}
+NAMED = {
+    "a required option": OPTION.format(", required=True"),
+    "an option without a default, None and SUPPRESS": OPTION.format("") + 'p.add_argument("--source-org", default=None)\np.add_argument("--my-org", default=argparse.SUPPRESS)\n',
+    "several orgs": OPTION.format(', action="append", default=[]'),
+    "a default of an option that is no org": 'p.add_argument("--output", default="org.json")\n',
+    "sf with the org": 'cmd = ["sf", "data", "query", "--target-org", org]\nother = ["sf", "org", "display", "-o", org]\n',
+    "sf with the org in one word": 'cmd = ["sf", "data", "query", f"--target-org={org}"]\n',
+    "set_defaults without an org": OPTION.format("") + 'p.set_defaults(target_org=None)\n',
+    "a switch about an org": 'p.add_argument("--keep-org", action="store_true", default=False)\np.add_argument("--no-org", action="store_false", default=True)\n'
+                             'p.add_argument("--use-org", action=argparse.BooleanOptionalAction, default=False)\n',
+    "a number of orgs": 'p.add_argument("--max-orgs", type=int, default=5)\n',
+    "a number of orgs of another type": 'p.add_argument("--max-orgs", type=positive, default=5)\n',
+    "words for a person behind an or": 'print(org or "(all orgs)", org or "none", org or "unknown", org or "-")\n',
+    "an sf command that is only compared": 'same = cmd[:3] == ["sf", "org", "display"]\n',
+    "the help of an sf command": 'cmd = ["sf", "data", "query", "--help"]\n',
+    "a list outside every function that one of them adds to": 'cmd = ["sf", "org", "display"]\n\n\ndef a():\n    cmd.append(org)\n',
+    "a list that a function in a function adds to": 'def a():\n    cmd = ["sf", "org", "display"]\n\n    def b():\n        cmd.append(org)\n    b()\n',
+    **{f"sf {' '.join(words)} acts on no org": f"cmd = {['sf', *words, '--json']}\n" for words in (
+        ("apex", "generate"), ("org", "login"), ("project", "generate"), ("project", "list", "ignored"))},
+    "a list that grows in other ways": 'a = ["sf", "org", "display"]\na.append(org)\nb = ["sf", "org", "display"]\nb.insert(3, org)\nc = env + ["sf", "org", "display"]\n',
+    "a package command with a dev hub": 'cmd = ["sf", "package", "list", "-v", hub]\n',
+    "sf with the org in another list": 'cmd = ["sf", "data", "query"]\ncmd += ["--target-org", org]\nother = ["sf", "org", "display"] + more\nlast = ["sf", "org", "display"]\nlast.extend(more)\n',
+    "sf with the org under its other names": 'a = ["sf", "sfdmu", "run", "--sourceusername", org]\nb = ["sf", "sfdmu", "run", "-u", org]\nc = ["sf", "org", "create", "scratch", "-v", hub]\n',
+    "sf with a dev hub": 'cmd = ["sf", "org", "create", "scratch", "--target-dev-hub", hub]\n',
+    "sf commands that act on no org": 'a = ["sf", "--version"]\nb = ["sf", "org", "list", "--json"]\nd = ["sf", "org", "list"]\ne = ["sf", "org", "list", "auth"]\nc = ["sf", "project", "convert", "source"]\n',
+    "sf with words that the lint cannot see": 'cmd = ["sf", "data", "query", *more]\n',
+    "another variable of the environment": 'import os\nx = os.environ.get("TOY_MODE")\nos.environ["TOY_ORG"] = "x"\n',
+}
+
+
+def test_the_person_names_the_org():
+    for place in ("scripts/toy_tool.py", "scripts/kit/toy_tool.py", KIT):
+        for label, text in UNNAMED.items():
+            text = text + ("\n\ndef run():\n    pass\n" if place == KIT else "")
+            # In a skill, a module with a parser also has to meet the rules for a script.
+            with toy({place: text}) as root:
+                code, found, out = run(root)
+                check(f"org-named, found in {place}: {label}", code == 1 and (place, "org-named") in found
+                      and out.count(": org-named: ") == 1, out)
+        for label, text in NAMED.items():
+            with toy({place: text}) as root:
+                check(f"org-named, passes in {place}: {label}", (place, "org-named") not in run(root)[1], run(root)[2])
+    with toy({"scripts/toy_tool.py": 'p.add_argument("--org")\n'}) as root:
+        check("the other rules are not for the top-level scripts/", run(root)[0] == 0, run(root)[2])
+
+
+@contextlib.contextmanager
+def stand_in(answer):
+    """(folder, start, calls) with an `sf` that notes its arguments and runs the shell line `answer`. Nothing else is on the PATH."""
+    with tempfile.TemporaryDirectory() as tmp:
+        noted, fake = Path(tmp) / "calls", Path(tmp) / "bin" / "sf"
+        fake.parent.mkdir()
+        fake.write_text(f"#!/bin/sh\necho \"$@\" >> '{noted}'\n{answer}\n", encoding="utf-8")
+        fake.chmod(0o755)
+        env = {"PATH": str(fake.parent), "HOME": tmp, "PYTHONDONTWRITEBYTECODE": "1", "SF_TARGET_ORG": "stale",
+               "RLM_MCP_ORG": "stale", "RLM_MCP_PROFILES": f"{tmp}/profiles.json"}
+
+        def start(script, *args, shell=sys.executable, stdin="", **more):
+            noted.unlink(missing_ok=True)
+            return subprocess.run([shell, str(REPO / "scripts" / script), *args], input=stdin, capture_output=True, text=True, env={**env, **more}, cwd=tmp)
+        yield Path(tmp), start, lambda: noted.read_text(encoding="utf-8").splitlines() if noted.exists() else []
+
+
+def org_is_named(script, option, says, before=()):
+    """Without an org the script stops before any call; with one it says so and calls `sf` with it. The stand-in
+    fails, so the script ends at its first call, and what it printed came before that."""
+    with stand_in("exit 1") as (_, start, calls):
+        name = " ".join([script, *before])
+        for what, args in (("no org", []), ("a blank org", [option, " "] if option else [" "])):
+            done = start(script, *before, *args)
+            check(f"{name} with {what}: exit 2, a line that names it, no call to sf", done.returncode == 2
+                  and (option or "<sf-alias>") in done.stderr.splitlines()[-1] and not calls(), f"{done.returncode} {done.stderr} {calls()}")
+        done = start(script, *before, *([option] if option else []), "named")
+        check(f"{name} with an org: prints it before the first call, which names it", says in (done.stdout + done.stderr).splitlines()
+              and len(calls()) == 1 and "--target-org named" in calls()[0], f"{done.stdout} {done.stderr} {calls()}")
+
+
+def test_the_fixed_scripts_name_their_org():
+    org_is_named("sync_appmenu_from_user.py", "--target-org", "Resolving the running user Id of named...")
+    org_is_named("df_workshop/extract_workshop_quotes.py", "--org", "Extracting 3 quote(s) from org 'named'")
+    with stand_in("exit 1") as (_, start, calls):  # a shell wrapper, which the lint does not read
+        env = {"RLM_REPO": str(REPO)}
+        for what, args in (("no org", []), ("a blank org", [" "])):
+            done = start("../docker/rlm-cli", "open", *args, shell="/bin/bash", **env)
+            check(f"rlm open with {what}: exit 2, a line that asks for it, no call to sf",
+                  done.returncode == 2 and "open ALIAS" in done.stderr and not calls(), f"{done.returncode} {done.stderr} {calls()}")
+        done = start("../docker/rlm-cli", "open", "named", shell="/bin/bash", **env)
+        check("rlm open with an org: prints it, and opens that one", "Login URL for named" in done.stdout
+              and any("org open --target-org named" in c for c in calls()), f"{done.stdout} {done.stderr} {calls()}")
+    listed = {"result": {"scratchOrgs": [{"alias": "toy__named", "username": "scratch@toy.test"}],
+                         "nonScratchOrgs": [{"alias": "named", "username": "named@toy.test"}]}}
+    with stand_in(f"""case "$2" in list) echo '{json.dumps(listed)}';; *) echo URL;; esac""") as (tmp, start, calls):
+        (tmp / "bin" / "jq").symlink_to(shutil.which("jq") or "jq-is-not-installed")  # the checks below then fail
+        for given, user in (("named", "named@toy.test"), ("toy__named", "scratch@toy.test")):
+            start("../docker/rlm-cli", "open", given, shell="/bin/bash", RLM_REPO=str(REPO))
+            check(f"rlm open {given}: opens the org of that name, not one whose alias only ends in it",
+                  calls()[-1] == f"org open --target-org {user} --url-only", str(calls()))
+        listed["result"]["nonScratchOrgs"] = []
+        (tmp / "bin" / "sf").write_text(f"""#!/bin/sh
+echo "$@" >> '{tmp}/calls'
+case "$2" in list) echo '{json.dumps(listed)}';; esac
+""")
+        start("../docker/rlm-cli", "open", "named", shell="/bin/bash", RLM_REPO=str(REPO))
+        check("rlm open: the name CumulusCI uses still finds its org", "--target-org scratch@toy.test" in calls()[-1], str(calls()))
+    with stand_in("""case "$1" in org) echo '{"result": {"username": "u@toy.test"}}';; *) echo Id; echo 0051;; esac""") as (_, start, calls):
+        start("sync_appmenu_from_user.py", "--target-org", "named")
+        check("sync_appmenu_from_user.py names the org in every call", len(calls()) > 2 and all("--target-org named" in c for c in calls()), str(calls()))
+
+
+def test_the_mcp_org_is_an_argument():
+    for command in ("show", "env", "json", "refresh"):
+        org_is_named("mcp/mcp_org.py", None, "org: named", [command])
+    org_is_named("mcp/write_connector_config.py", None, "org: named")
+    # The variables that say which org a shell's settings are for never pick the org.
+    with stand_in("exit 1") as (_, start, calls):
+        for script, args in (("mcp_org.py", ["env"]), ("mcp_org.py", ["show"]), ("write_connector_config.py", []),
+                             ("mcp_auth.py", ["status"]), ("mcp_multiplex_proxy.py", []), ("mcp_multiplex_proxy.py", ["--prime"])):
+            address = "https://marked.my.salesforce.com"
+            done = start(f"mcp/{script}", *args, RLM_MCP_SETTINGS_FOR=address, SF_INSTANCE=address, SF_CID="toykey", SF_USER_ID="0051")
+            check(f"{script} {args} with only a marked shell to go by: exit 2, asks for the org, no call to sf",
+                  done.returncode == 2 and re.search("name the org|no org named|--instance", done.stderr) and address not in done.stderr
+                  and not done.stdout and not calls(), f"{done.returncode} {done.stdout} {done.stderr} {calls()}")
+    with stand_in("exit 1") as (_, start, calls):
+        for word in ("named", "--help"):
+            done = start("mcp/mcp_org.py", word)
+            check(f"mcp_org.py {word}: exit 2 and the commands, not a request for the org", done.returncode == 2
+                  and "show|env|json|refresh <sf-alias>" in done.stderr and "name the org" not in done.stderr and not calls(), done.stderr)
+    org = {"instanceUrl": "https://toy.my.salesforce.com", "id": "00D1", "username": "u@toy.test", "apiVersion": "68.0"}
+    answer = f"""case "$*" in *"--target-org named"*) echo '{json.dumps({"status": 0, "result": org})}';; *) exit 1;; esac"""
+    with stand_in(answer) as (tmp, start, calls):
+        (tmp / "profiles.json").write_text(json.dumps({"named": {
+            "instance": org["instanceUrl"], "org_id": org["id"], "username": org["username"], "user_id": "0051",
+            "consumer_key": "toykey", "eca": "RLM_McpClient"}}), encoding="utf-8")
+        done = start("mcp/mcp_org.py", "env", "named")
+        lines = done.stdout.splitlines()
+        check("mcp_org.py env: standard output holds only lines for the shell, and they are for the named org",
+              f"export RLM_MCP_SETTINGS_FOR='{org['instanceUrl']}'" in lines and all(l.split()[0] in ("export", "unset") for l in lines),
+              done.stdout + done.stderr)
+        check("mcp_org.py json: standard output is JSON", json.loads(start("mcp/mcp_org.py", "json", "named").stdout)["alias"] == "named")
+        # What `env` of an earlier version left in the shell, for another org.
+        older = {"SF_INSTANCE": "https://other.my.salesforce.com", "SF_CID": "key-of-other", "SF_MCP_BASES": "https://gateway.toy.test/d/other",
+                 "SF_MCP_BASE": "https://gateway.toy.test/d/other", "SF_CSEC": "SECRET-OF-OTHER", "SF_AUTH_MODE": "client_credentials"}
+        done = start("mcp/mcp_org.py", "env", "named", **older)
+        check("mcp_org.py env in a shell set up for another org by an earlier version: drops that org's gateway address",
+              "unset SF_MCP_BASE" in done.stdout and "gateway.toy.test" not in done.stdout and not done.returncode, done.stdout + done.stderr)
+        start("mcp/write_connector_config.py", "named", str(tmp), **older)
+        kept = (tmp / ".mcp.json").read_text(encoding="utf-8") + (tmp / "profiles.json").read_text(encoding="utf-8")
+        check("write_connector_config.py in such a shell: neither that org's gateway nor its secret is written",
+              org["instanceUrl"] in kept and "gateway.toy.test" not in kept and "SECRET-OF-OTHER" not in kept, kept)
+        done = start("mcp/write_connector_config.py", "named", str(tmp))
+        entry = json.loads((tmp / ".mcp.json").read_text(encoding="utf-8"))["mcpServers"]["revenue-cloud"]
+        check("write_connector_config.py: the org given as an argument reaches sf and the client's configuration",
+              calls() and all("--target-org named" in call for call in calls()) and entry["env"]["RLM_MCP_SETTINGS_FOR"] == org["instanceUrl"]
+              and entry["args"][0].endswith("mcp_multiplex_proxy.py") and entry["args"][1:] == ["--instance", org["instanceUrl"]],
+              done.stdout + done.stderr)
+        # The client starts the entry as written. `initialize` is answered without a call to the gateway. The shell
+        # that starts the client has another org's address in SF_INSTANCE, which must stand in for nothing.
+        hello = '{"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}}\n'
+
+        def client(args, **more):
+            return start("mcp/mcp_multiplex_proxy.py", *args, stdin=hello, **{**entry["env"], "SF_INSTANCE": "https://stale.my.salesforce.com", **more})
+        done = client(entry["args"][1:])
+        check("the proxy, started as the written entry says: prints the org, serves", done.returncode == 0
+              and done.stderr.startswith(f"org: {org['instanceUrl']}\n"), f"{done.returncode} {done.stdout} {done.stderr}")
+        for mode, more in (([], {}), (["--prime"], {}), ([], {"SF_AUTH_MODE": "client_credentials", "SF_CSEC": "toysecret"})):
+            done = client(mode, **more)
+            check(f"the proxy without the argument, as an older .mcp.json starts it {mode} {list(more)}: exit 2, a line with the command to run",
+                  done.returncode == 2 and not done.stdout and "write_connector_config.py <sf-alias> <folder>" in done.stderr.splitlines()[-1]
+                  and "--instance <address>" in done.stderr.splitlines()[-1], f"{done.returncode} {done.stderr}")
+        for mode in ([], ["--prime"]):
+            done = client([*mode, *entry["args"][1:]], RLM_MCP_SETTINGS_FOR="https://other.my.salesforce.com")
+            check(f"the proxy with another org's settings {mode}: exit 2, names both", done.returncode == 2 and not done.stdout
+                  and all(a in done.stderr for a in ("https://other.my.salesforce.com", org["instanceUrl"])), done.stderr)
+        check("the proxy's offline self-test needs no org", "SELFTEST" in client(["--selftest"]).stdout)
+
+
+class Noted(dict):
+    """An environment that notes every name asked for."""
+
+    def __init__(self, *args):
+        super().__init__(*args)
+        self.asked = set()
+
+    def get(self, key, default=None):
+        self.asked.add(key)
+        return super().get(key, default)
+
+    def __getitem__(self, key):
+        self.asked.add(key)
+        return super().__getitem__(key)
+
+    def __contains__(self, key):
+        self.asked.add(key)
+        return super().__contains__(key)
+
+
+def test_the_proxy_never_reads_the_address_from_the_environment():
+    """Run in this process, so that every read is seen. Nothing here opens a connection or starts a program."""
+    address, stale = "https://toy.my.salesforce.com", "https://stale.my.salesforce.com"
+    folder = REPO / "scripts" / "mcp"
+
+    def refuse(*args, **kwargs):
+        raise AssertionError("a connection or a program")
+
+    def begin(name, args, tmp):
+        env = Noted({"SF_INSTANCE": stale, "SF_CID": "toykey", "SF_USER_ID": "0051", "SF_AUTH_MODE": "client_credentials",
+                     "SF_CSEC": "toysecret", "SF_MCP_SERVERS": "toy/one", "RLM_MCP_AUTH_DIR": tmp, "HOME": tmp})
+        out, err, code, left = io.StringIO(), io.StringIO(), 0, {}
+        for module in ("mcp_auth", "mcp_org"):
+            sys.modules.pop(module, None)
+        with mock.patch.object(os, "environ", env), mock.patch.object(sys, "argv", [name, *args]), \
+                mock.patch.object(sys, "stdin", io.StringIO("")), mock.patch.object(sys, "path", [str(folder), *sys.path]), \
+                mock.patch("urllib.request.urlopen", refuse), mock.patch("subprocess.run", refuse), \
+                contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            try:
+                left = runpy.run_path(str(folder / name), run_name="__main__")
+            except SystemExit as stop:
+                code = stop.code
+            except AssertionError as tried:
+                code = str(tried)
+        for module in ("mcp_auth", "mcp_org"):
+            sys.modules.pop(module, None)
+        return env.asked, code, left, out.getvalue(), err.getvalue()
+
+    with tempfile.TemporaryDirectory() as tmp:
+        for name, args, code in (("mcp_multiplex_proxy.py", ["--instance", address], 0), ("mcp_multiplex_proxy.py", [], 2),
+                                 ("mcp_multiplex_proxy.py", ["--prime", "--instance", address], "a connection or a program"),
+                                 ("mcp_auth.py", ["status", "--instance", address], "a connection or a program"),
+                                 ("mcp_auth.py", ["login", "--instance", address], 0), ("mcp_auth.py", ["token"], 2)):
+            asked, got, left, _, err = begin(name, args, tmp)
+            check(f"{name} {args}: ends as expected and never asks the environment for SF_INSTANCE",
+                  got == code and "SF_CID" in asked | ({"SF_CID"} if code == 2 or args[0] == "login" else set())
+                  and "SF_INSTANCE" not in asked, f"{got} {sorted(asked)} {err}")
+            check(f"{name} {args}: says which org it uses, and never the stale one",
+                  err.startswith(f"org: {address}\n") == (code != 2) and stale not in err, err)
+            if left.get("_BASES"):
+                check("the proxy's gateway address is the named org's", "/d/toy" in left["_BASES"][0], str(left["_BASES"]))
+
+
 def test_no_rule_can_be_switched_off():
     """Looks for a parameter, a list and a rule that passes over a real script. A switch of another kind, such as
     an environment variable, a comment in the script or a file beside it, is for the review to find."""
@@ -304,7 +589,7 @@ def test_no_rule_can_be_switched_off():
         tree = ast.parse(text)
         rest = text.splitlines(keepends=True)[tree.body[0].end_lineno if ast.get_docstring(tree) else 0:]
         text = '"""Nothing."""\nimport toy_errors\n' + "".join(rest).replace("__doc__", "None") + (
-            '\nArgumentParser().add_argument("--target-org")\nparser.add_argument("--org", dest="token")\nparser.add_argument(NAME)\n')
+            '\nArgumentParser().add_argument("--target-org")\nparser.add_argument("--org", dest="token", default="x")\nparser.add_argument(NAME)\n')
         for name in lint.PREVIEW:
             text = text.replace(name, "--now")
         skill = f"skills/{rel.split('/')[1]}/SKILL.md"
@@ -312,9 +597,9 @@ def test_no_rule_can_be_switched_off():
             _, found, out = run(root)
             if not {(rel, rule) for rule in (
                     "org-option", "token-option", "option-names", "path-lines", "main", "help", "org-access", "exit-codes",
-                    "preview", "destructive")} <= found:
+                    "preview", "destructive", "org-named")} <= found:
                 wrong.append(out)
-    check("broken on purpose, each script in skills/ has a finding for each of the ten rules", not wrong, "\n".join(wrong))
+    check("broken on purpose, each script in skills/ has a finding for each of the eleven rules", not wrong, "\n".join(wrong))
 
 
 def test_where_findings_go():
@@ -822,7 +1107,7 @@ def test_the_block_of_the_contract():
                 again = start().stdout
         return wrong, again == ARRIVED * len(places) + "False\n", again, kind, problems
 
-    cases = list(itertools.product(SHAPES.items(), {"": "None", ", required=True": None, ', default="mine"': "mine"}.items()))
+    cases = list(itertools.product(SHAPES.items(), {"": "None", ", required=True": None}.items()))
     cases = [case for case in cases if "group" not in case[0][0] or "required" not in case[1][0]]  # argparse forbids it
     with ThreadPoolExecutor(4) as pool:
         for ((shape, _), (settings, _)), (wrong, right, again, kind, problems) in zip(cases, pool.map(run_of, cases)):
@@ -830,6 +1115,19 @@ def test_the_block_of_the_contract():
             check(f"{label}: one org arrives, and two or a blank one are refused", not wrong, "\n".join(wrong))
             check(f"{label}: read again, it takes the org of that reading, and the bytecode setting is given back", right, again)
             check(f"{label}: the run of a script passes it", (kind, problems) == ("one org", []), f"{kind}: {problems}")
+    with tempfile.TemporaryDirectory() as tmp:
+        script = Path(tmp) / "tool.py"
+        two_orgs = ('    p.add_argument("--target-org", "-o", action=OneOrg)\n    p.add_argument("-s", "--source-org", action=OneOrg)\n')
+        for label, shape, args, words in (
+                ("a second --source-org", two_orgs, ["--source-org", "a", "-s", "b"], "--source-org is given more than once"),
+                ("a blank --source-org", two_orgs, ["-s", " "], "--source-org is blank"),
+                ("a second -o", two_orgs, ["-o", "a", "-o", "b"], "--target-org is given more than once"),
+                ('a bare --target-org with nargs="?"', '    p.add_argument("--target-org", nargs="?", action=OneOrg)\n', ["--target-org"],
+                 "--target-org is blank")):
+            script.write_text(block_script(shape).replace("from sf_token import org_auth", "pass"), encoding="utf-8")
+            done = subprocess.run([sys.executable, str(script), *args], capture_output=True, text=True)
+            check(f"the contract's block, {label}: exit 2, and the error names that option",
+                  done.returncode == 2 and words in done.stderr and "Traceback" not in done.stderr, done.stderr)
     helpers = {f"_shared/{name}": (REPO / "scripts" / name).read_text(encoding="utf-8") for name in ("sf_token.py", "sf_errors.py")}
     kind, problems = tried(block_script(BOTH), helpers)
     check("the contract's block, in both places, which the contract does not allow", "cannot classify: --target-org is in a parser and" in problems, problems)
@@ -923,6 +1221,6 @@ def test_every_script_in_skills_is_run():
 
 
 if __name__ == "__main__":
-    harness = Harness("script contract", expected=316)
+    harness = Harness("script contract", expected=580)
     check = harness.check
     sys.exit(harness.run_groups(globals()))

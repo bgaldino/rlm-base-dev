@@ -414,8 +414,8 @@ See the [Constraints Utility Guide](../../datasets/constraints/README.md) for fu
 ### App Launcher order
 
 ```bash
-# Capture the running user's order as a reference snapshot (writes templates/appMenus/base/; no deploy)
-python scripts/sync_appmenu_from_user.py
+# Capture the order of the user that <sf_alias> signs in as, as a reference snapshot (writes templates/appMenus/base/; no deploy)
+python scripts/sync_appmenu_from_user.py --target-org <sf_alias>
 
 # Apply the App Launcher order (runs as step 2 of prepare_ux on all ux=true orgs)
 cci flow run prepare_ux --org <org>

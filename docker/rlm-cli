@@ -77,12 +77,13 @@ cci_default_org() {
 
 # Resolve an org's sf username from a bare CCI name, an sf alias, or a username.
 # CumulusCI registers scratch orgs in sf as "<project>__<name>", so the bare
-# name `rlm build` reports won't match a direct alias lookup.
+# name `rlm build` reports won't match a direct alias lookup. The name as given
+# wins over that form: the two can be different orgs.
 resolve_username() {
   sf org list --json 2>/dev/null | jq -r --arg a "$1" '
     ([.result.scratchOrgs[]?] + [.result.nonScratchOrgs[]?])
-    | map(select(.alias == $a or .username == $a
-                 or (.alias != null and (.alias | endswith("__" + $a)))))
+    | map(select(.alias == $a or .username == $a))
+      + map(select(.alias != null and (.alias | endswith("__" + $a))))
     | .[0].username // empty' 2>/dev/null
 }
 
@@ -121,7 +122,7 @@ ${B}New here? Pick your path${R} — or run ${CY}rlm start${R} for guided setup:
 ${B}①  Build a brand-new org${R}  (you create your own scratch orgs)
   ${CY}rlm login --devhub${R}     Connect a Salesforce ${B}Dev Hub${R}
   ${CY}rlm build${R}              Create + fully configure a fresh org
-  ${CY}rlm open${R}               Open it in your browser
+  ${CY}rlm open ALIAS${R}         Open it in your browser
 
 ${B}②  Customize an org you already have${R}  (sandbox / dev / existing scratch)
   ${CY}rlm login${R}              Connect that org   ${DIM}(add --sandbox for a sandbox)${R}
@@ -145,7 +146,7 @@ ${B}All commands${R}:
   ${B}rlm resume${R}             Resume the last build from where it failed.
   ${B}rlm deploy${R} [--org ALIAS]
                           Run the full build flow against a connected org.
-  ${B}rlm open${R} [ALIAS]       Print a browser login URL for an org.
+  ${B}rlm open${R} ALIAS         Print a browser login URL for an org.
   ${B}rlm customize${R}          Interactive menu of individual build steps.
   ${B}rlm ask${R} "PROMPT"       One-shot AI request (uses CLAUDE.md + skills).
   ${B}rlm assist${R} [PROMPT]    Interactive AI session.
@@ -360,7 +361,7 @@ cmd_start() {
   echo
   say "  ${B}①  Build a brand-new org${R}"
   say "     You create your own scratch orgs. Needs a ${B}Dev Hub${R}."
-  say "     ${DIM}rlm login --devhub  →  rlm build  →  rlm open${R}"
+  say "     ${DIM}rlm login --devhub  →  rlm build  →  rlm open ALIAS${R}"
   echo
   say "  ${B}②  Customize an org you already have${R}"
   say "     Connect a sandbox / dev / existing scratch org and change it."
@@ -562,16 +563,13 @@ cmd_deploy() {
 # --------------------------------------------------------------------------- #
 cmd_open() {
   local alias="${1:-}"
-  if [ -z "$alias" ]; then
-    alias="$(sf config get target-org --json 2>/dev/null | jq -r '.result[0].value // empty')"
+  if [ -z "${alias// /}" ]; then
+    err "Which org? Usage: ${INVOKE} open ALIAS   (see '${INVOKE} orgs')"; return 2
   fi
-  if [ -z "$alias" ]; then
-    err "Which org? Usage: ${INVOKE} open ALIAS   (see '${INVOKE} orgs')"; return 1
-  fi
+  hd "Login URL for $alias"
   # Open by username so the CumulusCI "<project>__<name>" alias prefix doesn't
   # matter; fall back to the given name if it's a direct sf alias.
   local user; user="$(resolve_username "$alias")"
-  hd "Login URL for $alias"
   say "${DIM}Open this URL in your browser to enter the org (do not share it):${R}"
   if ! sf org open --target-org "${user:-$alias}" --url-only 2>/dev/null; then
     err "Couldn't get a URL for '$alias'. Is it connected? (${INVOKE} orgs)"

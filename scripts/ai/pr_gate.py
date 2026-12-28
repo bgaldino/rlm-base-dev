@@ -454,7 +454,7 @@ CHECKS = [
         name="script_contract",
         cmd=["python", "scripts/ai/check_script_contract.py"],
         # The scripts inside skill folders keep the contract in skill-authoring's structure.md. It reads
-        # them, each skill's SKILL.md and the names of the modules directly under scripts/.
+        # them, each skill's SKILL.md and, for the org that a person has to name, every .py under scripts/.
         triggers=["scripts/", "skills/"],
         deps=[], gating=True,
     ),
@@ -980,7 +980,8 @@ CHECKS = [
         # `docs/references/` is a non-code input one of these suites reads and asserts against (the
         # usage-consumption skill's stated check count), so editing it could invalidate a suite that
         # was not selected to notice.
-        triggers=["tasks/", "scripts/", "tests/", "datasets/", "cumulusci.yml",
+        # docker/rlm-cli: test_check_script_contract.py starts its `open`.
+        triggers=["docker/rlm-cli", "tasks/", "scripts/", "tests/", "datasets/", "cumulusci.yml",
                   "force-app/", "unpackaged/",
                   # tests/test_qb_usage_orchestrate.py reads the registry: the names
                   # scripts/usage_tools_check.py looks for must be the `usage-tools` need's.
