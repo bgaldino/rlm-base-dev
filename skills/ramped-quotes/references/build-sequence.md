@@ -93,7 +93,12 @@ with *"Specify a ramp schedule group for ramp segment"* (todo 159). After the cl
 `QuoteLineGroup` with `Type: "RampScheduleGroup"` (a Place with the Quote PATCH and that POST),
 then set each segment's `ParentQuoteLineGroupId` to it by DML: a Place that reparents a group to
 one it creates fails with *"Cyclic dependencies detected"*. `build_quote_to_asset.py
---ramp-kind group` does all of this. Then read the groups back to capture the parent-schedule id
+--ramp-kind group` does all of this. The script is written for an org this repository built
+with the qb sample data: its defaults are the sample product `QB-DB` and two sample accounts
+(`--sku`, `--accounts`); it needs an Active billing treatment in the account's currency whose
+name contains the `--billing-timing` value (default `Advance`); and after activation it waits
+for the asset and checks usage buckets, which a product without usage fails unless
+`--skip-usage-verify` is passed [Repo: scripts/build_quote_to_asset.py]. Then read the groups back to capture the parent-schedule id
 (needed for `RampUpliftType` in step 4) and the segment ids.
 
 ```json
