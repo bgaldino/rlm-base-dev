@@ -1601,6 +1601,14 @@ public with sharing class RLM_SetUpQuoteInvocable {
     }
 
     private static Map<String, Object> buildQuoteLineItemFields(PricebookEntry pbe, String quoteIdRef, String quoteLineGroupIdRef, Decimal quantity) {
+        return buildQuoteLineItemFields(pbe, quoteIdRef, quoteLineGroupIdRef, quantity, null, null);
+    }
+
+    /**
+     * A term-defined line spans the row's own term: it starts today and ends the day before the
+     * term's anniversary (start + term - 1 day). A row without a usable term keeps the one-year span.
+     */
+    private static Map<String, Object> buildQuoteLineItemFields(PricebookEntry pbe, String quoteIdRef, String quoteLineGroupIdRef, Decimal quantity, Decimal rowTerm, String rowTermUnit) {
         Decimal unitPrice = (pbe.UnitPrice != null) ? pbe.UnitPrice : 0;
         String sellingModelType = pbe.ProductSellingModel != null ? String.valueOf(pbe.ProductSellingModel.SellingModelType) : null;
         String pricingTermUnit = pbe.ProductSellingModel != null ? String.valueOf(pbe.ProductSellingModel.PricingTermUnit) : null;
@@ -1617,7 +1625,7 @@ public with sharing class RLM_SetUpQuoteInvocable {
         }
         if ('TermDefined' == sellingModelType && String.isNotBlank(billingFrequency)) {
             fields.put('StartDate', subscriptionStartDateIso());
-            fields.put('EndDate', subscriptionEndDateIso());
+            fields.put('EndDate', termEndDateIso(rowTerm, rowTermUnit));
             fields.put('PeriodBoundary', 'Anniversary');
             fields.put('BillingFrequency', billingFrequency);
         } else if ('Evergreen' == sellingModelType && String.isNotBlank(billingFrequency)) {
@@ -1639,6 +1647,40 @@ public with sharing class RLM_SetUpQuoteInvocable {
             startDateIsoCache = DateTime.newInstanceGmt(Date.today(), Time.newInstance(0, 0, 0, 0)).formatGmt('yyyy-MM-dd') + 'T00:00:00.000Z';
         }
         return startDateIsoCache;
+    }
+
+    /** The last day of a term that starts today, or the one-year end date when the term or its unit is unusable. */
+    @TestVisible
+    private static String termEndDateIso(Decimal term, String unit) {
+        Integer months = termInMonths(term, unit);
+        if (months != null) {
+            return isoMidnight(Date.today().addMonths(months).addDays(-1));
+        }
+        Integer days = termInDays(term, unit);
+        if (days != null) {
+            return isoMidnight(Date.today().addDays(days - 1));
+        }
+        return subscriptionEndDateIso();
+    }
+
+    private static Integer termInMonths(Decimal term, String unit) {
+        if (!isPositiveWholeNumber(term) || String.isBlank(unit)) return null;
+        Integer n = term.intValue();
+        String u = unit.trim().toLowerCase();
+        if (u == 'months') return n;
+        if (u == 'quarterly') return n * 3;
+        if (u == 'semi-annual') return n * 6;
+        if (u == 'annual' || u == 'years') return n * 12;
+        return null;
+    }
+
+    private static Integer termInDays(Decimal term, String unit) {
+        if (!isPositiveWholeNumber(term) || String.isBlank(unit)) return null;
+        return unit.trim().toLowerCase() == 'days' ? term.intValue() : null;
+    }
+
+    private static String isoMidnight(Date d) {
+        return DateTime.newInstanceGmt(d, Time.newInstance(0, 0, 0, 0)).formatGmt('yyyy-MM-dd') + 'T00:00:00.000Z';
     }
 
     private static String subscriptionEndDateIso() {
@@ -1975,7 +2017,7 @@ public with sharing class RLM_SetUpQuoteInvocable {
             PricebookEntry pbe = resolution.pbeByRowIndex.get(rowIndex);
             if (pbe == null) continue;
             RevSalesTrxn.RecordResource lineRec = new RevSalesTrxn.RecordResource(QuoteLineItem.getSObjectType(), 'POST');
-            lineRec.fieldValues = buildQuoteLineItemFields(pbe, quoteIdRef, quoteLineGroupIdRef, qty);
+            lineRec.fieldValues = buildQuoteLineItemFields(pbe, quoteIdRef, quoteLineGroupIdRef, qty, csvDecimal(csvString(item, 'pricingTerm')), csvString(item, 'pricingTermUnit'));
             listOfRecords.add(new RevSalesTrxn.RecordWithReferenceRequest('refLine' + lineIndex, lineRec));
             lineIndex++;
             linesAdded++;
@@ -2029,7 +2071,7 @@ public with sharing class RLM_SetUpQuoteInvocable {
             PricebookEntry pbe = resolution.pbeByRowIndex.get(rowIndex);
             if (pbe == null) continue;
             RevSalesTrxn.RecordResource lineRec = new RevSalesTrxn.RecordResource(QuoteLineItem.getSObjectType(), 'POST');
-            lineRec.fieldValues = buildQuoteLineItemFields(pbe, quoteIdRef, groupTarget, qty);
+            lineRec.fieldValues = buildQuoteLineItemFields(pbe, quoteIdRef, groupTarget, qty, csvDecimal(csvString(item, 'pricingTerm')), csvString(item, 'pricingTermUnit'));
             listOfRecords.add(new RevSalesTrxn.RecordWithReferenceRequest('refLine' + lineIndex, lineRec));
             lineIndex++;
             linesAdded++;
@@ -2058,7 +2100,7 @@ public with sharing class RLM_SetUpQuoteInvocable {
             PricebookEntry pbe = resolution.pbeByRowIndex.get(rowIndex);
             if (pbe == null) continue;
             RevSalesTrxn.RecordResource lineRec = new RevSalesTrxn.RecordResource(QuoteLineItem.getSObjectType(), 'POST');
-            lineRec.fieldValues = buildQuoteLineItemFields(pbe, quoteIdRef, null, qty);
+            lineRec.fieldValues = buildQuoteLineItemFields(pbe, quoteIdRef, null, qty, csvDecimal(csvString(item, 'pricingTerm')), csvString(item, 'pricingTermUnit'));
             listOfRecords.add(new RevSalesTrxn.RecordWithReferenceRequest('refLine' + lineIndex, lineRec));
             lineIndex++;
             linesAdded++;

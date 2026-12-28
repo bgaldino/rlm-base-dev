@@ -1045,4 +1045,55 @@ private class RLM_SetUpQuoteInvocableTest {
         System.assert(message.contains('; and 5 more problem(s).'), 'the tail counts the rest: ' + message);
     }
 
+    private static String isoDay(Date d) {
+        return DateTime.newInstanceGmt(d, Time.newInstance(0, 0, 0, 0)).formatGmt('yyyy-MM-dd') + 'T00:00:00.000Z';
+    }
+
+    @IsTest
+    static void testTermEndDateIso_EndsTheDayBeforeTheTermsAnniversary() {
+        Date today = Date.today();
+        System.assertEquals(isoDay(today.addMonths(12).addDays(-1)), RLM_SetUpQuoteInvocable.termEndDateIso(1, 'Annual'), 'one annual term');
+        System.assertEquals(isoDay(today.addMonths(24).addDays(-1)), RLM_SetUpQuoteInvocable.termEndDateIso(2, 'Annual'), 'two annual terms');
+        System.assertEquals(isoDay(today.addMonths(6).addDays(-1)), RLM_SetUpQuoteInvocable.termEndDateIso(6, 'Months'), 'six months');
+        System.assertEquals(isoDay(today.addMonths(3).addDays(-1)), RLM_SetUpQuoteInvocable.termEndDateIso(1, 'Quarterly'), 'one quarter');
+        System.assertEquals(isoDay(today.addMonths(12).addDays(-1)), RLM_SetUpQuoteInvocable.termEndDateIso(2, 'Semi-Annual'), 'two half years');
+        System.assertEquals(isoDay(today.addDays(29)), RLM_SetUpQuoteInvocable.termEndDateIso(30, 'Days'), 'thirty days');
+    }
+
+    @IsTest
+    static void testTermEndDateIso_NoUsableTermKeepsTheOneYearSpan() {
+        String oneYear = isoDay(Date.today().addYears(1));
+        System.assertEquals(oneYear, RLM_SetUpQuoteInvocable.termEndDateIso(null, null), 'no term');
+        System.assertEquals(oneYear, RLM_SetUpQuoteInvocable.termEndDateIso(6, null), 'no unit');
+        System.assertEquals(oneYear, RLM_SetUpQuoteInvocable.termEndDateIso(0, 'Months'), 'zero term');
+        System.assertEquals(oneYear, RLM_SetUpQuoteInvocable.termEndDateIso(1.5, 'Months'), 'fractional term');
+        System.assertEquals(oneYear, RLM_SetUpQuoteInvocable.termEndDateIso(6, 'Fortnights'), 'unknown unit');
+    }
+
+    @IsTest
+    static void testImportedTermLinesSpanTheirRowsOwnTerm() {
+        Product2 prod = new Product2(Name = 'Term fixture', ProductCode = 'TERM-1', IsActive = true);
+        insert prod;
+        ProductSellingModel annual = new ProductSellingModel(Name = 'Term fixture annual', SellingModelType = 'TermDefined', PricingTerm = 1, PricingTermUnit = 'Annual', Status = 'Active');
+        ProductSellingModel sixMonths = new ProductSellingModel(Name = 'Term fixture six months', SellingModelType = 'TermDefined', PricingTerm = 6, PricingTermUnit = 'Months', Status = 'Active');
+        insert new List<ProductSellingModel>{ annual, sixMonths };
+        List<ProductSellingModelOption> options = new List<ProductSellingModelOption>();
+        List<PricebookEntry> entries = new List<PricebookEntry>();
+        for (ProductSellingModel model : new List<ProductSellingModel>{ annual, sixMonths }) {
+            options.add(new ProductSellingModelOption(Product2Id = prod.Id, ProductSellingModelId = model.Id, IsDefault = options.isEmpty()));
+            entries.add(new PricebookEntry(Pricebook2Id = Test.getStandardPricebookId(), Product2Id = prod.Id, ProductSellingModelId = model.Id, UnitPrice = 100, IsActive = true));
+        }
+        insert options;
+        insert entries;
+        String rows = '[' + portableRow('TERM-1', 'TermDefined', '1', 'Annual', '1') + ',' + portableRow('TERM-1', 'TermDefined', '6', 'Months', '1') + ']';
+        RLM_SetUpQuoteInvocable.CsvImportResolution res = RLM_SetUpQuoteInvocable.resolveCsvImportRows(rows, Test.getStandardPricebookId(), null);
+        List<RevSalesTrxn.RecordWithReferenceRequest> graph = new List<RevSalesTrxn.RecordWithReferenceRequest>();
+        System.assertEquals(2, RLM_SetUpQuoteInvocable.addLineItemsFromCsvImport(res, new Map<String, String>(), graph, new List<Integer>{ 0 }, '@{refHeader.id}'), 'two lines');
+        Date today = Date.today();
+        System.assertEquals(isoDay(today), (String) graph[0].record.fieldValues.get('StartDate'), 'the annual line starts today');
+        System.assertEquals(isoDay(today.addMonths(12).addDays(-1)), (String) graph[0].record.fieldValues.get('EndDate'), 'the annual line ends the day before its anniversary');
+        System.assertEquals(isoDay(today), (String) graph[1].record.fieldValues.get('StartDate'), 'the six-month line starts today');
+        System.assertEquals(isoDay(today.addMonths(6).addDays(-1)), (String) graph[1].record.fieldValues.get('EndDate'), 'the six-month line ends after six months, not twelve');
+    }
+
 }
