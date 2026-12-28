@@ -5109,20 +5109,31 @@ def test_a_patch_that_does_not_fit_the_page_any_more_is_named(tmp_path, caplog):
     assert "the mfg_core patch does not fit the page" in caplog.text
 
 
-def _rule_on_the_schedules(flexipages):
-    """A rule on the component that billing_core adds, as an entry of its own after its identifier."""
-    patch = flexipages / "patches/billing_core" / f"{ACCOUNT_PAGE.split('.')[0]}.yml"
-    patch.write_text(patch.read_text(encoding="utf-8").rstrip("\n") + (
-        f'\n  - type: insert_after_xml\n    anchor: "<identifier>{SCHEDULES}</identifier>"\n    xml: |\n      {RULE}\n'),
-        encoding="utf-8")
+@pytest.mark.parametrize("changes, ruled", [
+    (("billing_ui=false",), True), ("quantumbit=false billing_ui=false payments=false".split(), True),
+    ((), None), (("billing=false", "billing_ui=false"), None)],
+    ids=["billing_ui off", "brand and payments off too", "defaults", "billing off"])
+def test_the_schedule_groups_box_asks_for_a_billing_permission(tmp_path, changes, ruled):
+    """Any one of them shows the box: a user without them cannot read the groups, and it never finishes loading."""
+    page = ET.parse(_assemble_with(tmp_path, *changes) / "flexipages" / ACCOUNT_PAGE).getroot()
+    boxes = [c for c in page.iter(_tag("componentInstance")) if c.findtext(_tag("identifier")) == SCHEDULES]
+    assert len(boxes) == bool(ruled)
+    if ruled:
+        rule, = boxes[0].findall(_tag("visibilityRule"))
+        assert rule.findtext(_tag("booleanFilter")) == "1 OR 2 OR 3 OR 4"
+        assert [[c.findtext(_tag(part)) for part in ("leftValue", "operator", "rightValue")]
+                for c in rule.iter(_tag("criteria"))] == [
+            [f"{{!$Permission.StandardPermission.{name}}}", "EQUAL", "true"] for name in (
+                "InvoicePreview", "InvoiceOrErrorRecoveryAPI", "BillingTransactionToBSApiUser", "ViewAllData")]
 
 
 @pytest.mark.parametrize("edit, kept", [
     ("nothing", 2), ("component removed", 0), ("rule removed", 1), ("rule edited", None)])
 def test_an_entry_that_gives_a_patched_component_its_rule(tmp_path, edit, kept):
     """The entry went when the page was written back unchanged, and the component lost its rule."""
-    one = _OnePage(tmp_path, ACCOUNT_PAGE, "billing_ui=false", prepare=_rule_on_the_schedules)
+    one = _OnePage(tmp_path, ACCOUNT_PAGE, "billing_ui=false")
     text = one.patch("billing_core")
+    assert text.count("visibilityRule>") == 2
 
     def change(root):
         instance = _instance(root, SCHEDULES)
