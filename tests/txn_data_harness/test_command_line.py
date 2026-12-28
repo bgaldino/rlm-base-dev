@@ -256,6 +256,8 @@ def test_step_sends_nothing_when_its_config_cannot_be_used(monkeypatch, tmp_path
     monkeypatch.setattr(cli, "execute_step", lambda *a: pytest.fail("a step was sent"))
     config = tmp_path / "config.yaml"
     for content, reason in (("scenarios: [{kind: [x]}]", "the config cannot be used"), ("[1]", "must be a mapping"),
+                            ("scenarios: {a: 1}", "non-empty list"), ("defaults: [1]", "must be a mapping"),
+                            ("scenarios: [{target_stage: zzz}]", "zzz"), ("scenarios: [abc]", "a mapping"),
                             ("scenarios: [", "could not parse config"), (None, "config file not found")):
         config.write_text(content) if content else config.unlink()
         assert cli.main(["step", "--target-org", "x", "--manifest", str(file),

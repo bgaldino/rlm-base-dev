@@ -44,7 +44,6 @@ from .auth import SfApiError, SfCliError, SfRestClient, resolve_auth
 from .cli_args import OneOrg, add_connection_args, add_generate_args, add_resume_args
 from .config import (
     ConfigError,
-    ConfigUnusable,
     check_settlement_stage,
     load_scenarios,
     settlement_from_dict,
@@ -398,9 +397,10 @@ def _build_step_context(
             specs = load_scenarios(args)
             resolved = [handler.resolve(client, ctx, s) for s in specs]
             lines = draw_lines(resolved[0].options) if resolved else []
-        except ConfigUnusable:
-            raise
         except ConfigError:
+            # A settlement stage has read its block already; a file with only that block has no lines.
+            if args.config and args.to_stage not in STAGES_SETTLEMENT:
+                raise
             lines = []
     if lines:
         from dataclasses import replace

@@ -135,10 +135,6 @@ class ConfigError(RuntimeError):
     """The config file is malformed or contains an invalid value."""
 
 
-class ConfigUnusable(ConfigError):
-    """The config could not be read at all: never a reason to go on without it."""
-
-
 @dataclass
 class UsageSpec:
     """Opt-in usage-consumption shape for a usage-based product line.
@@ -673,24 +669,24 @@ def check_settlement_stage(
 
 def _load_file(path: str) -> dict:
     if not os.path.exists(path):
-        raise ConfigUnusable(f"config file not found: {path}")
+        raise ConfigError(f"config file not found: {path}")
     with open(path) as f:
         text = f.read()
     # JSON is a YAML subset; PyYAML parses both, but only import it when needed.
     try:
         import yaml
     except ImportError as exc:  # pragma: no cover - yaml is a hard dep in practice
-        raise ConfigUnusable(
+        raise ConfigError(
             "PyYAML is required to read --config files (pip install pyyaml)"
         ) from exc
     try:
         data = yaml.safe_load(text)
     except yaml.YAMLError as exc:
-        raise ConfigUnusable(f"could not parse config {path}: {exc}") from exc
+        raise ConfigError(f"could not parse config {path}: {exc}") from exc
     if data is None:
         return {}
     if not isinstance(data, dict):
-        raise ConfigUnusable(f"config {path} must be a mapping at the top level")
+        raise ConfigError(f"config {path} must be a mapping at the top level")
     return data
 
 
@@ -1686,7 +1682,7 @@ def load_scenarios(args: Any, settlement_stage: Optional[str] = None):
     except ConfigError:
         raise
     except Exception as exc:  # noqa: BLE001 - a folder, no permission, a list where a name belongs
-        raise ConfigUnusable(f"the config cannot be used: {type(exc).__name__}: {exc}") from exc
+        raise ConfigError(f"the config cannot be used: {type(exc).__name__}: {exc}") from exc
 
 
 def _load_scenarios(args: Any, settlement_stage: Optional[str]):
