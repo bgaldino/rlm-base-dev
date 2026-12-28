@@ -95,7 +95,8 @@ A Robot run in the same folder pattern has `engine: robot` with the reason Playw
 ## Checks
 
 - `python tests/test_setup_ui.py`: no browser, no org; part of the gate.
-- `.venv-ui/bin/python tests/test_setup_ui_browser.py`: a real browser against a faked org (about 6 minutes). It isn't in the gate.
+- `.venv-ui/bin/python tests/test_setup_ui_browser.py`: a real browser against a faked org (about 7 minutes; the first run on a GitHub runner
+  took 422 seconds [Measured: 2026-12-28]). It isn't in the gate.
   The workflow `setup-ui-browser.yml` runs it on a pull request that changes `scripts/setup_ui/`, the Playwright pin or what the suite
   imports. It is not a required check, so read its result before you merge.
 - A live run, as for a Robot suite ([`SKILL.md`](../SKILL.md) → Verification), then the session scan on its results folder.
