@@ -1,6 +1,14 @@
 #!/usr/bin/env python3
 """Portable, one-click-per-workstation OAuth for the Revenue Cloud MCP client tooling.
 
+Org access: signs in.
+It signs in to the org that --instance names and mints tokens for it; `token` prints one. It reads and writes none of the
+org's records.
+
+Exit 0 when done; 1 when `status` finds no cached sign-in or the browser sign-in failed; 2 for wrong options, missing
+settings or settings of another org; 4 when the refresh failed and the cached sign-in was kept; 5 when the org refused
+client_credentials.
+
 WHY THIS EXISTS
   The SF MCP gateway rejects the `sf` CLI's own session token (401 "Invalid token" —
   probed 2026-07-31 on both test.api and api hosts): the gateway needs a token minted
@@ -34,23 +42,25 @@ TWO MODES
 
 USAGE
   One alias resolves the consumer key and the rest of the settings (SF_CSEC optional: PKCE) —
-      eval "$(python3 scripts/mcp/mcp_org.py env <sf-alias>)"
+      eval "$(python3 "<skill_dir>/scripts/mcp_org.py" env --target-org <sf-alias>)"
   which also namespaces RLM_MCP_AUTH_DIR per org id, so two orgs never share a tool-list cache.
-  Every command then takes the org's address (`mcp_org.py show <sf-alias>` prints it). It is not
+  Every command then takes the org's address (`mcp_org.py show --target-org <sf-alias>` prints
+  it). It is not
   read from the environment: a variable set earlier in the shell would pick the org without a word.
   When the shell's settings are another org's, the command is refused.
-  python3 scripts/mcp/mcp_auth.py login --instance <address>    # one-time browser consent, caches refresh token
-  python3 scripts/mcp/mcp_auth.py token --instance <address>    # prints a fresh access token (for scripts)
-  python3 scripts/mcp/mcp_auth.py status --instance <address>   # is a refresh token cached for this org/ECA?
-  python3 scripts/mcp/mcp_auth.py logout --instance <address>   # forget the cached refresh token
+  python3 "<skill_dir>/scripts/mcp_auth.py" login --instance <address>    # one-time browser consent, caches refresh token
+  python3 "<skill_dir>/scripts/mcp_auth.py" token --instance <address>    # prints a fresh access token (for scripts)
+  python3 "<skill_dir>/scripts/mcp_auth.py" status --instance <address>   # is a refresh token cached for this org/ECA?
+  python3 "<skill_dir>/scripts/mcp_auth.py" logout --instance <address>   # forget the cached refresh token
 
   As a library (what scripts import):
       from mcp_auth import get_access_token, use_instance
       use_instance(address)                # the org the person named for this run
       access = get_access_token()          # silent if cached; else prints OPEN_THIS_URL and waits
 """
-import argparse, base64, contextlib, hashlib, http.server, json, os, re, secrets, socket, subprocess, sys
-import tempfile, threading, time
+import argparse, base64, contextlib, hashlib, http.server, json, os, re, secrets, shlex, socket, subprocess
+import sys, tempfile, threading, time
+from pathlib import Path
 try:
     import fcntl                      # POSIX only; the lock degrades to a no-op elsewhere
 except ImportError:                   # pragma: no cover (Windows)
@@ -71,7 +81,8 @@ MODE   = os.environ.get("SF_AUTH_MODE", "").strip().lower().replace("-", "_")
 CLIENT_CREDENTIALS = MODE in ("client_credentials", "cc")
 
 
-SETTINGS_ADVICE = 'Run eval "$(python3 scripts/mcp/mcp_org.py env <sf-alias>)" for the org you mean first'
+HERE = Path(__file__).resolve().parent
+SETTINGS_ADVICE = f'Run eval "$(python3 {shlex.quote(str(HERE / "mcp_org.py"))} env --target-org <sf-alias>)" for the org you mean first'
 INSTANCE = ""      # the org's address: set by use_instance() from --instance, never read from the environment
 
 
@@ -91,7 +102,7 @@ class _OneInstance(argparse.Action):
 def add_instance_option(parser):
     parser.add_argument("--instance", metavar="ADDRESS", action=_OneInstance,
                         help="the org to use, on every run: https://<my-domain>.my.salesforce.com "
-                             "(`mcp_org.py show <sf-alias>` prints it)")
+                             "(`mcp_org.py show --target-org <sf-alias>` prints it)")
 
 
 def use_instance(address):
@@ -167,7 +178,7 @@ def _is_macos():
     return sys.platform == "darwin"
 
 
-REPO_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+REPO_ROOT = str(HERE.parents[2])   # of the clone; a relative path in a setting counts from here
 
 
 def _file_path():
@@ -557,14 +568,14 @@ def get_access_token(interactive=True, force=False):
 
 # ---- CLI --------------------------------------------------------------------
 def main(argv):
-    parser = argparse.ArgumentParser(prog="mcp_auth.py", allow_abbrev=False,
-                                     description="Sign in to one org's MCP gateway, once per workstation.")
+    parser = argparse.ArgumentParser(prog="mcp_auth.py", allow_abbrev=False, description=__doc__,
+                                     formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("command", nargs="?", default="login", choices=("login", "token", "status", "logout"))
     add_instance_option(parser)
     args = parser.parse_args(argv)
     cmd = args.command
     if not args.instance:
-        parser.error("name the org with --instance <address>. `mcp_org.py show <sf-alias>` prints the address")
+        parser.error("name the org with --instance <address>. `mcp_org.py show --target-org <sf-alias>` prints the address")
     use_instance(args.instance)
     if CLIENT_CREDENTIALS and cmd in ("login", "logout"):
         # Nothing to log in to or forget — this mode holds no state between processes.

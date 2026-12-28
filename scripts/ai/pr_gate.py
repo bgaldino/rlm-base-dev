@@ -1062,6 +1062,10 @@ CHECKS = [
                   # tests/test_soql_option_hardening.py covers these task modules (pack 457, 467).
                   "tasks/soql_utils.py", "tests/test_soql_option_hardening.py",
                   "tasks/rlm_docgen.py", "tasks/rlm_context_service.py", "scripts/docgen/",
+                  # tests/test_docgen_context_tooling.py covers the template command and the DPE link.
+                  "scripts/context_service/_client.py",
+                  "scripts/context_service/definition/link_transformation.py",
+                  "tests/test_docgen_context_tooling.py",
                   "tasks/rlm_deactivate_changed_decision_tables.py",
                   "tasks/rlm_create_persona_user.py",
                   "tasks/rlm_deploy_expression_sets.py",
@@ -1092,7 +1096,7 @@ CHECKS = [
                   "scripts/sf_token.py",
                   # todo 504: the shared sf --json error helper, and the scripts whose error
                   # branches tests/test_sf_cli.py imports and exercises: every changed site in
-                  # scripts/docgen/ (6), scripts/mcp/mcp_org.py, scripts/ui_check/ui_check.py,
+                  # scripts/docgen/ (6), the MCP skill's mcp_org.py, scripts/ui_check/ui_check.py,
                   # both df_workshop scripts, qb_usage, build_quote_to_asset, sync_appmenu,
                   # sf_token, and the persona-user, validate_setup, test_agents and rlm_sfdmu
                   # task sites (each also a trigger in this list). probe_org in the harness is covered by
@@ -1100,7 +1104,7 @@ CHECKS = [
                   # rlm_repair_pricing_schedules by tests/test_repair_pricing_schedules_toggle.py.
                   "scripts/sf_errors.py", "tests/test_sf_cli.py", "scripts/qb_usage.py",
                   "scripts/build_quote_to_asset.py", "scripts/df_workshop/insert_workshop_quotes.py",
-                  "scripts/df_workshop/extract_workshop_quotes.py", "scripts/mcp/mcp_org.py",
+                  "scripts/df_workshop/extract_workshop_quotes.py", "skills/mcp-integration/scripts/",
                   "scripts/ui_check/ui_check.py", "scripts/session_url.py",
                   "tests/test_approval_email_templates.py",
                   "datasets/sfdmu/qb/en-US/qb-approvals/EmailTemplate.csv",
@@ -1463,6 +1467,7 @@ STDLIB_SUITES = [
     "tests/test_mfg_flow_faults.py",
     "tests/test_mfg_component_names.py",
     "tests/test_mfg_model_values.py",
+    "tests/test_amend_past_date_confirm.py",
     "tests/test_new_quote_flow.py",
     "tests/test_check_classification_attrs.py",
     "tests/test_claude_hooks.py",
@@ -1472,6 +1477,7 @@ STDLIB_SUITES = [
     "tests/test_configure_revenue_settings_guard.py",
     "tests/test_context_apply.py",
     "tests/test_context_delete.py",
+    "tests/test_context_filter_script.py",
     "tests/test_context_payload.py",
     "tests/test_context_plan_validator.py",
     "tests/test_context_runtime.py",
@@ -1482,6 +1488,7 @@ STDLIB_SUITES = [
     "tests/test_deploy_expression_sets.py",
     "tests/test_detect_doors.py",
     "tests/test_df_workshop_replay.py",
+    "tests/test_dpe_scripts.py",
     "tests/test_expression_sets_toolkit.py",
     "tests/test_fix_document_template_binaries.py",
     "tests/test_fix_scratch_identity.py",
@@ -1546,6 +1553,7 @@ STDLIB_SUITES = [
 # tree. Kept as a separate list so `STDLIB_SUITES` means what it says.
 REQUESTS_SUITES = [
     "tests/test_approval_email_templates.py",
+    "tests/test_docgen_context_tooling.py",
     "tests/test_empty_recycle_bin.py",
     "tests/test_expression_set_schema.py",
     "tests/test_rlm_cml_import_failure.py",

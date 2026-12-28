@@ -39,6 +39,15 @@
       "basis": "measured",
       "measured": "2026-12-23, 264, Enterprise scratch org"
     },
+    "dpe-license": {
+      "title": "a Data Processing Engine license",
+      "look_for": [
+        {"license": "DataProcessingEnginePsl"}
+      ],
+      "source": "the org's licenses",
+      "basis": "measured",
+      "measured": "2026-12-27, 264, Enterprise scratch org"
+    },
     "billing-license": {
       "title": "the Billing license",
       "look_for": [

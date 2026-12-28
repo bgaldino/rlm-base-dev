@@ -45,7 +45,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 from scripts.context_service._apply import ContextApplier, Transport  # noqa: E402
-from scripts.context_service._client import ContextClientError, DEFAULT_API_VERSION, eprint  # noqa: E402
+from scripts.context_service._client import ContextClientError, DEFAULT_API_VERSION, OneOrg, eprint  # noqa: E402
 from scripts.context_service.definition.validate_context_plan import validate_manifest  # noqa: E402
 
 
@@ -151,7 +151,7 @@ def main(argv=None) -> int:
         description="Apply an additive Context Definition plan to an org "
                     "(one-off updates; org build uses manage_context_definition).",
     )
-    parser.add_argument("--target-org", required=True,
+    parser.add_argument("--target-org", action=OneOrg, required=True,
                         help="SF CLI alias/username (e.g. rlm-base__beta) — NOT the CCI alias.")
     parser.add_argument("--plan-file", required=True,
                         help="Path to a context plan manifest.json (or a single inline plan).")
@@ -237,12 +237,17 @@ def main(argv=None) -> int:
             )
         except ContextClientError as exc:
             eprint(f"FAILED for {dev}: {exc}")
+            applier.after_failure()
             exit_code = 1
             continue
         except ValueError as exc:
             eprint(f"FAILED for {dev}: {exc}")
+            applier.after_failure()
             exit_code = 1
             continue
+        except BaseException:  # Ctrl-C too
+            applier.after_failure()
+            raise
         if result.get("skipped"):
             eprint(f"Skipped {dev} (base not available / nothing to do).")
             continue

@@ -53,6 +53,8 @@ class ContextRequestRefused(CumulusCIException):
 
     # True when the answer was that the record asked for does not exist.
     not_found = False
+    # The parsed answer, when there was one.
+    body = None
 
 
 def _is_refusal(body: Any) -> bool:
@@ -605,6 +607,7 @@ class ManageContextDefinition(SFDXBaseTask, BaseSalesforceTask):
         refused = self._refused(
             f"{method.upper()} {url} was refused (HTTP {response.status_code}): {response.text}"
         )
+        refused.body = body
         refused.not_found = response.status_code == 404 or (
             isinstance(body, dict) and body.get("isSuccess") is False
         )
@@ -1090,7 +1093,32 @@ class ManageContextDefinition(SFDXBaseTask, BaseSalesforceTask):
             return bool(versions[0].get("isActive"))
         return False
 
+    def _warn_linked_transformations(self, context_id: str):
+        """Name the DPE definitions that a deactivation takes down with the context definition.
+
+        A definition without links answers ``isSuccess`` false, with an empty list. An answer without the list is refused.
+        """
+        url, headers = self._build_url_and_headers(
+            f"connect/context-definitions/{context_id}/context-transformations"
+        )
+        try:
+            answer = self._make_request("get", url, headers=headers)
+        except ContextRequestRefused as exc:
+            if not isinstance(exc.body, dict) or "contextDefinitionTransformations" not in exc.body:
+                raise
+            answer = exc.body
+        if not isinstance(answer, dict) or not isinstance(answer.get("contextDefinitionTransformations"), list):
+            raise self._refused(f"GET {url} answered without the list of linked definitions: {answer}")
+        names = [t.get("name") for t in answer["contextDefinitionTransformations"]]
+        if names:
+            self.logger.warning(
+                f"Linked DPE definitions: {', '.join(names)}. Deactivating makes them inactive, and activating "
+                "the context again does not bring them back."
+            )
+
     def _set_context_active(self, context_id: str, is_active: bool, dry_run: bool):
+        if not is_active:
+            self._warn_linked_transformations(context_id)
         url, headers = self._build_url_and_headers(
             f"connect/context-definitions/{context_id}"
         )

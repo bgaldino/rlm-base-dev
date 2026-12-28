@@ -13,8 +13,8 @@ MCP Server read [salesforce-mcp-server.md](salesforce-mcp-server.md).
 | Invocable access | `RLM_McpSalesTransactions` permission set | `unpackaged/post_mcp_custom/permissionsets/` | `deploy_post_mcp_custom` |
 | Hosted servers | `McpServerAccess` activations | `tasks/rlm_mcp.py` → `CORE_HOSTED`, `PLATFORM_HOSTED` | `configure_mcp_servers` |
 | Custom server (optional, `mcp_custom_server`) | `McpServerDefinition RLMSalesTransactions` (label `rlm-sales-transactions`) + 2 tools + 2 API bindings + its access | `tasks/rlm_mcp.py` → `CUSTOM_TOOLS` | `configure_mcp_servers` |
-| Per-person auth | PKCE login | `scripts/mcp/mcp_auth.py` | one browser click |
-| Connector | multiplex proxy + connector config (direct HTTP entry, no proxy, without the custom server) | `scripts/mcp/mcp_multiplex_proxy.py`, `write_connector_config.py` | local |
+| Per-person auth | PKCE login | `mcp_auth.py` | one browser click |
+| Connector | multiplex proxy + connector config (direct HTTP entry, no proxy, without the custom server) | `mcp_multiplex_proxy.py`, `write_connector_config.py` | local |
 
 The custom server's two tools demonstrate both binding styles: `placeSalesTransaction`
 binds `CONNECT` → `revenue-transactionmanagement`, and `cloneSalesTransaction` binds `CLASSIC` →
@@ -38,16 +38,27 @@ Turning the flag off does not delete a custom server an earlier build created.
 
 ## Client environment
 
+```bash
+# <skill_dir> is the absolute path of the folder that holds this skill's SKILL.md. mcp_org.py show prints the address:
+eval "$(python3 "<skill_dir>/scripts/mcp_org.py" env --target-org <sf-alias>)"
+python3 "<skill_dir>/scripts/mcp_auth.py" login --instance <address>
+python3 "<skill_dir>/scripts/mcp_multiplex_proxy.py" --prime --instance <address>
+# The connector file, in the folder that the agent opens:
+python3 "<skill_dir>/scripts/write_connector_config.py" --target-org <sf-alias> <folder>
+```
+
+[client-tooling.md](client-tooling.md) describes each script and every variable.
+
 Without the custom server, `export RLM_MCP_CUSTOM_SERVER=0` (before or after the `eval`;
 `env` does not pin the server list) and skip the login and the proxy:
-`write_connector_config.py <sf-alias>` writes a direct HTTP entry and the client logs in.
+`write_connector_config.py --target-org <sf-alias>` writes a direct HTTP entry and the client logs in.
 
 Env vars: `RLM_MCP_ECA`, `RLM_MCP_PROFILES`, `RLM_MCP_STATE`,
 `RLM_MCP_AUTH_DIR`, `RLM_MCP_CUSTOM_SERVER`; `env` also exports `RLM_MCP_SETTINGS_FOR`, `SF_CID`
 and `SF_USER_ID`. `mcp_auth.py` and the proxy take the org's address on every run, as
-`--instance <address>` (`mcp_org.py show <sf-alias>` prints it); a `.mcp.json` that starts the proxy and was
-written before that needs one more run, in a new shell, of `write_connector_config.py <sf-alias> <folder>`. Relative `RLM_MCP_PROFILES`, `RLM_MCP_STATE` and `RLM_MCP_AUTH_DIR`
-paths resolve against the repo root. `write_connector_config.py` replaces only the
+`--instance <address>` (`mcp_org.py show --target-org <sf-alias>` prints it). A `.mcp.json` that starts the proxy and was
+written before the scripts moved into this skill has to be written again ([client-tooling.md](client-tooling.md#usage)). Relative `RLM_MCP_PROFILES`, `RLM_MCP_STATE` and `RLM_MCP_AUTH_DIR`
+paths resolve against the clone's root; outside a clone, give absolute ones. `write_connector_config.py` replaces only the
 `revenue-cloud` entry of an existing `.mcp.json`.
 
 ## Gateway Endpoints

@@ -21,6 +21,7 @@ callers can implement DUPLICATE_VALUE / UNKNOWN_EXCEPTION recovery the way
 ``tasks/rlm_extend_stdctx.py`` does.
 """
 
+import argparse
 import json
 import subprocess
 import sys
@@ -447,6 +448,52 @@ def eprint(*args, **kwargs):
 # --------------------------------------------------------------------------- #
 # Transport adapter (injectable)
 # --------------------------------------------------------------------------- #
+
+class OneOrg(argparse.Action):
+    """Refuse a second ``--target-org``, of which argparse would keep the last without a word, and a blank one."""
+
+    def __call__(self, parser, namespace, value, option_string=None):
+        mark = f"_{self.dest}_given"
+        if hasattr(namespace, mark):
+            parser.error("--target-org is given more than once; give it once")
+        if not value.strip():
+            parser.error("--target-org is blank, as an unset shell variable gives; name an org")
+        setattr(namespace, mark, True)
+        setattr(namespace, self.dest, value)
+
+
+INACTIVE_EFFECT = "deactivating the context makes them inactive, and activating it again does not bring them back"
+
+
+def linked_transformations(answer: Any) -> List[Dict[str, Any]]:
+    """The rows of a ``context-transformations`` answer; ContextClientError for an answer without the list.
+
+    ``isSuccess`` does not tell: a definition without links answers false, with an empty list (measured, 264).
+    """
+    rows = answer.get("contextDefinitionTransformations") if isinstance(answer, dict) else None
+    if not isinstance(rows, list):
+        raise ContextClientError(f"the answer holds no list of links: {json.dumps(answer)[:500]}")
+    return rows
+
+
+def warn_linked_transformations(transport: Any, context_id: str, effect: str = INACTIVE_EFFECT) -> List[str]:
+    """Name the DPE definitions linked to a context definition and what is about to happen to them.
+
+    Call it before the write. When the org does not list them it raises, so that the caller stops: they would be lost
+    without a word.
+    """
+    try:
+        rows = linked_transformations(transport.request(
+            "GET", f"/connect/context-definitions/{context_id}/context-transformations", dry_run=False))
+    except ContextClientError as exc:
+        raise ContextClientError(
+            f"could not list the DPE definitions linked to {context_id}, so it was neither deactivated nor deleted: {exc}",
+            error_codes=exc.error_codes, body=exc.body, returncode=exc.returncode) from exc
+    names = [t.get("name") for t in rows]
+    if names:
+        eprint(f"WARNING: linked DPE definitions: {', '.join(names)}. {effect[0].upper()}{effect[1:]}.")
+    return names
+
 
 class Transport:
     """Binds the CLI transport to one org / api-version / dry-run setting.
