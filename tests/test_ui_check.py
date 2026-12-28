@@ -4,6 +4,7 @@
 Run:  python tests/test_ui_check.py
 """
 import importlib.util
+import io
 import json
 import subprocess
 import sys
@@ -20,23 +21,47 @@ URL = "https://example.my.salesforce.com/secur/frontdoor.jsp?otp=SECRETOTP&cshc=
 
 
 class UiCheckTest(unittest.TestCase):
-    def test_scrub_redacts_session_values(self):
-        out = ui_check._scrub("failed at " + URL)
-        for secret in ("SECRETOTP", "SECRETSID", "abc"):
-            self.assertNotIn(secret, out)
+    def login(self, sf_result, navigation_error=None):
+        """Run frontdoor_login against a canned ``sf`` answer; return (driver, sf command)."""
+        driver = mock.Mock(**{"get.side_effect": navigation_error})
+        with mock.patch("subprocess.run", return_value=sf_result) as run, \
+                mock.patch("shutil.which", return_value="/bin/sf"):
+            ui_check.frontdoor_login(driver, "alias")
+        return driver, run.call_args[0][0]
 
-    def test_frontdoor_url_is_read_from_sf_json(self):
-        done = subprocess.CompletedProcess([], 0, json.dumps({"result": {"url": URL}}), "")
-        with mock.patch.object(ui_check.subprocess, "run", return_value=done) as run:
-            self.assertEqual(ui_check._frontdoor_url("alias"), URL)
-        self.assertIn("--url-only", run.call_args[0][0])
+    def test_login_navigates_to_the_url_sf_returns(self):
+        done = subprocess.CompletedProcess([], 0, json.dumps({"status": 0, "result": {"url": URL}}), "")
+        driver, command = self.login(done)
+        driver.get.assert_called_once_with(URL)
+        self.assertIn("--url-only", command)
+
+    def test_failed_navigation_does_not_echo_the_url(self):
+        done = subprocess.CompletedProcess([], 0, json.dumps({"status": 0, "result": {"url": URL}}), "")
+        with self.assertRaises(SystemExit) as ctx:
+            self.login(done, RuntimeError("cannot reach " + URL))
+        for secret in ("SECRETOTP", "SECRETSID", "abc"):
+            self.assertNotIn(secret, str(ctx.exception))
+        self.assertTrue(ctx.exception.__suppress_context__)  # a traceback would show the first error
 
     def test_missing_url_exits_without_echoing_output(self):
-        done = subprocess.CompletedProcess([], 1, "not json " + URL, "")
-        with mock.patch.object(ui_check.subprocess, "run", return_value=done):
+        for code in (0, 1):
             with self.assertRaises(SystemExit) as ctx:
-                ui_check._frontdoor_url("alias")
+                self.login(subprocess.CompletedProcess([], code, "not json " + URL, ""))
+            self.assertNotIn("SECRET", str(ctx.exception))
+
+    def test_rest_errors_are_redacted(self):
+        error = ui_check.urllib.error.HTTPError("https://h/x", 400, "Bad", {}, io.BytesIO(("see " + URL).encode()))
+        with mock.patch.object(ui_check.urllib.request, "urlopen", side_effect=error), \
+                self.assertRaises(SystemExit) as ctx:
+            ui_check._rest("https://h", "t", "GET", "/x")
+        self.assertIn("HTTP 400", str(ctx.exception))
         self.assertNotIn("SECRET", str(ctx.exception))
+
+    def test_page_text_is_redacted(self):
+        with mock.patch.object(ui_check, "page_text", return_value=["see " + URL]), \
+                mock.patch("builtins.print") as printed:
+            ui_check._save(mock.Mock(title="t", current_url="https://h/p"), "x.png", True)
+        self.assertNotIn("SECRET", str(printed.call_args_list))
 
     def test_login_page_after_login_is_not_a_pass(self):
         for url in ("https://x.my.salesforce.com/", "https://x.my.salesforce.com/login/?c=1",

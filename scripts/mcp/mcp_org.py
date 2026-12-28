@@ -1,11 +1,8 @@
 #!/usr/bin/env python3
-"""mcp_org.py — resolve a target org for the MCP client tooling from ONE env var.
+"""mcp_org.py — resolve a target org for the MCP client tooling from its sf CLI alias.
 
-    RLM_MCP_ORG=<sf-cli alias>
-
-Deliberately NOT `SF_ORG`: the `SF_*` namespace belongs to the Salesforce CLI
-(`SF_TARGET_ORG`, `SF_ORG_API_VERSION`, `SF_ORG_INSTANCE_URL`, …) where a collision could
-silently retarget the CLI itself.
+The alias is given on every run. No environment variable stands in for it: one set earlier
+in the shell would pick the org without a word.
 
 WHAT IT RESOLVES (and why no secret is needed)
     instance URL  <- `sf org display --target-org <alias>`  (authoritative, always current)
@@ -18,17 +15,18 @@ WHAT IT RESOLVES (and why no secret is needed)
                      keys its token cache on (instance, client_id, user id), so neither two
                      orgs nor two users of one org share a cached token.
 
-Emits `SF_INSTANCE` / `SF_CID` / `SF_USER_ID` for mcp_multiplex_proxy.py and mcp_auth.py,
-which read them — this is a resolver in front of them.
+Emits `SF_CID` / `SF_USER_ID` for mcp_multiplex_proxy.py and mcp_auth.py, which read them, and
+`RLM_MCP_SETTINGS_FOR`, which says which org a shell's settings belong to. That one picks no org:
+this script drops settings left from another one, and the other two, which take the org as
+--instance, refuse to use them (see _env_is_for).
 
 USAGE
-    python3 mcp_org.py env  [alias]     # shell exports:  eval "$(mcp_org.py env <sf-alias>)"
+    python3 mcp_org.py env  <alias>     # shell exports:  eval "$(mcp_org.py env <sf-alias>)"
                                          # (never prints a consumer secret; needs `jq` if the
                                          #  secret lives only in the profile file)
-    python3 mcp_org.py show [alias]     # human-readable, key fingerprinted not printed
-    python3 mcp_org.py json [alias]     # machine-readable
+    python3 mcp_org.py show <alias>     # human-readable, key fingerprinted not printed
+    python3 mcp_org.py json <alias>     # machine-readable
     python3 mcp_org.py list             # every alias with a cached profile
-Alias precedence: argv[2] > $RLM_MCP_ORG.
 """
 import contextlib, hashlib, json, os, re, shlex, subprocess, sys, tempfile, urllib.parse, zipfile
 
@@ -47,7 +45,6 @@ except ImportError:
 # a user who needs the log can still export SF_DISABLE_LOG_FILE=false to override.
 os.environ.setdefault("SF_DISABLE_LOG_FILE", "true")
 
-ENV_VAR   = "RLM_MCP_ORG"
 ECA_NAME  = os.environ.get("RLM_MCP_ECA", "RLM_McpClient")
 # A relative path resolves against the repo root, like RLM_MCP_STATE: a cached consumer
 # secret lives only here, so every working directory must read the same file.
@@ -118,13 +115,19 @@ def gateway_bases(instance):
     return f"{pinned},{legacy}"
 
 
+def _settings_org():
+    """The address of the org that this shell's settings are for, "" when nothing says so. An SF_CID
+    without it is from an `env` that did not export it yet: those settings are for no org we know."""
+    return os.environ.get("RLM_MCP_SETTINGS_FOR", "").rstrip("/") or ("an unknown org" if os.environ.get("SF_CID") else "")
+
+
 def _env_is_for(instance):
     """True when per-org env (SF_MCP_BASE(S), SF_MCP_SERVERS, SF_CSEC) belongs to `instance`.
 
-    `env` exports SF_INSTANCE next to them, so in a shell that already eval'd org A, a
-    lookup for org B must not inherit A's bases or secret. Unset SF_INSTANCE means the
+    `env` exports RLM_MCP_SETTINGS_FOR next to them, so in a shell that already eval'd org A, a
+    lookup for org B must not inherit A's bases or secret. With no org named there (_settings_org), the
     user set the override by hand for whatever org they are resolving."""
-    current = os.environ.get("SF_INSTANCE", "").rstrip("/").lower()
+    current = _settings_org().lower()
     return not current or current == (instance or "").rstrip("/").lower()
 
 
@@ -264,10 +267,9 @@ def _user_id(alias):
     return uid
 
 
-def resolve(alias=None, refresh=False):
-    alias = alias or os.environ.get(ENV_VAR)
-    if not alias:
-        raise SystemExit(f"FATAL: set {ENV_VAR}=<sf alias> (or pass one as an argument)")
+def resolve(alias, refresh=False):
+    if not (alias or "").strip():
+        raise SystemExit("FATAL: name the org: an sf CLI alias")
     d = _sf_json(["sf", "org", "display", "--target-org", alias, "--json"])
     if d.get("status") != 0:
         raise SystemExit(f"FATAL: '{alias}' is not an authenticated sf alias")
@@ -348,7 +350,7 @@ def resolve(alias=None, refresh=False):
             "keychain_account": f"{instance.split('//')[-1]}|{cid}|{user_id}"}
 
 
-def get_consumer_secret(alias=None):
+def get_consumer_secret(alias):
     """The consumer secret for `alias` (env SF_CSEC, else the matching cached profile), or
     None. The only way to obtain it -- resolve()/json/show/env never carry or print it."""
     r = resolve(alias)
@@ -371,17 +373,24 @@ def main(argv):
         for a, p in sorted(_load_profiles().items()):
             print(f"  {a:20s} {p.get('instance','')}  key:{_fp(p.get('consumer_key',''))}")
         return 0
+    if cmd not in ("show", "env", "json", "refresh"):
+        print("usage: mcp_org.py show|env|json|refresh <sf-alias>, or mcp_org.py list", file=sys.stderr)
+        return 2
+    if not (alias or "").strip():
+        print(f"name the org: mcp_org.py {cmd} <sf-alias>", file=sys.stderr)
+        return 2
+    print(f"org: {alias}", file=sys.stderr)   # stdout is for the exports of `env` and the JSON
     r = resolve(alias, refresh=(cmd == "refresh"))
     if cmd == "json":
         print(json.dumps(r, indent=2))   # no secret: resolve() never includes it
     elif cmd == "env":
-        # Hand-set overrides scoped to the org this shell was eval'd for: once SF_INSTANCE
+        # Hand-set overrides scoped to the org this shell was eval'd for: once RLM_MCP_SETTINGS_FOR
         # names this org they would pass _env_is_for here, so drop them on a switch.
         if not _env_is_for(r["instance"]):
             stale = [v for v in ("SF_MCP_SERVERS", "SF_MCP_BASE") if os.environ.get(v)]
             if stale:
-                print(f"unset {' '.join(stale)}   # set for {os.environ['SF_INSTANCE']}")
-        print(f"export SF_INSTANCE={r['instance']!r}")
+                print(f"unset {' '.join(stale)}   # set for {_settings_org()}")
+        print(f"export RLM_MCP_SETTINGS_FOR={r['instance']!r}")
         print(f"export SF_CID={r['consumer_key']!r}")
         print(f"export SF_USER_ID={r['user_id']!r}")
         print(f"export SF_MCP_BASES={r['bases']!r}")

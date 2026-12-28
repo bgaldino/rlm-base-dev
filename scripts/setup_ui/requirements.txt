@@ -1,0 +1,5 @@
+# Playwright for the browser setup steps in this folder, in an environment of its own (.venv-ui).
+# Create it with: cci task run validate_setup -o auto_fix_ui true
+# Each Playwright version works with one browser build; keep the pin equal to
+# scripts/doc_snapshot/requirements.txt so that both use the same download.
+playwright==1.66.0

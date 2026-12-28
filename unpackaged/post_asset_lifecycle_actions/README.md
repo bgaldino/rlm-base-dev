@@ -114,6 +114,8 @@ Verified live (264, ent-sb0 build, 2026-11-30): a component asset at quantity 10
 
 `RLM_AssetLifecycleActions` grants read and edit on the two fields (deployed through the Metadata API, so no profile has them), class access to `RLM_ApplyRenewalQuantity`, and Asset read with the Account and Contact read the platform requires for it. The actions otherwise run with the user's own access to quotes and the amend, renew and cancel actions.
 
+Amend Assets and Add Filtered Assets need no set of this bundle. They list assets by `Asset.CurrentQuantity`, so a user who is not an administrator needs read on it, which `RLM_RenewalQuotes` (`unpackaged/post_utils`) grants; the `personas` sales rep has that set. With it that user ran both to a saved quote [Measured: 2026-12-27, 264, scratch, with only the two flows and their quick actions deployed].
+
 ## Components
 
 | Component | Purpose |

@@ -198,8 +198,8 @@ def check_sites():
 
     import sync_appmenu_from_user as sync
     with run:
-        expect("sync_appmenu _get_running_user_id", sync._get_running_user_id)
-        expect("sync_appmenu _run_sf_query", lambda: sync._run_sf_query("SELECT Id FROM User"))
+        expect("sync_appmenu _get_running_user_id", lambda: sync._get_running_user_id("o"))
+        expect("sync_appmenu _run_sf_query", lambda: sync._run_sf_query("o", "SELECT Id FROM User"))
 
     import sf_token
     with run:
@@ -298,7 +298,8 @@ def check_more_sites():
         raised("mcp_org _retrieve_consumer_key", lambda: mcp_org._retrieve_consumer_key("al"))
 
         ui = load(REPO / "scripts/ui_check/ui_check.py", "t_ui_check")
-        raised("ui_check _frontdoor_url", lambda: ui._frontdoor_url("o"))
+        with mock.patch("shutil.which", return_value="sf"):  # it looks for sf before it runs it
+            raised("ui_check frontdoor_login", lambda: ui.frontdoor_login(mock.Mock(), "o"))
 
         ext = load(REPO / "scripts/df_workshop/extract_workshop_quotes.py", "t_extract")
         raised("extract_workshop_quotes sf_query", lambda: ext.sf_query("o", "SELECT 1"))

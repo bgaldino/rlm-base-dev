@@ -790,6 +790,7 @@ foundations:
         - pricing-procedures
         - pricing-setup
         - product-catalog-modeling
+        - troubleshooting
         - usage-consumption
       tooling:
         # Read-only inspectors using sf CLI transport.
@@ -922,6 +923,8 @@ foundations:
         - skills/build-harness/references/run-artifacts-and-flakes.md
         - skills/build-harness/references/snapshot-orgs.md
         - skills/build-harness/references/tui-org-creation.md
+      related_skills:
+        - robot-testing
       provenance: hand-authored from scripts/build_harness
       tooling:
         - scripts/build_harness
@@ -1063,6 +1066,7 @@ foundations:
         - skills/robot-testing/references/patterns.md
         - skills/robot-testing/references/setup-ui-shadow-dom.md
         - skills/robot-testing/references/session-urls.md
+        - skills/robot-testing/references/setup-ui-playwright.md
 
     - id: troubleshooting
       path: skills/troubleshooting/SKILL.md

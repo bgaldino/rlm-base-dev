@@ -12,10 +12,11 @@ WHY A PROJECT-SCOPED FILE AT ALL
     org's resolved environment, and hand-writing that is the most error-prone step in
     the whole setup — a wrong path fails as a silent "no MCP server" rather than an
     error. Everything here is derived instead: the proxy path from this file's location,
-    and SF_INSTANCE / SF_CID / RLM_MCP_AUTH_DIR from mcp_org.py.
+    and the org's address (the proxy's --instance), SF_CID and RLM_MCP_AUTH_DIR from mcp_org.py.
 
 AUTH MODE
-    PKCE by default, which needs `mcp_auth.py login` once per workstation. With
+    PKCE by default, which needs `mcp_auth.py login --instance <address>` once per
+    workstation. With
     SF_AUTH_MODE=client_credentials exported AND a consumer secret available (SF_CSEC, or
     cached in the org profile), the file is written for client_credentials instead: no
     browser login, no Keychain, no cached refresh token. That is opt-in because the
@@ -65,7 +66,7 @@ def resolve(alias):
 
 def build_env(resolved):
     env = {
-        "SF_INSTANCE": resolved["instance"],
+        "RLM_MCP_SETTINGS_FOR": resolved["instance"],
         "SF_CID": resolved["consumer_key"],
         "SF_USER_ID": resolved["user_id"],
         "SF_MCP_BASES": resolved["bases"],
@@ -111,8 +112,16 @@ def is_direct(resolved, env):
     return len(servers(resolved)) == 1 and "SF_CSEC" not in env
 
 
-def proxy_entry(env):
-    return {"command": sys.executable, "args": [PROXY], "env": env}
+def sign_in(resolved):
+    """The two commands that sign in to this org from any shell."""
+    return (f'eval "$(python3 scripts/mcp/mcp_org.py env {resolved["alias"]})", then '
+            f'python3 scripts/mcp/mcp_auth.py login --instance {resolved["instance"]}')
+
+
+def proxy_entry(instance, env):
+    """The two empty values keep out a secret and a mode that the client's shell has for another org."""
+    return {"command": sys.executable, "args": [PROXY, "--instance", instance],
+            "env": {"SF_CSEC": "", "SF_AUTH_MODE": "", **env}}
 
 
 def direct_entry(resolved):
@@ -153,6 +162,16 @@ def write_config(directory, entry):
 
     path = os.path.join(target, ".mcp.json")
     config = _existing_config(path)
+    before = config["mcpServers"].get(CONNECTOR_NAME)
+    before = before.get("env") if isinstance(before, dict) else None
+    secret = before.get("SF_CSEC") if isinstance(before, dict) else None
+    if secret and secret != entry.get("env", {}).get("SF_CSEC"):
+        raise SystemExit(
+            f"FATAL: {path} holds a consumer secret, maybe the only copy, and this run would write over it.\n"
+            f"       The file was left unchanged. For the same org: in a new shell, export\n"
+            f"       SF_AUTH_MODE=client_credentials and SF_CSEC=<that secret>, and run this again. For another\n"
+            f"       org, a new secret or a browser sign-in: take the {CONNECTOR_NAME} entry out of the file first."
+        )
     config["mcpServers"][CONNECTOR_NAME] = entry
     try:
         _write_private(path, json.dumps(config, indent=2))
@@ -176,10 +195,15 @@ def display(path):
 
 def main(argv):
     args = [a for a in argv[1:] if not a.startswith("-")]
-    if not args:
-        raise SystemExit(__doc__)
+    if "-h" in argv or "--help" in argv:
+        print(__doc__)
+        return 0
+    if not args or not args[0].strip():
+        print("name the org: write_connector_config.py <sf-alias> [folder ...]", file=sys.stderr)
+        return 2
 
     alias = args[0]
+    print(f"org: {alias}", file=sys.stderr)
     directories = args[1:] or [os.getcwd()]
 
     resolved = resolve(alias)
@@ -187,7 +211,7 @@ def main(argv):
     direct = is_direct(resolved, env)
     if not direct and not os.path.exists(PROXY):
         raise SystemExit(f"FATAL: proxy not found at {PROXY}")
-    entry = direct_entry(resolved) if direct else proxy_entry(env)
+    entry = direct_entry(resolved) if direct else proxy_entry(resolved["instance"], env)
 
     print(f"  org {resolved['alias']} ({resolved['org_id']})  ->  {resolved['instance']}")
     if direct:
@@ -204,11 +228,12 @@ def main(argv):
     elif direct:
         auth = f"PKCE, the client logs in on first use (callback localhost:{DIRECT_CALLBACK_PORT})"
     else:
-        auth = "PKCE (needs `mcp_auth.py login` once)"
+        auth = f"PKCE (needs one sign-in: {sign_in(resolved)})"
     print(f"  auth: {auth}")
-    written = [write_config(directory, entry) for directory in directories]
-    for path in written:
-        print(f"  wrote {display(path)}")
+    written = []
+    for directory in directories:   # one line each, at once: a later folder may stop the run
+        written.append(write_config(directory, entry))
+        print(f"  wrote {display(written[-1])}")
 
     if "--prime" in argv and direct:
         print("  --prime skipped: it warms the proxy's cache, and there is no proxy here.")
@@ -219,11 +244,11 @@ def main(argv):
             proxy_env.pop("SF_CSEC", None)
             proxy_env.pop("SF_AUTH_MODE", None)
         code = subprocess.run(
-            [sys.executable, PROXY, "--prime"], env=proxy_env
+            [sys.executable, PROXY, "--prime", "--instance", resolved["instance"]], env=proxy_env
         ).returncode
         if code != 0:
             print(
-                "  prime FAILED — run `mcp_auth.py login` first, then check the gateway."
+                f"  prime FAILED — sign in first: {sign_in(resolved)}. Then check the gateway."
             )
             return code
 
