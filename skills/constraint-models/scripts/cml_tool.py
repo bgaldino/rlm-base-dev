@@ -19,8 +19,8 @@ is given; the preview of ``scaffold`` reads the spec and not the org.
 what it created and does not read them back: compare them with ``SELECT ConstraintModelTagType, ConstraintModelTag,
 ReferenceObjectId FROM ExpressionSetConstraintObj WHERE ExpressionSetId = '<expressionset id>'``.
 
-Exit codes: 0 done or previewed; 1 a call failed, a check did not hold, the org has no such model, or a model is over
-``--limit``; 2 wrong options, a file that cannot be read or written, a spec with errors, a picklist code too long for the
+Exit codes: 0 done or previewed; 1 a call failed, a check did not hold, the org has no such model, or ``size`` found
+one over ``--limit``; 2 wrong options, a file that cannot be read or written, a spec with errors, a picklist code too long for the
 org, no ``sf`` CLI, or no connection or sign-in to the org. After a write was sent a failure is always 1.
 
     # byte length of every constraint model version (add --limit <bytes> for a share)
@@ -563,9 +563,9 @@ def main(argv=None):
             s.add_argument("--confirm", action="store_true", help="write to the org")
         if name == "scaffold":
             s.add_argument("--spec", required=True,
-                           help="JSON spec; names and codes derive from its prefix. An org whose AttributePicklist "
-                                "has a Code gets <prefix>_<dev> there, the same on every run, "
-                                "so the org refuses a second run of the same spec as a duplicate")
+                           help="JSON spec; names and codes derive from its prefix, so the org refuses a second "
+                                "run of the same spec as a duplicate. Where AttributePicklist has a Code, it gets "
+                                "<prefix>_<dev>, the same on every run")
             s.add_argument("--out", help="write created ids to this JSON file, which must not exist yet")
     args = p.parse_args(argv)
     eprint(f"Org: {args.target_org}")

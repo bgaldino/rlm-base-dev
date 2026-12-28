@@ -17,8 +17,8 @@ Nothing here removes what `scaffold` created: read [the clean-up](#clean-up-afte
 `--confirm`, and keep the ids. The `--out` file must be a new one, in a folder that exists and can be written:
 the tool checks that before it creates anything, so a second run can't replace the ids of the first.
 
-Exit codes: 0 done or previewed; 1 a call failed, a check did not hold, the org has no such model, or a model is over
-`--limit`; 2 wrong options, a file that cannot be read or written, a spec with errors, a picklist code too long for
+Exit codes: 0 done or previewed; 1 a call failed, a check did not hold, the org has no such model, or `size` found one
+over `--limit` (`push` only prints it); 2 wrong options, a file that cannot be read or written, a spec with errors, a picklist code too long for
 the org, no `sf` CLI, or no connection or sign-in to the org. After a write was sent a failure is always 1. Each command prints its org to stderr.
 
 ```bash
@@ -48,22 +48,28 @@ missing: [Code]` `[Measured: 2026-12-28, 264, scratch org]`.
 
 ## Clean up after scaffold
 
-By hand, by id, in this order; `scaffold` prints the ids of the classification, the attributes, the products and the
-Expression Set, and the other records are found through those:
+By hand, by id. **Look up all ids before you delete anything:** the output has no picklists, attribute rows, selling model
+options or price book entries, and after a failed run it can miss the last records too. The classification, picklists and
+attributes have names that start with the prefix, products a `ProductCode` that does; the rest hang on those.
 
-1. **The model.** Deactivate its version: a PATCH of `{"status": "Inactive"}` to
-   `/services/data/v<api>/industries/constraints/{expressionSetId}/versions/{versionId}`. Then run
-   `skills/expression-sets/scripts/delete_expression_set.py --expression-set CM_<prefix>`, with `--confirm` once the
-   preview names the right set (the command is in the `expression-sets` skill, and it refuses the model while it is
-   active). The set, its version, definition, context link and constraint rows went together. The Help says that deleting
-   a constraint model isn't supported `[Help: ind.product_configurator_create_a_constraint_model]`; the org did it
-   `[Measured: 2026-12-28, 264, scratch org]`.
-2. **The product's rows:** component rows and groups if the spec had `components`, `ProductAttributeDefinition`, then
-   `PricebookEntry` **before** `ProductSellingModelOption`. The org refuses to remove the option while an active price
-   book entry has the same product and selling model `[Measured: 2026-12-28, 264, scratch org]`.
-3. **The rest:** `Product2`, `ProductClassificationAttr`, `AttributeDefinition`, `AttributePicklistValue`,
-   `AttributePicklist`, `ProductClassification`. A selling model named `<prefix> One Time` exists only if the org had no
-   active `OneTime` model before.
+This order removed everything, each record once `[Measured: 2026-12-28, 264, scratch org with B2B Commerce]`:
+
+1. **Make the model inactive:** a PATCH of `{"status": "Inactive"}` to
+   `/services/data/v<api>/industries/constraints/{expressionSetId}/versions/{versionId}`.
+2. **Delete the model** with the `expression-sets` skill's command, which previews without `--confirm`:
+   `python3 skills/expression-sets/scripts/delete_expression_set.py --target-org <sf_alias_or_username> --expression-set CM_<prefix>`.
+   The set, its version, definition, context link and constraint rows go together. The Help says "Deleting or restoring
+   constraint models isn't currently supported" `[Help: ind.product_configurator_create_a_constraint_model, 264]`; the
+   org did it all the same.
+3. **The product:** `ProductAttributeDefinition`, `PricebookEntry`, `ProductSellingModelOption`, `Product2`. The price book
+   entry goes before the option: the org refuses to remove the option while an active entry has the same product and
+   selling model.
+4. **The attributes:** `ProductClassificationAttr`, `AttributeDefinition`, `AttributePicklistValue`, `AttributePicklist`,
+   and last the `ProductClassification`.
+
+Not measured: a spec with `components`, whose `ProductRelatedComponent` and `ProductComponentGroup` records go with the
+product by the org's own description of `Product2`, and an org without an active `OneTime` selling model, where `scaffold` also creates
+`<prefix> One Time`.
 
 ## What to use it for
 
