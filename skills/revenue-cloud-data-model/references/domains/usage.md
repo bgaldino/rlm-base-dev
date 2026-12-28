@@ -280,7 +280,8 @@ The corresponding *rules* (stated positively, with worked arithmetic) are in
    `UsageRatableSummary` / `UsageBillingPeriodItem` all read 0, and
    `TransactionJournal` holds what you recorded.
    → *Re-testing one period needs a full account reset and an asset rebuild, not a
-   usage clear. A clear only frees you to use a period that NO run, by hand or daily, has closed yet.*
+   usage clear. A clear only frees you to use a period that NO run, by hand or daily, has closed yet: the current
+   one, or one still inside its wait. Neither can settle yet.*
 5. **A commitment sold after the org was built can rate at the undiscounted anchor
    rate.** Selling a commitment creates its `AssetRateAdjustment` rows, and the
    commitment rate is looked up through the `Commitment_based_Rate_Adjustment`

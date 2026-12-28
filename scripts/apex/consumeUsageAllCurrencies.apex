@@ -19,11 +19,10 @@
 // reports an error. The result reads as a rating defect when it is really a
 // second consume that could never land.
 //
-// To run again for the same period, reset the accounts and rebuild their assets: a usage
-// clear does not reopen a period. The run also closed every later period that ended more
-// than about three days ago. For a period no run has closed yet, clear the usage graph:
-//     sf apex run --file scripts/apex/clearUsageData.apex --target-org <alias>
-// change USAGE_DATE below, then re-run this. (Re-running is NOT merely additive.)
+// To run again, for the same period or another past one, reset the accounts and rebuild
+// their assets. A usage clear is not enough: it does not reopen a period, and the run also
+// closed every other period of these assets that ended more than about three days ago.
+// (Re-running is NOT merely additive.)
 
 public class UsageConsumeException extends Exception {}
 

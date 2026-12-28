@@ -42,7 +42,7 @@ End-user runbook: `docs/guides/usage-consumption-runbook.md`.
    the current period has expired, moves the usage entitlement account to the next [Platform behaviour, traced].
    An earlier run gives only provisional amounts [Measured: 2026-12-11, 264, scratch, one org], so don't plan to settle the
    current period early. Record a backdated asset's usage before the next daily `RLM_OrchestrateUsageManagement` run,
-   or it closes any past their wait empty `[inferred]`. ["Settles", evidence, open points](references/orchestration-and-reset.md#when-a-period-closes).
+   or it closes the periods past their wait empty `[inferred]`. ["Settles", evidence, open points](references/orchestration-and-reset.md#when-a-period-closes).
 3. **Record usage against the ANCHOR asset,** never the commitment. A commitment is
    a rate modifier, not a consumption target.
 4. **Wait for the jobs.** One run starts the whole chain but returns early.
@@ -221,7 +221,7 @@ grant; a Pack product *adds* allowance and carries a grant but no commitment pol
 Do **not** start by inspecting rates. Check ordering first:
 
 1. Was usage recorded *before* a run, by hand or daily, closed that period? If not,
-   it is unrecoverable — pick one no run has closed.
+   it is unrecoverable — reset and rebuild.
 2. Was `USAGE_DATE` in a period past its wait?
 3. Is this the account's *first* orchestration (manual or scheduled)? It
    closes each period past its wait, empty.
@@ -243,7 +243,7 @@ Then `python scripts/qb_usage.py report --org <alias>` to see what actually land
 
 Pick the tool by what must survive:
 
-- **Clearing usage but keeping the assets** — only for **a period no run has closed**:
+- **Clearing usage but keeping the assets** — only for a period **still open** (none settles yet):
   `clearUsageData.apex` alone. It preserves `AssetRateCardEntry` by default —
   those rows are created with the asset and are **not** recreated for an existing
   one, so deleting them strands a rate-less asset. Set
