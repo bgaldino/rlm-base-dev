@@ -685,7 +685,11 @@ private class RLM_SetUpQuoteInvocableTest {
             String.valueOf(Database.query('SELECT CurrencyIsoCode FROM Quote WHERE Id = \'' + q.Id + '\'')[0].get('CurrencyIsoCode')), RLM_SetUpQuoteInvocable.requestedCurrency(modify), 'quote currency');
         System.assertEquals(UserInfo.getDefaultCurrency(), RLM_SetUpQuoteInvocable.requestedCurrency(create), 'user currency without an account');
         create.quoteAccountId = q.OpportunityId == null ? null : [SELECT AccountId FROM Opportunity WHERE Id = :q.OpportunityId].AccountId;
-        System.assertNotEquals(null, RLM_SetUpQuoteInvocable.requestedCurrency(create), 'account currency');
+        if (create.quoteAccountId != null) {
+            System.assertEquals(
+                String.valueOf(Database.query('SELECT CurrencyIsoCode FROM Account WHERE Id = \'' + create.quoteAccountId + '\'')[0].get('CurrencyIsoCode')),
+                RLM_SetUpQuoteInvocable.requestedCurrency(create), 'account currency');
+        }
         create.quoteAccountId = 'bad-id';
         System.assertEquals(UserInfo.getDefaultCurrency(), RLM_SetUpQuoteInvocable.requestedCurrency(create), 'malformed account falls back');
     }
@@ -912,6 +916,9 @@ private class RLM_SetUpQuoteInvocableTest {
             Integer dmlBefore = Limits.getDmlStatements();
             List<RLM_SetUpQuoteInvocable.Output> out = RLM_SetUpQuoteInvocable.execute(new List<RLM_SetUpQuoteInvocable.Input>{ inp });
             System.assertEquals(false, out[0].success, 'a row outside the hierarchy refuses the run');
+            System.assert(String.isNotBlank(out[0].errorMessage), 'the refusal names its reason');
+            // A test org has no demo products, so the counts edit returns before it inserts lines:
+            // the rollback of that insert is read back live, not here.
             if (inp != counts) System.assert(out[0].errorMessage.contains('not in the hierarchy'), out[0].errorMessage);
             System.assertEquals(dmlBefore, Limits.getDmlStatements(), 'an edit that writes nothing takes no savepoint');
         }
