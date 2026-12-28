@@ -265,6 +265,11 @@ asset request either: with `submitOrder` alone, an order whose steps wait had no
    ([shapes](../../ramped-quotes/references/bundle-children-lifecycle.md#assetization-shape)), and a line with detail rows is listed under its
    `OrderItemDetail` Id ([group-continuity.md](../../asset-lifecycle-changes/references/group-continuity.md#finding-an-assets-group)).
 
+   If the order is `Completed` and a line has no asset because its product was wrongly not assetizable, correct the product and call
+   `createOrUpdateAssetFromOrder` once for the order: two of two orders with that product only got their asset and stayed
+   `Completed` [Measured: 2026-12-27, 264, default scratch build].
+   For a large deal this did not work: see the [build guide](../../../docs/guides/prepare-rlm-org-build-guide.md).
+
 The platform deletes most of these rows within seconds, so only `sf data query --all-rows` shows them; a few stay [Measured: 2026-12-27, 264, default scratch build].
 
 Same message on a swap: [cancel-swap-and-linking.md](../../asset-lifecycle-changes/references/cancel-swap-and-linking.md).
@@ -288,8 +293,9 @@ two versions of the flow].
 
 **Fix:**
 
-1. If `CurrentElement` is `Assetize_Order`, deploy the current flow from `force-app`, or run `deploy_post_large_stx` on a `large_stx` build; the product needs a
-   change only if it should become an asset. Otherwise correct what `Error` names.
+1. If `CurrentElement` is `Assetize_Order`, deploy the current flow from `force-app`, or run `deploy_post_large_stx` on a `large_stx` build. If a product
+   should become an asset and isn't assetizable, correct it before you deploy: otherwise the next automatic run completes the order without that asset
+   (then see point 2 of the entry above). For any other element, correct what `Error` names.
 2. The platform runs a failed run again by itself, with the flow version active then. Two of two stranded orders were submitted and completed at the next
    run after the error path was active [Measured: 2026-12-27, 264, default scratch build]. Three runs were seen on an order that
    kept failing, about 15, 31 and 61 minutes after the failure before each; when it stops trying is not known.
