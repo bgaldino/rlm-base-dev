@@ -1,7 +1,7 @@
 # Setup pages with Playwright: `scripts/setup_ui/`
 
 Sub-file of [`SKILL.md`](../SKILL.md). Read this before you change or debug `enable_document_builder_toggle`, add another
-script to `scripts/setup_ui/`, or change `.venv-ui`.
+script to `scripts/setup_ui/` or use its page helper, or change `.venv-ui`.
 
 One setup task, `enable_document_builder_toggle`, runs a Playwright script instead of a Robot suite. Every other setup task still
 runs Robot. Don't move another one without the owner's decision.
@@ -52,6 +52,28 @@ browser for either one. `RLM_SETUP_UI_PYTHON` names another interpreter; the Doc
 5. **Success is the value after a reload**, not the click.
 6. **Word a failure so that the build harness doesn't repeat it.** An error that reads like a network problem ("timed out", "503")
    is classed as transient. `run_setup_ui` replaces such a message with a pointer to the results.
+
+## Before you build something else on the page helper
+
+`SetupPage` was written for switches on ordinary Setup pages. Before you use it for anything else, a wizard for example:
+
+- **It turns switches on, nothing more.** `read`, `turn_on`, `wait_on` and the wait they share (`_until`) take a `Control` that is one
+  checkbox. For a text field or a button `_until` never succeeds, also when the element is on the page. So a wizard needs methods and a
+  wait of its own. A prompt that covers the page is dismissed only during `turn_on`.
+- **It assumes one tab on the Setup domain.** `sign_in` waits for that domain; an org without one is accepted only on a
+  `/lightning/setup/` path, after 60 seconds, and a failure there leaves no screenshot. Its locators don't look inside an iframe, and it
+  doesn't follow a new window.
+- **It reloads the page.** `read` does so once when the control doesn't appear within 60 seconds, and the Document Builder script does
+  after each control, to prove the value was saved. A reload can lose what was entered in a wizard. Prove its result by reading the
+  record from the org.
+- **It may click twice, and a step may run twice.** For a switch neither does harm: one that is on is not clicked. A wizard that creates
+  a record can create a second one. Look for the record in the org first, and never repeat a click that submits.
+- **`read` waits 5 seconds, then needs two equal reads a second apart.** That is for a saved value that loads late. It doesn't prove
+  that the value has loaded, so check again in the page at the moment of a click that could undo something, as `turn_on` does.
+- **It redacts the session, not other secrets.** `collect` keeps the page's text, messages, a screenshot and every console error since the
+  start. `read`, `turn_on` and `wait_on` call it on a failure, and `read` also before its reload. Use none of them while the page shows a
+  client secret, a token or a password, nor `collect` after that. If a secret has to be typed, never print or keep the text of a
+  Playwright error: a `fill` that fails quotes the value, and what a script prints reaches the build log.
 
 ## When a run fails
 
