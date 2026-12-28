@@ -293,7 +293,7 @@ two versions of the flow].
 
 **Fix:**
 
-1. If `CurrentElement` is `Assetize_Order`, deploy the current flow from `force-app`, or run `deploy_post_large_stx` on a `large_stx` build. If a product
+1. If `CurrentElement` is `Assetize_Order` (not a large deal), deploy the current flow from `force-app`, or run `deploy_post_large_stx` on a `large_stx` build. If a product
    should become an asset and isn't assetizable, correct it before you deploy: otherwise the next automatic run completes the order without that asset
    (then see point 2 of the entry above). For any other element, correct what `Error` names.
 2. The platform runs a failed run again by itself, with the flow version active then. Two of two stranded orders were submitted and completed at the next

@@ -591,7 +591,8 @@ these conditions; rerun the amendment and cancel checks there.
 - On 264 an order with no assetizable line passes through AssetizationFailed for one to two seconds, logs an
   OrderToAsset error ("We couldn't create assets because we couldn't find order products eligible..."), and ends
   Completed; the fulfillment order stays Draft. Automation keyed on AssetizationFailed sees a false failure:
-  re-check after a delay and exclude those OrderToAsset logs from error reports. [Measured: 2026-12-15, 264.15.3, ent-r1 harness build]
+  re-check after a delay. [Measured: 2026-12-15, 264.15.3, ent-r1 harness build] Leave those OrderToAsset logs out of error reports only for products that
+  are meant not to become assets: for one that should, the log row is the only sign that its asset is missing.
   With the flow as it was before its error path, such an order never reached fulfillment: see
   [the troubleshooting entry](../../troubleshooting/references/feature-and-transaction-errors.md#an-activated-order-never-reaches-fulfillment-and-orchestrationsbmsstatus-is-empty).
 
