@@ -2260,6 +2260,20 @@ def test_no_connection_through_the_real_transport(tmp):
             _client._run_sf = original
 
 
+def test_create_says_when_the_name_is_taken(spec):
+    print("test_create_says_when_the_name_is_taken")
+    for taken in (True, False):
+        for confirm in (False, True):
+            fake = _FakeTransport(dry_run=not confirm)
+            answer = fake.tooling_query
+            fake.tooling_query = lambda query: answer(query) if taken or "DeveloperName IN" not in query else []
+            err = io.StringIO()
+            with redirect_stderr(err):
+                rc, _ = _run_cli_with_fake(create_cli, ["--target-org", "x", "--spec", spec, *(["--confirm"] if confirm else [])], fake)
+            check(f"create {'confirm' if confirm else 'preview'}: {'a note' if taken else 'no note'} when the name is {'taken' if taken else 'free'}",
+                  rc == 0 and ("the org already has a table" in err.getvalue()) == taken, (rc, err.getvalue()[-300:]))
+
+
 def test_a_csv_that_the_parser_refuses(tmp):
     print("test_a_csv_that_the_parser_refuses")
     rows = tmp("huge_field.csv")
@@ -2380,6 +2394,7 @@ def main():
     test_update_cli_missing_resolved_status_fails_closed(spec_path)
     test_exit_code_tells_no_connection_from_a_failed_call(_tmp)
     test_no_connection_through_the_real_transport(_tmp)
+    test_create_says_when_the_name_is_taken(spec_path)
     test_a_csv_that_the_parser_refuses(_tmp)
     test_one_org_and_its_name(_tmp)
     # CsvUpload upload CLI (needs a CSV fixture).
