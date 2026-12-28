@@ -129,7 +129,7 @@ jobs:
           python -c "import robot; print('Robot Framework OK')"
           python -c "import SeleniumLibrary; print('SeleniumLibrary OK')"
           python -c "import webdriver_manager; print('webdriver-manager OK')"
-          cci task run validate_setup
+          cci task run validate_setup -o auto_fix_ui true  # also creates .venv-ui (Playwright)
 
       - name: Authenticate Dev Hub
         # The secret reaches the script through env, not interpolation (which would write it
