@@ -4075,6 +4075,49 @@ def test_a_features_component_put_on_the_page_by_hand_does_not_go_into_the_templ
         one.write_back(lambda page: _place(page, _new_component("c_rlmFeature", "c:rlmFeature"), "Record.Name"), stops=False)
 
 
+@pytest.mark.parametrize("entry, later", [
+    ({**UNPLACED["component"], "component": "c:rlmFeature"},
+     {"type": "add_component", "region": "header", "component": "c:rlmFeature", "identifier": "other"}),
+    ({**UNPLACED["item"], "xml": FEATURE_ITEM},
+     {"type": "add_component", "region": "header", "component": "c:rlmFeature", "identifier": "other"}),
+    ({**UNPLACED["item"], "xml": NEW_ITEM + NEW_ITEM.replace("new_item", "other")},
+     {"type": "add_component", "region": "header", "component": "flexipage:richText", "identifier": "other"}),
+    ({"type": "insert_after_xml", "anchor": "<!--gone-->", "xml": "<valueListItems><value>New</value></valueListItems>"},
+     {"type": "insert_action", "after": "Edit", "actions": ["New"]}),
+    (UNPLACED["removal"], {"type": "insert_action", "after": "Edit", "actions": ["Gone"]}),
+], ids=["component", "item", "one of two items", "button", "removed button"])
+def test_what_a_later_patch_adds_is_not_new_in_the_org(tmp_path, entry, later):
+    def prepare(flexipages):
+        _with_entry(entry)(flexipages)
+        _with_entry(later)(flexipages)
+    one = _OnePage(tmp_path, QUOTE_PAGE, prepare=prepare)
+    before = _snapshot(one.root)
+    assert one.write_back(lambda page: None)
+    assert _snapshot(one.root) == before
+
+
+@pytest.mark.parametrize("kind, after, names, edit", [
+    ("add_facet_field", "ExpirationDate", ["F1__c", "G1__c"], lambda page: _place(page, _new_field("F1__c"), "Record.Name")),
+    ("insert_action", "Delete", ["F1", "G1"], lambda page: _add_value(page, "F1")),
+])
+def test_an_unplaced_entry_keeps_what_a_later_patch_adds_too(tmp_path, kind, after, names, edit):
+    """A build without personas would never get it."""
+    key = "fields" if kind == "add_facet_field" else "actions"
+
+    def prepare(flexipages):
+        _with_entry({"type": kind, "after": "Gone", key: names})(flexipages)
+        _with_entry({"type": kind, "after": after, key: names[1:]}, "personas")(flexipages)
+    one = _OnePage(tmp_path, QUOTE_PAGE, prepare=prepare)
+    with pytest.raises(UxError, match=f"utils: .*so the org did not remove .*{names[1]}"):
+        one.write_back(edit, stops=False)
+
+
+def test_a_button_that_other_lists_have_does_not_go_into_the_template(tmp_path):
+    one = _OnePage(tmp_path, QUOTE_PAGE, prepare=_with_entry({"type": "insert_action", "after": "Gone", "actions": ["New"]}))
+    with pytest.raises(UxError, match="utils: .*on more than one list"):
+        one.write_back(lambda page: _add_value(page, "New"), stops=False)
+
+
 def test_a_tab_added_by_hand_for_the_region_of_an_unplaced_tab_stops(tmp_path):
     one = _OnePage(tmp_path, ASSET_PAGE, prepare=_with_entry(
         {**UNPLACED["component"], "component": "flexipage:tab", "properties": {"body": "detailTabContent"}}, page=ASSET_PAGE))
@@ -4164,6 +4207,15 @@ def test_entries_that_clash_only_in_another_build_do_not_stop_this_one(tmp_path)
     assert _snapshot(one.root) == before
 
 
+@pytest.mark.parametrize("entry", [
+    "insert_action", {**UNPLACED["component"], "region": "header", "properties": ["a"]}, {**UNPLACED["component"], "identifier": 5},
+    {**UNPLACED["item"], "anchor": 5},
+], ids=["no mapping", "properties with dashes", "a number", "anchor"])
+def test_an_entry_of_another_form_is_named(tmp_path, entry):
+    with pytest.raises(UxError, match="utils/RLM_Quote_Record_Page.yml: "):
+        _OnePage(tmp_path, QUOTE_PAGE, prepare=_with_entry(entry))
+
+
 def test_xml_that_is_not_well_formed_is_named(tmp_path):
     with pytest.raises(UxError, match="utils/RLM_Quote_Record_Page.yml: the xml of the entry is not well formed"):
         _OnePage(tmp_path, QUOTE_PAGE, prepare=_with_entry({**UNPLACED["item"], "xml": "<itemInstances>"}))
@@ -4192,7 +4244,7 @@ def test_an_unplaced_entry_gives_no_neighbor(tmp_path):
         _with_entry(entry, "personas")(flexipages)
         _with_entry({**entry, "after": "Description", "fields": ["F2__c"]}, "personas")(flexipages)
     one = _OnePage(tmp_path, QUOTE_PAGE, prepare=prepare)
-    with pytest.raises(UxError, match="F1__c, which another feature adds"):
+    with pytest.raises(UxError, match="F1__c, which a build with this feature can lack"):
         one.write_back(lambda page: _place(page, _take(page, "Record.F2__c"), "Record.F1__c"), stops=False)
 
 

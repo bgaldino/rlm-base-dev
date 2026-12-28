@@ -253,13 +253,20 @@ def _writeback_page(
     for entry, before, missed in zip(reversed(entries), reversed(was), reversed(unplaced)):
         org_with.insert(0, copy.deepcopy(root))
         notes = _Notes()
-        added_twice = patch_items(entry.patch) & page_items(before) if entry.patch.get("type") == "insert_after_xml" else set()
-        if missed and added_twice and arrived(entry.patch, before, org_root):
+        kind_of_patch = entry.patch.get("type")
+        added_twice = patch_items(entry.patch) & page_items(before) if kind_of_patch == "insert_after_xml" else set()
+        # ``root`` is the org's page without what the later patches add.
+        came = not missed or arrived(entry.patch, before, root)
+        if missed and came and added_twice:
             result = FAILED
             notes.error(f"the page had {', '.join(sorted(name for name, _ in added_twice))} without this entry, which would add it again")
-        elif not missed or arrived(entry.patch, before, org_root):
+        elif came:
             result = reverse_patch(root, entry.patch, before, notes)
-        elif renamed(entry.patch, before, org_root):
+            if missed and result == ABSENT and kind_of_patch == "insert_action":
+                result = FAILED
+                notes.error(f"assembly could not apply it ({missed}), and its buttons are on more than one list: "
+                            "the org's new one cannot be told from the others")
+        elif renamed(entry.patch, before, root):
             result = FAILED
             notes.error(f"assembly could not apply it ({missed}), and the org has a new item that can be the one it adds")
         else:
@@ -357,7 +364,7 @@ def _refresh_entries(
                     pass
         page = PagePair(base_root, org_with[n], frozenset(name for name, _ in page_items(always_there)), was[n])
         new = refresh_patch(copy.deepcopy(entry.patch), page)
-        lost = dropped(entry.patch, new, was[n], org_root) if unplaced[n] else []
+        lost = dropped(entry.patch, new, was[n], org_with[n]) if unplaced[n] else []
         if lost:
             return refreshed, [
                 f"{entry} was not on the page before the edit, since assembly could not apply it ({unplaced[n]}), so the org "
@@ -376,7 +383,7 @@ def _refresh_entries(
         if problems:
             other = foreign_neighbor(new, page) if new is not None else None
             if other is not None:
-                said.append(f"right before it the org has {item_label(other)}, which another feature adds and a build can lack")
+                said.append(f"right before it the org has {item_label(other)}, which a build with this feature can lack")
             # The ones after it would only repeat this.
             return refreshed, [f"{entry} cannot be written back: " + "; ".join(problems + said)]
         for message in said:

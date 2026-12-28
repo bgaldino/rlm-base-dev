@@ -1523,13 +1523,18 @@ FLEXIPAGE_OPS: Dict[str, PatchOp] = {
 
 
 def apply_patch(root: ET.Element, patch: Patch, logger) -> None:
+    if not isinstance(patch, dict):
+        raise UxError(f"an entry has a type and the keys that this type needs: {patch}")
     op = FLEXIPAGE_OPS.get(patch.get("type"))
     if op is None:
         raise UxError(f"Unknown patch type '{patch.get('type')}': {patch}")
     for key in ("actions", "fields"):
         if not isinstance(patch.get(key, []), list):
             raise UxError(f"'{key}' is a list, with a dash before each entry: {patch}")
-    for key in ("action", "field", "values") + (("fields",) if patch["type"] != "add_facet_field" else ()):
+    if not isinstance(patch.get("properties") or {}, dict):
+        raise UxError(f"'properties' holds a name and a value on each line, without dashes: {patch}")
+    for key in ("action", "field", "values", "after", "anchor", "xml", "region", "component", "identifier", "before_identifier",
+                "after_identifier", "component_identifier", "property") + (("fields",) if patch["type"] != "add_facet_field" else ()):
         value = patch.get(key)
         if not all(isinstance(v, (str, type(None))) for v in (value if isinstance(value, list) else [value])):
             raise UxError(f"'{key}' needs its value in quotes: {patch}")

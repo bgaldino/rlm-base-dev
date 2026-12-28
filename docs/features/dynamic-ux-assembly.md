@@ -294,7 +294,7 @@ rule, and goes back to the name when the org has neither any more. The write-bac
 rule has its logic written out (such as `1 OR 2`). Assembly stops on a key or a setting that it does
 not know, on a rule without a `value` (write `""` for an empty one), and on a `field`, `operator` or
 `value` that YAML does not read as text (write `"true"`, not `true`); so it does for a button of
-`insert_action`. An `operator` is `EQUAL` (also when there is none), `NE`, `CONTAINS`, `GT`, `GE`,
+`insert_action`. The values of `properties` and `values` are text too. An `operator` is `EQUAL` (also when there is none), `NE`, `CONTAINS`, `GT`, `GE`,
 `LT` or `LE`. A field is named without `Record.`. When the page has the button or field already, from the template or an earlier
 patch, a name alone changes nothing, and settings must be the ones it has: assembly stops on others.
 The write-back gives an org's new setting to every entry that said the same as the page before.
@@ -614,8 +614,8 @@ identifier (components and fields), wherever the org has it. Its anchor moves to
 item before it when the old one no longer fits. The same goes for the `after`, `after_identifier` and
 `before_identifier` keys of the other types: when the Account page's Payments sub-tab is dragged
 before Invoices, its entry gets `before_identifier: flexipage_tab5`. The new neighbor of a tab,
-section, component or field is always one that every build with the patch has: the template's, one of
-the same feature, or one of an earlier patch that this one needs (`mfg_core` for `mfg_core_clm`).
+section, component or field is always one that every build with the patch has: the template's, or one
+that an earlier entry of the same feature, or of one that this one needs (`mfg_core` for `mfg_core_clm`), adds in each such build.
 A button or column can come to name another feature's, when nothing else is in its list. Patches
 whose content no longer exists in the org are removed from the YAML file.
 
@@ -623,7 +623,8 @@ An entry that assembly could not place, because the neighbor or component it nam
 on the page, so the org did not remove it. The write-back keeps it as it is and names it in a warning:
 correct the entry, or delete it. If the org has the content (someone added it by hand, or the org is
 older than the change), the entry gets the place, the settings and the rule it has there. A
-`remove_action` entry goes when the org has the button.
+`remove_action` entry goes when the org has the button, and an entry for a property that the template
+has already goes when the org removed that property.
 
 If the template lost the region an anchor names while the patch's flag was off,
 the assembler warns and puts the patch's regions after the last one. If the tab set
@@ -677,7 +678,8 @@ patch and the item. The usual causes:
 - an entry that assembly could not place fits again, because the org has the neighbor it names, or the
   org has only a part of what it adds. The next build would show what this org does not: correct the
   entry, or delete it. The same when the org has a new component of the kind that the entry adds, under
-  another identifier: it can be the entry's own, added by hand
+  another identifier: it can be the entry's own, added by hand. Or it has a new button of a name that
+  other lists of the page have too, such as `New`
 
 For example, the Incentives tab of the Quote page (`mfg_rebates`) names the Approvals tab before
 it. Dragging either one, putting another tab between them, or giving one a new title is written
