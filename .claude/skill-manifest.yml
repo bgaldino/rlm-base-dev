@@ -213,15 +213,18 @@ foundations:
 
     - id: renewal-asset-creation
       path: skills/renewal-asset-creation/SKILL.md
-      version: "1.2.1"
+      version: "1.3.0"
       min_door: "workstation"
       full_doors: "build"
+      org_needs: "billing-license"
       purpose: "Create renewal-ready assets across the 4 expiry windows (reusing build_quote_to_asset.py) and layer Renewal/Upsell/Downsell lifecycle event history"
       consumed_by_pmos: [demo-script, demo-flow, sales-enablement]
       sub_skills:
         - skills/renewal-asset-creation/references/augment-and-reset.md
         - skills/renewal-asset-creation/references/auto-renew-template.md
         - skills/renewal-asset-creation/references/renewal-terms.md
+        - skills/renewal-asset-creation/references/builder-org-requirements.md
+        - skills/renewal-asset-creation/references/org-needs.md
       related_skills:
         - asset-lifecycle-changes
         - billing-setup
@@ -612,9 +615,10 @@ foundations:
 
     - id: cci-orchestration
       path: skills/cci-orchestration/SKILL.md
-      version: "2.3.0"
+      version: "2.3.1"
       min_door: "knowledge"
       full_doors: "build"
+      org_needs: "none"
       purpose: "CumulusCI tasks/flows/feature-flag patterns"
       consumed_by_pmos: [feature-plan, spec]
       sub_skills:
@@ -936,6 +940,7 @@ foundations:
       path: skills/build-harness/SKILL.md
       min_door: "build"
       full_doors: "build"
+      org_needs: "none"
       purpose: "Local build harness for prepare_rlm_org: profiling and test runs, .harness/runs artifacts, checkpoint resume, and the CCI Build Manager TUI including its scratch-org creation path"
       consumed_by_pmos: []
       sub_skills:
@@ -1086,6 +1091,7 @@ foundations:
       path: skills/robot-testing/SKILL.md
       min_door: "knowledge"
       full_doors: "build"
+      org_needs: "none"
       purpose: "Robot Framework setup + E2E patterns"
       consumed_by_pmos: []
       sub_skills:
@@ -1330,8 +1336,11 @@ foundations:
       path: skills/df-workshop-setup/SKILL.md
       min_door: "workstation"
       full_doors: "build"
+      org_needs: "qb-catalog"
       purpose: "Capture/replay DF Hands-On workshop org drift (seeded quotes, ramps, anchors, config) into a clone and verify it before TrialForce/OrgFarm templating"
       consumed_by_pmos: []
+      sub_skills:
+        - skills/df-workshop-setup/references/org-needs.md
       related_skills:
         - billing-setup
       tooling:

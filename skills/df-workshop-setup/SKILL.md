@@ -12,12 +12,15 @@ metadata:
   writes_org: "true"
   min_door: "workstation"
   full_doors: "build"
+  org_needs: "qb-catalog"
 ---
 
 # DF Hands-On Workshop Setup — capture, replay & template org drift
 
 <!-- BEGIN GENERATED: needs -->
 **Needs:** To read and plan: the `sf` CLI or Python, and the repository files a step names (plugin or clone). To run every step: a full clone with the build toolchain (the `toolchain` skill). Other paths: from the plugin's or clone's root, else <https://github.com/bgaldino/rlm-base-dev/tree/main/>.
+
+**Org needs:** run the queries in [org-needs.md](references/org-needs.md) before the first command.
 <!-- END GENERATED: needs -->
 
 Use this skill to make a fresh Revenue Cloud clone **workshop-ready** for a DF
@@ -131,7 +134,8 @@ python scripts/df_workshop/insert_workshop_quotes.py --org <clone> \
 - Upserts anchors by Name (idempotent), resolves each SKU/selling-model to the
   clone's own PricebookEntry, replays quotes via Place (ramps via Create Ramp
   Deal), and replays configured `QuoteLineItemAttribute`s.
-- `--apply-config` applies bucket B: assign the Coworker-admin perm set. It does
+- `--apply-config` applies bucket B: assign the Coworker-admin perm set (the platform's
+  `AISearchAdmin`; without it the run fails, after the anchors and quotes are written). It does
   **not** auto-deactivate the DISTI pricing procedure — it *detects* an active
   version and **fails** with manual `skills/expression-sets/scripts/` deactivation
   instructions (deactivate, don't delete), so a partial setup is never certified.

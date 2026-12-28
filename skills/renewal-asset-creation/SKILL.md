@@ -10,16 +10,19 @@ metadata:
   area: transactions
   title: "Renewal Asset Creation"
   router: "Create renewal-ready assets across the 4 expiry windows + layer lifecycle event history"
-  version: "1.2.1"
+  version: "1.3.0"
   writes_org: "true"
   min_door: "workstation"
   full_doors: "build"
+  org_needs: "billing-license"
 ---
 
 # Renewal Asset Creation — expiry-bucket spread + lifecycle event history
 
 <!-- BEGIN GENERATED: needs -->
 **Needs:** To read and plan: the `sf` CLI or Python, and the repository files a step names (plugin or clone). To run every step: a full clone with the build toolchain (the `toolchain` skill). Other paths: from the plugin's or clone's root, else <https://github.com/bgaldino/rlm-base-dev/tree/main/>.
+
+**Org needs:** run the queries in [org-needs.md](references/org-needs.md) before the first command.
 <!-- END GENERATED: needs -->
 
 Use this skill to produce renewal-ready Revenue Cloud **Assets** the realistic
@@ -108,8 +111,7 @@ File-level reference and provenance: `scripts/renewal_assets/README.md`.
   SKU you *want* rated — it only tells the driver not to *fail* an asset for
   carrying none. `QB-DB` is fine as a plain **Term Annual** renewal asset (that is
   what the examples build); pass `--verify-usage` when you specifically want its
-  usage buckets asserted. The default (`QB-DB` without `--verify-usage`) is
-  supported and intentional — the two are not in conflict.
+  usage buckets asserted.
 - **DO NOT** add **Pack** (drawdown), **Commit**, or **Bundle** SKUs to `--skus` for
   a plain renewal spread — those need binding/anchor handling this driver doesn't do
   (see `build_quote_to_asset.py` `--anchor-sku` / `--link-commitment`). A usage-anchor
@@ -145,6 +147,7 @@ python scripts/renewal_assets/build_renewal_buckets.py --org <sf_alias_or_userna
     --term-months 12 --selling-model "Term Annual" --billing-frequency Annual --dry-run
 ```
 Prints the bucket / start / end / sku / account for every scheduled asset.
+What the builder needs on the org: [builder-org-requirements.md](references/builder-org-requirements.md).
 
 ### 3. Build the assets
 Run the same command without `--dry-run`, here with `--accounts "Infinitech,Kingsbridge Digital"`. Results are
@@ -184,8 +187,7 @@ python scripts/renewal_assets/build_renewal_buckets.py --org rlm-base__beta \
     --term-months 12 --far-bucket-days 180 --selling-model "Term Annual" --billing-frequency Annual
 ```
 → 8 assets; each bucket gets one QB-DB + one QB-DAT-THPT, distributed round-robin
-across Acme and Globex. (`Term Annual` is used because it is the one TermDefined
-model both SKUs share — QB-DB has no `Term Monthly`.) `--far-bucket-days 180` (not
+across Acme and Globex. `--far-bucket-days 180` (not
 the 365 default) because with `--per-bucket >= 2` the >90 window's outer edge
 back-solves `start = end - term + 1 day`; a far edge past the ~360-day term would start the
 asset in the future, which the planner rejects.

@@ -11,11 +11,12 @@ metadata:
   title: "CCI Orchestration"
   router: "Work with CCI tasks/flows/CLI, or clean expired orgs and stale SF auth; preview or empty an org's Recycle Bin (`cci-orchestration/references/recycle-bin.md`); write a Python CCI task class (`cci-orchestration/references/custom-task-authoring.md`)"
   index_note: "Python tasks: `cci-orchestration/references/custom-task-authoring.md`"
-  version: "2.3.0"
+  version: "2.3.1"
   writes_org: "true"
   destructive: "true"
   min_door: "knowledge"
   full_doors: "build"
+  org_needs: "none"
 ---
 
 # CumulusCI Orchestration Skill
@@ -359,6 +360,7 @@ and `<sf_alias_or_username>` with `sf`. Three writes belong here:
   and compare with the checkout the task ran from: one row `Latest`, `RLM_Full_Commit_Hash__c` equal to
   `git rev-parse HEAD`, `RLM_Branch__c` the branch (a detached HEAD resolves differently), and `RLM_CCI_Flow__c`
   the flow name you passed (`manual` by default; `prepare_rlm_org` when the build's `stamp_git_commit` flow ran it). No row, or an older hash, means the stamp did not land.
+  The type comes with the build-support bundle (`deploy_post_build_support`): on an org without it the query is refused and the stamp cannot land.
 - **A Recycle Bin purge**: [its read-back](references/recycle-bin.md#read-back), which is itself a purge run.
 - **A full build** is run through the harness and read back as in the `build-harness` skill's
   Org read-back, not from the flow's exit code.
