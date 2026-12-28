@@ -70,8 +70,8 @@ an agent's chat.
 
 **With Python and the repository's files as well** (a plugin install or a clone; no
 CumulusCI), the scripts that go through the Salesforce CLI run too. For example, the
-[decision table toolkit](../../scripts/decision_tables/README.md)
-(`python scripts/decision_tables/list_decision_tables.py --target-org <sf-alias>`), the
+[decision table toolkit](../../skills/decision-tables/references/toolkit-scripts.md)
+(`python3 skills/decision-tables/scripts/list_decision_tables.py --target-org <sf-alias>`), the
 read-back check `scripts/verify_org_state.py`, and the
 [transaction data harness](txn-data-harness.md) (which also needs the `requests` and
 `PyYAML` packages). From a plugin install, run them as
@@ -197,8 +197,8 @@ run. If they were not:
   has the check. Refreshing needs an admin user: the
   refresh is refused without Modify All Data and Customize Application.
 - **Decision tables with the Salesforce CLI.** With the repository's files,
-  `scripts/decision_tables/refresh_decision_table.py` queues a refresh for one table
-  ([toolkit](../../scripts/decision_tables/README.md)). Without them, the
+  `skills/decision-tables/scripts/refresh_decision_table.py` queues a refresh for one table
+  ([toolkit](../../skills/decision-tables/references/toolkit-scripts.md)). Without them, the
   [headless-org-operations](../../skills/headless-org-operations/SKILL.md) skill
   queues a refresh of the Active tables with anonymous Apex and gives a separate verify
   snippet; run it as a System Administrator, for the same reason. Neither covers the

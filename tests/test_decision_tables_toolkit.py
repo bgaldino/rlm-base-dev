@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Offline unit tests for the self-contained ``scripts/decision_tables/`` toolkit.
+"""Offline unit tests for the decision-tables skill's scripts and their package.
 
 No org, no ``sf`` CLI, no pytest — a plain ``check()`` runner matching the style
 of ``tests/test_expression_sets_toolkit.py``. Exercises the package's pure logic:
@@ -14,7 +14,7 @@ of ``tests/test_expression_sets_toolkit.py``. Exercises the package's pure logic
 - CLI argparse wiring + JSON formatting through the fake transport.
 
 These are independent of the CCI tasks' suites — this file tests
-``scripts/decision_tables/`` only.
+``skills/decision-tables/scripts/`` only.
 
 Run:  python tests/test_decision_tables_toolkit.py
 Exit: 0 = all pass, 1 = one or more failures.
@@ -27,32 +27,33 @@ from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from urllib.parse import unquote
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from scripts.decision_tables import _payload  # noqa: E402
-from scripts.decision_tables import _resolve  # noqa: E402
-from scripts.decision_tables import _schema  # noqa: E402
-from scripts.decision_tables._client import DecisionTableClientError, DEFINITIONS_PATH  # noqa: E402
-from scripts.decision_tables._lifecycle import (  # noqa: E402
+REPO_ROOT = Path(__file__).resolve().parents[1]
+sys.path[:0] = [str(REPO_ROOT / "skills" / "decision-tables" / "scripts"), str(REPO_ROOT)]
+from decision_tables import _payload  # noqa: E402
+from decision_tables import _resolve  # noqa: E402
+from decision_tables import _schema  # noqa: E402
+from decision_tables._client import DecisionTableClientError, DEFINITIONS_PATH  # noqa: E402
+from decision_tables._lifecycle import (  # noqa: E402
     LifecycleEngine,
     LifecycleError,
 )
-from scripts.decision_tables._schema import validate_spec  # noqa: E402
-from scripts.decision_tables.diff_decision_tables import diff_definitions  # noqa: E402
-from scripts.decision_tables.dump_decision_table_data import dump_data  # noqa: E402
-from scripts.decision_tables.trace_decision_table import trace_recipe_mappings  # noqa: E402
-import scripts.decision_tables.list_decision_tables as list_cli  # noqa: E402
-import scripts.decision_tables.describe_decision_table as describe_cli  # noqa: E402
-import scripts.decision_tables.trace_decision_table as trace_cli  # noqa: E402
-import scripts.decision_tables.create_decision_table as create_cli  # noqa: E402
-import scripts.decision_tables.update_decision_table as update_cli  # noqa: E402
-import scripts.decision_tables.activate_decision_table as activate_cli  # noqa: E402
-import scripts.decision_tables.deactivate_decision_table as deactivate_cli  # noqa: E402
-import scripts.decision_tables.refresh_decision_table as refresh_cli  # noqa: E402
-import scripts.decision_tables.delete_decision_table as delete_cli  # noqa: E402
-import scripts.decision_tables.upload_decision_table_data as upload_cli  # noqa: E402
-import scripts.decision_tables.dump_decision_table_data as dump_cli  # noqa: E402
-import scripts.decision_tables._lifecycle as _lifecycle  # noqa: E402
-import scripts.decision_tables.diff_decision_tables as diff_cli  # noqa: E402
+from decision_tables._schema import validate_spec  # noqa: E402
+from diff_decision_tables import diff_definitions  # noqa: E402
+from dump_decision_table_data import dump_data  # noqa: E402
+from trace_decision_table import trace_recipe_mappings  # noqa: E402
+import list_decision_tables as list_cli  # noqa: E402
+import describe_decision_table as describe_cli  # noqa: E402
+import trace_decision_table as trace_cli  # noqa: E402
+import create_decision_table as create_cli  # noqa: E402
+import update_decision_table as update_cli  # noqa: E402
+import activate_decision_table as activate_cli  # noqa: E402
+import deactivate_decision_table as deactivate_cli  # noqa: E402
+import refresh_decision_table as refresh_cli  # noqa: E402
+import delete_decision_table as delete_cli  # noqa: E402
+import upload_decision_table_data as upload_cli  # noqa: E402
+import dump_decision_table_data as dump_cli  # noqa: E402
+import decision_tables._lifecycle as _lifecycle  # noqa: E402
+import diff_decision_tables as diff_cli  # noqa: E402
 
 
 from _harness import Harness  # noqa: E402  (tests/ is on sys.path when run directly)

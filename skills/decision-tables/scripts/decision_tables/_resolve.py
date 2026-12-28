@@ -7,7 +7,7 @@
 
 from typing import Any, Dict, List, Optional
 
-from scripts.decision_tables._client import soql_literal
+from ._client import soql_literal
 
 
 class ResolveError(RuntimeError):

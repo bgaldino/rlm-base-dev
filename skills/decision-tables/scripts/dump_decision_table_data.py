@@ -16,19 +16,25 @@ import json
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from scripts.decision_tables._client import (  # noqa: E402
-    DEFAULT_API_VERSION,
-    DecisionTableClientError,
-    Transport,
-    eprint,
-    exit_code,
-)
-from scripts.decision_tables._options import OneOrg  # noqa: E402
-from scripts.decision_tables._resolve import (  # noqa: E402
-    ResolveError,
-    load_definition,
-)
+HERE = Path(__file__).resolve().parent
+sys.path[:0] = [str(HERE), str(HERE / "_shared")]
+_no_bytecode = sys.dont_write_bytecode
+sys.dont_write_bytecode = True  # a run leaves no __pycache__ in the skill's folder
+try:
+    from decision_tables._client import (  # noqa: E402
+        DEFAULT_API_VERSION,
+        DecisionTableClientError,
+        Transport,
+        eprint,
+        exit_code,
+    )
+    from decision_tables._options import OneOrg  # noqa: E402
+    from decision_tables._resolve import (  # noqa: E402
+        ResolveError,
+        load_definition,
+    )
+finally:
+    sys.dont_write_bytecode = _no_bytecode
 
 # The CsvUpload data GET is degraded to a note (rather than raised) only for the
 # two error codes that genuinely mean "no rows to read here", not a real failure:

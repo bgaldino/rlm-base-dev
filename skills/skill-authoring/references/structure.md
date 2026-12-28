@@ -246,9 +246,9 @@ renames it changes every caller: tasks, tests, documents, other scripts. The old
   `os.path.realpath`: in a clone the client can give the link under `.claude/skills/` as `<skill_dir>`, and `os.path.abspath`
   drops the `..` without following it.
 - Another skill's script: name that skill and give no command. `setup` is an exception, because it runs the
-  detector in `setup-tiers`. The `expression-sets` commands are another: other skills' pages give them from the
-  repository root, as `python3 skills/expression-sets/scripts/<command>.py`, and a step written that way needs
-  the whole repository; the commands themselves need only the skill's folder.
+  detector in `setup-tiers`. The `expression-sets` and `decision-tables` commands are another: other skills'
+  pages give them from the repository root, as `python3 skills/expression-sets/scripts/<command>.py`, and a step
+  written that way needs the whole repository; the commands themselves need only the skill's folder.
 - Files outside `skills/` use the path from the repository root. Markdown links stay relative to their file.
 
 `analyze_agent_tooling.py check` fails a `<skill_dir>` path or a `scripts/` path that does not exist.

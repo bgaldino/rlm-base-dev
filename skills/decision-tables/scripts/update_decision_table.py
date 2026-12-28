@@ -4,8 +4,10 @@
 The command sends the complete Metadata value in one request and returns
 platform errors directly. The spec replaces the whole definition, all columns
 included, and nothing keeps the old one: save it first with
-``describe_decision_table.py --json``. Active tables must be deactivated
-explicitly first. Writing requires ``--confirm``. Read the result back with
+``describe_decision_table.py --json``. Its ``metadata`` holds the old values; as
+a spec it needs ``fullName`` added and the fields that only Salesforce fills
+taken out, which a preview names. Active tables must be deactivated explicitly
+first. Writing requires ``--confirm``. Read the result back with
 ``describe_decision_table.py``.
 
 Org access: deletes.
@@ -20,19 +22,25 @@ import json
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from scripts.decision_tables import _payload  # noqa: E402
-from scripts.decision_tables._client import (  # noqa: E402
-    DEFAULT_API_VERSION,
-    DecisionTableClientError,
-    Transport,
-    eprint,
-    exit_code,
-    fail_json,
-)
-from scripts.decision_tables._options import OneOrg  # noqa: E402
-from scripts.decision_tables._resolve import ResolveError, resolve_decision_table  # noqa: E402
-from scripts.decision_tables._schema import validate_spec  # noqa: E402
+HERE = Path(__file__).resolve().parent
+sys.path[:0] = [str(HERE), str(HERE / "_shared")]
+_no_bytecode = sys.dont_write_bytecode
+sys.dont_write_bytecode = True  # a run leaves no __pycache__ in the skill's folder
+try:
+    from decision_tables import _payload  # noqa: E402
+    from decision_tables._client import (  # noqa: E402
+        DEFAULT_API_VERSION,
+        DecisionTableClientError,
+        Transport,
+        eprint,
+        exit_code,
+        fail_json,
+    )
+    from decision_tables._options import OneOrg  # noqa: E402
+    from decision_tables._resolve import ResolveError, resolve_decision_table  # noqa: E402
+    from decision_tables._schema import validate_spec  # noqa: E402
+finally:
+    sys.dont_write_bytecode = _no_bytecode
 
 
 def _load_spec(path):

@@ -11,8 +11,8 @@ import subprocess
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from scripts.decision_tables import _client  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "skills" / "decision-tables" / "scripts"))
+from decision_tables import _client  # noqa: E402
 
 
 from _harness import Harness  # noqa: E402  (tests/ is on sys.path when run directly)
