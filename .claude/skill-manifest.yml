@@ -1253,8 +1253,11 @@ foundations:
       path: skills/odt-authoring/SKILL.md
       min_door: "knowledge"
       full_doors: "workstation"
+      org_needs: "docgen-license"
       purpose: "OmniDataTransform authoring, validation, hierarchy analysis, and execution patterns"
       consumed_by_pmos: []
+      sub_skills:
+        - skills/odt-authoring/references/org-needs.md
       tooling:
         - scripts/docgen/docgen_odt_validate.py
         - scripts/docgen/docgen_odt_compare.py
@@ -1293,6 +1296,7 @@ foundations:
       path: skills/salesforce-contracts/SKILL.md
       min_door: "knowledge"
       full_doors: "build"
+      org_needs: "contracts-license"
       purpose: "Salesforce Contracts CLM setup, org queries, clause and template authoring, lifecycle diagnosis, and migration"
       consumed_by_pmos: []
       sub_skills:
@@ -1301,6 +1305,7 @@ foundations:
         - skills/salesforce-contracts/references/data-model-and-queries.md
         - skills/salesforce-contracts/references/sharing-and-access.md
         - skills/salesforce-contracts/references/contract-record-behaviors.md
+        - skills/salesforce-contracts/references/org-needs.md
       related_skills:
         - asset-lifecycle-changes
         - renewal-asset-creation

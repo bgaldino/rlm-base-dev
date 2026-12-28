@@ -104,6 +104,24 @@
       "source": "the org's licenses",
       "basis": "measured",
       "measured": "2026-12-27, 264, Enterprise scratch org"
+    },
+    "contracts-license": {
+      "title": "the Salesforce Contracts license",
+      "look_for": [
+        {"license": "ContractManagementUser"}
+      ],
+      "source": "the org's licenses",
+      "basis": "measured",
+      "measured": "2026-12-28, 264, Enterprise scratch org"
+    },
+    "docgen-license": {
+      "title": "the document generation designer license",
+      "look_for": [
+        {"license": "DocGenDesignerPsl"}
+      ],
+      "source": "the org's licenses",
+      "basis": "measured",
+      "measured": "2026-12-28, 264, Enterprise scratch org"
     }
   }
 }
