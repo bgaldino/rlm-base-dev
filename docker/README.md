@@ -15,6 +15,32 @@ need Docker and a friendly command called `rlm`.
 > [install guide](../docs/guides/agent-skill-discovery.md) and sign in with
 > [Connect an org you were given](../docs/guides/org-operations.md#connect-an-org-you-were-given).
 
+## Offline parallel worker test
+
+From a trusted checkout, use Python 3.13 with PyYAML and the current local RLM
+image. Run one worker first, then two together. Substitute your installed image
+reference or content ID if you built it locally.
+
+```bash
+python docker/test/parallel_smoke.py --image ghcr.io/bgaldino/rlm-base:latest --workers 1
+python docker/test/parallel_smoke.py --image ghcr.io/bgaldino/rlm-base:latest --workers 2
+```
+
+This test makes temporary regular clones of the selected commit (`--ref`, default
+`HEAD`) under your home directory. Use `--scratch-parent` for another writable
+directory outside Git checkouts that the Docker VM can mount. It uses no host
+credentials, published ports, pre-existing state volumes or Salesforce orgs.
+The paired run checks two different flag sets, verifies the probe intervals
+overlap and checks that each job's labeled containers and volumes are gone.
+It also compares the original configuration and output files before and after
+the test. Avoid editing those files during this comparison. Add `--check-timeout`
+to interrupt the first probe, check its failure report and teardown, then retry
+the same inputs. The printed JSON is the evidence. Temporary jobs are removed
+on exit.
+
+To keep inputs and reports or test local worktree changes, use the
+[parallel harness commands](../docs/guides/build-harness.md#prepare-isolated-jobs-and-test-docker-workers).
+
 ---
 
 ## 1. Install Docker

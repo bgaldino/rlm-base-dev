@@ -13,6 +13,10 @@ Part of the `build-harness` skill ([`SKILL.md`](../SKILL.md)). Read this before 
 - `scripts/build_harness/harness/reporting.py` - reports and analysis artifacts
 - `scripts/build_harness/harness/io.py` - JSON/JSONL/time/directory helpers
 - `scripts/build_harness/tui/` - Textual CCI Build Manager TUI
+- `scripts/build_harness/parallel/` - offline capture and Docker probes. See the
+  [parallel command guide](../../../docs/guides/build-harness.md#prepare-isolated-jobs-and-test-docker-workers),
+  `tests/build_harness/parallel/` and `docker/test/parallel_smoke.py`. A worktree
+  is a source input only. CCI runs in a disposable regular clone.
 
 ## Scenarios and profiles
 

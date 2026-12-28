@@ -1,0 +1,118 @@
+"""Host interface for preparing jobs and running credential-free Docker probes."""
+
+from __future__ import annotations
+
+import argparse
+import fcntl
+import json
+import signal
+import subprocess
+import sys
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import ExitStack
+from pathlib import Path
+
+import yaml
+
+from scripts.build_harness.harness.config import ROOT
+
+from .spec import prepare_job, validate_job
+
+
+def parse_flags(values: list[str]) -> dict:
+    result = {}
+    for item in values:
+        key, sep, raw = item.partition("=")
+        if not key or not sep or not raw or key in result:
+            raise ValueError("Use one --flag NAME=VALUE per setting, without duplicates")
+        try:
+            result[key] = json.loads(raw)
+        except json.JSONDecodeError:
+            result[key] = raw
+    return result
+
+
+def smoke(directories: list[Path], image: str) -> list[dict]:
+    from .worker import run_worker
+
+    if not 1 <= len(directories) <= 2:
+        raise ValueError("Pass one job for a baseline or two jobs for an isolation test")
+    jobs = [d.resolve(strict=True) for d in directories]
+    with ExitStack() as stack:
+        aliases = set()
+        for directory in jobs:
+            # Lock the existing file without creating anything in an unvalidated path.
+            lock = stack.enter_context((directory / "job.json").open("rb"))
+            try:
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError as exc:
+                raise ValueError(f"Job is already in use: {directory.name}") from exc
+            manifest = validate_job(directory)
+            alias = manifest["sf_alias"].casefold()
+            if alias in aliases:
+                raise ValueError("Two jobs resolve to the same Salesforce CLI alias")
+            aliases.add(alias)
+
+        # Validate both inputs before starting either worker. A failed probe
+        # must not release the other job's lock until its worker has exited.
+        with ThreadPoolExecutor(max_workers=len(jobs)) as executor:
+            probes = [executor.submit(run_worker, d, image) for d in jobs]
+            results = [probe.result() for probe in probes]
+        for directory in jobs:
+            validate_job(directory)
+        return results
+
+
+def main(argv=None) -> int:
+    parser = argparse.ArgumentParser(
+        prog="python -m scripts.build_harness.parallel",
+        description="Prepare jobs and test isolated containers. No orgs are created or accessed.",
+    )
+    commands = parser.add_subparsers(dest="command", required=True)
+    prepare = commands.add_parser("prepare", help="Capture one local revision and its settings")
+    prepare.add_argument("--source", type=Path, default=ROOT, help="Root of a clone or linked worktree")
+    prepare.add_argument("--ref", help="Local branch, tag or commit (defaults to HEAD)")
+    prepare.add_argument("--include-local", action="store_true", help="Include current worktree edits")
+    prepare.add_argument("--jobs-dir", type=Path, default=Path.home() / ".rlm-builds" / "runs")
+    prepare.add_argument("--scenario", required=True, help="Profile from the captured scenarios.json")
+    prepare.add_argument("--dev-hub", required=True, help="Intended hub alias or username (recorded only)")
+    prepare.add_argument("--days", type=int, default=7)
+    prepare.add_argument("--flag", action="append", default=[], metavar="NAME=VALUE",
+                         help="Override a project.custom value, e.g. analytics=false. Repeat as needed.")
+    probe = commands.add_parser("smoke", help="Run one or two offline Docker workers")
+    probe.add_argument("job", type=Path, nargs="+", help="Prepared job directory")
+    probe.add_argument("--image", required=True, help="Already installed RLM image tag or digest")
+    args = parser.parse_args(argv)
+    try:
+        if args.command == "prepare":
+            directory = prepare_job(
+                args.source, args.jobs_dir, ref=args.ref, include_local=args.include_local,
+                scenario_id=args.scenario, dev_hub=args.dev_hub, days=args.days,
+                overrides=parse_flags(args.flag),
+            )
+            job = json.loads((directory / "job.json").read_text(encoding="utf-8"))
+            result = {key: job[key] for key in (
+                "run_id", "source", "scenario_id", "org_shape", "org_alias", "sf_alias",
+                "dev_hub", "days", "flag_report",
+            )}
+            result["job_dir"] = str(directory)
+        else:
+            result = smoke(args.job, args.image)
+        print(json.dumps(result, indent=2))
+        return 0
+    except (ValueError, OSError, KeyError, TypeError, RuntimeError, subprocess.SubprocessError, yaml.YAMLError) as exc:
+        print(f"{args.command} failed: {exc}", file=sys.stderr)
+        return 1
+
+
+def _terminate(signum, frame):
+    # Unwind the executor so each bounded worker can run its cleanup before exit.
+    raise KeyboardInterrupt
+
+
+if __name__ == "__main__":
+    signal.signal(signal.SIGTERM, _terminate)
+    try:
+        sys.exit(main())
+    except KeyboardInterrupt:
+        sys.exit(130)

@@ -7,6 +7,67 @@ This guide describes the local build harness for profiling `prepare_rlm_org` aga
 
 The harness is designed for both human operators and AI agents.
 
+## Prepare isolated jobs and test Docker workers
+
+The parallel commands capture build inputs and check the toolchain offline. They do
+not create orgs, log in, run a build, or manage a queue. Existing harness and TUI
+commands keep their current behavior. Run the launcher from the trusted main
+checkout with Python 3.13 and PyYAML. A linked worktree can supply source files.
+
+### Capture the inputs
+
+```bash
+python -m scripts.build_harness.parallel prepare --source . --ref main \
+  --scenario ent-default --dev-hub hub-a
+python -m scripts.build_harness.parallel prepare --source ../pricing-worktree \
+  --include-local --scenario ent-lightweight --dev-hub hub-b \
+  --flag analytics=true --days 5
+```
+
+Use a local branch, tag or commit as `--ref`. The default is the source's current
+commit. No remotes are updated. Use `--include-local` without `--ref` for edits. This
+captures the final working files, including eligible new files and deletions.
+Review local changes first. Ignore rules and path exclusions cannot detect every
+secret in an otherwise ordinary source file. Only test trusted source revisions.
+
+Use the scenario ID from the selected revision's `scripts/build_harness/scenarios.json`.
+Flags start with its `cumulusci.yml` defaults, followed by scenario overrides and
+then repeated `--flag NAME=VALUE` options. Values accept JSON or plain text. Use
+lowercase `true` and `false` for booleans. Invalid types, unknown names and broken
+error rules block preparation. Review warnings in `flag_report`.
+
+Each command prints JSON with a new `job_dir` under `~/.rlm-builds/runs` by
+default. Choose another Docker-shared location outside Git checkouts with
+`--jobs-dir`. Each private job contains an independent `source/` clone, a
+`job.json` manifest with the revision, digest and change list, a single-scenario
+`scenario.json` and the merged `effective-flags.yml`. The intended hub, proposed
+alias and lifetime (default seven days) are recorded locally. They have not been
+checked against Salesforce. Treat the directory as read-only input. Prepare a new
+job to change the inputs.
+
+### Exercise one or two workers
+
+Use a local [RLM image](../../docker/README.md). Supply a pinned image ID or
+an installed tag. Each worker resolves the tag to a local content ID before
+launch. Pass one or two paths from the preceding commands.
+
+```bash
+python -m scripts.build_harness.parallel smoke --image ghcr.io/bgaldino/rlm-base:latest \
+  "$JOB_A" "$JOB_B"
+```
+
+Each worker uses a temporary writable copy of the captured clone, private Docker
+state and no external network. It checks CCI flags, nested conditions, tool
+versions, output paths and local browser storage through Selenium and Playwright.
+The UX assembler generates application metadata in the disposable copy.
+Inspect `report.json` in each job after the command. A retry replaces that report.
+The run removes the probe resources. The original
+prepared folders remain until you remove them. These checks cannot verify
+Salesforce UI behavior, host authentication handoff or live build capacity.
+
+For a repeatable test that prepares its own inputs, verifies overlap and checks
+cleanup, use [the Docker isolation test](../../docker/README.md#offline-parallel-worker-test).
+
 ## Goals
 
 - Profile build duration and failure hotspots by scenario

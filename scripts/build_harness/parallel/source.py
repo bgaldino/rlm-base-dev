@@ -1,0 +1,313 @@
+"""Capture a repository source tree into an isolated, regular Git clone."""
+
+from __future__ import annotations
+
+import fnmatch
+import hashlib
+import os
+import shutil
+import stat
+import subprocess
+from pathlib import Path, PurePosixPath
+from typing import Any
+
+
+_PRIVATE_PARTS = {
+    ".git",
+    "__pycache__",
+    ".venv",
+    ".venv-ui",
+    "node_modules",
+    ".cci",
+    ".mcp.json",
+    ".localdevserver",
+    ".metadata-backups",
+    ".aws",
+    ".codex",
+    ".env",
+    ".env.local",
+    ".sf",
+    ".sfdx",
+    ".cumulusci",
+    ".mcp-state",
+    ".readback",
+    ".access",
+}
+_PRIVATE_PREFIXES = (
+    ".agents/artifacts",
+    ".claude/worktrees",
+    ".codex/worktrees",
+    ".harness",
+    "datasets/bre",
+    "datasets/dx",
+    "robot/rlm-base/results",
+    "force-app/main/default/aiEvaluationDefinitions",
+    "tmp-metadata",
+    "retrieved_rlm_bundle",
+    "extracted",
+    "postman/archive",
+)
+_PRIVATE_GLOBS = (".env.*", "*.key", "*.pem", "*.p12", "*.pfx", "*.previous", "*.tmp", "*.bak")
+
+
+def _git_env() -> dict[str, str]:
+    """Use only Git's built-ins and avoid inherited repository/config overrides."""
+    env = {key: value for key, value in os.environ.items() if not key.startswith("GIT_")}
+    env["GIT_OPTIONAL_LOCKS"] = "0"
+    env["GIT_ALLOW_PROTOCOL"] = "file"
+    env["GIT_CONFIG_NOSYSTEM"] = "1"
+    env["GIT_CONFIG_SYSTEM"] = os.devnull
+    env["GIT_CONFIG_GLOBAL"] = os.devnull
+    env["GIT_TERMINAL_PROMPT"] = "0"
+    return env
+
+
+def _git(repo: Path, *args: str, check: bool = True) -> subprocess.CompletedProcess[bytes]:
+    result = subprocess.run(
+        ["git", "-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false", *args],
+        cwd=repo, env=_git_env(), stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE, check=False,
+    )
+    if check and result.returncode:
+        message = result.stderr.decode("utf-8", "replace").strip()
+        raise RuntimeError(f"git {' '.join(args)} failed: {message}")
+    return result
+
+
+def _excluded(rel: str) -> bool:
+    path = PurePosixPath(rel.casefold())
+    if any(a == ".agents" and b.startswith("artifacts") for a, b in zip(path.parts, path.parts[1:])):
+        return True
+    if any(part in _PRIVATE_PARTS for part in path.parts):
+        return True
+    if any(rel == prefix or rel.startswith(prefix + "/") for prefix in _PRIVATE_PREFIXES):
+        return True
+    return any(fnmatch.fnmatchcase(part, pattern) for part in path.parts for pattern in _PRIVATE_GLOBS)
+
+
+def _safe_rel(value: bytes | str) -> str:
+    rel = os.fsdecode(value).replace(os.sep, "/")
+    path = PurePosixPath(rel)
+    if path.is_absolute() or any(part in ("", ".", "..") for part in path.parts):
+        raise ValueError(f"unsafe repository path: {rel!r}")
+    return rel
+
+
+def _resolve_commit(source: Path, ref: str | None) -> tuple[str, str | None]:
+    target = ref or "HEAD"
+    commit = _git(source, "rev-parse", "--verify", "--end-of-options", f"{target}^{{commit}}").stdout.decode().strip()
+    if len(commit) != 40 or any(ch not in "0123456789abcdef" for ch in commit.lower()):
+        raise ValueError("source commit is not a 40-character SHA-1")
+    branch_result = _git(source, "symbolic-ref", "--quiet", "--short", "HEAD", check=False)
+    branch = branch_result.stdout.decode().strip() if branch_result.returncode == 0 else None
+    if ref and ref != "HEAD":
+        # A requested ref describes the captured source; report it only when it is a local branch.
+        name = ref.removeprefix("refs/heads/")
+        candidate = _git(source, "show-ref", "--verify", "--hash", f"refs/heads/{name}", check=False)
+        branch = name if candidate.stdout.decode().strip() == commit else None
+    return commit.lower(), branch or None
+
+
+def _working_changes(source: Path) -> tuple[list[str], str]:
+    changed = _git(
+        source, "diff", "--no-ext-diff", "--no-textconv", "--name-only", "--no-renames", "-z", "HEAD", "--"
+    ).stdout.split(b"\0")
+    untracked = _git(source, "ls-files", "--others", "--exclude-standard", "-z").stdout.split(b"\0")
+    paths = {_safe_rel(item) for item in (*changed, *untracked) if item}
+    eligible = sorted(
+        rel for rel in paths
+        if not _excluded(rel) and not rel.startswith("unpackaged/post_ux/")
+        and not _inside_nested_worktree(source, rel)
+    )
+    return eligible, _status_fingerprint(source, eligible)
+
+
+def _inside_nested_worktree(root: Path, rel: str) -> bool:
+    """Do not capture contents below an embedded repository/worktree boundary."""
+    cursor = root
+    for part in PurePosixPath(rel).parts:
+        cursor = cursor / part
+        if cursor.is_symlink():
+            if cursor != root / rel:
+                raise ValueError(f"Local change traverses a symlink: {rel}")
+            break
+        marker = cursor / ".git"
+        if marker.exists() or marker.is_symlink():
+            return True
+    return False
+
+
+def _status_fingerprint(source: Path, paths: list[str]) -> str:
+    h = hashlib.sha256()
+    for rel in paths:
+        path = source / rel
+        h.update(rel.encode("utf-8", "surrogateescape") + b"\0")
+        try:
+            info = path.lstat()
+        except FileNotFoundError:
+            h.update(b"deleted\0")
+            continue
+        if stat.S_ISLNK(info.st_mode):
+            target = os.readlink(path)
+            h.update(b"link\0" + os.fsencode(target) + b"\0")
+        elif stat.S_ISREG(info.st_mode):
+            h.update(b"file\0" + (b"x" if info.st_mode & 0o111 else b"-") + b"\0")
+            with path.open("rb") as handle:
+                while chunk := handle.read(1024 * 1024):
+                    h.update(chunk)
+        elif stat.S_ISDIR(info.st_mode):
+            h.update(b"directory\0")
+        else:
+            raise ValueError(f"unsupported local file type: {rel}")
+    return h.hexdigest()
+
+
+def _apply_local_changes(source: Path, destination: Path, paths: list[str]) -> None:
+    source_root = source.resolve()
+    for rel in paths:
+        src = source / rel
+        dst = destination / rel
+        # Never traverse a symlink in the destination's parent path.
+        cursor = destination
+        for part in PurePosixPath(rel).parts[:-1]:
+            cursor = cursor / part
+            if cursor.is_symlink():
+                raise ValueError(f"local change traverses a repository symlink: {rel}")
+        try:
+            info = src.lstat()
+        except FileNotFoundError:
+            if dst.is_dir() and not dst.is_symlink():
+                shutil.rmtree(dst)
+            else:
+                dst.unlink(missing_ok=True)
+            continue
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        if stat.S_ISLNK(info.st_mode):
+            target = os.readlink(src)
+            resolved = (src.parent / target).resolve(strict=False)
+            if not resolved.is_relative_to(source_root):
+                raise ValueError(f"local symlink escapes the source repository: {rel} -> {target}")
+            if dst.is_dir() and not dst.is_symlink():
+                shutil.rmtree(dst)
+            else:
+                dst.unlink(missing_ok=True)
+            os.symlink(target, dst)
+        elif stat.S_ISREG(info.st_mode):
+            if dst.is_dir() and not dst.is_symlink():
+                shutil.rmtree(dst)
+            elif dst.exists() or dst.is_symlink():
+                dst.unlink()
+            with src.open("rb") as reader, dst.open("xb") as writer:
+                shutil.copyfileobj(reader, writer)
+            dst.chmod(0o755 if info.st_mode & 0o111 else 0o644)
+        else:
+            raise ValueError(f"unsupported local file type: {rel}")
+
+
+def _copy_commit(source: Path, destination: Path, commit: str) -> None:
+    # A shallow fetch of a file:// URL copies only this commit's reachable objects.
+    # Git init avoids copying source config, hooks, alternates, refs or filter settings.
+    _git(source.parent, "init", "--quiet", str(destination))
+    _git(destination, "fetch", "--no-tags", "--depth=1", source.as_uri(), commit)
+    # A gitlink would otherwise become a silent, empty source directory.
+    entries = _git(destination, "ls-tree", "-rz", "FETCH_HEAD").stdout.split(b"\0")
+    if any(entry.startswith(b"160000 ") for entry in entries):
+        raise ValueError("Nested Git repositories are unsupported")
+    _git(destination, "checkout", "--detach", "FETCH_HEAD")
+    _git(destination, "remote", "add", "origin", "https://github.com/bgaldino/rlm-base-dev")
+    alternates = destination / ".git" / "objects" / "info" / "alternates"
+    if alternates.exists():
+        raise RuntimeError("captured clone unexpectedly depends on external Git objects")
+    _git(destination, "config", "core.hooksPath", os.devnull)
+    _git(destination, "config", "core.autocrlf", "false")
+    _git(destination, "config", "core.filemode", "true")
+
+
+def tree_digest(root: Path) -> str:
+    """Return a deterministic SHA-256 over regular files, symlinks and modes."""
+    root = Path(root)
+    if not root.is_dir():
+        raise ValueError(f"tree root is not a directory: {root}")
+    h = hashlib.sha256()
+    entries = sorted(root.rglob("*"), key=lambda item: item.relative_to(root).as_posix())
+    for path in entries:
+        rel = path.relative_to(root).as_posix()
+        if rel == ".git" or rel.startswith(".git/"):
+            continue
+        # Removing a tracked secret from the checkout would still leave it in
+        # the worker's Git object store. Reject the snapshot as a whole.
+        if _excluded(rel):
+            raise ValueError(f"Private or generated path in captured source: {rel}")
+        info = path.lstat()
+        if stat.S_ISDIR(info.st_mode):
+            h.update(b"d\0" + rel.encode("utf-8", "surrogateescape") + b"\0")
+        elif stat.S_ISLNK(info.st_mode):
+            target = os.readlink(path)
+            resolved = (path.parent / target).resolve(strict=False)
+            if os.path.isabs(target) or not resolved.is_relative_to(root.resolve()):
+                raise ValueError(f"symlink escapes captured tree: {rel} -> {target}")
+            h.update(b"l\0" + rel.encode("utf-8", "surrogateescape") + b"\0" + os.fsencode(target) + b"\0")
+        elif stat.S_ISREG(info.st_mode):
+            h.update(b"f\0" + rel.encode("utf-8", "surrogateescape") + b"\0")
+            h.update(b"x\0" if info.st_mode & 0o111 else b"-\0")
+            h.update(info.st_size.to_bytes(8))
+            with path.open("rb") as handle:
+                while chunk := handle.read(1024 * 1024):
+                    h.update(chunk)
+            h.update(b"\0")
+        else:
+            raise ValueError(f"unsupported file type in captured tree: {rel}")
+    return h.hexdigest()
+
+
+def capture_source(
+    source: Path,
+    destination: Path,
+    *,
+    ref: str | None = None,
+    include_local: bool = False,
+) -> dict[str, Any]:
+    """Freeze a commit and optionally the eligible final working-tree edits.
+
+    ``destination`` must not exist. Local edits are captured only when selecting
+    the source's current HEAD; ignored and private/output paths are always omitted.
+    """
+    source = Path(source).resolve()
+    destination = Path(destination).absolute()
+    if destination.exists() or destination.is_symlink():
+        raise FileExistsError(f"capture destination already exists: {destination}")
+    if not source.is_dir() or _git(source, "rev-parse", "--show-toplevel").stdout.decode().strip() != str(source):
+        raise ValueError(f"source must be a Git worktree root: {source}")
+    if include_local and ref is not None:
+        raise ValueError("include_local is supported only with the current HEAD")
+    commit, branch = _resolve_commit(source, ref)
+    changed: list[str] = []
+    before = ""
+    if include_local:
+        changed, before = _working_changes(source)
+
+    # Reserve the path atomically. A concurrent capture fails instead of sharing a destination.
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    destination.mkdir()
+    try:
+        _copy_commit(source, destination, commit)
+        if include_local:
+            _apply_local_changes(source, destination, changed)
+            after_paths, after = _working_changes(source)
+            if after_paths != changed or after != before or _status_fingerprint(destination, changed) != after:
+                raise RuntimeError("source changed while capture was running; capture discarded")
+        if ref is None and _resolve_commit(source, None)[0] != commit:
+            raise RuntimeError("source HEAD changed while capture was running; capture discarded")
+        digest = tree_digest(destination)
+        return {
+            "commit": commit,
+            "ref": ref or "HEAD",
+            "branch": branch,
+            "worktree": str(source),
+            "digest": digest,
+            "changed_files": changed,
+            "include_local": bool(include_local),
+        }
+    except Exception:
+        shutil.rmtree(destination, ignore_errors=True)
+        raise
