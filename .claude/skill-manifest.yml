@@ -259,6 +259,7 @@ foundations:
       path: skills/advanced-approvals/SKILL.md
       min_door: "knowledge"
       full_doors: "build"
+      org_needs: "approvals-bundle"
       purpose: "Advanced Approvals: modeling sign-off matrices (cumulative levels, chains, conditions), submit/review/recall/reject actions, Smart Approvals and Preview limits, and the repo's shipped quote approval"
       consumed_by_pmos: []
       provenance: 264 Help and dev-guide snapshot, a live end-to-end run of the shipped quote approval on a QuantumBit build (2026-11-10), and live measurements of approver types, reviewer access, delegation and rule-based auto-approvals on a 264 build (2026-11-26)
@@ -270,6 +271,7 @@ foundations:
         - skills/advanced-approvals/references/approval-operations.md
         - skills/advanced-approvals/references/flow-redeploy-versions.md
         - skills/advanced-approvals/references/shipped-quote-approval.md
+        - skills/advanced-approvals/references/org-needs.md
       related_skills:
         - billing-setup
         - pricing-procedures
