@@ -1701,7 +1701,7 @@ public without sharing class RLM_AccountUtilities {
         //   UsageSummary <-> UsageRatableSummary   (each can hold the other)
         //   UsageEntitlementEntry -> UsageSummary  (an entry holds its summary)
         //   TransactionJournal    -> UsageSummary  (a rated journal is held)
-        //   UsageEntitlementBucket parent <-> child (3 levels)
+        //   UsageEntitlementBucket parent <-> child
         //   TransactionUsageEntitlement <- bucket
         //   UsageEntitlementAccount     <- TUE
         // Alternate them and stop when a full round makes no progress. Fixed, small
