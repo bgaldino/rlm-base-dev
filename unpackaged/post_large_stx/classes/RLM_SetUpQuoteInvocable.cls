@@ -1156,9 +1156,14 @@ public with sharing class RLM_SetUpQuoteInvocable {
         if (emptyHierarchyShell && (String.isBlank(in0.csvImportLineItemsJson) || !isCreate)) {
             if (isCreate) {
                 if (String.isBlank(in0.newQuoteName)) throw new RLM_SetUpQuoteException('New quote name required when creating.');
-                Id pricebook2Id = getRequestedPricebookId(in0);
+                // The empty quote a Favorite or Product Set is added to later takes that recipe's
+                // certified price book and currency here: the later prepare step only defaults a
+                // price book the quote lacks. This is the one create without a CSV that a
+                // Favorite may name.
+                Boolean recipeShell = String.isNotBlank(in0.favoriteDeveloperName);
+                Id pricebook2Id = recipeShell ? RLM_FavoriteService.certifiedPriceBookId(in0.favoriteDeveloperName) : getRequestedPricebookId(in0);
                 RevSalesTrxn.RecordResource headerRecord = new RevSalesTrxn.RecordResource(Quote.getSObjectType(), 'POST');
-                headerRecord.fieldValues = buildCreateQuoteHeaderFields(in0, pricebook2Id, null);
+                headerRecord.fieldValues = buildCreateQuoteHeaderFields(in0, pricebook2Id, recipeShell ? requestedCurrency(in0) : null);
                 List<RevSalesTrxn.RecordWithReferenceRequest> listOfRecords = new List<RevSalesTrxn.RecordWithReferenceRequest>{
                     new RevSalesTrxn.RecordWithReferenceRequest('refHeader', headerRecord)
                 };

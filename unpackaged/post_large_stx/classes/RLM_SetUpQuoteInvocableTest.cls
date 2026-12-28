@@ -859,6 +859,43 @@ private class RLM_SetUpQuoteInvocableTest {
         System.assertEquals(Test.getStandardPricebookId(), RLM_SetUpQuoteInvocable.getRequestedPricebookId(modify), 'modify ignores the Favorite');
     }
 
+    /** The exact create-shell input the wizard sends for a Favorite or a Product Set. */
+    private static String wizardShellInput(String recipe, String name) {
+        return JSON.serialize(new Map<String, Object>{
+            'isCreate' => true,
+            'quoteId' => null,
+            'newQuoteName' => name,
+            'largeDeal' => false,
+            'hierarchyJson' => '{"parents":[]}',
+            'productCountsJson' => '{}',
+            'ungroupedProductCount' => 0,
+            'productSetMode' => 'QUANTUMBIT',
+            'favoriteDeveloperName' => recipe,
+            'transactionType' => 'RLM_SUQ_SkipPriceAndTax',
+            'quoteAccountId' => null,
+            'csvImportLineItemsJson' => null
+        });
+    }
+
+    @IsTest
+    static void testWizardShellForFavoriteAndProductSet_IsNotRefused() {
+        Pricebook2 book = new Pricebook2(Name = 'Shell book', IsActive = true);
+        insert book;
+        RLM_FavoriteService.recipeOverrides.put('Shell_Favorite', favoriteRecipe(book.Id, UserInfo.getDefaultCurrency()));
+        RLM_FavoriteService.recipeOverrides.put('Shell_Set', favoriteRecipe(book.Id, UserInfo.getDefaultCurrency()));
+        for (String recipe : new List<String>{ 'Shell_Favorite', 'Shell_Set' }) {
+            // The real entry point the wizard calls, with the input it sends. The platform's
+            // sales transaction service may refuse in a test; the Favorite refusal must not.
+            Map<String, Object> out = (Map<String, Object>) JSON.deserializeUntyped(
+                RLM_SetUpQuoteInvocable.runSetUpQuoteFromLWC(wizardShellInput(recipe, 'Shell ' + recipe)));
+            String msg = String.valueOf(out.get('errorMessage'));
+            System.assert(!msg.contains('Favorite applies only to an expanded CSV import'), recipe + ': ' + msg);
+            if (out.get('success') == true) {
+                System.assertEquals(book.Id, [SELECT Pricebook2Id FROM Quote WHERE Id = :(Id) out.get('quoteId')].Pricebook2Id, 'the shell takes the recipe price book');
+            }
+        }
+    }
+
     @IsTest
     static void testFavoriteOnLegacyOrCountCreate_IsRefused() {
         RLM_FavoriteService.recipeOverrides.put('Legacy_Gold', favoriteRecipe(Test.getStandardPricebookId(), UserInfo.getDefaultCurrency()));

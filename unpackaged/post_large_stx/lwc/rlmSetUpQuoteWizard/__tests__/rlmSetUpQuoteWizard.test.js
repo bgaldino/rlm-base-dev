@@ -634,3 +634,40 @@ describe("the saved background run", () => {
     expect(window.localStorage.getItem(KEY)).toBeNull();
   });
 });
+
+describe("the empty quote a Favorite or Product Set is added to", () => {
+  test.each([
+    ["Favorite", { createMode: "FAVORITE", favoriteDeveloperName: "Gold" }, "Gold"],
+    [
+      "Product Set",
+      { createMode: "PRODUCT_SET", pcmProductSetDeveloperName: "Set_One" },
+      "Set_One",
+    ],
+  ])(
+    "%s: the create sends the recipe and no CSV, as the Apex shell accepts",
+    async (_label, state, recipe) => {
+      runSetUpQuoteFromLWC.mockResolvedValue({
+        success: false,
+        errorMessage: "stop here",
+      });
+      const wiz = makeWizard({
+        isCreate: true,
+        quoteId: "",
+        recordId: "001000000000001",
+        objectApiName: "Account",
+        newQuoteName: "From a recipe",
+        ...state,
+      });
+      const result = await wiz.runFavoriteFlow();
+      expect(result.success).toBe(false);
+      expect(csvPayloads()).toHaveLength(1);
+      const sent = csvPayloads()[0];
+      expect(sent.isCreate).toBe(true);
+      expect(sent.favoriteDeveloperName).toBe(recipe);
+      expect(sent.csvImportLineItemsJson).toBeNull();
+      expect(sent.hierarchyJson).toBe('{"parents":[]}');
+      expect(sent.productCountsJson).toBe("{}");
+      expect(sent.ungroupedProductCount).toBe(0);
+    },
+  );
+});
