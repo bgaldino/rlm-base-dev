@@ -4,7 +4,8 @@
 RLM_Submit_Order_on_Activation submits an order to fulfillment, then asks for its assets, in one
 transaction. Without an error path on the asset request a failure there undoes the submit too. The
 error path writes the failure to the order's list of errors (RevenueTransactionErrorLog), and that
-write has an error path of its own, because a refused row would undo the submit as well. The flow ships twice, and whichever deploys last wins, so both copies are checked:
+write has an error path of its own, because a refused row would undo the submit as well. The flow
+ships twice, and whichever deploys last wins, so both copies are checked:
 - force-app: every order with the usage assignment is submitted, large deals too.
 - unpackaged/post_large_stx: a large deal is not submitted. Its asset request is an action of its own
   with NO error path. The platform queues that request, so a failure in the queue never reaches the
@@ -25,6 +26,13 @@ REPO = Path(__file__).resolve().parents[1]
 NAME = "flows/RLM_Submit_Order_on_Activation.flow-meta.xml"
 NS = "{http://soap.sforce.com/2006/04/metadata}"
 CREATE_ASSETS = "createOrUpdateAssetFromOrder"
+# The docs tell readers to recognize the row by its first sentence and to act on the rest, so the whole
+# text is checked: change it here and in the docs together. ErrorMessage holds 2000 characters.
+ROW_TEXT = (
+    'LEFT("The order activation flow could not create this order\'s assets. '
+    "Check the order's assets first: nothing needs doing if they exist, or if its products are not meant to become assets. "
+    "The order was still submitted, and fulfillment asks for the assets again when its plan completes. "
+    'This row belongs to the order\'s owner. Error: " & {!AssetRequestError}, 2000)')
 
 
 def text(element, path):
@@ -47,13 +55,15 @@ def action(flow, name):
 
 
 def keeps_message(flow, name):
-    """For an assignment that keeps the flow's error message: in which declared variable, and what is next."""
+    """For an assignment that only keeps the flow's error message: in which text variable, and what is next."""
     element = flow.get(name)
     if element is None or element.tag != NS + "assignments" \
+            or len(element.findall(NS + "assignmentItems")) != 1 \
+            or text(element, "assignmentItems/operator") != "Assign" \
             or text(element, "assignmentItems/value/elementReference") != "$Flow.FaultMessage":
         return "missing"
     variable = text(element, "assignmentItems/assignToReference")
-    if variable not in flow or flow[variable].tag != NS + "variables":
+    if variable not in flow or (flow[variable].tag, text(flow[variable], "dataType")) != (NS + "variables", "String"):
         return "undeclared"
     return variable, text(element, "connector/targetReference")
 
@@ -132,10 +142,10 @@ for label, flow in (("standard", standard), ("large_stx", large)):
           row is not None and row_values(row),
           {"Category": "OrderToAsset", "ErrorMessage": "AssetErrorRowText", "OwnerId": "$Record.OwnerId",
            "PrimaryRecordId": "$Record.Id"})
-    says = text(flow.get("AssetErrorRowText", row), "expression") or ""
-    check(f"{label}: the row names the flow, says to check the assets, and fits the field",
-          [part in says for part in ("The order activation flow", "Check the order's assets first",
-                                     "{!AssetRequestError}", "LEFT(", ", 2000)")], [True] * 5)
+    says = flow.get("AssetErrorRowText")
+    check(f"{label}: the row says what the docs say it says, with the platform's message, and fits the field",
+          says is not None and (says.tag, text(says, "dataType"), text(says, "expression")),
+          (NS + "formulas", "String", ROW_TEXT))
     check(f"{label}: the second error path leads nowhere",
           keeps_message(flow, "Keep_Order_Submitted"), ("ErrorRowError", None))
 
