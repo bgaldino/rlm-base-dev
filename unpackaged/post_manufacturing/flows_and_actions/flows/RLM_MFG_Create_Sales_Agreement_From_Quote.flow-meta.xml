@@ -1088,7 +1088,7 @@
                 </width>
             </styleProperties>
             <validationRule>
-                <errorMessage>&lt;p&gt;A quote line starts after the sales agreement ends, so its price can&apos;t be in the pricing contract. Make the agreement longer, or clear this box. A line without a start date counts as starting on the current day.&lt;/p&gt;</errorMessage>
+                <errorMessage>&lt;p&gt;A quote line starts after the sales agreement ends, so its price can&apos;t be in the pricing contract. Make the agreement longer, or clear this box. A line without a start date counts as starting on the current day in UTC (GMT).&lt;/p&gt;</errorMessage>
                 <formulaExpression>IF(AND({!Create_Pricing_Contract}, NOT(ISNULL({!lastLineStart})), NOT(ISNULL({!AgreementLastDay}))), {!lastLineStart} &lt;= {!AgreementLastDay}, TRUE)</formulaExpression>
             </validationRule>
             <visibilityRule>

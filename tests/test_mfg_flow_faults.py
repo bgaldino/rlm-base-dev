@@ -743,7 +743,8 @@ def test_contract_prices_end_with_the_agreement():
             ("End_Date", "validationRule/errorMessage", "<p>Enter an end date that is on or after the start date.</p>"),
             ("Create_Pricing_Contract", "validationRule/errorMessage",
              "<p>A quote line starts after the sales agreement ends, so its price can't be in the pricing contract. Make the "
-             "agreement longer, or clear this box. A line without a start date counts as starting on the current day.</p>"),
+             "agreement longer, or clear this box. A line without a start date counts as starting on the current day in UTC "
+             "(GMT).</p>"),
             ("Contract_Price_End_Note", "fieldText",
              "<p>Every contract price ends with the sales agreement at the latest, also one-time and evergreen prices and the "
              "prices of longer terms. The quote lines keep their own terms.</p>")):
