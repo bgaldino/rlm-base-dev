@@ -5308,7 +5308,9 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
     const status = await this.readSetUpQuoteStatus(payload.quoteId);
     // The run store refuses a second run only after the groups are removed, so
     // an active run on the quote is refused here, before anything is removed.
-    // The moments between this read and the removal are not closed.
+    // deleteGroupsBeforeRun checks again on its own read just before the
+    // removal; a run created after that read, until this run's own run row is
+    // created, is refused only after the groups are removed.
     if (status.activeRun === true) {
       return {
         quoteId: payload.quoteId,
@@ -5397,6 +5399,14 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
         quoteId: payload.quoteId,
         success: false,
         errorMessage: RUN_CLOSED_BEFORE_CHANGE_MESSAGE,
+      };
+    }
+    // A run that started since the refusal check: nothing removed yet.
+    if (before.activeRun === true) {
+      return {
+        quoteId: payload.quoteId,
+        success: false,
+        errorMessage: ACTIVE_RUN_MESSAGE,
       };
     }
     const targetLines = Math.max(
