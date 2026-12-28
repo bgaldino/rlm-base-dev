@@ -454,6 +454,7 @@ foundations:
         - billing-payments
         - billing-setup
         - document-generation
+        - dro-plans
         - revenue-cloud-data-model
         - rlm-business-apis
         - troubleshooting

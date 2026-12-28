@@ -267,7 +267,7 @@ export default class RlmPreProcessOrderAction extends LightningElement {
     }
   }
 
-  // Phase 2 poll: wait for the reprice to commit, retry it, or surface a partial-save.
+  // Phase 2 poll: wait for the reprice to commit, retry it, or surface a state to review.
   async pollPricing() {
     if (this._pollCount > PRICING_POLL_CAP) {
       this.handleRepriceFailure("Pricing is taking longer than expected.");
@@ -296,7 +296,7 @@ export default class RlmPreProcessOrderAction extends LightningElement {
         this.running = false;
         this.progressText = undefined;
         this.setMessage(
-          "Pricing returned a partial-save state (" +
+          "Pricing stopped in a state a retry cannot repair (" +
             (res.calculationStatus || "unknown") +
             "). Review the order data before retrying.",
           "error",

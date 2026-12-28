@@ -1,12 +1,35 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <Flow xmlns="http://soap.sforce.com/2006/04/metadata">
     <actionCalls>
+        <description>Creates or updates the assets of a large deal. A large deal is not submitted, so nothing else creates its assets. The platform queues the request of a large deal and the flow ends before it is done: a failure in the queue is an error record on the order, not a flow error. It has no error path, so a request that is refused at once still ends as a flow error.</description>
+        <name>Assetize_Large_Order</name>
+        <label>Assetize Large Order</label>
+        <locationX>0</locationX>
+        <locationY>0</locationY>
+        <actionName>createOrUpdateAssetFromOrder</actionName>
+        <actionType>createOrUpdateAssetFromOrder</actionType>
+        <flowTransactionModel>CurrentTransaction</flowTransactionModel>
+        <inputParameters>
+            <name>orderId</name>
+            <value>
+                <elementReference>$Record.Id</elementReference>
+            </value>
+        </inputParameters>
+        <nameSegment>createOrUpdateAssetFromOrder</nameSegment>
+        <offset>0</offset>
+        <storeOutputAutomatically>true</storeOutputAutomatically>
+    </actionCalls>
+    <actionCalls>
+        <description>Creates or updates the order&apos;s assets. If the request fails, the failure goes to the order&apos;s list of errors and the order stays submitted: without the error path the whole run is undone, the submit included. Fulfillment asks for the assets itself when its plan completes.</description>
         <name>Assetize_Order</name>
         <label>Assetize Order</label>
         <locationX>0</locationX>
         <locationY>0</locationY>
         <actionName>createOrUpdateAssetFromOrder</actionName>
         <actionType>createOrUpdateAssetFromOrder</actionType>
+        <faultConnector>
+            <targetReference>Read_Asset_Request_Error</targetReference>
+        </faultConnector>
         <flowTransactionModel>CurrentTransaction</flowTransactionModel>
         <inputParameters>
             <name>orderId</name>
@@ -41,6 +64,37 @@
     </actionCalls>
     <apiVersion>68.0</apiVersion>
     <areMetricsLoggedToDataCloud>false</areMetricsLoggedToDataCloud>
+    <assignments>
+        <description>The error row could not be saved. The run ends here without an error, so the order stays submitted: an unhandled error would undo the submit. Nothing on the order then says that its asset request failed.</description>
+        <name>Keep_Order_Submitted</name>
+        <label>Keep Order Submitted</label>
+        <locationX>0</locationX>
+        <locationY>0</locationY>
+        <assignmentItems>
+            <assignToReference>ErrorRowError</assignToReference>
+            <operator>Assign</operator>
+            <value>
+                <elementReference>$Flow.FaultMessage</elementReference>
+            </value>
+        </assignmentItems>
+    </assignments>
+    <assignments>
+        <description>Keeps the message of the failed asset request for the error row.</description>
+        <name>Read_Asset_Request_Error</name>
+        <label>Read Asset Request Error</label>
+        <locationX>0</locationX>
+        <locationY>0</locationY>
+        <assignmentItems>
+            <assignToReference>AssetRequestError</assignToReference>
+            <operator>Assign</operator>
+            <value>
+                <elementReference>$Flow.FaultMessage</elementReference>
+            </value>
+        </assignmentItems>
+        <connector>
+            <targetReference>Record_Asset_Request_Error</targetReference>
+        </connector>
+    </assignments>
     <decisions>
         <description>Check if the order has an AppUsageType of RevenueLifecycleManagement before calling Order-to-Asset. Otherwise do nothing.</description>
         <name>IsRevenueLifecycleManagement</name>
@@ -65,7 +119,7 @@
         </rules>
     </decisions>
     <decisions>
-        <description>Large Sales Transaction override: skip DRO Submit Order for large deals (order line count exceeds the DRO guardrail of 1000 order items). Large deals are still assetized. Submit Order runs only for non-large deals.</description>
+        <description>Large Sales Transaction override: skip DRO Submit Order for every order marked as a large deal (IsLargeDeal), whatever its line count, because DRO is limited to 1000 order items. Large deals are still assetized. Submit Order runs only for non-large deals.</description>
         <name>Is_Large_Deal</name>
         <label>Is Large Deal</label>
         <locationX>0</locationX>
@@ -85,12 +139,18 @@
                 </rightValue>
             </conditions>
             <connector>
-                <targetReference>Assetize_Order</targetReference>
+                <targetReference>Assetize_Large_Order</targetReference>
             </connector>
             <label>Order Is Large Deal</label>
         </rules>
     </decisions>
     <environments>Default</environments>
+    <formulas>
+        <description>What the error row says. It names this flow, because the platform writes rows of its own in the same list, and it can outlive the problem. Cut to the length of the field.</description>
+        <name>AssetErrorRowText</name>
+        <dataType>String</dataType>
+        <expression>LEFT(&quot;The order activation flow could not create this order&apos;s assets. Check the order&apos;s assets first: nothing needs doing if they exist, or if its products are not meant to become assets. The order was still submitted, and fulfillment asks for the assets again when its plan completes. This row belongs to the order&apos;s owner. Error: &quot; &amp; {!AssetRequestError}, 2000)</expression>
+    </formulas>
     <interviewLabel>RLM Submit Order on Activation {!$Flow.CurrentDateTime}</interviewLabel>
     <label>RLM Submit Order on Activation</label>
     <overriddenFlow>revenue_o2aflows__o2aFlow</overriddenFlow>
@@ -107,6 +167,42 @@
         </value>
     </processMetadataValues>
     <processType>AutoLaunchedFlow</processType>
+    <recordCreates>
+        <description>Shows the failed asset request in the order&apos;s list of errors. The row goes to the order&apos;s owner, because such rows are private and someone else may have activated the order. It needs its own error path: without one, a row that is refused would undo the submit.</description>
+        <name>Record_Asset_Request_Error</name>
+        <label>Record Asset Request Error</label>
+        <locationX>0</locationX>
+        <locationY>0</locationY>
+        <faultConnector>
+            <targetReference>Keep_Order_Submitted</targetReference>
+        </faultConnector>
+        <inputAssignments>
+            <field>Category</field>
+            <value>
+                <stringValue>OrderToAsset</stringValue>
+            </value>
+        </inputAssignments>
+        <inputAssignments>
+            <field>ErrorMessage</field>
+            <value>
+                <elementReference>AssetErrorRowText</elementReference>
+            </value>
+        </inputAssignments>
+        <inputAssignments>
+            <field>OwnerId</field>
+            <value>
+                <elementReference>$Record.OwnerId</elementReference>
+            </value>
+        </inputAssignments>
+        <inputAssignments>
+            <field>PrimaryRecordId</field>
+            <value>
+                <elementReference>$Record.Id</elementReference>
+            </value>
+        </inputAssignments>
+        <object>RevenueTransactionErrorLog</object>
+        <storeOutputAutomatically>true</storeOutputAutomatically>
+    </recordCreates>
     <recordLookups>
         <description>Get ApplicationUsageAssignment from the updated order.</description>
         <name>Get_ApplicationUsageAssignment</name>
@@ -159,4 +255,20 @@
         <triggerType>RecordAfterSave</triggerType>
     </start>
     <status>Active</status>
+    <variables>
+        <description>Why the error row could not be saved.</description>
+        <name>ErrorRowError</name>
+        <dataType>String</dataType>
+        <isCollection>false</isCollection>
+        <isInput>false</isInput>
+        <isOutput>false</isOutput>
+    </variables>
+    <variables>
+        <description>Why the asset request failed.</description>
+        <name>AssetRequestError</name>
+        <dataType>String</dataType>
+        <isCollection>false</isCollection>
+        <isInput>false</isInput>
+        <isOutput>false</isOutput>
+    </variables>
 </Flow>

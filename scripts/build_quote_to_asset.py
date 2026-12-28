@@ -146,11 +146,15 @@ QUOTE_READY = {"CompletedWithPricing", "CompletedWithTax", "TaxCalculationSucces
                "CompletedWithoutPricing"}
 QUOTE_FAILED = {"PriceCalculationFailed", "TaxCalculationFailed", "SaveFailedOrIncomplete",
                 "ConfigurationFailed", "ReconciliationFailed", "GroupRampConfigurationFailed",
-                "PstBaseStepFailed", "ARCStepFailed", "QuoteRequestFailed", "CloneFailed"}
+                "PstBaseStepFailed", "ARCStepFailed", "QuoteRequestFailed", "CloneFailed",
+                "ImportQLIFailed", "QuoteRequestPartiallySaved", "PartialSaveSuccess"}
+# Order-side statuses that end the wait: failures, and partial saves (the lines may
+# be incomplete, so the chain stops rather than ordering or activating them).
 CALC_FAILED = {
     "PriceCalculationFailed", "TaxCalculationFailed", "SaveFailedOrIncomplete",
     "OrderRequestFailed", "ConfigurationFailed", "ReconciliationFailed",
-    "GroupRampConfigurationFailed", "PstBaseStepFailed",
+    "GroupRampConfigurationFailed", "PstBaseStepFailed", "ARCStepFailed", "CloneFailed",
+    "OrderRequestPartiallySaved", "PartialSaveSuccess",
 }
 
 
@@ -592,7 +596,7 @@ def wait_for_quote(org, quote_id, timeout, interval):
             raise StepError("quote disappeared while polling")
         last = rows[0]["CalculationStatus"]
         if last in QUOTE_FAILED:
-            raise StepError(f"quote calculation failed: {last}")
+            raise StepError(f"quote calculation failed or partly saved: {last}")
         if last in QUOTE_READY:
             return last
         time.sleep(interval)
@@ -649,7 +653,7 @@ def wait_for_calculation(org, order_id, timeout, interval):
             raise StepError("order disappeared while polling")
         last = rows[0]["CalculationStatus"]
         if last in CALC_FAILED:
-            raise StepError(f"calculation failed: {last} "
+            raise StepError(f"calculation failed or partly saved: {last} "
                             f"(ValidationResult={rows[0]['ValidationResult']})")
         if last in CALC_READY:
             return last, rows[0]["ValidationResult"]

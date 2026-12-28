@@ -43,10 +43,13 @@ refresh, prices can be wrong without any error, and Browse Catalogs may not find
 products ([decision-tables](../../../skills/decision-tables/SKILL.md);
 [org operations](../org-operations.md), "Use an org spun from a Trialforce template").
 
-1. Open the **Home** tab. In the utilities accordion, expand **Decision Tables**.
+1. Open the **Home** tab. In the utilities accordion, find **Decision Tables** (it opens
+   expanded; expand it if not).
 2. Clear any filters and leave **Incremental refresh** off. Select **Refresh all shown**.
    The refreshes are queued and finish in the background over the next few minutes.
-3. Expand **Catalog Index** and select **Build Catalog Index**. Allow up to 15 minutes.
+3. Expand **Catalog Index** and select **Build Catalog Index**. Allow up to 20 minutes
+   (three builds took 1, 5 and 18 minutes
+   [Measured: 2026-12-27, 264, Enterprise scratch]).
 4. Carry on with the next section while both run. You check them in 0.2.
 
 ![Revenue Cloud Home, Decision Tables](img/block0-home-decision-tables.png)
@@ -123,9 +126,10 @@ which linked file you would need to be sure.
 
 4. **Check the catalog index.** This check creates an Opportunity and a Quote on
    Infinitech. App Launcher → **Accounts** → **Infinitech** (most labs
-   start here) → New Opportunity → New Quote → Browse Catalogs. Search for *QuantumBit
-   Complete Solution*. If nothing is found and the index build started less than 15
-   minutes ago, wait; otherwise tell your facilitator. Record the quote ID. Keep this quote; you can use it in Lab 2.
+   start here) → New Opportunity → New Quote → Browse Catalogs. The first time on a new
+   quote, **Choose Price Book** opens: keep *Standard Price Book* and save. Search for
+   *QuantumBit Complete Solution*. If nothing is found and the index build started less
+   than 20 minutes ago, wait; otherwise tell your facilitator. Record the quote ID. Keep this quote; you can use it in Lab 2.
 
 - **Success:** three product rows, QB-COMPLETE is a bundle, **Price Book Entries V2**
   reads Fresh, Browse Catalogs finds the bundle, and you have recorded the quote ID.

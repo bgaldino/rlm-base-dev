@@ -6,7 +6,8 @@ What the presenter sees at the main steps of the Badger manufacturing demo, one 
 opens the step it belongs to. Not every step has a picture.
 
 **Where the pictures are from.** One scratch org that the build harness had just built from nothing with the profile
-`ent-badger`, at commit `83d431446` (release 264), walked as the build's administrator on 2026-12-27. Your org shows other
+`ent-badger`, at commit `83d431446` (release 264), walked as the build's administrator on 2026-12-27. **Guide Me** is the exception: that build still offered the two
+QuantumBit scripts, which were switched off for the picture, because a manufacturing build no longer has them. Your org shows other
 dates and record numbers, and your own names for quotes and opportunities. **The parts and the price of a configured generator
 vary** from one generator to the next: do not expect the figures in those pictures. **A picture newer than the walk** says so in its caption.
 
@@ -219,9 +220,9 @@ A choice on a fuel cell adds the parts it needs, a generator refuses a voltage t
 
 A few answers lead to the products that fit. Steps: [runbook](manufacturing-guided-selling-runbook.md).
 
-**[Find a chemical, step 2](manufacturing-guided-selling-runbook.md#step-chemical-2)**: **Chemicals Guided Selling** selected, then **Start**. The demo uses only the two cards in the second row.
+**[Find a chemical, step 2](manufacturing-guided-selling-runbook.md#step-chemical-2)**: **Chemicals Guided Selling** selected, then **Start**. A build that also has the QuantumBit data shows two more cards.
 
-![Guide Me with four cards and Chemicals Guided Selling selected](manufacturing/img/guided-selling/chemical-2-guide-me-scripts.png)
+![Guide Me with two cards and Chemicals Guided Selling selected](manufacturing/img/guided-selling/chemical-2-guide-me-scripts.png)
 
 **[Find a chemical, step 3](manufacturing-guided-selling-runbook.md#step-chemical-3)**: The three questions answered; **Next** is below them.
 
