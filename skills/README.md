@@ -156,7 +156,7 @@ Read it rather than guessing flags:
 | `tasks/rlm_cml.py`, `scripts/constraint_models/*` | `constraint-models` |
 | `scripts/ux/*` | `repo-integration` |
 | `scripts/renewal_assets/*` | `renewal-asset-creation` |
-| `scripts/decision_tables/*` | `decision-tables` |
+| `skills/decision-tables/scripts/*` | `decision-tables` → `toolkit-scripts.md` |
 | `skills/mcp-integration/scripts/*` | `mcp-integration` → `client-tooling.md` |
 | `scripts/txn_data_harness/*` | `txn-data-harness` |
 | `tasks/rlm_empty_recycle_bin.py` | `cci-orchestration` → `recycle-bin.md` |

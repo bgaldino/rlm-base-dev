@@ -2245,6 +2245,33 @@ def test_no_flexipage_ships_from_both_a_bundle_and_templates():
     assert not bundled & templated
 
 
+def test_insert_action_blank_visibility_omits_right_value_and_round_trips():
+    from scripts.ux._patch_ops import PagePair, refresh_insert_action, _apply_insert_action
+    import logging
+    import xml.etree.ElementTree as ET
+
+    entry = {"name": "Blank", "visibility": [{"field": "Record.Parent.Name", "operator": "EQUAL", "value": ""}]}
+    root = _actions_page(_action("Edit"))
+    _apply_insert_action(root, {"after": "Edit", "actions": [entry]}, logging.getLogger("t"))
+    xml = ET.tostring(root, encoding="unicode")
+    assert "{!Record.Parent.Name}" in xml and "rightValue" not in xml
+    # An org page with the blank rule reads back as the same patch entry.
+    out = refresh_insert_action({"actions": [entry]}, PagePair(root, root, "", ""))["actions"]
+    assert out == [entry]
+
+
+def test_insert_action_null_visibility_value_is_blank_not_none():
+    from scripts.ux._patch_ops import _apply_insert_action
+    import logging
+    import xml.etree.ElementTree as ET
+
+    entry = {"name": "Nul", "visibility": [{"field": "Record.Parent.Name", "operator": "EQUAL", "value": None}]}
+    root = _actions_page(_action("Edit"))
+    _apply_insert_action(root, {"after": "Edit", "actions": [entry]}, logging.getLogger("t"))
+    xml = ET.tostring(root, encoding="unicode")
+    assert "None" not in xml and "rightValue" not in xml
+
+
 # --- every flag combination: no page, facet or patch anchor is missing ---------------------------
 
 #: Pages whose ``feedTabContent`` facet comes from the platform page they extend (parentFlexiPage),
@@ -2286,7 +2313,7 @@ PAGE_FLAG_CHANGES = [
     ("approvals=false",), ("utils=false",), ("docgen=false",), ("collections=false",), ("constraints=false",),
     ("rates=false",), ("guidedselling=true",), ("large_stx=true",), ("large_stx=true", "utils=false"),
     ("payments=false", "prm=false"), ("payments=false", "billing_ui=false"),
-    ("personas=false",), ("asset_lifecycle_actions=true",), ("badger=true", "mfg_core=true"),
+    ("personas=false",), ("asset_lifecycle_actions=true",), ("qbrix=true",), ("asset_lifecycle_actions=true", "qbrix=true"), ("badger=true", "mfg_core=true"),
     ("mfg_core=true", "clm=false"), ("mfg_core=true", "tso=true"), ("mfg_core=true", "payments=false"),
     ("mfg_core=true", "mfg_rebates=true", "mfg_aaf=true"), ("mfg_core=true", "mfg_rebates=true", "mfg_aaf=true", "tso=true"),
 ]
@@ -2310,6 +2337,47 @@ def test_the_dangling_check_sees_a_missing_page_and_facet(tmp_path):
     (out / "flexipages" / "RLM_Home_Page_Default.flexipage-meta.xml").unlink()
     assert _dangling_references(out) == {
         ("RLM_Account_Record_Page", facet), ("RLM_Revenue_Cloud", "RLM_Home_Page_Default")}
+
+
+ASSET_PAGE = "RLM_Asset_Record_Page.flexipage-meta.xml"
+ASSET_LIFECYCLE = ["Asset.RLM_AmendAsset", "Asset.RLM_RenewAsset", "Asset.RLM_CancelAsset"]
+QBRIX_REMOVED = {"Global.NewOpportunity", "Global.NewCase", "Global.NewLead", "Share"}
+
+
+def _asset_actions(tmp_path, *changes):
+    return _action_names(ET.parse(_assemble_with(tmp_path, *changes) / "flexipages" / ASSET_PAGE).getroot())
+
+
+def test_the_asset_page_keeps_the_standard_actions_by_default(tmp_path):
+    actions = _asset_actions(tmp_path)
+    assert QBRIX_REMOVED <= set(actions)
+    assert not set(ASSET_LIFECYCLE) & set(actions)
+
+
+@pytest.mark.parametrize("lifecycle", ["true", "false"])
+@pytest.mark.parametrize("qbrix", ["true", "false"])
+def test_the_asset_page_flags_work_without_each_other(tmp_path, lifecycle, qbrix):
+    """qbrix only takes four standard actions off; asset_lifecycle_actions only adds its three after Edit."""
+    expected = _asset_actions(tmp_path / "base")
+    if qbrix == "true":
+        expected = [a for a in expected if a not in QBRIX_REMOVED]
+    if lifecycle == "true":
+        at = expected.index("Edit") + 1
+        expected[at:at] = ASSET_LIFECYCLE
+    assert _asset_actions(tmp_path / "out", f"asset_lifecycle_actions={lifecycle}", f"qbrix={qbrix}") == expected
+
+
+@pytest.mark.parametrize("lifecycle", ["true", "false"])
+def test_writeback_puts_the_actions_qbrix_removed_back_in_the_base_page(repo_copy, lifecycle):
+    """A page taken from an org built with qbrix must not take the four actions off every other build."""
+    root, out = repo_copy
+    flags = ["--flag", "qbrix=true", "--flag", f"asset_lifecycle_actions={lifecycle}"]
+    where = ["--repo-root", str(root), "--output-path", str(out)]
+    assert ux_tool.main(["assemble", *where, *flags]) == 0
+    write_org_state(out, (f.name for f in (out / "flexipages").iterdir()))
+    before = _snapshot(root)
+    assert ux_tool.main(["writeback", "--apply", *where, *flags]) == 0
+    assert _snapshot(root) == before
 
 
 ACCOUNT_PAGE = "RLM_Account_Record_Page.flexipage-meta.xml"
