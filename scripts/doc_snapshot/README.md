@@ -50,7 +50,7 @@ Every corpus holds the same three things:
 
 ## Install
 
-Use any Python 3.9+ environment. The repo's CumulusCI environment isn't needed.
+Use any Python 3.10+ environment. The repo's CumulusCI environment isn't needed.
 
 ```bash
 python3 -m venv .venv-docs && . .venv-docs/bin/activate
