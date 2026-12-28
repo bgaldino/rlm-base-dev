@@ -430,7 +430,9 @@ def cmd_scaffold(t, args):
         out = Path(args.out)
         if not out.parent.is_dir() or out.is_dir():
             raise InputFileError(f"cannot write {out}: it needs a file name in a folder that exists")
-        if not os.access(out if out.exists() else out.parent, os.W_OK):
+        if out.exists():
+            raise InputFileError(f"cannot write {out}: it exists, and may hold the ids of an earlier run")
+        if not os.access(out.parent, os.W_OK):
             raise InputFileError(f"cannot write {out}: no permission")
     if not args.confirm:
         comps = [c for p in spec["products"] for c in p.get("components", [])]
@@ -564,7 +566,7 @@ def main(argv=None):
                            help="JSON spec; names and codes derive from its prefix. An org whose AttributePicklist "
                                 "has a Code gets <prefix>_<dev> there, the same on every run, "
                                 "so the org refuses a second run of the same spec as a duplicate")
-            s.add_argument("--out", help="write created ids to this JSON file")
+            s.add_argument("--out", help="write created ids to this JSON file, which must not exist yet")
     args = p.parse_args(argv)
     eprint(f"Org: {args.target_org}")
     t = OrgTransport(args.target_org)

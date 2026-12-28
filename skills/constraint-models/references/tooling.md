@@ -14,7 +14,8 @@ this skill's `SKILL.md`.
 Mutating commands print a preview unless `--confirm` is given. `scaffold` prints the ids it
 created, including `groups`, `components` and `ports` for spec `components`; without `--out`, a failure part-way prints none.
 Nothing here removes what `scaffold` created: read [the clean-up](#clean-up-after-scaffold) before you run it with
-`--confirm`, and keep the ids. The tool has to be able to write the `--out` file, in a folder that exists: it checks that before it creates anything.
+`--confirm`, and keep the ids. The `--out` file must be a new one, in a folder that exists and can be written:
+the tool checks that before it creates anything, so a second run can't replace the ids of the first.
 
 Exit codes: 0 done or previewed; 1 a call failed, a check did not hold, the org has no such model, or a model is over
 `--limit`; 2 wrong options, a file that cannot be read or written, a spec with errors, a picklist code too long for

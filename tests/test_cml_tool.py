@@ -582,18 +582,26 @@ def test_an_out_file_without_permission_stops_scaffold_before_any_call():
     if os.geteuid() == 0:  # root may write anywhere
         return
     with tempfile.TemporaryDirectory() as td:
-        argv, folder, kept = _commands(td)[3], Path(td) / "locked", Path(td) / "kept.json"
+        argv, folder = _commands(td)[3], Path(td) / "locked"
         folder.mkdir()
-        kept.write_text("old")
         folder.chmod(0o555)
-        kept.chmod(0o444)
         try:
-            for path in (folder / "ids.json", kept):
-                rc, out, err, sent = _run([*argv, "--out", str(path)], None)
-                assert (rc, out, sent) == (2, "", []) and f"cannot write {path}" in err, (path, rc, err, sent)
+            rc, out, err, sent = _run([*argv, "--out", str(folder / "ids.json")], None)
         finally:
             folder.chmod(0o755)
-        assert kept.read_text() == "old"
+        assert (rc, out, sent) == (2, "", []) and "ids.json: no permission" in err, (rc, err, sent)
+
+
+def test_an_out_file_that_exists_keeps_the_ids_of_the_earlier_run():
+    import tempfile
+    with tempfile.TemporaryDirectory() as td:
+        argv, kept = _commands(td)[3], Path(td) / "ids.json"
+        kept.write_text("old")
+        for path in (kept, Path(td) / "spec.json"):
+            before = path.read_text()
+            rc, out, err, sent = _run([*argv, "--out", str(path)], None)
+            assert (rc, out, sent) == (2, "", []) and f"{path}: it exists" in err, (path, rc, err, sent)
+            assert path.read_text() == before, path
 
 
 def test_a_file_that_fails_to_be_written_exits_2_before_a_write_and_1_after():
@@ -625,7 +633,7 @@ def test_an_out_file_in_no_folder_stops_scaffold_before_any_call():
         for path in (Path(td) / "none" / "ids.json", Path(td)):
             for options in (argv, argv[:-1]):  # with --confirm, and the preview
                 rc, out, err, sent = _run([*options, "--out", str(path)], None)
-                assert (rc, out, sent) == (2, "", []) and f"cannot write {path}" in err, (options, rc, err, sent)
+                assert (rc, out, sent) == (2, "", []) and f"cannot write {path}: it needs a file name in a folder" in err, (options, rc, err)
 
 
 def _scaffold_with(argv, fields):
