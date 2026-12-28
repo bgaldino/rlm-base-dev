@@ -1,5 +1,4 @@
-"""``cli invoice-run``, ``cli payment-schedule`` and the ``payment_schedule`` check
-(todo 523), offline.
+"""``cli invoice-run``, ``cli payment-schedule`` and the ``payment_schedule`` check, offline.
 
 Shapes follow the 2026-11-28 measurements on 264 (Line Level, no payment gateway):
 the invoice-scheduler POST answers ``{"billingBatchScheduler": {"id"}}``; a Once,

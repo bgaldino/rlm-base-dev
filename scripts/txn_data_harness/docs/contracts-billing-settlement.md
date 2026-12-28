@@ -465,7 +465,7 @@ warned).
 
 Measured live on 2026-11-26 (264 scratch org, Line Level, API 68.0) on a
 settled run (invoice 495.00, credit 49.50, payment 445.50, balance 0); `cli
-unapply` (todo 490) is built on it.
+unapply` is built on it.
 
 | Call | Response |
 |---|---|
@@ -545,9 +545,9 @@ Each then called:
   earlier `cli apply-rules` that read rows by payment and memo Id. The current
   one, which reads every row on the account, ran end to end at 07:38Z [Measured: 2026-11-26, 264, scratch org, Line Level]:
   one run through `quote-to-cash`, `unapply`, then `apply-rules`
-  listed both new rows (the 445.50 payment and 49.50 credit, both on DOC-35,
+  listed both new rows (the 445.50 payment and 49.50 credit, both on INV-I,
   posted that day with 495.00 open before the call, as its verify line shows:
-  0.0 = 495.0 - 49.5 - 445.5; not on the run's own DOC-37, also posted that day
+  0.0 = 495.0 - 49.5 - 445.5; not on the run's own INV-J, also posted that day
   and still open at 495.00 after); its `RULES:` line was Match Balance,
   Prioritize Oldest Invoices with every count 1 and every invoice considered;
   `cli verify` passed on them (3 balances checked, 0 skipped) and it exited 0.
@@ -559,16 +559,16 @@ Each then called:
   inferred from the codes and their order (EA, OI, HI in the setting); no
   probe changed the setting. No call reported a third rule.
 
-The probes, in the order they ran (invoice numbers are that org's
-`DocumentNumber`s; "candidates" are the open invoices posted that UTC day):
+The probes, in the order they ran (INV-A to INV-J stand for
+the account's invoices; "candidates" are the open invoices posted that UTC day):
 
 | # | Open on the account before the call | `targetDate` | Went to | `appliedRules` |
 |---|---|---|---|---|
-| 1 | payment 990.00 | none | DOC-34, the one candidate with Balance 990.00 | Match Balance |
-| 2 | payment 100.00 (no invoice at 100.00) | none | DOC-23 (495.00, left 395.00), the earliest-created candidate | Match Balance, Prioritize Oldest Invoices |
-| 3 | payment 135.00 (DOC-9 and DOC-11 at 135.00, posted the day before) | none | DOC-25 (495.00, left 360.00); not DOC-23, still open at 395.00 | Match Balance, Prioritize Oldest Invoices |
-| 4 | payment 234.00 (DOC-7 at 234.00, posted the day before) | `2026-11-25` | DOC-7 | Match Balance |
-| 5 | payment 445.50 and credit memo 49.50, freed by `cli unapply` (no candidate at either balance) | none | both to DOC-28 (495.00): the payment 445.50, the credit the 49.50 it left; not DOC-23 (395.00) or DOC-25 (360.00), and not the run's own DOC-36 (495.00, posted that day, still open after) | Match Balance, Prioritize Oldest Invoices |
+| 1 | payment 990.00 | none | INV-A, the one candidate with Balance 990.00 | Match Balance |
+| 2 | payment 100.00 (no invoice at 100.00) | none | INV-B (495.00, left 395.00), the earliest-created candidate | Match Balance, Prioritize Oldest Invoices |
+| 3 | payment 135.00 (INV-C and INV-D at 135.00, posted the day before) | none | INV-E (495.00, left 360.00); not INV-B, still open at 395.00 | Match Balance, Prioritize Oldest Invoices |
+| 4 | payment 234.00 (INV-F at 234.00, posted the day before) | `2026-11-25` | INV-F | Match Balance |
+| 5 | payment 445.50 and credit memo 49.50, freed by `cli unapply` (no candidate at either balance) | none | both to INV-G (495.00): the payment 445.50, the credit the 49.50 it left; not INV-B (395.00) or INV-E (360.00), and not the run's own INV-H (495.00, posted that day, still open after) | Match Balance, Prioritize Oldest Invoices |
 
 - **Without `targetDate` only invoices posted that UTC day were candidates.**
   The calls ran at about 06:10Z (22:10 the previous day in the org's time
@@ -584,8 +584,8 @@ The probes, in the order they ran (invoice numbers are that org's
   in probes 2, 3 and 5 was posted the same UTC day, so "oldest" by posted
   date could not separate them. Each unmatched payment went to the candidate
   with the highest balance, the earliest created among equals: probe 2 to
-  DOC-23 (all at 495.00), probe 3 to DOC-25 (495.00, over DOC-23 at 395.00),
-  probe 5 to DOC-28 (495.00, over DOC-23 and DOC-25). That fits highest-balance placement, or an oldest ordering by a date they
+  INV-B (all at 495.00), probe 3 to INV-E (495.00, over INV-B at 395.00),
+  probe 5 to INV-G (495.00, over INV-B and INV-E). That fits highest-balance placement, or an oldest ordering by a date they
   all share with ties broken by balance; oldest by creation does not fit
   probe 3. The response does not say which
   rule placed each row; probe 5's credit may have been placed by Match Balance
@@ -608,7 +608,7 @@ The probes, in the order they ran (invoice numbers are that org's
   follows them was not measured.
 
 `cli apply-rules --target-org <sf-alias> --account <name or Account Id> [--target-date
-YYYY-MM-DD]` (todo 498) reads every application row (line and header) on the
+YYYY-MM-DD]` reads every application row (line and header) on the
 account's payments and credit memos, whatever their balance, sends the call
 once (no transport retry), and reads them again: each new row is printed
 (`APPLIED:`), with the rules and summary the response gave (`RULES:`). It then
@@ -676,7 +676,7 @@ converted-memo application on (the build's values). Todo 520.
   suggests the invoice absorbs it).
 
 `cli credit-memo --target-org <sf-alias> --invoice <Posted Invoice Id> --amount <n>
-[--product <Product2 Id>]` (todo 520) runs those calls once each for the
+[--product <Product2 Id>]` runs those calls once each for the
 invoice's account and currency: generate a Draft memo with one charge line
 (`--product`, or the product of the invoice's first Charge line; tax
 `Ignore`; description `CM-<UTC timestamp> standalone credit`), find it in
@@ -728,7 +728,7 @@ shape of `scenarios/invoice_ingestion/18-negative-line.yaml`.
 
 ## Header Level
 
-Measured live on 2026-11-28 (todo 524): a fresh Release 264 scratch org, API
+Measured live on 2026-11-28: a fresh Release 264 scratch org, API
 68.0, switched to Header Level before any billing data existed by deploying
 `BillingSettings` with `enableTransactionsApplicationToInvoices` = `true`. The
 payment-apply refusal below confirms the org then ran at Header Level. After
@@ -805,7 +805,7 @@ line. Todo 521. The repo's `RLM_WriteOffInvoices` screen flow
   values are the `StandardValueSet` `CreditMemoReasonCode`: deploying it with a
   "Bad Debt" value through the Metadata API made the call succeed. A build
   with `collections` on now ships that value set with "Bad Debt"
-  (`unpackaged/post_collections`, todo 527); an org built earlier, or without
+  (`unpackaged/post_collections`); an org built earlier, or without
   collections, still needs the value added. The dev-guide example's `description` field is refused (HTTP 400
   JSON_PARSER_ERROR "Unrecognized field"); the field is `reason`.
 - **Async.** The answer carries no record id. `WriteOffStatus` read
@@ -847,7 +847,7 @@ line. Todo 521. The repo's `RLM_WriteOffInvoices` screen flow
   accounting, and voiding a write-off memo.
 
 `cli write-off --target-org <sf-alias> --invoice <Posted Invoice Id> [--reason-code
-"Bad Debt"] [--reason <text>]` (todo 521) sends the action once for one
+"Bad Debt"] [--reason <text>]` sends the action once for one
 invoice, with the reason `WO-<UTC timestamp> <reason>`, finds the memo by that
 description on the invoice's account, waits until it is Posted with `Balance`
 0 and the invoice's `WriteOffStatus` is Completed, then runs the `cli verify`
@@ -941,7 +941,7 @@ JSON_PARSER_ERROR "Unrecognized field"). Nothing was written by any of these.
   `CreditMemoLineRefund`, a taxed memo line, journals and accounting.
 
 `cli refund --target-org <sf-alias> (--payment <Processed Payment Id> | --credit-memo
-<Posted CreditMemo Id>) [--amount N]` (todo 522) refunds the open balance (or
+<Posted CreditMemo Id>) [--amount N]` refunds the open balance (or
 `--amount` of it): it inserts a Processed, External refund tagged `RF-<UTC
 timestamp>` in `GatewayRefNumber`, Referenced to the payment or NonReferenced for
 the memo, then applies it (the apply action on the payment; one
@@ -962,7 +962,7 @@ flagged unapplied without its measured Unapplied pair skips.
 
 [Measured: 2026-11-28, 264, scratch org, Line Level] API 68.0, user time zone
 America/Los_Angeles. Todo 523. An invoice scheduler can be run on demand and
-scoped to one account; it can't be deleted afterwards (todo 379), so the harness
+scoped to one account; it can't be deleted afterwards, so the harness
 creates one only when the account has something to invoice.
 
 | Call | Response |

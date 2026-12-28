@@ -91,7 +91,7 @@ of these is a real ordering hazard observed on a live R262 scratch org:
    Order, and activation hard-fails `FAILED_ACTIVATION` without it. Sequence is
    strictly: create order → **PATCH order shipping address** → PATCH `Status=Activated`.
    Reversing the last two fails. Live re-probe [Measured: 2026-06-25, 262, scratch org]
-   (order `00000246`) confirmed the current R262 org does **not** require
+   confirmed the current R262 org does **not** require
    `Order.BillToContactId` or `Order.Billing*` address fields for activation,
    BillingSchedule generation, invoice generation, or posting: those fields remained
    null while the invoice reached `Posted`.

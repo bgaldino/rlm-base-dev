@@ -1330,7 +1330,7 @@ def test_cli_step_accepts_application_level_override() -> None:
     assert args.application_level is None
 
 
-# -- review round 2 (todo 275) ---------------------------------------------------
+# -- review round 2 ---------------------------------------------------
 
 
 def _other_account():
@@ -1900,7 +1900,7 @@ def test_apply_that_committed_then_failed_is_not_applied_twice(billable_account)
     assert len(org.payments) == 1
 
 
-# -- review round 3 (todo 275): one credit POST per attempt -------------------------
+# -- review round 3: one credit POST per attempt -------------------------
 
 
 def test_handler_does_not_resend_a_credit_whose_post_committed_late(
@@ -2115,7 +2115,7 @@ def test_billing_settings_read_on_requests_uses_the_session() -> None:
     assert calls[0][0] == "https://x.example/services/Soap/m/68.0"
 
 
-# -- review round 4 (todo 275) --------------------------------------------------
+# -- review round 4 --------------------------------------------------
 
 
 def _step_args(**kw):
@@ -2323,7 +2323,7 @@ def test_org_default_currency_absent_on_a_multi_currency_org() -> None:
         lifecycle.org_default_currency(_FlakyClient(SfApiError(503, "x", "GET", "/q")))
 
 
-# -- review round 5 (todo 275): the settlement block is fixed once recorded -------
+# -- review round 5: the settlement block is fixed once recorded -------
 
 
 def test_block_is_recorded_when_the_first_settlement_step_starts(billable_account) -> None:
@@ -2455,7 +2455,7 @@ def test_tax_numbers_must_be_finite(tax) -> None:
         }, "t")
 
 
-# -- review round 6 (todo 275) --------------------------------------------------
+# -- review round 6 --------------------------------------------------
 
 
 def test_refused_credit_is_never_resent_by_a_retry_but_a_rerun_sends_it_once(billable_account) -> None:
@@ -2610,7 +2610,7 @@ def test_settlement_api_errors_are_pinned_at_the_step_boundary(
     assert classify_exception(info.value) == expected
 
 
-# -- review round 7 (todo 275) --------------------------------------------------
+# -- review round 7 --------------------------------------------------
 
 
 def _reverse(org, kind: str, **fields):
@@ -2819,7 +2819,7 @@ def test_baseline_counts_only_applied_rows(billable_account) -> None:
     assert m.settlement_baseline["foreign_credit_application_ids"] == []
 
 
-# -- review round 8 (todo 275): one write rule for credit and payment ------------
+# -- review round 8: one write rule for credit and payment ------------
 
 
 def test_two_payments_under_the_tag_fail_naming_the_stray(billable_account) -> None:
@@ -2943,7 +2943,7 @@ def test_reversal_flag_is_read_from_each_objects_own_field(obj, level, flag, bil
             steps.run_payment(ctx, m)
 
 
-# -- review round 9 (todo 275) --------------------------------------------------
+# -- review round 9 --------------------------------------------------
 
 
 def test_step_to_a_reached_target_keeps_an_apply_error(monkeypatch, billable_account) -> None:
@@ -3083,7 +3083,7 @@ def test_payment_refusal_clears_submitted_on_disk(tmp_path, billable_account) ->
     assert load_manifest(str(tmp_path / "RUN.json")).payment_submitted is False
 
 
-# -- review round 10 (todo 275) -------------------------------------------------
+# -- review round 10 -------------------------------------------------
 
 
 def test_payment_target_without_a_recorded_payment_is_refused_before_any_step(
@@ -3207,7 +3207,7 @@ def test_memo_not_posted_in_time_names_the_resume(billable_account) -> None:
     assert m.credit_submitted is True
 
 
-# -- review round 11 (todo 275) -------------------------------------------------
+# -- review round 11 -------------------------------------------------
 
 
 def test_cli_step_clears_the_error_in_the_write_that_records_the_stage(
@@ -3327,7 +3327,7 @@ def test_sales_retry_clears_the_error_in_the_write_that_records_the_stage(
     assert next(w for w in after_retry if w[0] == "credit_applied") == ("credit_applied", None)
 
 
-# -- review round 12 (todo 275) -------------------------------------------------
+# -- review round 12 -------------------------------------------------
 
 
 def test_credit_only_run_succeeds_when_the_level_cannot_be_read(billable_account, monkeypatch) -> None:
@@ -3369,7 +3369,7 @@ def test_sub_unit_payment_is_refused_on_a_run_stopping_at_credit_applied(billabl
         steps.run_credit(ctx, _posted_manifest())
     assert org.posts == [] and org.memos == []
 
-# -- review round 13 (todo 275): the memo applies its whole total here ----------
+# -- review round 13: the memo applies its whole total here ----------
 
 
 def _post_and_then(org, change):
@@ -3446,7 +3446,7 @@ def test_memo_must_apply_exactly_its_total(total, ok, billable_account) -> None:
             steps.run_credit(_settle_ctx(org, billable_account, spec), _posted_manifest())
 
 
-# -- rebase onto todo 276: never echo raw sf stdout -------------------------------
+# -- never echo raw sf stdout ------------------------------------------------------
 
 
 def test_cli_transport_failure_without_status_never_echoes_stdout(monkeypatch) -> None:
@@ -3504,7 +3504,7 @@ def test_describe_response_keeps_json_errors() -> None:
     assert "keys: ['success']" in lifecycle.describe_response({"success": True})
 
 
-# -- review round 15 (todo 275): the recorded memo is read by Id ------------------
+# -- review round 15: the recorded memo is read by Id ------------------
 
 
 def test_memo_check_reads_the_recorded_id_not_the_tag(billable_account) -> None:
@@ -3534,7 +3534,7 @@ def test_recorded_memo_missing_from_the_org_fails(billable_account) -> None:
     assert info.value.failure_class == "deterministic"
 
 
-# -- review round 16 (todo 275) -------------------------------------------------
+# -- review round 16 -------------------------------------------------
 
 
 def test_transient_settings_failure_without_this_invoices_evidence_records_nothing(
@@ -3594,7 +3594,7 @@ def test_over_application_fails(billable_account) -> None:
         steps.run_payment(_settle_ctx(org, billable_account, spec), m)
 
 
-# -- review round 17 (todo 275) -------------------------------------------------
+# -- review round 17 -------------------------------------------------
 
 
 @pytest.mark.parametrize("name, refused", [
@@ -3645,7 +3645,7 @@ def test_over_payment_applied_beyond_its_target_fails(billable_account) -> None:
         steps.run_payment(_settle_ctx(org, billable_account, spec), m)
 
 
-# -- review round 18 (todo 275) -------------------------------------------------
+# -- review round 18 -------------------------------------------------
 
 
 def test_submitted_credit_with_no_memo_fails_as_unknown_outcome(billable_account) -> None:
@@ -3677,7 +3677,7 @@ def test_short_application_warning_names_the_unapplied_rest(level, where, billab
                for w in m.settlement_warnings)
 
 
-# -- review round 20 (todo 275) -------------------------------------------------
+# -- review round 20 -------------------------------------------------
 
 
 def test_credit_is_capped_at_the_invoice_balance(billable_account) -> None:
@@ -3694,7 +3694,7 @@ def test_credit_is_capped_at_the_invoice_balance(billable_account) -> None:
     assert any("credit capped" in w and "200.0 of 230.0" in w for w in m.settlement_warnings)
 
 
-# -- review round 21 (todo 275): the invoice cap is tax-aware ---------------------
+# -- review round 21: the invoice cap is tax-aware ---------------------
 
 
 @pytest.mark.parametrize("strategy", ["Calculate", "CopyFromInvoiceLine"])
@@ -3745,7 +3745,7 @@ def test_invoice_budget_counts_each_lines_tax(billable_account) -> None:
     assert lifecycle.credit_with_tax(lines[0], 136.36, "Calculate", 2) == 150.0
 
 
-# -- review round 22 (todo 275) -------------------------------------------------
+# -- review round 22 -------------------------------------------------
 
 
 @pytest.mark.parametrize("payment, amount, target, applied", [
@@ -3833,7 +3833,7 @@ def test_line_level_apply_capped_at_the_invoice_balance_on_resume(billable_accou
     assert any("payment applied 200.0 of the 250.0 planned" in w for w in m.settlement_warnings)
 
 
-# -- review round 23 (todo 275) -------------------------------------------------
+# -- review round 23 -------------------------------------------------
 
 
 def test_non_json_error_body_is_never_shown(billable_account) -> None:
@@ -3875,7 +3875,7 @@ def test_line_level_over_payment_warning_names_the_invoice_cap(billable_account)
                "invoice Balance 200.0)" in w for w in m.settlement_warnings)
 
 
-# -- review round 24 (todo 275): one rendering rule for SfApiError ---------------
+# -- review round 24: one rendering rule for SfApiError ---------------
 
 
 _HTML_503 = "<html><head><title>Maintenance</title></head><body>SECRET-ISH page</body></html>"
@@ -3963,7 +3963,7 @@ def test_json_error_bodies_keep_codes_and_messages() -> None:
     assert "SECRET" not in str(raw) and raw.body == _HTML_503  # kept for classification
 
 
-# -- review round 25 (todo 275) -------------------------------------------------
+# -- review round 25 -------------------------------------------------
 
 
 @pytest.mark.parametrize("length", [1503, 429])
@@ -4018,7 +4018,7 @@ def test_general_apply_refusal_says_the_payment_is_unapplied(billable_account) -
         lifecycle.apply_payment(client, "0aQ1", {"appliedToId": "5TV1", "amount": 1})
 
 
-# -- review round 26 (todo 275) -------------------------------------------------
+# -- review round 26 -------------------------------------------------
 
 
 def _two_line_credit_org():

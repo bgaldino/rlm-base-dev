@@ -138,7 +138,7 @@ def test_line_level_fixture_passes_every_check():
 
 
 def test_header_level_fixture_passes_every_check():
-    # Measured at Header Level (todo 524): the invoice and payment balances run against
+    # Measured at Header Level: the invoice and payment balances run against
     # the header rows; the lines carry no settlement, so their check skips.
     report = _header()
     assert report["failed_checks"] == [], report["failed_checks"]
@@ -323,7 +323,7 @@ def test_payment_net_applied_disagreeing_with_rows_fails():
 
 
 @pytest.mark.parametrize("payment", ["0aQ000000000002EAA", "0aQ000000000001EAA"])
-@pytest.mark.parametrize("field", ["NetPaymentCreditApplied"])  # NetRefundApplied: todo 522
+@pytest.mark.parametrize("field", ["NetPaymentCreditApplied"])  # NetRefundApplied: test_refund.py
 def test_payment_with_unmeasured_field_is_skipped_not_failed(field, payment):
     # Canceled (no rows) and Processed (with rows). Balance deliberately inconsistent:
     # a skip must not hide behind a pass or a fail.
@@ -385,7 +385,7 @@ def test_invoice_with_unmeasured_field_skips_both_invoice_checks(field):
 
 @pytest.mark.parametrize("write_off", ["InProgress", "Failed"])
 def test_invoice_with_write_off_status_skips_both_invoice_checks(write_off):
-    # Completed is measured (todo 521): tests/txn_data_harness/test_write_off.py.
+    # Completed is measured: tests/txn_data_harness/test_write_off.py.
     report = _line(mutate=lambda d: _row(d, "Invoice", "3tt000000000001AAA").update(
         WriteOffStatus=write_off, Balance=0))
     assert report["ok"] is True, report["failed_checks"]
@@ -1499,7 +1499,7 @@ def test_failed_checks_follow_the_check_order():
     assert report["failed_checks"] == [c for c in CHECK_NAMES if c != "payment_schedule"]
 
 
-# -- todo 490: a measured unapply pair is checked, not skipped -------------------
+# -- a measured unapply pair is checked, not skipped -------------------
 
 def _unapply_payment_row(data, *, amount=1000, related="1Al000000000001CAA", reversals=1):
     """INV1's payment row unapplied as measured live: the original flagged Yes, a
@@ -1668,7 +1668,7 @@ def test_a_reversed_payment_absorbed_by_another_invoice_nets_both():
     assert result["status"] == "pass" and result["detail"].endswith("505 = 1000 - 495")
 
 
-# -- todo 524: Header Level, measured live on 264 -----------------------------------
+# -- Header Level, measured live on 264 -----------------------------------
 
 def _unapply_header_rows(data, *, amount=None, pointer=None, invoice=None):
     """INVH1's payment and credit unapplied as measured at Header Level: each original

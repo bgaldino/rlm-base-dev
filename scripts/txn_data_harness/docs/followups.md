@@ -8,9 +8,8 @@ spotted in passing, and probes that would generalize a finding.
 
 This is an evidence notebook, not an operator guide. Evidence is given as neutral
 `[Measured: date, release, scratch org, Level]` tags; the repo is public, so real
-org aliases, run ids and record ids stay in the private tracker. Order and invoice
-numbers may appear; user-facing docs should use placeholders or explicitly
-labeled QB example data.
+org aliases, run ids, record ids and order and invoice numbers stay out of it.
+User-facing docs should use placeholders or explicitly labeled QB example data.
 
 ## How to use this file
 
@@ -305,8 +304,8 @@ design decision.
 Contract: [`contracts-billing-settlement.md`](contracts-billing-settlement.md).
 Line Level and Header Level are live-verified on 264; everything below is not.
 
-- `[probe]` **Header Level beyond the measured runs** (todo 524 measured the
-  settlement stages, `cli unapply` and `cli apply-rules`). Open: the
+- `[probe]` **Header Level beyond the measured runs** (the settlement stages,
+  `cli unapply` and `cli apply-rules`). Open: the
   credit action without `invoiceLines`; `ShouldCaptureTaxesAtHeader` on the
   tax engine (header tax, `TotalTaxesCapturedAtHeader`, which `cli verify`
   still skips); switching the level over existing invoices.
@@ -351,13 +350,13 @@ Line Level and Header Level are live-verified on 264; everything below is not.
   by a rerun and normally refused again. The unknown-outcome paths and the
   `NetCreditsApplied` check are covered offline only.
 - `[gap]` **Reversals in the settlement stages.** Line-level unapply is
-  measured and `cli unapply` does it (todo 490), header-level too (todo
-  524); void is not measured. `cli unapply` takes only a finished settlement, which no `cli step`
+  measured and `cli unapply` does it, header-level too;
+  void is not measured. `cli unapply` takes only a finished settlement, which no `cli step`
   can advance; the run's own stages never reapply (`cli apply-rules` can, by
   the account's rules). The stages' read-backs fail on an `Unapplied`
   row or an unapplied flag among the rows they read.
 - `[gap]` **Rule-based application beyond the measured cases.** `cli
-  apply-rules` (todo 498) rests on raw calls with payments and two `cli
+  apply-rules` rests on raw calls with payments and two `cli
   apply-rules` runs on a freed payment and credit memo pair (one on an
   earlier read by source Id, one on the current account-wide read), on responses that reported Match Balance and Prioritize
   Oldest Invoices, at Line Level
@@ -379,7 +378,7 @@ Line Level and Header Level are live-verified on 264; everything below is not.
   continues to `payment_applied` with the payment it was configured with),
   and refused options cannot be corrected on the same invoice.
 - `[gap]` **Standalone credit memo beyond one line.** `cli credit-memo`
-  (todo 520) was measured on a one-line invoice at Line Level
+  was measured on a one-line invoice at Line Level
   ([contract](contracts-billing-settlement.md#standalone-credit-memo)).
   - `[probe]` Apply a memo by invoice id to a three-line invoice whose first
     line's balance is smaller than the amount: which lines take it, in what
@@ -394,14 +393,14 @@ Line Level and Header Level are live-verified on 264; everything below is not.
     formula still add back `ConvertedNegAmount`?
   - `[probe]` A negative line larger than the invoice's positive lines: where
     does the converted memo's rest go?
-- `[gap]` **Write-off beyond the measured shapes.** `cli write-off` (todo 521)
+- `[gap]` **Write-off beyond the measured shapes.** `cli write-off`
   was measured at Line Level ([contract](contracts-billing-settlement.md#invoice-write-off)).
   - `[probe]` Header Level: does the memo apply at the invoice
     (`CreditMemoInvApplication`), and do the write-off fields read the same?
   - `[probe]` A payment unapplied after a write-off reopened the invoice and a
     second write-off overwrote `WriteOffTotalChargeAmount`: is that intended,
     and what do journals record? `cli verify` skips such an invoice.
-- `[gap]` **Refunds beyond the measured shapes.** `cli refund` (todo 522)
+- `[gap]` **Refunds beyond the measured shapes.** `cli refund`
   records External refunds at Line Level
   ([contract](contracts-billing-settlement.md#refunds-without-a-gateway)).
   - `[gap]` Gateway refunds (the Refund button's `ConnectApi.Payments.refund`,
@@ -418,7 +417,7 @@ Line Level and Header Level are live-verified on 264; everything below is not.
     applied to another payment; `cli refund` avoids them but `cli verify` does
     not flag them.
 - `[gap]` **Payment runs and invoice runs beyond the measured shapes.** `cli
-  invoice-run` and `cli payment-schedule` (todo 523)
+  invoice-run` and `cli payment-schedule`
   ([invoice runs](contracts-billing-settlement.md#invoice-scheduler-runs),
   [payment schedules](contracts-billing-settlement.md#payment-schedules)).
   - `[gap]` A payment batch run that processes an item: Ready for Processing needs
@@ -434,7 +433,7 @@ Line Level and Header Level are live-verified on 264; everything below is not.
   - `[probe]` A payment schedule for an invoice in another currency: the harness
     sends the invoice's `CurrencyIsoCode`; only USD was measured.
   - `[probe]` Invoice runs with billing period count, target day of month, catch-up
-    or Generate Invoice Documents (the todo 379 samples), and Header Level.
+    or Generate Invoice Documents, and Header Level.
   - `[gap]` `InvoiceBatchRun.TotalInvoicedAmount` and `TotalDraftInvoiceAmount`
     read 0 for runs that invoiced 1,100 [Measured: 2026-11-28, 264, scratch org,
     Line Level]; the harness checks counts, not those amounts.
@@ -466,15 +465,14 @@ Line Level and Header Level are live-verified on 264; everything below is not.
   picklist is empty on a fresh org, so a write-off (the repo's
   `RLM_WriteOffInvoices` flow included) failed until a value was added. With
   `collections` on, the build now deploys the `CreditMemoReasonCode` standard
-  value set with "Bad Debt" (todo 527; on a fresh 264 build, deploying it let a
+  value set with "Bad Debt" (on a fresh 264 build, deploying it let a
   "Bad Debt" write-off succeed, 2026-11-28).
   An org built earlier, or without collections, still needs the value added.
   Contract anchor: `contracts-billing-settlement.md` → *Invoice write-off*.
 
 - **Order activation does not require `BillToContactId` / `Billing*`
   address fields on the current R262 org.** Live re-probe
-  [Measured: 2026-06-25, 262, scratch org]
-  (order `00000246`, invoice `INV-US-06-2026-000096`) reached Posted
+  [Measured: 2026-06-25, 262, scratch org] reached Posted
   with `Order.BillToContactId` and every `Order.Billing*` address field
   still null. Contract anchor:
   `contracts-sales-txn-quote.md` → *Activate Order* and
@@ -487,7 +485,7 @@ Line Level and Header Level are live-verified on 264; everything below is not.
 - **`poll_assets` stable-count convergence was hardened and bundle
   re-probed.** The default now requires two stable comparisons (three
   identical observations total). Live bundle re-probe
-  [Measured: 2026-06-25, 262, scratch org] (order `00000247`) returned all
+  [Measured: 2026-06-25, 262, scratch org] returned all
   five `QB-COMPLETE` component assets; all five `AssetActionSource` rows had
   the same `CreatedDate` second. Contract anchor:
   `contracts-sales-txn-quote.md` → *Asset attribution*.

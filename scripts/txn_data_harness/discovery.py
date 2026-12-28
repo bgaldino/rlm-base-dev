@@ -263,7 +263,7 @@ def discover_accounts(client: SfRestClient, account_name: Optional[str] = None) 
     if account_name:
         soql += f" WHERE Account.Name = '{_sql_escape(account_name)}'"
     # Ordered so the default account (row 0) is the same on every build: by account name,
-    # Infinitech sorts ahead of the billing seed's "Sample ..." accounts (todo 257).
+    # Infinitech sorts ahead of the billing seed's "Sample ..." accounts.
     soql += " ORDER BY Account.Name, Id"
     rows = client.query(soql)
     if not rows:
@@ -510,7 +510,7 @@ def resolve_non_taxable_tax_treatment(client: SfRestClient) -> Optional[str]:
 
     Preference: the qb-tax 'Non Taxable Tax Treatment', then the oldest treatment
     under a ``Default``-selection policy, then the oldest of any. qb-tax also ships
-    one non-taxable treatment per legal entity under 'Tax Policy for LE' (todo 210),
+    one non-taxable treatment per legal entity under 'Tax Policy for LE',
     loaded in the same batch, so a CreatedDate order alone could pick another
     entity's treatment.
     """

@@ -1,8 +1,7 @@
-"""`cli unapply` and the unapply lifecycle calls (todo 490), offline.
+"""`cli unapply` and the unapply lifecycle calls, offline.
 
 The fake org answers the reads `cli unapply` sends and the unapply actions, with
-the shapes measured live on 264 at Line Level (todo 490) and Header Level (todo
-524): the original row keeps Type Applied and turns its unapplied flag
+the shapes measured live on 264 at Line Level and Header Level: the original row keeps Type Applied and turns its unapplied flag
 (UnappliedStatus / HasBeenUnapplied) Yes; a new Type Unapplied row points at it
 (Related... / Associated...); a second unapply of the same row is refused with
 HTTP 400.

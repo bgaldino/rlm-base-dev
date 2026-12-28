@@ -1,5 +1,5 @@
 """``cli credit-memo``, its lifecycle calls, and the verify credit memo and
-negative-line checks (todo 520), offline.
+negative-line checks, offline.
 
 Shapes follow the 2026-11-28 measurements on 264 (Line Level): generate and post
 answer ``success`` with a ``requestIdentifier`` (post adds a tracker ``statusURL``),
@@ -352,7 +352,7 @@ def test_a_memo_with_no_applications_is_checked_by_id(status):
     ("Draft", True, {}, "Status Draft with 1 application row(s)"),
     ("Pending", False, {}, "Status Pending with 0"),
     ("Voided", False, {}, "Status Voided"),
-    # NetRefundsApplied is measured since todo 522 (test_refund.py).
+    # NetRefundsApplied is measured (test_refund.py).
 ])
 def test_an_unmeasured_memo_is_skipped(status, rows, fields, text):
     result = _memo_only(status, rows, **fields)
@@ -360,7 +360,7 @@ def test_an_unmeasured_memo_is_skipped(status, rows, fields, text):
 
 
 def test_a_memo_with_header_rows_is_checked():
-    # Header Level measured (todo 524): the memo's header row nets like a line row.
+    # Header Level measured: the memo's header row nets like a line row.
     report = _verify(_load("header_level.json"), ["3tt0000000000H1AAI"])
     result = _memo_results(report)["50g000000000001AAA"]
     assert result["status"] == "pass" and result["detail"].endswith("0 = 100 - 100")

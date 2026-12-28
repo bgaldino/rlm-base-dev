@@ -2,7 +2,7 @@
 
 > ✅ VERIFIED LIVE end-to-end [Measured: 2026-06-25, 262, scratch org], API v67.0.
 > The direct-Order kind (`sales_txn_order`) reaches a
-> **Posted invoice** (`INV-US-06-2026-000090`, $450) via PST place → activate
+> **Posted invoice** ($450) via PST place → activate
 > → BillingSchedule + Asset → generate → post, **provided** the harness
 > creates the `AppUsageAssignment` "RevenueLifecycleManagement" row before
 > activating. Without that row, activation no-ops silently and produces no
@@ -249,7 +249,7 @@ The probe ran:
 - `POST .../invoicing/invoices/collection/actions/post` →
   `statusURL → AsyncOperationTracker(JobType='InvoiceDraftToPosted')`
   reached `Completed`. Invoice landed `Status=Posted`,
-  `InvoiceNumber = INV-US-06-2026-000090`, `TotalAmount = 450`.
+  `InvoiceNumber` set, `TotalAmount = 450`.
 
 Correlation strategy (`InvoiceLine.BillingScheduleId IN (<all submitted
 bsIds>)`) returned the InvoiceId on the first try — same path as the
@@ -269,7 +269,7 @@ quote kind.
   on a scratch they tag-along with the parent Order record's deletion
   via cascade in most cases (verified for Draft-deleted orders).
 - **Activated + Posted invoice probe artifact:**
-  Order 00000235 (`PHASE0-PROBE-AUA`) was left intact at the
+  The order of the `PHASE0-PROBE-AUA` probe was left intact at the
   end of the probe — Posted invoices on Activated Orders are
   non-deletable through the standard sObject DELETE. The harness's
   normal cleanup task will pick it up via its `DEMO-<run_id>` tag
@@ -302,13 +302,13 @@ reused as-is from the quote-path implementation.
 
 ## Probe inventory (2026-06-25, Release 262 scratch org)
 
-| Tag | Order | Outcome |
-| --- | ----- | ------- |
-| `PHASE0-PROBE-3` | 00000228 | Direct-place succeeded; activation no-op (deleted) |
-| `PHASE0-PROBE-BUNDLE` | 00000229 | Bundle expansion verified (5 lines, $91k); deleted |
-| `PHASE0-PROBE-DISC` | 00000230 | Discount round-trip verified; deleted |
-| `PHASE0-PROBE-ORPHAN` | 00000231 | Pricing-engine failure orphan verified; deleted |
-| `PHASE0-PROBE-ACT` | 00000232 | OrderAction-in-graph alone insufficient; deleted |
-| `PHASE0-PROBE-TYPE` | 00000233 | `Order.Type=New` no effect; deleted |
-| `PHASE0-PROBE-DIAG` | 00000234 | Diagnostic — null `BillToContactId` confirmed not the gate; deleted |
-| `PHASE0-PROBE-AUA` | 00000235 | **Full success: BillingSchedule, Asset, Posted invoice `INV-US-06-2026-000090` $450.** Retained as evidence. |
+| Tag | Outcome |
+| --- | ------- |
+| `PHASE0-PROBE-3` | Direct-place succeeded; activation no-op (deleted) |
+| `PHASE0-PROBE-BUNDLE` | Bundle expansion verified (5 lines, $91k); deleted |
+| `PHASE0-PROBE-DISC` | Discount round-trip verified; deleted |
+| `PHASE0-PROBE-ORPHAN` | Pricing-engine failure orphan verified; deleted |
+| `PHASE0-PROBE-ACT` | OrderAction-in-graph alone insufficient; deleted |
+| `PHASE0-PROBE-TYPE` | `Order.Type=New` no effect; deleted |
+| `PHASE0-PROBE-DIAG` | Diagnostic — null `BillToContactId` confirmed not the gate; deleted |
+| `PHASE0-PROBE-AUA` | **Full success: BillingSchedule, Asset, Posted invoice, $450.** Retained as evidence. |

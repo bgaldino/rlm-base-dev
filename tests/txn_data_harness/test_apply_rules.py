@@ -1,4 +1,4 @@
-"""`cli apply-rules` and the rule-based application calls (todo 498), offline.
+"""`cli apply-rules` and the rule-based application calls, offline.
 
 The response shape is the one measured live on 264 (Line Level, 2026-11-26):
 ``{"appliedRules": [...], "isSuccess": true, "rulesApplicationSummary": {...}}``
@@ -99,7 +99,7 @@ def test_resolve_account_id_reads_a_16_character_name_as_a_name():
 def test_resolve_account_id_reads_an_id_with_a_trailing_newline_as_a_name():
     org = QueryOrg({"FROM Account": [{"Id": ACCOUNT}]})
     lifecycle.resolve_account_id(org, "001AAAAAAAAAAAA\n")
-    # The newline is escaped in the literal (todo 502).
+    # The newline is escaped in the literal.
     assert org.queries[-1] == "SELECT Id FROM Account WHERE Name = '001AAAAAAAAAAAA\\n'"
 
 

@@ -1199,7 +1199,7 @@ def parse_settings_application_level(xml_text: str) -> Optional[str]:
     ``enableTransactionsApplicationToInvoices`` is the Metadata API name of the
     Credit, Payment and Refund Application Level setting. ``false`` was read on
     an org the payment-apply error confirms is at Line Level (2026-11-25, 264),
-    ``true`` on one it confirms is at Header Level (2026-11-28, 264, todo 524).
+    ``true`` on one it confirms is at Header Level (2026-11-28, 264).
     Returns ``None`` when the element is absent.
     """
     import re
@@ -1887,7 +1887,7 @@ def read_credit_applications(
 
 
 # ---------------------------------------------------------------------------
-# Unapply (todo 490 at Line Level, todo 524 at Header Level). Measured live on
+# Unapply, at Line Level and at Header Level. Measured live on
 # 264 (docs/contracts-billing-settlement.md, "Unapply" and "Header Level"):
 # each call is synchronous, takes no amount (an unapply is always whole), keeps
 # the original row (Type Applied, Amount unchanged, its unapplied flag Yes) and
@@ -1987,7 +1987,7 @@ def unapply_credit_header(client: SfRestClient, row_id: str) -> str:
     return new_id
 
 
-# Rule-based application (todo 498): one call applies an account's open
+# Rule-based application: one call applies an account's open
 # payments and credits to its invoices by the rules in Billing Settings.
 # Measured 2026-11-26 (264, Line Level): see contracts-billing-settlement.md
 # -> Rule-based application.
@@ -2093,7 +2093,7 @@ def apply_rules(client: SfRestClient, account_id: str,
     return result
 
 
-# Standalone credit memo (todo 520): generate a Draft memo for an account (no
+# Standalone credit memo: generate a Draft memo for an account (no
 # order or invoice behind it), post it, apply it to an invoice. Measured
 # 2026-11-28 (264, Line Level): see contracts-billing-settlement.md ->
 # Standalone credit memo. Each call is sent once (no transport retry).
@@ -2200,7 +2200,7 @@ def apply_credit_memo(client: SfRestClient, memo_id: str, invoice_id: str,
     return results
 
 
-# Invoice write-off (todo 521): the platform writes off a Posted invoice's open
+# Invoice write-off: the platform writes off a Posted invoice's open
 # balance with a credit memo it creates, posts and applies. Measured 2026-11-28
 # (264, Line Level): see contracts-billing-settlement.md -> Invoice write-off.
 # The call is sent once (no transport retry).
@@ -2264,7 +2264,7 @@ def wait_write_off(client: SfRestClient, invoice_id: str,
                           record_id=memo["Id"] if memo else invoice_id)
 
 
-# Refunds without a payment gateway (todo 522). Measured 2026-11-28 (264, Line
+# Refunds without a payment gateway. Measured 2026-11-28 (264, Line
 # Level): see contracts-billing-settlement.md -> Refunds without a gateway. The
 # gateway routes (RLM_RefundController's ConnectApi.Payments.refund, and the
 # unreferenced-refunds process action, which needs a SavedPaymentMethod) refuse a
@@ -2378,7 +2378,7 @@ def apply_refund_to_memo_line(client: SfRestClient, refund_id: str, line_id: str
     return result["id"]
 
 
-# Invoice scheduler runs and payment schedules (todo 523). Measured 2026-11-28
+# Invoice scheduler runs and payment schedules. Measured 2026-11-28
 # (264, Line Level): see contracts-billing-settlement.md -> Invoice scheduler runs
 # and Payment schedules. A scheduler can't be deleted, so the harness creates one
 # only for an account that has a billing schedule to invoice. Every write is sent

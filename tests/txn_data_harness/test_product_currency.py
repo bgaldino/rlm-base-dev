@@ -341,7 +341,7 @@ def test_id_batches_deduplicate_and_propagate_later_failure(fake_client):
 
 def test_billing_account_discovery_orders_by_account_name(fake_client):
     # The default account is row 0, so the query must be ordered: by account name, Infinitech
-    # stays ahead of the billing seed's "Sample ..." accounts on every build (todo 257).
+    # stays ahead of the billing seed's "Sample ..." accounts on every build.
     sqls = []
     def query(sql):
         sqls.append(sql)

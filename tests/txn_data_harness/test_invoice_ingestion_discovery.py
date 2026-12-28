@@ -248,7 +248,7 @@ def test_resolve_non_taxable_tax_treatment_found(fake_client) -> None:
 
 
 def test_resolve_non_taxable_tax_treatment_prefers_qb_name(fake_client) -> None:
-    # A legal-entity treatment created in the same batch must not win (todo 210).
+    # A legal-entity treatment created in the same batch must not win.
     fake_client.query_responses.append([
         {"Id": "1ttOTHER", "Name": "Some Other Non Taxable"},
         {"Id": "1ttQB", "Name": "Non Taxable Tax Treatment"},
