@@ -730,7 +730,7 @@ def cmd_orchestrate(args):
         print(f"driving orchestration on {org} "
               f"(up to {args.passes} passes, {args.interval}s apart)")
         started = time.monotonic()
-        # One pass is not enough: it returns long before the jobs it starts are done. (On
+        # One pass starts the whole chain but returns long before its jobs are done. (On
         # all eight measured runs whose journals cleared, 2026-12-24 and 25, pass 1's
         # own chain aggregated them; the later passes only repeated Create Empty Summaries.
         # That is three orgs and 2 to 11 journals, not proof that a later pass is never
@@ -766,7 +766,8 @@ def cmd_orchestrate(args):
                         if print_jobs(org, NOT_TERMINAL, "still running:") is False:
                             print("  no job is running at this moment.")
                         print("  Check the jobs (Setup, Data Processing Engine) and run "
-                              "orchestrate again when none is\n  running. Do not reset anything "
+                              "orchestrate again when none is\n  running, if journals are still "
+                              "pending. Do not reset anything "
                               "while one runs. --max-wait sets the limit.")
                         return 1
                     if left == after:

@@ -47,11 +47,11 @@ billing period stays open indefinitely, so usage booked into it sits at
 `InProgress` with buckets untouched — which reads as "full discount, no drawdown"
 and is not a result you can trust.
 
-### 3. Orchestration needs several passes
+### 3. Orchestration takes time: wait for the jobs
 
-Rating is asynchronous: the first pass starts a chain of jobs and returns long before they
-have summarised the journals and rated them. `RLM_UsageOrchestrationController.startOrchestration()` is safe to call
-repeatedly. `python scripts/qb_usage.py orchestrate --org <alias>` does the loop. In a loop of
+Rating is asynchronous: one run starts the whole chain of jobs, but it returns long before they
+have summarised the journals and rated them. Wait for the jobs, and start another run only if journals
+are still `Pending` when none is running. `python scripts/qb_usage.py orchestrate --org <alias>` does this. In a loop of
 your own, a pending count that does not fall is not the end: the journals clear only when a job
 that takes minutes is nearly done, so also check that no `BatchJob` is running
 ([how long it waits](usage-consumption-runbook.md#how-long-it-waits)).

@@ -168,7 +168,8 @@ python scripts/qb_usage.py orchestrate --org <alias>
 ```
 
 Rating is asynchronous and multi-stage, so this loops until no journal is pending and
-the rating jobs have settled. A single pass is not enough. Once a pass leaves no journal pending, the later passes only poll the
+the rating jobs have settled. One run starts the whole chain, but it returns long before the jobs are done. If you start it
+another way, wait for the jobs, and start another run only if journals are still `Pending` when none is running. Once a pass leaves no journal pending, the later passes only poll the
 rating jobs: each orchestration run starts the Data Processing Engine chain over, so
 re-running it every interval would keep the chain busy and never let it settle.
 
@@ -270,7 +271,7 @@ If a run has exited `1`, read its last lines before you run it again, because ev
 
 | The output says | What it means |
 |---|---|
-| Orchestration runs are paused | Each run of the flow pauses while a job works, and an event resumes it. Here no job is running and these runs did not resume, so the journals may only be waiting on them. Seen on two of five fresh orgs; the cause is not known. On both, the paused runs went away by themselves after about 4 and 24 hours, and the next daily run processed the usage [Measured: 2026-12-24 to 2026-12-26, 264, five scratch orgs]. **Don't reset the account: check the journals after the next daily run** ([what to check](../../skills/usage-consumption/references/orchestration-and-reset.md#when-runs-stay-paused)). Look at when the runs started: an old paused run does not explain today's journals, and a closed period is still possible |
+| Orchestration runs are paused | Each run of the flow pauses while a job works, and an event resumes it. Here no job is running and these runs did not resume, so the journals may only be waiting on them. Seen on two of five fresh orgs; the cause is not known. On both, the paused runs went away by themselves after about 4 and 24 hours, and the next daily run after that processed the usage [Measured: 2026-12-24 to 2026-12-26, 264, five scratch orgs]. **Don't reset the account: check the journals after each daily run** (the first one can pause too: it did on both orgs [Measured: 2026-12-25, 264, two Enterprise shape scratch orgs]; [what to check](../../skills/usage-consumption/references/orchestration-and-reset.md#when-runs-stay-paused)). Look at when the runs started: an old paused run does not explain today's journals, and a closed period is still possible |
 | A job did not complete | Read that job's error in **Setup → Data Processing Engine** first |
 | Neither | Usually the journals' period closed before the usage was recorded (see the ⛔ below). Also check that the usage was recorded on the anchor asset: journals on the commitment asset stay `Pending` too |
 

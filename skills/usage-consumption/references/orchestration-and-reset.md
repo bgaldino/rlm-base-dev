@@ -66,8 +66,8 @@ time zone of its own. The stored `Z` does not mean UTC: a schedule-triggered flo
 [Help: [schedule-triggered flow considerations](https://help.salesforce.com/s/articleView?id=platform.flow_considerations_trigger_schedule.htm&type=5), live page read 2026-12-25, not in the snapshot].
 On three builds set to Los Angeles, the job's own time zone was `America/Los_Angeles` and its next run 08:00 UTC
 [Measured: 2026-12-25, 264, three scratch orgs, Enterprise and Developer shape]. It fired at 08:00 UTC on those three and on a
-fourth. On the two Developer shape orgs its jobs ran to the end; on the two Enterprise ones it paused at the same step as the runs started by hand,
-and finished the next day ([When runs stay paused](#when-runs-stay-paused))
+fourth. On the two Developer shape orgs its jobs ran to the end; on the two Enterprise ones it paused at the same step as the runs started by hand;
+the next day's daily run ran to the end ([When runs stay paused](#when-runs-stay-paused))
 [Measured: 2026-12-25 and 2026-12-26, 264, four scratch orgs]. On one Developer shape org it closed a day that held no usage,
 3 days and 8 hours after the day ended [Measured: 2026-12-27, 264, one scratch org, one resource rated daily]. To read it on an org:
 `SELECT CronJobDetail.Name, TimeZoneSidKey, PreviousFireTime, NextFireTime FROM CronTrigger WHERE CronJobDetail.Name LIKE 'RLM_OrchestrateUsageManagement%'`. Not established: how raw usage is aggregated into the summary, and whether the
@@ -135,9 +135,10 @@ scratch orgs: three Enterprise shape, two Developer shape].
 
 On a healthy run one interview is paused while each job works and `Position` equals `Tip`. With nothing paused, the subscriber has no row.
 
-**What to do: wait, and read the journals after the next daily run.** On both orgs the paused runs went away by themselves, about 4
-and 24 hours after the first one paused. No job followed at once, so the journals were still `Pending`; the next daily run then
-finished and processed them. So no paused run does not mean the usage is rated. What released them is not known, and starting a run by
+**What to do: don't reset the account; read the journals after each daily run.** The first daily run can pause too: it did on both
+orgs [Measured: 2026-12-25, 264, two Enterprise shape scratch orgs]. The paused runs went away by themselves, about 4 and 24 hours
+after the first one paused. No job followed at once, so the journals were still `Pending`; the next daily run processed them on both
+[Measured: 2026-12-26, 264, the same two orgs]. So no paused run does not mean the usage is rated. What released them is not known, and starting a run by
 hand after the release was not tried. A closed period can still be the reason for `Pending` journals: see above.
 
 ## Why the reset converges

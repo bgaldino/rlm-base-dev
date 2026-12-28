@@ -216,9 +216,10 @@ Account utilities allow you to choose which data you would like to clear from yo
 ### Usage Management Tool
 Navigate to Usage Tab on Account → Add Usage.
 Select Asset → add Single Entry or Upload CSV → Upload Usage.
-Press Process Usage once, after the usage is recorded. It starts the whole chain of jobs (*can take 15 minutes or more*). If usage is still pending when the jobs have finished, press it again. It processes every account in the org.
-View Usage once workflow services confirm completion.
-*(Not walked on 264: no usage was loaded or processed.)*
+Press Process Usage once, after the usage is recorded. It starts the whole chain of jobs (*can take 15 minutes or more*) for every account in the org. The button stays enabled while they run; don't press it again yet.
+Press **Monitor Workflow Services** on the same card and refresh the list. The jobs have finished when a *Create Liable Summary_v4* that started after your press is Completed. If usage is still pending then, press Process Usage again.
+Then open View Usage.
+*(Walked on 264 on 2026-12-28: Process Usage and Monitor Workflow Services, as an administrator. Not walked: loading usage and View Usage.)*
 ![placeholder][img-PLACEHOLDER-usage-management-tool]
 :::
 ::: {.column}

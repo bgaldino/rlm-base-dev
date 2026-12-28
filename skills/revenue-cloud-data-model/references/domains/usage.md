@@ -263,8 +263,9 @@ error** — the rated summary simply reads zero:
    drawdown" and is not a real result.
    → *Book into a period that ended more than three days ago.*
 
-A fourth, less severe: orchestration needs **several passes** to settle; one run is
-not enough, and stopping early looks like zero.
+A fourth, less severe: one orchestration run starts the whole chain, but it returns long
+**before the jobs are done**, and reading the result too early looks like zero. Wait for the jobs, and
+start another run only if journals are still `Pending` when none is running.
 
 The corresponding *rules* (stated positively, with worked arithmetic) are in
 `docs/guides/qb-consumption-demo-scenarios.md`.

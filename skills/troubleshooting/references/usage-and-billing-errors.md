@@ -21,12 +21,13 @@ The most common usage failure — and it is **silent**. Three causes, all orderi
    untouched — which looks like "full discount, no drawdown".
 
 **Fix:** record usage into a **PAST** period that ended more than three days ago,
-*before* orchestrating it, then run
-orchestration **several times** (one pass does not settle it).
+*before* orchestrating it. One
+run starts the whole chain, but it returns long before the jobs are done: **wait for the jobs**, and start
+another run only if journals are still `Pending` when none is running. `qb_usage.py orchestrate` does this.
 
 ```bash
 python scripts/qb_usage.py audit --org <sf_alias_or_username>          # what config/entitlements exist
-python scripts/qb_usage.py orchestrate --org <sf_alias_or_username>    # drive a pass
+python scripts/qb_usage.py orchestrate --org <sf_alias_or_username>    # start it and wait for its jobs
 python scripts/qb_usage.py report --org <sf_alias_or_username>         # what actually rated
 ```
 
