@@ -50,6 +50,7 @@ from scripts.ux._patch_ops import (
     dropped,
     foreign_neighbor,
     listed,
+    new_in_lists,
     own_values,
     page_items,
     patch_items,
@@ -63,6 +64,11 @@ from scripts.ux._patch_ops import (
     taken,
 )
 from scripts.ux._xml import child_text, xml_text
+
+
+#: How content that the org does not have stays in a patch: the write-back takes what a page lacks for removed.
+_DEPLOY_FIRST = ("reassemble and deploy, and only then retrieve and write back again: until the org has this change, "
+                 "a write-back removes it")
 
 
 class _Entry(NamedTuple):
@@ -270,11 +276,13 @@ def _writeback_page(
             result = reverse_patch(root, entry.patch, before, notes)
             if missed and kind_of_patch == "insert_action" and arrived(entry.patch, before, root):
                 result = FAILED
-                notes.error(f"assembly could not apply it ({missed}), and a button of it is on more than one list: "
-                            "the org's new one cannot be told from the others")
+                notes.error(f"assembly could not apply it ({missed}), and the org has a button of it on a list that "
+                            "did not have it, which cannot be told to be the entry's: "
+                            + ", ".join(new_in_lists(entry.patch, before, root)))
         elif renamed(entry.patch, before, root):
             result = FAILED
-            notes.error(f"assembly could not apply it ({missed}), and the org has a new item that can be the one it adds")
+            notes.error(f"assembly could not apply it ({missed}), and the org has a new item that can be the one it adds: "
+                        + ", ".join(sorted(renamed(entry.patch, before, root))))
         else:
             result = ABSENT  # what the page has of it was there before
         if result == REMOVED:
@@ -357,7 +365,8 @@ def _refresh_entries(
             if stays:
                 if said:
                     logger.warning(f"    assembly could not apply {entry} ({'; '.join(said)}). The org did not remove it, "
-                                   "so it stays as it is: correct it, or delete it")
+                                   "so it stays as it is. "
+                                   f"Delete it, or, once the org's edits are written back, correct it, {_DEPLOY_FIRST}")
                 refreshed.append(entry.patch)
                 state = with_it
                 continue
@@ -374,7 +383,9 @@ def _refresh_entries(
         if lost:
             return refreshed, [
                 f"{entry} was not on the page before the edit, since assembly could not apply it ({unplaced[n]}), so the org "
-                f"did not remove {', '.join(lost)}. Correct the entry, or delete it, and run the write-back again"]
+                f"did not remove {', '.join(lost)}. Take it out of the entry (delete the entry when nothing "
+                "else is in it) and run the write-back again. To keep it, then put it back with a neighbor that is there, "
+                f"{_DEPLOY_FIRST}. A deploy before the org's edits are written back undoes them"]
         if unplaced[n] and new is not None and any(new.get(key) != entry.patch.get(key) for key in ("xml", "properties")):
             return refreshed, [
                 f"{entry} was not on the page before the edit, since assembly could not apply it ({unplaced[n]}), and the "

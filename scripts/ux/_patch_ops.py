@@ -1013,9 +1013,9 @@ def _item_kinds(root: Optional[ET.Element]) -> Counter:
     return Counter(_item_kind(item) for item in root.iter(f"{SF_NS_TAG}itemInstances"))
 
 
-def _new_of_kinds(root: ET.Element, template_root: Optional[ET.Element], kinds: Set[tuple]) -> bool:
-    """The page has an item of one of ``kinds`` that the template lacks: maybe the one looked for, renamed."""
-    return any(kind in kinds for _, kind in page_items(root) - page_items(template_root))
+def _new_of_kinds(root: ET.Element, template_root: Optional[ET.Element], kinds: Set[tuple]) -> Set[str]:
+    """The items of one of ``kinds`` that the page has and the template lacks: maybe the one looked for, renamed."""
+    return {name for name, kind in page_items(root) - page_items(template_root) if kind in kinds}
 
 
 #: What a fragment holds that has a name or a value of its own to look it up by.
@@ -1100,10 +1100,15 @@ def arrived(patch: Patch, was: ET.Element, org_root: ET.Element) -> bool:
     """The org's page has something of what the patch adds that the page before the edit (``was``) did not have.
     Always so for a rule, a property or a removed button, which add nothing by name: their reversal looks."""
     names = {name for name, _ in patch_items(patch)} | _patch_regions(patch)
-    values = _put_into_lists(patch)
-    had = _lists_on(was)
-    return not (names or values) or bool(names & (_names_on(org_root) - _names_on(was))) or any(
-        values & (now - had.get(where, set())) for where, now in _lists_on(org_root).items())
+    return not (names or _put_into_lists(patch)) or bool(names & (_names_on(org_root) - _names_on(was))) or bool(
+        new_in_lists(patch, was, org_root))
+
+
+def new_in_lists(patch: Patch, was: ET.Element, org_root: ET.Element) -> List[str]:
+    """The buttons and columns of the patch in a list of the org's page that did not have them before (``was``), in words."""
+    had, values = _lists_on(was), _put_into_lists(patch)
+    return [f"{value} is new in {prop} of {component}" for (component, prop), now in _lists_on(org_root).items()
+            for value in sorted(values & (now - had.get((component, prop), set())))]
 
 
 def taken(patch: Patch, was: ET.Element, org_root: ET.Element) -> Set[str]:
@@ -1113,8 +1118,8 @@ def taken(patch: Patch, was: ET.Element, org_root: ET.Element) -> Set[str]:
     return {name for name, kind in page_items(org_root) - page_items(was) - items if name in {name for name, _ in items}}
 
 
-def renamed(patch: Patch, was: ET.Element, org_root: ET.Element) -> bool:
-    """The org has a new item of a kind that the patch adds: it can be the patch's, under another name."""
+def renamed(patch: Patch, was: ET.Element, org_root: ET.Element) -> Set[str]:
+    """The org's new items of a kind that the patch adds: one can be the patch's, under another name."""
     return _new_of_kinds(org_root, was, {kind for _, kind in patch_items(patch) if kind})
 
 
@@ -1287,8 +1292,10 @@ def _reverse_insert_after_xml(root, patch, template_root, logger) -> str:
     if unmatched_items:
         org_counts, t_counts = _item_kinds(root), _item_kinds(template_root)
         kinds = {k for k in map(_item_kind, unmatched_items) if k}
-        if any(org_counts[k] > t_counts[k] for k in kinds) or _new_of_kinds(root, template_root, kinds):
-            logger.error("the org has a new item of the same kind as one that the entry adds: it can be that one, renamed")
+        new = _new_of_kinds(root, template_root, kinds)
+        if new or any(org_counts[k] > t_counts[k] for k in kinds):
+            logger.error("the org has a new item of the same kind as one that the entry adds, which can be that one, renamed"
+                         + (f": {', '.join(sorted(new))}" if new else ""))
             return FAILED
     for region in unmatched_regions:
         if not findall_elem(region, "itemInstances") and _region_count(root, region) > _region_count(template_root, region):

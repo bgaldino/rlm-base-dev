@@ -621,11 +621,14 @@ A button or column can come to name another feature's, when nothing else is in i
 whose content no longer exists in the org are removed from the YAML file.
 
 An entry that assembly could not place, because the neighbor or component it names is gone, was never
-on the page, so the org did not remove it. The write-back keeps it as it is and names it in a warning:
-correct the entry, or delete it. If the org has the content (someone added it by hand, or the org is
-older than the change), the entry gets the place it has there, and a field or button its settings and rule. A
-`remove_action` entry goes when the org has the button, and an entry for a property that the template
-has already goes when the org removed that property.
+on the page, so the org did not remove it. The write-back keeps it as it is and names it in a warning.
+Delete the entry, or, once the org's edits are written back, correct it, reassemble and deploy, and
+only then retrieve and write back again. The order matters: with a neighbor that is there, assembly
+places the entry, and until the org has its content, a write-back takes it for removed and drops the
+entry without a warning. If the org has the content (someone added it by hand, or the org is older
+than the change), the entry gets the place it has there, and a field or button its settings and rule.
+A `remove_action` entry goes when the org has the button, and an entry for a property that the
+template has already goes when the org removed that property.
 
 If the template lost the region an anchor names while the patch's flag was off,
 the assembler warns and puts the patch's regions after the last one. If the tab set
@@ -677,10 +680,27 @@ patch and the item. The usual causes:
 - a field that a patch adds is on the page a second time
 - the page has two regions of one name, and a patch adds one of them
 - an entry that assembly could not place fits again, because the org has the neighbor it names, or the
-  org has only a part of what it adds. The next build would show what this org does not: correct the
-  entry, or delete it. The same when the org has a new component of the kind that the entry adds, under
-  another identifier: it can be the entry's own, added by hand. Or it has another component, or
-  other content, under the entry's identifier, or a new button of a name that other lists of the page have too, such as `New`
+  org has only a part of what it adds. The next build would show what this org does not. Take what the
+  org lacks out of the entry (delete the entry when nothing else is in it) and run the write-back
+  again. To keep what you took out, then put it back, into the entry as the write-back left it or into
+  a new one, with a neighbor that is there. Reassemble with the org's flags and deploy, and only then
+  retrieve and write back again. A deploy before the org's edits are written back undoes them, on
+  every page it sends
+- the org has a new component of the kind that an entry adds which assembly could not place, under
+  another identifier. If it is the entry's own, added by hand, give the entry that identifier and, for
+  `add_component`, its region; such an entry then gets the properties that the component has in the
+  org. If not, the org lacks the entry's: go on as in the point before this one
+- the org has another component, or other content, under the identifier of such an entry. Give the
+  entry the org's content and, for `add_component`, its region, or do as above and put it back under
+  another identifier
+- the org has a button of such an entry on a list that did not have it, and other lists have one of
+  that name (`New`), or the entry's neighbor is on another list. Delete the entry and run the
+  write-back again: the org's button goes into the template, with its rule, and so into every build.
+  Then put the entry back as above. If the org's button is to be the entry's, move it by hand from the
+  template into the entry at that time, with its rule as `visibility`: without that, everyone would
+  see it. A button whose rule has a logic of its own (`1 OR 2`) stays in the template. An entry needs
+  a button to name that no list before it on the page has, so on a related list that has only `New` it
+  stays in the template
 
 For example, the Incentives tab of the Quote page (`mfg_rebates`) names the Approvals tab before
 it. Dragging either one, putting another tab between them, or giving one a new title is written
@@ -709,9 +729,21 @@ After each write-back, read the diff of `templates/`. What it cannot decide for 
 - The required or read-only setting of a field is written back as the org has it, in the template
   and in a patch. A deploy can change it: the platform makes a field that the
   object requires, or that nobody can edit, required or read-only on the page. Check that the others are meant.
-- After you restore or edit an entry, reassemble. A warning about an anchor or a neighbor means that
-  the entry's content is not on the page, or that it comes last: give the entry a new one, or, for a
-  component that is to come last, none.
+- An entry can move to another list: when a button of an entry that assembly could not place is only
+  on a related list in the org, the entry gets its place there, with no warning. (The write-back stops
+  when that list has no button to name that no list before it has: delete the entry, write back, and
+  put it back.) A build without the feature lacks the button on that list.
+- A component without an `<identifier>` in an `insert_after_xml` entry has no name to look it up by:
+  the write-back puts it into the template, so that every build has it, and drops the entry, or keeps
+  it too when assembly could not place it. Give each component an identifier. The same goes for the
+  values, custom fields apart, of an `add_component_property` entry that assembly could not place,
+  when someone builds that list again by hand on another component: they go into the template, and the
+  entry stays.
+- After you restore an entry, or edit one once the org's edits are written back, reassemble and
+  deploy, and only then retrieve and write back again: until then a write-back takes the difference
+  for an edit made in the org, and drops what you added. A warning about an anchor or a neighbor means
+  that the entry's content is not on the page, or that it comes last: give the entry a new one, or,
+  for a component that is to come last, none.
 
 ### XML Serialization
 
