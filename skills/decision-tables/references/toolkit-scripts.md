@@ -1,4 +1,4 @@
-# Decision Table toolkit
+# Decision Table helper scripts
 
 Standalone commands for inspecting and managing Revenue Cloud BRE Decision
 Tables. They use the authenticated `sf` CLI, not CumulusCI, and default to API
@@ -11,9 +11,12 @@ v68.0.
   writes use Tooling API; Connect is used only for CSV data and version lifecycle.
 
 Use the CCI tasks for repeatable org builds. Use this toolkit for inspection,
-diagnosis, and deliberate one-off changes. Conceptual guidance lives in
-`skills/decision-tables/`; detailed API contracts and platform caveats
-live in `docs/references/decision-table-api-reference.md`.
+diagnosis, and deliberate one-off changes.
+
+The commands are in this skill's `scripts/` folder and need Python 3.10 or later and the `sf` CLI, no clone.
+`<skill_dir>` in an example is the folder that holds the skill's `SKILL.md`. Conceptual guidance is in
+[`SKILL.md`](../SKILL.md); detailed API contracts and platform caveats
+are in `docs/references/decision-table-api-reference.md` in the repository.
 
 ## Model
 
@@ -41,16 +44,21 @@ A Decision Table has two independently managed layers:
 | Command | Purpose |
 |---|---|
 | `create_decision_table.py` | Create with one Tooling POST. |
-| `update_decision_table.py` | Replace an existing Tooling definition with one PATCH. Active tables are rejected by Salesforce. |
+| `update_decision_table.py` | Replace an existing Tooling definition with one PATCH: every column is replaced by the spec's, so save the old definition first with `describe_decision_table.py --json`. Its `metadata` holds the old values; as a spec it needs `fullName` added and the fields that only Salesforce fills taken out, which a preview names. Active tables are rejected by Salesforce. |
 | `activate_decision_table.py` | Activate a table and wait for the terminal status. CSV tables activate their unambiguous file-import version. |
 | `deactivate_decision_table.py` | Deactivate a table and confirm the terminal status. |
 | `refresh_decision_table.py` | Queue a full or incremental refresh. Versioned CSV tables require `--version-number`. `--incremental` requests an incremental; without it Release 264 picks full or incremental itself. |
-| `upload_decision_table_data.py` | Append CSV rows to a file-import version and wait for `Completed`, `CompletedWithErrors`, or `Failed`. Uses the table's only version; pass `--version-number` when there are several. Afterward, refresh an Active version (`refresh_decision_table.py --version-number N`); activate a Draft version with `activate_decision_table.py` when it is the table's only version, otherwise in Setup on the version page. Rows must go into a version: rows posted without one are listed by the data endpoint but the lookup answers No Match (see `skills/decision-tables/references/authoring-and-data-model.md` → *CSV Based tables*). |
+| `upload_decision_table_data.py` | Append CSV rows to a file-import version and wait for `Completed`, `CompletedWithErrors`, or `Failed`. Uses the table's only version; pass `--version-number` when there are several. Afterward, refresh an Active version (`refresh_decision_table.py --version-number N`); activate a Draft version with `activate_decision_table.py` when it is the table's only version, otherwise in Setup on the version page. Rows must go into a version: rows posted without one are listed by the data endpoint but the lookup answers No Match (see [`authoring-and-data-model.md`](authoring-and-data-model.md) → *CSV Based tables*). |
 | `delete_decision_table.py` | Delete with one Tooling request. Active or referenced tables are rejected by Salesforce. |
 
 Every command supports `--help` and `--json` for successful structured output.
 Mutators also emit a JSON `error` for controlled failures; read-only inspectors
-write errors to stderr. All failures exit nonzero.
+write errors to stderr. Every command prints the org it uses to stderr.
+
+Exit codes: 0 done or previewed; 1 a call failed, something was refused or the org has no
+such table; 2 wrong options, a file that cannot be read, no `sf` CLI, or no connection or
+sign-in to the org. After a write was sent a failure is always 1. A second or a blank
+`--target-org` is a wrong option.
 
 ## Inspect
 
@@ -59,19 +67,19 @@ SF_ORG="your-sf-alias"
 TABLE="your-decision-table-api-name"
 OTHER_TABLE="other-decision-table-api-name"
 
-python scripts/decision_tables/list_decision_tables.py \
+python3 "<skill_dir>/scripts/list_decision_tables.py" \
   --target-org "$SF_ORG"
 
-python scripts/decision_tables/describe_decision_table.py \
+python3 "<skill_dir>/scripts/describe_decision_table.py" \
   --target-org "$SF_ORG" --developer-name "$TABLE"
 
-python scripts/decision_tables/diff_decision_tables.py \
+python3 "<skill_dir>/scripts/diff_decision_tables.py" \
   --target-org "$SF_ORG" --developer-name "$TABLE" --other "$OTHER_TABLE"
 
-python scripts/decision_tables/trace_decision_table.py \
+python3 "<skill_dir>/scripts/trace_decision_table.py" \
   --target-org "$SF_ORG" --developer-name "$TABLE"
 
-python scripts/decision_tables/dump_decision_table_data.py \
+python3 "<skill_dir>/scripts/dump_decision_table_data.py" \
   --target-org "$SF_ORG" --developer-name "$TABLE" --limit 5
 ```
 
@@ -92,34 +100,34 @@ TABLE="your-decision-table-api-name"
 CSV_TABLE="your-csv-table-api-name"
 
 # Preview, then create through Tooling.
-python scripts/decision_tables/create_decision_table.py \
+python3 "<skill_dir>/scripts/create_decision_table.py" \
   --target-org "$SF_ORG" --spec table.json
-python scripts/decision_tables/create_decision_table.py \
+python3 "<skill_dir>/scripts/create_decision_table.py" \
   --target-org "$SF_ORG" --spec table.json --confirm
 
 # Edit an Active table with explicit lifecycle commands.
-python scripts/decision_tables/deactivate_decision_table.py \
+python3 "<skill_dir>/scripts/deactivate_decision_table.py" \
   --target-org "$SF_ORG" --developer-name "$TABLE" --confirm
-python scripts/decision_tables/update_decision_table.py \
+python3 "<skill_dir>/scripts/update_decision_table.py" \
   --target-org "$SF_ORG" --spec table.json --confirm
-python scripts/decision_tables/activate_decision_table.py \
+python3 "<skill_dir>/scripts/activate_decision_table.py" \
   --target-org "$SF_ORG" --developer-name "$TABLE" --confirm
 
 # Append CSV data to the Draft version, then activate (activation starts the refresh).
-python scripts/decision_tables/upload_decision_table_data.py \
+python3 "<skill_dir>/scripts/upload_decision_table_data.py" \
   --target-org "$SF_ORG" --developer-name "$CSV_TABLE" --csv rows.csv --confirm
-python scripts/decision_tables/activate_decision_table.py \
+python3 "<skill_dir>/scripts/activate_decision_table.py" \
   --target-org "$SF_ORG" --developer-name "$CSV_TABLE" --confirm
 # Rows appended to an already Active version reach the lookup after a version refresh.
-python scripts/decision_tables/refresh_decision_table.py \
+python3 "<skill_dir>/scripts/refresh_decision_table.py" \
   --target-org "$SF_ORG" --developer-name "$CSV_TABLE" --version-number 1 --confirm
 
 # Queue a refresh.
-python scripts/decision_tables/refresh_decision_table.py \
+python3 "<skill_dir>/scripts/refresh_decision_table.py" \
   --target-org "$SF_ORG" --developer-name "$TABLE" --confirm
 
 # Delete after deactivation and dependency removal.
-python scripts/decision_tables/delete_decision_table.py \
+python3 "<skill_dir>/scripts/delete_decision_table.py" \
   --target-org "$SF_ORG" --developer-name "$TABLE" --confirm
 ```
 
@@ -145,8 +153,10 @@ lifecycle and dependency errors.
 
 ## Verification
 
+After a change to a script, from the root of a clone:
+
 ```bash
 python tests/test_decision_tables_client.py
 python tests/test_decision_tables_toolkit.py
-python -m compileall -q scripts/decision_tables
+python scripts/ai/check_script_contract.py
 ```

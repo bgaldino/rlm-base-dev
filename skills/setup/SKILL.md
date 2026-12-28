@@ -245,7 +245,7 @@ Report an error without any username, org id or URL.
 is the [`decision-tables`](../decision-tables/SKILL.md) skill's list, and it only reads:
 
 ```sh
-python3 <repository root>/scripts/decision_tables/list_decision_tables.py --target-org <alias> | head -1
+python3 <repository root>/skills/decision-tables/scripts/list_decision_tables.py --target-org <alias> | head -1
 ```
 
 It prints a count, such as `42 decision table(s), 8 usageType(s):`. `(no decision tables found)` also

@@ -165,7 +165,7 @@ instead.
    that leaves `LastSyncDate` unchanged. The per-table source queries are in
    the decision-tables skill, under
    [Runtime-created pricing rows](../../skills/decision-tables/references/build-refresh-tasks.md#runtime-created-pricing-rows).
-   Refresh by hand with `scripts/decision_tables/refresh_decision_table.py`.
+   Refresh by hand with `skills/decision-tables/scripts/refresh_decision_table.py`.
    Rows added to an activated contract, or edited on a draft one, need a
    refresh too.
 3. **Match product, selling model and currency exactly.** A row for a product's

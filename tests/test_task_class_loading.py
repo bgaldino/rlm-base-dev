@@ -32,7 +32,7 @@ harness = Harness("task class loading")
 check = harness.check
 
 #: (the folder of a package that tasks use or can use, the folder that has to be on the path for it)
-TOOLKITS = (("scripts/decision_tables", ""),
+TOOLKITS = (("skills/decision-tables/scripts/decision_tables", "skills/decision-tables/scripts"),
             ("skills/expression-sets/scripts/expression_sets", "skills/expression-sets/scripts"))
 #: This interpreter's own folders: its (virtual) environment, and where it keeps its libraries and installs packages.
 INSTALLED = tuple(dict.fromkeys(Path(folder).resolve() for folder in (
@@ -153,7 +153,10 @@ def test_loading():
     for name, problems in results.items():
         check(f"{name} loads in a process of its own", not problems, problems)
 
-    everything = problems_loading(classes + list(toolkit))
+    # No task uses the decision table toolkit, so none puts its folder on the path. A task that lacks a line of its
+    # own for a toolkit has failed above, in a process without these folders.
+    folders = dict.fromkeys(folder for needed in toolkit.values() for folder in needed)
+    everything = problems_loading(classes + list(toolkit), first=folders)
     check("all of them load in one process, in the order of cumulusci.yml", not everything, everything)
 
 

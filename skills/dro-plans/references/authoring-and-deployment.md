@@ -290,9 +290,9 @@ metadata dependencies through their supported surfaces before their data referen
    For each relevant table, refresh, then confirm `LastSyncDate` moved:
 
    ```bash
-   python scripts/decision_tables/refresh_decision_table.py \
+   python3 skills/decision-tables/scripts/refresh_decision_table.py \
      --target-org "$SF_ORG" --developer-name "your-table-api-name"
-   python scripts/decision_tables/refresh_decision_table.py \
+   python3 skills/decision-tables/scripts/refresh_decision_table.py \
      --target-org "$SF_ORG" --developer-name "your-table-api-name" --confirm
    ```
 

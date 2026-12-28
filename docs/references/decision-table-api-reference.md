@@ -6,7 +6,7 @@
 > outside this toolkit's scope.
 
 Use the [Decision Tables skill](../../skills/decision-tables/SKILL.md)
-for task routing and [the toolkit README](../../scripts/decision_tables/README.md)
+for task routing and [the toolkit page](../../skills/decision-tables/references/toolkit-scripts.md)
 for commands.
 
 ## Model
@@ -270,7 +270,7 @@ shows `decisionTableApiName`. Both are accepted — the invocable-action REST
 layer matches input names **case-insensitively**, verified live on v67.0 by
 running each spelling and confirming `LastSyncDate` advanced with
 `RefreshStatus=Completed`. This is why the repo carries both: the flows and
-`scripts/decision_tables/` use the describe spelling, `tasks/rlm_*.py` use the
+`skills/decision-tables/scripts/` use the describe spelling, `tasks/rlm_*.py` use the
 doc spelling, and both refresh correctly. Prefer the describe spelling in new
 code. Casing tolerance does **not** extend to using a wrong *name* —
 `isIncremental` is a different key and is silently ignored.
@@ -308,5 +308,5 @@ mappings through REST, and correlates the results locally.
 - [Authoring and data model](../../skills/decision-tables/references/authoring-and-data-model.md)
 - [Lifecycle and refresh](../../skills/decision-tables/references/lifecycle-and-refresh.md)
 - [Build refresh tasks](../../skills/decision-tables/references/build-refresh-tasks.md)
-- [Toolkit README](../../scripts/decision_tables/README.md)
+- [Toolkit commands](../../skills/decision-tables/references/toolkit-scripts.md)
 - [Operational examples](decision-table-examples.md)

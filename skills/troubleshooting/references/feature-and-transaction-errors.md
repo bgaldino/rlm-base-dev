@@ -296,6 +296,48 @@ The platform deletes most of the `AssetizationFailed` rows of a refused second r
 
 Same message on a swap: [cancel-swap-and-linking.md](../../asset-lifecycle-changes/references/cancel-swap-and-linking.md).
 
+### The managed assets list doesn't amend, renew or cancel
+
+**See:** after Submit, a screen says "No quote was created.", gives the platform's reason and names the asset, when the platform says that exactly one was refused. Read it before you close it:
+Finish takes you back to the list, which marks the refused asset's row; click the mark to read the reason again. For a bundle the mark can
+be on a component, which shows only when the bundle's row is open. Closing the screen with the X leaves no mark
+[Measured: 2026-12-27, 264, scratch, as an administrator].
+
+**If the dialog just closes,** the org has the flow `RLM_ARC_Assets` from before this screen: the message at the top only counts the refused
+assets, so look for the mark on the row or inside the bundle. Get the screen with `cci task run deploy_post_utils --org <cci_alias>`.
+
+**Reasons seen:** a date before the asset's start (amend, renew and cancel), and a new start date for the renewal of a bundle with a
+usage-based component [Measured: 2026-12-27, 264, scratch]; an expired asset renewed without *Override Renewal Term* [Measured: 2026-12-27, 264, scratch].
+A date after every selected asset's end gives "doesn't have an associated asset state period", with a record ID and no name [Measured: 2026-12-27, 264, scratch].
+
+### The managed assets list renews an asset a second time without a remark
+
+**See:** Renew makes a new quote for a termed asset that already has a renewal. Nothing in the list or the dialog says so. It is a known limit of the
+list and its flow; a remark would need a reliable way to tell that an asset is already renewed, and nothing here builds one.
+
+| The first renewal is | What the second one gives, for a termed asset that is not usage-based |
+|---|---|
+| still a draft quote | another draft for the same period and amount [Measured: 2026-12-27, 264, scratch] |
+| ordered and activated, and no dates are entered | a quote for the period after it [Measured: 2026-12-27, 264, scratch] |
+| ordered and activated, and the entered start date is in the renewed period | a renewal line for the same period, at a total of 0 [Measured: 2026-12-27, 264, scratch; with the same renewal action, not from the list] |
+
+Not every asset takes one. A usage-based asset whose first renewal is activated is
+[refused](../../asset-lifecycle-changes/references/amendments-and-attributes.md), and Help allows a second renewal for termed assets and
+regular bundles of them only, not for ramped, usage-based or derived-price ones. One org refused a termed asset too ("already renewed"), so test the
+org ([Renewal stacking](../../asset-lifecycle-changes/references/cancel-swap-and-linking.md#linking-a-renewal-or-amendment)).
+
+**Check before you renew,** with the asset's ID. The first query finds renewals still on a quote, the second those already ordered:
+
+```sql
+SELECT Quote.QuoteNumber, Quote.Status FROM QuoteAction WHERE SourceAssetId = '<assetId>' AND Type = 'Renew'
+SELECT Id, ActionDate FROM AssetAction WHERE AssetId = '<assetId>' AND CategoryEnum = 'Renewals'
+```
+
+The second query also returns renewals that have already started and rolled-back ones; how to leave those out is in
+[Finding assets that are already renewed](../../asset-lifecycle-changes/references/cancel-swap-and-linking.md#finding-assets-that-are-already-renewed).
+
+**Fix:** delete the draft quote you don't need before anyone orders it.
+
 ### An activated order never reaches fulfillment, and `OrchestrationSbmsStatus` is empty
 
 **Cause:** the run of `RLM_Submit_Order_on_Activation` for that order ended in an error, which undoes the submit. The order has no

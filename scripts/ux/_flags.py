@@ -24,7 +24,7 @@ UX_KNOWN_FLAGS: List[str] = [
     "guidedselling", "tso", "prm", "agents", "docgen",
     "payments", "constraints", "analytics", "procedureplans", "large_stx",
     "collections", "personas", "prm_pricing", "approvals", "asset_lifecycle_actions",
-    "utils", "badger", "mfg_core", "mfg_rebates", "mfg_aaf",
+    "utils", "badger", "mfg_core", "mfg_rebates", "mfg_aaf", "qbrix",
 ]
 
 #: A tier's gate: the flags that must all be true for it to be assembled. It
@@ -131,6 +131,8 @@ FLEXIPAGE_PATCH_ORDER: List[Tuple[Gate, str]] = [
     (MFG_CORE_GATE,      "mfg_core"),
     (MFG_CORE_CLM_GATE,  "mfg_core_clm"),
     (MFG_REBATES_GATE,   "mfg_rebates"),
+    # Last: it only takes standard actions off, so no other patch can miss its anchor.
+    (("qbrix",),         "qbrix"),
 ]
 
 #: RLM_Revenue_Cloud patches (actionOverrides, tabs, brand values) in apply order, as (gate, patch_dir).

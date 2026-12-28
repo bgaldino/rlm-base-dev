@@ -129,7 +129,7 @@ live to the engine.
 
 > **Casing is not the trap; the name is.** Input names match
 > **case-insensitively** — `DecisionTableApiName` (the describe spelling, used by
-> the flows and `scripts/decision_tables/`) and `decisionTableApiName` (the
+> the flows and this skill's scripts) and `decisionTableApiName` (the
 > Salesforce doc sample, used by `tasks/rlm_*.py`) both refresh correctly,
 > verified live on v67.0 by confirming `LastSyncDate` advanced to
 > `RefreshStatus=Completed` for each. Prefer the describe spelling in new code.

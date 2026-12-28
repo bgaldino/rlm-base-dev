@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Offline unit tests for the self-contained ``scripts/decision_tables/`` toolkit.
+"""Offline unit tests for the decision-tables skill's scripts and their package.
 
 No org, no ``sf`` CLI, no pytest — a plain ``check()`` runner matching the style
 of ``tests/test_expression_sets_toolkit.py``. Exercises the package's pure logic:
@@ -14,7 +14,7 @@ of ``tests/test_expression_sets_toolkit.py``. Exercises the package's pure logic
 - CLI argparse wiring + JSON formatting through the fake transport.
 
 These are independent of the CCI tasks' suites — this file tests
-``scripts/decision_tables/`` only.
+``skills/decision-tables/scripts/`` only.
 
 Run:  python tests/test_decision_tables_toolkit.py
 Exit: 0 = all pass, 1 = one or more failures.
@@ -22,36 +22,40 @@ Exit: 0 = all pass, 1 = one or more failures.
 
 import io
 import json
+import subprocess
 import sys
-from contextlib import redirect_stdout
+from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from urllib.parse import unquote
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from scripts.decision_tables import _payload  # noqa: E402
-from scripts.decision_tables import _resolve  # noqa: E402
-from scripts.decision_tables import _schema  # noqa: E402
-from scripts.decision_tables._client import DecisionTableClientError, DEFINITIONS_PATH  # noqa: E402
-from scripts.decision_tables._lifecycle import (  # noqa: E402
+REPO_ROOT = Path(__file__).resolve().parents[1]
+sys.path[:0] = [str(REPO_ROOT / "skills" / "decision-tables" / "scripts"), str(REPO_ROOT)]
+from decision_tables import _client  # noqa: E402
+from decision_tables import _payload  # noqa: E402
+from decision_tables import _resolve  # noqa: E402
+from decision_tables import _schema  # noqa: E402
+from decision_tables._client import DecisionTableClientError, DEFINITIONS_PATH  # noqa: E402
+from decision_tables._lifecycle import (  # noqa: E402
     LifecycleEngine,
     LifecycleError,
 )
-from scripts.decision_tables._schema import validate_spec  # noqa: E402
-from scripts.decision_tables.diff_decision_tables import diff_definitions  # noqa: E402
-from scripts.decision_tables.dump_decision_table_data import dump_data  # noqa: E402
-from scripts.decision_tables.trace_decision_table import trace_recipe_mappings  # noqa: E402
-import scripts.decision_tables.list_decision_tables as list_cli  # noqa: E402
-import scripts.decision_tables.describe_decision_table as describe_cli  # noqa: E402
-import scripts.decision_tables.trace_decision_table as trace_cli  # noqa: E402
-import scripts.decision_tables.create_decision_table as create_cli  # noqa: E402
-import scripts.decision_tables.update_decision_table as update_cli  # noqa: E402
-import scripts.decision_tables.activate_decision_table as activate_cli  # noqa: E402
-import scripts.decision_tables.deactivate_decision_table as deactivate_cli  # noqa: E402
-import scripts.decision_tables.refresh_decision_table as refresh_cli  # noqa: E402
-import scripts.decision_tables.delete_decision_table as delete_cli  # noqa: E402
-import scripts.decision_tables.upload_decision_table_data as upload_cli  # noqa: E402
-import scripts.decision_tables.dump_decision_table_data as dump_cli  # noqa: E402
-import scripts.decision_tables._lifecycle as _lifecycle  # noqa: E402
+from decision_tables._schema import validate_spec  # noqa: E402
+from diff_decision_tables import diff_definitions  # noqa: E402
+from dump_decision_table_data import dump_data  # noqa: E402
+from trace_decision_table import trace_recipe_mappings  # noqa: E402
+import list_decision_tables as list_cli  # noqa: E402
+import describe_decision_table as describe_cli  # noqa: E402
+import trace_decision_table as trace_cli  # noqa: E402
+import create_decision_table as create_cli  # noqa: E402
+import update_decision_table as update_cli  # noqa: E402
+import activate_decision_table as activate_cli  # noqa: E402
+import deactivate_decision_table as deactivate_cli  # noqa: E402
+import refresh_decision_table as refresh_cli  # noqa: E402
+import delete_decision_table as delete_cli  # noqa: E402
+import upload_decision_table_data as upload_cli  # noqa: E402
+import dump_decision_table_data as dump_cli  # noqa: E402
+import decision_tables._lifecycle as _lifecycle  # noqa: E402
+import diff_decision_tables as diff_cli  # noqa: E402
 
 
 from _harness import Harness  # noqa: E402  (tests/ is on sys.path when run directly)
@@ -1572,7 +1576,7 @@ def test_create_cli_premutation_failures_emit_json(tmp_path_factory):
     rc, out = _run_cli_with_fake(
         create_cli, ["--target-org", "x", "--spec", tmp_path_factory("does_not_exist.json"),
                      "--confirm", "--json"], fake)
-    check("missing spec exits 1", rc == 1, rc)
+    check("missing spec exits 2", rc == 2, rc)
     payload = json.loads(out)  # must be valid JSON, not empty stdout
     check("missing-spec JSON carries an error", bool(payload.get("error")), payload)
     check("missing-spec performs NO mutation", fake.mutations == [], fake.mutations)
@@ -2105,7 +2109,7 @@ def test_upload_cli_missing_csv_errors():
     rc, _ = _run_cli_with_fake(
         upload_cli, ["--target-org", "x", "--developer-name", "RLM_CsvUploadTable",
                      "--csv", "/nonexistent/path/rows.csv", "--confirm"], fake)
-    check("upload with a missing CSV exits 1", rc == 1, rc)
+    check("upload with a missing CSV exits 2", rc == 2, rc)
     check("upload with a missing CSV performs NO mutation", fake.mutations == [], fake.mutations)
 
 
@@ -2184,6 +2188,137 @@ def test_delete_cli_failure_emits_json():
           failure)
 
 
+def _every_command(tmp):
+    """(module, its options without the org) for the twelve commands; the writers are confirmed."""
+    spec, rows = tmp("every_spec.json"), tmp("every_rows.csv")
+    Path(spec).write_text(json.dumps(_cost_book_spec()), encoding="utf-8")
+    Path(rows).write_text("Region,DiscountPercent\nNorth,10\n", encoding="utf-8")
+    name = ["--developer-name", "RLM_CostBookEntries"]
+    return [(list_cli, []), (describe_cli, name), (trace_cli, name), (dump_cli, name),
+            (diff_cli, [*name, "--other", "RLM_Other"]),
+            (create_cli, ["--spec", spec, "--confirm"]), (update_cli, ["--spec", spec, "--confirm"]),
+            (activate_cli, [*name, "--confirm"]), (deactivate_cli, [*name, "--confirm"]),
+            (refresh_cli, [*name, "--confirm"]), (delete_cli, [*name, "--confirm"]),
+            (upload_cli, [*name, "--csv", rows, "--confirm"])]
+
+
+class _DownTransport:
+    """Every call fails as `error`; `wrote` says whether a write was sent before."""
+
+    def __init__(self, error, wrote=False):
+        self.error, self.wrote, self.dry_run = error, wrote, False
+
+    def _fail(self, *_args, **_kwargs):
+        raise self.error
+
+    def __getattr__(self, _name):
+        return self._fail
+
+
+def test_exit_code_tells_no_connection_from_a_failed_call(tmp):
+    print("test_exit_code_tells_no_connection_from_a_failed_call")
+    no_sf = DecisionTableClientError("no sf")
+    no_sf.__cause__ = FileNotFoundError("sf")
+    signed_out = DecisionTableClientError("no org", returncode=1)
+    refused = DecisionTableClientError("refused", error_codes=["INVALID_FIELD"], body="[]", returncode=1)
+    for module, argv in _every_command(tmp):
+        name = module.__name__.rpartition(".")[2]
+        for label, error, wrote, expected in (("no sf", no_sf, False, 2), ("no sign-in", signed_out, False, 2),
+                                              ("a refused call", refused, False, 1),
+                                              ("no sign-in after a write", signed_out, True, 1)):
+            if wrote and "--confirm" not in argv:
+                continue
+            with redirect_stderr(io.StringIO()):
+                rc, _ = _run_cli_with_fake(module, ["--target-org", "x", *argv], _DownTransport(error, wrote))
+            check(f"{name}: {label} exits {expected}", rc == expected, rc)
+
+
+def test_no_connection_through_the_real_transport(tmp):
+    """No command sends a write before a read has shown that the org can be reached."""
+    print("test_no_connection_through_the_real_transport")
+    original = _client._run_sf
+    for label, answer in (("no sf", None), ("no sign-in", ""), ("an expired sign-in", '[{"errorCode": "INVALID_SESSION_ID"}]')):
+        sent = []
+
+        def run_sf(args, *, input_text=None, timeout=None):
+            sent.append(args[args.index("-X") + 1])
+            if answer is None:
+                raise DecisionTableClientError("no sf") from FileNotFoundError("sf")
+            return subprocess.CompletedProcess(["sf"], 1, stdout=answer, stderr="No authorization information found")
+
+        _client._run_sf = run_sf
+        try:
+            for module, argv in _every_command(tmp):
+                name = module.__name__.rpartition(".")[2]
+                for preview in ((False, True) if "--confirm" in argv else (False,)):
+                    sent.clear()
+                    options = [a for a in argv if not (preview and a == "--confirm")]
+                    with redirect_stderr(io.StringIO()), redirect_stdout(io.StringIO()):
+                        rc = module.main(["--target-org", "x", *options])
+                    check(f"{name}{' preview' if preview else ''}: {label} exits 2 after one read", rc == 2 and sent == ["GET"], (rc, sent))
+        finally:
+            _client._run_sf = original
+
+
+def test_create_says_when_the_name_is_taken(spec):
+    print("test_create_says_when_the_name_is_taken")
+    for taken in (True, False):
+        for confirm in (False, True):
+            fake = _FakeTransport(dry_run=not confirm)
+            answer = fake.tooling_query
+            fake.tooling_query = lambda query: answer(query) if taken or "DeveloperName IN" not in query else []
+            err = io.StringIO()
+            with redirect_stderr(err):
+                rc, _ = _run_cli_with_fake(create_cli, ["--target-org", "x", "--spec", spec, *(["--confirm"] if confirm else [])], fake)
+            check(f"create {'confirm' if confirm else 'preview'}: {'a note' if taken else 'no note'} when the name is {'taken' if taken else 'free'}",
+                  rc == 0 and ("the org already has a table" in err.getvalue()) == taken, (rc, err.getvalue()[-300:]))
+
+
+def test_a_csv_that_the_parser_refuses(tmp):
+    print("test_a_csv_that_the_parser_refuses")
+    rows = tmp("huge_field.csv")
+    Path(rows).write_text('"' + "x" * 200000, encoding="utf-8")
+    fake = _csv_transport(dry_run=False)
+    rc, out = _run_cli_with_fake(upload_cli, ["--target-org", "x", "--developer-name", "T", "--csv", rows, "--confirm", "--json"], fake)
+    check("a CSV that the parser refuses exits 2, with JSON and no mutation",
+          rc == 2 and "could not read CSV" in json.loads(out)["error"] and fake.mutations == [], (rc, out[:200]))
+
+
+def test_one_org_and_its_name(tmp):
+    print("test_one_org_and_its_name")
+    down = DecisionTableClientError("no org", returncode=1)
+    for module, argv in _every_command(tmp):
+        name = module.__name__.rpartition(".")[2]
+        for label, orgs in (("a second org", ["--target-org", "x", "--target-org", "y"]),
+                            ("a blank org", ["--target-org", " "])):
+            err = io.StringIO()
+            try:
+                with redirect_stderr(err):
+                    rc, _ = _run_cli_with_fake(module, [*orgs, *argv], _DownTransport(down))
+            except SystemExit as exc:
+                rc = exc.code
+            check(f"{name}: {label} is a wrong option", rc == 2 and "--target-org" in err.getvalue()
+                  and "usage:" in err.getvalue(), (rc, err.getvalue()[-200:]))
+        if module is diff_cli:
+            err = io.StringIO()
+            with redirect_stderr(err):
+                _run_cli_with_fake(module, ["--target-org", "one-org", "--other-org", "two-org", *argv], _DownTransport(down))
+            check(f"{name}: names both orgs, each with its table",
+                  "Orgs: one-org (table A), two-org (table B)\n" in err.getvalue(), err.getvalue()[:200])
+            err = io.StringIO()
+            try:
+                with redirect_stderr(err):
+                    rc = module.main(["--target-org", "x", "--other-org", "y", "--other-org", "z", *argv])
+            except SystemExit as exc:
+                rc = exc.code
+            check(f"{name}: a second --other-org is a wrong option", rc == 2 and "--other-org" in err.getvalue(), rc)
+        err = io.StringIO()
+        with redirect_stderr(err):
+            _, out = _run_cli_with_fake(module, ["--target-org", "some-org", *argv], _DownTransport(down))
+        check(f"{name}: names the org on standard error only",
+              "Org: some-org\n" in err.getvalue() and "Org: some-org" not in out, err.getvalue()[:200])
+
+
 def main():
     import tempfile
 
@@ -2257,6 +2392,11 @@ def main():
     test_update_cli_returns_platform_error(spec_path)
     test_update_cli_sends_one_patch(spec_path)
     test_update_cli_missing_resolved_status_fails_closed(spec_path)
+    test_exit_code_tells_no_connection_from_a_failed_call(_tmp)
+    test_no_connection_through_the_real_transport(_tmp)
+    test_create_says_when_the_name_is_taken(spec_path)
+    test_a_csv_that_the_parser_refuses(_tmp)
+    test_one_org_and_its_name(_tmp)
     # CsvUpload upload CLI (needs a CSV fixture).
     test_upload_cli_missing_header_blocks(csv_path)
     test_upload_cli_utf8_bom_header_accepted(csv_path)
