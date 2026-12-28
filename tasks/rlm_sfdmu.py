@@ -48,6 +48,7 @@ LOAD_COMMAND = "sf sfdmu run --sourceusername CSVFILE --targetusername {targetus
 SCRATCHORG_LOAD_COMMAND = "sf sfdmu run --sourceusername CSVFILE --targetusername {targetusername} -p {pathtoexportjson} --canmodify {instanceurl} --noprompt --verbose"
 EXTRACT_COMMAND = "sf sfdmu run --sourceusername {sourceusername} --targetusername CSVFILE -p {pathtoexportjson} --noprompt --verbose"
 EXPORT_JSON_FILENAME = "export.json"
+TEMP_PLAN_PREFIX = "sfdmu_load_"  # after a kill, scripts/build_harness/harness/execution.py looks for sfdmu_*
 SFDMU_RUNTIME_DIRS = ("source", "target", "reports")  # SFDMU run output inside a plan dir
 DRO_ASSIGNED_TO_PLACEHOLDER = "__DRO_ASSIGNED_TO_USER__"
 DRO_CSV_FILES_TO_REPLACE = ("FulfillmentStepDefinition.csv", "User.csv", "UserAndGroup.csv")
@@ -246,9 +247,10 @@ def sf_query_records(org: str, soql: str) -> List[dict]:
     return payload.get("result", {}).get("records") or []
 
 
-def clear_credentials_under(directory: str, warn) -> None:
-    """Empty `orgs` in every export.json under `directory`. Never raises; an unreadable file is
-    reported through `warn`."""
+def clear_credentials_under(directory: str, warn) -> List[str]:
+    """Empty `orgs` in every export.json under `directory` and return the files changed. Never raises;
+    an unreadable file is reported through `warn`."""
+    cleared = []
     for root, _dirs, files in os.walk(directory):
         if EXPORT_JSON_FILENAME not in files:
             continue
@@ -260,24 +262,73 @@ def clear_credentials_under(directory: str, warn) -> None:
                 data["orgs"] = []
                 with open(path, "w") as f:
                     json.dump(data, f, indent=2)
+                cleared.append(path)
         except Exception as e:
             warn(f"Could not clear credentials from {path}: {e}")
+    return cleared
 
 
-def _restore_export_json(path: str, original_text: str) -> None:
-    """Undo a credential write: put back the exact bytes read before it, so a load leaves a
-    tracked plan's export.json unchanged (re-dumping it dropped the trailing newline and escaped
-    non-ASCII text, todo 319). An original that already held credentials (an earlier run killed
-    mid-load) is rebuilt from what was read with the credentials cleared; never from the file,
-    which a failed write may have truncated."""
-    original = json.loads(original_text)
-    if not original.get("orgs"):
-        with open(path, "w", encoding="utf-8", newline="") as file:
-            file.write(original_text)
-        return
-    original["orgs"] = []
-    with open(path, "w") as file:
-        json.dump(original, file, indent=2)
+def _uncleared_export_json(folder: str, names: List[str]) -> List[str]:
+    """For copytree: leave out an export.json that still holds a token, because it could not be parsed."""
+    if EXPORT_JSON_FILENAME in names:
+        with open(os.path.join(folder, EXPORT_JSON_FILENAME), "rb") as f:
+            if b"accessToken" in f.read():
+                return [EXPORT_JSON_FILENAME]
+    return []
+
+
+def copy_plan_to_temp(plan_dir: str, warn) -> str:
+    """A copy of the plan outside the checkout, for one load. Returns its path; the caller deletes it.
+
+    SFDMU reads the org's access token from export.json, and a load that is killed cleans nothing up, so
+    the token must never be in a tracked file. It also keeps per-org edits out of the tracked CSVs, and
+    two loads of one plan apart. An earlier run's SFDMU output is not copied.
+    """
+    if not os.path.isdir(plan_dir):
+        raise FileNotFoundError(f"Path to export.json is not valid: {plan_dir}")
+    export_json = os.path.join(plan_dir, EXPORT_JSON_FILENAME)
+    if not os.path.isfile(export_json):
+        raise FileNotFoundError(f"export.json is missing: {export_json}")
+    # Loads used to write the token into the plan itself, and a killed one left it there.
+    for path in clear_credentials_under(plan_dir, warn):
+        warn(f"{path} named an org under `orgs`. Earlier versions left the org's access token there when a load "
+             "was killed. The entry is removed now: do not commit an older copy of that file.")
+    temp_dir = tempfile.mkdtemp(prefix=TEMP_PLAN_PREFIX)
+    try:
+        shutil.copytree(plan_dir, temp_dir, dirs_exist_ok=True, ignore=lambda folder, names: (
+            set(SFDMU_RUNTIME_DIRS) & set(names) if folder == plan_dir else ()))
+        os.chmod(temp_dir, 0o700)  # copytree gave it the plan's mode, and the token is written here
+    except BaseException:
+        shutil.rmtree(temp_dir, ignore_errors=True)
+        raise
+    return temp_dir
+
+
+def finish_temp_plan(temp_dir: str, plan_dir: str, logger, plan_stays: bool = True) -> None:
+    """Delete a load's temp copy, after putting SFDMU's output (source/, target/, reports/) beside the plan.
+
+    Never raises: the load has already passed or failed, and that is what the task must report."""
+    try:
+        os.remove(os.path.join(temp_dir, EXPORT_JSON_FILENAME))  # first: it holds the access token
+    except FileNotFoundError:
+        pass
+    except OSError as e:
+        logger.warning(f"Could not delete export.json in {temp_dir}: {e}")
+    saved = []
+    for name in SFDMU_RUNTIME_DIRS:
+        output, kept = os.path.join(temp_dir, name), os.path.join(plan_dir, name)
+        if os.path.isdir(output):
+            try:
+                shutil.rmtree(kept, ignore_errors=True)
+                shutil.copytree(output, kept, dirs_exist_ok=True)
+                saved.append(f"{name}/")
+            except OSError as e:
+                logger.warning(f"Could not keep SFDMU's {name}/ in {plan_dir}: {e}")
+    if saved and plan_stays:  # the paths that SFDMU printed are in the temp copy
+        logger.info(f"What SFDMU wrote is in {plan_dir}: {', '.join(saved)}")
+    shutil.rmtree(temp_dir, ignore_errors=True)
+    if os.path.exists(temp_dir):
+        logger.warning(f"Could not delete {temp_dir}. Its export.json may hold the org's access token: delete it yourself.")
 
 
 class LoadSFDMUData(SFDXBaseTask, BaseSalesforceTask):
@@ -335,6 +386,7 @@ class LoadSFDMUData(SFDXBaseTask, BaseSalesforceTask):
         Object sets 2+ use source/object-set-N only.
         Set 1 must have BillingPolicy (no default treatment) and BillingTreatment so lookups resolve in order.
         """
+        self._ensure_temp_plan_copy()
         base = self.pathtoexportjson
         objectset_source_dir = os.path.join(base, "objectset_source")
         source_dir = os.path.join(base, "source")
@@ -381,16 +433,12 @@ class LoadSFDMUData(SFDXBaseTask, BaseSalesforceTask):
                     self.logger.info(f"Synced object-set to source (base name): {name}/{f} -> {dst_base}")
 
     def _prepare_export_json_file(self) -> None:
+        """Write the target org and the chosen object sets into the temp copy's export.json."""
+        self._ensure_temp_plan_copy()
         export_json_path = os.path.join(self.pathtoexportjson, EXPORT_JSON_FILENAME)
-        if not os.path.isdir(self.pathtoexportjson):
-            raise FileNotFoundError(f"Path to export.json is not valid: {self.pathtoexportjson}")
-        if not os.path.isfile(export_json_path):
-            raise FileNotFoundError(f"export.json is missing: {export_json_path}")
-        
         try:
-            with open(export_json_path, "r", encoding="utf-8", newline="") as file:
-                original_text = file.read()
-            export_json = json.loads(original_text)
+            with open(export_json_path, "r", encoding="utf-8") as file:
+                export_json = json.load(file)
 
             object_sets = self.options.get("object_sets")
             if object_sets is not None:
@@ -413,9 +461,6 @@ class LoadSFDMUData(SFDXBaseTask, BaseSalesforceTask):
             }
             export_json["orgs"] = [org_data]
 
-            # Set before the write: if it fails partway, cleanup still restores the original.
-            self._prepared_export_json = export_json_path
-            self._original_export_json_text = original_text
             with open(export_json_path, "w") as file:
                 json.dump(export_json, file, indent=2)
 
@@ -429,24 +474,6 @@ class LoadSFDMUData(SFDXBaseTask, BaseSalesforceTask):
             self.logger.error(f"Error reading/writing export.json: {e}")
             raise
 
-    def _cleanup_export_json_file(self) -> None:
-        # Only the file _prepare_export_json_file wrote credentials into: a run that failed
-        # earlier (a bad option, a failed lookup) never rewrites the tracked export.json.
-        export_json_path = getattr(self, "_prepared_export_json", None)
-        if not export_json_path:
-            return
-        self._prepared_export_json = None
-        original_text = self._original_export_json_text
-        self._original_export_json_text = None
-        try:
-            _restore_export_json(export_json_path, original_text)
-        except (json.JSONDecodeError, IOError) as e:
-            self.logger.error(f"Error cleaning up export.json (it may still hold credentials): {e}")
-            # After a successful load this fails the task, since the file may still hold the
-            # access token; after a failed load the original error is kept.
-            if not getattr(self, "_load_failed", False):
-                raise
-
     def _get_target_org_user_name(self) -> str:
         """The target org user's Name (e.g. 'User User' or 'Admin User').
 
@@ -454,46 +481,33 @@ class LoadSFDMUData(SFDXBaseTask, BaseSalesforceTask):
         username (org_config.username first), not an alias that targetusername may hold."""
         return target_org_user_name(getattr(self.org_config, "username", None) or self.targetusername)
 
-    def _ensure_temp_plan_copy(self, prefix: str) -> None:
-        """Point the run at a temp copy of the plan (once), so per-org edits never touch tracked CSVs."""
+    def _ensure_temp_plan_copy(self) -> None:
+        """Point the run at a temp copy of the plan (once): see `copy_plan_to_temp`.
+
+        Every step that writes calls it, so none can touch the tracked plan."""
         if getattr(self, "_temp_plan_dir", None):
             return
-        source_dir = self.pathtoexportjson
-        self._temp_plan_dir = tempfile.mkdtemp(prefix=prefix)
-        try:
-            for item in os.listdir(source_dir):
-                if item in SFDMU_RUNTIME_DIRS:
-                    continue  # last run's output; this run writes its own
-                src = os.path.join(source_dir, item)
-                dst = os.path.join(self._temp_plan_dir, item)
-                if os.path.isdir(src):
-                    shutil.copytree(src, dst)
-                else:
-                    shutil.copy2(src, dst)
-        except Exception:
-            shutil.rmtree(self._temp_plan_dir, ignore_errors=True)
-            self._temp_plan_dir = None
-            raise
+        self._temp_plan_dir = copy_plan_to_temp(self.pathtoexportjson, self.logger.warning)
         self.pathtoexportjson = self._temp_plan_dir
 
     def _apply_parent_id_lookups(self) -> None:
-        """Resolve the plan's parent_id_lookups.json against the target org, in a temp copy."""
+        """Resolve the plan's parent_id_lookups.json against the target org, in the temp copy."""
         if not sfdmu_id_lookups.load_lookups(self.pathtoexportjson):
             return
-        self._ensure_temp_plan_copy("sfdmu_ids_")
+        self._ensure_temp_plan_copy()
         org = sfdmu_cli_org(self.org_config, self.options.get("targetusername"))
         filled = sfdmu_id_lookups.apply_lookups(
             self.pathtoexportjson, lambda soql: sf_query_records(org, soql), self.logger.info)
         self.logger.info(f"Resolved parent Ids for {filled} row(s) ({sfdmu_id_lookups.LOOKUPS_FILENAME}).")
 
     def _apply_conditional_steps(self) -> None:
-        """Drop the plan's conditional DRO steps whose requirement the target org lacks, in a temp copy."""
+        """Drop the plan's conditional DRO steps whose requirement the target org lacks, in the temp copy."""
         try:
             if not sfdmu_conditional_steps.load_conditions(self.pathtoexportjson):
                 return
         except sfdmu_conditional_steps.ConditionalStepError as exc:
             raise CommandException(str(exc))
-        self._ensure_temp_plan_copy("sfdmu_cond_")
+        self._ensure_temp_plan_copy()
         org = sfdmu_cli_org(self.org_config, self.options.get("targetusername"))
         try:
             sfdmu_conditional_steps.apply_conditions(
@@ -502,12 +516,11 @@ class LoadSFDMUData(SFDXBaseTask, BaseSalesforceTask):
             raise CommandException(str(exc))
 
     def _apply_dynamic_assigned_to_user(self) -> None:
-        """Copy plan to a temp dir and replace DRO assigned-to placeholder with target org user Name."""
+        """Replace the DRO assigned-to placeholder with the target org user's Name, in the temp copy."""
         placeholder = self.options.get("assigned_to_placeholder") or DRO_ASSIGNED_TO_PLACEHOLDER
         user_name = self._get_target_org_user_name()
         self.logger.info(f"Replacing DRO assigned-to placeholder with target org user Name: {user_name}")
-        # On failure _run_task's finally removes the temp copy; the tracked plan is never written.
-        self._ensure_temp_plan_copy("sfdmu_dro_")
+        self._ensure_temp_plan_copy()
         replace_assigned_to_placeholder(self._temp_plan_dir, placeholder, user_name, self.logger.info)
 
     def _set_project_defaults(self, instanceurl: str) -> None:
@@ -565,7 +578,6 @@ class LoadSFDMUData(SFDXBaseTask, BaseSalesforceTask):
         self._load_keychain()
         
         self.pathtoexportjson = self.options.get("pathtoexportjson", "datasets/sfdmu/")
-        self._temp_plan_dir = None
 
         if isinstance(self.org_config, ScratchOrgConfig):
             self.targetusername = self.org_config.username
@@ -575,6 +587,8 @@ class LoadSFDMUData(SFDXBaseTask, BaseSalesforceTask):
         self.accesstoken = self.options.get("accesstoken") or self.org_config.access_token
         self.instanceurl = self.options.get("instanceurl") or self.org_config.instance_url
 
+        # From here on self.pathtoexportjson is a temp copy, which _run_task's finally deletes.
+        self._ensure_temp_plan_copy()
         if _as_bool(self.options.get("dynamic_assigned_to_user"), "dynamic_assigned_to_user"):
             self._apply_dynamic_assigned_to_user()
         self._apply_parent_id_lookups()
@@ -585,9 +599,7 @@ class LoadSFDMUData(SFDXBaseTask, BaseSalesforceTask):
         self._prepare_export_json_file()
     
     def _run_task(self) -> None:
-        self._prepared_export_json = None
-        self._original_export_json_text = None
-        self._load_failed = False
+        self._temp_plan_dir = None
         try:
             self._prep_runtime()
             
@@ -596,8 +608,6 @@ class LoadSFDMUData(SFDXBaseTask, BaseSalesforceTask):
             
             cmd = self._get_command()
             self.logger.info(f'Executing command: {self._redact(cmd)}')
-            # Before the run, so a target CSV left by an earlier run is not read as this one's.
-            baseline = sfdmu_export.snapshot_target_files(self.pathtoexportjson)
             result = subprocess.run(cmd, shell=True, capture_output=True, text=True, cwd=self.options.get("dir"))
             
             if result.returncode != 0:
@@ -609,25 +619,16 @@ class LoadSFDMUData(SFDXBaseTask, BaseSalesforceTask):
             for line in result.stdout.splitlines():
                 self.logger.info(self._redact(strip_ansi_codes(line)))
 
-            # Inside the try: with dynamic_assigned_to_user the plan (and its target/) is a
-            # temp copy that the finally block deletes.
-            self._check_row_errors(baseline)
+            self._check_row_errors()
             
         except Exception as e:
-            self._load_failed = True
             self.logger.error(f"An error occurred: {self._redact(e)}")
             raise
         finally:
-            self.logger.info('Cleaning up export.json...')
-            try:
-                self._cleanup_export_json_file()
-            finally:
-                # Even when the restore raises: a temp plan copy's export.json may hold the token.
-                if getattr(self, "_temp_plan_dir", None) and os.path.isdir(self._temp_plan_dir):
-                    shutil.rmtree(self._temp_plan_dir, ignore_errors=True)
-                    self.logger.info("Removed temp plan directory.")
+            if self._temp_plan_dir:
+                finish_temp_plan(self._temp_plan_dir, self.options.get("pathtoexportjson", "datasets/sfdmu/"), self.logger)
 
-    def _check_row_errors(self, baseline: Dict[str, float]) -> None:
+    def _check_row_errors(self) -> None:
         """Fail (or warn) on rows Salesforce rejected; the exit code does not show them."""
         if _as_bool(self.options.get("simulation"), "simulation"):
             return  # nothing was written, so there is nothing to have been rejected
@@ -635,15 +636,13 @@ class LoadSFDMUData(SFDXBaseTask, BaseSalesforceTask):
             # Not expected (SFDMU always writes target/), so say so rather than read as clean.
             self.logger.warning(f"No target/ under {self.pathtoexportjson}; per-row rejection check skipped.")
             return
-        found = sfdmu_export.collect_target_row_errors(self.pathtoexportjson, baseline=baseline)
+        found = sfdmu_export.collect_target_row_errors(self.pathtoexportjson)
         if not found:
             return
         known, unknown = sfdmu_export.split_known_row_errors(found, self._row_error_ignores)
         # Blank is the default (fail); it used to read as false and let rejected rows through.
         failing = _as_bool(self.options.get("fail_on_row_errors"), "fail_on_row_errors", default=True)
         plan = self.options.get("pathtoexportjson")
-        if getattr(self, "_temp_plan_dir", None):
-            plan += " (target/ paths are in the temp plan copy, removed after the run)"
         if known:
             self.logger.warning(
                 f"Known row rejections (ignore_row_errors_for) in {plan}:\n"
@@ -1025,14 +1024,14 @@ class TestSFDMUIdempotency(SFDXBaseTask, BaseSalesforceTask):
         },
         "persist_extraction_output": {
             "description": (
-                "If true and use_extraction_roundtrip is true, write extraction and processed "
-                "output to a persistent directory derived from the plan directory, rather than "
-                "a temp dir. The base path is computed by going two levels up from the plan "
+                "If true and use_extraction_roundtrip is true, keep the extraction and processed "
+                "output: when the roundtrip ends, it is copied from its temp dir to a persistent "
+                "directory derived from the plan directory. The base path is computed by going two levels up from the plan "
                 "directory's parent, then appending extractions/<plan>/<timestamp>/. For the "
                 "standard layout (<root>/<dataset>/<locale>/<plan>), this places output at "
                 "<root>/extractions/<plan>/<timestamp>/ (e.g. "
                 "datasets/sfdmu/extractions/qb-rating/2026-03-02T120000/). "
-                "Omit or false to use a temp dir only."
+                "Omit or false to keep nothing."
             ),
             "required": False,
         },
@@ -1147,6 +1146,7 @@ class TestSFDMUIdempotency(SFDXBaseTask, BaseSalesforceTask):
             return None, "could not parse the count"
 
     def _run_load_once(self, plan_dir: Optional[str] = None, strict: bool = True) -> None:
+        """One load, with the same per-org steps as LoadSFDMUData, in a temp copy, never the plan."""
         plan_dir = plan_dir or self.options.get("pathtoexportjson", "datasets/sfdmu/")
         lookups = sfdmu_id_lookups.load_lookups(plan_dir)
         try:
@@ -1154,14 +1154,8 @@ class TestSFDMUIdempotency(SFDXBaseTask, BaseSalesforceTask):
         except sfdmu_conditional_steps.ConditionalStepError as exc:
             raise CommandException(str(exc))
         user_name = self._assigned_to_user_name()
-        if not lookups and not user_name and not conditions:
-            self._run_load_in(plan_dir, strict)
-            return
-        # Same per-org steps as LoadSFDMUData, in a temp copy, never the plan.
-        temp_dir = tempfile.mkdtemp(prefix="sfdmu_idem_ids_")
+        work = copy_plan_to_temp(plan_dir, self.logger.warning)
         try:
-            work = os.path.join(temp_dir, "plan")
-            shutil.copytree(plan_dir, work, ignore=shutil.ignore_patterns(*SFDMU_RUNTIME_DIRS))
             if user_name:
                 placeholder = self.options.get("assigned_to_placeholder") or DRO_ASSIGNED_TO_PLACEHOLDER
                 replace_assigned_to_placeholder(work, placeholder, user_name, self.logger.info)
@@ -1179,7 +1173,9 @@ class TestSFDMUIdempotency(SFDXBaseTask, BaseSalesforceTask):
                     raise CommandException(str(exc))
             self._run_load_in(work, strict)
         finally:
-            shutil.rmtree(temp_dir, ignore_errors=True)
+            # The other plan is the roundtrip's processed extract, itself in a temp folder.
+            finish_temp_plan(work, plan_dir, self.logger,
+                             plan_stays=plan_dir == self.options.get("pathtoexportjson", "datasets/sfdmu/"))
 
     def _assigned_to_user_name(self) -> Optional[str]:
         """The target org user's Name when dynamic_assigned_to_user is set (queried once), else None."""
@@ -1194,72 +1190,55 @@ class TestSFDMUIdempotency(SFDXBaseTask, BaseSalesforceTask):
         return self._assigned_to_name
 
     def _run_load_in(self, plan_dir: str, strict: bool) -> None:
+        """Run SFDMU in `plan_dir`, a temp copy: this writes the org's access token into its export.json."""
         export_path = os.path.join(plan_dir, EXPORT_JSON_FILENAME)
-        if not os.path.isfile(export_path):
-            raise FileNotFoundError(f"export.json not found: {export_path}")
-        with open(export_path, "r", encoding="utf-8", newline="") as f:
-            original_text = f.read()
-        export_json = json.loads(original_text)
+        with open(export_path, "r", encoding="utf-8") as f:
+            export_json = json.load(f)
         org_data = {"name": self._get_org_for_cli(), "accessToken": self.accesstoken, "instanceUrl": self.instanceurl}
-        result = None
-        # The try starts before the credential write, so a write that fails partway is restored too.
-        try:
-            export_json["orgs"] = [org_data]
-            with open(export_path, "w") as f:
-                json.dump(export_json, f, indent=2)
-            trimmed = self.instanceurl.replace("https://", "").replace("http://", "")
-            cmd = f"sf sfdmu run --sourceusername CSVFILE --targetusername {self._get_org_for_cli()} -p {plan_dir} --canmodify {trimmed} --noprompt --verbose"
-            self.logger.info(f"Running SFDMU: {self._redact(cmd)}")
-            baseline = sfdmu_export.snapshot_target_files(plan_dir)
-            result = subprocess.run(
-                cmd, shell=True, capture_output=True, text=True, cwd=self.options.get("dir")
-            )
-            if result.returncode != 0:
-                self.logger.error(self._redact(strip_ansi_codes(result.stdout)))
-                self.logger.error(self._redact(strip_ansi_codes(result.stderr)))
-                raise CommandException(f"SFDMU load failed with exit code {result.returncode}")
-            for line in result.stdout.splitlines():
-                self.logger.info(self._redact(strip_ansi_codes(line)))
-            # A rerun whose rows are REJECTED instead of matched leaves the counts flat and would
-            # read as idempotent (todo 286: a qb-pcm rerun rejects all 234 ProductRelatedComponent
-            # rows). So on the second load a rejected INSERT is fatal unless it is listed in
-            # ignore_row_errors_for AND the first load's same target file rejected at least as
-            # many inserts: that row was never going to insert (qb-pcm's ProrationPolicy
-            # duplicates the platform default on both loads), so it can't hide a missed match.
-            # Keyed by file, not object: an object declared in two passes has one target file per
-            # pass, and a per-object number would let one pass's rejections excuse another's. A rejected
-            # update cannot create a record, so known update rejections are tolerated on both
-            # loads (SFDMU names each target file after the operation it performed).
-            rejected = sfdmu_export.collect_target_row_errors(plan_dir, baseline=baseline)
-            if not strict:
-                self._first_load_insert_rejections = {
-                    i["file"]: i["failed"] for i in rejected if i["operation"].lower() == "insert"}
-            if rejected:
-                first = getattr(self, "_first_load_insert_rejections", {})
-                fatal = [i for i in rejected if strict and i["operation"].lower() == "insert"
-                         and not (sfdmu_export.split_known_row_errors([i], self._row_error_ignores)[0]
-                                  and first.get(i["file"], 0) >= i["failed"])]
-                known, unknown = sfdmu_export.split_known_row_errors(
-                    [i for i in rejected if i not in fatal], self._row_error_ignores)
-                if known:
-                    self.logger.warning("Known row rejections (ignore_row_errors_for):\n"
-                                        + sfdmu_export.format_target_row_errors(known))
-                rejected = fatal + unknown
-            if rejected:
-                raise CommandException(
-                    "SFDMU reported success, but Salesforce rejected rows, so record counts cannot "
-                    "show idempotency:\n" + sfdmu_export.format_target_row_errors(rejected))
-        finally:
-            # Always clear injected org credentials. A failed restore after a successful load
-            # fails the task: the file may still hold the access token. After a failed load it
-            # is logged instead, so it can't replace the error that ended the load.
-            load_failed = sys.exc_info()[0] is not None
-            try:
-                _restore_export_json(export_path, original_text)
-            except IOError as e:
-                self.logger.error(f"Error restoring export.json (it may still hold credentials): {e}")
-                if not load_failed:
-                    raise
+        export_json["orgs"] = [org_data]
+        with open(export_path, "w") as f:
+            json.dump(export_json, f, indent=2)
+        trimmed = self.instanceurl.replace("https://", "").replace("http://", "")
+        cmd = f"sf sfdmu run --sourceusername CSVFILE --targetusername {self._get_org_for_cli()} -p {plan_dir} --canmodify {trimmed} --noprompt --verbose"
+        self.logger.info(f"Running SFDMU: {self._redact(cmd)}")
+        result = subprocess.run(
+            cmd, shell=True, capture_output=True, text=True, cwd=self.options.get("dir")
+        )
+        if result.returncode != 0:
+            self.logger.error(self._redact(strip_ansi_codes(result.stdout)))
+            self.logger.error(self._redact(strip_ansi_codes(result.stderr)))
+            raise CommandException(f"SFDMU load failed with exit code {result.returncode}")
+        for line in result.stdout.splitlines():
+            self.logger.info(self._redact(strip_ansi_codes(line)))
+        # A rerun whose rows are REJECTED instead of matched leaves the counts flat and would
+        # read as idempotent (todo 286: a qb-pcm rerun rejects all 234 ProductRelatedComponent
+        # rows). So on the second load a rejected INSERT is fatal unless it is listed in
+        # ignore_row_errors_for AND the first load's same target file rejected at least as
+        # many inserts: that row was never going to insert (qb-pcm's ProrationPolicy
+        # duplicates the platform default on both loads), so it can't hide a missed match.
+        # Keyed by file, not object: an object declared in two passes has one target file per
+        # pass, and a per-object number would let one pass's rejections excuse another's. A rejected
+        # update cannot create a record, so known update rejections are tolerated on both
+        # loads (SFDMU names each target file after the operation it performed).
+        rejected = sfdmu_export.collect_target_row_errors(plan_dir)
+        if not strict:
+            self._first_load_insert_rejections = {
+                i["file"]: i["failed"] for i in rejected if i["operation"].lower() == "insert"}
+        if rejected:
+            first = getattr(self, "_first_load_insert_rejections", {})
+            fatal = [i for i in rejected if strict and i["operation"].lower() == "insert"
+                     and not (sfdmu_export.split_known_row_errors([i], self._row_error_ignores)[0]
+                              and first.get(i["file"], 0) >= i["failed"])]
+            known, unknown = sfdmu_export.split_known_row_errors(
+                [i for i in rejected if i not in fatal], self._row_error_ignores)
+            if known:
+                self.logger.warning("Known row rejections (ignore_row_errors_for):\n"
+                                    + sfdmu_export.format_target_row_errors(known))
+            rejected = fatal + unknown
+        if rejected:
+            raise CommandException(
+                "SFDMU reported success, but Salesforce rejected rows, so record counts cannot "
+                "show idempotency:\n" + sfdmu_export.format_target_row_errors(rejected))
 
     def _run_extract_once(self, work_dir: str) -> None:
         """Extract from org into work_dir (must contain export.json with orgs injected)."""
@@ -1337,6 +1316,7 @@ class TestSFDMUIdempotency(SFDXBaseTask, BaseSalesforceTask):
         counts_after_first = self._get_record_counts(sobjects)
         if use_roundtrip:
             self.logger.info("Extraction roundtrip: extract -> post-process -> load from processed (validates v5 re-import)")
+            keep_dir = None
             if persist_output:
                 from datetime import datetime
                 plan_name = os.path.basename(os.path.normpath(plan_dir))
@@ -1350,13 +1330,9 @@ class TestSFDMUIdempotency(SFDXBaseTask, BaseSalesforceTask):
                 # Note: three ".." would overshoot to datasets/extractions/qb-rating (verified).
                 base = os.path.normpath(os.path.join(os.path.dirname(plan_dir), "..", "..", "extractions", plan_name))
                 timestamp = datetime.now().strftime("%Y-%m-%dT%H%M%S")
-                work_dir = os.path.join(base, timestamp)
-                os.makedirs(work_dir, exist_ok=True)
-                self.logger.info(f"Writing extraction and processed output to: {work_dir}")
-                use_temp = False
-            else:
-                work_dir = tempfile.mkdtemp(prefix="sfdmu_idem_extract_")
-                use_temp = True
+                keep_dir = os.path.join(base, timestamp)
+            # Never in the checkout, not even to keep the output: the extract needs the access token in export.json.
+            work_dir = tempfile.mkdtemp(prefix="sfdmu_idem_extract_")
             try:
                 export_src = os.path.join(plan_dir, EXPORT_JSON_FILENAME)
                 export_dst = os.path.join(work_dir, EXPORT_JSON_FILENAME)
@@ -1400,14 +1376,18 @@ class TestSFDMUIdempotency(SFDXBaseTask, BaseSalesforceTask):
                 self._run_load_once(processed_dir)
                 self._run_post_load_apex_if_configured()
             finally:
-                # Always clear credentials from every export.json under work_dir: persist mode leaves
-                # the dir on disk, and the second load ran from processed/export.json, which a failed
-                # restore can leave holding the token (#666 review).
+                # Always clear credentials from every export.json under work_dir: persist mode keeps
+                # a copy of the dir on disk (#666 review).
                 if work_dir and os.path.isdir(work_dir):
                     clear_credentials_under(work_dir, self.logger.warning)
-                    if use_temp:
-                        shutil.rmtree(work_dir, ignore_errors=True)
-                        self.logger.info("Removed extraction roundtrip temp directory.")
+                    if keep_dir:
+                        try:
+                            shutil.copytree(work_dir, keep_dir, dirs_exist_ok=True, ignore=_uncleared_export_json)
+                            self.logger.info(f"Kept what the extraction roundtrip wrote in: {keep_dir}")
+                        except OSError as e:
+                            self.logger.warning(f"Could not keep the extraction output in {keep_dir}: {e}")
+                    shutil.rmtree(work_dir, ignore_errors=True)
+                    self.logger.info("Removed extraction roundtrip temp directory.")
         else:
             self.logger.info("Second run: idempotent re-run from source (should not add records)")
             self._run_load_once()

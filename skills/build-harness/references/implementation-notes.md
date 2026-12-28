@@ -75,8 +75,8 @@ exported win, and one invalid line rejects the whole file with a warning.
 terminal then reaches the harness alone, and `_stop_command` passes it on: one SIGINT to the whole group, up to
 30 seconds for the command to end, 2 more for what it started, then SIGKILL to the group. Keep four things:
 
-- **SIGINT, not SIGTERM.** Python runs a task's `finally` blocks on SIGINT only. An SFDMU load puts back the `export.json`
-  that holds the org's token in one.
+- **SIGINT, not SIGTERM.** Python runs a task's `finally` blocks on SIGINT only. An SFDMU load deletes
+  the plan copy that holds the org's token in one.
 - **One signal, to the group.** `cci` alone would leave `sf` and its workers running. A second SIGINT could cut
   the cleanup short, and one raised at the wrong moment could end the harness before the stop. So `run_command_stream` holds
   every stop signal for as long as the command runs (`interrupts_held`), and raises KeyboardInterrupt once the
@@ -90,8 +90,8 @@ terminal then reaches the harness alone, and `_stop_command` passes it on: one S
   KeyboardInterrupt that Ctrl-C raises, except a SIGHUP that `nohup` ignores. The TUI's build runs in a daemon
   thread that would end with the process, so `tui/__main__.py` stops it and waits, however the app ended.
 
-`_stop_and_report` then looks at the result: whether the command had to be killed, whether it is still there, and
-which `export.json` under `datasets/sfdmu` holds a token. Its text goes to the log and to the exception's note,
+`_stop_and_report` then looks at the result: whether the command had to be killed, whether it is still there, and,
+if it was killed, which `sfdmu_*` folders of `tasks/rlm_sfdmu.py` in the temp folder hold a token. Its text goes to the log and to the exception's note,
 and in the TUI, as a `STOP_WARNING` event, to the banner, the exit screen and the terminal.
 
 `kill -9` of the harness cannot be handled: the command runs on.
