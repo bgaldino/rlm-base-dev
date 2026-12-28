@@ -177,7 +177,8 @@ private class RLM_SetUpQuoteAsyncServiceTest {
     private static RLM_Setup_Quote_Run__c runRow(Id runId) {
         return [
             SELECT Id, RLM_Quote_Id__c, RLM_Mode__c, RLM_Status__c, RLM_Current_Batch__c,
-                RLM_Last_Error__c, RLM_State_JSON__c, RLM_Payload_Content_Version_Id__c
+                RLM_Last_Error__c, RLM_State_JSON__c, RLM_Payload_Content_Version_Id__c,
+                RLM_Persisted_Line_Count__c
             FROM RLM_Setup_Quote_Run__c
             WHERE Id = :runId
             WITH SYSTEM_MODE
@@ -439,7 +440,29 @@ private class RLM_SetUpQuoteAsyncServiceTest {
 
         System.assertEquals('Failed', failed.get('status'), 'A partial save must not complete the run.');
         System.assert(String.valueOf(failed.get('errorMessage')).contains('error log'), String.valueOf(failed));
+        System.assert(String.valueOf(failed.get('errorMessage')).contains('stay on the quote'), String.valueOf(failed));
         System.assertEquals(null, runRow(runId).RLM_Payload_Content_Version_Id__c);
+        System.assertEquals(3, runRow(runId).RLM_Persisted_Line_Count__c, 'A failed run records the lines the platform saved.');
+        System.assertEquals(3, failed.get('persistedLineCount'));
+    }
+
+    @IsTest
+    static void aQuoteWithNoPriceBookGetsTheStandardOneWhenARunStarts() {
+        Fixture f = buildFixture('SqNoBook', false);
+        fastSettle();
+        f.quote.Pricebook2Id = null;
+        update f.quote;
+        RLM_SetUpQuoteAsyncService.batchGateway = new StubBatches();
+        RLM_SetUpQuoteAsyncService.largeDealPatcher = new StubPatcher();
+
+        Map<String, Object> started = start(plan('MANUAL', f.quote.Id, 0, new List<Integer>{ 1 }));
+
+        System.assertEquals(true, started.get('success'), String.valueOf(started));
+        System.assertEquals(
+            Test.getStandardPricebookId(),
+            [SELECT Pricebook2Id FROM Quote WHERE Id = :f.quote.Id].Pricebook2Id,
+            'A quote with no price book is given the standard one.'
+        );
     }
 
     @IsTest
