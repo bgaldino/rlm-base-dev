@@ -2,6 +2,7 @@
 // through the DOM: the class's prototype methods and read-only getters are bound onto a context
 // that holds the state fields a case needs. State fields are LWC accessors that need the engine,
 // so the context's own fields shadow them.
+import { createElement } from "lwc";
 import RlmSetUpQuoteWizard from "c/rlmSetUpQuoteWizard";
 import runSetUpQuoteFromLWC from "@salesforce/apex/RLM_SetUpQuoteInvocable.runSetUpQuoteFromLWC";
 import getSetUpQuoteStatus from "@salesforce/apex/RLM_SetUpQuoteInvocable.getSetUpQuoteStatus";
@@ -670,4 +671,75 @@ describe("the empty quote a Favorite or Product Set is added to", () => {
       expect(sent.ungroupedProductCount).toBe(0);
     },
   );
+});
+
+describe("reopening the builder resumes the saved run once the record id is there", () => {
+  const KEY = `rlmSetupQuoteActiveRun:005USER:${QUOTE_ID}`;
+  const OTHER_KEY = "rlmSetupQuoteActiveRun:005USER:0Q0000000000002";
+  const done = {
+    success: true,
+    terminal: true,
+    status: "Completed",
+    quoteId: QUOTE_ID,
+    persistedLineCount: 3,
+  };
+
+  // The real component, so recordId runs its own accessor as the platform sets it.
+  const mount = () => {
+    const el = createElement("c-rlm-set-up-quote-wizard", {
+      is: RlmSetUpQuoteWizard,
+    });
+    document.body.appendChild(el);
+    return el;
+  };
+
+  beforeEach(() => {
+    window.localStorage.setItem(KEY, "RUN1");
+    window.localStorage.setItem(OTHER_KEY, "RUN2");
+    getAsyncRunStatus.mockResolvedValue(done);
+  });
+
+  afterEach(() => {
+    while (document.body.firstChild) {
+      document.body.removeChild(document.body.firstChild);
+    }
+  });
+
+  test("recordId set after connectedCallback resumes, once", async () => {
+    const el = mount();
+    await flush();
+    expect(getAsyncRunStatus).not.toHaveBeenCalled();
+    el.recordId = QUOTE_ID;
+    await flush();
+    expect(getAsyncRunStatus).toHaveBeenCalledTimes(1);
+    expect(getAsyncRunStatus.mock.calls[0][0].runId).toBe("RUN1");
+    el.recordId = "0Q0000000000002";
+    await flush();
+    expect(getAsyncRunStatus).toHaveBeenCalledTimes(1);
+  });
+
+  test("recordId set before connectedCallback resumes once", async () => {
+    const el = createElement("c-rlm-set-up-quote-wizard", {
+      is: RlmSetUpQuoteWizard,
+    });
+    el.recordId = QUOTE_ID;
+    document.body.appendChild(el);
+    await flush();
+    expect(getAsyncRunStatus).toHaveBeenCalledTimes(1);
+    expect(getAsyncRunStatus.mock.calls[0][0].runId).toBe("RUN1");
+    el.recordId = QUOTE_ID;
+    await flush();
+    expect(getAsyncRunStatus).toHaveBeenCalledTimes(1);
+  });
+
+  test("a recordId that never arrives does not resume or read a saved key", async () => {
+    const getItem = jest.spyOn(Storage.prototype, "getItem");
+    mount();
+    await flush();
+    expect(getAsyncRunStatus).not.toHaveBeenCalled();
+    expect(
+      getItem.mock.calls.filter((c) => String(c[0]).startsWith("rlmSetupQuoteActiveRun:")),
+    ).toHaveLength(0);
+    getItem.mockRestore();
+  });
 });

@@ -100,7 +100,21 @@ const EXPORT_MAX_AUTO_POLLS = 200;
 export default class RlmSetUpQuoteWizard extends NavigationMixin(
   LightningElement,
 ) {
-  @api recordId;
+  _recordId;
+  _connected = false;
+  _resumeStarted = false;
+
+  // A screen action gets its recordId after connectedCallback, and the saved run is keyed by
+  // it, so the saved run is looked for when both are there, once.
+  @api
+  get recordId() {
+    return this._recordId;
+  }
+  set recordId(value) {
+    this._recordId = value;
+    this.resumeSavedRunOnce();
+  }
+
   @api objectApiName;
 
   @track step = STEP_CREATE_OR_MODIFY;
@@ -219,6 +233,13 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
     this.loadSetUpQuoteUiConfig();
     this.loadActiveFavorites();
     this.loadActiveProductSets();
+    this._connected = true;
+    this.resumeSavedRunOnce();
+  }
+
+  resumeSavedRunOnce() {
+    if (!this._connected || !this._recordId || this._resumeStarted) return;
+    this._resumeStarted = true;
     this.resumeSavedAsyncRun();
   }
 
