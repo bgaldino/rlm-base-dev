@@ -1233,6 +1233,19 @@ private class RLM_SetUpQuoteInvocableTest {
     }
 
     @IsTest
+    static void testTermEndDate_AFractionFromAMonthEndStartKeepsTheStartsDay() {
+        // 1.5 Months from 31 January: the whole month ends at the clamped 28 February, and the next
+        // month runs to 31 March (31 days, not 28), so half of it is 16 days and the line ends 15 March.
+        Date start = Date.newInstance(2027, 1, 31);
+        Assert.areEqual(Date.newInstance(2027, 3, 15), RLM_SetUpQuoteInvocable.termEndDate(start, 1.5, 'Months'), '1.5 Months from a month end');
+        // The same in a leap year: 29 February, then 31 March, so half is again 16 days.
+        Assert.areEqual(Date.newInstance(2028, 3, 15), RLM_SetUpQuoteInvocable.termEndDate(Date.newInstance(2028, 1, 31), 1.5, 'Months'), '1.5 Months from 31 January 2028');
+        // 3.25 Annual from 29 February 2028: three years end at the clamped 28 February 2031, and the
+        // next year runs to 29 February 2032 (366 days), so a quarter of it is 92 days.
+        Assert.areEqual(Date.newInstance(2031, 5, 30), RLM_SetUpQuoteInvocable.termEndDate(Date.newInstance(2028, 2, 29), 3.25, 'Annual'), '3.25 Annual from a leap day');
+    }
+
+    @IsTest
     static void testPricingTermCountIssue_NamesWhyACountCannotBeUsed() {
         Map<String, Object> blank = new Map<String, Object>{ 'productIdentifier' => 'X' };
         System.assertEquals(null, RLM_SetUpQuoteInvocable.pricingTermCountIssue(blank, 'OneTime', null), 'no count is always fine');

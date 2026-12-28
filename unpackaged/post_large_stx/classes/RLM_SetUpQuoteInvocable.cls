@@ -1723,7 +1723,8 @@ public with sharing class RLM_SetUpQuoteInvocable {
             Date anniversary = start.addMonths(whole * unitMonths);
             Integer extraDays = 0;
             if (fraction > 0) {
-                Integer nextTermDays = anniversary.daysBetween(anniversary.addMonths(unitMonths));
+                // The next term ends on the start's own day of the month, not the clamped anniversary's.
+                Integer nextTermDays = anniversary.daysBetween(start.addMonths((whole + 1) * unitMonths));
                 extraDays = (fraction * nextTermDays).setScale(0, System.RoundingMode.HALF_UP).intValue();
             }
             return anniversary.addDays(extraDays - 1);
