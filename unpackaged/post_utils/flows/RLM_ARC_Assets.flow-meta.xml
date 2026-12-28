@@ -12,7 +12,7 @@
         </connector>
         <faultConnector>
             <isGoTo>true</isGoTo>
-            <targetReference>errorMessageAssignment</targetReference>
+            <targetReference>Keep_Refusal_Reason</targetReference>
         </faultConnector>
         <flowTransactionModel>CurrentTransaction</flowTransactionModel>
         <inputParameters>
@@ -67,7 +67,7 @@
         </connector>
         <faultConnector>
             <isGoTo>true</isGoTo>
-            <targetReference>errorMessageAssignment</targetReference>
+            <targetReference>Keep_Refusal_Reason</targetReference>
         </faultConnector>
         <flowTransactionModel>CurrentTransaction</flowTransactionModel>
         <inputParameters>
@@ -116,7 +116,7 @@
         </connector>
         <faultConnector>
             <isGoTo>true</isGoTo>
-            <targetReference>errorMessageAssignment</targetReference>
+            <targetReference>Keep_Refusal_Reason</targetReference>
         </faultConnector>
         <flowTransactionModel>CurrentTransaction</flowTransactionModel>
         <inputParameters>
@@ -159,7 +159,7 @@
         </connector>
         <faultConnector>
             <isGoTo>true</isGoTo>
-            <targetReference>errorMessageAssignment</targetReference>
+            <targetReference>Keep_Refusal_Reason</targetReference>
         </faultConnector>
         <flowTransactionModel>CurrentTransaction</flowTransactionModel>
         <inputParameters>
@@ -313,7 +313,7 @@
         </connector>
         <faultConnector>
             <isGoTo>true</isGoTo>
-            <targetReference>errorMessageAssignment</targetReference>
+            <targetReference>Keep_Refusal_Reason</targetReference>
         </faultConnector>
         <flowTransactionModel>CurrentTransaction</flowTransactionModel>
         <inputParameters>
@@ -368,7 +368,7 @@
         </connector>
         <faultConnector>
             <isGoTo>true</isGoTo>
-            <targetReference>errorMessageAssignment</targetReference>
+            <targetReference>Keep_Refusal_Reason</targetReference>
         </faultConnector>
         <flowTransactionModel>CurrentTransaction</flowTransactionModel>
         <inputParameters>
@@ -1004,6 +1004,23 @@
                 <elementReference>$Flow.FaultMessage</elementReference>
             </value>
         </assignmentItems>
+    </assignments>
+    <assignments>
+        <description>Keeps the platform's reason for a refused amendment, renewal or cancellation. The list gets it when the flow ends and marks the asset's row. Kept apart from errorMessageAssignment, which a successful amendment also passes.</description>
+        <name>Keep_Refusal_Reason</name>
+        <label>Keep Refusal Reason</label>
+        <locationX>0</locationX>
+        <locationY>0</locationY>
+        <assignmentItems>
+            <assignToReference>errorMessage</assignToReference>
+            <operator>Assign</operator>
+            <value>
+                <elementReference>$Flow.FaultMessage</elementReference>
+            </value>
+        </assignmentItems>
+        <connector>
+            <targetReference>Get_Refused_Asset</targetReference>
+        </connector>
     </assignments>
     <assignments>
         <name>Set_actionTypeNoun_and_actionType_from_selections</name>
@@ -2120,6 +2137,30 @@
     </decisions>
     <environments>Default</environments>
     <formulas>
+        <description>Whether the platform's message starts with the refused assets: their 18-character record IDs, separated by commas, then a space, a colon and a space.</description>
+        <name>ReasonStartsWithIds</name>
+        <dataType>Boolean</dataType>
+        <expression>AND(LEFT({!errorMessage}, 3) = &quot;02i&quot;, FIND(&quot; &quot;, {!errorMessage}) &gt; 18, FIND(&quot; : &quot;, {!errorMessage}) = FIND(&quot; &quot;, {!errorMessage}))</expression>
+    </formulas>
+    <formulas>
+        <description>Whether the message names more than one refused asset.</description>
+        <name>SeveralAssetsRefused</name>
+        <dataType>Boolean</dataType>
+        <expression>AND({!ReasonStartsWithIds}, FIND(&quot; &quot;, {!errorMessage}) &gt; 19)</expression>
+    </formulas>
+    <formulas>
+        <description>The refused asset when the message names exactly one, otherwise empty.</description>
+        <name>RefusedAssetId</name>
+        <dataType>String</dataType>
+        <expression>IF(AND({!ReasonStartsWithIds}, FIND(&quot; &quot;, {!errorMessage}) = 19), LEFT({!errorMessage}, 18), &quot;&quot;)</expression>
+    </formulas>
+    <formulas>
+        <description>The message without the record IDs in front, for the Action Refused screen only. The list gets errorMessage as it is, because it finds the rows to mark by those IDs.</description>
+        <name>RefusalReason</name>
+        <dataType>String</dataType>
+        <expression>IF({!ReasonStartsWithIds}, MID({!errorMessage}, FIND(&quot; &quot;, {!errorMessage}) + 3, LEN({!errorMessage})), {!errorMessage})</expression>
+    </formulas>
+    <formulas>
         <description>Midnight GMT on the day before the selected renewal start. Asset lifecycle end dates are stored as 23:59:59 GMT on the end day.</description>
         <name>RenewalDayBeforeStartGmt</name>
         <dataType>DateTime</dataType>
@@ -2180,6 +2221,34 @@
         </value>
     </processMetadataValues>
     <processType>Flow</processType>
+    <recordLookups>
+        <description>The name of the refused asset, for the Action Refused screen. It can be a component of the selected bundle. The screen opens without a name when there is none.</description>
+        <name>Get_Refused_Asset</name>
+        <label>Get Refused Asset</label>
+        <locationX>0</locationX>
+        <locationY>0</locationY>
+        <assignNullValuesIfNoRecordsFound>false</assignNullValuesIfNoRecordsFound>
+        <connector>
+            <targetReference>Action_Refused</targetReference>
+        </connector>
+        <faultConnector>
+            <isGoTo>true</isGoTo>
+            <targetReference>Action_Refused</targetReference>
+        </faultConnector>
+        <filterLogic>and</filterLogic>
+        <filters>
+            <field>Id</field>
+            <operator>EqualTo</operator>
+            <value>
+                <elementReference>RefusedAssetId</elementReference>
+            </value>
+        </filters>
+        <getFirstRecordOnly>true</getFirstRecordOnly>
+        <object>Asset</object>
+        <queriedFields>Id</queriedFields>
+        <queriedFields>Name</queriedFields>
+        <storeOutputAutomatically>true</storeOutputAutomatically>
+    </recordLookups>
     <recordLookups>
         <description>Gets one selected asset whose lifecycle doesn't end on the day before the renewal start. None found means the renewal continues every selected asset without a gap.</description>
         <name>Get_Noncontiguous_Renewal_Asset</name>
@@ -2249,6 +2318,58 @@
         <sortOrder>Asc</sortOrder>
         <storeOutputAutomatically>true</storeOutputAutomatically>
     </recordLookups>
+    <screens>
+        <description>Shows why the platform refused an amendment, renewal or cancellation. No Previous: after a second try that works, the list would still get the first reason.</description>
+        <name>Action_Refused</name>
+        <label>Action Refused</label>
+        <locationX>0</locationX>
+        <locationY>0</locationY>
+        <allowBack>false</allowBack>
+        <allowFinish>true</allowFinish>
+        <allowPause>false</allowPause>
+        <fields>
+            <name>Action_Refused_Heading</name>
+            <fieldText>&lt;p&gt;&lt;strong&gt;No quote was created.&lt;/strong&gt;&lt;/p&gt;</fieldText>
+            <fieldType>DisplayText</fieldType>
+        </fields>
+        <fields>
+            <name>Action_Refused_Asset</name>
+            <fieldText>&lt;p&gt;Asset: {!Get_Refused_Asset.Name}&lt;/p&gt;</fieldText>
+            <fieldType>DisplayText</fieldType>
+            <visibilityRule>
+                <conditionLogic>and</conditionLogic>
+                <conditions>
+                    <leftValueReference>Get_Refused_Asset.Name</leftValueReference>
+                    <operator>IsNull</operator>
+                    <rightValue>
+                        <booleanValue>false</booleanValue>
+                    </rightValue>
+                </conditions>
+            </visibilityRule>
+        </fields>
+        <fields>
+            <name>Action_Refused_Several</name>
+            <fieldText>&lt;p&gt;More than one asset was refused. After Finish, the list marks them.&lt;/p&gt;</fieldText>
+            <fieldType>DisplayText</fieldType>
+            <visibilityRule>
+                <conditionLogic>and</conditionLogic>
+                <conditions>
+                    <leftValueReference>SeveralAssetsRefused</leftValueReference>
+                    <operator>EqualTo</operator>
+                    <rightValue>
+                        <booleanValue>true</booleanValue>
+                    </rightValue>
+                </conditions>
+            </visibilityRule>
+        </fields>
+        <fields>
+            <name>Action_Refused_Text</name>
+            <fieldText>&lt;p&gt;&lt;span style=&quot;color: rgb(194, 57, 52);&quot;&gt;{!RefusalReason}&lt;/span&gt;&lt;/p&gt;&lt;p&gt;Select Finish to go back to the list. If the date or the selected assets are the reason, change them and start again.&lt;/p&gt;</fieldText>
+            <fieldType>DisplayText</fieldType>
+        </fields>
+        <showFooter>true</showFooter>
+        <showHeader>false</showHeader>
+    </screens>
     <screens>
         <description>Displays the list of product catalogs for user selection.</description>
         <name>catalogListScreen</name>

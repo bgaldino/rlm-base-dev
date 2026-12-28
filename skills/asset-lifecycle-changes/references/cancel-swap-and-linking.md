@@ -192,6 +192,9 @@ Each way makes a new asset. After expiry nothing links it to the old one, and a 
 
 ## Finding assets that are already renewed
 
+The managed assets list on the Account page doesn't say that an asset already has a renewal, whether ordered or still on a draft quote
+([what a person sees, and two queries for one asset](../../troubleshooting/references/feature-and-transaction-errors.md#the-managed-assets-list-renews-an-asset-a-second-time-without-a-remark)).
+
 The stacking limits are under [Linking a renewal or amendment](#linking-a-renewal-or-amendment): a second renewal can be accepted, even for a
 period already renewed, so build the list yourself. Query `AssetAction` rows with `CategoryEnum` `Renewals`, leave out any that another action
 names in `RolledBackAssetActionId`, and leave out renewals that have already started (`AssetActionSource.StartDate` not after today), or an asset renewed last
