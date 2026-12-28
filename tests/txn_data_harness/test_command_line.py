@@ -183,6 +183,7 @@ def test_no_sf_and_no_sign_in_end_with_2(start, command) -> None:
 
 @pytest.mark.parametrize("content", [None, "{not json", "[1]", "{}", '{"kind": "sales_txn_quote", "nope": 1}',
                                      '{"kind": "sales_transaction"}',
+                                     '{"kind": ["a"], "run_id": "q"}',
                                      '{"kind": "sales_txn_quote", "run_id": "q", "lines": 5}',
                                      '{"kind": "sales_txn_quote", "run_id": "q", "lines": [5]}',
                                      '{"kind": "sales_txn_quote", "run_id": "q", "settlement": "zz"}'])
@@ -227,15 +228,52 @@ def test_a_config_that_cannot_be_used_ends_with_4(monkeypatch, tmp_path, capsys,
     assert "ERROR: bad config:" in capsys.readouterr().err
 
 
-def test_a_refused_read_while_accounts_are_resolved_ends_with_3(monkeypatch, capsys) -> None:
-    def refuse(*_):
+def test_step_refuses_a_config_that_cannot_be_used_in_one_line(monkeypatch, tmp_path, capsys) -> None:
+    file = write_manifest(Manifest(run_id="DEMO-4", account_name="Acme", reached_stage="invoice_posted"),
+                          manifest_dir=tmp_path)
+    account = type("A", (), {"name": "Acme", "is_billing_ready": True})
+    monkeypatch.setattr(cli.SfRestClient, "from_alias", lambda *a, **k: object())
+    monkeypatch.setattr(cli, "_resolve_step_account", lambda *a: account)
+    monkeypatch.setattr(cli, "discover", lambda *a, **k: object())
+    config = tmp_path / "config.yaml"
+    config.write_text("scenarios: [{kind: [x]}]")
+    for bad in (tmp_path, config):
+        assert cli.main(["step", "--target-org", "x", "--manifest", str(file),
+                         "--to-stage", "credit_applied", "--config", str(bad)]) == 1
+        assert "ERROR: the config cannot be used" in capsys.readouterr().err
+
+
+def test_unapply_refuses_a_settlement_it_cannot_read(start, tmp_path) -> None:
+    file = tmp_path / "run.json"
+    file.write_text('{"kind": "sales_txn_quote", "run_id": "q", "reached_stage": "credit_applied",'
+                    ' "settlement": {"x": 1}}')
+    done = start("unapply", "--target-org", "x", "--manifest", str(file))
+    assert done.returncode == 2 and done.calls == [] and "unknown settlement field" in done.stderr
+
+
+def test_prune_deletes_only_with_confirm(monkeypatch, capsys) -> None:
+    asked = []
+    monkeypatch.setattr(cli, "prune_old_runs", lambda age, dry_run: asked.append(dry_run) or [])
+    assert cli.main(["prune", "--older-than", "7d"]) == 0
+    assert cli.main(["prune", "--older-than", "7d", "--confirm"]) == 0
+    assert asked == [True, False]
+
+
+def test_a_preview_shows_an_option_that_is_zero(start) -> None:
+    done = start("invoice-run", "--target-org", "x", "--account", "Acme", "--timeout", "0", "--dry-run")
+    assert "  --timeout 0" in done.stdout.splitlines()
+
+
+@pytest.mark.parametrize("step", ["discover", "resolve"])
+def test_a_refused_read_before_a_run_ends_with_3(monkeypatch, capsys, step) -> None:
+    def refuse(*_, **__):
         raise cli.SfApiError(500, "down", "GET", "/query")
 
     monkeypatch.setattr(cli.generate.SfRestClient, "from_alias", lambda *a, **k: object())
-    monkeypatch.setattr(cli.generate, "discover", lambda *a, **k: object())
+    monkeypatch.setattr(cli.generate, "discover", refuse if step == "discover" else lambda *a, **k: object())
     monkeypatch.setattr(cli.SCENARIO_HANDLERS["sales_txn_quote"], "resolve", refuse)
     assert cli.main(["plan", "--target-org", "x"]) == 3
-    assert "could not resolve" in capsys.readouterr().err
+    assert ("discovery failed" if step == "discover" else "could not resolve") in capsys.readouterr().err
 
 
 def test_help_needs_no_package_and_a_run_names_the_one_that_is_missing(start) -> None:

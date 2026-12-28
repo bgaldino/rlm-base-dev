@@ -9,10 +9,11 @@ call nothing. prune deletes run files, and only with --confirm.
 
 Exit codes:
   0  done
-  1  a scenario, a step or a check failed, or step or rate refused the work
+  1  a scenario, a step, a check or a request to the org failed, or step or rate refused the work
   2  bad options, no sf CLI, no sign-in to the org, a missing Python package, a run file that cannot be read,
      or unapply or a command for one account, invoice, payment or credit memo refused the work
-  3  run, plan, quote-to-cash: the org lacks an account, a product or a setting that the run needs
+  3  run, plan, quote-to-cash: the org lacks an account, a product or a setting that the run needs, or did not
+     answer the reads for them (an expired session)
   4  run, plan, quote-to-cash: a config that cannot be used, or no folder for the run files
 """
 
@@ -756,10 +757,10 @@ def _cmd_unapply(args: argparse.Namespace) -> int:
     """
     try:
         manifest = load_manifest(args.manifest)
+        unfinished = _unfinished_settlement(manifest)
     except Exception as exc:  # noqa: BLE001 - an unreadable manifest is an input error
         print(f"ERROR: unapply: {_error_message(exc)}", file=sys.stderr)
         return 2
-    unfinished = _unfinished_settlement(manifest)
     if unfinished:
         print(f"ERROR: unapply: manifest {manifest.run_id} {unfinished}; only a finished "
               "settlement is reversed", file=sys.stderr)
@@ -1556,7 +1557,7 @@ def _preview(args: argparse.Namespace) -> int:
     print("Options:")
     for name, value in vars(args).items():
         if name in {"command", "func", "dry_run", "target_org", "verbose",
-                    "_target_org_given"} or not value:
+                    "_target_org_given"} or value is None or value is False:
             continue
         print(f"  --{name.replace('_', '-')}" + ("" if value is True else f" {value}"))
     print("The same command without --dry-run does it.")

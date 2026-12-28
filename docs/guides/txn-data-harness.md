@@ -137,8 +137,8 @@ python -m scripts.txn_data_harness.cli plan --target-org <sf-alias> --config scr
 
 The bundled example mixes a billable-account `invoice_posted` spec with a
 pipeline-only account. The latter auto-caps at `order_draft` when it lacks a
-`BillingAccount`, but still leaves behind quotes and orders. Drop `--dry-run` to
-execute.
+`BillingAccount`, but still leaves behind quotes and orders. To execute, use
+`cli run` with the same options.
 
 ### Usage products
 

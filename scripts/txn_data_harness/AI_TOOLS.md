@@ -10,7 +10,7 @@ unless you are changing the harness itself.
    account, product, stage caps, and target org look correct.
 2. `--target-org` is an **sf CLI alias or username**, not a CCI-only alias. Name one org per
    command. The command prints it as `Org: <alias>` on stderr.
-   `--dry-run` on a command that writes (all but `plan`, `run` and `verify`) prints the org and
+   `--dry-run` on a command other than `run` that writes to the org prints the org and
    what the command was asked to do. It calls nothing, so it does not check that the org, the
    account or an id exists. Without `--dry-run` those commands write at once.
 3. Treat every run as additive. Re-running creates new records with a new run id.

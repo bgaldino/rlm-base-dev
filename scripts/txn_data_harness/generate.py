@@ -286,7 +286,7 @@ def main(
     # ----- resolve the run plan (specs -> concrete account/product) -----
     try:
         specs = load_scenarios(args)
-    except Exception as exc:  # noqa: BLE001 - whatever a config file makes it raise, it cannot be used
+    except ConfigError as exc:
         print(f"ERROR: bad config:\n  {exc}", file=sys.stderr)
         return 4
     try:

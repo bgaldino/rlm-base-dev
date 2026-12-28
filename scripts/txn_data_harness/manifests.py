@@ -214,6 +214,8 @@ def load_manifest(run_id_or_path: str, manifest_dir: Path = MANIFEST_DIR) -> Man
             f"manifest {path} is missing required 'kind' discriminator; "
             f"regenerate it with the current harness"
         )
+    if not isinstance(data["kind"], str):
+        raise ManifestReadError(f"manifest {path} is not a run file: 'kind' has the wrong shape")
     if data["kind"] == "sales_transaction":
         raise ManifestReadError(
             "Manifest uses legacy kind 'sales_transaction'. Delete and re-generate."
