@@ -12,6 +12,7 @@ metadata:
   writes_org: "true"
   min_door: "knowledge"
   full_doors: "build"
+  destructive: "true"
 ---
 
 # Constraint Models (CML)
@@ -21,7 +22,7 @@ metadata:
 <!-- END GENERATED: needs -->
 
 Revenue Cloud Constraint Modeling Language models: the rules that decide what a
-configurator lets a user select inside a bundle. Tooling: `scripts/constraint_models/`.
+configurator lets a user select inside a bundle. Tooling: `cml_tool.py` ([tooling.md](references/tooling.md)).
 
 **Related:** `datasets/constraints/README.md` (the `export_cml` / `import_cml` /
 `validate_cml` utility reference) · `skills/expression-sets/SKILL.md` (constraint
@@ -62,6 +63,8 @@ models are Expression Sets with `UsageType=Constraint`).
 ## DO NOT
 
 - **DO NOT** edit a standalone `.cml` file and expect an org to change. Edit the dataset blob.
+- **DO NOT** run `cml_tool.py push --confirm` without the user's yes: it replaces the org's stored model and
+  saves the old text only if the version is active.
 - **DO NOT** treat `.ffxblob` as binary. It is ASCII CML source (`file` says
   "c program text").
 - **DO NOT** report a model change as verified because `import_cml` succeeded, **or**
@@ -160,7 +163,7 @@ Rules that target quote groups, ramp groups and ramp segments: [ramp-groups.md](
 | [`size-and-limits.md`](references/size-and-limits.md) | A save fails with "size limit for this constraint model", or before importing a large catalog into CML: the org-value limit, the save-path-only check, other limits, how to stay under. |
 | [`configurator-behavior.md`](references/configurator-behavior.md) | A rule is correct but the configurator or Place behaves differently: clear-on-hide, productField rules, PST defaults and validation, error logs, triggers. |
 | [`computed-attribute-and-setup.md`](references/computed-attribute-and-setup.md) | A CML-computed value must reach a quote line field, a rule should cover a whole classification, or a new test product must reach Configure. |
-| [`tooling.md`](references/tooling.md) | You want to check model size, push a model, or scaffold a test classification, products and model from a spec (`scripts/constraint_models/cml_tool.py`). |
+| [`tooling.md`](references/tooling.md) | You want to check model size, push a model, or scaffold a test classification, products and model from a spec. |
 | [`ramp-groups.md`](references/ramp-groups.md) | A group-ramp quote must obey a constraint model. |
 | [`quantities-from-attributes.md`](references/quantities-from-attributes.md) | A model must set component quantities from answers on the bundle (per unit, per N rounded up, zero unless chosen, chained derivations), with `@(split = false)`, `maxRelationSize`, rounding, `parent()`, exclusions, cross-line `Quote` checks, amendments, `Info` messages and headless testing. Read it before writing `ceil()`, `/` or `^` in CML. |
 | [`measured-cml-behavior.md`](references/measured-cml-behavior.md) | A rule, quantity, declaration or Place/gate behavior surprises you on 264: decimal quantities, hide/exclude effects, `productField` FLS, one-active-model, `maxRelationSize` clamping, relations to owned assets, numbering children, date and message traps. |

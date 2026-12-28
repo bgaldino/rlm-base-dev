@@ -10,13 +10,14 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(REPO), str(REPO / "scripts"), str(REPO / "tests"),
-                str(REPO / "skills" / "decision-tables" / "scripts"), str(REPO / "skills" / "expression-sets" / "scripts")]
+                str(REPO / "skills" / "constraint-models" / "scripts"), str(REPO / "skills" / "decision-tables" / "scripts"),
+                str(REPO / "skills" / "expression-sets" / "scripts")]
 
 import sf_rest as m  # noqa: E402
 from _harness import Harness  # noqa: E402
 import audit_data_plans as audit  # noqa: E402
 import sfdmu_product_view as view  # noqa: E402
-from scripts.constraint_models import cml_tool as cml  # noqa: E402
+import cml_tool as cml  # noqa: E402
 from decision_tables import _client as dt  # noqa: E402
 from expression_sets import _client as es  # noqa: E402
 

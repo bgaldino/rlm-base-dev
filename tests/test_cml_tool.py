@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Offline test for scripts/constraint_models/cml_tool.py (no org, no sf CLI).
+"""Offline test for skills/constraint-models/scripts/cml_tool.py (no org, no sf CLI).
 
 Run:  python tests/test_cml_tool.py
 """
@@ -8,8 +8,9 @@ import functools
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from scripts.constraint_models import cml_tool  # noqa: E402
+SKILL = Path(__file__).resolve().parents[1] / "skills" / "constraint-models"
+sys.path.insert(0, str(SKILL / "scripts"))
+import cml_tool  # noqa: E402
 
 
 class FakeTransport:
@@ -451,7 +452,7 @@ def test_bad_spec_writes_and_reads_nothing():
 
 def test_validate_spec_accepts_realistic_specs():
     import json
-    cml_tool.validate_spec(json.loads((Path(cml_tool.__file__).parent / "example-spec.json").read_text()))
+    cml_tool.validate_spec(json.loads((SKILL / "assets" / "example-spec.json").read_text()))
     cml_tool.validate_spec({"prefix": "P 1", "attrs": [{"dev": "Size", "values": ["S"]}],
                             "products": [{"name": "Kit", "tag": "Kit"}]})
     cml_tool.validate_spec({"prefix": "p", "attrs": [{"dev": "Color2", "values": ["S"]}],

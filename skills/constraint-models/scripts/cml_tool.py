@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
 """CML helper CLI: report model size, push a model, scaffold a test model.
 
-Every request goes through the ``sf`` CLI with ``scripts/sf_rest.py`` (no access token is
-handled). ``--target-org`` is the SF CLI alias or username, never the CCI alias.
+Every request goes through the ``sf`` CLI (no access token is handled).
+``--target-org`` is the SF CLI alias or username, never the CCI alias.
 Shipped models (``datasets/constraints/``) go through the CCI tasks
 (``import_cml`` and ``prepare_constraints``); this tool is for everything else:
 measuring a model, cycling a one-off model, and building a disposable catalog
-plus constraint model for an experiment. Skill: ``skills/constraint-models``.
+plus constraint model for an experiment. ``<skill_dir>`` is the folder of the
+``constraint-models`` skill.
 
 Org access: deletes.
 ``size`` only reads. ``push`` replaces the stored text of a model. It first saves the old text to ``<file>.previous``,
@@ -23,16 +24,16 @@ or a model is over ``--limit``; 2 wrong options, a file that cannot be read or w
 or sign-in to the org. After a write was sent a failure is always 1.
 
     # byte length of every constraint model version (add --limit <bytes> for a share)
-    python scripts/constraint_models/cml_tool.py size --target-org <sf_alias>
+    python3 "<skill_dir>/scripts/cml_tool.py" size --target-org <sf_alias>
 
     # deactivate -> upload -> activate (preview unless --confirm)
-    python scripts/constraint_models/cml_tool.py push --target-org <sf_alias> \
+    python3 "<skill_dir>/scripts/cml_tool.py" push --target-org <sf_alias> \
         --api-name <ExpressionSetApiName> --file model.cml --confirm
 
     # create classification, attributes, products, price book entries, the
     # constraint ExpressionSet and its Type and Port associations from a JSON spec
-    python scripts/constraint_models/cml_tool.py scaffold --target-org <sf_alias> \
-        --spec scripts/constraint_models/example-spec.json --out ids.json --confirm
+    python3 "<skill_dir>/scripts/cml_tool.py" scaffold --target-org <sf_alias> \
+        --spec "<skill_dir>/assets/example-spec.json" --out ids.json --confirm
 """
 
 import argparse
@@ -43,17 +44,23 @@ import sys
 import unicodedata
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from sf_rest import (  # noqa: E402
-    _AUTH_CODES,
-    READS,
-    SfRestError,
-    Transport,
-    eprint,
-    error_codes,
-    run_sf,
-)
-from soql_literal import soql_text  # noqa: E402
+HERE = Path(__file__).resolve().parent
+sys.path[:0] = [str(HERE), str(HERE / "_shared")]
+_no_bytecode = sys.dont_write_bytecode
+sys.dont_write_bytecode = True  # a run leaves no __pycache__ in the skill's folder
+try:
+    from sf_rest import (  # noqa: E402
+        _AUTH_CODES,
+        READS,
+        SfRestError,
+        Transport,
+        eprint,
+        error_codes,
+        run_sf,
+    )
+    from soql_literal import soql_text  # noqa: E402
+finally:
+    sys.dont_write_bytecode = _no_bytecode
 
 DEFAULT_CONTEXT = "RLM_SalesTransactionContext"
 

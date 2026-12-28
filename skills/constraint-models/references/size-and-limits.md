@@ -31,7 +31,7 @@ Constraint Builder or through the resource. A model that imports cleanly can the
 become impossible to save. Check the size at authoring time:
 
 ```bash
-python scripts/constraint_models/cml_tool.py size --target-org <sf_alias_or_username> --limit <bytes>
+python3 "<skill_dir>/scripts/cml_tool.py" size --target-org <sf_alias_or_username> --limit <bytes>
 ```
 
 It prints each constraint model version's byte length (from the stored blob, not the

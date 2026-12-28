@@ -1,8 +1,9 @@
 # Writing and checking models from a script
 
-`scripts/constraint_models/cml_tool.py` is a small CLI over the same REST routes the
-constraint tasks use. It takes `--target-org <sf_alias_or_username>`, sends every request
-through the sf CLI with `scripts/sf_rest.py`, and holds no org ids.
+This skill's `cml_tool.py` is a small CLI over the same REST routes the
+constraint tasks use. It takes one `--target-org <sf_alias_or_username>`, sends every request
+through the sf CLI, and holds no org ids. In the commands, `<skill_dir>` is the folder that holds
+this skill's `SKILL.md`.
 
 | Command | Does | Writes? |
 |---|---|---|
@@ -14,15 +15,19 @@ Mutating commands print a preview unless `--confirm` is given. `scaffold` prints
 created, including `groups`, `components` and `ports` for spec `components`; without `--out`, a failure part-way prints none.
 The folder of the `--out` file has to exist: the tool checks that before it creates anything.
 
+Exit codes: 0 done or previewed; 1 a call failed, a check did not hold, the spec has errors, the org has no such model,
+or a model is over `--limit`; 2 wrong options, a file that cannot be read, no `sf` CLI, or no connection or sign-in to
+the org. After a write was sent a failure is always 1. Each command prints its org to stderr.
+
 ```bash
-python scripts/constraint_models/cml_tool.py size --target-org <sf_alias_or_username>
-python scripts/constraint_models/cml_tool.py scaffold --spec scripts/constraint_models/example-spec.json --target-org <sf_alias_or_username>
-python scripts/constraint_models/cml_tool.py scaffold --spec scripts/constraint_models/example-spec.json --target-org <sf_alias_or_username> --confirm
+python3 "<skill_dir>/scripts/cml_tool.py" size --target-org <sf_alias_or_username>
+python3 "<skill_dir>/scripts/cml_tool.py" scaffold --spec "<skill_dir>/assets/example-spec.json" --target-org <sf_alias_or_username>
+python3 "<skill_dir>/scripts/cml_tool.py" scaffold --spec "<skill_dir>/assets/example-spec.json" --target-org <sf_alias_or_username> --confirm
 ```
 
 ## The spec
 
-`example-spec.json` shows the shape: a `prefix` (names, codes and the model ApiName
+[`example-spec.json`](../assets/example-spec.json) shows the shape: a `prefix` (names, codes and the model ApiName
 `CM_<prefix>` derive from it, so reruns in one org need a new prefix), `attrs` (each with
 a developer name and picklist `values`) and `products` (a name and a tag, plus optional `components`: `{"child": "<other product name>", "relation": "<relation in the CML>"}`, each of which creates a `ProductComponentGroup` (one per parent), a `ProductRelatedComponent` and its `Port` row). Only a single component under one parent was verified live; multiple relations under one parent and nested bundles are unmeasured, and the tool allows one child per relation (more than one is unmeasured). The tool refuses a spec it cannot build before it creates or reads anything (a preview checks too). Rules: unknown keys are refused at every level (spec, attr, product, override, component); `prefix`, product names, attr `label` and attr `values` are non-empty with no leading or trailing whitespace and no control, format (such as a zero-width space or soft hyphen) or line or paragraph separator characters, because they become record names and values and those characters can make one look blank (other look-alikes, such as a no-break space or unnormalized accents, are not caught; the format-character rule also refuses text that needs a zero-width joiner or non-joiner or a direction mark); a product `tag` and a component `relation` are ASCII CML identifiers (letters, digits and `_`, no leading digit, not the reserved word `total` in any case, a precaution: only lowercase was measured), stricter than the Help text's unicode letters; product tags may repeat on purpose (shipped data shares a Type tag across products); the names of products that are a parent or child of a component cannot contain `.`; product names, attr `dev` values, each attr's `values` and the relations under one parent are unique ignoring case (full Unicode case folding, so `Straße` and `STRASSE` collide, a precaution: how Salesforce compares them was not measured); `price` is a number from 0 up to (not including) 1e15, `context` (a lookup key) a non-empty string under the same rule as names, and an attr or override `default` is one of that attr's `values`. The tool checks the length (limits unmeasured) of no name, code or value it writes, whether derived from the prefix or passed through from the spec (picklist values and attr labels), so keep the prefix, names and values short. Product
 `Code`, the attribute `Name`, `DeveloperName` and `Code`, and picklist value codes are
