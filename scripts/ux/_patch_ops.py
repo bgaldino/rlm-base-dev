@@ -166,9 +166,10 @@ def _reverse_remove_action(root, patch, template_root, logger) -> str:
     if template_root is None:
         return FAILED
     t_list, vlist = _remove_action_lists(template_root, root, action)
-    if t_list is None:
-        return ABSENT if action in _all_values(root, "actionNames") else FAILED
+    if t_list is None and action in _all_values(root, "actionNames"):
+        return ABSENT
     if vlist is None:
+        logger.error(f"the org's page has no list, or more than one, that can be the one the entry takes {action} off")
         return FAILED
     org_items = {item_value(item): item for item in value_items(vlist)}
     if action in org_items:
@@ -207,7 +208,7 @@ def _check_settings(entry: Any, *keys: str) -> None:
         return
     entry = entry if isinstance(entry, dict) else {"an entry": entry}
     rules = entry.get("visibility", [])
-    if (not entry.get("name") or not isinstance(entry["name"], str) or set(entry) - {"name", "visibility", *keys}
+    if (not isinstance(entry.get("name"), str) or not entry["name"].strip() or set(entry) - {"name", "visibility", *keys}
             or entry.get("uiBehavior", "none") not in ("none", "required", "readonly")
             or not isinstance(rules, list)
             or any(not isinstance(c, dict) or not c.get("field") or "value" not in c or set(c) - {"field", "operator", "value"}
@@ -632,8 +633,8 @@ def _apply_add_facet_field(root: ET.Element, patch: Patch, logger) -> None:
         )
     for field in fields:
         _check_settings(field, "uiBehavior")
-        if _facet_field_name(field).startswith("Record."):
-            raise UxError(f"add_facet_field names a field without 'Record.' before it: {field}")
+        if not re.fullmatch(r"(?!Record\.)\w+(\.\w+)*", _facet_field_name(field)):
+            raise UxError(f"add_facet_field needs the API name of a field, without 'Record.' before it: {field}")
     existing = _facet_field_instances(root)
     new = []
     for field in fields:
@@ -1073,17 +1074,28 @@ def patch_values(patch: Patch) -> Set[str]:
     return {value for el in _patch_fragment(patch) for value, *_ in listed(el)}
 
 
-def patch_names(patch: Patch) -> Set[str]:
-    """The items, regions, buttons and columns that a patch adds to a page, by name."""
-    return {name for name, _ in patch_items(patch)} | patch_values(patch) | _patch_regions(patch)
+def names_on(root: ET.Element) -> Set[str]:
+    """The items, regions, buttons and columns of a page, by name."""
+    return {name for name, _ in page_items(root)} | {value for value, *_ in listed(root)} | regions_of(root).held
+
+
+def not_there(patch: Patch, root: ET.Element) -> bool:
+    """The page has no item or region of the patch, by name; for a patch that adds none, this cannot tell. A
+    patch that removes a button has nothing on the page."""
+    names = {name for name, _ in patch_items(patch)} | _patch_regions(patch)
+    return patch.get("type") == "remove_action" or bool(names) and names.isdisjoint(names_on(root))
 
 
 def patch_content(patch: Optional[Patch]) -> Set[str]:
-    """``patch_names``, and in words what a patch adds that has no name, such as a rule."""
+    """What a patch adds, by name, or in words where it has none, such as a rule."""
     if patch is None:
         return set()
-    unnamed = {f"its {local_tag(el)}" for el in _patch_fragment(patch) if local_tag(el) not in _NAMED}
-    return patch_names(patch) | unnamed
+    if patch.get("type") == "add_component_property":  # the values are the org's to change
+        return {f"the property {patch['property']}"}
+    fragment = _patch_fragment(patch)
+    return {name for name, _ in patch_items(patch)} | patch_values(patch) | _patch_regions(patch) | {
+        item_value(el) or "" for el in fragment if local_tag(el) == "valueListItems"} | {
+        f"its {local_tag(el)}" for el in fragment if local_tag(el) not in _NAMED}
 
 
 def own_values(patch: Patch) -> Set[str]:
@@ -1235,6 +1247,7 @@ def _reverse_insert_after_xml(root, patch, template_root, logger) -> str:
         org_counts, t_counts = _item_kinds(root), _item_kinds(template_root)
         kinds = {k for k in map(_item_kind, unmatched_items) if k}
         if any(org_counts[k] > t_counts[k] for k in kinds) or _new_of_kinds(root, template_root, kinds):
+            logger.error("the org has a new item of the same kind as one that the entry adds: it can be that one, renamed")
             return FAILED
     for region in unmatched_regions:
         if not findall_elem(region, "itemInstances") and _region_count(root, region) > _region_count(template_root, region):
@@ -1479,6 +1492,13 @@ def apply_patch(root: ET.Element, patch: Patch, logger) -> None:
     for key in ("actions", "fields"):
         if not isinstance(patch.get(key, []), list):
             raise UxError(f"'{key}' is a list, with a dash before each entry: {patch}")
+    for key in ("action", "field", "values") + (("fields",) if patch["type"] != "add_facet_field" else ()):
+        value = patch.get(key)
+        if not all(isinstance(v, (str, type(None))) for v in (value if isinstance(value, list) else [value])):
+            raise UxError(f"'{key}' needs its value in quotes: {patch}")
+        if key in ("action", "field", "fields") and any(
+                isinstance(v, str) and not v.strip() for v in (value if isinstance(value, list) else [value])):
+            raise UxError(f"'{key}' has an empty name: {patch}")
     op.apply(root, patch, logger)
 
 

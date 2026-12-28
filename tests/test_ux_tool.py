@@ -3370,9 +3370,9 @@ def _xml_items(xml):
     return list(ET.fromstring(f'<x xmlns="{NS}" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">{xml}</x>'))
 
 
-def _new_component(identifier, component="flexipage:richText", properties=""):
+def _new_component(identifier, component="flexipage:richText", properties="", rule=""):
     return _xml_items(f"<itemInstances><componentInstance>{properties}<componentName>{component}</componentName>"
-                      f"<identifier>{identifier}</identifier></componentInstance></itemInstances>")[0]
+                      f"<identifier>{identifier}</identifier>{rule}</componentInstance></itemInstances>")[0]
 
 
 def _find_item(page, key):
@@ -3786,8 +3786,8 @@ def test_an_entry_whose_neighbor_is_gone_is_not_deleted_by_the_next_write_back(t
         assert one.write_back(lambda page: None)
     assert _snapshot(one.root) == before
     assert "RLM_Renewal_Quantity_Applied__c" in one.patch("asset_lifecycle_actions")
-    assert re.search(r"asset_lifecycle_actions: add fields to Quote Information: RLM_Renewal_Quantity_Applied__c is not on the "
-                     r"page, .*anchor 'Description' not found.* stays as it is", caplog.text)
+    assert re.search(r"could not apply asset_lifecycle_actions: add fields to Quote Information: RLM_Renewal_Quantity_Applied__c "
+                     r".*anchor 'Description' not found.* stays as it is", caplog.text)
 
 
 def _with_entry(entry, feature="utils", page=QUOTE_PAGE):
@@ -3828,12 +3828,12 @@ UNPLACED = {
 }
 
 
-@pytest.mark.parametrize("field", ["Record.X", {"name": "Record.X"}])
+@pytest.mark.parametrize("field", ["Record.X", {"name": "Record.X"}, " Record.X", "{!Record.X}"])
 def test_a_patched_field_is_named_without_record(field):
     """It would become Record.Record.X."""
     from scripts.ux._patch_ops import apply_patch
 
-    with pytest.raises(UxError, match="names a field without 'Record.' before it"):
+    with pytest.raises(UxError, match="needs the API name of a field, without 'Record.' before it"):
         apply_patch(ET.fromstring(f'<FlexiPage xmlns="{NS}"/>'), {"type": "add_facet_field", "after": "Name", "fields": [field]},
                     logging.getLogger("x"))
 
@@ -3945,6 +3945,16 @@ def test_a_property_that_an_earlier_patch_set_is_not_copied_into_a_later_one(tmp
     assert one.comes_back()
 
 
+BACK_VALUE = "<value>Back1</value>\n                        </valueListItems>"
+
+
+def _add_value(page, value):
+    """One more button in the highlights panel, after Edit."""
+    buttons = _list_of(page, "force_highlightsPanel", "actionNames")
+    place = next(i for i, b in enumerate(buttons) if b.findtext(_tag("value")) == "Edit") + 1
+    buttons.insert(place, _xml_items(f"<valueListItems><value>{value}</value></valueListItems>")[0])
+
+
 def _new_field(name):
     return _xml_items(f"<itemInstances><fieldInstance><fieldInstanceProperties><name>uiBehavior</name><value>none</value>"
                       f"</fieldInstanceProperties><fieldItem>Record.{name}</fieldItem><identifier>Record{name}Field</identifier>"
@@ -3960,6 +3970,8 @@ def test_an_unplaced_field_that_the_org_has_gets_its_new_neighbor(tmp_path):
 
 
 @pytest.mark.parametrize("entry, edit", [
+    ({"type": "insert_after_xml", "anchor": BACK_VALUE, "xml": "<valueListItems><value>New1</value></valueListItems>"},
+     lambda page: _add_value(page, "Back1")),
     # The neighbor is back without the field: with the entry the next build would show it, without it the entry is lost.
     ({"type": "add_facet_field", "after": "Back__c", "fields": ["New1__c"]},
      lambda page: _place(page, _new_field("Back__c"), "Record.Name")),
@@ -3968,7 +3980,7 @@ def test_an_unplaced_field_that_the_org_has_gets_its_new_neighbor(tmp_path):
     ({"type": "insert_after_xml", "anchor": "<identifier>org_new</identifier>", "xml": RULE}, _added("Record.Name")),
     ({"type": "add_component", "region": "header", "component": "flexipage:richText", "identifier": "new_item"},
      lambda page: None),
-], ids=["neighbor back", "only one of two", "rule's component back", "control: a component with a region is placed"])
+], ids=["button's neighbor back", "neighbor back", "only one of two", "rule's component back", "control: a component with a region is placed"])
 def test_an_entry_that_was_never_on_the_page_is_not_taken_for_removed(tmp_path, caplog, entry, edit):
     one = _OnePage(tmp_path, QUOTE_PAGE, prepare=_with_entry(entry))
     if entry["type"] == "add_component":
@@ -3977,6 +3989,114 @@ def test_an_entry_that_was_never_on_the_page_is_not_taken_for_removed(tmp_path, 
         return
     with pytest.raises(UxError, match="was not on the page before the edit.*so the org did not remove"):
         one.write_back(edit, stops=False)
+
+
+def _back(*properties, rule=""):
+    """The component that the unplaced entry names is in the org."""
+    return lambda page: _place(page, _new_component("back", properties="".join(properties), rule=rule), "Record.Name")
+
+
+BACK = "<identifier>back</identifier>"
+PROPERTY = {"type": "add_component_property", "component_identifier": "back", "property": "p", "values": ["a", "b"]}
+
+
+def _p(*values):
+    return ("<componentInstanceProperties><name>p</name><valueList>"
+            + "".join(f"<valueListItems><value>{v}</value></valueListItems>" for v in values)
+            + "</valueList></componentInstanceProperties>")
+
+
+@pytest.mark.parametrize("entry, edit, expected", [
+    ({"type": "insert_after_xml", "anchor": BACK, "xml": RULE}, _back(rule=RULE), {}),
+    (PROPERTY, _back(_p("a", "b")), {}),
+    (PROPERTY, _back(_p("a")), {"values": ["a"]}),
+    (PROPERTY, _back(_p("z")), {"values": ["z"]}),
+    ({"type": "add_facet_field", "after": "Gone", "fields": ["Description", "New1__c"]},
+     lambda page: _place(page, _new_field("New1__c"), "Record.Name"), {"after": "Name", "fields": ["New1__c"]}),
+    (UNPLACED["field with settings"], lambda page: _place(page, _new_field("New1__c"), "Record.Name"),
+     {"after": "Name", "fields": ["New1__c"]}),
+], ids=["rule", "property", "property, one value", "property, other value", "field beside a template field", "field, no rule"])
+def test_an_unplaced_entry_whose_content_the_org_has_follows_the_org(tmp_path, entry, edit, expected):
+    one = _OnePage(tmp_path, QUOTE_PAGE, prepare=_with_entry(entry))
+    rules = one.template().count("<visibilityRule>")
+    assert one.write_back(edit)
+    assert _last_entry(one) == {**entry, **expected}
+    assert one.comes_back()
+    assert one.template().count("<visibilityRule>") == rules  # the feature's content is not in the template
+    assert "<name>p</name>" not in one.template() and "New1__c" not in one.template()
+
+
+@pytest.mark.parametrize("page, flags, key", [
+    (QUOTE_PAGE, (), "runtime_sales_pathassistant_pathAssistant"),
+    (ACCOUNT_PAGE, (), "runtime_revenue_invoice_settlement_settlementAndAdjustments"),
+])
+def test_a_shipped_rule_whose_component_left_the_template_comes_back_from_an_older_org(tmp_path, page, flags, key):
+    older = _OnePage(tmp_path / "older", page, *flags).org
+
+    def without(flexipages):
+        path = flexipages / "base" / page
+        root = ET.fromstring(path.read_text(encoding="utf-8"))
+        _take(root, key)
+        path.write_text(ET.tostring(root, encoding="unicode"), encoding="utf-8")
+    one = _OnePage(tmp_path / "now", page, *flags, prepare=without)
+    patches = {p: p.read_text(encoding="utf-8") for p in one.flexipages.glob("patches/*/*.yml")}
+
+    def edit(root):
+        root[:] = list(older)
+    assert one.write_back(edit)
+    assert one.comes_back()
+    assert patches == {p: p.read_text(encoding="utf-8") for p in patches}
+
+
+@pytest.mark.parametrize("entry, edit, reason", [
+    ({"type": "insert_after_xml", "anchor": BACK, "xml": RULE},
+     lambda page: _place(page, _new_component("other", rule=RULE), "Record.Name"), "is on another component in the org"),
+    ({"type": "insert_after_xml", "anchor": "<!--gone-->", "xml": "<valueListItems><value>New1</value></valueListItems>"},
+     lambda page: _add_value(page, "New1"), "without .*New1"),
+    (PROPERTY, _back("<componentInstanceProperties><name>p</name><value>z</value></componentInstanceProperties>"),
+     "a single value"),
+], ids=["rule on another component", "bare value", "one value for a list"])
+def test_what_an_unplaced_entry_adds_does_not_go_into_the_template(tmp_path, entry, edit, reason):
+    one = _OnePage(tmp_path, QUOTE_PAGE, prepare=_with_entry(entry))
+    with pytest.raises(UxError, match=reason):
+        one.write_back(edit, stops=False)
+
+
+def test_an_unplaced_entry_with_the_old_setting_stops_by_name(tmp_path):
+    field = {"name": "F1__c", "uiBehavior": "readonly"}
+
+    def prepare(flexipages):
+        _with_entry({"type": "add_facet_field", "after": "Name", "fields": [field]})(flexipages)
+        _with_entry({"type": "add_facet_field", "after": "Gone", "fields": [field, "G1__c"]}, "personas")(flexipages)
+    one = _OnePage(tmp_path, QUOTE_PAGE, prepare=prepare)
+
+    def edit(page):
+        next(_instance(page, "Record.F1__c").iter(_tag("value"))).text = "required"
+    with pytest.raises(UxError, match="personas: add fields .*did not remove Record.G1__c"):
+        one.write_back(edit, stops=False)
+
+
+def test_an_unplaced_entry_gives_no_neighbor(tmp_path):
+    """Without approvals F1__c is not on the page: the personas entry for it finds no neighbor, and says so only then."""
+    entry = {"type": "add_facet_field", "after": "Gone", "fields": ["F1__c"]}
+
+    def prepare(flexipages):
+        _with_entry({**entry, "after": "Name"}, "approvals")(flexipages)
+        _with_entry(entry, "personas")(flexipages)
+        _with_entry({**entry, "after": "Description", "fields": ["F2__c"]}, "personas")(flexipages)
+    one = _OnePage(tmp_path, QUOTE_PAGE, prepare=prepare)
+    with pytest.raises(UxError, match="F1__c, which another feature adds"):
+        one.write_back(lambda page: _place(page, _take(page, "Record.F2__c"), "Record.F1__c"), stops=False)
+
+
+@pytest.mark.parametrize("entry", [
+    {"type": "add_display_field", "field": " "}, {"type": "remove_action", "action": ""},
+    {"type": "add_sales_txn_line_editor_field", "after": "X", "fields": [""]},
+    {"type": "add_component_property", "component_identifier": "force_highlightsPanel", "property": "p", "values": [True]},
+], ids=["display field", "removed button", "line column", "a value that is not text"])
+def test_an_empty_name_or_a_value_that_is_not_text_is_refused(tmp_path, entry):
+    with pytest.raises(UxError, match="utils/RLM_Quote_Record_Page.yml: .*(has an empty name|in quotes)"):
+        _OnePage(tmp_path, QUOTE_PAGE, prepare=_with_entry(entry))
 
 
 def test_a_template_buttons_rule_does_not_stay_in_a_patch_that_names_it(tmp_path):

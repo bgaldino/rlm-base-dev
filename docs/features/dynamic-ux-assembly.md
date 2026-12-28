@@ -622,7 +622,8 @@ whose content no longer exists in the org are removed from the YAML file.
 An entry that assembly could not place, because the neighbor or component it names is gone, was never
 on the page, so the org did not remove it. The write-back keeps it as it is and names it in a warning:
 correct the entry, or delete it. If the org has the content (someone added it by hand, or the org is
-older than the change), the entry gets the place it has there.
+older than the change), the entry gets the place, the settings and the rule it has there. A
+`remove_action` entry goes when the org has the button.
 
 If the template lost the region an anchor names while the patch's flag was off,
 the assembler warns and puts the patch's regions after the last one. If the tab set

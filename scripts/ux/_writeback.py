@@ -40,6 +40,7 @@ from scripts.ux._flags import (
 )
 from scripts.ux._patch_ops import (
     ABSENT,
+    FAILED,
     REMOVED,
     PagePair,
     Regions,
@@ -47,11 +48,12 @@ from scripts.ux._patch_ops import (
     describe_patch,
     foreign_neighbor,
     listed,
+    names_on,
+    not_there,
     own_values,
     page_items,
     patch_content,
     patch_items,
-    patch_names,
     patch_values,
     placed_patch,
     put_into_patch,
@@ -248,13 +250,12 @@ def _writeback_page(
     root = copy.deepcopy(org_root)
     org_with: List[ET.Element] = []
     reversed_count = absent_count = 0
-    on_page = {name for name, _ in page_items(org_root)} | {value for value, *_ in listed(org_root)} | regions_of(org_root).held
     for entry, before, missed in zip(reversed(entries), reversed(was), reversed(unplaced)):
         org_with.insert(0, copy.deepcopy(root))
         notes = _Notes()
-        # What was never on the page and is not there now has not been renamed or moved either.
-        never_there = missed and patch_names(entry.patch).isdisjoint(on_page)
-        result = ABSENT if never_there else reverse_patch(root, entry.patch, before, notes)
+        result = reverse_patch(root, entry.patch, before, notes)
+        if result == FAILED and missed and not_there(entry.patch, org_root):
+            result = ABSENT  # never on the page, so what looks like it is not a renamed one
         if result == REMOVED:
             reversed_count += 1
             logger.info(f"    reversed {entry.patch.get('type')} from {entry.feature}")
@@ -320,30 +321,35 @@ def _refresh_entries(
     """Each patch re-derived from the org (None: dropped), so that ``base_root`` with them gives the
     org's page; and what stands in the way when there is no such patch.
 
-    A patch that assembly could not place (``unplaced`` says why) was never on the page, so that the
+    A patch that assembly could not apply (``unplaced`` says why) was never on the page, so that the
     org lacks it says nothing: it stays as it is written, unless the org has what it adds."""
-    template_names = {name for name, _ in page_items(base_root)}
     needs = {feature: set(gate) for gate, feature in FLEXIPAGE_PATCH_ORDER}
     refreshed: List[Optional[Dict[str, Any]]] = []
     state = copy.deepcopy(base_root)
     for n, entry in enumerate(entries):
         if unplaced[n]:
-            with_it, said = _with_patch(state, entry.patch)
-            if not page_differences(org_with[n], with_it).content:
+            try:
+                with_it, said = _with_patch(state, entry.patch)
+                stays = not page_differences(org_with[n], with_it).content
+            except UxError:  # it also names something to which the org gave another setting
+                stays = False
+            if stays:
                 if said:
-                    logger.warning(f"    {entry} is not on the page, since assembly could not place it ({'; '.join(said)}). "
-                                   "The entry stays as it is: correct it, or delete it")
+                    logger.warning(f"    assembly could not apply {entry} ({'; '.join(said)}). The org did not remove it, "
+                                   "so it stays as it is: correct it, or delete it")
                 refreshed.append(entry.patch)
                 state = with_it
                 continue
-        always_there = {name for e, new in zip(entries, refreshed) if new and needs[e.feature] <= needs[entry.feature]
-                        for name, _ in patch_items(new)}
-        page = PagePair(base_root, org_with[n], frozenset(template_names | always_there), was[n])
+        always_there = copy.deepcopy(base_root)  # the page as every build with this feature has it
+        for e, new in zip(entries, refreshed):
+            if new and needs[e.feature] <= needs[entry.feature]:
+                apply_patch(always_there, new, _Notes())
+        page = PagePair(base_root, org_with[n], frozenset(name for name, _ in page_items(always_there)), was[n])
         new = refresh_patch(copy.deepcopy(entry.patch), page)
-        dropped = sorted(patch_content(entry.patch) - patch_content(new)) if unplaced[n] else []
+        dropped = sorted(patch_content(entry.patch) - patch_content(new) - names_on(org_root)) if unplaced[n] else []
         if dropped:
             return refreshed, [
-                f"{entry} was not on the page before the edit, since assembly could not place it ({unplaced[n]}), so the org "
+                f"{entry} was not on the page before the edit, since assembly could not apply it ({unplaced[n]}), so the org "
                 f"did not remove {', '.join(dropped)}. Correct the entry, or delete it, and run the write-back again"]
         try:
             with_it, said = _with_patch(state, new)
