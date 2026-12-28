@@ -27,7 +27,7 @@ The one-day condition and the wait below are two separate statements about two s
     to 7 December `RatingComplete` and 8 to 11 December `InProgress` (both on `UsageRatableSummary`)
     [Measured: 2026-12-11, 264, one scratch org, one resource]. Why it still lagged
     three days with a delay of 0 is not explained, so do not treat the policy's rating delay as the control for the wait.
-    On another org 22, 23 and 24 December each closed 3 days and 8 hours after the day ended, by the daily run. A run by
+    On another org, of Developer shape, 22, 23 and 24 December each closed 3 days and 8 hours after the day ended, by the daily run. A run by
     hand on 25 December had left all three open
     [Measured: 2026-12-25 to 2026-12-28, 264, one scratch org, one resource rated daily]. A monthly period was not read through its wait.
 - **A run before the period ends.** It still summarises recorded usage, with provisional amounts. The same run left a
@@ -68,7 +68,7 @@ On three builds set to Los Angeles, the job's own time zone was `America/Los_Ang
 [Measured: 2026-12-25, 264, three scratch orgs, Enterprise and Developer shape]. It fired at 08:00 UTC on those three and on a
 fourth. On the two Developer shape orgs its jobs ran to the end; on the two Enterprise ones it paused at the same step as the runs started by hand,
 and finished the next day ([When runs stay paused](#when-runs-stay-paused))
-[Measured: 2026-12-25 and 2026-12-26, 264, four scratch orgs]. On one of them it closed a day that held no usage,
+[Measured: 2026-12-25 and 2026-12-26, 264, four scratch orgs]. On one Developer shape org it closed a day that held no usage,
 3 days and 8 hours after the day ended [Measured: 2026-12-27, 264, one scratch org, one resource rated daily]. To read it on an org:
 `SELECT CronJobDetail.Name, TimeZoneSidKey, PreviousFireTime, NextFireTime FROM CronTrigger WHERE CronJobDetail.Name LIKE 'RLM_OrchestrateUsageManagement%'`. Not established: how raw usage is aggregated into the summary, and whether the
 period dates can be edited.

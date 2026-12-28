@@ -33,13 +33,14 @@ End-user runbook: `docs/guides/usage-consumption-runbook.md`.
 ## Quick Rules
 
 1. **The order is `build asset → record usage → orchestrate`, once per period.**
-   Getting this wrong is unrecoverable for a period that has ended.
+   A closed period never takes usage again. Usage recorded inside the wait counted, but only
+   daily rating was measured [Measured: 2026-12-28, 264, one Developer scratch org].
 2. **Book usage into a PAST period.** Drawdown and final rating settle only when a
-   period *completes*, after a wait of 3 days by default [Help: `ind.um_usage_orchestration_flow_stages`]. So use a period
-   that ended more than 3 days ago; exit `0` from `orchestrate` does not mean a period inside its wait has settled. Once a
+   period *completes*, after a wait of 3 days by default [Help: `ind.um_usage_orchestration_flow_stages`]. Use a period
+   that ended more than 3 days ago; exit `0` from `orchestrate` doesn't mean a period inside its wait has settled. Once a
    period has started and its end is less than one day after the run time, a run creates zero-usage summaries and, once
    the current period has expired, moves the usage entitlement account to the next [Platform behaviour, traced].
-   An earlier run gives only provisional amounts [Measured: 2026-12-11, 264, scratch, one org], so do not plan to settle the
+   An earlier run gives only provisional amounts [Measured: 2026-12-11, 264, scratch, one org], so don't plan to settle the
    current period early. Record a backdated asset's usage before the next daily `RLM_OrchestrateUsageManagement` run,
    or it closes any past their wait empty `[inferred]`. ["Settles", evidence, open points](references/orchestration-and-reset.md#when-a-period-closes).
 3. **Record usage against the ANCHOR asset,** never the commitment. A commitment is
@@ -58,7 +59,7 @@ End-user runbook: `docs/guides/usage-consumption-runbook.md`.
 
 ## DO NOT
 
-- **DO NOT** record usage into an ended period after orchestrating it (by hand or by the daily run) — a `UsageSummary` at
+- **DO NOT** record usage into a period a run (by hand or daily) has closed — a `UsageSummary` at
   `RatableSummaryComplete` / `LiableSummaryComplete` **never reopens**, and the
   journals stay `Pending` forever with no error
 - **DO NOT** expect `clearUsageData.apex` to reopen a closed period. It drains the
@@ -219,9 +220,8 @@ grant; a Pack product *adds* allowance and carries a grant but no commitment pol
 
 Do **not** start by inspecting rates. Check ordering first:
 
-1. Was usage recorded *before* that period was orchestrated (including the daily
-   scheduled run of `RLM_OrchestrateUsageManagement`)? If not, a period that
-   has ended is unrecoverable — pick a different one.
+1. Was usage recorded *before* a run, by hand or daily, closed that period? If not,
+   it is unrecoverable — pick a different one.
 2. Was `USAGE_DATE` in a period past its wait?
 3. Is this the account's *first* orchestration (manual or scheduled)? It
    closes each period past its wait, empty.

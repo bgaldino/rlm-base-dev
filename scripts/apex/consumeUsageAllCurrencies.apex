@@ -12,7 +12,8 @@
 // Any per-currency divergence beyond the rate is a bug.
 //
 // ⛔ NOT RERUNNABLE WITHOUT A CLEAR FIRST. This script starts the orchestration,
-// which CLOSES the period it just recorded into -- and a UsageSummary that has
+// which CLOSES the period it just recorded into, if that period ended more than
+// about three days ago -- and a UsageSummary that has
 // reached RatableSummaryComplete never reopens. Journals uploaded by a second run
 // therefore stay Pending forever: never aggregated, never rated, and nothing
 // reports an error. The result reads as a rating defect when it is really a
@@ -28,8 +29,9 @@ final Decimal COMPUTE_MINUTES = 500;   // UR-CPUTIME  -- crosses QB-DB's 300+ ov
 final Decimal STORAGE_TB = 20;         // UR-DATASTORAGE
 final String ORCHESTRATION_FLOW = 'RLM_OrchestrateUsageManagement';
 
-// MUST be a date inside a PAST, COMPLETED billing period. Drawdown and final
-// rating only settle once a period completes, and the current billing period
+// MUST be a date inside a billing period that ended more than three days ago.
+// Drawdown and final rating only settle once a period completes and its wait of
+// about three days is over, and the current billing period
 // stays open indefinitely -- usage booked into it sits at InProgress with the
 // buckets untouched, which reads as "full discount, no drawdown" and is not a
 // real result. Date.today() was used here originally and is exactly that trap.

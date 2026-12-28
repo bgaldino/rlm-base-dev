@@ -34,7 +34,8 @@ journal arriving afterwards stays `Pending` forever — never aggregated, never
 rated, no error. The rated summary just reads `TierQuantity 0, TotalAmount 0`.
 
 **A run closes every period that ended more than about three days ago, with or without
-usage.** The daily run does the same. So a backdated demo gets exactly one attempt per account. If you orchestrate before
+usage** [Measured: 2026-12-25 to 2026-12-28, 264, one Developer shape scratch org, one resource rated daily; a monthly period was not measured].
+The daily run does the same. So a backdated demo gets exactly one attempt per account. If you orchestrate before
 consuming, that period is gone; recover by consuming into a period that is still
 open, or rebuild on a fresh account.
 

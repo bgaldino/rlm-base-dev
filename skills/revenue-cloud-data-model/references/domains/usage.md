@@ -250,18 +250,18 @@ behaviour applied; you must read the policy.
 Each item below is a **mistake**, not an instruction. All three fail with **no
 error** — the rated summary simply reads zero:
 
-1. **Recording usage AFTER that period was orchestrated.** A `UsageSummary` that
+1. **Recording usage AFTER a run, by hand or daily, has closed that period.** A `UsageSummary` that
    has reached `RatableSummaryComplete` / `LiableSummaryComplete` **never reopens**,
    so journals arriving afterwards stay `Pending` forever.
    → *Record usage BEFORE orchestrating the period.*
 2. **Orchestrating an account for the first time before consuming.** The first pass
    closes every period that ended more than about three days ago EMPTY, and you get one
-   attempt per account.
+   attempt per account [Measured: 2026-12-25 to 2026-12-28, 264, one Developer shape scratch org, one resource rated daily; a monthly period was not measured].
    → *Consume first, then orchestrate.*
 3. **Booking into the CURRENT period.** It stays open indefinitely, so the usage
    sits at `InProgress` with buckets untouched — which reads as "full discount, no
    drawdown" and is not a real result.
-   → *Book into a PAST, completed period.*
+   → *Book into a period that ended more than three days ago.*
 
 A fourth, less severe: orchestration needs **several passes** to settle; one run is
 not enough, and stopping early looks like zero.

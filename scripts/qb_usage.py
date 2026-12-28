@@ -555,14 +555,14 @@ def print_stall(org, count):
             print(f"    paused at {row['CurrentElement']}, started {started}Z")
         print_resume_subscriber(org)
         print("  The journals may only be waiting on those runs, or their period may already "
-              "have closed\n  before the usage was recorded. Find out why the runs are paused "
-              "before you reset the\n  account.")
+              "have closed\n  before the usage was recorded. Do not reset the account: "
+              "check the journals\n  after the next daily run.")
         return
     else:
         print("  no paused orchestration run is visible to this user.")
     if failed is not False or error is not None:
         print("  The journals may also be stranded behind a period that already closed: usage "
-              "recorded\n  after its period was orchestrated never rates.")
+              "recorded\n  after its period closed never rates.")
     else:
         print("  Either rating is complete for every open period, or these journals are "
               "stranded behind\n  a period that already closed (unrecoverable: record usage "

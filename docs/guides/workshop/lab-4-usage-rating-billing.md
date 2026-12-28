@@ -67,7 +67,8 @@ measured; a product's *usage resource policy* ties a product to a resource, with
 and an overage policy; a *rate card* with entries prices what is consumed. The pipeline
 has an order: record usage into a period, orchestrate (summarise and rate) the period,
 then read the result. Orchestrate first and a period that ended more than about three days
-ago closes empty, with no error. This is why the lab reads the design and does not record usage.
+ago closes empty, with no error
+[Measured: 2026-12-25 to 2026-12-28, 264, one Developer shape scratch org, one resource rated daily; a monthly period was not measured]. This is why the lab reads the design and does not record usage.
 
 **Payment terms live in two places.** The quote's Net 60 from Lab 3 is a custom field the
 approval reads. The `PaymentTerm` records billing uses are separate. Which one does a

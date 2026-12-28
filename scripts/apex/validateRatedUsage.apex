@@ -548,7 +548,7 @@ if (!problems.isEmpty()) {
     // The CLI prints only this message on a failure, not the debug lines above.
     if (!notChecked.isEmpty()) msg += '\n\nNot checked:\n  - ' + String.join(notChecked, '\n  - ');
     msg += '\n\nPassed ' + passed.size() + ' other check(s). If the orchestration is still '
-        + 'running, wait and re-run -- rating and drawdown only settle once a period COMPLETES, '
+        + 'running, wait and re-run -- rating and drawdown settle about 3 days after a period ENDS, '
         + 'and the current billing period stays open.';
     throw new RatedUsageValidationException(msg);
 }

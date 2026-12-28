@@ -134,6 +134,9 @@ asset as the pack's target [Measured: 2026-12-24, 264, Enterprise scratch]. Repl
 > `QB-DB` and `QB-DB-TOKEN`. So when an overage charge is missing on a bundle, check the
 > anchor's policy; there was never one on the Pack to find.
 
+> ⛔ **Do step 2 before the next midnight in the org's default time zone.** The past periods of a backdated asset are open
+> to the daily run as soon as the asset exists, and it can close them empty `[inferred]`. Step 3 says why that is final.
+
 ---
 
 ## Step 2 — Record usage into a PAST period
@@ -259,7 +262,8 @@ If a run has exited `1`, read its last lines before you run it again, because ev
   [Open: run it on an org with such a stall; tried with simulated job times only].
 - **"arrived while they ran":** run it again. Those journals came too late for that run. But a run
   closes the periods whose wait is over. So for a period that ended more than about three days ago, usage that arrived
-  during the run is usually too late, and a new run does not help: a closed summary never reopens (see the ⛔ below).
+  during the run is usually too late, and a new run does not help: a closed summary never reopens (see the ⛔ below, which
+  also says how far this was measured).
 - **A traceback:** read the error first (see the exit codes above).
 
 ### When orchestrate reports a stall
@@ -277,7 +281,7 @@ see these rows. The reads were run as an administrator only.
 > closes every period that ended more than about three days ago, **with or without usage**,
 > and a closed summary never reopens. Usage recorded afterwards is stranded permanently.
 > The daily run does the same. Usage for a day still inside its wait was taken by the next
-> run [Measured: 2026-12-25 to 2026-12-28, 264, one scratch org, one resource rated daily].
+> run [Measured: 2026-12-25 to 2026-12-28, 264, one Developer shape scratch org, one resource rated daily].
 > A monthly period was not measured, so record first there too.
 
 ---

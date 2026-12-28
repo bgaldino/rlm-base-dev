@@ -12,11 +12,11 @@ Procedure and rules: `skills/usage-consumption/SKILL.md`. Object reference:
 
 The most common usage failure — and it is **silent**. Three causes, all ordering:
 
-1. **Usage was recorded after the period was orchestrated.** A `UsageSummary` at
+1. **Usage was recorded after a run, by hand or daily, had closed the period.** A `UsageSummary` at
    `RatableSummaryComplete` / `LiableSummaryComplete` **never reopens**; journals
    arriving later stay `Pending` forever.
 2. **An orchestration pass, the daily run included, closes every period that ended more than
-   about three days ago, EMPTY if nothing was recorded yet.**
+   about three days ago, EMPTY if nothing was recorded yet** [Measured: 2026-12-25 to 2026-12-28, 264, one Developer shape scratch org, one resource rated daily; a monthly period was not measured].
 3. **Usage was booked into the CURRENT period.** It stays `InProgress` with buckets
    untouched — which looks like "full discount, no drawdown".
 
@@ -111,7 +111,7 @@ sf data query -q "SELECT Id, Name, UsageModelType, EntitlementProcessingStatus F
 Management Limits says Consumption Management doesn't process monetary or quantity
 commitment products ([264 snapshot](../../../docs/salesforce/264/help/articles/ind.um_usage_management_limits.htm.md)).
 `QB-QTY-CMT` and `QB-MTY-CMT` stay `PENDING` while `Anchor` and `Commit` assets reach
-`PROCESSED` (on 264: `QB-QTY-CMT` re-measured 2026-12-07, `QB-MTY-CMT` 2026-08-14). Use a token `Commit` model type
+`PROCESSED` (on 264: both read as `PENDING` on 2026-08-14, `QB-QTY-CMT` again on 2026-12-07). Use a token `Commit` model type
 (e.g. `QB-CMT-TKN-FLAT`) instead; it processes correctly.
 
 ---
