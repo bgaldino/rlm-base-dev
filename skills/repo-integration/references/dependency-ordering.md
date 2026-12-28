@@ -23,9 +23,9 @@ The `force-app/` Admin profile is **classAccesses only**:
 
 ### Object metadata strip-and-build
 
-These standard objects have `actionOverrides` and `compactLayoutAssignment`
+These standard objects have `actionOverrides`, `compactLayoutAssignment` or both
 in `templates/objects/base/` (NOT `force-app/`):
-- Asset, Quote, Order, OrderItem, QuoteLineItem, FulfillmentOrderLineItem
+- Asset, Contract, Quote, Order, OrderItem, QuoteLineItem, FulfillmentOrderLineItem
 
 They deploy at step 31 after referenced flexipages exist. The `force-app/`
 paths are forceignored.
@@ -53,6 +53,7 @@ so that only one runs, as `deploy_quantumbit`, `deploy_post_badger` and `deploy_
 
 | Load Order | Plan | Depends On |
 |-----------|------|------------|
+| 0 | qb-approvals | post_approvals metadata + email templates; no product data. Loads in step 7 (when `approvals`, with `qb` or `mfg`) |
 | 1 | qb-pcm (products) | None |
 | 2 | qb-pricing | qb-pcm |
 | 2b | qb-price-revision | None (no lookups); loads right after qb-pricing (`prepare_pricing_data` step 3); refresh `Index_Rate_Decision_Table` after |
@@ -63,8 +64,7 @@ so that only one runs, as `deploy_quantumbit`, `deploy_post_badger` and `deploy_
 | 7 | qb-rating | qb-pcm (loads its own UsageResourceBillingPolicy and UsageResource; qb-billing loads neither) |
 | 7b | qb-rating-entitlements | qb-rating (PURs must exist; their Ids are resolved on the target org at load time) |
 | 8 | qb-rates | qb-pcm + qb-rating (PURs must exist) + qb-pricing (PriceBook2) |
-| 9 | qb-approvals | post_approvals metadata + email templates |
-| 10 | qb-guidedselling-products | qb-pcm + `deploy_post_guidedselling` Product2 fields |
+| 9 | qb-guidedselling-products | qb-pcm + `deploy_post_guidedselling` Product2 fields |
 
 ## Deletion Order
 
@@ -103,7 +103,7 @@ A build activates qb-billing's treatments, and Active billing treatments can nev
 | PUR/PUG (rating) | `activate_rating_records` (7-step Apex) | PURs activate in dependency order; TokenResourceId conflict |
 | Decision tables | `activate_decision_tables` / `refresh_dt_*` | Deactivate before deploy; refresh after all data loaded |
 | Expression set versions | `activate_and_deploy_expression_sets` | Must set Rank before activation |
-| Billing treatments | No explicit activation | Active records can never be deleted |
+| Billing treatments | `activate_billing_records` (treatment items, then treatments, then policies) | Active records can never be deleted |
 | Flows | `manage_flows` (activate) | Version management |
 | DocGen templates | `activate_docgen_templates` | Binary content fix needs the deploy, not the activation |
 
@@ -118,8 +118,8 @@ A build activates qb-billing's treatments, and Active billing treatments can nev
 | 3 | prepare_expression_sets | ES lifecycle |
 | 4 | prepare_payments | Payments webhook + metadata |
 | 5 | deploy_full | `force-app/` bundle |
-| 6 | prepare_price_adjustment_schedules | PAS metadata |
-| 7 | prepare_quantumbit | Build support bundle (every build; steps 31, 37 and 38 need it), tools (`utils`), the brand (`quantumbit` or `badger`) or, with neither on, the placeholder logos steps 10 and 31 name; Data Pipelines setting (`analytics`) |
+| 6 | prepare_price_adjustment_schedules | Activates two price adjustment schedules (Apex) |
+| 7 | prepare_quantumbit | Build support bundle (every build; steps 31, 37 and 38 need it), tools (`utils`), approvals (`approvals`), the `RLM_QuantumBit` permission set (every build), the brand (`quantumbit` or `badger`) or, with neither on, the placeholder logos steps 10 and 31 name; the mock integrations (`dro`, `tax`, `clm`, `tso` or `quantumbit`); Data Pipelines setting (`analytics`) |
 | 8 | prepare_product_data | qb product images, PCM (with their URLs), Q3; sets the org-wide default configurator flow |
 | 9 | prepare_pricing_data | Pricing; then the first search index build (async, when `index_and_search`), which step 27 waits for before it turns on Index and Search |
 | 10 | prepare_docgen | DocGen |
@@ -132,19 +132,19 @@ A build activates qb-billing's treatments, and Active billing treatments can nev
 | 17 | prepare_rating | Rating + rates + activation |
 | 18 | apply_context_approvals | Approval context tags (when `approvals`); step 19's approval steps write them |
 | 19 | activate_and_deploy_expression_sets | ES activation, with the approval steps merged in (when `approvals`) |
-| 20 | prepare_tso | TSO-specific PSGs, permission sets, deploy |
+| 20 | prepare_tso | PSGs, deploy and permission sets (when `tso`); the template org permission sets the org has (every build) |
 | 21 | prepare_procedureplans | Procedure plan definitions |
 | 22 | prepare_prm | PRM community + data |
 | 23 | prepare_agents | Agent classes + deploy |
 | 24 | prepare_constraints | Constraints + CML |
-| 25 | prepare_guidedselling | Guided selling PSets + metadata + Product2 field values (qb-guidedselling-products); then the same for manufacturing (when `mfg_guidedselling`): its scripts embed one from `post_guidedselling`, and its values (mfg-guidedselling-products) need mfg-pcm |
+| 25 | prepare_guidedselling | Guided selling PSets + metadata + Product2 field values (qb-guidedselling-products, when `qb`); then the same for manufacturing (when `mfg_guidedselling`): its scripts embed one from `post_guidedselling`, and its values (mfg-guidedselling-products) need mfg-pcm; then the QuantumBit scripts (when `qb`), and last the sellers' access, which the org refuses without a guided selling script |
 | 26 | prepare_revenue_settings | Revenue Settings (Robot) |
 | 27 | prepare_pricing_discovery | Pricing discovery refresh, product discovery settings (when `qb` or `mfg`), then the PCM catalog search index build (async): load products and configure the index before it |
 | 28 | prepare_large_stx | Large Transaction setting first (`post_large_stx_settings`), then large-deal sales-transaction metadata (when `large_stx`) |
 | 29 | prepare_personas | Persona profiles + PSGs + Sales Rep scratch user (when `personas`) |
 | 30 | prepare_manufacturing | Manufacturing settings first (`post_manufacturing_settings`), then fields, Apex and access, then flows (when `mfg_core`); then the context plan and fulfillment data (when `mfg`): two of its steps name those flows; then the document templates (when `mfg_docgen`), which use `post_docgen`'s data mappers; then account forecasting (when `mfg_aaf`): fields, access, dimension, forecast set, data; last, the rebate job and its sample program, whose rebate type looks up that job (when `mfg_rebates`) |
 | 31 | prepare_ux | UX assembly + deploy (when `ux`) |
-| 32 | prepare_scratch | Scratch-only data (Account, Contact, BillingAccount) |
+| 32 | prepare_scratch | Sample Account, Contact and BillingAccount data (when `sample_data`, on any org type) |
 | 33 | refresh_all_decision_tables | DT cache refresh |
 | 35 | purge_recycle_bin | Recycle Bin purge (scratch orgs only) |
 | 36 | prepare_mcp | MCP surface: ECA + server config (when `mcp`); clone invocable + custom server (when `mcp_custom_server`) |

@@ -6,8 +6,8 @@
 > Setup/admin reference for programmatically
 > managing BRE Expression Sets / pricing procedures — **not** a runtime business
 > API. Companion to `tasks/rlm_expression_set_connect.py` (the Connect CRUD
-> tasks), `tasks/expression_set_schema.py` (the pre-flight validator), and the
-> link index `docs/salesforce/262/dev-guide/expression-set-business-apis-links.md`.
+> tasks), `skills/expression-sets/scripts/expression_sets/_schema.py` (the
+> pre-flight validator), and the link index `docs/salesforce/262/dev-guide/expression-set-business-apis-links.md`.
 > The Expression Sets skill (`skills/expression-sets/SKILL.md`) is the
 > task-level entry point; this file is the exhaustive detail behind it. For where
 > Expression Set CRUD fits into the **pricing** layering model, see
@@ -34,8 +34,8 @@
   metadata and deploy it (`cumulusci.tasks.salesforce.Deploy`). This is how all
   shipped procedures get into the org and gives specific, actionable
   validation errors. See [Metadata API authoring](#metadata-api-authoring).
-- **Pre-flight schema validation** (`tasks/expression_set_schema.py`) runs before
-  any Connect call, so a malformed payload fails locally with an actionable
+- **Pre-flight schema validation**
+  (`skills/expression-sets/scripts/expression_sets/_schema.py`) runs before any Connect call, so a malformed payload fails locally with an actionable
   message. It also warns when a value still carries un-normalized HTML entities.
 - **Choose by use case:** Connect for runtime/programmatic edits; Metadata for
   changes that should live in git. The step/param/variable shapes are identical
@@ -150,7 +150,7 @@ worry about).
 `expressionSetDefinition` XML carries the *same* entities, but in XML `&quot;`/
 `&apos;` are an entity layer the XML parser decodes (→ `"`/`'`) before the engine
 sees the value. JSON has no such layer, so the Connect path unescapes explicitly.
-The validator (`tasks/expression_set_schema.py`) emits a **warning** when a value
+The validator (`skills/expression-sets/scripts/expression_sets/_schema.py`) emits a **warning** when a value
 still contains HTML entities, flagging raw GET output before it reaches the org.
 
 ---
@@ -192,7 +192,8 @@ handle the first three automatically.
 | `couldn't update the value in the Usage Subtype because the expression set has one or more active versions` on a **Metadata deploy** | Logged on 264.15.3 for an edited active version alone and for a Rank already in use; not reproduced on 264.15.6. [Measured: 2026-12-16, 264.15.3 (USA1016), ent-r1 harness build] | Treat it as an active-version or Rank conflict and apply the fixes above. |
 | `JSON_PARSER_ERROR: Unrecognized field "label"` on a Connect POST/PATCH | The Connect `ExpressionSetInputRepresentation` has **no** `label` field (like `developerName` / top-level `id`, it is rejected on input). | Never send `label` to Connect. Set labels only via the Tooling `Metadata` path. See [Step names vs. labels](#step-names-vs-labels). |
 | `INVALID_INPUT: Enter an API Name … Spaces and consecutive underscores aren't allowed.` on a Connect POST/PATCH | A step `name` contained spaces; `name` is validated as an API Name (it is the `parentStep` foreign key). | Keep `name` identifier-safe (underscores are the only legal separator); put the human-readable text in `label` via Tooling. See [Step names vs. labels](#step-names-vs-labels). |
-| `INVALID_INPUT: A context variable with the name '<Name>' already exists.` on a Connect POST/PATCH | A step's **output** variable was declared **twice** — implicitly by the step's own output param (`section-N-output` / `formula-section-N-output`) *and* again in `addVariables`. A step output is materialized implicitly; listing it in `addVariables` double-registers it. | `addVariables` is for **input** version variables only (Constants the new steps consume). Never list a step output there. `validate_overlay` catches this at authoring time. |
+| `INVALID_INPUT: A context variable with the name '<Name>' already exists.` on a Connect POST/PATCH | A step's **output** variable was declared **twice** — implicitly by the step's own output param (`section-N-output` / `formula-section-N-output`) *and* again in `addVariables`. A step output is materialized implicitly; listing it in `addVariables` double-registers it. | `addVariables` is for **input** version variables only (Constants the new steps consume). Never list a step output there. `validate_overlay` catches the output of an added step at authoring time, and the check against the target version that of a step already there. [Measured: 2026-12-27, 264, scratch, for the output of an existing step] |
+| `INVALID_INPUT: Specify a valid data type for the section-0-output variable.` on a Connect PATCH | An `AssignmentElement` step writes to a name that is no context tag. Declaring the name in `addVariables` does not help: as a `Variable` it is refused with `Select either a context tag or constant`. [Measured: 2026-12-27, 264, scratch] | Write to a context tag of the bound context definition. |
 | `INVALID_INPUT: You can add the Discount Distribution Service element only before the Rounding Rules and Aggregate elements …` on a Connect POST/PATCH | **Misleading — it names DDS, but the trigger is any step other than Aggregate Price or Rounding Values ordered *after* the DDS step** (typically a `FormulaBasedPricing` step appended after the aggregates). The check runs only when the procedure has a DDS. In a DDS procedure, a top-level formula *before* DDS is accepted but reads stale, pre-reprice aggregate operands, so a header-scope formula on aggregate outputs has no slot that is both accepted and fed fresh values. | Don't add a trailing formula step on top of aggregates. Compute the value with an earlier aggregate/derivation step, or with a Salesforce formula field on the record. See `skills/pricing-procedures/references/procedure-anatomy-and-ordering.md` → *Rule 1*. |
 
 > A real mutation failure can still be reported as an opaque server error by the
@@ -448,7 +449,7 @@ Characteristics:
   identical to the Connect JSON shapes (only diffs: XML adds `<label>`, uses the
   legacy-misspelled `<shouldExposExecPathMsgOnly>` — missing the second "e" — and
   omits the empty `*MessageTokenMappings`). The validator
-  (`tasks/expression_set_schema.py`) covers both. A step authored once maps
+  (`skills/expression-sets/scripts/expression_sets/_schema.py`) covers both. A step authored once maps
   cleanly between representations.
 
 Deploying to a scratch org skips the 75% Apex-coverage gate a production

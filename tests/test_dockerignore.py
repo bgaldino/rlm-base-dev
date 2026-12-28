@@ -124,6 +124,7 @@ MUST_EXCLUDE = [
     "extracted/org/Product2.csv",
     "datasets/sfdmu/qb/en-US/qb-tax/source/TaxPolicy.csv",
     "datasets/sfdmu/qb/en-US/qb-tax/target/TaxPolicy.csv",
+    "datasets/sfdmu/qb/en-US/qb-tax/reports/TaxPolicy.csv",
     "datasets/sfdmu/qb/en-US/qb-tax/CSVIssuesReport.csv",
     "datasets/sfdmu/qb/en-US/qb-tax/MissingParentRecordsReport.csv",
     "datasets/sfdmu/test/x.csv",

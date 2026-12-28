@@ -410,6 +410,8 @@ def _run_command(
         on_line=_emit_line,
         on_detached=lambda: _emit_line("[harness] process exited but stdout remained open; continuing."),
     )
+    if result.get("stop_warning"):
+        emit(RunEvent(kind=RunEventKind.STOP_WARNING, payload={"message": str(result["stop_warning"])}))
     exit_code = int(result["exit_code"])
     failure_signature = str(result["failure_signature"]) if exit_code != 0 else ""
     result = {

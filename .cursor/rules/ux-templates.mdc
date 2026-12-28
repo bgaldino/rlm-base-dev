@@ -42,5 +42,5 @@ That directory is fully regenerated on every `assemble_and_deploy_ux` run. Edit 
 - These are forceignored in `force-app/` — don't recreate them there
 
 ## Applications
-- `RLM_Revenue_Cloud` variants: `tso > qb > base` priority
+- `RLM_Revenue_Cloud` variants: `tso > quantumbit > base` priority (the Badger brand is a patch on base)
 - Feature-conditional actionOverrides, `<tabs>` and `<brand>` values, via `templates/applications/patches/{feature}/`

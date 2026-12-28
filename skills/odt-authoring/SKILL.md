@@ -17,7 +17,7 @@ metadata:
 # OmniDataTransform (ODT) Authoring
 
 <!-- BEGIN GENERATED: needs -->
-**Needs:** To read and plan: these skill files. To run every step: the `sf` CLI or Python, and the repository files a step names (plugin or clone). Paths outside this folder: <https://github.com/bgaldino/rlm-base-dev/tree/main/> (the current release line).
+**Needs:** To read and plan: these skill files. To run every step: the `sf` CLI or Python, and the repository files a step names (plugin or clone). Other paths: from the plugin's or clone's root (`<skill_dir>/../..` in commands), else <https://github.com/bgaldino/rlm-base-dev/tree/main/>.
 <!-- END GENERATED: needs -->
 
 Use this skill for OmniDataTransform design and troubleshooting independent of
@@ -69,11 +69,11 @@ DocumentTemplate lifecycle, token rendering, or final output verification.
 
 After creating or editing an ODT:
 
-1. `python scripts/docgen/docgen_odt_validate.py <name> --org <sf_alias_or_username>` — catches
+1. `python "<skill_dir>/../../scripts/docgen/docgen_odt_validate.py" <name> --org <sf_alias_or_username>` — catches
    null fields, duplicate sequences, dot-notation misuse
-2. `python scripts/docgen/docgen_odt_inspect_hierarchy.py <name> --org <sf_alias_or_username>` —
+2. `python "<skill_dir>/../../scripts/docgen/docgen_odt_inspect_hierarchy.py" <name> --org <sf_alias_or_username>` —
    visualizes hierarchy tree, validates depth uniformity
-3. `python scripts/docgen/docgen_odt_execute.py <name> --record-id <id> --org <sf_alias_or_username>` —
+3. `python "<skill_dir>/../../scripts/docgen/docgen_odt_execute.py" <name> --record-id <id> --org <sf_alias_or_username>` —
    runs Extract against live data; confirms output shape
 
 ### Org read-back
@@ -100,11 +100,11 @@ edit, re-toggle `IsActive` first (`document-generation/references/data-mapper-au
 ## Canonical ODT Scripts
 
 ```bash
-python scripts/docgen/docgen_odt_validate.py RLMQuoteProposalExtract --org dev-scratch
-python scripts/docgen/docgen_odt_compare.py RLMQuoteProposalExtract RLMQuoteProposalExtractV2 --org dev-scratch
-python scripts/docgen/docgen_odt_create.py spec.json --org dev-scratch
-python scripts/docgen/docgen_odt_execute.py RLMQuoteProposalExtract --record-id 0Q0XXXXXXXXXXXXAAA --org dev-scratch
-python scripts/docgen/docgen_odt_inspect_hierarchy.py RLMQuoteProposalExtract --org dev-scratch
+python "<skill_dir>/../../scripts/docgen/docgen_odt_validate.py" RLMQuoteProposalExtract --org dev-scratch
+python "<skill_dir>/../../scripts/docgen/docgen_odt_compare.py" RLMQuoteProposalExtract RLMQuoteProposalExtractV2 --org dev-scratch
+python "<skill_dir>/../../scripts/docgen/docgen_odt_create.py" spec.json --org dev-scratch
+python "<skill_dir>/../../scripts/docgen/docgen_odt_execute.py" RLMQuoteProposalExtract --record-id 0Q0XXXXXXXXXXXXAAA --org dev-scratch
+python "<skill_dir>/../../scripts/docgen/docgen_odt_inspect_hierarchy.py" RLMQuoteProposalExtract --org dev-scratch
 ```
 
 ## Deep References

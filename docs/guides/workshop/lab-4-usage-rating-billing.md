@@ -42,14 +42,19 @@ does to schedules already created, and why usage fails silently. The stretches a
 asynchronously: expect them within a minute or three. A billable line can have multiple
 schedules; the Amsterdam workshop org returned four for one item on an existing order.
 A schedule carries an amount, billing type (advance or arrears), term and start.
-`BillingSchedule.ReferenceEntityItemId` points at the order item;
-`BillingSchedule.ReferenceEntityId` points at the order.
+`BillingSchedule.ReferenceEntityId` points at the order, on every schedule.
+`BillingSchedule.ReferenceEntityItemId` points at the order item for a sale or an added
+quantity, and at the item's `OrderItemDetail` for a reduction or a cancellation (Lab 6.2)
+[Measured: 2026-12-27, 264, Enterprise scratch].
 
 **Setup records and defaults.** Billing policy, treatment, legal entity, tax policy and
 payment term shape how a schedule invoices. A build picks defaults so every line has
-something. On the reference org the schedules are Advance, one year, ready for invoicing,
-with the legal entity, tax policy and payment term defaults, and **no billing treatment
-attached**. That is a finding, not a bug: ask what a treatment would add.
+something. On a default build the Lab 3 order's schedule is Advance, one year, ready for
+invoicing, with the legal entity, tax policy and payment term defaults. The order line
+carries *Billing Treatment - USA - Advance* (from *Billing Policy - Advance*). The schedule
+points at that treatment's **item**, and its own `BillingTreatmentId` stays empty
+[Measured: 2026-12-27, 264, Enterprise scratch]. That empty
+field is not a missing setup record.
 
 **Invoices.** An invoice run takes the schedules that are ready on a target date and
 creates one invoice per billing account and date. A *Draft* invoice shows estimated tax and
@@ -87,12 +92,11 @@ Proof: cite files, tag claims, mark inferred.
 - **Paste:** `skills/billing-setup/SKILL.md`, `shipped-billing.md` and
   `skills/billing-operations/SKILL.md`.
 - **Verify in the org:** open the order → Order Products and read Billing Frequency and
-  Billing Treatment (the treatment may be empty on this build; that is itself a finding
-  to ask the skill about). Then:
+  Billing Treatment (expect *Billing Treatment - USA - Advance*). Then:
 
   ```sql
   SELECT Id, ReferenceEntityItemId, TotalAmount, BilledAmount, Status FROM BillingSchedule
-    WHERE ReferenceEntityItemId IN (SELECT Id FROM OrderItem WHERE OrderId = '<order>')
+    WHERE ReferenceEntityId = '<order>'
   SELECT Name, IsDefault FROM PaymentTerm
   ```
 
@@ -104,7 +108,7 @@ Proof: cite files, tag claims, mark inferred.
 - **What to notice:** group rows by `ReferenceEntityItemId`. Bundle components can
   be separate order items, and the same item can appear more than once. Compare
   schedule amounts with the billable lines; `BilledAmount` is what has already
-  been billed, not the scheduled total.
+  been billed, not the scheduled total. It stays empty while the invoice is a draft.
 - **Stretch:** run the "Decide how lines are billed" prompt in
   [Example prompts](../example-prompts.md) for a 12-month term invoiced monthly.
 - **Stretch for experienced attendees:** ask billing-setup and asset-lifecycle-changes
@@ -130,8 +134,8 @@ Proof: cite files, tag claims, mark inferred.
 - **Paste:** `skills/billing-operations/SKILL.md` and `invoicing.md`.
 - **Do it:** on the Infinitech account, open **Generate Invoices**
   (under **Show more actions** if hidden). Set the target date and invoice date to
-  today, and confirm **Status = Draft** before choosing **Generate**. Wait for the
-  asynchronous run, then open its draft from the account's Invoices related list. If the action
+  today (the dialog starts from the UTC date, which can be tomorrow for you), and confirm **Status = Draft** before choosing **Generate**. Wait for the
+  asynchronous run, then open its draft from the account's Invoices related list or from Billing → Invoices. If the action
   is unavailable, ask the facilitator for a prepared order/schedule/draft set (README,
   "What the org build does not create", Lab 4.1–4.2 fallback row). Do not
   choose a draft just because it is the latest one on the account. **Never post.**

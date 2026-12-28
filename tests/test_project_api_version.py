@@ -10,7 +10,6 @@ REPO = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO))
 
 # Import repo `tasks.*` modules before cumulusci: its project_config empties tasks.__path__ (see rlm_manage_flows).
-import tasks.expression_set_schema  # noqa: E402,F401
 from tasks.soql_utils import project_api_version  # noqa: E402
 from scripts.ux._context import DEFAULT_API_VERSION as UX_DEFAULT_API_VERSION  # noqa: E402
 

@@ -25,7 +25,7 @@ metadata:
 # Pricing Debug — Why a Price Is Wrong, and What Pricing Did
 
 <!-- BEGIN GENERATED: needs -->
-**Needs:** To read and plan: these skill files. To run every step: a full clone with the build toolchain (the `toolchain` skill). Paths outside this folder: <https://github.com/bgaldino/rlm-base-dev/tree/main/> (the current release line).
+**Needs:** To read and plan: these skill files. To run every step: a full clone with the build toolchain (the `toolchain` skill). Other paths: from the plugin's or clone's root, else <https://github.com/bgaldino/rlm-base-dev/tree/main/>.
 <!-- END GENERATED: needs -->
 
 Use this skill to **explain a price** in any Revenue Cloud org: which procedure ran, what
@@ -144,7 +144,8 @@ pricing API execution log.
 
 **A new list price does not reach the quote.** The price book entry changed but the line kept the
 old price. The table that List Price reads is the first suspect: check its freshness, refresh it
-(`decision-tables`), then reprice. If the table was fresh, check whether the line was repriced at
+(`decision-tables`), then clear the line's **Sales Price** and save, or add a new line: *Reprice All* alone
+kept a saved line at its old sales price [Measured: 2026-12-27, 264, Enterprise scratch]. If the table was fresh, check whether the line was repriced at
 all: `Skip`, or a `System` reprice that treated it as unchanged.
 
 **A price revision is applied twice.** With a procedure plan active, the Revenue Settings

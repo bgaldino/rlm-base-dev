@@ -74,7 +74,9 @@ specialist and read the DebitMemo].
 
 **Write off.** `Invoice.RLM_Write_Off_Invoice` launches `RLM_WriteOffInvoices`, which calls the
 `writeOffInvoices` action with a reason code and the reason "Bad Debt" [Repo:
-unpackaged/post_collections/flows/RLM_WriteOffInvoices.flow-meta.xml]. The API is
+unpackaged/post_collections/flows/RLM_WriteOffInvoices.flow-meta.xml]. No shipped invoice page shows
+that action: it is absent in the Revenue Cloud, Billing and Billing - Collections apps [Measured:
+2026-12-27, 264, default scratch build], so add it to the page or use the API. The API is
 `POST /services/data/v68.0/commerce/invoicing/invoices/actions/write-off` with
 `{"invoices":[{"invoiceId","reasonCode","reason"}]}` [Measured: 2026-11-27, 264, fresh scratch build,
 API 68.0]. The dev-guide example sends `description` [Dev guide: connect-resources-write-off-invoices];

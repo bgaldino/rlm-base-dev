@@ -52,7 +52,7 @@ ownership details.
 
 ### Profile
 
-- `RLM Custom Partner Community User.profile-meta.xml` - Custom partner community profile with 32 user permissions and Apex access
+- `RLM Custom Partner Community User.profile-meta.xml` - Custom partner community profile with 30 user permissions and Apex access
 
 ### Experience Cloud Site
 
@@ -80,7 +80,7 @@ not satisfy the List requirement.
 
 ### Other Assets
 
-- 2 content assets (DALLE image, QuantumBit logo)
+- 1 content asset (`quantumBit_rectangle_clean`, the QuantumBit logo)
 - ExperienceBundle settings
 
 ## Deployment
@@ -98,15 +98,15 @@ cci flow run prepare_prm --org <org-alias>
 ```
 
 The baseline `prepare_prm` flow (main-compatible) includes the following
-numbered steps, in order. Step numbers 2, 4 and 5 are unused in `cumulusci.yml`; step 10 runs
+steps, in order. Step numbers 2, 4 and 5 are unused in `cumulusci.yml`; step 10 runs
 the optional PRM pricing extension when `prm_pricing=true`.
 
-1. Create Partner Central community
-1. Deploy post_prm metadata
-1. Publish Partner Central community
-1. Assign permission sets
-1. Load QuantumBit PRM data
-1. Apply PartnerAccount context extension (`manage_context_definition`)
+- Step 1: create Partner Central community
+- Step 3: deploy post_prm metadata
+- Step 6: publish Partner Central community
+- Step 7: assign permission sets
+- Step 8: load QuantumBit PRM data
+- Step 9: apply PartnerAccount context extension (`manage_context_definition`)
 
 When `prm_pricing=true`, `prepare_prm` also invokes `prepare_prm_pricing`, which runs
 PRM pricing tasks:
@@ -143,10 +143,10 @@ the `prm_pricing` bundle and are populated by the `qb-prm-pricing` overlay plan.
 Enable PRM in `cumulusci.yml`:
 
 ```yaml
-project_config:
-  project__custom__:
+project:
+  custom:
     prm: true                    # Core PRM feature
-    prm_exp_bundle: true         # Experience Cloud site content
+    prm_exp_bundle: true         # Experience Cloud site content; deploys only with tso on too
     prm_pricing: true            # PRM pricing metadata overlay (decision tables, flows, expression sets)
 ```
 
@@ -284,6 +284,6 @@ cci flow run prepare_prm_pricing --org dev
 
 ## Related Documentation
 
-- [CCI Task/Flow Patterns](../../docs/analysis/cci-task-flow-patterns.md) - See `prepare_prm` flow details
+- [CCI flows reference](../../skills/cci-orchestration/references/flows-reference.md) - See `prepare_prm` flow details
 - [SFDMU Data Plans Skill](../../skills/sfdmu-data-plans/SKILL.md) - Data plan authoring guidance
 - [Repository Integration Skill](../../skills/repo-integration/SKILL.md) - Feature integration patterns

@@ -51,6 +51,7 @@ Run all QB data extract tasks (org → CSV). Use --org to specify source org.
 12. **task** `extract_qb_prm_data`  `when: project_config.project__custom__prm and project_config.project__custom__qb`
 13. **task** `extract_qb_approvals_data`  `when: project_config.project__custom__qb and project_config.project__custom__approvals`
 14. **task** `extract_qb_prm_pricing_data`  `when: project_config.project__custom__prm and project_config.project__custom__prm_pricing and project_config.project__custom__qb`
+15. **task** `extract_qb_price_revision_data`
 
 ---
 
@@ -165,7 +166,7 @@ Assign feature-gated permission set licenses, and the Analytics and template org
 
 ### `check_org_readiness`
 
-Post-spin readiness, read-only: every decision table's freshness verdict (a table whose last full sync predates the org reads Stale: never built here), whether the search index was built in this org, and with billing and either qb or mfg on whether the filtered ledger rules are Active with their filter rows. Run it on a Trialforce-spun org after refresh_all_decision_tables and rebuild_search_index, allowing a few minutes for the index build. In Release 264 a refresh within a day of the template's full sync can run incremental and leave a table Stale (never built here); the refresh tasks send a non-incremental request and cannot force a full one; the platform chooses the type unless an admin turns on Auto Select Refresh for Decision Tables (Setup, Decision Tables, Settings), which hands the choice back to the request (not measured on a spun org). Rerun more than a day after the template's last full sync. Every step reports; to fail on a not-ready result pass each step's strict option, e.g. -o check_decision_table_freshness__param1 strict -o check_search_index_readiness__strict true -o activate_ledger_rule_filters__param1 check,strict.
+Post-spin readiness, read-only: every decision table's freshness verdict (a table whose last full sync predates the org reads Stale: never built here), whether the search index was built in this org, and with billing and either qb or mfg on whether the filtered ledger rules are Active with their filter rows. Run it on a Trialforce-spun org after refresh_all_decision_tables and rebuild_search_index, allowing a few minutes for the index build. In Release 264 a refresh within a day of the template's full sync can run incremental and leave a table Stale (never built here); the refresh tasks send a non-incremental request and cannot force a full one; the platform chooses the type unless an admin turns on Refresh Type Auto-Selection Override (Setup, Decision Tables, Settings), which hands the choice back to the request (not measured on a spun org). Rerun more than a day after the template's last full sync. Every step reports; to fail on a not-ready result pass each step's strict option, e.g. -o check_decision_table_freshness__param1 strict -o check_search_index_readiness__strict true -o activate_ledger_rule_filters__param1 check,strict.
 
 **Steps:**
 
@@ -499,7 +500,8 @@ Create Self-Service Billing Portal community and optionally deploy site content.
 8. **task** `insert_mfg_guidedselling_products_data`  `when: project_config.project__custom__mfg_guidedselling`
 9. **task** `configure_search_index`  `when: project_config.project__custom__mfg_guidedselling`
    - `path`: `datasets/search_index/mfg_guidedselling.json`
-10. **task** `deploy_post_guidedselling_access`  `when: project_config.project__custom__guidedselling`
+10. **task** `deploy_post_qb_guidedselling`  `when: project_config.project__custom__guidedselling and project_config.project__custom__qb`
+11. **task** `deploy_post_guidedselling_access`  `when: project_config.project__custom__guidedselling and (project_config.project__custom__qb or project_config.project__custom__mfg_guidedselling)`
 
 ---
 
@@ -640,7 +642,7 @@ Deploy persona metadata (profiles, permission set groups, permission sets) and a
 18. **task** `assign_permission_sets`  `when: project_config.project__custom__personas and project_config.project__custom__prm and project_config.project__custom__prm_pricing`
    - `api_names`: `['RLM_PRM_QuoteCreation']`
    - `user_alias`: `salesrep`
-19. **task** `grant_guided_selling_access`  `when: project_config.project__custom__personas and project_config.project__custom__guidedselling`
+19. **task** `grant_guided_selling_access`  `when: project_config.project__custom__personas and project_config.project__custom__guidedselling and (project_config.project__custom__qb or project_config.project__custom__mfg_guidedselling)`
 
 ---
 

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomField xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>RLM_Status__c</fullName>
+    <description>Queued (the next step is due), Waiting (a batch was submitted and is being saved), Completed or Failed. A quote export is ExportQueued or ExportGenerating until it is Completed or Failed.</description>
+    <externalId>false</externalId>
+    <label>Status</label>
+    <length>40</length>
+    <required>true</required>
+    <trackTrending>false</trackTrending>
+    <type>Text</type>
+    <unique>false</unique>
+</CustomField>

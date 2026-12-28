@@ -96,9 +96,8 @@ invisible otherwise, and it fails as `Type is not visible`, which reads like a p
 problem and is not one (`RevenueLifecycleManagementUserPsl` does not fix it).
 `prepare_rlm_org` sets both through `unpackaged/pre/1_settings/RevenueManagement.settings-meta.xml`
 (deployed by `prepare_core`, step 1) and the scratch definitions under `orgs/`, so this
-only bites a bare org. On a **264** org,
-note that a scratch create from `config/project-scratch-def.json` currently leaves
-`RevenueManagementSettings` entirely unapplied — see *Scratch Orgs on a 264 Dev Hub*.
+only bites a bare org, or one created from a definition file that still has a field 264
+dropped — see *Scratch Orgs on a 264 Dev Hub*.
 
 ## Scratch Orgs on a 264 Dev Hub
 
@@ -116,10 +115,9 @@ exit code alone treats it as good. The failure is per settings file, not global 
 `RevenueManagementSettings` block is dropped, which is what silently left `enableCoreCPQ`
 false and produced the `Type is not visible` diagnosis above.
 
-`enableScaleAttributes` is declared in `config/project-scratch-def.json`, 14 files under
-`orgs/`, and `unpackaged/pre/1_settings/RevenueManagement.settings-meta.xml`. Deploying
-that last file to a 264 org fails with the same parse error, so **build step 1 is exposed
-too** — `cleanup_settings_for_dev` does not strip this field. The one 262-built org
-checked is unaffected and does not carry the field in its retrieved settings at all,
-consistent with 264 having dropped it. This is a 264-cutover item, not an MCP one; it is
+The repo no longer declares `enableScaleAttributes`: no scratch definition has it, and a
+comment in `unpackaged/pre/1_settings/RevenueManagement.settings-meta.xml` says to keep it
+out. You meet this error only with a definition or settings file that still has the field.
+The one 262-built org checked is unaffected and does not carry the field in its retrieved settings at all,
+consistent with 264 having dropped it. This was a 264-cutover item, not an MCP one; it is
 recorded here because it is what the MCP Apex failure turned out to be.

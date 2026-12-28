@@ -173,3 +173,9 @@ Standard tag: [Measured: 2026-12-15, 264.15.3 (USA1016), ent-r1 harness build] u
 - [Open: indexed-on name filter behaviour and the 600-row cap were not measured; the
   `PCM_RUNTIME_SNAPSHOT_DEPLOY_013` index deploy failure on a non-default org language has no
   evidence file yet.]
+
+## Milestone Plan on bundle components
+
+With `configurationMethod: Force` and rules on, Place left `BillingFrequency` blank on component service
+lines (`billing-setup` → M11); a second PATCH with `Skip`, sending `BillingFrequency` Milestone Plan and
+the milestone `BillingTreatmentId`, kept both [Measured: 2026-11-12, 264, scratch; one org].

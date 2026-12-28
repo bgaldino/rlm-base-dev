@@ -16,13 +16,13 @@ below. It only runs SOQL queries [Repo: scripts/txn_data_harness/verify.py].
 
 ```bash
 # ids from a harness manifest (repeat --manifest for several; --latest reads only the newest)
-python -m scripts.txn_data_harness.cli verify --org <sf-alias> --manifest <run-id-or-path>
+PYTHONPATH="<skill_dir>/../.." python -m scripts.txn_data_harness.cli verify --org <sf-alias> --manifest <run-id-or-path>
 # ids by hand; add --payment-ids for a payment with no applications, --credit-memo-ids
 # for a memo applied to nothing, --payment-schedule-ids for payment schedules
-python -m scripts.txn_data_harness.cli verify --org <sf-alias> \
+PYTHONPATH="<skill_dir>/../.." python -m scripts.txn_data_harness.cli verify --org <sf-alias> \
   --invoice-ids <invoiceId>,<invoiceId> --payment-ids <paymentId> --json
 # force the level, for example as a negative control
-python -m scripts.txn_data_harness.cli verify --org <sf-alias> \
+PYTHONPATH="<skill_dir>/../.." python -m scripts.txn_data_harness.cli verify --org <sf-alias> \
   --invoice-ids <invoiceId> --expect-level header
 ```
 
@@ -191,18 +191,26 @@ the payment later unapplied gave 0, 1,000, 700, 500 and 800 at five dates, as ex
 ## Orders that failed to become assets or schedules
 
 Report on `RevenueTransactionErrorLog` by `Category`: `OrderToAsset`, `OrderItemToAsset` and `OrderToBillingSchedule`. A row stays until a new error with the same
-category and primary record replaces it, so an old row doesn't prove the order is still broken. Reading the object needs the Billing Operations User permission set
-[Dev guide: sforce-api-objects-revenuetransactionerrorlog].
+category and primary record replaces it, so an old row doesn't prove the order is still broken. The row that this repo's activation flow writes was not replaced: it and the platform's stood side by side on 4 of 4 orders with no assetizable product. The platform usually deletes the flow's row once the assets are made
+[Measured: 2026-12-27, 264, default scratch build]. Reading the object needs the Billing Operations User permission set
+[Dev guide: sforce-api-objects-revenuetransactionerrorlog]; other sets of the build grant read too, and without View All on the object a user normally sees only the rows they own
+[Measured: 2026-12-27, 264, default scratch build: permissions read, and tried as a sales representative]. In practice the platform can also delete a row by itself: most
+[`AssetizationFailed` refusals](../../troubleshooting/references/feature-and-transaction-errors.md#an-activated-order-logs-assetizationfailed-another-request-to-create-or-update-assets-is-in-progress) went within seconds [Measured: 2026-12-27, 264, default scratch build]. To see
+those, query with `--all-rows` and select `IsDeleted`; a deleted row needs action only if the order's assets are missing.
 
-The log misses orders that were skipped without an error, such as one that never met the flow's entry conditions
-([billing-setup](../../billing-setup/references/order-to-billing-flow-entry-conditions.md)). So also look for activated orders with no schedule or asset, by comparing
+The log can miss orders that were skipped without an error, such as one that never met the flow's entry conditions
+([billing-setup](../../billing-setup/references/order-to-billing-flow-entry-conditions.md)), and one whose
+activation flow ended in an error, such as one from before the flow had its error path [Measured: 2026-12-27, 264, default scratch build]. A large deal whose
+asset request failed in the platform's queued job does have a row [Measured: 2026-12-27, 264, one scratch build from the default Enterprise shape, `enableLargeTransaction` on, without `LargeTransactionPilot`]. An ordinary order whose
+asset request failed in `RLM_Submit_Order_on_Activation` has no assets until its fulfillment plan completes, and a row from the flow, which can outlive the problem
+and is normally private to the order's owner; who else sees it is in the linked section ([the error row](../../dro-plans/references/updates-and-runtime.md#the-error-row-of-the-activation-flow)) [Measured: 2026-12-27, 264, default scratch build]. So also look for activated orders with no schedule or asset, by comparing
 lists: the ids of activated orders, the `ReferenceEntityId` values on `BillingSchedule`, and the `ReferenceEntityItemId` values (order products) on `AssetActionSource`. Don't rely
-on a `NOT IN` subquery over either lookup: both can point to several objects. A semi-join that filters on such a lookup is known to match nothing without an
-error ([usage and billing errors](../../troubleshooting/references/usage-and-billing-errors.md)), and the `NOT IN` form was not tried [inferred]. A line on a do-not-bill treatment is expected to have no schedule.
+on a `NOT IN` subquery over either lookup: both can point to several objects. A semi-join that filters on such a lookup can match nothing without an
+error ([usage and billing errors](../../troubleshooting/references/usage-and-billing-errors.md)), though `ReferenceEntityItemId IN (SELECT Id FROM OrderItem ...)` did return the rows [Measured: 2026-12-27, 264, default scratch build]; the `NOT IN` form was not tried [inferred]. A line on a do-not-bill treatment is expected to have no schedule.
 
 ## Validation Checks
 
-- `python -m pytest tests/txn_data_harness/test_verify_billing.py` runs every check
+- `PYTHONPATH="<skill_dir>/../.." python -m pytest --pyargs tests.txn_data_harness.test_verify_billing` (`tests/txn_data_harness/test_verify_billing.py`) runs every check
   against recorded query results, plus one failing case per check. The line-level
   fixture exercises the balance checks; the header-level fixture asserts that the
   invoice, payment and credit memo balances pass against the header rows, that the line
@@ -212,3 +220,17 @@ error ([usage and billing errors](../../troubleshooting/references/usage-and-bil
 - On a live org, `--expect-level` set to the wrong level must exit 1 naming
   `application_level`. Use an invoice with application rows or a `SettlementLevel`: an
   invoice with neither is skipped, so it cannot fail.
+
+## Queries per stage
+
+```bash
+# schedules exist after activation (one flow active)
+sf data query --target-org <sf_alias_or_username> -q \
+  "SELECT Id, ReferenceEntityId, BilledAmount FROM BillingSchedule LIMIT 20"
+# invoices from a run
+sf data query --target-org <sf_alias_or_username> -q \
+  "SELECT Id, Status, Balance, InvoiceBatchRunId FROM Invoice ORDER BY CreatedDate DESC LIMIT 20"
+# tax lines on those invoices
+sf data query --target-org <sf_alias_or_username> -q \
+  "SELECT InvoiceLineId, TaxAmount, TaxCode FROM InvoiceLineTax LIMIT 20"
+```

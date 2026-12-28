@@ -13,7 +13,7 @@ Hands-on enablement exercises for Salesforce Revenue Cloud, maintained as part o
 - **2 master exercises drafted** (PCM, Pricing) · **264 QB demo script** relabeled from the 262 draft (`docs/enablement/264/qb-demo-script.md`) · **Master Configurator + Transaction Mgmt + 6 more areas pending** · **262 per-area extracts pending** (deferred until master coverage broadens)
 - Standing customer accounts (Infinitech, Global Media) come from `scratch_data`; channel partner (Robot Resellers) comes from `qb-prm`; everything else from the QB data plans
 - All content is **markdown source**; rendered PDFs/Word for distribution come later
-- **Salesforce Help grounding** uses the per-article markdown snapshots: `docs/salesforce/264/help/` for the current release (1,703 articles) and `docs/salesforce/262/help/` for the prior GA reference (935 articles) — they replace the old per-release master Help PDFs
+- **Salesforce Help grounding** uses the per-article markdown snapshots: `docs/salesforce/264/help/` for the current release (1,875 articles) and `docs/salesforce/262/help/` for the prior GA reference (935 articles) — they replace the old per-release master Help PDFs
 - **Where to start your review** depends on your role — see [Reading paths by reviewer role](#reading-paths-by-reviewer-role) below
 
 > **Release context:** which release each branch carries is in [README → Branch Information](../../README.md#branch-information). 262 (Summer '26) is the **prior GA reference** and 264 (Winter '27) is the **current release cycle**; `docs/enablement/264/` has no 264 Hands-On extracts yet; it holds the QB demo script, relabeled from the 262 draft on 2026-10-29. The [264 feature index](../salesforce/264/feature-index.md) is populated from the Help corpus, but authoring waits on tier verification. The 264 Revenue release notes are captured under `docs/salesforce/264/release-notes/` (PR #480) and cross-referenced into the index; they label no feature Beta or Pilot, so rows backed by a release note are provisionally GA. Invoice Risk Scoring is Pilot (Help titles), and three New rows with no note (Billing Start Month and Next Billing Date Override, Exclude From Billing, Custom Dynamic Addition Screen Flow) have no known tier; every tier still needs confirming on a live org at GA. The 262 Help-portal snapshot lives at [`../salesforce/262/help/`](../salesforce/262/help/) (935 articles, replaces the prior per-release master Help PDFs). The QB demo script, generated 2026-05-24 as the 262 draft via the [`qb-demo-script` SKILL](../../skills/qb-demo-script/SKILL.md), now lives at [`264/qb-demo-script.md`](264/qb-demo-script.md) (262 orgs no longer exist); 262 per-area Hands-On extracts are still pending and will be derived from master coverage as it broadens.
@@ -121,7 +121,7 @@ Your goal: confirm the technical walkthroughs work — that the configuration st
 1. Read **[`master/qb-scenario-reference.md`](master/qb-scenario-reference.md)** end to end
 2. Read **[`master/02-salesforce-pricing.md`](master/02-salesforce-pricing.md)** § 5–8 (Volume / Bundle / Attribute / Derived adjustments) and § 15–16 (Price Propagation)
 3. Read **[`master/01-product-catalog-management.md`](master/01-product-catalog-management.md)** § 8–11 (Bundles, Component Groups, Constraint Rules)
-4. Spot-check by running through a walkthrough in a 260 org
+4. Spot-check by running through a walkthrough in a 264 org
 
 **Feedback I want from you:**
 
@@ -179,7 +179,7 @@ Status legend: ✅ final · 🚧 draft (under iteration) · ⏳ pending (not yet
 
 | File | Status |
 |---|---|
-| [`264/qb-demo-script.md`](264/qb-demo-script.md) | 🚧 Draft (relabeled from 262 on 2026-10-29; core QB-COMPLETE quote-to-order steps verified on 264; pending SME pass for Setup-UI verification, Known-Bugs population, image capture, Slack canvas publish) |
+| [`264/qb-demo-script.md`](264/qb-demo-script.md) | 🚧 Draft (relabeled from 262 on 2026-10-29; walked on a 264 default build on 2026-12-27; pending SME pass for the rows not walked, Known-Bugs population, image capture, Slack canvas publish) |
 | 264 per-area Hands-On extracts | ⏳ Scaffold only; see [`264/README.md`](264/README.md) |
 
 For an at-a-glance cross-release view, see **[`coverage-matrix.md`](coverage-matrix.md)**.
@@ -254,7 +254,6 @@ Several optional QB enhancements documented in [`master/qb-scenario-reference.md
 - Multi-LE BillingAccounts on Infinitech (currently 1 BillingAccount, US LE only)
 - Pre-built starter Opportunity / Quote for Infinitech
 - Sample Contracts for CLM exercises
-- Non-USD PricebookEntry overlays
 
 None block the workshop scenario; they'd improve fidelity.
 
@@ -312,6 +311,7 @@ Project conventions that affect this work:
 - **2026-05-24** — 262 QB demo script drafted (`262/qb-demo-script.md`) via the `qb-demo-script` SKILL; introduces a new per-release artifact type (SE/partner demo script) alongside the per-area Hands-On extracts.
 - **2026-05-28** — README refreshed for 262 status (this commit). 262 per-area Hands-On extracts intentionally deferred until master coverage broadens — see *Why two-tier?* and the *Per-release 262 artifacts* table for the rationale.
 - **2026-10-29** — QB demo script relabeled to 264 and moved to `264/qb-demo-script.md` (262 orgs no longer exist). The core QB-COMPLETE quote-to-order steps were clicked through on a fresh 264 org; the Browse Catalog, price book and Create Order steps were updated to match, and the QB-COMPLETE Create Order issue is recorded as resolved on 264. Other sections still need the 264 SME pass.
+- **2026-12-27** — QB demo script walked as an administrator on a 264 default build and corrected, Demo Setup and the configurator rows included. Rows that were not walked, or only in part, say so.
 
 ---
 
@@ -327,7 +327,7 @@ Project conventions that affect this work:
 | 📐 [Authoring Patterns](../../skills/release-enablement/references/authoring-patterns.md) | 11 patterns for edge cases |
 | 📋 [264 Feature Index](../salesforce/264/feature-index.md) | What's new in 264 (current release cycle; Help-derived, tiers pending) |
 | 🎬 [264 QB Demo Script](264/qb-demo-script.md) | Per-release SE/partner demo script for 264 (relabeled from the 262 draft) |
-| 📚 [264 Help Snapshot](../salesforce/264/help/) | Per-article markdown mirror of help.salesforce.com for 264 (1,703 articles) |
+| 📚 [264 Help Snapshot](../salesforce/264/help/) | Per-article markdown mirror of help.salesforce.com for 264 (1,875 articles) |
 | 📚 [262 Help Snapshot](../salesforce/262/help/) | Per-article markdown mirror of help.salesforce.com for 262 (935 articles) |
 
 ---

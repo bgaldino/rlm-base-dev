@@ -18,7 +18,7 @@ metadata:
 # DRO Plans — Author, Load, and Maintain Order Fulfillment
 
 <!-- BEGIN GENERATED: needs -->
-**Needs:** To read and plan: these skill files. To run every step: a full clone with the build toolchain (the `toolchain` skill). Paths outside this folder: <https://github.com/bgaldino/rlm-base-dev/tree/main/> (the current release line).
+**Needs:** To read and plan: these skill files. To run every step: a full clone with the build toolchain (the `toolchain` skill). Other paths: from the plugin's or clone's root, else <https://github.com/bgaldino/rlm-base-dev/tree/main/>.
 <!-- END GENERATED: needs -->
 
 Use this skill to translate an order fulfillment requirement into design-time
@@ -171,8 +171,8 @@ configuration with `sf data query ... --target-org <sf_alias_or_username>`; a `c
 
 - **Dataset load or targeted update** (`insert_qb_dro_data` with `-o pathtoexportjson`, `sf sfdmu run`,
   a REST PATCH). Wait for: none (SFDMU is synchronous); exit 0 is not the check, so read the task's own
-  row-error check and log (`fail_on_row_errors`, default true) rather than output files, because the task
-  runs the plan in a temp copy. Query each loaded object by the key in its CSV, for example
+  row-error check and log (`fail_on_row_errors`, default true) rather than output files, because those
+  beside the plan can be an earlier run's. Query each loaded object by the key in its CSV, for example
   `SELECT Name, StepType, Scope, StepDefinitionGroup.Name FROM FulfillmentStepDefinition` and
   `SELECT Name, DependencyScope, FulfillmentStepDefinition.Name, DependsOnStepDefinition.Name FROM FulfillmentStepDependencyDef`,
   likewise `FulfillmentStepDefinitionGroup`, `ProductFulfillmentScenario`, `ProductFulfillmentDecompRule`
@@ -180,13 +180,11 @@ configuration with `sf data query ... --target-org <sf_alias_or_username>`; a `c
   `SourceLineStartDate`, not a condition) and `ResumeOnRule.Name` to the step-definition query and compare both with the CSV.
   `ResumeOnRule` is a lookup the CSV sets by the rule's name, so compare it straight after the load. qb-dro's
   `ResumeOnRule.Name` column is blank in every row, so expect null; a non-blank value needs its ExpressionSet or
-  Ruleset in the org first. `ExecuteOnRuleId` is different: the platform generates that rule from a condition on
-  save, and not on insert (`scripts/apex/updateProductFulfillmentDecompRules.apex` names the bug). Check it only for
-  a plan whose CSV carries an execute-on condition (`ExecuteOnConditionData`; qb-dro's does not, so expect null), and the condition on
-  `ProductFulfillmentDecompRule` only when its CSV carries one, reading it after the re-save.
-  `update_product_fulfillment_decomp_rules` re-saves decomp rules only. No repo task re-saves step definitions, so a
-  step definition with a condition reads null until someone re-saves it by hand: report that as the known gap, not as a
-  failed load.
+  Ruleset in the org first. `ExecuteOnRuleId` is different: the platform generates that rule from the condition, on 264 at
+  insert [Measured: 2026-12-27, 264, one scratch org]. Check it only for a step definition or decomposition rule whose CSV
+  carries a condition (`ExecuteOnConditionData`, `ConditionData`; qb-dro's carry none, so expect null): null there means the
+  condition did not save. A scenario condition loaded through the API gets no rule, and a re-save does not create one
+  ([loading conditions and scenario rules](references/updates-and-runtime.md#loading-conditions-and-scenario-rules)).
   Compare with the CSV rows: one org row per CSV row (none missing, no Name twice, which a rerun that
   inserted would cause), and every loaded field and relationship equal. Rows the dataset does not carry
   are not extra. An explicit clear is read back as null on that ID.

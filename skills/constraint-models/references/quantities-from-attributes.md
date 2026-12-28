@@ -589,7 +589,9 @@ line in the mode B case below (M40): consistent only if the line was fixed anoth
 isn't established. A new line becomes user-set once the engine has run after it. The solver
 re-derives an answer when the context has no node-status tag, when the value came from a
 default or from a value the model computed (an engine value), or when the line is re-sent as
-a fresh add `[Platform behaviour, traced]`. This repo's context plan has the tag
+a fresh add `[Platform behaviour, traced]`. One measurement differs: on an amendment order, answers marked `Default`
+or `Engine` held through a quantity edit and an answer edit
+([measured-cml-behavior.md](measured-cml-behavior.md#saved-answers-and-node-status)). This repo's context plan has the tag
 (`RLM_ConstraintEngineNodeStatus__c`). Which of those cases M40 and M41 measured is not
 established; the measured message and argument facts below hold regardless.
 
@@ -718,8 +720,8 @@ on the engine's node status, which records which answers the rep set (per answer
 attributes `[Measured: M39]`. The Constraint Rules Engine setup copies the node status
 from the source asset's latest asset action source onto new quote or order lines
 `[Help: ind.product_configurator_set_up_constraint_engine_prerequisites]`; this repo ships
-the quote-line trigger and the node-status fields
-`[Repo: unpackaged/post_constraints/triggers/RLM_QuoteItemTrigger.trigger]`.
+both triggers and the node-status fields, and takes the newest status that lists attributes
+`[Repo: unpackaged/post_constraints/classes/RLM_ConstraintNodeStatusHandler.cls]`.
 
 Measured on 264 `[Measured: M39]`:
 
@@ -743,16 +745,19 @@ Measured on 264 `[Measured: M39]`:
   didn't change to its CML default, and re-derived the children from those defaults.
   Sending an unchanged value didn't help: Place drops it. An
   amendment that changed only a line quantity, with no answer in the request, was
-  unaffected.
+  unaffected; which line isn't recorded. A quantity edit on the configured line itself did reset its answers
+  ([measured-cml-behavior.md](measured-cml-behavior.md#saved-answers-and-node-status)).
 
 So, before amending a CML bundle's answers:
 
-1. **Check** that the root's latest `AssetActionSource` rows carry the node status
-   (`RLM_ConstraintEngineNodeStatus__c` in this repo). It's a long-text field: read it,
+1. **Check** that one of the root's `AssetActionSource` rows carries a node status that lists its
+   attributes (`RLM_ConstraintEngineNodeStatus__c` in this repo). This repo's handler finds it on any row; a trigger that
+   reads only the latest action, as Help's does, needs it there. It's a long-text field: read it,
    since SOQL can't filter on it. Check again after each activation in a multi-step
    replay.
-2. **If it's blank,** backfill it from the order item's value before amending
-   `[Measured: M39]`. Re-sending the unchanged answers doesn't work around it.
+2. **If none does,** backfill it from the order item's value before amending
+   `[Measured: M39]`. An org with the manufacturing licenses may refuse the write: [check first](../../asset-lifecycle-changes/references/amendments-and-attributes.md#rule-2-read-attributes-as-well-as-prices). Re-sending the unchanged answers doesn't work around it. Without the `OrderItem` trigger, the order
+   item of an amendment with order output can be blank too: [what to do then](../../asset-lifecycle-changes/references/amendments-and-attributes.md#order-output-and-saved-answers).
 
 This repo ships the fix: the order → asset context rule above, plus a before-insert trigger
 on `AssetActionSource` that fills a blank row from its order item, directly or through the
@@ -760,7 +765,7 @@ detail `[Repo: unpackaged/post_constraints/triggers/RLM_AssetActionSourceTrigger
 With both, answers held through two answer-change amendments in a row on a fresh build
 `[Measured: 2026-11-11, 264, fresh ent-sb0 scratch org]`. An org built before the fix, and
 assets activated before it was deployed, still have blank rows: the trigger acts only on new
-rows, so check and backfill there.
+rows, so check and backfill there, where the org allows it.
 On another build with the repo's node-status tracking (rule and trigger) deployed, every
 one of the root's `AssetActionSource` rows carried node status after each of seven activations (a new sale, four amendments, a renewal, then a fifth
 amendment; three of the amendments on the root, two of those changing an answer), and unchanged answers held
@@ -810,7 +815,7 @@ in front of it (step 1 below).
    `configurationOptions.executeConfigurationRules: true` (both in `configurationPref`). `configurationMethod` defaults to `Skip`
    `[Dev guide: connect-requests-configurator-preference-input]`, and
    `executeConfigurationRules: true` alone runs nothing at Place
-   `[Repo: skills/constraint-models/SKILL.md]`. With rules off, `configure`
+   `[Repo: skills/constraint-models/references/ramp-groups.md]`. With rules off, `configure`
    returned `success` for an invalid combination `[Measured: M21]`. `Force` and `System`
    both run the rules and let Place save the result with errors; `Skip` runs none, so
    nothing is logged; a quote-placement request that omits the choice is `Skip`. A quote-placement request with a "run and
@@ -859,7 +864,7 @@ and the error log, a few seconds after Place. Place Quote with `RunAndAllowError
 | Where | Seen for a rejected configuration | Require for a valid one |
 |---|---|---|
 | Place | `isSuccess: true`; it saved what it was sent `[Measured: M29]` | `isSuccess: true` |
-| `configure` | Usually `success: true`, `solverStatus: "error"`, `errors: []`, the rule's message in `messages` `[Measured: M29]` | `success: true`, `solverStatus: "success"`, `errors: []` `[Repo: skills/constraint-models/SKILL.md]` |
+| `configure` | Usually `success: true`, `solverStatus: "error"`, `errors: []`, the rule's message in `messages` `[Measured: M29]` | `success: true`, `solverStatus: "success"`, `errors: []` `[Repo: skills/constraint-models/references/import-and-deploy.md]` |
 | `RevenueTransactionErrorLog` on the quote | A row with the rule's message in `ConfiguratorErrorMessage` `[Measured: M29]` | No row with a constraint's failure message |
 
 With `Force` or `System` on Place Sales Transaction, Place never
@@ -1203,7 +1208,11 @@ Each needs a live 264 org:
     `[Help: ind.qocal_future_dated_order_amendments_important_considerations]`.
     Configurator requests take a `validateAmendRenewCancel` option that runs amend, renew
     and cancel validations `[Dev guide: connect-requests-configuration-options-input]`.
-    Order-type amendments, renewals and cancellations weren't run for node status.
+    Without the repo's `OrderItem` trigger, an amendment with order output starts with a blank node status and resets the answers
+    ([measured-cml-behavior.md](measured-cml-behavior.md#saved-answers-and-node-status)). With the repo's
+    handler and both triggers, amendment, renewal and cancellation orders made by API kept them
+    ([what was run](../../asset-lifecycle-changes/references/amendments-and-attributes.md#order-output-and-saved-answers))
+    `[Measured: 2026-12-27, 264, scratch, one org]`.
 13. How to model a mixed per-seat mount split, which
     [Exactly one of a choice group](#exactly-one-of-a-choice-group) can't express.
     Three routes, none in the dev guide: the options as top-level lines, an answer per mount type

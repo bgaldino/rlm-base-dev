@@ -50,7 +50,7 @@ the setup path.
 | `create_context_instance.py` | **Mutates** | `POST /connect/contexts` — hydrate an instance; returns the Context Info (`--id-only` for `$(...)` capture). |
 | `query_context_instance.py` | Read-only | `query-record` (flatten + decode compound) / `query-tags[-leaner]` against a live `contextId`. |
 | `persist_context_instance.py` | **Mutates** | `persist-records` — write attribute values back to a target mapping's SObjects (FK caveat). |
-| `delete_context_instance.py` | **Mutates** | Evict one instance, or `--clear-schema-cache` for a definition (runtime cache, not the definition). |
+| `delete_context_instance.py` | **Mutates** | Evict one instance, or `--clear-schema-cache` for a definition's default mapping, or for `--mapping-names` (runtime cache, not the definition). |
 | `list_context_interfaces.py` | Read-only | List (or GET one) context **definition interface** — not tied to a specific definition. |
 
 **Shared modules (imported, not run directly):**
@@ -460,7 +460,7 @@ Two op-specific guards, both **live-verified** on v67.0:
 > contexts; you reach for these to reproduce and verify what those engines see.
 >
 > All are **verify-live (262 / v67.0, gate caveats below)** and not wired into
-> any CCI flow. Endpoint paths and the create/query-record/persist/query-tags-leaner body
+> any CCI flow; the schema cache clear was run live on 264. Endpoint paths and the create/query-record/persist/query-tags-leaner body
 > shapes are confirmed against the public REST references; the two PATCH bodies
 > (`attributes`, `write-through-tags`) are best-effort — re-verify
 > on a live org. Full narrative in
@@ -574,7 +574,8 @@ python scripts/context_service/instance/persist_context_instance.py --target-org
   --context-id "$CID" --target-mapping-id 11j...
 python scripts/context_service/instance/delete_context_instance.py --target-org rlm-base__beta --context-id "$CID"
 
-# clear a definition's cached runtime schema (not the definition)
+# clear a definition's cached runtime schema (not the definition); without --mapping-names,
+# its default mapping only
 python scripts/context_service/instance/delete_context_instance.py --target-org rlm-base__beta \
   --clear-schema-cache --developer-name RLM_SalesTransactionContext
 ```

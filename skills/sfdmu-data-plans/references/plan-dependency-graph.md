@@ -5,9 +5,7 @@
 Plans must load in dependency order. Arrows show "depends on" relationships.
 
 ```
-scratch_data (Account, Contact, BillingAccount)
-    │
-    └──→ qb-pcm (ROOT — 28 objects)
+        qb-pcm (ROOT — 28 objects)
             │   Product2, attributes, classifications, bundles, categories
             │
             ├──→ qb-pricing (16 objects)
@@ -56,11 +54,15 @@ scratch_data (Account, Contact, BillingAccount)
             │       ChannelProgramLevel, ChannelProgramMember
             │       Requires the custom fields of unpackaged/post_prm and unpackaged/post_prm_pricing
             │
-            ├──→ qb-approvals (2 objects)
-            │       ApprovalAlertContentDef (requires EmailTemplate metadata)
-            │
             └──→ qb-transactionprocessingtypes (1 object, standalone)
                     TransactionProcessingType
+
+qb-approvals (2 objects — no product dependency)
+    ApprovalAlertContentDef (requires EmailTemplate metadata); loads in step 7, before qb-pcm
+
+scratch_data (Account, Contact, BillingAccount — no product dependency)
+    Needs the currencies qb-pricing or mfg-pricing loads, and qb-billing's or mfg-billing's payment term for its
+    billing account; loads in step 32, when sample_data is on
 
 procedure-plans (6 objects, 2 passes)
     Depends on: Expression sets deployed as metadata + Connect API (creates PPD+PPDV)
@@ -79,14 +81,14 @@ Deletions must run in reverse dependency order. SFDMU's `deleteOldData: true` ha
 Delete order (for full teardown; items 1 and 2 are the usual order, not a requirement):
 1. qb-rates (RateCardEntry, deactivated first; its RateAdjustmentByTier go with it → PriceBookRateCard → RateCard; `deleteQbRatesData.apex`)
 2. qb-rating + qb-rating-entitlements (PUG → PURP → RatingFrequencyPolicy → UsagePrdGrantBindingPolicy → PUR → grant renewal, rollover, overage and commitment policies → UsageResourceBillingPolicy; `deleteQbRatingData.apex`. UsageResource, UnitOfMeasure and UnitOfMeasureClass stay)
-3. qb-pricing (adjustments → PricebookEntry → PriceAdjustmentSchedule → Pricebook2)
-4. qb-billing (Draft records only; Active BillingTreatment and BillingTreatmentItem records cannot be deleted)
-5. qb-tax (TaxTreatment → TaxPolicy → TaxEngine → LegalEntity; an Active LegalEntity cannot be deleted, see below)
+3. qb-billing (Draft records only; Active BillingTreatment and BillingTreatmentItem records cannot be deleted)
+4. qb-tax (TaxTreatment → TaxPolicy → TaxEngine → LegalEntity; an Active LegalEntity cannot be deleted, see below)
+5. qb-pricing (adjustments → PricebookEntry → PriceAdjustmentSchedule → Pricebook2)
 6. qb-dro (steps → rules → scenarios)
 7. qb-pcm (bundles → products → attributes → classifications → categories)
 ```
 
-LegalEntity sits under qb-tax, its owner, and goes after qb-billing, whose LegalEntyAccountingPeriod, BillingTreatment and GL records look it up. The build activates qb-billing's treatments (`activate_billing_records`), and an Active BillingTreatment or BillingTreatmentItem can never be deleted (`deleteDraftBillingRecords.apex`). LegalEntity cannot be removed either. Measured on a 264 scratch org (2026-11-30, changes rolled back): deleting an Active LegalEntity fails with `DELETE_NOT_ALLOWED`, and setting one Inactive fails while it has a LegalEntyAccountingPeriod (qb-billing loads them) or is the org-wide default. Items 4 and 5 therefore cannot be fully removed from a built org: a full teardown means a fresh org. No task or Apex in the repo deletes any qb-tax record, and the one qb-billing delete task, `delete_draft_billing_records`, removes Draft BillingTreatmentItem, BillingTreatment, BillingPolicy, PaymentTermItem and PaymentTerm only.
+LegalEntity sits under qb-tax, its owner, and goes after qb-billing, whose LegalEntyAccountingPeriod, BillingTreatment and GL records look it up. The build activates qb-billing's treatments (`activate_billing_records`), and an Active BillingTreatment or BillingTreatmentItem can never be deleted (`deleteDraftBillingRecords.apex`). LegalEntity cannot be removed either. Measured on a 264 scratch org (2026-11-30, changes rolled back): deleting an Active LegalEntity fails with `DELETE_NOT_ALLOWED`, and setting one Inactive fails while it has a LegalEntyAccountingPeriod (qb-billing loads them) or is the org-wide default. Items 3 and 4 therefore cannot be fully removed from a built org: a full teardown means a fresh org. No task or Apex in the repo deletes any qb-tax record, and the one qb-billing delete task, `delete_draft_billing_records`, removes Draft BillingTreatmentItem, BillingTreatment, BillingPolicy, PaymentTermItem and PaymentTerm only.
 
 ## Other Plan Families
 

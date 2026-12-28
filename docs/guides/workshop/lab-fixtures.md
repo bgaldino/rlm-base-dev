@@ -121,8 +121,9 @@ discovery), an opportunity named `WS-FIX-<KEY> Opportunity`. The ramp's builder
 same way, and always creates the opportunity. The name is a fixture's only identity: a ramp
 a pre-release build of this script made, under the builder's default names, is not recognised,
 and a rerun builds the named one. Two renewal opportunities named
-`Infinitech - Renewal - <date>` also appeared after seeding, on both orgs measured below; what
-created them was not measured.
+`Infinitech - Renewal - <date>` also appeared after seeding, on both orgs measured on
+2026-12-19. The build's own flow `RLM_CreateUpdateRenewalOpportunities` makes them after an order
+is activated [Repo: `force-app/main/default/flows`].
 
 One read-only check decides every run. A fixture is in place when its named quote has an
 activated order (the ramp's with three segments on distinct start dates, at exactly 1, 2 and 3 in that order), that order has an
@@ -191,15 +192,18 @@ quote, one opportunity, one order with three items, one asset and three billing 
 no invoice change. A second dry run and write run reported all seven in place with nothing
 further changed, and a dry run of `lab6-evergreen` alone found its Draft invoice without
 sending a request. The old default-named ramp stayed beside the new one. The later commits
-differ only by the removed quantity rule, the oldest-first ordering with its count in the report,
-the output fixes, and the changes below; none was rerun live.
+differ only by the removed quantity rule, the oldest-first ordering with its count in the report
+and the output fixes; the 2026-12-27 run below used the current code.
 
-Not yet run live: a first build of the six line fixtures with the current code, the report of
-an invoice that is no longer a Draft, the unfinished paths, a second approver username, the
-readiness check passing before staling, and these later changes: orders read for the oldest
-named quote only, the ramp's segment quantities compared exactly in `ServiceDate` order, the
-check after a build reading the assets again until every product has one, and the dry run's
-bundle component check.
+On a fresh Release 264 Enterprise scratch org from the default build, with the current code
+[Measured: 2026-12-27, 264, Enterprise scratch]: the readiness check passed after
+`prepare_partner_workshop` and before staling; the dry run passed its component checks; and the
+first `seed_workshop_lab_fixtures` run built all seven fixtures in about three and a half minutes.
+Labs 1 to 6 were then walked in the UI as an administrator, stretches on the ramp and evergreen
+fixtures included, and the lab pages carry what differed.
+
+Not yet run live: the report of an invoice that is no longer a Draft, the unfinished paths, a
+second approver username, and orders read for the oldest of several named quotes.
 
 On a fresh Release 264 Enterprise scratch org from the default build
 [Measured: 2026-12-19, 264, scratch, one org]:
@@ -246,9 +250,11 @@ Still open:
 - The fixtures are seeded for a workshop run within the seeded billing period. The check finds
   `lab6-evergreen`'s Draft but not its dates, so on an org reused in a later period check the
   Draft's dates by hand, or reseed.
-- The practice item has not been checked in the UI, neither on a quote nor in Product
-  Discovery. Check both on the template org before capture.
-- **Generate Invoices** after seeding has not been run. Every fixture's billing schedules were
-  ready for invoicing on the day they were seeded, and only the evergreen fixture had an
-  invoice, so an account-wide run would draft the rest: seed after Lab 4's run, as the table
-  above says.
+
+Settled on 2026-12-27 [Measured: 2026-12-27, 264, Enterprise scratch]:
+
+- The practice item shows in Browse Catalogs, in the **QuantumBit Services** catalog only (the
+  browser opens on *QuantumBit Software*), and a new quote line on it priced at 100.00.
+- An account-wide **Generate Invoices** after seeding drafts the fixtures' ready schedules (26 lines
+  on one draft on that org, Lab 6's own changes included) and leaves out schedules that are already on a draft. So seed after Lab 4's run, as
+  the table above says.

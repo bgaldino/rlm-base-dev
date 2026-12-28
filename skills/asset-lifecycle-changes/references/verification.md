@@ -48,7 +48,9 @@ For each change, record the state after every step:
       dozens of other quotes: the quote condition was dropped. `QuoteId` with an
       `AttributeDefinition.*` condition, or a `QuoteLineItemId IN (SELECT Id FROM
       QuoteLineItem WHERE QuoteId = ...)` semi-join, returned only the quote's rows
-      [Measured: 2026-11-17, 264, scratch, two orgs]. An answer PATCH aimed at another
+      [Measured: 2026-11-17, 264, scratch, two orgs]. `AssetStatePeriodAttribute` has the same trap: a filter on
+      `AssetStatePeriod.Asset.Account.Name` together with `AssetStatePeriod.Quantity` returned other accounts' rows, so filter
+      by `AssetStatePeriodId` [Measured: 2026-12-27, 264, scratch, one org]. An answer PATCH aimed at another
       quote's row failed with "Delta count 0 does not match with input size 1": the request
       held no change for its own quote, and nothing was written;
     - the header `Subtotal`, `Discount` and `TotalPrice`.
@@ -94,7 +96,20 @@ For each change, record the state after every step:
    Cancellation quotes weren't measured; the same code path builds them
    [Platform behaviour, traced].
 6. **Read the asset:**
-    - `AssetStatePeriod` (`StartDate`, `EndDate`, `Quantity`, `Amount`, `Mrr`);
+    - `AssetStatePeriod` (`StartDate`, `EndDate`, `Quantity`, `Mrr`). Its `Amount` is 0 on every period the
+      platform makes [Measured: 2026-12-27, 264, default scratch build]: Revenue Management doesn't set it [Dev guide:
+      sforce_api_objects_assetstateperiod]. The value sold or credited is the action's `Amount`, below;
+    - `Asset.CurrentQuantity`: the quantity of the period that covers today. It changed together with that period in seven
+      reductions effective the same day (standalone Evergreen and Term Annual, and an Evergreen bundle component; both
+      amended on the asset's start date and two months in), and two reductions dated a month ahead left it unchanged,
+      as they should until that date [Measured: 2026-12-27, 264, default scratch build]. One earlier run
+      still read the old quantity on an Evergreen component after activation [Measured: 2026-11-12, 264, scratch, one org];
+      it was not reproduced. If the two disagree, read both again, and take the period covering the date;
+    - `Mrr` after a Term Defined reduction: check how the credit was priced. On assets of one lot (never amended up), priced as one negative row, the new
+      period and the asset kept the old `Mrr` and the action's `MrrChange` was 0 (five reductions, two products: 5 units at 187.50 a month
+      still read 187.50 at 3, then at 2). Priced as a cancel and a recharge (rows of -5 and +3), `Mrr` was right
+      (6,250 to 3,750). Evergreen reductions were right both on a standalone asset and on a bundle component. [Measured: 2026-12-27, 264, default scratch build]
+      Work out the MRR of such a lot as quantity x net unit price / months in the pricing term (3 x 450 / 12 = 112.50);
     - `AssetStatePeriodAttribute`: configured answers, one row per attribute per state period (measured on a root); there is no
       `AssetAttribute` object, and number answers read back as `40.0`, so compare as numbers
       [Measured: 2026-11-16, 264, scratch];
@@ -102,8 +117,8 @@ For each change, record the state after every step:
       the order lines through `AssetActionSource.ReferenceEntityItemId`: the order line's
       Id, or its `OrderItemDetail` Id when the line has detail rows ([Quick Rule 2](amendments-and-attributes.md#rule-2-read-attributes-as-well-as-prices))
       [Platform behaviour, traced].
-    - For a CML bundle that will be amended again, the root's latest asset action source
-      rows must carry the node status ([Quick Rule 2](amendments-and-attributes.md#rule-2-read-attributes-as-well-as-prices)). `AssetAction.ActionDate` is
+    - For a CML bundle that will be amended again, one of the root's asset action source
+      rows must carry a node status that lists its attributes, the latest one where the org's trigger reads only the latest action ([Quick Rule 2](amendments-and-attributes.md#rule-2-read-attributes-as-well-as-prices)). `AssetAction.ActionDate` is
       the activation time, so the latest action is the last one activated. The field is
       long text, so read it rather than filtering on it:
       `SELECT Id, ReferenceEntityItemId, RLM_ConstraintEngineNodeStatus__c, AssetAction.ActionDate FROM AssetActionSource WHERE AssetAction.AssetId = '<root asset>' ORDER BY AssetAction.ActionDate DESC`.
@@ -179,7 +194,7 @@ Amendments on a CML bundle depend on the configurator's node status: on one of t
 was empty after every activation while `OrderItem.RLM_ConstraintEngineNodeStatus__c` was
 filled. That conflicts with the platform reading in [Quick Rule 2](amendments-and-attributes.md#rule-2-read-attributes-as-well-as-prices), where item-sourced
 rows take a mapped line value; the cause is **Open** (live check: which rows were blank). Copying the order lines' value onto the asset action sources before amending stopped
-the reset. [Rule 2 in amendments-and-attributes.md](amendments-and-attributes.md#rule-2-read-attributes-as-well-as-prices) has the measured fix (context rule and trigger); the cause is still Open there.
+the reset. [Rule 2 in amendments-and-attributes.md](amendments-and-attributes.md#rule-2-read-attributes-as-well-as-prices) has the measured fix (context rule and trigger) for quote output; why the rows were blank on that org is still Open.
 
 ## Measured results (fresh 264 `ent-sb0` scratch org, 2026-11-17)
 

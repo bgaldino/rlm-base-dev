@@ -23,9 +23,10 @@ Replace `<...>` placeholders with an ID from your org. All statements are read o
 Run one statement at a time. **(Measured)** marks a notable result from the
 reference org on 2026-12-07, not a guarantee of matching rows or attendee permissions.
 Unmarked statements do not guarantee fixture results. The Amsterdam run matched
-new draft lines to exact schedules in Labs 4 and 6. It verified the Lab 6
-term-asset flow without a renewal policy; policy-driven uplift and ramp,
-evergreen and backdated stretches were not exercised.
+new draft lines to exact schedules in Labs 4 and 6. Policy-driven uplift and the ramp
+and evergreen stretches were run later on a scratch org
+[Measured: 2026-12-27, 264, Enterprise scratch]; the backdated stretch was
+not exercised.
 
 ## Catalog and price
 
@@ -76,7 +77,7 @@ SELECT Id, Status, ApprovalChainName, AssignedToId FROM ApprovalWorkItem WHERE R
 -- Lab 3.3
 SELECT Id, Status, EffectiveDate FROM Order WHERE Id = '<originalOrderId>'
 
--- Asset.Quantity is null; read CurrentQuantity (it can lag after an amendment: check the periods)
+-- Asset.Quantity is null; read CurrentQuantity (the period covering today; a change dated ahead shows only in the periods)
 SELECT Id, Name, CurrentQuantity, CurrentMrr, PricingSource, LifecycleStartDate, LifecycleEndDate,
        Product2.StockKeepingUnit
 FROM Asset WHERE Id = '<licenseAssetId>'
@@ -95,9 +96,10 @@ Do not reprice a lifecycle quote after its order is activated: it reprices to 0.
 ## Billing
 
 ```sql
--- Lab 4.1: join on ReferenceEntityItemId (ReferenceEntityId points at the Order) (measured)
+-- Lab 4.1: ReferenceEntityId points at the Order on every schedule; ReferenceEntityItemId points at the
+-- order item, or at its OrderItemDetail when the line is a reduction or a cancellation (measured)
 SELECT Id, ReferenceEntityItemId, TotalAmount, BilledAmount, Status FROM BillingSchedule
-WHERE ReferenceEntityItemId IN (SELECT Id FROM OrderItem WHERE OrderId = '<order>')
+WHERE ReferenceEntityId = '<order>'
 
 -- measured: 'Default Payment Term' (default) and 'Net 45'; there is no Net 60 record
 SELECT Name, IsDefault FROM PaymentTerm
@@ -155,7 +157,7 @@ order and schedule IDs.
 
 ```sql
 -- 6.1: record the amended asset’s periods and actions
-SELECT StartDate, EndDate, Quantity, Mrr, Amount
+SELECT StartDate, EndDate, Quantity, Mrr
 FROM AssetStatePeriod WHERE AssetId = '<asset id>' ORDER BY StartDate
 
 SELECT Type, CategoryEnum, ActionDate, QuantityChange, MrrChange, ProductAmountChange
@@ -164,10 +166,9 @@ FROM AssetAction WHERE AssetId = '<asset id>' ORDER BY ActionDate
 -- 6.2: schedules for the cancellation order only
 SELECT Id, Category, Status, TotalAmount, CancellationDate, OriginalBillingScheduleId
 FROM BillingSchedule
-WHERE ReferenceEntityItemId IN
-  (SELECT Id FROM OrderItem WHERE OrderId = '<cancellationOrderId>')
+WHERE ReferenceEntityId = '<cancellationOrderId>'
 
--- 6.2: if no new schedule exists, check the cancelled asset's original order item
+-- 6.2: the cancelled asset's original schedule keeps its total and records the cancellation date
 SELECT Id, Status, CancellationDate, TotalAmount FROM BillingSchedule
 WHERE ReferenceEntityItemId = '<cancelSourceOrderItemId>'
 
@@ -179,8 +180,7 @@ FROM QuoteLineItem WHERE QuoteId = '<renewalQuoteId>'
 -- 6.4: amendment schedule and matching invoice lines; confirm Invoice.Status is Draft
 SELECT Id, Category, Status, BillingScheduleStartDate, TotalAmount, BillingPeriodAmount,
   OriginalBillingScheduleId
-FROM BillingSchedule WHERE ReferenceEntityItemId IN
-  (SELECT Id FROM OrderItem WHERE OrderId = '<amendmentOrderId>')
+FROM BillingSchedule WHERE ReferenceEntityId = '<amendmentOrderId>'
 SELECT InvoiceId, Invoice.Status, BillingScheduleId, ChargeAmount, LineAmount, TaxAmount
 FROM InvoiceLine WHERE BillingScheduleId = '<amendmentScheduleId>'
 ```

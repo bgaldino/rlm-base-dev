@@ -53,7 +53,7 @@ Salesforce documents `outputValues.Status` as `Queued` or `Failed`. So both task
   is truthy and would otherwise print as an empty string. The two tasks' gates are kept
   identical.
 - never point at `DecisionTable.RefreshStatus`: an unresolvable name leaves no record to stamp
-  (`pricing-wiring/SKILL.md`). The accepted-but-not-Queued message names
+  (why, and what to use: [Runtime-created pricing rows](#runtime-created-pricing-rows)). The accepted-but-not-Queued message names
   `check_decision_table_freshness`, whose later-sync-stamp signal holds in every case.
 - report "not queued", not "failed to refresh": neither task observes a refresh completing.
   "Not queued" covers a rejected request and one accepted with another Status.

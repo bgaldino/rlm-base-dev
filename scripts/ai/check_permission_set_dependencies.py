@@ -27,6 +27,13 @@ Account, Contract and BindingObjectCustomExt. Without RateCardEntry the deploy f
 three are the possible parents of its target lookup, and the deploy asks for read on at least one
 of them. The tables can't say "at least one", so all three are left out.
 
+The platform lists no dependency on Account for Contact, Opportunity, Order or Quote, and it
+enforces none: a set that grants read on one of them without Account deploys, and so does view all
+beside plain read on Account (Quote with the Opportunity access its own pair needs). Don't add
+those pairs. [Measured: 2026-12-27, check-only deploys of one probe set per case, two Release 264
+scratch orgs, one of them with person accounts. That one refused Account without Contact; the
+other accepted it]
+
 Scope: every tracked or untracked-not-ignored `*.permissionset-meta.xml` (the gate selects on a
 new, unstaged one), except the generated `unpackaged/post_ux/`.
 `allowRead`, `allowEdit`, `viewAllRecords` and `modifyAllRecords` all count as read, on either side

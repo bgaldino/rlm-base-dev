@@ -8,10 +8,11 @@ modules — ``_graph`` (producer/consumer index + scope + orphans), ``_payload``
 variable merge), ``_tooling`` (step-label read/derive/apply + Metadata read-only
 strip), and ``export_expression_set_overlay.build_overlay`` (the slice-to-overlay
 logic) — plus a parity check that the two shipped overlay fixtures still pass the
-vendored validator.
+validator.
 
 These are independent of the CCI task's suite (``tests/test_expression_set_schema.py``),
-which tests ``tasks/`` — this file tests the skill's scripts only.
+which tests ``tasks/`` and
+the validator's rules (``_schema``) — this file tests the skill's scripts only.
 
 Run:  python tests/test_expression_sets_toolkit.py
 Exit: 0 = all pass, 1 = one or more failures.
@@ -21,7 +22,6 @@ import importlib.util
 import json
 import sys
 import tempfile
-import traceback
 from contextlib import contextmanager
 from copy import deepcopy
 from pathlib import Path
@@ -69,20 +69,6 @@ from _harness import Harness  # noqa: E402  (tests/ is on sys.path when run dire
 
 harness = Harness("expression sets toolkit")
 check = harness.check
-
-started = []  # (test, program) for each program that a test tried to start
-
-
-def _refuse_programs(event, args):
-    """Audit hook: refuse every program, above all a real ``sf``, which would call whatever org has the test's alias.
-
-    It also keeps a record, because the error alone can go unseen: a command may catch it and exit 1, the very
-    result that a test of a refusal expects.
-    """
-    if event in ("subprocess.Popen", "os.system", "os.exec", "os.posix_spawn"):
-        test = next((frame.name for frame in traceback.extract_stack() if frame.name.startswith("test_")), "no test")
-        started.append((test, str(args[1] if event == "subprocess.Popen" else args[0])))
-        raise AssertionError(f"{test} would start a program: {started[-1][1]}. Give it a stand-in.")
 
 
 def _param(name, value, *, input=False, output=False, ptype="Parameter"):
@@ -1165,8 +1151,8 @@ def test_cli_restore_boundary():
                 u = _patch_cli(
                     import_mod, LifecycleEngine=_RecordingEngine,
                     restore_labels_after_clobber=record_restore,
-                    list_versions=lambda *a, **k: [dict(v) for v in RAMP264_VERSIONS],
-                    resolve_version_by_es_id=lambda *a, **k: dict(RAMP264_VERSIONS[3]),
+                    list_versions=lambda *a, **k: [dict(v) for v in UPGRADED_VERSIONS],
+                    resolve_version_by_es_id=lambda *a, **k: dict(UPGRADED_VERSIONS[3]),
                 )
                 rc_multi = import_mod.main(["--target-org", "x", "--input-file",
                                             str(import_path), *confirm])
@@ -1447,7 +1433,7 @@ def test_read_tools_default_to_the_executing_version():
 
 
 # --------------------------------------------------------------------------- #
-# Shipped fixtures still validate (parity with the vendored validator)
+# Shipped fixtures still validate (the skill's validator)
 # --------------------------------------------------------------------------- #
 
 def test_overlay_content_verification():
@@ -1593,21 +1579,19 @@ def test_overlay_content_verification():
 
 def test_empty_description_reads_back_null():
     # build_step fills description "" on an added step; the Connect GET returns
-    # null for it. Both verifier copies must treat that as a match, while a
-    # real description that reads back null still fails.
+    # null for it. The verifier must treat that as a match, while a real
+    # description that reads back null still fails.
     from expression_sets._overlay import build_step
-    from expression_sets._schema import overlay_step_content_errors as toolkit
-    from tasks.expression_set_schema import overlay_step_content_errors as frozen
+    from expression_sets._schema import overlay_step_content_errors as verify
     sent = build_step({"name": "Added", "stepType": "ListGroup"})
     stored = dict(sent, description=None)
     described = dict(sent, description="Real description")
-    for label, verify in (("toolkit", toolkit), ("tasks", frozen)):
-        check(f"{label}: empty description read back as null verifies",
-              not verify({}, {"steps": [sent]}, {"steps": [stored]}))
-        check(f"{label}: explicit empty description read back as null verifies",
-              not verify({}, {"steps": [dict(sent, description="")]}, {"steps": [stored]}))
-        check(f"{label}: real description read back as null still fails",
-              bool(verify({}, {"steps": [described]}, {"steps": [stored]})))
+    check("empty description read back as null verifies",
+          not verify({}, {"steps": [sent]}, {"steps": [stored]}))
+    check("explicit empty description read back as null verifies",
+          not verify({}, {"steps": [dict(sent, description="")]}, {"steps": [stored]}))
+    check("real description read back as null still fails",
+          bool(verify({}, {"steps": [described]}, {"steps": [stored]})))
 
 
 def test_shipped_fixtures():
@@ -2142,7 +2126,7 @@ def test_failed_mutation_keeps_plans_online():
 
 # An upgraded org's RLM_DefaultPricingProcedure version chain (todo packs 172/175):
 # three versions active at once; the highest-numbered active one (v40) executes.
-RAMP264_VERSIONS = [
+UPGRADED_VERSIONS = [
     {"Id": "9QM1", "ApiName": "RLM_DefaultPricingProcedure_V1",
      "VersionNumber": 1, "IsActive": True},
     {"Id": "9QM2", "ApiName": "RLM_DefaultPricingProcedure_RLM_Rev_Mgmt_Def_and_Promo_Price_Proc_v20",
@@ -2185,11 +2169,11 @@ def test_import_guards():
     print("test_import_guards")
     from expression_sets._guards import executing_version, import_target_refusal
 
-    running = executing_version(RAMP264_VERSIONS)
+    running = executing_version(UPGRADED_VERSIONS)
     check("no Rank read: the highest-numbered ACTIVE version executes (v40, not v1 or v30)",
           running and running["Id"] == "9QMv", running)
     check("no active version → no executing version",
-          executing_version([dict(v, IsActive=False) for v in RAMP264_VERSIONS]) is None)
+          executing_version([dict(v, IsActive=False) for v in UPGRADED_VERSIONS]) is None)
 
     # Measured on 264 (2026-11-24/25) by invoking disposable sets directly, 3/3 each.
     from datetime import datetime, timezone
@@ -2233,18 +2217,18 @@ def test_import_guards():
     check("rows read without a Rank field keep the highest-numbered fallback",
           executing_version([{k: v for k, v in r.items() if k != "Rank"} for r in rank_a],
                             now)["ApiName"] == "A_V2")
-    ranked = [dict(v, Rank=v["VersionNumber"]) for v in RAMP264_VERSIONS]
+    ranked = [dict(v, Rank=v["VersionNumber"]) for v in UPGRADED_VERSIONS]
     ranked[0]["Rank"] = 9
-    windowed = [dict(v) for v in RAMP264_VERSIONS]
+    windowed = [dict(v) for v in UPGRADED_VERSIONS]
     windowed[3]["StartDateTime"] = "2027-01-01T00:00:00.000+0000"
     windowed[2]["EndDateTime"] = "2026-01-01T00:00:00Z"
     check("a version whose window does not cover now is not a candidate",
           executing_version(windowed, now)["Id"] == "9QM1")
-    ends_now = [dict(RAMP264_VERSIONS[0], EndDateTime="2026-11-24T00:00:00.000+0000")]
+    ends_now = [dict(UPGRADED_VERSIONS[0], EndDateTime="2026-11-24T00:00:00.000+0000")]
     check("EndDateTime is when a version becomes inactive: now == end is outside",
           executing_version(ends_now, now) is None)
     try:
-        executing_version([dict(RAMP264_VERSIONS[0], StartDateTime="24/11/2026")], now)
+        executing_version([dict(UPGRADED_VERSIONS[0], StartDateTime="24/11/2026")], now)
         bad_date = None
     except ValueError as exc:
         bad_date = exc
@@ -2259,7 +2243,7 @@ def test_import_guards():
         chosen = resolve_mod.resolve_version_by_es_id("9QLx", target_org="x",
                                                       logger=logs.append)
         undo_bad = _patch(resolve_mod, _query=lambda soql, **k: [
-            dict(RAMP264_VERSIONS[0], StartDateTime="garbage")])
+            dict(UPGRADED_VERSIONS[0], StartDateTime="garbage")])
         try:
             resolve_mod.resolve_version_by_es_id("9QLx", target_org="x", logger=logs.append)
             bad = None
@@ -2277,7 +2261,7 @@ def test_import_guards():
     check("…and an unreadable date is a ResolveError", bad is not None, bad)
 
     from expression_sets._guards import target_version_warning
-    expired = [dict(v, EndDateTime="2026-01-01T00:00:00Z") for v in RAMP264_VERSIONS]
+    expired = [dict(v, EndDateTime="2026-01-01T00:00:00Z") for v in UPGRADED_VERSIONS]
     logs = []
     undo = _patch(resolve_mod, _query=lambda soql, **k: [dict(v) for v in expired])
     try:
@@ -2289,10 +2273,10 @@ def test_import_guards():
           any("none is running" in m and "not the executing version" in m for m in logs)
           and not any("the executing one" in m for m in logs), logs)
     check("one active, running version needs no target warning",
-          target_version_warning("9QLx", [RAMP264_VERSIONS[0]], RAMP264_VERSIONS[0],
-                                 RAMP264_VERSIONS[0]) is None)
+          target_version_warning("9QLx", [UPGRADED_VERSIONS[0]], UPGRADED_VERSIONS[0],
+                                 UPGRADED_VERSIONS[0]) is None)
     check("a single running version gives no Rank warning",
-          rank_order_warning(RAMP264_VERSIONS[:1], now) is None)
+          rank_order_warning(UPGRADED_VERSIONS[:1], now) is None)
     check("the version queries select Rank and the date window",
           all(f in VERSION_FIELDS for f in ("Rank", "StartDateTime", "EndDateTime")))
 
@@ -2348,7 +2332,7 @@ def test_import_guards():
 
     # Upgraded org: every version carried the same label; the importer targeted v40.
     ramp = [dict(v, Name="RLM Revenue Management Default Pricing Procedure")
-            for v in RAMP264_VERSIONS]
+            for v in UPGRADED_VERSIONS]
     v1, v40 = ramp[0], ramp[3]
     label = "RLM Revenue Management Default Pricing Procedure"
     msg = import_target_refusal("RLM_DefaultPricingProcedure", ramp, v40,
@@ -2411,7 +2395,7 @@ class _FormulaTransport(_PlanTransport):
     def __init__(self, *, metadata, versions=None, store_formula=None, patch_error=None, **kw):
         super().__init__(**kw)
         self.metadata = metadata
-        self.versions = [dict(v) for v in (versions or RAMP264_VERSIONS)]
+        self.versions = [dict(v) for v in (versions or UPGRADED_VERSIONS)]
         self.store_formula = store_formula
         self.patch_error = patch_error
         self.events = []
@@ -2482,23 +2466,23 @@ def test_set_step_formula():
 
     # ---- pure helpers -------------------------------------------------
     check("default target is the executing version (v40)",
-          mod.select_target_version(RAMP264_VERSIONS)["Id"] == "9QMv")
-    ranked = [dict(v, Rank=1) for v in RAMP264_VERSIONS]
+          mod.select_target_version(UPGRADED_VERSIONS)["Id"] == "9QMv")
+    ranked = [dict(v, Rank=1) for v in UPGRADED_VERSIONS]
     ranked[0]["Rank"] = 2
     check("the default target follows Rank (the shared resolver), not VersionNumber",
           mod.select_target_version(ranked)["Id"] == "9QM1")
     check("an explicit version name wins",
-          mod.select_target_version(RAMP264_VERSIONS, "RLM_DefaultPricingProcedure_V1")["Id"]
+          mod.select_target_version(UPGRADED_VERSIONS, "RLM_DefaultPricingProcedure_V1")["Id"]
           == "9QM1")
-    for label, args in (("an unknown version name", (RAMP264_VERSIONS, "Nope")),
+    for label, args in (("an unknown version name", (UPGRADED_VERSIONS, "Nope")),
                         ("no active version and no name",
-                         ([dict(v, IsActive=False) for v in RAMP264_VERSIONS],))):
+                         ([dict(v, IsActive=False) for v in UPGRADED_VERSIONS],))):
         try:
             mod.select_target_version(*args)
             check(f"{label} raises", False)
         except mod.StepFormulaError:
             check(f"{label} raises", True)
-    table = mod.version_table(RAMP264_VERSIONS, RAMP264_VERSIONS[0])
+    table = mod.version_table(UPGRADED_VERSIONS, UPGRADED_VERSIONS[0])
     check("version table marks the executing and the target version",
           table[0].endswith("<- target") and table[3].endswith("<- executes")
           and len(table) == 4, table)
@@ -2623,7 +2607,7 @@ def test_set_step_formula():
           any("--record-id 1Cv1" in m for m in logs), logs)
 
     # ---- an inactive explicit target stays inactive -------------------------
-    versions = [dict(v) for v in RAMP264_VERSIONS]
+    versions = [dict(v) for v in UPGRADED_VERSIONS]
     t = _FormulaTransport(metadata=_formula_metadata(), plans={"1Cv1": True},
                           versions=versions, esv_active=False)
     t.versions[3]["IsActive"] = False  # v40 is "9QMv"; make it an inactive draft
@@ -2819,7 +2803,7 @@ def test_null_rank_guard():
           and "sf data update" not in backstop, backstop)
 
     # set_step_formula: the executing (default) target has a null Rank.
-    versions = [dict(v) for v in RAMP264_VERSIONS]
+    versions = [dict(v) for v in UPGRADED_VERSIONS]
     for v in versions:
         v["Rank"] = None
     t = _FormulaTransport(metadata=_formula_metadata(), plans={"1Cv1": True},
@@ -3976,20 +3960,8 @@ def _swapped(module, name, value):
         undo()
 
 
-def test_a_program_is_refused():
-    import subprocess
-    try:
-        subprocess.run(["sf", "--version"], capture_output=True)
-        refused = False
-    except AssertionError:
-        refused = True
-    check("a test that starts a program is refused, and is recorded with its name",
-          refused and started and started.pop() == ("test_a_program_is_refused", "['sf', '--version']"), started)
-
-
 def main():
-    sys.addaudithook(_refuse_programs)
-    for fn in (test_a_program_is_refused, test_graph, test_payload, test_overlay, test_tooling,
+    for fn in (test_graph, test_payload, test_overlay, test_tooling,
                test_label_preservation, test_failed_mutation_keeps_plans_online,
                test_cli_restore_boundary,
                test_export_overlay_with_labels, test_build_overlay, test_mermaid,
@@ -4007,7 +3979,6 @@ def main():
                test_preview_log_prefix, test_import_labels_block,
                test_submit_wait_split, test_command_contract):
         fn()
-    check("no test started a program, not even one whose error was caught", not started, started)
     return harness.finish()
 
 

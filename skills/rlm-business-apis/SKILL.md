@@ -10,7 +10,7 @@ metadata:
   area: knowledge
   title: "Business APIs"
   router: "Use Revenue Cloud REST APIs"
-  version: "2.1.2"
+  version: "2.1.3"
   writes_org: "true"
   min_door: "knowledge"
   full_doors: "workstation"
@@ -20,7 +20,7 @@ metadata:
 # Revenue Cloud Business APIs
 
 <!-- BEGIN GENERATED: needs -->
-**Needs:** To read and plan: these skill files. To run every step: the `sf` CLI or Python, and the repository files a step names (plugin or clone). Paths outside this folder: <https://github.com/bgaldino/rlm-base-dev/tree/main/> (the current release line).
+**Needs:** To read and plan: these skill files. To run every step: the `sf` CLI or Python, and the repository files a step names (plugin or clone). Other paths: from the plugin's or clone's root (`<skill_dir>/../..` in commands), else <https://github.com/bgaldino/rlm-base-dev/tree/main/>.
 <!-- END GENERATED: needs -->
 
 API v68.0 (Winter '27 / Release 264). Endpoint counts for the 9 domains under `docs/api/`, and
@@ -97,10 +97,7 @@ procedures) [Measured: 2026-11-12, 264, scratch]:
 - Place does not derive `SubscriptionTerm` from dates [Platform behaviour, traced]. Send the
   term explicitly: dates-only creates on a Term Defined Annual line saved it as null, and a dates-only PATCH left the
   old term while the total repriced from the new dates [Measured: 2026-11-11 and 2026-11-12, 264, scratch].
-- **Milestone Plan on bundle components.** With `configurationMethod: Force` and rules on, Place left
-  `BillingFrequency` blank on component service lines (`billing-setup` → M11); a second PATCH with `Skip`, sending
-  `BillingFrequency` Milestone Plan and the milestone `BillingTreatmentId`, kept both
-  [Measured: 2026-11-12, 264, scratch; one org].
+- **Milestone Plan on bundle components:** Place can leave `BillingFrequency` blank; see [measured-api-recipes.md](references/measured-api-recipes.md#milestone-plan-on-bundle-components).
 
 **Backdated asset changes** (amend, cancel, renew, transfer, swap, upgrade, downgrade with a past
 effective date; rollback's refusal): the invocable inputs, activation prerequisites, UI-flow (`RLM_ARC_Assets`)
@@ -167,7 +164,7 @@ Context definitions store session state and configuration across API calls. Used
   `[Measured: date, release, org]` tag and one that was not run says so.
 - Read the response body, not the HTTP status: a Place can return 200 with `isSuccess` false
   on a line, and the header may still be committed with no lines.
-- `python scripts/ai/skill_manifest.py --check` resolves this skill and its sub-files.
+- At a clone's root, `python "<skill_dir>/../../scripts/ai/skill_manifest.py" --check` resolves this skill and its sub-files.
 
 ### Org read-back
 
@@ -202,8 +199,8 @@ check. Read the stored rows with `sf data query` and compare them with the reque
   asset* in `backdated-asset-lifecycle.md` (`AssetStatePeriod`
   periods and quantities, `Asset` `LifecycleStartDate`, `LifecycleEndDate`, `CurrentQuantity`) must
   equal the amount and effective date you sent, and no period overlaps another. Take the
-  `AssetStatePeriod` covering the effective date as the authority for quantity; a stale
-  `CurrentQuantity` after an Evergreen reduction is a known lag, so report it as such.
+  `AssetStatePeriod` covering the effective date as the authority for quantity; `CurrentQuantity` shows
+  the sent quantity only once the change is in effect.
 - **Invoice generate and post** (`.../invoices/collection/actions/generate`, `post`). Wait for:
   the invoice `Status` to read Posted; for an invoice with `TotalAmount` below 0 only, also
   the credit memo to appear and the invoice `Balance` to settle (it lags a moment after the

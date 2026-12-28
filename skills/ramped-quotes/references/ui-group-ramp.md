@@ -196,7 +196,7 @@ sf data query --target-org <sf_alias_or_username> -q "SELECT AssetId, StartDate,
 
 ## Relation to the September measurement
 
-In September, on `ramp264b`, a quote with lines inside group segments had no `RampIdentifier` and
+In September, on an earlier 264 scratch org, a quote with lines inside group segments had no `RampIdentifier` and
 flat prices. GitHub #185 reports one Asset per line after activation.
 
 **The cause isn't established.** Placing a product into a segment through the UI was never done in

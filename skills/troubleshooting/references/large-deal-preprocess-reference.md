@@ -43,12 +43,16 @@ transactionally at each step):
 - **In-progress (wait):** `NotStarted`, `ContextHydrationInProgress`, `QueuedForConfiguration`,
   `ConfigurationInProgress`, `QueuedForPricing`, `QueuedForPricingAndSaving`,
   `PriceCalculationInProgress`, `TaxCalculationWaiting`, `QueuedForSaving`, `Saving`,
-  `ReconciliationInProgress`.
+  `ReconciliationInProgress`, and from Release 264 `QueuedForARC`, `ARCInProgress`,
+  `QueuedForClone`, `CloneInProgress`.
 - **Failure (retry the reprice — bounded):** `PstBaseStepFailed` (transient infra:
   context-TTL/async-timing/hydration race), `ConfigurationFailed`,
   `GroupRampConfigurationFailed`, `PriceCalculationFailed`, `TaxCalculationFailed`,
   `SaveFailedOrIncomplete`, `ReconciliationFailed`, `OrderRequestFailed`.
-- **Investigate (do NOT auto-retry):** `OrderRequestPartiallySaved`, `PartialSaveSuccess`.
+- **Investigate (do NOT auto-retry):** `OrderRequestPartiallySaved`, `PartialSaveSuccess`,
+  and from Release 264 `ARCStepFailed`, `CloneFailed`. A failed ARC or clone step can
+  leave the order's lines incomplete; a reprice cannot restore them and would overwrite
+  the status that shows it.
 
 `PstBaseStepFailed` is a sanctioned-retry transient (no prescribed count; bounded
 2–3 attempts with short backoff is reasonable). Empirically the first reprice on a
@@ -62,6 +66,11 @@ emits **`PreprocessOrder`**; order creation emits `QuoteToOrderJob`. (Note: `Ref
 has been observed null on some runs — treat the order-keyed count as best-effort, with
 `ValidationResult`/`CalculationStatus` as the primary gate.) Reprice failure surfaces as
 `PSTBaseJob`/`PSTPrice` `Status=Failure`; success as those + `PSTPersist` `Completed`.
+The tracker's `Status` values are `Submitted`, `InProgress`, `Completed`,
+`CompletedWithFailures` and `Failure`. `CompletedWithFailures` is finished but did not do
+all its work, so the preprocess screen treats it and `Failure` as failed and stops
+waiting, unless Validation (bit 0 below) completed: activation needs only that bit, so
+the order is then shown as ready to activate, with a note that a later step failed.
 
 ## `Order.PreprocessingStatus` decode
 

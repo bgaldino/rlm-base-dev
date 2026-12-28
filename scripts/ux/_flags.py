@@ -164,6 +164,7 @@ PROFILE_PATCH_ORDER: List[Tuple[Gate, str]] = [
     (("constraints",), "constraints"),
     (("prm",),         "prm"),
     (("collections",), "collections"),
+    (MFG_CORE_GATE,    "mfg_core"),
     (MFG_REBATES_GATE, "mfg_rebates"),
 ]
 
@@ -173,6 +174,7 @@ LAYOUT_TIERS: List[Tuple[str, Gate]] = [
     ("base",        ()),
     ("billing",     ("billing",)),
     ("constraints", ("constraints",)),
+    ("mfg_core",    MFG_CORE_GATE),
 ]
 
 

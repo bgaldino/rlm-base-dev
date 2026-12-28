@@ -269,7 +269,9 @@ Two check modes:
   top-level folder, so it is looked up in the skill's folder too. A path that is absent on purpose (run-time output, another repository, a
   removed file the text warns about) needs an entry, with its reason, in
   `CITED_PATH_ALLOWLIST`; limit the entry to the citing file unless it covers a whole
-  class of paths.
+  class of paths. `PUBLISHED_COPY_OMITS` names the folders the published copy leaves out
+  (`orgs/internal/`, `orgs/tfid/`): a path in one passes only where the folder holds nothing
+  but Markdown, as in that copy, so here a missing file in it still fails.
 
   The sub-file registration check guards a structural invariant: the parent
   `SKILL.md` is the *only* registry for sub-files, since `AGENTS.md` carries no
@@ -787,8 +789,8 @@ docstring lists each rule and what it does not see. It reads the source and runs
 python scripts/ai/check_script_contract.py
 ```
 
-Each finding is one line, `file: rule: what to do`. Exit 0 when clean, 1 on any finding, 2 when it cannot
-run.
+Each finding is one line, `file: rule: what to do`. The last line says how many skills it read, and that tools
+under the top-level `scripts/` are not checked. Exit 0 when clean, 1 on any finding, 2 when it cannot run.
 
 It is the `script_contract` pr_gate check, selected by `scripts/` and `skills/`. Tests:
 `tests/test_check_script_contract.py`. They also start every script directly in a skill's `scripts/`, and each listed tool in `_shared/`, in a copy with

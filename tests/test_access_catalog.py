@@ -1051,19 +1051,21 @@ class ShippedSetsTest(unittest.TestCase):
             if runs(step, flags):
                 self.assertTrue(runs(at["deploy_post_prm_pricing_permissionsets"][0], flags), flags)
 
-    def test_the_sales_rep_persona_gets_guided_selling_exactly_when_both_flags_are_on(self):
+    def test_the_sales_rep_persona_gets_guided_selling_when_the_build_has_a_script(self):
         """One step gives the license, the two sets and the group, because any part alone is no use.
         RLM_Guided_Selling, which lets its holder edit products' answers, stays with the running user."""
         steps = list(self._build_steps())
         at = {name: [i for i, (task, _, _) in enumerate(steps) if task == name]
               for name in ("deploy_post_guidedselling", "deploy_post_guidedselling_access",
-                           "deploy_post_manufacturing_guidedselling",
+                           "deploy_post_manufacturing_guidedselling", "deploy_post_qb_guidedselling",
                            "create_personas_sales_rep_user", "grant_guided_selling_access")}
-        self.assertEqual([len(v) for v in at.values()], [1] * 5)
+        self.assertEqual([len(v) for v in at.values()], [1] * 6)
         step, shipped = at["grant_guided_selling_access"][0], at["deploy_post_guidedselling_access"][0]
         self.assertLess(max(shipped, *at["create_personas_sales_rep_user"]), step)
         # The scripts first: the org refuses a rule on a value that no script in it has yet.
-        self.assertLess(max(at["deploy_post_guidedselling"] + at["deploy_post_manufacturing_guidedselling"]), shipped)
+        (shared,), (qb,), (mfg,) = (at[f"deploy_post_{b}guidedselling"] for b in ("", "qb_", "manufacturing_"))
+        self.assertLess(shared, min(qb, mfg), "both embed its integration script")
+        self.assertLess(max(qb, mfg), shipped)
         given = {}
         for i, (task, options, _) in enumerate(steps):
             own = (self.cci["tasks"].get(task) or {}).get("options") or {}
@@ -1076,16 +1078,21 @@ class ShippedSetsTest(unittest.TestCase):
 
         def runs(index, flags):
             return ac.evaluate_when(steps[index][2], {**self.cci["project"]["custom"], **flags}, ORG) is True
-        needed = {"personas", "guidedselling"}
-        names = sorted(set(re.findall(r"project__custom__(\w+)", steps[step][2] or "")) | needed)
+        load = [i for i, (task, _, _) in enumerate(steps) if task == "insert_qb_guidedselling_products_data"]
+        self.assertEqual(len(load), 1)
+        names = ["guidedselling", "mfg_guidedselling", "personas", "qb"]
+        self.assertEqual(sorted(set(re.findall(r"project__custom__(\w+)", steps[step][2]))), names)
         for values in itertools.product((False, True), repeat=len(names)):
             flags = dict(zip(names, values))
-            self.assertEqual(runs(step, flags), all(flags[n] for n in needed), flags)
-            if runs(step, flags):
-                self.assertTrue(runs(shipped, flags), flags)
-            self.assertEqual(runs(shipped, flags), flags["guidedselling"], flags)
+            if flags["mfg_guidedselling"] and not flags["guidedselling"]:
+                continue  # the flag check stops that build
+            self.assertEqual(runs(qb, flags), flags["guidedselling"] and flags["qb"], flags)
+            self.assertEqual(runs(qb, flags), runs(load[0], flags), "the scripts and the products they find")
+            # With no script the org refuses the sharing rules, and a seller has nothing to be given.
+            self.assertEqual(runs(shipped, flags), runs(qb, flags) or runs(mfg, flags), flags)
+            self.assertEqual(runs(step, flags), runs(shipped, flags) and flags["personas"], flags)
             if runs(shipped, flags):
-                self.assertTrue(runs(at["deploy_post_guidedselling"][0], flags), flags)
+                self.assertTrue(runs(shared, flags), flags)
 
     def test_the_build_support_bundle_deploys_on_every_build_and_post_utils_once(self):
         where = [(f, n, s.get("when")) for f, flow in self.cci["flows"].items()
