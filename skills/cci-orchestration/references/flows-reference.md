@@ -361,8 +361,8 @@ Create Self-Service Billing Portal community and optionally deploy site content.
 
 **Steps:**
 
-1. **task** `insert_qb_transactionprocessingtypes_data`  `when: project_config.project__custom__constraints or project_config.project__custom__constraints_data`
-2. **task** `deploy_post_constraints`  `when: project_config.project__custom__constraints`
+1. **task** `deploy_post_constraints`  `when: project_config.project__custom__constraints`
+2. **task** `insert_qb_transactionprocessingtypes_data`  `when: project_config.project__custom__constraints or project_config.project__custom__constraints_data`
 3. **task** `assign_permission_sets`  `when: project_config.project__custom__constraints`
    - `api_names`: `['RLM_Constraints']`
 4. **task** `apply_context_constraint_engine_node_status`  `when: project_config.project__custom__constraints`

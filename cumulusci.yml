@@ -143,7 +143,7 @@ project:
     # ── Configurators & Tooling ────────────────────────────────────────────────
     docgen: true              # Document Generation
     constraints: true         # Constraint Builder
-    constraints_data: true    # Constraint Builder sample data
+    constraints_data: true    # Constraint Builder sample data; needs constraints
     breconfig: false          # Business Rules Engine configuration
     utils: true               # Optional demo and admin tools (post_utils): account reset, usage upload and tables, decision table, expression set and search index tools, quick quote, renewal actions, quote-to-opportunity sync
     guidedselling: true      # Guided Selling
@@ -2267,6 +2267,8 @@ tasks:
       # not observed). Keep this entry; it is not a defect.
       ignore_row_errors_for:
         ProrationPolicy: "duplicate value found"
+      # Default enterprise builds lack AttributePicklist.Code; template orgs require it, so the plan keeps it.
+      ignore_dropped_fields: ["AttributePicklist.Code"]
 
   insert_quantumbit_pricing_data:
     group: Revenue Lifecycle Management
@@ -2293,6 +2295,8 @@ tasks:
       # duplicate. Seen on a fresh q3 build (2026-11-03).
       ignore_row_errors_for:
         ProrationPolicy: "duplicate value found"
+      # Default enterprise builds lack AttributePicklist.Code; template orgs require it, so the plan keeps it.
+      ignore_dropped_fields: ["AttributePicklist.Code"]
 
   insert_q3_pricing_data:
     group: Revenue Lifecycle Management
@@ -2311,6 +2315,8 @@ tasks:
       # one ProrationPolicy, and that object can only be created.
       ignore_row_errors_for:
         ProrationPolicy: "duplicate value found"
+      # Default enterprise builds lack AttributePicklist.Code; template orgs require it, so the plan keeps it.
+      ignore_dropped_fields: ["AttributePicklist.Code"]
 
   insert_mfg_pricing_data:
     group: Revenue Lifecycle Management
@@ -2329,6 +2335,15 @@ tasks:
     class_path: tasks.rlm_sfdmu.LoadSFDMUData
     options:
       pathtoexportjson: *quantumbit_prm_dataset
+      # deploy_post_prm adds these fields (prm_exp_bundle and tso); other orgs load without them. All but
+      # the first two also come with prm_pricing, after this load: qb-prm-pricing then writes the values.
+      ignore_dropped_fields:
+        - ChannelProgramLevel.RLM_Deal_Expiration_Days__c
+        - ChannelProgramLevel.RLM_Minimum_Deal_Size__c
+        - ChannelProgramLevel.RLM_Discount_Rate__c
+        - ChannelProgramMember.RLM_Adjustment_Type__c
+        - ChannelProgramMember.RLM_Adjustment_Value__c
+        - ChannelProgramMember.RLM_Discount_Rate__c
 
   insert_quantumbit_prm_pricing_data:
     group: Revenue Lifecycle Management
@@ -2340,6 +2355,8 @@ tasks:
     class_path: tasks.rlm_sfdmu.LoadSFDMUData
     options:
       pathtoexportjson: *quantumbit_prm_pricing_dataset
+      # Two fields that deploy_post_prm adds (prm_exp_bundle and tso); other orgs load without them.
+      ignore_dropped_fields: ["ChannelProgramLevel.RLM_Deal_Expiration_Days__c", "ChannelProgramLevel.RLM_Minimum_Deal_Size__c"]
 
   insert_clm_data:
     group: Revenue Lifecycle Management
@@ -5626,13 +5643,15 @@ flows:
     group: Revenue Lifecycle Management
     steps:
       1:
-        # The settings step below (5) picks one of these types, so this runs whenever that
-        # does. Plain records with no brand metadata, so no quantumbit gate.
-        task: insert_qb_transactionprocessingtypes_data
-        when: project_config.project__custom__constraints or project_config.project__custom__constraints_data
-      2:
         task: deploy_post_constraints
         when: project_config.project__custom__constraints
+      2:
+        # After step 1, whose IndustriesConstraints settings turn enableAdvancedConfigurator on: without
+        # it TransactionProcessingType has no RuleEngine field, and a load leaves it empty. Before step 5,
+        # which picks one of these types, so this runs whenever that does. Plain records with no brand
+        # metadata, so no quantumbit gate.
+        task: insert_qb_transactionprocessingtypes_data
+        when: project_config.project__custom__constraints or project_config.project__custom__constraints_data
       3:
         task: assign_permission_sets
         when: project_config.project__custom__constraints

@@ -199,6 +199,15 @@ class BrandIndependence(unittest.TestCase):
             if self.runs(pick_gate, **flags):
                 self.assertTrue(self.runs(load_gate, **flags), flags)
 
+    def test_the_transaction_types_load_after_the_setting_that_shows_their_rule_engine(self):
+        """TransactionProcessingType.RuleEngine is on the object only while enableAdvancedConfigurator is on."""
+        folder = "unpackaged/post_constraints"
+        settings = (REPO / folder / "settings/IndustriesConstraints.settings-meta.xml").read_text(encoding="utf-8")
+        self.assertIn("<enableAdvancedConfigurator>true</enableAdvancedConfigurator>", settings)
+        deploys = [i for i, (_, options, _) in enumerate(self.resolved()) if options.get("path") == folder]
+        self.assertEqual(len(deploys), 1)
+        self.assertGreater(self.only("insert_qb_transactionprocessingtypes_data")[0], deploys[0])
+
     def test_force_app_field_access_does_not_need_the_brand(self):
         """RLM_QuantumBit ships in force-app and is the only set granting the running user its Quote and Order fields."""
         self.assertTrue((REPO / "force-app/main/default/permissionsets/RLM_QuantumBit.permissionset-meta.xml").exists())
