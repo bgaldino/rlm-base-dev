@@ -713,7 +713,7 @@ sent = []
 with mock.patch.object(appmenu, "_get_running_user_id", lambda org: NASTY), \
         mock.patch.object(appmenu, "_run_sf_query", lambda org, soql: sent.append(soql) or ""):
     appmenu.main(["--target-org", "o"])  # no customization rows: returns before writing the snapshot
-check("sync_appmenu: the running user Id from the org is escaped", len(sent) == 1 and f"WHERE UserId = {LIT} ORDER" in sent[0], repr(sent))
+check("sync_appmenu: the running user Id from the org is escaped", len(sent) == 1 and f"WHERE OwnerId = {LIT} ORDER" in sent[0], repr(sent))
 
 check("soql_like_prefix: _ and % in the prefix match themselves (a single backslash in the literal, measured live)", soql_like_prefix("a_b%c") == "'a\\_b\\%c%'", soql_like_prefix("a_b%c"))
 check("soql_like_prefix: a backslash and a quote take the ordinary literal escape (measured live)",

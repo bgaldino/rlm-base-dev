@@ -4,7 +4,7 @@ Retrieve a user's App Launcher order and write it to the repo for new builds.
 
 The user that --target-org signs in as must have set their app order (Setup > App Menu, or
 personalized in the App Launcher). This script:
-  1. Queries UserAppMenuCustomization (SortOrder, ApplicationId) for the running user
+  1. Queries UserAppMenuCustomization (SortOrder, ApplicationId) for the running user, its OwnerId
   2. Maps each ApplicationId to (name, type) via AppMenuItem
   3. Writes templates/appMenus/base/AppSwitcher.appMenu-meta.xml
 
@@ -111,7 +111,7 @@ def main(argv: list[str] | None = None) -> int:
     print("Querying running user's App Launcher order (UserAppMenuCustomization)...")
     custom_csv = _run_sf_query(
         org,
-        f"SELECT ApplicationId, SortOrder FROM UserAppMenuCustomization WHERE UserId = '{_soql_text(running_user_id)}' ORDER BY SortOrder"
+        f"SELECT ApplicationId, SortOrder FROM UserAppMenuCustomization WHERE OwnerId = '{_soql_text(running_user_id)}' ORDER BY SortOrder"
     )
     custom_rows = _parse_csv(custom_csv)
     if not custom_rows:
