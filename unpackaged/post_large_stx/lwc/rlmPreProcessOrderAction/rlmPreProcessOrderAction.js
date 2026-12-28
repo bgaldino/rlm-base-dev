@@ -356,7 +356,16 @@ export default class RlmPreProcessOrderAction extends LightningElement {
         } else {
           this.running = false;
           this.progressText = undefined;
-          this.setMessage("Validation complete. The order is ready to activate.", "success");
+          if (res.laterStepFailed) {
+            this.setMessage(
+              "Validation complete. The order is ready to activate, but a later preprocessing step ended " +
+                res.trackerStatus +
+                " (billing, tax or usage-rate treatment): check those before invoicing.",
+              "info",
+            );
+          } else {
+            this.setMessage("Validation complete. The order is ready to activate.", "success");
+          }
         }
       }
     } catch (e) {

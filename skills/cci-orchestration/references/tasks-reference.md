@@ -3857,7 +3857,7 @@
 
 ### `update_product_fulfillment_decomp_rules`
 
-**Description:** Update ProductFulfillmentDecompRule after DRO load. TEMPORARY FIX (260 bug) ExecuteOnRuleId not created on INSERT; re-save triggers ruleset generation. See scripts/apex/updateProductFulfillmentDecompRules.apex.
+**Description:** Re-save every ProductFulfillmentDecompRule in the org after the DRO load. Written for a 260 bug (ExecuteOnRuleId not created on INSERT) that 264 no longer has; on 264 it changes nothing on a fresh load, but it still corrects SourceIdentifier values an earlier mfg-dro load left behind. See scripts/apex/updateProductFulfillmentDecompRules.apex.
 
 **Class:** `cumulusci.tasks.apex.anon.AnonymousApexTask`
 

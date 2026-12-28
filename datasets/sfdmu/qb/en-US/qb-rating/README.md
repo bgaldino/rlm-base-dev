@@ -164,11 +164,11 @@ The script is **idempotent** (when it runs; `activate_rating_records` is gated o
 
 | Code               | Category | UoM Class       | Default UoM | Billing Policy    |
 |--------------------|----------|-----------------|-------------|-------------------|
-| QB-TOKEN           | Token    | Token_UoM_Class | TOKEN-UOM   | dailytotal |
+| QB-TOKEN           | Token    | Token_UoM_Class | TOKEN-UOM   | — |
 | UR-CPUTIME         | Usage    | TIME            | m (Minutes) | dailytotal |
 | UR-DATASTORAGE     | Usage    | DATAVOL         | TB          | dailypeak |
 | UR-DATAXFR         | Usage    | DATAVOL         | GB          | dailytotal |
-| UR-USD             | Currency | CURRENCY        | USD         | dailytotal |
+| UR-USD             | Currency | CURRENCY        | USD         | — |
 | UR-CPUTIME-TKN     | Usage    | TIME            | m (Minutes) | dailytotal |
 | UR-DATASTORAGE-TKN | Usage    | DATAVOL         | TB          | dailypeak |
 
@@ -432,8 +432,9 @@ billing. The three periods come from three different places:
 | Accumulation | `ProductUsageResourcePolicy.UsageAggregationPolicy` → `UsageResourceBillingPolicy.UsageAccumulationPeriod` | **Daily** |
 
 Accumulation must be **strictly shorter** than rating, which is why the
-`dailytotal` / `dailypeak` policies exist and why every QB usage resource is bound
-to one. The `monthlytotal` / `monthlypeak` rows are retained as reference data
+`dailytotal` / `dailypeak` policies exist and why every metered resource of `QB-DB`
+and `QB-DB-TOKEN` is bound to one. The token and USD resources are not metered and
+carry none. The `monthlytotal` / `monthlypeak` rows are retained as reference data
 for a future model that bills quarterly or annually — binding a monthly-billed
 resource to them reintroduces the failure.
 
