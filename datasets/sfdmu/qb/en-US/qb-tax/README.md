@@ -121,7 +121,7 @@ both, so the script is a safety net.
 
 Unlike most other QB plans, this plan sets `excludeIdsFromCSVFiles: "false"`, meaning raw Salesforce IDs may be present in the CSV files. These IDs are org-specific and will not resolve correctly in a different org.
 
-**Recommended fix:** Change to `excludeIdsFromCSVFiles: "true"` and ensure all lookup relationships use relationship traversal fields (e.g., `TaxPolicy.Name` instead of `TaxPolicyId`).
+**Recommended fix:** Change to `excludeIdsFromCSVFiles: "true"` and carry each lookup in the CSV as a relationship field (`TaxPolicy.Name`, not `TaxPolicyId`). Keep `TaxPolicyId` in the query beside it: without the lookup field, SFDMU loads the lookup blank.
 
 ### External IDs
 
@@ -234,7 +234,7 @@ All declared externalIds are simple single-field keys. `export.json` declares `e
 
 ## Optimization Opportunities
 
-1. **Fix `excludeIdsFromCSVFiles`**: Change from `"false"` to `"true"` for portability — ensure all lookups use relationship traversal fields
+1. **Fix `excludeIdsFromCSVFiles`**: Change from `"false"` to `"true"` for portability — carry lookups in the CSV as relationship fields, with the lookup field still in the query
 2. **Add unloaded fields if a scenario needs them**: see Schema Notes. `TaxTreatment.ProductId`, `TaxTreatment.ShouldUseTaxTreatmentItems`, `TaxEngine.Type` and `TaxEngine.ShouldCaptureTaxesAtHeader` are the functional ones; the geo, address and email fields are the rest.
 3. **Consider retiring the activation script for qb**: pass 2 now sets `DefaultTaxTreatmentId` and activates both objects, so `activateTaxRecords.apex` is only a safety net (q3 builds load this plan too since todo 210).
 4. **API version management**: `createTaxEngine.apex` has a hardcoded `v68.0` — consider making this dynamic

@@ -8,7 +8,7 @@ gap report showing missing fields, extra fields, and missing relationships.
 
 Prerequisites:
     - sf CLI authenticated to the target org (`sf org login web --alias <alias>`)
-    - The target org must be set as default or passed via --org
+    - The target org passed via --org; there is no default
 
 Usage:
     python scripts/erd/validate_erd_against_org.py --org beta

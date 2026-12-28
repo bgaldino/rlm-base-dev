@@ -198,8 +198,8 @@ def check_sites():
 
     import sync_appmenu_from_user as sync
     with run:
-        expect("sync_appmenu _get_running_user_id", sync._get_running_user_id)
-        expect("sync_appmenu _run_sf_query", lambda: sync._run_sf_query("SELECT Id FROM User"))
+        expect("sync_appmenu _get_running_user_id", lambda: sync._get_running_user_id("o"))
+        expect("sync_appmenu _run_sf_query", lambda: sync._run_sf_query("o", "SELECT Id FROM User"))
 
     import sf_token
     with run:

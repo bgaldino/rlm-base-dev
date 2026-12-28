@@ -454,7 +454,7 @@ CHECKS = [
         name="script_contract",
         cmd=["python", "scripts/ai/check_script_contract.py"],
         # The scripts inside skill folders keep the contract in skill-authoring's structure.md. It reads
-        # them, each skill's SKILL.md and the names of the modules directly under scripts/.
+        # them, each skill's SKILL.md and, for the org that a person has to name, every .py under scripts/.
         triggers=["scripts/", "skills/"],
         deps=[], gating=True,
     ),
@@ -980,7 +980,8 @@ CHECKS = [
         # `docs/references/` is a non-code input one of these suites reads and asserts against (the
         # usage-consumption skill's stated check count), so editing it could invalidate a suite that
         # was not selected to notice.
-        triggers=["tasks/", "scripts/", "tests/", "datasets/", "cumulusci.yml",
+        # docker/rlm-cli: test_check_script_contract.py starts its `open`.
+        triggers=["docker/rlm-cli", "tasks/", "scripts/", "tests/", "datasets/", "cumulusci.yml",
                   "force-app/", "unpackaged/",
                   # tests/test_qb_usage_orchestrate.py reads the registry: the names
                   # scripts/usage_tools_check.py looks for must be the `usage-tools` need's.
@@ -1103,6 +1104,8 @@ CHECKS = [
                   "scripts/build_quote_to_asset.py", "scripts/df_workshop/insert_workshop_quotes.py",
                   "scripts/df_workshop/extract_workshop_quotes.py", "scripts/mcp/mcp_org.py",
                   "scripts/ui_check/ui_check.py",
+                  "tests/test_approval_email_templates.py",
+                  "datasets/sfdmu/qb/en-US/qb-approvals/EmailTemplate.csv",
                   "tests/test_empty_recycle_bin.py",
                   "tests/test_expression_set_schema.py",
                   "tests/test_rlm_cml_import_failure.py",
@@ -1455,6 +1458,7 @@ STDLIB_SUITES = [
     "tests/test_check_skill_staleness.py",
     "tests/test_audit_data_plans.py",
     "tests/test_check_sfdmu_layering.py",
+    "tests/test_sfdmu_lookup_links.py",
     "tests/test_sfdmu_product_view.py",
     "tests/test_mfg_billing_names.py",
     "tests/test_mfg_flow_faults.py",
@@ -1542,6 +1546,7 @@ STDLIB_SUITES = [
 # dependency is declared and installed rather than inherited by luck from another check's transitive
 # tree. Kept as a separate list so `STDLIB_SUITES` means what it says.
 REQUESTS_SUITES = [
+    "tests/test_approval_email_templates.py",
     "tests/test_docgen_context_tooling.py",
     "tests/test_empty_recycle_bin.py",
     "tests/test_expression_set_schema.py",
