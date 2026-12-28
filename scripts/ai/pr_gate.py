@@ -1488,6 +1488,7 @@ STDLIB_SUITES = [
     "tests/test_manage_expression_sets_filters.py",
     "tests/test_manage_flows.py",
     "tests/test_mcp_scripts_security.py",
+    "tests/test_order_activation_flow.py",
     "tests/test_org_cleanup.py",
     "tests/test_org_truth.py",
     "tests/test_output_root.py",
