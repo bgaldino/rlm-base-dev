@@ -110,18 +110,22 @@ def deploy_catalog(catalog_id: str, username: str, cwd: str, api_version: str) -
             raise CommandException(f"Deploying the Default Catalog ended as {result.get('status')}.")
 
 
-def set_default_catalog(name: str, username: str, cwd: str, api_version: str) -> bool:
+def set_default_catalog(name: str, username: str, cwd: str, api_version: str, logger) -> bool:
     """Make the catalog called ``name`` the default. False when it already was."""
     before = read_settings(username, cwd)
     catalog_id = find_catalog(name, before.get(CATALOG_FIELD, ""), username, cwd)
     if before.get(CATALOG_FIELD) == catalog_id:
         return False
+    # In the log before the deploy, so that a run that fails or is stopped here leaves the values to compare with.
+    logger.info("Product Discovery settings before the deploy: %s", before)
     try:
         # A deploy that sf gave up on can still land, so its failure is not known to have changed nothing.
         deploy_catalog(catalog_id, username, cwd, api_version)
         after = read_settings(username, cwd)
     except Exception as exc:
         raise RuntimeError(f"Setting the Default Catalog to '{name}' was not confirmed: {exc}\n"
+                           "The settings before the deploy are in the log above; how to read them now is in "
+                           "skills/product-catalog-loading/references/browsing-setup.md, After any of these changes.\n"
                            f"{SETTINGS_NOT_KEPT}") from None
     wanted = {**before, CATALOG_FIELD: catalog_id}
     wrong = [f"{field} is {after.get(field) or 'empty'}, expected {wanted.get(field) or 'empty'}"
@@ -197,7 +201,7 @@ class ConfigureProductDiscoverySettings(BaseSalesforceTask):
                    for option, variable in OPTIONAL_TOGGLES.items()}
 
         changed = set_default_catalog(catalog, org_name, str(repo_root),
-                                      project_api_version(self.project_config, TaskOptionsError))
+                                      project_api_version(self.project_config, TaskOptionsError), self.logger)
         self.logger.info("Default Catalog %s '%s'.", "set to" if changed else "is already", catalog)
         if any(toggles.values()):
             self._turn_on_toggles(org_name, repo_root, toggles)

@@ -35,12 +35,12 @@ class Org:
     """Answers `sf` and Robot. ``fail``: the call (by its place, from 1) that fails, with ``message``."""
 
     def __init__(self, catalog="", catalogs=CATALOGS, fail=None, message="no such org", robot_rc=0,
-                 on_deploy=None, status="Succeeded", no_file=False):
+                 on_deploy=None, status="Succeeded", no_file=False, lands=False):
         self.settings = {FLOW: "RLM_DiscoverProducts", "enableGuidedSelling": "true"}
         if catalog:
             self.settings[pd.CATALOG_FIELD] = catalog
         self.catalogs, self.fail, self.message, self.robot_rc = catalogs, fail, message, robot_rc
-        self.on_deploy, self.status, self.no_file = on_deploy, status, no_file
+        self.on_deploy, self.status, self.no_file, self.lands = on_deploy, status, no_file, lands
         self.calls, self.deployed, self.robot, self.package = [], [], None, ""
 
     def __call__(self, cmd, **kwargs):
@@ -50,6 +50,8 @@ class Org:
             return subprocess.CompletedProcess(cmd, self.robot_rc, "", "")
         self.calls.append({"retrieve": "read", "query": "find", "deploy": "deploy"}[cmd[2]])
         if len(self.calls) == self.fail:
+            if self.lands:
+                self._deploy(cmd)
             return subprocess.CompletedProcess(cmd, 1, json.dumps({"status": 1, "message": self.message}), "")
         result = getattr(self, "_" + self.calls[-1])(cmd)
         return subprocess.CompletedProcess(cmd, 0, json.dumps({"status": 0, "result": result}), "")
@@ -58,6 +60,9 @@ class Org:
         if not self.no_file:
             folder = pathlib.Path(cmd[cmd.index("--target-metadata-dir") + 1]) / "unpackaged" / "settings"
             folder.mkdir(parents=True)
+            if self.calls[1:] and self.no_file is None:
+                (folder / "ProductDiscovery.settings").write_text("<cut off", encoding="utf-8")
+                return {}
             fields = "".join(f"<{name}>{value}</{name}>" for name, value in self.settings.items())
             (folder / "ProductDiscovery.settings").write_text(
                 f'<ProductDiscoverySettings xmlns="{pd.METADATA_NS}">{fields}</ProductDiscoverySettings>', encoding="utf-8")
@@ -144,6 +149,22 @@ for label, options, says in (
     signature = infer_failure_signature([*str(error).splitlines(), "Run this command: cci error --help"])
     check(f"{label}: the signature is not transient", (signature, classify_signature(signature)),
           (pd.SETTINGS_NOT_KEPT, "unknown"))
+
+error = run(Org(no_file=None))
+check("a second read that cannot be parsed ends in the same line", str(error).splitlines()[-1], pd.SETTINGS_NOT_KEPT)
+records = []
+handler = logging.Handler()
+handler.emit = lambda record: records.append(record.getMessage())
+quiet = logging.getLogger("quiet")
+quiet.addHandler(handler)
+quiet.setLevel(logging.INFO)
+org = Org(fail=3, message="The command has timed out", lands=True, on_deploy=lambda s: s.pop(FLOW))
+error = run(org)
+check("a deploy reported as timed out that landed: fails", str(error).splitlines()[-1], pd.SETTINGS_NOT_KEPT)
+check("and the log holds the values from before it", any("before the deploy" in r and "RLM_DiscoverProducts" in r for r in records), True)
+org.fail = None
+check("a rerun by hand passes without comparing, which is why the skill says to compare first", run(org), None)
+quiet.removeHandler(handler)
 check("the line survives an 80 column log", len(pd.SETTINGS_NOT_KEPT) < 80, True)
 
 print("the browser runs only for a toggle")
