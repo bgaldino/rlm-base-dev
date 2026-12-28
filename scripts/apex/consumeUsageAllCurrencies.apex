@@ -11,7 +11,7 @@
 // differ only by each currency's rate, which is exactly the property under test.
 // Any per-currency divergence beyond the rate is a bug.
 //
-// ⛔ NOT RERUNNABLE WITHOUT A CLEAR FIRST. This script starts the orchestration,
+// ⛔ NOT RERUNNABLE FOR THE SAME PERIOD. This script starts the orchestration,
 // which CLOSES the period it just recorded into, if that period ended more than
 // about three days ago -- and a UsageSummary that has
 // reached RatableSummaryComplete never reopens. Journals uploaded by a second run
@@ -19,9 +19,10 @@
 // reports an error. The result reads as a rating defect when it is really a
 // second consume that could never land.
 //
-// To run again, clear the usage graph first:
+// To run again for the same period, reset the accounts and rebuild their assets: a usage
+// clear does not reopen a period. For another period, clear the usage graph:
 //     sf apex run --file scripts/apex/clearUsageData.apex --target-org <alias>
-// then re-run this. (Re-running is NOT merely additive.)
+// change USAGE_DATE below, then re-run this. (Re-running is NOT merely additive.)
 
 public class UsageConsumeException extends Exception {}
 

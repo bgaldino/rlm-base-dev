@@ -33,8 +33,8 @@ End-user runbook: `docs/guides/usage-consumption-runbook.md`.
 ## Quick Rules
 
 1. **The order is `build asset → record usage → orchestrate`, once per period.**
-   A closed period never takes usage again. Usage recorded inside the wait counted, but only
-   daily rating was measured [Measured: 2026-12-28, 264, one Developer scratch org].
+   A closed period never takes usage again. Usage inside the wait counted, but only
+   daily rating was read [Measured: 2026-12-25 to 2026-12-28, 264, one Developer scratch org].
 2. **Book usage into a PAST period.** Drawdown and final rating settle only when a
    period *completes*, after a wait of 3 days by default [Help: `ind.um_usage_orchestration_flow_stages`]. Use a period
    that ended more than 3 days ago; exit `0` from `orchestrate` doesn't mean a period inside its wait has settled. Once a
@@ -122,7 +122,7 @@ verify              → amount = qty × rate, commitment before grant
 ### 1. Build the asset — [building-usage-assets.md](references/building-usage-assets.md)
 
 Usage needs an asset carrying entitlements, and the interesting cases are
-**backdated** so a period has closed. `scripts/build_quote_to_asset.py` produces that
+**backdated** so a period has ended. `scripts/build_quote_to_asset.py` produces that
 state reproducibly. Read the sub-file before touching quote creation. Use Place, as
 the script does, not direct `QuoteLineItem` DML, which gives un-priced, inconsistent lines.
 

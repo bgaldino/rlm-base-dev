@@ -556,7 +556,8 @@ def print_stall(org, count):
         print_resume_subscriber(org)
         print("  The journals may only be waiting on those runs, or their period may already "
               "have closed\n  before the usage was recorded. Do not reset the account: "
-              "check the journals\n  after the next daily run.")
+              "check the journals\n  after the next daily run, and after the one that follows "
+              "if they are still Pending.")
         return
     else:
         print("  no paused orchestration run is visible to this user.")
@@ -789,7 +790,8 @@ def cmd_orchestrate(args):
                 late = pending()
                 if late:
                     print(f"  rating jobs settled, but {late} journal(s) arrived while they "
-                          "ran — run orchestrate again\n  to aggregate and rate them.")
+                          "ran — run orchestrate again\n  to aggregate and rate them, "
+                          "if their period is still open.")
                     return 1
                 print("  all journals processed and rating jobs settled "
                       f"(no job running or started for {args.quiet_window}s)")
