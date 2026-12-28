@@ -156,8 +156,10 @@ def read_model(t, version):
 
 
 def cmd_size(t, args):
-    rows = []
-    for v in constraint_versions(t, args.api_name):
+    versions, rows = constraint_versions(t, args.api_name), []
+    if args.api_name and not versions:
+        raise SfRestError(f"no constraint model named {args.api_name}")
+    for v in versions:
         rep = size_report(read_model(t, v), args.limit)
         rep.update(model=v["ExpressionSet"]["ApiName"], version=v["VersionNumber"], active=v["IsActive"])
         rows.append(rep)

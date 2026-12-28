@@ -565,6 +565,14 @@ def test_an_out_file_in_no_folder_stops_scaffold_before_any_call():
                 assert (rc, out, sent) == (2, "", []) and f"cannot write {path}" in err, (options, rc, err, sent)
 
 
+def test_size_says_when_the_org_has_no_such_model():
+    size = ["size", "--target-org", "some-org"]
+    rc, out, err, sent = _run([*size, "--api-name", "NOPE"], lambda m, p: _rows())
+    assert (rc, out, sent) == (1, "", ["GET"]) and "no constraint model named NOPE" in err, (rc, out, err, sent)
+    rc, out, err, _ = _run(size, lambda m, p: _rows())  # an org without any model is no failure
+    assert (rc, out) == (0, "") and "no constraint model" not in err, (rc, out, err)
+
+
 def test_one_org_is_named():
     for argv, text in ((["size"], "required: --target-org"), (["size", "--target-org", " "], "--target-org is blank"),
                        (["size", "--target-org", "some-org", "--target", "other"], "--target-org is given more than once")):

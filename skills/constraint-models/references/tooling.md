@@ -6,7 +6,7 @@ through the sf CLI with `scripts/sf_rest.py`, and holds no org ids.
 
 | Command | Does | Writes? |
 |---|---|---|
-| `size` | Byte length of each constraint model version and its share of a limit; exit 1 if any is over | No |
+| `size` | Byte length of each constraint model version, or of one model's with `--api-name`, and its share of a limit; exit 1 if any is over or the org has no model of that name | No |
 | `push --api-name <Name> --file <model-file>` | Cycles the active version (else the latest): saves the model in service to `<file>.previous` (active version only), deactivates if active, writes `ConstraintModel`, activates, reads the blob back and fails on a mismatch or an inactive version | Yes, with `--confirm` |
 | `scaffold --spec <spec.json> [--out <ids.json>]` | Creates a classification, picklist attributes, products, selling model option, price book entries, an Expression Set with its version and the constraint rows, from a spec | Yes, with `--confirm` |
 
