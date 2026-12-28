@@ -5836,6 +5836,8 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
   async handleSubmit() {
     this._runWindowStartMs = -1;
     this._createdQuoteId = null;
+    // A run closed mid-way returns before it clears this; a new run starts without it.
+    this._groupDeletesApplied = false;
     try {
       await this.submitRun();
     } finally {
