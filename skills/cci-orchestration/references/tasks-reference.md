@@ -3031,6 +3031,7 @@
 
 - `pathtoexportjson`: `datasets/sfdmu/mfg/en-US/mfg-pcm`
 - `ignore_row_errors_for`: `{'ProrationPolicy': 'duplicate value found'}`
+- `ignore_dropped_fields`: `['AttributePicklist.Code']`
 
 ---
 
@@ -3128,6 +3129,7 @@
 
 - `pathtoexportjson`: `datasets/sfdmu/q3/en-US/q3-pcm`
 - `ignore_row_errors_for`: `{'ProrationPolicy': 'duplicate value found'}`
+- `ignore_dropped_fields`: `['AttributePicklist.Code']`
 
 ---
 
@@ -3298,6 +3300,7 @@
 
 - `pathtoexportjson`: `datasets/sfdmu/qb/en-US/qb-pcm`
 - `ignore_row_errors_for`: `{'ProrationPolicy': 'duplicate value found'}`
+- `ignore_dropped_fields`: `['AttributePicklist.Code']`
 
 ---
 
@@ -3322,6 +3325,7 @@
 **Options:**
 
 - `pathtoexportjson`: `datasets/sfdmu/qb/en-US/qb-prm`
+- `ignore_dropped_fields`: `['ChannelProgramLevel.RLM_Deal_Expiration_Days__c', 'ChannelProgramLevel.RLM_Minimum_Deal_Size__c', 'ChannelProgramLe...`
 
 ---
 
@@ -3334,6 +3338,7 @@
 **Options:**
 
 - `pathtoexportjson`: `datasets/sfdmu/qb/en-US/qb-prm-pricing`
+- `ignore_dropped_fields`: `['ChannelProgramLevel.RLM_Deal_Expiration_Days__c', 'ChannelProgramLevel.RLM_Minimum_Deal_Size__c']`
 
 ---
 

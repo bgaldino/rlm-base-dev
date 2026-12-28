@@ -280,6 +280,9 @@ The rules for anything that stays destructive:
   object name, but use the mapping form, `{Object: "expected error substring"}`, with a comment
   saying why. A rejection is then ignored only if every error contains the substring, so a new
   kind still fails.
+- **A dropped field fails the load** (`fail_on_dropped_fields`, default on). SFDMU leaves out a field
+  the org lacks and exits 0. If a CSV row has a value for it, the load fails unless the task lists
+  `Object.Field` in `ignore_dropped_fields`, with a comment saying why.
 
 ## Options considered and rejected
 

@@ -1233,6 +1233,32 @@ def test_fulfillment_dependencies_share_a_usage_type():
         check(f"{plan.parent.parent.name}/{plan.name}: each dependency joins steps of one UsageType", split, [])
 
 
+def test_load_tasks_ignore_only_the_triaged_fields():
+    """A field this list triages as absent on some builds stops a load there unless the task allows it, and
+    a task that allows any other field hides a dropped value."""
+    print("ignore_dropped_fields against KNOWN_FINDINGS")
+    import yaml
+    tasks = yaml.safe_load((REPO / "cumulusci.yml").read_text(encoding="utf-8"))["tasks"]
+    allowed = {}
+    for task in tasks.values():
+        options = task.get("options") or {}
+        if task.get("class_path") == "tasks.rlm_sfdmu.LoadSFDMUData" and options.get("ignore_dropped_fields"):
+            plan = str(options["pathtoexportjson"]).replace("datasets/sfdmu/", "")
+            allowed[plan] = sorted(options["ignore_dropped_fields"])
+    # qb/ja has no load task. The guided selling fields are deployed by the flow that loads them.
+    not_needed = ("qb/ja/qb-pcm", "mfg/en-US/mfg-guidedselling-products")
+    triaged = {}
+    for plan, obj, kind, field in A.KNOWN_FINDINGS:
+        if kind == "unknown-field" and plan not in not_needed:
+            triaged.setdefault(plan, []).append(f"{obj}.{field}")
+    # A custom field can also be missing only until a later step deploys it: tests/test_load_order.py.
+    later = {plan: [f for f in fields if f not in triaged.get(plan, []) and f.endswith("__c")]
+             for plan, fields in allowed.items()}
+    check("each load task allows the fields triaged for its plan, and no other standard field",
+          {plan: rest for plan, fields in allowed.items() if (rest := [f for f in fields if f not in later[plan]])},
+          {plan: sorted(fields) for plan, fields in triaged.items()})
+
+
 for t in (test_findings, test_required_missing_column, test_deep_paths_and_external_id,
           test_unsupported_filter_is_an_error, test_required_each_creating_pass,
           test_required_later_pass_keyed_on_fewer_fields, test_required_repeated_key_in_a_pass,
@@ -1240,6 +1266,6 @@ for t in (test_findings, test_required_missing_column, test_deep_paths_and_exter
           test_csv_lookup_paths_and_api_version, test_insert_after_upsert_is_checked, test_delete_old_data_and_exclusions, test_object_missing_once_per_plan_object, test_picklist_rejected_rows_are_not_persisted, test_unmatched_plan_prefix_is_an_error, test_skipped_rows_add_no_key_for_later_passes, test_rejected_patch_rows_add_no_key_for_later_passes, test_where_scoped_upsert_is_not_a_patch, test_non_writable_columns_add_no_key_for_later_passes, test_id_key_still_matches_later_passes, test_non_writable_key_still_matches_later_passes, test_blank_composite_lookup_is_blank, test_any_delete_of_an_object_clears_earlier_rows, test_patch_rows_persist_only_updateable_values, test_unwritable_system_field_is_not_a_match_key_for_a_later_pass, test_unknown_plain_column_is_not_a_match_key, test_upsert_excluded_from_update_fields_is_not_inserted, test_patched_row_keeps_what_the_create_wrote, test_patch_replaces_the_lookup_an_earlier_pass_set, test_option_spellings_and_malformed_plans, test_discriminator_needs_a_lookup_and_a_type, test_skip_existing_rows_are_not_value_checked, test_rejected_rows_are_not_persisted,
           test_system_fields_and_dead_columns, test_classify, test_merge,
           test_compact_describe, test_captured_snapshot_passes_its_own_check, test_main, test_committed_snapshot,
-          test_fulfillment_dependencies_share_a_usage_type):
+          test_fulfillment_dependencies_share_a_usage_type, test_load_tasks_ignore_only_the_triaged_fields):
     t()
 sys.exit(harness.finish())

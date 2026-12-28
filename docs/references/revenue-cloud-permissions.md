@@ -519,7 +519,7 @@ it deliberately doesn't:
   Read. For a user who can't read the rows the rates are missing with no sign that access is the reason: no Rate Cards
   section, or "No rate cards or entitlement grants found for this asset." if no grants show either.
 - The `ExpressionSet` criteria sharing rule `RLM_Constraint_Models_Read`
-  (`unpackaged/post_constraints/sharingRules/`, deployed by `prepare_constraints` step 2 when
+  (`unpackaged/post_constraints/sharingRules/`, deployed by `prepare_constraints` step 1 when
   `constraints` is on) shares constraint-model Expression Sets (`UsageType = Constraint`) Read with
   **all internal users**. On a cold constraint solver, the first configuration-rules run redeploys
   the models as the running user, so a non-admin needs to see these rows. Pricing procedures and

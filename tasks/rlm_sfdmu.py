@@ -377,6 +377,14 @@ class LoadSFDMUData(SFDXBaseTask, BaseSalesforceTask):
         "ignore_row_errors_for": {
             "description": "Known, harmless row rejections: logged as a warning, never failing. A list of object API names, or a mapping of object -> expected error substring (then only rejections whose every error contains it are ignored; a new kind still fails). Any other object's rejections still fail. Prefer this to fail_on_row_errors false, which hides every object's rejections.",
             "required": False
+        },
+        "fail_on_dropped_fields": {
+            "description": "Default true: FAIL when SFDMU left out a field because the org lacks it and a row of the plan's CSV has a value for it (SFDMU exits 0 and loads the other fields). Set false to log those fields as a warning instead.",
+            "required": False
+        },
+        "ignore_dropped_fields": {
+            "description": "Fields that some orgs lack and that the load may leave out there: logged as a warning, never failing. A list of Object.Field names (a lookup by its Id field). Any other dropped field still fails.",
+            "required": False
         }
     }
 
@@ -572,9 +580,11 @@ class LoadSFDMUData(SFDXBaseTask, BaseSalesforceTask):
         self._row_error_ignores = _parse_row_error_ignores(self.options.get("ignore_row_errors_for"))
         # The boolean options too, though some are read only after the load: a refused one must
         # fail before the temp copy, the export.json rewrite or the run.
+        self._dropped_field_ignores = _parse_dropped_field_ignores(self.options.get("ignore_dropped_fields"))
         for name in ("dynamic_assigned_to_user", "sync_objectset_source_to_source", "simulation"):
             _as_bool(self.options.get(name), name)
-        _as_bool(self.options.get("fail_on_row_errors"), "fail_on_row_errors", default=True)
+        for name in ("fail_on_row_errors", "fail_on_dropped_fields"):
+            _as_bool(self.options.get(name), name, default=True)
         self._load_keychain()
         
         self.pathtoexportjson = self.options.get("pathtoexportjson", "datasets/sfdmu/")
@@ -618,8 +628,10 @@ class LoadSFDMUData(SFDXBaseTask, BaseSalesforceTask):
 
             for line in result.stdout.splitlines():
                 self.logger.info(self._redact(strip_ansi_codes(line)))
+            log_sfdmu_warnings(self, result.stderr)
 
             self._check_row_errors()
+            self._check_dropped_fields(result.stderr)
             
         except Exception as e:
             self.logger.error(f"An error occurred: {self._redact(e)}")
@@ -659,6 +671,28 @@ class LoadSFDMUData(SFDXBaseTask, BaseSalesforceTask):
                 "in -o ignore_row_errors_for (or -o fail_on_row_errors false to load anyway).")
         self.logger.warning(message)
 
+    def _check_dropped_fields(self, stderr: str) -> None:
+        """Fail (or warn) on fields that SFDMU left out although the plan's CSV fills them."""
+        rows = {f"{obj}.{field}": sfdmu_export.count_filled_rows(self.pathtoexportjson, obj, field)
+                for obj, field in sfdmu_export.parse_dropped_fields(strip_ansi_codes(stderr))}
+        lost = {name: n for name, n in rows.items() if n}
+        known = [name for name in lost if name.lower() in self._dropped_field_ignores]
+        unknown = [name for name in lost if name not in known]
+        plan = self.options.get("pathtoexportjson")
+        listed = lambda names: ", ".join(f"{name} ({lost[name]} row(s))" for name in names)
+        if known:
+            self.logger.warning(f"Not on this org, so not loaded (ignore_dropped_fields) from {plan}: {listed(known)}")
+        if not unknown:
+            return
+        message = (f"SFDMU reported success, but the org lacks fields that {plan} has values for, so it left them "
+                   f"out: {listed(unknown)}")
+        if _as_bool(self.options.get("fail_on_dropped_fields"), "fail_on_dropped_fields", default=True):
+            raise CommandException(
+                message + "\nFind what adds the field to the org (a setting, license, "
+                "permission or deploy), do that first and run the load again. If orgs like this one never have it, "
+                "list it in -o ignore_dropped_fields (or -o fail_on_dropped_fields false to load anyway).")
+        self.logger.warning(message)
+
     def _get_command(self) -> str:
         trimmed_instance_url = self._trim_instance_url(self.instanceurl)
         if not isinstance(self.org_config, ScratchOrgConfig):
@@ -679,6 +713,27 @@ class LoadSFDMUData(SFDXBaseTask, BaseSalesforceTask):
         
     def _trim_instance_url(self, url: str) -> str:
         return url.replace("https://", "").replace("http://", "")
+
+
+def log_sfdmu_warnings(task, stderr) -> None:
+    """Log what a successful SFDMU run printed on stderr: its warnings are nowhere else.
+
+    Except its note that a query's relationship fields were moved, which every plan with lookups gets."""
+    for line in strip_ansi_codes(stderr or "").splitlines():
+        if line.strip() and "Referenced field removed from the script query" not in line:
+            task.logger.warning(f"SFDMU: {task._redact(line)}")
+
+
+def _parse_dropped_field_ignores(value) -> set:
+    """`ignore_dropped_fields` (a list, or a comma-separated string) as lower-case Object.Field names."""
+    names = value.strip().strip("[]").split(",") if isinstance(value, str) else value or []
+    if not isinstance(names, (list, tuple)):
+        raise TaskOptionsError(f"ignore_dropped_fields must be a list of Object.Field names, not {value!r}")
+    names = {str(name).strip().strip("\"'").lower() for name in names} - {""}
+    wrong = sorted(name for name in names if "." not in name)
+    if wrong:
+        raise TaskOptionsError(f"ignore_dropped_fields: {', '.join(wrong)} is not an Object.Field name")
+    return names
 
 
 def _parse_row_error_ignores(value) -> Dict[str, Optional[str]]:
@@ -1210,6 +1265,7 @@ class TestSFDMUIdempotency(SFDXBaseTask, BaseSalesforceTask):
             raise CommandException(f"SFDMU load failed with exit code {result.returncode}")
         for line in result.stdout.splitlines():
             self.logger.info(self._redact(strip_ansi_codes(line)))
+        log_sfdmu_warnings(self, result.stderr)
         # A rerun whose rows are REJECTED instead of matched leaves the counts flat and would
         # read as idempotent (todo 286: a qb-pcm rerun rejects all 234 ProductRelatedComponent
         # rows). So on the second load a rejected INSERT is fatal unless it is listed in
@@ -1253,6 +1309,7 @@ class TestSFDMUIdempotency(SFDXBaseTask, BaseSalesforceTask):
             raise CommandException(f"SFDMU extract failed with exit code {result.returncode}")
         for line in result.stdout.splitlines():
             self.logger.info(self._redact(strip_ansi_codes(line)))
+        log_sfdmu_warnings(self, result.stderr)
 
     def _run_post_load_apex_if_configured(self) -> None:
         """If run_after_each_load_apex is set, run that Apex script against the target org for deduplication only (must not activate records)."""
@@ -1845,6 +1902,7 @@ class ExtractSFDMUData(SFDXBaseTask, BaseSalesforceTask):
                 raise CommandException(
                     f"SFDMU extraction failed with exit code {result.returncode}"
                 )
+            log_sfdmu_warnings(self, result.stderr)
 
             # Move CSVs to final destination
             output_dir = self._collect_output(work_dir)
