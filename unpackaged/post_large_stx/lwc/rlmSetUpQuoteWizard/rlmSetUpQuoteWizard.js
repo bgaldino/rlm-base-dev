@@ -972,6 +972,22 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
     return out;
   }
 
+  // Lines a create-from-previous run would send to a group that is not on the
+  // page. A removed line is not added, so it is not one of them.
+  repeatBuyLinesWithoutGroup() {
+    if (!this.isCreatePreviousMode) return [];
+    const groups = new Set(
+      this.assignmentTargetOptions.map((o) => String(o.value)),
+    );
+    return (this.repeatBuyAssignments || [])
+      .filter(
+        (r) =>
+          r.removed !== true &&
+          !groups.has(String(r.targetPath ?? "")),
+      )
+      .map((r) => r.productName || r.productCode || r.sourcePath);
+  }
+
   get isCsvImport() {
     return this.importMethod === "csv";
   }
@@ -1236,6 +1252,7 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
   get step2NextDisabled() {
     return (
       this.loading ||
+      this.repeatBuyLinesLoading ||
       this.quoteInfoNextLocked ||
       this.quoteProductSetDetectionLoading ||
       (this.showFavoriteLikeCreateInputs &&
@@ -2348,6 +2365,8 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
     this.createMode = mode;
     this.importMethod =
       mode === "CSV" ? "csv" : mode === "SCRATCH" ? "manual" : null;
+    this.supersedeRepeatBuyLoad();
+    this.repeatBuyLinesLoading = false;
     this.repeatBuySelectedQuoteIds = [];
     this.repeatBuyPayload = [];
     this.repeatBuyAssignments = [];
@@ -2474,8 +2493,17 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
     this.repeatBuyFilter = event.detail?.value || "";
   }
 
+  // Starts a new count for the repeat-buy load. A load that returns under an
+  // older count has been replaced (a later load, Back, or a card change) and
+  // changes nothing.
+  supersedeRepeatBuyLoad() {
+    this._repeatBuyLoadSeq = (this._repeatBuyLoadSeq || 0) + 1;
+    return this._repeatBuyLoadSeq;
+  }
+
   async loadRepeatBuyLinesAndSeedHierarchy() {
     if (!this.repeatBuyHasQuoteSelection) return false;
+    const seq = this.supersedeRepeatBuyLoad();
     this.repeatBuyLinesLoading = true;
     this.repeatBuySourceError = null;
     this.repeatBuyPayload = [];
@@ -2485,6 +2513,7 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
       const raw = await getRepeatBuyLines({
         quoteIdsJson: JSON.stringify(this.repeatBuySelectedQuoteIds),
       });
+      if (seq !== this._repeatBuyLoadSeq) return false;
       const payload =
         typeof raw === "string" ? JSON.parse(raw || "[]") : raw || [];
       this.repeatBuyPayload = payload;
@@ -2492,6 +2521,7 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
       this.repeatBuyLinesLoading = false;
       return true;
     } catch (e) {
+      if (seq !== this._repeatBuyLoadSeq) return false;
       // eslint-disable-next-line no-console
       console.error("RLM_SetUpQuoteWizard: getRepeatBuyLines failed", e);
       this.repeatBuyPayload = [];
@@ -4389,6 +4419,9 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
 
   handleBack() {
     this._supersedeStatusRead();
+    // Back during a repeat-buy load drops that load's result.
+    this.supersedeRepeatBuyLoad();
+    this.repeatBuyLinesLoading = false;
     this.exportQuotePending = false;
     if (this.isFavoriteLikeMode && this.step === STEP_CONFIRM) {
       this.step = this.skipLargeDealStep ? STEP_HIERARCHY : STEP_LARGE_DEAL;
@@ -4484,6 +4517,7 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
     this.repeatBuyQuotesLoading = false;
     this.repeatBuySelectedQuoteIds = [];
     this.repeatBuyPayload = [];
+    this.supersedeRepeatBuyLoad();
     this.repeatBuyLinesLoading = false;
     this.repeatBuyFilter = "";
     this.repeatBuyAssignments = [];
@@ -6044,6 +6078,21 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
 
   async submitRun() {
     const runSession = this._runSession;
+    // Refused before anything is sent: the Apex step skips a line whose target
+    // has no group, so such a line would otherwise vanish without a word.
+    const unplaced = this.repeatBuyLinesWithoutGroup();
+    if (unplaced.length) {
+      this.result = {
+        quoteId: null,
+        success: false,
+        errorMessage:
+          "These lines have no group on the Hierarchy step, so the run did not start: " +
+          unplaced.join(", ") +
+          ". Choose a group for each line and run again.",
+      };
+      this.step = STEP_RESULT;
+      return;
+    }
     this.loading = true;
     this.setupProgressMessage = "Running Set Up Quote";
     this.result = null;

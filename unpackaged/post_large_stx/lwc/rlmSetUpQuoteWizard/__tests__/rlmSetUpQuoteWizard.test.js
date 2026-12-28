@@ -5,6 +5,7 @@
 import { createElement } from "lwc";
 import RlmSetUpQuoteWizard from "c/rlmSetUpQuoteWizard";
 import runSetUpQuoteFromLWC from "@salesforce/apex/RLM_SetUpQuoteInvocable.runSetUpQuoteFromLWC";
+import getRepeatBuyLines from "@salesforce/apex/RLM_SetUpQuoteInvocable.getRepeatBuyLines";
 import getSetUpQuoteStatus from "@salesforce/apex/RLM_SetUpQuoteInvocable.getSetUpQuoteStatus";
 import validatePortableCsvImport from "@salesforce/apex/RLM_SetUpQuoteInvocable.validatePortableCsvImport";
 import startAsyncRun from "@salesforce/apex/RLM_SetUpQuoteAsyncService.startRun";
@@ -15,6 +16,11 @@ import { join } from "path";
 
 /* global __dirname */
 
+jest.mock(
+  "@salesforce/apex/RLM_SetUpQuoteInvocable.getRepeatBuyLines",
+  () => ({ default: jest.fn() }),
+  { virtual: true }
+);
 jest.mock(
   "@salesforce/apex/RLM_SetUpQuoteInvocable.runSetUpQuoteFromLWC",
   () => ({ default: jest.fn() }),
@@ -55,7 +61,6 @@ jest.mock("@salesforce/user/Id", () => ({ default: "005USER" }), {
   "RLM_SetUpQuoteInvocable.detectQuoteProductSetMode",
   "RLM_SetUpQuoteInvocable.getRecentQuotesForRepeatBuy",
   "RLM_SetUpQuoteInvocable.getAccountsForRepeatBuy",
-  "RLM_SetUpQuoteInvocable.getRepeatBuyLines",
   "RLM_SetUpQuoteInvocable.getSetUpQuoteUiConfig",
   "RLM_SetUpQuoteLinePreview.previewQuoteLineCounts",
   "RLM_FavoriteService.getActiveFavorites",
@@ -2152,6 +2157,135 @@ describe("create from previous quotes: the tree on the Hierarchy step is the tre
   const ONE_QUOTE = [
     { quoteId: "q0", quoteLabel: "Q0", lines: [line("W1", ["Group A"])] }
   ];
+
+  describe("a repeat-buy load that is replaced is dropped", () => {
+    const S1 = [{ quoteId: "S1", quoteLabel: "S1", lines: [line("A1", ["Only"])] }];
+    const S2 = [
+      {
+        quoteId: "S2",
+        quoteLabel: "S2",
+        lines: [line("B1", ["G1"]), line("B2", ["G2"]), line("B3", ["G3"])]
+      }
+    ];
+
+    test("the Next button stays disabled while the lines load", () => {
+      const wiz = makeWizard({
+        createMode: "PREVIOUS_QUOTES",
+        step: 2,
+        repeatBuyLinesLoading: true
+      });
+      expect(wiz.step2NextDisabled).toBe(true);
+      wiz.repeatBuyLinesLoading = false;
+      expect(wiz.step2NextDisabled).toBeFalsy();
+    });
+
+    test("an earlier load that returns after a later one does not overwrite it", async () => {
+      const wiz = makeWizard({ createMode: "PREVIOUS_QUOTES", step: 2 });
+      const first = deferred();
+      const second = deferred();
+      getRepeatBuyLines
+        .mockReturnValueOnce(first.promise)
+        .mockReturnValueOnce(second.promise);
+      wiz.repeatBuySelectedQuoteIds = ["S1"];
+      const p1 = wiz.loadRepeatBuyLinesAndSeedHierarchy();
+      wiz.repeatBuySelectedQuoteIds = ["S2"];
+      const p2 = wiz.loadRepeatBuyLinesAndSeedHierarchy();
+      second.resolve(S2);
+      expect(await p2).toBe(true);
+      first.resolve(S1);
+      expect(await p1).toBe(false);
+      expect(wiz.repeatBuyPayload).toEqual(S2);
+      expect(wiz.repeatBuyAssignments.map((r) => r.productCode)).toEqual([
+        "B1",
+        "B2",
+        "B3"
+      ]);
+      expect(groups(wiz)).toEqual(["0=G1", "1=G2", "2=G3"]);
+      expect(wiz.repeatBuyLinesLoading).toBe(false);
+    });
+
+    test("a load that returns after Back is dropped, and Back clears the loading flag", async () => {
+      const wiz = makeWizard({ createMode: "PREVIOUS_QUOTES", step: 2 });
+      const pending = deferred();
+      getRepeatBuyLines.mockReturnValueOnce(pending.promise);
+      wiz.repeatBuySelectedQuoteIds = ["S1"];
+      const p = wiz.loadRepeatBuyLinesAndSeedHierarchy();
+      expect(wiz.repeatBuyLinesLoading).toBe(true);
+      wiz.handleBack();
+      expect(wiz.repeatBuyLinesLoading).toBe(false);
+      pending.resolve(S1);
+      expect(await p).toBe(false);
+      expect(wiz.repeatBuyAssignments).toEqual([]);
+      expect(wiz.repeatBuyLinesLoading).toBe(false);
+    });
+
+    test("an earlier load that fails after a later one loaded leaves the later lines and shows no error", async () => {
+      const wiz = makeWizard({ createMode: "PREVIOUS_QUOTES", step: 2 });
+      let rejectFirst;
+      const first = new Promise((_r, rej) => {
+        rejectFirst = rej;
+      });
+      const second = deferred();
+      getRepeatBuyLines
+        .mockReturnValueOnce(first)
+        .mockReturnValueOnce(second.promise);
+      wiz.repeatBuySelectedQuoteIds = ["S1"];
+      const p1 = wiz.loadRepeatBuyLinesAndSeedHierarchy();
+      wiz.repeatBuySelectedQuoteIds = ["S2"];
+      const p2 = wiz.loadRepeatBuyLinesAndSeedHierarchy();
+      second.resolve(S2);
+      expect(await p2).toBe(true);
+      rejectFirst(new Error("old load failed"));
+      expect(await p1).toBe(false);
+      expect(wiz.repeatBuySourceError).toBeNull();
+      expect(wiz.repeatBuyAssignments.map((r) => r.productCode)).toEqual([
+        "B1",
+        "B2",
+        "B3"
+      ]);
+      expect(groups(wiz)).toEqual(["0=G1", "1=G2", "2=G3"]);
+    });
+  });
+
+  test("a line whose target names no group stops the run before anything is sent", async () => {
+    const wiz = seeded(ONE_QUOTE);
+    wiz.repeatBuyAssignments = wiz.repeatBuyAssignments.map((r) => ({
+      ...r,
+      targetPath: "7"
+    }));
+    runSetUpQuoteFromLWC.mockClear();
+    await wiz.submitRun();
+    expect(runSetUpQuoteFromLWC).not.toHaveBeenCalled();
+    expect(wiz.result.success).toBe(false);
+    expect(wiz.result.errorMessage).toContain("W1");
+    expect(wiz.step).toBe(8);
+  });
+
+  test("a merged group's lines are not refused: the run goes on", async () => {
+    const wiz = seeded([
+      { quoteId: "q0", quoteLabel: "Q0", lines: [line("W1", ["Group A"])] },
+      { quoteId: "q1", quoteLabel: "Q1", lines: [line("W2", ["Group A"])] }
+    ]);
+    // The Hierarchy step's Next merges the duplicate name and remaps the lines.
+    await backThenNext(wiz);
+    expect(groups(wiz)).toEqual(["0=Group A"]);
+    expect(rowPaths(wiz)).toEqual({ W1: "0>0", W2: "0>0" });
+    runSetUpQuoteFromLWC.mockClear();
+    await wiz.submitRun();
+    expect(runSetUpQuoteFromLWC).toHaveBeenCalledTimes(1);
+  });
+
+  test("a removed line whose target names no group does not stop the run", async () => {
+    const wiz = seeded(ONE_QUOTE);
+    wiz.repeatBuyAssignments = wiz.repeatBuyAssignments.map((r) => ({
+      ...r,
+      targetPath: "7",
+      removed: true
+    }));
+    runSetUpQuoteFromLWC.mockClear();
+    await wiz.submitRun();
+    expect(runSetUpQuoteFromLWC).toHaveBeenCalledTimes(1);
+  });
 
   test("a renamed group and a new group stay, and the new group is a target", async () => {
     const wiz = seeded(ONE_QUOTE);

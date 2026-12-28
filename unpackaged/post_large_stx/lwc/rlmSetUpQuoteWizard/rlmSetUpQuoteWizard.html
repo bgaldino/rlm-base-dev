@@ -215,6 +215,12 @@
                                     value={repeatBuySelectedQuoteIds}
                                     onchange={handleRepeatBuyQuotesSelect}
                                 ></lightning-dual-listbox>
+                                <template if:true={repeatBuyLinesLoading}>
+                                    <div class="loading-wrap slds-m-top_x-small">
+                                        <lightning-spinner alternative-text="Loading quote lines" size="small"></lightning-spinner>
+                                        <p class="loading-message">Loading lines from the selected quotes…</p>
+                                    </div>
+                                </template>
                             </template>
                         </template>
                         <template if:false={isCreate}>
