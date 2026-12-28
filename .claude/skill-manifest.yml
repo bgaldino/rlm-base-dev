@@ -359,6 +359,7 @@ foundations:
         - revenue-cloud-data-model
         - rlm-business-apis
         - transaction-line-editor
+        - troubleshooting
 
     - id: billing-setup
       path: skills/billing-setup/SKILL.md
