@@ -67,12 +67,11 @@ flow ordering and feature-flag conditions.
 | [Manufacturing Demo Runbooks](guides/manufacturing-demo-runbooks.md) | Build and show the Badger manufacturing demo: [sales agreement](guides/manufacturing-sales-agreement-runbook.md), [service contract and invoice](guides/manufacturing-service-contract-runbook.md), [product configurator](guides/manufacturing-configurator-runbook.md), [guided selling](guides/manufacturing-guided-selling-runbook.md), [forecast and rebates](guides/manufacturing-forecast-and-rebates-runbook.md), [documents](guides/manufacturing-documents-runbook.md) |
 | [Manufacturing Demo Guide](guides/manufacturing-demo-guide.md) | What a presenter sees at the main steps of the six runbooks: pictures, each linked to its step |
 | [Contract Pricing](guides/contract-pricing.md) | How contract prices and discounts reach quote lines through `RLM_DefaultPricingProcedure`, amendment behavior, changing the contract on a priced quote, setup checklist and known limits |
-| [QB Consumption Demo Scenarios](guides/qb-consumption-demo-scenarios.md) | Ten usage/consumption demo scenarios (1–8 historically verified on Release 262; scenario 6 requires re-verification with current grant sizes; 9 platform-blocked; 10 verified on Release 264), with worked arithmetic and execution-order guidance |
+| [QB Consumption Demo Scenarios](guides/qb-consumption-demo-scenarios.md) | Ten usage/consumption demo scenarios (1–8 and 10 verified on Release 264; 9 platform-blocked), with worked arithmetic and execution-order guidance |
 | [Post-Billing Portal](guides/post-billing-portal.md) | Billing portal module setup and deployment |
 | [Lightning Themes](guides/lightning-themes.md) | How the build deploys and activates the QuantumBit theme without clicks (`activeThemeName` in `LightningExperience` settings), and how to ship your own theme the same way |
 | [Known limitations for Release 264](guides/known-limitations-264.md) | Features the build does not provision (approvals add-ons, tax engine extension, payment gateways, Data 360 billing features) |
 | [Prepare RLM Org Build Guide](guides/prepare-rlm-org-build-guide.md) | Walkthrough of the `prepare_rlm_org` flow steps |
-| [CCI / SF CLI Token Workaround](guides/cci-sf-cli-token-workaround.md) | `INVALID_AUTH_HEADER` on a healthy scratch org — fixed in CumulusCI 4.10.1; history and personal cleanup |
 | [Build Harness](guides/build-harness.md) | Build harness profiles, resume, and reporting |
 
 ## Analysis & Planning
@@ -112,7 +111,6 @@ Each SFDMU data plan has its own detailed README documenting objects, fields, lo
 | [Dynamic UX Assembly](features/dynamic-ux-assembly.md) | UX templates, feature patches, and metadata assembly |
 | [E2E Test Framework](features/e2e-test-framework.md) | End-to-end UI tests, shadow DOM handling, and debugging |
 | [Git Commit Stamping](features/git-commit-stamping.md) | Build provenance recorded in Salesforce orgs |
-| [Headless Configurator Context Plan](features/headless-configurator-context-plan.md) | Historical design record (2026-03) for headless configurator context mapping; nothing in it ships here |
 
 ## Robot Framework
 

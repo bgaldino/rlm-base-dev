@@ -76,7 +76,8 @@ python scripts/build_harness/harness.py report --run-id <run_id> --prune-older-t
 ## Remove a leaked token from a file you edited
 
 Measured 2026-11-11: stopping a build during step 8 left the org's token in a tracked
-`datasets/sfdmu/**/export.json`. After such a stop, `git restore` on an `export.json` you had edited would discard your edits.
+`datasets/sfdmu/**/export.json`. The harness now waits for an interrupted load to restore its file, so this is
+left to `kill -9`, a power cut, and a load that takes over 30 seconds to stop. After such a stop, `git restore` on an `export.json` you had edited would discard your edits.
 Set `"orgs": []` by hand instead, then review the whole diff, because the load also rewrote the file's
 formatting (trailing newline, non-ASCII escapes).
 

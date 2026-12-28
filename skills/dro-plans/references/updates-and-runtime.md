@@ -529,6 +529,9 @@ these conditions; rerun the amendment and cancel checks there.
   Cloud org, and the order ignores the condition [Platform behaviour, traced: the scenario save step runs condition validation and rule
   creation only without the unified product catalog]. Create scenario conditions through the UI or a path that
   saves the rule. [Measured: 2026-12-15, 264.15.3, ent-r1 harness build]
+- Task assignment rules behave like decomposition rules and step definitions: the RuleSet is there straight after the
+  insert. For a scenario, saving the record again, or writing its `ConditionData` again, still creates no rule.
+  [Measured: 2026-12-27, 264, Apex DML on one default scratch build]
 
 ### Fan-out, scope and timing
 - Decomposition makes one technical line per source line, not per unit. A quantity-3 line gave one fulfillment
@@ -571,15 +574,47 @@ these conditions; rerun the amendment and cancel checks there.
   Call it from a one-element autolaunched flow started by Apex. To wait on technical assetization, poll
   `SalesTransactionFulfillReq.AssetizationStatus` from a chained Queueable: the object is not triggerable and has no
   change event. [Measured: 2026-12-15, 264.15.3, ent-r1 harness build]
+- The repo's activation flow, `RLM_Submit_Order_on_Activation`, submits the order, then asks for its assets, in one transaction. An error path on the
+  asset request keeps the submit when that request fails; a flow without one loses both. The flow does not try again, but writes [an error row](#the-error-row-of-the-activation-flow): the assets of assetizable lines
+  then come from fulfillment, when the plan completes, so an order whose steps wait for a person has none until then [Measured: 2026-12-27, 264, default scratch build]. If that request fails too, `OrchestrationSbmsStatus` reads `AssetizationFailed`: correct the cause and call `createOrUpdateAssetFromOrder` [Help:
+  ind.dro_retry_assetization_for_an_order]. When no line is assetizable, that status shows for a second or two before `Completed` (see below); nothing needs correcting
+  if the products are meant not to become assets. If one should, correct it and make the same call: two of two completed orders then got their asset [Measured: 2026-12-27, 264, default scratch build]. A run that ends in an unhandled error is run again by the platform, with the
+  version active then: three more runs were seen, about 15, 31 and 61 minutes after the failure before each; whether more follow is not known. So deploying the error path also cured two orders stranded earlier, at their next run.
+  An order submitted by hand before such a run is refused at each later one ("Order Already Submitted") and gets a fulfillment request with status Rejected; an
+  order that had already completed stayed Completed. [Measured: 2026-12-27, 264, default scratch build]
+  With `large_stx` on, a large deal is not submitted [Repo: `unpackaged/post_large_stx/flows/`], and the platform queues its asset request: a failure in that job is an error record on the order, not a flow error,
+  and was not tried again in 19 minutes [Measured: 2026-12-27, 264, one scratch build from the default Enterprise shape, `enableLargeTransaction` on, without `LargeTransactionPilot`]. A request refused before it is queued would be a flow error [inferred: the step has no error path].
 - A new scenario needs `submitSalesTransaction`; activation alone composed no plan. [Measured: 2026-12-16, 264.15.x, ent-r1 harness build]
   The exception is an order with a `RevenueLifecycleManagement` `AppUsageAssignment`: `RLM_Submit_Order_on_Activation` submits it on
   activation [Repo: `force-app/main/default/flows/`], and those got a plan; with the assignment removed first, none did. [Measured: 2026-12-27, 264, default scratch build]
 - On 264 an order with no assetizable line passes through AssetizationFailed for one to two seconds, logs an
   OrderToAsset error ("We couldn't create assets because we couldn't find order products eligible..."), and ends
   Completed; the fulfillment order stays Draft. Automation keyed on AssetizationFailed sees a false failure:
-  re-check after a delay and exclude those OrderToAsset logs from error reports. [Measured: 2026-12-15, 264.15.3, ent-r1 harness build]
-  Activated through this repo's flow, such an order never reaches fulfillment: see
-  [the troubleshooting entry](../../troubleshooting/references/feature-and-transaction-errors.md#quote-and-order-api-errors).
+  re-check after a delay. [Measured: 2026-12-15, 264.15.3, ent-r1 harness build] Leave those OrderToAsset logs out of error reports only for products that
+  are meant not to become assets: for one that should, the order's status does not show that its asset is missing; only the log rows and the missing asset do.
+  With the flow as it was before its error path, such an order never reached fulfillment: see
+  [the troubleshooting entry](../../troubleshooting/references/feature-and-transaction-errors.md#an-activated-order-never-reaches-fulfillment-and-orchestrationsbmsstatus-is-empty).
+
+### The error row of the activation flow
+When the flow's asset request for an ordinary order fails, the flow writes a `RevenueTransactionErrorLog` row on the
+order, category `OrderToAsset`, that starts "The order activation flow could not create this order's assets" and ends with the platform's message.
+
+- **It can outlive the problem.** The platform deleted it when fulfillment made the asset later, on 6 of 6 orders whose steps had waited, and on 5 of 6 orders where another
+  asset request came at the same moment; on the sixth it stayed although the asset exists. So check the order's assets first ([the query](../../troubleshooting/references/feature-and-transaction-errors.md#an-activated-order-logs-assetizationfailed-another-request-to-create-or-update-assets-is-in-progress), point 2): if they exist, the row is out of date.
+  That order still had its billing schedule, and an amendment of its asset went through to an activated order with assets and a billing schedule (one order).
+- **When no product of the order can become an asset, two rows stay**, this one and the platform's own (4 of 4 orders). Nothing needs doing if that is intended.
+- **Who sees it.** The row belongs to the order's owner, and such rows are private. Seen by the owning sales representative on the order's Related tab, and by an administrator.
+  A colleague who can open the order but owns neither it nor the row does not see it. View All on the object comes with the build's fulfillment admin and designer
+  permission set groups; the billing groups and `RLM Fulfillment Manager` have plain read, so they normally see only rows they own. An owner without read on the object sees nothing [inferred from the permissions].
+  Not tried: a manager above the owner in the role hierarchy, and a member of a queue that owns the row; private records are normally open to both [inferred].
+  The row keeps its owner when the order gets another one, and can't be edited.
+- **No row** if the platform refuses it. An order owned by a queue that may own orders but not `RevenueTransactionErrorLog` was still submitted, got no row and no flow error, and its asset came when the plan
+  completed (2 of 2); a queue that may own both got the row (2 of 2). An inactive user is refused as the row's owner (by REST), so the same is expected there [inferred]. Then nothing on the order
+  says that the flow's request failed.
+- [Open: whether Salesforce still sends its flow error email for a failure that the error path catches]
+- The Developer Guide lists only read calls for this object [Dev guide: sforce-api-objects-revenuetransactionerrorlog]. That a flow can create a row is measured behavior, so a later release may refuse it.
+
+All of this: [Measured: 2026-12-27, 264, default scratch build]; for fulfillment and billing staff the permissions were read, not tried.
 
 ### Fulfillment orders
 - `FulfillmentOrderLineItem.FulfillmentOrderId` is required, insert-only. Two identical commercial lines each

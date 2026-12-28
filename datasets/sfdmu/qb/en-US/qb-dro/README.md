@@ -14,11 +14,11 @@ This plan is executed as **step 2** of the `prepare_dro` flow (when `dro=true`, 
 |------|----------------------------------|--------------------------------------------------------|
 | 1    | `manage_fulfillment_scope_cnfg` | Creates custom scope configuration before loading references |
 | 2    | `insert_qb_dro_data`            | Runs this SFDMU plan (single pass, dynamic user)       |
-| 5    | `update_product_fulfillment_decomp_rules` | **Temporary fix (260 bug)** — see below |
+| 5    | `update_product_fulfillment_decomp_rules` | Re-saves the decomposition rules; a leftover of a 260 bug — see below |
 
-**Note:** The DRO configuration in this plan does not require record activation. Step 5 runs an Apex update as a temporary fix for a 260 bug (see below). A separate `create_dro_rule_library` task (in `prepare_core`, only with `dro` and `breconfig` on; `breconfig` is off by default) creates the DRO Rule Library record.
+**Note:** The DRO configuration in this plan does not require record activation. Step 5 re-saves the decomposition rules, which 264 no longer needs (see below). A separate `create_dro_rule_library` task (in `prepare_core`, only with `dro` and `breconfig` on; `breconfig` is off by default) creates the DRO Rule Library record.
 
-**Step 5 — Missing ExecuteOnRuleId (Known 260 Bug):** Rule is created on UPDATE of ProductFulfillmentDecompRule via Platform APIs and is NOT created on INSERT (same applies for ProductFulfillmentScenario, FulfillmentStepDefinition, FulfillmentTaskAssignmentRule). If a condition was set at creation time, ExecuteOnRuleId (the ruleset) is not generated — the rule fires in decomposition but the orchestration plan won't pick it up properly. Fix: Edit and re-save the PFDR record after creation to trigger ruleset generation. (Confirmed in #rlm-office-hours)
+**Step 5 — a re-save that 264 no longer needs:** In 260 a rule inserted with a condition got no `ExecuteOnRuleId` until it was saved again, so this step re-saves every `ProductFulfillmentDecompRule`. On 264 the ruleset is created at insert, for decomposition rules, step definitions and task assignment rules [Measured: 2026-12-27, 264, one scratch org]. This plan ships no condition at all, so the lookup is empty before and after the step. `ProductFulfillmentScenario` is different: a condition loaded through the API gets no ruleset, and a re-save does not create one ([loading conditions and scenario rules](../../../../../skills/dro-plans/references/updates-and-runtime.md#loading-conditions-and-scenario-rules)).
 
 ### Task Definition
 

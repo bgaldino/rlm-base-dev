@@ -39,9 +39,9 @@ Word file and a PDF, under **Notes & Attachments** at the bottom of its **Relate
    python scripts/docgen/docgen_template_generate.py --record-id <contract_id> --template-id <template_id> --org <sf_alias_or_username>
    ```
 
-**Expect** a price table with one row: Extended Warranty, its first and last day, and $900.00. To open the Word
-file or the PDF, sign in as the user who ran the command and open **Files** from the App Launcher: both are named
-`RLM_MFG_Price_Contract`, and the newest are at the top. The contract's page does not list them.
+**Expect** a price table with one row: Extended Warranty, its first and last day, and $900.00. The contract now has a Word
+file and a PDF, both named `RLM_MFG_Price_Contract`, under **Notes & Attachments** at the bottom of its **Related** tab.
+Reload the page if they are not there.
 
 A contract can hold a price for each year, a percent discount or an amount discount. What each prints is in the
 [bundle's README](../../unpackaged/post_manufacturing_docgen/README.md#what-the-price-contract-prints).
