@@ -112,6 +112,117 @@ executing those steps. A live comparison needs explicit approval before
 creation, a verified hub record, real CCI classification and host access
 after worker disposal. Neither path is enabled for live builds.
 
+### Live scratch login comparison
+
+The following manual experiment used the real Salesforce CLI and CumulusCI.
+The `auth-smoke` command above stays offline. The experiment stopped before
+metadata deployment, data loading, password setup or a full build.
+
+#### Prepare two matched trials
+
+1. Confirm the Dev Hub, both aliases, shape and lifetime with the operator.
+   Check `sf config get target-dev-hub target-org` and `sf alias list` privately.
+   Reserve distinct aliases without changing existing defaults. Serialize host
+   imports and recheck availability immediately before login.
+2. Query `SELECT Id FROM Organization` against the explicit hub. Check
+   `sf org list limits --target-org "$HUB"` for both `ActiveScratchOrgs` and
+   `DailyScratchOrgs`. Check again before the second request. Do not retry an
+   uncertain creation. Reconcile the original request with the hub first.
+3. Use two clean, independent snapshots of one trusted commit with the same
+   `ent-default` flags, `orgs/ent.json`, seven-day lifetime and pinned image.
+   Each non-root container gets a private writable clone and state volume.
+   Live workers need outbound Salesforce connectivity. Keep host credential
+   folders, the Docker socket and published ports out of the containers.
+
+#### Compare where creation happens
+
+**Host creation.** From the private regular clone, create the approved org once.
+Keep the host's login. Only the scratch login goes to the worker.
+
+```bash
+sf org create scratch --definition-file orgs/ent.json --no-namespace \
+  --target-dev-hub "$HUB" --duration-days 7 --alias "$HOST_ALIAS" --wait 15
+```
+
+**Worker creation.** Use a dedicated, limited Dev Hub principal for routine
+automation. This trial isolated one existing hub authorization in a private
+memory-backed CLI home inside a trusted worker. That limits persistence, but
+the worker still has the permissions of that principal. Keep it away from
+untrusted source code. Confirm the hub ID inside the worker and verify that
+there are no other hub logins. Use the same private home throughout.
+
+The trial followed the harness's registration and one-time materialization
+sequence, adding explicit hub selection and suppressing password generation.
+These are manual experiment commands. Running a new harness build against the
+same alias would attempt another registration.
+
+```bash
+cci org scratch ent "$CCI_ALIAS" --days 7 --devhub "$WORKER_HUB" --no-password
+cci org info "$CCI_ALIAS"
+```
+
+The second command **creates the org** for a newly registered configuration.
+Run it once for that purpose only. Use `sf org display --target-org <alias>`
+for status. The worker's CLI alias is the project name, two underscores and
+the CCI alias. Transfer only that scratch login back to a separate host alias.
+
+#### Verify identity and transfer access
+
+Before either handoff, compare the creator's live `SELECT Id FROM Organization`
+with the selected hub's active `ScratchOrgInfo` record. Check the first 15
+case-sensitive characters when the hub returns a 15-character scratch ID.
+Also compare the signup username, edition, duration and expiration.
+
+Use separate CLI processes on the two sides. On the source, capture
+`sf org auth show-sfdx-auth-url --target-org <source> --json` privately.
+Validate the exit code, JSON status and `result.sfdxAuthUrl`. Send just that
+value plus a newline to the destination process's standard input. For Docker
+use `docker exec -i` without a pseudo-terminal. The destination command is
+`sf org login sfdx-url --sfdx-url-stdin - --alias <destination> --json`.
+The explicit dash worked with CLI 2.162.7. Omitting it directly before
+`--alias` failed during argument parsing. Disable tracing, protect both output
+streams and keep credentials and authenticated browser URLs out of logs.
+Stop on missing export and preserve the source login for recovery.
+
+Query the destination again and compare IDs. Inspect the worker CCI keychain
+in a fresh process. Verify the CCI client's own Organization query, the
+scratch classification and the nested identity and password guards. From the
+host run `sf org open --target-org <host-alias>` and confirm the Lightning
+home page loads. Only after host access is established, remove the owned
+worker and volume. Repeat the host query in a fresh process and confirm
+the original defaults.
+
+#### What the trials established
+
+| Check | Host creation | Worker creation |
+|---|---|---|
+| Host CLI query and browser launch | Passed | Passed after scratch-only import |
+| Initial worker CCI classification | Plain import produced `SfdxOrgConfig` with scratch false | Native `ScratchOrgConfig` with scratch true |
+| Worker CCI query and scratch guards | Passed after explicit adoption | Passed with native registration |
+| Hub login in worker | None | Required during provisioning |
+
+Both host aliases opened their respective Lightning home pages. After
+teardown both host queries still returned the original IDs. Both logins
+also completed an explicit session refresh through the installed Salesforce
+CLI library. The host CLI displayed creation and expiration dates and
+`devHubId` for both. With CLI 2.162.7 that field can hold a hub username.
+Verify the actual hub identity with a separate Organization query.
+
+The host-created login reached the worker without creation or expiration
+dates in CLI display. The trial used a worker-local CCI
+`ScratchOrgConfig` with the verified username, org ID, CLI alias, hub creation
+date and lifetime. It set `created` and `scratch` true and omitted the creation
+definition. It reloaded the saved config in a fresh process and queried the
+org through CCI. This avoided a second creation. It did not change host CCI
+or edit encrypted CLI files.
+
+This makes host creation a candidate for keeping hub credentials out of
+workers. The worker's Salesforce CLI can still lack the hub metadata required
+by scratch-only commands. The repository's identity repair task skips a
+login without a Dev Hub username. Confirm those commands and both full
+harness builds before selecting a production path. Evaluating a guard does
+not establish that its task ran successfully.
+
 ## Goals
 
 - Profile build duration and failure hotspots by scenario

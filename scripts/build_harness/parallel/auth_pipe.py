@@ -82,8 +82,10 @@ def transfer(
     ):
         raise HandoffError("Authentication export did not contain a valid auth URL")
 
+    # The CLI treats the next flag as a file argument unless stdin has an
+    # explicit "-" value. Never let it consume --alias as the credential.
     imported = _run(
-        [*destination, "org", "login", "sfdx-url", "--sfdx-url-stdin", "--alias", destination_alias, "--json"],
+        [*destination, "org", "login", "sfdx-url", "--sfdx-url-stdin", "-", "--alias", destination_alias, "--json"],
         input_text=auth_url + "\n",
         timeout=float(timeout),
     )

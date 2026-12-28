@@ -36,7 +36,7 @@ def invoke(root: Path, args: list[str]) -> dict:
 
     if args[:3] == ["org", "login", "sfdx-url"]:
         alias = args[args.index("--alias") + 1]
-        if sorted(args[3:]) != sorted(["--alias", alias, "--sfdx-url-stdin", "--json"]):
+        if args[3:] != ["--sfdx-url-stdin", "-", "--alias", alias, "--json"]:
             raise ValueError
         if alias.casefold() in {key.casefold() for key in bindings}:
             raise ValueError

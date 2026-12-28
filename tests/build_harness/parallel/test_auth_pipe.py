@@ -34,7 +34,7 @@ if mode == "export":
     else:
         print(json.dumps({"status": 0, "result": {"sfdxAuthUrl": "force://simulator::fixture-00D123456789012@offline.invalid"}}))
 else:
-    if "--sfdx-url-stdin" not in args or "--alias" not in args or args[args.index("--alias") + 1] != "destination-alias":
+    if args != ["org", "login", "sfdx-url", "--sfdx-url-stdin", "-", "--alias", "destination-alias", "--json"]:
         raise SystemExit(8)
     if not sys.stdin.readline().startswith("force://simulator::fixture-"):
         raise SystemExit(7)
