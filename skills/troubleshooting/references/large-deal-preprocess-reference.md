@@ -62,6 +62,11 @@ emits **`PreprocessOrder`**; order creation emits `QuoteToOrderJob`. (Note: `Ref
 has been observed null on some runs — treat the order-keyed count as best-effort, with
 `ValidationResult`/`CalculationStatus` as the primary gate.) Reprice failure surfaces as
 `PSTBaseJob`/`PSTPrice` `Status=Failure`; success as those + `PSTPersist` `Completed`.
+The tracker's `Status` values are `Submitted`, `InProgress`, `Completed`,
+`CompletedWithFailures` and `Failure`. `CompletedWithFailures` is finished but did not do
+all its work, so the preprocess screen treats it and `Failure` as failed and stops
+waiting, unless Validation (bit 0 below) completed: activation needs only that bit, so
+the order is then shown as ready to activate, with a note that a later step failed.
 
 ## `Order.PreprocessingStatus` decode
 
