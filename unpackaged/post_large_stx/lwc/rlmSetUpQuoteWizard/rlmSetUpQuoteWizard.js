@@ -3333,7 +3333,13 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
     if (!this.isCreate && (this.existingHierarchyFlatList || []).length > 0) {
       return null;
     }
-    const current = this.isCreate ? 0 : this._csvCurrentLineCount || 0;
+    const current = this.isCreate
+      ? 0
+      : Math.max(
+          0,
+          (this._csvCurrentLineCount || 0) -
+            this.getProjectedDeletedLineCount(),
+        );
     return current + this.getProjectedCsvQliCount(rows);
   }
 
@@ -3642,6 +3648,7 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
       // Each rail's Next works out again whether Large Deal is required.
       this.largeDealRequiredByThreshold = false;
       this.largeDeal = false;
+      this.hierarchyValidationError = null;
     }
     if (prev === "manual" && rail !== "manual") {
       const { tree } = this._readHierarchyEditSnapshot();
