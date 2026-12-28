@@ -185,17 +185,22 @@ twice and the apply fails at POST time with:
 INVALID_INPUT: A context variable with the name '<Name>' already exists.
 ```
 
-`addVariables` is exclusively for **input** version variables the new steps
-*consume* — `type: Constant` (e.g. a markup factor) or a `Variable`/
-`LocalListVariable` scratch value — that the target version doesn't already
-carry. Rule of thumb: if a name appears as a step's `output` param, it belongs
-**only** to that step, not to `addVariables`.
+The same goes for the output of a step the target already has
+[Measured: 2026-12-27, 264, scratch].
 
-`validate_overlay` enforces this: any `addVariables[].name` that collides
-with an `addSteps` step-output variable is a hard error, caught at authoring
-time instead of at apply. The toolkit, the CCI apply tasks,
-`activate_and_deploy_expression_sets` and the offline `validate_expression_set`
-all run this check.
+`addVariables` is exclusively for **input** version variables the new steps
+*consume*, in practice a `type: Constant` (e.g. a markup factor), that the target
+version doesn't already carry. An assignment step can write only to a context tag: a
+`Variable` declared for its output is refused too ("Select either a context tag or
+constant") [Measured: 2026-12-27, 264, scratch].
+
+Two checks refuse it before the apply. `validate_overlay` refuses an
+`addVariables[].name` that an `addSteps` step writes; every tool that takes an
+overlay runs it, `activate_and_deploy_expression_sets` and the offline
+`validate_expression_set` included. The check against the target version also refuses
+one that a step of the target writes, unless the target declares it already or it is a
+local variable (`LocalListVariable`, `LocalNode`: not measured). Only `apply_expression_set_overlay` runs that
+one, as script and as CCI task: the other two do not read the target.
 
 ---
 

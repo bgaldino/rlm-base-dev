@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Validate a BRE Expression Set definition or overlay JSON file.
 
-Thin CLI wrapper around ``tasks/expression_set_schema.py`` for CI and manual
+Thin CLI wrapper around the expression-sets skill's validator
+(``skills/expression-sets/scripts/expression_sets/_schema.py``) for CI and manual
 use (no org / CumulusCI needed). The same validator runs as a pre-flight inside
 the ``apply_expression_set_overlay`` / ``import_expression_set`` CCI tasks.
 
@@ -22,9 +23,9 @@ import os
 import sys
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-sys.path.insert(0, REPO_ROOT)
+sys.path.insert(0, os.path.join(REPO_ROOT, "skills", "expression-sets", "scripts"))
 
-from tasks.expression_set_schema import (  # noqa: E402
+from expression_sets._schema import (  # noqa: E402
     detect_kind,
     validate_definition,
     validate_overlay,

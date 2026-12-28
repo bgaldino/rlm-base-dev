@@ -1,19 +1,12 @@
 """
 Schema validation for BRE Expression Set definitions and overlays.
 
-VENDORED COPY — the skill's ``expression_sets`` package's OWN validator, which
-the deploy task (``tasks/rlm_deploy_expression_sets.py``) imports too. The
-original is ``tasks/expression_set_schema.py``, used by the Connect tasks
-(``tasks/rlm_expression_set_connect.py``). Both are stdlib-only, hold the same
-code and do not import each other, so make every change in both files.
-``tests/test_expression_set_schema.py`` compares them and names each part that
-differs; only this docstring, comments and layout may.
-
-Dependency-free, pure-function validation used as a pre-flight by the
-Expression Set toolkit CLIs (and by ``scripts/ai/validate_expression_set.py``,
-which imports the canonical copy). Catches malformed payloads *before* they
-reach the org, where the Connect PATCH/POST handler can swallow real errors into
-opaque gacks.
+The one validator: the toolkit's commands, the Connect tasks
+(``tasks/rlm_expression_set_connect.py``), the deploy task
+(``tasks/rlm_deploy_expression_sets.py``) and ``scripts/ai/validate_expression_set.py``
+all import it. Pure functions, standard library only. Catches malformed payloads
+*before* they reach the org, where the Connect PATCH/POST handler can swallow real
+errors into opaque gacks.
 
 Two entry points:
   * ``validate_definition(defn)``  — a full ExpressionSet definition (the shape
@@ -32,9 +25,12 @@ reusable from a plain ``python`` invocation.
 """
 import re
 import html
+import logging
 from dataclasses import dataclass, field
 from enum import Enum
 from typing import Dict, List, Optional, Set
+
+from . import _overlay  # the module, not a name of it: the two import each other
 
 
 # ----------------------------------------------------------------------
@@ -241,6 +237,62 @@ class ValidationResult:
 
 
 # ----------------------------------------------------------------------
+# Shapes: what each field has to be, so that no check meets a value it cannot read
+# ----------------------------------------------------------------------
+
+# An object by its keys, ``[shape]`` a list, a type a plain value. Keys not named here are free.
+_NAMED = {"name": str}
+_CONDITION_SHAPE = {"criteria": [{"sourceFieldName": str}]}
+_STEP_SHAPE = {
+    "name": str, "stepType": str, "actionType": str, "parentStep": str, "sequenceNumber": int,
+    "customElement": {"parameters": [{"name": str, "type": str}]},
+    "advancedCondition": _CONDITION_SHAPE,
+    "placement": {"afterStep": str, "beforeStep": str, "sequenceNumber": int},
+}
+_VARIABLE_SHAPE = {"name": str, "dataType": str, "type": str}
+_DEFINITION_SHAPE = {
+    "usageType": str, "interfaceSourceType": str, "resourceInitializationType": str,
+    "versions": [{"apiName": str, "steps": [_STEP_SHAPE], "variables": [_VARIABLE_SHAPE]}],
+}
+_OVERLAY_SHAPE = {
+    "usageType": str,
+    "addSteps": [_STEP_SHAPE], "removeSteps": [_NAMED], "updateSteps": [_STEP_SHAPE],
+    "reorderSteps": [_NAMED],
+    "addVariables": [_VARIABLE_SHAPE], "removeVariables": [_NAMED],
+}
+# Lists that may be null: a step without a condition, as the Connect GET can return it.
+_NULLABLE_LISTS = {"criteria"}
+
+
+def _shaped(value, shape, result: ValidationResult, location: str = "", key: str = ""):
+    """A copy of ``value`` in which every part has its ``shape``.
+
+    A part of another kind is an error that names the place, and is empty in the copy: ``[]``
+    for a list, ``None`` for anything else. Null is reported only for a list. A list item
+    that is no object stays as it is: the checks report those, each with its own words.
+    """
+    problem = None
+    if isinstance(shape, list):
+        if isinstance(value, list):
+            return [_shaped(item, shape[0], result, f"{location}[{i}]") if isinstance(item, dict) else item
+                    for i, item in enumerate(value)]
+        if value is not None or key not in _NULLABLE_LISTS:
+            problem = "must be a list."
+        value = []
+    elif isinstance(shape, dict):
+        if isinstance(value, dict):
+            prefix = f"{location}." if location else ""
+            return {k: _shaped(v, shape[k], result, f"{prefix}{k}", k) if k in shape else v
+                    for k, v in value.items()}
+        problem = "must be an object."
+    elif not isinstance(value, shape) or isinstance(value, bool):
+        problem = "must be an integer." if shape is int else "must be a string."
+    if problem and (value is not None or isinstance(shape, list)):
+        result.error(location, problem)
+    return [] if isinstance(shape, list) else (value if problem is None else None)
+
+
+# ----------------------------------------------------------------------
 # Shared step/param/variable checks (used by both definition and overlay)
 # ----------------------------------------------------------------------
 
@@ -254,9 +306,6 @@ def _validate_params(
     the original map_line_item.json (two ``sectionJsonString9`` entries), which
     silently drops a section mapping.
     """
-    if not isinstance(params, list):
-        result.error(location, "customElement.parameters must be a list.")
-        return
     seen: Set[str] = set()
     for i, param in enumerate(params):
         ploc = f"{location}.parameters[{i}]"
@@ -337,10 +386,7 @@ def _validate_step(
 
     ce = step.get("customElement")
     if ce is not None:
-        if not isinstance(ce, dict):
-            result.error(f"{location}.customElement", "must be an object.")
-        else:
-            _validate_params(ce.get("parameters", []), f"{location}.customElement", result)
+        _validate_params(ce.get("parameters", []), f"{location}.customElement", result)
 
     # Warn on HTML entities in expression-bearing fields (raw GET output). These
     # complement the customElement.parameters[].value check above; the engine
@@ -356,7 +402,7 @@ def _validate_step(
             )
     adv = step.get("advancedCondition")
     if isinstance(adv, dict):
-        for ci, crit in enumerate(adv.get("criteria", []) or []):
+        for ci, crit in enumerate(adv.get("criteria", [])):
             if isinstance(crit, dict) and _contains_html_entities(crit.get("value")):
                 result.warn(
                     f"{location}.advancedCondition.criteria[{ci}].value",
@@ -457,6 +503,7 @@ def validate_definition(defn: dict) -> ValidationResult:
     if not isinstance(defn, dict):
         result.error("(root)", "definition must be a JSON object.")
         return result
+    defn = _shaped(defn, _DEFINITION_SHAPE, result)
 
     missing = REQUIRED_TOP_LEVEL - defn.keys()
     if missing:
@@ -501,7 +548,7 @@ def validate_definition(defn: dict) -> ValidationResult:
         )
 
     versions = defn.get("versions")
-    if not isinstance(versions, list) or not versions:
+    if not versions:
         result.error("(root).versions", "must be a non-empty list.")
         return result
 
@@ -528,10 +575,6 @@ def validate_definition(defn: dict) -> ValidationResult:
             )
 
         steps = version.get("steps", [])
-        if not isinstance(steps, list):
-            result.error(f"{vloc}.steps", "must be a list.")
-            steps = []
-
         step_names = {
             s.get("name") for s in steps if isinstance(s, dict) and s.get("name")
         }
@@ -552,7 +595,7 @@ def validate_definition(defn: dict) -> ValidationResult:
         if usage_type in ASSIGNMENT_USAGE_TYPES:
             top_level = sorted(
                 (s for s in steps if isinstance(s, dict) and s.get("parentStep") is None),
-                key=lambda s: s.get("sequenceNumber", 0),
+                key=lambda s: s.get("sequenceNumber") or 0,
             )
             if top_level and top_level[0].get("actionType") != "PricingSettings":
                 result.error(
@@ -562,32 +605,33 @@ def validate_definition(defn: dict) -> ValidationResult:
                     f"'{top_level[0].get('actionType')}').",
                 )
 
-        variables = version.get("variables", [])
-        if not isinstance(variables, list):
-            result.error(f"{vloc}.variables", "must be a list.")
-        else:
-            seen_var_names: Set[str] = set()
-            for vri, var in enumerate(variables):
-                _validate_variable(var, f"{vloc}.variables[{vri}]", result)
-                if isinstance(var, dict):
-                    name = var.get("name")
-                    if name and name in seen_var_names:
-                        result.error(
-                            f"{vloc}.variables[{vri}]",
-                            f"duplicate variable name '{name}'.",
-                        )
-                    if name:
-                        seen_var_names.add(name)
+        seen_var_names: Set[str] = set()
+        for vri, var in enumerate(version.get("variables", [])):
+            _validate_variable(var, f"{vloc}.variables[{vri}]", result)
+            if isinstance(var, dict):
+                name = var.get("name")
+                if name and name in seen_var_names:
+                    result.error(
+                        f"{vloc}.variables[{vri}]",
+                        f"duplicate variable name '{name}'.",
+                    )
+                if name:
+                    seen_var_names.add(name)
 
     return result
 
 
-def validate_overlay(overlay: dict) -> ValidationResult:
-    """Validate a declarative overlay payload."""
+def validate_overlay(overlay: dict, *, target_known: bool = False) -> ValidationResult:
+    """Validate a declarative overlay payload.
+
+    ``target_known``: the caller judges the groups on the target version itself, so leave out
+    the warning about an added group that looks incomplete.
+    """
     result = ValidationResult()
     if not isinstance(overlay, dict):
         result.error("(root)", "overlay must be a JSON object.")
         return result
+    overlay = _shaped(overlay, _OVERLAY_SHAPE, result)
 
     present_ops = overlay.keys() & OVERLAY_OPS
     if not present_ops:
@@ -600,10 +644,6 @@ def validate_overlay(overlay: dict) -> ValidationResult:
     usage_type = overlay.get("usageType")
 
     add_steps = overlay.get("addSteps", [])
-    if not isinstance(add_steps, list):
-        result.error("addSteps", "must be a list.")
-        add_steps = []
-
     added_names: Set[str] = set()
     for i, step in enumerate(add_steps):
         loc = f"addSteps[{i}]"
@@ -614,9 +654,7 @@ def validate_overlay(overlay: dict) -> ValidationResult:
                 result.error(loc, f"duplicate added step name '{name}'.")
             added_names.add(name)
             placement = step.get("placement")
-            if placement is not None and not isinstance(placement, dict):
-                result.error(f"{loc}.placement", "must be an object.")
-            elif isinstance(placement, dict):
+            if placement is not None:
                 keys = placement.keys() & {"afterStep", "beforeStep", "sequenceNumber"}
                 if len(keys) > 1:
                     result.error(
@@ -626,15 +664,11 @@ def validate_overlay(overlay: dict) -> ValidationResult:
                     )
 
     for op in ("removeSteps", "updateSteps", "reorderSteps"):
-        items = overlay.get(op, [])
-        if not isinstance(items, list):
-            result.error(op, "must be a list.")
-            continue
-        for i, item in enumerate(items):
+        for i, item in enumerate(overlay.get(op, [])):
             if not isinstance(item, dict) or not item.get("name"):
                 result.error(f"{op}[{i}]", "must be an object with a 'name'.")
             if op == "reorderSteps" and isinstance(item, dict):
-                if not isinstance(item.get("sequenceNumber"), int):
+                if not isinstance(item.get("sequenceNumber"), int) or isinstance(item["sequenceNumber"], bool):
                     result.error(
                         f"{op}[{i}]",
                         "reorderSteps entry requires an integer sequenceNumber.",
@@ -645,65 +679,55 @@ def validate_overlay(overlay: dict) -> ValidationResult:
                     "updateSteps cannot use placement; use reorderSteps.",
                 )
 
-    add_vars = overlay.get("addVariables", [])
-    if not isinstance(add_vars, list):
-        result.error("addVariables", "must be a list.")
-    else:
-        added_var_names: Set[str] = set()
-        # Variable names produced (output) by any addSteps step. A step's OUTPUT
-        # variable is materialized IMPLICITLY by the platform from the step's
-        # `section-N-output` / `formula-section-N-output` param — declaring that
-        # same name in addVariables too registers it twice and the Connect POST
-        # fails with INVALID_INPUT "A context variable with the name … already
-        # exists." addVariables is for INPUT Constants only.
-        step_produced: Set[str] = set()
-        for st in add_steps:
-            _, produced = _step_all_refs(st)
-            step_produced |= produced
-        for i, var in enumerate(add_vars):
-            _validate_variable(var, f"addVariables[{i}]", result)
-            if isinstance(var, dict):
-                name = var.get("name")
-                if name and name in added_var_names:
-                    result.error(
-                        f"addVariables[{i}]",
-                        f"duplicate added variable name '{name}'.",
-                    )
-                if name and name in step_produced:
-                    result.error(
-                        f"addVariables[{i}]",
-                        f"variable '{name}' is already produced as a step output "
-                        f"by an addSteps entry (via its section output param); it "
-                        f"is materialized implicitly and must NOT also be declared "
-                        f"in addVariables (that double-registers it and the apply "
-                        f"fails with \"a context variable with the name '{name}' "
-                        f"already exists\"). addVariables is for input Constants only.",
-                    )
-                if name:
-                    added_var_names.add(name)
+    added_var_names: Set[str] = set()
+    # The variables the added steps write. The platform makes a step's output variable
+    # from its `section-N-output` / `formula-section-N-output` param, so an overlay that
+    # declares the same name is refused.
+    step_produced: Set[str] = set()
+    for st in add_steps:
+        step_produced |= _step_all_refs(st)[1]
+    for i, var in enumerate(overlay.get("addVariables", [])):
+        _validate_variable(var, f"addVariables[{i}]", result)
+        if isinstance(var, dict):
+            name = var.get("name")
+            if name and name in added_var_names:
+                result.error(
+                    f"addVariables[{i}]",
+                    f"duplicate added variable name '{name}'.",
+                )
+            if name and name in step_produced:
+                result.error(
+                    f"addVariables[{i}]",
+                    f"variable '{name}' is already produced as a step output "
+                    f"by an addSteps entry (via its section output param). A step "
+                    f"writes to a context tag, or its output is made by the platform, "
+                    f"so the platform refuses the declaration (for a context tag: \"A "
+                    f"context variable with the name {name} already exists\"). "
+                    f"addVariables is for input Constants only.",
+                )
+            if name:
+                added_var_names.add(name)
 
-    remove_vars = overlay.get("removeVariables", [])
-    if not isinstance(remove_vars, list):
-        result.error("removeVariables", "must be a list.")
-    else:
-        for i, entry in enumerate(remove_vars):
-            if isinstance(entry, str):
-                if not entry:
-                    result.error(
-                        f"removeVariables[{i}]", "variable name must be non-empty."
-                    )
-            elif isinstance(entry, dict):
-                if not entry.get("name"):
-                    result.error(
-                        f"removeVariables[{i}]",
-                        "object entry requires a non-empty 'name'.",
-                    )
-            else:
+    for i, entry in enumerate(overlay.get("removeVariables", [])):
+        if isinstance(entry, str):
+            if not entry:
+                result.error(
+                    f"removeVariables[{i}]", "variable name must be non-empty."
+                )
+        elif isinstance(entry, dict):
+            if not entry.get("name"):
                 result.error(
                     f"removeVariables[{i}]",
-                    "must be a string name or an object with a 'name'.",
+                    "object entry requires a non-empty 'name'.",
                 )
+        else:
+            result.error(
+                f"removeVariables[{i}]",
+                "must be a string name or an object with a 'name'.",
+            )
 
+    if not target_known:
+        _warn_incomplete_added_groups(overlay, result)
     _validate_external_dependencies(overlay.get("externalDependencies"), result)
     _warn_undeclared_external_dependencies(overlay, result)
     _validate_labels_block(overlay.get("labels"), result)
@@ -825,7 +849,8 @@ def _declared_external_dependency_tokens(overlay: dict) -> Set[str]:
         return set()
     tokens: Set[str] = set()
     for key in ("customFields", "contextNodes", "contextFields"):
-        for entry in deps.get(key, []) or []:
+        entries = deps.get(key)
+        for entry in entries if isinstance(entries, list) else []:
             if isinstance(entry, str):
                 tokens.update(_IDENTIFIER_RE.findall(entry))
     return tokens
@@ -847,9 +872,7 @@ def _warn_undeclared_external_dependencies(
     Standard fields (``__std`` / no suffix) are shipped with the standard context
     definitions, so they are NOT flagged — only genuinely custom references are.
     """
-    add_steps = overlay.get("addSteps", []) or []
-    if not isinstance(add_steps, list):
-        return
+    add_steps = overlay.get("addSteps", [])
     produced: Set[str] = set()
     for st in add_steps:
         _, p = _step_all_refs(st)
@@ -857,7 +880,7 @@ def _warn_undeclared_external_dependencies(
     declared = _declared_external_dependency_tokens(overlay)
     add_var_names = {
         v.get("name")
-        for v in overlay.get("addVariables", []) or []
+        for v in overlay.get("addVariables", [])
         if isinstance(v, dict)
     }
     flagged: Set[str] = set()
@@ -953,11 +976,18 @@ def validate_overlay_against_definition(
 
     Verifies that every placement.afterStep/beforeStep and reorderSteps/
     updateSteps/removeSteps target names actually exist in the target version,
-    so a typo'd target fails locally instead of mid-PATCH.
+    so a typo'd target fails locally instead of mid-PATCH. An overlay without an
+    error so far is then merged as the apply merges it, and the merged steps are
+    judged: the groups, and the names that ``addVariables`` declares.
     """
-    result = validate_overlay(overlay)
-    versions = definition.get("versions", []) if isinstance(definition, dict) else []
-    blocks = [v for v in versions if isinstance(v, dict)]
+    result = validate_overlay(overlay, target_known=True)
+    if not isinstance(overlay, dict):
+        return result
+    # validate_overlay has reported the shapes of the overlay, and validate_definition
+    # those of a definition: here only the readable copies count.
+    overlay = _shaped(overlay, _OVERLAY_SHAPE, ValidationResult())
+    definition = _shaped(definition, _DEFINITION_SHAPE, ValidationResult()) or {}
+    blocks = [v for v in definition.get("versions", []) if isinstance(v, dict)]
     # The named version; a one-version definition gives its only version when none
     # is named. A name that matches nothing, or several and none named: unresolved.
     version = next((v for v in blocks
@@ -980,10 +1010,7 @@ def validate_overlay_against_definition(
     # (e.g. chaining ListGroup blocks one after another). Checking only against
     # the pre-existing steps would reject every chained-placement overlay.
     added_so_far: Set[str] = set()
-    add_steps = overlay.get("addSteps", []) or []
-    if not isinstance(add_steps, list):
-        add_steps = []  # reported by validate_overlay
-    for i, step in enumerate(add_steps):
+    for i, step in enumerate(overlay.get("addSteps", [])):
         placement = step.get("placement") if isinstance(step, dict) else None
         if isinstance(placement, dict):
             for key in ("afterStep", "beforeStep"):
@@ -998,7 +1025,7 @@ def validate_overlay_against_definition(
         if isinstance(step, dict) and step.get("name"):
             added_so_far.add(step["name"])
     for op in ("removeSteps", "updateSteps", "reorderSteps"):
-        for i, item in enumerate(overlay.get(op, []) or []):
+        for i, item in enumerate(overlay.get(op, [])):
             name = item.get("name") if isinstance(item, dict) else None
             if name and name not in existing:
                 result.error(
@@ -1007,68 +1034,150 @@ def validate_overlay_against_definition(
                     f"'{version.get('apiName')}'.",
                 )
 
-    _check_groups_stay_valid(overlay, version, result)
+    after = _steps_after(overlay, version) if result.passed else None
+    if after is not None:
+        _check_groups_stay_valid(overlay, version, after, result)
+        _check_declared_outputs(overlay, version, after, result)
     _warn_unresolved_step_variable_refs(overlay, version, result)
     return result
 
 
-def _check_groups_stay_valid(overlay: dict, version: dict, result: "ValidationResult") -> None:
-    """Reject an overlay that breaks a group whose steps it changes.
+_FILTER_TYPES = ("AdvancedListFilter", "ListFilter")
 
-    The platform refuses the PATCH for each of these ``ListGroup`` cases, and the version
-    is left inactive, so catch it before any deactivation (its own words, measured on 264):
 
-    * no step left: "<group> can not be empty."
-    * no list filter: "Select list filter as the first element in list group."
-    * nothing but a list filter: "A <filter> can't be the last or the only step element
-      in a <group>."
+def _group_problem(kind: Optional[str], children: Dict[str, tuple]) -> "Optional[tuple[str, str]]":
+    """What the platform refuses in a group of step type ``kind``: (problem, its own words), or None.
 
-    Goes by the steps after the overlay: removed, added, or moved by the ``parentStep``
-    of ``updateSteps``. A group that the overlay does not touch, or adds itself, is not
-    judged, and neither is the position of the filter or a second one. If the type of a step cannot be
-    read, only the first rule applies to its group. The first rule also covers a parent of
-    another type (``ListBranch``): that was not measured and is a precaution.
+    ``children`` is {name: (parent, step type, sequence number)}. The words were measured on 264
+    for a ``ListGroup``; each refusal left the version inactive. If the type of a step cannot be
+    read, only the empty case is judged; if a number cannot, or two are the same, the order is
+    not. The empty case also covers a parent of another type (``ListBranch``): that was not
+    measured and is a precaution.
     """
-    def named(key):
-        items = overlay.get(key)
-        return [i for i in items if isinstance(i, dict) and i.get("name")] if isinstance(items, list) else []
+    if not children:
+        return "without a step", "can not be empty."
+    types = [step[1] for step in children.values()]
+    if kind != "ListGroup" or not all(types):
+        return None
+    filters = [t in _FILTER_TYPES for t in types]
+    if not any(filters):
+        return "without a list filter", "Select list filter as the first element in list group."
+    if all(filters) and len(filters) == 1:
+        return "with only a list filter", "can't be the last or the only step element"
+    if sum(filters) > 1:
+        return "with more than one list filter", "can not have more than 1 List Filter step inside it."
+    numbers = [step[2] for step in children.values()]
+    if not all(isinstance(n, int) for n in numbers) or len(set(numbers)) < len(numbers):
+        return None
+    if not filters[numbers.index(min(numbers))]:
+        return "with a step before its list filter", "Select list filter as the first element in list group."
+    missing = sorted(set(range(1, len(numbers) + 1)) - set(numbers))
+    if missing:
+        return "with a gap in its sequence numbers", f"The number {missing[0]} is missing from the sequence."
+    return None
 
-    before = {st["name"]: (st.get("parentStep"), st.get("stepType"))
-              for st in version.get("steps", []) or [] if isinstance(st, dict) and st.get("name")}
-    removed = {i["name"] for i in named("removeSteps")}
-    # The order in which the overlay is applied: remove, add, update.
-    after = {name: step for name, step in before.items() if name not in removed}
-    for i in named("addSteps"):  # a step already there is not added again
-        after.setdefault(i["name"], (i.get("parentStep"), i.get("stepType")))
-    for i in named("updateSteps"):
-        if i["name"] in after:
-            parent, kind = after[i["name"]]
-            after[i["name"]] = (i.get("parentStep", parent), i.get("stepType", kind))
 
-    def children(steps, group):
-        return {name: kind for name, (parent, kind) in steps.items() if parent == group}
+def _children(steps: Dict[str, tuple], group: str) -> Dict[str, tuple]:
+    return {name: step for name, step in steps.items() if step[0] == group}
 
-    for group, (_, kind) in before.items():
-        left = children(after, group)
-        if group in removed or left == children(before, group):
+
+def _step_places(steps: list) -> Dict[str, tuple]:
+    """{name: (parent, step type, sequence number)}; the first step of a name counts."""
+    out: Dict[str, tuple] = {}
+    for st in steps:
+        if isinstance(st, dict) and st.get("name"):
+            out.setdefault(st["name"], (st.get("parentStep"), st.get("stepType"), st.get("sequenceNumber")))
+    return out
+
+
+def _warn_incomplete_added_groups(overlay: dict, result: "ValidationResult") -> None:
+    """Warn when a group and the children the overlay adds do not make a group the platform accepts.
+
+    A warning, as the overlay alone does not show whether the target already has the group and
+    its other steps: ``validate_overlay_against_definition`` knows, and refuses it. A group that
+    ``updateSteps`` moves a step into is not judged: the type of that step is not in the overlay.
+    """
+    add_steps = overlay.get("addSteps", [])
+    steps = _step_places([{**_overlay._STEP_DEFAULTS, **step} for step in add_steps if isinstance(step, dict)])
+    filled = {step.get("parentStep") for step in overlay.get("updateSteps", []) if isinstance(step, dict)}
+    for i, step in enumerate(add_steps):
+        if not isinstance(step, dict) or step.get("stepType") != "ListGroup" or not step.get("name"):
             continue
-        filters = [k in ("AdvancedListFilter", "ListFilter") for k in left.values()]
-        if not left:
-            problem, words = "without a step", f"{group} can not be empty."
-        elif kind != "ListGroup" or not all(left.values()) or (any(filters) and not all(filters)):
+        problem = None if step["name"] in filled else _group_problem("ListGroup", _children(steps, step["name"]))
+        if problem:
+            result.warn(
+                f"addSteps[{i}]",
+                f"adds group '{step['name']}' {problem[0]}. Unless the target version already "
+                f"has the rest, the platform rejects it (\"{problem[1]}\"). A list group needs one "
+                f"list filter as its first step and a step after it, numbered from 1.",
+            )
+
+
+def _steps_after(overlay: dict, version: dict) -> Optional[list]:
+    """The steps of ``version`` after the overlay, from the toolkit's own merge; None if it cannot be merged.
+
+    The apply runs the same merge before it writes, and says there why it cannot be made.
+    """
+    steps = [{key: value for key, value in step.items() if value is not None}
+             for step in version.get("steps", []) if isinstance(step, dict)]
+    silent = logging.Logger("expression_sets.check", logging.CRITICAL + 1)
+    try:
+        return _overlay.apply_overlay({"versions": [{"steps": steps}]}, overlay, logger=silent)["versions"][0]["steps"]
+    except _overlay.OverlayError:
+        return None
+
+
+def _check_groups_stay_valid(overlay: dict, version: dict, steps_after: list, result: "ValidationResult") -> None:
+    """Reject an overlay that adds a group the platform refuses, or makes one of an existing group.
+
+    The platform refuses the PATCH and leaves the version inactive, so catch it before any
+    deactivation. A group that the overlay does not touch is not judged.
+    """
+    before, after = _step_places(version.get("steps", [])), _step_places(steps_after)
+    removed = {i["name"] for i in overlay.get("removeSteps", [])}
+    for group, (_, kind, _) in after.items():
+        kind_before = before[group][1] if group in before and group not in removed else ""
+        if kind == kind_before and _children(after, group) == _children(before, group):
             continue
-        elif not any(filters):
-            problem, words = "without a list filter", "Select list filter as the first element in list group."
-        else:
-            problem, words = "with only a list filter", "can't be the last or the only step element"
-        need, why = "a list filter and a step after it", f'the platform rejects it ("{words}")'
+        if kind != kind_before and kind != "ListGroup":  # new, or no group any more
+            continue
+        problem = _group_problem(kind, _children(after, group))
+        if not problem:
+            continue
+        need = "one list filter as the first step and a step after it, numbered from 1"
+        why = f'the platform rejects it ("{problem[1]}")'
         if kind != "ListGroup":
             need, why = "a step", "the platform rejects an empty list group"
         result.error(
             "steps after the overlay",
-            f"leaves group '{group}' {problem}; {why} and leaves the version inactive. "
-            f"Keep or move in {need}, or remove the group '{group}' too.",
+            f"leaves group '{group}' {problem[0]}; {why} and leaves the version inactive. "
+            f"Keep, move in or add {need}, or leave out the group '{group}' too.",
         )
+
+
+def _check_declared_outputs(overlay: dict, version: dict, steps_after: list, result: "ValidationResult") -> None:
+    """Reject an ``addVariables`` name that a step of the target version writes after the overlay.
+
+    Measured on 264 for type ``Variable``: "A context variable with the name <name> already
+    exists", and the version is left inactive. A name the version declares itself is not judged:
+    the org has taken it. Nor is a local variable, whose declaration for the output of a step
+    that the target already has was not measured.
+    """
+    produced: Dict[str, str] = {}
+    for step in steps_after:
+        for name in _step_all_refs(step)[1]:
+            produced.setdefault(name, step.get("name"))
+    declared = {v.get("name") for v in version.get("variables", []) if isinstance(v, dict)}
+    for i, var in enumerate(overlay.get("addVariables", [])):
+        name = var.get("name") if isinstance(var, dict) else None
+        if name in produced and name not in declared and var.get("type") not in ("LocalListVariable", "LocalNode"):
+            result.error(
+                f"addVariables[{i}]",
+                f"variable '{name}' is written by step '{produced[name]}' of version "
+                f"'{version.get('apiName')}'; the platform rejects the declaration (\"A context variable "
+                f"with the name {name} already exists\") and leaves the version inactive. Leave it out: "
+                f"a step can read the name without it.",
+            )
 
 
 def _step_variable_refs(step: dict) -> "tuple[Set[str], Set[str]]":
@@ -1084,18 +1193,18 @@ def _step_variable_refs(step: dict) -> "tuple[Set[str], Set[str]]":
     if not isinstance(step, dict):
         return consumed, produced
     ce = step.get("customElement") or {}
-    for p in ce.get("parameters", []) or []:
+    for p in ce.get("parameters") or []:
         if not isinstance(p, dict) or p.get("type") != "Parameter":
             continue
         val = p.get("value")
-        if not val:
+        if not val or not isinstance(val, str):
             continue
         if p.get("input"):
             consumed.add(val)
         if p.get("output"):
             produced.add(val)
     ac = step.get("advancedCondition") or {}
-    for c in ac.get("criteria", []) or []:
+    for c in ac.get("criteria") or []:
         if isinstance(c, dict) and c.get("sourceFieldName"):
             consumed.add(c["sourceFieldName"])
     return consumed, produced
@@ -1115,7 +1224,7 @@ def _step_all_refs(step: dict) -> "tuple[Set[str], Set[str]]":
     if not isinstance(step, dict):
         return consumed, produced
     ce = step.get("customElement") or {}
-    for p in ce.get("parameters", []) or []:
+    for p in ce.get("parameters") or []:
         if not isinstance(p, dict) or p.get("type") != "Formula":
             continue
         # Formula params are inputs; tokenize identifier-like names.
@@ -1143,23 +1252,21 @@ def _warn_unresolved_step_variable_refs(
     the missing-version-variable class (e.g. a `Constant_*` the source org had
     but the target lacks), so it is worth surfacing before a non-atomic PATCH.
     """
-    add_steps = overlay.get("addSteps", []) or []
-    if not isinstance(add_steps, list):
-        return
+    add_steps = overlay.get("addSteps", [])
 
     target_vars = {
         v.get("name")
-        for v in version.get("variables", []) or []
+        for v in version.get("variables", [])
         if isinstance(v, dict) and v.get("name")
     }
     target_refs: Set[str] = set()
-    for s in version.get("steps", []) or []:
+    for s in version.get("steps", []):
         c, p = _step_variable_refs(s)
         target_refs |= c | p
 
     add_var_names = {
         v.get("name")
-        for v in overlay.get("addVariables", []) or []
+        for v in overlay.get("addVariables", [])
         if isinstance(v, dict) and v.get("name")
     }
     overlay_produced: Set[str] = set()
