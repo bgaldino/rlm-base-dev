@@ -9,9 +9,11 @@ call nothing. prune deletes run files, and only with --confirm.
 
 Exit codes:
   0  done
-  1  a scenario, a step, a check or a request to the org failed, or step or rate refused the work
+  1  a scenario, a step or a check failed, a run file could not be saved, or step or rate refused the work or
+     had a request to the org fail
   2  bad options, no sf CLI, no sign-in to the org, a missing Python package, a run file that cannot be read,
-     or unapply or a command for one account, invoice, payment or credit memo refused the work
+     or verify, unapply or a command for one account, invoice, payment or credit memo refused the work or had
+     a request to the org fail (an expired session)
   3  run, plan, quote-to-cash: the org lacks an account, a product or a setting that the run needs, or did not
      answer the reads for them (an expired session)
   4  run, plan, quote-to-cash: a config that cannot be used, or no folder for the run files
@@ -42,6 +44,7 @@ from .auth import SfApiError, SfCliError, SfRestClient, resolve_auth
 from .cli_args import OneOrg, add_connection_args, add_generate_args, add_resume_args
 from .config import (
     ConfigError,
+    ConfigUnusable,
     check_settlement_stage,
     load_scenarios,
     settlement_from_dict,
@@ -301,7 +304,12 @@ def _cmd_step(args: argparse.Namespace) -> int:
             str(exc) if isinstance(exc, LifecycleError) else f"{type(exc).__name__}: {exc}"
         )
         manifest.failure_class = classify_exception(exc)
-        write_manifest(manifest)
+        try:
+            write_manifest(manifest)
+        except OSError as unsaved:
+            raise LifecycleError(
+                "step", f"{_error_message(exc)}. The run file could not be saved ({unsaved}), "
+                "so the org may hold records that it does not name") from exc
         if isinstance(exc, (SfCliError, OSError)):  # failed work (1), not a missing sign-in (2)
             raise LifecycleError("step", _error_message(exc)) from exc
         raise
@@ -390,6 +398,8 @@ def _build_step_context(
             specs = load_scenarios(args)
             resolved = [handler.resolve(client, ctx, s) for s in specs]
             lines = draw_lines(resolved[0].options) if resolved else []
+        except ConfigUnusable:
+            raise
         except ConfigError:
             lines = []
     if lines:
@@ -1862,7 +1872,7 @@ def main(argv: Optional[list[str]] = None) -> int:
             return refused
     try:
         return args.func(args)
-    except (ManifestReadError, SfCliError, FileNotFoundError, PermissionError) as exc:
+    except (ManifestReadError, SfCliError) as exc:
         print(f"ERROR: {_error_message(exc)}", file=sys.stderr)
         return 2
     except (ConfigError, DiscoveryError, LifecycleError, ValueError) as exc:
@@ -1870,6 +1880,14 @@ def main(argv: Optional[list[str]] = None) -> int:
         return 1 if org else 2  # without an org nothing can fail but the input
     except (SfApiError, *_REQUEST_ERRORS) as exc:
         print(f"ERROR: {_error_message(exc)}", file=sys.stderr)
+        return 1
+    except OSError as exc:  # after _REQUEST_ERRORS, which are OSErrors too
+        print(f"ERROR: {_error_message(exc)}", file=sys.stderr)
+        if exc.filename == "sf":
+            return 2
+        if args.command == "run":
+            print("A run file may not have been saved: the org may hold records that no run file "
+                  "names.", file=sys.stderr)
         return 1
 
 

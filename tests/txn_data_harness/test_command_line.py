@@ -6,7 +6,9 @@ calls and answers as if nobody were signed in, so no test reaches an org.
 
 from __future__ import annotations
 
+import errno
 import json
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -243,6 +245,45 @@ def test_step_refuses_a_config_that_cannot_be_used_in_one_line(monkeypatch, tmp_
         assert "ERROR: the config cannot be used" in capsys.readouterr().err
 
 
+@pytest.mark.parametrize("stage", ["invoice_draft", "invoice_posted"])
+def test_step_sends_nothing_when_its_config_cannot_be_used(monkeypatch, tmp_path, capsys, stage) -> None:
+    file = write_manifest(Manifest(run_id="DEMO-5", account_name="Acme", reached_stage="order_activated"),
+                          manifest_dir=tmp_path)
+    account = type("A", (), {"name": "Acme", "is_billing_ready": True, "currency_iso_code": "USD"})
+    monkeypatch.setattr(cli.SfRestClient, "from_alias", lambda *a, **k: object())
+    monkeypatch.setattr(cli, "_resolve_step_account", lambda *a: account)
+    monkeypatch.setattr(cli, "discover", lambda *a, **k: object())
+    monkeypatch.setattr(cli, "execute_step", lambda *a: pytest.fail("a step was sent"))
+    config = tmp_path / "config.yaml"
+    config.write_text("scenarios: [{kind: [x]}]")
+    for bad in (tmp_path, config):
+        assert cli.main(["step", "--target-org", "x", "--manifest", str(file),
+                         "--to-stage", stage, "--config", str(bad)]) == 1
+        assert "ERROR: the config cannot be used" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("code", [errno.EACCES, errno.ENOSPC])
+def test_a_run_file_that_cannot_be_saved_is_failed_work(monkeypatch, tmp_path, capsys, code) -> None:
+    def full(*_, **__):
+        raise OSError(code, os.strerror(code), "run.json.tmp")
+
+    file = write_manifest(Manifest(run_id="DEMO-6", account_name="Acme", reached_stage="order_activated"),
+                          manifest_dir=tmp_path)
+    account = type("A", (), {"name": "Acme", "is_billing_ready": True, "currency_iso_code": "USD"})
+    monkeypatch.setattr(cli.SfRestClient, "from_alias", lambda *a, **k: object())
+    monkeypatch.setattr(cli, "_resolve_step_account", lambda *a: account)
+    monkeypatch.setattr(cli, "discover", lambda *a, **k: object())
+    monkeypatch.setattr(cli, "_build_step_context", lambda *a, **k: object())
+    monkeypatch.setattr(cli, "execute_step", lambda step, ctx, manifest: manifest)
+    monkeypatch.setattr(cli, "write_manifest", full)
+    assert cli.main(["step", "--target-org", "x", "--manifest", str(file), "--to-stage", "invoice_draft"]) == 1
+    assert "the org may hold records that it does not name" in capsys.readouterr().err
+    monkeypatch.setattr(cli.generate, "main", full)
+    monkeypatch.setattr(cli, "manifest_dir_problem", lambda create: None)
+    assert cli.main(["run", "--target-org", "x"]) == 1
+    assert "the org may hold records that no run file names" in capsys.readouterr().err
+
+
 def test_unapply_refuses_a_settlement_it_cannot_read(start, tmp_path) -> None:
     file = tmp_path / "run.json"
     file.write_text('{"kind": "sales_txn_quote", "run_id": "q", "reached_stage": "credit_applied",'
@@ -257,6 +298,31 @@ def test_prune_deletes_only_with_confirm(monkeypatch, capsys) -> None:
     assert cli.main(["prune", "--older-than", "7d"]) == 0
     assert cli.main(["prune", "--older-than", "7d", "--confirm"]) == 0
     assert asked == [True, False]
+
+
+@pytest.mark.parametrize("argv, live", [(["plan"], 0), (["run", "--dry-run"], 0), (["run"], 1)])
+def test_only_run_without_dry_run_goes_on_to_the_live_run(monkeypatch, argv, live) -> None:
+    class Started(Exception):
+        pass
+
+    runs = []
+
+    def run_batch(*_, **__):
+        runs.append(1)
+        raise Started
+
+    monkeypatch.setattr(cli.generate.SfRestClient, "from_alias", lambda *a, **k: object())
+    monkeypatch.setattr(cli.generate, "discover", lambda *a, **k: object())
+    monkeypatch.setattr(cli.generate, "load_scenarios", lambda args: [])
+    monkeypatch.setattr(cli.generate, "_print_plan", lambda *a: None)
+    monkeypatch.setattr(cli.generate, "manifest_dir_problem", lambda create: None)
+    monkeypatch.setattr(cli, "manifest_dir_problem", lambda create: None)
+    monkeypatch.setattr(cli.generate, "run_batch", run_batch)
+    try:
+        assert cli.main([*argv, "--target-org", "x"]) == 0
+    except Started:
+        pass
+    assert len(runs) == live
 
 
 def test_a_preview_shows_an_option_that_is_zero(start) -> None:

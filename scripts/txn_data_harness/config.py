@@ -135,6 +135,10 @@ class ConfigError(RuntimeError):
     """The config file is malformed or contains an invalid value."""
 
 
+class ConfigUnusable(ConfigError):
+    """The config could not be read at all: never a reason to go on without it."""
+
+
 @dataclass
 class UsageSpec:
     """Opt-in usage-consumption shape for a usage-based product line.
@@ -1682,7 +1686,7 @@ def load_scenarios(args: Any, settlement_stage: Optional[str] = None):
     except ConfigError:
         raise
     except Exception as exc:  # noqa: BLE001 - a folder, no permission, a list where a name belongs
-        raise ConfigError(f"the config cannot be used: {type(exc).__name__}: {exc}") from exc
+        raise ConfigUnusable(f"the config cannot be used: {type(exc).__name__}: {exc}") from exc
 
 
 def _load_scenarios(args: Any, settlement_stage: Optional[str]):
