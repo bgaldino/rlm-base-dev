@@ -130,13 +130,16 @@ def _why_not_started(exc):
     """What Playwright says about a browser that did not start, on one line: the caller of ``--check`` shows one.
 
     Less the browser's 2 KB of options, the lines that are there twice, and the box around some messages.
+    Redacted here, because ``--check`` has no ``Results``: its output reaches the public log of a workflow.
     """
     lines = []
     for line in str(exc).splitlines():
         line = re.sub(r"^[\s║╔╚═-]*(\[pid=\d+\](\[\w+\])?)?\s*|[\s║╗╝═]*$", "", line)
         if line and "<launching>" not in line and line not in lines:
             lines.append(line)
-    return " ".join(lines)  # not cut: the reason can be anywhere in it
+    text = redact_session_urls(" ".join(lines))
+    # Cut after that. Both ends: the reason comes before a crash's stack, and after other messages.
+    return text if len(text) <= 10000 else f"{text[:5000]} ... {text[-5000:]}"
 
 
 @contextmanager

@@ -41,6 +41,7 @@
 # Local Python / Node toolchains (reinstalled inside the image)
 **/.venv
 **/.venv-ui
+**/.venv-ui.old
 **/venv
 **/node_modules
 **/__pycache__

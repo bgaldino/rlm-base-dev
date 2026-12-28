@@ -190,6 +190,21 @@ class CheckTest(unittest.TestCase):
         self.assertEqual(out.getvalue(), "it did not start: BrowserType.launch: Host system is missing dependencies "
                                          "sudo x install-deps\n")
 
+    def test_what_the_browser_prints_is_redacted_and_then_cut(self):
+        url = "https://example.my.salesforce.com/secur/frontdoor.jsp?sid=00DSENTINEL!SENTINEL&otp=SENTINEL"
+        noise = "\n".join(f"line {number} of a long log" for number in range(5000))
+        for text in (f"first reason {url}\n{noise}\nlast reason", f"first reason\n{noise} {url} {noise}\nlast reason",
+                     # Here a cut made first would keep the end of the token, without the address around it.
+                     f"first reason {'x' * 9000} {url[:-13]}{'SENTINEL' * 9} {'x' * 4950} last reason"):
+            out = io.StringIO()
+            said = setup_page.StepFailed("it did not start", setup_page._why_not_started(RuntimeError(text)))
+            with mock.patch.object(setup_page, "open_browser", side_effect=said), contextlib.redirect_stdout(out):
+                self.assertEqual(setup_page.check_installed(), 1)
+            self.assertNotIn("SENTINEL", out.getvalue())
+            self.assertLess(len(out.getvalue()), 10100)
+            self.assertIn("first reason", out.getvalue())
+            self.assertIn("last reason", out.getvalue())
+
     def test_the_browser_gives_up_before_the_check_does(self):
         with mock.patch.object(utils.subprocess, "run", return_value=subprocess.CompletedProcess([], 0, "ok", "")) as run, \
                 mock.patch.dict(os.environ, {utils.PYTHON_VARIABLE: sys.executable}):
@@ -448,6 +463,7 @@ class ValidateSetupTest(unittest.TestCase):
     def test_install_commands(self):
         done = subprocess.CompletedProcess([], 0, "", "")
         with tempfile.TemporaryDirectory() as root, mock.patch.dict(os.environ), \
+                mock.patch.object(utils, "check_setup_ui", return_value=(utils.READY, "")), \
                 mock.patch.object(utils.subprocess, "run", return_value=done) as run:
             os.environ.pop("CHROME_BINARY", None)
             utils.install_setup_ui(Path(root))
@@ -459,14 +475,82 @@ class ValidateSetupTest(unittest.TestCase):
             python = Path(root) / ".venv-ui" / "bin" / "python"
             python.parent.mkdir(parents=True)
             python.write_text("")
-            utils.install_setup_ui(Path(root), start_over=True)
-            self.assertIn("--force", run.call_args.args[0])
-            # Also when a python is there: it can be what is broken, and pip would run with it.
-            self.assertEqual([call.args[0][2] for call in run.call_args_list[-3:]], ["venv", "pip", "playwright"])
             run.reset_mock()
             os.environ["CHROME_BINARY"] = "/chrome"  # the browser is supplied, so none is downloaded
             utils.install_setup_ui(Path(root))
-            self.assertEqual([call.args[0][2] for call in run.call_args_list], ["pip"])
+            self.assertEqual([call.args[0][2:4] for call in run.call_args_list], [["pip", "--version"], ["pip", "install"]])
+
+    def repair(self, fails=None, states=(utils.READY,), start_over=True, there="all", left_over=False, how=None):
+        """Install where ``there`` says what is there. Returns the commands, whose Python is left, and the error."""
+        commands = []
+
+        def run(cmd, **kwargs):
+            if "--version" in cmd:
+                return subprocess.CompletedProcess(cmd, int(there == "no pip"), "", "")
+            commands.append(" ".join(cmd[2:4] + [word for word in cmd if word == "--force"]))
+            if cmd[2] == "venv":
+                (venv / "bin").mkdir(parents=True)
+                (venv / "bin" / "python").write_text("new")
+            if fails and fails in commands[-1]:
+                if how:
+                    raise how
+                return subprocess.CompletedProcess(cmd, 1, "", "the reason")
+            return subprocess.CompletedProcess(cmd, 0, "", "")
+        with tempfile.TemporaryDirectory() as root, mock.patch.dict(os.environ), \
+                mock.patch.object(utils.subprocess, "run", side_effect=run), \
+                mock.patch.object(utils, "check_setup_ui", side_effect=[(state, "") for state in states]):
+            os.environ.pop("CHROME_BINARY", None)
+            venv = Path(root) / ".venv-ui"
+            if there:
+                (venv / "bin").mkdir(parents=True)
+                (venv / "mark").write_text("")
+                if there == "dangling link":
+                    (venv / "bin" / "python").symlink_to(Path(root) / "removed")
+                else:
+                    (venv / "bin" / "python").write_text("old")
+            if left_over:  # by a run that was killed
+                (Path(root) / ".venv-ui.old" / "bin").mkdir(parents=True)
+            error = None
+            try:
+                utils.install_setup_ui(Path(root), start_over=start_over)
+            except BaseException as exc:
+                error = exc
+            self.assertFalse((Path(root) / ".venv-ui.old").exists())
+            python = None if not venv.exists() else "old" if (venv / "mark").exists() else "new"
+            return commands, python, error
+
+    def test_a_repair_starts_over_and_replaces_the_browser_only_if_it_still_does_not_start(self):
+        # A forced install whose download fails deletes the browser, and every clone uses that browser.
+        rebuilt = ["venv --clear", "pip install", "playwright install"]
+        self.assertEqual(self.repair(), (rebuilt, "new", None))
+        self.assertEqual(self.repair(left_over=True), (rebuilt, "new", None))
+        for state in (utils.BROKEN, utils.MISSING):
+            self.assertEqual(self.repair(states=[state]), (rebuilt + ["playwright install --force"], "new", None))
+        self.assertEqual(self.repair(start_over=False), (rebuilt[1:], "old", None))
+        # Playwright's mark is there and its browser is not: only a forced install brings it back.
+        self.assertEqual(self.repair(start_over=False, states=[utils.MISSING]),
+                         (rebuilt[1:] + ["playwright install --force"], "old", None))
+        # Nothing there that can be completed. The state of all three is MISSING, so nobody asks to start over.
+        for there in (None, "dangling link", "no pip"):
+            self.assertEqual(self.repair(start_over=False, there=there), (rebuilt, "new", None))
+
+    def test_a_repair_that_fails_keeps_the_environment_that_was_there(self):
+        for step in ("venv", "pip", "playwright", "--force"):
+            for how in (None, KeyboardInterrupt(), subprocess.TimeoutExpired("", 900)):  # None: it says why, and exits 1
+                with self.subTest(step, how=how):
+                    _, python, error = self.repair(fails=step, states=[utils.BROKEN], how=how)
+                    self.assertEqual(python, "old")
+                    self.assertIn("the reason", str(error)) if how is None else self.assertIs(error, how)
+        self.assertEqual(self.repair(fails="pip", start_over=False, there="dangling link")[1], "old")
+        for step in ("pip", "playwright"):  # one that is being completed is not removed either
+            self.assertEqual(self.repair(fails=step, start_over=False)[1], "old")
+
+    def test_a_first_install_that_fails_leaves_nothing(self):
+        for step in ("venv", "pip", "playwright"):
+            with self.subTest(step):
+                _, python, error = self.repair(fails=step, start_over=False, there=None)
+                self.assertIsNone(python)
+                self.assertIn("the reason", str(error))
 
 
 if __name__ == "__main__":

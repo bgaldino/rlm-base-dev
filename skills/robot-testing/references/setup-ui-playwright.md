@@ -22,6 +22,9 @@ once per clone:
 cci task run validate_setup -o auto_fix_ui true
 ```
 
+When the environment is there but doesn't work, the command builds it again, and puts the old one back if that fails, for example
+without a network.
+
 | State of the environment | What the task does |
 |---|---|
 | Installed, and its browser starts | Runs the Playwright script |
@@ -56,7 +59,9 @@ Each run writes `robot/rlm-base/results/enable_document_builder_<timestamp>/`:
 
 - `result.json`: which engine ran, each control before and after, whether it was clicked (`null`: that can't be told), and on
   failure the `reason`. It is written at the end, so a step stopped at the 30-minute limit has none: read `timeline.jsonl` and
-  the step's log.
+  the step's log. `before` is what the page showed: a control that was on, but whose saved value loaded only after the click,
+  reads `off` and clicked, and the audit trail has no row for it [Measured: 2026-12-27, release 264]. When the reason is that a
+  click did not go through, `clicked` stays `false`, also if the page got a click that the check didn't see.
 - `result.json` → `evidence`: one entry for each time the page did not do what was expected. It has what was on the page, the
   component's elements with their attributes and state, page messages, console errors, failed requests by path, and the name of a
   screenshot (`evidence_<n>.png` in the same folder). A sign-in that doesn't reach Setup leaves none: read `timeline.jsonl`.

@@ -48,6 +48,7 @@ $RECYCLE.BIN/
 **/__pycache__/
 **/.venv
 **/.venv-ui
+**/.venv-ui.old
 **/venv
 
 .vscode

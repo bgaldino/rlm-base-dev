@@ -8,6 +8,7 @@ CumulusCI. So a task starts the script as a separate program, as it does for Rob
 
 import json
 import os
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -65,22 +66,49 @@ def install_setup_ui(repo_root: Path, start_over: bool = False) -> None:
     """Create or complete ``.venv-ui``: the environment, the pinned package and its browser.
 
     ``start_over`` is for one that is there and does not work: pip and Playwright each keep what they
-    find installed, also when it is damaged."""
+    find installed, also when it is damaged. The old environment comes back when the new one cannot be
+    installed: a check that was only slow counts as broken too, and there may be no network."""
     venv = Path(repo_root) / ".venv-ui"
+    old = Path(repo_root) / ".venv-ui.old"
     python = str(venv / "bin" / "python")
-    steps: List[List[str]] = []
-    if start_over or not os.path.exists(python):  # absent, or a link to a Python that has been removed
-        steps.append([sys.executable, "-m", "venv", "--clear", str(venv)])
-    steps.append([python, "-m", "pip", "install", "--quiet", "-r",
-                  str(Path(repo_root) / "scripts" / "setup_ui" / "requirements.txt")])
-    if not os.environ.get("CHROME_BINARY"):
-        steps.append([python, "-m", "playwright", "install", "--only-shell", "chromium"]
-                     + (["--force"] if start_over else []))
-    for step in steps:
-        result = subprocess.run(step, capture_output=True, text=True, timeout=900)
-        if result.returncode != 0:
-            text = (result.stderr or result.stdout).strip()
-            raise RuntimeError(f"`{' '.join(step[1:4])}` failed: {text[-500:]}")
+    # Absent, a link to a Python that has been removed, or left half made by a run that was killed.
+    rebuild = start_over or not os.path.exists(python) or not _has_pip(python)
+    keep = rebuild and venv.exists()
+    if keep:  # moved, not copied: an environment holds its own path
+        shutil.rmtree(old, ignore_errors=True)
+        venv.rename(old)
+    try:
+        if rebuild:
+            _run_install([sys.executable, "-m", "venv", "--clear", str(venv)])
+        _run_install([python, "-m", "pip", "install", "--quiet", "-r",
+                      str(Path(repo_root) / "scripts" / "setup_ui" / "requirements.txt")])
+        if not os.environ.get("CHROME_BINARY"):
+            browser = [python, "-m", "playwright", "install", "--only-shell", "chromium"]
+            _run_install(browser)
+            # When its download fails, --force deletes the browser, and every clone uses that browser.
+            if check_setup_ui(repo_root)[0] != READY:
+                _run_install(browser + ["--force"])
+    except BaseException:  # Ctrl-C too
+        if rebuild:
+            shutil.rmtree(venv, ignore_errors=True)
+        if keep:
+            old.rename(venv)
+        raise
+    shutil.rmtree(old, ignore_errors=True)
+
+
+def _has_pip(python: str) -> bool:
+    try:
+        return subprocess.run([python, "-m", "pip", "--version"], capture_output=True, timeout=120).returncode == 0
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+
+
+def _run_install(command: List[str]) -> None:
+    result = subprocess.run(command, capture_output=True, text=True, timeout=900)
+    if result.returncode != 0:
+        text = (result.stderr or result.stdout).strip()
+        raise RuntimeError(f"`{' '.join(command[1:4])}` failed: {text[-500:]}")
 
 
 def run_setup_ui(repo_root: Path, script: Path, org: str, folder: Path, logger) -> None:
