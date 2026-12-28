@@ -2948,6 +2948,8 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
       "Pricing Term Unit",
       "Quantity",
     ];
+    // The export adds each line's length as a twelfth column; eleven-column files still import.
+    const lengthCols = portableCols.concat("Pricing Term Count");
     const rawFirstLine = lines[0];
     let headerCells = parseRow(rawFirstLine).map((c) => (c || "").trim());
     // Workaround: some CSVs (e.g. Excel with quoted "Bundle Product\t") produce 9 columns with empty [6]; accept and normalize
@@ -2964,9 +2966,13 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
     const isLegacy =
       headerCells.length === legacyCols.length &&
       !legacyCols.some((name, idx) => headerCells[idx] !== name);
+    const hasLength =
+      headerCells.length === lengthCols.length &&
+      !lengthCols.some((name, idx) => headerCells[idx] !== name);
     const isPortable =
-      headerCells.length === portableCols.length &&
-      !portableCols.some((name, idx) => headerCells[idx] !== name);
+      hasLength ||
+      (headerCells.length === portableCols.length &&
+        !portableCols.some((name, idx) => headerCells[idx] !== name));
     if (!isLegacy && !isPortable) {
       // User-facing header error (no developer debug dump).
       out.error =
@@ -2974,12 +2980,14 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
         legacyCols.join(", ") +
         " — or — " +
         portableCols.join(", ") +
+        " — or — " +
+        lengthCols.join(", ") +
         ". Got: " +
         headerCells.join(", ") +
         ".";
       return out;
     }
-    const portableVersion = isPortable ? 2 : 1;
+    const portableVersion = hasLength ? 3 : isPortable ? 2 : 1;
     const quantityIndex = isPortable ? 10 : 7;
     if (isPortable) {
       const issues = new Map();
@@ -2987,8 +2995,10 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
         issues.set(message, (issues.get(message) || 0) + 1);
       for (let r = 1; r < lines.length; r++) {
         const cells = parseRow(lines[r]);
-        if (cells.length !== portableCols.length) {
-          addIssue("A row does not contain exactly 11 columns.");
+        if (cells.length !== headerCells.length) {
+          addIssue(
+            `A row does not contain exactly ${headerCells.length} columns.`,
+          );
           continue;
         }
         const groups = cells.slice(0, 5).map((cell) => (cell || "").trim());
@@ -3004,6 +3014,7 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
         const pricingTerm = (cells[8] || "").trim();
         const pricingTermUnit = (cells[9] || "").trim();
         const quantity = (cells[10] || "").trim();
+        const pricingTermCount = hasLength ? (cells[11] || "").trim() : "";
         if (bundleProduct && product) {
           addIssue("A row contains both Bundle Product and Product.");
           continue;
@@ -3013,7 +3024,8 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
             sellingModelType ||
             pricingTerm ||
             pricingTermUnit ||
-            quantity
+            quantity ||
+            pricingTermCount
           ) {
             addIssue(
               "A group-only row contains selling-model or quantity values.",
@@ -3037,6 +3049,15 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
             Number(pricingTerm) <= 0)
         )
           addIssue("Pricing Term must be a positive whole number when supplied.");
+        if (pricingTermCount) {
+          const numericCount = Number(pricingTermCount);
+          if (!Number.isFinite(numericCount) || numericCount <= 0)
+            addIssue(
+              "Pricing Term Count must be a number greater than zero when supplied.",
+            );
+          else if (sellingModelType !== "TermDefined")
+            addIssue("Pricing Term Count applies only to a TermDefined row.");
+        }
         const numericQuantity = Number(quantity);
         if (!quantity || !Number.isFinite(numericQuantity) || numericQuantity <= 0)
           addIssue("Quantity must be a positive number.");
@@ -3215,11 +3236,13 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
       sortOrderByPath.set(orderKey, sortOrder);
       const lineItem = { path, productIdentifier, quantity: qty, sortOrder };
       if (isPortable) {
-        lineItem.portableVersion = 2;
+        lineItem.portableVersion = portableVersion;
         lineItem.sellingModelType = (cells[7] || "").trim();
         const pricingTerm = (cells[8] || "").trim();
         lineItem.pricingTerm = pricingTerm ? Number(pricingTerm) : null;
         lineItem.pricingTermUnit = (cells[9] || "").trim() || null;
+        const pricingTermCount = hasLength ? (cells[11] || "").trim() : "";
+        if (pricingTermCount) lineItem.pricingTermCount = Number(pricingTermCount);
         lineItem.rowNumber = r + 1;
       }
       lineItemsWithPath.push(lineItem);
@@ -3283,7 +3306,7 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
       this.loading = true;
       this._csvPreflightToken = token;
       try {
-        if (result.summary?.formatVersion === 2) {
+        if (result.summary?.formatVersion >= 2) {
           const rawPreflight = await validatePortableCsvImport({
             csvImportLineItemsJson: result.csvImportLineItemsJson,
             quoteId: this.isCreate ? null : this.quoteId,

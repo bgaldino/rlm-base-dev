@@ -2580,3 +2580,96 @@ describe("modifying a quote: the typed count for the quote on Product count per 
     expect(wiz.confirmUngroupedProductCount).toBe(0);
   });
 });
+
+describe("a 12-column CSV carries each term-defined line's Pricing Term Count", () => {
+  const LENGTH_HEADER = `${PORTABLE_HEADER},Pricing Term Count`;
+  const read = async (content, state = {}) => {
+    validatePortableCsvImport.mockResolvedValue({ success: true });
+    const wiz = makeWizard({
+      isCreate: false,
+      quoteId: QUOTE_ID,
+      importMethod: "csv",
+      modifyHierarchyRail: "csv",
+      ...state
+    });
+    wiz.handleCsvFileChange(filePick(content));
+    await readers[readers.length - 1].fire();
+    return wiz;
+  };
+  const rowsOf = (wiz) => JSON.parse(wiz.csvImportData.csvImportLineItemsJson);
+
+  test("the count is read as a number and the file is marked version 3", async () => {
+    const wiz = await read(
+      `${LENGTH_HEADER}\nGroup A,,,,,,PROD-A,TermDefined,1,Annual,2,1.5`
+    );
+    expect(wiz.csvFileError).toBeNull();
+    const [row] = rowsOf(wiz);
+    expect(row.portableVersion).toBe(3);
+    expect(row.pricingTermCount).toBe(1.5);
+    expect(row.pricingTerm).toBe(1);
+  });
+
+  test("a blank count is accepted and sends no count", async () => {
+    const wiz = await read(
+      `${LENGTH_HEADER}\nGroup A,,,,,,PROD-A,OneTime,,,2,\nGroup A,,,,,,PROD-B,TermDefined,1,Annual,1,`
+    );
+    expect(wiz.csvFileError).toBeNull();
+    const rows = rowsOf(wiz);
+    expect(rows.map((r) => r.portableVersion)).toEqual([3, 3]);
+    expect(rows.every((r) => r.pricingTermCount === undefined)).toBe(true);
+  });
+
+  test("a count is not rounded when read", async () => {
+    const wiz = await read(
+      `${LENGTH_HEADER}\nGroup A,,,,,,PROD-A,TermDefined,1,Months,1,2.392857142857143`
+    );
+    expect(rowsOf(wiz)[0].pricingTermCount).toBe(2.392857142857143);
+  });
+
+  test.each([
+    ["not a number", "abc"],
+    ["zero", "0"],
+    ["negative", "-2"]
+  ])("a count that is %s is refused before anything is saved", async (_l, count) => {
+    const wiz = await read(
+      `${LENGTH_HEADER}\nGroup A,,,,,,PROD-A,TermDefined,1,Annual,1,${count}`
+    );
+    expect(wiz.csvFileError).toMatch(/Pricing Term Count/);
+    expect(wiz.csvImportData).toBeFalsy();
+  });
+
+  test.each(["OneTime", "Evergreen"])(
+    "a count on a %s row is refused by name",
+    async (type) => {
+      const wiz = await read(
+        `${LENGTH_HEADER}\nGroup A,,,,,,PROD-A,${type},,,1,3`
+      );
+      expect(wiz.csvFileError).toMatch(/Pricing Term Count/);
+    }
+  );
+
+  test("a group-only row may not carry a count", async () => {
+    const wiz = await read(`${LENGTH_HEADER}\nGroup A,,,,,,,,,,,2`);
+    expect(wiz.csvFileError).toMatch(/group-only row/);
+  });
+
+  test("an 11-column file still reads as version 2, with no count", async () => {
+    const wiz = await read(portableCsv("PROD-A"));
+    expect(wiz.csvFileError).toBeNull();
+    const [row] = rowsOf(wiz);
+    expect(row.portableVersion).toBe(2);
+    expect(row.pricingTermCount).toBeUndefined();
+  });
+
+  test("a row with the wrong number of cells for a 12-column header is refused", async () => {
+    const wiz = await read(`${LENGTH_HEADER}\nGroup A,,,,,,PROD-A,OneTime,,,1`);
+    expect(wiz.csvFileError).toMatch(/exactly 12 columns/);
+  });
+
+  test("the check against the org runs for a version 3 file", async () => {
+    await read(
+      `${LENGTH_HEADER}\nGroup A,,,,,,PROD-A,TermDefined,1,Annual,1,1.5`
+    );
+    expect(validatePortableCsvImport).toHaveBeenCalledTimes(1);
+  });
+});

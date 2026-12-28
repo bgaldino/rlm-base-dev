@@ -309,7 +309,7 @@
                                 </template>
                                 <template if:true={importMethod}>
                                     <template if:true={isCsvImport}>
-                                        <p class="slds-text-body_small slds-m-bottom_small slds-text-color_weak">Select either the legacy 8-column CSV or the expanded 11-column portable CSV (adds Selling Model Type, Pricing Term, and Pricing Term Unit before Quantity). Each row is a path: Group 2 is under Group 1, Group 3 under Group 2, and so on. Use the same Group 1 text on every row of a branch so you do not create a second top-level group. The file does not record how long each line runs: a line with a fixed term starts on the day it is imported and runs for one pricing term from an 11-column file, or for one year from an 8-column file.</p>
+                                        <p class="slds-text-body_small slds-m-bottom_small slds-text-color_weak">Select either the legacy 8-column CSV or the expanded portable CSV (11 columns, or 12 with Pricing Term Count; adds Selling Model Type, Pricing Term, and Pricing Term Unit before Quantity). Each row is a path: Group 2 is under Group 1, Group 3 under Group 2, and so on. Use the same Group 1 text on every row of a branch so you do not create a second top-level group. A line with a fixed term starts on the day it is imported and runs for the length in the Pricing Term Count column of a 12-column file, for one pricing term from an 11-column file, or for one year from an 8-column file.</p>
                                         <input type="file" accept=".csv" class="slds-m-bottom_small" onchange={handleCsvFileChange} />
                                         <template if:true={csvFileError}>
                                             <pre class="slds-m-bottom_small slds-text-color_error csv-debug-block">{csvFileError}</pre>
@@ -433,7 +433,7 @@
                                     <div class={modifyPaneCsvClass}>
                                         <h4 class="slds-text-heading_small slds-m-bottom_x-small">Add from CSV</h4>
                                         <p class="slds-text-body_small slds-m-bottom_small slds-text-color_weak">
-                                            Select either the legacy 8-column CSV or the expanded 11-column portable CSV (adds Selling Model Type, Pricing Term, and Pricing Term Unit before Quantity). Rows are added to matching existing groups; missing groups are created automatically. The file does not record how long each line runs: a line with a fixed term starts on the day it is imported and runs for one pricing term from an 11-column file, or for one year from an 8-column file.
+                                            Select either the legacy 8-column CSV or the expanded portable CSV (11 columns, or 12 with Pricing Term Count; adds Selling Model Type, Pricing Term, and Pricing Term Unit before Quantity). Rows are added to matching existing groups; missing groups are created automatically. A line with a fixed term starts on the day it is imported and runs for the length in the Pricing Term Count column of a 12-column file, for one pricing term from an 11-column file, or for one year from an 8-column file.
                                         </p>
                                         <input type="file" accept=".csv" class="slds-m-bottom_small" onchange={handleCsvFileChange} />
                                         <template if:true={csvFileError}>

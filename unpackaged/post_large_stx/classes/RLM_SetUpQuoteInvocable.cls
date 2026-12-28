@@ -812,7 +812,7 @@ public with sharing class RLM_SetUpQuoteInvocable {
     private static final String FAVORITE_SHELL_INPUT_MESSAGE = 'A Favorite with no hierarchy creates an empty quote, and its lines are added afterwards; it takes no Product counts or repeat-buy assignments. Remove them, or remove the Favorite.';
 
     private static void refuseFavoriteWithoutExpandedCsv() {
-        throw new RLM_SetUpQuoteException('A Favorite applies only to an expanded CSV import (portableVersion 2) run from a hierarchy, or to an empty new quote that its lines are added to afterwards. Remove the Favorite, or import an expanded file.');
+        throw new RLM_SetUpQuoteException('A Favorite applies only to an expanded CSV import (portableVersion 2 or 3) run from a hierarchy, or to an empty new quote that its lines are added to afterwards. Remove the Favorite, or import an expanded file.');
     }
 
     private static Id getQuotePricebookId(String quoteId) {
@@ -829,7 +829,7 @@ public with sharing class RLM_SetUpQuoteInvocable {
         return rows[0].Pricebook2Id == null ? getStandardPricebookId() : rows[0].Pricebook2Id;
     }
 
-    /** True when any row carries the expanded CSV marker (portableVersion 2). */
+    /** True when any row carries the expanded CSV marker (portableVersion 2 or 3). */
     @TestVisible
     private static Boolean hasStrictPortableRows(String rowsJson) {
         if (String.isBlank(rowsJson)) return false;
@@ -841,7 +841,7 @@ public with sharing class RLM_SetUpQuoteInvocable {
             strictCheckedRows = (List<Object>) JSON.deserializeUntyped(rowsJson);
             for (Object rowObj : strictCheckedRows) {
                 Map<String, Object> row = csvRow(rowObj);
-                if (row != null && isPortableVersion2(row.get('portableVersion'))) {
+                if (row != null && isStrictPortableVersion(row.get('portableVersion'))) {
                     strictCheckedResult = true;
                     return true;
                 }
@@ -1704,18 +1704,91 @@ public with sharing class RLM_SetUpQuoteInvocable {
         return isoMidnight(termEndDate(Date.today(), term, unit));
     }
 
-    /** The day before the term's anniversary from start; one year when the term or its unit is unusable. */
+    /**
+     * The last day of a line that runs `term` units from start, a fraction allowed: the day before the
+     * anniversary of its whole terms, plus the fraction of the next term counted in that term's days
+     * (the platform's own rule: 1.5 on annual from 2026-12-28 ends 2028-06-27). One year when the term
+     * or its unit is unusable.
+     */
     @TestVisible
     private static Date termEndDate(Date start, Decimal term, String unit) {
-        Integer months = termInMonths(term, unit);
-        if (months != null) {
-            return start.addMonths(months).addDays(-1);
+        Integer unitMonths = termInMonths(1, unit);
+        Integer unitDays = termInDays(1, unit);
+        if (term == null || term <= 0 || (unitMonths == null && unitDays == null)) {
+            return start.addYears(1).addDays(-1);
         }
-        Integer days = termInDays(term, unit);
-        if (days != null) {
-            return start.addDays(days - 1);
+        Integer whole = term.round(System.RoundingMode.DOWN).intValue();
+        Decimal fraction = term - whole;
+        if (unitMonths != null) {
+            Date anniversary = start.addMonths(whole * unitMonths);
+            Integer extraDays = 0;
+            if (fraction > 0) {
+                Integer nextTermDays = anniversary.daysBetween(anniversary.addMonths(unitMonths));
+                extraDays = (fraction * nextTermDays).setScale(0, System.RoundingMode.HALF_UP).intValue();
+            }
+            return anniversary.addDays(extraDays - 1);
         }
-        return start.addYears(1).addDays(-1);
+        Integer extraDays = (fraction * unitDays).setScale(0, System.RoundingMode.HALF_UP).intValue();
+        return start.addDays(whole * unitDays + extraDays - 1);
+    }
+
+    private static final Decimal MAX_PRICING_TERM_COUNT = 10000;
+    /** The last day a date field holds; a line that would end later cannot be saved. */
+    private static final Date MAX_END_DATE = Date.newInstance(4000, 12, 31);
+
+    /**
+     * The row's line length (Pricing Term Count) when a version 3 row gives one, else its pricing term as
+     * before. Only version 3 rows are checked for a count, so only they are read for one.
+     */
+    private static Decimal lineTermCount(Map<String, Object> item) {
+        Decimal count = isLengthVersion(item.get('portableVersion')) ? csvDecimal(csvString(item, 'pricingTermCount')) : null;
+        return count != null ? count : csvDecimal(csvString(item, 'pricingTerm'));
+    }
+
+    /** True for a portableVersion of 3, the one that carries each line's length, written as 3, 3.0 or "3". */
+    private static Boolean isLengthVersion(Object version) {
+        if (version == null) return false;
+        try {
+            return Decimal.valueOf(String.valueOf(version).trim()) == 3;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    /** True when the unit is one a dated line is built with, written in any case. */
+    private static Boolean unitSetsEndDate(String unit) {
+        if (unit == null) return false;
+        for (String known : PRICING_TERM_TO_BILLING_FREQUENCY.keySet()) {
+            if (known.equalsIgnoreCase(unit.trim())) return true;
+        }
+        return false;
+    }
+
+    /**
+     * Why a row's pricing term count cannot be used, or null when it is blank or usable. It must be a positive
+     * number of the row's pricing term unit, on a term-defined row, long enough to span a day and short
+     * enough to give a valid end date.
+     */
+    @TestVisible
+    private static String pricingTermCountIssue(Map<String, Object> item, String modelType, String unit) {
+        String given = csvString(item, 'pricingTermCount');
+        if (given == null) return null;
+        if (!isLengthVersion(item.get('portableVersion'))) return 'A pricing term count needs portableVersion 3';
+        Decimal count = csvDecimal(given);
+        if (count == null || count <= 0) return 'Pricing term count must be a number greater than zero';
+        if (modelType != 'TermDefined') return 'A pricing term count applies only to a term-defined row';
+        if (!unitSetsEndDate(unit)) {
+            return 'A pricing term count needs a pricing term unit that sets an end date';
+        }
+        if (count > MAX_PRICING_TERM_COUNT) return 'Pricing term count is too long to place an end date';
+        try {
+            Date lastDay = termEndDate(Date.today(), count, unit);
+            if (lastDay < Date.today()) return 'Pricing term count is shorter than one day';
+            if (lastDay > MAX_END_DATE) return 'Pricing term count is too long to place an end date';
+        } catch (Exception e) {
+            return 'Pricing term count is too long to place an end date';
+        }
+        return null;
     }
 
     private static Integer termInMonths(Decimal term, String unit) {
@@ -1760,7 +1833,7 @@ public with sharing class RLM_SetUpQuoteInvocable {
 
     /**
      * Resolve every CSV row to a price book entry once, before anything is written. A file whose
-     * rows carry portableVersion 2 (the expanded export) is checked strictly: each row must name
+     * rows carry portableVersion 2 or 3 (the expanded export) is checked strictly: each row must name
      * one active product and match exactly one active entry by selling model type, term and unit
      * (and by currency in a multi-currency org). Any other file keeps the original product-only
      * resolution.
@@ -1820,8 +1893,8 @@ public with sharing class RLM_SetUpQuoteInvocable {
         for (Integer rowIndex = 0; rowIndex < out.items.size(); rowIndex++) {
             Map<String, Object> item = csvRow(out.items[rowIndex]);
             String identifier = csvString(item, 'productIdentifier');
-            if (item == null || !isPortableVersion2(item.get('portableVersion'))) {
-                issues.add('Row is not in the expanded format (portableVersion 2)', rowIndex, identifier);
+            if (item == null || !isStrictPortableVersion(item.get('portableVersion'))) {
+                issues.add('Row is not in the expanded format (portableVersion 2 or 3)', rowIndex, identifier);
                 continue;
             } else if (identifier == null) {
                 issues.add('Row has no product identifier', rowIndex, identifier);
@@ -1839,6 +1912,8 @@ public with sharing class RLM_SetUpQuoteInvocable {
             } else if (term != null && !isPositiveWholeNumber(csvDecimal(term))) {
                 issues.add('Pricing term must be a positive whole number', rowIndex, identifier);
             }
+            String countIssue = pricingTermCountIssue(item, modelType, unit);
+            if (countIssue != null) issues.add(countIssue, rowIndex, identifier);
             String qty = csvString(item, 'quantity');
             Decimal qtyValue = csvDecimal(qty);
             if (qty != null && (qtyValue == null || qtyValue <= 0)) {
@@ -1923,11 +1998,12 @@ public with sharing class RLM_SetUpQuoteInvocable {
         return value != null && value > 0 && value == value.setScale(0);
     }
 
-    /** True for a portableVersion of 2, written as 2, 2.0 or "2". */
-    private static Boolean isPortableVersion2(Object version) {
+    /** True for a portableVersion of 2 (eleven columns) or 3 (adds each line's length), written as 2, 2.0 or "2". */
+    private static Boolean isStrictPortableVersion(Object version) {
         if (version == null) return false;
         try {
-            return Decimal.valueOf(String.valueOf(version).trim()) == 2;
+            Decimal parsed = Decimal.valueOf(String.valueOf(version).trim());
+            return parsed == 2 || parsed == 3;
         } catch (Exception e) {
             return false;
         }
@@ -2026,7 +2102,7 @@ public with sharing class RLM_SetUpQuoteInvocable {
     public static String validatePortableCsvImport(String csvImportLineItemsJson, String quoteId, String accountId, String favoriteDeveloperName) {
         try {
             if (!hasStrictPortableRows(csvImportLineItemsJson)) {
-                throw new RLM_SetUpQuoteException('The file is not in the expanded format (portableVersion 2).');
+                throw new RLM_SetUpQuoteException('The file is not in the expanded format (portableVersion 2 or 3).');
             }
             Input in0 = new Input();
             in0.isCreate = String.isBlank(quoteId);
@@ -2075,7 +2151,7 @@ public with sharing class RLM_SetUpQuoteInvocable {
             PricebookEntry pbe = resolution.pbeByRowIndex.get(rowIndex);
             if (pbe == null) continue;
             RevSalesTrxn.RecordResource lineRec = new RevSalesTrxn.RecordResource(QuoteLineItem.getSObjectType(), 'POST');
-            lineRec.fieldValues = buildQuoteLineItemFields(pbe, quoteIdRef, quoteLineGroupIdRef, qty, csvDecimal(csvString(item, 'pricingTerm')), csvString(item, 'pricingTermUnit'));
+            lineRec.fieldValues = buildQuoteLineItemFields(pbe, quoteIdRef, quoteLineGroupIdRef, qty, lineTermCount(item), csvString(item, 'pricingTermUnit'));
             lineRec.fieldValues.put('SortOrder', csvLineSortOrder(item, quoteLineGroupIdRef, sortByGroup));
             listOfRecords.add(new RevSalesTrxn.RecordWithReferenceRequest('refLine' + lineIndex, lineRec));
             lineIndex++;
@@ -2131,7 +2207,7 @@ public with sharing class RLM_SetUpQuoteInvocable {
             PricebookEntry pbe = resolution.pbeByRowIndex.get(rowIndex);
             if (pbe == null) continue;
             RevSalesTrxn.RecordResource lineRec = new RevSalesTrxn.RecordResource(QuoteLineItem.getSObjectType(), 'POST');
-            lineRec.fieldValues = buildQuoteLineItemFields(pbe, quoteIdRef, groupTarget, qty, csvDecimal(csvString(item, 'pricingTerm')), csvString(item, 'pricingTermUnit'));
+            lineRec.fieldValues = buildQuoteLineItemFields(pbe, quoteIdRef, groupTarget, qty, lineTermCount(item), csvString(item, 'pricingTermUnit'));
             lineRec.fieldValues.put('SortOrder', csvLineSortOrder(item, groupTarget, sortByGroup));
             listOfRecords.add(new RevSalesTrxn.RecordWithReferenceRequest('refLine' + lineIndex, lineRec));
             lineIndex++;
@@ -2175,7 +2251,7 @@ public with sharing class RLM_SetUpQuoteInvocable {
             PricebookEntry pbe = resolution.pbeByRowIndex.get(rowIndex);
             if (pbe == null) continue;
             RevSalesTrxn.RecordResource lineRec = new RevSalesTrxn.RecordResource(QuoteLineItem.getSObjectType(), 'POST');
-            lineRec.fieldValues = buildQuoteLineItemFields(pbe, quoteIdRef, null, qty, csvDecimal(csvString(item, 'pricingTerm')), csvString(item, 'pricingTermUnit'));
+            lineRec.fieldValues = buildQuoteLineItemFields(pbe, quoteIdRef, null, qty, lineTermCount(item), csvString(item, 'pricingTermUnit'));
             lineRec.fieldValues.put('SortOrder', csvLineSortOrder(item, '', sortByGroup));
             listOfRecords.add(new RevSalesTrxn.RecordWithReferenceRequest('refLine' + lineIndex, lineRec));
             lineIndex++;
