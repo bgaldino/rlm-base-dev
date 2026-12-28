@@ -92,6 +92,12 @@ const QUOTE_LINE_LIMIT = 15000;
 const STANDARD_CSV_LINE_LIMIT = 500;
 const EXISTING_GROUPS_FILL_CSV_BATCH_MESSAGE =
   "Existing-group additions fill the certified CSV batch. Reduce those additions before importing the CSV.";
+// The most batches one background run takes.
+const ASYNC_RUN_MAX_BATCHES = 50;
+const CSV_BATCH_COUNT_MESSAGE =
+  "This file splits into more than 50 batches, the most one run takes. Add fewer lines to existing groups in the same run, or import the file in parts.";
+const RUN_CLOSED_BEFORE_CHANGE_MESSAGE =
+  "The builder was closed before the selected groups were removed. Nothing was changed.";
 const RUN_CONTINUES_MESSAGE =
   "The builder was closed. The run continues in the background; open the builder on this record to follow it.";
 const EXPORT_POLL_INTERVAL_MS = 3000;
@@ -231,6 +237,10 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
   _groupDeletesApplied = false;
   /** Current quote lines read for a CSV run that skips Product counts. */
   _csvCurrentLineCount = 0;
+  /** Raised when the seller moves on, so a pending status answer is dropped. */
+  _statusReadToken = 0;
+  /** The token of the status read behind Next that holds the spinner. */
+  _statusReadPending = null;
   _exportPollInFlightSession = null;
 
   connectedCallback() {
@@ -250,6 +260,7 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
   disconnectedCallback() {
     this._exportSessionId += 1;
     this._runSession += 1;
+    this._supersedeStatusRead();
     window.clearTimeout(this._exportPollTimer);
     window.clearTimeout(this._stepFocusTimer);
     window.clearTimeout(this._quoteLinePreviewTimer);
@@ -1234,7 +1245,7 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
   }
 
   get showDone() {
-    return this.step === STEP_RESULT;
+    return this.step === STEP_RESULT && !this.loading;
   }
 
   get showExportActions() {
@@ -2070,6 +2081,7 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
   }
 
   handleCreate() {
+    this._supersedeStatusRead();
     this.exportQuotePending = false;
     this.isExportMode = false;
     this.isCreate = true;
@@ -2103,6 +2115,7 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
   }
 
   async handleExportIntent() {
+    this._supersedeStatusRead();
     if (!this.isQuoteRecordContext) {
       // Account launch: choose the quote on the next step, then start.
       this.exportQuotePending = true;
@@ -2117,6 +2130,7 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
   }
 
   async startExportForQuote(exportQuoteId) {
+    this._supersedeStatusRead();
     const exportSessionId = this._exportSessionId + 1;
     this._exportSessionId = exportSessionId;
     window.clearTimeout(this._exportPollTimer);
@@ -2767,6 +2781,7 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
   }
 
   async handleModify() {
+    this._supersedeStatusRead();
     this.exportQuotePending = false;
     this.isExportMode = false;
     this.isCreate = false;
@@ -2808,6 +2823,7 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
   }
 
   handleQuoteSelect(event) {
+    this._supersedeStatusRead();
     this.quoteId = event.detail.value || "";
     this.detectSelectedQuoteProductSet();
   }
@@ -3255,6 +3271,7 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
   }
 
   handleImportMethodChoice(event) {
+    this._supersedeStatusRead();
     const choice = event.currentTarget.dataset.choice;
     this.importMethod = choice === "csv" ? "csv" : "manual";
     this._supersedeCsvRead();
@@ -3344,19 +3361,26 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
     if (!this.isCreate) {
       // No groups, so the Product counts step (and its preview) is skipped:
       // read the quote's current lines to decide on Large Deal here.
+      const token = this._statusReadToken;
       try {
         this.hierarchyValidationError = null;
         this.loading = true;
+        this._statusReadPending = token;
         this.setupProgressMessage = "Reading current quote status";
         const status = await this.readSetUpQuoteStatus(this.quoteId);
+        if (token !== this._statusReadToken) return;
         this._csvCurrentLineCount = status.qliCount || status.lineItemCount || 0;
       } catch (e) {
+        if (token !== this._statusReadToken) return;
         this.hierarchyValidationError =
           e.body?.message || e.message || String(e);
         return;
       } finally {
-        this.loading = false;
-        this.setupProgressMessage = "";
+        if (this._statusReadPending === token) {
+          this._statusReadPending = null;
+          this.loading = false;
+          this.setupProgressMessage = "";
+        }
       }
     }
     this.largeDealRequiredByThreshold =
@@ -3663,6 +3687,17 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
     }
   }
 
+  // Retires the status read behind Next, and a resumed run's first answer, so
+  // neither lands after the seller picked a rail, went Back or changed quote.
+  _supersedeStatusRead() {
+    this._statusReadToken += 1;
+    if (this._statusReadPending !== null) {
+      this._statusReadPending = null;
+      this.loading = false;
+      this.setupProgressMessage = "";
+    }
+  }
+
   _clearModifyCsvFileState() {
     this._supersedeCsvRead();
     this.csvImportData = null;
@@ -3705,6 +3740,7 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
         ? event.currentTarget.dataset.rail
         : null;
     if (!rail) return;
+    this._supersedeStatusRead();
     const prev = this.modifyHierarchyRail;
     if (rail !== prev) {
       // Each rail's Next works out again whether Large Deal is required.
@@ -3737,13 +3773,16 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
   async handleHierarchyNext() {
     if (this.isFavoriteLikeMode) {
       if (!this.favoriteCountIsValid) return;
+      const token = this._statusReadToken;
       try {
         this.hierarchyValidationError = null;
         this.loading = true;
+        this._statusReadPending = token;
         this.setupProgressMessage = "Reading current quote status";
         const status = this.isCreate
           ? { qliCount: 0, groupCount: 0 }
           : await this.readSetUpQuoteStatus(this.quoteId);
+        if (token !== this._statusReadToken) return;
         this.favoriteCurrentLineCount =
           status.qliCount || status.lineItemCount || 0;
         this.favoriteCurrentGroupCount = status.groupCount || 0;
@@ -3754,11 +3793,15 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
           ? STEP_CONFIRM
           : STEP_LARGE_DEAL;
       } catch (e) {
+        if (token !== this._statusReadToken) return;
         this.hierarchyValidationError =
           e.body?.message || e.message || String(e);
       } finally {
-        this.loading = false;
-        this.setupProgressMessage = "";
+        if (this._statusReadPending === token) {
+          this._statusReadPending = null;
+          this.loading = false;
+          this.setupProgressMessage = "";
+        }
       }
       return;
     }
@@ -4369,6 +4412,7 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
   }
 
   handleBack() {
+    this._supersedeStatusRead();
     this.exportQuotePending = false;
     if (this.isFavoriteLikeMode && this.step === STEP_CONFIRM) {
       this.step = this.skipLargeDealStep ? STEP_HIERARCHY : STEP_LARGE_DEAL;
@@ -4453,6 +4497,7 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
     this._existingGroupCounts = {};
     this.importMethod = null;
     this._supersedeCsvRead();
+    this._supersedeStatusRead();
     this.csvImportData = null;
     this.csvFileError = null;
     this.csvSummary = null;
@@ -4593,74 +4638,6 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
         ? this.csvSummary.groupCount
         : 0;
     }
-  }
-
-  /**
-   * Groups a CSV import adds to a quote that already exists. The server puts
-   * rows into a group the quote already has, or one an earlier row of the file
-   * made, when the name paths match without case or spaces, so only the other
-   * paths are new. Renames sent with the run apply first. New subgroups sent
-   * with the run are made first too but are not counted, which keeps the
-   * count low rather than high. When the quote's
-   * groups cannot be read, no new group is expected: a count that is too high
-   * fails a run whose lines saved.
-   */
-  async getProjectedNewCsvGroupCount(payload) {
-    let existing = null;
-    try {
-      const raw = await getQuoteHierarchy({ quoteId: payload.quoteId });
-      existing = typeof raw === "string" ? JSON.parse(raw) : raw;
-    } catch {
-      existing = null;
-    }
-    if (!existing || !Array.isArray(existing.parents)) return 0;
-    let renames = {};
-    let tree;
-    try {
-      renames = JSON.parse(payload.groupRenamesJson || "{}") || {};
-      tree = JSON.parse(payload.hierarchyJson || '{"parents":[]}');
-    } catch {
-      return 0;
-    }
-    const pathKey = (names) =>
-      names
-        .map((name) =>
-          String(name == null ? "" : name)
-            .trim()
-            .toLowerCase()
-            .replace(/[ \t\n\v\f\r]+/g, ""),
-        )
-        .filter((part) => part !== "")
-        .join("|");
-    const known = new Set();
-    const walkQuote = (nodes, names) => {
-      (nodes || []).forEach((node) => {
-        const renamed = renames[node.id];
-        const name =
-          typeof renamed === "string" && renamed.trim() !== ""
-            ? renamed
-            : node.name;
-        const path = [...names, name];
-        known.add(pathKey(path));
-        walkQuote(node.children, path);
-      });
-    };
-    walkQuote(existing.parents, []);
-    let added = 0;
-    const walkFile = (nodes, names) => {
-      (nodes || []).forEach((node) => {
-        const raw = node && node.name != null ? String(node.name).trim() : "";
-        const path = [...names, raw === "" ? "Group" : raw];
-        const key = pathKey(path);
-        if (!known.has(key)) {
-          known.add(key);
-          added += 1;
-        }
-        walkFile(node && node.children, path);
-      });
-    };
-    walkFile(tree && tree.parents, []);
-    return added;
   }
 
   shouldUseLargeDealTwoStep(payload) {
@@ -4864,28 +4841,43 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
     }
     if (!runId) return;
     let watching = false;
+    // Once the seller has started on something else, this answer is stale:
+    // drop it and keep the saved run to follow on the next opening.
+    const token = this._statusReadToken;
     try {
       const raw = await getAsyncRunStatus({ runId });
+      if (token !== this._statusReadToken) return;
       const status = typeof raw === "string" ? JSON.parse(raw) : raw;
       if (!status || status.success !== true) {
         this.forgetSavedRun(key, runId);
         return;
       }
       if (status.terminal === true) {
+        const result = await this.terminalRunResult(status, runId);
+        if (token !== this._statusReadToken) return;
         this.forgetSavedRun(key, runId);
         this.quoteId = status.quoteId || this.quoteId;
-        this.result = await this.terminalRunResult(status, runId);
+        this.result = result;
         this.step = STEP_RESULT;
         return;
       }
       this.activeAsyncRunId = runId;
+      this.quoteId = status.quoteId || this.quoteId;
+      // The Result step draws the progress message while the run is followed.
+      this.result = null;
+      this.step = STEP_RESULT;
       this.loading = true;
+      this.setupProgressMessage = "Following the run started earlier";
       watching = true;
-      this.result = await this.monitorAsyncRun(runId);
+      const followed = await this.monitorAsyncRun(runId);
+      // A builder closed while it followed the run has nothing to show.
+      if (token !== this._statusReadToken) return;
+      this.result = followed;
       this.loading = false;
       this.setupProgressMessage = "";
       this.step = STEP_RESULT;
     } catch {
+      if (token !== this._statusReadToken) return;
       if (!watching) {
         // A stale or inaccessible saved run must not block a new wizard session.
         this.forgetSavedRun(key, runId);
@@ -4919,7 +4911,15 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
       };
     }
     this.activeAsyncRunId = started.runId;
-    window.localStorage.setItem(this.activeRunStorageKey, this.activeAsyncRunId);
+    try {
+      window.localStorage.setItem(
+        this.activeRunStorageKey,
+        this.activeAsyncRunId,
+      );
+    } catch {
+      // The run has started; without storage it cannot be followed after a
+      // reload, but it is still followed now.
+    }
     return {
       quoteId: started.quoteId || plan.quoteId || null,
       success: true,
@@ -5026,6 +5026,15 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
         };
       }
       const raw = await continueAsyncRun({ runId });
+      // Closed during the poll: keep the saved run, so the next opening shows
+      // its result even when this poll was its last.
+      if (session !== this._runSession) {
+        return {
+          quoteId: this.quoteId || null,
+          success: false,
+          errorMessage: RUN_CONTINUES_MESSAGE,
+        };
+      }
       lastStatus = typeof raw === "string" ? JSON.parse(raw) : raw;
       if (!lastStatus || lastStatus.success !== true) {
         const pollError = String(lastStatus?.errorMessage || "").toLowerCase();
@@ -5056,9 +5065,19 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
         ": " +
         String(lastStatus.status || "Working");
       if (lastStatus.terminal === true) {
+        const finished = await this.terminalRunResult(lastStatus, runId);
+        // Closed while the line count was read: the result is not shown, so
+        // the saved run stays for the next opening.
+        if (session !== this._runSession) {
+          return {
+            quoteId: this.quoteId || null,
+            success: false,
+            errorMessage: RUN_CONTINUES_MESSAGE,
+          };
+        }
         this.forgetSavedRun(this.activeRunStorageKey, runId);
         this.activeAsyncRunId = null;
-        return this.terminalRunResult(lastStatus, runId);
+        return finished;
       }
       await this.sleep(LARGE_DEAL_POLL_INTERVAL_MS);
     }
@@ -5272,6 +5291,14 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
       if (batchLimit - existingGroupLines <= 0) {
         return refuse(EXISTING_GROUPS_FILL_CSV_BATCH_MESSAGE);
       }
+      if (
+        this.splitCsvRowsIntoBatches(
+          payload.csvImportLineItemsJson,
+          batchLimit - existingGroupLines,
+        ).length > ASYNC_RUN_MAX_BATCHES
+      ) {
+        return refuse(CSV_BATCH_COUNT_MESSAGE);
+      }
       total = current + csvLines + existingGroupLines;
       if (payload.largeDeal !== true && total >= STANDARD_CSV_LINE_LIMIT) {
         return refuse(
@@ -5305,8 +5332,17 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
     payload,
     // Read before the first wait: closing the builder clears the selection.
     deletedLines = this.getProjectedDeletedLineCount(),
+    runSession = this._runSession,
   ) {
     const before = await this.readSetUpQuoteStatus(payload.quoteId);
+    // Closed during a read before the removal: nothing has been written yet.
+    if (runSession !== this._runSession) {
+      return {
+        quoteId: payload.quoteId,
+        success: false,
+        errorMessage: RUN_CLOSED_BEFORE_CHANGE_MESSAGE,
+      };
+    }
     const targetLines = Math.max(
       0,
       (before.qliCount || before.lineItemCount || 0) - deletedLines,
@@ -5565,12 +5601,21 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
         errorMessage: "No valid CSV rows found for background processing.",
       };
     }
+    if (csvBatches.length > ASYNC_RUN_MAX_BATCHES) {
+      return {
+        quoteId: payload.quoteId,
+        success: false,
+        errorMessage: CSV_BATCH_COUNT_MESSAGE,
+      };
+    }
 
     const expectedLineRemoval = this.getProjectedDeletedLineCount();
     const enforceGroupFloor = expectedLineRemoval === 0;
+    // The server puts rows into the quote's own groups when the names match, so
+    // a file can add no group at all. A merge never removes one: the quote's
+    // count at the start (after any marked group was removed) is the floor.
     const expectedGroups = enforceGroupFloor
-      ? (initialStatus.groupCount || 0) +
-        (await this.getProjectedNewCsvGroupCount(payload))
+      ? initialStatus.groupCount || 0
       : null;
     let expectedLinesAdded = 0;
     const batches = csvBatches.map((batch, index) => {
@@ -6132,7 +6177,7 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
         const deletedLines = this.getProjectedDeletedLineCount();
         deleteStep =
           (await this.refusalBeforeGroupDelete(payload, deletedLines)) ||
-          (await this.deleteGroupsBeforeRun(payload, deletedLines));
+          (await this.deleteGroupsBeforeRun(payload, deletedLines, runSession));
         if (deleteStep.success === true) {
           payload.groupsToDeleteJson = null;
           this._groupDeletesApplied = true;

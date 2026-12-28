@@ -805,6 +805,9 @@ public with sharing class RLM_SetUpQuoteInvocable {
         return getStandardPricebookId();
     }
 
+    @TestVisible
+    private static final String FAVORITE_SHELL_INPUT_MESSAGE = 'A Favorite with no hierarchy creates an empty quote, and its lines are added afterwards; it takes no Product counts or repeat-buy assignments. Remove them, or remove the Favorite.';
+
     private static void refuseFavoriteWithoutExpandedCsv() {
         throw new RLM_SetUpQuoteException('A Favorite applies only to an expanded CSV import (portableVersion 2) run from a hierarchy, or to an empty new quote that its lines are added to afterwards. Remove the Favorite, or import an expanded file.');
     }
@@ -1156,10 +1159,11 @@ public with sharing class RLM_SetUpQuoteInvocable {
     }
 
     /** Blank, "{}" and "[]" mean no edit. */
+    @TestVisible
     private static Boolean isRealEdit(String json) {
         if (String.isBlank(json)) return false;
-        String trimmed = json.trim();
-        return trimmed != '{}' && trimmed != '[]';
+        String compact = json.deleteWhitespace();
+        return compact != '{}' && compact != '[]';
     }
 
     private static String runFromHierarchyJsonAfterGroupEdits(
@@ -1193,6 +1197,9 @@ public with sharing class RLM_SetUpQuoteInvocable {
         if (emptyHierarchyShell && (String.isBlank(in0.csvImportLineItemsJson) || !isCreate)) {
             if (isCreate) {
                 if (String.isBlank(in0.newQuoteName)) throw new RLM_SetUpQuoteException('New quote name required when creating.');
+                if (String.isNotBlank(in0.favoriteDeveloperName) && (isRealEdit(in0.productCountsJson) || isRealEdit(in0.repeatBuyAssignmentsJson))) {
+                    throw new RLM_SetUpQuoteException(FAVORITE_SHELL_INPUT_MESSAGE);
+                }
                 RevSalesTrxn.RecordResource headerRecord = new RevSalesTrxn.RecordResource(Quote.getSObjectType(), 'POST');
                 headerRecord.fieldValues = createQuoteHeaderFields(in0);
                 List<RevSalesTrxn.RecordWithReferenceRequest> listOfRecords = new List<RevSalesTrxn.RecordWithReferenceRequest>{

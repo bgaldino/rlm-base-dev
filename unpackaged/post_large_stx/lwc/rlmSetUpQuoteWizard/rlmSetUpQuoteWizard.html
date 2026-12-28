@@ -1134,6 +1134,12 @@
                 <template if:true={isStep8}>
                     <div class="wizard-card">
                         <h3 class="wizard-card-title" data-step-heading tabindex="-1">Result</h3>
+                        <template if:true={loading}>
+                            <div class="loading-wrap slds-m-top_medium">
+                                <lightning-spinner alternative-text="Running Set Up Quote" size="small"></lightning-spinner>
+                                <p class="loading-message">{setupProgressMessage}</p>
+                            </div>
+                        </template>
                         <template if:true={isTraditionalResult}>
                             <template if:true={result.success}>
                                 <div class="result-block result-success">

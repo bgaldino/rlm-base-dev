@@ -921,6 +921,33 @@ private class RLM_SetUpQuoteInvocableTest {
     }
 
     @IsTest
+    static void testFavoriteShellWithCountsOrAssignments_IsRefused() {
+        Pricebook2 book = new Pricebook2(Name = 'Shell refusal book', IsActive = true);
+        insert book;
+        RLM_FavoriteService.recipeOverrides.put('Shell_Favorite', favoriteRecipe(book.Id, UserInfo.getDefaultCurrency()));
+        Integer quotesBefore = [SELECT COUNT() FROM Quote];
+        Map<String, String> extras = new Map<String, String>{
+            'productCountsJson' => '{"0":3}',
+            'repeatBuyAssignmentsJson' => '[{"path":"0"}]'
+        };
+        for (String field : extras.keySet()) {
+            Map<String, Object> input = (Map<String, Object>) JSON.deserializeUntyped(wizardShellInput('Shell_Favorite', 'Shell ' + field));
+            input.put(field, extras.get(field));
+            Map<String, Object> out = (Map<String, Object>) JSON.deserializeUntyped(
+                RLM_SetUpQuoteInvocable.runSetUpQuoteFromLWC(JSON.serialize(input)));
+            System.assertEquals(false, out.get('success'), field + ': refused');
+            System.assert(String.valueOf(out.get('errorMessage')).endsWith(RLM_SetUpQuoteInvocable.FAVORITE_SHELL_INPUT_MESSAGE), field + ': ' + out.get('errorMessage'));
+        }
+        System.assertEquals(quotesBefore, [SELECT COUNT() FROM Quote], 'no quote is created');
+        // The empty forms the wizard sends are not caller input.
+        System.assertEquals(false, RLM_SetUpQuoteInvocable.isRealEdit(null), 'no value');
+        System.assertEquals(false, RLM_SetUpQuoteInvocable.isRealEdit(' [ ] '), 'empty list');
+        System.assertEquals(false, RLM_SetUpQuoteInvocable.isRealEdit('{ }'), 'empty map');
+        System.assertEquals(true, RLM_SetUpQuoteInvocable.isRealEdit('[{"path":"0"}]'), 'a list with an item');
+        System.assertEquals(true, RLM_SetUpQuoteInvocable.isRealEdit('{"0":3}'), 'a map with a count');
+    }
+
+    @IsTest
     static void testWizardShellHeaderTakesTheRecipesPriceBookAndCurrency() {
         Pricebook2 book = new Pricebook2(Name = 'Shell header book', IsActive = true);
         insert book;

@@ -6,7 +6,6 @@ import { createElement } from "lwc";
 import RlmSetUpQuoteWizard from "c/rlmSetUpQuoteWizard";
 import runSetUpQuoteFromLWC from "@salesforce/apex/RLM_SetUpQuoteInvocable.runSetUpQuoteFromLWC";
 import getSetUpQuoteStatus from "@salesforce/apex/RLM_SetUpQuoteInvocable.getSetUpQuoteStatus";
-import getQuoteHierarchy from "@salesforce/apex/RLM_SetUpQuoteInvocable.getQuoteHierarchy";
 import validatePortableCsvImport from "@salesforce/apex/RLM_SetUpQuoteInvocable.validatePortableCsvImport";
 import startAsyncRun from "@salesforce/apex/RLM_SetUpQuoteAsyncService.startRun";
 import continueAsyncRun from "@salesforce/apex/RLM_SetUpQuoteAsyncService.continueRun";
@@ -15,44 +14,40 @@ import getAsyncRunStatus from "@salesforce/apex/RLM_SetUpQuoteAsyncService.getRu
 jest.mock(
   "@salesforce/apex/RLM_SetUpQuoteInvocable.runSetUpQuoteFromLWC",
   () => ({ default: jest.fn() }),
-  { virtual: true },
+  { virtual: true }
 );
 jest.mock(
   "@salesforce/apex/RLM_SetUpQuoteInvocable.getSetUpQuoteStatus",
   () => ({ default: jest.fn() }),
-  { virtual: true },
-);
-jest.mock(
-  "@salesforce/apex/RLM_SetUpQuoteInvocable.getQuoteHierarchy",
-  () => ({ default: jest.fn() }),
-  { virtual: true },
+  { virtual: true }
 );
 jest.mock(
   "@salesforce/apex/RLM_SetUpQuoteInvocable.validatePortableCsvImport",
   () => ({ default: jest.fn() }),
-  { virtual: true },
+  { virtual: true }
 );
 jest.mock(
   "@salesforce/apex/RLM_SetUpQuoteAsyncService.startRun",
   () => ({ default: jest.fn() }),
-  { virtual: true },
+  { virtual: true }
 );
 jest.mock(
   "@salesforce/apex/RLM_SetUpQuoteAsyncService.continueRun",
   () => ({ default: jest.fn() }),
-  { virtual: true },
+  { virtual: true }
 );
 jest.mock(
   "@salesforce/apex/RLM_SetUpQuoteAsyncService.getRunStatus",
   () => ({ default: jest.fn() }),
-  { virtual: true },
+  { virtual: true }
 );
 jest.mock("@salesforce/user/Id", () => ({ default: "005USER" }), {
-  virtual: true,
+  virtual: true
 });
 // Every other Apex import the component declares is unused by these cases.
 [
   "RLM_SetUpQuoteInvocable.getQuotesForModify",
+  "RLM_SetUpQuoteInvocable.getQuoteHierarchy",
   "RLM_SetUpQuoteInvocable.detectQuoteProductSetMode",
   "RLM_SetUpQuoteInvocable.getRecentQuotesForRepeatBuy",
   "RLM_SetUpQuoteInvocable.getAccountsForRepeatBuy",
@@ -67,22 +62,22 @@ jest.mock("@salesforce/user/Id", () => ({ default: "005USER" }), {
   "RLM_FavoriteService.runFavorite",
   "RLM_FavoriteService.runProductSet",
   "RLM_QuoteExportService.startExport",
-  "RLM_QuoteExportService.getExportStatus",
+  "RLM_QuoteExportService.getExportStatus"
 ].forEach((name) => {
   jest.mock(`@salesforce/apex/${name}`, () => ({ default: jest.fn() }), {
-    virtual: true,
+    virtual: true
   });
 });
 
 jest.mock(
   "lightning/actions",
   () => ({ CloseActionScreenEvent: class CloseActionScreenEvent {} }),
-  { virtual: true },
+  { virtual: true }
 );
 jest.mock(
   "lightning/refresh",
   () => ({ RefreshEvent: class RefreshEvent {} }),
-  { virtual: true },
+  { virtual: true }
 );
 
 const QUOTE_ID = "0Q0000000000001";
@@ -153,15 +148,21 @@ const DEFAULT_STATE = {
   _csvPreflightToken: null,
   _csvCurrentLineCount: 0,
   _groupDeletesApplied: false,
+  _statusReadToken: 0,
+  _statusReadPending: null,
   _runSession: 0,
-  _quoteInfoNextLockTimer: null,
+  _quoteInfoNextLockTimer: null
 };
 
 function makeWizard(state = {}) {
   const ctx = {};
   const proto = RlmSetUpQuoteWizard.prototype;
   const seen = new Set(Object.keys(DEFAULT_STATE));
-  for (let p = proto; p && p !== Object.prototype; p = Object.getPrototypeOf(p)) {
+  for (
+    let p = proto;
+    p && p !== Object.prototype;
+    p = Object.getPrototypeOf(p)
+  ) {
     Object.getOwnPropertyNames(p).forEach((name) => {
       if (name === "constructor" || seen.has(name)) return;
       const desc = Object.getOwnPropertyDescriptor(p, name);
@@ -172,7 +173,7 @@ function makeWizard(state = {}) {
         seen.add(name);
         Object.defineProperty(ctx, name, {
           get: desc.get.bind(ctx),
-          configurable: true,
+          configurable: true
         });
       }
     });
@@ -180,7 +181,7 @@ function makeWizard(state = {}) {
   Object.assign(ctx, JSON.parse(JSON.stringify(DEFAULT_STATE)), state);
   // The engine's own accessors (template, dispatchEvent) are replaced, not inherited.
   Object.defineProperty(ctx, "template", {
-    value: { querySelector: () => null, querySelectorAll: () => [] },
+    value: { querySelector: () => null, querySelectorAll: () => [] }
   });
   Object.defineProperty(ctx, "dispatchEvent", { value: jest.fn() });
   ctx.sleep = jest.fn(() => Promise.resolve());
@@ -206,7 +207,7 @@ class FakeFileReader {
 }
 
 const filePick = (content, name = "lines.csv") => ({
-  target: { files: [{ name, content }] },
+  target: { files: [{ name, content }] }
 });
 const rail = (value) => ({ currentTarget: { dataset: { rail: value } } });
 const mode = (value) => ({ currentTarget: { dataset: { mode: value } } });
@@ -228,7 +229,7 @@ describe("a late CSV check does not land after the seller moved on", () => {
       isCreate: false,
       quoteId: QUOTE_ID,
       importMethod: "csv",
-      modifyHierarchyRail: "csv",
+      modifyHierarchyRail: "csv"
     });
 
   const pickWhileChecking = async (wiz, content) => {
@@ -243,14 +244,14 @@ describe("a late CSV check does not land after the seller moved on", () => {
 
   test.each([
     ["Existing groups", "existing", "manual"],
-    ["New groups (manual)", "manual", "manual"],
+    ["New groups (manual)", "manual", "manual"]
   ])(
     "existing quote: the %s rail clicked before the check returns",
     async (_label, railName, method) => {
       const wiz = existingQuoteOnCsvRail();
       const { check, read } = await pickWhileChecking(
         wiz,
-        portableCsv("PROD-A"),
+        portableCsv("PROD-A")
       );
 
       wiz.handleModifyRailSelect(rail(railName));
@@ -267,7 +268,7 @@ describe("a late CSV check does not land after the seller moved on", () => {
       await wiz.handleSubmit();
       expect(csvPayloads()).toHaveLength(1);
       expect(csvPayloads()[0].csvImportLineItemsJson).toBeNull();
-    },
+    }
   );
 
   test("file A then file B, A's check resolving last: B's data is kept", async () => {
@@ -301,18 +302,18 @@ describe("a late CSV check does not land after the seller moved on", () => {
 
   test.each([
     ["Create from scratch", "SCRATCH", "manual"],
-    ["Create from previous quotes", "PREVIOUS_QUOTES", null],
+    ["Create from previous quotes", "PREVIOUS_QUOTES", null]
   ])(
     "new quote: the %s card chosen before the check returns",
     async (_label, cardMode, method) => {
       const wiz = makeWizard({
         isCreate: true,
         createMode: "CSV",
-        importMethod: "csv",
+        importMethod: "csv"
       });
       const { check, read } = await pickWhileChecking(
         wiz,
-        portableCsv("PROD-A"),
+        portableCsv("PROD-A")
       );
 
       wiz.handleCreateModeChange(mode(cardMode));
@@ -329,7 +330,7 @@ describe("a late CSV check does not land after the seller moved on", () => {
       await wiz.handleSubmit();
       expect(csvPayloads()).toHaveLength(1);
       expect(csvPayloads()[0].csvImportLineItemsJson).toBeNull();
-    },
+    }
   );
 
   test("a check that returns on the CSV rail still lands (control)", async () => {
@@ -350,10 +351,10 @@ describe("a late CSV check does not land after the seller moved on", () => {
       csvImportData: {
         hierarchyJson: '{"parents":[]}',
         csvImportLineItemsJson: JSON.stringify([
-          { path: null, productIdentifier: "PROD-A", quantity: 1 },
+          { path: null, productIdentifier: "PROD-A", quantity: 1 }
         ]),
-        formatVersion: 1,
-      },
+        formatVersion: 1
+      }
     });
     expect(wiz.activeCsvLineItemsJson).toBeNull();
     await wiz.handleSubmit();
@@ -363,11 +364,11 @@ describe("a late CSV check does not land after the seller moved on", () => {
 
   test("the same data with importMethod csv is sent (control)", () => {
     const rows = JSON.stringify([
-      { path: null, productIdentifier: "PROD-A", quantity: 1 },
+      { path: null, productIdentifier: "PROD-A", quantity: 1 }
     ]);
     const wiz = makeWizard({
       importMethod: "csv",
-      csvImportData: { csvImportLineItemsJson: rows },
+      csvImportData: { csvImportLineItemsJson: rows }
     });
     expect(wiz.activeCsvLineItemsJson).toBe(rows);
   });
@@ -379,7 +380,7 @@ describe("a plan the run would refuse is refused before any group is deleted", (
     qliCount,
     groupCount: 1,
     calculationStatus: "Completed",
-    pendingAsyncCount: 0,
+    pendingAsyncCount: 0
   });
 
   const csvRows = (n) =>
@@ -387,8 +388,8 @@ describe("a plan the run would refuse is refused before any group is deleted", (
       Array.from({ length: n }, (_v, i) => ({
         path: "0",
         productIdentifier: `P-${i}`,
-        quantity: 1,
-      })),
+        quantity: 1
+      }))
     );
 
   const modifyWithDelete = (state) =>
@@ -397,14 +398,14 @@ describe("a plan the run would refuse is refused before any group is deleted", (
       quoteId: QUOTE_ID,
       groupsToDelete: [GROUP_ID],
       existingHierarchy: {
-        parents: [{ id: GROUP_ID, name: "G", lineItemCount: 40, children: [] }],
+        parents: [{ id: GROUP_ID, name: "G", lineItemCount: 40, children: [] }]
       },
-      ...state,
+      ...state
     });
 
   const expectNoDelete = () => {
     const deletes = runSetUpQuoteFromLWC.mock.calls.filter(
-      (c) => JSON.parse(c[0].inputJson).groupsToDeleteJson,
+      (c) => JSON.parse(c[0].inputJson).groupsToDeleteJson
     );
     expect(deletes).toHaveLength(0);
     expect(runSetUpQuoteFromLWC).not.toHaveBeenCalled();
@@ -417,12 +418,12 @@ describe("a plan the run would refuse is refused before any group is deleted", (
       largeDeal: true,
       importMethod: "manual",
       // The 40 lines of the deleted group do not bring 14,000 + 1,900 under the limit.
-      _existingGroupCounts: { other: 1900 },
+      _existingGroupCounts: { other: 1900 }
     });
     await wiz.handleSubmit();
     expect(wiz.result.success).toBe(false);
     expect(wiz.result.errorMessage).toBe(
-      "A quote holds up to 15,000 lines. This plan would reach 15,860.",
+      "A quote holds up to 15,000 lines. This plan would reach 15,860."
     );
     expectNoDelete();
   });
@@ -433,7 +434,7 @@ describe("a plan the run would refuse is refused before any group is deleted", (
       largeDeal: true,
       importMethod: "csv",
       csvImportData: { csvImportLineItemsJson: csvRows(10) },
-      _existingGroupCounts: { other: 4000 },
+      _existingGroupCounts: { other: 4000 }
     });
     await wiz.handleSubmit();
     expect(wiz.result.success).toBe(false);
@@ -447,12 +448,12 @@ describe("a plan the run would refuse is refused before any group is deleted", (
     const wiz = modifyWithDelete({
       largeDeal: false,
       importMethod: "csv",
-      csvImportData: { csvImportLineItemsJson: csvRows(500) },
+      csvImportData: { csvImportLineItemsJson: csvRows(500) }
     });
     await wiz.handleSubmit();
     expect(wiz.result.success).toBe(false);
     expect(wiz.result.errorMessage).toBe(
-      "A CSV that keeps the quote standard holds fewer than 500 lines. Mark the quote Large Deal for more.",
+      "A CSV that keeps the quote standard holds fewer than 500 lines. Mark the quote Large Deal for more."
     );
     expectNoDelete();
   });
@@ -464,16 +465,16 @@ describe("a plan the run would refuse is refused before any group is deleted", (
       return { quoteId: QUOTE_ID, success: true };
     });
     getSetUpQuoteStatus.mockImplementation(async () =>
-      status(removed ? 0 : 40),
+      status(removed ? 0 : 40)
     );
     const wiz = modifyWithDelete({
       largeDeal: false,
       importMethod: "csv",
-      csvImportData: { csvImportLineItemsJson: csvRows(499) },
+      csvImportData: { csvImportLineItemsJson: csvRows(499) }
     });
     wiz.runLargeDealCsvBatches = jest.fn(async () => ({
       quoteId: QUOTE_ID,
-      success: true,
+      success: true
     }));
     await wiz.handleSubmit();
     expect(csvPayloads().filter((p) => p.groupsToDeleteJson)).toHaveLength(1);
@@ -488,16 +489,16 @@ describe("a plan the run would refuse is refused before any group is deleted", (
       return { quoteId: QUOTE_ID, success: true };
     });
     getSetUpQuoteStatus.mockImplementation(async () =>
-      status(removed ? 60 : 100),
+      status(removed ? 60 : 100)
     );
     const wiz = modifyWithDelete({
       largeDeal: true,
       importMethod: "manual",
-      _existingGroupCounts: { other: 50 },
+      _existingGroupCounts: { other: 50 }
     });
     wiz.runLargeDealAtomic = jest.fn(async () => ({
       quoteId: QUOTE_ID,
-      success: true,
+      success: true
     }));
     await wiz.handleSubmit();
 
@@ -505,7 +506,9 @@ describe("a plan the run would refuse is refused before any group is deleted", (
     expect(deletes).toHaveLength(1);
     expect(JSON.parse(deletes[0].groupsToDeleteJson)).toEqual([GROUP_ID]);
     expect(wiz.runLargeDealAtomic).toHaveBeenCalledTimes(1);
-    expect(wiz.runLargeDealAtomic.mock.calls[0][0].groupsToDeleteJson).toBeNull();
+    expect(
+      wiz.runLargeDealAtomic.mock.calls[0][0].groupsToDeleteJson
+    ).toBeNull();
     expect(wiz.result.success).toBe(true);
   });
 });
@@ -516,7 +519,7 @@ describe("a reset while a CSV check is pending", () => {
       isCreate: false,
       quoteId: QUOTE_ID,
       importMethod: "csv",
-      modifyHierarchyRail: "csv",
+      modifyHierarchyRail: "csv"
     });
     const check = deferred();
     validatePortableCsvImport.mockReturnValueOnce(check.promise);
@@ -544,28 +547,28 @@ describe("the saved background run", () => {
     success: true,
     terminal: false,
     status: "Running",
-    quoteId: QUOTE_ID,
+    quoteId: QUOTE_ID
   };
   const completed = {
     success: true,
     terminal: true,
     status: "Completed",
     quoteId: QUOTE_ID,
-    persistedLineCount: 7,
+    persistedLineCount: 7
   };
 
   test("the key holds the user id and the record id", () => {
     expect(makeWizard({ recordId: QUOTE_ID }).activeRunStorageKey).toBe(KEY);
-    expect(makeWizard({ recordId: "0Q0000000000002" }).activeRunStorageKey).toBe(
-      OTHER_KEY,
-    );
+    expect(
+      makeWizard({ recordId: "0Q0000000000002" }).activeRunStorageKey
+    ).toBe(OTHER_KEY);
   });
 
   test("starting a run saves its id under that key", async () => {
     startAsyncRun.mockResolvedValue({
       success: true,
       runId: "RUN1",
-      quoteId: QUOTE_ID,
+      quoteId: QUOTE_ID
     });
     const wiz = makeWizard({ recordId: QUOTE_ID });
     await wiz.startAsyncPlan({ quoteId: QUOTE_ID });
@@ -578,7 +581,7 @@ describe("the saved background run", () => {
     await makeWizard({ recordId: QUOTE_ID }).resumeSavedAsyncRun();
     expect(window.localStorage.getItem("rlmSetupQuoteActiveRunId")).toBeNull();
     expect(
-      window.localStorage.getItem("rlmSetupQuoteActiveRunContext"),
+      window.localStorage.getItem("rlmSetupQuoteActiveRunContext")
     ).toBeNull();
     expect(getAsyncRunStatus).not.toHaveBeenCalled();
   });
@@ -650,7 +653,7 @@ describe("the saved background run", () => {
       status: "Failed",
       quoteId: QUOTE_ID,
       errorMessage: "Pricing failed.",
-      persistedLineCount: 0,
+      persistedLineCount: 0
     };
 
     beforeEach(() => {
@@ -719,111 +722,170 @@ describe("the saved background run", () => {
       getSetUpQuoteStatus.mockResolvedValue(readOf(1200));
       const partial = await wiz.monitorAsyncRun("RUN1");
       expect(partial.errorMessage).toBe(
-        "Pricing failed. The quote holds 1,200 line(s).",
+        "Pricing failed. The quote holds 1,200 line(s)."
       );
     });
   });
 });
 
-describe("a CSV into an existing quote expects only the groups the quote lacks", () => {
-  const node = (name, children = [], id) => ({ id, name, children });
-  const rows = JSON.stringify([
-    { path: "0", productIdentifier: "P-1", quantity: 1 },
-  ]);
+describe("a CSV into an existing quote never expects more groups than the quote holds at the start", () => {
+  // The server puts rows into the quote's own groups when the names match
+  // (without case or spaces) and never removes a group, so the floor each batch
+  // is sent is the quote's group count when the run starts.
+  const OTHER_ID = "0QG000000000002";
+  const row = (groups, product = "PROD-A") => {
+    const cols = [...groups, "", "", "", "", ""].slice(0, 5);
+    return `${cols.join(",")},,${product},OneTime,,,1`;
+  };
+  const csv = (rows) => [PORTABLE_HEADER, ...rows].join("\n");
+  const quoteTree = (...names) => ({
+    parents: names.map((name, i) => ({
+      id: i === 0 ? GROUP_ID : OTHER_ID,
+      name,
+      lineItemCount: 5,
+      children: []
+    }))
+  });
 
-  // A rejected read set by one case must not reach the next.
-  beforeEach(() => getQuoteHierarchy.mockReset());
-  afterAll(() => getQuoteHierarchy.mockReset());
-
-  // The group count the run is told to reach, for a quote holding `groups`
-  // groups whose tree is `quoteTree`, importing a file whose tree is `fileTree`.
-  const floorFor = async ({ groups, quoteTree, fileTree, renames, fails }) => {
-    getSetUpQuoteStatus.mockResolvedValue({
+  const floorsFor = async ({
+    content,
+    groups,
+    tree,
+    state = {},
+    groupsAfterDelete
+  }) => {
+    let removed = false;
+    runSetUpQuoteFromLWC.mockImplementation(async () => {
+      removed = true;
+      return { quoteId: QUOTE_ID, success: true };
+    });
+    getSetUpQuoteStatus.mockImplementation(async () => ({
       success: true,
-      qliCount: 10,
-      groupCount: groups,
-    });
-    if (fails) getQuoteHierarchy.mockRejectedValue(new Error("no access"));
-    else
-      getQuoteHierarchy.mockResolvedValue(
-        JSON.stringify({ parents: quoteTree }),
-      );
-    const wiz = makeWizard({ isCreate: false, quoteId: QUOTE_ID });
-    wiz.runAsyncPlan = jest.fn(async () => ({ success: true }));
-    await wiz.runLargeDealCsvBatches({
+      // A removed group takes its 5 lines with it.
+      qliCount: removed ? 5 : 10,
+      groupCount: removed ? groupsAfterDelete : groups,
+      calculationStatus: "Completed",
+      pendingAsyncCount: 0
+    }));
+    validatePortableCsvImport.mockResolvedValue({ success: true });
+    const wiz = makeWizard({
+      isCreate: false,
       quoteId: QUOTE_ID,
+      importMethod: "csv",
+      modifyHierarchyRail: "csv",
       largeDeal: true,
-      csvImportLineItemsJson: rows,
-      hierarchyJson: JSON.stringify({ parents: fileTree }),
-      groupRenamesJson: renames ? JSON.stringify(renames) : null,
+      existingHierarchy: tree,
+      ...state
     });
-    expect(getQuoteHierarchy).toHaveBeenCalledWith({ quoteId: QUOTE_ID });
-    return wiz.runAsyncPlan.mock.calls[0][0].batches[0].expectedGroupCount;
+    wiz.handleCsvFileChange(filePick(content));
+    await readers[readers.length - 1].fire();
+    expect(wiz.csvFileError).toBeNull();
+    wiz._hierarchyJson = wiz.csvImportData.hierarchyJson;
+    wiz.runAsyncPlan = jest.fn(async () => ({
+      quoteId: QUOTE_ID,
+      success: true
+    }));
+    await wiz.handleSubmit();
+    expect(wiz.runAsyncPlan).toHaveBeenCalledTimes(1);
+    return wiz.runAsyncPlan.mock.calls[0][0].batches.map(
+      (b) => b.expectedGroupCount
+    );
   };
 
-  test("a file wholly into groups the quote has expects no new group", async () => {
-    const floor = await floorFor({
-      groups: 2,
-      quoteTree: [node("Group A", [node("Sub")])],
-      // The server matches paths without case or spaces.
-      fileTree: [node(" group a ", [node("S ub")])],
-    });
-    expect(floor).toBe(2);
-  });
+  test.each([
+    [
+      "wholly into existing groups",
+      [row(["Group A", "Sub"])],
+      2,
+      quoteTree("Group A")
+    ],
+    [
+      "the same group in other case and spacing",
+      [row([" group  a "])],
+      1,
+      quoteTree("Group A")
+    ],
+    [
+      "partly into existing groups",
+      [row(["Group A"]), row(["Group B"])],
+      1,
+      quoteTree("Group A")
+    ],
+    [
+      "a new child under an existing parent",
+      [row(["Group A", "New"])],
+      1,
+      quoteTree("Group A")
+    ],
+    [
+      "wholly new groups",
+      [row(["Group B"]), row(["Group C"])],
+      1,
+      quoteTree("Group A")
+    ],
+    ["a quote with no groups", [row(["Group A"])], 0, { parents: [] }],
+    ["rows with no group", [row([])], 1, quoteTree("Group A")]
+  ])(
+    "%s: every batch expects the start count",
+    async (_label, rows, groups, tree) => {
+      const floors = await floorsFor({ content: csv(rows), groups, tree });
+      expect(floors).toEqual([groups]);
+    }
+  );
 
-  test("a file partly into groups the quote has expects only the others", async () => {
-    const floor = await floorFor({
-      groups: 2,
-      quoteTree: [node("Group A", [node("Sub")])],
-      fileTree: [node("Group A", [node("Sub"), node("New")]), node("Group B")],
-    });
-    expect(floor).toBe(4);
-  });
-
-  test("a wholly new file on a quote without groups expects every group once", async () => {
-    const floor = await floorFor({
-      groups: 0,
-      quoteTree: [],
-      // The parser already joins "A" and "a"; the count joins them too if a tree has both.
-      fileTree: [node("A", [node("Child")]), node("a"), node("B")],
-    });
-    expect(floor).toBe(3);
-  });
-
-  test("a group renamed in the same run is matched by its new name", async () => {
-    const floor = await floorFor({
+  test("a group renamed in the builder to a name in the file", async () => {
+    const floors = await floorsFor({
+      content: csv([row(["Group A"])]),
       groups: 1,
-      quoteTree: [node("Old", [], GROUP_ID)],
-      fileTree: [node("Group A")],
-      renames: { [GROUP_ID]: "Group A" },
+      tree: quoteTree("Old"),
+      state: { groupRenames: { [GROUP_ID]: "Group A" } }
     });
-    expect(floor).toBe(1);
+    expect(floors).toEqual([1]);
   });
 
-  test("when the quote's groups cannot be read, no new group is expected", async () => {
-    const floor = await floorFor({
-      groups: 3,
-      fails: true,
-      fileTree: [node("Group A"), node("Group B")],
+  test("another group removed first: the count after the removal", async () => {
+    const floors = await floorsFor({
+      content: csv([row(["Group A"])]),
+      groups: 2,
+      groupsAfterDelete: 1,
+      tree: quoteTree("Group A", "Gone"),
+      state: { groupsToDelete: [OTHER_ID] }
     });
-    expect(floor).toBe(3);
+    expect(csvPayloads().filter((p) => p.groupsToDeleteJson)).toHaveLength(1);
+    expect(floors).toEqual([1]);
+  });
+
+  test("9,000 rows into existing groups: all three batches expect the start count", async () => {
+    const rows = Array.from({ length: 9000 }, (_v, i) =>
+      row(["Group A"], `PROD-${i}`)
+    );
+    const floors = await floorsFor({
+      content: csv(rows),
+      groups: 3,
+      tree: quoteTree("Group A")
+    });
+    expect(floors).toEqual([3, 3, 3]);
   });
 });
 
 describe("the empty quote a Favorite or Product Set is added to", () => {
   test.each([
-    ["Favorite", { createMode: "FAVORITE", favoriteDeveloperName: "Gold" }, "Gold"],
+    [
+      "Favorite",
+      { createMode: "FAVORITE", favoriteDeveloperName: "Gold" },
+      "Gold"
+    ],
     [
       "Product Set",
       { createMode: "PRODUCT_SET", pcmProductSetDeveloperName: "Set_One" },
-      "Set_One",
-    ],
+      "Set_One"
+    ]
   ])(
     "%s: the create sends the recipe and no CSV, as the Apex shell accepts",
     async (_label, state, recipe) => {
       runSetUpQuoteFromLWC.mockResolvedValue({
         success: false,
-        errorMessage: "stop here",
+        errorMessage: "stop here"
       });
       const wiz = makeWizard({
         isCreate: true,
@@ -831,7 +893,7 @@ describe("the empty quote a Favorite or Product Set is added to", () => {
         recordId: "001000000000001",
         objectApiName: "Account",
         newQuoteName: "From a recipe",
-        ...state,
+        ...state
       });
       const result = await wiz.runFavoriteFlow();
       expect(result.success).toBe(false);
@@ -843,7 +905,7 @@ describe("the empty quote a Favorite or Product Set is added to", () => {
       expect(sent.hierarchyJson).toBe('{"parents":[]}');
       expect(sent.productCountsJson).toBe("{}");
       expect(sent.ungroupedProductCount).toBe(0);
-    },
+    }
   );
 });
 
@@ -855,13 +917,13 @@ describe("reopening the builder resumes the saved run once the record id is ther
     terminal: true,
     status: "Completed",
     quoteId: QUOTE_ID,
-    persistedLineCount: 3,
+    persistedLineCount: 3
   };
 
   // The real component, so recordId runs its own accessor as the platform sets it.
   const mount = () => {
     const el = createElement("c-rlm-set-up-quote-wizard", {
-      is: RlmSetUpQuoteWizard,
+      is: RlmSetUpQuoteWizard
     });
     document.body.appendChild(el);
     return el;
@@ -894,7 +956,7 @@ describe("reopening the builder resumes the saved run once the record id is ther
 
   test("recordId set before connectedCallback resumes once", async () => {
     const el = createElement("c-rlm-set-up-quote-wizard", {
-      is: RlmSetUpQuoteWizard,
+      is: RlmSetUpQuoteWizard
     });
     el.recordId = QUOTE_ID;
     document.body.appendChild(el);
@@ -912,7 +974,9 @@ describe("reopening the builder resumes the saved run once the record id is ther
     await flush();
     expect(getAsyncRunStatus).not.toHaveBeenCalled();
     expect(
-      getItem.mock.calls.filter((c) => String(c[0]).startsWith("rlmSetupQuoteActiveRun:")),
+      getItem.mock.calls.filter((c) =>
+        String(c[0]).startsWith("rlmSetupQuoteActiveRun:")
+      )
     ).toHaveLength(0);
     getItem.mockRestore();
   });
@@ -924,11 +988,11 @@ describe("Close stays clickable during a run", () => {
   const path = require("path");
   const css = fs.readFileSync(
     path.join(__dirname, "..", "rlmSetUpQuoteWizard.css"),
-    "utf8",
+    "utf8"
   );
   const html = fs.readFileSync(
     path.join(__dirname, "..", "rlmSetUpQuoteWizard.html"),
-    "utf8",
+    "utf8"
   );
 
   test("the header Close button is positioned above the spinner's z-index", () => {
@@ -947,7 +1011,7 @@ describe("an earlier failed run does not refuse a later one", () => {
     failedAsyncCount: 0,
     revenueErrorCount: 0,
     serverNowMs: 1000000,
-    ...extra,
+    ...extra
   });
 
   test("a read outside a run asks for no failure window", async () => {
@@ -956,7 +1020,7 @@ describe("an earlier failed run does not refuse a later one", () => {
     await wiz.readSetUpQuoteStatus(QUOTE_ID);
     expect(getSetUpQuoteStatus).toHaveBeenCalledWith({
       quoteId: QUOTE_ID,
-      sinceMs: null,
+      sinceMs: null
     });
   });
 
@@ -973,7 +1037,7 @@ describe("an earlier failed run does not refuse a later one", () => {
     getSetUpQuoteStatus.mockResolvedValue(status({ failedAsyncCount: 1 }));
     const wiz = makeWizard({ _runWindowStartMs: 990000 });
     await expect(wiz.readSetUpQuoteStatus(QUOTE_ID)).rejects.toThrow(
-      /processing failed/,
+      /processing failed/
     );
   });
 
@@ -996,7 +1060,7 @@ describe("a failed create says what it left behind", () => {
       success: true,
       qliCount,
       groupCount,
-      pendingAsyncCount,
+      pendingAsyncCount
     });
 
   test("a run that ended with no lines saved leaves an empty quote, and says so", async () => {
@@ -1004,7 +1068,7 @@ describe("a failed create says what it left behind", () => {
     const wiz = makeWizard({
       _createdQuoteId: QUOTE_ID,
       activeAsyncRunId: null,
-      result: { ...fail },
+      result: { ...fail }
     });
     await wiz.noteCreatedQuoteLeftBehind();
     expect(wiz.result.quoteId).toBe(QUOTE_ID);
@@ -1018,7 +1082,7 @@ describe("a failed create says what it left behind", () => {
     const wiz = makeWizard({
       _createdQuoteId: QUOTE_ID,
       activeAsyncRunId: null,
-      result: { ...fail },
+      result: { ...fail }
     });
     await wiz.noteCreatedQuoteLeftBehind();
     expect(wiz.result.errorMessage).not.toMatch(/empty|delete|try again/);
@@ -1030,7 +1094,7 @@ describe("a failed create says what it left behind", () => {
     const wiz = makeWizard({
       _createdQuoteId: QUOTE_ID,
       activeAsyncRunId: "0AJ000000000001",
-      result: { ...fail },
+      result: { ...fail }
     });
     await wiz.noteCreatedQuoteLeftBehind();
     expect(wiz.result.errorMessage).not.toMatch(/empty|delete|try again/);
@@ -1043,7 +1107,7 @@ describe("a failed create says what it left behind", () => {
     const wiz = makeWizard({
       _createdQuoteId: QUOTE_ID,
       activeAsyncRunId: null,
-      result: { ...fail },
+      result: { ...fail }
     });
     await wiz.noteCreatedQuoteLeftBehind();
     expect(wiz.result.errorMessage).not.toMatch(/empty|delete|try again/);
@@ -1055,7 +1119,7 @@ describe("a failed create says what it left behind", () => {
     const wiz = makeWizard({
       _createdQuoteId: QUOTE_ID,
       activeAsyncRunId: null,
-      result: { ...fail },
+      result: { ...fail }
     });
     await wiz.noteCreatedQuoteLeftBehind();
     expect(wiz.result.errorMessage).not.toMatch(/empty|delete|try again/);
@@ -1066,7 +1130,7 @@ describe("a failed create says what it left behind", () => {
     const wiz = makeWizard({
       _createdQuoteId: QUOTE_ID,
       activeAsyncRunId: null,
-      result: { ...fail },
+      result: { ...fail }
     });
     await wiz.noteCreatedQuoteLeftBehind();
     expect(wiz.result.errorMessage).not.toMatch(/empty|delete|try again/);
@@ -1076,7 +1140,7 @@ describe("a failed create says what it left behind", () => {
   test("a success is left as it is", async () => {
     const wiz = makeWizard({
       _createdQuoteId: QUOTE_ID,
-      result: { success: true, quoteId: QUOTE_ID },
+      result: { success: true, quoteId: QUOTE_ID }
     });
     await wiz.noteCreatedQuoteLeftBehind();
     expect(wiz.result.errorMessage).toBeUndefined();
@@ -1086,7 +1150,7 @@ describe("a failed create says what it left behind", () => {
   test("a failure with no quote created gets no note", async () => {
     const wiz = makeWizard({
       _createdQuoteId: null,
-      result: { success: false, errorMessage: "Nope." },
+      result: { success: false, errorMessage: "Nope." }
     });
     await wiz.noteCreatedQuoteLeftBehind();
     expect(wiz.result.errorMessage).toBe("Nope.");
@@ -1101,12 +1165,645 @@ describe("a run's first status read can refuse", () => {
       groupCount: 0,
       failedAsyncCount: 1,
       revenueErrorCount: 0,
-      serverNowMs: 1000000,
+      serverNowMs: 1000000
     });
     const wiz = makeWizard({ _runWindowStartMs: -1 });
     await expect(wiz.readSetUpQuoteStatus(QUOTE_ID)).rejects.toThrow(
-      /failed async work/,
+      /failed async work/
     );
     expect(getSetUpQuoteStatus.mock.calls[0][0].sinceMs).toBe(-1);
+  });
+});
+
+describe("a status answer behind Next does not land after the seller moved on", () => {
+  const csvNoGroups = () =>
+    makeWizard({
+      step: 3,
+      isCreate: false,
+      quoteId: QUOTE_ID,
+      importMethod: "csv",
+      modifyHierarchyRail: "csv",
+      existingHierarchy: { parents: [] },
+      csvImportData: {
+        hierarchyJson: '{"parents":[]}',
+        csvImportLineItemsJson: JSON.stringify([
+          { path: null, productIdentifier: "PROD-A", quantity: 1 }
+        ])
+      }
+    });
+
+  test.each([
+    ["a rail pick", (wiz) => wiz.handleModifyRailSelect(rail("existing"))],
+    ["Back", (wiz) => wiz.handleBack()],
+    ["Create", (wiz) => wiz.handleCreate()],
+    ["Modify", (wiz) => wiz.handleModify().catch(() => {})],
+    [
+      "a quote choice",
+      (wiz) => wiz.handleQuoteSelect({ detail: { value: "0Q0000000000002" } })
+    ],
+    [
+      "a card choice",
+      (wiz) =>
+        wiz.handleImportMethodChoice({
+          currentTarget: { dataset: { choice: "manual" } }
+        })
+    ],
+    ["a reset", (wiz) => wiz.resetWizardState()]
+  ])(
+    "CSV Next: %s before the read returns keeps the answer out",
+    async (_label, act) => {
+      const read = deferred();
+      getSetUpQuoteStatus.mockReturnValueOnce(read.promise);
+      const wiz = csvNoGroups();
+      const next = wiz.handleHierarchyNextForCsv();
+      await flush();
+      expect(wiz.loading).toBe(true);
+      await act(wiz);
+      expect(wiz.loading).toBe(false);
+      read.resolve({ success: true, qliCount: 9000 });
+      await next;
+      expect(wiz._csvCurrentLineCount).toBe(0);
+      expect(wiz.step).not.toBe(6);
+      expect(wiz.loading).toBe(false);
+    }
+  );
+
+  test("CSV Next: a read that fails after Back shows no error", async () => {
+    const read = deferred();
+    getSetUpQuoteStatus.mockReturnValueOnce(
+      read.promise.then(() => Promise.reject(new Error("gone")))
+    );
+    const wiz = csvNoGroups();
+    const next = wiz.handleHierarchyNextForCsv();
+    await flush();
+    wiz.handleBack();
+    read.resolve();
+    await next;
+    expect(wiz.hierarchyValidationError).toBeNull();
+    expect(wiz.loading).toBe(false);
+  });
+
+  test("CSV Next: the answer lands when the seller waits (control)", async () => {
+    getSetUpQuoteStatus.mockResolvedValue({ success: true, qliCount: 9000 });
+    const wiz = csvNoGroups();
+    await wiz.handleHierarchyNextForCsv();
+    expect(wiz._csvCurrentLineCount).toBe(9000);
+    expect(wiz.step).toBe(6);
+  });
+
+  const favoriteOnQuote = () => {
+    const wiz = makeWizard({
+      step: 3,
+      isCreate: false,
+      quoteId: QUOTE_ID,
+      modifyHierarchyRail: "favorite",
+      importMethod: "favorite"
+    });
+    Object.defineProperty(wiz, "favoriteCountIsValid", { value: true });
+    return wiz;
+  };
+
+  test("Favorite Next: Back before the read returns keeps the answer out", async () => {
+    const read = deferred();
+    getSetUpQuoteStatus.mockReturnValueOnce(read.promise);
+    const wiz = favoriteOnQuote();
+    const next = wiz.handleHierarchyNext();
+    await flush();
+    expect(wiz.loading).toBe(true);
+    wiz.handleBack();
+    const stepAfterBack = wiz.step;
+    read.resolve({ success: true, qliCount: 9000, groupCount: 4 });
+    await next;
+    expect(wiz.favoriteCurrentLineCount || 0).toBe(0);
+    expect(wiz.step).toBe(stepAfterBack);
+    expect(wiz.loading).toBe(false);
+  });
+
+  test("Favorite Next: the answer lands when the seller waits (control)", async () => {
+    getSetUpQuoteStatus.mockResolvedValue({
+      success: true,
+      qliCount: 9000,
+      groupCount: 4
+    });
+    const wiz = favoriteOnQuote();
+    await wiz.handleHierarchyNext();
+    expect(wiz.favoriteCurrentLineCount).toBe(9000);
+    expect(wiz.favoriteCurrentGroupCount).toBe(4);
+  });
+});
+
+describe("a resumed run", () => {
+  const KEY = `rlmSetupQuoteActiveRun:005USER:${QUOTE_ID}`;
+  const running = {
+    success: true,
+    terminal: false,
+    status: "Running",
+    quoteId: QUOTE_ID
+  };
+  const completed = {
+    success: true,
+    terminal: true,
+    status: "Completed",
+    quoteId: QUOTE_ID,
+    persistedLineCount: 7
+  };
+
+  test.each([
+    ["still going", running],
+    ["finished", completed]
+  ])(
+    "%s: an answer after the seller chose Create is dropped and the run is kept",
+    async (_label, answer) => {
+      window.localStorage.setItem(KEY, "RUN1");
+      const read = deferred();
+      getAsyncRunStatus.mockReturnValueOnce(read.promise);
+      const wiz = makeWizard({ recordId: QUOTE_ID });
+      const resumed = wiz.resumeSavedAsyncRun();
+      await flush();
+      wiz.handleCreate();
+      const stepAfterCreate = wiz.step;
+      read.resolve(answer);
+      await resumed;
+      expect(continueAsyncRun).not.toHaveBeenCalled();
+      expect(wiz.step).toBe(stepAfterCreate);
+      expect(wiz.result).toBeNull();
+      expect(wiz.loading).toBe(false);
+      expect(window.localStorage.getItem(KEY)).toBe("RUN1");
+    }
+  );
+
+  test("finished: a change during the read of its line count keeps the result out", async () => {
+    window.localStorage.setItem(KEY, "RUN1");
+    getAsyncRunStatus.mockResolvedValue(completed);
+    const lines = deferred();
+    getSetUpQuoteStatus.mockReturnValueOnce(lines.promise);
+    const wiz = makeWizard({ recordId: QUOTE_ID });
+    const resumed = wiz.resumeSavedAsyncRun();
+    await flush();
+    expect(getSetUpQuoteStatus).toHaveBeenCalled();
+    wiz.handleCreate();
+    const stepAfterCreate = wiz.step;
+    lines.resolve({ success: true, qliCount: 7 });
+    await resumed;
+    expect(wiz.step).toBe(stepAfterCreate);
+    expect(wiz.result).toBeNull();
+    // Kept, so the next opening shows it.
+    expect(window.localStorage.getItem(KEY)).toBe("RUN1");
+  });
+
+  test("finished: the builder removed during the read of its line count keeps the run", async () => {
+    window.localStorage.setItem(KEY, "RUN1");
+    getAsyncRunStatus.mockResolvedValue(completed);
+    const lines = deferred();
+    getSetUpQuoteStatus.mockReturnValueOnce(lines.promise);
+    const wiz = makeWizard({ recordId: QUOTE_ID });
+    const resumed = wiz.resumeSavedAsyncRun();
+    await flush();
+    wiz.disconnectedCallback();
+    const stepAfter = wiz.step;
+    lines.resolve({ success: true, qliCount: 7 });
+    await resumed;
+    expect(wiz.step).toBe(stepAfter);
+    expect(wiz.result).toBeNull();
+    expect(window.localStorage.getItem(KEY)).toBe("RUN1");
+  });
+
+  test("still going: Close during the read of the last poll's line count keeps the run", async () => {
+    window.localStorage.setItem(KEY, "RUN1");
+    getAsyncRunStatus.mockResolvedValue(running);
+    const lines = deferred();
+    getSetUpQuoteStatus.mockReturnValueOnce(lines.promise);
+    continueAsyncRun.mockResolvedValueOnce(completed);
+    const wiz = makeWizard({ recordId: QUOTE_ID });
+    wiz.dispatchEvent = jest.fn();
+    const resumed = wiz.resumeSavedAsyncRun();
+    await flush();
+    await flush();
+    wiz.handleClose();
+    lines.resolve({ success: true, qliCount: 7 });
+    await resumed;
+    expect(wiz.result).toBeNull();
+    expect(window.localStorage.getItem(KEY)).toBe("RUN1");
+  });
+
+  const ACCOUNT_ID = "001000000000001";
+  test.each([
+    ["from the Quote page", QUOTE_ID, (wiz) => wiz.handleExportIntent()],
+    ["from the Account", ACCOUNT_ID, (wiz) => wiz.handleExportIntent()],
+    [
+      "for a quote chosen from the Account",
+      ACCOUNT_ID,
+      (wiz) => wiz.startExportForQuote(QUOTE_ID)
+    ]
+  ])(
+    "an Export %s before the answer keeps the run's answer out",
+    async (_label, recordId, act) => {
+      const key = `rlmSetupQuoteActiveRun:005USER:${recordId}`;
+      window.localStorage.setItem(key, "RUN1");
+      const read = deferred();
+      getAsyncRunStatus.mockReturnValueOnce(read.promise);
+      const wiz = makeWizard({
+        recordId,
+        objectApiName: recordId === QUOTE_ID ? "Quote" : "Account"
+      });
+      const resumed = wiz.resumeSavedAsyncRun();
+      await flush();
+      expect(getAsyncRunStatus).toHaveBeenCalled();
+      const exported = Promise.resolve(act(wiz)).catch(() => {});
+      read.resolve(running);
+      await resumed;
+      await exported;
+      expect(continueAsyncRun).not.toHaveBeenCalled();
+      expect(wiz.step).not.toBe(8);
+      expect(wiz.isExportMode || wiz.exportQuotePending).toBe(true);
+      expect(window.localStorage.getItem(key)).toBe("RUN1");
+    }
+  );
+
+  test("still going: Close while it is followed leaves the closed builder alone and keeps the run", async () => {
+    window.localStorage.setItem(KEY, "RUN1");
+    getAsyncRunStatus.mockResolvedValue(running);
+    getSetUpQuoteStatus.mockResolvedValue({ success: true, qliCount: 7 });
+    const poll = deferred();
+    continueAsyncRun.mockReturnValueOnce(poll.promise);
+    const wiz = makeWizard({ recordId: QUOTE_ID });
+    wiz.dispatchEvent = jest.fn();
+    const resumed = wiz.resumeSavedAsyncRun();
+    await flush();
+    expect(wiz.step).toBe(8);
+    wiz.handleClose();
+    const stepAfterClose = wiz.step;
+    poll.resolve(completed);
+    await resumed;
+    expect(wiz.step).toBe(stepAfterClose);
+    expect(wiz.result).toBeNull();
+    expect(wiz.loading).toBe(false);
+    // The poll that was in flight at Close finished the run; the record stays for the next opening.
+    expect(window.localStorage.getItem(KEY)).toBe("RUN1");
+  });
+
+  test("still going: the Result step shows progress while it is followed, with no Done", async () => {
+    window.localStorage.setItem(KEY, "RUN1");
+    getAsyncRunStatus.mockResolvedValue(running);
+    getSetUpQuoteStatus.mockResolvedValue({ success: true, qliCount: 7 });
+    const poll = deferred();
+    continueAsyncRun.mockReturnValueOnce(poll.promise);
+    const wiz = makeWizard({ recordId: QUOTE_ID });
+    const resumed = wiz.resumeSavedAsyncRun();
+    await flush();
+    expect(wiz.step).toBe(8);
+    expect(wiz.loading).toBe(true);
+    expect(wiz.setupProgressMessage).not.toBe("");
+    expect(wiz.showDone).toBe(false);
+    poll.resolve(completed);
+    await resumed;
+    expect(wiz.loading).toBe(false);
+    expect(wiz.showDone).toBe(true);
+    expect(wiz.result.success).toBe(true);
+  });
+
+  test("the Result step draws the progress message while loading", () => {
+    const html = require("fs").readFileSync(
+      require("path").join(__dirname, "..", "rlmSetUpQuoteWizard.html"),
+      "utf8"
+    );
+    const step8 = html.slice(html.indexOf("<!-- Step 8: Result -->"));
+    expect(step8).toMatch(
+      /<template if:true=\{loading\}>[\s\S]*?\{setupProgressMessage\}/
+    );
+  });
+});
+
+describe("a started run whose id cannot be saved", () => {
+  test("is still reported as started and processing", async () => {
+    startAsyncRun.mockResolvedValue({
+      success: true,
+      runId: "RUN1",
+      quoteId: QUOTE_ID
+    });
+    const setItem = jest
+      .spyOn(Storage.prototype, "setItem")
+      .mockImplementation(() => {
+        throw new Error("QuotaExceededError");
+      });
+    const wiz = makeWizard({ recordId: QUOTE_ID });
+    const started = await wiz.startAsyncPlan({ quoteId: QUOTE_ID });
+    setItem.mockRestore();
+    expect(started.success).toBe(true);
+    expect(started.processing).toBe(true);
+    expect(wiz.activeAsyncRunId).toBe("RUN1");
+  });
+});
+
+describe("guards on the paths that send or delete", () => {
+  const status = (qliCount, extra = {}) => ({
+    success: true,
+    qliCount,
+    groupCount: 1,
+    calculationStatus: "Completed",
+    pendingAsyncCount: 0,
+    ...extra
+  });
+  const csvRows = (n) =>
+    JSON.stringify(
+      Array.from({ length: n }, (_v, i) => ({
+        path: "0",
+        productIdentifier: `P-${i}`,
+        quantity: 1
+      }))
+    );
+  const deletes = () => csvPayloads().filter((p) => p.groupsToDeleteJson);
+  const withDelete = (state) =>
+    makeWizard({
+      isCreate: false,
+      quoteId: QUOTE_ID,
+      groupsToDelete: [GROUP_ID],
+      existingHierarchy: {
+        parents: [{ id: GROUP_ID, name: "G", lineItemCount: 40, children: [] }]
+      },
+      ...state
+    });
+  const removalThenStatus = (before, after) => {
+    let removed = false;
+    runSetUpQuoteFromLWC.mockImplementation(async () => {
+      removed = true;
+      return { quoteId: QUOTE_ID, success: true };
+    });
+    getSetUpQuoteStatus.mockImplementation(async () =>
+      status(removed ? after : before)
+    );
+  };
+  const stubRuns = (wiz) => {
+    const ok = jest.fn(async () => ({ quoteId: QUOTE_ID, success: true }));
+    wiz.runLargeDealAtomic = ok;
+    wiz.runLargeDealModifyBatches = ok;
+    wiz.runLargeDealCsvBatches = ok;
+    return ok;
+  };
+
+  describe("a CSV of more than 50 batches", () => {
+    // 4,960 + 6,000 is over 10,000, so a batch takes 2,000 lines; 1,950 of them
+    // go to existing groups, which leaves 50 per batch for the file: 120 batches.
+    const big = {
+      largeDeal: true,
+      importMethod: "csv",
+      csvImportData: { csvImportLineItemsJson: csvRows(6000) },
+      _existingGroupCounts: { other: 1950 }
+    };
+
+    test("is refused before any group is removed", async () => {
+      getSetUpQuoteStatus.mockResolvedValue(status(5000));
+      const wiz = withDelete(big);
+      await wiz.handleSubmit();
+      expect(wiz.result.success).toBe(false);
+      expect(wiz.result.errorMessage).toMatch(/more than 50 batches/);
+      expect(wiz.result.errorMessage).not.toMatch(/already removed/);
+      expect(runSetUpQuoteFromLWC).not.toHaveBeenCalled();
+      expect(startAsyncRun).not.toHaveBeenCalled();
+    });
+
+    test("is refused before the run starts when no group is removed", async () => {
+      getSetUpQuoteStatus.mockResolvedValue(status(5000));
+      const wiz = withDelete({ ...big, groupsToDelete: [] });
+      wiz.runAsyncPlan = jest.fn();
+      await wiz.handleSubmit();
+      expect(wiz.result.success).toBe(false);
+      expect(wiz.result.errorMessage).toMatch(/more than 50 batches/);
+      expect(wiz.runAsyncPlan).not.toHaveBeenCalled();
+    });
+  });
+
+  test("the builder closed during the read before a removal: no removal is sent", async () => {
+    let wiz;
+    getSetUpQuoteStatus.mockImplementation(async () => {
+      // As Close does: a new session.
+      wiz._runSession += 1;
+      return status(100);
+    });
+    wiz = withDelete({
+      largeDeal: true,
+      importMethod: "manual",
+      _existingGroupCounts: { other: 50 }
+    });
+    const runs = stubRuns(wiz);
+    await wiz.handleSubmit();
+    expect(deletes()).toHaveLength(0);
+    expect(runs).not.toHaveBeenCalled();
+  });
+
+  // 14,000 lines, 40 of them in the group removed: 13,960 before the plan.
+  const planOf = async (added) => {
+    removalThenStatus(14000, 13960);
+    const wiz = withDelete({
+      largeDeal: true,
+      importMethod: "manual",
+      _existingGroupCounts: { other: added }
+    });
+    stubRuns(wiz);
+    await wiz.handleSubmit();
+    return wiz;
+  };
+
+  test("a plan that reaches 15,000 lines exactly runs", async () => {
+    const wiz = await planOf(1040);
+    expect(deletes()).toHaveLength(1);
+    expect(wiz.result.success).toBe(true);
+  });
+
+  test("a plan that reaches 15,001 lines is refused before any removal", async () => {
+    const wiz = await planOf(1041);
+    expect(deletes()).toHaveLength(0);
+    expect(wiz.result.errorMessage).toBe(
+      "A quote holds up to 15,000 lines. This plan would reach 15,001."
+    );
+  });
+
+  describe("CSV batch size", () => {
+    const linesPerBatch = async (qliCount, rows) => {
+      getSetUpQuoteStatus.mockResolvedValue(status(qliCount));
+      validatePortableCsvImport.mockResolvedValue({ success: true });
+      const wiz = makeWizard({
+        isCreate: false,
+        quoteId: QUOTE_ID,
+        importMethod: "csv",
+        modifyHierarchyRail: "csv",
+        largeDeal: true,
+        existingHierarchy: { parents: [] }
+      });
+      const content = [
+        PORTABLE_HEADER,
+        ...Array.from(
+          { length: rows },
+          (_v, i) => `Group A,,,,,,P-${i},OneTime,,,1`
+        )
+      ].join("\n");
+      wiz.handleCsvFileChange(filePick(content));
+      await readers[readers.length - 1].fire();
+      wiz._hierarchyJson = wiz.csvImportData.hierarchyJson;
+      wiz.runAsyncPlan = jest.fn(async () => ({
+        quoteId: QUOTE_ID,
+        success: true
+      }));
+      await wiz.handleSubmit();
+      return wiz.runAsyncPlan.mock.calls[0][0].batches.map(
+        (b) => b.expectedLineDelta
+      );
+    };
+
+    test("over 10,000 lines in all: 2,000 a batch", async () => {
+      expect(await linesPerBatch(7001, 3000)).toEqual([2000, 1000]);
+    });
+
+    test("10,000 lines in all: 4,000 a batch (control)", async () => {
+      expect(await linesPerBatch(7000, 3000)).toEqual([3000]);
+    });
+  });
+
+  describe("CSV rows go to the projection and the preview only from the CSV card or rail", () => {
+    const rows = csvRows(3);
+    test.each([
+      ["manual", null],
+      ["csv", rows]
+    ])("importMethod %s", (method, expected) => {
+      const wiz = makeWizard({
+        isCreate: true,
+        importMethod: method,
+        csvImportData: { csvImportLineItemsJson: rows }
+      });
+      expect(
+        wiz._buildProjectionPayloadFromState().csvImportLineItemsJson
+      ).toBe(expected);
+      expect(wiz.buildQuoteLinePreviewPayload().csvImportLineItemsJson).toBe(
+        expected
+      );
+    });
+  });
+
+  describe("a pending CSV check is dropped by", () => {
+    const pending = async (state = {}) => {
+      const check = deferred();
+      validatePortableCsvImport.mockReturnValueOnce(check.promise);
+      const wiz = makeWizard({
+        isCreate: false,
+        quoteId: QUOTE_ID,
+        importMethod: "csv",
+        modifyHierarchyRail: "csv",
+        ...state
+      });
+      wiz.handleCsvFileChange(filePick(portableCsv("PROD-A")));
+      const read = readers[readers.length - 1].fire();
+      await flush();
+      expect(wiz.loading).toBe(true);
+      return { wiz, check, read };
+    };
+    test.each([
+      ["Create", {}, (wiz) => wiz.handleCreate()],
+      ["Modify", {}, (wiz) => wiz.handleModify().catch(() => {})],
+      [
+        "an import method choice",
+        {},
+        (wiz) =>
+          wiz.handleImportMethodChoice({
+            currentTarget: { dataset: { choice: "csv" } }
+          })
+      ],
+      // getQuoteHierarchy is the stub, which answers with nothing.
+      [
+        "Next after a quote choice",
+        { step: 2 },
+        (wiz) => wiz.handleQuoteInfoNext()
+      ]
+    ])("%s", async (_label, state, act) => {
+      const { wiz, check, read } = await pending(state);
+      await act(wiz);
+      check.resolve({ success: true });
+      await read;
+      expect(wiz.csvImportData).toBeNull();
+      expect(wiz.loading).toBe(false);
+    });
+  });
+
+  test("a file read that finishes after a later pick does not land", async () => {
+    validatePortableCsvImport.mockResolvedValue({ success: true });
+    const wiz = makeWizard({
+      isCreate: false,
+      quoteId: QUOTE_ID,
+      importMethod: "csv",
+      modifyHierarchyRail: "csv"
+    });
+    wiz.handleCsvFileChange(filePick(portableCsv("PROD-A"), "a.csv"));
+    wiz.handleCsvFileChange(filePick(portableCsv("PROD-B"), "b.csv"));
+    await readers[1].fire();
+    await readers[0].fire();
+    expect(wiz.csvImportData.csvImportLineItemsJson).toContain("PROD-B");
+    expect(wiz.csvImportData.csvImportLineItemsJson).not.toContain("PROD-A");
+  });
+
+  test("an older-layout file read that finishes after a later pick does not land", async () => {
+    validatePortableCsvImport.mockResolvedValue({ success: true });
+    const wiz = makeWizard({
+      isCreate: false,
+      quoteId: QUOTE_ID,
+      importMethod: "csv",
+      modifyHierarchyRail: "csv"
+    });
+    const older = (product) =>
+      `Group 1,Group 2,Group 3,Group 4,Group 5,Bundle Product,Product,Quantity\nGroup A,,,,,,${product},1`;
+    wiz.handleCsvFileChange(filePick(older("PROD-A"), "a.csv"));
+    wiz.handleCsvFileChange(filePick(older("PROD-B"), "b.csv"));
+    await readers[1].fire();
+    await readers[0].fire();
+    expect(wiz.csvImportData.csvImportLineItemsJson).toContain("PROD-B");
+    expect(wiz.csvImportData.csvImportLineItemsJson).not.toContain("PROD-A");
+  });
+
+  test("a check that fails after the seller moved on shows no error", async () => {
+    const check = deferred();
+    validatePortableCsvImport.mockReturnValueOnce(
+      check.promise.then(() => Promise.reject(new Error("refused")))
+    );
+    const wiz = makeWizard({
+      isCreate: false,
+      quoteId: QUOTE_ID,
+      importMethod: "csv",
+      modifyHierarchyRail: "csv"
+    });
+    wiz.handleCsvFileChange(filePick(portableCsv("PROD-A")));
+    const read = readers[0].fire();
+    await flush();
+    wiz.handleModifyRailSelect(rail("existing"));
+    check.resolve();
+    await read;
+    expect(wiz.csvFileError).toBeNull();
+    expect(wiz.loading).toBe(false);
+  });
+
+  describe("after a manual run", () => {
+    const manual = () =>
+      makeWizard({
+        isCreate: false,
+        quoteId: QUOTE_ID,
+        importMethod: "manual"
+      });
+
+    test("the result is checked for a quote left behind", async () => {
+      const wiz = manual();
+      wiz.noteCreatedQuoteLeftBehind = jest.fn(async () => {});
+      await wiz.handleSubmit();
+      expect(wiz.noteCreatedQuoteLeftBehind).toHaveBeenCalledTimes(1);
+      expect(wiz.step).toBe(8);
+    });
+
+    test("a builder closed during the run is left alone", async () => {
+      const wiz = manual();
+      wiz.noteCreatedQuoteLeftBehind = jest.fn(async () => {});
+      runSetUpQuoteFromLWC.mockImplementation(async () => {
+        wiz._runSession += 1;
+        return { quoteId: QUOTE_ID, success: false, errorMessage: "late" };
+      });
+      await wiz.handleSubmit();
+      expect(wiz.noteCreatedQuoteLeftBehind).not.toHaveBeenCalled();
+      expect(wiz.step).not.toBe(8);
+    });
   });
 });
