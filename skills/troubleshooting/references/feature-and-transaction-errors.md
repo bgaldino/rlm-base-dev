@@ -288,7 +288,8 @@ two versions of the flow].
 
 **Fix:**
 
-1. Correct what `Error` names. If `CurrentElement` is `Assetize_Order`, deploy the current flow from `force-app`, or run `deploy_post_large_stx` on a `large_stx` build.
+1. If `CurrentElement` is `Assetize_Order`, deploy the current flow from `force-app`, or run `deploy_post_large_stx` on a `large_stx` build; the product needs a
+   change only if it should become an asset. Otherwise correct what `Error` names.
 2. The platform runs a failed run again by itself, with the flow version active then. Two of two stranded orders were submitted and completed at the next
    run after the error path was active [Measured: 2026-12-27, 264, default scratch build]. Three runs were seen on an order that
    kept failing, about 15, 31 and 61 minutes after the failure before each; when it stops trying is not known.

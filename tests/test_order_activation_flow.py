@@ -4,7 +4,7 @@
 RLM_Submit_Order_on_Activation submits an order to fulfillment, then asks for its assets, in one
 transaction. Without an error path on the asset request a failure there undoes the submit too. The
 flow ships twice, and whichever deploys last wins, so both copies are checked:
-- force-app: every order is submitted.
+- force-app: every order with the usage assignment is submitted, large deals too.
 - unpackaged/post_large_stx: a large deal is not submitted. Its asset request is an action of its own
   with NO error path. The platform queues that request, so a failure in the queue never reaches the
   flow; a request that is refused at once must still end as a flow error, not vanish.
