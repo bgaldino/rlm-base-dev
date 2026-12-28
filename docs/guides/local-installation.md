@@ -520,7 +520,7 @@ For the full architecture — shell config responsibilities, the per-project `.e
 
    #### Playwright for Document Builder (optional)
 
-   `enable_document_builder_toggle` (step 2 of `prepare_docgen`) uses Playwright when it is installed, and the Robot setup above when it isn't. Playwright gives a clearer failure and needs no ChromeDriver. Install it once per clone:
+   `enable_document_builder_toggle` (step 2 of `prepare_docgen`) uses Playwright when it is installed, and the Robot setup above when it isn't. Playwright gives a clearer failure and needs no ChromeDriver. Install it once per clone, and again when the pin in `scripts/setup_ui/requirements.txt` changes:
 
    ```bash
    cci task run validate_setup -o auto_fix_ui true

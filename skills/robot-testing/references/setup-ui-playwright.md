@@ -15,8 +15,8 @@ runs Robot. Don't move another one without the owner's decision.
 | The CCI side: find the environment, check it, run the script | `tasks/setup_ui_utils.py` |
 | The session URL: fetch and redact, shared with `SessionUrlGuard.py` and `ui_check.py` | `scripts/session_url.py` |
 
-Playwright has an environment of its own, `.venv-ui` at the repository root, never CumulusCI's. One command creates or repairs it,
-once per clone:
+Playwright has an environment of its own, `.venv-ui` at the repository root, never CumulusCI's. One command creates or repairs it.
+Run it once per clone, and again when the pin in `scripts/setup_ui/requirements.txt` changes:
 
 ```bash
 cci task run validate_setup -o auto_fix_ui true
@@ -28,7 +28,7 @@ without a network.
 | State of the environment | What the task does |
 |---|---|
 | Installed, and its browser starts | Runs the Playwright script |
-| Absent, or the package or browser is not installed | Warns with the command above and runs `enable_document_builder.robot` |
+| Absent, the package or browser is not installed, or the package is not the pinned version | Warns with the command above and runs `enable_document_builder.robot` |
 | Installed, but its browser does not start | Fails the step |
 | The Playwright script fails | Fails the step. It never runs Robot after that, so a real fault can't be hidden |
 
