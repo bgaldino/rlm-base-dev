@@ -12,6 +12,7 @@ metadata:
   writes_org: "true"
   min_door: "knowledge"
   full_doors: "build"
+  org_needs: "none"
 ---
 
 # Pricing Setup — Records and Settings Pricing Procedures Read
@@ -124,7 +125,7 @@ sf data query --target-org <sf_alias> -q "SELECT Pricebook2.Name, COUNT(Id) FROM
 # Adjustment schedules
 sf data query --target-org <sf_alias> -q "SELECT Name, ScheduleType, IsActive, EffectiveFrom, EffectiveTo FROM PriceAdjustmentSchedule"
 
-# Decision-table freshness (repo task; any org it can authenticate to)
+# Decision-table freshness (repo task; only on an org this repository built: it calls an Apex class of the build)
 cci task run check_decision_table_freshness --org <cci_alias>
 ```
 

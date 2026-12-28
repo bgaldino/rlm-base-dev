@@ -186,9 +186,10 @@ foundations:
 
     - id: rate-management
       path: skills/rate-management/SKILL.md
-      version: "2.1.1"
+      version: "2.2.0"
       min_door: "knowledge"
       full_doors: "build"
+      org_needs: "rate-management-license,usage-management-license,build-support"
       purpose: "Rate cards, tier and volume adjustments, negotiated and commitment rates, rating and rating discovery procedures, decision tables, permissions and APIs for usage products (Help-grounded)"
       consumed_by_pmos: [sales-enablement]
       sub_skills:
@@ -196,6 +197,7 @@ foundations:
         - skills/rate-management/references/setup-and-limits.md
         - skills/rate-management/references/shipped-rating.md
         - skills/rate-management/references/verification.md
+        - skills/rate-management/references/org-needs.md
       related_skills:
         - decision-tables
         - expression-sets
@@ -733,6 +735,7 @@ foundations:
       path: skills/pricing-setup/SKILL.md
       min_door: "knowledge"
       full_doors: "build"
+      org_needs: "none"
       purpose: "Configure Salesforce Pricing in any org: enablement, permissions and sharing, price and cost books, price adjustment schedules, pricing recipes, proration and selling models, price revision policies, pricing actions, pricing data sync and packaging, and Help end-to-end scenarios"
       consumed_by_pmos: []
       provenance: hand-authored from the 264 Help corpus (ind.pricing_* setup articles) + offline ERD + shipped settings and data plans
@@ -897,6 +900,7 @@ foundations:
       path: skills/pricing-wiring/SKILL.md
       min_door: "knowledge"
       full_doors: "build"
+      org_needs: "build-support"
       purpose: "Setup order and layering for pricing that spans recipes, recipe table mappings, pricing procedures (Expression Sets), procedure plans and plan overlays — written generically so a feature pack can reuse the pattern without redesigning the order"
       consumed_by_pmos: []
       provenance: hand-authored from the PRM pricing layering work
@@ -907,6 +911,7 @@ foundations:
         - skills/pricing-wiring/references/mappings-and-context-plans.md
         - skills/pricing-wiring/references/troubleshooting.md
         - skills/pricing-wiring/references/verification.md
+        - skills/pricing-wiring/references/org-needs.md
       related_skills:
         - context-service
         - decision-tables
@@ -1040,6 +1045,7 @@ foundations:
       path: skills/overlay-pack/SKILL.md
       min_door: "knowledge"
       full_doors: "build"
+      org_needs: "build-support"
       purpose: "Overlay pack format and loader contract: the pack.yml manifest and its step kinds, staging, resume, the post-deploy component check, rerun idempotency and gate reruns for loading a private build onto a Foundations base build"
       consumed_by_pmos: []
       sub_skills:
@@ -1047,6 +1053,7 @@ foundations:
         - skills/overlay-pack/references/loader-behaviour.md
         - skills/overlay-pack/references/manifest-format.md
         - skills/overlay-pack/references/rerun-and-idempotency.md
+        - skills/overlay-pack/references/org-needs.md
       related_skills:
         - decision-tables
         - implementation-planning
@@ -1317,10 +1324,12 @@ foundations:
       path: skills/headless-org-operations/SKILL.md
       min_door: "knowledge"
       full_doors: "workstation"
+      org_needs: "build-support"
       purpose: "Paste-ready anonymous Apex and sf CLI patterns to operate repo-built orgs from a runner with no repo checkout: discovery, governor safety, decision table refresh, default app, Einstein and Agentforce enablement"
       consumed_by_pmos: []
       sub_skills:
         - skills/headless-org-operations/references/operations.md
+        - skills/headless-org-operations/references/org-needs.md
       related_skills:
         - apex-security-hardening
         - cci-orchestration
