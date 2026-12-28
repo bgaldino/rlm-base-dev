@@ -100,8 +100,8 @@ token request will be refused.
 ## Usage
 
 `<skill_dir>` is the absolute path of the folder that holds this skill's `SKILL.md`. The scripts keep the resolved
-settings, the cached sign-in and the tool lists in your home folder (*Environment* above), and nothing in the skill's
-folder. Outside a clone, give the `RLM_MCP_*` paths as absolute ones.
+settings, the cached sign-in and the tool lists in your home folder (*Environment* above; on macOS the sign-in is in the
+Keychain), and nothing in the skill's folder. Outside a clone, give the `RLM_MCP_*` paths as absolute ones.
 
 ```bash
 # 1. Resolve an org into the environment (sf CLI alias, not the cci alias)

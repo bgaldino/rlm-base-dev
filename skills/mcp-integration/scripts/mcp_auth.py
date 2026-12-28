@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Portable, one-click-per-workstation OAuth for the Revenue Cloud MCP client tooling.
 
-Org access: none.
-It signs in to the org that --instance names and mints tokens for it. It reads and writes none of its records.
+Org access: signs in.
+It signs in to the org that --instance names and mints tokens for it; `token` prints one. It reads and writes none of the
+org's records.
 
 Exit 0 when done; 1 when `status` finds no cached sign-in or the browser sign-in failed; 2 for wrong options, missing
 settings or settings of another org; 4 when the refresh failed and the cached sign-in was kept; 5 when the org refused

@@ -52,6 +52,11 @@ A script, which is a file with an `if __name__ == "__main__":` block or an `Argu
 The rules read the options that the file itself defines. When a script's `--target-org` is in another module of
 its package, org-access refuses every access line but `none`; the PR that moves such a script settles it.
 
+EXCEPTIONS names two scripts that take the org as `--instance <address>`; that option itself is for the tests.
+org-access lets them off `--target-org` and wants the access line that stands there, for one of them
+`Org access: signs in.`, which it refuses in every other script; preview lets off the one that writes. Every other
+rule holds for both.
+
 What this does not check, and a reviewer has to:
 
 - A skill's tool that is still under the top-level `scripts/`, but for org-named. The last line of the output says so.
@@ -103,11 +108,14 @@ ORG_TOPICS = {"agent", "apex", "api", "data", "flow", "logic", "org", "package",
 NO_ORG = {("apex", "generate"), ("org", "login"), ("project", "convert"), ("project", "generate"), ("project", "list")}
 TOKEN_OPTION = re.compile(r"-+(.*[-_])?(\w*token|session[-_]?(id)?|sid)", re.I)
 PREVIEW = {"--dry-run", "--preview", "--confirm", "--execute"}
-# The one exception, with its reason. It is let off two things: the option --target-org and a PREVIEW option.
-EXCEPTIONS = {"skills/mcp-integration/scripts/mcp_multiplex_proxy.py":
-              "a server that an MCP client starts: it takes the org as --instance and passes on what the client sends, "
-              "writes included; the confirm step is the client's"}
-ACCESS = re.compile(r"^[ \t]*Org access: (none|reads|writes|deletes)\.?[ \t]*$", re.M)
+# Each with the access line it has to have, and its reason.
+EXCEPTIONS = {
+    "skills/mcp-integration/scripts/mcp_multiplex_proxy.py": (
+        "writes", "a server that an MCP client starts: it forwards the client's calls, writes included; the confirm step is the client's"),
+    "skills/mcp-integration/scripts/mcp_auth.py": (
+        "signs in", "the sign-in for that server: it authenticates against an address and touches no record"),
+}
+ACCESS = re.compile(r"^[ \t]*Org access: (none|reads|writes|deletes|signs in)\.?[ \t]*$", re.M)
 
 
 def called(node):
@@ -167,14 +175,18 @@ def script_findings(path, tree, options, skill_md):
         access = "may delete" if "--target-org" in options else "none"
     else:
         access = access[0]
-    excepted = path.relative_to(skill_md.parents[2]).as_posix() in EXCEPTIONS
-    if excepted and access != "writes":
-        yield "org-access", "it is the exception for a server that passes on writes, so it says `Org access: writes.`"
-    excepted &= access == "writes"
+    needed = EXCEPTIONS.get(path.relative_to(skill_md.parents[2]).as_posix(), ("",))[0]
+    excepted = access == needed
+    if needed and not excepted:
+        yield "org-access", f"it is let off --target-org, so it has to say what it does: `Org access: {needed}.`"
+    if needed and "--target-org" in options:
+        yield "org-access", "it takes the org as --instance <address>, in place of --target-org, so it cannot have both"
+    if access == "signs in" != needed:
+        yield "org-access", "`Org access: signs in.` is for the script that EXCEPTIONS names with it, and for no other"
     if (access == "none") == ("--target-org" in options) and not excepted:
         yield "org-access", (f"the docstring says `Org access: {access}`, and this file defines "
                              f"{'a' if access == 'none' else 'no'} --target-org option")
-    if access in ("none", "reads"):
+    if access in ("none", "reads", "signs in"):
         return
     if not PREVIEW & set(options) and not excepted:
         yield "preview", f"it {access} and has none of {', '.join(sorted(PREVIEW))}"

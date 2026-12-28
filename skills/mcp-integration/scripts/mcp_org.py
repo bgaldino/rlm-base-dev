@@ -32,7 +32,7 @@ USAGE
     # human-readable, key fingerprinted not printed
     python3 "<skill_dir>/scripts/mcp_org.py" show --target-org <sf-alias>
     python3 "<skill_dir>/scripts/mcp_org.py" json --target-org <sf-alias>      # machine-readable
-    python3 "<skill_dir>/scripts/mcp_org.py" refresh --target-org <sf-alias>   # read everything from the org again
+    python3 "<skill_dir>/scripts/mcp_org.py" refresh --target-org <sf-alias>   # read the consumer key from the org again
     python3 "<skill_dir>/scripts/mcp_org.py" list                              # every alias with a cached profile
 """
 import argparse, contextlib, hashlib, json, os, re, shlex, subprocess, sys, tempfile, urllib.parse, zipfile
@@ -406,7 +406,7 @@ def main(argv):
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
     commands = parser.add_subparsers(dest="command", required=True)
     for name, what in (("show", "print what was resolved"), ("env", "print it as shell exports"),
-                       ("json", "print it as JSON"), ("refresh", "read it from the org again, then show")):
+                       ("json", "print it as JSON"), ("refresh", "read the consumer key from the org again, then show")):
         sub = commands.add_parser(name, help=what, allow_abbrev=False)
         sub.add_argument("--target-org", metavar="ALIAS", required=True, action=OneOrg, help="the org: an sf CLI alias or username")
     commands.add_parser("list", help="print every alias with a cached profile", allow_abbrev=False)

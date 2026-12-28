@@ -447,6 +447,7 @@ case "$2" in list) echo '{json.dumps(listed)}';; esac
 
 
 PROXY = "skills/mcp-integration/scripts/mcp_multiplex_proxy.py"
+SIGN_IN = "skills/mcp-integration/scripts/mcp_auth.py"
 MCP = "../skills/mcp-integration/scripts"  # from the top-level scripts/, where the starts above count from
 
 
@@ -461,7 +462,7 @@ def test_the_mcp_org_is_an_argument():
             address = "https://marked.my.salesforce.com"
             done = start(f"{MCP}/{script}", *args, RLM_MCP_SETTINGS_FOR=address, SF_INSTANCE=address, SF_CID="toykey", SF_USER_ID="0051")
             check(f"{script} {args} with only a marked shell to go by: exit 2, asks for the org, no call to sf",
-                  done.returncode == 2 and re.search("--target-org|--instance", done.stderr) and address not in done.stderr
+                  done.returncode == 2 and re.search("--target-org|--instance", done.stderr.splitlines()[-1]) and address not in done.stderr
                   and not done.stdout and not calls(), f"{done.returncode} {done.stdout} {done.stderr} {calls()}")
     with stand_in("exit 1") as (_, start, calls):
         for script, *args in (("mcp_org.py", "env", "named"), ("mcp_org.py", "show", "named"), ("write_connector_config.py", "named")):
@@ -515,7 +516,7 @@ def test_the_mcp_org_is_an_argument():
               and done.stderr.startswith(f"org: {org['instanceUrl']}\n"), f"{done.returncode} {done.stdout} {done.stderr}")
         for mode, more in (([], {}), (["--prime"], {}), ([], {"SF_AUTH_MODE": "client_credentials", "SF_CSEC": "toysecret"})):
             done = client(mode, **more)
-            check(f"the proxy without the argument, as an older .mcp.json starts it {mode} {list(more)}: exit 2, a line with the command to run",
+            check(f"the proxy without the argument, as an entry without it starts it {mode} {list(more)}: exit 2, a line with the command to run",
                   done.returncode == 2 and not done.stdout and "write_connector_config.py --target-org <sf-alias> <folder>" in done.stderr.splitlines()[-1]
                   and "--instance <address>" in done.stderr.splitlines()[-1], f"{done.returncode} {done.stderr}")
         for mode in ([], ["--prime"]):
@@ -593,10 +594,11 @@ def test_no_rule_can_be_switched_off():
     an environment variable, a comment in the script or a file beside it, is for the review to find."""
     check("the lint takes the arguments and the folder, and nothing else",
           [list(inspect.signature(f).parameters) for f in (lint.main, lint.findings)] == [["argv", "root"], ["root"]])
-    check("its only list of exceptions holds exactly one script, with a reason", [n for n in vars(lint) if "except" in n.lower()] == ["EXCEPTIONS"]
-          and list(lint.EXCEPTIONS) == [PROXY] and len(lint.EXCEPTIONS[PROXY]) > 40, str(lint.EXCEPTIONS))
+    check("its only list of exceptions holds exactly two scripts, each with a reason", [n for n in vars(lint) if "except" in n.lower()] == ["EXCEPTIONS"]
+          and {name: access for name, (access, why) in lint.EXCEPTIONS.items() if len(why) > 40} == {PROXY: "writes", SIGN_IN: "signs in"}
+          and len(lint.EXCEPTIONS) == 2, str(lint.EXCEPTIONS))
     contract = (REPO / "skills/skill-authoring/references/structure.md").read_text(encoding="utf-8")
-    check("the contract page names the script and that it is the only one", f"**One script is excepted: `{PROXY}`.**" in contract)
+    check("the contract page names the two scripts and that they are the only ones", f"**Two scripts are excepted: `{PROXY}` and `mcp_auth.py` beside it.**" in contract)
     wrong = []
     for path in sorted(REPO.glob("skills/*/scripts/*.py")):
         rel = path.relative_to(REPO).as_posix()
@@ -618,7 +620,8 @@ def test_no_rule_can_be_switched_off():
 
 
 def test_the_exception():
-    """The proxy needs neither --target-org nor a preview option. Everything else still holds for it, and for no other script."""
+    """The proxy needs neither --target-org nor a preview option, and the sign-in no --target-org. Everything else still holds
+    for them, and all of it for every other script."""
     server = SCRIPT.replace("access: deletes", "access: writes").replace('    parser.add_argument("--execute", action="store_true")\n', "").replace(
         '"-t", "--target-org", required=True', '"--instance", required=True')
     skill = SKILL.replace('  destructive: "true"\n', "")
@@ -632,9 +635,20 @@ def test_the_exception():
         ("the proxy says deletes", PROXY, server.replace("access: writes", "access: deletes"), {"org-access", "preview", "destructive"}),
         ("the proxy says nothing", PROXY, server.replace("Org access: writes.", ""), {"org-access"}),
         ("the proxy with an org of its own", PROXY, server.replace('"--instance", required=True', '"--org", default="mine"'), {"org-named", "org-option"}),
+        ("the sign-in as it is", SIGN_IN, server.replace("access: writes", "access: signs in"), set()),
+        ("the sign-in with --target-org beside it", SIGN_IN, server.replace("access: writes", "access: signs in").replace(
+            '"--instance", required=True)', '"--instance", required=True); p.add_argument("--target-org", required=True)'), {"org-access"}),
+        ("the sign-in says none", SIGN_IN, server.replace("access: writes", "access: none"), {"org-access"}),
+        ("the sign-in says reads", SIGN_IN, server.replace("access: writes", "access: reads"), {"org-access"}),
+        ("the proxy says signs in", PROXY, server.replace("access: writes", "access: signs in"), {"org-access"}),
+        ("another script says signs in", beside, server.replace("access: writes", "access: signs in"), {"org-access"}),
+        ("another script says signs in, and takes --target-org", beside, server.replace("access: writes", "access: signs in").replace(
+            '"--instance"', '"--target-org"'), {"org-access"}),
+        ("the sign-in says writes", SIGN_IN, server, {"org-access", "preview"}),
+        ("another script of that skill that only reads", beside, server.replace("access: writes", "access: reads"), {"org-access"}),
         ("the proxy without exit codes", PROXY, server.replace("Exit 0", "Ends 0"), {"exit-codes"}),
     ]:
-        assert source != server or label in ("as it is", "another script of that skill", "a script of that name in another skill"), label
+        assert source != server or label in ("as it is", "another script of that skill", "a script of that name in another skill", "the sign-in says writes"), label
         module = {str(Path(path).parent / "kit/__init__.py"): "", str(Path(path).parent / "kit/work.py"): "def run(args):\n    pass\n"}
         with toy({TOOL: None, KIT: None, "skills/toy/SKILL.md": skill, str(Path(path).parents[1] / "SKILL.md"): skill, path: source, **module}) as root:
             _, found, out = run(root)
@@ -1260,6 +1274,6 @@ def test_every_script_in_skills_is_run():
 
 
 if __name__ == "__main__":
-    harness = Harness("script contract", expected=595)
+    harness = Harness("script contract", expected=604)
     check = harness.check
     sys.exit(harness.run_groups(globals()))

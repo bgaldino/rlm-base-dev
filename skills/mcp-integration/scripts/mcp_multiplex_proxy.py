@@ -3,7 +3,8 @@
 
 Org access: writes.
 It forwards whatever the client sends to the org's MCP servers, writes included, and asks nobody. The confirm step
-is the client's: the person allows or refuses each tool call there.
+is the client's: its settings say which tool calls the person is asked about. So is the read-back: this server reads no
+write back, so query the record through the client after one.
 
 Exit 0 when done, also when the client closes the connection; 1 when --prime or --selftest failed; 2 for wrong
 options, no settings (SF_CID) or settings of another org.
@@ -77,8 +78,8 @@ if __name__ == "__main__":
     _mode.add_argument("--selftest", action="store_true", help="check the cached tool lists offline, then exit")
     ARGS = _parser.parse_args()
     if not ARGS.instance and not ARGS.selftest:
-        _parser.error("name the org with --instance <address>. A .mcp.json written before this option existed "
-                      "has none: run `write_connector_config.py --target-org <sf-alias> <folder>` again, then restart the client")
+        _parser.error("name the org with --instance <address>. When a .mcp.json entry lacks it, run "
+                      "`write_connector_config.py --target-org <sf-alias> <folder>`, then restart the client")
     if ARGS.instance:
         mcp_auth.use_instance(ARGS.instance)
 

@@ -146,12 +146,13 @@ the command as `python3 "<skill_dir>/scripts/_shared/<tool>.py"`, and the tool m
 | if it is directly in `scripts/`: has an `if __name__ == "__main__":` block, or another file in the skill's `scripts/` imports it. An `__init__.py` needs neither. A skill's tests go in its `tests/` folder | Lint |
 | calls no model | Reviewer |
 
-**One script is excepted: `skills/mcp-integration/scripts/mcp_multiplex_proxy.py`.** It is a server: an MCP client starts it
-and nobody sits at its options. So it takes the org as `--instance <address>`, on every run, not as `--target-org`, and it has
-no preview option. It forwards whatever the client sends, writes included, and the confirm step is the client's; its docstring
-says so. The other rows hold for it. The list `EXCEPTIONS` in the lint names this one file, and a test fails when it holds
-anything else. `mcp_auth.py` beside it takes `--instance` too. It signs in and reads no record, so it says `Org access: none.`,
-with a line below that says what it does.
+**Two scripts are excepted: `skills/mcp-integration/scripts/mcp_multiplex_proxy.py` and `mcp_auth.py` beside it.** Both are
+an MCP client's own programs and take the org's address, `--instance <address>`, on every run that reaches an org, in place of `--target-org`. The
+proxy is excepted because a client starts it and it forwards the client's calls, writes included: it says `Org access: writes.` and has
+no preview option, since the confirm step is the client's. `mcp_auth.py` is excepted because it authenticates against an address
+and touches no record. It says `Org access: signs in.`: the script signs in to the org it is given and mints tokens for it, and
+reads and writes none of its records. The list `EXCEPTIONS` in the lint names the two files, with the access line of each. No
+other script may use that line, and a test fails when the list holds any other file.
 
 `tests/test_check_script_contract.py` starts every script directly in `scripts/`, and each listed tool in `_shared/`, in a copy of its skill: with
 `--help`, and a script for one org also with one org and with the org given twice. A script without `--target-org` is
@@ -172,13 +173,20 @@ given on the command line. The run does the script's real work, not only `--help
 set, and the PR says that the skill's folder is as it was before. The reviewer checks this, and the PR does not merge
 without it. A script that says it needs a clone is run in one instead, started from an empty folder outside it.
 
-**Known gaps.** The three scripts that were in skills before this contract do not meet every row, and the lint
+**Known gaps.** The three scripts that were in skills before this contract, and the MCP scripts, do not meet every row, and the lint
 has two limits to know about when a script moves. The changes to `ledger.py` and `org_truth.py` are tracked.
 
 - `ledger.py` writes under the folder it is started from, not under `skill_output_root`.
 - `ledger.py` ends with 1, not 2, when one of its own files was edited by hand into something it cannot use: a
   ledger of another shape, or a `regen-scores.md` it cannot read.
 - `org_truth.py --only <sections>` does not name the org it read, unless `org` is one of the sections.
+- The four MCP scripts of `mcp-integration` keep the resolved settings, the sign-in and the tool lists in the home folder (the
+  sign-in in the Keychain on macOS), not under `skill_output_root`: every client and every folder shares them. The stored
+  sign-in is a refresh token, valid for up to a year, and the last access token. `write_connector_config.py` without a folder
+  writes `.mcp.json` into the folder it is started from.
+- `mcp_auth.py status`, and `--prime` of the proxy and of `write_connector_config.py`, end with 1, not 2, when nobody is signed in
+  to the gateway. `mcp_auth.py` also ends with 4 when it could not refresh the cached sign-in and kept it, and with 5 when
+  the org refused `client_credentials`.
 - `detect_doors.py` exits 0 when `sf` is missing or nobody is signed in, where the table says 2. To report that
   is its purpose, so this stays.
 - `detect_doors.py` says `Org access: none`. It names no org, but it runs `sf org list`, which may ask a dev hub
@@ -216,7 +224,7 @@ class OneOrg(argparse.Action):
 ```
 
 The lint is `scripts/ai/check_script_contract.py`; its docstring lists each rule and what it does not see. A
-script meets the contract before it moves into a skill, or in the PR that moves it: the lint has no exceptions but the one above.
+script meets the contract before it moves into a skill, or in the PR that moves it: the lint has no exceptions but the two above.
 A finding that is wrong for a real file is handled with that file, in the PR that moves it.
 
 A helper gets to the skill as a generated copy in a `_shared/` folder beside the script: run
