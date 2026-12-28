@@ -152,8 +152,11 @@ class FakePlatform:
 
     def soql(self, query):
         ids = set(re.findall(r"'([^']+)'", query))
-        if "FROM FieldDefinition " in query:
-            return [{"QualifiedApiName": field} for field in sorted(ids - self.absent)]
+        if "FROM EntityParticle " in query:
+            stored = {hop[2] for nm in self.node_mappings.values() for r in nm["rows"].values() for hop in r["hops"]
+                      if hop[1] in ids}
+            return [{"QualifiedApiName": {"Product2": "Product2Id"}.get(field, field),
+                     "RelationshipName": {"Product2": "Product2"}.get(field)} for field in (stored | {"Name"}) - self.absent]
         if "FROM ContextNodeMapping " in query:
             return [{"Id": i, "MappedContextDefinition": nm["definition"]}
                     for i, nm in self.node_mappings.items() if i in ids]
@@ -247,7 +250,7 @@ class Transport:
         return {} if self.dry_run else self.platform.write(method.lower(), path, body)
 
     def soql(self, query, tooling=False):
-        assert tooling == ("FROM FieldDefinition " in query)  # a plain query leaves out fields without access
+        assert tooling == ("FROM EntityParticle " in query)  # a plain query leaves out fields without access
         return self.platform.soql(query)
 
 
@@ -282,7 +285,7 @@ def run_task(platform, plan, dry_run=False, verify=False, create=False):
             return _Response({"records": platform.soql(kwargs["params"]["q"]), "done": True})
         if not path.startswith("query"):
             return _Response(platform.detail())
-        if "FROM FieldDefinition " in str(kwargs.get("params")):
+        if "FROM EntityParticle " in str(kwargs.get("params")):
             raise AssertionError("a plain query leaves out fields without access")
         # A long answer comes in pages, each naming the next.
         start, _, query = unquote(path.partition("query/")[2]).partition("|")
@@ -821,6 +824,21 @@ class VerifyTest:
 
     def test_a_field_without_access_is_not_reported_as_missing(self):
         self.apply(FakePlatform(hidden={"Hidden__c"}), plan(field_rule("Status", "Hidden__c")))
+        for first in ("Product2Id", "Product2"):  # the field, or its relationship name
+            with self.subTest(first=first):
+                self.apply(FakePlatform(hidden={"Family"}), plan(
+                    {**field_rule("Status", first), "childSObject": "Product2", "childSObjectField": "Family"}))
+
+    def test_with_two_node_mappings_for_a_node_the_check_reads_the_one_that_was_written(self):
+        platform = FakePlatform(hidden={"Hidden__c"})
+        platform.add_node_mapping("11jQuote", "11oItem", "Quote", "11bSecond", {})
+        self.apply(platform, plan(field_rule("Status", "Hidden__c")))
+        self.assertEqual(platform.binding("11bItem", "Status"), [("QuoteLineItem", "Hidden__c")])
+        platform = FakePlatform()
+        platform.add_node_mapping("11jQuote", "11oItem", "Quote", "11bSecond", {})
+        self.apply(platform, plan(context_rule("Item", "Status", "Asset", "AssetStatus", mapping="QuoteMap")))
+        self.assertEqual({i: platform.node_mappings[i]["definition"] for i in ("11bItem", "11bSecond")},
+                         {"11bItem": DEFINITION, "11bSecond": None})
 
     def test_a_read_without_a_version_fails_the_run(self):
         platform = FakePlatform()
@@ -839,7 +857,7 @@ class VerifyTest:
     def test_a_binding_on_either_of_two_node_mappings_answers_the_rule(self):
         platform = FakePlatform()
         platform.add_node_mapping("11jQuote", "11oItem", "Quote", "11bSecond", {"Total": []})
-        # The rule goes to the second one; it is stored on the first, and on the second it does not take effect.
+        # The rule goes to the first one, where the binding is stored; the row on the second is bound to nothing.
         platform.write = lambda method, path, body: {"isSuccess": True}
         self.apply(platform, plan(field_rule("Total", "TotalPrice")))
 

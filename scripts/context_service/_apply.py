@@ -1039,7 +1039,10 @@ def _is_the_default_already(update: Any, detail: Optional[Dict[str, Any]]) -> bo
 
 
 def _index_node_mapping_ids(detail: Dict[str, Any]) -> Dict[tuple, str]:
-    """(mapping_name, node_name) -> contextNodeMappingId across all mappings."""
+    """(mapping_name, node_name) -> contextNodeMappingId across all mappings.
+
+    The first one where a mapping has two for one node, which is the one that a rule is written to.
+    """
     index: Dict[tuple, str] = {}
     for mapping in _iter_context_mappings(detail):
         m_name = mapping.get("name") or mapping.get("title")
@@ -1049,7 +1052,7 @@ def _index_node_mapping_ids(detail: Dict[str, Any]) -> Dict[tuple, str]:
             n_name = node_map.get("contextNodeName")
             n_map_id = node_map.get("contextNodeMappingId")
             if m_name and n_name and n_map_id:
-                index[(m_name, n_name)] = n_map_id
+                index.setdefault((m_name, n_name), n_map_id)
     return index
 
 
@@ -1335,17 +1338,18 @@ def not_stored(detail: Dict[str, Any], plan: Dict[str, Any], soql, translate_pla
 def _fields_the_org_lacks(rules: List[Dict[str, Any]], soql) -> List[List[str]]:
     """For each rule, the fields it names that do not exist in the org.
 
-    Asks the Tooling API, which also lists the fields that the running user has no access to.
+    Asks the Tooling API for ``EntityParticle``, which also lists the fields that the running user has no access
+    to and the parts of an address, unlike ``FieldDefinition``. The first hop of a traversal can be a relationship name.
     """
     named = [[(str(r.get("sObject")), str(r.get("sObjectField")))]
              + ([(str(r.get("childSObject")), str(r["childSObjectField"]))] if r.get("childSObjectField") else [])
              for r in rules]
     exist = set()
     for s_object in sorted({s_object for fields in named for s_object, _ in fields}):
-        names = sorted({field for fields in named for owner, field in fields if owner == s_object})
-        exist |= {(s_object, str(r.get("QualifiedApiName")).casefold()) for r in soql(
-            f"SELECT QualifiedApiName FROM FieldDefinition WHERE EntityDefinition.QualifiedApiName = "
-            f"'{_client.soql_literal(s_object)}' AND QualifiedApiName IN ({_soql_in(names)})", tooling=True)}
+        exist |= {(s_object, str(name).casefold()) for r in soql(
+            f"SELECT QualifiedApiName, RelationshipName FROM EntityParticle WHERE EntityDefinition.QualifiedApiName = "
+            f"'{_client.soql_literal(s_object)}'", tooling=True)
+            for name in (r.get("QualifiedApiName"), r.get("RelationshipName")) if name}
     return [[f"{s_object}.{field}" for s_object, field in fields if (s_object, field.casefold()) not in exist]
             for fields in named]
 

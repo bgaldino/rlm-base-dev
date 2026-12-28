@@ -138,7 +138,7 @@ Key facts:
   **Two phantom modes** (both look like "the mapping didn't take"):
   (1) **field ABSENT** → on a definition that extends a standard one the write
   returns success all the same, and the GET shows no binding — ask the Tooling API
-  for `FieldDefinition` before trusting a green result
+  for `EntityParticle` before trusting a green result
   (`authoring-and-lifecycle.md` → *Hydration, persistence & the mapping intents*); (2) **field PRESENT but the running user lacks FLS** → the write
   *persists* (`ContextAttributeMapping` + `ContextAttrHydrationDetail` rows
   exist at the SObject layer) but the **Connect aggregated GET honors FLS and
