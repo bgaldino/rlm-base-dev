@@ -11,7 +11,7 @@ The Favorite quote action, the Set Up Quote builder's background run service, an
 | `RLM_ProductConfigShape` | Finds products that cannot be added without a choice: an active required attribute with no default value. The sampler leaves them out; the previews warn about them |
 | `RLM_SetUpQuoteRunStore` | Stores the run's row and plan and reads the quote's settlement counts, and says whether a calculation status is unsettled or failed. The services call it |
 | `RLM_Setup_Quote_Run__c` | One row per run: status, current batch, line counts and the last error. Private to the user who started it |
-| `RLM_LargeSalesTransaction` | Gives a seller the classes above and read on a run's status and last error. It grants no create or edit on the run |
+| `RLM_LargeSalesTransaction` | Gives a seller the entry-point classes above and read on a run's status and last error. It grants no create or edit on the run |
 
 ## How a run works
 

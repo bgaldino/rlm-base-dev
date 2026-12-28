@@ -121,6 +121,8 @@ public with sharing class RLM_SetUpQuoteLinePreview {
      * Names the CSV products that need a choice with no default. Advice only: the lines are
      * still added as named, and a failed check gives no warning.
      */
+    private static final Integer CONFIGURATION_CHECK_MAX_PRODUCTS = 200;
+
     @TestVisible
     private static String csvConfigurationWarning(String csvImportLineItemsJson) {
         try {
@@ -131,6 +133,9 @@ public with sharing class RLM_SetUpQuoteLinePreview {
                 if (identifier != null && String.isNotBlank(String.valueOf(identifier))) {
                     identifiers.add(String.valueOf(identifier).trim());
                 }
+            }
+            if (new Set<String>(identifiers).size() > CONFIGURATION_CHECK_MAX_PRODUCTS) {
+                return null; // advice only: a very large file skips the check rather than risk the preview
             }
             Set<Id> product2Ids = new Set<Id>();
             for (PricebookEntry pbe : RLM_ProductCatalogPbeService.resolveProductsToPBEMap(

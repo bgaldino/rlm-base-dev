@@ -307,6 +307,13 @@ private class RLM_SetUpQuoteLinePreviewTest {
     @IsTest
     static void testPreview_CsvThatIsNotJson_GivesNoWarning() {
         System.assertEquals(null, RLM_SetUpQuoteLinePreview.csvConfigurationWarning('not json'));
+
+        // A very large file skips the advice rather than risk the preview.
+        List<Object> many = new List<Object>();
+        for (Integer i = 0; i < 201; i++) {
+            many.add(new Map<String, Object>{ 'productIdentifier' => 'CODE-' + i });
+        }
+        System.assertEquals(null, RLM_SetUpQuoteLinePreview.csvConfigurationWarning(JSON.serialize(many)));
     }
 
     // -------------------------------------------------------------------------

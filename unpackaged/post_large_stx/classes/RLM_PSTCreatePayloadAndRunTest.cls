@@ -191,6 +191,36 @@ private class RLM_PSTCreatePayloadAndRunTest {
         }
     }
 
+    private class OddIdDiscovery implements RLM_PSTCreatePayloadAndRun.DiscoveryGateway {
+        Id good;
+        Integer calls = 0;
+        OddIdDiscovery(Id good) {
+            this.good = good;
+        }
+        public Map<String, Object> getProducts(Map<String, Object> inputs) {
+            calls++;
+            List<Object> results = new List<Object>();
+            if (calls == 1) {
+                results.add(new Map<String, Object>{ 'id' => 'not-an-id' });
+                results.add(new Map<String, Object>{ 'id' => String.valueOf(good) });
+            }
+            return new Map<String, Object>{ 'results' => results };
+        }
+    }
+
+    @IsTest
+    static void discoverySkipsAListedValueThatIsNotAnId() {
+        ProductSellingModel model = insertOneTimeModel();
+        Product2 listed = new Product2(Name = 'PST-ODD', ProductCode = 'PST-ODD', IsActive = true);
+        insert listed;
+        insertSampledEntry(listed, model);
+        RLM_PSTCreatePayloadAndRun.discoveryGateway = new OddIdDiscovery(listed.Id);
+
+        RLM_PSTCreatePayloadAndRun.buildRecords(sampledRequest(true, null));
+
+        System.assertEquals(new List<Id>{ listed.Id }, sampledProductIds());
+    }
+
     @IsTest
     static void discoveryNarrowsTheSampledSetToTheListedProducts() {
         ProductSellingModel model = insertOneTimeModel();

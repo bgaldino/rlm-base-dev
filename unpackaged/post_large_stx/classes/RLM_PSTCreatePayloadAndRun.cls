@@ -146,6 +146,7 @@ public with sharing class RLM_PSTCreatePayloadAndRun {
         TERMED_PRODUCTS = getTermedProducts();
         EVERGREEN_PRODUCTS = getEverGreenProducts();
         BUNDLE_PRODUCTS = getBundleProducts();
+        discoveryProductIds = null; // the filter belongs to this request only
         Boolean isQuote = request.headerType == RLM_PSTAddPayloadRequest.HeaderType.Quote;
 
         // list of records to pass
@@ -219,7 +220,8 @@ public with sharing class RLM_PSTCreatePayloadAndRun {
                 inputs.put('cursor', cursor);
             }
             Map<String, Object> output = discoveryGateway.getProducts(inputs);
-            List<Object> listed = output == null ? null : (List<Object>) output.get('results');
+            Object results = output == null ? null : output.get('results');
+            List<Object> listed = results instanceof List<Object> ? (List<Object>) results : null;
             if (listed == null || listed.isEmpty()) {
                 break;
             }
@@ -227,7 +229,11 @@ public with sharing class RLM_PSTCreatePayloadAndRun {
                 Map<String, Object> product = (Map<String, Object>) entry;
                 Object productId = product == null ? null : product.get('id');
                 if (productId != null) {
-                    found.add(Id.valueOf(String.valueOf(productId)));
+                    try {
+                        found.add(Id.valueOf(String.valueOf(productId)));
+                    } catch (StringException e) {
+                        System.debug(LoggingLevel.WARN, 'Discovery listed a value that is not an Id: ' + productId);
+                    }
                 }
             }
             Object next = output.get('cursor');
