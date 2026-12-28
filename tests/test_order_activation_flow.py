@@ -6,8 +6,8 @@ transaction. Without an error path on the asset request a failure there undoes t
 flow ships twice, and whichever deploys last wins, so both copies are checked:
 - force-app: every order is submitted.
 - unpackaged/post_large_stx: a large deal is not submitted. Its asset request is an action of its own
-  with NO error path: nothing else would create its assets or report the failure, and the platform
-  runs a failed run again only when the flow does not handle the error.
+  with NO error path. The platform queues that request, so a failure in the queue never reaches the
+  flow; a request that is refused at once must still end as a flow error, not vanish.
 
 Run from the repo root: python tests/test_order_activation_flow.py (no org, no dependencies).
 """
@@ -118,7 +118,7 @@ check("large_stx: only a large deal skips the submit",
        text(gate, "rules/conditions/rightValue/booleanValue"), text(gate, "rules/connector/targetReference"),
        text(gate, "defaultConnector/targetReference")),
       ("$Record.IsLargeDeal", "EqualTo", "true", "Assetize_Large_Order", "Submit_Order"))
-check("large_stx: a failed asset request of a large deal stays a flow error",
+check("large_stx: a refused asset request of a large deal stays a flow error",
       action(large, "Assetize_Large_Order"), (CREATE_ASSETS, "CurrentTransaction", None, None))
 
 sys.exit(harness.finish())

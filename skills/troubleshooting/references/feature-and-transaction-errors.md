@@ -279,7 +279,7 @@ Same message on a swap: [cancel-swap-and-linking.md](../../asset-lifecycle-chang
 **Check:** `SELECT Error, CurrentElement, CreatedDate FROM FlowInterview WHERE InterviewStatus = 'Error' AND InterviewLabel LIKE 'RLM Submit Order on Activation%' ORDER BY CreatedDate DESC`,
 near the activation time. Rule out two orders that are not submitted by design, and don't submit those by hand: a large deal on a
 `large_stx` build (`Order.IsLargeDeal` is true; for its missing assets see "A failed asset request on a large order
-shows as a flow error" in the [build guide](../../../docs/guides/prepare-rlm-org-build-guide.md)), and an order with no `RevenueLifecycleManagement` row in `AppUsageAssignment` [Repo: the
+is an error record on the order" in the [build guide](../../../docs/guides/prepare-rlm-org-build-guide.md)), and an order with no `RevenueLifecycleManagement` row in `AppUsageAssignment` [Repo: the
 two versions of the flow].
 
 **Fix:**
