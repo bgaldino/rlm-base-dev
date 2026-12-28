@@ -4,6 +4,11 @@
 SObject-backed tables return live source-object rows through REST, not the materialized
 lookup, so they never prove a refresh landed. CSV tables return uploaded rows through
 Connect, and runtime-hydrated ContextDefinition tables are reported without a static sample.
+
+Org access: reads.
+
+Exit codes: 0 printed, also when there are no rows, which a note says; 1 a call failed, or the org has no such table;
+2 wrong options, no ``sf`` CLI, or no connection or sign-in to the org.
 """
 
 import argparse
@@ -17,7 +22,9 @@ from scripts.decision_tables._client import (  # noqa: E402
     DecisionTableClientError,
     Transport,
     eprint,
+    exit_code,
 )
+from scripts.decision_tables._options import OneOrg  # noqa: E402
 from scripts.decision_tables._resolve import (  # noqa: E402
     ResolveError,
     load_definition,
@@ -202,12 +209,10 @@ def _print_dump(dump, limit):
 
 
 def main(argv=None) -> int:
-    parser = argparse.ArgumentParser(
-        description="Sample the rows behind a Decision Table: live source rows for sObject tables, "
-                    "uploaded rows for CSV tables. Read-only.",
-    )
+    parser = argparse.ArgumentParser(description=__doc__,
+                                     formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument(
-        "--target-org", required=True,
+        "--target-org", action=OneOrg, required=True,
         help="SF CLI alias or username; not a CCI org alias.",
     )
     parser.add_argument("--developer-name", required=True,
@@ -230,13 +235,14 @@ def main(argv=None) -> int:
     args = parser.parse_args(argv)
 
     transport = Transport(args.target_org, api_version=args.api_version)
+    eprint(f"Org: {args.target_org}")
     try:
         defn = load_definition(transport, args.developer_name)
         dump = dump_data(transport, defn, args.limit, row_filter=args.row_filter,
                          version_number=args.version_number)
     except (DecisionTableClientError, ResolveError) as exc:
         eprint(f"Error: {exc}")
-        return 1
+        return exit_code(exc)
 
     if args.json:
         print(json.dumps(dump, indent=2, default=str))

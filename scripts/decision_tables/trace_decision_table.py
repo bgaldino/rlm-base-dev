@@ -4,6 +4,11 @@
 The command resolves definitions through Tooling, queries
 ``PricingRecipeTableMapping`` through REST, and correlates on ``LookupTableId``
 or ``FileBasedDecisionTableName``.
+
+Org access: reads.
+
+Exit codes: 0 traced, also when no recipe references the table; 1 a call failed, or the org has no such table; 2 wrong
+options, no ``sf`` CLI, or no connection or sign-in to the org.
 """
 
 import argparse
@@ -17,8 +22,10 @@ from scripts.decision_tables._client import (  # noqa: E402
     DecisionTableClientError,
     Transport,
     eprint,
+    exit_code,
     soql_literal,
 )
+from scripts.decision_tables._options import OneOrg  # noqa: E402
 from scripts.decision_tables._resolve import (  # noqa: E402
     ResolveError,
     resolve_decision_table,
@@ -70,11 +77,10 @@ def _print_trace(table, mappings):
 
 
 def main(argv=None) -> int:
-    parser = argparse.ArgumentParser(
-        description="Trace which pricing recipes reference a Decision Table. Read-only.",
-    )
+    parser = argparse.ArgumentParser(description=__doc__,
+                                     formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument(
-        "--target-org", required=True,
+        "--target-org", action=OneOrg, required=True,
         help="SF CLI alias or username; not a CCI org alias.",
     )
     parser.add_argument("--developer-name", required=True,
@@ -85,12 +91,13 @@ def main(argv=None) -> int:
     args = parser.parse_args(argv)
 
     transport = Transport(args.target_org, api_version=args.api_version)
+    eprint(f"Org: {args.target_org}")
     try:
         table = resolve_decision_table(transport, args.developer_name)
         mappings = trace_recipe_mappings(transport, table)
     except (DecisionTableClientError, ResolveError) as exc:
         eprint(f"Error: {exc}")
-        return 1
+        return exit_code(exc)
 
     if args.json:
         print(json.dumps({"table": table, "mappings": mappings}, indent=2, default=str))

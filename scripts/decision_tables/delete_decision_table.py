@@ -1,8 +1,15 @@
 #!/usr/bin/env python3
-"""Delete a BRE Decision Table through Tooling API.
+"""Delete a BRE Decision Table through Tooling API (DESTRUCTIVE, preview by default).
 
 The command previews by default and requires ``--confirm``. It sends one delete
-request and returns platform lifecycle or dependency errors to the caller.
+request and returns platform lifecycle or dependency errors to the caller. Read
+the result back with ``list_decision_tables.py``: the table is no longer listed.
+
+Org access: deletes.
+
+Exit codes: 0 deleted or previewed; 1 a call failed or Salesforce refused, or the org has no such table; 2 wrong
+options, no ``sf`` CLI, or no connection or sign-in to the org. A connection or sign-in lost after a write was sent
+gives 1.
 """
 
 import argparse
@@ -16,18 +23,18 @@ from scripts.decision_tables._client import (  # noqa: E402
     DecisionTableClientError,
     Transport,
     eprint,
+    exit_code,
     fail_json,
 )
+from scripts.decision_tables._options import OneOrg  # noqa: E402
 from scripts.decision_tables._resolve import ResolveError, resolve_decision_table  # noqa: E402
 
 
 def main(argv=None) -> int:
-    parser = argparse.ArgumentParser(
-        description="Delete a BRE Decision Table. DESTRUCTIVE (preview by default; "
-                    "--confirm REQUIRED to delete).",
-    )
+    parser = argparse.ArgumentParser(description=__doc__,
+                                     formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument(
-        "--target-org", required=True,
+        "--target-org", action=OneOrg, required=True,
         help="SF CLI alias or username; not a CCI org alias.",
     )
     parser.add_argument("--developer-name", required=True,
@@ -42,12 +49,13 @@ def main(argv=None) -> int:
     preview = not args.confirm
     transport = Transport(args.target_org, api_version=args.api_version,
                           dry_run=preview, logger=eprint)
+    eprint(f"Org: {args.target_org}")
     try:
         table_row = resolve_decision_table(transport, args.developer_name)
     except (DecisionTableClientError, ResolveError) as exc:
         return fail_json(args.json, f"Error: {exc}",
                          {"action": "delete", "developerName": args.developer_name,
-                          "deleted": False})
+                          "deleted": False}, code=exit_code(exc, transport))
 
     record_id = table_row["Id"]
     current = table_row.get("Status")
@@ -61,7 +69,7 @@ def main(argv=None) -> int:
         return fail_json(
             args.json, str(exc),
             {"action": "delete", "developerName": args.developer_name,
-             "id": record_id, "deleted": False})
+             "id": record_id, "deleted": False}, code=exit_code(exc, transport))
 
     if preview:
         eprint("\n[preview] No deletion performed. Re-run with --confirm to delete.")

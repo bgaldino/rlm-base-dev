@@ -2,7 +2,14 @@
 """Create a BRE Decision Table through Tooling from a canonical JSON spec.
 
 The command sends one Tooling create and returns the platform result unchanged.
-It previews by default and requires ``--confirm`` to write to an org.
+It previews by default and requires ``--confirm`` to write to an org. Read the
+result back with ``describe_decision_table.py``.
+
+Org access: writes.
+
+Exit codes: 0 created or previewed; 1 the spec has errors, a call failed, or the table did not become Active in time;
+2 wrong options, a spec file that cannot be read or is no JSON, no ``sf`` CLI, or no connection or sign-in to the org.
+A connection or sign-in lost after a write was sent gives 1.
 """
 
 import argparse
@@ -17,9 +24,11 @@ from scripts.decision_tables._client import (  # noqa: E402
     DecisionTableClientError,
     Transport,
     eprint,
+    exit_code,
     fail_json,
 )
 from scripts.decision_tables._lifecycle import LifecycleEngine, LifecycleError  # noqa: E402
+from scripts.decision_tables._options import OneOrg  # noqa: E402
 from scripts.decision_tables._resolve import (  # noqa: E402
     ResolveError,
     resolve_decision_table,
@@ -36,12 +45,10 @@ def _load_spec(path):
 
 
 def main(argv=None) -> int:
-    parser = argparse.ArgumentParser(
-        description="Create a BRE Decision Table from a canonical spec. MUTATING "
-                    "(preview by default; --confirm to create).",
-    )
+    parser = argparse.ArgumentParser(description=__doc__,
+                                     formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument(
-        "--target-org", required=True,
+        "--target-org", action=OneOrg, required=True,
         help="SF CLI alias or username; not a CCI org alias.",
     )
     parser.add_argument("--spec", required=True,
@@ -56,7 +63,7 @@ def main(argv=None) -> int:
     try:
         spec = _load_spec(args.spec)
     except (OSError, ValueError) as exc:
-        return fail_json(args.json, f"Error: could not read spec '{args.spec}': {exc}")
+        return fail_json(args.json, f"Error: could not read spec '{args.spec}': {exc}", code=2)
 
     result = validate_spec(spec, require_status=True)
     eprint(result.format_report())
@@ -69,6 +76,7 @@ def main(argv=None) -> int:
 
     transport = Transport(args.target_org, api_version=args.api_version,
                           dry_run=preview, logger=eprint)
+    eprint(f"Org: {args.target_org}")
     engine = LifecycleEngine(transport, logger=eprint)
 
     # Honor the spec's requested status as-is — the platform is the authority.
@@ -106,7 +114,7 @@ def main(argv=None) -> int:
             summary["id"] = record_id
             engine.wait_for_status(record_id, "Active")
     except (DecisionTableClientError, LifecycleError, ResolveError) as exc:
-        return fail_json(args.json, f"FAILED: {exc}", summary)
+        return fail_json(args.json, f"FAILED: {exc}", summary, code=exit_code(exc, transport))
 
     if preview:
         eprint("\n[preview] No mutation performed. Re-run with --confirm to create.")

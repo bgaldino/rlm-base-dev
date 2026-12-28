@@ -1,9 +1,18 @@
 #!/usr/bin/env python3
-"""Replace an existing BRE Decision Table definition through Tooling API.
+"""Replace an existing BRE Decision Table definition through Tooling API (DESTRUCTIVE, preview by default).
 
 The command sends the complete Metadata value in one request and returns
-platform errors directly. Active tables must be deactivated explicitly first.
-Writing requires ``--confirm``.
+platform errors directly. The spec replaces the whole definition, all columns
+included, and nothing keeps the old one: save it first with
+``describe_decision_table.py --json``. Active tables must be deactivated
+explicitly first. Writing requires ``--confirm``. Read the result back with
+``describe_decision_table.py``.
+
+Org access: deletes.
+
+Exit codes: 0 updated or previewed; 1 the spec has errors, a call failed or Salesforce refused, or the org has no such
+table; 2 wrong options, a spec file that cannot be read or is no JSON, no table name in the options or the spec, no
+``sf`` CLI, or no connection or sign-in to the org. A connection or sign-in lost after a write was sent gives 1.
 """
 
 import argparse
@@ -18,8 +27,10 @@ from scripts.decision_tables._client import (  # noqa: E402
     DecisionTableClientError,
     Transport,
     eprint,
+    exit_code,
     fail_json,
 )
+from scripts.decision_tables._options import OneOrg  # noqa: E402
 from scripts.decision_tables._resolve import ResolveError, resolve_decision_table  # noqa: E402
 from scripts.decision_tables._schema import validate_spec  # noqa: E402
 
@@ -32,12 +43,10 @@ def _load_spec(path):
 
 
 def main(argv=None) -> int:
-    parser = argparse.ArgumentParser(
-        description="Update an existing BRE Decision Table from a canonical spec. "
-                    "MUTATING (preview by default; --confirm to apply).",
-    )
+    parser = argparse.ArgumentParser(description=__doc__,
+                                     formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument(
-        "--target-org", required=True,
+        "--target-org", action=OneOrg, required=True,
         help="SF CLI alias or username; not a CCI org alias.",
     )
     parser.add_argument("--spec", required=True,
@@ -54,7 +63,7 @@ def main(argv=None) -> int:
     try:
         spec = _load_spec(args.spec)
     except (OSError, ValueError) as exc:
-        return fail_json(args.json, f"Error: could not read spec '{args.spec}': {exc}")
+        return fail_json(args.json, f"Error: could not read spec '{args.spec}': {exc}", code=2)
 
     result = validate_spec(spec)
     eprint(result.format_report())
@@ -66,18 +75,19 @@ def main(argv=None) -> int:
     if not dev_name:
         return fail_json(
             args.json,
-            "Error: no DeveloperName — pass --developer-name or set fullName in the spec.")
+            "Error: no DeveloperName — pass --developer-name or set fullName in the spec.", code=2)
 
     preview = not args.confirm
     transport = Transport(args.target_org, api_version=args.api_version,
                           dry_run=preview, logger=eprint)
+    eprint(f"Org: {args.target_org}")
     summary = {"action": "update", "path": "tooling", "developerName": dev_name,
                "dryRun": preview}
 
     try:
         table_row = resolve_decision_table(transport, dev_name)
     except (DecisionTableClientError, ResolveError) as exc:
-        return fail_json(args.json, f"Error: {exc}", summary)
+        return fail_json(args.json, f"Error: {exc}", summary, code=exit_code(exc, transport))
 
     record_id = table_row["Id"]
     summary["id"] = record_id
@@ -99,7 +109,7 @@ def main(argv=None) -> int:
     try:
         transport.tooling_sobject("PATCH", "DecisionTable", record_id, body=body)
     except DecisionTableClientError as exc:
-        return fail_json(args.json, str(exc), summary)
+        return fail_json(args.json, str(exc), summary, code=exit_code(exc, transport))
 
     if preview:
         eprint("\n[preview] No mutation performed. Re-run with --confirm to apply.")

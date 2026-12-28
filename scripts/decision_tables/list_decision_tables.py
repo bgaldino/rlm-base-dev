@@ -1,5 +1,11 @@
 #!/usr/bin/env python3
-"""List BRE Decision Tables through Tooling API (read-only)."""
+"""List BRE Decision Tables through Tooling API, grouped by usageType (read-only).
+
+Org access: reads.
+
+Exit codes: 0 listed, also when nothing matches; 1 a call failed; 2 wrong options, no ``sf`` CLI, or no connection or
+sign-in to the org.
+"""
 
 import argparse
 import json
@@ -12,7 +18,9 @@ from scripts.decision_tables._client import (  # noqa: E402
     DecisionTableClientError,
     Transport,
     eprint,
+    exit_code,
 )
+from scripts.decision_tables._options import OneOrg  # noqa: E402
 from scripts.decision_tables._resolve import list_decision_tables  # noqa: E402
 
 
@@ -40,11 +48,10 @@ def _print_grouped(rows):
 
 
 def main(argv=None) -> int:
-    parser = argparse.ArgumentParser(
-        description="List BRE Decision Tables grouped by usageType. Read-only.",
-    )
+    parser = argparse.ArgumentParser(description=__doc__,
+                                     formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument(
-        "--target-org", required=True,
+        "--target-org", action=OneOrg, required=True,
         help="SF CLI alias or username; not a CCI org alias.",
     )
     parser.add_argument("--status", help="Filter by Status (Active / Inactive / Draft).")
@@ -60,6 +67,7 @@ def main(argv=None) -> int:
     args = parser.parse_args(argv)
 
     transport = Transport(args.target_org, api_version=args.api_version)
+    eprint(f"Org: {args.target_org}")
     try:
         rows = list_decision_tables(
             transport,
@@ -70,7 +78,7 @@ def main(argv=None) -> int:
         )
     except DecisionTableClientError as exc:
         eprint(f"Error: {exc}")
-        return 1
+        return exit_code(exc)
 
     if args.json:
         print(json.dumps(rows, indent=2))

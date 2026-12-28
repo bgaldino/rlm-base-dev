@@ -1,5 +1,11 @@
 #!/usr/bin/env python3
-"""Structurally diff two BRE Decision Table definitions (read-only)."""
+"""Structurally diff two BRE Decision Table definitions, in one org or across two (read-only).
+
+Org access: reads.
+
+Exit codes: 0 compared, whether or not they differ; 1 a call failed, or an org has no such table; 2 wrong options, no
+``sf`` CLI, or no connection or sign-in to an org.
+"""
 
 import argparse
 import json
@@ -13,7 +19,9 @@ from scripts.decision_tables._client import (  # noqa: E402
     DecisionTableClientError,
     Transport,
     eprint,
+    exit_code,
 )
+from scripts.decision_tables._options import OneOrg  # noqa: E402
 from scripts.decision_tables._resolve import (  # noqa: E402
     ResolveError,
     load_definition,
@@ -218,16 +226,15 @@ def _print_delta(name_a, name_b, delta):
 
 
 def main(argv=None) -> int:
-    parser = argparse.ArgumentParser(
-        description="Structurally diff two Decision Tables (or one across two orgs). Read-only.",
-    )
+    parser = argparse.ArgumentParser(description=__doc__,
+                                     formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument(
-        "--target-org", required=True,
+        "--target-org", action=OneOrg, required=True,
         help="SF CLI alias for table A — NOT the CCI alias.",
     )
     parser.add_argument("--developer-name", required=True, help="DeveloperName of table A.")
     parser.add_argument("--other", required=True, help="DeveloperName of table B.")
-    parser.add_argument("--other-org",
+    parser.add_argument("--other-org", action=OneOrg,
                         help="SF CLI alias for table B (default: same as --target-org).")
     parser.add_argument("--api-version", default=DEFAULT_API_VERSION,
                         help=f"API version (default {DEFAULT_API_VERSION}).")
@@ -243,7 +250,7 @@ def main(argv=None) -> int:
         defn_b = load_definition(transport_b, args.other)
     except (DecisionTableClientError, ResolveError) as exc:
         eprint(f"Error: {exc}")
-        return 1
+        return exit_code(exc)
 
     delta = diff_definitions(defn_a, defn_b)
     name_a = f"{args.developer_name}@{org_a}"
