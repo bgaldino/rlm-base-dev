@@ -1472,6 +1472,7 @@ STDLIB_SUITES = [
     "tests/test_new_quote_flow.py",
     "tests/test_asset_lifecycle_flows.py",
     "tests/test_check_classification_attrs.py",
+    "tests/test_managed_assets_refusal.py",
     "tests/test_claude_hooks.py",
     "tests/test_cml_tool.py",
     "tests/test_commit_signatures.py",
