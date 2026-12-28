@@ -133,8 +133,8 @@ product's SKU.
 1. App Launcher → **Products**, search for *Additional API*, open it. Check the
    **Product Code** is `QB-API` (the SKU in the queries). (An assistant that calls QB-API
    "API Management" is wrong: that is `QB-API-MGMT`, a different product.)
-2. Open the **Price Books** related list (also under **Configure → Pricing** on the
-   product). You should see one row per selling model and currency.
+2. Open the **Price Books** related list (also on the product's **Configure** tab; choose
+   **View All** for every row). You should see one row per selling model and currency.
 3. For the precise answer, open the [SOQL editor](query-pack.md#run-a-query) and run:
 
    ```sql
@@ -286,10 +286,10 @@ extends the standard sales transaction context, and names the mapping used for q
 
 **Verify in the org:** record the active quote-context mapping separately from the
 procedure name in 1.2. Setup → Quick Find *Context Definitions* → open the definition the
-assistant named → **Mappings** tab.
+assistant named → **Map Data** tab. The mapping marked as default is the quote's.
 
 ![Custom context definitions](img/lab1-context-definitions-custom.png)
-*Setup → Context Definitions, Custom Definitions tab. Open the sales transaction definition and its Mappings tab.*
+*Setup → Context Definitions, Custom Definitions tab. Open the sales transaction definition and its Map Data tab.*
 
 **Success:** the definition you named is active and has a quote mapping.
 

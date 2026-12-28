@@ -144,7 +144,8 @@ pricing API execution log.
 
 **A new list price does not reach the quote.** The price book entry changed but the line kept the
 old price. The table that List Price reads is the first suspect: check its freshness, refresh it
-(`decision-tables`), then reprice. If the table was fresh, check whether the line was repriced at
+(`decision-tables`), then clear the line's **Sales Price** and save, or add a new line: *Reprice All* alone
+kept a saved line at its old sales price [Measured: 2026-12-27, 264, Enterprise scratch]. If the table was fresh, check whether the line was repriced at
 all: `Skip`, or a `System` reprice that treated it as unchanged.
 
 **A price revision is applied twice.** With a procedure plan active, the Revenue Settings
