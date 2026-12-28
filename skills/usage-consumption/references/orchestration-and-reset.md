@@ -60,8 +60,9 @@ time zone of its own. The stored `Z` does not mean UTC: a schedule-triggered flo
 [Help: [schedule-triggered flow considerations](https://help.salesforce.com/s/articleView?id=platform.flow_considerations_trigger_schedule.htm&type=5), live page read 2026-12-25, not in the snapshot].
 On three builds set to Los Angeles, the job's own time zone was `America/Los_Angeles` and its next run 08:00 UTC
 [Measured: 2026-12-25, 264, three scratch orgs, Enterprise and Developer shape]. It fired at 08:00 UTC on those three and on a
-fourth. On the two Developer shape orgs its jobs ran to the end; on the two Enterprise ones it paused at the same step as the runs started by hand
-[Measured: 2026-12-25, 264, four scratch orgs]. None of them shows whether it closes a period empty. To read it on an org:
+fourth. On the two Developer shape orgs its jobs ran to the end; on the two Enterprise ones it paused at the same step as the runs started by hand,
+and finished the next day ([When runs stay paused](#when-runs-stay-paused))
+[Measured: 2026-12-25 and 2026-12-26, 264, four scratch orgs]. None of them shows whether it closes a period empty. To read it on an org:
 `SELECT CronJobDetail.Name, TimeZoneSidKey, PreviousFireTime, NextFireTime FROM CronTrigger WHERE CronJobDetail.Name LIKE 'RLM_OrchestrateUsageManagement%'`. Not established: how raw usage is aggregated into the summary, and whether the
 period dates can be edited.
 
@@ -94,8 +95,8 @@ limit this wait), then exits `1` and
 names the jobs still running. With no job running, and none started across `--quiet-window`, it exits `2` and prints
 what the org shows: jobs that failed, and orchestration runs that are **paused** although no job is
 running, with the position of the subscriber that resumes them (`EventBusSubscriber`, topic
-`BatchJobStatusChangedEvent`). Such runs were seen on two Enterprise orgs; the cause is not known, and a
-closed period stays possible [Measured: 2026-12-25, 264, scratch, two orgs]. A paused run is
+`BatchJobStatusChangedEvent`). What to check and do then: [When runs stay paused](#when-runs-stay-paused). A
+closed period stays possible. A paused run is
 normal while its job runs, and the subscriber has no row when nothing is paused. Nothing in this
 repo describes the fields read on `FlowInterview` and `EventBusSubscriber`; live reads showed which
 ones to use [Measured: 2026-12-25, 264, three scratch orgs, Enterprise and Developer shape].
@@ -105,6 +106,32 @@ The `BatchJob` query keys on **status, not job name** — deliberately, and so d
 hand-written wait keyed to a name matches nothing and reads as "rating finished" the
 moment it starts. See `docs/guides/usage-consumption-runbook.md` → *Step 3* for the
 measured timings.
+
+## When runs stay paused
+
+On a new org, the orchestration runs can stop after their first job and stay paused for hours, with no error. Seen on two of
+five fresh scratch orgs, both Enterprise shape. The third Enterprise shape org and the two Developer shape ones ran to the end, so
+on a Developer shape org look for another reason first. **The cause is not known** [Measured: 2026-12-24 to 2026-12-26, 264, five
+scratch orgs: three Enterprise shape, two Developer shape].
+
+**What you see.** The job "Create Empty Summaries" is Completed, `Create_Usage_Summary_v4` never starts, and the journals stay
+`Pending`. `orchestrate` exits `2` and lists the paused runs. Runs started later, the daily one included, paused too.
+
+**What to check:**
+
+| Check | Query | In this state |
+|---|---|---|
+| The daily job's last run | the `CronTrigger` query under [When a period closes](#when-a-period-closes) | it fired on time |
+| Paused runs | `SELECT InterviewLabel, CurrentElement, CreatedDate FROM FlowInterview WHERE InterviewStatus = 'Paused' AND InterviewLabel LIKE 'RLM Orchestrate Usage%'` | one per run started, though no job is running |
+| The subscriber that resumes them | `SELECT Name, Status, Position, Tip FROM EventBusSubscriber WHERE Topic = 'BatchJobStatusChangedEvent'` | `Position` stays behind `Tip`. `Status` reads `Running` either way |
+| The journals | `SELECT Status, COUNT(Id) FROM TransactionJournal WHERE UsageType = 'UsageManagement' GROUP BY Status` | `Pending` |
+
+On a healthy run one interview is paused while each job works and `Position` equals `Tip`. With nothing paused, the subscriber has no row.
+
+**What to do: wait, and read the journals after the next daily run.** On both orgs the paused runs went away by themselves, about 4
+and 24 hours after the first one paused. No job followed at once, so the journals were still `Pending`; the next daily run then
+finished and processed them. So no paused run does not mean the usage is rated. What released them is not known, and starting a run by
+hand after the release was not tried. A closed period can still be the reason for `Pending` journals: see above.
 
 ## Why the reset converges
 
