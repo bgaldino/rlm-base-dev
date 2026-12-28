@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Unit tests for tasks.expression_set_schema.
+"""Unit tests for the expression-sets skill's validator (``expression_sets._schema``).
 
 Self-contained — no pytest required (matches this repo's lightweight test
 convention). Run from the repo root with base Python:
@@ -9,7 +9,7 @@ convention). Run from the repo root with base Python:
 Exits 0 when all checks pass, 1 otherwise. Covers the validator's enum,
 required-key, duplicate-parameter, sequenceNumber, placement, and
 pricing-procedure-shape rules for both definitions and overlays, plus the
-overlay↔definition cross-check, and compares the module with the toolkit's copy.
+overlay↔definition cross-check.
 """
 import ast
 import json
@@ -18,20 +18,20 @@ import sys
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, REPO_ROOT)
-TASK_COPY = os.path.join(REPO_ROOT, "tasks/expression_set_schema.py")
-# The toolkit's copy of it. The comparison reads both as files: if one moves, it needs only the new path here.
-TOOLKIT_COPY = os.path.join(REPO_ROOT, "skills/expression-sets/scripts/expression_sets/_schema.py")
+sys.path.insert(0, os.path.join(REPO_ROOT, "skills", "expression-sets", "scripts"))
 from _harness import Harness  # noqa: E402  (tests/ is on sys.path when run directly)
 
-from tasks.expression_set_schema import (  # noqa: E402
-    validate_definition,
-    validate_overlay,
-    validate_overlay_against_definition,
-)
 from tasks.rlm_expression_set_connect import (  # noqa: E402
     ExpressionSetConnectBase as Connect,
     ApplyExpressionSetOverlay,
     DeleteExpressionSet,
+)
+from expression_sets._schema import (  # noqa: E402
+    overlay_step_content_errors,
+    step_content_differences,
+    validate_definition,
+    validate_overlay,
+    validate_overlay_against_definition,
 )
 
 
@@ -1097,13 +1097,13 @@ def test_overlay_against_definition_dangling_target():
 
 def test_overlay_against_definition_chained_placement_ok():
     # A later addSteps entry may be placed afterStep/beforeStep a sibling added
-    # earlier in the SAME overlay (chained ListGroup blocks). The cross-check
+    # earlier in the SAME overlay (chained blocks). The cross-check
     # must not reject this — _add_steps processes addSteps in array order.
     overlay = {
         "addSteps": [
-            {"name": "First", "stepType": "ListGroup",
+            {"name": "First", "stepType": "BusinessKnowledgeModel",
              "placement": {"afterStep": "PricingSetting"}},
-            {"name": "Second", "stepType": "ListGroup",
+            {"name": "Second", "stepType": "BusinessKnowledgeModel",
              "placement": {"afterStep": "First"}},  # First is added above, not pre-existing
         ]
     }
@@ -1135,7 +1135,7 @@ def test_overlay_against_definition_forward_placement_errors():
 def test_overlay_against_definition_valid_target():
     overlay = {
         "addSteps": [
-            {"name": "NewStep", "stepType": "ListGroup", "placement": {"afterStep": "PricingSetting"}}
+            {"name": "NewStep", "stepType": "BusinessKnowledgeModel", "placement": {"afterStep": "PricingSetting"}}
         ]
     }
     r = validate_overlay_against_definition(overlay, MINIMAL_PRICING_DEF, "ZZ_Test_V1")
@@ -1918,8 +1918,6 @@ def test_overlay_removevariables_rejects_bad_shape():
 
 def test_overlay_content_conflict_and_readback():
     from copy import deepcopy
-    from tasks.expression_set_schema import overlay_step_content_errors
-    from expression_sets._schema import overlay_step_content_errors as vendored
     task = _OverlayApplier()
     step = {"name": "S", "sequenceNumber": 1, "customElement": {"parameters": [
         {"name": "formula", "type": "Formula", "value": "1"}]}}
@@ -1959,9 +1957,6 @@ def test_overlay_content_conflict_and_readback():
         except Exception as exc:
             raised = "formula" in str(exc)
         check("CCI " + op + " rejects stale read-back content", raised)
-        args = (overlay, expected["versions"][0], actual["versions"][0])
-        check("validator copies agree for " + op,
-              overlay_step_content_errors(*args) == vendored(*args))
     # Exact name-set checks must work in both directions, including an empty
     # expected graph and overlays whose edits only concern variables.
     extra_cases = [
@@ -1978,8 +1973,6 @@ def test_overlay_content_conflict_and_readback():
               any("unexpected step 'Unexpected'" in error for error in errors))
         check(f"matching graph passes case {index}",
               not overlay_step_content_errors(overlay, wanted, wanted))
-        check(f"extra-step copies agree case {index}",
-              errors == vendored(overlay, wanted, stored))
         task._get_expression_set_via_connect = lambda _, stored=stored: {"versions": [dict(stored, apiName="V1")]}
         try:
             task._verify_overlay("9QLx", overlay, {"versions": [dict(wanted, apiName="V1")]})
@@ -2718,38 +2711,21 @@ def test_failed_mutation_skips_label_restore():
           not any(e[0] == "tooling_patch" for e in task.events) and task.active is False)
 
 
-def test_overlay_labels_validation_parity():
-    from expression_sets._schema import validate_overlay as toolkit_validate
+def test_overlay_labels_validation():
     for labels, valid in (
         (None, True), ({}, True), ({"StepA": "Readable label"}, True),
         (["StepA"], False), ({"StepA": 123}, False),
     ):
-        for validate in (validate_overlay, toolkit_validate):
-            result = validate({"addSteps": [], "labels": labels})
-            check(f"{validate.__module__}: labels {labels!r} accepted={valid}",
-                  result.passed == valid)
+        result = validate_overlay({"addSteps": [], "labels": labels})
+        check(f"labels {labels!r} accepted={valid}", result.passed == valid)
 
 
-def test_overlay_step_label_validation_parity():
-    from expression_sets._schema import validate_overlay as toolkit_validate
+def test_overlay_step_label_validation():
     for operation in ("addSteps", "updateSteps"):
         for label, valid in (("Readable label", True), (123, False), (None, False)):
-            for validate in (validate_overlay, toolkit_validate):
-                result = validate({operation: [{"name": "StepA", "label": label}]})
-                flagged = any(
-                    i.location == f"{operation}[0].label" for i in result.errors
-                )
-                check(f"{validate.__module__}: {operation} label {label!r} accepted={valid}",
-                      flagged != valid)
-        for scalar in (5, "StepA"):
-            for validate in (validate_overlay, toolkit_validate):
-                try:
-                    result = validate({operation: scalar})
-                    ok = not result.passed
-                except Exception as exc:  # noqa: BLE001 — the regression is a crash
-                    ok = False
-                    print(f"    raised {exc!r}")
-                check(f"{validate.__module__}: non-list {operation}={scalar!r} is reported, not a crash", ok)
+            result = validate_overlay({operation: [{"name": "StepA", "label": label}]})
+            flagged = any(i.location == f"{operation}[0].label" for i in result.errors)
+            check(f"{operation} label {label!r} accepted={valid}", flagged != valid)
 
 
 def test_overlay_labels_merge_top_level_and_per_step():
@@ -2764,7 +2740,6 @@ def test_overlay_labels_merge_top_level_and_per_step():
 
 def test_update_step_overlay_metadata_and_change_counts():
     from expression_sets._overlay import overlay_labels, update_steps
-    from expression_sets._schema import validate_overlay as toolkit_validate
     task = _OverlayApplier()
     update = {"name": "A", "label": "Readable A", "formula": "2"}
     for apply in (task._update_steps, lambda steps, changes: update_steps(steps, changes)):
@@ -2774,10 +2749,9 @@ def test_update_step_overlay_metadata_and_change_counts():
     check("both overlay paths collect updated step labels",
           task._overlay_labels({"updateSteps": [update]}) == {"A": "Readable A"}
           and overlay_labels({"updateSteps": [update]}) == {"A": "Readable A"})
-    for validate in (validate_overlay, toolkit_validate):
-        result = validate({"updateSteps": [{"name": "A", "placement": {"afterStep": "B"}}]})
-        check("updateSteps placement is rejected before deactivation",
-              not result.passed and any("reorderSteps" in issue.message for issue in result.errors))
+    result = validate_overlay({"updateSteps": [{"name": "A", "placement": {"afterStep": "B"}}]})
+    check("updateSteps placement is rejected before deactivation",
+          not result.passed and any("reorderSteps" in issue.message for issue in result.errors))
     before = {"steps": [{"name": "A", "formula": "1"}], "variables": []}
     after = {"steps": [{"name": "A", "formula": "2"}, {"name": "B"}],
              "variables": [{"name": "V"}]}
@@ -2787,15 +2761,12 @@ def test_update_step_overlay_metadata_and_change_counts():
 
 
 def test_empty_value_comparison_is_description_only():
-    from tasks.expression_set_schema import step_content_differences as task_differences
-    from expression_sets._schema import step_content_differences as toolkit_differences
-    for compare in (task_differences, toolkit_differences):
-        check("empty description may read back as null",
-              not compare({"description": ""}, {"description": None}))
-        check("empty formula cannot verify against absent field",
-              compare({"formula": ""}, {}) == ["step.formula"])
-        check("empty parameter value cannot verify against null",
-              compare({"value": ""}, {"value": None}) == ["step.value"])
+    check("empty description may read back as null",
+          not step_content_differences({"description": ""}, {"description": None}))
+    check("empty formula cannot verify against absent field",
+          step_content_differences({"formula": ""}, {}) == ["step.formula"])
+    check("empty parameter value cannot verify against null",
+          step_content_differences({"value": ""}, {"value": None}) == ["step.value"])
 
 
 def test_connect_patch_keeps_version_inactive_until_labels_restored():
@@ -2820,7 +2791,6 @@ def test_overlay_step_label_not_sent_to_connect():
 def test_every_connect_patch_goes_through_label_preservation():
     """Guard: a Connect full-graph PATCH resets every step label, so each one
     must run inside a mutate body handed to _run_connect_mutation(es_id=...)."""
-    import ast
 
     path = os.path.join(REPO_ROOT, "tasks", "rlm_expression_set_connect.py")
     tree = ast.parse(open(path, encoding="utf-8").read())
@@ -2852,7 +2822,6 @@ def test_every_connect_patch_goes_through_label_preservation():
 
 def test_build_schema_logging_keeps_actionable_warnings():
     from unittest.mock import Mock
-    from expression_sets._schema import validate_definition as standalone
 
     definition = json.loads(json.dumps(MINIMAL_PRICING_DEF))
     definition["id"] = "server-id"
@@ -2860,9 +2829,8 @@ def test_build_schema_logging_keeps_actionable_warnings():
     version["id"] = "version-id"
     version["steps"][1]["formula"] = "&quot;example&quot;"
     result = validate_definition(definition)
-    check("transport warning codes agree in both validators",
-          [i.code for i in result.warnings] == [i.code for i in standalone(definition).warnings]
-          and {i.code for i in result.warnings} ==
+    check("the transport warnings carry their codes",
+          {i.code for i in result.warnings} ==
           {"html_entities", "output_only_fields", "version_id"})
 
     task = _OverlayApplier()
@@ -3067,32 +3035,9 @@ def test_bool_options_read_through_option_flag_todo_488():
           seen == {"max_wait": 10, "poll": 2})
 
 
-def _code_by_name(path):
-    """[(name, code)] of each top-level part of a module, in order: imports, constants, classes and
-    functions with their docstrings. The module docstring, comments and layout are left out."""
-    with open(path, encoding="utf-8") as f:
-        body = ast.parse(f.read()).body
-    if isinstance(body[0], ast.Expr) and isinstance(body[0].value, ast.Constant):
-        body = body[1:]
-    return [(getattr(node, "name", None) or ast.unparse(node).split("=")[0].split(":")[0].strip(),
-             ast.dump(node)) for node in body]
-
-
-def test_both_copies_hold_the_same_code():
-    """tasks/expression_set_schema.py and the toolkit's copy: only the module docstring, comments and
-    layout may differ."""
-    task, toolkit = _code_by_name(TASK_COPY), _code_by_name(TOOLKIT_COPY)
-    check("both copies were read", len(task) > 40 and len(toolkit) > 40)
-    differ = sorted({name for name, _ in set(task) ^ set(toolkit)}) or ["only the order"]
-    check("both copies hold the same code, in the same order", task == toolkit, "different: " + ", ".join(differ))
-
-
 def test_group_rules_match_the_org():
-    """Nine overlays that were applied to an org (264, API 68.0) with the validation off, by the letters of
+    """Overlays that were applied to an org (264, API 68.0) with the validation off, by the letters of
     the measurement. The expected result is the org's; after every refusal the version was left inactive."""
-    import expression_sets._schema as toolkit_copy
-    import tasks.expression_set_schema as task_copy
-
     def step(name, kind="BusinessKnowledgeModel", parent=None, number=1):
         return {"name": name, "stepType": kind, "sequenceNumber": number, **({"parentStep": parent} if parent else {})}
 
@@ -3112,9 +3057,7 @@ def test_group_rules_match_the_org():
 
     def errors(overlay, graph=steps):
         definition = {"versions": [{"apiName": "V1", "steps": graph}]}
-        both = [[str(e.message) for e in copy.validate_overlay_against_definition(overlay, definition, "V1").errors]
-                for copy in (task_copy, toolkit_copy)]
-        return both[0] if both[0] == both[1] else ["the copies differ", *both]
+        return [str(e.message) for e in validate_overlay_against_definition(overlay, definition, "V1").errors]
 
     for letter, label, overlay, expected in (
             ("a", "removes both steps", {"removeSteps": clear}, empty),
@@ -3137,15 +3080,87 @@ def test_group_rules_match_the_org():
              {"removeSteps": clear, "addSteps": [step("NewAssign", parent="Amount")]}, no_filter),
             ("e", "removes the plain step", {"removeSteps": clear[1:]}, only_filter)):
         found = errors(overlay)
+        # The org names one problem; in case c2 the check also names the second filter in 'Percent'.
         check(f"group rules, case {letter} ({label}): {'refused' if expected else 'accepted'}, as by the org",
-              (len(found) == 1 and expected in found[0] and "'Amount'" in found[0]) if expected else found == [], found)
+              (len(found) == (2 if letter == "c2" else 1) and expected in found[0] and "'Amount'" in found[0])
+              if expected else found == [], found)
 
+    def added(*children):
+        return {"addSteps": [{**step("Mine", "ListGroup"), "placement": {"afterStep": "Spare"}}, *children]}
+
+    mine, mine2 = (step(name, "AdvancedListFilter", "Mine", number) for name, number in (("F", 1), ("F2", 2)))
+    assign = step("A", parent="Mine", number=2)
+    for label, overlay, expected in (
+            ("a filter alone", added(mine), only_filter),
+            ("a filter and a step after it", added(mine, assign), None),
+            ("a step before the filter", added({**mine, "sequenceNumber": 2}, {**assign, "sequenceNumber": 1}), no_filter),
+            ("two filters and a step", added(mine, mine2, {**assign, "sequenceNumber": 3}), "more than 1 List Filter"),
+            ("a gap in the numbers", added(mine, {**assign, "sequenceNumber": 3}), "The number 2 is missing")):
+        found = errors(overlay)
+        check(f"group rules, an added group with {label}: {'refused' if expected else 'accepted'}, as by the org",
+              (len(found) == 1 and expected in found[0] and "'Mine'" in found[0]) if expected else found == [], found)
+        warned = [i.message for i in validate_overlay(overlay).warnings if "adds group 'Mine'" in i.message]
+        check(f"group rules, an added group with {label}: the overlay alone "
+              + ("is warned about, not refused" if expected else "gives no warning"),
+              validate_overlay(overlay).passed and (len(warned) == 1 and expected in warned[0] if expected else not warned),
+              warned)
+    replay = {"addSteps": [{**steps[1], "placement": {"afterStep": "PricingSetting"}}]}
+    check("group rules: a group added again, its steps already in the target, is accepted", errors(replay) == [],
+          errors(replay))
+    for operation in ("updateSteps", "reorderSteps"):
+        found = errors({operation: [{"name": "AmountFilter", "sequenceNumber": 2},
+                                    {"name": "AmountAssign", "sequenceNumber": 1}]})
+        check(f"group rules: {operation} that puts a step before the filter is refused",
+              len(found) == 1 and "'Amount' with a step before its list filter" in found[0], found)
+
+    # The numbers are those of the merged graph: removing and placing steps renumbers the top level,
+    # and an added step without a number is sent as 1.
+    unnumbered = {k: v for k, v in assign.items() if k != "sequenceNumber"}
+    into_amount = [{"name": "Spare", "parentStep": "Amount"}]
+    short = [step("P"), *group("Amount", 2), step("Z", number=3), step("Spare", number=4)]
+    for label, overlay, graph, expected in (
+            ("a step whose number a removal lowers to the next free one, moved in",
+             {"removeSteps": [{"name": "Z"}], "updateSteps": into_amount}, short, None),
+            ("a step whose number an added step raises past the next free one, moved in",
+             {"addSteps": [{**step("N"), "placement": {"afterStep": "Amount"}}], "updateSteps": into_amount},
+             [s for s in short if s["name"] != "Z"][:-1] + [step("Spare", number=3)], "The number 3 is missing"),
+            ("an added step without a number before the filter", added({**mine, "sequenceNumber": 2}, unnumbered),
+             steps, no_filter)):
+        found = errors(overlay, graph)
+        check(f"group rules, {label}: {'refused' if expected else 'accepted'}",
+              (len(found) == 1 and expected in found[0]) if expected else found == [], found)
+    found = validate_overlay(added({**mine, "sequenceNumber": 2}, unnumbered)).warnings
+    check("group rules: the overlay alone counts a step without a number as 1 too",
+          len(found) == 1 and no_filter in found[0].message, [i.message for i in found])
+    filled = {**added(mine), "updateSteps": [move("Spare", "Mine", 2)]}
+    found = validate_overlay(filled).issues + validate_overlay_against_definition(
+        filled, {"versions": [{"apiName": "V1", "steps": steps}]}, "V1").issues
+    check("group rules: an added group that gets its second step from updateSteps gives no finding", not found,
+          [i.message for i in found])
+    rest = {"addSteps": [steps[1], steps[2]]}
+    found = validate_overlay_against_definition(rest, {"versions": [{"apiName": "V1", "steps": steps}]}, "V1").issues
+    check("group rules: no warning about an added group when the target is known to have the rest",
+          len(validate_overlay(rest).warnings) == 1 and not found, [i.message for i in found])
+
+    # Cases that go by one word of the check each.
+    for label, overlay, graph, expected in (
+            ("a group taken out and added again without its steps",
+             {"removeSteps": [{"name": "Amount"}, *clear], "addSteps": [step("Amount", "ListGroup")]}, steps, empty),
+            ("a step that the overlay makes a group", {"updateSteps": [{"name": "Spare", "stepType": "ListGroup"}]}, steps, empty),
+            ("two steps with one number, which was not measured",
+             {"updateSteps": [{"name": "AmountAssign", "sequenceNumber": 1}]}, steps, None)):
+        found = errors(overlay, graph)
+        check(f"group rules, {label}: {'refused' if expected else 'accepted'}",
+              (len(found) == 1 and expected in found[0]) if expected else found == [], found)
     bare = [step("Bare", "ListGroup", number=7), step("Plain", parent="Bare")]
     untyped = [{k: v for k, v in s.items() if k != "stepType" or s["name"] != "AmountAssign"} for s in steps]
     found = errors({"removeSteps": [{"name": "Spare"}],
                     "updateSteps": [{"name": "AmountFilter", "stepType": "BusinessKnowledgeModel"}]})
     check("group rules: a filter whose type the overlay changes no longer counts as one",
           len(found) == 1 and no_filter in found[0], found)
+    found = errors({"removeSteps": [{"name": "Bare"}], "addSteps": [bare[0]]}, steps + bare)
+    check("group rules: a group without a filter that is taken out and added again is the overlay's own, and refused",
+          len(found) == 1 and "'Bare'" in found[0] and no_filter in found[0], found)
     found = errors({"addSteps": 5})
     check("group rules: addSteps that is no list is reported, not raised", found == ["must be a list."], found)
     # Measured for a ListGroup only; for any other parent just the empty case is refused, as a precaution.
@@ -3158,8 +3173,6 @@ def test_group_rules_match_the_org():
             ("a group the overlay does not touch is not judged", {"removeSteps": [{"name": "Spare"}]}, steps + bare),
             ("changing a step without moving it does not touch its group",
              {"updateSteps": [{"name": "Plain", "sequenceNumber": 1}]}, steps + bare),
-            ("a group that the overlay adds is not judged",
-             {"addSteps": [{**bare[0], "placement": {"afterStep": "Distribution"}}, bare[1]]}, steps),
             ("the filter rules do not apply to a parent that is no ListGroup",
              {"removeSteps": [{"name": "Lane2"}]}, steps + branch),
             ("a ListFilter counts as a filter",
@@ -3168,6 +3181,210 @@ def test_group_rules_match_the_org():
             ("a step without a readable type switches the two filter rules off", {"removeSteps": clear[:1]}, untyped)):
         found = errors(overlay, graph)
         check(f"group rules: {label}", found == [], found)
+
+
+def _readme_example():
+    path = os.path.join(REPO_ROOT, "datasets/expression_set_overlays/README.md")
+    with open(path, encoding="utf-8") as f:
+        section = f.read().split("\n## Structure\n", 1)[1]
+    return json.loads(section.split("```json\n", 1)[1].split("\n```", 1)[0])
+
+
+def test_readme_example_is_an_overlay_the_org_accepts():
+    """Applied to an org (264) with only the names of the set, the version and the anchor changed: accepted,
+    and the stored steps matched. The example before it, a group with only a filter, was refused."""
+    example = _readme_example()
+    definition = json.loads(json.dumps(MINIMAL_PRICING_DEF))
+    definition["versions"][0]["steps"].append(
+        {"name": "ExistingStepName", "sequenceNumber": 9, "stepType": "BusinessKnowledgeModel"})
+    alone = validate_overlay(example)
+    check("the README example passes alone, with no warning", not alone.issues, alone.format_report())
+    result = validate_overlay_against_definition(example, definition, "ZZ_Test_V1")
+    check("the README example passes against a definition", result.passed, result.format_report())
+    del example["addSteps"][2]
+    result = validate_overlay_against_definition(example, definition, "ZZ_Test_V1")
+    check("the README example without the step after its filter is refused",
+          _has_error_containing(result, "leaves group 'MyGroup' with only a list filter"), result.format_report())
+
+
+def test_declared_variable_that_a_step_writes():
+    """Measured on 264: refused with "A context variable with the name <name> already exists"."""
+    def writer(name, output):
+        return {"name": name, "stepType": "BusinessKnowledgeModel", "sequenceNumber": 5, "customElement": {
+            "parameters": [{"name": "section-0-output", "type": "Parameter", "value": output, "output": True}]}}
+
+    def errors(overlay, variables=()):
+        definition = {"versions": [{"apiName": "V1", "steps": [writer("Old", "Total")], "variables": list(variables)}]}
+        return [i.message for i in validate_overlay_against_definition(overlay, definition, "V1").errors]
+
+    total = {"name": "Total", "type": "Variable", "dataType": "Numeric"}
+    found = errors({"addVariables": [total]})
+    check("a declared variable that an existing step writes is refused, naming both",
+          len(found) == 1 and "variable 'Total' is written by step 'Old'" in found[0], found)
+    for label, overlay, variables in (
+            ("one the version declares itself, which the apply skips", {"addVariables": [total]}, [total]),
+            ("one the version declares, taken out and declared again",
+             {"addVariables": [total], "removeVariables": ["Total"]}, [total]),
+            ("a local variable, which was not measured", {"addVariables": [{**total, "type": "LocalListVariable"}]}, []),
+            ("the output of a step the overlay removes",
+             {"addVariables": [total], "removeSteps": [{"name": "Old"}]}, []),
+            ("the former output of a step that the overlay makes write another name",
+             {"addVariables": [total], "updateSteps": [writer("Old", "Rate")]}, []),
+            ("another name", {"addVariables": [{**total, "name": "Rate"}]}, [])):
+        check(f"a declared variable is accepted: {label}", errors(overlay, variables) == [], errors(overlay, variables))
+    found = errors({"addVariables": [{**total, "name": "Rate"}], "updateSteps": [writer("Old", "Rate")]})
+    check("a declared variable that an existing step writes only after the overlay is refused",
+          len(found) == 1 and "variable 'Rate' is written by step 'Old'" in found[0], found)
+
+
+def test_wrong_shapes_are_reported_not_raised():
+    """A value of the wrong kind at any place of an overlay or a definition is a finding, never a crash."""
+    from copy import deepcopy
+
+    junk = [5, True, None, "text", [], {}, [5], ["x"], [[]], {"a": 1}, 1.5, [{"name": ["x"]}], [{"name": 5}]]
+    overlay = _readme_example()
+    overlay.update(usageType="DefaultPricing", removeSteps=[{"name": "A"}], removeVariables=["V", {"name": "V"}],
+                   updateSteps=[{"name": "F", "sequenceNumber": 2, "parentStep": "G"}],
+                   reorderSteps=[{"name": "G", "sequenceNumber": 3}], labels={"A": "a"})
+    overlay["externalDependencies"].update(contextNodes=["n"], contextFields=["f"])
+    definition = {"apiName": "E", "name": "E", "usageType": "DefaultPricing", "versions": [
+        {"apiName": "V1", "versionNumber": 1, "rank": 1, "variables": deepcopy(overlay["addVariables"]),
+         "steps": [{"name": name, "stepType": kind, "sequenceNumber": number, "parentStep": parent}
+                   for name, kind, number, parent in (
+                       ("ExistingStepName", "BusinessKnowledgeModel", 1, None), ("A", "BusinessKnowledgeModel", 2, None),
+                       ("G", "ListGroup", 3, None), ("G1", "AdvancedListFilter", 1, "G"),
+                       ("F", "BusinessKnowledgeModel", 4, None))]}]}
+    result = validate_overlay_against_definition(overlay, definition, "V1")
+    check("wrong shapes: the overlay they are put in is right, so that the merge is reached", result.passed,
+          result.format_report())
+
+    def places(value, path=()):
+        yield path
+        for key, item in value.items() if isinstance(value, dict) else enumerate(value) if isinstance(value, list) else ():
+            yield from places(item, path + (key,))
+
+    def put(value, path, new):
+        if not path:
+            return new
+        value = deepcopy(value)
+        at = value
+        for key in path[:-1]:
+            at = at[key]
+        at[path[-1]] = new
+        return value
+
+    for label, base, run in (
+            ("an overlay", overlay, validate_overlay),
+            ("an overlay against a definition", overlay,
+             lambda x: validate_overlay_against_definition(x, definition, "V1")),
+            ("a definition", definition, validate_definition),
+            ("a definition an overlay is checked against", definition,
+             lambda x: validate_overlay_against_definition(overlay, x, "V1"))):
+        raised, cases = [], 0
+        for path in places(base):
+            for new in junk:
+                cases += 1
+                try:
+                    run(put(base, path, new)).format_report()
+                except Exception as exc:  # noqa: BLE001 — the regression is a crash
+                    raised.append(f"{'.'.join(map(str, path))} = {new!r}: {exc!r}")
+        check(f"wrong shapes in {label}: none of {cases} raises", cases > 500 and not raised, raised[:3])
+
+    def report(check_it, payload):
+        return [f"{i.location}: {i.message}" for i in check_it(payload).errors]
+
+    for operation in ("addSteps", "removeSteps", "updateSteps", "reorderSteps", "addVariables", "removeVariables"):
+        for value in (5, "StepA", None, {"name": "StepA"}):
+            check(f"{operation} = {value!r}: one error that names it",
+                  report(validate_overlay, {operation: value}) == [f"{operation}: must be a list."],
+                  report(validate_overlay, {operation: value}))
+    step = {"name": "S", "stepType": "BusinessKnowledgeModel"}
+    for key, value, says in (("customElement", 5, "customElement: must be an object."),
+                             ("customElement", {"parameters": 5}, "customElement.parameters: must be a list."),
+                             ("stepType", ["ListGroup"], "stepType: must be a string."),
+                             ("sequenceNumber", "1", "sequenceNumber: must be an integer."),
+                             ("sequenceNumber", True, "sequenceNumber: must be an integer."),
+                             ("placement", "S", "placement: must be an object.")):
+        found = report(validate_overlay, {"addSteps": [{**step, key: value}]})
+        check(f"addSteps[0].{key} = {value!r}: one error that names the place", found == [f"addSteps[0].{says}"], found)
+    steps = [{**step, "sequenceNumber": 1}, {**step, "name": "T", "sequenceNumber": None}]
+    found = report(validate_definition, {"apiName": "E", "name": "E", "usageType": "DefaultPricing",
+                                         "versions": [{"apiName": "V1", "steps": steps}]})
+    check("a definition with a step whose number is null is judged, not raised", isinstance(found, list), found)
+    found = report(validate_overlay, {"reorderSteps": [{"name": "S", "sequenceNumber": True}]})
+    check("reorderSteps with true as the number: one error that names the place",
+          found == ["reorderSteps[0]: reorderSteps entry requires an integer sequenceNumber."], found)
+    check("a condition without criteria (null) is no finding",
+          report(validate_overlay, {"addSteps": [{**step, "advancedCondition": {"criteria": None}}]}) == [])
+
+
+def test_the_check_and_the_task_merge_alike():
+    """The check judges the toolkit's merge; the Connect task applies its own. They have to give one result."""
+    import logging
+    from copy import deepcopy
+    from expression_sets._overlay import apply_overlay
+
+    def step(name, number, parent=None, kind="BusinessKnowledgeModel"):
+        return {"name": name, "stepType": kind, "sequenceNumber": number, "parentStep": parent}
+
+    definition = {"versions": [{"apiName": "V1", "variables": [{"name": "V"}], "steps": [
+        step("P", 1), step("G", 2, kind="ListGroup"), step("F", 1, "G", "AdvancedListFilter"), step("A", 2, "G"),
+        step("Z", 3), step("X", 4)]}]}
+    new = {"name": "N", "stepType": "BusinessKnowledgeModel"}
+    task = object.__new__(ApplyExpressionSetOverlay)
+    task.logger = logging.getLogger("test_the_check_and_the_task_merge_alike")
+    task.logger.setLevel(logging.CRITICAL)
+    task.options = {}
+    for label, overlay in {
+            "remove and move in": {"removeSteps": [{"name": "Z"}], "updateSteps": [{"name": "X", "parentStep": "G"}]},
+            "add after": {"addSteps": [{**new, "placement": {"afterStep": "G"}}]},
+            "add before": {"addSteps": [{**new, "placement": {"beforeStep": "G"}}]},
+            "add at a number": {"addSteps": [{**new, "placement": {"sequenceNumber": 2}}]},
+            "add at the end": {"addSteps": [new]},
+            "add a child without a number": {"addSteps": [{**new, "parentStep": "G"}]},
+            "add again, reorder": {"addSteps": [step("Z", 3)], "reorderSteps": [{"name": "Z", "sequenceNumber": 9}]},
+            "variables": {"removeVariables": ["V"], "addVariables": [{"name": "V", "type": "Constant"}, {"name": "W"}]}}.items():
+        mine = apply_overlay(deepcopy(definition), overlay, version_api_name="V1")
+        theirs = task._apply_overlay(deepcopy(definition), {**overlay, "versionApiName": "V1"})
+        check(f"one merge result, {label}", mine == theirs and mine != definition, (mine, theirs))
+
+
+def test_the_check_is_silent_and_leaves_its_folder_alone():
+    """The merge that the check makes logs nothing, and a command that switches the bytecode off only while it
+    imports leaves no __pycache__ in the skill: no module of the package is imported later."""
+    import logging
+    import shutil
+    import subprocess
+    import tempfile
+    records = []
+    handler = logging.Handler()
+    handler.emit = records.append
+    logger = logging.getLogger("expression_sets")
+    level = logger.level
+    logger.addHandler(handler)
+    logger.setLevel(logging.DEBUG)
+    try:
+        definition = {"versions": [{"apiName": "V1", "steps": [{"name": "A", "sequenceNumber": 1}]}]}
+        result = validate_overlay_against_definition(
+            {"removeSteps": [{"name": "A"}], "addSteps": [{"name": "B", "stepType": "Condition"}]}, definition, "V1")
+    finally:
+        logger.removeHandler(handler)
+        logger.setLevel(level)
+    check("the check logs nothing", result.passed and not records, [r.getMessage() for r in records])
+    for first in ("_schema", "_overlay"):
+        with tempfile.TemporaryDirectory() as tmp:
+            shutil.copytree(os.path.join(REPO_ROOT, "skills/expression-sets/scripts"), os.path.join(tmp, "scripts"),
+                            ignore=shutil.ignore_patterns("__pycache__"))
+            code = ("import sys; sys.dont_write_bytecode = True\n"
+                    f"import expression_sets.{first}\nfrom expression_sets._schema import *\n"
+                    "sys.dont_write_bytecode = False\n"
+                    "o = {'addSteps': [{'name': 'G', 'stepType': 'ListGroup'}]}\n"
+                    "print(validate_overlay(o).passed, validate_overlay_against_definition(o, {'versions': [{'steps': []}]}).passed)")
+            env = {k: v for k, v in os.environ.items() if k != "PYTHONDONTWRITEBYTECODE"}
+            done = subprocess.run([sys.executable, "-c", code], cwd=os.path.join(tmp, "scripts"), env=env, capture_output=True, text=True)
+            left = [d for d, _, _ in os.walk(tmp) if d.endswith("__pycache__")]
+            check(f"{first} imported first: both checks run, and no module is imported late",
+                  done.stdout == "True False\n" and not left, (done.stdout, done.stderr[-300:], left))
 
 
 def test_apply_refuses_overlays_the_org_would_reject():
@@ -3238,7 +3455,10 @@ def test_apply_refuses_overlays_the_org_would_reject():
             ("leaves a group without its list filter", "leaves group 'Group' without a list filter",
              {**both, "addSteps": [{**child, "sequenceNumber": 1}]}),
             ("leaves a group with only its list filter", "leaves group 'Group' with only a list filter",
-             {"removeSteps": [{"name": "B"}]})):
+             {"removeSteps": [{"name": "B"}]}),
+            ("adds a group with only a list filter", "leaves group 'Mine' with only a list filter",
+             {"addSteps": [{"name": "Mine", "stepType": "ListGroup", "placement": {"afterStep": "Other"}},
+                           {**new_filter, "parentStep": "Mine"}]})):
         error, _, writes = run(overlay)
         check(f"apply: an overlay that {label} is refused before any write",
               says in error and writes == [], error or writes)
@@ -3262,7 +3482,8 @@ def test_apply_refuses_overlays_the_org_would_reject():
              {"removeSteps": [*both["removeSteps"], {"name": "Other"}, {"name": "E"}],
               "updateSteps": [{"name": "C", "parentStep": "Group"}, {"name": "D", "parentStep": "Group"}]}),
             ("removing one plain step and adding the other again, already there and without its parent",
-             {"removeSteps": [{"name": "D"}], "addSteps": [{"name": "E", "stepType": "BusinessKnowledgeModel"}]}),
+             {"removeSteps": [{"name": "D"}], "addSteps": [{"name": "E", "stepType": "BusinessKnowledgeModel"}],
+              "updateSteps": [{"name": "E", "sequenceNumber": 2}]}),
             ("removing the group with its steps and adding a plain step under the group's name",
              {"removeSteps": [{"name": "Group"}, *both["removeSteps"]],
               "addSteps": [{"name": "Group", "stepType": "BusinessKnowledgeModel",

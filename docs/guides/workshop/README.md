@@ -272,7 +272,7 @@ recipe; rows naming a workshop task are made by the opt-in setup in
 | 5 demo | The connected-agent demo | No script yet |
 | 6 | `QB-API-PROD` and `QB-API` assets with order and order item IDs | `seed_workshop_lab_fixtures`, fixtures `lab6-renewal` and `lab6-cancel` (or harness, `order_activated`, or the attendee's manual path) |
 | 6.4 fallback | Activated +1 amendment order and its draft | UI only, in class |
-| 6.3 | A renewal line with an uplift policy | The seed loads *QB Flat Uplift* but attaches it to nothing; 6.3 step 4 sets it on the renewal line |
+| 6.3 | A renewal line with an uplift policy | The seed loads *QB Flat Uplift* but attaches it to nothing; 6.3 step 4 sets it on the renewal line with the Salesforce CLI (the UI refuses the save), so attendees without the CLI need you to run or show it |
 | 6 stretches | A `TEST-SUB` ramp asset | `seed_workshop_lab_fixtures`, fixture `lab6-ramp` |
 | 6 stretches | An Evergreen asset with a draft invoice in its current period | `seed_workshop_lab_fixtures`, fixture `lab6-evergreen` |
 

@@ -1154,14 +1154,15 @@ def _await_async_tracker(
 
     Shared by :func:`post_invoice` and :func:`ingest_invoice`; both endpoints
     return a ``statusURL`` pointing at the same tracker shape per CONTRACTS.md.
-    Raises ``LifecycleError`` on a ``Failed``/``Error`` status or on timeout.
+    Raises ``LifecycleError`` on a failed end status (the tracker's ``Failure`` and
+    ``CompletedWithFailures``, or ``Failed``/``Error``) or on timeout.
     """
     while time.monotonic() < deadline:
         tracker = client.get(status_url)
         tstatus = tracker.get("Status") if isinstance(tracker, dict) else None
         if tstatus == "Completed":
             return
-        if tstatus in ("Failed", "Error"):
+        if tstatus in ("CompletedWithFailures", "Failure", "Failed", "Error"):
             raise LifecycleError(
                 step, f"{step} tracker {tstatus}", record_id=record_id
             )

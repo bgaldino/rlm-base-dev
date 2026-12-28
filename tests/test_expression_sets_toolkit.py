@@ -8,10 +8,11 @@ modules — ``_graph`` (producer/consumer index + scope + orphans), ``_payload``
 variable merge), ``_tooling`` (step-label read/derive/apply + Metadata read-only
 strip), and ``export_expression_set_overlay.build_overlay`` (the slice-to-overlay
 logic) — plus a parity check that the two shipped overlay fixtures still pass the
-vendored validator.
+validator.
 
 These are independent of the CCI task's suite (``tests/test_expression_set_schema.py``),
-which tests ``tasks/`` — this file tests the skill's scripts only.
+which tests ``tasks/`` and
+the validator's rules (``_schema``) — this file tests the skill's scripts only.
 
 Run:  python tests/test_expression_sets_toolkit.py
 Exit: 0 = all pass, 1 = one or more failures.
@@ -1432,7 +1433,7 @@ def test_read_tools_default_to_the_executing_version():
 
 
 # --------------------------------------------------------------------------- #
-# Shipped fixtures still validate (parity with the vendored validator)
+# Shipped fixtures still validate (the skill's validator)
 # --------------------------------------------------------------------------- #
 
 def test_overlay_content_verification():
@@ -1578,21 +1579,19 @@ def test_overlay_content_verification():
 
 def test_empty_description_reads_back_null():
     # build_step fills description "" on an added step; the Connect GET returns
-    # null for it. Both verifier copies must treat that as a match, while a
-    # real description that reads back null still fails.
+    # null for it. The verifier must treat that as a match, while a real
+    # description that reads back null still fails.
     from expression_sets._overlay import build_step
-    from expression_sets._schema import overlay_step_content_errors as toolkit
-    from tasks.expression_set_schema import overlay_step_content_errors as frozen
+    from expression_sets._schema import overlay_step_content_errors as verify
     sent = build_step({"name": "Added", "stepType": "ListGroup"})
     stored = dict(sent, description=None)
     described = dict(sent, description="Real description")
-    for label, verify in (("toolkit", toolkit), ("tasks", frozen)):
-        check(f"{label}: empty description read back as null verifies",
-              not verify({}, {"steps": [sent]}, {"steps": [stored]}))
-        check(f"{label}: explicit empty description read back as null verifies",
-              not verify({}, {"steps": [dict(sent, description="")]}, {"steps": [stored]}))
-        check(f"{label}: real description read back as null still fails",
-              bool(verify({}, {"steps": [described]}, {"steps": [stored]})))
+    check("empty description read back as null verifies",
+          not verify({}, {"steps": [sent]}, {"steps": [stored]}))
+    check("explicit empty description read back as null verifies",
+          not verify({}, {"steps": [dict(sent, description="")]}, {"steps": [stored]}))
+    check("real description read back as null still fails",
+          bool(verify({}, {"steps": [described]}, {"steps": [stored]})))
 
 
 def test_shipped_fixtures():

@@ -121,6 +121,19 @@ come from these [Measured: 2026-12-26, 264, scratch]:
   line and a change of voltage on the owned line solve.
 - Each failed `constraint` shows its own message: nine rules with one text showed it nine times. Join them.
 
+## Saved answers and node status
+
+[Measured: 2026-12-27, 264, scratch, one org], `QuantumBitBundle`, on amendment lines through Place with rules on:
+
+- **When a line's quantity or an answer changes, its other saved answers hold only if its node status
+  (`RLM_ConstraintEngineNodeStatus__c`) lists its attributes.** With a blank status, a changed quantity or answer set every answer the request didn't send to its
+  default, with a success response. A status of `Changed` with no attribute list did the same (one product, a quantity edit). An answer sent in the same request as a change held.
+- With a list, the answers held, also when the entries read `Default` or `Engine`, not `User`. This is on an amendment order's lines after a
+  header-only Place wrote the status; new lines weren't tried.
+- Only the changed line was reset. A bundle child with a blank status and no edit kept its answer.
+- An amendment's new lines get the status from the repo's triggers on `QuoteLineItem` and `OrderItem`; an org without the second one starts
+  order lines blank: [the runs and what to do](../../asset-lifecycle-changes/references/amendments-and-attributes.md#order-output-and-saved-answers).
+
 ## Dates
 
 - Derive dates first; date values cannot be message arguments. `workdays` is off by one on a

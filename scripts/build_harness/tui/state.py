@@ -21,6 +21,7 @@ class RunEventKind(StrEnum):
     STEP_SKIPPED = "step_skipped"
     STEP_SUCCEEDED = "step_succeeded"
     STEP_FAILED = "step_failed"
+    STOP_WARNING = "stop_warning"
 
 
 @dataclass

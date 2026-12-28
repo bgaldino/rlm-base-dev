@@ -43,8 +43,8 @@ docs/references/expression-set-connect-api-reference.md for the full reference):
     (_check_version_name_consistency warns on divergence).
 
 Overlays and import payloads are schema-validated BEFORE any Connect call (see
-tasks/expression_set_schema.py) so a malformed step graph fails locally with an
-actionable message instead of as the opaque server response the PATCH/POST
+skills/expression-sets/scripts/expression_sets/_schema.py) so a malformed step
+graph fails locally with an actionable message instead of as the opaque server response the PATCH/POST
 handler can produce. The validator also WARNS when a value still
 carries HTML entities (i.e. un-normalized GET output). Pass
 `skip_validation: true` to bypass.
@@ -74,14 +74,6 @@ except ImportError:
     BaseTask = object
     TaskOptionsError = Exception
 
-from tasks.expression_set_schema import (
-    existing_step_differences,
-    overlay_step_content_errors,
-    detect_kind,
-    validate_definition,
-    validate_overlay,
-    validate_overlay_against_definition,
-)
 # Stdlib-only modules shared with the expression-sets skill's commands (no CumulusCI import): the
 # version guards and the one deactivate → mutate → recover engine.
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "skills" / "expression-sets" / "scripts"))
@@ -105,6 +97,14 @@ from expression_sets._guards import (  # noqa: E402
     version_name_collision_refusal,
     rank_order_warning,
     target_version_warning,
+)
+from expression_sets._schema import (  # noqa: E402
+    detect_kind,
+    existing_step_differences,
+    overlay_step_content_errors,
+    validate_definition,
+    validate_overlay,
+    validate_overlay_against_definition,
 )
 
 
@@ -1065,7 +1065,7 @@ class ExpressionSetConnectBase(BaseSalesforceTask):
         if self._skip_validation():
             self.logger.info("skip_validation=true — skipping overlay schema check.")
             return
-        self._raise_on_validation_errors(validate_overlay(overlay), "overlay")
+        self._raise_on_validation_errors(validate_overlay(overlay, target_known=True), "overlay")
 
     def _preflight_validate_overlay_against_definition(
         self, overlay: dict, definition: dict, version_api_name: Optional[str]
@@ -2031,8 +2031,8 @@ class ValidateExpressionSet(BaseTask):
     """Validate an expression set definition or overlay JSON against the schema.
 
     Org-less: runs the same pre-flight validator the apply/import tasks use
-    (tasks/expression_set_schema.py). Auto-detects overlay vs definition shape
-    unless ``kind`` is given. Fails the task on schema errors (and on warnings
+    (skills/expression-sets/scripts/expression_sets/_schema.py). Auto-detects
+    overlay vs definition shape unless ``kind`` is given. Fails the task on schema errors (and on warnings
     when ``strict`` is true).
     """
 

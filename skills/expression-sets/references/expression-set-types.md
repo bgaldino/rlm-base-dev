@@ -51,7 +51,7 @@ Release 262 dev-guide/Help snapshots (not re-checked against 264):
 ### <a name="the-full-enum"></a>The full enum vs. Revenue Cloud
 
 The `interfaceSourceType` enum (`INTERFACE_SOURCE_TYPES` in
-`tasks/expression_set_schema.py` — **the single source of truth**) has 11 members.
+`<skill_dir>/scripts/expression_sets/_schema.py` — **the single source of truth**) has 11 members.
 The five **not** used by Revenue Cloud belong to other clouds/verticals and are
 listed only so an unexpected value isn't mistaken for RC:
 
@@ -62,6 +62,6 @@ listed only so an unexpected value isn't mistaken for RC:
   instances. Do not author RC procedures with it (`usageType: sample` also keeps
   the ES from surfacing in the pricing UI).
 
-Ground truth: the code enum (`tasks/expression_set_schema.py`) →
+Ground truth: the code enum (`_schema.py`) →
 `validate_expression_set` errors on an out-of-enum value. The
 `docs/references/expression-set-connect-api-reference.md` enum list mirrors it.

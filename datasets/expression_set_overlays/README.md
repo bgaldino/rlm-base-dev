@@ -98,7 +98,22 @@ possibly half-applied definition.
     { "name": "MyGroup", "label": "My Group", "stepType": "ListGroup",
       "placement": { "afterStep": "ExistingStepName" } },
     { "name": "MyFilter", "label": "My Filter", "stepType": "AdvancedListFilter",
-      "parentStep": "MyGroup", "sequenceNumber": 1 }
+      "parentStep": "MyGroup", "sequenceNumber": 1,
+      "advancedCondition": {
+        "conditionLogic": "1",
+        "criteria": [ { "sequenceNumber": 1, "sourceFieldName": "ItemDiscountPercentage", "operator": "IsNotNull" } ]
+      } },
+    { "name": "MyAssignment", "label": "My Assignment", "stepType": "BusinessKnowledgeModel",
+      "actionType": "AssignmentElement", "parentStep": "MyGroup", "sequenceNumber": 2,
+      "customElement": { "parameters": [
+        { "name": "sectionCount", "type": "Literal", "value": "1", "input": true, "output": false },
+        { "name": "sectionJsonString1", "type": "Literal", "input": true, "output": false,
+          "value": "{\"whereConditions\":[]}" },
+        { "name": "sectionJsonString2", "type": "Literal", "input": true, "output": false,
+          "value": "{\"whereConditions\":[{\"field\":{\"dataType\":\"Text\",\"name\":\"section-0-input1\",\"value\":\"MyConstant\",\"allowCompatibleDataTypes\":true},\"value\":{\"dataType\":\"Text\",\"name\":\"section-0-output\",\"value\":\"HeaderDiscountType\",\"allowCompatibleDataTypes\":true}}]}" },
+        { "name": "section-0-input1", "type": "Parameter", "value": "MyConstant", "input": true, "output": false },
+        { "name": "section-0-output", "type": "Parameter", "value": "HeaderDiscountType", "input": false, "output": true }
+      ] } }
   ],
   "externalDependencies": {
     "customFields": ["Object.Field__c (why it is needed)"],
@@ -107,13 +122,18 @@ possibly half-applied definition.
 }
 ```
 
+An org accepts this example as it stands once `ExistingStepName` names a top-level step of
+the target. In a procedure with a Discount Distribution Service step, name one that stands before
+that step: only aggregate and rounding steps may follow it. Two rules it shows: a list group needs one list filter as its first step and at least
+one step after it, and an assignment writes to a context tag (here `HeaderDiscountType`).
+
 | Key | Purpose |
 |-----|---------|
 | `expressionSetApiName`, `versionApiName` | The set and version to patch. Override with the `expression_set_api_name` / `version_api_name` task options. |
 | `addSteps` | New steps. A **top-level** step needs `placement` (`afterStep`, `beforeStep` or `sequenceNumber`) and no `sequenceNumber`. A **child** step carries `parentStep` and its own `sequenceNumber` (numbered per parent, from 1) and no `placement`. List a parent before its children. Anchors name steps by their spaceless `name`, not their label. |
 | `label` (on an `addSteps` or `updateSteps` entry) | Readable name shown in the UI. Overlay-only: stripped before the Connect PATCH and written through the Tooling API afterwards. A top-level `labels` map (`{name: label}`) works too; the per-step value wins. |
 | `removeSteps`, `updateSteps`, `reorderSteps`, `removeVariables` | Remove, edit, or move existing steps and variables. |
-| `addVariables` | **Input** version variables the new steps consume (constants, scratch variables). Never a step's own output: the platform creates that, and declaring it again fails with `A context variable with the name ... already exists`. |
+| `addVariables` | **Input** version variables the new steps consume (constants). Never the output of a step, new or already there: the platform creates that, and declaring it again fails with `A context variable with the name ... already exists`. |
 | `externalDependencies` | Documentation of what the overlay does **not** create: custom fields, custom context nodes and fields the target must already have. Ignored by the apply; the validator uses it to silence its custom-reference warning. |
 
 ### Step labels
