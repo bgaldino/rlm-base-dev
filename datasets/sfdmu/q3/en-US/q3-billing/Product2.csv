@@ -1,42 +1,42 @@
 BillingPolicy.Name,StockKeepingUnit
-,ACERT001
+Billing Policy - Advance,ACERT001
 Billing Policy - Arrears,ANC01
 Billing Policy - Arrears,ANC01-2
 Billing Policy - Arrears,ANCHOR-C-BILLING
 Billing Policy - Arrears,ANCHOR-PRODUCT-WITH-TOKEN-BILLING
 ,APTRG001
-,ASTCERT001
+Billing Policy - Advance,ASTCERT001
 Billing Policy - Advance,ATRG001
 ,ATTM001
-,ATTMB001
+Billing Policy - Advance,ATTMB001
 ,ATTSMS07
 Billing Policy - Advance,AV001
 Billing Policy - Arrears,CERT007
-,CLOUD001
-,CLOUD001-2
-,CLOUD002
+Billing Policy - Advance,CLOUD001
+Billing Policy - Advance,CLOUD001-2
+Billing Policy - Advance,CLOUD002
 Billing Policy - Arrears,COMMITMENT-A
 Billing Policy - Arrears,COMMITMENT-B
 Billing Policy - Advance,CS001
-,DCERT001
-,DEF001
+Billing Policy - Advance,DCERT001
+Billing Policy - Arrears,DEF001
 ,DS001
-,EAS098781A
-,EAS1001
+Billing Policy - Advance,EAS098781A
+Billing Policy - Advance,EAS1001
 ,EHD009
-,FIG001
-,GPTW001
-,GW001
+Billing Policy - Advance,FIG001
+Billing Policy - Advance,GPTW001
+Billing Policy - Advance,GW001
 Billing Policy - Arrears,HDS001
 Billing Policy - Arrears,INTERNET-SERVICE
 Billing Policy - Arrears,INTERNET-SERVICE-BILLING-PRODUCT
 Billing Policy - Arrears,IS001
 ,KB001
-,KTC677R
+Billing Policy - Advance,KTC677R
 ,LA001
 Billing Policy - Advance,LB001
 ,LBG001
-,LCD001
+Billing Policy - Advance,LCD001
 Billing Policy - Advance,LCP001
 Billing Policy - Arrears,LLMCERT001
 ,LLMTRG001
@@ -44,33 +44,33 @@ Billing Policy - Advance,LP001
 Billing Policy - Arrears,LPB001
 ,LPB001-2
 ,LPST001
-,MAIN0098
+Billing Policy - Advance,MAIN0098
 ,MO001
 Billing Policy - Advance,MOU001
 ,NCH025
-,OF001
+Billing Policy - Advance,OF001
 ,PB001
-,PCERT001
-,PM002
+Billing Policy - Advance,PCERT001
+Billing Policy - Advance,PM002
 ,PP001
 Billing Policy - Arrears,PRN001
-,PS001
+Billing Policy - Advance,PS001
 ,PUP001A45
-,PVS9876
-,QBO0021
-,QP001
+Billing Policy - Advance,PVS9876
+Billing Policy - Advance,QBO0021
+Billing Policy - Advance,QP001
 ,SBP10907
-,SDP001
-,SLKDPP007
-,SLKDPP008
-,SLKDPP009
-,SLKSRC001
+Billing Policy - Advance,SDP001
+Billing Policy - Advance,SLKDPP007
+Billing Policy - Advance,SLKDPP008
+Billing Policy - Advance,SLKDPP009
+Billing Policy - Advance,SLKSRC001
 Billing Policy - Arrears,SP001
-,SSS001
+Billing Policy - Advance,SSS001
 ,TIM12367
 ,TIM235A7
 ,TIM67542E
-,TIMB893AB45
+Billing Policy - Advance,TIMB893AB45
 Billing Policy - Arrears,TPP01
 Billing Policy - Advance,TRG001
 Billing Policy - Arrears,UA001
