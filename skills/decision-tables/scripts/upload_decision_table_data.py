@@ -193,7 +193,7 @@ def main(argv=None) -> int:
 
     try:
         csv_text, header = _read_csv(args.csv)
-    except (OSError, ValueError) as exc:
+    except (OSError, ValueError, csv.Error) as exc:
         return fail_json(args.json, f"Error: could not read CSV '{args.csv}': {exc}",
                          {"action": "upload", "developerName": args.developer_name}, code=2)
 

@@ -7,7 +7,7 @@ Connect, and runtime-hydrated ContextDefinition tables are reported without a st
 
 Org access: reads.
 
-Exit codes: 0 printed, also when there are no rows, which a note says; 1 a call failed, or the org has no such table;
+Exit codes: 0 printed, also when there are no rows; 1 a call failed, or the org has no such table;
 2 wrong options, no ``sf`` CLI, or no connection or sign-in to the org.
 """
 

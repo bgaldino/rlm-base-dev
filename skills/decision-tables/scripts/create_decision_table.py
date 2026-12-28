@@ -35,6 +35,7 @@ try:
     from decision_tables._options import OneOrg  # noqa: E402
     from decision_tables._resolve import (  # noqa: E402
         ResolveError,
+        list_decision_tables,
         resolve_decision_table,
     )
     from decision_tables._schema import validate_spec  # noqa: E402
@@ -105,6 +106,9 @@ def main(argv=None) -> int:
            f"status={requested_status}, {'PREVIEW' if preview else 'CONFIRM'}")
 
     try:
+        # A read first: with no `sf` or no sign-in nothing is sent and the exit code is 2, and a preview says so too.
+        if list_decision_tables(transport, developer_name=api_name):
+            eprint(f"NOTE: the org already has a table '{api_name}'; Salesforce rejects a second one.")
         resp = transport.tooling_sobject(
             "POST", "DecisionTable", body=_payload.to_tooling(spec))
         summary["response"] = resp

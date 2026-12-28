@@ -13,8 +13,7 @@ first. Writing requires ``--confirm``. Read the result back with
 Org access: deletes.
 
 Exit codes: 0 updated or previewed; 1 the spec has errors, a call failed or Salesforce refused, or the org has no such
-table; 2 wrong options, a spec file that cannot be read or is no JSON, no table name in the options or the spec, no
-``sf`` CLI, or no connection or sign-in to the org. A connection or sign-in lost after a write was sent gives 1.
+table; 2 wrong options, a spec file that cannot be read or is no JSON, no ``sf`` CLI, or no connection or sign-in to the org. A connection or sign-in lost after a write was sent gives 1.
 """
 
 import argparse

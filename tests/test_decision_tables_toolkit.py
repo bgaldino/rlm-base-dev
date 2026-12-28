@@ -22,6 +22,7 @@ Exit: 0 = all pass, 1 = one or more failures.
 
 import io
 import json
+import subprocess
 import sys
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
@@ -29,6 +30,7 @@ from urllib.parse import unquote
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(REPO_ROOT / "skills" / "decision-tables" / "scripts"), str(REPO_ROOT)]
+from decision_tables import _client  # noqa: E402
 from decision_tables import _payload  # noqa: E402
 from decision_tables import _resolve  # noqa: E402
 from decision_tables import _schema  # noqa: E402
@@ -2231,6 +2233,43 @@ def test_exit_code_tells_no_connection_from_a_failed_call(tmp):
             check(f"{name}: {label} exits {expected}", rc == expected, rc)
 
 
+def test_no_connection_through_the_real_transport(tmp):
+    """No command sends a write before a read has shown that the org can be reached."""
+    print("test_no_connection_through_the_real_transport")
+    original = _client._run_sf
+    for label, answer in (("no sf", None), ("no sign-in", ""), ("an expired sign-in", '[{"errorCode": "INVALID_SESSION_ID"}]')):
+        sent = []
+
+        def run_sf(args, *, input_text=None, timeout=None):
+            sent.append(args[args.index("-X") + 1])
+            if answer is None:
+                raise DecisionTableClientError("no sf") from FileNotFoundError("sf")
+            return subprocess.CompletedProcess(["sf"], 1, stdout=answer, stderr="No authorization information found")
+
+        _client._run_sf = run_sf
+        try:
+            for module, argv in _every_command(tmp):
+                name = module.__name__.rpartition(".")[2]
+                for preview in ((False, True) if "--confirm" in argv else (False,)):
+                    sent.clear()
+                    options = [a for a in argv if not (preview and a == "--confirm")]
+                    with redirect_stderr(io.StringIO()), redirect_stdout(io.StringIO()):
+                        rc = module.main(["--target-org", "x", *options])
+                    check(f"{name}{' preview' if preview else ''}: {label} exits 2 after one read", rc == 2 and sent == ["GET"], (rc, sent))
+        finally:
+            _client._run_sf = original
+
+
+def test_a_csv_that_the_parser_refuses(tmp):
+    print("test_a_csv_that_the_parser_refuses")
+    rows = tmp("huge_field.csv")
+    Path(rows).write_text('"' + "x" * 200000, encoding="utf-8")
+    fake = _csv_transport(dry_run=False)
+    rc, out = _run_cli_with_fake(upload_cli, ["--target-org", "x", "--developer-name", "T", "--csv", rows, "--confirm", "--json"], fake)
+    check("a CSV that the parser refuses exits 2, with JSON and no mutation",
+          rc == 2 and "could not read CSV" in json.loads(out)["error"] and fake.mutations == [], (rc, out[:200]))
+
+
 def test_one_org_and_its_name(tmp):
     print("test_one_org_and_its_name")
     down = DecisionTableClientError("no org", returncode=1)
@@ -2248,18 +2287,22 @@ def test_one_org_and_its_name(tmp):
                   and "usage:" in err.getvalue(), (rc, err.getvalue()[-200:]))
         if module is diff_cli:
             err = io.StringIO()
+            with redirect_stderr(err):
+                _run_cli_with_fake(module, ["--target-org", "one-org", "--other-org", "two-org", *argv], _DownTransport(down))
+            check(f"{name}: names both orgs, each with its table",
+                  "Orgs: one-org (table A), two-org (table B)\n" in err.getvalue(), err.getvalue()[:200])
+            err = io.StringIO()
             try:
                 with redirect_stderr(err):
                     rc = module.main(["--target-org", "x", "--other-org", "y", "--other-org", "z", *argv])
             except SystemExit as exc:
                 rc = exc.code
             check(f"{name}: a second --other-org is a wrong option", rc == 2 and "--other-org" in err.getvalue(), rc)
-        else:  # diff names both orgs in its output
-            err = io.StringIO()
-            with redirect_stderr(err):
-                _, out = _run_cli_with_fake(module, ["--target-org", "some-org", *argv], _DownTransport(down))
-            check(f"{name}: names the org on standard error only",
-                  "Org: some-org\n" in err.getvalue() and "Org: some-org" not in out, err.getvalue()[:200])
+        err = io.StringIO()
+        with redirect_stderr(err):
+            _, out = _run_cli_with_fake(module, ["--target-org", "some-org", *argv], _DownTransport(down))
+        check(f"{name}: names the org on standard error only",
+              "Org: some-org\n" in err.getvalue() and "Org: some-org" not in out, err.getvalue()[:200])
 
 
 def main():
@@ -2336,6 +2379,8 @@ def main():
     test_update_cli_sends_one_patch(spec_path)
     test_update_cli_missing_resolved_status_fails_closed(spec_path)
     test_exit_code_tells_no_connection_from_a_failed_call(_tmp)
+    test_no_connection_through_the_real_transport(_tmp)
+    test_a_csv_that_the_parser_refuses(_tmp)
     test_one_org_and_its_name(_tmp)
     # CsvUpload upload CLI (needs a CSV fixture).
     test_upload_cli_missing_header_blocks(csv_path)

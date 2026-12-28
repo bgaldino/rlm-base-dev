@@ -53,8 +53,7 @@ A Decision Table has two independently managed layers:
 
 Every command supports `--help` and `--json` for successful structured output.
 Mutators also emit a JSON `error` for controlled failures; read-only inspectors
-write errors to stderr. Every command except the diff, whose output names both orgs,
-prints the org it uses to stderr.
+write errors to stderr. Every command prints the org it uses to stderr.
 
 Exit codes: 0 done or previewed; 1 a call failed, something was refused or the org has no
 such table; 2 wrong options, a file that cannot be read, no `sf` CLI, or no connection or

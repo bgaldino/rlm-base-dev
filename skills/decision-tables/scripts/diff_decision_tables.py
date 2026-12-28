@@ -251,6 +251,7 @@ def main(argv=None) -> int:
     org_b = args.other_org or args.target_org
     transport_a = Transport(org_a, api_version=args.api_version)
     transport_b = Transport(org_b, api_version=args.api_version)
+    eprint(f"Org: {org_a}" if org_a == org_b else f"Orgs: {org_a} (table A), {org_b} (table B)")
     try:
         defn_a = load_definition(transport_a, args.developer_name)
         defn_b = load_definition(transport_b, args.other)
