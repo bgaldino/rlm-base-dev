@@ -2264,7 +2264,7 @@ def test_insert_action_blank_visibility_omits_right_value_and_round_trips():
     xml = ET.tostring(root, encoding="unicode")
     assert "{!Record.Parent.Name}" in xml and "rightValue" not in xml
     # An org page with the blank rule reads back as the same patch entry.
-    out = refresh_insert_action({"actions": [entry]}, PagePair(root, root, "", ""))["actions"]
+    out = refresh_insert_action({"actions": [entry]}, PagePair(root, root))["actions"]
     assert out == [entry]
 
 
@@ -3732,10 +3732,9 @@ def test_assembly_reads_a_patched_fields_settings_and_the_write_back_keeps_them(
     {"name": "X", "visibility": [{"field": "Record.Name", "value": True}]},
     {"name": "X", "visibility": [{"field": "Record.Name", "operator": None, "value": "x"}]},
     None, True, ["X"], {"name": ["X"]}, {"name": " "},
-    {"name": "X", "visibility": [{"field": "Record.Name", "operator": "EQUAL"}]},
     {"name": "X", "visibility": [{"field": "Record.Name", "operator": "IS", "value": "x"}]}, "", " ",
 ], ids=["no name", "unknown key", "unknown setting", "not a list", "blank rule", "not a criterion", "no field", "unknown criterion key",
-        "true without quotes", "blank operator", "blank entry", "true", "list", "name not text", "blank name with a key", "no value", "unknown operator",
+        "true without quotes", "blank operator", "blank entry", "true", "list", "name not text", "blank name with a key", "unknown operator",
         "empty name", "blank name"])
 def test_assembly_refuses_settings_it_would_not_apply(field):
     from scripts.ux._patch_ops import apply_patch
@@ -3745,6 +3744,55 @@ def test_assembly_refuses_settings_it_would_not_apply(field):
                   {"type": "insert_action", "after": "Edit", "actions": ["Y", field]}):
         with pytest.raises(UxError, match="an entry is a name, or"):
             apply_patch(page, patch, logging.getLogger("x"))
+
+
+@pytest.mark.parametrize("value", [{}, {"value": None}, {"value": ""}], ids=["left out", "null", "empty"])
+@pytest.mark.parametrize("entry", [
+    {"type": "add_facet_field", "after": "Name", "fields": [{"name": "New1__c"}]},
+    {"type": "insert_action", "after": "Edit", "actions": [{"name": "New1"}]}], ids=["field", "button"])
+def test_a_rule_without_a_value_tests_for_blank_and_stays_as_it_is_written(tmp_path, entry, value):
+    entry = copy.deepcopy(entry)
+    (entry.get("fields") or entry["actions"])[0]["visibility"] = [{"field": "Record.Name", "operator": "EQUAL", **value}]
+    one = _OnePage(tmp_path, QUOTE_PAGE, prepare=_with_entry(entry))
+    blank = [c for c in one.org.iter(_tag("criteria")) if c.find(_tag("rightValue")) is None]
+    assert [c.findtext(_tag("leftValue")) for c in blank] == ["{!Record.Name}"]
+    before = _snapshot(one.root)
+    assert one.write_back(lambda page: None)
+    assert _snapshot(one.root) == before
+
+
+def _right_value(page, name, value):
+    """Gives the one criterion of a button's or field's rule in the org another value; None: blank, as a page has it."""
+    item = next((i for i in page.iter(_tag("valueListItems")) if i.findtext(_tag("value")) == name), None)
+    criteria = next((_instance(page, f"Record.{name}") if item is None else item).iter(_tag("criteria")))
+    for right in criteria.findall(_tag("rightValue")):
+        criteria.remove(right)
+    if value:
+        ET.SubElement(criteria, _tag("rightValue")).text = value
+
+
+@pytest.mark.parametrize("page, flags, feature, name", [
+    (ASSET_PAGE, ("asset_lifecycle_actions=true",), "asset_lifecycle_actions", "Asset.RLM_AmendAsset"),
+    (QUOTE_PAGE, (), "utils", "New1__c"),
+], ids=["shipped button", "field"])
+def test_a_blank_value_changed_in_the_org_and_back_is_written_back(tmp_path, page, flags, feature, name):
+    import yaml
+
+    field = {"type": "add_facet_field", "after": "Name", "fields": [
+        {"name": name, "visibility": [{"field": "Record.Name", "operator": "EQUAL", "value": ""}]}]}
+    one = _OnePage(tmp_path, page, *flags, prepare=None if feature != "utils" else _with_entry(field))
+
+    def values():
+        return [c["value"] for e in yaml.safe_load(one.patch(feature))["patches"]
+                for i in e.get("actions", []) + e.get("fields", []) if isinstance(i, dict) and i["name"] == name
+                for c in i["visibility"]]
+    before, template = one.patch(feature), one.template()
+    assert values() == [""]
+    assert one.write_back(lambda root: _right_value(root, name, "Acme"))
+    assert values() == ["Acme"] and one.comes_back()
+    assert one.write_back(lambda root: _right_value(root, name, None))
+    assert values() == [""] and one.comes_back()
+    assert (yaml.safe_load(one.patch(feature)), one.template()) == (yaml.safe_load(before), template)
 
 
 def test_assembly_refuses_a_required_button_and_a_list_without_dashes():

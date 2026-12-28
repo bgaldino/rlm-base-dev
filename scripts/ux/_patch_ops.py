@@ -211,12 +211,13 @@ def _check_settings(entry: Any, *keys: str) -> None:
     if (not isinstance(entry.get("name"), str) or not entry["name"].strip() or set(entry) - {"name", "visibility", *keys}
             or entry.get("uiBehavior", "none") not in ("none", "required", "readonly")
             or not isinstance(rules, list)
-            or any(not isinstance(c, dict) or not c.get("field") or "value" not in c or set(c) - {"field", "operator", "value"}
-                   or not all(isinstance(text, str) for text in c.values()) or c.get("operator", "EQUAL") not in OPERATORS
+            or any(not isinstance(c, dict) or not c.get("field") or set(c) - {"field", "operator", "value"}
+                   or not all(isinstance(text, str) or (key, text) == ("value", None) for key, text in c.items())
+                   or c.get("operator", "EQUAL") not in OPERATORS
                    for c in rules)):
         form = "".join(f", {key}: required|readonly" for key in keys)
         raise UxError(f"an entry is a name, or {{name{form}, visibility: [{{field, operator, value}}]}} "
-                      f"with each of the three in quotes, and an operator of {', '.join(OPERATORS)}: {entry}")
+                      f"with each of the three in quotes (no value: compared with blank), and an operator of {', '.join(OPERATORS)}: {entry}")
 
 
 def _check_same(patch_type: str, entry: Any, on_page: List[Any]) -> None:

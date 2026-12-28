@@ -300,17 +300,18 @@ patches:
       - "Quote.GrandTotal"
 ```
 
-A field of `add_facet_field` is a name, or a name with settings. A name alone means a field that
-the user can edit and always sees, and assembles as it always did. The write-back writes the
-longer form only for a field that the org gave a required or read-only setting or a visibility
-rule, and goes back to the name when the org has neither any more. The write-back stops when the
-rule has its logic written out (such as `1 OR 2`). Assembly stops on a key or a setting that it does
-not know, on a rule without a `value` (write `""` for an empty one), and on a `field`, `operator` or
-`value` that YAML does not read as text (write `"true"`, not `true`); so it does for a button of
-`insert_action`. The values of `properties` and `values` are text too. An `operator` is `EQUAL` (also when there is none), `NE`, `CONTAINS`, `GT`, `GE`,
-`LT` or `LE`. In `fields` a field is named without `Record.`. When the page has the button or field already, from the template or an earlier
-patch, a name alone changes nothing, and settings must be the ones it has: assembly stops on others.
-The write-back gives an org's new setting to every entry that said the same as the page before.
+A field of `add_facet_field` is a name, or a name with settings. A name alone means a field that the
+user can edit and always sees, and assembles as it always did. The write-back writes the longer form
+only for a field that the org gave a required or read-only setting or a visibility rule, and goes back
+to the name when the org has neither any more. The write-back stops when the rule has its logic
+written out (such as `1 OR 2`). A rule whose `value` is empty or left out compares with blank.
+Assembly stops on a key or a setting that it does not know, and on a `field`, `operator` or `value`
+that YAML does not read as text (write `"true"`, not `true`); so it does for a button of
+`insert_action`. The values of `properties` and `values` are text too. An `operator` is `EQUAL` (also
+when there is none), `NE`, `CONTAINS`, `GT`, `GE`, `LT` or `LE`. In `fields` a field is named without
+`Record.`. When the page has the button or field already, from the template or an earlier patch, a
+name alone changes nothing, and settings must be the ones it has: assembly stops on others. The
+write-back gives an org's new setting to every entry that said the same as the page before.
 
 **Patch idempotency**: An action or field that already exists (from a previous patch in the same
 run, or from the base file) is not added again, nor is the list property of an
