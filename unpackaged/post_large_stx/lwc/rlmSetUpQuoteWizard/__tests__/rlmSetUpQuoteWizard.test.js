@@ -2094,3 +2094,264 @@ describe("where products counted for the quote land, as the page and Confirm say
     expect(html).not.toContain("ungrouped product(s)");
   });
 });
+
+describe("create from previous quotes: the tree on the Hierarchy step is the tree written", () => {
+  const line = (productCode, groupPath) => ({
+    productName: productCode,
+    productCode,
+    groupPath,
+    historicalQuantity: 1
+  });
+  const seeded = (payload) => {
+    // MERGE is the component's default resolution of duplicate group names.
+    const wiz = makeWizard({
+      createMode: "PREVIOUS_QUOTES",
+      step: 3,
+      repeatBuyDuplicateResolutionMode: "MERGE"
+    });
+    wiz.seedHierarchyAndAssignmentsFromRepeatPayload(payload);
+    // The editor sits on the Hierarchy step only and reads csvHierarchyForTree
+    // when it is created, so on each visit it shows that until the seller
+    // changes it.
+    wiz._readHierarchyEditSnapshot = () => ({
+      tree: wiz.csvHierarchyForTree,
+      counts: "{}"
+    });
+    return wiz;
+  };
+  const groups = (wiz) => {
+    const out = [];
+    const walk = (nodes) =>
+      (nodes || []).forEach((n) => {
+        out.push(n.path + "=" + n.name);
+        walk(n.children);
+      });
+    walk(JSON.parse(wiz._hierarchyJson).parents);
+    return out;
+  };
+  const rowPaths = (wiz) =>
+    Object.fromEntries(
+      wiz.repeatBuyAssignments.map((r) => [
+        r.productCode,
+        r.sourcePath + ">" + r.targetPath
+      ])
+    );
+  // Moves one line the way the page does: select it, choose the target, apply.
+  const moveLine = (wiz, productCode, targetPath) => {
+    wiz.repeatBuyAssignments = wiz.repeatBuyAssignments.map((r) => ({
+      ...r,
+      selected: r.productCode === productCode
+    }));
+    wiz.repeatBuyBulkTargetPath = targetPath;
+    wiz.handleApplyTargetToSelected();
+  };
+  const backThenNext = async (wiz) => {
+    wiz.step = 3;
+    await wiz.handleHierarchyNext();
+  };
+  const ONE_QUOTE = [
+    { quoteId: "q0", quoteLabel: "Q0", lines: [line("W1", ["Group A"])] }
+  ];
+
+  test("a renamed group and a new group stay, and the new group is a target", async () => {
+    const wiz = seeded(ONE_QUOTE);
+    const edited = JSON.stringify({
+      parents: [
+        { name: "Renamed A", path: "0", children: [] },
+        { name: "New Group", path: "1", children: [] }
+      ]
+    });
+    wiz._readHierarchyEditSnapshot = () => ({ tree: edited, counts: "{}" });
+    await wiz.handleHierarchyNext();
+    expect(wiz.hierarchyValidationError).toBeNull();
+    expect(groups(wiz)).toEqual(["0=Renamed A", "1=New Group"]);
+    expect(wiz.assignmentTargetOptions.map((o) => o.label)).toEqual([
+      "Renamed A",
+      "New Group"
+    ]);
+    expect(rowPaths(wiz)).toEqual({ W1: "0>0" });
+  });
+
+  test("Back then Next again keeps the edits and a line moved to the new group", async () => {
+    const wiz = seeded(ONE_QUOTE);
+    const edited = JSON.stringify({
+      parents: [
+        { name: "Renamed A", path: "0", children: [] },
+        { name: "New Group", path: "1", children: [] }
+      ]
+    });
+    wiz._readHierarchyEditSnapshot = () => ({ tree: edited, counts: "{}" });
+    await wiz.handleHierarchyNext();
+    moveLine(wiz, "W1", "1");
+    // Back: the editor shows what was written, and the seller changes nothing.
+    wiz._readHierarchyEditSnapshot = () => ({
+      tree: wiz.csvHierarchyForTree,
+      counts: "{}"
+    });
+    await backThenNext(wiz);
+    expect(groups(wiz)).toEqual(["0=Renamed A", "1=New Group"]);
+    expect(rowPaths(wiz)).toEqual({ W1: "0>1" });
+  });
+
+  test("a tree left as shown is written as shown, with duplicate groups merged", async () => {
+    const wiz = seeded([
+      { quoteId: "q0", quoteLabel: "Q0", lines: [line("W1", ["Group A"])] },
+      {
+        quoteId: "q1",
+        quoteLabel: "Q1",
+        lines: [line("W2", ["Group A"]), line("W3", ["Group B"])]
+      }
+    ]);
+    await wiz.handleHierarchyNext();
+    expect(wiz.hierarchyValidationError).toBeNull();
+    // Group B's line still names Group B after the merge.
+    expect(groups(wiz)).toEqual(["0=Group A", "1=Group B"]);
+    expect(rowPaths(wiz)).toEqual({ W1: "0>0", W2: "0>0", W3: "1>1" });
+
+    moveLine(wiz, "W1", "1");
+    await backThenNext(wiz);
+    expect(groups(wiz)).toEqual(["0=Group A", "1=Group B"]);
+    expect(rowPaths(wiz)).toEqual({ W1: "0>1", W2: "0>0", W3: "1>1" });
+  });
+
+  test("subgroups of merged groups keep their lines", async () => {
+    const wiz = seeded([
+      {
+        quoteId: "q0",
+        quoteLabel: "Q0",
+        lines: [line("W1", ["Group A", "X"])]
+      },
+      {
+        quoteId: "q1",
+        quoteLabel: "Q1",
+        lines: [line("W2", ["Group A", "Y"]), line("W3", ["Group B"])]
+      }
+    ]);
+    await wiz.handleHierarchyNext();
+    expect(wiz.hierarchyValidationError).toBeNull();
+    expect(groups(wiz)).toEqual(["0=Group A", "0-0=X", "0-1=Y", "1=Group B"]);
+    expect(rowPaths(wiz)).toEqual({ W1: "0-0>0-0", W2: "0-1>0-1", W3: "1>1" });
+    await backThenNext(wiz);
+    expect(groups(wiz)).toEqual(["0=Group A", "0-0=X", "0-1=Y", "1=Group B"]);
+    expect(rowPaths(wiz)).toEqual({ W1: "0-0>0-0", W2: "0-1>0-1", W3: "1>1" });
+  });
+
+  // Both quotes have Group A > X: merged, X appears twice and Next is refused.
+  const SAME_SUBGROUP = [
+    { quoteId: "q0", quoteLabel: "Q0", lines: [line("W1", ["Group A", "X"])] },
+    {
+      quoteId: "q1",
+      quoteLabel: "Q1",
+      lines: [line("W2", ["Group A", "X"]), line("W3", ["Group B"])]
+    }
+  ];
+  const SEEDED_PATHS = { W1: "0-0>0-0", W2: "1-0>1-0", W3: "2>2" };
+
+  test("a refused merge leaves the lines on the tree still on the page", async () => {
+    const wiz = seeded(SAME_SUBGROUP);
+    await wiz.handleHierarchyNext();
+    expect(wiz.hierarchyValidationError).toBe(
+      "Duplicate group name is not allowed: X"
+    );
+    expect(wiz.step).toBe(3);
+    expect(rowPaths(wiz)).toEqual(SEEDED_PATHS);
+  });
+
+  test("after a refused merge, renaming the second X and Next files every line", async () => {
+    const wiz = seeded(SAME_SUBGROUP);
+    await wiz.handleHierarchyNext();
+    const renamed = JSON.parse(wiz._hierarchyJson);
+    renamed.parents[1].children[0].name = "Z";
+    wiz._readHierarchyEditSnapshot = () => ({
+      tree: JSON.stringify(renamed),
+      counts: "{}"
+    });
+    await wiz.handleHierarchyNext();
+    expect(wiz.hierarchyValidationError).toBeNull();
+    expect(groups(wiz)).toEqual(["0=Group A", "0-0=X", "0-1=Z", "1=Group B"]);
+    expect(rowPaths(wiz)).toEqual({ W1: "0-0>0-0", W2: "0-1>0-1", W3: "1>1" });
+  });
+
+  test("after a refused merge, choosing Rename and Next files every line", async () => {
+    const wiz = seeded(SAME_SUBGROUP);
+    await wiz.handleHierarchyNext();
+    wiz.handleRepeatBuyDuplicateResolutionChange({ detail: { value: "RENAME" } });
+    await wiz.handleHierarchyNext();
+    expect(wiz.hierarchyValidationError).toBeNull();
+    expect(groups(wiz)).toEqual([
+      "0=Group A",
+      "0-0=X",
+      "1=Group A (2)",
+      "1-0=X (2)",
+      "2=Group B"
+    ]);
+    expect(rowPaths(wiz)).toEqual(SEEDED_PATHS);
+  });
+});
+
+describe("modifying a quote: the typed count for the quote on Product count per group", () => {
+  // One group, Keep, holding 1 line; 5 typed for the quote, 3 for Keep, 2 for a new group.
+  const modifyWizard = (rail, ungroupedBox) => {
+    const wiz = makeWizard({
+      isCreate: false,
+      quoteId: "0Q0000000000001",
+      step: 5,
+      modifyProductCountsRail: rail,
+      ungroupedProductCount: 5,
+      existingHierarchy: {
+        parents: [{ id: "g1", name: "Keep", lineCount: 1, children: [] }]
+      }
+    });
+    const existingEl = { productCountsJson: JSON.stringify({ g1: 3 }) };
+    const newEl = { productCountsJson: JSON.stringify({ 0: 2 }) };
+    Object.defineProperty(wiz, "template", {
+      value: {
+        querySelector: (sel) => {
+          if (sel.includes('data-step="ungrouped-product-count"')) {
+            return ungroupedBox;
+          }
+          if (sel.includes('data-step="product-counts-existing"')) {
+            return existingEl;
+          }
+          if (sel.includes('data-step="product-counts-new-manual"')) {
+            return newEl;
+          }
+          return null;
+        },
+        querySelectorAll: () => []
+      }
+    });
+    return wiz;
+  };
+
+  test("Next from the new groups section keeps the count typed for the quote", () => {
+    // The box is on the page only on the existing groups section.
+    const wiz = modifyWizard("manual", null);
+    wiz.handleProductCountsNext();
+    expect(wiz.ungroupedProductCount).toBe(5);
+    expect(wiz._buildProjectionPayloadFromState().ungroupedProductCount).toBe(5);
+    expect(wiz.confirmUngroupedProductCount).toBe(5);
+    expect(wiz._existingGroupCounts).toEqual({ g1: 3 });
+    expect(JSON.parse(wiz._productCountsJson)).toEqual({ 0: 2 });
+  });
+
+  test("Next from the existing groups section reads the box", () => {
+    const wiz = modifyWizard("existing", { value: "7" });
+    wiz.handleProductCountsNext();
+    expect(wiz.ungroupedProductCount).toBe(7);
+  });
+
+  test("a CSV import on a modification has no count for the quote", () => {
+    const wiz = modifyWizard("manual", null);
+    wiz.importMethod = "csv";
+    wiz.handleProductCountsNext();
+    expect(wiz.ungroupedProductCount).toBe(0);
+  });
+
+  test("a cleared box on the page is no count for the quote", () => {
+    const wiz = modifyWizard("existing", { value: "" });
+    wiz.handleProductCountsNext();
+    expect(wiz.ungroupedProductCount).toBe(0);
+    expect(wiz.confirmUngroupedProductCount).toBe(0);
+  });
+});

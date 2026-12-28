@@ -2604,91 +2604,6 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
       : "";
   }
 
-  rebuildRepeatBuyHierarchyFromAssignments() {
-    if (
-      !this.isCreatePreviousMode ||
-      !this.repeatBuyAssignments ||
-      !this.repeatBuyAssignments.length
-    ) {
-      return null;
-    }
-    const parents = [];
-    const nodeByKey = new Map();
-    const normalizePathPart = (value) =>
-      String(value || "")
-        .trim()
-        .toLowerCase()
-        .replace(/\s+/g, "");
-    const segmentsForRow = (row) => {
-      if (Array.isArray(row.groupPathSegments) && row.groupPathSegments.length) {
-        const parts = row.groupPathSegments
-          .map((part) => String(part || "").trim())
-          .filter(Boolean);
-        if (parts.length) return parts;
-      }
-      if (row.groupPathLabel && String(row.groupPathLabel).includes(">")) {
-        const parts = String(row.groupPathLabel)
-          .split(">")
-          .map((part) => part.trim())
-          .filter(Boolean);
-        if (parts.length) return parts;
-      }
-      if (
-        row.historicalGroupName &&
-        String(row.historicalGroupName).includes(">")
-      ) {
-        const parts = String(row.historicalGroupName)
-          .split(">")
-          .map((part) => part.trim())
-          .filter(Boolean);
-        if (parts.length) return parts;
-      }
-      return [row.historicalGroupName || "Ungrouped"];
-    };
-    const ensurePath = (sourceQuoteKey, segments) => {
-      let siblings = parents;
-      let parentPath = "";
-      let leafPath = "";
-      const keyParts = [];
-      segments.forEach((rawName) => {
-        const name = String(rawName || "").trim() || "Group";
-        keyParts.push(normalizePathPart(name));
-        const key = String(sourceQuoteKey || "") + "|" + keyParts.join("|");
-        let node = nodeByKey.get(key);
-        if (!node) {
-          const index = siblings.length;
-          node = {
-            name,
-            path: parentPath ? parentPath + "-" + index : String(index),
-            children: [],
-          };
-          siblings.push(node);
-          nodeByKey.set(key, node);
-        }
-        parentPath = node.path;
-        leafPath = node.path;
-        siblings = node.children;
-      });
-      return leafPath;
-    };
-
-    this.repeatBuyAssignments = this.repeatBuyAssignments.map((row) => {
-      const oldSourcePath = String(row.sourcePath || "");
-      const oldTargetPath = String(row.targetPath || "");
-      const segments = segmentsForRow(row);
-      const path = ensurePath(row.sourceQuoteKey, segments);
-      return {
-        ...row,
-        sourcePath: path,
-        targetPath:
-          !oldTargetPath || oldTargetPath === oldSourcePath
-            ? path
-            : oldTargetPath,
-      };
-    });
-    return JSON.stringify({ parents });
-  }
-
   handleRepeatBuyMasterSelect(event) {
     this.repeatBuySelectedMasterKey =
       event.currentTarget?.dataset?.masterKey || "";
@@ -3858,10 +3773,14 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
       return;
     }
     let resolvedTree = tree;
+    let mergedAssignments = null;
     if (this.isCreatePreviousMode) {
-      resolvedTree = this.rebuildRepeatBuyHierarchyFromAssignments() || tree;
+      // The tree on the page is what is written: the seller's renames and new
+      // groups are kept, and Back shows this same tree again.
       if (this.repeatBuyDuplicateResolutionMode === "MERGE") {
-        resolvedTree = this.mergeDuplicateTopLevelGroups(resolvedTree);
+        const merged = this.mergeDuplicateTopLevelGroups(resolvedTree);
+        resolvedTree = merged.tree;
+        mergedAssignments = merged.assignments;
       } else if (this.repeatBuyDuplicateResolutionMode === "RENAME") {
         resolvedTree = this.renameDuplicateGroups(resolvedTree);
       }
@@ -3872,6 +3791,9 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
       return;
     }
     this.hierarchyValidationError = null;
+    // The lines take the merged paths only with the tree they belong to, so a
+    // refused Next leaves them matching the tree still on the page.
+    if (mergedAssignments) this.repeatBuyAssignments = mergedAssignments;
     this._hierarchyJson = resolvedTree;
     this._productCountsJson = counts;
     this.step = this.isCreatePreviousMode
@@ -3936,6 +3858,10 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
     }
   }
 
+  /**
+   * Takes the tree as a JSON string. Returns the merged tree and the lines
+   * with their paths remapped; changes neither.
+   */
   mergeDuplicateTopLevelGroups(treeJson) {
     try {
       const tree =
@@ -3958,28 +3884,32 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
           const keep = merged[keepIdx];
           keep.children = [...(keep.children || []), ...(p.children || [])];
         }
-        remap.set(String(idx), String(byName.get(key)));
+        remap.set(String(p.path ?? idx), String(byName.get(key)));
       });
-      tree.parents = merged;
+      // Every group is numbered again by its place, and each old path is mapped
+      // to its new one, so a line's path still names its group after the merge.
+      const renumber = (nodes, parentPath) =>
+        (nodes || []).map((n, i) => {
+          const path = parentPath ? parentPath + "-" + i : String(i);
+          if (parentPath && n.path != null && n.path !== "") {
+            remap.set(String(n.path), path);
+          }
+          return { ...n, path, children: renumber(n.children, path) };
+        });
+      tree.parents = renumber(merged, "");
       const remapPath = (path) => {
         const s = String(path || "");
         if (!s) return s;
-        const parts = s.split("-");
-        const first = remap.get(parts[0]);
-        if (first == null) return s;
-        parts[0] = first;
-        return parts.join("-");
+        return remap.has(s) ? remap.get(s) : s;
       };
-      this.repeatBuyAssignments = (this.repeatBuyAssignments || []).map(
-        (r) => ({
-          ...r,
-          sourcePath: remapPath(r.sourcePath),
-          targetPath: remapPath(r.targetPath),
-        }),
-      );
-      return JSON.stringify(tree);
+      const assignments = (this.repeatBuyAssignments || []).map((r) => ({
+        ...r,
+        sourcePath: remapPath(r.sourcePath),
+        targetPath: remapPath(r.targetPath),
+      }));
+      return { tree: JSON.stringify(tree), assignments };
     } catch {
-      return treeJson;
+      return { tree: treeJson, assignments: null };
     }
   }
 
@@ -4375,7 +4305,14 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
         Number.isFinite(ungroupedValue) && ungroupedValue > 0
           ? ungroupedValue
           : 0;
-    } else {
+    } else if (
+      this.isCreate ||
+      this.importMethod === "csv" ||
+      this.isCreatePreviousMode
+    ) {
+      // No box on this step: no count for the quote. On a modification the box
+      // is off the page only while the new groups section is shown, and the
+      // count typed on the existing groups section is kept.
       this.ungroupedProductCount = 0;
     }
     if (!this.isCreate) {
