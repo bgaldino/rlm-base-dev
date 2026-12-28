@@ -4112,10 +4112,38 @@ def test_an_unplaced_entry_keeps_what_a_later_patch_adds_too(tmp_path, kind, aft
         one.write_back(edit, stops=False)
 
 
-def test_a_button_that_other_lists_have_does_not_go_into_the_template(tmp_path):
-    one = _OnePage(tmp_path, QUOTE_PAGE, prepare=_with_entry({"type": "insert_action", "after": "Gone", "actions": ["New"]}))
+@pytest.mark.parametrize("names", [["New"], ["New", "MyButton"]])
+def test_a_button_that_other_lists_have_does_not_go_into_the_template(tmp_path, names):
+    one = _OnePage(tmp_path, QUOTE_PAGE, prepare=_with_entry({"type": "insert_action", "after": "Back1", "actions": names}))
+
+    def edit(page):
+        for name in [*reversed(names), "Back1"]:
+            _add_value(page, name)
     with pytest.raises(UxError, match="utils: .*on more than one list"):
-        one.write_back(lambda page: _add_value(page, "New"), stops=False)
+        one.write_back(edit, stops=False)
+
+
+RELATED = ("<componentInstanceProperties><name>relatedListApiName</name><value>{}</value></componentInstanceProperties>")
+
+
+@pytest.mark.parametrize("component, properties", [
+    ("force:relatedListSingleContainer", RELATED.format("Contacts")), ("c:other", ""),
+], ids=["another list", "another component"])
+def test_an_unplaced_item_is_not_replaced_by_what_got_its_identifier(tmp_path, component, properties):
+    own = NEW_ITEM.replace("<componentName>flexipage:richText", RELATED.format("Approvals__r")
+                           + "<componentName>force:relatedListSingleContainer")
+    one = _OnePage(tmp_path, QUOTE_PAGE, prepare=_with_entry({**UNPLACED["item"], "xml": own}))
+    with pytest.raises(UxError, match="utils: .*another component under its identifier: new_item"):
+        one.write_back(lambda page: _place(page, _new_component("new_item", component, properties), "Record.Name"), stops=False)
+
+
+def test_a_patch_file_whose_entries_are_all_commented_out_adds_nothing(tmp_path):
+    def prepare(flexipages):
+        (flexipages / "patches" / "utils" / QUOTE_PAGE.replace(".flexipage-meta.xml", ".yml")).write_text("patches:\n")
+    one = _OnePage(tmp_path, QUOTE_PAGE, prepare=prepare)
+    assert one.write_back(_added("Record.Name"))
+    assert one.comes_back()
+    assert one.patch("utils") == "patches:\n"
 
 
 def test_a_tab_added_by_hand_for_the_region_of_an_unplaced_tab_stops(tmp_path):
@@ -4208,9 +4236,9 @@ def test_entries_that_clash_only_in_another_build_do_not_stop_this_one(tmp_path)
 
 
 @pytest.mark.parametrize("entry", [
-    "insert_action", {**UNPLACED["component"], "region": "header", "properties": ["a"]}, {**UNPLACED["component"], "identifier": 5},
+    "insert_action", {"type": ["insert_action"]}, {**UNPLACED["component"], "region": "header", "properties": ["a"]}, {**UNPLACED["component"], "identifier": 5},
     {**UNPLACED["item"], "anchor": 5},
-], ids=["no mapping", "properties with dashes", "a number", "anchor"])
+], ids=["no mapping", "a list of types", "properties with dashes", "a number", "anchor"])
 def test_an_entry_of_another_form_is_named(tmp_path, entry):
     with pytest.raises(UxError, match="utils/RLM_Quote_Record_Page.yml: "):
         _OnePage(tmp_path, QUOTE_PAGE, prepare=_with_entry(entry))

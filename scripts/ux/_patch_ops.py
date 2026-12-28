@@ -1106,6 +1106,13 @@ def arrived(patch: Patch, was: ET.Element, org_root: ET.Element) -> bool:
         values & (now - had.get(where, set())) for where, now in _lists_on(org_root).items())
 
 
+def taken(patch: Patch, was: ET.Element, org_root: ET.Element) -> Set[str]:
+    """What the patch adds and the org has as something else: a new component of another kind, or another related
+    list, that got the identifier because the page did not have it."""
+    items = patch_items(patch)
+    return {name for name, kind in page_items(org_root) - page_items(was) - items if name in {name for name, _ in items}}
+
+
 def renamed(patch: Patch, was: ET.Element, org_root: ET.Element) -> bool:
     """The org has a new item that can be the patch's under another name: of the same component, or showing the
     same region. The standard parts of a page, such as a tab or a rich text, are alike on every page."""
@@ -1318,7 +1325,7 @@ def _reverse_insert_after_xml(root, patch, template_root, logger) -> str:
         if _remove_siblings(parents or [], others):
             removed_any = True
         elif _survives(root, template_root, others):
-            logger.error(f"the {_tags(others)} of the entry is on another component in the org")
+            logger.error(f"the {_tags(others)} of the entry is on another component in the org, or its anchor does not name one")
             return FAILED
         elif not parents and t_parents and not _component_gone(root, template_root, t_parents):
             logger.error("what the entry goes after has another name in the org")
@@ -1523,7 +1530,7 @@ FLEXIPAGE_OPS: Dict[str, PatchOp] = {
 
 
 def apply_patch(root: ET.Element, patch: Patch, logger) -> None:
-    if not isinstance(patch, dict):
+    if not isinstance(patch, dict) or not isinstance(patch.get("type"), str):
         raise UxError(f"an entry has a type and the keys that this type needs: {patch}")
     op = FLEXIPAGE_OPS.get(patch.get("type"))
     if op is None:

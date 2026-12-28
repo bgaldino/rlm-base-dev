@@ -60,6 +60,7 @@ from scripts.ux._patch_ops import (
     renamed,
     regions_of,
     reverse_patch,
+    taken,
 )
 from scripts.ux._xml import child_text, xml_text
 
@@ -223,7 +224,7 @@ def _writeback_page(
     page_stem = fname[: -len(FLEXIPAGE_SUFFIX)]
     patch_files = active_patch_files(patches_dir, page_stem, ctx.features)
     entries = [_Entry(feature, path, patch) for feature, path in patch_files
-               for patch in load_yaml(path).get("patches", [])]
+               for patch in load_yaml(path).get("patches") or []]
 
     # The page as it was before each patch was applied, and what assembly said when it could not apply one.
     was, unplaced, state = [], [], copy.deepcopy(template_root)
@@ -257,14 +258,19 @@ def _writeback_page(
         added_twice = patch_items(entry.patch) & page_items(before) if kind_of_patch == "insert_after_xml" else set()
         # ``root`` is the org's page without what the later patches add.
         came = not missed or arrived(entry.patch, before, root)
-        if missed and came and added_twice:
+        others = taken(entry.patch, before, root) if missed else set()
+        if others:
+            result = FAILED
+            notes.error(f"assembly could not apply it ({missed}), and the org has another component under its identifier: "
+                        + ", ".join(sorted(others)))
+        elif missed and came and added_twice:
             result = FAILED
             notes.error(f"the page had {', '.join(sorted(name for name, _ in added_twice))} without this entry, which would add it again")
         elif came:
             result = reverse_patch(root, entry.patch, before, notes)
-            if missed and result == ABSENT and kind_of_patch == "insert_action":
+            if missed and kind_of_patch == "insert_action" and arrived(entry.patch, before, root):
                 result = FAILED
-                notes.error(f"assembly could not apply it ({missed}), and its buttons are on more than one list: "
+                notes.error(f"assembly could not apply it ({missed}), and a button of it is on more than one list: "
                             "the org's new one cannot be told from the others")
         elif renamed(entry.patch, before, root):
             result = FAILED
@@ -498,7 +504,7 @@ def _refreshed_patch_file(
 ) -> Dict[Path, Optional[str]]:
     """The new content of one patch file, by path; nothing when it does not change."""
     patch_data = load_yaml(patch_path)
-    originals = patch_data.get("patches", [])
+    originals = patch_data.get("patches") or []
     if refreshed == originals:
         return {}
     for patch, new in zip(originals, refreshed):
@@ -602,7 +608,7 @@ def _patch_yaml(data: Dict[str, Any], text: str = "") -> str:
     """A whole patch file: multi-line ``xml``/``anchor`` values as block
     strings, other strings quoted the way ``text`` (the file it replaces) quotes them."""
     data = dict(data)
-    data["patches"] = [_in_file_style(p, text) for p in data.get("patches", [])]
+    data["patches"] = [_in_file_style(p, text) for p in data.get("patches") or []]
     return _dump(data)
 
 
