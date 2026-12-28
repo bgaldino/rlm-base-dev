@@ -4013,7 +4013,7 @@
 
 ### `reorder_app_launcher`
 
-**Description:** Applies a priority order to the App Launcher. The Python task queries all AppMenuItem records via the Salesforce REST API (SOQL), builds a priority-ordered ApplicationId list (priority_app_labels first, remaining apps after in their current relative order), and passes the list to a Robot Framework test. The Robot test navigates to the Lightning home page and calls Aura AppLauncherController/saveOrder via synchronous XHR — no modal or DOM scraping required. Required on Trialforce-based orgs where the Metadata API cannot deploy an AppSwitcher containing managed ConnectedApp or Network entries and AppMenuItem.SortOrder is platform read-only via all other APIs.
+**Description:** Applies a priority order to the App Launcher. The Python task queries all AppMenuItem records via the Salesforce REST API (SOQL), builds a priority-ordered ApplicationId list (priority_app_labels first, remaining apps after in their current relative order), and passes the list to a Robot Framework test. The Robot test navigates to the Lightning home page and calls Aura AppLauncherController/saveOrder via synchronous XHR — no modal or DOM scraping required. Required on Trialforce-based orgs where the Metadata API cannot deploy an AppSwitcher containing managed ConnectedApp or Network entries and AppMenuItem.SortOrder is platform read-only via all other APIs. Fails when an app that this build deploys (Revenue Cloud, Billing or Collections, by the project's flags) is not there under its label; another listed app that the org lacks is a warning.
 
 **Class:** `tasks.rlm_reorder_app_launcher.ReorderAppLauncher`
 

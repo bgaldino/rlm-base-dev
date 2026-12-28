@@ -17,14 +17,14 @@ from pathlib import Path
 import requests
 
 # Import repo `tasks.*` before cumulusci: its project_config empties tasks.__path__, so a later `tasks.soql_utils` import fails.
-from tasks.soql_utils import option_text, project_api_version, requested_names, split_names
+from tasks.soql_utils import option_flag, option_text, project_api_version, requested_names, split_names
 
 try:
     from cumulusci.tasks.salesforce import BaseSalesforceTask
-    from cumulusci.core.exceptions import TaskOptionsError
+    from cumulusci.core.exceptions import CumulusCIException, TaskOptionsError
 except ImportError:
     BaseSalesforceTask = object  # type: ignore
-    TaskOptionsError = Exception  # type: ignore
+    CumulusCIException = TaskOptionsError = Exception  # type: ignore
 
 from tasks.robot_utils import check_urllib3_for_robot, robot_results_dir
 
@@ -48,6 +48,15 @@ DEFAULT_PRIORITY_LABELS = (
 # `collections` flag deploys it as "Billing - Collections"
 # (templates/applications/conditional/collections/standard__CollectionConsole.app-meta.xml).
 ALTERNATIVE_LABELS = {"Collections": "Billing - Collections"}
+# The listed apps that a build deploys itself (templates/applications, with `ux`), and the flags of which
+# one is enough. Without such an app the build is broken; the other listed apps are the platform's, and an
+# org can lack one.
+SHIPPED_APPS = {"Revenue Cloud": (), "Billing": ("billing", "billing_ui"), "Collections": ("collections",)}
+
+
+def _names(label: str) -> set:
+    """The labels of the app that has this one."""
+    return next(({name, other} for name, other in ALTERNATIVE_LABELS.items() if label in (name, other)), {label})
 
 
 class ReorderAppLauncher(BaseSalesforceTask):
@@ -69,11 +78,26 @@ class ReorderAppLauncher(BaseSalesforceTask):
                 "(e.g. 'Revenue Cloud', not 'RLM_Revenue_Cloud'). "
                 "Apps not in this list follow in their current relative order. "
                 "'Collections' also matches 'Billing - Collections', the label the collections flag deploys. "
+                "A listed app that the org lacks is a warning, and an error for Revenue Cloud, Billing and Collections when this build deploys them. "
                 f"Default: '{DEFAULT_PRIORITY_LABELS}'."
             ),
             "required": False,
         },
     }
+
+    @staticmethod
+    def _shipped_flags(label: str):
+        """The flags that deploy the shipped app with this label (none for one that comes with ux), or None."""
+        return next((flags for name, flags in SHIPPED_APPS.items() if label in _names(name)), None)
+
+    def _is_shipped(self, label: str) -> bool:
+        """Whether a build with this project's flags deploys the app."""
+        custom = dict(getattr(self.project_config, "project__custom", None) or {})
+
+        def on(flag: str) -> bool:
+            return option_flag(custom.get(flag), flag, TaskOptionsError)
+        flags = self._shipped_flags(label)
+        return flags is not None and on("ux") and (not flags or any(on(flag) for flag in flags))
 
     def _build_ordered_app_ids(self, priority_list: list, api_version: str) -> str:
         """Query AppMenuItem via REST API and return priority-ordered ApplicationIds.
@@ -128,6 +152,15 @@ class ReorderAppLauncher(BaseSalesforceTask):
                 remaining_ids.append(app_id)
 
         unmatched = [label for label, app_id in zip(priority_list, priority_ids) if app_id is None]
+        shipped = [label for label in unmatched if self._is_shipped(label) and not _names(label) & org_labels]
+        if shipped:
+            apps = {" or ".join(sorted(_names(label))): self._shipped_flags(label) or ("ux",) for label in shipped}
+            flags = "; ".join(f"{app}: {', '.join(names)}" for app, names in apps.items())
+            raise CumulusCIException(
+                f"App(s) that this build deploys are not in the org's App Launcher under a label the task looks for: {', '.join(apps)}. "
+                "Check that assemble_and_deploy_ux ran, and that the app has that label in the org and in templates/applications. "
+                f"If the org was built without the app, set all of its flags to false in cumulusci.yml too ({flags})."
+            )
         if unmatched:
             self.logger.warning(
                 "Priority app(s) not found in AppMenuItem (will be skipped): %s",

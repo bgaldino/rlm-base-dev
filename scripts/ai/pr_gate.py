@@ -1084,8 +1084,8 @@ CHECKS = [
                   "tasks/rlm_validate_setup.py",
                   # todo 501: the Robot wrappers' option reads.
                   "tasks/rlm_reorder_app_launcher.py", "tasks/rlm_robot_e2e.py",
-                  # The suite asserts the Collections app label the task falls back to.
-                  "templates/applications/conditional/collections/standard__CollectionConsole.app-meta.xml",
+                  # The suite asserts the labels of the apps the App Launcher step looks for.
+                  "templates/applications/",
                   # ensure_pricing_schedules' blank expression_sets_metadata_path resolves to this
                   # directory, which the suite checks exists.
                   "force-app/main/default/expressionSetDefinition/",
