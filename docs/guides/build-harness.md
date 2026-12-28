@@ -223,6 +223,92 @@ login without a Dev Hub username. Confirm those commands and both full
 harness builds before selecting a production path. Evaluating a guard does
 not establish that its task ran successfully.
 
+### Size a local Docker VM for two builds
+
+On a Mac using Colima, a separate profile keeps build resource limits and
+images independent of the default VM. Start with four CPUs, 10 GiB of RAM
+and a 50 GiB disk for two workers. Keep the job directory outside the
+checkout and restrict it to your user. For a new profile:
+
+```bash
+mkdir -p "$HOME/.rlm-builds"
+chmod 700 "$HOME/.rlm-builds"
+previous_context=$(docker context show)
+colima start rlm-builds --activate=false --cpu 4 --memory 10 --disk 50 \
+  --vm-type vz --mount-type virtiofs --mount "$HOME/.rlm-builds:w"
+docker --context colima-rlm-builds info
+```
+
+The new VM has its own image store. To copy a trusted local image, set
+`IMAGE` to its tag or ID. Check the destination image ID before launching.
+
+```bash
+docker image save "$IMAGE" | docker --context colima-rlm-builds image load
+docker --context colima-rlm-builds image ls --no-trunc
+docker --context colima-rlm-builds stats --no-stream
+```
+
+Use `--cpus 2 --memory 4g --shm-size 1g` per worker. Chromium's shared
+memory counts toward the worker limit. During a full run, check cgroup v2
+`memory.peak` and `memory.events` in each container before removal. A single
+Docker stats sample can miss a browser peak. Check host memory pressure
+and disk space for snapshots and logs before increasing concurrency.
+
+Keep the context explicit for each command. When a worker stores CLI
+state in memory, stopping the VM or container loses that state. First
+verify host access and collect the evidence for each org. Remove only
+the workers you own. Stopping the named profile can reset the active
+Docker context to `default` even with `--activate=false`. Check the
+original context before stopping and restore it if needed:
+
+```bash
+colima stop rlm-builds
+if [ "$(docker context show)" = default ] && [ -n "$previous_context" ]; then
+  docker context use "$previous_context"
+fi
+docker info
+```
+
+Use `colima start rlm-builds --activate=false` to reuse the VM later.
+
+### Verify a pair of full builds
+
+In the two-worker trial, each container ran the regular build harness in a
+private writable clone, with a read-only single-scenario file, a unique run
+ID, `--keep-orgs` and native scratch creation. The two workers used separate
+CLI homes but shared one Dev Hub authorization and its quotas. Run only
+trusted code with that authorization. The offline commands above do not
+launch these live builds.
+
+1. Before creation, check hub identity and capacity for both requests. Save
+   expected sample data and persona checks outside the workers. Compare
+   each scenario manifest to the captured flags and revision.
+2. Follow each host-mounted `scenario.log` for current activity and
+   `step_results.jsonl` for step durations, failures and retries. Avoid
+   publishing raw logs or Robot artifacts. Check the individual test
+   results in Robot's `output.xml`. A quiet log can mean Salesforce is
+   still processing a deployment.
+3. Compare each new org ID, edition and expiry with the Dev Hub. Check
+   the scratch identity and password steps. With personas enabled, match
+   the worker's `sales-rep-user` alias to the active Salesforce user and
+   verify its profile and permission assignment. The sample load is
+   controlled by `sample_data`, independently of scratch identity.
+4. After the final readiness step, follow the
+   [harness read-back](../../skills/build-harness/SKILL.md#org-read-back).
+   Inspect the scratch Recycle Bin step for nonfatal warnings. Its
+   [optional verification](../../skills/cci-orchestration/references/recycle-bin.md#read-back)
+   is another permanent purge and requires explicit permission.
+5. Transfer only each scratch login. Verify its ID through the host CLI
+   before teardown, then repeat after removal and session renewal. Check
+   the original host defaults.
+
+With unchanged project settings, both `dev-r1` and `ent-r1` completed all
+37 steps in parallel in about 40 minutes. Enterprise needed local scratch
+identity repair. Both passed scratch-only user creation and 12 live browser
+checks each. Peak memory was 944 and 999 MiB respectively. This is one
+measurement on Apple silicon. Recheck under different flags, images and
+concurrency before reducing the limits.
+
 ## Goals
 
 - Profile build duration and failure hotspots by scenario
