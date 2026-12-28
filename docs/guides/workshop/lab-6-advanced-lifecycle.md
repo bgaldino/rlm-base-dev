@@ -344,7 +344,7 @@ sits so you can look for it.
    the day after the asset ends, and record the renewal quote ID. Do not override dates
    unless the exercise calls for it. Renew an asset once: the list
    [doesn't say that an asset already has a renewal](../../../skills/troubleshooting/references/feature-and-transaction-errors.md#the-managed-assets-list-renews-an-asset-a-second-time-without-a-remark)
-   and makes a second quote.
+   and can make a second quote.
 3. Record the quote line's quantity, dates, amount and policy using the
    [renewal-line query](query-pack.md#advanced-lifecycle-lab-6). Inspect pricing
    details if available. A populated policy alone does not prove uplift, and a
