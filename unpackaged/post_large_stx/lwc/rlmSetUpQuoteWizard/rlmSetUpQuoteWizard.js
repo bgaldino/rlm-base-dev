@@ -4751,6 +4751,13 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
     );
   }
 
+  /** Clears the saved run only while it still holds this run. */
+  forgetSavedRun(key, runId) {
+    if (window.localStorage.getItem(key) === runId) {
+      window.localStorage.removeItem(key);
+    }
+  }
+
   async resumeSavedAsyncRun() {
     const key = this.activeRunStorageKey;
     let runId;
@@ -4768,11 +4775,11 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
       const raw = await getAsyncRunStatus({ runId });
       const status = typeof raw === "string" ? JSON.parse(raw) : raw;
       if (!status || status.success !== true) {
-        window.localStorage.removeItem(key);
+        this.forgetSavedRun(key, runId);
         return;
       }
       if (status.terminal === true) {
-        window.localStorage.removeItem(key);
+        this.forgetSavedRun(key, runId);
         this.quoteId = status.quoteId || this.quoteId;
         this.result = {
           quoteId: status.quoteId || null,
@@ -4803,7 +4810,7 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
     } catch {
       if (!watching) {
         // A stale or inaccessible saved run must not block a new wizard session.
-        window.localStorage.removeItem(key);
+        this.forgetSavedRun(key, runId);
         return;
       }
       // The run goes on without the builder; keep it to follow on reopening.
@@ -4932,9 +4939,7 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
         ": " +
         String(lastStatus.status || "Working");
       if (lastStatus.terminal === true) {
-        if (window.localStorage.getItem(this.activeRunStorageKey) === runId) {
-          window.localStorage.removeItem(this.activeRunStorageKey);
-        }
+        this.forgetSavedRun(this.activeRunStorageKey, runId);
         this.activeAsyncRunId = null;
         return {
           quoteId: lastStatus.quoteId || null,
