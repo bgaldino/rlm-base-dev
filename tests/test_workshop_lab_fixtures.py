@@ -137,7 +137,7 @@ Poll = namedtuple("Poll", "asset_ids status")
 
 @contextmanager
 def _fake_modules(**modules):
-    """Stand in for txn_data_harness submodules (which import requests): name -> namespace."""
+    """Stand in for txn_data_harness submodules: name -> namespace."""
     import importlib
     pkg = importlib.import_module("scripts.txn_data_harness")
     saved = {}

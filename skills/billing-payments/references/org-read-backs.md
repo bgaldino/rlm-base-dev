@@ -7,11 +7,11 @@ from billing-operations' SKILL.md unchanged, apart from this split; invoice, sch
 
 Record the time `T0` (UTC) and the row counts you will compare (`SELECT COUNT() FROM Payment`,
 and the same for `Invoice`, `CreditMemo` or the junction the write touches) before the write.
-Use `--target-org <sf_alias_or_username>` with `sf`; the harness `verify` takes it as `--org`.
+Use `--target-org <sf_alias_or_username>` with `sf` and with the harness `verify`.
 
 - **Payment, credit, unapply and rule-based application** (the Connect calls in
   [payments-and-credits.md](payments-and-credits.md)). Wait for: none (the measured calls are synchronous).
-  Run `PYTHONPATH="<skill_dir>/../.." python -m scripts.txn_data_harness.cli verify --org <sf_alias_or_username> --invoice-ids <ids> [--payment-ids <ids>] --json`
+  Run `PYTHONPATH="<skill_dir>/../.." python -m scripts.txn_data_harness.cli verify --target-org <sf_alias_or_username> --invoice-ids <ids> [--payment-ids <ids>] --json`
   and read `checked` and `skipped`, not just the exit code. It compares `Balance` with the amounts and application
   rows for the ids you pass and skips anything outside the measured cases (Line and Header Level, 264;
   at Header Level the invoice line balances, write-offs and credit-memo refunds), so a skip is not a pass. It does not find rows you did not name, so also compare the junction row count at the

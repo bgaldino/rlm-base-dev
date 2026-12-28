@@ -184,7 +184,7 @@ final status, is a failure to investigate. Exceptions and unmeasured cases per i
 [org-read-backs.md](references/org-read-backs.md); read the item before you compare.
 
 - **Payment, credit, unapply, rule-based application.** Wait for: none (the measured calls are synchronous). Run
-  `PYTHONPATH="<skill_dir>/../.." python -m scripts.txn_data_harness.cli verify --org <sf_alias_or_username> --invoice-ids <ids> [--payment-ids <ids>] --json`
+  `PYTHONPATH="<skill_dir>/../.." python -m scripts.txn_data_harness.cli verify --target-org <sf_alias_or_username> --invoice-ids <ids> [--payment-ids <ids>] --json`
   and read `checked` and `skipped`: a skip is not a pass. It doesn't find rows you did not name, so also compare the junction row count
   (Line Level: `PaymentLineInvoiceLine`, `CreditMemoLineInvoiceLine`; Header Level: `PaymentLineInvoice`, `CreditMemoInvApplication`) with the
   prior count plus the rows the call should add, and the other level's junction with 0. After an unapply, the original row stays Applied with

@@ -1,6 +1,6 @@
 # Randomized product mix — multi-line quotes from a product pool.
 #
-#   python -m scripts.txn_data_harness.generate --org <sf-alias> \
+#   python -m scripts.txn_data_harness.cli run --target-org <sf-alias> \
 #       --config scripts/txn_data_harness/scenarios/sales_txn_quote/11-randomized-product-mix.yaml \
 #       --concurrency 3
 #

@@ -15,8 +15,7 @@
 >
 > **Evidence notebook.** These files record what was measured, with neutral
 > `[Measured: date, release, scratch org, Level]` tags. The repo is public, so real
-> org aliases, run ids and record ids stay in the private tracker; order and
-> invoice numbers may appear as evidence, never as reusable inputs.
+> org aliases, run ids, record ids and order and invoice numbers stay out of it.
 
 ## Document index
 

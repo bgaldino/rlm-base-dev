@@ -282,6 +282,7 @@ foundations:
       version: "2.0.2"
       min_door: "knowledge"
       full_doors: "build"
+      org_needs: "none"
       purpose: "Configure and use the quote/order Sales Transaction Line Editor: columns, Adjustment Type, groups, action buttons, Instant Pricing, auto-refresh, configure from a line, amendment lines; repo page changes via templates/flexipages"
       consumed_by_pmos: [demo-script, sales-enablement]
       sub_skills:
@@ -1065,6 +1066,7 @@ foundations:
       path: skills/repo-integration/SKILL.md
       min_door: "workstation"
       full_doors: "build"
+      org_needs: "none"
       purpose: "Adding new features to Foundations"
       consumed_by_pmos: []
       sub_skills:

@@ -1,8 +1,8 @@
 """Shared argparse helpers for Transaction Data Harness command surfaces.
 
-The legacy ``generate`` module and the composable ``cli`` subcommands expose
-overlapping flags. Keep the definitions here categorized by purpose so help text
-doesn't drift, while resume commands avoid accepting run-only knobs by accident.
+The subcommands of ``cli`` expose overlapping flags. Keep the definitions here
+categorized by purpose so help text doesn't drift, while resume commands avoid
+accepting run-only knobs by accident.
 """
 
 from __future__ import annotations
@@ -14,10 +14,23 @@ from .models import STAGES_QUOTE
 from .runner import DEFAULT_MAX_RETRIES
 
 
+class OneOrg(argparse.Action):
+    """Refuse a second org, of which argparse would keep the last without a word, and a blank one."""
+
+    def __call__(self, parser, namespace, value, option_string=None):
+        if hasattr(namespace, "_target_org_given"):
+            parser.error("--target-org is given more than once; give it once")
+        if not value.strip():
+            parser.error("--target-org is blank, as an unset shell variable gives; name an org")
+        namespace._target_org_given = True
+        namespace.target_org = value
+
+
 def add_connection_args(p: argparse.ArgumentParser) -> None:
     """Target-org and REST transport options used by live commands."""
     p.add_argument(
-        "--org",
+        "--target-org",
+        action=OneOrg,
         required=True,
         help="Target org: sf CLI alias or username (NOT a CCI alias).",
     )
@@ -113,7 +126,7 @@ def add_verbosity_arg(p: argparse.ArgumentParser) -> None:
 
 
 def add_generate_args(p: argparse.ArgumentParser) -> None:
-    """Full run/plan argument contract for ``generate`` and ``cli run/plan``."""
+    """Full argument contract for ``cli run`` and ``cli plan``."""
     add_connection_args(p)
     add_scenario_args(p)
     add_execution_args(p)

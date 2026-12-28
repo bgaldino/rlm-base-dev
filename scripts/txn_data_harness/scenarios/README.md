@@ -4,7 +4,7 @@ Ready-to-run `--config` files for common demo-data shapes. Each is a small,
 commented YAML you can run as-is or copy and tweak.
 
 ```bash
-python -m scripts.txn_data_harness.generate --org <sf-alias> \
+python -m scripts.txn_data_harness.cli run --target-org <sf-alias> \
     --config scripts/txn_data_harness/scenarios/sales_txn_quote/01-smoke-test.yaml [--dry-run]
 ```
 
@@ -505,8 +505,8 @@ value (null) means no payment, like leaving the key out.
   recorded block is accepted, even on a manifest that already reached its
   target (which runs nothing and changes nothing: an earlier error stays;
   only a step that runs and succeeds clears it). A recorded block without
-  `payment` (a credit-only block, or a manifest recorded by the harness before
-  todo 277, when a run stopped at `credit_applied` recorded only the credit) refuses
+  `payment` (a credit-only block, or a manifest recorded by an early version of
+  the harness, when a run stopped at `credit_applied` recorded only the credit) refuses
   `--to-stage payment_applied` before any step runs; such an old manifest
   also refuses a `--config` that has a payment part, so resume its credit
   step without `--config`.
@@ -628,7 +628,7 @@ so the harness exposes it as a one-shot top-level command instead of a
 per-scenario stage:
 
 ```bash
-python -m scripts.txn_data_harness.cli rate --org <sf-alias>
+python -m scripts.txn_data_harness.cli rate --target-org <sf-alias>
 ```
 
 `rate` first reads the org for the Apex class it calls and for the flow it

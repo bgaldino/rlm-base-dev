@@ -1,6 +1,6 @@
 # Randomized discounts — posted invoices with a spread of line discounts.
 #
-#   python -m scripts.txn_data_harness.generate --org <sf-alias> \
+#   python -m scripts.txn_data_harness.cli run --target-org <sf-alias> \
 #       --config scripts/txn_data_harness/scenarios/sales_txn_quote/10-randomized-discounts.yaml \
 #       --concurrency 3
 #

@@ -6,9 +6,13 @@ unless you are changing the harness itself.
 
 ## Golden Rules
 
-1. Always plan first with `--dry-run` / `cli plan`; do not write records until the
+1. Always plan first with `cli plan` (`cli run --dry-run` does the same); do not write records until the
    account, product, stage caps, and target org look correct.
-2. `--org` is an **sf CLI alias or username**, not a CCI-only alias.
+2. `--target-org` is an **sf CLI alias or username**, not a CCI-only alias. Name one org per
+   command. The command prints it as `Org: <alias>` on stderr.
+   `--dry-run` on a command other than `run` that writes to the org prints the org and
+   what the command was asked to do. It calls nothing, so it does not check that the org, the
+   account or an id exists. Without `--dry-run` those commands write at once.
 3. Treat every run as additive. Re-running creates new records with a new run id.
 4. Use manifest ids for verification and cleanup. Do not rely on
    `Order.Description` SOQL filters; that field is not filterable.
@@ -30,7 +34,7 @@ installer do not carry the harness.
 ### Plan Only
 
 ```bash
-python -m scripts.txn_data_harness.cli plan --org <sf-alias> \
+python -m scripts.txn_data_harness.cli plan --target-org <sf-alias> \
   --config scripts/txn_data_harness/scenarios/sales_txn_quote/01-smoke-test.yaml
 ```
 
@@ -40,7 +44,7 @@ targets, start-date ranges, stage caps, and concurrency without creating records
 ### Run
 
 ```bash
-python -m scripts.txn_data_harness.cli run --org <sf-alias> \
+python -m scripts.txn_data_harness.cli run --target-org <sf-alias> \
   --config scripts/txn_data_harness/scenarios/sales_txn_quote/01-smoke-test.yaml \
   --concurrency 1 -v
 ```
@@ -83,8 +87,8 @@ can be piped into `cli step --manifest`.
 ### Rate (usage orchestration — one-shot, ~15 min, org-wide)
 
 ```bash
-python -m scripts.txn_data_harness.cli rate --org <sf-alias>
-python -m scripts.txn_data_harness.cli rate --org <sf-alias> --flow-name <flow>
+python -m scripts.txn_data_harness.cli rate --target-org <sf-alias>
+python -m scripts.txn_data_harness.cli rate --target-org <sf-alias> --flow-name <flow>
 ```
 
 Invokes `RLM_UsageOrchestrationController.startOrchestration(...)` via
@@ -103,7 +107,7 @@ rows appear).
 ### Continue To A Stage
 
 ```bash
-python -m scripts.txn_data_harness.cli step --org <sf-alias> \
+python -m scripts.txn_data_harness.cli step --target-org <sf-alias> \
   --manifest scripts/txn_data_harness/out/<run_id>.json \
   --account "<billing-ready-account-name>" \
   --to-stage invoice_draft
@@ -127,7 +131,7 @@ failure-signature rollup when triaging which scenarios to continue or clean up.
 ### Quote to cash in one command (writes records)
 
 ```bash
-python -m scripts.txn_data_harness.cli quote-to-cash --org <sf-alias>
+python -m scripts.txn_data_harness.cli quote-to-cash --target-org <sf-alias>
 ```
 
 Runs `scenarios/sales_txn_quote/20-quote-to-cash.yaml` (or `--config`, whose
@@ -140,7 +144,7 @@ check (a request
 refused mid-run is a short stage); 2 when the command could not finish (no
 `sf` or no token, the verify read refused, an unreadable manifest; records may
 exist if the run had started, and when only the verify failed the `ERROR:`
-line names the runs, to check with `cli verify --org <sf-alias> --manifest
+line names the runs, to check with `cli verify --target-org <sf-alias> --manifest
 <run>`, a pass only when it checked at least one balance); 3 when discovery
 fails (including an expired session); 4 for
 an unreadable config, one with a scenario not targeting `payment_applied`, or
@@ -151,8 +155,8 @@ before any write). CCI wrapper: `cci task run verify_quote_to_cash --org
 ### Unapply a run's settlement (writes records)
 
 ```bash
-python -m scripts.txn_data_harness.cli unapply --org <sf-alias> --manifest <run_id>
-python -m scripts.txn_data_harness.cli unapply --org <sf-alias> --manifest <run_id> --only payment
+python -m scripts.txn_data_harness.cli unapply --target-org <sf-alias> --manifest <run_id>
+python -m scripts.txn_data_harness.cli unapply --target-org <sf-alias> --manifest <run_id> --only payment
 ```
 
 Reverses the run's own recorded applications, at Line or Header Level (payment, then
@@ -171,8 +175,8 @@ account's next posted invoice may absorb. Measurements: `docs/contracts-billing-
 ### Apply an account's open balances by the rules (writes records)
 
 ```bash
-python -m scripts.txn_data_harness.cli apply-rules --org <sf-alias> --account "<account-name>"
-python -m scripts.txn_data_harness.cli apply-rules --org <sf-alias> --account <accountId> --target-date 2026-11-25
+python -m scripts.txn_data_harness.cli apply-rules --target-org <sf-alias> --account "<account-name>"
+python -m scripts.txn_data_harness.cli apply-rules --target-org <sf-alias> --account <accountId> --target-date 2026-11-25
 ```
 
 Calls the rule-based application (`/revenue/billing/transactions/actions/apply`)
@@ -196,8 +200,8 @@ balances first, `unapply` it. Measurements:
 ### Credit an invoice with a standalone credit memo (writes records)
 
 ```bash
-python -m scripts.txn_data_harness.cli credit-memo --org <sf-alias> --invoice <invoiceId> --amount 25
-python -m scripts.txn_data_harness.cli credit-memo --org <sf-alias> --invoice <invoiceId> --amount 25 --product <product2Id>
+python -m scripts.txn_data_harness.cli credit-memo --target-org <sf-alias> --invoice <invoiceId> --amount 25
+python -m scripts.txn_data_harness.cli credit-memo --target-org <sf-alias> --invoice <invoiceId> --amount 25 --product <product2Id>
 ```
 
 Generates a standalone credit memo (not from an order or an invoice credit)
@@ -222,8 +226,8 @@ not wrap the convert action (*Negative invoice lines* in the same file).
 ### Write off an invoice's open balance (writes records)
 
 ```bash
-python -m scripts.txn_data_harness.cli write-off --org <sf-alias> --invoice <invoiceId>
-python -m scripts.txn_data_harness.cli write-off --org <sf-alias> --invoice <invoiceId> --reason-code "Bad Debt" --reason "uncollectible"
+python -m scripts.txn_data_harness.cli write-off --target-org <sf-alias> --invoice <invoiceId>
+python -m scripts.txn_data_harness.cli write-off --target-org <sf-alias> --invoice <invoiceId> --reason-code "Bad Debt" --reason "uncollectible"
 ```
 
 Sends the platform write-off action (the one `RLM_WriteOffInvoices` calls) once
@@ -249,9 +253,9 @@ first) or the verify could not report. It writes no manifest. Measurements:
 ### Refund a payment or a credit memo without a gateway (writes records)
 
 ```bash
-python -m scripts.txn_data_harness.cli refund --org <sf-alias> --payment <paymentId>
-python -m scripts.txn_data_harness.cli refund --org <sf-alias> --payment <paymentId> --amount 10
-python -m scripts.txn_data_harness.cli refund --org <sf-alias> --credit-memo <creditMemoId>
+python -m scripts.txn_data_harness.cli refund --target-org <sf-alias> --payment <paymentId>
+python -m scripts.txn_data_harness.cli refund --target-org <sf-alias> --payment <paymentId> --amount 10
+python -m scripts.txn_data_harness.cli refund --target-org <sf-alias> --credit-memo <creditMemoId>
 ```
 
 Refunds a Processed payment's or a Posted credit memo's open balance (or
@@ -276,8 +280,8 @@ report. It writes no manifest. Measurements:
 ### Run an invoice scheduler now for one account (writes records)
 
 ```bash
-python -m scripts.txn_data_harness.cli invoice-run --org <sf-alias> --account "<account-name>"
-python -m scripts.txn_data_harness.cli invoice-run --org <sf-alias> --account <accountId> --target-date 2027-01-01 --post
+python -m scripts.txn_data_harness.cli invoice-run --target-org <sf-alias> --account "<account-name>"
+python -m scripts.txn_data_harness.cli invoice-run --target-org <sf-alias> --account <accountId> --target-date 2027-01-01 --post
 ```
 
 Prints a `CANDIDATE:` line per billing schedule of the account that is ready for
@@ -299,8 +303,8 @@ report. It writes no manifest. Measurements:
 ### Give an invoice a payment schedule (writes records)
 
 ```bash
-python -m scripts.txn_data_harness.cli payment-schedule --org <sf-alias> --invoice <invoiceId>
-python -m scripts.txn_data_harness.cli payment-schedule --org <sf-alias> --invoice <invoiceId> --amount 500 --date 2026-12-28
+python -m scripts.txn_data_harness.cli payment-schedule --target-org <sf-alias> --invoice <invoiceId>
+python -m scripts.txn_data_harness.cli payment-schedule --target-org <sf-alias> --invoice <invoiceId> --amount 500 --date 2026-12-28
 ```
 
 For a Posted invoice: when it already has a Draft or Open payment schedule (with
@@ -319,11 +323,11 @@ or the verify could not report. Measurements:
 ### Verify billing (read-only)
 
 ```bash
-python -m scripts.txn_data_harness.cli verify --org <sf-alias> --latest --json
-python -m scripts.txn_data_harness.cli verify --org <sf-alias> --manifest <run_id>
-python -m scripts.txn_data_harness.cli verify --org <sf-alias> \
+python -m scripts.txn_data_harness.cli verify --target-org <sf-alias> --latest --json
+python -m scripts.txn_data_harness.cli verify --target-org <sf-alias> --manifest <run_id>
+python -m scripts.txn_data_harness.cli verify --target-org <sf-alias> \
   --invoice-ids <invoiceId>,<invoiceId> --payment-ids <paymentId>
-python -m scripts.txn_data_harness.cli verify --org <sf-alias> --credit-memo-ids <creditMemoId>
+python -m scripts.txn_data_harness.cli verify --target-org <sf-alias> --credit-memo-ids <creditMemoId>
 ```
 
 Checks, by id and with SOQL only, that each invoice, invoice line, payment
@@ -340,7 +344,7 @@ credit memo, per written-off invoice, per refund and per payment schedule); 1 on
 failed check, 2 with an `ERROR:` line for bad input (unknown or malformed
 id, missing or malformed manifest, refused query, failed connection, no `sf`
 on `PATH`, any unexpected error); with `--json` an error also prints
-`{"ok": false, "error": ...}`. A usage error (no `--org`, bad
+`{"ok": false, "error": ...}`. A usage error (no `--target-org`, bad
 `--expect-level`, an unrecognized or extra argument) exits 2 with argparse
 usage on stderr and, when the command line contains `--json`, one
 `{"ok": false, "error": "usage: ..."}` object on stdout. Abbreviated options
@@ -375,11 +379,11 @@ records). Checks and formulas: `billing-operations` → `verification.md`.
 
 ```bash
 python -m scripts.txn_data_harness.cli prune --older-than 7d        # dry run
-python -m scripts.txn_data_harness.cli prune --older-than 7d --yes  # delete
+python -m scripts.txn_data_harness.cli prune --older-than 7d --confirm  # delete
 ```
 
 Deletes manifest JSON in `out/` older than the retention window (`7d` / `24h` /
-`30m`). Defaults to a dry run; pass `--yes` to delete. Only the harness's own
+`30m`). Defaults to a dry run; pass `--confirm` to delete. Only the harness's own
 `out/` directory can be pruned.
 
 ### Recipes — direct-Order PST (`kind: sales_txn_order`)
@@ -539,9 +543,9 @@ Full schema in `scenarios/README.md` → *Explicit `EndDate` overrides*.
 ### Recipes — settlement (credit and payment after the Posted invoice)
 
 ```bash
-python -m scripts.txn_data_harness.cli plan --org <sf-alias> \
+python -m scripts.txn_data_harness.cli plan --target-org <sf-alias> \
   --config scripts/txn_data_harness/scenarios/invoice_ingestion/17-settlement.yaml
-python -m scripts.txn_data_harness.cli run --org <sf-alias> \
+python -m scripts.txn_data_harness.cli run --target-org <sf-alias> \
   --config scripts/txn_data_harness/scenarios/invoice_ingestion/17-settlement.yaml \
   --concurrency 1
 python -m scripts.txn_data_harness.cli inspect --latest --json   # read the "settlement" block
@@ -614,7 +618,7 @@ sf data query --target-org <sf-alias> -q "
 ```
 
 For settlement (`credit_applied` / `payment_applied`), run the read-only
-verifier on the manifest: `python -m scripts.txn_data_harness.cli verify --org <sf-alias> --manifest <run_id>`. It reads the manifest's `invoice_id` and
+verifier on the manifest: `python -m scripts.txn_data_harness.cli verify --target-org <sf-alias> --manifest <run_id>`. It reads the manifest's `invoice_id` and
 `payment_ids`; report its checked and skipped counts (a skip carries a reason
 and is not a pass). Use SOQL only for what it does not check, e.g. the credit
 memo by `credit_memo_ids`:
