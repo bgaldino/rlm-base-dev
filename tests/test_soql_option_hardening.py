@@ -1594,6 +1594,53 @@ err, argv, _ = robot_run(_reorder, "ReorderAppLauncher", {"suite": "  "})
 check("reorder_app_launcher: a whitespace suite falls back to the default suite path",
       err is not None and _reorder.DEFAULT_SUITE in err, repr(err))
 
+print("reorder_app_launcher: the Collections app is matched under the platform's label or the repo's")
+
+
+def app_order(priority, labels):
+    """The labels in the order _build_ordered_app_ids puts them, for an org whose menu holds `labels`, and the warnings."""
+    warnings = []
+    task = object.__new__(_reorder.ReorderAppLauncher)
+    task.org_config = types.SimpleNamespace(instance_url="https://example.invalid", access_token="x")
+    task.logger = types.SimpleNamespace(warning=lambda msg, *a: warnings.append(msg % a))
+    records = [{"ApplicationId": f"app{i}", "Label": label, "SortOrder": i} for i, label in enumerate(labels)]
+    response = types.SimpleNamespace(raise_for_status=lambda: None, json=lambda: {"records": records})
+    real_get, _reorder.requests.get = _reorder.requests.get, lambda *a, **k: response
+    try:
+        ids = task._build_ordered_app_ids(priority, "68.0")
+    finally:
+        _reorder.requests.get = real_get
+    return [labels[int(i[3:])] for i in ids.split(",")], warnings
+
+
+_defaults = _reorder.DEFAULT_PRIORITY_LABELS.split(",")
+_repo_label = "Billing - Collections"
+_app = (REPO / "templates/applications/conditional/collections/standard__CollectionConsole.app-meta.xml").read_text()
+check("the label the collections flag deploys is the one the task knows", f"<label>{_repo_label}</label>" in _app)
+for _label in ("Collections", _repo_label):
+    _want = [_label if name == "Collections" else name for name in _defaults]
+    got, warned = app_order(_defaults, ["Sales", *reversed(_want), "Service"])
+    check(f"default order: an app labelled {_label!r} takes the Collections place, nothing else moves",
+          got == [*_want, "Sales", "Service"] and not warned, repr((got, warned)))
+got, warned = app_order(["Billing", "Collections"], [_repo_label, "Sales", "Collections", "Billing"])
+# The option promises to match the label as listed, so the exact label wins; the other one is a fallback only.
+check("both labels in one org: the exact one takes the place and the other app is kept",
+      got == ["Billing", "Collections", _repo_label, "Sales"] and not warned, repr((got, warned)))
+got, warned = app_order([_repo_label, "Billing", "Collections"], ["Sales", _repo_label, "Billing"])
+check("a list that names the other label itself keeps the place it gave it",
+      got == [_repo_label, "Billing", "Sales"] and "Collections" in "".join(warned), repr((got, warned)))
+_eleven = [name for name in _defaults if name != "Collections"]
+got, warned = app_order(_defaults, ["Sales", *reversed(_eleven), "Service"])
+check("neither label in the org: warned by the listed name, the other eleven keep their order",
+      len(_eleven) == 11 and got == [*_eleven, "Sales", "Service"]
+      and len(warned) == 1 and warned[0].endswith(": Collections"), repr((got, warned)))
+got, warned = app_order(["Collections"], ["Sales", _repo_label, _repo_label])
+check("two apps with the same label: neither is lost from the order",
+      sorted(got) == sorted(["Sales", _repo_label, _repo_label]) and got[0] == _repo_label, repr((got, warned)))
+got, warned = app_order(["Missing", "Billing"], ["Sales", None, "Billing", None])
+check("an app without a label never takes a missing app's place",
+      got == ["Billing", "Sales", None, None] and len(warned) == 1, repr((got, warned)))
+
 # robot_e2e: headed and pause_for_recording take CumulusCI's boolean words (only "true" counted before).
 for value, want in ((None, False), ("", False), ("true", True), ("True", True), (" yes ", True), ("on", True),
                     (True, True), (1, True), ("false", False), ("no", False), ("0", False), (False, False)):
