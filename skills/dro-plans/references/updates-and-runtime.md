@@ -672,8 +672,9 @@ assigned to them.
 - A callout step likely runs inside order activation [inferred from the tenant step, see above], so the user who needs
   the grant is likely the one who activates the order [inferred]. In the one run, every step record was created by the
   activating user, who was also the build's running user and the grantee [Measured: 2026-11-26, 264, scratch, one org,
-  one user]. That a different activating user (for example the salesrep persona, which is not assigned
-  `DRO_Integrations`) needs its own grant is [inferred]; no second user was run.
+  one user]. That a different activating user, one given Activate Orders but not `DRO_Integrations`, needs its own
+  grant is [inferred]; no second user was run. The build's salesrep persona
+  [cannot activate orders](../../troubleshooting/references/permissions-and-context-errors.md#the-sales-rep-cannot-activate-an-order-or-open-a-service-contract).
 - Which permission set grants the principal is visible as `SetupEntityAccess` rows of type
   `ExternalCredentialParameter`; on a non-tso build `DRO_Integrations` was the only grantor [Measured: 2026-11-26, 264,
   scratch, one org].

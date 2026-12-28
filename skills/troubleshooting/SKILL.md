@@ -73,7 +73,7 @@ above resolve inside it.
 | Sub-file | Read when |
 |----------|-----------|
 | `references/data-and-deploy-errors.md` | An SFDMU load or a metadata deploy fails (steps 5, 8-9, 11, 30), Claude Code refuses a raw `sf` command, or an operation times out (the default timeouts) |
-| `references/permissions-and-context-errors.md` | A permission set group, field visibility or context definition fails (step 1) |
+| `references/permissions-and-context-errors.md` | A permission set group, field visibility or context definition fails (step 1), or the sales rep lacks access |
 | `references/pricing-and-rating-errors.md` | Decision tables, expression sets, PURs or rate cards fail or look stale (steps 2-3, 17, 33) |
 | `references/usage-and-billing-errors.md` | Rated usage reads zero, journals stay pending, billing or tax records will not delete or activate (steps 12-13) |
 | `references/feature-and-transaction-errors.md` | DocGen, UX assembly, PRM, constraints, DRO, the place and order APIs or asset creation fail (steps 10, 22, 24, 31) |

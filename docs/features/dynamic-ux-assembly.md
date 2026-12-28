@@ -333,8 +333,9 @@ price a quote, so mute the line fields in the permission set group (not tested h
 No patching — layouts are copied as-is.
 
 **The service contract layout** (`RLM_MFG_Service_Contract_Layout`) is the platform's own plus the Entitlements list. The
-build's sales rep gets the layout without that list [Measured: 2026-12-27, 264, ent-badger scratch]. The likely reason: that user
-cannot read `Entitlement.ServiceContractId`, which `RLM_MFG_RCA` gives and the build does not assign to the sales rep.
+build's sales rep gets the layout without that list, because that user cannot read `Entitlement.ServiceContractId`, which
+`RLM_MFG_RCA` gives and the build does not assign to the sales rep [Measured: 2026-12-27, 264, ent-badger scratch]. That user
+cannot open the contracts someone else owns either: [what the sales rep cannot do](../../skills/troubleshooting/references/permissions-and-context-errors.md#the-sales-rep-cannot-activate-an-order-or-open-a-service-contract).
 
 **Spring '26 note**: `AssetStatePeriod-RLM Asset State Period Layout` requires four new fields
 (`SegmentName`, `SegmentType`, `RampIdentifier`, `SegmentIdentifier`) as of API v66.

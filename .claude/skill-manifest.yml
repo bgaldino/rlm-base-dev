@@ -789,6 +789,7 @@ foundations:
         - pricing-procedures
         - pricing-setup
         - product-catalog-modeling
+        - troubleshooting
         - usage-consumption
       tooling:
         # Read-only inspectors using sf CLI transport.
