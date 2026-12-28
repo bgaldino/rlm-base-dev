@@ -1209,8 +1209,10 @@ Each needs a live 264 org:
     Configurator requests take a `validateAmendRenewCancel` option that runs amend, renew
     and cancel validations `[Dev guide: connect-requests-configuration-options-input]`.
     Without the repo's `OrderItem` trigger, an amendment with order output starts with a blank node status and resets the answers
-    ([measured-cml-behavior.md](measured-cml-behavior.md#saved-answers-and-node-status)). Renewals and cancellations with
-    order output weren't run for node status.
+    ([measured-cml-behavior.md](measured-cml-behavior.md#saved-answers-and-node-status)). With the repo's
+    handler and both triggers, amendment, renewal and cancellation orders made by API kept them
+    ([what was run](../../asset-lifecycle-changes/references/amendments-and-attributes.md#order-output-and-saved-answers))
+    `[Measured: 2026-12-27, 264, scratch, one org]`.
 13. How to model a mixed per-seat mount split, which
     [Exactly one of a choice group](#exactly-one-of-a-choice-group) can't express.
     Three routes, none in the dev guide: the options as top-level lines, an answer per mount type

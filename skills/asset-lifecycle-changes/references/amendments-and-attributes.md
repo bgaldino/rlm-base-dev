@@ -117,8 +117,13 @@ quote trigger, reading the latest action's rows. *After*: both triggers on the s
   activated. That this message comes from the documented limit is [inferred]. An order whose bundle quantity was edited through
   Place did activate; that doesn't make the path supported.
 
-Not run: the order page in the browser, renewals and cancellations with order output, and a product whose attributes changed after its
-status was written (an older status lists the attributes as they were).
+**Renewals and cancellations with order output keep the answers too, with both triggers deployed.** Each new line carried the asset's status. A renewal kept
+every answer through activation, unedited or after a quantity edit with rules on, and so did the next quote amendment. As a control, on one `QB-API`
+renewal with the status blanked by hand first, the same edit reset `Type` from Gov to Flex. Cancellation orders activated, and the assets ended the day
+before the cancel date. The bundle with its usage child `QB-DB` activated both as an unedited renewal order and as a cancellation order; Order output is
+still documented as unsupported for usage products on an amendment [Measured: 2026-12-27, 264, scratch, one org, by API].
+
+Not run: the order page in the browser, and a product whose attributes changed after its status was written (an older status lists the attributes as they were).
 
 ## Rule 3: amend, renew and cancel act on top-level assets
 
