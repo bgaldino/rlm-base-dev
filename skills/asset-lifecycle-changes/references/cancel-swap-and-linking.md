@@ -172,6 +172,10 @@ when the start date is in the past [Measured: 2026-12-27, 264, scratch]. On a bu
 actions the flows call; they don't ask before a past date, and
 [refuse one for usage-based products](../../rlm-business-apis/references/backdated-asset-lifecycle.md).
 
+The same flag puts Amend, Renew and Cancel quick actions on the Asset page of a root asset (none on a component), each with an
+optional opportunity. A past date, and a renewal that starts inside the current term, ask for a confirmation before the quote is
+made [Measured: 2026-12-27, 264, scratch org]. The results per case are in the bundle README.
+
 ### Example: renew fewer seats, amend on an open deal
 
 **"The customer will renew fewer seats than they have; quote the amendment on the deal we already opened."**

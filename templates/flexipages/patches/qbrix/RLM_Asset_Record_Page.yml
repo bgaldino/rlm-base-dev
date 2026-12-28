@@ -1,0 +1,13 @@
+feature: qbrix
+feature_flag: qbrix
+# Takes four standard actions off the Asset page's highlights panel. A build with the qbrix flag
+# off keeps the panel as it is in the base page.
+patches:
+  - type: remove_action
+    action: "Global.NewOpportunity"
+  - type: remove_action
+    action: "Global.NewCase"
+  - type: remove_action
+    action: "Global.NewLead"
+  - type: remove_action
+    action: "Share"

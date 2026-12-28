@@ -8,7 +8,7 @@ With `utils` off, a build has none of the components below, their permission set
 - Asynchronous Opportunity Sync is not turned on (the `RevenueManagement` settings below).
 - `prepare_revenue_settings` leaves the Create Contracts and Manage Assets flows as the org has them: `RLM_CreateContractFromQuote` and `RLM_ARC_Assets` ship here.
 
-`asset_lifecycle_actions` needs `utils` on: its Amend Assets flow uses the `rlmQuoteRedirect` component.
+`asset_lifecycle_actions` needs `utils` on: its Amend Assets flow and the three flows on the Asset page use the `rlmQuoteRedirect` component.
 
 ## Account Reset
 
