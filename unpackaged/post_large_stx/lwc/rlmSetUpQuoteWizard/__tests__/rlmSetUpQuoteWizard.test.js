@@ -7,6 +7,8 @@ import runSetUpQuoteFromLWC from "@salesforce/apex/RLM_SetUpQuoteInvocable.runSe
 import getSetUpQuoteStatus from "@salesforce/apex/RLM_SetUpQuoteInvocable.getSetUpQuoteStatus";
 import validatePortableCsvImport from "@salesforce/apex/RLM_SetUpQuoteInvocable.validatePortableCsvImport";
 import startAsyncRun from "@salesforce/apex/RLM_SetUpQuoteAsyncService.startRun";
+import continueAsyncRun from "@salesforce/apex/RLM_SetUpQuoteAsyncService.continueRun";
+import getAsyncRunStatus from "@salesforce/apex/RLM_SetUpQuoteAsyncService.getRunStatus";
 
 jest.mock(
   "@salesforce/apex/RLM_SetUpQuoteInvocable.runSetUpQuoteFromLWC",
@@ -28,6 +30,19 @@ jest.mock(
   () => ({ default: jest.fn() }),
   { virtual: true },
 );
+jest.mock(
+  "@salesforce/apex/RLM_SetUpQuoteAsyncService.continueRun",
+  () => ({ default: jest.fn() }),
+  { virtual: true },
+);
+jest.mock(
+  "@salesforce/apex/RLM_SetUpQuoteAsyncService.getRunStatus",
+  () => ({ default: jest.fn() }),
+  { virtual: true },
+);
+jest.mock("@salesforce/user/Id", () => ({ default: "005USER" }), {
+  virtual: true,
+});
 // Every other Apex import the component declares is unused by these cases.
 [
   "RLM_SetUpQuoteInvocable.getQuotesForModify",
@@ -45,8 +60,6 @@ jest.mock(
   "RLM_FavoriteService.resolveProductSetTargetCount",
   "RLM_FavoriteService.runFavorite",
   "RLM_FavoriteService.runProductSet",
-  "RLM_SetUpQuoteAsyncService.continueRun",
-  "RLM_SetUpQuoteAsyncService.getRunStatus",
   "RLM_QuoteExportService.startExport",
   "RLM_QuoteExportService.getExportStatus",
 ].forEach((name) => {
@@ -199,6 +212,7 @@ beforeEach(() => {
   readers = [];
   global.FileReader = FakeFileReader;
   jest.clearAllMocks();
+  window.localStorage.clear();
   runSetUpQuoteFromLWC.mockResolvedValue({ quoteId: QUOTE_ID, success: true });
 });
 
@@ -421,13 +435,13 @@ describe("a plan the run would refuse is refused before any group is deleted", (
     expectNoDelete();
   });
 
-  test("CSV landing at 500 or more on a standard quote", async () => {
-    // 0 current - 40 in the deleted group + 540 CSV lines = 500.
-    getSetUpQuoteStatus.mockResolvedValue(status(0));
+  test("CSV landing at exactly 500 lines on a standard quote", async () => {
+    // 40 current - 40 in the deleted group + 500 CSV lines = 500.
+    getSetUpQuoteStatus.mockResolvedValue(status(40));
     const wiz = modifyWithDelete({
       largeDeal: false,
       importMethod: "csv",
-      csvImportData: { csvImportLineItemsJson: csvRows(540) },
+      csvImportData: { csvImportLineItemsJson: csvRows(500) },
     });
     await wiz.handleSubmit();
     expect(wiz.result.success).toBe(false);
@@ -435,6 +449,30 @@ describe("a plan the run would refuse is refused before any group is deleted", (
       "A CSV that keeps the quote standard holds fewer than 500 lines. Mark the quote Large Deal for more.",
     );
     expectNoDelete();
+  });
+
+  test("CSV landing at 499 lines on a standard quote is not refused by that rule", async () => {
+    let removed = false;
+    runSetUpQuoteFromLWC.mockImplementation(async () => {
+      removed = true;
+      return { quoteId: QUOTE_ID, success: true };
+    });
+    getSetUpQuoteStatus.mockImplementation(async () =>
+      status(removed ? 0 : 40),
+    );
+    const wiz = modifyWithDelete({
+      largeDeal: false,
+      importMethod: "csv",
+      csvImportData: { csvImportLineItemsJson: csvRows(499) },
+    });
+    wiz.runLargeDealCsvBatches = jest.fn(async () => ({
+      quoteId: QUOTE_ID,
+      success: true,
+    }));
+    await wiz.handleSubmit();
+    expect(csvPayloads().filter((p) => p.groupsToDeleteJson)).toHaveLength(1);
+    expect(wiz.runLargeDealCsvBatches).toHaveBeenCalledTimes(1);
+    expect(wiz.result.success).toBe(true);
   });
 
   test("control: a plan under every limit removes the groups", async () => {
@@ -463,5 +501,136 @@ describe("a plan the run would refuse is refused before any group is deleted", (
     expect(wiz.runLargeDealAtomic).toHaveBeenCalledTimes(1);
     expect(wiz.runLargeDealAtomic.mock.calls[0][0].groupsToDeleteJson).toBeNull();
     expect(wiz.result.success).toBe(true);
+  });
+});
+
+describe("a reset while a CSV check is pending", () => {
+  test("the late result does not land and loading is false", async () => {
+    const wiz = makeWizard({
+      isCreate: false,
+      quoteId: QUOTE_ID,
+      importMethod: "csv",
+      modifyHierarchyRail: "csv",
+    });
+    const check = deferred();
+    validatePortableCsvImport.mockReturnValueOnce(check.promise);
+    wiz.handleCsvFileChange(filePick(portableCsv("PROD-A")));
+    const read = readers[0].fire();
+    await flush();
+    expect(wiz.loading).toBe(true);
+
+    wiz.resetWizardState();
+    expect(wiz.loading).toBe(false);
+    check.resolve({ success: true });
+    await read;
+
+    expect(wiz.csvImportData).toBeNull();
+    expect(wiz.csvSummary).toBeNull();
+    expect(wiz.loading).toBe(false);
+    expect(wiz.activeCsvLineItemsJson).toBeNull();
+  });
+});
+
+describe("the saved background run", () => {
+  const KEY = `rlmSetupQuoteActiveRun:005USER:${QUOTE_ID}`;
+  const OTHER_KEY = "rlmSetupQuoteActiveRun:005USER:0Q0000000000002";
+  const running = {
+    success: true,
+    terminal: false,
+    status: "Running",
+    quoteId: QUOTE_ID,
+  };
+  const completed = {
+    success: true,
+    terminal: true,
+    status: "Completed",
+    quoteId: QUOTE_ID,
+    persistedLineCount: 7,
+  };
+
+  test("the key holds the user id and the record id", () => {
+    expect(makeWizard({ recordId: QUOTE_ID }).activeRunStorageKey).toBe(KEY);
+    expect(makeWizard({ recordId: "0Q0000000000002" }).activeRunStorageKey).toBe(
+      OTHER_KEY,
+    );
+  });
+
+  test("starting a run saves its id under that key", async () => {
+    startAsyncRun.mockResolvedValue({
+      success: true,
+      runId: "RUN1",
+      quoteId: QUOTE_ID,
+    });
+    const wiz = makeWizard({ recordId: QUOTE_ID });
+    await wiz.startAsyncPlan({ quoteId: QUOTE_ID });
+    expect(window.localStorage.getItem(KEY)).toBe("RUN1");
+  });
+
+  test("resuming removes the legacy single-slot keys", async () => {
+    window.localStorage.setItem("rlmSetupQuoteActiveRunId", "OLD");
+    window.localStorage.setItem("rlmSetupQuoteActiveRunContext", "{}");
+    await makeWizard({ recordId: QUOTE_ID }).resumeSavedAsyncRun();
+    expect(window.localStorage.getItem("rlmSetupQuoteActiveRunId")).toBeNull();
+    expect(
+      window.localStorage.getItem("rlmSetupQuoteActiveRunContext"),
+    ).toBeNull();
+    expect(getAsyncRunStatus).not.toHaveBeenCalled();
+  });
+
+  test("a run saved under record A is not resumed on record B", async () => {
+    window.localStorage.setItem(KEY, "RUN1");
+    const wiz = makeWizard({ recordId: "0Q0000000000002" });
+    await wiz.resumeSavedAsyncRun();
+    expect(getAsyncRunStatus).not.toHaveBeenCalled();
+    expect(wiz.result).toBeNull();
+    expect(window.localStorage.getItem(KEY)).toBe("RUN1");
+  });
+
+  test("a saved terminal run on its own record shows the result and clears the key", async () => {
+    window.localStorage.setItem(KEY, "RUN1");
+    getAsyncRunStatus.mockResolvedValue(completed);
+    const wiz = makeWizard({ recordId: QUOTE_ID });
+    await wiz.resumeSavedAsyncRun();
+    expect(getAsyncRunStatus).toHaveBeenCalledWith({ runId: "RUN1" });
+    expect(wiz.result.success).toBe(true);
+    expect(wiz.step).toBe(8);
+    expect(window.localStorage.getItem(KEY)).toBeNull();
+  });
+
+  test("following a resumed run fails: the run is reported as continuing and the key is kept", async () => {
+    window.localStorage.setItem(KEY, "RUN1");
+    getAsyncRunStatus.mockResolvedValue(running);
+    continueAsyncRun.mockRejectedValue(new Error("network"));
+    const wiz = makeWizard({ recordId: QUOTE_ID });
+    await wiz.resumeSavedAsyncRun();
+    expect(continueAsyncRun).toHaveBeenCalled();
+    expect(wiz.loading).toBe(false);
+    expect(wiz.step).toBe(8);
+    expect(wiz.result.success).toBe(false);
+    expect(wiz.result.errorMessage).toMatch(/continues in the background/);
+    expect(wiz.result.runId).toBe("RUN1");
+    expect(window.localStorage.getItem(KEY)).toBe("RUN1");
+  });
+
+  test("a status read that fails before watching starts clears the key (control)", async () => {
+    window.localStorage.setItem(KEY, "RUN1");
+    getAsyncRunStatus.mockRejectedValue(new Error("gone"));
+    const wiz = makeWizard({ recordId: QUOTE_ID });
+    await wiz.resumeSavedAsyncRun();
+    expect(window.localStorage.getItem(KEY)).toBeNull();
+    expect(wiz.result).toBeNull();
+  });
+
+  test("a terminal run removes the key only when it still holds that run id", async () => {
+    continueAsyncRun.mockResolvedValue(completed);
+    const wiz = makeWizard({ recordId: QUOTE_ID });
+
+    window.localStorage.setItem(KEY, "RUN2");
+    const other = await wiz.monitorAsyncRun("RUN1");
+    expect(other.success).toBe(true);
+    expect(window.localStorage.getItem(KEY)).toBe("RUN2");
+
+    await wiz.monitorAsyncRun("RUN2");
+    expect(window.localStorage.getItem(KEY)).toBeNull();
   });
 });
