@@ -12,7 +12,7 @@ that script reads [Repo: scripts/renewal_assets/build_renewal_buckets.py, script
   looks for one on every run and stops without it. `Advance` is its own default for `--billing-timing`, and
   this driver does not forward that option, so no flag here changes it: on an org whose treatments are
   named otherwise, run `build_quote_to_asset.py` directly with `--billing-timing`. This is why the skill
-  declares the Billing license as an org need; that the treatment is Active is applied state.
+  declares the Billing need; that the treatment is Active is applied state.
 - **Multicurrency.** The script reads and writes `CurrencyIsoCode`, which a single-currency org does not have.
 - **A standard price book entry** for each SKU in the account's currency. It reads the standard price book
   and takes no option for another.
