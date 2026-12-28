@@ -27,7 +27,7 @@ NAME = "flows/RLM_Submit_Order_on_Activation.flow-meta.xml"
 NS = "{http://soap.sforce.com/2006/04/metadata}"
 CREATE_ASSETS = "createOrUpdateAssetFromOrder"
 # The docs tell readers to recognize the row by its first sentence and to act on the rest, so the whole
-# text is checked, and that the docs quote its first sentence. ErrorMessage holds 2000 characters.
+# text is checked, and so is that the docs quote its first sentence. ErrorMessage holds 2000 characters.
 ROW_TEXT = (
     'LEFT("The order activation flow could not create this order\'s assets. '
     "Check the order's assets first: nothing needs doing if they exist, or if its products are not meant to become assets. "

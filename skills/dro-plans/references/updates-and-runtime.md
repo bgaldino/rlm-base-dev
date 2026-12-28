@@ -605,7 +605,7 @@ order, category `OrderToAsset`, that starts "The order activation flow could not
 - **When no product of the order can become an asset, two rows stay**, this one and the platform's own (4 of 4 orders). Nothing needs doing if that is intended.
 - **Who sees it.** The row belongs to the order's owner, and such rows are private. Seen by the owning sales representative on the order's Related tab, and by an administrator.
   A colleague who can open the order but owns neither it nor the row does not see it. View All on the object comes with the build's fulfillment admin and designer
-  permission set groups; the billing groups and `RLM Fulfillment Manager` have plain read, so they see only rows they own. An owner without read on the object sees nothing [inferred from the permissions].
+  permission set groups; the billing groups and `RLM Fulfillment Manager` have plain read, so they normally see only rows they own. An owner without read on the object sees nothing [inferred from the permissions].
   Not tried: a manager above the owner in the role hierarchy, and a member of a queue that owns the row; private records are normally open to both [inferred].
   The row keeps its owner when the order gets another one, and can't be edited.
 - **No row** if the platform refuses it. An order owned by a queue that may own orders but not `RevenueTransactionErrorLog` was still submitted, got no row and no flow error, and its asset came when the plan

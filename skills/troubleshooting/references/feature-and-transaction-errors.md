@@ -272,8 +272,8 @@ asset request either: with `submitOrder` alone, an order whose steps wait had no
 
 **A row that starts "The order activation flow could not create this order's assets"** comes from this repo's flow, not from the platform.
 The order was still submitted. It can outlive the problem: if the order's assets exist (point 2), or its products are not meant to become
-assets, nothing needs doing. If the plan still waits, first correct what the row's error names, for
-example a product that should be assetizable, then finish the plan's steps: fulfillment asks for the assets again. If the plan is finished and an asset is still missing,
+assets, nothing needs doing. If the plan still waits, first correct the cause if there is one,
+for example a product that should be assetizable ("another request to create or update assets is in progress" needs no correction), then finish the plan's steps: fulfillment asks for the assets again. If the plan is finished and an asset is still missing,
 follow point 1 (`AssetizationFailed`) or the end of point 2 (`Completed`). The row belongs to the order's
 owner; administrators and fulfillment admins and designers see it too, and other colleagues,
 billing staff included, normally do not [Measured: 2026-12-27, 264,
