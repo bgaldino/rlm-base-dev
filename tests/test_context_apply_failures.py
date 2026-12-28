@@ -324,6 +324,27 @@ class CreateFlowTest:
         self.assertIsNone(error, log)
         return org
 
+    def test_a_child_that_the_plan_names_before_its_parent_is_stored_under_it(self):
+        org = Org(known=False)
+        log, error = self.apply(org, {**NEW, "contextNodeDefinitions": NEW["contextNodeDefinitions"][::-1]})
+        self.assertIsNone(error, log)
+        self.assertEqual(org.content()["nodes"]["Line"][0], "Quote")
+
+    def test_a_parent_that_does_not_exist_fails_the_run(self):
+        org = self.created()
+        log, error = self.apply(org, {
+            "developerName": "Ctx", "contextNodeDefinitions": [{"name": "Third", "parentNodeName": "Mistyped"}]})
+        self.assertIsNotNone(error)
+        self.assertIn("Missing: node Third under Mistyped", log)
+
+    def test_parents_that_form_a_circle_fail_before_a_node_is_written(self):
+        org = self.created()
+        org.writes.clear()
+        log, error = self.apply(org, {"developerName": "Ctx", "contextNodeDefinitions": [
+            {"name": "A", "parentNodeName": "B"}, {"name": "B", "parentNodeName": "A"}]})
+        self.assertIsNotNone(error)
+        self.assertEqual(org.writes, [])
+
     def test_a_new_definition_holds_the_whole_plan(self):
         content = self.created().content()
         self.assertTrue(content["active"])

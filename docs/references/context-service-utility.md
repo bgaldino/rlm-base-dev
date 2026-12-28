@@ -192,18 +192,18 @@ A plan can be applied again as long as it uses the sections that look for what a
 
 ### The Check After the Writes
 
-A rule on a field that does not exist in the org is refused on a definition made from nothing, but accepted on one that extends a standard definition [Measured: 2026-12-28, 264, scratch], and a name in the plan that does not resolve is skipped with a warning. So after the last write, and before it activates, the task reads the definition again and fails when something that the plan names is not there: a node, context mapping, attribute or tag, the mapping of a rule, any binding for a rule that names a field or a source attribute, the field itself, or the `MappedContextDefinition` of a `CONTEXT` rule. A field that exists but that the running user has no access to does not fail the run. The message lists each one. This happens with or without `verify`, but not in a dry run. `apply_context_plan.py` does the same.
+A rule on a field that does not exist in the org is refused on a definition made from nothing, but accepted on one that extends a standard definition [Measured: 2026-12-28, 264, scratch], and a name in the plan that does not resolve is skipped with a warning. So after the last write, and before it activates, the task reads the definition again and fails when something that the plan names is not there: a node (under the parent that the plan names), context mapping, attribute or tag, the mapping of a rule, any binding for a rule that names a field or a source attribute, the field itself, or the `MappedContextDefinition` of a `CONTEXT` rule. A field that exists but that the running user has no access to does not fail the run. The message lists each one. This happens with or without `verify`, but not in a dry run. `apply_context_plan.py` does the same.
 
 It does not cover:
 
-- A binding to something other than the plan asks for. `verify` reports it.
+- A binding to something other than the plan asks for. `verify` reports another object or field. It does not report another source of a `CONTEXT` rule, which an apply leaves as it is, or a traversal that reaches the same field name over another relationship. For a traversal in the place of another binding, the task warns and `apply_context_plan.py` fails.
 - The raw sections `contextNodes`, `contextTags` and `contextMappingUpdates`.
 - The default mapping.
 - `mappingRules` when `translate_plan` is false, and rules for the attribute `TransactionType` that are not `CONTEXT` rules, which the task skips on purpose.
 
 ### Undoing a Failed Run
 
-Usually nothing has to be undone: correct the cause and apply the plan again, which writes only what is missing. To go back instead, work from the list of writes in the message and from the plan, in this order. The scripts are in `scripts/context_service/definition/`; each previews without its confirm option.
+Usually nothing has to be undone: correct the cause and apply the plan again: it adds only what is missing, and writes the bindings of field rules once more with the same values. To go back instead, work from the list of writes in the message and from the plan, in this order. The scripts are in `scripts/context_service/definition/`; each previews without its confirm option.
 
 | Listed write | How to undo it |
 |--------------|----------------|

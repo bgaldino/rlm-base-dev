@@ -1319,6 +1319,7 @@ def not_stored(detail: Dict[str, Any], plan: Dict[str, Any], soql, translate_pla
 
     return (
         [f"node {name}" for name in result["missing_nodes"]]
+        + [f"node {label}" for label in result["misplaced_nodes"]]
         + [f"context mapping {name}" for name in result["missing_mappings"]]
         + [f"attribute {name}" for name in result["missing_attrs"]]
         + [f"tag {name}" for name in result["missing_tags"]]

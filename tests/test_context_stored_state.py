@@ -28,7 +28,7 @@ from tasks.rlm_context_service import ManageContextDefinition  # noqa: E402
 
 from cumulusci.core.exceptions import CumulusCIException  # noqa: E402  (after `tasks`: see that module)
 
-from scripts.context_service import _client, _stored  # noqa: E402
+from scripts.context_service import _client, _payload, _stored  # noqa: E402
 from scripts.context_service._apply import ContextApplier  # noqa: E402
 from scripts.context_service._mutate import ContextMutator, MutatePreflightError  # noqa: E402
 from scripts.context_service.definition import (  # noqa: E402
@@ -853,6 +853,25 @@ class VerifyTest:
         self.apply(platform, plan(
             {**field_rule("Product", "Product2Id"), "childSObject": "Product2", "childSObjectField": "Secret__c"}))
         self.assertEqual(platform.writes, [])
+
+    def test_an_empty_row_does_not_hide_that_another_node_mapping_has_half_a_traversal(self):
+        platform = FakePlatform()
+        platform.row("11bItem", "Product")["hops"].pop()
+        platform.add_node_mapping("11jQuote", "11oItem", "QuoteLineItem", "11bSecond", {"Product": []})
+        rule = {**field_rule("Product", "Product2Id"), "childSObject": "Product2", "childSObjectField": "Secret__c"}
+        result = _payload.plan_verification(platform.detail(), plan(rule))
+        self.assertEqual(result["half_bound"], [("QuoteMap", "Item", "Product")])
+
+    def test_context_rules_of_one_node_mapping_may_name_its_object_or_not(self):
+        for first, second in (({}, {"sObject": "quotelineitem"}), ({"sObject": "QuoteLineItem"}, {})):
+            with self.subTest(first=first, second=second):
+                platform = FakePlatform()
+                platform.node_mappings["11bItem"]["rows"].clear()
+                self.apply(platform, plan(
+                    {**context_rule("Item", "Total", "Asset", "AssetStatus", mapping="QuoteMap"), **first},
+                    {**context_rule("Item", "Note", "Asset", "AssetNote", mapping="QuoteMap"), **second}))
+                self.assertTrue(platform.row("11bItem", "Total")["context"])
+                self.assertTrue(platform.row("11bItem", "Note")["context"])
 
     def test_with_two_node_mappings_for_a_node_the_check_reads_the_one_that_was_written(self):
         platform = FakePlatform(hidden={"Hidden__c"})

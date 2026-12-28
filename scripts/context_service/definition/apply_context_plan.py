@@ -125,6 +125,8 @@ def _render_verification(verification: dict) -> None:
                f"but org has {json.dumps(bm['actual'])}")
     if verification.get("missing_nodes"):
         eprint("Verification: nodes MISSING: " + ", ".join(verification["missing_nodes"]))
+    if verification.get("misplaced_nodes"):
+        eprint("Verification: parents of nodes MISSING: " + ", ".join(verification["misplaced_nodes"]))
     if verification.get("missing_mappings"):
         eprint("Verification: mapping shells MISSING: "
                + ", ".join(verification["missing_mappings"]))

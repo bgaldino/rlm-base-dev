@@ -711,7 +711,9 @@ def translate_mapping_rules(
         if attr_mapping_id:
             context_attribute_mapping["contextAttributeMappingId"] = attr_mapping_id
 
-        group_key = (mapping_id, node_id, rule.get("sObject"))
+        # An existing node mapping has its object: a rule that leaves it out belongs with the others.
+        s_object = rule.get("sObject") or (node_map_meta or {}).get("sObjectName")
+        group_key = (mapping_id, node_id, (s_object or "").casefold())
         if group_key not in grouped:
             effective_mapped_node_id = mapped_context_node_id or parent_node_id_by_node_name.get(node_name)
             grouped[group_key] = {
@@ -734,9 +736,9 @@ def translate_mapping_rules(
                     ]
                 },
             }
-        grouped[group_key]["contextNodeMappings"]["contextNodeMappings"][0][
-            "attributeMappings"
-        ]["contextAttributeMappings"].append(context_attribute_mapping)
+        entry = grouped[group_key]["contextNodeMappings"]["contextNodeMappings"][0]
+        entry["sObjectName"] = entry["sObjectName"] or rule.get("sObject")
+        entry["attributeMappings"]["contextAttributeMappings"].append(context_attribute_mapping)
 
     updates = list(grouped.values())
     if not updates:
@@ -841,6 +843,7 @@ def plan_verification(detail: Dict[str, Any], plan: Dict[str, Any]) -> Dict[str,
     rules whose org ``sObjectName`` / hydration ``queryAttribute`` chain differs
     from the plan's requested ``sObject`` / ``sObjectField`` / traversal),
     ``missing_nodes`` (plan-declared nodes absent from the org),
+    ``misplaced_nodes`` (nodes the org does not hold under the declared parent, as "node under parent"),
     ``missing_mappings`` (plan-declared mapping shells absent from the org),
     ``default_mapping_gaps`` (mappings the plan requests as default that the org
     does not flag ``isDefault``), plus ``ok`` (bool). ``ok`` is True only when the
@@ -865,6 +868,7 @@ def plan_verification(detail: Dict[str, Any], plan: Dict[str, Any]) -> Dict[str,
         "hidden_bindings": [],
         "binding_mismatches": [],
         "missing_nodes": [],
+        "misplaced_nodes": [],
         "missing_mappings": [],
         "default_mapping_gaps": [],
         "ok": False,
@@ -960,7 +964,7 @@ def plan_verification(detail: Dict[str, Any], plan: Dict[str, Any]) -> Dict[str,
                         asked_hops = [hop.casefold() for hop in _expected_hydration_hops(rule)]
                         if len(asked_hops) == 2 and [hop.casefold() for hop in actual_hops] == asked_hops[:1]:
                             half_bound.append(key)
-                        else:
+                        elif actual_hops:
                             whole.add(key)
                         if _binding_mismatch(rule, sobject, actual_hops):
                             binding_mismatches.append({
@@ -1047,6 +1051,16 @@ def plan_verification(detail: Dict[str, Any], plan: Dict[str, Any]) -> Dict[str,
         for node in plan.get("contextNodeDefinitions") or []
         if isinstance(node, dict) and node.get("name")
         and node["name"] not in org_node_names
+    )
+
+    # A node whose parent did not resolve is stored as a root.
+    placed = {(node.get("name"), parent) for node, _, parent in _client.iter_nodes_with_parent(
+        _version0(detail).get("contextNodes"))}
+    misplaced_nodes = sorted(
+        f"{node['name']} under {node['parentNodeName']}"
+        for node in plan.get("contextNodeDefinitions") or []
+        if isinstance(node, dict) and node.get("name") in org_node_names and node.get("parentNodeName")
+        and (node["name"], node["parentNodeName"]) not in placed
     )
 
     # Org-side mapping shells: name -> {isDefault, nodeSObjects{node: sObject}}.
@@ -1136,6 +1150,7 @@ def plan_verification(detail: Dict[str, Any], plan: Dict[str, Any]) -> Dict[str,
     result["hidden_bindings"] = hidden_bindings
     result["binding_mismatches"] = binding_mismatches
     result["missing_nodes"] = missing_nodes
+    result["misplaced_nodes"] = misplaced_nodes
     result["missing_mappings"] = missing_mappings
     result["default_mapping_gaps"] = default_mapping_gaps
     # ``ok`` must include every failure the result reports (per the contract):
@@ -1145,7 +1160,7 @@ def plan_verification(detail: Dict[str, Any], plan: Dict[str, Any]) -> Dict[str,
     # structural artifacts (nodes / mapping shells / requested default — Finding 2).
     result["ok"] = not (
         missing_rules or missing_attrs or missing_tags or hydration_gaps
-        or binding_mismatches or missing_nodes or missing_mappings
+        or binding_mismatches or missing_nodes or misplaced_nodes or missing_mappings
         or default_mapping_gaps
     )
     return result

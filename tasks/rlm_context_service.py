@@ -33,6 +33,7 @@ from context_service._apply import (  # noqa: E402  (after the path bootstrap ab
     _match_traversal,
     _merge_existing_attribute_mappings,
     _node_mapping_ids,
+    _order_nodes_parent_first,
     _refuse_unsafe_rows,
     _record_id,
     _written_node_mapping_ids,
@@ -549,9 +550,11 @@ class ManageContextDefinition(SFDXBaseTask, BaseSalesforceTask):
         url, headers = self._build_url_and_headers(
             f"connect/context-definitions/{context_id}/context-nodes"
         )
+        try:
+            node_defs = _order_nodes_parent_first(node_defs, known_parents=set(node_id_by_name))
+        except ValueError as error:  # the parents form a circle
+            raise TaskOptionsError(str(error)) from error
         for node_def in node_defs:
-            if not isinstance(node_def, dict):
-                continue
             node_name = node_def.get("name")
             if not node_name:
                 raise TaskOptionsError(
@@ -1705,7 +1708,9 @@ class ManageContextDefinition(SFDXBaseTask, BaseSalesforceTask):
             if attr_mapping_id:
                 context_attribute_mapping["contextAttributeMappingId"] = attr_mapping_id
 
-            group_key = (mapping_id, node_id, rule.get("sObject"))
+            # An existing node mapping has its object: a rule that leaves it out belongs with the others.
+            s_object = rule.get("sObject") or (node_map_meta or {}).get("sObjectName")
+            group_key = (mapping_id, node_id, (s_object or "").casefold())
             if group_key not in grouped:
                 # For child nodes, derive mappedContextNodeId from the hierarchy so that CS
                 # DocGen can resolve repeating-section records (e.g. QuoteLineItems for Line).
@@ -1726,9 +1731,9 @@ class ManageContextDefinition(SFDXBaseTask, BaseSalesforceTask):
                         ]
                     },
                 }
-            grouped[group_key]["contextNodeMappings"]["contextNodeMappings"][0][
-                "attributeMappings"
-            ]["contextAttributeMappings"].append(context_attribute_mapping)
+            entry = grouped[group_key]["contextNodeMappings"]["contextNodeMappings"][0]
+            entry["sObjectName"] = entry["sObjectName"] or rule.get("sObject")
+            entry["attributeMappings"]["contextAttributeMappings"].append(context_attribute_mapping)
 
         updates = list(grouped.values())
         if not updates:
@@ -1816,6 +1821,7 @@ class ManageContextDefinition(SFDXBaseTask, BaseSalesforceTask):
                 self.logger.info("Verification: %s: %s", what, ", ".join(result[key]))
         for key, what in (
             ("missing_attrs", "attributes"), ("missing_tags", "tags"), ("missing_nodes", "nodes"),
+            ("misplaced_nodes", "parents of nodes"),
             ("missing_mappings", "context mappings"),
             ("default_mapping_gaps", "context mappings not set as default"),
         ):
