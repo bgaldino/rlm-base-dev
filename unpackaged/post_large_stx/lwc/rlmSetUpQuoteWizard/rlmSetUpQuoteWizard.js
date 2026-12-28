@@ -5128,17 +5128,16 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
   }
 
   /**
-   * The background run does not delete groups, so the selected groups are
-   * removed first with one direct call, then the run starts from the quote as
-   * it is left.
-   */
-  /**
    * The run refuses these plans only after the marked groups are gone, so
    * they are refused here first. Null when the run may go ahead.
    */
   async refusalBeforeGroupDelete(payload, deletedLines) {
     const status = await this.readSetUpQuoteStatus(payload.quoteId);
-    const current = status.qliCount || status.lineItemCount || 0;
+    // The run starts from the quote as the removal leaves it.
+    const current = Math.max(
+      0,
+      (status.qliCount || status.lineItemCount || 0) - deletedLines,
+    );
     const existingGroupLines = this.getProjectedExistingGroupLineCount(payload);
     const refuse = (errorMessage) => ({
       quoteId: payload.quoteId,
@@ -5158,7 +5157,7 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
       if (batchLimit - existingGroupLines <= 0) {
         return refuse(EXISTING_GROUPS_FILL_CSV_BATCH_MESSAGE);
       }
-      total = current - deletedLines + csvLines + existingGroupLines;
+      total = current + csvLines + existingGroupLines;
       if (payload.largeDeal !== true && total >= STANDARD_CSV_LINE_LIMIT) {
         return refuse(
           "A CSV that keeps the quote standard holds fewer than " +
@@ -5168,10 +5167,7 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
       }
     } else {
       total =
-        current -
-        deletedLines +
-        this.getProjectedNewLineCount(payload) +
-        existingGroupLines;
+        current + this.getProjectedNewLineCount(payload) + existingGroupLines;
     }
     if (total > QUOTE_LINE_LIMIT) {
       return refuse(
@@ -5185,6 +5181,11 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
     return null;
   }
 
+  /**
+   * The background run does not delete groups, so the selected groups are
+   * removed first with one direct call, then the run starts from the quote as
+   * it is left.
+   */
   async deleteGroupsBeforeRun(
     payload,
     // Read before the first wait: closing the builder clears the selection.
