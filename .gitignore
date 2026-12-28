@@ -47,6 +47,8 @@ $RECYCLE.BIN/
 # Python Salesforce Functions
 **/__pycache__/
 **/.venv
+**/.venv-ui
+**/.venv-ui.old
 **/venv
 
 .vscode
