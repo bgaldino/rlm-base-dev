@@ -35,19 +35,24 @@ class Org:
     """Answers `sf` and Robot. ``fail``: the call (by its place, from 1) that fails, with ``message``."""
 
     def __init__(self, catalog="", catalogs=CATALOGS, fail=None, message="no such org", robot_rc=0,
-                 on_deploy=None, status="Succeeded", no_file=False, lands=False):
+                 on_deploy=None, on_robot=None, status="Succeeded", no_file=False, lands=False):
         self.settings = {FLOW: "RLM_DiscoverProducts", "enableGuidedSelling": "true"}
         if catalog:
             self.settings[pd.CATALOG_FIELD] = catalog
         self.catalogs, self.fail, self.message, self.robot_rc = catalogs, fail, message, robot_rc
         self.on_deploy, self.status, self.no_file, self.lands = on_deploy, status, no_file, lands
+        self.on_robot, self.query = on_robot, ""
         self.calls, self.deployed, self.robot, self.package = [], [], None, ""
 
     def __call__(self, cmd, **kwargs):
         if cmd[0] != "sf":
             self.calls.append("robot")
             self.robot = cmd
+            if self.on_robot:
+                self.on_robot(self.settings)
             return subprocess.CompletedProcess(cmd, self.robot_rc, "", "")
+        if cmd[cmd.index("--target-org") + 1:][:1] != ["user@example.com"]:
+            raise AssertionError(f"not sent to the task's org: {cmd}")
         self.calls.append({"retrieve": "read", "query": "find", "deploy": "deploy"}[cmd[2]])
         if len(self.calls) == self.fail:
             if self.lands:
@@ -69,7 +74,8 @@ class Org:
         return {}
 
     def _find(self, cmd):
-        name = cmd[cmd.index("--query") + 1].split("Name = ")[1].strip("'")
+        self.query = cmd[cmd.index("--query") + 1]
+        name = self.query.split("Name = ")[1][1:-1].replace("\\'", "'")
         return {"records": [{"Id": i, "Name": n} for i, n in self.catalogs if n.lower() == name.lower()]}
 
     def _deploy(self, cmd):
@@ -117,6 +123,10 @@ org = Org(SOFTWARE)
 check("another name is honored", (run(org, default_catalog="QuantumBit Hardware"), org.settings[pd.CATALOG_FIELD]),
       (None, HARDWARE))
 
+org = Org(catalogs=[(HARDWARE, "Bob's Parts")])
+check("a name with an apostrophe is escaped in the query", (run(org, default_catalog="Bob's Parts"), org.query),
+      (None, "SELECT Id, Name FROM ProductCatalog WHERE Name = 'Bob\\'s Parts'"))
+
 print("a catalog that is not one record changes nothing")
 error = run(org := Org(HARDWARE, catalogs=[]))
 check("no such catalog", ("No catalog is called 'QuantumBit Software'" in str(error), org.calls), (True, ["read", "find"]))
@@ -145,7 +155,8 @@ for label, options, says in (
         ("deploy timed out, and may still land", {"fail": 3, "message": "The command has timed out"}, "timed out"),
         ("second read failed", {"fail": 4, "message": "Request timed out, results_20261226_142955"}, "timed out")):
     error = run(Org(**options))
-    check(f"{label}: fails and says so", (type(error), says in str(error)), (RuntimeError, True))
+    check(f"{label}: fails, says so, and says what a rerun does not do",
+          (type(error), says in str(error), "passes without comparing the other fields" in str(error)), (RuntimeError, True, True))
     signature = infer_failure_signature([*str(error).splitlines(), "Run this command: cci error --help"])
     check(f"{label}: the signature is not transient", (signature, classify_signature(signature)),
           (pd.SETTINGS_NOT_KEPT, "unknown"))
@@ -163,17 +174,23 @@ error = run(org)
 check("a deploy reported as timed out that landed: fails", str(error).splitlines()[-1], pd.SETTINGS_NOT_KEPT)
 check("and the log holds the values from before it", any("before the deploy" in r and "RLM_DiscoverProducts" in r for r in records), True)
 org.fail = None
-check("a rerun by hand passes without comparing, which is why the skill says to compare first", run(org), None)
+check("a rerun by hand passes without comparing, which is why the error says to compare first", run(org), None)
 quiet.removeHandler(handler)
 check("the line survives an 80 column log", len(pd.SETTINGS_NOT_KEPT) < 80, True)
 
 print("the browser runs only for a toggle")
 org = Org()
 check("a toggle runs the suite after the catalog is set", (run(org, index_and_search="True"), org.calls),
-      (None, ["read", "find", "deploy", "read", "robot"]))
+      (None, ["read", "find", "deploy", "read", "read", "robot", "read"]))
 check("only that toggle is on", [a for a in org.robot if a.endswith(":true")], ["INDEX_AND_SEARCH:true"])
 error = run(org := Org(SOFTWARE, robot_rc=1), pcm_cache=True)
 check("a failed suite is reported", (type(error), "exit code 1" in str(error)), (RuntimeError, True))
+error = run(org := Org(SOFTWARE, on_robot=lambda s: s.pop(FLOW)), pcm_cache=True)
+check("a toggle run that lost a field fails, and the harness does not retry it",
+      (f"{FLOW} is empty, expected RLM_DiscoverProducts" in str(error), str(error).splitlines()[-1]), (True, pd.SETTINGS_NOT_KEPT))
+error = run(org := Org(SOFTWARE, fail=5, message="Request timed out"), pcm_cache=True)
+check("nor one whose settings could not be read afterwards", (org.calls[-2:], str(error).splitlines()[-1]),
+      (["robot", "read"], pd.SETTINGS_NOT_KEPT))
 error = run(org := Org(), pcm_cache="maybe")
 check("a bad toggle value stops before anything", (type(error), org.calls), (pd.TaskOptionsError, []))
 suite = (REPO / pd.DEFAULT_SUITE).read_text(encoding="utf-8")

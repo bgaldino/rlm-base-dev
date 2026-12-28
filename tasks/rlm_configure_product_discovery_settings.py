@@ -9,7 +9,8 @@ product data that holds the catalog has been loaded.
 No Settings metadata type exposes the toggles (todo 250), so a Robot suite turns them on, and runs only
 when one is asked for: Partial Search, Price Book Filtering, Product Catalog Management Cache and List
 Price from Cache. Each is off unless its option is true, and the task never turns one off.
-index_and_search (todo 519) turns on Index and Search, and Partial Search with it.
+index_and_search (todo 519) turns on Index and Search, and Partial Search with it. The settings are read
+before and after the suite too, and none may have changed.
 """
 
 import subprocess
@@ -50,6 +51,10 @@ METADATA_NS = "http://soap.sforce.com/2006/04/metadata"
 # with a word such as "error", and retries by itself one that reads like a timeout (or holds "429", as a path
 # can). A retry would find the catalog set and pass, so this line stays short, to survive wrapping.
 SETTINGS_NOT_KEPT = "Error: Product Discovery settings changed or unknown. Check them, then rerun."
+SETTINGS_PAGE = "skills/product-catalog-loading/references/browsing-setup.md"
+COMPARE_FIRST = ("A rerun finds the catalog set and passes without comparing the other fields, so compare them first: "
+                 f"the settings from before the change are in the log above, and {SETTINGS_PAGE}, "
+                 "After any of these changes, says how to read them now.")
 
 
 def _sf(args: list, username: str, cwd: str, doing: str) -> dict:
@@ -110,6 +115,24 @@ def deploy_catalog(catalog_id: str, username: str, cwd: str, api_version: str) -
             raise CommandException(f"Deploying the Default Catalog ended as {result.get('status')}.")
 
 
+def _not_kept(problem: str) -> RuntimeError:
+    return RuntimeError(f"{problem}\n{COMPARE_FIRST}\n{SETTINGS_NOT_KEPT}")
+
+
+def check_settings(wanted: dict, done: str, username: str, cwd: str) -> None:
+    """Read the settings after ``done`` and require every field to be as in ``wanted``, and no other to be set."""
+    try:
+        after = read_settings(username, cwd)
+    except Exception as exc:
+        raise _not_kept(f"{done}, but the Product Discovery settings could not be read back: {exc}") from None
+    wrong = [f"{field} is {after.get(field) or 'empty'}, expected {wanted.get(field) or 'empty'}"
+             for field in sorted({*wanted, *after}) if after.get(field, "") != wanted.get(field, "")]
+    if wrong:
+        raise _not_kept(f"{done}, but the Product Discovery settings are not as expected: {'; '.join(wrong)}. "
+                        "To set a field back, deploy a settings file with it: "
+                        f"{SETTINGS_PAGE}, Select the flow and the procedure.")
+
+
 def set_default_catalog(name: str, username: str, cwd: str, api_version: str, logger) -> bool:
     """Make the catalog called ``name`` the default. False when it already was."""
     before = read_settings(username, cwd)
@@ -119,23 +142,11 @@ def set_default_catalog(name: str, username: str, cwd: str, api_version: str, lo
     # In the log before the deploy, so that a run that fails or is stopped here leaves the values to compare with.
     logger.info("Product Discovery settings before the deploy: %s", before)
     try:
-        # A deploy that sf gave up on can still land, so its failure is not known to have changed nothing.
         deploy_catalog(catalog_id, username, cwd, api_version)
-        after = read_settings(username, cwd)
     except Exception as exc:
-        raise RuntimeError(f"Setting the Default Catalog to '{name}' was not confirmed: {exc}\n"
-                           "The settings before the deploy are in the log above; how to read them now is in "
-                           "skills/product-catalog-loading/references/browsing-setup.md, After any of these changes.\n"
-                           f"{SETTINGS_NOT_KEPT}") from None
-    wanted = {**before, CATALOG_FIELD: catalog_id}
-    wrong = [f"{field} is {after.get(field) or 'empty'}, expected {wanted.get(field) or 'empty'}"
-             for field in sorted({*wanted, *after}) if after.get(field, "") != wanted.get(field, "")]
-    if wrong:
-        raise RuntimeError(
-            f"After the Default Catalog was set to '{name}', the Product Discovery settings are not as expected: "
-            f"{'; '.join(wrong)}. To set a field back, deploy a settings file with it: "
-            "skills/product-catalog-loading/references/browsing-setup.md, Select the flow and the procedure.\n"
-            f"{SETTINGS_NOT_KEPT}")
+        # A deploy that sf gave up on can still land, so its failure is not known to have changed nothing.
+        raise _not_kept(f"Setting the Default Catalog to '{name}' was not confirmed: {exc}") from None
+    check_settings({**before, CATALOG_FIELD: catalog_id}, f"The Default Catalog was set to '{name}'", username, cwd)
     return True
 
 
@@ -217,6 +228,8 @@ class ConfigureProductDiscoverySettings(BaseSalesforceTask):
             cmd += ["--variable", f"{variable}:{'true' if on else 'false'}"]
         cmd += ["--outputdir", str(out_path), str(suite_path)]
 
+        before = read_settings(org_name, str(repo_root))
+        self.logger.info("Product Discovery settings before the toggles: %s", before)
         self.logger.info("Turning on Product Discovery toggles for org %s: %s", org_name, " ".join(cmd))
         result = subprocess.run(cmd, cwd=str(repo_root), capture_output=True, text=True)
         if result.returncode != 0:
@@ -226,5 +239,7 @@ class ConfigureProductDiscoverySettings(BaseSalesforceTask):
                 f"Configure product discovery settings test failed (exit code {result.returncode}). "
                 f"Check {out_path / 'log.html'} for details."
             )
+        # No toggle is a settings field, so none of the fields may differ.
+        check_settings(before, "The toggles were turned on", org_name, str(repo_root))
         self.logger.info("Product Discovery toggles are on: %s.",
                          ", ".join(variable for variable, on in toggles.items() if on))
