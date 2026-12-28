@@ -634,6 +634,90 @@ describe("the saved background run", () => {
     await wiz.monitorAsyncRun("RUN2");
     expect(window.localStorage.getItem(KEY)).toBeNull();
   });
+
+  describe("a finished run's line count comes from the quote, not the run row", () => {
+    const readOf = (qliCount) => ({ success: true, qliCount });
+    // The run row's saved count trails the stored lines by up to about a minute.
+    const staleDone = { ...completed, persistedLineCount: 0 };
+    const staleFailed = {
+      success: true,
+      terminal: true,
+      status: "Failed",
+      quoteId: QUOTE_ID,
+      errorMessage: "Pricing failed.",
+      persistedLineCount: 0,
+    };
+
+    beforeEach(() => {
+      getSetUpQuoteStatus.mockReset();
+    });
+
+    test("a completed run reports the quote's count when the row says 0", async () => {
+      getSetUpQuoteStatus.mockResolvedValue(readOf(5200));
+      continueAsyncRun.mockResolvedValue(staleDone);
+      const wiz = makeWizard({ recordId: QUOTE_ID });
+      const result = await wiz.monitorAsyncRun("RUN1");
+      expect(getSetUpQuoteStatus.mock.calls[0][0].quoteId).toBe(QUOTE_ID);
+      expect(result.success).toBe(true);
+      expect(result.warningMessage).toContain("holds 5,200 line(s)");
+      expect(result.warningMessage).not.toMatch(/with 0 total/);
+    });
+
+    test("a resumed run reports the quote's count the same way", async () => {
+      window.localStorage.setItem(KEY, "RUN1");
+      getAsyncRunStatus.mockResolvedValue(staleDone);
+      getSetUpQuoteStatus.mockResolvedValue(readOf(600));
+      const wiz = makeWizard({ recordId: QUOTE_ID });
+      await wiz.resumeSavedAsyncRun();
+      expect(wiz.result.success).toBe(true);
+      expect(wiz.result.warningMessage).toContain("holds 600 line(s)");
+    });
+
+    test("a count read that fails shows no count", async () => {
+      getSetUpQuoteStatus.mockRejectedValue(new Error("gone"));
+      continueAsyncRun.mockResolvedValue(staleDone);
+      const wiz = makeWizard({ recordId: QUOTE_ID });
+      const result = await wiz.monitorAsyncRun("RUN1");
+      expect(result.success).toBe(true);
+      expect(result.warningMessage).not.toMatch(/holds|\d line/);
+
+      getSetUpQuoteStatus.mockResolvedValue({ success: false });
+      const refused = await wiz.monitorAsyncRun("RUN1");
+      expect(refused.warningMessage).not.toMatch(/holds/);
+    });
+
+    test("the count is read from the string the Apex method returns", async () => {
+      getSetUpQuoteStatus.mockResolvedValue(JSON.stringify(readOf(4999)));
+      continueAsyncRun.mockResolvedValue(staleDone);
+      const wiz = makeWizard({ recordId: QUOTE_ID });
+      const result = await wiz.monitorAsyncRun("RUN1");
+      expect(result.warningMessage).toContain("holds 4,999 line(s)");
+    });
+
+    test("a failed run whose count read fails shows no count", async () => {
+      getSetUpQuoteStatus.mockRejectedValue(new Error("gone"));
+      continueAsyncRun.mockResolvedValue(staleFailed);
+      const wiz = makeWizard({ recordId: QUOTE_ID });
+      const result = await wiz.monitorAsyncRun("RUN1");
+      expect(result.errorMessage).toBe("Pricing failed.");
+    });
+
+    test("a failed run adds the count only when the quote holds lines", async () => {
+      continueAsyncRun.mockResolvedValue(staleFailed);
+      const wiz = makeWizard({ recordId: QUOTE_ID });
+
+      getSetUpQuoteStatus.mockResolvedValue(readOf(0));
+      const empty = await wiz.monitorAsyncRun("RUN1");
+      expect(empty.success).toBe(false);
+      expect(empty.errorMessage).toBe("Pricing failed.");
+
+      getSetUpQuoteStatus.mockResolvedValue(readOf(1200));
+      const partial = await wiz.monitorAsyncRun("RUN1");
+      expect(partial.errorMessage).toBe(
+        "Pricing failed. The quote holds 1,200 line(s).",
+      );
+    });
+  });
 });
 
 describe("the empty quote a Favorite or Product Set is added to", () => {

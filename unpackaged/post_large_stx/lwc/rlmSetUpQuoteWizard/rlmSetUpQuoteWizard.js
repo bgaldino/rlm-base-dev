@@ -4806,22 +4806,7 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
       if (status.terminal === true) {
         this.forgetSavedRun(key, runId);
         this.quoteId = status.quoteId || this.quoteId;
-        this.result = {
-          quoteId: status.quoteId || null,
-          success: status.status === "Completed",
-          errorMessage:
-            status.status === "Completed"
-              ? null
-              : status.errorMessage ||
-                "Set Up Quote failed for this Large Deal.",
-          warningMessage:
-            status.status === "Completed"
-              ? "Large Deal background setup completed with " +
-                (status.persistedLineCount || 0) +
-                " total quote line(s)."
-              : null,
-          runId,
-        };
+        this.result = await this.terminalRunResult(status, runId);
         this.step = STEP_RESULT;
         return;
       }
@@ -4921,6 +4906,45 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
     });
   }
 
+  /**
+   * The result of a finished run. The run's own saved-line count can trail the lines on the
+   * quote by up to about a minute, so the line count shown is read from the quote itself;
+   * when that read fails, no count is shown.
+   */
+  async terminalRunResult(status, runId) {
+    const completed = status.status === "Completed";
+    let lines = null;
+    if (status.quoteId) {
+      try {
+        const raw = await getSetUpQuoteStatus({
+          quoteId: status.quoteId,
+          sinceMs: null,
+        });
+        const read = typeof raw === "string" ? JSON.parse(raw) : raw;
+        const count = Number(read?.qliCount);
+        if (read?.success === true && Number.isFinite(count) && count >= 0) {
+          lines = count;
+        }
+      } catch {
+        // Show no count rather than a stale one.
+      }
+    }
+    const holds =
+      lines === null ? "" : " The quote holds " + lines.toLocaleString() + " line(s).";
+    return {
+      quoteId: status.quoteId || null,
+      success: completed,
+      errorMessage: completed
+        ? null
+        : (status.errorMessage || "Set Up Quote failed for this Large Deal.") +
+          (lines > 0 ? holds : ""),
+      warningMessage: completed
+        ? "Large Deal background setup completed." + holds
+        : null,
+      runId,
+    };
+  }
+
   async monitorAsyncRun(runId) {
     let lastStatus = null;
     let consecutiveLockPollErrors = 0;
@@ -4966,27 +4990,7 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
       if (lastStatus.terminal === true) {
         this.forgetSavedRun(this.activeRunStorageKey, runId);
         this.activeAsyncRunId = null;
-        return {
-          quoteId: lastStatus.quoteId || null,
-          success: lastStatus.status === "Completed",
-          errorMessage:
-            lastStatus.status === "Completed"
-              ? null
-              : (lastStatus.errorMessage ||
-                  "Set Up Quote failed for this Large Deal.") +
-                (Number(lastStatus.persistedLineCount) > 0
-                  ? " The quote holds " +
-                    Number(lastStatus.persistedLineCount).toLocaleString() +
-                    " line(s)."
-                  : ""),
-          warningMessage:
-            lastStatus.status === "Completed"
-              ? "Large Deal background setup completed with " +
-                (lastStatus.persistedLineCount || 0) +
-                " total quote line(s)."
-              : null,
-          runId,
-        };
+        return this.terminalRunResult(lastStatus, runId);
       }
       await this.sleep(LARGE_DEAL_POLL_INTERVAL_MS);
     }
