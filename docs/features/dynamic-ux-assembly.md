@@ -133,7 +133,7 @@ templates/
     │   ├── RLM Custom Partner Community User.profile-meta.xml
     │   └── RLM Sales Representative.profile-meta.xml
     └── patches/
-        ├── billing/Admin.yml           # Adds billing layout assignments (billing=true)
+        ├── billing/Admin.yml           # Adds billing layout assignments and tabs (billing=true)
         ├── collections/Admin.yml       # Opens the Receivables Management app to administrators (collections=true)
         ├── constraints/Admin.yml       # No-op (layout content changes, names unchanged)
         ├── mfg_core/                   # Admin and RLM Sales Representative: the service contract layout (mfg_core=true)
@@ -450,12 +450,15 @@ place components from that bundle): an app naming a tab the org does not have fa
 
 | Patch file | Activates when | Effect |
 |---|---|---|
-| `patches/billing/Admin.yml` | `billing=true` | Adds `GeneralLedgerAccount`, `InvoiceLine`, `UsageResource` layout assignments |
+| `patches/billing/Admin.yml` | `billing=true` | Adds `GeneralLedgerAccount`, `InvoiceLine`, `UsageResource` layout assignments; turns on the Credit Memos, Legal Entities and Payments tabs |
 | `patches/constraints/Admin.yml` | `constraints=true` | No-op (layout names unchanged; only content differs) |
 | `patches/prm/RLM Custom Partner Community User.yml` | `prm=true` | Adds 12 PRM object layout assignments |
 | `patches/collections/Admin.yml` | `collections=true` | Opens the `RLM_Receivables_Management` app to administrators |
 | `patches/mfg_core/Admin.yml`, `patches/mfg_core/RLM Sales Representative.yml` | `mfg_core=true` | Assign the service contract layout |
 | `patches/mfg_rebates/Admin.yml` | `mfg_core=true` and `mfg_rebates=true` | Opens the `RLM_MFG_Rebates` app to administrators |
+
+The base `Admin` profile turns on the Assets tab, and the billing patch three more. An Enterprise org has the four on
+already; a Developer org has them off for administrators, and a tab that is off does not show in an app that lists it.
 
 ### Compact Layouts and List Views (`objects`)
 

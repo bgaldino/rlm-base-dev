@@ -3,6 +3,7 @@
 
 import copy
 import difflib
+import itertools
 import json
 import logging
 import re
@@ -1347,7 +1348,8 @@ def test_malformed_or_unknown_patch_fails_assembly():
     assembler = UxAssembler(_ctx())
     profile = lambda: ET.fromstring(f'<Profile xmlns="{NS}"/>')  # noqa: E731
     for patch in ({"type": "nope"}, {"type": "add_layout_assignment"},
-                  {"type": "replace_layout_assignment", "old_layout": "A"}, {"type": "add_app_visibility"}):
+                  {"type": "replace_layout_assignment", "old_layout": "A"}, {"type": "add_app_visibility"},
+                  {"type": "add_tab_visibility"}):
         with pytest.raises(UxError):
             assembler._apply_profile_patch(profile(), patch)
     root = profile()
@@ -3160,6 +3162,38 @@ def test_an_app_visibility_goes_after_the_ones_the_profile_has():
         root = ET.fromstring(f'<Profile xmlns="{NS}">{body}</Profile>')
         UxAssembler(_ctx())._apply_profile_patch(root, {"type": "add_app_visibility", "application": "RLM_App"})
         assert [e.findtext(f"{{{NS}}}application") for e in root] == order
+
+
+def test_every_assembled_profile_keeps_the_elements_of_one_type_together(tmp_path):
+    """A layout assignment added after the profile's tabs would split its layout assignments."""
+    profiles = sorted((_assemble_with(tmp_path, "personas=true", "prm=true", "mfg_core=true") / "profiles").iterdir())
+    assert len(profiles) == 3
+    for path in profiles:
+        runs = [tag for tag, _ in itertools.groupby(e.tag for e in ET.parse(path).getroot())]
+        assert len(runs) == len(set(runs)), path.name
+
+
+def test_a_tab_visibility_goes_after_the_ones_the_profile_has():
+    """The Metadata API refuses a profile whose elements of one type are not together."""
+    from scripts.ux._assemble import UxAssembler
+
+    one = "<tabVisibilities><tab>A</tab><visibility>DefaultOff</visibility></tabVisibilities>"
+    root = ET.fromstring(f'<Profile xmlns="{NS}">{one}<custom>false</custom></Profile>')
+    UxAssembler(_ctx())._apply_profile_patch(root, {"type": "add_tab_visibility", "tab": "standard-Asset"})
+    assert [(e.findtext(f"{{{NS}}}tab"), e.findtext(f"{{{NS}}}visibility")) for e in root] == [
+        ("A", "DefaultOff"), ("standard-Asset", "DefaultOn"), (None, None)]
+
+
+@pytest.mark.parametrize("extra, tabs", [
+    ([], ["standard-Asset", "standard-CreditMemo", "standard-LegalEntity", "standard-Payment"]),
+    # An org without billing may not have the billing tabs, and naming a tab the org lacks fails the deploy.
+    (["billing=false", "billing_ui=false"], ["standard-Asset"]),
+], ids=["billing", "no-billing"])
+def test_the_administrator_gets_the_tabs_a_developer_org_has_off(tmp_path, extra, tabs):
+    out = _assemble_with(tmp_path, *extra)
+    root = ET.parse(out / "profiles" / "Admin.profile-meta.xml").getroot()
+    seen = {t.findtext(f"{{{NS}}}tab"): t.findtext(f"{{{NS}}}visibility") for t in root.iter(f"{{{NS}}}tabVisibilities")}
+    assert seen == {tab: "DefaultOn" for tab in tabs}
 
 
 MFG_ON = ["--flag", "mfg_core=true"]
