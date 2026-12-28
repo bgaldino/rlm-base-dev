@@ -333,7 +333,9 @@ Proof:   cite the files, tag each claim, mark anything inferred.
   DeveloperName = 'Price_Book_Entry_Decision_Table_v2'` before and after.
 - **A strong answer includes:** a changed source row prices at its old value until the
   table is refreshed; the refresh returns before the tables are fresh, so wait and poll;
-  reprice is needed afterwards; do not loop refreshes.
+  pricing must run again afterwards, and *Reprice All* alone leaves a saved line at its old
+  **Sales Price**: clear that field and save, or add the item on a new line
+  [Measured: 2026-12-27, 264, Enterprise scratch]; do not loop refreshes.
 - **Go further:** say which other tables a price book change can leave stale (the skill
   lists them), and how `check_decision_table_freshness` reports it
   (`-o param1 strict` fails the check).
