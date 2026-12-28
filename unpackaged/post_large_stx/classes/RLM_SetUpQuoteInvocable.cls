@@ -761,6 +761,11 @@ public with sharing class RLM_SetUpQuoteInvocable {
     @TestVisible
     private static Id getRequestedPricebookId(Input in0) {
         if (in0 != null && in0.isCreate == true && String.isNotBlank(in0.favoriteDeveloperName)) {
+            // The count-based and earlier CSV paths pick entries without looking at the price book
+            // or currency a Favorite sets, so a Favorite cannot be honoured there.
+            if (!hasStrictPortableRows(in0.csvImportLineItemsJson)) {
+                throw new RLM_SetUpQuoteException('A Favorite applies only to an expanded CSV import (portableVersion 2). Remove the Favorite, or import an expanded file.');
+            }
             return RLM_FavoriteService.certifiedPriceBookId(in0.favoriteDeveloperName);
         }
         if (in0 != null && in0.isCreate != true && String.isNotBlank(in0.quoteId)
@@ -1079,13 +1084,38 @@ public with sharing class RLM_SetUpQuoteInvocable {
                 getRequestedPricebookId(in0),
                 hasStrictPortableRows(in0.csvImportLineItemsJson) ? requestedCurrency(in0) : null
             );
-        // A strict file can still name a group the hierarchy lacks; that is known only after the group
-        // edits below, so they are rolled back when the file is then refused.
-        Boolean hasGroupEdits = String.isNotBlank(in0.groupsToDeleteJson) || String.isNotBlank(in0.groupRenamesJson)
-            || String.isNotBlank(in0.newSubgroupsJson) || String.isNotBlank(in0.existingGroupCountsJson);
-        Savepoint strictSavepoint = (!isCreate && hasGroupEdits && csvResolution != null && csvResolution.strictPortable) ? Database.setSavepoint() : null;
+        // The group edits below are DML that a later refusal or failure (a file row naming a group the
+        // hierarchy lacks, duplicate group paths, the platform refusing the lines) must undo, so
+        // everything after them runs under one savepoint. execute() turns an exception into a result
+        // and the transaction would otherwise commit the edits.
+        Savepoint groupEditsSavepoint = (!isCreate && hasGroupEdits(in0)) ? Database.setSavepoint() : null;
+        try {
+            return runFromHierarchyJsonAfterGroupEdits(in0, csvLinesAddedOut, csvResolution, isCreate, largeDeal, productSetMode);
+        } catch (Exception e) {
+            if (groupEditsSavepoint != null) Database.rollback(groupEditsSavepoint);
+            throw e;
+        }
+    }
+
+    /** True when a group edit (delete, rename, new subgroup, existing-group counts) carries something to apply. */
+    private static Boolean hasGroupEdits(Input in0) {
+        return isRealEdit(in0.groupsToDeleteJson) || isRealEdit(in0.groupRenamesJson)
+            || isRealEdit(in0.newSubgroupsJson) || isRealEdit(in0.existingGroupCountsJson);
+    }
+
+    /** Blank, "{}" and "[]" mean no edit. */
+    private static Boolean isRealEdit(String json) {
+        if (String.isBlank(json)) return false;
+        String trimmed = json.trim();
+        return trimmed != '{}' && trimmed != '[]';
+    }
+
+    private static String runFromHierarchyJsonAfterGroupEdits(
+        Input in0, List<Integer> csvLinesAddedOut, CsvImportResolution csvResolution,
+        Boolean isCreate, Boolean largeDeal, String productSetMode
+    ) {
         if (!isCreate && String.isNotBlank(in0.groupsToDeleteJson)) deleteQuoteLineGroups(in0.quoteId, in0.groupsToDeleteJson);
-        if (!isCreate) applyGroupRenames(in0.quoteId, in0.groupRenamesJson);
+        if (!isCreate && isRealEdit(in0.groupRenamesJson)) applyGroupRenames(in0.quoteId, in0.groupRenamesJson);
         Map<String, Id> tempIdToNewGroupId = new Map<String, Id>();
         if (!isCreate && String.isNotBlank(in0.newSubgroupsJson)) tempIdToNewGroupId = createNewSubgroupsUnderExisting(in0.quoteId, in0.newSubgroupsJson);
         Map<Id, Integer> sampleExistingGroupCounts = new Map<Id, Integer>();
@@ -1129,7 +1159,6 @@ public with sharing class RLM_SetUpQuoteInvocable {
             } else {
                 if (String.isNotBlank(in0.csvImportLineItemsJson)) {
                     if (csvResolution.strictPortable && csvRowsNameAGroup(csvResolution)) {
-                        if (strictSavepoint != null) Database.rollback(strictSavepoint);
                         throw new RLM_SetUpQuoteException('The CSV cannot be imported: its rows name groups, but the hierarchy has none.');
                     }
                     return runHierarchyEmptyCsvModifyQuote(in0, csvLinesAddedOut, csvResolution);
@@ -1229,7 +1258,6 @@ public with sharing class RLM_SetUpQuoteInvocable {
                 ? addLineItemsFromCsvImportToResolvedGroups(csvResolution, pathToGroupRef, listOfRecords, lineIndexHolder, quoteIdRef)
                 : addLineItemsFromCsvImport(csvResolution, pathToGroupRef, listOfRecords, lineIndexHolder, quoteIdRef);
             if (csvResolution.strictPortable && linesAdded != csvResolution.pbeByRowIndex.size()) {
-                if (strictSavepoint != null) Database.rollback(strictSavepoint);
                 throw new RLM_SetUpQuoteException(
                     'The CSV cannot be imported: ' + (csvResolution.pbeByRowIndex.size() - linesAdded)
                         + ' row(s) name a group that is not in the hierarchy.'
@@ -1668,38 +1696,37 @@ public with sharing class RLM_SetUpQuoteInvocable {
     }
 
     private static void resolveStrictPortableRows(CsvImportResolution out, Id pricebook2Id, String currencyCode) {
-        Map<String, Integer> issues = new Map<String, Integer>();
-        List<String> issueOrder = new List<String>();
+        PortableIssues issues = new PortableIssues();
         Set<String> identifiers = new Set<String>();
         for (Integer rowIndex = 0; rowIndex < out.items.size(); rowIndex++) {
             Map<String, Object> item = (Map<String, Object>) out.items[rowIndex];
             String identifier = csvString(item, 'productIdentifier');
             if (item == null || !isPortableVersion2(item.get('portableVersion'))) {
-                addPortableIssue(issues, issueOrder, 'Row is not in the expanded format (portableVersion 2)');
+                issues.add('Row is not in the expanded format (portableVersion 2)', rowIndex, identifier);
                 continue;
             } else if (identifier == null) {
-                addPortableIssue(issues, issueOrder, 'Row has no product identifier');
+                issues.add('Row has no product identifier', rowIndex, identifier);
             } else {
                 identifiers.add(identifier);
             }
             String modelType = canonicalModelType(csvString(item, 'sellingModelType'));
             if (modelType == null) {
-                addPortableIssue(issues, issueOrder, 'Selling model type must be OneTime, Evergreen or TermDefined');
+                issues.add('Selling model type must be OneTime, Evergreen or TermDefined', rowIndex, identifier);
             }
             String term = csvString(item, 'pricingTerm');
             String unit = csvString(item, 'pricingTermUnit');
             if ((term == null) != (unit == null)) {
-                addPortableIssue(issues, issueOrder, 'Pricing term and unit must be given together');
+                issues.add('Pricing term and unit must be given together', rowIndex, identifier);
             } else if (term != null && !isPositiveWholeNumber(csvDecimal(term))) {
-                addPortableIssue(issues, issueOrder, 'Pricing term must be a positive whole number');
+                issues.add('Pricing term must be a positive whole number', rowIndex, identifier);
             }
             String qty = csvString(item, 'quantity');
             Decimal qtyValue = csvDecimal(qty);
             if (qty != null && (qtyValue == null || qtyValue <= 0)) {
-                addPortableIssue(issues, issueOrder, 'Quantity must be a number greater than zero');
+                issues.add('Quantity must be a number greater than zero', rowIndex, identifier);
             }
         }
-        if (!issueOrder.isEmpty()) throwPortableIssues(issues, issueOrder);
+        if (!issues.isEmpty()) throwPortableIssues(issues);
 
         // The query matches without regard to case, so the lookups below do too.
         Map<String, Set<Id>> byCode = new Map<String, Set<Id>>();
@@ -1721,16 +1748,16 @@ public with sharing class RLM_SetUpQuoteInvocable {
             String lowered = identifier.toLowerCase();
             Set<Id> hits = byCode.containsKey(lowered) ? byCode.get(lowered) : byName.get(lowered);
             if (hits == null || hits.isEmpty()) {
-                addPortableIssue(issues, issueOrder, 'No active product matches the identifier');
+                issues.add('No active product matches the identifier', rowIndex, identifier);
             } else if (hits.size() > 1) {
-                addPortableIssue(issues, issueOrder, 'More than one active product matches the identifier');
+                issues.add('More than one active product matches the identifier', rowIndex, identifier);
             } else {
                 Id productId = new List<Id>(hits)[0];
                 productByRow.put(rowIndex, productId);
                 productIds.add(productId);
             }
         }
-        if (!issueOrder.isEmpty()) throwPortableIssues(issues, issueOrder);
+        if (!issues.isEmpty()) throwPortableIssues(issues);
 
         String pbeSoql = 'SELECT Id, Product2Id, UnitPrice, ProductSellingModel.SellingModelType, ' +
             'ProductSellingModel.PricingTerm, ProductSellingModel.PricingTermUnit FROM PricebookEntry ' +
@@ -1763,14 +1790,14 @@ public with sharing class RLM_SetUpQuoteInvocable {
             if (matches != null && matches.size() == 1) {
                 out.pbeByRowIndex.put(rowIndex, matches[0]);
             } else {
-                addPortableIssue(
-                    issues, issueOrder,
+                issues.add(
                     (matches == null ? 'No' : 'More than one') + ' active price book entry matches the selling model ' + portableTermLabel(modelType, term, unit)
-                        + (String.isNotBlank(currencyCode) ? ' in ' + currencyCode : '')
+                        + (String.isNotBlank(currencyCode) ? ' in ' + currencyCode : ''),
+                    rowIndex, csvString(item, 'productIdentifier')
                 );
             }
         }
-        if (!issueOrder.isEmpty()) throwPortableIssues(issues, issueOrder);
+        if (!issues.isEmpty()) throwPortableIssues(issues);
     }
 
     private static Boolean isPositiveWholeNumber(Decimal value) {
@@ -1833,22 +1860,34 @@ public with sharing class RLM_SetUpQuoteInvocable {
         byKey.get(lower).add(productId);
     }
 
-    private static void addPortableIssue(Map<String, Integer> issues, List<String> issueOrder, String message) {
-        if (!issues.containsKey(message)) {
-            issues.put(message, 0);
-            issueOrder.add(message);
+    /** Distinct refusal messages in first-seen order, each with its row count and first offending row. */
+    private class PortableIssues {
+        Map<String, Integer> counts = new Map<String, Integer>();
+        Map<String, String> firstAt = new Map<String, String>();
+        List<String> order = new List<String>();
+
+        void add(String message, Integer rowIndex, String identifier) {
+            if (!counts.containsKey(message)) {
+                counts.put(message, 0);
+                order.add(message);
+                firstAt.put(message, 'first at row ' + (rowIndex + 1) + (identifier == null ? '' : ': \'' + identifier + '\''));
+            }
+            counts.put(message, counts.get(message) + 1);
         }
-        issues.put(message, issues.get(message) + 1);
+
+        Boolean isEmpty() {
+            return order.isEmpty();
+        }
     }
 
-    private static void throwPortableIssues(Map<String, Integer> issues, List<String> issueOrder) {
+    private static void throwPortableIssues(PortableIssues issues) {
         List<String> lines = new List<String>();
-        for (String message : issueOrder) {
+        for (String message : issues.order) {
             if (lines.size() == PORTABLE_ISSUE_LIMIT) break;
-            Integer count = issues.get(message);
-            lines.add(count > 1 ? message + ' (' + count + ' rows)' : message);
+            Integer count = issues.counts.get(message);
+            lines.add(message + ' (' + (count > 1 ? count + ' rows, ' : '') + issues.firstAt.get(message) + ')');
         }
-        Integer more = issueOrder.size() - lines.size();
+        Integer more = issues.order.size() - lines.size();
         throw new RLM_SetUpQuoteException(
             'The CSV cannot be imported: ' + String.join(lines, '; ') + (more > 0 ? '; and ' + more + ' more problem(s)' : '') + '.'
         );
@@ -1867,7 +1906,13 @@ public with sharing class RLM_SetUpQuoteInvocable {
             }
             Input in0 = new Input();
             in0.isCreate = String.isBlank(quoteId);
-            in0.quoteId = String.isBlank(quoteId) ? null : Id.valueOf(quoteId);
+            if (!in0.isCreate) {
+                try {
+                    in0.quoteId = Id.valueOf(quoteId);
+                } catch (Exception e) {
+                    throw new RLM_SetUpQuoteException('A valid Quote Id is required for the expanded CSV check.');
+                }
+            }
             in0.quoteAccountId = accountId;
             in0.favoriteDeveloperName = favoriteDeveloperName;
             in0.csvImportLineItemsJson = csvImportLineItemsJson;

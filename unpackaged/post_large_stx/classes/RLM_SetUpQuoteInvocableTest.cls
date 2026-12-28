@@ -586,7 +586,7 @@ private class RLM_SetUpQuoteInvocableTest {
         insertPortableProduct('PORT-2');
         String rows = '[' + portableRow('NOPE-1', 'OneTime', null, null, '1') + ',' + portableRow('NOPE-2', 'OneTime', null, null, '1') + ']';
         String message = resolveError(rows);
-        System.assert(message != null && message.contains('No active product matches the identifier (2 rows)'), message);
+        System.assert(message != null && message.contains('No active product matches the identifier (2 rows, first at row 1: \'NOPE-1\')'), message);
         System.assert(resolveError('[' + portableRow('PORT-2', 'TermDefined', '12', 'Months', '1') + ']').contains('No active price book entry'), 'no entry for model');
         System.assert(resolveError('[' + portableRow('PORT-2', 'Evergreen', '1.5', 'Months', '1') + ']').contains('positive whole number'), 'fractional term');
         System.assert(resolveError('[' + portableRow('PORT-2', 'Evergreen', '1', null, '1') + ']').contains('together'), 'unpaired term');
@@ -638,6 +638,7 @@ private class RLM_SetUpQuoteInvocableTest {
         Map<String, Object> badQuote = (Map<String, Object>) JSON.deserializeUntyped(
             RLM_SetUpQuoteInvocable.validatePortableCsvImport(ok, 'bad-id', null, null));
         System.assertEquals(false, badQuote.get('success'), 'malformed quote id is refused');
+        System.assert(String.valueOf(badQuote.get('errorMessage')).contains('Quote Id'), 'the refusal names the quote Id: ' + badQuote.get('errorMessage'));
         Map<String, Object> missingFavorite = (Map<String, Object>) JSON.deserializeUntyped(
             RLM_SetUpQuoteInvocable.validatePortableCsvImport(ok, null, null, 'No_Such_Favorite'));
         System.assertEquals(false, missingFavorite.get('success'), 'an unknown Favorite is refused with its message');
@@ -743,6 +744,142 @@ private class RLM_SetUpQuoteInvocableTest {
         System.assertEquals(false, out[0].success, 'the run is refused');
         System.assert(out[0].errorMessage.contains('name groups'), out[0].errorMessage);
         System.assertEquals(1, [SELECT COUNT() FROM QuoteLineGroup WHERE Id = :grp.Id], 'the rollback restored the group');
+    }
+
+    // -------------------------------------------------------------------------
+    // Rollback of group edits, Favorite handling and strict refusals
+    // -------------------------------------------------------------------------
+
+    private static String groupedRow(String path, String code) {
+        return JSON.serialize(new Map<String, Object>{
+            'portableVersion' => 2, 'path' => path, 'productIdentifier' => code, 'sellingModelType' => 'OneTime', 'quantity' => '1'
+        });
+    }
+
+    @IsTest
+    static void testExecute_ExpandedCsvRowOutsideHierarchyRollsBackGroupEdits() {
+        insertPortableProduct('PORT-8');
+        Quote q = insertTestQuote('Grouped Rollback Quote');
+        QuoteLineGroup keep = new QuoteLineGroup(Name = 'Alpha', QuoteId = q.Id, SortOrder = 1);
+        QuoteLineGroup toDelete = new QuoteLineGroup(Name = 'Delete me', QuoteId = q.Id, SortOrder = 2);
+        QuoteLineGroup toRename = new QuoteLineGroup(Name = 'Old name', QuoteId = q.Id, SortOrder = 3);
+        insert new List<QuoteLineGroup>{ keep, toDelete, toRename };
+        RLM_SetUpQuoteInvocable.Input inp = makeModifyInput(q.Id, '{"parents":[{"name":"Alpha","path":"0","children":[]}]}');
+        inp.groupsToDeleteJson = JSON.serialize(new List<Id>{ toDelete.Id });
+        inp.groupRenamesJson = JSON.serialize(new Map<String, String>{ String.valueOf(toRename.Id) => 'New name' });
+        inp.newSubgroupsJson = JSON.serialize(new List<Object>{
+            new Map<String, Object>{ 'tempId' => 'tmp-1', 'name' => 'Brand new', 'parentGroupId' => String.valueOf(keep.Id) }
+        });
+        inp.csvImportLineItemsJson = '[' + groupedRow('0', 'PORT-8') + ',' + groupedRow('7', 'PORT-8') + ']';
+        Test.startTest();
+        List<RLM_SetUpQuoteInvocable.Output> out = RLM_SetUpQuoteInvocable.execute(new List<RLM_SetUpQuoteInvocable.Input>{ inp });
+        Test.stopTest();
+        System.assertEquals(false, out[0].success, 'a row outside the hierarchy refuses the run');
+        System.assert(out[0].errorMessage.contains('not in the hierarchy'), out[0].errorMessage);
+        System.assertEquals(1, [SELECT COUNT() FROM QuoteLineGroup WHERE Id = :toDelete.Id], 'the delete was rolled back');
+        System.assertEquals('Old name', [SELECT Name FROM QuoteLineGroup WHERE Id = :toRename.Id].Name, 'the rename was rolled back');
+        System.assertEquals(3, [SELECT COUNT() FROM QuoteLineGroup WHERE QuoteId = :q.Id], 'no new subgroup was kept');
+    }
+
+    @IsTest
+    static void testExecute_FailureAfterGroupEditsRollsThemBack() {
+        insertPortableProduct('PORT-9');
+        Quote q = insertTestQuote('Later Failure Quote');
+        QuoteLineGroup alpha = new QuoteLineGroup(Name = 'Alpha', QuoteId = q.Id, SortOrder = 1);
+        QuoteLineGroup beta = new QuoteLineGroup(Name = 'Beta', QuoteId = q.Id, SortOrder = 2);
+        QuoteLineGroup toDelete = new QuoteLineGroup(Name = 'Delete me', QuoteId = q.Id, SortOrder = 3);
+        insert new List<QuoteLineGroup>{ alpha, beta, toDelete };
+        // Renaming Beta to alpha leaves two groups whose paths match, which the merge refuses after the edits ran.
+        RLM_SetUpQuoteInvocable.Input inp = makeModifyInput(q.Id, '{"parents":[{"name":"Alpha","path":"0","children":[]}]}');
+        inp.groupsToDeleteJson = JSON.serialize(new List<Id>{ toDelete.Id });
+        inp.groupRenamesJson = JSON.serialize(new Map<String, String>{ String.valueOf(beta.Id) => 'alpha' });
+        inp.csvImportLineItemsJson = '[' + groupedRow('0', 'PORT-9') + ']';
+        Test.startTest();
+        List<RLM_SetUpQuoteInvocable.Output> out = RLM_SetUpQuoteInvocable.execute(new List<RLM_SetUpQuoteInvocable.Input>{ inp });
+        Test.stopTest();
+        System.assertEquals(false, out[0].success, 'duplicate group paths fail the run');
+        System.assert(out[0].errorMessage.contains('duplicate group paths'), out[0].errorMessage);
+        System.assertEquals('Beta', [SELECT Name FROM QuoteLineGroup WHERE Id = :beta.Id].Name, 'the rename was rolled back');
+        System.assertEquals(1, [SELECT COUNT() FROM QuoteLineGroup WHERE Id = :toDelete.Id], 'the delete was rolled back');
+    }
+
+    private static RLM_FavoriteService.Recipe favoriteRecipe(Id priceBookId, String currencyCode) {
+        RLM_FavoriteService.Recipe recipe = new RLM_FavoriteService.Recipe();
+        recipe.version = 1;
+        recipe.priceBookId = String.valueOf(priceBookId);
+        recipe.currencyCode = currencyCode;
+        RLM_FavoriteService.SingleRule single = new RLM_FavoriteService.SingleRule();
+        single.pbeId = '01u000000000001AAA';
+        single.sellingModel = 'OneTime';
+        recipe.singleProducts = new List<RLM_FavoriteService.SingleRule>{ single };
+        return recipe;
+    }
+
+    /** A currency other than the user's, when the org has one; else the user's. */
+    private static String otherCurrency() {
+        if (!UserInfo.isMultiCurrencyOrganization()) return UserInfo.getDefaultCurrency();
+        List<SObject> others = Database.query(
+            'SELECT IsoCode FROM CurrencyType WHERE IsActive = true AND IsoCode != \'' + UserInfo.getDefaultCurrency() + '\' LIMIT 1'
+        );
+        return others.isEmpty() ? UserInfo.getDefaultCurrency() : String.valueOf(others[0].get('IsoCode'));
+    }
+
+    @IsTest
+    static void testFavoriteOnExpandedCreate_AppliesPriceBookAndCurrency() {
+        Pricebook2 book = new Pricebook2(Name = 'Favorite book', IsActive = true);
+        insert book;
+        String currencyCode = otherCurrency();
+        RLM_FavoriteService.recipeOverrides.put('Strict_Gold', favoriteRecipe(book.Id, currencyCode));
+        RLM_SetUpQuoteInvocable.Input inp = makeCreateInput('Favorite Create', '{"parents":[]}');
+        inp.favoriteDeveloperName = 'Strict_Gold';
+        inp.csvImportLineItemsJson = '[{"portableVersion":2}]';
+        Id requested = RLM_SetUpQuoteInvocable.getRequestedPricebookId(inp);
+        System.assertEquals(book.Id, requested, 'the Favorite price book is used');
+        Map<String, Object> hdr = RLM_SetUpQuoteInvocable.buildCreateQuoteHeaderFields(inp, requested);
+        System.assertEquals(book.Id, hdr.get('Pricebook2Id'), 'the header takes the Favorite price book');
+        if (UserInfo.isMultiCurrencyOrganization()) {
+            System.assertEquals(currencyCode, RLM_SetUpQuoteInvocable.requestedCurrency(inp), 'the Favorite currency is requested');
+            System.assertEquals(currencyCode, hdr.get('CurrencyIsoCode'), 'the header takes the Favorite currency');
+        } else {
+            System.assertEquals(null, RLM_SetUpQuoteInvocable.requestedCurrency(inp), 'a single-currency org has no filter');
+        }
+        // An existing quote keeps its own price book whatever the Favorite says.
+        Quote q = insertTestQuote('Favorite Modify');
+        RLM_SetUpQuoteInvocable.Input modify = makeModifyInput(q.Id, '{"parents":[]}');
+        modify.favoriteDeveloperName = 'Strict_Gold';
+        modify.csvImportLineItemsJson = '[{"portableVersion":2}]';
+        System.assertEquals(Test.getStandardPricebookId(), RLM_SetUpQuoteInvocable.getRequestedPricebookId(modify), 'modify ignores the Favorite');
+    }
+
+    @IsTest
+    static void testFavoriteOnLegacyOrCountCreate_IsRefused() {
+        RLM_FavoriteService.recipeOverrides.put('Legacy_Gold', favoriteRecipe(Test.getStandardPricebookId(), UserInfo.getDefaultCurrency()));
+        Integer quotesBefore = [SELECT COUNT() FROM Quote];
+        RLM_SetUpQuoteInvocable.Input legacy = makeCreateInput('Favorite Legacy', '{"parents":[{"name":"G","path":"0","children":[]}]}');
+        legacy.favoriteDeveloperName = 'Legacy_Gold';
+        legacy.csvImportLineItemsJson = '[{"path":"0","productIdentifier":"PORT-X","quantity":1}]';
+        RLM_SetUpQuoteInvocable.Input counts = makeCreateInput('Favorite Counts', '{"parents":[{"name":"G","path":"0","children":[]}]}');
+        counts.favoriteDeveloperName = 'Legacy_Gold';
+        counts.productCountsJson = '{"0":2}';
+        Test.startTest();
+        List<RLM_SetUpQuoteInvocable.Output> out = RLM_SetUpQuoteInvocable.execute(new List<RLM_SetUpQuoteInvocable.Input>{ legacy, counts });
+        Test.stopTest();
+        for (RLM_SetUpQuoteInvocable.Output o : out) {
+            System.assertEquals(false, o.success, 'a Favorite without an expanded file is refused');
+            System.assert(o.errorMessage.contains('Favorite applies only to an expanded CSV import'), o.errorMessage);
+        }
+        System.assertEquals(quotesBefore, [SELECT COUNT() FROM Quote], 'no quote was created');
+        Map<String, Object> checked = (Map<String, Object>) JSON.deserializeUntyped(
+            RLM_SetUpQuoteInvocable.validatePortableCsvImport('[{"productIdentifier":"A"}]', null, null, 'Legacy_Gold'));
+        System.assertEquals(false, checked.get('success'), 'the check refuses a legacy file too');
+    }
+
+    @IsTest
+    static void testResolveCsvImportRows_StrictRefusesEvergreenWithoutTermAndUnit() {
+        insertPortableProduct('PORT-11');
+        String message = resolveError('[' + portableRow('PORT-11', 'Evergreen', null, null, '1') + ']');
+        System.assert(message != null && message.contains('No active price book entry matches the selling model Evergreen'), message);
+        System.assert(message.contains('first at row 1'), message);
     }
 
 }
