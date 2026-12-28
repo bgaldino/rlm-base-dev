@@ -279,7 +279,7 @@ foundations:
 
     - id: transaction-line-editor
       path: skills/transaction-line-editor/SKILL.md
-      version: "2.0.2"
+      version: "2.0.3"
       min_door: "knowledge"
       full_doors: "build"
       org_needs: "none"
