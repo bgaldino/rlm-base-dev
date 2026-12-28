@@ -96,6 +96,8 @@ const EXISTING_GROUPS_FILL_CSV_BATCH_MESSAGE =
 const ASYNC_RUN_MAX_BATCHES = 50;
 const CSV_BATCH_COUNT_MESSAGE =
   "This file splits into more than 50 batches, the most one run takes. Add fewer lines to existing groups in the same run, or import the file in parts.";
+const MANUAL_BATCH_COUNT_MESSAGE =
+  "This selection splits into more than 50 batches, the most one run takes. Add fewer lines in this run, and add the rest in another run.";
 const RUN_CLOSED_BEFORE_CHANGE_MESSAGE =
   "The builder was closed before the selected groups were removed. Nothing was changed.";
 const RUN_CONTINUES_MESSAGE =
@@ -3286,6 +3288,8 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
     this.csvFileError = null;
     this.csvSummary = null;
     this._supersedeCsvRead();
+    // A read behind Next for the previous file must not run with this one.
+    this._supersedeStatusRead();
     this.csvImportData = null;
     this.csvFileName = file ? file.name : null;
     if (!file) return;
@@ -4747,23 +4751,33 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
     productSetMode,
     batchLimit = LARGE_DEAL_COMPLEX_BATCH_QLI_LIMIT,
   ) {
+    // Several groups share a batch up to the batch limit: one batch per group
+    // would pass the run's 50-batch limit when lines go to 51 or more groups.
     const counts = JSON.parse(countsJson || "{}");
     const batches = [];
-    const addCount = (key, count) => {
-      for (const batchCount of this.splitCountIntoBatches(
-        count,
+    let current = {};
+    let currentLines = 0;
+    Object.keys(counts || {}).forEach((key) => {
+      const count = Number(counts[key]);
+      if (!Number.isFinite(count) || count <= 0) return;
+      for (const part of this.splitCountIntoBatches(
+        Math.floor(count),
         productSetMode,
         batchLimit,
       )) {
-        batches.push({ [key]: batchCount });
-      }
-    };
-    Object.keys(counts || {}).forEach((key) => {
-      const count = Number(counts[key]);
-      if (Number.isFinite(count) && count > 0) {
-        addCount(key, Math.floor(count));
+        const lines = this.getExpectedLinesForProductCount(productSetMode, part);
+        // Every part of a split group but the last fills a batch, so a group
+        // never has two parts in one batch.
+        if (currentLines > 0 && currentLines + lines > batchLimit) {
+          batches.push(current);
+          current = {};
+          currentLines = 0;
+        }
+        current[key] = part;
+        currentLines += lines;
       }
     });
+    if (currentLines > 0) batches.push(current);
     return batches;
   }
 
@@ -5308,6 +5322,12 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
         );
       }
     } else {
+      if (
+        this.shouldUseLargeDealModifyBatches(payload) &&
+        this.manualRunBatches(payload).length > ASYNC_RUN_MAX_BATCHES
+      ) {
+        return refuse(MANUAL_BATCH_COUNT_MESSAGE);
+      }
       total =
         current + this.getProjectedNewLineCount(payload) + existingGroupLines;
     }
@@ -5651,11 +5671,8 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
     });
   }
 
-  async runLargeDealModifyBatches(payload) {
-    const initialStatus = await this.readSetUpQuoteStatus(payload.quoteId);
-    const startingLines =
-      initialStatus.qliCount || initialStatus.lineItemCount || 0;
-    const expectedLineRemoval = this.getProjectedDeletedLineCount();
+  /** The batches a manual run over the batch limit sends, ungrouped last. */
+  manualRunBatches(payload) {
     const batches = this.splitExistingGroupCountsIntoBatches(
       payload.existingGroupCountsJson,
       payload.productSetMode,
@@ -5675,6 +5692,22 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
         });
       });
     }
+    return batches;
+  }
+
+  async runLargeDealModifyBatches(payload) {
+    const batches = this.manualRunBatches(payload);
+    if (batches.length > ASYNC_RUN_MAX_BATCHES) {
+      return {
+        quoteId: payload.quoteId,
+        success: false,
+        errorMessage: MANUAL_BATCH_COUNT_MESSAGE,
+      };
+    }
+    const initialStatus = await this.readSetUpQuoteStatus(payload.quoteId);
+    const startingLines =
+      initialStatus.qliCount || initialStatus.lineItemCount || 0;
+    const expectedLineRemoval = this.getProjectedDeletedLineCount();
     let expectedLinesAdded = 0;
     const serverBatches = batches.map((batch, index) => {
       const batchExpectedLines = this.getProjectedModifyLineCount({

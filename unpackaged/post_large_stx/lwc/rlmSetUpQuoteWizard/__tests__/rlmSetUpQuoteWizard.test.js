@@ -1228,6 +1228,50 @@ describe("a status answer behind Next does not land after the seller moved on", 
     }
   );
 
+  describe("CSV Next: a second file picked before the read returns", () => {
+    const fileWithGroup = (group) =>
+      `${PORTABLE_HEADER}\n${group},,,,,,PROD-A,OneTime,,,1`;
+    const pickedDuringRead = async (fileFirst) => {
+      validatePortableCsvImport.mockResolvedValue({ success: true });
+      const wiz = makeWizard({
+        step: 3,
+        isCreate: false,
+        quoteId: QUOTE_ID,
+        importMethod: "csv",
+        modifyHierarchyRail: "csv",
+        existingHierarchy: { parents: [] }
+      });
+      wiz.handleCsvFileChange(filePick(fileWithGroup("Group A"), "a.csv"));
+      await readers[0].fire();
+      const read = deferred();
+      getSetUpQuoteStatus.mockReturnValueOnce(read.promise);
+      const next = wiz.handleHierarchyNextForCsv();
+      await flush();
+      wiz.handleCsvFileChange(filePick(fileWithGroup("Group B"), "b.csv"));
+      if (fileFirst) await readers[1].fire();
+      read.resolve({ success: true, qliCount: 10 });
+      await next;
+      if (!fileFirst) await readers[1].fire();
+      return wiz;
+    };
+    test.each([
+      ["the file read first", true],
+      ["the status read first", false]
+    ])(
+      "%s: the builder stays, and Next goes on with the second file's groups",
+      async (_label, fileFirst) => {
+        const wiz = await pickedDuringRead(fileFirst);
+        expect(wiz.step).toBe(3);
+        expect(wiz.loading).toBe(false);
+        getSetUpQuoteStatus.mockResolvedValue({ success: true, qliCount: 10 });
+        await wiz.handleHierarchyNextForCsv();
+        expect(wiz.step).toBe(6);
+        expect(wiz._hierarchyJson).toContain("Group B");
+        expect(wiz._hierarchyJson).not.toContain("Group A");
+      }
+    );
+  });
+
   test("CSV Next: a read that fails after Back shows no error", async () => {
     const read = deferred();
     getSetUpQuoteStatus.mockReturnValueOnce(
@@ -1589,6 +1633,135 @@ describe("guards on the paths that send or delete", () => {
     await wiz.handleSubmit();
     expect(deletes()).toHaveLength(0);
     expect(runs).not.toHaveBeenCalled();
+  });
+
+  test("the builder closed during the check before a removal: no removal is sent", async () => {
+    // Only the check's read sees the Close; the removal step must still know
+    // the session the submit started with.
+    let wiz;
+    let reads = 0;
+    getSetUpQuoteStatus.mockImplementation(async () => {
+      reads += 1;
+      if (reads === 1) wiz._runSession += 1;
+      return status(100);
+    });
+    wiz = withDelete({
+      largeDeal: true,
+      importMethod: "manual",
+      _existingGroupCounts: { other: 50 }
+    });
+    const runs = stubRuns(wiz);
+    await wiz.handleSubmit();
+    expect(deletes()).toHaveLength(0);
+    expect(runs).not.toHaveBeenCalled();
+  });
+
+  describe("manual lines to many existing groups", () => {
+    const groups = (n, each) =>
+      Object.fromEntries(Array.from({ length: n }, (_v, i) => [`G${i}`, each]));
+    const manualRun = (counts, state = {}) => {
+      removalThenStatus(100, 60);
+      const wiz = withDelete({
+        largeDeal: true,
+        importMethod: "manual",
+        _existingGroupCounts: counts,
+        ...state
+      });
+      wiz.runAsyncPlan = jest.fn(async () => ({
+        quoteId: QUOTE_ID,
+        success: true
+      }));
+      return wiz;
+    };
+    const sentCounts = (wiz) =>
+      wiz.runAsyncPlan.mock.calls[0][0].batches.map((b) =>
+        JSON.parse(JSON.parse(b.inputJson).existingGroupCountsJson || "{}")
+      );
+
+    test("51 groups of 40 lines and a group to remove: two batches, every line sent", async () => {
+      const wiz = manualRun(groups(51, 40));
+      await wiz.handleSubmit();
+      expect(wiz.result.success).toBe(true);
+      expect(deletes()).toHaveLength(1);
+      const sent = sentCounts(wiz);
+      expect(sent).toHaveLength(2);
+      expect(Object.assign({}, ...sent)).toEqual(groups(51, 40));
+      expect(Object.keys(sent[0])).toHaveLength(50);
+    });
+
+    test("60 groups of 50 lines: two batches", async () => {
+      const wiz = manualRun(groups(60, 50), { groupsToDelete: [] });
+      await wiz.handleSubmit();
+      const sent = sentCounts(wiz);
+      expect(sent).toHaveLength(2);
+      expect(Object.keys(sent[0])).toHaveLength(40);
+      expect(Object.keys(sent[1])).toHaveLength(20);
+    });
+
+    test("a group over the batch limit is split, its parts in order, one per batch", () => {
+      const wiz = makeWizard();
+      expect(
+        wiz.splitExistingGroupCountsIntoBatches(
+          JSON.stringify({ a: 1500, big: 2500, c: 100 }),
+          "QUANTUMBIT"
+        )
+      ).toEqual([{ a: 1500 }, { big: 2000 }, { big: 500, c: 100 }]);
+    });
+
+    test("2,000 lines fit one batch; 2,001 take two", () => {
+      const wiz = makeWizard();
+      const split = (counts) =>
+        wiz.splitExistingGroupCountsIntoBatches(
+          JSON.stringify(counts),
+          "QUANTUMBIT"
+        );
+      expect(split(groups(40, 50))).toHaveLength(1);
+      expect(split({ ...groups(40, 50), extra: 1 })).toEqual([
+        groups(40, 50),
+        { extra: 1 }
+      ]);
+    });
+
+    // Packing keeps a manual run of up to 5,000 lines far under 50 batches;
+    // the count is still checked, as a net, before any removal and any run.
+    const batchesOf = (wiz, n) => {
+      wiz.splitExistingGroupCountsIntoBatches = () =>
+        Array.from({ length: n }, (_v, i) => ({ [`G${i}`]: 60 }));
+    };
+
+    test("51 batches: refused before any group is removed", async () => {
+      const wiz = manualRun(groups(51, 60));
+      batchesOf(wiz, 51);
+      await wiz.handleSubmit();
+      expect(wiz.result.success).toBe(false);
+      expect(wiz.result.errorMessage).toMatch(/more than 50 batches/);
+      expect(deletes()).toHaveLength(0);
+      expect(wiz.runAsyncPlan).not.toHaveBeenCalled();
+    });
+
+    test("51 batches with no group removed: refused before the run", async () => {
+      const wiz = manualRun(groups(51, 60), { groupsToDelete: [] });
+      batchesOf(wiz, 51);
+      await wiz.handleSubmit();
+      expect(wiz.result.errorMessage).toMatch(/more than 50 batches/);
+      expect(wiz.runAsyncPlan).not.toHaveBeenCalled();
+    });
+
+    test("ungrouped batches count toward the 50", async () => {
+      const wiz = manualRun(groups(49, 60), { ungroupedProductCount: 2001 });
+      batchesOf(wiz, 49);
+      await wiz.handleSubmit();
+      expect(wiz.result.errorMessage).toMatch(/more than 50 batches/);
+      expect(deletes()).toHaveLength(0);
+    });
+
+    test("exactly 50 batches run", async () => {
+      const wiz = manualRun(groups(50, 60));
+      batchesOf(wiz, 50);
+      await wiz.handleSubmit();
+      expect(deletes()).toHaveLength(1);
+      expect(wiz.runAsyncPlan.mock.calls[0][0].batches).toHaveLength(50);
+    });
   });
 
   // 14,000 lines, 40 of them in the group removed: 13,960 before the plan.
