@@ -892,7 +892,7 @@ repository file. The link and anchor check in `analyze_agent_tooling.py` also co
 
 Runs the mechanical checks a change actually needs, and reports the status of **every**
 check — including the ones it skipped, and why. One command instead of remembering which
-of sixty validators a given diff should have run.
+of sixty-one validators a given diff should have run.
 
 ```bash
 python scripts/ai/pr_gate.py --base origin/main   # select from the diff vs a base ref
