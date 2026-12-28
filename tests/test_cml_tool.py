@@ -307,6 +307,10 @@ def test_scaffold_component_rows_and_preview():
             Strict.n += 1
             self.calls.append((sobject, body))
             return {"success": True, "id": f"{sobject}#{Strict.n}"}
+
+        def connect(self, method, path, body=None, **kw):
+            assert (method, path) == ("GET", "sobjects/AttributePicklist/describe"), (method, path)
+            return {"fields": []}
     spec = {"prefix": "P", "attrs": [{"dev": "Size", "values": ["S"]}],
             "products": [{"name": "Kit", "tag": "Kit", "components": [
                 {"child": "Part", "relation": "parts"}, {"child": "Spare", "relation": "spares"}]},
@@ -463,10 +467,11 @@ ACTIVE = {"Id": "V", "ApiName": "M_V1", "VersionNumber": 1, "IsActive": True, "E
           "ExpressionSet": {"ApiName": "M"}}
 
 
-def _run(argv, answer):
+def _run(argv, answer, requests=None):
     """main() with only the `sf` process replaced: its exit code, output, errors, and the method of each call.
 
-    `answer(method, path)` gives (return code, standard output), or raises.
+    `answer(method, path)` gives (return code, standard output), or raises. A list given as `requests` gets
+    (method, path, body text) of each call.
     """
     import contextlib
     import io
@@ -478,6 +483,8 @@ def _run(argv, answer):
         method = command[command.index("-X") + 1] if "-X" in command else "GET"
         assert command[0] == "sf" and command[command.index("--target-org") + 1] == "some-org", command
         sent.append(method)
+        if requests is not None:
+            requests.append((method, command[4], kw.get("input")))
         code, text = answer(method, command[4])
         return subprocess.CompletedProcess(command, code, text, "" if text else "No authorization information found")
 
@@ -564,6 +571,51 @@ def test_an_out_file_in_no_folder_stops_scaffold_before_any_call():
             for options in (argv, argv[:-1]):  # with --confirm, and the preview
                 rc, out, err, sent = _run([*options, "--out", str(path)], None)
                 assert (rc, out, sent) == (2, "", []) and f"cannot write {path}" in err, (options, rc, err, sent)
+
+
+def _scaffold_with(argv, fields):
+    """`scaffold` against an org whose AttributePicklist has these fields: _run's result, and (method, path, body)s."""
+    import json
+
+    def answer(method, path):
+        if method == "GET":
+            return (0, json.dumps({"fields": fields})) if path.endswith("/describe") else _rows({"Id": "Y"})
+        return 0, json.dumps({"id": "X", "success": True})
+
+    requests = []
+    return _run(argv, answer, requests), requests
+
+
+NAME = {"name": "Name", "createable": True, "length": 80}
+CODE = {"name": "Code", "createable": True, "length": 255}
+
+
+def test_scaffold_sends_a_picklist_code_only_where_the_org_has_the_field():
+    import tempfile
+    without = '{"Name": "P A", "DataType": "Text", "Status": "Active"}'  # the whole body, as it always was
+    others = []
+    with tempfile.TemporaryDirectory() as td:
+        for fields, body in (([NAME], without), ([NAME, {**CODE, "createable": False}], without),
+                             ([NAME, CODE], without[:-1] + ', "Code": "P_A"}')):
+            (rc, _, err, sent), requests = _scaffold_with(_commands(td)[3], fields)
+            assert rc == 0, err
+            described = [i for i, r in enumerate(requests) if r[1].endswith("/sobjects/AttributePicklist/describe")]
+            assert len(described) == 1 and described[0] < sent.index("POST"), sent
+            created = [(p.rsplit("/", 1)[1], b) for m, p, b in requests if m == "POST"]
+            assert [b for o, b in created if o == "AttributePicklist"] == [body], (fields, created)
+            others.append([c for c in created if c[0] != "AttributePicklist"])
+    assert others[0] == others[1] == others[2] and others[0], others
+
+
+def test_a_picklist_code_too_long_for_the_org_stops_scaffold_before_any_write():
+    import tempfile
+    with tempfile.TemporaryDirectory() as td:
+        argv = _commands(td)[3]  # its code is P_A
+        (rc, _, err, sent), _ = _scaffold_with(argv, [NAME, {**CODE, "length": 3}])
+        assert rc == 0 and "POST" in sent, (rc, err)
+        (rc, out, err, sent), _ = _scaffold_with(argv, [NAME, {**CODE, "length": 2}])
+        assert (rc, out) == (2, "") and "POST" not in sent, (rc, out, sent)
+        assert "P_A" in err and "at most 2" in err, err
 
 
 def test_size_says_when_the_org_has_no_such_model():

@@ -20,8 +20,8 @@ what it created and does not read them back: compare them with ``SELECT Constrai
 ReferenceObjectId FROM ExpressionSetConstraintObj WHERE ExpressionSetId = '<expressionset id>'``.
 
 Exit codes: 0 done or previewed; 1 a call failed, a check did not hold, the spec has errors, the org has no such model,
-or a model is over ``--limit``; 2 wrong options, a file that cannot be read or written, no ``sf`` CLI, or no connection
-or sign-in to the org. After a write was sent a failure is always 1.
+or a model is over ``--limit``; 2 wrong options, a file that cannot be read or written, a picklist code too long for the
+org, no ``sf`` CLI, or no connection or sign-in to the org. After a write was sent a failure is always 1.
 
     # byte length of every constraint model version (add --limit <bytes> for a share)
     python3 "<skill_dir>/scripts/cml_tool.py" size --target-org <sf_alias>
@@ -399,6 +399,23 @@ def _create(t, obj, rec):
     return r["id"]
 
 
+def _picklist_code(prefix, dev):
+    return f"{prefix}_{dev}"  # as the attribute's own Code: a rerun of the spec meets the same one
+
+
+def _sends_picklist_code(t, spec):
+    """Whether AttributePicklist has a Code to set: only some orgs (with B2B Commerce) have it, and those require it."""
+    fields = t.connect("GET", "sobjects/AttributePicklist/describe").get("fields", [])
+    code = next((f for f in fields if f["name"] == "Code" and f.get("createable")), None)
+    if code is None:
+        return False
+    longest = max((_picklist_code(spec["prefix"], a["dev"]) for a in spec["attrs"]), key=len)
+    if len(longest) > code["length"]:
+        raise InputFileError(f"the picklist code '{longest}' has {len(longest)} characters; "
+                             f"this org takes at most {code['length']}")
+    return True
+
+
 def cmd_scaffold(t, args):
     try:
         spec = json.loads(read_text(args.spec))
@@ -423,6 +440,7 @@ def cmd_scaffold(t, args):
     if any(p.get("components") for p in spec["products"]):
         rel = _one(t, "SELECT Id FROM ProductRelationshipType WHERE Name = "
                       "'Bundle to Bundle Component Relationship'", "bundle component relationship type")
+    picklist_code = _sends_picklist_code(t, spec)
     psm_rows = t.soql("SELECT Id FROM ProductSellingModel WHERE SellingModelType = 'OneTime' "
                       "AND Status = 'Active' LIMIT 1")
     psm = psm_rows[0]["Id"] if psm_rows else _create(
@@ -430,7 +448,7 @@ def cmd_scaffold(t, args):
         {"Name": f"{pre} One Time", "SellingModelType": "OneTime", "Status": "Active"})
     ids = {"attrs": {}, "products": {}, "esc": {}, "ports": {}, "groups": {}, "components": {}}
     try:
-        _build(t, spec, ids, pb, ctx, psm, rel)
+        _build(t, spec, ids, pb, ctx, psm, rel, picklist_code)
     finally:  # top-level ids created so far; picklists, attribute rows, selling models and price book entries are not listed
         if args.out:
             Path(args.out).write_text(json.dumps(ids, indent=1))
@@ -438,7 +456,7 @@ def cmd_scaffold(t, args):
     return 0
 
 
-def _build(t, spec, ids, pb, ctx, psm, rel=None):
+def _build(t, spec, ids, pb, ctx, psm, rel=None, picklist_code=False):
     if rel is None and any(p.get("components") for p in spec["products"]):
         raise SfRestError("components need the bundle relationship type id (rel)")
     pre = spec["prefix"]
@@ -447,7 +465,10 @@ def _build(t, spec, ids, pb, ctx, psm, rel=None):
         "Name": f"{pre} Class", "Code": f"{pre}_Class", "Status": "Active"})
     for a in spec["attrs"]:
         dev = a["dev"]
-        pl = _create(t, "AttributePicklist", {"Name": f"{pre} {dev}", "DataType": "Text", "Status": "Active"})
+        picklist = {"Name": f"{pre} {dev}", "DataType": "Text", "Status": "Active"}
+        if picklist_code:
+            picklist["Code"] = _picklist_code(pre, dev)
+        pl = _create(t, "AttributePicklist", picklist)
         for i, v in enumerate(a["values"]):
             _create(t, "AttributePicklistValue", {
                 "PicklistId": pl, "Name": v, "Value": v, "Code": f"{pre}_{dev}_{i}",
@@ -531,7 +552,9 @@ def main(argv=None):
         if name != "size":
             s.add_argument("--confirm", action="store_true", help="write to the org")
         if name == "scaffold":
-            s.add_argument("--spec", required=True)
+            s.add_argument("--spec", required=True,
+                           help="JSON spec; names and codes derive from its prefix. An org whose AttributePicklist "
+                                "has a Code gets <prefix>_<dev> there, the same on every run")
             s.add_argument("--out", help="write created ids to this JSON file")
     args = p.parse_args(argv)
     eprint(f"Org: {args.target_org}")
