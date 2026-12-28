@@ -1094,6 +1094,7 @@ foundations:
       path: skills/troubleshooting/SKILL.md
       min_door: "knowledge"
       full_doors: "build"
+      org_needs: "build-support"
       purpose: "Build/deploy debug patterns; live-org evidence capture; large-deal preprocess/reprice reference"
       consumed_by_pmos: []
       sub_skills:
@@ -1104,6 +1105,7 @@ foundations:
         - skills/troubleshooting/references/pricing-and-rating-errors.md
         - skills/troubleshooting/references/usage-and-billing-errors.md
         - skills/troubleshooting/references/environment-and-auth-errors.md
+        - skills/troubleshooting/references/org-needs.md
       related_skills:
         - asset-lifecycle-changes
         - data-processing-engine
@@ -1424,9 +1426,10 @@ foundations:
 
     - id: product-catalog-loading
       path: skills/product-catalog-loading/SKILL.md
-      version: "1.1.2"
+      version: "1.2.0"
       min_door: "knowledge"
       full_doors: "build"
+      org_needs: "build-support"
       purpose: 'Load a product catalog into an org, edit it there, rebuild the catalog search index, set up browsing and qualification, and clone products (deep clone) in Revenue Cloud Product Catalog Management (PCM), and read each change back. Covers turning a catalog model into a data plan, load order, the classification attribute check and when a second pass is needed, attributes and picklist defaults changed on a live org, product images (DisplayUrl), searchable and filterable fields, Full and Partial index rebuilds, and guided selection. Use when Place says "Could not find product", a loaded product does not show in search, a load left attribute values wrong, or a category became its own parent. Use product-catalog-modeling to decide what the catalog should be, sfdmu-data-plans for export.json, externalIds and passes, and quote-negotiation-rounds to clone a quote.'
       consumed_by_pmos: []
       sub_skills:
@@ -1435,6 +1438,7 @@ foundations:
         - skills/product-catalog-loading/references/editing-in-an-org.md
         - skills/product-catalog-loading/references/plan-loading.md
         - skills/product-catalog-loading/references/search-index.md
+        - skills/product-catalog-loading/references/org-needs.md
       related_skills:
         - decision-tables
         - product-catalog-modeling

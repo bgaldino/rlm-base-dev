@@ -28,6 +28,8 @@ python scripts/qb_usage.py orchestrate --org <sf_alias_or_username>    # drive a
 python scripts/qb_usage.py report --org <sf_alias_or_username>         # what actually rated
 ```
 
+`qb_usage.py` assumes an org this repository built with the qb sample data and the optional tools bundle (`unpackaged/post_utils`): `orchestrate` calls that bundle's Apex class `RLM_UsageOrchestrationController`, which starts the flow `RLM_OrchestrateUsageManagement`, and `audit` and `report` read a fixed list of qb sample SKUs [Repo: scripts/qb_usage.py].
+
 ### The usage summary job fails with `USER_ERROR_ACCESS_MISSING`
 
 `BatchJob.ErrorDescription`: "either the ... user who started the run isn't assigned the required permission
