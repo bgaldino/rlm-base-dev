@@ -10,11 +10,16 @@ import { NavigationMixin } from 'lightning/navigation';
 const LOADING = 'loading';
 const READY = 'ready';
 const UNAVAILABLE = 'unavailable';
+// On an app or home page, or another object's page: there is no account or order to read.
+const NO_RECORD = 'noRecord';
 const GROUPS_UNAVAILABLE_TEXT = 'Unable to show the billing schedule groups. Contact your administrator.';
 
 export default class RlmBillingScheduleGroupHierarchy extends NavigationMixin(LightningElement) {
     _recordId;
+    _objectApiName;
     _connected = false;
+    _hidden = false;
+    _sizeObserver;
 
     @api
     get recordId() { return this._recordId; }
@@ -24,7 +29,14 @@ export default class RlmBillingScheduleGroupHierarchy extends NavigationMixin(Li
         // The first record is loaded on connect; a later one starts over.
         if (this._connected) this.loadBillingGroups();
     }
-    @api objectApiName;
+
+    @api
+    get objectApiName() { return this._objectApiName; }
+    set objectApiName(value) {
+        if (value === this._objectApiName) return;
+        this._objectApiName = value;
+        if (this._connected) this.loadBillingGroups();
+    }
 
     groupsState = LOADING;
     // Bumped by every groups request: a reply applies only while it is still the latest request.
@@ -52,7 +64,30 @@ export default class RlmBillingScheduleGroupHierarchy extends NavigationMixin(Li
     connectedCallback() {
         if (this._connected) return;
         this._connected = true;
+        this._hidden = false;
         this.loadBillingGroups();
+        // Without it the list still loads; it only does not read again when its hidden tab is shown.
+        if (typeof ResizeObserver === 'undefined') return;
+        this._sizeObserver = new ResizeObserver((sizes) => sizes.forEach((size) => this.sizeChanged(size.contentRect.width)));
+        this._sizeObserver.observe(this.template.host);
+    }
+
+    disconnectedCallback() {
+        this._connected = false;
+        this._sizeObserver?.disconnect();
+    }
+
+    // Lightning keeps a tab or page that the user leaves, hidden, and shows it again without connecting
+    // the component again. Activating the order makes its groups meanwhile, so they are read again then.
+    sizeChanged(width) {
+        const wasHidden = this._hidden;
+        this._hidden = width === 0;
+        if (!wasHidden || this._hidden) return;
+        // Not inside the callback: the read changes the height, which the browser reports as an error there.
+        // eslint-disable-next-line @lwc/lwc/no-async-operation
+        setTimeout(() => {
+            if (this._connected) this.loadBillingGroups();
+        }, 0);
     }
 
     _clearGroups() {
@@ -89,7 +124,13 @@ export default class RlmBillingScheduleGroupHierarchy extends NavigationMixin(Li
         const seq = (this._seq += 1);
         this.groupsState = LOADING;
         this._clearGroups();
-        if (!this.recordId || !(this.isOrderPage || this.objectApiName === 'Account')) return;
+        const listsGroups = this.isOrderPage || this.objectApiName === 'Account';
+        // A record page may give its record id before its object type: that stays loading.
+        if (this.objectApiName ? !listsGroups : !this.recordId) {
+            this.groupsState = NO_RECORD;
+            return;
+        }
+        if (!this.recordId || !listsGroups) return;
         const read = this.isOrderPage
             ? getOrderBillingScheduleGroups({ orderId: this.recordId })
             : getBillingScheduleGroups({ accountId: this.recordId });
@@ -127,10 +168,11 @@ export default class RlmBillingScheduleGroupHierarchy extends NavigationMixin(Li
     }
 
     get isEmpty() {
-        return this.groupsState === READY && this.allBillingGroups.length === 0;
+        return this.groupsState === NO_RECORD || (this.groupsState === READY && this.allBillingGroups.length === 0);
     }
 
     get emptyText() {
+        if (this.groupsState === NO_RECORD) return 'Billing schedule groups show on an account or an order page.';
         return `No Billing Schedule Groups found for this ${this.isOrderPage ? 'order' : 'account'}.`;
     }
 

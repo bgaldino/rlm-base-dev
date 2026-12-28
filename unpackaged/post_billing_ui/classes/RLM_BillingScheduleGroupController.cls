@@ -14,7 +14,8 @@ public with sharing class RLM_BillingScheduleGroupController {
         }
     }
     
-    @AuraEnabled(cacheable=true)
+    // Neither read is cacheable: activating an order makes groups while its page or its account's is open.
+    @AuraEnabled
     public static List<BsgWrapper> getBillingScheduleGroups(Id accountId) {
         try {
             // Query all BSGs for the account
@@ -51,7 +52,7 @@ public with sharing class RLM_BillingScheduleGroupController {
     // The groups that hold a billing schedule of this order. A group belongs to an asset, so an order that
     // amends the asset adds its schedule to the group the first order made: both orders list that group.
     // The platform hides BillingSchedule.ReferenceEntityId from a user without read on Order, so that user is refused.
-    @AuraEnabled(cacheable=true)
+    @AuraEnabled
     public static List<BsgWrapper> getOrderBillingScheduleGroups(Id orderId) {
         try {
             // Without an order the filter would match the schedules that no order made.

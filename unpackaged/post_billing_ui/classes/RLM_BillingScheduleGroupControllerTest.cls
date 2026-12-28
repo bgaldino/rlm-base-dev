@@ -5,14 +5,15 @@ private class RLM_BillingScheduleGroupControllerTest {
     // these tests drive both reads (by account, by order) down their empty and refused paths, and
     // cover what the controller does with found groups through the seams that take rows (wrappersWithRelationships,
     // buildWrappers). With fake ids the relationship query finds nothing, so which relationships
-    // it returns (main side only), and which groups an order's read returns, are live verification only. Each System.runAs
+    // it returns (main side only), which groups an order's read returns, and that both reads select every field the
+    // component shows (BillingMethod, EffectiveNextBillingDate), are live verification only. Each System.runAs
     // test creates its user through RLM_BillingUITestUsers; the billing-role tests take
-    // Billing permission set license seats (up to three at a time), the refused-access tests (a Minimum
+    // Billing permission set license seats (up to four at a time), the refused-access tests (a Minimum
     // Access user with no permission set license) take none.
 
     // A billing role can run the BSG query. For an account with no BSGs and for a null account
-    // id it gets empty lists, because no BSGs can exist in tests (the controller has no null
-    // guard). Beyond RLM_BillingUIAccessTest, it shows the real controller call succeeds for
+    // id it gets empty lists, because no BSGs can exist in tests (only the read by order has a
+    // null guard). Beyond RLM_BillingUIAccessTest, it shows the real controller call succeeds for
     // the role and returns the expected (empty list) shape.
     @isTest
     static void bothReads_billingRole_noBsgsOrNullId_returnEmptyList() {
@@ -44,14 +45,14 @@ private class RLM_BillingScheduleGroupControllerTest {
         Assert.areEqual(0, nullOrderQueries, 'No order id runs no query, which would match schedules that no order made.');
     }
 
-    // The platform hides BillingSchedule.ReferenceEntityId from a user without read on Order. Of these three managed
-    // sets only Billing Operations grants that read, so the other two are refused until something else grants it.
+    // The platform hides BillingSchedule.ReferenceEntityId from a user without read on Order. Of these four managed
+    // sets only Billing Operations grants that read, so the other three are refused until something else grants it.
     // An order with no schedule has no groups.
     @isTest
     static void orderRead_billingRole_needsReadOnOrder() {
         Order o = draftOrder();
         for (String role : new List<String>{ 'RevenueLifecycleManagementBillingAdmin',
-                'RevenueLifecycleManagementBillingCreditMemoOperations' }) {
+                'RevenueLifecycleManagementBillingCreditMemoOperations', 'RevenueLifecycleManagementBillingCustomerService' }) {
             User u = billingUser(role);
             Assert.areEqual(RLM_BillingScheduleGroupController.LOAD_FAILED_MESSAGE, orderReadResult(u, o.Id), role + ', no read on Order');
             RLM_BillingUITestUsers.grantViewAll(u, new List<String>{ 'Account', 'Order' });
@@ -134,6 +135,21 @@ private class RLM_BillingScheduleGroupControllerTest {
                 'The LWC gets a fixed sentence, not the query error');
             Assert.isInstanceOfType(e.getCause(), QueryException.class, 'The query error is kept as the cause');
         }
+    }
+
+    // The group read stops such a user first, so this calls the relationship read itself.
+    @isTest
+    static void relationshipRead_userWithoutAccess_isRefused() {
+        Boolean refused = false;
+        System.runAs(RLM_BillingUITestUsers.create(new List<String>(), new List<String>())) {
+            try {
+                RLM_BillingScheduleGroupController.wrappersWithRelationships(
+                    new List<BillingScheduleGroup>{ bsg(fakeId(BillingScheduleGroup.SObjectType, 1), 'Machine') });
+            } catch (QueryException e) {
+                refused = true;
+            }
+        }
+        Assert.isTrue(refused, 'The relationships are read in the user\'s own access.');
     }
 
     @isTest

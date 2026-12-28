@@ -38,7 +38,8 @@ that fails the build on any >40 value), so the map and the shipped class now agr
 
 - **Every `*Test` class** — the generator produces no tests. `RLM_BillingUIAccessTest`
   covers no single controller: it proves that each billing role, given `RLM_BillingUI`,
-  can run the controllers' USER_MODE reads.
+  can run the controllers' USER_MODE reads. The read by order below is
+  not in it: that one also needs read on Order.
 - **`RLM_BillingUITestUsers`** — the test-only factory those access tests share: a
   Minimum Access user with only the licenses and permission sets a test names.
 - **Controllers with no `APEX_MAP` entry:** `RLM_BSGContextController`,
@@ -75,6 +76,11 @@ out until **Total** or **Expired** is clicked; its children that are still activ
 The read by order also needs read on the Order object: without it the platform hides `BillingSchedule.ReferenceEntityId`
 and the read is refused [Measured: 2026-12-28, 264, scratch]. Of the managed role sets, Billing Operations grants
 that read; Billing Admin, Credit Memo Operations and Customer Service do not. A user who can open the order page has it.
+
+The list is read each time it is shown: when its page or tab opens, and when you come back to it. It does not
+change while you stay on it. After you activate an order from its open Schedules tab, go to another tab and back
+[Measured: 2026-12-28, 264, scratch]. The filters and the sort stay; collapsed rows open again.
+On an app or home page the component has no record to read, and says where the list shows.
 
 ## Refused reads and record changes
 

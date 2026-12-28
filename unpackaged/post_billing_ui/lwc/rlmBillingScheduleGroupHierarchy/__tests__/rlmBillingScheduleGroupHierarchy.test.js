@@ -14,13 +14,16 @@ jest.mock(
 );
 
 const REFERENCE_ID = '802000000000001AAA';
+// jsdom has no layout, so no ResizeObserver.
+global.ResizeObserver = class { observe() {} disconnect() {} };
+
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 async function load(productName) {
     getBillingScheduleGroups.mockResolvedValue([{
         bsg: {
             Id: '1Bg000000000001AAA', ProductName: productName, ReferenceEntityId: REFERENCE_ID,
-            BillingTermUnit: 'Month', BillingMethod: 'Recurring', StartDate: '2026-01-01', EndDate: '2026-12-31',
+            BillingTermUnit: 'Month', BillingMethod: 'Recurring', StartDate: '2026-01-01', EndDate: '2999-12-31',
             TotalBilledAmount: 0, TotalPendingAmount: 100, CurrencyIsoCode: 'USD'
         },
         relationships: []
