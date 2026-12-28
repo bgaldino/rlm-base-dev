@@ -204,6 +204,8 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
   _runSession = 0;
   /** True once the selected groups were deleted ahead of a background run. */
   _groupDeletesApplied = false;
+  /** Current quote lines read for a CSV run that skips Product counts. */
+  _csvCurrentLineCount = 0;
   _exportPollInFlightSession = null;
 
   connectedCallback() {
@@ -1789,6 +1791,8 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
 
   get estimatedProjectedTotalForLargeDealRequirement() {
     if (this.isFavoriteLikeMode) return this.favoriteEstimatedPostRunTotal;
+    const csvTotal = this.csvDirectEstimatedTotal;
+    if (csvTotal !== null) return csvTotal;
     const p = this.quoteLinePreview;
     if (p && !p.error) {
       return this.quoteLinePreviewProjectedTotal;
@@ -2278,6 +2282,8 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
     this.repeatBuySelectedMasterKey = "";
     this._hierarchyJson = null;
     this._productCountsJson = "{}";
+    // A file read on the CSV card must not ride along on another card's run.
+    this._clearModifyCsvFileState();
     // A Favorite card forces Large Deal; another card works it out again.
     this.largeDealRequiredByThreshold = false;
     this.largeDeal = false;
@@ -3278,26 +3284,56 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
     reader.readAsText(file);
   }
 
-  handleHierarchyNextForCsv() {
+  async handleHierarchyNextForCsv() {
     if (!this.csvImportData || !this.csvImportData.hierarchyJson) return;
     this._hierarchyJson = this.csvImportData.hierarchyJson;
     this._productCountsJson = "{}";
-    if (this.isCreate) {
-      this.largeDealRequiredByThreshold =
-        this.computeLargeDealRequiredSnapshot();
-      this.largeDeal = this.largeDealRequiredByThreshold;
-      this.step = STEP_LARGE_DEAL;
+    this._csvCurrentLineCount = 0;
+    const hasExisting = (this.existingHierarchyFlatList || []).length > 0;
+    if (!this.isCreate && hasExisting) {
+      this.step = STEP_PRODUCT_COUNTS;
       return;
     }
-    const hasExisting = (this.existingHierarchyFlatList || []).length > 0;
-    if (hasExisting) {
-      this.step = STEP_PRODUCT_COUNTS;
-    } else if (this.skipLargeDealStep) {
+    if (!this.isCreate && this.skipLargeDealStep) {
       this.largeDeal = true;
       this.step = STEP_CONFIRM;
-    } else {
-      this.step = STEP_LARGE_DEAL;
+      return;
     }
+    if (!this.isCreate) {
+      // No groups, so the Product counts step (and its preview) is skipped:
+      // read the quote's current lines to decide on Large Deal here.
+      try {
+        this.loading = true;
+        this.setupProgressMessage = "Reading current quote status";
+        const status = await this.readSetUpQuoteStatus(this.quoteId);
+        this._csvCurrentLineCount = status.qliCount || status.lineItemCount || 0;
+      } catch {
+        // Unknown current lines: the file alone decides; the run still
+        // refuses a standard quote that would reach 500 lines.
+        this._csvCurrentLineCount = 0;
+      } finally {
+        this.loading = false;
+        this.setupProgressMessage = "";
+      }
+    }
+    this.largeDealRequiredByThreshold =
+      this.csvDirectEstimatedTotal >= LARGE_DEAL_THRESHOLD;
+    this.largeDeal = this.largeDealRequiredByThreshold;
+    this.step = STEP_LARGE_DEAL;
+  }
+
+  /**
+   * A CSV run that skips the Product counts step: the quote's current lines
+   * plus the file's lines. Null on every other path.
+   */
+  get csvDirectEstimatedTotal() {
+    const rows = this.csvImportData && this.csvImportData.csvImportLineItemsJson;
+    if (!rows) return null;
+    if (!this.isCreate && (this.existingHierarchyFlatList || []).length > 0) {
+      return null;
+    }
+    const current = this.isCreate ? 0 : this._csvCurrentLineCount || 0;
+    return current + this.getProjectedCsvQliCount(rows);
   }
 
   async handleQuoteInfoNext() {
@@ -3595,7 +3631,7 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
     if (!rail) return;
     const prev = this.modifyHierarchyRail;
     if (rail !== prev) {
-      // Each rail works out whether Large Deal is required on its own path.
+      // Each rail's Next works out again whether Large Deal is required.
       this.largeDealRequiredByThreshold = false;
       this.largeDeal = false;
     }
@@ -3603,17 +3639,17 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
       const { tree } = this._readHierarchyEditSnapshot();
       this._hierarchyJson = tree;
     }
+    if (rail !== prev && (prev === "csv" || rail === "csv")) {
+      // A file read on the CSV rail must not ride along on another rail's run.
+      this._clearModifyCsvFileState();
+    }
     if (rail === "manual") {
-      if (prev === "csv") this._clearModifyCsvFileState();
       this.importMethod = "manual";
     } else if (rail === "csv") {
-      if (prev === "manual") this._clearModifyCsvFileState();
       this.importMethod = "csv";
     } else if (rail === "favorite") {
-      if (prev === "csv") this._clearModifyCsvFileState();
       this.importMethod = "favorite";
     } else if (rail === "productSet") {
-      if (prev === "csv") this._clearModifyCsvFileState();
       this.importMethod = "productSet";
     }
     this.modifyHierarchyRail = rail;
@@ -3651,7 +3687,7 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
       this.syncExistingTreeFromChild();
     }
     if (this.importMethod === "csv") {
-      this.handleHierarchyNextForCsv();
+      await this.handleHierarchyNextForCsv();
       return;
     }
     const { tree, counts } = this._readHierarchyEditSnapshot();
@@ -4270,9 +4306,7 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
       if (this.skipLargeDealStep) {
         this.step = this.skipProductCountsStepEntirely
           ? STEP_HIERARCHY
-          : this.isCreatePreviousMode
-            ? STEP_PRODUCT_COUNTS
-            : STEP_PRODUCT_COUNTS;
+          : STEP_PRODUCT_COUNTS;
       } else {
         this.step = STEP_LARGE_DEAL;
       }
@@ -5121,19 +5155,12 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
       expectedGroups === 0
     ) {
       // The run refuses these totals too, but only after the quote exists.
-      const hasUngrouped = Number(payload.ungroupedProductCount) > 0;
-      const limit = hasUngrouped
-        ? MANUAL_UNGROUPED_PROJECTED_TOTAL_LIMIT
-        : MANUAL_GROUPED_PROJECTED_TOTAL_LIMIT;
-      if (expectedLines > limit) {
-        return {
-          quoteId: null,
-          success: false,
-          errorMessage: hasUngrouped
-            ? UNGROUPED_TOTAL_LIMIT_MESSAGE
-            : MANUAL_TOTAL_LIMIT_MESSAGE,
-        };
-      }
+      const refusal = this.manualAddLimitRefusal(
+        expectedLines,
+        Number(payload.ungroupedProductCount) > 0,
+        null,
+      );
+      if (refusal) return refusal;
     }
     if (
       !payload.csvImportLineItemsJson &&
