@@ -58,6 +58,9 @@ check("one on another object is repaired", writes(held(True, "Order")), [("patch
 check("a row with a blank entity is refused", writes([], row={**ROW, "RelatedEntityType": ""}), "refused")
 check("a file without the column is refused",
       writes([], row={k: v for k, v in ROW.items() if k != "RelatedEntityType"}), "refused")
+check("a space around the entity does not count", writes(held(True, "Quote"), row={**ROW, "RelatedEntityType": "Quote "}), [])
+check("two templates of one name are refused, because an alert could get either",
+      writes(held(False, None) + [{**held(True, "Quote")[0], "Id": "2"}]), "refused")
 check("a refused repair stops the task", writes(held(False, None), ok=False), "refused")
 with open(PLAN, newline="", encoding="utf-8") as f:
     check("every shipped template is on Quote", {row["RelatedEntityType"] for row in csv.DictReader(f)}, {"Quote"})

@@ -124,11 +124,19 @@ class CreateApprovalEmailTemplates(BaseSalesforceTask):
             timeout=self._TIMEOUT,
         )
         resp.raise_for_status()
-        existing = {r["Name"]: r for r in resp.json()["records"]}
+        existing = {}
+        for record in resp.json()["records"]:
+            if record["Name"] in existing:
+                raise RuntimeError(
+                    f"The org has more than one email template named '{record['Name']}': "
+                    f"{existing[record['Name']]['Id']} and {record['Id']}. The approval alerts find their "
+                    "template by name, so rename or delete the one they should not use, then run this again."
+                )
+            existing[record["Name"]] = record
 
         for tmpl in templates:
             name = tmpl["Name"]
-            usable = {"IsActive": True, "RelatedEntityType": tmpl["RelatedEntityType"]}
+            usable = {"IsActive": True, "RelatedEntityType": tmpl["RelatedEntityType"].strip()}
             if name in existing:
                 if all(existing[name][field] == value for field, value in usable.items()):
                     self.logger.info("Template already exists, skipping: %s", name)
