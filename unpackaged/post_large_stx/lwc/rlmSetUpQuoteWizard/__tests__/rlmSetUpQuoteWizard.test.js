@@ -1,0 +1,467 @@
+// The builder is driven here through its real handlers on a plain context object rather than
+// through the DOM: the class's prototype methods and read-only getters are bound onto a context
+// that holds the state fields a case needs. State fields are LWC accessors that need the engine,
+// so the context's own fields shadow them.
+import RlmSetUpQuoteWizard from "c/rlmSetUpQuoteWizard";
+import runSetUpQuoteFromLWC from "@salesforce/apex/RLM_SetUpQuoteInvocable.runSetUpQuoteFromLWC";
+import getSetUpQuoteStatus from "@salesforce/apex/RLM_SetUpQuoteInvocable.getSetUpQuoteStatus";
+import validatePortableCsvImport from "@salesforce/apex/RLM_SetUpQuoteInvocable.validatePortableCsvImport";
+import startAsyncRun from "@salesforce/apex/RLM_SetUpQuoteAsyncService.startRun";
+
+jest.mock(
+  "@salesforce/apex/RLM_SetUpQuoteInvocable.runSetUpQuoteFromLWC",
+  () => ({ default: jest.fn() }),
+  { virtual: true },
+);
+jest.mock(
+  "@salesforce/apex/RLM_SetUpQuoteInvocable.getSetUpQuoteStatus",
+  () => ({ default: jest.fn() }),
+  { virtual: true },
+);
+jest.mock(
+  "@salesforce/apex/RLM_SetUpQuoteInvocable.validatePortableCsvImport",
+  () => ({ default: jest.fn() }),
+  { virtual: true },
+);
+jest.mock(
+  "@salesforce/apex/RLM_SetUpQuoteAsyncService.startRun",
+  () => ({ default: jest.fn() }),
+  { virtual: true },
+);
+// Every other Apex import the component declares is unused by these cases.
+[
+  "RLM_SetUpQuoteInvocable.getQuotesForModify",
+  "RLM_SetUpQuoteInvocable.getQuoteHierarchy",
+  "RLM_SetUpQuoteInvocable.detectQuoteProductSetMode",
+  "RLM_SetUpQuoteInvocable.getRecentQuotesForRepeatBuy",
+  "RLM_SetUpQuoteInvocable.getAccountsForRepeatBuy",
+  "RLM_SetUpQuoteInvocable.getRepeatBuyLines",
+  "RLM_SetUpQuoteInvocable.getSetUpQuoteUiConfig",
+  "RLM_SetUpQuoteLinePreview.previewQuoteLineCounts",
+  "RLM_FavoriteService.getActiveFavorites",
+  "RLM_FavoriteService.getActiveProductSets",
+  "RLM_FavoriteService.prepareNewFavoriteQuote",
+  "RLM_FavoriteService.prepareNewProductSetQuote",
+  "RLM_FavoriteService.resolveProductSetTargetCount",
+  "RLM_FavoriteService.runFavorite",
+  "RLM_FavoriteService.runProductSet",
+  "RLM_SetUpQuoteAsyncService.continueRun",
+  "RLM_SetUpQuoteAsyncService.getRunStatus",
+  "RLM_QuoteExportService.startExport",
+  "RLM_QuoteExportService.getExportStatus",
+].forEach((name) => {
+  jest.mock(`@salesforce/apex/${name}`, () => ({ default: jest.fn() }), {
+    virtual: true,
+  });
+});
+
+jest.mock(
+  "lightning/actions",
+  () => ({ CloseActionScreenEvent: class CloseActionScreenEvent {} }),
+  { virtual: true },
+);
+jest.mock(
+  "lightning/refresh",
+  () => ({ RefreshEvent: class RefreshEvent {} }),
+  { virtual: true },
+);
+
+const QUOTE_ID = "0Q0000000000001";
+const GROUP_ID = "0QG000000000001";
+const PORTABLE_HEADER =
+  "Group 1,Group 2,Group 3,Group 4,Group 5,Bundle Product,Product,Selling Model Type,Pricing Term,Pricing Term Unit,Quantity";
+
+const portableCsv = (product) =>
+  `${PORTABLE_HEADER}\nGroup A,,,,,,${product},OneTime,,,1`;
+
+const flush = async () => {
+  for (let i = 0; i < 10; i += 1) {
+    // eslint-disable-next-line no-await-in-loop
+    await Promise.resolve();
+  }
+};
+
+const deferred = () => {
+  let resolve;
+  const promise = new Promise((r) => {
+    resolve = r;
+  });
+  return { promise, resolve };
+};
+
+// Own state shadows the LWC accessors; everything else comes from the real class.
+const DEFAULT_STATE = {
+  step: 1,
+  isCreate: true,
+  newQuoteName: "New quote",
+  quoteId: "",
+  quoteOptions: [],
+  largeDeal: false,
+  largeDealRequiredByThreshold: false,
+  result: null,
+  loading: false,
+  setupProgressMessage: "",
+  _hierarchyJson: null,
+  _productCountsJson: "{}",
+  ungroupedProductCount: 0,
+  productSetMode: "QUANTUMBIT",
+  existingHierarchy: null,
+  groupsToDelete: [],
+  groupRenames: {},
+  newSubgroupsUnderExisting: [],
+  _existingGroupCounts: {},
+  importMethod: null,
+  csvImportData: null,
+  csvFileError: null,
+  csvSummary: null,
+  csvFileName: null,
+  createMode: "SCRATCH",
+  repeatBuyAccountId: "",
+  repeatBuySelectedQuoteIds: [],
+  repeatBuyPayload: [],
+  repeatBuyAssignments: [],
+  repeatBuySelectedMasterKey: "",
+  hierarchyValidationError: null,
+  quoteInfoNextLocked: false,
+  modifyHierarchyRail: "existing",
+  modifyProductCountsRail: "existing",
+  transactionType: null,
+  objectApiName: "Quote",
+  recordId: QUOTE_ID,
+  favoriteOptions: [],
+  pcmProductSetOptions: [],
+  _csvReadToken: 0,
+  _csvPreflightToken: null,
+  _csvCurrentLineCount: 0,
+  _groupDeletesApplied: false,
+  _runSession: 0,
+  _quoteInfoNextLockTimer: null,
+};
+
+function makeWizard(state = {}) {
+  const ctx = {};
+  const proto = RlmSetUpQuoteWizard.prototype;
+  const seen = new Set(Object.keys(DEFAULT_STATE));
+  for (let p = proto; p && p !== Object.prototype; p = Object.getPrototypeOf(p)) {
+    Object.getOwnPropertyNames(p).forEach((name) => {
+      if (name === "constructor" || seen.has(name)) return;
+      const desc = Object.getOwnPropertyDescriptor(p, name);
+      if (typeof desc.value === "function") {
+        seen.add(name);
+        ctx[name] = desc.value.bind(ctx);
+      } else if (desc.get && !desc.set) {
+        seen.add(name);
+        Object.defineProperty(ctx, name, {
+          get: desc.get.bind(ctx),
+          configurable: true,
+        });
+      }
+    });
+  }
+  Object.assign(ctx, JSON.parse(JSON.stringify(DEFAULT_STATE)), state);
+  // The engine's own accessors (template, dispatchEvent) are replaced, not inherited.
+  Object.defineProperty(ctx, "template", {
+    value: { querySelector: () => null, querySelectorAll: () => [] },
+  });
+  Object.defineProperty(ctx, "dispatchEvent", { value: jest.fn() });
+  ctx.sleep = jest.fn(() => Promise.resolve());
+  ctx.initRepeatBuyAccount = jest.fn();
+  return ctx;
+}
+
+let readers;
+class FakeFileReader {
+  constructor() {
+    this.result = null;
+    readers.push(this);
+  }
+
+  readAsText(file) {
+    this.result = file.content;
+  }
+
+  // The read finishing; resolves when the handler's async work does.
+  fire() {
+    return this.onload();
+  }
+}
+
+const filePick = (content, name = "lines.csv") => ({
+  target: { files: [{ name, content }] },
+});
+const rail = (value) => ({ currentTarget: { dataset: { rail: value } } });
+const mode = (value) => ({ currentTarget: { dataset: { mode: value } } });
+
+const csvPayloads = () =>
+  runSetUpQuoteFromLWC.mock.calls.map((c) => JSON.parse(c[0].inputJson));
+
+beforeEach(() => {
+  readers = [];
+  global.FileReader = FakeFileReader;
+  jest.clearAllMocks();
+  runSetUpQuoteFromLWC.mockResolvedValue({ quoteId: QUOTE_ID, success: true });
+});
+
+describe("a late CSV check does not land after the seller moved on", () => {
+  const existingQuoteOnCsvRail = () =>
+    makeWizard({
+      isCreate: false,
+      quoteId: QUOTE_ID,
+      importMethod: "csv",
+      modifyHierarchyRail: "csv",
+    });
+
+  const pickWhileChecking = async (wiz, content) => {
+    const check = deferred();
+    validatePortableCsvImport.mockReturnValueOnce(check.promise);
+    wiz.handleCsvFileChange(filePick(content));
+    const read = readers[readers.length - 1].fire();
+    await flush();
+    expect(wiz.loading).toBe(true);
+    return { check, read };
+  };
+
+  test.each([
+    ["Existing groups", "existing", "manual"],
+    ["New groups (manual)", "manual", "manual"],
+  ])(
+    "existing quote: the %s rail clicked before the check returns",
+    async (_label, railName, method) => {
+      const wiz = existingQuoteOnCsvRail();
+      const { check, read } = await pickWhileChecking(
+        wiz,
+        portableCsv("PROD-A"),
+      );
+
+      wiz.handleModifyRailSelect(rail(railName));
+      expect(wiz.loading).toBe(false);
+      check.resolve({ success: true });
+      await read;
+
+      expect(wiz.importMethod).toBe(method);
+      expect(wiz.csvImportData).toBeNull();
+      expect(wiz.csvSummary).toBeNull();
+      expect(wiz.loading).toBe(false);
+      expect(wiz.activeCsvLineItemsJson).toBeNull();
+
+      await wiz.handleSubmit();
+      expect(csvPayloads()).toHaveLength(1);
+      expect(csvPayloads()[0].csvImportLineItemsJson).toBeNull();
+    },
+  );
+
+  test("file A then file B, A's check resolving last: B's data is kept", async () => {
+    const wiz = existingQuoteOnCsvRail();
+    const checkA = deferred();
+    const checkB = deferred();
+    validatePortableCsvImport
+      .mockReturnValueOnce(checkA.promise)
+      .mockReturnValueOnce(checkB.promise);
+
+    wiz.handleCsvFileChange(filePick(portableCsv("PROD-A"), "a.csv"));
+    const readA = readers[0].fire();
+    await flush();
+    wiz.handleCsvFileChange(filePick(portableCsv("PROD-B"), "b.csv"));
+    const readB = readers[1].fire();
+    await flush();
+
+    checkB.resolve({ success: true });
+    await readB;
+    expect(wiz.csvImportData.csvImportLineItemsJson).toContain("PROD-B");
+    expect(wiz.loading).toBe(false);
+
+    checkA.resolve({ success: true });
+    await readA;
+    expect(wiz.csvImportData.csvImportLineItemsJson).toContain("PROD-B");
+    expect(wiz.csvImportData.csvImportLineItemsJson).not.toContain("PROD-A");
+    expect(wiz.csvFileName).toBe("b.csv");
+    expect(wiz.loading).toBe(false);
+    expect(wiz.activeCsvLineItemsJson).toContain("PROD-B");
+  });
+
+  test.each([
+    ["Create from scratch", "SCRATCH", "manual"],
+    ["Create from previous quotes", "PREVIOUS_QUOTES", null],
+  ])(
+    "new quote: the %s card chosen before the check returns",
+    async (_label, cardMode, method) => {
+      const wiz = makeWizard({
+        isCreate: true,
+        createMode: "CSV",
+        importMethod: "csv",
+      });
+      const { check, read } = await pickWhileChecking(
+        wiz,
+        portableCsv("PROD-A"),
+      );
+
+      wiz.handleCreateModeChange(mode(cardMode));
+      expect(wiz.loading).toBe(false);
+      check.resolve({ success: true });
+      await read;
+
+      expect(wiz.importMethod).toBe(method);
+      expect(wiz.csvImportData).toBeNull();
+      expect(wiz.csvSummary).toBeNull();
+      expect(wiz.loading).toBe(false);
+      expect(wiz.activeCsvLineItemsJson).toBeNull();
+
+      await wiz.handleSubmit();
+      expect(csvPayloads()).toHaveLength(1);
+      expect(csvPayloads()[0].csvImportLineItemsJson).toBeNull();
+    },
+  );
+
+  test("a check that returns on the CSV rail still lands (control)", async () => {
+    const wiz = existingQuoteOnCsvRail();
+    const { check, read } = await pickWhileChecking(wiz, portableCsv("PROD-A"));
+    check.resolve({ success: true });
+    await read;
+    expect(wiz.csvImportData.csvImportLineItemsJson).toContain("PROD-A");
+    expect(wiz.loading).toBe(false);
+    expect(wiz.activeCsvLineItemsJson).toContain("PROD-A");
+  });
+
+  test("csvImportData set but importMethod manual: no CSV rows are active or sent", async () => {
+    const wiz = makeWizard({
+      isCreate: false,
+      quoteId: QUOTE_ID,
+      importMethod: "manual",
+      csvImportData: {
+        hierarchyJson: '{"parents":[]}',
+        csvImportLineItemsJson: JSON.stringify([
+          { path: null, productIdentifier: "PROD-A", quantity: 1 },
+        ]),
+        formatVersion: 1,
+      },
+    });
+    expect(wiz.activeCsvLineItemsJson).toBeNull();
+    await wiz.handleSubmit();
+    expect(csvPayloads()).toHaveLength(1);
+    expect(csvPayloads()[0].csvImportLineItemsJson).toBeNull();
+  });
+
+  test("the same data with importMethod csv is sent (control)", () => {
+    const rows = JSON.stringify([
+      { path: null, productIdentifier: "PROD-A", quantity: 1 },
+    ]);
+    const wiz = makeWizard({
+      importMethod: "csv",
+      csvImportData: { csvImportLineItemsJson: rows },
+    });
+    expect(wiz.activeCsvLineItemsJson).toBe(rows);
+  });
+});
+
+describe("a plan the run would refuse is refused before any group is deleted", () => {
+  const status = (qliCount) => ({
+    success: true,
+    qliCount,
+    groupCount: 1,
+    calculationStatus: "Completed",
+    pendingAsyncCount: 0,
+  });
+
+  const csvRows = (n) =>
+    JSON.stringify(
+      Array.from({ length: n }, (_v, i) => ({
+        path: "0",
+        productIdentifier: `P-${i}`,
+        quantity: 1,
+      })),
+    );
+
+  const modifyWithDelete = (state) =>
+    makeWizard({
+      isCreate: false,
+      quoteId: QUOTE_ID,
+      groupsToDelete: [GROUP_ID],
+      existingHierarchy: {
+        parents: [{ id: GROUP_ID, name: "G", lineItemCount: 40, children: [] }],
+      },
+      ...state,
+    });
+
+  const expectNoDelete = () => {
+    const deletes = runSetUpQuoteFromLWC.mock.calls.filter(
+      (c) => JSON.parse(c[0].inputJson).groupsToDeleteJson,
+    );
+    expect(deletes).toHaveLength(0);
+    expect(runSetUpQuoteFromLWC).not.toHaveBeenCalled();
+    expect(startAsyncRun).not.toHaveBeenCalled();
+  };
+
+  test("projected total over 15,000", async () => {
+    getSetUpQuoteStatus.mockResolvedValue(status(14000));
+    const wiz = modifyWithDelete({
+      largeDeal: true,
+      importMethod: "manual",
+      // The 40 lines of the deleted group do not bring 14,000 + 1,900 under the limit.
+      _existingGroupCounts: { other: 1900 },
+    });
+    await wiz.handleSubmit();
+    expect(wiz.result.success).toBe(false);
+    expect(wiz.result.errorMessage).toBe(
+      "A quote holds up to 15,000 lines. This plan would reach 15,860.",
+    );
+    expectNoDelete();
+  });
+
+  test("existing-group additions that fill the CSV batch", async () => {
+    getSetUpQuoteStatus.mockResolvedValue(status(100));
+    const wiz = modifyWithDelete({
+      largeDeal: true,
+      importMethod: "csv",
+      csvImportData: { csvImportLineItemsJson: csvRows(10) },
+      _existingGroupCounts: { other: 4000 },
+    });
+    await wiz.handleSubmit();
+    expect(wiz.result.success).toBe(false);
+    expect(wiz.result.errorMessage).toMatch(/fill the certified CSV batch/);
+    expectNoDelete();
+  });
+
+  test("CSV landing at 500 or more on a standard quote", async () => {
+    // 0 current - 40 in the deleted group + 540 CSV lines = 500.
+    getSetUpQuoteStatus.mockResolvedValue(status(0));
+    const wiz = modifyWithDelete({
+      largeDeal: false,
+      importMethod: "csv",
+      csvImportData: { csvImportLineItemsJson: csvRows(540) },
+    });
+    await wiz.handleSubmit();
+    expect(wiz.result.success).toBe(false);
+    expect(wiz.result.errorMessage).toBe(
+      "A CSV that keeps the quote standard holds fewer than 500 lines. Mark the quote Large Deal for more.",
+    );
+    expectNoDelete();
+  });
+
+  test("control: a plan under every limit removes the groups", async () => {
+    let removed = false;
+    runSetUpQuoteFromLWC.mockImplementation(async () => {
+      removed = true;
+      return { quoteId: QUOTE_ID, success: true };
+    });
+    getSetUpQuoteStatus.mockImplementation(async () =>
+      status(removed ? 60 : 100),
+    );
+    const wiz = modifyWithDelete({
+      largeDeal: true,
+      importMethod: "manual",
+      _existingGroupCounts: { other: 50 },
+    });
+    wiz.runLargeDealAtomic = jest.fn(async () => ({
+      quoteId: QUOTE_ID,
+      success: true,
+    }));
+    await wiz.handleSubmit();
+
+    const deletes = csvPayloads().filter((p) => p.groupsToDeleteJson);
+    expect(deletes).toHaveLength(1);
+    expect(JSON.parse(deletes[0].groupsToDeleteJson)).toEqual([GROUP_ID]);
+    expect(wiz.runLargeDealAtomic).toHaveBeenCalledTimes(1);
+    expect(wiz.runLargeDealAtomic.mock.calls[0][0].groupsToDeleteJson).toBeNull();
+    expect(wiz.result.success).toBe(true);
+  });
+});
