@@ -28,11 +28,11 @@ changes the build too:
 |---|---|---|
 | `_engine.py` | the one deactivate → mutate → recover state machine that both sides run | - |
 | `_guards.py` | one multi-version rule for both importers | which version executes, and the paths in the commands it prints |
-| `_overlay.py` | - | merges the approval steps into the procedure it deploys |
-| `_schema.py` | - | checks that overlay first |
+| `_overlay.py` | through `_schema.py`, which merges an overlay to check the result; the task applies it with a merge of its own, and a test compares the two | merges the approval steps into the procedure it deploys |
+| `_schema.py` | validates overlays and definitions | checks that overlay first |
 
-Everything else is separate; the validator is **vendored** here as `_schema.py` (a
-mirror of `tasks/expression_set_schema.py`) rather than imported.
+Everything else is separate. `_schema.py` is the only validator:
+`scripts/ai/validate_expression_set.py` uses it too.
 
 **Known, deliberate differences between the toolkit and the Connect task.** The engine runs the same
 state machine for both, but two behaviours differ by design:
@@ -96,7 +96,7 @@ exploration and updates on a **disposable clone**, never a shipped procedure
 | `_client.py` | The toolkit's `sf api request rest` calls, sent by `_shared/sf_rest.py` (a generated copy of the repository's `scripts/sf_rest.py`); Connect base `connect/business-rules/expression-set/{9QL}`; SOQL with `nextRecordsUrl` paging; the injectable `Transport` seam (binds `target_org` / `api_version` / `dry_run` / `logger`, short-circuits mutating verbs under dry-run). |
 | `_resolve.py` | api-name → `ExpressionSetDefinition` (9QA) / `ExpressionSet` (9QL) / `ExpressionSetVersion`. The mutators' default version (`resolve_version_by_es_id`) is the executing one from `_guards.executing_version` (then the highest-numbered active, then the highest-numbered), with a warning when several are active. |
 | `_guards.py` | Pure, stdlib-only version guards, also imported by the two CCI tasks: `executing_version` (the highest `Rank` among active versions whose date window covers now; earliest created among null Ranks; measured on 264), `rank_order_warning`, `target_version_warning`, `VERSION_FIELDS` (the fields every caller selects for it), `import_target_refusal` (the measured multi-version import rule), `version_name_collision_refusal` and `other_active_versions_refusal` (the overlay's multi-version refusals), and `null_rank_reactivation_refusal` / `null_rank_delete_refusal` (a version with no Rank cannot be reactivated). |
-| `_schema.py` | **Vendored** validator + enums (mirror of `tasks/expression_set_schema.py`): `validate_definition` / `validate_overlay` / `validate_overlay_against_definition`, `_step_variable_refs` / `_step_all_refs`, `_is_custom_ref`, `INTERFACE_SOURCE_TYPES` / `USAGE_TYPES`. Stdlib-only. |
+| `_schema.py` | The validator + enums, also imported by the two CCI tasks: `validate_definition` / `validate_overlay` / `validate_overlay_against_definition`, `_step_variable_refs` / `_step_all_refs`, `_is_custom_ref`, `INTERFACE_SOURCE_TYPES` / `USAGE_TYPES`. Stdlib-only. |
 | `_payload.py` | Verb-specific field rules (strip top-level `id`; keep-and-rewrite vs strip version `id`); HTML-entity normalization (`unescape_value` / `normalize_html_entities`). Pure. |
 | `_overlay.py` | Declarative step / variable merge (`add_steps` / `remove_steps` / `update_steps` / `reorder_steps` / `add_variables` / `remove_variables` / `renumber_top_level_steps`) + `overlay_labels` (harvest the `{name: label}` map an overlay carries — top-level `labels` block and/or per-`addSteps` or `updateSteps` `label`, per-step wins) + `OVERLAY_ONLY_STEP_KEYS` (`placement` / `label` — stripped from a step before the Connect send). Pure. |
 | `_graph.py` | Flat `steps[]` → producer/consumer dependency graph + three-scope classifier. Imports `_schema` (in-package). Pure. |
