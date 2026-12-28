@@ -3449,9 +3449,11 @@ tasks:
     class_path: tasks.rlm_sfdmu.ExtractSFDMUData
     options:
       pathtoexportjson: *q3_pcm_dataset
-      # Pass 1 only: pass 2 just loads the FreeTrial ramp segments, and on an extract it
-      # re-fetches its parents (Product2, ProductSellingModel) and their lookups with only Id and
-      # Name, overwriting pass 1's full files (todo 319). Pass 1 extracts every segment.
+      # Pass 1 only: pass 2 loads the FreeTrial ramp segments and updates two fields of
+      # ProductClassificationAttr. On an extract it re-fetches the segments' parents (Product2,
+      # ProductSellingModel) and their lookups with only Id and Name, and ProductClassificationAttr
+      # with only those two fields and its Name, overwriting pass 1's full files (todo 319).
+      # Pass 1 extracts every segment and every attribute field.
       object_sets: "[0]"
 
   extract_q3_pricing_data:
@@ -3648,7 +3650,7 @@ tasks:
         ProrationPolicy: "duplicate value found"
       # Keep the roundtrip off, or give the extract object_sets [0] as extract_q3_pcm_data does:
       # an all-pass extract lets pass 2 overwrite pass 1's Product2/UnitOfMeasure/classification
-      # files with Id and Name only (todo 319).
+      # files with Id and Name only, and its ProductClassificationAttr file with two fields (todo 319).
       use_extraction_roundtrip: false
 
   test_q3_pricing_idempotency:

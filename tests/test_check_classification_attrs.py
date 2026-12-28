@@ -11,16 +11,20 @@
   0 for a difference in any other field (printed as INFO), 2 duplicate CSV key, missing CSV, missing
   `sf`, a query error, non-JSON output, or an ambiguous org key. The real read_org runs against a
   patched subprocess.run.
+- shipped plans: where a row's value in one of those key fields differs from the one its attribute
+  definition sets, an insert leaves the definition's, so the plan must update the field in a later object set.
 
 Run: `python tests/test_check_classification_attrs.py` (offline, no org).
 """
 from __future__ import annotations
 
 import contextlib
+import csv
 import importlib.util
 import io
 import json
 import pathlib
+import re
 import sys
 import tempfile
 
@@ -175,5 +179,48 @@ with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.St
     json_code = M.main(["--target-org", "x", "--plan", good, "--json", "/nonexistent-dir/x.json"])
 M.subprocess.run = _saved
 check("unwritable --json exits 2", json_code, 2)
+
+# An insert copies these from the attribute definition over the row's own value; an update does not.
+COPIED = {"AttributeNameOverride": "Name", "DefaultValue": "DefaultValue", "Description": "Description",
+          "HelpText": "DefaultHelpText", "IsRequired": "IsRequired"}
+
+
+def rows(plan: pathlib.Path, name: str) -> list[dict]:
+    with open(plan / f"{name}.csv", encoding="utf-8-sig", newline="") as f:
+        return [{k: "" if v in (None, "#N/A") else v.strip() for k, v in row.items()} for row in csv.DictReader(f)]
+
+
+def overwritten(plan: pathlib.Path) -> dict[str, set[str]]:
+    """Field -> names of the rows whose value an insert replaces with the definition's."""
+    definitions = {d["Code"]: d for d in rows(plan, "AttributeDefinition")}
+    out: dict[str, set[str]] = {}
+    for row in rows(plan, "ProductClassificationAttr"):
+        for field, source in COPIED.items():
+            value = definitions[row["AttributeDefinition.Code"]][source]
+            if value and M.norm(value, field) != M.norm(row.get(field), field):
+                out.setdefault(field, set()).add(row["Name"])
+    return out
+
+
+def updated_later(export: dict) -> set[str]:
+    """Fields that an Update or Upsert of ProductClassificationAttr after the first object set writes."""
+    fields: set[str] = set()
+    for object_set in export.get("objectSets", [])[1:]:
+        for decl in object_set["objects"]:
+            m = re.match(r"SELECT (.+?) FROM ProductClassificationAttr\b", decl["query"])
+            if (m and decl["operation"] in ("Update", "Upsert") and not decl.get("excluded")
+                    and not decl.get("sourceRecordsFilter")):  # a filter may skip the rows
+                fields |= {f.strip() for f in m[1].split(",")}
+    return fields
+
+
+# qb/ja is not covered: its translated names differ from its definitions, and it has no second pass.
+for shape in ("qb", "q3", "mfg"):
+    plan = REPO / "datasets/sfdmu" / shape / "en-US" / f"{shape}-pcm"
+    export = json.loads((plan / "export.json").read_text(encoding="utf-8"))
+    check(f"{shape}-pcm updates every field an insert overwrites", set(overwritten(plan)) - updated_later(export), set())
+q3 = REPO / "datasets/sfdmu/q3/en-US/q3-pcm"
+check("q3-pcm has rows an insert overwrites", {f: len(n) for f, n in overwritten(q3).items()},
+      {"AttributeNameOverride": 7, "DefaultValue": 2})
 
 sys.exit(harness.finish())
