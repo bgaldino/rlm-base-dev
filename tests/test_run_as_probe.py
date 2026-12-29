@@ -211,6 +211,12 @@ class CommandTest(unittest.TestCase):
         self.assertEqual(code, 2)
         self.assertIn("No authorization information found", err.getvalue())
 
+    def test_blank_api_version_exits_2(self):
+        with mock.patch.object(probe.shutil, "which", return_value="/usr/bin/sf"), \
+                mock.patch("sys.stderr", io.StringIO()), self.assertRaises(SystemExit) as ctx:
+            probe.main(["--target-org", ORG, "--username", USER, "--query", SOQL, "--api-version", ""])
+        self.assertEqual(ctx.exception.code, 2)
+
     def test_malformed_api_version_exits_2(self):
         with mock.patch.object(probe.shutil, "which", return_value="/usr/bin/sf"), \
                 mock.patch("sys.stderr", io.StringIO()), self.assertRaises(SystemExit) as ctx:
@@ -302,7 +308,7 @@ class MainTest(unittest.TestCase):
         fake = FakeSf(create=done({"status": 1, "name": "NoOrgFound",
                                    "message": "No authorization information found for bad-alias."}, 1))
         code, _, err = run_main(["--target-org", "bad-alias", "--username", USER, "--query", SOQL], fake)
-        self.assertEqual(code, 1)
+        self.assertEqual(code, 2)
         self.assertIn("No authorization information found for bad-alias.", err)
         self.assertNotIn("{}", err)
         self.assertEqual(len(fake.calls), 1)

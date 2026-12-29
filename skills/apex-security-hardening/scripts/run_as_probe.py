@@ -306,7 +306,8 @@ def create_class(org: str, version: str, name: str, body: str) -> str:
     result = out.get("result")
     if not result or not isinstance(result, dict):
         # sf failed before any HTTP call (unknown or expired --target-org): no result, only a message.
-        raise ProbeError(f"creating {name} failed: {out.get('message') or json.dumps(out)[:1500]}")
+        # No sign-in is a setup error (exit 2), the same whether the version was pinned or looked up.
+        raise SetupError(f"creating {name} failed: {out.get('message') or json.dumps(out)[:1500]}")
     # On an HTTP error sf --json nests the response under result.body, beside the headers;
     # only the body is reported.
     body_out = result.get("body", result)
@@ -355,7 +356,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     ap.add_argument("--set", action="append", default=[], metavar="FIELD=VALUE",
                     help="field value for --insert; repeatable")
     ap.add_argument("--keep-class", action="store_true", help="leave the test class in the org")
-    ap.add_argument("--api-version", default="",
+    ap.add_argument("--api-version", default=None,
                     help="API version of the class, e.g. 67.0 (default: the clone's sfdx-project.json, "
                          "else the org's own)")
     ap.add_argument("--preview", action="store_true",
@@ -368,7 +369,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         ap.error("--dml needs --query")
     if args.set and not args.insert:
         ap.error("--set needs --insert")
-    if args.api_version and not re.fullmatch(r"\d+\.0", args.api_version):
+    if args.api_version is not None and not re.fullmatch(r"\d+\.0", args.api_version):
         ap.error(f"--api-version expects a number such as 67.0, got {args.api_version!r}")
     try:
         values = parse_sets(args.set)
