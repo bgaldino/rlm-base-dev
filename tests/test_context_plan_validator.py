@@ -139,6 +139,26 @@ def test_mapping_sections_in_the_wrong_shape_error():
     check("both sections in the right shape pass", not r.errors)
 
 
+def test_nested_mapping_sections_in_the_wrong_shape_error():
+    node, row = {"contextNodeName": "N"}, {"contextAttributeName": "A"}
+    for value, wanted in (
+            (node, "contextNodeMappings must be a list"),
+            ({"contextNodeMappings": node}, "contextNodeMappings must be a list"),
+            (["N"], "contextNodeMappings[0] must be an object"),
+            ([{**node, "attributeMappings": row}], "attributeMappings must be a list"),
+            ([{**node, "attributeMappings": {"contextAttributeMappings": row}}], "attributeMappings must be a list"),
+            ([{**node, "attributeMappings": ["A"]}], "attributeMappings[0] must be an object")):
+        for section in ("contextMappings", "contextMappingUpdates"):
+            entry = {"name": "M", "contextNodeMappings": value}
+            r = _validate({**_minimal_extend_plan(), section: {"contextMappings": [entry]}})
+            check(f"{section} {json.dumps(value)} errors", _has(_errors(r), wanted))
+    for value in ([], [{**node, "attributeMappings": [row]}],
+                  {"contextNodeMappings": [{**node, "attributeMappings": {"contextAttributeMappings": [row]}}]}):
+        r = _validate({**_minimal_extend_plan(),
+                       "contextMappingUpdates": {"contextMappings": [{"name": "M", "contextNodeMappings": value}]}})
+        check(f"nested {json.dumps(value)} passes", not r.errors)
+
+
 SOURCE_KEYS = {"SOBJECT": ("sObject", "sObjectField", "childSObject", "childSObjectField"),
                "CONTEXT": ("sourceContextNode", "sourceContextAttribute")}
 

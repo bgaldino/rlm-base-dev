@@ -518,7 +518,11 @@ class CreateFlowTest:
 
     def test_a_second_plan_in_an_unreadable_shape_stops_the_run_before_the_first_one_is_applied(self):
         for section in ({"contextMappingUpdates": [{"name": "QuoteMap"}]},
-                        {"contextMappings": {"contextMappings": [{"description": "no name"}]}}):
+                        {"contextMappings": {"contextMappings": [{"description": "no name"}]}},
+                        {"contextMappingUpdates": {"contextMappings": [
+                            {"name": "QuoteMap", "contextNodeMappings": {"contextNodeName": "Quote"}}]}},
+                        {"contextMappingUpdates": {"contextMappings": [{"name": "QuoteMap", "contextNodeMappings": [
+                            {"contextNodeName": "Quote", "attributeMappings": {"contextAttributeName": "A"}}]}]}}):
             with self.subTest(section=section):
                 org = Org(known=False)
                 log, error = self.apply(org, NEW, {"developerName": "Other", **section})

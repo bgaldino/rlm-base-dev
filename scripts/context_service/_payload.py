@@ -92,6 +92,27 @@ def _child_nodes(node: Dict[str, Any]) -> List[Dict[str, Any]]:
     return []
 
 
+def unreadable_node_mappings(mapping: Dict[str, Any]) -> Optional[str]:
+    """What an apply could not read below one ``contextMappings`` entry, from the entry down; ``None`` if nothing."""
+    def rows(owner, key, wrapped):
+        value = owner.get(key)
+        if isinstance(value, dict):
+            return value.get(wrapped)
+        return [] if value is None else value
+
+    def problem(value, path, wrapped):
+        if not isinstance(value, list):
+            return f"{path} must be a list, or an object with a {wrapped} list"
+        return next((f"{path}[{i}] must be an object" for i, row in enumerate(value) if not isinstance(row, dict)), None)
+
+    node_maps = rows(mapping, "contextNodeMappings", "contextNodeMappings")
+    found = problem(node_maps, "contextNodeMappings", "contextNodeMappings")
+    for i, node_map in enumerate(node_maps if not found else []):
+        found = found or problem(rows(node_map, "attributeMappings", "contextAttributeMappings"),
+                                 f"contextNodeMappings[{i}].attributeMappings", "contextAttributeMappings")
+    return found
+
+
 def refuse_unreadable_entries(plan: Dict[str, Any]) -> None:
     """Raise ``ValueError`` for a section or an entry of it that an apply would skip without a word."""
     needed = {"contextNodeDefinitions": ("name",), "contextAttributesByName": ("nodeName", "name"),
@@ -107,6 +128,9 @@ def refuse_unreadable_entries(plan: Dict[str, Any]) -> None:
             if not isinstance(entry, dict) or not all(entry.get(key) for key in keys):
                 raise ValueError(f"{section}[{i}] must be an object{' with ' if keys else ''}{' and '.join(keys)}. "
                                  "Nothing was written for this plan.")
+            problem = unreadable_node_mappings(entry) if section.startswith("contextMapping") else None
+            if problem:
+                raise ValueError(f"{section}[{i}].{problem}. Nothing was written for this plan.")
 
 
 def collect_node_names(detail: Dict[str, Any]) -> set:

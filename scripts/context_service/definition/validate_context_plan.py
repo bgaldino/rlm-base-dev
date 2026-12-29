@@ -58,6 +58,9 @@ from typing import Any, Dict, List, Optional
 
 # definition/validate_context_plan.py → context_service → scripts → <repo root>
 REPO_ROOT = Path(__file__).resolve().parents[3]
+sys.path.insert(0, str(REPO_ROOT))
+
+from scripts.context_service._payload import unreadable_node_mappings  # noqa: E402
 CONTEXT_PLANS_DIR = REPO_ROOT / "datasets" / "context_plans"
 
 # Canonical platform enums (API v67.0). The file-based .contextDefinition format
@@ -558,6 +561,10 @@ def _validate_mapping_sections(plan: Dict[str, Any], result: PlanResult, loc: st
             if not isinstance(entry, dict) or (needs_name and not entry.get("name")):
                 result.add(Severity.ERROR, "entry must be an object" + (" with a name" if needs_name else ""),
                            f"{loc}.{section}.contextMappings[{idx}]")
+                continue
+            problem = unreadable_node_mappings(entry)
+            if problem:
+                result.add(Severity.ERROR, problem, f"{loc}.{section}.contextMappings[{idx}]")
 
 
 def _validate_plan_object(plan: Dict[str, Any], result: PlanResult, loc: str):
