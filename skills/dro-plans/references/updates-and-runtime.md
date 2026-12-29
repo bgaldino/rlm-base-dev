@@ -688,7 +688,9 @@ It returns success, response code 200, by default.
 Set its provider attribute `Simulate_Failure` to `true` to fail every step that uses that definition, with
 response code 500. A `post_integrations` redeploy resets the attribute to `false`. On an org built before the mock
 answered by itself, its class still posts each step to the address in `BillingSystemNC`, an outside host, until you deploy
-the class and the credential again ([command](../../../docs/guides/whats-new.md#mock-integrations-on-an-older-org)).
+the new class. Deploy it before any `post_integrations` redeploy to that org
+([command](../../../docs/guides/whats-new.md#mock-integrations-on-an-older-org)): the redeploy brings the `.invalid` address
+without the class, and the old class then fails to send, so the step fails [inferred from the older class; not run].
 
 **Credential access for callout steps.** Both named credentials in `unpackaged/post_integrations/namedCredentials/`
 (`BillingSystemNC` and `RLM_MockTax`) use one external credential, `BillingSystemExtCredentials` [Repo:
