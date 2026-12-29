@@ -310,7 +310,7 @@ class ContextApplier:
                 continue
             context_mapping_id = mapping.get("contextMappingId")
             node_maps = mapping.get("contextNodeMappings")
-            if context_mapping_id and node_maps:
+            if context_mapping_id and node_maps is not None:
                 if isinstance(node_maps, dict):
                     node_maps = node_maps.get("contextNodeMappings", [])
                 normalized = []
@@ -378,7 +378,9 @@ class ContextApplier:
                     if mapped_ctx_def:
                         for nm_id in _written_node_mapping_ids(normalized, answer, self.dry_run):
                             self._set_mapped_context_definition(nm_id, mapped_ctx_def)
-                continue
+                mapping = _own_fields(mapping, bool(normalized), self.log)
+                if not mapping:
+                    continue
             remaining.append(mapping)
         # Only when nothing else is sent: an earlier PATCH that leaves isDefault out clears the default.
         if remaining and all(_is_the_default_already(mapping, detail) for mapping in remaining):
@@ -1051,6 +1053,22 @@ def _iter_context_mappings(detail: Dict[str, Any]):
     for mapping in mappings or []:
         if isinstance(mapping, dict):
             yield mapping
+
+
+def _own_fields(update: Dict[str, Any], sent_nodes: bool, warn) -> Optional[Dict[str, Any]]:
+    """What a mapping update asks of the mapping itself, apart from its node mappings; None when it asks nothing.
+
+    Next to node mappings that were sent, only an entry that says ``isDefault`` has such fields: a PATCH that leaves
+    it out clears the default. The others are named in a warning.
+    """
+    apart = {"contextNodeMappings"} | ({"mappedContextDefinitionName"} if sent_nodes else set())
+    own = {k: v for k, v in update.items() if v is not None and k not in apart}
+    asked = sorted(set(own) - {"name", "contextMappingId"})
+    if asked and sent_nodes and "isDefault" not in own:
+        warn(f"{update.get('name') or update.get('contextMappingId')}: {', '.join(asked)} not sent, because the entry "
+             "has node mappings and no isDefault. Put it in an entry of its own, with isDefault.")
+        return None
+    return own if asked else None
 
 
 def _is_the_default_already(update: Any, detail: Optional[Dict[str, Any]]) -> bool:
