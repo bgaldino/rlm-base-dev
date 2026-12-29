@@ -57,6 +57,44 @@ def test_nested_publication_skip_and_failure_are_distinct(tmp_path):
     assert not path.stat().st_mode & 0o077
 
 
+def test_wrapped_cci_markers_are_scoped_to_one_continuation_and_one_step(tmp_path):
+    path = tmp_path / "task-events.jsonl"
+    events = writer(path)
+    events.begin(BILLING, 0)
+    for line in (
+        "[12/29/26 03:45:22] Running task:      ",
+        "                    deploy_post_billing_portal",
+        "Skipping task publish_community   ",
+        "       (skipped unless project_config.project__custom__billing)",
+        "Skipping task",
+        "    deploy_post_billing_portal (skipped",
+        "    unless project_config.project__custom__billing_portal_deploy)",
+        "Running task:",
+        "    deploy_post_prm",  # valid only in another flow
+        "Running task:",
+        "    unrelated output",
+        "    publish_community",
+        "Running task:",
+        "Running task: publish_community",
+        "Exception in task",
+        "    prepare_billing.publish_community",
+        "Running task:",
+    ):
+        events.observe(line)
+    events.finish(1)
+    events.begin(PRM, 0)
+    events.observe("    publish_community")
+    events.finish(0)
+    assert [(r["task"], r["status"]) for r in rows(path)] == [
+        ("deploy_post_billing_portal", "running"),
+        ("deploy_post_billing_portal", "unknown"),
+        ("publish_community", "skipped"),
+        ("deploy_post_billing_portal", "skipped"),
+        ("publish_community", "running"),
+        ("publish_community", "failed"),
+    ]
+
+
 def test_stream_observation_accepts_only_referenced_names_and_complete_lines(tmp_path):
     path = tmp_path / "task-events.jsonl"
     events = writer(path)

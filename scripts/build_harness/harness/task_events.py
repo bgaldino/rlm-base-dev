@@ -16,10 +16,16 @@ _NAME = re.compile(r"[a-z][a-z0-9_]{0,79}")
 _ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,99}")
 # Rich's CCI console may omit a repeated timestamp. Match execution lines only,
 # never the list of scheduled tasks printed before the flow starts.
+_PREFIX = r"^\s*(?:\[\d\d/\d\d/\d\d \d\d:\d\d:\d\d\]\s*)?"
 _LINE = re.compile(
-    r"^\s*(?:\[\d\d/\d\d/\d\d \d\d:\d\d:\d\d\]\s*)?"
+    _PREFIX +
     r"(?:(Running task:|Skipping task:|Exception in task)\s+([a-z][a-z0-9_]{0,79}(?:\.[a-z][a-z0-9_]{0,79})*)\s*$"
     r"|Skipping task\s+([a-z][a-z0-9_]{0,79})\s+\(skipped(?: unless\b|\s*$))"
+)
+# Rich may wrap before a long name or before the conditional skip marker.
+# Keep only a recognized prefix for one more line, never arbitrary log text.
+_WRAPPED = re.compile(
+    _PREFIX + r"(Running task:|Skipping task:|Exception in task|Skipping task(?: [a-z][a-z0-9_]{0,79})?)\s*$"
 )
 
 
@@ -81,6 +87,7 @@ class TaskEvents:
         self.sequence = 0
         self.partial = False
         self.active = None
+        self.pending = None
         self.invocation = 0
         if not self.disabled:
             self._restore()
@@ -124,6 +131,7 @@ class TaskEvents:
             self.disabled = True
 
     def _select(self, step: Step, retry: int):
+        self.pending = None
         if not retry:
             self.invocation = 0
         self.step = step.step_number
@@ -153,10 +161,17 @@ class TaskEvents:
         self._emit("task_started", name, "running")
 
     def observe(self, line: str):
-        if self.disabled or not self.allowed or "task" not in line:
+        if self.disabled or not self.allowed:
             return
-        match = _LINE.match(line)
+        pending, self.pending = self.pending, None
+        if not pending and "task" not in line:
+            return
+        match = _LINE.match(f"{pending} {line.lstrip()}") if pending else None
         if not match:
+            match = _LINE.match(line)
+        if not match:
+            if wrapped := _WRAPPED.match(line):
+                self.pending = wrapped.group(1)
             return
         marker, name, conditional = match.groups()
         name = name or conditional
@@ -180,6 +195,7 @@ class TaskEvents:
                        reason="condition_false" if conditional else "explicit_skip")
 
     def finish(self, exit_code: int | None):
+        self.pending = None
         if self.active is None:
             return
         if self.source == "harness" and exit_code is not None:
