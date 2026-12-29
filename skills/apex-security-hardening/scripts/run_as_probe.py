@@ -25,46 +25,111 @@ entry"), so the class is removed with ``sf data delete record --use-tooling-api`
 
 Test DML always rolls back when the test ends, so the DML probes change nothing in the org.
 
-    python scripts/run_as_probe.py --target-org <sf_alias> --username <user> \\
+    python3 "<skill_dir>/scripts/run_as_probe.py" --target-org <sf_alias> --username <user> \\
         --query "SELECT Id FROM Contract"
-    python scripts/run_as_probe.py --target-org <sf_alias> --username <user> \\
+    python3 "<skill_dir>/scripts/run_as_probe.py" --target-org <sf_alias> --username <user> \\
         --query "SELECT Id FROM Contract WHERE Status = 'Draft'" --dml update
-    python scripts/run_as_probe.py --target-org <sf_alias> --username <user> \\
+    python3 "<skill_dir>/scripts/run_as_probe.py" --target-org <sf_alias> --username <user> \\
         --insert Contract --set AccountId=<account id> --set Status=Draft
 
 Every org call is ``sf ... --target-org <alias>``; no token is read or printed. Needs an
 org that accepts Apex classes from the Tooling API (scratch, sandbox, developer edition).
+``--preview`` prints the generated class and the ``sf`` commands and calls nothing.
 
-Exit codes: 0 = the probe ran and printed its result, 1 = creating or running the class
-failed, the class did not compile or the probe failed before reporting, 2 = usage error.
+Read-back: the result's ``targetOrg`` and ``class`` name what ran where. To see that nothing
+stayed, run ``sf data query --use-tooling-api -q "SELECT Name FROM ApexClass WHERE Name LIKE
+'TmpRunAsProbe%'" --target-org <sf_alias>``: it returns no rows unless ``--keep-class`` was given.
+
+Org access: deletes.
+It creates one throwaway Apex class and deletes it again (unless ``--keep-class``); the
+test's own DML is rolled back. No other record is changed.
+
+Exit codes: 0 = the probe ran and printed its result, or ``--preview`` printed its plan,
+1 = creating or running the class failed, the class did not compile or the probe failed
+before reporting, 2 = usage error (including a malformed ``--api-version``), no ``sf``, or no
+API version could be worked out (no sign-in to the org, say; the CLI's own reason is printed).
 A failed delete of the class only prints a WARNING naming it; the exit code is unchanged.
 """
 
 import argparse
 import json
 import re
+import shutil
 import subprocess
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Dict, List, Optional, Sequence
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-from sf_errors import sf_error_detail  # noqa: E402
+HERE = Path(__file__).resolve().parent
+sys.path[:0] = [str(HERE), str(HERE / "_shared")]
+_no_bytecode = sys.dont_write_bytecode
+sys.dont_write_bytecode = True  # a run leaves no __pycache__ in the skill's folder
+try:
+    from sf_errors import sf_error_detail  # noqa: E402
+finally:  # a process that imports this file keeps its own setting
+    sys.dont_write_bytecode = _no_bytecode
 
-REPO_ROOT = Path(__file__).resolve().parents[1]
 CLASS_PREFIX = "TmpRunAsProbe_"
 MARKER = "RUNAS_PROBE_RESULT "
 TIMEOUT = 600
+
+
+class OneOrg(argparse.Action):
+    """Refuse a second org, of which argparse would keep the last without a word, and a blank one."""
+
+    def __call__(self, parser, namespace, value, option_string=None):
+        if hasattr(namespace, "_target_org_given"):
+            parser.error("--target-org is given more than once; give it once")
+        if not (value or "").strip():
+            parser.error("--target-org is blank, as an unset shell variable gives; name an org")
+        namespace._target_org_given = True
+        namespace.target_org = value
 
 
 class ProbeError(RuntimeError):
     """An `sf` call failed or the probe produced no result."""
 
 
-def api_version() -> str:
-    """The project's API version, from sfdx-project.json."""
-    return json.loads((REPO_ROOT / "sfdx-project.json").read_text())["sourceApiVersion"]
+class SetupError(ProbeError):
+    """The run cannot start: no API version can be worked out (exit 2, not 1)."""
+
+
+def repo_api_version(here: Path = HERE) -> Optional[str]:
+    """The API version in this clone's sfdx-project.json; None when the skill is not in one.
+
+    A clone is <root>/skills/<skill>/scripts. Only <root> is read: a skill folder installed
+    under some other project must not take that project's version.
+    """
+    parents = here.parents  # [skill, skills, root]
+    if len(parents) < 3 or parents[1].name != "skills":
+        return None
+    project = parents[2] / "sfdx-project.json"
+    try:
+        return str(json.loads(project.read_text())["sourceApiVersion"])
+    except (OSError, ValueError, KeyError):
+        return None
+
+
+def org_api_version(org: str) -> str:
+    """The API version `sf org display` reports for the org."""
+    try:
+        out = sf_json(org_display_cmd(org))
+    except ProbeError as exc:
+        raise SetupError(f"could not read the API version of {org}: {exc}; "
+                         "sign in to it or pass --api-version") from None
+    version = (out.get("result") or {}).get("apiVersion")
+    if not version:
+        # sf --json reports a failure (unknown alias, no sign-in) as JSON on stdout, not as an exit
+        # the caller sees; carry its own message through.
+        reason = out.get("message") or "no apiVersion in the answer"
+        raise SetupError(f"could not read the API version of {org}: {reason}; "
+                         "sign in to it or pass --api-version")
+    return str(version)
+
+
+def org_display_cmd(org: str) -> List[str]:
+    return ["org", "display", "--target-org", org]
 
 
 def apex_str(value: str) -> str:
@@ -98,7 +163,7 @@ def build_apex(name: str, username: str, soql: str = "", dml: str = "",
     objects = list(dict.fromkeys(objects))
     return f"""@isTest(SeeAllData=true)
 private class {name} {{
-    // Generated by scripts/run_as_probe.py. Throwaway: deleted after the run unless --keep-class.
+    // Generated by run_as_probe.py. Throwaway: deleted after the run unless --keep-class.
     // Test DML rolls back when the test ends.
     static String errText(Database.Error e) {{
         return String.valueOf(e.getStatusCode()) + ': ' + e.getMessage();
@@ -241,7 +306,8 @@ def create_class(org: str, version: str, name: str, body: str) -> str:
     result = out.get("result")
     if not result or not isinstance(result, dict):
         # sf failed before any HTTP call (unknown or expired --target-org): no result, only a message.
-        raise ProbeError(f"creating {name} failed: {out.get('message') or json.dumps(out)[:1500]}")
+        # No sign-in is a setup error (exit 2), the same whether the version was pinned or looked up.
+        raise SetupError(f"creating {name} failed: {out.get('message') or json.dumps(out)[:1500]}")
     # On an HTTP error sf --json nests the response under result.body, beside the headers;
     # only the body is reported.
     body_out = result.get("body", result)
@@ -280,8 +346,8 @@ def parse_sets(pairs: Sequence[str]) -> Dict[str, str]:
 
 
 def main(argv: Optional[Sequence[str]] = None) -> int:
-    ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    ap.add_argument("--target-org", required=True, help="sf CLI alias or username (not a CCI alias)")
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--target-org", action=OneOrg, required=True, help="sf CLI alias or username (not a CCI alias)")
     ap.add_argument("--username", required=True, help="Username of the active user to run as")
     ap.add_argument("--query", default="", help="SOQL to count in user mode (and in system mode for comparison)")
     ap.add_argument("--dml", choices=("update", "delete"), default="",
@@ -290,6 +356,11 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     ap.add_argument("--set", action="append", default=[], metavar="FIELD=VALUE",
                     help="field value for --insert; repeatable")
     ap.add_argument("--keep-class", action="store_true", help="leave the test class in the org")
+    ap.add_argument("--api-version", default=None,
+                    help="API version of the class, e.g. 67.0 (default: the clone's sfdx-project.json, "
+                         "else the org's own)")
+    ap.add_argument("--preview", action="store_true",
+                    help="print the class and the sf commands, call nothing")
     args = ap.parse_args(argv)
 
     if not args.query and not args.insert:
@@ -298,25 +369,41 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         ap.error("--dml needs --query")
     if args.set and not args.insert:
         ap.error("--set needs --insert")
+    if args.api_version is not None and not re.fullmatch(r"\d+\.0", args.api_version):
+        ap.error(f"--api-version expects a number such as 67.0, got {args.api_version!r}")
     try:
         values = parse_sets(args.set)
     except ValueError as exc:
         ap.error(str(exc))
 
-    version = api_version()
+    if shutil.which("sf") is None and not args.preview:
+        print("ERROR: the sf CLI is not on PATH.", file=sys.stderr)
+        return 2
     name = class_name()
     body = build_apex(name, args.username, args.query, args.dml, args.insert, values)
     class_id = None
     try:
+        known = args.api_version or repo_api_version()
+        version = known or ("<the org's API version>" if args.preview else org_api_version(args.target_org))
+        if args.preview:
+            print(f"# class {name}, API version {version}\n{body}")
+            cmds = [] if known else [org_display_cmd(args.target_org)]
+            cmds += [create_cmd(args.target_org, version), run_cmd(args.target_org, name)]
+            if not args.keep_class:
+                cmds.append(delete_cmd(args.target_org, "<class id>"))
+            for cmd in cmds:
+                print("sf " + " ".join(cmd))
+            return 0
         class_id = create_class(args.target_org, version, name, body)
         result = parse_result(sf_json(run_cmd(args.target_org, name)))
     except ProbeError as exc:
         print(f"ERROR: {exc}", file=sys.stderr)
-        return 1
+        return 2 if isinstance(exc, SetupError) else 1
     finally:
         if class_id and not args.keep_class:
             if not delete_class(args.target_org, class_id):
                 print(f"WARNING: could not delete {name} ({class_id}); delete it by hand.", file=sys.stderr)
+    result["targetOrg"] = args.target_org
     result["class"] = name
     result["classKept"] = bool(args.keep_class)
     print(json.dumps(result, indent=2, sort_keys=True))

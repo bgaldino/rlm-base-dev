@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Offline checks for scripts/run_as_probe.py: the generated Apex and the sf commands.
+"""Offline checks for skills/apex-security-hardening/scripts/run_as_probe.py: the generated Apex and the sf commands.
 
 Run:  python tests/test_run_as_probe.py
 
@@ -19,7 +19,7 @@ from pathlib import Path
 from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
-spec = importlib.util.spec_from_file_location("run_as_probe", ROOT / "scripts" / "run_as_probe.py")
+spec = importlib.util.spec_from_file_location("run_as_probe", ROOT / "skills" / "apex-security-hardening" / "scripts" / "run_as_probe.py")
 probe = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(probe)
 
@@ -61,6 +61,7 @@ class FakeSf:
 def run_main(argv, fake):
     out, err = io.StringIO(), io.StringIO()
     with mock.patch.object(probe.subprocess, "run", fake), \
+            mock.patch.object(probe.shutil, "which", return_value="/usr/bin/sf"), \
             contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
         code = probe.main(argv)
     return code, out.getvalue(), err.getvalue()
@@ -157,7 +158,94 @@ class CommandTest(unittest.TestCase):
 
     def test_api_version_is_the_projects(self):
         project = json.loads((ROOT / "sfdx-project.json").read_text())
-        self.assertEqual(probe.api_version(), project["sourceApiVersion"])
+        self.assertEqual(probe.repo_api_version(), project["sourceApiVersion"])
+
+    def test_preview_prints_the_plan_and_calls_nothing(self):
+        out = io.StringIO()
+        with mock.patch.object(probe, "sf_json", side_effect=AssertionError("called the org")), \
+                mock.patch.object(probe.shutil, "which", return_value=None), \
+                mock.patch("sys.stdout", out):
+            code = probe.main(["--target-org", ORG, "--username", USER, "--query", SOQL,
+                               "--api-version", "67.0", "--preview"])
+        self.assertEqual(code, 0)
+        self.assertIn("TmpRunAsProbe_", out.getvalue())
+        self.assertIn("sf api request rest /services/data/v67.0/tooling/sobjects/ApexClass", out.getvalue())
+
+    def _preview(self, *extra):
+        out = io.StringIO()
+        with mock.patch.object(probe, "sf_json", side_effect=AssertionError("called the org")), \
+                mock.patch.object(probe.shutil, "which", return_value=None), \
+                mock.patch.object(probe, "repo_api_version", return_value=None), \
+                mock.patch("sys.stdout", out):
+            code = probe.main(["--target-org", ORG, "--username", USER, "--query", SOQL,
+                               "--preview", *extra])
+        self.assertEqual(code, 0)
+        return out.getvalue()
+
+    def test_preview_with_keep_class_lists_no_delete(self):
+        self.assertIn("delete record", self._preview("--api-version", "67.0"))
+        self.assertNotIn("delete record", self._preview("--api-version", "67.0", "--keep-class"))
+
+    def test_preview_lists_the_org_display_call_when_the_version_is_looked_up(self):
+        self.assertIn("sf org display", self._preview())
+        self.assertNotIn("sf org display", self._preview("--api-version", "67.0"))
+
+    def test_unreadable_org_version_exits_2_with_the_cli_reason(self):
+        err = io.StringIO()
+        with mock.patch.object(probe, "sf_json", side_effect=probe.ProbeError("no authorization")), \
+                mock.patch.object(probe.shutil, "which", return_value="/usr/bin/sf"), \
+                mock.patch.object(probe, "repo_api_version", return_value=None), \
+                mock.patch("sys.stderr", err):
+            code = probe.main(["--target-org", ORG, "--username", USER, "--query", SOQL])
+        self.assertEqual(code, 2)
+        self.assertIn("no authorization", err.getvalue())
+
+    def test_sf_json_failure_for_an_unknown_org_carries_the_cli_message(self):
+        err = io.StringIO()
+        failed = {"status": 1, "name": "NamedOrgNotFoundError", "message": "No authorization information found for no-such-org"}
+        with mock.patch.object(probe, "sf_json", return_value=failed), \
+                mock.patch.object(probe.shutil, "which", return_value="/usr/bin/sf"), \
+                mock.patch.object(probe, "repo_api_version", return_value=None), \
+                mock.patch("sys.stderr", err):
+            code = probe.main(["--target-org", ORG, "--username", USER, "--query", SOQL])
+        self.assertEqual(code, 2)
+        self.assertIn("No authorization information found", err.getvalue())
+
+    def test_blank_api_version_exits_2(self):
+        with mock.patch.object(probe.shutil, "which", return_value="/usr/bin/sf"), \
+                mock.patch("sys.stderr", io.StringIO()), self.assertRaises(SystemExit) as ctx:
+            probe.main(["--target-org", ORG, "--username", USER, "--query", SOQL, "--api-version", ""])
+        self.assertEqual(ctx.exception.code, 2)
+
+    def test_malformed_api_version_exits_2(self):
+        with mock.patch.object(probe.shutil, "which", return_value="/usr/bin/sf"), \
+                mock.patch("sys.stderr", io.StringIO()), self.assertRaises(SystemExit) as ctx:
+            probe.main(["--target-org", ORG, "--username", USER, "--query", SOQL,
+                        "--api-version", "v67.0"])
+        self.assertEqual(ctx.exception.code, 2)
+
+    def test_result_names_the_target_org(self):
+        code, out, _ = run_main(["--target-org", ORG, "--username", USER, "--query", SOQL,
+                                 "--api-version", "67.0"], FakeSf())
+        self.assertEqual(code, 0)
+        self.assertEqual(json.loads(out)["targetOrg"], ORG)
+
+    def test_a_skill_under_another_project_does_not_take_its_version(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "sfdx-project.json").write_text('{"sourceApiVersion": "12.0"}')
+            other = root / "node_modules" / "pkg" / "skills" / "x" / "scripts"
+            other.mkdir(parents=True)
+            self.assertIsNone(probe.repo_api_version(other))
+            clone = root / "skills" / "x" / "scripts"
+            clone.mkdir(parents=True)
+            self.assertEqual(probe.repo_api_version(clone), "12.0")
+
+    def test_no_sf_is_a_usage_error(self):
+        with mock.patch.object(probe.shutil, "which", return_value=None), \
+                mock.patch("sys.stderr", io.StringIO()):
+            self.assertEqual(probe.main(["--target-org", ORG, "--username", USER, "--query", SOQL]), 2)
 
 
 class ParseTest(unittest.TestCase):
@@ -220,7 +308,7 @@ class MainTest(unittest.TestCase):
         fake = FakeSf(create=done({"status": 1, "name": "NoOrgFound",
                                    "message": "No authorization information found for bad-alias."}, 1))
         code, _, err = run_main(["--target-org", "bad-alias", "--username", USER, "--query", SOQL], fake)
-        self.assertEqual(code, 1)
+        self.assertEqual(code, 2)
         self.assertIn("No authorization information found for bad-alias.", err)
         self.assertNotIn("{}", err)
         self.assertEqual(len(fake.calls), 1)
