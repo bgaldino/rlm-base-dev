@@ -2803,6 +2803,7 @@ describe("the groups are removed only after the server has checked the plan that
     await wiz.handleSubmit();
     expect(wiz.result.success).toBe(false);
     expect(wiz.result.errorMessage).toMatch(/shorter than one day/);
+    expect(wiz.result.errorMessage).toMatch(/No groups were removed/);
     expect(wiz.result.errorMessage).not.toMatch(/already removed/);
     expect(wiz.runLargeDealCsvBatches).not.toHaveBeenCalled();
     expect(startAsyncRun).not.toHaveBeenCalled();

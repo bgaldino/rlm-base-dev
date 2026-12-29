@@ -5444,13 +5444,15 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
       existingGroupCountsJson: null,
     });
     if (!removed || removed.success !== true) {
-      return (
-        removed || {
-          quoteId: payload.quoteId,
-          success: false,
-          errorMessage: "The selected groups could not be removed.",
-        }
-      );
+      // A refused removal call is rolled back whole, so nothing was removed.
+      return {
+        quoteId: payload.quoteId,
+        success: false,
+        errorMessage:
+          (removed?.errorMessage ||
+            "The selected groups could not be removed.") +
+          " No groups were removed.",
+      };
     }
     const maxAttempts =
       LARGE_DEAL_MAX_POLL_ATTEMPTS + LARGE_DEAL_SETTLE_EXTENSION_ATTEMPTS;
