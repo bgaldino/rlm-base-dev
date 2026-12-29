@@ -431,7 +431,7 @@ public with sharing class RLM_QuoteExportService {
                 resolution.pricingTerm,
                 resolution.pricingTermUnit,
                 formatDecimal(rootLine.Quantity),
-                lengthCell(resolution.sellingModelType, rootLine.PricingTermCount)
+                lengthCell(resolution.sellingModelType, resolution.pricingTermUnit, rootLine.PricingTermCount)
             );
             if (rootLine.QuoteLineGroupId == null) {
                 ungroupedRows.add(row);
@@ -1112,11 +1112,13 @@ public with sharing class RLM_QuoteExportService {
     /**
      * A term-defined line's length: the platform's own count of the row's pricing term unit, written
      * exactly as stored (it is a fraction when the end date is not a whole number of terms). The unit
-     * is the row's Pricing Term Unit. Other selling models carry no length.
+     * is the row's Pricing Term Unit, and only a unit the import dates a line by carries a length
+     * (the import refuses a count on any other). Other selling models carry no length.
      */
     @TestVisible
-    private static String lengthCell(String sellingModelType, Decimal pricingTermCount) {
-        return sellingModelType == 'TermDefined' && pricingTermCount != null && pricingTermCount > 0
+    private static String lengthCell(String sellingModelType, String pricingTermUnit, Decimal pricingTermCount) {
+        return sellingModelType == 'TermDefined' && RLM_SetUpQuoteInvocable.unitSetsEndDate(pricingTermUnit)
+            && pricingTermCount != null && pricingTermCount > 0
             ? formatDecimal(pricingTermCount)
             : null;
     }

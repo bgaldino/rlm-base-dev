@@ -478,26 +478,28 @@ private class RLM_QuoteExportServiceTest {
 
     @IsTest
     static void aTermDefinedLineExportsItsLengthExactlyAsStored() {
-        System.assertEquals('1.5', RLM_QuoteExportService.lengthCell('TermDefined', 1.5));
-        System.assertEquals('3', RLM_QuoteExportService.lengthCell('TermDefined', 3.000));
+        System.assertEquals('1.5', RLM_QuoteExportService.lengthCell('TermDefined', 'Annual', 1.5));
+        System.assertEquals('3', RLM_QuoteExportService.lengthCell('TermDefined', 'Annual', 3.000));
         System.assertEquals(
             '2.392857142857143',
-            RLM_QuoteExportService.lengthCell('TermDefined', 2.392857142857143),
+            RLM_QuoteExportService.lengthCell('TermDefined', 'Annual', 2.392857142857143),
             'not rounded'
         );
         System.assertEquals(
             '1.2486338797814207',
-            RLM_QuoteExportService.lengthCell('TermDefined', 1.2486338797814207)
+            RLM_QuoteExportService.lengthCell('TermDefined', 'Annual', 1.2486338797814207)
         );
     }
 
     @IsTest
     static void onlyATermDefinedLineWithALengthCarriesOne() {
-        System.assertEquals(null, RLM_QuoteExportService.lengthCell('OneTime', 1), 'one-time');
-        System.assertEquals(null, RLM_QuoteExportService.lengthCell('Evergreen', 1), 'evergreen');
-        System.assertEquals(null, RLM_QuoteExportService.lengthCell(null, 1), 'no selling model');
-        System.assertEquals(null, RLM_QuoteExportService.lengthCell('TermDefined', null), 'no count');
-        System.assertEquals(null, RLM_QuoteExportService.lengthCell('TermDefined', 0), 'zero');
+        System.assertEquals(null, RLM_QuoteExportService.lengthCell('OneTime', 'Annual', 1), 'one-time');
+        System.assertEquals(null, RLM_QuoteExportService.lengthCell('Evergreen', 'Annual', 1), 'evergreen');
+        System.assertEquals(null, RLM_QuoteExportService.lengthCell(null, 'Annual', 1), 'no selling model');
+        System.assertEquals(null, RLM_QuoteExportService.lengthCell('TermDefined', 'Annual', null), 'no count');
+        System.assertEquals(null, RLM_QuoteExportService.lengthCell('TermDefined', 'Days', 3), 'a unit the import does not date by');
+        System.assertEquals(null, RLM_QuoteExportService.lengthCell('TermDefined', null, 3), 'no unit');
+        System.assertEquals(null, RLM_QuoteExportService.lengthCell('TermDefined', 'Annual', 0), 'zero');
     }
 
     @IsTest

@@ -1783,7 +1783,7 @@ public with sharing class RLM_SetUpQuoteInvocable {
     }
 
     /** True when the unit is one a dated line is built with, written in any case. */
-    private static Boolean unitSetsEndDate(String unit) {
+    public static Boolean unitSetsEndDate(String unit) {
         if (unit == null) return false;
         for (String known : PRICING_TERM_TO_BILLING_FREQUENCY.keySet()) {
             if (known.equalsIgnoreCase(unit.trim())) return true;
