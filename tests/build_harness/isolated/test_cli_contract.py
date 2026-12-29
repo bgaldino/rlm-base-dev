@@ -178,9 +178,10 @@ def test_status_wait_timeout_returns_last_rows(monkeypatch, capsys):
     assert error["results"][0]["status"] == "running"
 
 
-def test_doctor_checks_read_only_components_without_printing_auth(monkeypatch, capsys):
+def test_doctor_checks_read_only_components_without_printing_auth(tmp_path, monkeypatch, capsys):
     import scripts.build_harness.isolated.live_docker as live_docker
     from scripts.build_harness.isolated import live
+    monkeypatch.setenv("HOME", str(tmp_path))
     monkeypatch.setattr(live, "host_sf", lambda: ["sf"])
     monkeypatch.setattr(live.Salesforce, "preflight", lambda self, hub: dict(
         hub_id="secret-token-must-not-appear", active=2, daily=4))
@@ -215,8 +216,9 @@ def test_doctor_checks_read_only_components_without_printing_auth(monkeypatch, c
     assert json.loads(output)["result"]["checks"][1] == {"name": "dev_hub", "status": "connected"}
 
 
-def test_doctor_fails_closed_for_non_hub_without_leaking_cli_output(monkeypatch, capsys):
+def test_doctor_fails_closed_for_non_hub_without_leaking_cli_output(tmp_path, monkeypatch, capsys):
     from scripts.build_harness.isolated import live, live_auth
+    monkeypatch.setenv("HOME", str(tmp_path))
 
     def refuse(self, hub):
         raise live_auth.SalesforceError("private auth detail")

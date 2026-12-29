@@ -1,6 +1,6 @@
 """Exercise admission, concurrency, interrupted verification and ownership without Salesforce."""
 
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 import json
 from pathlib import Path
 import threading
@@ -10,6 +10,9 @@ import pytest
 from scripts.build_harness.isolated import live
 from scripts.build_harness.isolated.readiness import check_tables
 from scripts.build_harness.isolated.__main__ import main
+
+
+SERVER_NOW = datetime(2026, 12, 29, 12, tzinfo=timezone.utc)
 
 
 @pytest.fixture
@@ -42,6 +45,7 @@ def batch(tmp_path, monkeypatch):
         fail_cleanup = False
         fail_auth = False
         code = 0
+        server_now = SERVER_NOW
 
         def __init__(self, *args):
             self.worker = ["dummy"]
@@ -56,7 +60,8 @@ def batch(tmp_path, monkeypatch):
             return 0
 
         def preflight(self, hub):
-            return {"active": self.limit, "daily": self.limit, "hub_id": "same-hub"}
+            return {"active": self.limit, "daily": self.limit, "hub_id": "same-hub",
+                    "observed_at": self.server_now.isoformat()}
 
         def ensure_free(self, alias):
             pass
@@ -247,6 +252,84 @@ def test_no_launch_on_auth_failure(batch):
     assert fake.removed == ["alias-1"] and not fake.launches
 
 
+def test_failed_adoption_holds_quota_until_a_fresh_post_propagation_response(batch):
+    paths, fake = batch
+    fake.limit = 1
+    fake.fail_auth = True
+    assert run(paths[:1])[0]["status"] == "failed"
+    assert fake.removed == ["alias-1"] and not fake.launches
+    with pytest.raises(live.HubCapacityError) as reserved:
+        run(paths[1:], "check")
+    assert reserved.value.capacity["pending"] == 1
+    fake.server_now = SERVER_NOW + timedelta(seconds=300)
+    fake.limit = 0
+    with pytest.raises(live.HubCapacityError) as still_reserved:
+        run(paths[1:], "check")
+    assert still_reserved.value.capacity["pending"] == 1
+    fake.server_now += timedelta(seconds=1)
+    with pytest.raises(live.HubCapacityError) as consumed:
+        run(paths[1:], "check")
+    assert consumed.value.capacity["pending"] == 0
+    assert consumed.value.capacity["active_remaining"] == consumed.value.capacity["daily_remaining"] == 0
+    fake.limit = 1
+    assert run(paths[1:], "check")[0]["status"] == "ready"
+
+
+def test_long_build_settles_the_anchor_taken_before_its_first_step(batch, monkeypatch):
+    paths, fake = batch
+    original = fake.launch
+
+    def finish_later(self, *args, **kwargs):
+        fake.server_now = SERVER_NOW + timedelta(minutes=10)
+        return original(self, *args, **kwargs)
+
+    monkeypatch.setattr(fake, "launch", finish_later)
+    assert run(paths[:1])[0]["status"] == "passed"
+    assert not list((Path.home() / ".rlm-builds/pending-signups").glob("*.json"))
+
+
+def test_quota_read_failure_preserves_build_result_and_claim(batch, monkeypatch, capsys):
+    paths, fake = batch
+    original = fake.preflight
+    calls = 0
+
+    def unavailable_after_admission(self, hub):
+        nonlocal calls
+        calls += 1
+        if calls > 1:
+            raise live.SalesforceError("private-quota-response")
+        return original(self, hub)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(fake, "preflight", unavailable_after_admission)
+        assert run(paths[:1])[0]["status"] == "passed"
+    claims = Path.home() / ".rlm-builds/pending-signups"
+    assert len(list(claims.glob("*.json"))) == 1
+    assert "limits_safe_after" not in json.loads(next(claims.glob("*.json")).read_text())
+    assert "private-quota-response" not in capsys.readouterr().err
+    # A later successful read anchors once; it does not reinterpret a failed
+    # read or the host wall clock as evidence that propagation has completed.
+    fake.limit = 2
+    assert run(paths[1:], "check")[0]["status"] == "ready"
+    fake.server_now = SERVER_NOW + timedelta(seconds=301)
+    assert run(paths[1:], "check")[0]["status"] == "ready"
+    assert not list(claims.glob("*.json"))
+
+
+def test_aliases_of_one_hub_share_date_and_counters_from_the_latest_response(batch, monkeypatch):
+    paths, fake = batch
+    observations = iter([
+        dict(hub_id="same-hub", active=2, daily=2, observed_at=SERVER_NOW.isoformat()),
+        dict(hub_id="same-hub", active=0, daily=0,
+             observed_at=(SERVER_NOW + timedelta(minutes=10)).isoformat()),
+    ])
+    monkeypatch.setattr(fake, "preflight", lambda *args: next(observations))
+    with pytest.raises(live.HubCapacityError) as full:
+        run(paths, "check")
+    assert full.value.capacity["active_remaining"] == full.value.capacity["daily_remaining"] == 0
+    assert full.value.capacity["requested"] == 2
+
+
 def test_run_requires_explicit_creation_opt_in():
     assert main(["run", "job", "--image", "image", "--context", "docker"]) == 20
 
@@ -313,6 +396,10 @@ def test_signup_failure_never_launches_or_retries(batch, monkeypatch):
     assert state["host_verified"] and state["reconciled"] and state["disposed_at"]
     assert not fake.launches and calls == [True]
     assert "SENSITIVE" not in (paths[0] / "live.json").read_text()
+    assert state["signup_completed_at"]
+    assert list((Path.home() / ".rlm-builds/pending-signups").glob("*.json"))
+    fake.server_now = SERVER_NOW + timedelta(seconds=301)
+    assert run(paths[1:], "check")[0]["status"] == "ready"
     assert not list((Path.home() / ".rlm-builds/pending-signups").glob("*.json"))
 
 
@@ -482,7 +569,9 @@ def test_restart_same_unused_job_reclaims_pre_dispatch_reservation(batch):
     reserve(base, paths[0], {"run_id": paths[0].name}, {"hub_id": "same-hub", "owner": "old"})
     assert run(paths[:1])[0]["status"] == "passed"
     assert fake.launches == [1]
-    assert not list((base / "pending-signups").glob("*.json"))
+    claims = list((base / "pending-signups").glob("*.json"))
+    assert len(claims) == 1
+    assert json.loads(claims[0].read_text())["owner"] != "old"
 
 
 def test_pending_quota_waits_for_monitor_and_hub_limits(batch):
@@ -495,12 +584,16 @@ def test_pending_quota_waits_for_monitor_and_hub_limits(batch):
                  capacity_at_admission={"active": 2, "daily": 3})
     reserve(base, paths[0], job, state)
     live.write_state(paths[0], state)
-    limits = {"hub": {"hub_id": "one", "active": 1, "daily": 2}}
+    limits = {"hub": {"hub_id": "one", "active": 1, "daily": 2,
+                       "observed_at": SERVER_NOW.isoformat()}}
     assert pending_hubs(base, limits)["one"] == 1
     live.write_state(paths[0], dict(state, signup_completed_at="now", host_verified=True))
-    stale = {"hub": {"hub_id": "one", "active": 2, "daily": 3}}
+    stale = {"hub": {"hub_id": "one", "active": 2, "daily": 3,
+                      "observed_at": SERVER_NOW.isoformat()}}
     assert pending_hubs(base, stale)["one"] == 1
-    assert pending_hubs(base, limits)["one"] == 0
+    assert pending_hubs(base, limits)["one"] == 1
+    stale["hub"]["observed_at"] = (SERVER_NOW + timedelta(seconds=301)).isoformat()
+    assert pending_hubs(base, stale)["one"] == 0
 
 
 @pytest.mark.parametrize("active,daily,pending,limiting", [
@@ -573,7 +666,7 @@ def test_replayed_run_cannot_claim_a_deleted_org_is_available(batch):
     assert fake.launches == [1]
 
 
-def test_one_hub_counter_change_cannot_release_two_new_logins(batch):
+def test_counter_changes_cannot_release_confirmed_logins_before_propagation(batch):
     paths, fake = batch
     from scripts.build_harness.isolated.admission import pending_hubs, reserve
     base = Path.home() / ".rlm-builds"
@@ -586,8 +679,11 @@ def test_one_hub_counter_change_cannot_release_two_new_logins(batch):
         reserve(base, directory, job, state)
         live.write_state(directory, state)
     for remaining in (2, 1, 1, 0):
-        limits = {"hub": dict(hub_id="same-hub", active=remaining, daily=remaining)}
-        assert pending_hubs(base, limits)["same-hub"] == remaining
+        limits = {"hub": dict(hub_id="same-hub", active=remaining, daily=remaining,
+                              observed_at=SERVER_NOW.isoformat())}
+        assert pending_hubs(base, limits)["same-hub"] == 2
+    limits["hub"]["observed_at"] = (SERVER_NOW + timedelta(seconds=301)).isoformat()
+    assert not pending_hubs(base, limits)
 
 
 def test_unresolved_host_signup_blocks_alias_reuse_even_with_other_slots(batch, monkeypatch):

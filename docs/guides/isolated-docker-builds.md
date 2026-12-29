@@ -126,7 +126,8 @@ printf '%s\n' "$RLM_WORKER_IMAGE_ID"
 ```
 
 `doctor` checks CLI access, Docker, the image and Hub capacity without creating
-an org. Only `doctor` allows the context and image to be omitted here. It uses
+an org. It also refreshes existing local quota reservations. Only `doctor`
+allows the context and image to be omitted here. It uses
 the automatic context and local image lookup. Both `check` and `run` require an
 explicit context and a full image ID.
 
@@ -210,6 +211,15 @@ For `hub_full`, inspect `error.capacity` for `active_remaining`, `daily_remainin
 `requested`, `pending` and `limiting` (active, daily or both). Wait for capacity.
 Deleting an org may free an active slot after propagation. It never restores
 daily signups. Avoid automatic retries or deleting unrelated orgs.
+
+Salesforce documents a [five-minute delay in limits accuracy](https://developer.salesforce.com/docs/platform/api-rest/guide/resources-limits.html).
+A confirmed signup stays reserved until a later Hub response covers that window,
+with one extra second for the server timestamp's precision. Counter decreases,
+worker disposal and the host clock cannot release it. A short run may finish
+while its reservation remains. After the window, run `doctor` before pruning
+the job. Admission for another job also refreshes reservations. An unresolved signup never ages out;
+inspect and recover its original request. Reservations coordinate this host's
+builds; other clients can still consume allocation between a check and creation.
 
 ## Add a second build when needed
 

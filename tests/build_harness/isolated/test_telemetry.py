@@ -64,7 +64,8 @@ def test_steps_status_and_summary_are_normalized(tmp_path):
     assert summary["status"] == "recoverable" and summary["retries"] == 1 and summary["step_seconds"] == 3.3
     events = (tmp_path / "events.jsonl").read_text()
     assert "secret" not in events
-    assert "Status: recoverable" in (tmp_path / "events.jsonl").read_text() or monitor.summary()["status"] == "recoverable"
+    assert [event["status"] for event in map(json.loads, events.splitlines())
+            if event.get("event") == "status"] == ["recoverable"]
 
 
 def test_rejects_symlinked_artifacts(tmp_path):

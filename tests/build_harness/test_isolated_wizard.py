@@ -291,6 +291,7 @@ def test_required_fields_and_automatic_worker_count(monkeypatch, count, limit, e
     from scripts.build_harness.tui.app import BuildManagerApp
 
     monkeypatch.setattr(isolated_dashboard, "prepare_review", lambda drafts, options, cleanup: ([], [], "Offline"))
+    monkeypatch.setattr(isolated_dashboard.Docker, "review_defaults", lambda context, image: (context, image))
     monkeypatch.setattr(isolated_wizard, "load_profiles", lambda *_: ["ent-default"])
 
     async def scenario():
@@ -320,8 +321,9 @@ def test_required_fields_and_automatic_worker_count(monkeypatch, count, limit, e
             assert workers.placeholder == f"Auto ({min(count, 4)})"
             workers.value = limit
             await pilot.click("#review-button")
-            await pilot.pause()
+            await manager.workers.wait_for_complete()
             assert isinstance(manager.screen, isolated_dashboard.ReviewScreen)
+            assert not manager.screen.query_one("#create-jobs").disabled
             assert manager.screen.options["workers"] == expected
             assert len(manager.screen.drafts) == count
             assert len({row["host_alias"] for row in manager.screen.drafts}) == count

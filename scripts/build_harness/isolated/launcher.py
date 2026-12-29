@@ -28,7 +28,7 @@ MODULE = "scripts.build_harness.isolated.launcher"
 
 
 def doctor(context, image, dev_hub):
-    """Read-only host checks. Salesforce responses are parsed but never printed."""
+    """Read host services and refresh local reservations without changing an org."""
     from .live import host_sf
     from .live_auth import Salesforce, SalesforceError
     from .live_docker import Docker
@@ -36,7 +36,18 @@ def doctor(context, image, dev_hub):
     # Use the same targeted calls and sanitized environment as admission.
     # Listing all orgs is slow and may omit a working Hub alias.
     try:
-        limits = Salesforce(host_sf()).preflight(dev_hub)
+        base = builds_base()
+        with ExitStack() as locks:
+            claims = []
+            pending_dir = base / "pending-signups"
+            if pending_dir.exists() or pending_dir.is_symlink():
+                if not regular(base) or not base.is_dir():
+                    raise ValueError("Invalid local build directory")
+                locks.enter_context(admission.registry_lock(base))
+                claims = admission.snapshot_claims(base)
+            limits = Salesforce(host_sf()).preflight(dev_hub)
+            held = admission.pending_hubs(base, {dev_hub: limits}, claims=claims)
+            reserved = held[limits["hub_id"]]
     except SalesforceError:
         raise ValueError("Cannot read the selected Dev Hub's scratch limits. Check the login and permissions.") from None
     context, image = Docker.review_defaults(context, image)
@@ -48,7 +59,8 @@ def doctor(context, image, dev_hub):
     available = max(0, total - occupied)
     return {"context": context, "image_id": image_id, "worker_slots": available,
             "worker_total": total, "worker_occupied": occupied,
-            "active_remaining": limits["active"], "daily_remaining": limits["daily"], "checks": [
+            "active_remaining": max(0, limits["active"] - reserved),
+            "daily_remaining": max(0, limits["daily"] - reserved), "checks": [
         {"name": "salesforce_cli", "status": "ready"},
         {"name": "dev_hub", "status": "connected"},
         {"name": "docker_context", "status": "local"},

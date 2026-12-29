@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import subprocess
+from types import SimpleNamespace
 
 import pytest
 
@@ -36,42 +37,90 @@ def test_worker_receives_only_verified_scratch_login(monkeypatch):
         sf.verify_worker_login(job, IDENTITY)
 
 
-def test_preflight_returns_only_remaining_capacity(monkeypatch):
+@pytest.fixture
+def quota_api(monkeypatch):
+    state = SimpleNamespace(
+        date="Tue, 29 Dec 2026 12:00:00 GMT", calls=[], org_reads=[],
+        versions=[dict(version="66.0", url="/services/data/v66.0"),
+                  dict(version="67.0", url="/services/data/v67.0"),
+                  dict(version="67.0", url="/services/data/latest")],
+        limits=dict(ActiveScratchOrgs=dict(Max=40, Remaining=18), DailyScratchOrgs=dict(Max=1000, Remaining=900)),
+    )
+
     def one(prefix, alias, *, label):
         assert (prefix, alias) == (["sf"], "hub-a")
+        state.org_reads.append(alias)
         return HUB
 
     def run(prefix, args, *, label):
-        assert args[:3] == ["org", "list", "limits"]
-        return {"result": [{"name": "DailyScratchOrgs", "remaining": 900},
-                           {"name": "ActiveScratchOrgs", "remaining": 18}]}
+        assert prefix == ["sf"] and args[:3] == ["api", "request", "rest"]
+        assert args[4:] == ["--target-org", "hub-a", "--method", "GET", "--json"]
+        path = args[3]
+        state.calls.append(path)
+        if path == "/services/data/":
+            body, date = state.versions, "Mon, 28 Dec 2026 10:00:00 GMT"
+        else:
+            assert path == "/services/data/v67.0/limits"
+            body, date = state.limits, state.date
+        return dict(status=0, result=dict(statusCode=200, headers={"date": date, "set-cookie": "secret"}, body=body))
 
     monkeypatch.setattr(live_auth, "_one_org", one)
     monkeypatch.setattr(live_auth, "_run", run)
-    assert Salesforce(["sf"]).preflight("hub-a") == {"hub_id": HUB, "active": 18, "daily": 900}
+    return state
 
 
-@pytest.mark.parametrize("active", [None, "invalid", -1, 0.5, True])
-def test_preflight_rejects_invalid_remaining_limits(monkeypatch, active):
-    rows = [{"name": "ActiveScratchOrgs", "remaining": active},
-            {"name": "DailyScratchOrgs", "remaining": 10}]
-    monkeypatch.setattr(live_auth, "_one_org", lambda *a, **kw: HUB)
-    monkeypatch.setattr(live_auth, "_run", lambda *a, **kw: {"result": rows})
+def test_preflight_returns_capacity_with_same_response_server_clock(quota_api):
+    result = Salesforce(["sf"]).preflight("hub-a")
+    assert result == dict(hub_id=HUB, active=18, daily=900, observed_at="2026-12-29T12:00:00+00:00")
+    assert quota_api.calls == ["/services/data/", "/services/data/v67.0/limits"]
+    assert quota_api.org_reads == ["hub-a", "hub-a"]
+    assert "secret" not in json.dumps(result)
+
+
+@pytest.mark.parametrize("override", [dict(Remaining=None), dict(Remaining="invalid"), dict(Remaining=-1),
+                                      dict(Remaining=0.5), dict(Remaining=True), dict(Remaining=41), dict(Max=None)])
+def test_preflight_rejects_invalid_remaining_or_maximum_limits(quota_api, override):
+    quota_api.limits["ActiveScratchOrgs"].update(override)
     with pytest.raises(SalesforceError, match="limits are unavailable"):
         Salesforce(["sf"]).preflight("hub-a")
 
 
-@pytest.mark.parametrize("copies", [0, 1, 2])
-def test_preflight_requires_one_of_each_limit_and_accepts_zero(monkeypatch, copies):
-    rows = [{"name": "ActiveScratchOrgs", "remaining": "0"}]
-    rows += [{"name": "DailyScratchOrgs", "remaining": 0}] * copies
-    monkeypatch.setattr(live_auth, "_one_org", lambda *a, **kw: HUB)
-    monkeypatch.setattr(live_auth, "_run", lambda *a, **kw: {"result": rows})
-    if copies == 1:
-        assert Salesforce(["sf"]).preflight("hub-a") == {"hub_id": HUB, "active": 0, "daily": 0}
-    else:
-        with pytest.raises(SalesforceError, match="limits are unavailable"):
-            Salesforce(["sf"]).preflight("hub-a")
+def test_preflight_requires_both_limits_and_accepts_zero(quota_api):
+    quota_api.limits = dict(ActiveScratchOrgs=dict(Max=0, Remaining=0), DailyScratchOrgs=dict(Max=0, Remaining=0))
+    result = Salesforce(["sf"]).preflight("hub-a")
+    assert result["active"] == result["daily"] == 0
+    del quota_api.limits["DailyScratchOrgs"]
+    with pytest.raises(SalesforceError, match="limits are unavailable"):
+        Salesforce(["sf"]).preflight("hub-a")
+
+
+@pytest.mark.parametrize("header", [None, "invalid", "Tue, 29 Dec 2026 12:00:00"])
+def test_preflight_requires_server_clock_instead_of_guessing_locally(quota_api, header):
+    quota_api.date = header
+    with pytest.raises(SalesforceError, match="server time is unavailable"):
+        Salesforce(["sf"]).preflight("hub-a")
+
+
+def test_preflight_rejects_foreign_advertised_resources(quota_api):
+    quota_api.versions[-1]["url"] = "https://foreign.invalid/services/data/v67.0"
+    with pytest.raises(SalesforceError, match="REST versions are unavailable"):
+        Salesforce(["sf"]).preflight("hub-a")
+    assert quota_api.calls == ["/services/data/"]
+
+
+@pytest.mark.parametrize("result", [None, {}, dict(statusCode=500, body="private"), dict(statusCode="200")])
+def test_preflight_checks_http_response_without_exposing_raw_data(quota_api, monkeypatch, result, capsys):
+    monkeypatch.setattr(live_auth, "_run", lambda *a, **kw: dict(status=0, result=result))
+    with pytest.raises(SalesforceError, match="limits are unavailable") as error:
+        Salesforce(["sf"]).preflight("hub-a")
+    assert "private" not in str(error.value) + str(capsys.readouterr())
+
+
+def test_preflight_rechecks_hub_identity_after_reading_capacity(quota_api, monkeypatch):
+    identities = iter([HUB, ORG])
+    monkeypatch.setattr(live_auth, "_one_org", lambda *a, **kw: next(identities))
+    with pytest.raises(SalesforceError, match="Dev Hub identity changed"):
+        Salesforce(["sf"]).preflight("hub-a")
 
 
 def test_preflight_cli_unavailable_is_not_zero_capacity(monkeypatch):

@@ -77,7 +77,7 @@ def test_schema_cached_once_per_object_and_rejects_partial_disabled_leakage(tmp_
         return {"result": {"records": []}}
     monkeypatch.setattr(features, "_run", run)
     monkeypatch.setattr(core_checks, "_run", run)
-    with pytest.raises(Exception, match="Feature schema mismatch"):
+    with pytest.raises(features.SalesforceError, match="Feature schema mismatch"):
         features.verify_features(tmp_path, job, ["sf"], {"org_id": "00D000000000001AAA", "username": "builder"})
     assert calls.count("Quote") == 1
     assert calls.count("QuoteLineItem") == 1
@@ -110,13 +110,15 @@ def test_enabled_feature_schema_and_guarded_grants(tmp_path, job, monkeypatch):
     assert any("PermissionSetAssignment" in query for query in calls)
 
 
-def test_invalid_schema_and_flow_payloads_fail_closed(tmp_path, job, monkeypatch):
+def test_invalid_assignment_payload_fails_with_a_specific_receipt(tmp_path, job, monkeypatch):
     features.stage_features(tmp_path, job)
     monkeypatch.setattr(features, "_one_org", lambda *a: "00D000000000001AAA")
     monkeypatch.setattr(features, "_schema", lambda *a: set())
     monkeypatch.setattr(core_checks, "_active_actions", lambda *a: set())
     monkeypatch.setattr(core_checks, "_query", lambda *a, **k: [{"Assignee": None}])
-    with pytest.raises(Exception):
+    with pytest.raises(features.SalesforceError, match="Invalid large assignment response"):
         features.verify_features(tmp_path, job, ["sf"], {"org_id": "00D000000000001AAA", "username": "builder"})
     receipt = json.loads((tmp_path / ".readback/features.json").read_text())
-    assert receipt["status"] == "failed" and "reason" in receipt
+    assert receipt["status"] == "failed"
+    assert receipt["check"] == "large_stx"
+    assert receipt["reason"] == "Invalid large assignment response"

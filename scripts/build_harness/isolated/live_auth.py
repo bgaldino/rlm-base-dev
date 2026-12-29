@@ -8,7 +8,8 @@ from __future__ import annotations
 
 import json
 import re
-from datetime import date
+from datetime import date, timezone
+from email.utils import parsedate_to_datetime
 from typing import Any
 
 from .auth_pipe import HandoffError, transfer
@@ -53,6 +54,15 @@ def _run(prefix: list[str], args: list[str], *, label: str, timeout: int = _TIME
                 error.signup_id = ids.pop()
         raise error
     return payload
+
+
+def _quota_rest(prefix: list[str], hub: str, path: str) -> dict:
+    payload = _run(prefix, ["api", "request", "rest", path, "--target-org", hub,
+                            "--method", "GET", "--json"], label="Dev Hub limits check")
+    result = payload.get("result")
+    if not isinstance(result, dict) or type(result.get("statusCode")) is not int or result["statusCode"] != 200:
+        raise SalesforceError("Dev Hub limits are unavailable")
+    return result
 
 
 def _query(prefix: list[str], alias: str, soql: str, *, label: str) -> list[dict]:
@@ -141,20 +151,46 @@ class Salesforce:
         return record, expiration
 
     def preflight(self, hub: str) -> dict:
+        """Read capacity and its observation time from the same host-authenticated response."""
         hub = _token(hub, "Dev Hub alias")
         hub_id = _one_org(self.host, hub, label="Dev Hub identity check")
-        limits = _run(self.host, ["org", "list", "limits", "--target-org", hub, "--json"], label="Dev Hub limits check")
-        rows = limits.get("result")
-        if not isinstance(rows, list):
+        versions = _quota_rest(self.host, hub, "/services/data/").get("body")
+        if not isinstance(versions, list) or not versions:
+            raise SalesforceError("Dev Hub REST versions are unavailable")
+        advertised = {}
+        for row in versions:
+            version = row.get("version") if isinstance(row, dict) else None
+            if not isinstance(version, str) or not re.fullmatch(r"[0-9]{1,3}\.[0-9]{1,2}", version):
+                raise SalesforceError("Dev Hub REST versions are unavailable")
+            # Real Hubs can advertise a second latest-version row at this alias.
+            # Use an explicit numeric resource so the read stays pinned.
+            if row.get("url") == "/services/data/latest":
+                continue
+            if row.get("url") != f"/services/data/v{version}":
+                raise SalesforceError("Dev Hub REST versions are unavailable")
+            advertised[tuple(map(int, version.split(".")))] = row["url"]
+        if not advertised:
+            raise SalesforceError("Dev Hub REST versions are unavailable")
+        response = _quota_rest(self.host, hub, advertised[max(advertised)] + "/limits")
+        headers, limits = response.get("headers"), response.get("body")
+        try:
+            dates = [value for key, value in headers.items() if key.casefold() == "date"] if isinstance(headers, dict) else []
+            now = parsedate_to_datetime(dates[0]) if len(dates) == 1 and isinstance(dates[0], str) else None
+        except (ValueError, TypeError, OverflowError):
+            now = None
+        if now is None or now.tzinfo is None:
+            raise SalesforceError("Dev Hub server time is unavailable")
+        if not isinstance(limits, dict):
             raise SalesforceError("Dev Hub limits are unavailable")
-
-        def remaining(name):
-            values = [r.get("remaining") for r in rows if isinstance(r, dict) and r.get("name") == name]
-            if len(values) != 1 or not re.fullmatch(r"[0-9]+", str(values[0])):
+        result = dict(hub_id=hub_id, observed_at=now.astimezone(timezone.utc).isoformat())
+        for key, name in (("active", "ActiveScratchOrgs"), ("daily", "DailyScratchOrgs")):
+            row = limits.get(name)
+            if (not isinstance(row, dict) or type(row.get("Max")) is not int
+                    or type(row.get("Remaining")) is not int or not 0 <= row["Remaining"] <= row["Max"]):
                 raise SalesforceError("Dev Hub limits are unavailable")
-            return int(values[0])
-
-        return {"hub_id": hub_id, "active": remaining("ActiveScratchOrgs"), "daily": remaining("DailyScratchOrgs")}
+            result[key] = row["Remaining"]
+        self.assert_hub(hub, hub_id)
+        return result
 
     def ensure_free(self, alias: str) -> None:
         alias = _token(alias, "Salesforce alias")

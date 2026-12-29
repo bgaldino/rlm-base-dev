@@ -18,7 +18,7 @@ from contextlib import ExitStack
 from datetime import datetime
 from pathlib import Path
 
-from .admission import pending_hubs, registry_lock, release, reservation, reserve
+from .admission import pending_hubs, registry_lock, release, reservation, reserve, snapshot_claims
 from .lifecycle import Timeline, safe_reason
 from .features import stage_features, verify_features
 from .verification import require_flags, validate as validate_verification
@@ -128,8 +128,8 @@ class Build:
         with registry_lock(self.base):
             _capacity(self.docker, 1)
             self.docker.start(self.directory, self.job, self.state["image_id"], self.owner)
-        # Keep the alias lease, but never hold the cross-job registry lock
-        # across Salesforce calls. A dispatched signup must not be replayed.
+        # Keep the alias lease, but run scratch creation outside the cross-job
+        # registry lock. A dispatched signup must not be replayed.
         self.set_phase("signup_queue")
         with self.signup_slots:
             if self.stop.is_set():
@@ -140,6 +140,7 @@ class Build:
                 before_request=lambda: self.record("starting", signup_started_at=stamp()),
             )
             self.record("starting", identity=identity, host_verified=True, signup_completed_at=stamp())
+        _settle_build_claim(self, self.base)
         return self.adopt()
 
     def adopt(self):
@@ -324,11 +325,14 @@ class Build:
                 self.state.pop("reason", None)
                 self.record("starting", identity=identity, host_verified=True,
                             reconciled=True, signup_completed_at=stamp())
+                _settle_build_claim(self, self.base)
                 self.adopt()
                 self.launch(1, self.state.get("stop_after_step"), self.state.get("stop_origin") == "cleared")
                 self.finish(self.wait())
                 return
-            self.record("failed", identity=identity, host_verified=True, reconciled=True)
+            self.record("failed", identity=identity, host_verified=True, reconciled=True,
+                        signup_completed_at=stamp())
+            _settle_build_claim(self, self.base)
         self.cleanup()
 
     def execute(self, action, stop_after_step=None, no_stop_after_step=False, continue_signup=None):
@@ -427,8 +431,16 @@ def _preflight(items, host, docker, workers, base):
     jobs = [job for _, job, _ in items]
     _capacity(docker, min(workers, len(jobs)))
     sf = Salesforce(host)
-    hubs = {name: sf.preflight(name) for name in dict.fromkeys(j["dev_hub"] for j in jobs)}
-    pending = pending_hubs(base, hubs, locked_unused={directory for directory, _, _ in items},
+    claims = snapshot_claims(base, locked_unused={directory for directory, _, _ in items})
+    hub_ids, by_id = {}, {}
+    for name in dict.fromkeys(job["dev_hub"] for job in jobs):
+        observed = sf.preflight(name)
+        hub_ids[name] = observed["hub_id"]
+        by_id[observed["hub_id"]] = observed
+    # Aliases for one Hub all use its latest whole limits response, including
+    # the server Date that anchors the propagation grace.
+    hubs = {name: by_id[hub_id] for name, hub_id in hub_ids.items()}
+    pending = pending_hubs(base, hubs, claims=claims,
                            aliases={job["sf_alias"].casefold() for job in jobs})
     requested = Counter(hubs[j["dev_hub"]]["hub_id"] for j in jobs)
     for job in jobs:
@@ -436,13 +448,9 @@ def _preflight(items, host, docker, workers, base):
         key = info["hub_id"]
         if min(info["active"], info["daily"]) < requested[key] + pending[key]:
             raise HubCapacityError.for_batch(job, info, requested[key], pending[key])
-    ahead = Counter(pending)
     for _, job, state in items:
         sf.ensure_free(job["sf_alias"])
-        hub_id = hubs[job["dev_hub"]]["hub_id"]
-        state["reserved_before"] = ahead[hub_id]
-        ahead[hub_id] += 1
-    return hubs
+    return {name: {key: info[key] for key in ("hub_id", "active", "daily")} for name, info in hubs.items()}
 
 
 def _load_job(path, lease, *, base, action, context, verification, continue_signup,
@@ -562,10 +570,39 @@ def _admit(items, *, host, docker, workers, base, action, image, verification, a
         with ExitStack() as rollback:
             for directory, job, state in items:
                 info = hubs[job["dev_hub"]]
-                state.update(image_id=image_id, hub_id=info["hub_id"], capacity_at_admission=info)
+                state.update(image_id=image_id, hub_id=info["hub_id"])
                 reserve(base, directory, job, state)
                 rollback.callback(release, base, job, state)
             rollback.pop_all()
+
+
+def _settle_build_claim(build, base):
+    """Anchor or settle signup propagation without changing a build result."""
+    try:
+        with registry_lock(base, blocking=False):
+            unused = ({build.directory} if not (build.state.get("dispatched")
+                                               or build.state.get("signup_started_at")) else set())
+            claims = snapshot_claims(base, locked_unused=unused)
+            # Keep shutdown local. A confirmed claim can be reconciled by the
+            # next admission or doctor without extending detach with CLI reads.
+            if build.stop.is_set():
+                return
+            if (build.state.get("host_verified") is not True or not any(
+                    claim["directory"] == str(build.directory) for _, claim, _ in claims)):
+                return
+            info = Salesforce(build.host).preflight(build.job["dev_hub"])
+            if info["hub_id"] != build.state["hub_id"]:
+                raise ValueError("Dev Hub identity changed")
+            pending_hubs(base, {build.job["dev_hub"]: info}, claims=claims)
+    except BlockingIOError:
+        return  # Admission or another reconciler will handle this claim.
+    except Exception:
+        # A failed read or write keeps the signup reservation. It must not
+        # replace a build outcome or free quota merely because cleanup ran.
+        try:
+            build.emit("Warning: signup quota reconciliation incomplete; reservation retained.")
+        except Exception:
+            pass
 
 
 def _run_pool(builds, locks, stop, *, base, workers, action, stop_after_step, no_stop_after_step,
@@ -594,11 +631,7 @@ def _run_pool(builds, locks, stop, *, base, workers, action, stop_after_step, no
                     paused.set()
                 return result
             finally:
-                state = build.state
-                if (state.get("host_verified") or state.get("no_creation")
-                        or not (state.get("dispatched") or state.get("signup_started_at"))):
-                    with registry_lock(base):
-                        release(base, build.job, state)
+                _settle_build_claim(build, base)
 
     with ThreadPoolExecutor(max_workers=workers) as pool:
         futures = [pool.submit(dispatch, build) for build in builds]

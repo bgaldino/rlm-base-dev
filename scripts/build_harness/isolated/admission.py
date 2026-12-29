@@ -6,19 +6,25 @@ import fcntl
 import json
 from collections import Counter
 from contextlib import contextmanager
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from .fsutil import atomic_write_json
 
+# Limits can lag by five minutes; one second covers HTTP Date precision.
+# https://developer.salesforce.com/docs/platform/api-rest/guide/resources-limits.html
+_LIMITS_PROPAGATION_GRACE = timedelta(minutes=5, seconds=1)
+
 
 @contextmanager
-def registry_lock(base: Path):
+def registry_lock(base: Path, *, blocking=True):
     """Serialize admission and CLI registry writes, never a whole build."""
     path = base / "coordinator.lock"
     if path.is_symlink():
         raise ValueError("Cannot lock a symlink")
     with path.open("a") as handle:
-        fcntl.flock(handle, fcntl.LOCK_EX)
+        flags = fcntl.LOCK_EX | (0 if blocking else fcntl.LOCK_NB)
+        fcntl.flock(handle, flags)
         yield
 
 
@@ -62,30 +68,32 @@ def release(base, job, state):
         path.unlink()
 
 
-def pending_hubs(base, hubs, *, locked_unused=(), aliases=()):
-    """Count requests that are still in flight, including detached workers.
-
-    Release a completed signup after the Hub counters have moved. If a monitor
-    is detached before confirming creation, retain the claim until recovery.
-    """
-    totals = Counter()
-    limits = {info["hub_id"]: info for info in hubs.values()}
+def snapshot_claims(base, *, locked_unused=()):
+    """Freeze confirmation evidence before querying limits, under registry_lock."""
+    claims = []
     for path in _pending(base).glob("*.json"):
         if path.is_symlink():
             raise ValueError("Unsafe signup reservation")
         claim = json.loads(path.read_text())
+        if (not isinstance(claim, dict) or any(
+                not isinstance(claim.get(key), str) or not claim[key]
+                for key in ("directory", "owner", "hub_id"))):
+            raise ValueError("Invalid signup reservation")
         directory = Path(claim["directory"])
         if directory.name != path.stem or directory.resolve() != directory:
             raise ValueError("Invalid signup reservation")
         live = directory / "live.json"
+        if live.is_symlink():
+            raise ValueError("Unsafe signup lifecycle")
         state = json.loads(live.read_text()) if live.is_file() else {}
+        if not isinstance(state, dict):
+            raise ValueError("Invalid signup lifecycle")
         if state and state.get("owner") != claim["owner"]:
             raise ValueError("Signup reservation owner changed")
-        # A verified host alias can precede propagation of the Hub counters.
-        done = state.get("no_creation") or state.get("disposed_at")
-        if not live.exists() and directory in locked_unused:
-            # The caller already owns this unused job's exclusive lock. A
-            # previous process died after reserving it but before dispatch.
+        done = state.get("no_creation") is True
+        if directory in locked_unused and not (state.get("dispatched") or state.get("signup_started_at")):
+            # The caller owns this unused job's exclusive lock. This includes
+            # a checkout failure before the signup request was sent.
             done = True
         elif not state.get("dispatched") and not state.get("signup_started_at"):
             # A coordinator that died before launch no longer holds this job.
@@ -103,19 +111,49 @@ def pending_hubs(base, hubs, *, locked_unused=(), aliases=()):
                         pass
                     else:
                         done = True
-        elif state.get("signup_completed_at") and claim["hub_id"] in limits:
-            previous = state["capacity_at_admission"]
-            current = limits[claim["hub_id"]]
-            # One observed decrement must not release multiple concurrent
-            # signups admitted against the same limits snapshot.
-            ahead = state.get("reserved_before", 0)
-            if all(current[key] < previous[key] - ahead for key in ("active", "daily")):
-                done = True
         if done:
             path.unlink()
         else:
-            alias = claim.get("host_alias") or state.get("host_alias")
-            if alias and alias.casefold() in aliases:
-                raise ValueError("Scratch alias reserved by another signup. Recover the original job first.")
-            totals[claim["hub_id"]] += 1
+            claims.append((path, claim, state))
+    return claims
+
+
+def _server_time(value):
+    try:
+        parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except (AttributeError, TypeError, ValueError) as exc:
+        raise ValueError("Invalid quota server timestamp or deadline") from exc
+    if parsed.tzinfo is None:
+        raise ValueError("Quota server timestamps and deadlines must be timezone-aware")
+    return parsed.astimezone(timezone.utc)
+
+
+def pending_hubs(base, hubs, *, claims=None, locked_unused=(), aliases=()):
+    """Hold confirmed signups through the documented five-minute limits lag.
+
+    The first server observation after confirmation starts a durable grace
+    period. Its extra second covers HTTP Date's one-second precision. Later
+    observations can release it regardless of quota replenishment or deletion.
+    Unconfirmed requests never age automatically.
+    """
+    if claims is None:
+        claims = snapshot_claims(base, locked_unused=locked_unused)
+    totals = Counter()
+    limits = {info["hub_id"]: info for info in hubs.values()}
+    for path, claim, state in claims:
+        if state.get("host_verified") is True and claim["hub_id"] in limits:
+            observed = _server_time(limits[claim["hub_id"]]["observed_at"])
+            if "limits_safe_after" not in claim:
+                deadline = (observed + _LIMITS_PROPAGATION_GRACE).isoformat()
+                atomic_write_json(path, dict(claim, limits_safe_after=deadline))
+                claim["limits_safe_after"] = deadline
+            if observed >= _server_time(claim["limits_safe_after"]):
+                path.unlink()
+                continue
+        alias = claim.get("host_alias") or state.get("host_alias")
+        if alias is not None and not isinstance(alias, str):
+            raise ValueError("Invalid reserved scratch alias")
+        if alias and alias.casefold() in aliases:
+            raise ValueError("Scratch alias reserved by another signup. Recover the original job first.")
+        totals[claim["hub_id"]] += 1
     return totals

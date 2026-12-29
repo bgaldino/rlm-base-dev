@@ -29,6 +29,19 @@ Part of the `build-harness` skill ([`SKILL.md`](../SKILL.md)). Read this before 
   samples. See the [live commands](../../../docs/guides/isolated-docker-builds.md)
   and `tests/build_harness/isolated/test_live*.py` and `test_telemetry.py`.
 
+`isolated/admission.py` snapshots claims before reading limits. After confirmed
+signup, the first Hub response anchors `limits_safe_after` once in the claim:
+server time plus 301 seconds. A later response supplies both the counters and
+the time used to retire it. This covers the documented limits propagation
+bound without inferring consumption from counter changes. Unknown requests
+keep their reservation. Confirmation and finalization refresh claims without
+waiting; a failed refresh preserves the build outcome and claim. A stopped
+coordinator starts no optional refresh. `doctor` refreshes existing reservations
+under the same local lock, allowing short completed jobs to be pruned later.
+The [quota guidance](../../../docs/guides/isolated-docker-builds.md#hub-capacity-and-command-results)
+explains the operator path. `test_admission.py` covers durable deadlines, server
+time boundaries, confirmation races, setup refresh and stopped coordinators.
+
 - `isolated/verification.py` validates named lists in `config/verification-profiles.yml`
   and required boolean inputs. Use `verification-profiles --format json` for discovery.
   Register probes in `core_checks.py` or `portal_checks.py`. YAML selects IDs only.
