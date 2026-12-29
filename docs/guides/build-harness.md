@@ -61,10 +61,9 @@ sub-flows/tasks) uses the scenario's effective flags at execution time. Before c
 resuming an org, the harness (and the TUI) makes two checks in the workspace and stops with
 target `project_root_flags` if either fails:
 
-- The workspace's `.git` must be a directory. It is the checkout's `.git` entry, so it is a
-  file (and the check fails) when the build started from a git worktree. CumulusCI then
-  takes the enclosing checkout as its project root, with that checkout's `tasks/` and
-  robot results, even when the flag values happen to match.
+- The scenario workspace must have a Git directory. For a linked worktree,
+  the harness creates private Git metadata for CCI instead of forwarding the
+  worktree's `.git` pointer. This keeps project discovery inside the scenario.
 - `cci project info` must print the scenario's boolean flags exactly. This catches a
   project root that resolves to another checkout with different flag defaults.
 
@@ -115,7 +114,11 @@ files under `unpackaged/pre/2_settings/`, site XML patches, `unpackaged/post_ux/
 
 ## Before the first build
 
-- **Start from the root of a regular `git clone`**, not a git worktree or a zip download.
+- **Start from the root of a Git clone or linked worktree** containing this harness.
+  Run `resume` from the same checkout. Use the local runner for one build at a
+  time. Its project files and host CLI state can be shared. For concurrent jobs,
+  use [isolated builds](isolated-docker-builds.md) and choose a source per job.
+  A zip download has no Git metadata.
 - **Use a Python that has PyYAML.** `harness.py` stops with `No module named 'yaml'` without it. The
   `.venv` from [local installation, Step 6](local-installation.md#step-6--create-and-activate-a-virtual-environment-venv)
   has it: write `.venv/bin/python` where the commands say `python`. That changes only the Python that

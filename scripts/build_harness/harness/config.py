@@ -6,6 +6,7 @@ import json
 import os
 import re
 import shutil
+import subprocess
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Dict, List, Optional
@@ -320,6 +321,43 @@ def snapshot_scratch_definition(
     return definition
 
 
+def _materialize_worktree_git(root: Path, destination: Path) -> None:
+    """Give CCI a directory at .git without pointing HEAD at the main checkout.
+
+    Git reads shared metadata via commondir. CCI also opens config and refs
+    directly, so expose those paths as in a regular checkout. Keep the index
+    private: git status in the generated workspace may refresh it.
+    """
+    try:
+        top, admin, shared = subprocess.check_output(
+            ["git", "rev-parse", "--show-toplevel", "--git-dir", "--git-common-dir"],
+            cwd=root, text=True, stderr=subprocess.DEVNULL, timeout=10,
+        ).splitlines()
+        # Both paths can be relative to cwd. Resolving them here also works
+        # on Git versions that predate rev-parse --path-format=absolute.
+        git_dir, common = (root / admin).resolve(), (root / shared).resolve()
+        # Check the backlink too: a stale or copied .git file may still point
+        # to a different, live worktree. Leave .git absent on any failure so
+        # verify_project_flags blocks the build before contacting an org.
+        backlink = (git_dir / "gitdir").read_text(encoding="utf-8").rstrip("\n")
+        if (
+            not Path(top).samefile(root)
+            or git_dir.samefile(common)
+            or (git_dir / backlink).resolve() != (root / ".git").resolve()
+        ):
+            return
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return
+    destination.mkdir()
+    (destination / "commondir").write_text(f"{common}\n", encoding="utf-8")
+    shutil.copyfile(git_dir / "HEAD", destination / "HEAD")
+    if (git_dir / "index").is_file():
+        shutil.copyfile(git_dir / "index", destination / "index")
+    for name in ("config", "refs", "packed-refs"):
+        if (common / name).exists():
+            (destination / name).symlink_to(common / name, target_is_directory=name == "refs")
+
+
 def prepare_scenario_project_root(
     root: Path,
     scenario_dir: Path,
@@ -330,7 +368,8 @@ def prepare_scenario_project_root(
 ) -> Path:
     """Materialize a per-scenario cci_project workspace.
 
-    Every entry in ``root`` is symlinked into the workspace except for
+    A linked worktree gets a workspace-local ``.git`` directory. Other
+    entries in ``root`` are symlinked into the workspace except for
     ``cumulusci.yml`` (which gets rewritten with this scenario's overrides),
     ``scripts/`` (which is *copied* — see comment below) and ``robot/``
     (copied without its results folder, which is pointed at a per-run
@@ -363,6 +402,10 @@ def prepare_scenario_project_root(
         if item.name in {"cumulusci.yml", ".harness", SNAPSHOT_DEFINITION_FILENAME}:
             continue
         destination = project_root / item.name
+        if item.name == ".git" and item.is_file():
+            if not item.is_symlink():
+                _materialize_worktree_git(root, destination)
+            continue
         if item.name == "scripts" and item.is_dir():
             # scripts/ is a full copy (not a symlink) for path isolation, so a
             # resumed run picks up any script changes made since the prior run.

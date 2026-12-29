@@ -42,7 +42,7 @@ Do **not** use this skill when:
 
 **Every full org build goes through the harness, never a bare `cci flow run prepare_rlm_org`:** only the harness records where a build is and can resume it. Check an org's state with `sf org display`, never `cci org info`, which creates a scratch org for a config that has none.
 
-1. Use stable harness commands from repo root: `python scripts/build_harness/harness.py run|resume|report|profiles`. Run builds from the main checkout or a regular `git clone`, never a git worktree (see **Where to run a build**).
+1. Use stable harness commands from repo root: `python scripts/build_harness/harness.py run|resume|report|profiles`. Run local builds from a regular clone or a registered linked Git worktree (see **Where to run a build**).
 2. Prefer scenario-based runs from `scripts/build_harness/scenarios.json`.
 3. For resume, keep scenario id and flags consistent with checkpoint.
 4. Add `--format json` to `run`, `resume` or `report` when another agent or script needs structured output.
@@ -59,7 +59,7 @@ Do **not** use this skill when:
 - **DO NOT** bypass the TUI/CLI materialized `cci_project` path when validating runtime flag overrides.
 - **DO NOT** edit generated per-scenario `.harness/**/cci_project/cumulusci.yml` as source of truth; edit repo-root `cumulusci.yml` or scenario config instead.
 - **DO NOT** set `options`, `ignore_failure` or `ui_options` on a step of `prepare_rlm_org` or `prepare_snapshot_org`: the harness and the TUI refuse it. Set them inside a wrapper flow, and `ignore_failure` only on its task steps: CumulusCI ignores it on a flow step.
-- **DO NOT** start a harness or TUI build from a git worktree. CCI resolves past it to the enclosing checkout, or finds no project at all (see **Where to run a build**).
+- **DO NOT** run CCI directly from a linked worktree or redirect the harness with `CUMULUSCI_REPO_ROOT`. CCI can load the enclosing checkout or miss the project entirely (see **Where to run a build**).
 - **DO NOT** stop a run with `kill -9`; the running step then goes on alone, and goes on writing to the org (see **Stopping a run**).
 
 ---
@@ -79,9 +79,9 @@ Profiles (`in_matrix: false`), built only when named: `ent-no-brand`, `ent-basel
 
 ### Where to run a build
 
-Start harness and TUI builds from the main checkout or from a regular `git clone`, never from a git
-worktree: CumulusCI resolves past it to the enclosing checkout and builds that code, or finds no project.
-`cci project info` looks normal there, so check that `test -d .git` succeeds in the folder you start from.
+Start local harness and TUI builds from the root of a regular clone or a registered linked Git worktree.
+Both runners prepare a per-run CCI project using that checkout's files. Keep the worktree in place
+through resume and configure its own ignored `.env.local` if needed. Use a regular clone for direct CCI commands.
 
 The harness checks this and the scenario's flags before it creates or resumes an org. **When a build
 stops with target `project_root_flags` or `flag_rules`, read
@@ -207,7 +207,7 @@ An SFDMU load (`tasks/rlm_sfdmu.py`) runs in a temp copy of its plan, because SF
 ## Sub-files
 
 - [`build-location-and-preflight.md`](references/build-location-and-preflight.md): read when a run stops with target
-  `project_root_flags` or `flag_rules`, or to see why a worktree build uses the wrong checkout.
+  `project_root_flags` or `flag_rules`, or to troubleshoot project discovery in a linked worktree.
 - [`org-lifetime-and-parallel-runs.md`](references/org-lifetime-and-parallel-runs.md): read before running builds at the
   same time, when an org must outlive a day, or when `resume` says the org is missing or could not be probed.
 - [`run-artifacts-and-flakes.md`](references/run-artifacts-and-flakes.md): read when looking for a run's files, reading or pruning

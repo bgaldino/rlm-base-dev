@@ -102,7 +102,7 @@ A skills-only install holds the skill folders alone; read the other files at
 10. **DO NOT** run a full org build (`prepare_rlm_org`, or any flow that builds
    an org from scratch) with a bare `cci flow run`, verification builds
    included. Run it through the build harness
-   (`python scripts/build_harness/harness.py run`, from the main checkout), which
+   (`python scripts/build_harness/harness.py run`, from a clone or registered linked worktree), which
    records each step under `.harness/runs/<run_id>/` and can `resume` a failed
    or interrupted build. Ask before it creates a scratch org. Check an org's
    state with `sf org display`, never `cci org info`: for a config with no live

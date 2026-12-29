@@ -18,7 +18,10 @@ scenario runner, and the TUI:
 
 from __future__ import annotations
 
+import os
 import shutil
+import subprocess
+from pathlib import Path
 
 import pytest
 
@@ -491,6 +494,66 @@ class TestPrepareScenarioProjectRoot:
         assert text.startswith("# AUTO-GENERATED")
         assert "scripts/build_harness" in text
         assert "do not edit by hand" in text
+
+    @pytest.mark.parametrize("nested,relative", [(False, False), (True, False), (True, True)])
+    def test_linked_worktree_workspace(self, tmp_path, fake_repo, nested, relative) -> None:
+        """Use real Git, with and without an enclosing project CCI could select."""
+
+        def git(cwd, *args):
+            return subprocess.check_output(["git", *args], cwd=cwd, text=True).strip()
+
+        def commit(cwd):
+            git(cwd, "-c", "user.name=Test", "-c", "user.email=test@example.invalid",
+                "-c", "commit.gpgsign=false", "commit", "-qm", "fixture", "--allow-empty")
+
+        git(fake_repo, "init", "-q")
+        git(fake_repo, "add", "cumulusci.yml", "scripts", "force-app", "robot")
+        commit(fake_repo)
+        linked = (fake_repo if nested else tmp_path) / "linked checkout 工作"
+        mode = ["--detach"] if relative else ["-b", "feature/build"]
+        git(fake_repo, "worktree", "add", "-q", *mode, str(linked))
+        commit(linked)
+        admin = (linked / git(linked, "rev-parse", "--git-dir")).resolve()
+        if relative:
+            # Exercise both relative paths even on older Git versions without
+            # the worktree add --relative-paths switch. Only edit the fixture.
+            (linked / ".git").write_text(f"gitdir: {os.path.relpath(admin, linked)}\n", encoding="utf-8")
+            (admin / "gitdir").write_text(os.path.relpath(linked / ".git", admin) + "\n", encoding="utf-8")
+        marker = linked / "force-app" / "marker.txt"
+        marker.write_text("worktree edit", encoding="utf-8")
+        flags = {"flag_a": True}
+        base = {"project": {"name": "worktree-test", "custom": {"flag_a": False}}}
+        scenario = linked / ".harness" / "run"
+        project = prepare_scenario_project_root(linked, scenario, base, flags)
+
+        assert (project / ".git").is_dir()
+        assert Path(git(project, "rev-parse", "--show-toplevel")) == project.resolve()
+        assert git(project, "rev-parse", "HEAD") == git(linked, "rev-parse", "HEAD")
+        assert git(project, "rev-parse", "--abbrev-ref", "HEAD") == ("HEAD" if relative else "feature/build")
+        assert (project / ".git" / "config").samefile(fake_repo / ".git" / "config")
+        assert (project / "force-app" / "marker.txt").samefile(marker)
+        assert (project / "robot" / "rlm-base" / "results").samefile(scenario / "robot_results")
+        assert yaml.safe_load((project / "cumulusci.yml").read_text())["project"]["custom"] == flags
+        assert not (project / ".git" / "index").samefile(admin / "index")
+        assert not (project / ".git" / "HEAD").samefile(admin / "HEAD")
+        common = project / git(project, "rev-parse", "--git-common-dir")
+        assert common.samefile(fake_repo / ".git")
+        assert cleanup_scenario_project_root(project) is None
+        assert git(linked, "status", "--porcelain", "--untracked-files=no") == "M force-app/marker.txt"
+        assert (fake_repo / "force-app" / "marker.txt").read_text(encoding="utf-8") == "hi\n"
+
+        # Even a .git file pointing to a live worktree must fail if the
+        # registration points back to a different checkout.
+        stale = tmp_path / "moved"
+        stale.mkdir()
+        shutil.copyfile(linked / ".git", stale / ".git")
+        project = prepare_scenario_project_root(stale, scenario, base, flags)
+        assert not (project / ".git").is_dir()
+
+    def test_unregistered_git_file_does_not_create_workspace_git_dir(self, tmp_path, fake_repo) -> None:
+        (fake_repo / ".git").write_text("gitdir: /missing/worktrees/bad\n", encoding="utf-8")
+        project = prepare_scenario_project_root(fake_repo, tmp_path / "scenario", {}, {})
+        assert not (project / ".git").is_dir()
 
     def test_yaml_still_parses_to_expected_data(self, tmp_path, fake_repo) -> None:
         scenario_dir = tmp_path / "scenarios" / "minimal"

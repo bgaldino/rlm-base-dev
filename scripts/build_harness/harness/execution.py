@@ -703,9 +703,8 @@ def _parse_project_info_custom(output: str) -> Tuple[Dict[str, str], Set[str]]:
 
 
 _WORKTREE_HINT = (
-    "CumulusCI's project root is the first folder upward from the working directory whose "
-    ".git is a directory; start the build from the main checkout or a regular git clone, "
-    "not a git worktree."
+    "Start the harness from a regular clone or a registered git worktree. "
+    "Check the worktree registration with `git worktree list` and unset any CUMULUSCI_REPO_ROOT override."
 )
 
 
@@ -721,17 +720,15 @@ def verify_project_flags(
     evaluated against the ``project.custom`` that CumulusCI itself loaded. The
     harness writes the scenario's flags into the workspace's generated
     ``cumulusci.yml``, but CumulusCI takes as its project root the first folder
-    upward from the working directory whose ``.git`` is a directory. When that is
-    not the workspace (the build started from a git worktree, where ``.git`` is a
-    file), CumulusCI loads another checkout's defaults and silently skips every
+    upward from the working directory whose ``.git`` is a directory. If it skips
+    the workspace, CumulusCI can load another checkout's defaults and silently skip every
     task whose flag the scenario turned on. `cci project info` prints the
     ``project.custom`` CumulusCI loaded, read-only and without an org.
 
     Two checks, because each catches a different case:
 
-    1. ``project_root/.git`` must be a directory. The workspace symlinks the checkout's
-       ``.git`` entry, so this is false exactly when the build started from a git
-       worktree. That case is not caught by the flag comparison when the scenario's
+    1. ``project_root/.git`` must be a directory and no environment override
+       may redirect CCI. A wrong root can pass the flag comparison when the scenario's
        overrides happen to equal the enclosing checkout's defaults, yet CumulusCI would
        still take that checkout's ``tasks/`` and ``robot/`` results.
     2. ``cci project info`` must print the scenario's boolean flags. This catches a
@@ -748,6 +745,14 @@ def verify_project_flags(
         return PreflightFailure(
             f"{project_root} has no `.git` directory, so CumulusCI would not take it as the project root "
             "and would build with another checkout's tasks and flag defaults. " + _WORKTREE_HINT,
+            "deterministic",
+        )
+    if os.environ.get("CUMULUSCI_AUTO_DETECT") and (
+        os.environ.get("CUMULUSCI_REPO_ROOT") or os.environ.get("HEROKU_TEST_RUN_ID")
+    ):
+        return PreflightFailure(
+            "CUMULUSCI_AUTO_DETECT would override the generated project root. "
+            "Unset it before starting the harness.",
             "deterministic",
         )
     try:

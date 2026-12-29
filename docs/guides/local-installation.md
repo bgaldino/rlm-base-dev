@@ -221,9 +221,9 @@ pyenv exec python --version
 ### Step 5 — Clone the repository
 
 Builds and the pre-merge gate need a git checkout, not a zip download or a plugin
-install. Builds also need a regular clone rather than a git worktree (the
-[`build-harness`](../../skills/build-harness/SKILL.md) skill explains why under
-"Where to run a build"); the gate runs from a worktree too.
+install. The [build harness](build-harness.md) and the gate also support registered
+linked worktrees. Use a regular clone for direct CCI commands so CCI can
+find the correct project root.
 
 ```bash
 git clone <repository-url>

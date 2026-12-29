@@ -56,13 +56,11 @@ for that spike, or builds every route.
 1. **One org per session,** built through the build harness and kept, with a lifetime
    that covers the session (`build-harness` → Keep an org for a multi-day build).
    Each session reports its org alias. No one deletes an org without the user's yes.
-2. **No worktrees for CCI or harness work.** CCI finds the project root by a `.git`
-   directory; in a git worktree `.git` is a file, so a run there uses another
-   checkout's files (or none). Run from the main checkout or a regular clone. Sessions
-   that run harness builds or CCI loads and deploys at the same time each work in their
-   own regular clone and load from their own copy of the pack: a run id isolates only
-   Robot output, and other build steps still write into the checkout (`build-harness` →
-   Run several builds at once). Otherwise run those steps one at a time. Each session writes only the
+2. **Use isolated builds for concurrency.** The harness can launch from a
+   registered linked worktree. Local builds still write to the checkout.
+   Run direct CCI loads and deploys from a regular clone so CCI finds its
+   project root. Use separate clones and pack copies for concurrent direct
+   CCI commands. Each session writes only the
    folders it owns; at its gate the main session copies them into its own checkout of
    the repo that owns them (the pack's repo for a private pack) to review and commit
    (rule 3).

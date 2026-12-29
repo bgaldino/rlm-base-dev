@@ -1293,7 +1293,17 @@ def test_verify_project_flags_accepts_real_cci_output_fixture(workspace, monkeyp
     assert message is not None and "mcp: scenario True, CumulusCI loaded 'False'" in message.message
 
 
-def test_verify_project_flags_fails_in_a_worktree_even_when_flags_match(tmp_path, monkeypatch) -> None:
+def test_verify_project_flags_rejects_root_override_even_when_flags_match(workspace, monkeypatch) -> None:
+    monkeypatch.setenv("CUMULUSCI_AUTO_DETECT", "1")
+    monkeypatch.setenv("CUMULUSCI_REPO_ROOT", str(workspace.parent))
+    calls = _fake_cci_project_info(monkeypatch, output=_project_info({"large_stx": True}))
+    message = verify_project_flags(workspace, {"large_stx": True})
+    assert message is not None and "CUMULUSCI_AUTO_DETECT" in message.message
+    assert message.failure_class == "deterministic"
+    assert calls == []
+
+
+def test_verify_project_flags_rejects_raw_worktree_file_even_when_flags_match(tmp_path, monkeypatch) -> None:
     # A worktree's `.git` is a file; flags equal to the enclosing checkout's defaults
     # would pass the comparison, but CumulusCI still takes that checkout's tasks/.
     (tmp_path / ".git").write_text("gitdir: /elsewhere/.git/worktrees/w\n", encoding="utf-8")
