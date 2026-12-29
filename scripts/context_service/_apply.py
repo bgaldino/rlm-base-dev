@@ -1464,8 +1464,8 @@ def _fields_the_org_lacks(rules: List[Dict[str, Any]], soql) -> List[List[str]]:
     """For each rule, the fields it names that do not exist in the org.
 
     Asks the Tooling API for ``EntityParticle``, which also lists the fields that the running user has no access
-    to and the parts of an address, unlike ``FieldDefinition``. The first hop of a traversal can be a relationship
-    name; a simple rule and the last hop need a field.
+    to and the parts of an address, unlike ``FieldDefinition``. The caller passes only rules whose binding the
+    definition read hides. For those, a relationship name will do as the first hop of a traversal, and nowhere else.
     """
     # (object, field, whether a relationship name will do)
     named = [[(str(r.get("sObject")), str(r.get("sObjectField")), bool(r.get("childSObjectField")))]

@@ -507,8 +507,9 @@ binding using exactly this table — `->` hydrate, `<-` persist, `<->` both.
 - **Source needs API 68.0** for a `ContextDefinition` that sets `localizationDisabled`.
 - **PICKLIST attributes are insert-only**, and a many-to-one mapping (several attributes bound to
   one field) is refused.
-- **Extended attributes carry the `__c` suffix.** In traversal hydration the parent
-  `QueryAttribute` is the relationship name (`Account`, not `AccountId`).
+- **Extended attributes carry the `__c` suffix.** The recorded form of the parent
+  `QueryAttribute` in traversal hydration is the relationship name (`Account`). 264 stored the ID field (`AccountId`)
+  there too; run-time hydration through it was not measured.
 - **A procedure that writes a context attribute with no field binding on the mapping in use fails
   the whole pricing call** with the generic "couldn't fetch the data for <context> context
   definition" `UNKNOWN_EXCEPTION`. Bind the attribute on every mapping the procedure runs on.

@@ -237,8 +237,7 @@ All other entry keys (`baseReference`, `contextAttrHydrationDetailId`,
 
 **Relationship traversal (two hops).** This endpoint accepts both hops of an
 existing two-hop attribute mapping, when `childDetails` wraps its list the way
-`hydrationDetails` does. This is the body as measured; see the note on the parent
-`queryAttribute` below it:
+`hydrationDetails` does. This is the body as measured:
 
 ```json
 "hydrationDetails": {
@@ -263,9 +262,7 @@ already had both hops. Not tried in the wrapped form: adding a second hop to a r
 that has one, more than two hops, or a new attribute mapping. The
 `context-definitions/{id}/context-mappings` PATCH was not tried with a traversal
 [Measured: 2026-12-24, 264, scratch]. The binding was stored and read back; a runtime
-hydration through it was not tested. For the parent `queryAttribute`,
-`skills/context-service/references/authoring-and-lifecycle.md` records the relationship
-name (`Account`, not `AccountId`).
+hydration through it was not tested.
 
 **One kind of hydration per context mapping.** A context mapping cannot hold both
 SObject and `CONTEXT` hydration. Adding an SObject-hydrated row to a mapping that has

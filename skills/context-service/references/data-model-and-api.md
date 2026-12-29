@@ -372,8 +372,8 @@ base** or **create-new** (`"create": true`). Recognized keys:
 | `activate` | Activate the version after applying |
 
 After the writes the apply reads the definition again and **fails when something the plan names is not there**: an
-unresolved name, a rule on a field that does not exist, or a rule whose attribute is bound to nothing. What it does not
-cover: `docs/references/context-service-utility.md` → *The Check After the Writes*.
+unresolved name, a rule whose attribute is bound to nothing, or, when the GET hides a rule's binding, a field that does
+not exist. What it does not cover: `docs/references/context-service-utility.md` → *The Check After the Writes*.
 
 **`__c`-suffix rule (scoped).** The `__c` convention distinguishes custom
 artifacts *added to a standard/extended base* from inherited standard names, so

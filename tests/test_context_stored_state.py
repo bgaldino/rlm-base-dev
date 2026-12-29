@@ -830,12 +830,23 @@ class VerifyTest:
                 self.apply(FakePlatform(hidden={"Family"}), plan(
                     {**field_rule("Status", first), "childSObject": "Product2", "childSObjectField": "Family"}))
 
-    def test_a_relationship_name_as_the_field_to_bind_is_reported_as_missing(self):
+    def test_a_hidden_relationship_name_as_the_field_to_bind_is_reported_as_missing(self):
+        # The fixture hides the binding, so the catalog is asked. On 264 the two names tried were shown: see the next test.
         hop = {**field_rule("Status", "Product2Id"), "childSObject": "Product2", "childSObjectField": "Product2"}
         for rule, named in ((field_rule("Status", "Product2"), r"QuoteLineItem\.Product2"), (hop, r"Product2\.Product2")):
             with self.subTest(named=named):
                 with self.assertRaisesRegex(FAILURES, rf"the field {named}, which Item\.Status in QuoteMap"):
                     self.apply(FakePlatform(hidden={"Product2"}), plan(rule))
+
+    def test_a_relationship_name_in_a_binding_that_the_read_shows_is_not_looked_up(self):
+        hop = {**field_rule("Status", "Product2Id"), "childSObject": "Product2", "childSObjectField": "Product2"}
+        for rule in (field_rule("Status", "Product2"), hop):
+            with self.subTest(rule=rule):
+                platform = FakePlatform()
+                soql, asked = platform.soql, []
+                platform.soql = lambda query: asked.append(query) or soql(query)
+                self.apply(platform, plan(rule))
+                self.assertEqual([q for q in asked if "EntityParticle" in q], [])
 
     def test_a_field_without_a_relationship_name_does_not_make_one_named_none(self):
         # Every org has fields whose RelationshipName is null, such as Name.
