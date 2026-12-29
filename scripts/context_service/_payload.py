@@ -928,9 +928,8 @@ def plan_verification(detail: Dict[str, Any], plan: Dict[str, Any]) -> Dict[str,
     ``missing_tags`` (declared-but-absent, sorted; a node's own tag is ``node:tag``),
     ``hydration_gaps`` (matched
     rules with no hydration detail, input-only ones aside), ``unbound`` (the
-    rules whose attribute is bound to nothing at all, neither a
-    field nor another context), ``half_bound`` (those of traversal rules that hold only the first
-    hop), ``hidden`` (those whose binding the definition read does not show), ``hidden_bindings`` (matched rules whose
+    rules with a row that is bound to nothing, neither a field nor another context, and none with the binding
+    asked for), ``half_bound`` (the traversal rules with a row that holds only the first hop, and none with both), ``hidden`` (those whose binding the definition read does not show), ``hidden_bindings`` (matched rules whose
     stored binding the definition read does not show; not a gap), ``binding_mismatches`` (matched
     rules whose org ``sObjectName`` / hydration ``queryAttribute`` chain differs
     from the plan's requested ``sObject`` / ``sObjectField`` / traversal),
@@ -986,7 +985,7 @@ def plan_verification(detail: Dict[str, Any], plan: Dict[str, Any]) -> Dict[str,
 
     matched_rules = []
     context_gaps = []
-    unbound, half_bound, bound, whole = [], [], set(), set()
+    unbound, half_bound, verified = [], [], set()
     hidden_bindings = []
     binding_mismatches = []
     for mapping in version0.get("contextMappings", []):
@@ -1035,7 +1034,8 @@ def plan_verification(detail: Dict[str, Any], plan: Dict[str, Any]) -> Dict[str,
                         "wantsField": wants_field,
                     })
                     if attr.get("contextAttrHydrationDetailList") or attr.get("contextAttrContextHydrationDetailList"):
-                        bound.add(key)
+                        if is_context:
+                            verified.add((key, id(rule)))
                     elif is_context or wants_field:
                         unbound.append((key, rule))
                     if is_context and not matched_rules[-1]["hasHydrationDetail"]:
@@ -1054,10 +1054,11 @@ def plan_verification(detail: Dict[str, Any], plan: Dict[str, Any]) -> Dict[str,
                             if isinstance(h, dict):
                                 actual_hops.extend(_hydration_hops(h, sobject))
                         asked_hops = [hop.casefold() for hop in _expected_hydration_hops(rule)]
-                        if len(asked_hops) == 2 and [hop.casefold() for hop in actual_hops] == asked_hops[:1]:
+                        stored_hops = [hop.casefold() for hop in actual_hops]
+                        if stored_hops and stored_hops == asked_hops:
+                            verified.add((key, id(rule)))
+                        elif len(asked_hops) == 2 and stored_hops == asked_hops[:1]:
                             half_bound.append((key, rule))
-                        elif actual_hops:
-                            whole.add((key, id(rule)))  # another rule on this row can need no second hop
                         if _binding_mismatch(rule, sobject, actual_hops):
                             binding_mismatches.append({
                                 "mapping": mapping_name,
@@ -1225,9 +1226,11 @@ def plan_verification(detail: Dict[str, Any], plan: Dict[str, Any]) -> Dict[str,
     result["missing_attrs"] = missing_attrs
     result["missing_tags"] = missing_tags
     result["hydration_gaps"] = hydration_gaps
-    # An org can hold two rows for one attribute on one node mapping; a binding on either answers the rule.
-    result["unbound"] = [rule for key, rule in unbound if key not in bound]
-    result["half_bound"] = [rule for key, rule in half_bound if (key, id(rule)) not in whole]
+    # An org can hold two rows for one attribute on one node mapping. For a field rule, only a row with the exact
+    # chain it asks for answers for the other row.
+    result["half_bound"] = [rule for key, rule in half_bound if (key, id(rule)) not in verified]
+    result["unbound"] = [rule for key, rule in unbound
+                         if (key, id(rule)) not in verified and rule not in result["half_bound"]]
     result["hidden_bindings"] = hidden_bindings
     result["binding_mismatches"] = binding_mismatches
     result["missing_nodes"] = missing_nodes

@@ -914,6 +914,45 @@ class VerifyTest:
             rows = platform.node_mappings["11bItem"]["rows"]
             platform.node_mappings["11bItem"]["rows"] = dict(reversed(list(rows.items())))
 
+    def two_rows(self, *rows):
+        """A platform whose node mapping has these rows for Status, each as its hops."""
+        platform = FakePlatform()
+        for hops in rows:
+            platform.node_mappings["11bItem"]["rows"][platform.new_id("11R")] = {
+                "attribute": "Status", "hops": [(platform.new_id("11P"), *hop) for hop in hops], "context": []}
+        return platform
+
+    def test_only_a_row_with_the_requested_chain_answers_for_another_row(self):
+        first, second, other = ("QuoteLineItem", "Product2Id"), ("Product2", "Family"), ("QuoteLineItem", "Status__c")
+        traversal = {**field_rule("Status", "Product2Id"), "childSObject": "Product2", "childSObjectField": "Family"}
+        for rule, lacking, chain, section in ((traversal, [first], [first, second], "half_bound"),
+                                              (traversal, [], [first, second], "unbound"),
+                                              (field_rule("Status", "Product2Id"), [], [first], "unbound")):
+            for answer, reported in ((chain, []), ([other], [rule]), ([first, ("Product2", "Name")], [rule])):
+                for rows in ((lacking, answer), (answer, lacking)):
+                    with self.subTest(rows=rows, rule=rule):
+                        result = _payload.plan_verification(self.two_rows(*rows).detail(), plan(rule))
+                        self.assertEqual(result[section], reported)
+
+    def test_an_unrelated_row_does_not_hide_a_second_hop_that_was_not_stored(self):
+        first, other = [("QuoteLineItem", "Product2Id")], [("QuoteLineItem", "Status__c")]
+        rule = {**field_rule("Status", "Product2Id"), "childSObject": "Product2", "childSObjectField": "Family"}
+        for rows in ((first, other), (other, first)):
+            platform = self.two_rows(*rows)
+            write = platform.write
+
+            def drop(method, path, body):
+                answer = write(method, path, body)
+                for row in platform.node_mappings["11bItem"]["rows"].values():
+                    row["hops"] = row["hops"][:1]
+                return answer
+
+            platform.write = drop
+            with self.subTest(rows=rows):
+                with self.assertRaisesRegex(FAILURES, r"second hop of Item\.Status in QuoteMap .*-> Product2\.Family"):
+                    self.apply(platform, {**plan(rule), "activate": True})
+                self.assertEqual([path for _, path, _ in platform.writes], ["sobjects/ContextAttrHydrationDetail"])
+
     def test_context_rules_of_one_node_mapping_may_name_its_object_or_not(self):
         for first, second in (({}, {"sObject": "quotelineitem"}), ({"sObject": "QuoteLineItem"}, {})):
             with self.subTest(first=first, second=second):
