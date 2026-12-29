@@ -1185,8 +1185,8 @@ def _refuse_traversals_from_another_object(detail: Dict[str, Any], rules: List[D
 def _refuse_unsafe_rows(mappings: List[Any], detail: Optional[Dict[str, Any]]) -> None:
     """Raise if a payload's row would clear a stored binding or map an attribute twice, or if that cannot be told.
 
-    ``detail`` is the definition read with its stored bindings. The node, node mapping, row and
-    attribute ids that the payload gives must be ones that the read has, in the same form:
+    ``detail`` is the definition read with its stored bindings. The node mapping, row and attribute ids that the
+    payload gives, and the ``contextNodeId`` of a new node mapping, must be ones that the read has, in the same form:
     there is no matching of other forms, because a row that is not recognised would be sent
     without a check. A row for an attribute that is mapped must give the id of its row, or the platform may
     add a second one. The row and attribute id of one row must also belong together, and the
