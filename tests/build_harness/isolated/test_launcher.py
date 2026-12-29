@@ -2,6 +2,7 @@
 import asyncio
 from contextlib import ExitStack
 import json
+import os
 import time
 
 import pytest
@@ -65,6 +66,50 @@ def test_detached_child_acknowledges_then_records_admission_failure(job):
         time.sleep(0.05)
     assert launcher.status(job)["status"] == "submission_failed"
     assert not (job / "live.json").exists()
+
+
+@pytest.mark.parametrize("action,previous", [("resume", "paused"), ("recover", "recoverable")])
+@pytest.mark.parametrize("reject", [False, True])
+def test_reconnect_supersedes_previous_terminal_status(job, monkeypatch, action, previous, reject):
+    state(job, status=previous, host_verified=True, exit_code=4, updated_at="before")
+    checkpoint = job / "work/.harness/runs" / job.name / "scenarios/ent-default/checkpoint.json"
+    checkpoint.parent.mkdir(parents=True)
+    checkpoint.write_text('{"paused": true}')
+    read_fd, ack = os.pipe()
+    observations = []
+
+    def coordinate(paths, **options):
+        observations.append(os.read(read_fd, 1))
+        # A slow sibling of the original batch can still finish and write its receipt.
+        launcher._record(job, previous)
+        observations.append(launcher.status(job))
+        if reject:
+            raise ValueError("private error")
+        with ExitStack() as stack:
+            launcher.live._lock(stack, job / "job.json", "rb")
+            state(job, status="running", updated_at="after")
+            observations.append(launcher.status(job))
+        state(job, status="passed", updated_at="done", disposed_at="now")
+        return [{"status": "passed"}]
+
+    monkeypatch.setattr(launcher.live, "coordinate", coordinate)
+    try:
+        launcher._coordinate(dict(paths=[str(job)], options=dict(action=action),
+                                  reviewed=[launcher.digest(job)]), ack)
+    finally:
+        os.close(read_fd)
+    assert observations[0] == b"1"
+    assert observations[1]["status"] == "queued"
+    assert observations[1]["actions"] == ["open"]
+    row = launcher.status(job)
+    if reject:
+        assert row["status"] == "submission_failed"
+        assert action in row["actions"] and "private error" not in str(row)
+        state(job, status="failed", updated_at="newer")
+        assert launcher.status(job)["status"] == "failed"
+    else:
+        assert observations[2]["status"] == "running"
+        assert row["status"] == "passed"
 
 
 def test_review_uses_frozen_job_and_requires_consent(job, monkeypatch):

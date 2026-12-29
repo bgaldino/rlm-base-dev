@@ -372,8 +372,12 @@ def _preflight(items, host, docker, workers, base):
         key = info["hub_id"]
         if min(info["active"], info["daily"]) < requested[key] + pending[key]:
             raise HubCapacityError.for_batch(job, info, requested[key], pending[key])
-    for job in jobs:
+    ahead = Counter(pending)
+    for _, job, state in items:
         sf.ensure_free(job["sf_alias"])
+        hub_id = hubs[job["dev_hub"]]["hub_id"]
+        state["reserved_before"] = ahead[hub_id]
+        ahead[hub_id] += 1
     return hubs
 
 
@@ -440,6 +444,7 @@ def coordinate(directories: list[Path], *, action: str, context: str, image: str
                     # touching Salesforce. A new build requires a fresh job.
                     if action == "cleanup" or (
                         action == "run" and state["status"] == "passed" and state.get("verified")
+                        and not state.get("org_deleted_at")
                         and state.get("host_verified") and (not verify_rlm or state.get("features"))
                     ):
                         completed.append(_result(state))

@@ -98,7 +98,18 @@ def status(directory):
     queued = not state and (pending or (submission.get("status") == "submitted"
                                         and _owned(directory / ".submission.lock")))
     phase = state.get("status", "prepared")
-    if not state and queued:
+    # A detached reconnect acknowledges before taking the job lease. Its
+    # receipt supersedes the old terminal state only until the next live write.
+    reconnect = telemetry._load_json(directory / "reconnect.json") or {}
+    reconnect_error = None
+    if state and reconnect and reconnect.get("previous_update") == state.get("updated_at"):
+        if reconnect.get("status") == "submitted":
+            queued = _owned(directory / ".reconnect.lock")
+            if not queued:
+                reconnect_error = "interrupted"
+        elif reconnect.get("status") == "submission_failed":
+            reconnect_error = "submission_failed"
+    if queued:
         phase = "queued"
     elif not state and submission:
         phase = submission.get("status", "not_started") if not queued else "queued"
@@ -110,7 +121,8 @@ def status(directory):
                                           "submission_failed", "paused", "cancelled"}:
         phase = "unknown"
     last = max((p.stat().st_mtime for p in (monitor.events_path, monitor.metrics_path,
-                                         directory / "live.json", directory / "submission.json")
+                                         directory / "live.json", directory / "submission.json",
+                                         directory / "reconnect.json")
                 if telemetry._regular(p) and p.is_file()), default=directory.stat().st_mtime)
     age = max(0, int(time.time() - last))
     checkpoint = telemetry._load_json(monitor.scenario_dir / "checkpoint.json") or {}
@@ -137,6 +149,9 @@ def status(directory):
                 actions.append("resume")
             if verified and phase in ("failed", "paused", "recoverable") and "exit_code" in state:
                 actions.append("cleanup")
+    # Keep the previous worker's valid recovery actions when admission failed.
+    if reconnect_error:
+        phase = reconnect_error
     timing = lifecycle.summary(directory, state)
     if not timing["reason"]:
         timing["reason"] = lifecycle.safe_reason(submission.get("reason"))
@@ -256,17 +271,20 @@ def submit(directories, *, reviewed=None, **options):
     return [dict(run_id=p.name, job_dir=str(p), status="submitted") for p in paths]
 
 
-def _record(directory, status, reason=None, *, capacity=None):
-    path = directory / "submission.json"
-    tmp = directory / f".submission-{os.getpid()}.tmp"
+def _record(directory, status, reason=None, *, capacity=None, previous=None):
+    # The original batch can still write submission.json while a sibling runs.
+    path = directory / ("reconnect.json" if previous else "submission.json")
+    tmp = directory / f".{path.stem}-{os.getpid()}.tmp"
     with tmp.open("x") as stream:
-        json.dump(dict(status=status, updated_at=live.stamp(), reason=reason, capacity=capacity), stream)
+        json.dump(dict(status=status, updated_at=live.stamp(), reason=reason, capacity=capacity,
+                       previous_update=previous.get("updated_at") if previous else None), stream)
     tmp.replace(path)
 
 
 def _coordinate(request, ack):
     directories = [Path(p) for p in request["paths"]]
     options = request["options"]
+    previous = {}
     with ExitStack() as stack:
         for directory in directories:
             _read_job(directory)
@@ -278,10 +296,14 @@ def _coordinate(request, ack):
                 raise ValueError("Already running")
             if options["action"] == "run" and (directory / "live.json").exists():
                 raise ValueError("Already started")
+            if options["action"] != "run":
+                previous[directory] = telemetry._load_json(directory / "live.json")
+                if not previous[directory]:
+                    raise ValueError("No live job to manage")
         if [digest(d) for d in directories] != request["reviewed"]:
             raise ValueError("Reviewed job changed")
         for directory in directories:
-            _record(directory, "submitted")
+            _record(directory, "submitted", previous=previous.get(directory))
         os.write(ack, b"1")
         os.close(ack)
         try:
@@ -293,10 +315,10 @@ def _coordinate(request, ack):
                 if isinstance(exc, live.HubCapacityError):
                     _record(directory, "submission_failed", "hub_full", capacity=exc.capacity)
                 else:
-                    _record(directory, "submission_failed", type(exc).__name__)
+                    _record(directory, "submission_failed", type(exc).__name__, previous=previous.get(directory))
             return
         for directory, result in zip(directories, results, strict=True):
-            _record(directory, result["status"], result.get("reason"))
+            _record(directory, result["status"], result.get("reason"), previous=previous.get(directory))
 
 
 if __name__ == "__main__":

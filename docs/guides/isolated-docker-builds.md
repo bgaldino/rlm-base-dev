@@ -302,7 +302,7 @@ the task name because other steps can publish different sites.
 
 | What you see | How to interpret it |
 |---|---|
-| Task outcome | Direct harness commands have an exit status. Nested CCI log observations identify starts, explicit skips and reported failures. An observed start without a confirmed result becomes `unknown`. Confirm deployed state in Salesforce. |
+| Task outcome | Direct harness commands have an exit status. Nested CCI log observations identify starts, explicit skips and reported failures. For nested tasks, `task_interval` reports `observed` and seconds until the next marker or parent exit. That interval does not prove success. Older jobs may show `unknown`. Confirm deployed state in Salesforce. |
 | Missing timeline | An older snapshot or unavailable evidence can leave the list empty. This proves nothing about whether a task ran. |
 | Elapsed, active and paused | Elapsed includes waiting. Active covers measured worker setup, execution, verification and cleanup. Paused time is separate. An interruption can leave gaps in measured time. |
 | Retries and signup | Retry time includes superseded work and excludes backoff. Signup measures the recorded creation and materialization commands. These overlap with active time. |
@@ -449,7 +449,7 @@ Keep the selected Docker context available until all workers have been released.
 | `job.json`, `effective-flags.yml`, `scenario.json` | Revision, captured edits, shape, Hub, alias, days and final configuration |
 | `lifecycle.jsonl`, `.telemetry_state.json` | Coordinator phases, observed duration, heartbeat and freshness of log activity and resource samples |
 | `work/.harness/runs/<run_id>/scenarios/<scenario_id>/task-events.jsonl` | Per-attempt task observations and conditional decisions, without raw log lines |
-| `submission.json` | Acknowledgment and outcome of a detached submission |
+| `submission.json`, `reconnect.json` | Acknowledgment and outcome of a detached launch or a later resume or recovery |
 | `live.json`, `events.jsonl`, `metrics.jsonl` | State, selected log events, CPU and memory evidence |
 | `.readback/` | Optional feature expectations staged before launch and comparison receipts |
 | `work/.harness/runs/<run_id>/` | Reports, checkpoint, scenario log, Robot results and step records |

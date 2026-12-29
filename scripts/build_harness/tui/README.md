@@ -58,9 +58,9 @@ Enter or Space activates a focused button or toggle. In text fields, Space
 inserts a space and Left and Right move the cursor. Dropdowns keep their
 normal selection keys.
 
-On a job row, Enter moves to the job settings. In **Recent builds**, Ctrl+D
-opens read-only **Details**, Ctrl+R refreshes task observations, and Escape
-returns. Opening details never launches or resumes a build.
+On a job row, Enter moves to the job settings. In **Jobs**, Ctrl+D opens
+read-only **Details**, Ctrl+R refreshes task observations, and Escape returns.
+Opening details never launches or resumes a build.
 
 ## Settings
 

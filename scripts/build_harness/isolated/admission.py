@@ -83,7 +83,8 @@ def pending_hubs(base, hubs, *, locked_unused=()):
         state = json.loads(live.read_text()) if live.is_file() else {}
         if state and state.get("owner") != claim["owner"]:
             raise ValueError("Signup reservation owner changed")
-        done = state.get("host_verified") or state.get("no_creation") or state.get("disposed_at")
+        # A verified host alias can precede propagation of the Hub counters.
+        done = state.get("no_creation") or state.get("disposed_at")
         if not live.exists() and directory in locked_unused:
             # The caller already owns this unused job's exclusive lock. A
             # previous process died after reserving it but before dispatch.
@@ -100,7 +101,10 @@ def pending_hubs(base, hubs, *, locked_unused=()):
         elif state.get("signup_completed_at") and claim["hub_id"] in limits:
             previous = state["capacity_at_admission"]
             current = limits[claim["hub_id"]]
-            if current["active"] < previous["active"] and current["daily"] < previous["daily"]:
+            # One observed decrement must not release multiple concurrent
+            # signups admitted against the same limits snapshot.
+            ahead = state.get("reserved_before", 0)
+            if all(current[key] < previous[key] - ahead for key in ("active", "daily")):
                 done = True
         if done:
             path.unlink()

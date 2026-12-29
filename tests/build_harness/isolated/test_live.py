@@ -496,7 +496,7 @@ def test_pending_quota_waits_for_monitor_and_hub_limits(batch):
     live.write_state(paths[0], state)
     limits = {"hub": {"hub_id": "one", "active": 1, "daily": 2}}
     assert pending_hubs(base, limits)["one"] == 1
-    live.write_state(paths[0], dict(state, signup_completed_at="now"))
+    live.write_state(paths[0], dict(state, signup_completed_at="now", host_verified=True))
     stale = {"hub": {"hub_id": "one", "active": 2, "daily": 3}}
     assert pending_hubs(base, stale)["one"] == 1
     assert pending_hubs(base, limits)["one"] == 0
@@ -560,3 +560,30 @@ def test_failure_before_request_does_not_hold_quota_or_claim_signup(batch, monke
     assert "signup_started_at" not in json.loads((paths[0] / "live.json").read_text())
     assert not list((Path.home() / ".rlm-builds/pending-signups").glob("*.json"))
     assert fake.removed == ["alias-1"]
+
+
+def test_replayed_run_cannot_claim_a_deleted_org_is_available(batch):
+    paths, fake = batch
+    assert run(paths[:1])[0]["status"] == "passed"
+    state = json.loads((paths[0] / "live.json").read_text())
+    live.write_state(paths[0], dict(state, org_deleted_at=live.stamp()))
+    with pytest.raises(ValueError, match="already used"):
+        run(paths[:1])
+    assert fake.launches == [1]
+
+
+def test_one_hub_counter_change_cannot_release_two_new_logins(batch):
+    paths, fake = batch
+    from scripts.build_harness.isolated.admission import pending_hubs, reserve
+    base = Path.home() / ".rlm-builds"
+    base.mkdir()
+    items = [(path, live.validate_job(path), {}) for path in paths]
+    live._preflight(items, ["host"], fake(), 2, base)
+    for directory, job, state in items:
+        state.update(hub_id="same-hub", owner=directory.name, dispatched=True, host_verified=True,
+                     signup_completed_at="now", capacity_at_admission={"active": 2, "daily": 2})
+        reserve(base, directory, job, state)
+        live.write_state(directory, state)
+    for remaining in (2, 1, 1, 0):
+        limits = {"hub": dict(hub_id="same-hub", active=remaining, daily=remaining)}
+        assert pending_hubs(base, limits)["same-hub"] == remaining
