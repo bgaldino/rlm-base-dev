@@ -957,7 +957,7 @@ private class RLM_SetUpQuoteInvocableTest {
         Integer quotesBefore = [SELECT COUNT() FROM Quote];
         Map<String, String> extras = new Map<String, String>{
             'productCountsJson' => '{"0":3}',
-            'repeatBuyAssignmentsJson' => '[{"path":"0"}]'
+            'repeatBuyAssignmentsJson' => '[{"path":"0","productIdentifier":"NO-SUCH-CODE"}]'
         };
         for (String field : extras.keySet()) {
             Map<String, Object> input = (Map<String, Object>) JSON.deserializeUntyped(wizardShellInput('Shell_Favorite', 'Shell ' + field));

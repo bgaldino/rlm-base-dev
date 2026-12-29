@@ -954,6 +954,9 @@ public with sharing class RLM_SetUpQuoteInvocable {
         }
         // An empty list leaves the price book unasked, so its own refusals (a Favorite) keep their text.
         if (identifiers.isEmpty()) return;
+        // A Favorite create with no expanded file is refused further on, with its own message.
+        if (csvPricebook2Id == null && in0 != null && in0.isCreate == true && String.isNotBlank(in0.favoriteDeveloperName)
+            && !hasStrictPortableRows(in0.csvImportLineItemsJson)) return;
         Id pricebook2Id = csvPricebook2Id != null ? csvPricebook2Id : getRequestedPricebookId(in0);
         List<String> missing = identifiersWithoutEntry(identifiers, pricebook2Id);
         if (missing.isEmpty()) return;

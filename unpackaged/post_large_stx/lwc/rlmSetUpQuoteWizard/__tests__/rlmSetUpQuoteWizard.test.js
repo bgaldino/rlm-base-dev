@@ -2784,6 +2784,7 @@ describe("groups are removed only once the server has checked the plan that foll
     expect(wiz.runLargeDealCsvBatches).not.toHaveBeenCalled();
     expect(wiz.result.success).toBe(false);
     expect(wiz.result.errorMessage).toContain("GONE-1");
+    expect(wiz.result.errorMessage).toMatch(/No groups were removed/);
     expect(wiz.result.errorMessage).not.toMatch(/already removed/);
   });
 

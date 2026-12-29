@@ -5344,7 +5344,8 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
     // The run store refuses a second run only after the groups are removed, so
     // an active run on the quote is refused here, before anything is removed.
     // deleteGroupsBeforeRun checks again on its own read just before the
-    // removal; a run created after that read, until this run's own run row is
+    // removal, and the removal call refuses while a run is active; a run
+    // created after the removal commits, until this run's own run row is
     // created, is refused only after the groups are removed.
     if (status.activeRun === true) {
       return {
@@ -5472,13 +5473,15 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
       existingGroupCountsJson: null,
     });
     if (!removed || removed.success !== true) {
-      return (
-        removed || {
-          quoteId: payload.quoteId,
-          success: false,
-          errorMessage: "The selected groups could not be removed.",
-        }
-      );
+      // A refused removal call is rolled back whole, so nothing was removed.
+      return {
+        quoteId: payload.quoteId,
+        success: false,
+        errorMessage:
+          (removed?.errorMessage ||
+            "The selected groups could not be removed.") +
+          " No groups were removed.",
+      };
     }
     const maxAttempts =
       LARGE_DEAL_MAX_POLL_ATTEMPTS + LARGE_DEAL_SETTLE_EXTENSION_ATTEMPTS;
