@@ -2832,7 +2832,10 @@ describe("an old-layout CSV row that cannot be placed is refused, not dropped", 
     const result = wiz.parseCsvToImportData(
       `${LEGACY}West,Team,Desk,,,,GONE,1`
     );
-    expect(result.error).toMatch(/group that also has child groups|cannot be placed/);
+    expect(result.error).toBe(
+      "The CSV cannot be imported: A product row's group cannot be placed: it also has child groups, " +
+        "or a level above it has no row of its own. (1 row)",
+    );
     expect(result.csvImportLineItemsJson).toBeNull();
   });
 
@@ -2850,6 +2853,28 @@ describe("an old-layout CSV row that cannot be placed is refused, not dropped", 
     const result = wiz.parseCsvToImportData(`${LEGACY}East,,,,,,OK,1`);
     expect(result.error).toBeFalsy();
     expect(JSON.parse(result.csvImportLineItemsJson)).toHaveLength(1);
+  });
+});
+
+describe("a product held at Assign and repeat is named once", () => {
+  test("several lines of one unpriced product name it once", () => {
+    const wiz = makeWizard({ createMode: "PREVIOUS_QUOTES", step: 4 });
+    wiz.seedHierarchyAndAssignmentsFromRepeatPayload([
+      {
+        quoteId: "q0",
+        quoteLabel: "Q0",
+        lines: [1, 2, 3].map(() => ({
+          productName: "Support",
+          productCode: "BB",
+          groupPath: ["G"],
+          historicalQuantity: 1,
+          canBePriced: false,
+        })),
+      },
+    ]);
+    expect(wiz.repeatBuyUnpricedMessage.match(/Support \(BB\)/g)).toHaveLength(1);
+    expect(wiz.repeatBuyUnpricedMessage).toContain("Remove its lines to go on.");
+    expect(wiz.assignRepeatNextDisabled).toBe(true);
   });
 });
 

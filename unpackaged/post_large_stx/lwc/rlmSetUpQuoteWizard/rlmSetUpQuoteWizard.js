@@ -998,23 +998,33 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
   // A line from a server that does not say (canBePriced absent) is not held.
   get repeatBuyUnpricedLines() {
     if (!this.isCreatePreviousMode) return [];
-    return (this.repeatBuyAssignments || [])
-      .filter((r) => r.removed !== true && r.canBePriced === false)
-      .map((r) =>
-        r.productName && r.productCode && r.productName !== r.productCode
-          ? `${r.productName} (${r.productCode})`
-          : r.productName || r.productCode,
-      );
+    // One name per product: many lines of one product name it once.
+    return [
+      ...new Set(
+        (this.repeatBuyAssignments || [])
+          .filter((r) => r.removed !== true && r.canBePriced === false)
+          .map((r) => {
+            if (r.productName && r.productCode && r.productName !== r.productCode) {
+              return `${r.productName} (${r.productCode})`;
+            }
+            return r.productName || r.productCode;
+          }),
+      ),
+    ];
   }
 
   get repeatBuyUnpricedMessage() {
     const names = this.repeatBuyUnpricedLines;
     if (!names.length) return "";
     const one = names.length === 1;
+    const lineCount = (this.repeatBuyAssignments || []).filter(
+      (r) => r.removed !== true && r.canBePriced === false,
+    ).length;
+    const lines = one && lineCount > 1 ? "its lines" : one ? "that line" : "those lines";
     return (
       `${namesWithCount(names)} ${one ? "has" : "have"} no active price book entry, ` +
       `so ${one ? "it" : "they"} cannot be added to the new quote. ` +
-      `Remove ${one ? "that line" : "those lines"} to go on.`
+      `Remove ${lines} to go on.`
     );
   }
 
@@ -3271,7 +3281,8 @@ export default class RlmSetUpQuoteWizard extends NavigationMixin(
       // A row left out would be dropped from the quote without a word.
       out.error =
         `${isPortable ? "Portable CSV validation failed: " : "The CSV cannot be imported: "}` +
-        "A product row targets a group that also has child groups. " +
+        "A product row's group cannot be placed: it also has child groups, " +
+        "or a level above it has no row of its own. " +
         `(${invalidPortablePlacementCount} row${
           invalidPortablePlacementCount === 1 ? "" : "s"
         })`;
