@@ -301,7 +301,6 @@ class ContextApplier:
         stored = with_stored_bindings(detail, self.t.soql, _node_mapping_ids(mappings)) if detail else None
         _refuse_unsafe_rows(mappings, stored)
         existing_children = _existing_node_mapping_children(stored)
-        defaults = sum(isinstance(m, dict) and _payload.as_bool(m.get("isDefault")) for m in mappings)
         remaining = []
         for mapping in mappings:
             if not isinstance(mapping, dict):
@@ -377,10 +376,12 @@ class ContextApplier:
                         for nm_id in _written_node_mapping_ids(normalized, answer, self.dry_run):
                             self._set_mapped_context_definition(nm_id, mapped_ctx_def)
                 continue
-            if defaults == 1 and _is_the_default_already(mapping, detail):
-                self.log(f"{mapping.get('name') or context_mapping_id} is the default mapping already; skipping.")
-                continue
             remaining.append(mapping)
+        # Only when nothing else is sent: an earlier PATCH that leaves isDefault out clears the default.
+        if remaining and all(_is_the_default_already(mapping, detail) for mapping in remaining):
+            self.log(f"{remaining[0].get('name') or remaining[0]['contextMappingId']} is the default mapping already; "
+                     "skipping.")
+            remaining = []
         if remaining:
             # The remaining branch is a Connect PATCH against
             # context-definitions/{id}/context-mappings — BLOCKED on active

@@ -161,8 +161,12 @@ class Org:
                 self.mappings[m["name"]] = {"id": self.new_id("11j"), "default": False, "nodes": {}}
         elif kind == "context-mappings":
             for m in body["contextMappings"]:
+                asked = _payload.as_bool(m.get("isDefault"))
                 for stored in self.mappings.values():
-                    stored["default"] = stored["id"] == m["contextMappingId"]
+                    if stored["id"] == m["contextMappingId"]:
+                        stored["default"] = asked  # a PATCH that leaves isDefault out clears it
+                    elif asked:
+                        stored["default"] = False
         elif kind == "context-tags":
             attributes = {a["id"]: a for n in self.nodes.values() for a in n["attributes"].values()}
             nodes = {n["id"]: n for n in self.nodes.values()}
@@ -529,6 +533,19 @@ class CreateFlowTest:
         log, error = self.apply(org, {**MORE, "contextMappingUpdates": {"contextMappings": updates}})
         self.assertIsNone(error, log)
         self.assertEqual({k: m["default"] for k, m in org.mappings.items()}, {"QuoteMap": True, "CtxMap": False})
+
+    def test_a_default_that_an_earlier_entry_of_the_plan_clears_is_set_again(self):
+        for first in ({"description": "edited"}, {"isDefault": False}):
+            for activate in (False, True):
+                with self.subTest(first=first, activate=activate):
+                    org = Org(known=False)
+                    self.assertIsNone(self.apply(org, NEW)[1])
+                    updates = [{"name": "QuoteMap", **first}, {"name": "QuoteMap", "isDefault": True}]
+                    log, error = self.apply(
+                        org, {**MORE, "activate": activate, "contextMappingUpdates": {"contextMappings": updates}})
+                    self.assertIsNone(error, log)
+                    self.assertTrue(org.mappings["QuoteMap"]["default"], log)
+                    self.assertEqual(org.active, activate)
 
     def test_a_lookup_that_fails_is_not_read_as_no_such_definition(self):
         for status, code in ((401, "INVALID_SESSION_ID"), (403, "INSUFFICIENT_ACCESS"), (500, "UNKNOWN_EXCEPTION")):
