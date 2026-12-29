@@ -965,6 +965,14 @@ CHECKS = [
         deps=["cumulusci", "requests"], gating=True,
     ),
     dict(
+        name="context_apply_failures",
+        cmd=["python", "tests/test_context_apply_failures.py"],
+        # Both apply paths against a fake org that refuses each request in turn.
+        triggers=["tasks/rlm_context_service.py", "scripts/context_service/",
+                  "tests/_harness.py", "tests/test_context_apply_failures.py"],
+        deps=["cumulusci", "requests"], gating=True,
+    ),
+    dict(
         name="cci_reference_drift",
         cmd=None,  # regenerate, then require a clean tree — see run_cci_reference_drift
         # The generated files themselves are triggers: they carry a "do not edit" banner, so a
@@ -1231,6 +1239,9 @@ CHECKS = [
                   # The workflow security policy (SHA pins, allowed owners, permissions, no
                   # interpolation in run:) parses the YAML, so any workflow or local-action change selects it.
                   ".github/workflows/", ".github/actions/", "tests/test_workflow_policy.py",
+                  # It also checks the paths that start the browser suite's workflow: these must exist there.
+                  "scripts/setup_ui/", "scripts/session_url.py", "scripts/sf_errors.py",
+                  "scripts/ai/check_robot_session_urls.py",
                   # docker-publish's :latest rule runs the workflow's own coordinates script.
                   "tests/test_docker_publish.py",
                   # quote_est_tax: the partner permission set and the setting must deploy with
@@ -1623,7 +1634,7 @@ CLAIMED_SUITES = _claimed_suites()
 # happen silently: discovery reports anything in tests/ that appears in neither.
 EXCLUDED_SUITES = {
     "tests/test_setup_ui_browser.py": "needs Playwright and its browser (.venv-ui); "
-                                      "run by hand after a change to scripts/setup_ui/",
+                                      ".github/workflows/setup-ui-browser.yml runs it",
     "tests/test-update-toolchain-recovery.sh": "integration script — installs from PyPI under real pipx (~10 min)",
 }
 

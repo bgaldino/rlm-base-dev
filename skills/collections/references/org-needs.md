@@ -5,7 +5,7 @@ This skill's commands and scripts read, call or depend on each thing below, so c
 
 | Need | Query | When present | Where it comes from |
 |---|---|---|---|
-| the Billing license | `SELECT DeveloperName FROM PermissionSetLicense WHERE DeveloperName = 'RevLifecycleMgmtBillingPsl'` | 1 row | the org's licenses |
+| the Billing license and one billing setup object | `SELECT DeveloperName FROM PermissionSetLicense WHERE DeveloperName = 'RevLifecycleMgmtBillingPsl'` and `SELECT QualifiedApiName FROM EntityDefinition WHERE QualifiedApiName = 'BillingPolicy'` | 1 row, and 1 row | the org's licenses; the object stands for billing being set up. On two scratch orgs the license was present and the billing setup objects were not, and what brings them is not measured |
 | the Billing Advanced license | `SELECT DeveloperName FROM PermissionSetLicense WHERE DeveloperName = 'BillingAdvancedPsl'` | 1 row | the org's licenses; a scratch org gets it from the scratch feature `BillingAdvanced` |
 | the collections flows and permission set | `SELECT Name FROM PermissionSet WHERE Name = 'RLM_CollectionsUI'` and `SELECT ApiName, IsActive FROM FlowDefinitionView WHERE ApiName = 'RLM_WriteOffInvoices'` | 1 row, and 1 row with `IsActive` true | Revenue Cloud Base Foundations: the optional collections bundle (`unpackaged/post_collections`) |
 

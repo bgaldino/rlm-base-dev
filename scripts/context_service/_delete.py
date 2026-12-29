@@ -188,6 +188,7 @@ def build_artifact_catalog(detail: Dict[str, Any], context_id: str) -> List[Dict
                 artifacts.append({
                     "kind": "node-mapping",
                     "name": nm_label or nm_id,
+                    "object": node_map.get("sObjectName"),
                     "id": nm_id,
                     "baseReference": node_map.get("baseReference"),
                     "path": ep.NODE_MAPPING_ITEM.format(
@@ -207,6 +208,7 @@ def build_artifact_catalog(detail: Dict[str, Any], context_id: str) -> List[Dict
                     artifacts.append({
                         "kind": "attr-mapping",
                         "name": am_label or am_id,
+                        "object": node_map.get("sObjectName"),
                         "id": am_id,
                         "baseReference": attr_map.get("baseReference"),
                         "path": ep.ATTR_MAPPING_ITEM.format(
@@ -447,10 +449,12 @@ class ContextDeleter:
                 f"(Names are case-sensitive; for attributes use 'Node.Attr'.)"
             )
         if len(targets) > 1:
-            labels = ", ".join(sorted(t["name"] for t in targets))
+            labels = ", ".join(sorted(
+                f"{t['name']} {t['id']}" + (f" for {t['object']}" if t.get("object") else "")
+                + (" (inherited)" if t.get("baseReference") else "") for t in targets))
             raise DeletePreflightError(
                 f"'{name}' matches {len(targets)} {kind}s ({labels}). "
-                f"Qualify it (e.g. 'Node.Attr' for an attribute)."
+                f"Qualify it (e.g. 'Node.Attr' for an attribute), or give the id."
             )
         target = targets[0]
         if target.get("baseReference"):
@@ -541,13 +545,13 @@ def _match_targets(catalog, kind: str, name: str) -> List[Dict[str, Any]]:
     Attributes accept either the qualified ``Node.Attr`` label or a bare
     ``Attr`` (which may match several nodes → caller treats >1 as ambiguous).
     Tags match on the raw tag name (``tag_name``) or the qualified ``owner:tag``
-    label.
+    label. An id matches too: a context mapping can hold two mappings with one label.
     """
     out = []
     for a in catalog:
         if a["kind"] != kind:
             continue
-        if a["name"] == name:
+        if name in (a["name"], a["id"]):
             out.append(a)
             continue
         if kind == "attribute" and a["name"].rsplit(".", 1)[-1] == name:

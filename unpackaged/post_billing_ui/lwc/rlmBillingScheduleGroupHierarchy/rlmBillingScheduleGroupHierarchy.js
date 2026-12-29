@@ -1,45 +1,46 @@
-import { LightningElement, api, wire, track } from 'lwc';
-import { getRecord, getFieldValue } from 'lightning/uiRecordApi';
+import { LightningElement, api, track } from 'lwc';
 import getBillingScheduleGroups from '@salesforce/apex/RLM_BillingScheduleGroupController.getBillingScheduleGroups';
+import getOrderBillingScheduleGroups from '@salesforce/apex/RLM_BillingScheduleGroupController.getOrderBillingScheduleGroups';
 import { NavigationMixin } from 'lightning/navigation';
 
-// Each read is loading until its own reply, then ready or unavailable (todo 509). A refused or failed
-// read shows only its fixed sentence, never the platform's text (that goes to the console); a record
-// change puts every read back to loading, and a reply for an earlier request is dropped.
+// An Account page lists the account's groups; an Order page only the groups that hold a billing schedule
+// of that order. The read is loading until its reply, then ready or unavailable. A refused or failed read
+// shows only the fixed sentence, never the platform's text (that goes to the console); a record change
+// puts the read back to loading, and a reply for an earlier request is dropped.
 const LOADING = 'loading';
 const READY = 'ready';
 const UNAVAILABLE = 'unavailable';
-const ORDER_UNAVAILABLE_TEXT =
-    'Unable to read this order, so its billing schedule groups are not shown. Contact your administrator.';
+// On an app or home page, or another object's page: there is no account or order to read.
+const NO_RECORD = 'noRecord';
 const GROUPS_UNAVAILABLE_TEXT = 'Unable to show the billing schedule groups. Contact your administrator.';
 
 export default class RlmBillingScheduleGroupHierarchy extends NavigationMixin(LightningElement) {
     _recordId;
+    _objectApiName;
     _connected = false;
+    _hidden = false;
+    _sizeObserver;
 
     @api
     get recordId() { return this._recordId; }
     set recordId(value) {
         if (value === this._recordId) return;
         this._recordId = value;
-        // The first record is loaded on connect; a later one starts every read over.
-        if (this._connected) {
-            this._reset();
-            this._loadAccountPage();
-        }
+        // The first record is loaded on connect; a later one starts over.
+        if (this._connected) this.loadBillingGroups();
     }
-    @api objectApiName;
 
-    // One state per read: the Order's account (Order pages only) and the groups. Each read's reply
-    // sets only its own state.
-    orderState = LOADING;
+    @api
+    get objectApiName() { return this._objectApiName; }
+    set objectApiName(value) {
+        if (value === this._objectApiName) return;
+        this._objectApiName = value;
+        if (this._connected) this.loadBillingGroups();
+    }
+
     groupsState = LOADING;
-    // Bumped by a record change, every groups request and an order failure: a groups reply applies
-    // only while it is still the latest request.
+    // Bumped by every groups request: a reply applies only while it is still the latest request.
     _seq = 0;
-    // The account the latest groups request was for; an order re-read for the same account does not
-    // read the groups again.
-    _requestedAccountId;
 
     @track billingGroups = [];
     @track showExpired = false;
@@ -63,21 +64,30 @@ export default class RlmBillingScheduleGroupHierarchy extends NavigationMixin(Li
     connectedCallback() {
         if (this._connected) return;
         this._connected = true;
-        this._loadAccountPage();
+        this._hidden = false;
+        this.loadBillingGroups();
+        // Without it the list still loads; it only does not read again when its hidden tab is shown.
+        if (typeof ResizeObserver === 'undefined') return;
+        this._sizeObserver = new ResizeObserver((sizes) => sizes.forEach((size) => this.sizeChanged(size.contentRect.width)));
+        this._sizeObserver.observe(this.template.host);
     }
 
-    // For Account pages, recordId IS the accountId. Order pages read the account from the Order
-    // through the wire below.
-    _loadAccountPage() {
-        if (this.objectApiName === 'Account') this.loadBillingGroups(this.recordId);
+    disconnectedCallback() {
+        this._connected = false;
+        this._sizeObserver?.disconnect();
     }
 
-    _reset() {
-        this._seq += 1;
-        this._requestedAccountId = undefined;
-        this.orderState = LOADING;
-        this.groupsState = LOADING;
-        this._clearGroups();
+    // Lightning keeps a tab or page that the user leaves, hidden, and shows it again without connecting
+    // the component again. Activating the order makes its groups meanwhile, so they are read again then.
+    sizeChanged(width) {
+        const wasHidden = this._hidden;
+        this._hidden = width === 0;
+        if (!wasHidden || this._hidden) return;
+        // Not inside the callback: the read changes the height, which the browser reports as an error there.
+        // eslint-disable-next-line @lwc/lwc/no-async-operation
+        setTimeout(() => {
+            if (this._connected) this.loadBillingGroups();
+        }, 0);
     }
 
     _clearGroups() {
@@ -93,33 +103,6 @@ export default class RlmBillingScheduleGroupHierarchy extends NavigationMixin(Li
         this.currencyCode = 'USD';
     }
 
-    // Read only on Order pages: there is no Order to read on an Account page.
-    get orderRecordId() {
-        return this.objectApiName === 'Order' ? this.recordId : undefined;
-    }
-
-    @wire(getRecord, {
-        recordId: '$orderRecordId',
-        fields: ['Order.AccountId']
-    })
-    wiredRecord({ error, data }) {
-        if (this.objectApiName !== 'Order') return;
-        if (error) {
-            // A groups reply in flight is dropped: without the order it is not shown.
-            console.error('rlmBillingScheduleGroupHierarchy: the order read failed', error);
-            this._seq += 1;
-            this._requestedAccountId = undefined;
-            this.orderState = UNAVAILABLE;
-            this.groupsState = LOADING;
-            this._clearGroups();
-            return;
-        }
-        if (!data) return;
-        this.orderState = READY;
-        const accountId = getFieldValue(data, 'Order.AccountId') || null;
-        if (accountId !== this._requestedAccountId) this.loadBillingGroups(accountId);
-    }
-
     classifyChargeType(bsg) {
         if (bsg.BillingTermUnit === 'BillingMilestonePlan') {
             return 'milestone';
@@ -133,17 +116,25 @@ export default class RlmBillingScheduleGroupHierarchy extends NavigationMixin(Li
         return 'recurring';
     }
 
-    loadBillingGroups(accountId) {
+    get isOrderPage() {
+        return this.objectApiName === 'Order';
+    }
+
+    loadBillingGroups() {
         const seq = (this._seq += 1);
-        this._requestedAccountId = accountId;
         this.groupsState = LOADING;
         this._clearGroups();
-        if (!accountId) {
-            // An Order with no account has no groups.
-            this.groupsState = READY;
+        const listsGroups = this.isOrderPage || this.objectApiName === 'Account';
+        // A record page may give its record id before its object type: that stays loading.
+        if (this.objectApiName ? !listsGroups : !this.recordId) {
+            this.groupsState = NO_RECORD;
             return;
         }
-        getBillingScheduleGroups({ accountId }).then(
+        if (!this.recordId || !listsGroups) return;
+        const read = this.isOrderPage
+            ? getOrderBillingScheduleGroups({ orderId: this.recordId })
+            : getBillingScheduleGroups({ accountId: this.recordId });
+        read.then(
             (data) => {
                 if (seq !== this._seq) return;
                 try {
@@ -167,26 +158,22 @@ export default class RlmBillingScheduleGroupHierarchy extends NavigationMixin(Li
         this.groupsState = UNAVAILABLE;
     }
 
-    // The view's one state: on an Order page the order's, then the groups'.
-    get state() {
-        if (this.objectApiName === 'Order' && this.orderState !== READY) return this.orderState;
-        return this.groupsState;
-    }
-
     get isLoading() {
-        return this.state === LOADING;
+        return this.groupsState === LOADING;
     }
 
     // The fixed sentence for a read that could not be made; '' otherwise.
     get error() {
-        if (this.state !== UNAVAILABLE) return '';
-        return this.objectApiName === 'Order' && this.orderState === UNAVAILABLE
-            ? ORDER_UNAVAILABLE_TEXT
-            : GROUPS_UNAVAILABLE_TEXT;
+        return this.groupsState === UNAVAILABLE ? GROUPS_UNAVAILABLE_TEXT : '';
     }
 
     get isEmpty() {
-        return this.state === READY && this.allBillingGroups.length === 0;
+        return this.groupsState === NO_RECORD || (this.groupsState === READY && this.allBillingGroups.length === 0);
+    }
+
+    get emptyText() {
+        if (this.groupsState === NO_RECORD) return 'Billing schedule groups show on an account or an order page.';
+        return `No Billing Schedule Groups found for this ${this.isOrderPage ? 'order' : 'account'}.`;
     }
 
     countChargeTypes(data) {
@@ -516,11 +503,11 @@ export default class RlmBillingScheduleGroupHierarchy extends NavigationMixin(Li
     }
 
     get hasData() {
-        return this.state === READY && this.allBillingGroups.length > 0;
+        return this.groupsState === READY && this.allBillingGroups.length > 0;
     }
 
     get hasGroups() {
-        return this.billingGroups && this.billingGroups.length > 0;
+        return this.filteredGroups.length > 0;
     }
 
     get filteredGroups() {
@@ -533,7 +520,9 @@ export default class RlmBillingScheduleGroupHierarchy extends NavigationMixin(Li
         return result;
     }
 
-    applyStatusAndExpiredFilter(bsgs) {
+    // A group that the filter hides gives its place to its children that pass: a machine sold once has
+    // expired within a day, and its year of warranty is still active.
+    applyStatusAndExpiredFilter(bsgs, level = 0) {
         return bsgs.reduce((filtered, bsg) => {
             let include = true;
 
@@ -549,15 +538,16 @@ export default class RlmBillingScheduleGroupHierarchy extends NavigationMixin(Li
                 include = false;
             }
 
-            if (include) {
-                const filteredBsg = { ...bsg };
-                if (filteredBsg.children && filteredBsg.children.length > 0) {
-                    filteredBsg.children = this.applyStatusAndExpiredFilter(filteredBsg.children);
-                    filteredBsg.hasChildren = filteredBsg.children.length > 0;
-                    filteredBsg.childCount = filteredBsg.children.length;
-                }
-                filtered.push(filteredBsg);
-            }
+            const children = this.applyStatusAndExpiredFilter(bsg.children, include ? level + 1 : level);
+            if (!include) return filtered.concat(children);
+            filtered.push({
+                ...bsg,
+                children,
+                hasChildren: children.length > 0,
+                childCount: children.length,
+                level,
+                indentClass: `indent-level-${level}`
+            });
             return filtered;
         }, []);
     }
@@ -573,7 +563,8 @@ export default class RlmBillingScheduleGroupHierarchy extends NavigationMixin(Li
             if (!aVal && !bVal) return 0;
             if (!aVal) return 1;
             if (!bVal) return -1;
-            return bVal.localeCompare(aVal);
+            // The newest start date first; the nearest end date or next billing date first.
+            return field === 'startDate' ? bVal.localeCompare(aVal) : aVal.localeCompare(bVal);
         });
     }
 
@@ -624,7 +615,7 @@ export default class RlmBillingScheduleGroupHierarchy extends NavigationMixin(Li
 
     // Only for groups that were read: no "0 items" while loading or when the read failed.
     get summaryText() {
-        if (this.state !== READY) return '';
+        if (this.groupsState !== READY) return '';
         return `${this.totalBsgs} items • Billed: ${this.formattedTotalAmount} • Pending: ${this.formattedPendingAmount}`;
     }
 

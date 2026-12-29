@@ -92,6 +92,74 @@ def _child_nodes(node: Dict[str, Any]) -> List[Dict[str, Any]]:
     return []
 
 
+def unreadable_node_mappings(mapping: Dict[str, Any]) -> Optional[str]:
+    """What an apply could not read below one ``contextMappings`` entry, from the entry down; ``None`` if nothing."""
+    def rows(owner, key, wrapped):
+        value = owner.get(key)
+        if isinstance(value, dict):
+            return value.get(wrapped)
+        return [] if value is None else value
+
+    def problem(value, path, wrapped):
+        if not isinstance(value, list):
+            return f"{path} must be a list, or an object with a {wrapped} list"
+        return next((f"{path}[{i}] must be an object" for i, row in enumerate(value) if not isinstance(row, dict)), None)
+
+    node_maps = rows(mapping, "contextNodeMappings", "contextNodeMappings")
+    found = problem(node_maps, "contextNodeMappings", "contextNodeMappings")
+    for i, node_map in enumerate(node_maps if not found else []):
+        found = found or problem(rows(node_map, "attributeMappings", "contextAttributeMappings"),
+                                 f"contextNodeMappings[{i}].attributeMappings", "contextAttributeMappings")
+    return found
+
+
+def refuse_unreadable_entries(plan: Dict[str, Any]) -> None:
+    """Raise ``ValueError`` for a section or an entry of it that an apply would skip without a word."""
+    needed = {"contextNodeDefinitions": ("name",), "contextAttributesByName": ("nodeName", "name"),
+              "contextTagsByName": ("nodeName", "name"), "contextMappings": ("name",), "contextMappingUpdates": ()}
+    for section, keys in needed.items():
+        entries = plan.get(section) or []
+        if section.startswith("contextMapping") and entries:
+            section += ".contextMappings"
+            entries = entries.get("contextMappings") if isinstance(entries, dict) else None
+        if not isinstance(entries, list):
+            raise ValueError(f"{section} must be a list. Nothing was written for this plan.")
+        for i, entry in enumerate(entries):
+            if not isinstance(entry, dict) or not all(entry.get(key) for key in keys):
+                raise ValueError(f"{section}[{i}] must be an object{' with ' if keys else ''}{' and '.join(keys)}. "
+                                 "Nothing was written for this plan.")
+            problem = unreadable_node_mappings(entry) if section.startswith("contextMapping") else None
+            if problem:
+                raise ValueError(f"{section}[{i}].{problem}. Nothing was written for this plan.")
+
+
+def rules_given_twice(rules: List[Any]) -> List[Tuple[int, str]]:
+    """``(index, message)`` for each mapping rule that maps an attribute again from the same object.
+
+    One node mapping would get two rows for it. Rules for different objects pass: a node can have two node mappings.
+    """
+    seen, twice = set(), []
+    for i, rule in enumerate(rules):
+        if not isinstance(rule, dict):
+            continue
+        mapping, node, attribute = (str(rule.get(key)) for key in ("mappingName", "contextNode", "contextAttribute"))
+        s_object = str(rule.get("sObject") or "")
+        key = (mapping, node, attribute, s_object.casefold())
+        if key in seen:
+            twice.append((i, f"{mapping}/{node}.{attribute} is mapped more than once{' from ' if s_object else ''}"
+                             f"{s_object}. Leave one rule for it."))
+        seen.add(key)
+    return twice
+
+
+def refuse_rules_given_twice(plan: Dict[str, Any]) -> None:
+    """Raise ``ValueError`` for a plan with such a rule. The lint says this too, but it can be skipped."""
+    twice = rules_given_twice(plan.get("mappingRules") or [])
+    if twice:
+        raise ValueError(" ".join(f"mappingRules[{i}]: {message}" for i, message in twice)
+                         + " Nothing was written for this plan.")
+
+
 def collect_node_names(detail: Dict[str, Any]) -> set:
     """Port of ``_collect_node_names`` (rlm_context_service.py:1494-1516)."""
     names: set = set()
@@ -554,6 +622,36 @@ def resolve_context_mapping_ids(
 # The core: flat mapping rules -> nested Connect PATCH payload
 # --------------------------------------------------------------------------- #
 
+def node_mapping_for(mapping: Dict[str, Any], rule: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+    """The node mapping of ``mapping`` that ``rule`` belongs to, or None.
+
+    A context mapping can have two for one node, one for each object, with the same attributes on both. A traversal
+    rule goes to the one whose row for the attribute has its binding, or else begins at its object, because a traversal
+    can have been stored on either. Any other rule, and a traversal that neither has, goes to the one for its object.
+    Where that does not decide: the one whose row is bound as the rule asks, the one that has a row, the first.
+    """
+    candidates = [n for n in mapping.get("contextNodeMappings") or []
+                  if isinstance(n, dict) and n.get("contextNodeName") == rule.get("contextNode")]
+    s_object = rule.get("sObject")
+    is_context = rule.get("mappingType") == "CONTEXT" or rule.get("sourceContextNode")
+
+    def rank(node_map: Dict[str, Any]) -> tuple:
+        rows = [r for r in node_map.get("attributeMappings") or []
+                if isinstance(r, dict) and r.get("contextAttributeName") == rule.get("contextAttribute")]
+        chains = [[hop.casefold() for entry in row.get("contextAttrHydrationDetailList") or []
+                   for hop in _hydration_hops(entry, node_map.get("sObjectName"))] for row in rows]
+        wanted = [hop.casefold() for hop in
+                  _expected_hydration_hops({**rule, "sObject": s_object or node_map.get("sObjectName")})]
+        same_object = bool(s_object) and _ci_eq(s_object, node_map.get("sObjectName"))
+        from_object = bool(s_object) and any(c and c[0].startswith(f"{s_object.casefold()}.") for c in chains)
+        bound = (any(row.get("contextAttrContextHydrationDetailList") for row in rows) if is_context
+                 else bool(wanted) and wanted in chains)
+        traversal = (not bound, not from_object) if len(wanted) == 2 else ()
+        return (*traversal, not same_object, not bound, not rows)
+
+    return min(candidates, key=rank, default=None)
+
+
 def translate_mapping_rules(
     mapping_rules: Any,
     detail: Dict[str, Any],
@@ -565,7 +663,7 @@ def translate_mapping_rules(
     does not fill in a CONTEXT rule's ``sObjectName`` as this does.
 
     Returns the payload, or None when there is nothing to write. The
-    ``(mapping_id, node_id, sObject)`` grouping (:1463) is the DUPLICATE_VALUE
+    ``(mapping_id, node_id, node mapping, sObject)`` grouping (:1463) is the DUPLICATE_VALUE
     guard. A CONTEXT rule's ``MappedContextDefinition`` is not part of this write:
     the caller sets it on the node mapping afterwards. A traversal rule
     (``childSObjectField`` set) maps an attribute that is not mapped yet, without a
@@ -621,12 +719,7 @@ def translate_mapping_rules(
                 logger(f"Mapping id not found for rule: {mapping_name}")
             continue
 
-        node_map_meta = None
-        for existing in mapping_meta.get("contextNodeMappings", []) or []:
-            if existing.get("contextNodeName") == node_name:
-                node_map_meta = existing
-                break
-
+        node_map_meta = node_mapping_for(mapping_meta, rule)
         node_id = (node_map_meta or {}).get("contextNodeId") or node_index.get(node_name)
         if not node_id:
             if logger:
@@ -711,7 +804,9 @@ def translate_mapping_rules(
         if attr_mapping_id:
             context_attribute_mapping["contextAttributeMappingId"] = attr_mapping_id
 
-        group_key = (mapping_id, node_id, rule.get("sObject"))
+        # An existing node mapping has its object: a rule that leaves it out belongs with the others.
+        s_object = rule.get("sObject") or (node_map_meta or {}).get("sObjectName")
+        group_key = (mapping_id, node_id, (node_map_meta or {}).get("contextNodeMappingId"), (s_object or "").casefold())
         if group_key not in grouped:
             effective_mapped_node_id = mapped_context_node_id or parent_node_id_by_node_name.get(node_name)
             grouped[group_key] = {
@@ -734,9 +829,8 @@ def translate_mapping_rules(
                     ]
                 },
             }
-        grouped[group_key]["contextNodeMappings"]["contextNodeMappings"][0][
-            "attributeMappings"
-        ]["contextAttributeMappings"].append(context_attribute_mapping)
+        entry = grouped[group_key]["contextNodeMappings"]["contextNodeMappings"][0]
+        entry["attributeMappings"]["contextAttributeMappings"].append(context_attribute_mapping)
 
     updates = list(grouped.values())
     if not updates:
@@ -831,12 +925,16 @@ def plan_verification(detail: Dict[str, Any], plan: Dict[str, Any]) -> Dict[str,
     Result keys: ``matched_rules`` (list of dicts), ``missing_rules`` (list of
     ``(mapping, node, attr)`` tuples), ``found_attrs`` (sorted names),
     ``found_tags`` (sorted ``node.attr:tag`` strings), ``missing_attrs`` /
-    ``missing_tags`` (declared-but-absent, sorted), ``hydration_gaps`` (matched
-    rules with no hydration detail, input-only ones aside), ``hidden_bindings`` (matched rules whose
+    ``missing_tags`` (declared-but-absent, sorted; a node's own tag is ``node:tag``),
+    ``hydration_gaps`` (matched
+    rules with no hydration detail, input-only ones aside), ``unbound`` (the
+    rules with a row that is bound to nothing, neither a field nor another context, and none with the binding
+    asked for), ``half_bound`` (the traversal rules with a row that holds only the first hop, and none with both), ``hidden`` (those whose binding the definition read does not show), ``hidden_bindings`` (matched rules whose
     stored binding the definition read does not show; not a gap), ``binding_mismatches`` (matched
     rules whose org ``sObjectName`` / hydration ``queryAttribute`` chain differs
     from the plan's requested ``sObject`` / ``sObjectField`` / traversal),
     ``missing_nodes`` (plan-declared nodes absent from the org),
+    ``misplaced_nodes`` (nodes the org does not hold under the declared parent, as "node under parent"),
     ``missing_mappings`` (plan-declared mapping shells absent from the org),
     ``default_mapping_gaps`` (mappings the plan requests as default that the org
     does not flag ``isDefault``), plus ``ok`` (bool). ``ok`` is True only when the
@@ -855,9 +953,13 @@ def plan_verification(detail: Dict[str, Any], plan: Dict[str, Any]) -> Dict[str,
         "missing_attrs": [],
         "missing_tags": [],
         "hydration_gaps": [],
+        "unbound": [],
+        "half_bound": [],
+        "hidden": [],
         "hidden_bindings": [],
         "binding_mismatches": [],
         "missing_nodes": [],
+        "misplaced_nodes": [],
         "missing_mappings": [],
         "default_mapping_gaps": [],
         "ok": False,
@@ -867,22 +969,23 @@ def plan_verification(detail: Dict[str, Any], plan: Dict[str, Any]) -> Dict[str,
         return result
 
     mapping_rules = plan.get("mappingRules", []) or []
-    rule_keys = {
-        (r.get("mappingName"), r.get("contextNode"), r.get("contextAttribute"))
-        for r in mapping_rules if isinstance(r, dict)
-    }
-    # Keep the full rule alongside its key so the matched-rule loop can compare
-    # the actual org binding (sObjectName + hydration chain) against what the
-    # plan requested — the check Finding 1 adds.
-    rule_by_key = {
-        (r.get("mappingName"), r.get("contextNode"), r.get("contextAttribute")): r
-        for r in mapping_rules if isinstance(r, dict)
-    }
-    tags_by_name = plan.get("contextTagsByName", []) or []
-    attrs_by_name = plan.get("contextAttributesByName", []) or []
+    # The rules for each attribute of a node mapping, so the matched-rule loop can compare the actual
+    # org binding (sObjectName + hydration chain) against what each one requests; a plan can name an
+    # attribute twice. Two node mappings for one node have rules of their own.
+    mapping_by_name = {m.get("name"): m for m in version0.get("contextMappings") or [] if isinstance(m, dict)}
+    rules_of: Dict[tuple, List[Dict[str, Any]]] = {}
+    for r in mapping_rules:
+        if isinstance(r, dict):
+            belongs = node_mapping_for(mapping_by_name.get(r.get("mappingName")) or {}, r)
+            rules_of.setdefault(
+                (id(belongs), r.get("mappingName"), r.get("contextNode"), r.get("contextAttribute")), []).append(r)
+    matched = set()
+    tags_by_name = [t for t in plan.get("contextTagsByName") or [] if isinstance(t, dict)]
+    attrs_by_name = [a for a in plan.get("contextAttributesByName") or [] if isinstance(a, dict)]
 
     matched_rules = []
     context_gaps = []
+    unbound, half_bound, verified = [], [], set()
     hidden_bindings = []
     binding_mismatches = []
     for mapping in version0.get("contextMappings", []):
@@ -898,9 +1001,9 @@ def plan_verification(detail: Dict[str, Any], plan: Dict[str, Any]) -> Dict[str,
                 if not isinstance(attr, dict):
                     continue
                 attr_name = attr.get("contextAttributeName")
-                key = (mapping_name, node_name, attr_name)
-                if key in rule_keys:
-                    rule = rule_by_key.get(key) or {}
+                key = (id(node_map), mapping_name, node_name, attr_name)
+                for rule in rules_of.get(key, []):
+                    matched.add(key)
                     is_context = (
                         rule.get("mappingType") == "CONTEXT"
                         or rule.get("sourceContextNode")
@@ -930,9 +1033,15 @@ def plan_verification(detail: Dict[str, Any], plan: Dict[str, Any]) -> Dict[str,
                             else "contextAttrHydrationDetailList")),
                         "wantsField": wants_field,
                     })
+                    if attr.get("contextAttrHydrationDetailList") or attr.get("contextAttrContextHydrationDetailList"):
+                        if is_context:
+                            verified.add((key, id(rule)))
+                    elif is_context or wants_field:
+                        unbound.append((key, rule))
                     if is_context and not matched_rules[-1]["hasHydrationDetail"]:
                         context_gaps.append((node_name, attr_name, mapping_name, sobject))
                     if attr.get(NOT_SHOWN):
+                        result["hidden"].append(rule)
                         hidden_bindings.append(
                             f"{node_name}.{attr_name} in {mapping_name} is bound to "
                             f"{not_shown_text(attr[NOT_SHOWN])}.")
@@ -944,6 +1053,12 @@ def plan_verification(detail: Dict[str, Any], plan: Dict[str, Any]) -> Dict[str,
                         for h in attr.get("contextAttrHydrationDetailList") or []:
                             if isinstance(h, dict):
                                 actual_hops.extend(_hydration_hops(h, sobject))
+                        asked_hops = [hop.casefold() for hop in _expected_hydration_hops(rule)]
+                        stored_hops = [hop.casefold() for hop in actual_hops]
+                        if stored_hops and stored_hops == asked_hops:
+                            verified.add((key, id(rule)))
+                        elif len(asked_hops) == 2 and stored_hops == asked_hops[:1]:
+                            half_bound.append((key, rule))
                         if _binding_mismatch(rule, sobject, actual_hops):
                             binding_mismatches.append({
                                 "mapping": mapping_name,
@@ -955,13 +1070,7 @@ def plan_verification(detail: Dict[str, Any], plan: Dict[str, Any]) -> Dict[str,
                                            "hydration": actual_hops},
                             })
 
-    missing_rules = []
-    for key in sorted(rule_keys):
-        if not any(
-            item.get("mapping") == key[0] and item.get("node") == key[1] and item.get("contextAttribute") == key[2]
-            for item in matched_rules
-        ):
-            missing_rules.append(key)
+    missing_rules = sorted({key[1:] for key in rules_of if key not in matched})
 
     found_attrs = []
     found_tags = []
@@ -971,6 +1080,10 @@ def plan_verification(detail: Dict[str, Any], plan: Dict[str, Any]) -> Dict[str,
             if not isinstance(node, dict):
                 continue
             node_name = node.get("name")
+            node_tags = _client.node_tag_names(node)
+            found_tags.extend(
+                f"{node_name}:{t['name']}" for t in tags_by_name
+                if t.get("nodeName") == node_name and not t.get("attributeName") and t.get("name") in node_tags)
             for attr in _node_attrs(node):
                 if not isinstance(attr, dict):
                     continue
@@ -1008,10 +1121,9 @@ def plan_verification(detail: Dict[str, Any], plan: Dict[str, Any]) -> Dict[str,
 
     found_tag_set = set(found_tags)
     expected_tags = {
-        f"{t.get('nodeName')}.{t.get('attributeName')}:{t.get('name')}"
+        t["nodeName"] + (f".{t['attributeName']}" if t.get("attributeName") else "") + f":{t['name']}"
         for t in tags_by_name
-        if isinstance(t, dict) and t.get("nodeName") and t.get("attributeName")
-        and t.get("name")
+        if isinstance(t, dict) and t.get("nodeName") and t.get("name")
     }
     missing_tags = sorted(expected_tags - found_tag_set)
 
@@ -1028,18 +1140,24 @@ def plan_verification(detail: Dict[str, Any], plan: Dict[str, Any]) -> Dict[str,
         and node["name"] not in org_node_names
     )
 
-    # Org-side mapping shells: name -> {isDefault, nodeSObjects{node: sObject}}.
+    # A node whose parent did not resolve is stored as a root.
+    placed = {(node.get("name"), parent) for node, _, parent in _client.iter_nodes_with_parent(
+        _version0(detail).get("contextNodes"))}
+    misplaced_nodes = sorted(
+        f"{node['name']} under {node['parentNodeName']}"
+        for node in plan.get("contextNodeDefinitions") or []
+        if isinstance(node, dict) and node.get("name") in org_node_names and node.get("parentNodeName")
+        and (node["name"], node["parentNodeName"]) not in placed
+    )
+
+    # Org-side mapping shells: name -> {isDefault, mapping}.
     org_mappings: Dict[str, Dict[str, Any]] = {}
     for mapping in version0.get("contextMappings", []) or []:
         if not isinstance(mapping, dict) or not mapping.get("name"):
             continue
-        node_sobjects = {}
-        for node_map in mapping.get("contextNodeMappings", []) or []:
-            if isinstance(node_map, dict) and node_map.get("contextNodeName"):
-                node_sobjects[node_map["contextNodeName"]] = node_map.get("sObjectName")
         org_mappings[mapping["name"]] = {
             "isDefault": as_bool(mapping.get("isDefault")),
-            "nodeSObjects": node_sobjects,
+            "mapping": mapping,
         }
 
     # Plan-declared mapping shells come from the contextMappings /
@@ -1073,9 +1191,8 @@ def plan_verification(detail: Dict[str, Any], plan: Dict[str, Any]) -> Dict[str,
         if not (mname and node_name and want_sobject):
             continue
         org_map = org_mappings.get(mname)
-        if not org_map or node_name not in org_map["nodeSObjects"]:
-            continue  # missing shell / node handled elsewhere (missing_mappings / rules)
-        actual_sobject = org_map["nodeSObjects"][node_name]
+        # A missing shell / node is handled elsewhere (missing_mappings / rules).
+        actual_sobject = (node_mapping_for(org_map["mapping"], r) or {}).get("sObjectName") if org_map else None
         if actual_sobject and not _ci_eq(actual_sobject, want_sobject) and not any(
             b["mapping"] == mname and b["node"] == node_name for b in binding_mismatches
         ):
@@ -1109,9 +1226,15 @@ def plan_verification(detail: Dict[str, Any], plan: Dict[str, Any]) -> Dict[str,
     result["missing_attrs"] = missing_attrs
     result["missing_tags"] = missing_tags
     result["hydration_gaps"] = hydration_gaps
+    # An org can hold two rows for one attribute on one node mapping. For a field rule, only a row with the exact
+    # chain it asks for answers for the other row.
+    result["half_bound"] = [rule for key, rule in half_bound if (key, id(rule)) not in verified]
+    result["unbound"] = [rule for key, rule in unbound
+                         if (key, id(rule)) not in verified and rule not in result["half_bound"]]
     result["hidden_bindings"] = hidden_bindings
     result["binding_mismatches"] = binding_mismatches
     result["missing_nodes"] = missing_nodes
+    result["misplaced_nodes"] = misplaced_nodes
     result["missing_mappings"] = missing_mappings
     result["default_mapping_gaps"] = default_mapping_gaps
     # ``ok`` must include every failure the result reports (per the contract):
@@ -1121,7 +1244,7 @@ def plan_verification(detail: Dict[str, Any], plan: Dict[str, Any]) -> Dict[str,
     # structural artifacts (nodes / mapping shells / requested default — Finding 2).
     result["ok"] = not (
         missing_rules or missing_attrs or missing_tags or hydration_gaps
-        or binding_mismatches or missing_nodes or missing_mappings
+        or binding_mismatches or missing_nodes or misplaced_nodes or missing_mappings
         or default_mapping_gaps
     )
     return result

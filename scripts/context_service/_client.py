@@ -72,6 +72,65 @@ def _extract_error_codes(text: str) -> List[str]:
     return []
 
 
+def is_refusal(answer: Any) -> bool:
+    """True when the body of an HTTP 2xx answer still reports a failure.
+
+    Connect answers ``isSuccess: false`` (a GET of an unknown definition does, with HTTP 200),
+    SObject REST ``success: false``, and an error list has an ``errorCode`` per entry.
+    """
+    return any(
+        isinstance(entry, dict)
+        and (entry.get("isSuccess") is False or entry.get("success") is False or bool(entry.get("errorCode")))
+        for entry in (answer if isinstance(answer, list) else [answer])
+    )
+
+
+def _parsed(answer: Any) -> Any:
+    """The body of an answer, from its text if that is what is given; None for text that is not JSON."""
+    try:
+        return json.loads(answer) if isinstance(answer, str) else answer
+    except ValueError:
+        return None
+
+
+def only_error_code(answer: Any) -> Optional[str]:
+    """The ``errorCode`` that every entry of a refusal carries; None when they differ, or one has none."""
+    answer = _parsed(answer)
+    codes = {entry.get("errorCode") if isinstance(entry, dict) else None
+             for entry in (answer if isinstance(answer, list) else [answer])}
+    return codes.pop() if len(codes) == 1 else None
+
+
+def says_no_such_definition(answer: Any, name: str, *, successful: bool) -> bool:
+    """True only for an answer that says there is no context definition ``name``.
+
+    That is an error list with NOT_FOUND and nothing else, or the stub of a ``successful`` (HTTP 2xx) response:
+    ``isSuccess: false``, no ``errorCode``, and the name asked for as its ``contextDefinitionId``.
+    """
+    answer = _parsed(answer)
+    if isinstance(answer, list):
+        return only_error_code(answer) == "NOT_FOUND"
+    return (successful and isinstance(answer, dict) and answer.get("isSuccess") is False
+            and not answer.get("errorCode") and answer.get("contextDefinitionId") == name)
+
+
+LEFT_INACTIVE = "Context definition {} is INACTIVE: this run deactivated it and was not asked to activate it."
+
+
+def active_query(context_id: str) -> str:
+    """The query that shows whether a definition is active, for a run that could not confirm it."""
+    return f"SELECT IsActive FROM ContextDefinitionVersion WHERE ContextDefinitionId = '{context_id}'"
+
+
+def written_text(written: List[str]) -> str:
+    """One line on the writes that a failed run had made, ``written`` naming each; "" when there are none."""
+    if not written:
+        return ""
+    counts = {what: written.count(what) for what in written}
+    return "Already written by this run: " + ", ".join(
+        what + (f" ({n} times)" if n > 1 else "") for what, n in counts.items()) + "."
+
+
 def _run_sf(
     args: List[str], *, input_text: Optional[str] = None, timeout: int = _REQUEST_TIMEOUT
 ) -> subprocess.CompletedProcess:
@@ -231,15 +290,17 @@ def soql_literal(value: Any) -> str:
 
 
 def soql_query(
-    soql: str, *, target_org: str, api_version: str = DEFAULT_API_VERSION
+    soql: str, *, target_org: str, api_version: str = DEFAULT_API_VERSION, tooling: bool = False
 ) -> List[Dict[str, Any]]:
     """Run a SOQL query and return its records, from every page of the answer (always
     executes — reads are non-mutating, so this ignores dry-run, matching the CCI task's
     traversal-hydration idempotency check)."""
     records: List[Dict[str, Any]] = []
-    path = f"query?q={quote(soql)}"
+    path = f"{'tooling/' if tooling else ''}query?q={quote(soql)}"
     while path:
         resp = connect_request("GET", path, None, target_org=target_org, api_version=api_version)
+        if is_refusal(resp):
+            raise ContextClientError(f"GET {path} was refused: {resp}")
         if not isinstance(resp, dict):
             break
         records.extend(resp.get("records") or [])
@@ -270,6 +331,27 @@ def definition_developer_name(definition: Dict[str, Any]) -> Optional[str]:
     if not isinstance(definition, dict):
         return None
     return definition.get("developerName") or definition.get("DeveloperName")
+
+
+def listed_definitions(answer: Any) -> List[Dict[str, Any]]:
+    """The definitions in an answer to the list request; raises when the org refused it."""
+    if is_refusal(answer):
+        raise ContextClientError(f"The org did not list its context definitions: {answer}")
+    return normalize_definition_list(answer)
+
+
+def listed_definition_id(answer: Any, name: str) -> Optional[str]:
+    """The id that an answer to the list request gives for the definition ``name``.
+
+    None when no row names it, and "" when one does without an id, which is not the same as "there is none".
+    """
+    ids = [row.get("contextDefinitionId") or row.get("id") or "" for row in listed_definitions(answer)
+           if definition_developer_name(row) == name]
+    return next((i for i in ids if i), "" if ids else None)
+
+
+def no_id_text(name: str) -> str:
+    return f"The org lists context definition {name} without an id"
 
 
 def active_version(definition: Dict[str, Any]) -> Dict[str, Any]:
@@ -450,14 +532,14 @@ def eprint(*args, **kwargs):
 # --------------------------------------------------------------------------- #
 
 class OneOrg(argparse.Action):
-    """Refuse a second ``--target-org``, of which argparse would keep the last without a word, and a blank one."""
+    """Refuse an org option given twice, of which argparse would keep the last without a word, and a blank one."""
 
     def __call__(self, parser, namespace, value, option_string=None):
         mark = f"_{self.dest}_given"
         if hasattr(namespace, mark):
-            parser.error("--target-org is given more than once; give it once")
+            parser.error(f"{option_string} is given more than once; give it once")
         if not value.strip():
-            parser.error("--target-org is blank, as an unset shell variable gives; name an org")
+            parser.error(f"{option_string} is blank, as an unset shell variable gives; name an org")
         setattr(namespace, mark, True)
         setattr(namespace, self.dest, value)
 
@@ -534,8 +616,8 @@ class Transport:
             logger=self.logger,
         )
 
-    def soql(self, query: str) -> List[Dict[str, Any]]:
+    def soql(self, query: str, tooling: bool = False) -> List[Dict[str, Any]]:
         # Reads always execute (non-mutating), even under dry_run.
         return soql_query(
-            query, target_org=self.target_org, api_version=self.api_version
+            query, target_org=self.target_org, api_version=self.api_version, tooling=tooling
         )

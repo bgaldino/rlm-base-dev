@@ -103,7 +103,7 @@ org, state that explicitly and mark the change **unverified** (PR label
 |-----------|------|-----------|
 | `configure_revenue_settings` | Pricing Procedure, Usage Rating, Instant Pricing, flows | Shadow DOM controls, no API |
 | `configure_core_pricing_setup` | Default Pricing Procedure on CorePricingSetup page | Shadow DOM combobox, no API |
-| `configure_product_discovery_settings` | Default Catalog, optional search and cache toggles | Shadow DOM controls. The Default Catalog's settings field holds an org-specific record Id; no settings field was found for four of the toggles, and Index and Search was not checked |
+| `configure_product_discovery_settings` | Optional search and cache toggles | Shadow DOM controls. None of the toggles is a settings field [Measured: 2026-12-28, 264, Enterprise default build]. The task sets the Default Catalog by deploy, and runs the suite only for a toggle |
 | `enable_analytics` | CRM Analytics + Data Sync toggle | "Enable CRM Analytics" button on `InsightsSetupGettingStarted/home`, found and clicked by in-page shadow-DOM JavaScript only (VF iframe removed in 262+), no API |
 | `enable_clm_context_service` | Context Service for Salesforce Contracts (CLM General Settings) | lightning-input switch, no Metadata API field |
 | `enable_document_builder` | Three DocGen toggles | No API except Design Document Templates. Runs [Playwright](references/setup-ui-playwright.md) if installed, else this suite |
@@ -195,8 +195,7 @@ independently of the browser session.
   `configure_product_discovery_settings`, `enable_*`, `reorder_app_launcher`). Some set
   Setup-page controls with no API (for example the CLM toggle): label those "unverified: human must read
   back": reopen the Setup page in a new
-  session and compare each control with the suite's variables (procedure name, catalog,
-  toggles), or probe the behavior it enables (a quote prices through the chosen procedure).
+  session and compare each control with the suite's variables (procedure name, toggles), or probe the behavior it enables (a quote prices through the chosen procedure).
   `enable_timeline` is one of these: it clicks the Setup toggle, and `enableTimelinePref` in
   `Industries.settings` is the TSO alternative that `unpackaged/pre/2_settings` deploys on every
   build, so retrieving that setting reads true even when the suite failed. The App Launcher order (`reorder_app_launcher`) is readable with the task's own query,

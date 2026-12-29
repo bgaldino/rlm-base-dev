@@ -60,7 +60,7 @@ The access is a bundle of its own because an org refuses a sharing rule on a scr
 
 ## Product Discovery Settings
 
-This bundle deploys only `enableGuidedSelling: true` via `settings/ProductDiscovery.settings-meta.xml`. The remaining Product Discovery settings are not part of this bundle. `unpackaged/pre/2_settings` deploys the browse flow, qualification procedure, pricing procedure, context definition and promotion context mapping by name, with pricing and qualification turned on, so they need no browser step; `unpackaged/post_constraints` turns on constraint rules. The default catalog holds an org-specific record Id, so the `configure_product_discovery_settings` Robot task sets it.
+This bundle deploys only `enableGuidedSelling: true` via `settings/ProductDiscovery.settings-meta.xml`. The remaining Product Discovery settings are not part of this bundle. `unpackaged/pre/2_settings` deploys the browse flow, qualification procedure, pricing procedure, context definition and promotion context mapping by name, with pricing and qualification turned on, so they need no browser step; `unpackaged/post_constraints` turns on constraint rules. The default catalog holds an org-specific record Id, so the `configure_product_discovery_settings` task finds the id by name and deploys it.
 
 ## Follow-Up Work
 
