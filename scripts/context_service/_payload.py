@@ -1057,7 +1057,7 @@ def plan_verification(detail: Dict[str, Any], plan: Dict[str, Any]) -> Dict[str,
                         if len(asked_hops) == 2 and [hop.casefold() for hop in actual_hops] == asked_hops[:1]:
                             half_bound.append((key, rule))
                         elif actual_hops:
-                            whole.add(key)
+                            whole.add((key, id(rule)))  # another rule on this row can need no second hop
                         if _binding_mismatch(rule, sobject, actual_hops):
                             binding_mismatches.append({
                                 "mapping": mapping_name,
@@ -1227,7 +1227,7 @@ def plan_verification(detail: Dict[str, Any], plan: Dict[str, Any]) -> Dict[str,
     result["hydration_gaps"] = hydration_gaps
     # An org can hold two rows for one attribute on one node mapping; a binding on either answers the rule.
     result["unbound"] = [rule for key, rule in unbound if key not in bound]
-    result["half_bound"] = [rule for key, rule in half_bound if key not in whole]
+    result["half_bound"] = [rule for key, rule in half_bound if (key, id(rule)) not in whole]
     result["hidden_bindings"] = hidden_bindings
     result["binding_mismatches"] = binding_mismatches
     result["missing_nodes"] = missing_nodes

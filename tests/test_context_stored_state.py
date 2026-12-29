@@ -869,6 +869,42 @@ class VerifyTest:
         result = _payload.plan_verification(platform.detail(), plan(rule))
         self.assertEqual([r["contextAttribute"] for r in result["half_bound"]], ["Product"])
 
+    def test_an_input_only_rule_does_not_answer_for_the_second_hop_of_a_traversal(self):
+        # Both rules belong to the row of the second node mapping, which holds the first hop alone.
+        traversal = {**field_rule("Status", "Product2Id"), "childSObject": "Product2", "childSObjectField": "Family"}
+        input_only = {k: v for k, v in field_rule("Status", "", sObject="Cache").items() if k != "sObjectField"}
+        for keeps, rules in ((False, (traversal,)), (False, (traversal, input_only)), (False, (input_only, traversal)),
+                             (True, (traversal, input_only)), (True, (input_only, traversal)), (True, (input_only,))):
+            platform = FakePlatform()
+            platform.add_node_mapping("11jQuote", "11oItem", "Cache", "11bCache", {
+                "Status": [("QuoteLineItem", "Product2Id")]})
+            write = platform.write
+
+            def drop(method, path, body):
+                answer = write(method, path, body)
+                row = platform.row("11bCache", "Status")
+                row["hops"] = row["hops"][:1]
+                return answer
+
+            platform.write = write if keeps else drop
+            with self.subTest(keeps=keeps, rules=[r["sObject"] for r in rules]):
+                if keeps:
+                    self.apply(platform, plan(*rules))
+                    continue
+                with self.assertRaisesRegex(FAILURES, r"second hop of Item\.Status in QuoteMap .*-> Product2\.Family"):
+                    self.apply(platform, plan(*rules))
+                self.assertEqual([path for _, path, _ in platform.writes], ["sobjects/ContextAttrHydrationDetail"])
+
+    def test_a_second_row_with_the_whole_traversal_answers_for_the_half_one(self):
+        platform = FakePlatform()
+        platform.node_mappings["11bItem"]["rows"][platform.new_id("11R")] = {
+            "attribute": "Product", "hops": [(platform.new_id("11P"), "QuoteLineItem", "Product2Id")], "context": []}
+        rule = {**field_rule("Product", "Product2Id"), "childSObject": "Product2", "childSObjectField": "Secret__c"}
+        for _ in range(2):  # the half row last, then first
+            self.assertEqual(_payload.plan_verification(platform.detail(), plan(rule))["half_bound"], [])
+            rows = platform.node_mappings["11bItem"]["rows"]
+            platform.node_mappings["11bItem"]["rows"] = dict(reversed(list(rows.items())))
+
     def test_context_rules_of_one_node_mapping_may_name_its_object_or_not(self):
         for first, second in (({}, {"sObject": "quotelineitem"}), ({"sObject": "QuoteLineItem"}, {})):
             with self.subTest(first=first, second=second):
